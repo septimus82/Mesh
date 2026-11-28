@@ -45,6 +45,7 @@ from engine.hd2d.picking import Picker, box, box_edges, ground_point
 from engine.hd2d.renderer import Camera, body_corners, fit_view
 from engine.hd2d.settings import PIXELS_PER_METRE, parse_hd2d
 from engine.logging_tools import get_logger
+from engine.prefabs import get_prefab_manager
 from engine.studio_inspector import LazyRow
 from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, gui
 
@@ -119,9 +120,11 @@ def game_view(scene: dict[str, Any], aspect: float) -> Camera:
         floor = ground.elevation / PIXELS_PER_METRE if ground is not None else z
         x0, y0, x1, y1 = (v / PIXELS_PER_METRE for v in cam.bounds)
         keep = []
-        if player is not None:
-            w, h = _frame_size(player)
-            keep = body_corners(x, y, z, w / PIXELS_PER_METRE, h / PIXELS_PER_METRE, view)
+        if player is not None:  # its picture as the game draws it: the prefab resolved as the scene loader does, scaled
+            drawn = get_prefab_manager().resolve(player) if player.get("prefab_id") else player
+            w, h = _frame_size(drawn)
+            scale = float(drawn.get("scale", 1.0) or 1.0) / PIXELS_PER_METRE
+            keep = body_corners(x, y, z, w * scale, h * scale, view)
         view.target = fit_view(view, view.target, floor, (x0, y0, x1, y1), aspect, keep=keep)
     return view
 
