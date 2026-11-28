@@ -117,18 +117,61 @@ def _with_player(scene: dict, x: float, y: float) -> dict:
 
 
 def test_see_it_keeps_the_game_camera_inside_the_room_near_its_edge() -> None:
-    """Studio's "See it" shows what play shows: the follow camera's own ``fit_view`` at the preview's shape."""
+    """Studio's "See it" shows what play shows: the follow camera's own ``fit_view`` at the preview's shape, inside the
+    room's bounds, which give way only where the player (its Animator's frame, else a tile) would leave the picture."""
+    from engine.hd2d.renderer import KEEP_MARGIN, body_corners
     from engine.studio_hd2d import game_view
 
     aspect = 1.6
-    scene = _with_player(_room(), 32.0, 32.0)  # 1 m from the room's south-west corner
-    view = game_view(scene, aspect)
-    assert view.target[0] > 1.0 and view.target[1] > 1.0  # moved in from the player
+    view = game_view(_with_player(_room(), 192.0, 192.0), aspect)  # 6 m from the room's south-west corner
+    assert view.target[0] > 6.0 and view.target[1] > 6.0  # moved in from the player
     x0, y0, x1, y1 = _floor_seen(view, aspect)
     assert x0 == pytest.approx(0.0, abs=1e-6) and y0 == pytest.approx(0.0, abs=1e-6)  # the edge, not past it
     assert x1 < 40 and y1 < 30
+    corner = game_view(_with_player(_room(), 32.0, 32.0), aspect)  # 1 m from it: kept inside, the player is out
+    x0, y0, _x1, _y1 = _floor_seen(corner, aspect)
+    assert x0 < 0.0 or y0 < 0.0, "the bounds give way"
+    vp = corner.view_projection(aspect)
+    for p in body_corners(1.0, 1.0, 0.0, 1.0, 1.0, corner):  # (a tile: the test's player has no Animator)
+        c = [vp[i][0] * p[0] + vp[i][1] * p[1] + vp[i][2] * p[2] + vp[i][3] for i in range(4)]
+        assert max(abs(c[0] / c[3]), abs(c[1] / c[3])) <= 1.0 - KEEP_MARGIN + 1e-6, "the player in the picture"
     middle = game_view(_with_player(_room(120, 90), 1920.0, 1440.0), aspect)  # far from the edges: on the player
     assert middle.target[:2] == pytest.approx((60.0, 45.0))
+
+
+def test_see_it_matches_play_for_a_prefab_referenced_player_at_the_north_edge(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A room's player that is a bare prefab reference (its Animator and scale live in the prefab, as in a starter
+    project's rooms): "See it" draws its body from the prefab as the scene loader resolves it, so near the north edge,
+    where the bounds give way for the player's head, its camera is where play's follow camera puts it."""
+    from types import SimpleNamespace
+
+    import engine.studio_hd2d as studio_hd2d
+    from engine.hd2d.renderer import Camera, Hd2dRenderer
+    from engine.prefabs import PrefabManager
+
+    clip = {"frame_width": 32, "frame_height": 48, "frames": 1, "sheet": "hero.png", "start": 0, "fps": 2.0}
+    prefabs = PrefabManager()
+    prefabs._prefabs["player"] = {"id": "player", "entity": {
+        "name": "Player", "tag": "player", "scale": 1.25,
+        "behaviour_config": {"Animator": {"animations": {"idle_down": clip}}}}}
+    prefabs._loaded = True  # (filled by hand: never reloaded from the content roots)
+    monkeypatch.setattr(studio_hd2d, "get_prefab_manager", lambda: prefabs)
+    scene = _room(24, 24)
+    scene["entities"] = [{"id": "r_player", "prefab_id": "player", "x": 384.0, "y": 762.0}]
+    aspect = 16 / 9
+    see_it = studio_hd2d.game_view(scene, aspect)
+
+    settings = parse_hd2d(scene["settings"]["hd2d"])  # play: the follow camera's first frame, on the drawn sprite
+    cam = settings.camera
+    sprite = SimpleNamespace(center_x=384.0, bottom=762.0, width=32 * 1.25, height=48 * 1.25)
+    play = SimpleNamespace(particles=None, moving=False, settings=settings, _camera_ready=False, _aspect=aspect,
+                           camera=Camera(cam.pitch, cam.fov, cam.distance, cam.ortho), followed=lambda: sprite,
+                           elevation_of=lambda s: 0.0)
+    play._body = lambda s: Hd2dRenderer._body(play, s)
+    Hd2dRenderer.update(play, 0.0)
+    assert see_it.target == pytest.approx(play.camera.target, abs=0.01)
+    room_only = studio_hd2d.fit_view(see_it, (12.0, 762.0 / 32, cam.height), 0.0, (0.0, 0.0, 24.0, 24.0), aspect)
+    assert play.camera.target[1] > room_only[1] + 1.0, "(the case: the bounds give way for the player's head)"
 
 
 def test_see_it_centres_a_room_smaller_than_the_picture() -> None:
