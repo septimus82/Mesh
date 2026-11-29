@@ -238,6 +238,24 @@ def test_a_save_without_a_recorded_facing_loads_as_before(four_way: RealGame) ->
 
 
 @needs_window
+def test_a_later_arrival_without_a_facing_never_takes_the_last_saves_facing(four_way: RealGame) -> None:
+    """A Continue turns the player to its save's facing once: the next room load (a door, to a spot with no facing)
+    gives the player its own default again, not the save's (the loader forgets it on every load)."""
+    game = four_way.resume()
+    start = game.project.start_key()
+    author(game.project, start, [{"op": "set_entity_fields", "entity_id": _spot(game.project, start)["id"],
+                                  "fields": {"facing": None}}])  # (no facing on the spot)
+    assert "facing" not in _spot(game.project, start)
+    _arrive(game, None)
+    game.key("D", 3)
+    assert game.player().mesh_entity_data["facing"] == "right"
+    assert game.window.save_manager.save_game("e18_stale")
+    assert _facings(_load(game, "e18_stale"), 3, game)[-1] == ("right", "right", "right"), "the save's facing"
+    hero = _arrive(game, None)
+    assert _facings(hero, 5, game) == [("down", "down", "down")] * 5, "the player's own default, not the save's"
+
+
+@needs_window
 def test_a_scene_snapshot_never_takes_the_players_live_facing(four_way: RealGame) -> None:
     """The editor's and console's scene save write this snapshot into the room file: the player's facing of the moment
     (PlayerController writes it every frame) must never reach it; an arrival spot's authored facing does."""
