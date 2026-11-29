@@ -203,6 +203,7 @@ class SpriteAnimatorBehaviour(Behaviour):
         self._facing4 = NEAREST_4.get(self._facing, self._facing)  # 8-way: the 4-way facing, for missing clips
         self._last_report: str | None = None  # 8-way: the latest report_facing, and the one a set_facing command
         self._outvoted: str | None = None  # overrode (repeated unchanged, that report doesn't undo the command)
+        self._reported = False  # 8-way: a report arrived since the last update (only a per-frame reporter outvotes)
         self._last_pos: tuple[float, float] | None = None
 
         self._apply_frame()
@@ -221,6 +222,9 @@ class SpriteAnimatorBehaviour(Behaviour):
     def update(self, dt: float) -> None:
         if self._disabled:
             return
+        if not self._reported:  # no report this frame: not a per-frame reporter (EnemyAI reports per swing)...
+            self._outvoted = self._last_report = None  # ...so its next report is news, even if it's the same
+        self._reported = False
 
         if self._override_clip and self._override_timer > 0.0:
             self._override_timer -= dt
@@ -385,7 +389,7 @@ class SpriteAnimatorBehaviour(Behaviour):
         if self._directional_mode != "8-way":
             self.set_facing(facing)
             return
-        self._last_report = facing_norm
+        self._last_report, self._reported = facing_norm, True
         if facing_norm == self._outvoted:
             return  # PlayerController's stale facing, repeated every frame while standing: the command stands
         self._outvoted = None

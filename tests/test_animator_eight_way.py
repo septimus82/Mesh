@@ -116,17 +116,26 @@ def test_set_facing_is_a_command_it_turns_a_diagonal_to_its_own_cardinal_and_tak
     assert anim.current_state == "idle_down_left"
 
 
+@pytest.mark.parametrize("animator_first", [False, True])
 @pytest.mark.parametrize("stale", ["down", "left", "right", "up"])
-def test_a_scripted_diagonal_survives_the_player_controllers_unchanged_report_while_standing(stale):
+def test_a_scripted_diagonal_survives_the_player_controllers_unchanged_report_while_standing(stale, animator_first):
     """PlayerController reports its last walked facing every frame, standing still too: repeated unchanged after a
-    set_facing command it is no news ("down" and "left" used to undo a scripted up_right on the next frame)."""
+    set_facing command it is no news ("down" and "left" used to undo a scripted up_right on the next frame). Whichever
+    of the two updates first in a frame."""
     entity, anim = make()
-    anim.report_facing(stale)
-    move(entity, anim, 0.0, 0.0)
+
+    def frame():
+        if animator_first:
+            move(entity, anim, 0.0, 0.0)
+            anim.report_facing(stale)
+        else:
+            anim.report_facing(stale)
+            move(entity, anim, 0.0, 0.0)
+
+    frame()
     anim.set_facing("up_right")  # a cutscene turns the standing player
     for _ in range(30):
-        anim.report_facing(stale)
-        move(entity, anim, 0.0, 0.0)
+        frame()
         assert anim.current_state == "idle_up_right"
     turn = "left" if stale == "down" else "down"
     anim.report_facing(turn)  # a changed report is news: it turns the character as before
@@ -138,16 +147,82 @@ def test_walking_the_stale_reported_way_after_a_scripted_diagonal_still_turns():
     entity, anim = make()
     anim.report_facing("down")
     anim.set_facing("up_right")
-    for _ in range(5):  # S held: PlayerController's facing stays "down" (unchanged), the movement turns the Animator
+
+    def frame(vx, vy):  # PlayerController reports every frame, walking or standing (still "down" throughout)
         anim.report_facing("down")
-        move(entity, anim, 0.0, -150.0)
+        move(entity, anim, vx, vy)
+
+    for _ in range(5):  # S held: the report stays "down" (unchanged), the movement turns the Animator
+        frame(0.0, -150.0)
     assert anim.current_state == "walk_down"
+    frame(0.0, 0.0)
+    assert anim.current_state == "idle_down"
+    frame(150.0, 150.0)  # a jump measured as movement turns it for a frame...
+    frame(0.0, 0.0)  # ...and the unchanged report turns it back again, as without a command
+    assert anim.current_state == "idle_down"
+
+
+def test_a_changed_report_ends_the_command_so_the_old_report_turns_again():
+    entity, anim = make()
+    anim.report_facing("down")
+    move(entity, anim, 0.0, 0.0)
+    anim.set_facing("up_right")
+    anim.report_facing("left")  # changed: news, it turns the character
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_left"
+    anim.report_facing("down")  # back to the overridden report: news too, after a change
     move(entity, anim, 0.0, 0.0)
     assert anim.current_state == "idle_down"
-    move(entity, anim, 150.0, 150.0)  # a jump measured as movement turns it for a frame...
-    anim.report_facing("down")  # ...and the unchanged report turns it back again, as without a command
+
+
+def _enemy(entity):
+    from engine.behaviours.enemy_ai import EnemyAI
+
+    enemy = EnemyAI.__new__(EnemyAI)  # only its facing hand-off, no window needed
+    enemy.entity, enemy._facing = entity, "down"
+    return enemy
+
+
+def test_an_enemys_per_swing_report_after_a_set_facing_still_turns_it():
+    """EnemyAI reports only when it moves or swings, not every frame: the same report a swing later is news (the enemy
+    swung down while showing up)."""
+    entity, anim = make()
+    enemy = _enemy(entity)
+    enemy._update_facing_from_vector(0.0, -1.0)  # reports "down"
+    move(entity, anim, 0.0, 0.0)
+    anim.set_facing("up")
+    move(entity, anim, 0.0, 0.0, frames=30)  # standing, no reports
+    assert anim.current_state == "idle_up"
+    enemy._update_facing_from_vector(0.0, -1.0)  # a swing down reports "down" again
     move(entity, anim, 0.0, 0.0)
     assert anim.current_state == "idle_down"
+
+
+def test_an_old_report_is_not_outvoted_by_a_set_facing_long_after_it():
+    entity, anim = make()
+    enemy = _enemy(entity)
+    enemy._update_facing_from_vector(-1.0, 0.0)  # reports "left"
+    move(entity, anim, 0.0, 0.0)
+    move(entity, anim, 150.0, 0.0, frames=60)  # walks right, no reports
+    move(entity, anim, 0.0, 0.0)
+    anim.set_facing("up")
+    enemy._update_facing_from_vector(-1.0, 0.0)  # a genuine report "left"
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_left"
+
+
+def test_frames_without_reports_count_during_an_override_too():
+    entity, anim = make()
+    enemy = _enemy(entity)
+    enemy._update_facing_from_vector(0.0, -1.0)  # reports "down"
+    move(entity, anim, 0.0, 0.0)
+    anim.set_facing("up")
+    anim.animations["attack"] = ["attack"]
+    anim.request_state_override("attack", "attack", 1.0)
+    move(entity, anim, 0.0, 0.0, frames=30)  # the override runs, no reports
+    enemy._update_facing_from_vector(0.0, -1.0)  # a swing down
+    move(entity, anim, 0.0, 0.0)
+    assert anim._facing == "down"
 
 
 def test_4_way_reports_still_turn_a_set_facing_on_the_next_frame():
