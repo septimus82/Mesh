@@ -139,3 +139,17 @@ def test_mode_none_is_unchanged():
     assert anim.current_state == "walk_down"  # the base clip; nothing directional
     anim.play("walk_up", force=True)
     assert anim.frame_index == 0
+
+
+@pytest.mark.parametrize("mode", ["8-way", "4-way"])
+def test_turning_to_a_clip_that_failed_to_load_keeps_the_current_clip(mode):
+    """A clip whose frames didn't load is dropped from the animations; the turn then changes nothing, as before."""
+    facings = FACINGS_8 if mode == "8-way" else FACINGS_4
+    entity, anim = make(mode, facings)
+    del anim.animations["idle_down"]  # its image failed to load (it is also the idle_clip fallback)
+    move(entity, anim, -150.0, 0.0, frames=3)
+    move(entity, anim, 0.0, 0.0, frames=10)
+    assert anim.current_state == "idle_left"
+    anim.set_facing("down")
+    move(entity, anim, 0.0, 0.0, frames=3)  # no KeyError
+    assert anim.current_state == "idle_left"

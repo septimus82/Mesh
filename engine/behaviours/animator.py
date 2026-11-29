@@ -340,7 +340,7 @@ class SpriteAnimatorBehaviour(Behaviour):
         old, index, timer = self.current_state, self.frame_index, self.timer
         self.play(clip_name, force=True)
         self._current_clip_name = clip_name
-        if not turn or old not in self.animations:
+        if not turn or old not in self.animations or self.current_state != clip_name:  # (a clip that didn't load)
             return
         kind = _directional_kind(old)
         if kind is None or kind != _directional_kind(clip_name):
@@ -349,7 +349,7 @@ class SpriteAnimatorBehaviour(Behaviour):
             return
         old_n, new_n = len(self.animations[old]), len(self.animations[clip_name])
         if old_n and new_n:
-            self.frame_index = min(new_n - 1, index * new_n // old_n)
+            self.frame_index = index * new_n // old_n
             old_fps, new_fps = (float(self.animation_configs.get(c, {}).get("fps", 8.0)) for c in (old, clip_name))
             self.timer = timer * old_fps / new_fps if old_fps > 0 and new_fps > 0 else 0.0  # the same part of a frame
 
