@@ -183,7 +183,8 @@ class Combat(Behaviour):
                         pass
 
         # The swing goes ``toward`` (an enemy's: at its target), else the way the attacker faces (up/down/left/right,
-        # kept by PlayerController / Animator / EnemyAI and read as interaction and the net authority read it), else
+        # or a diagonal from an 8-way Animator when nothing else keeps a facing; kept by PlayerController / Animator /
+        # EnemyAI and read as interaction and the net authority read it), else
         # its movement or angle (an entity that keeps no facing), else east. (#751: the player could only hit east.)
         aim = toward if toward is not None and (toward[0] or toward[1]) else _facing_vector(self.entity)
         if aim is not None:

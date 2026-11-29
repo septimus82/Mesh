@@ -326,9 +326,10 @@ class SpriteAnimatorBehaviour(Behaviour):
         """8-way: face the nearest 45 degree sector of the velocity while moving. On a stop, undo a diagonal's drop to
         one of its own cardinals in the last STOP_LATCH seconds: keyboard diagonals end with one key released a frame
         or two before the other, which would otherwise leave the character facing a cardinal. Only a diagonal walked
-        for DIAGONAL_HOLD or longer: a keyboard turn passes through a diagonal for a frame too."""
-        self._facing_age += dt
+        for DIAGONAL_HOLD or longer: a keyboard turn passes through a diagonal for a frame too. Only moving time since
+        the last stop counts: standing on a diagonal (or being set to one) is not walking it."""
         if moving:
+            self._facing_age += dt
             facing = FACINGS_8[round(math.atan2(vy, vx) / (math.pi / 4)) % 8]
             if abs(vx) >= abs(vy):  # the 4-way facing exactly as 4-way picks it, for sheets without diagonals
                 self._facing4 = "right" if vx > 0 else "left"
@@ -340,8 +341,9 @@ class SpriteAnimatorBehaviour(Behaviour):
         elif self._was_moving and self._facing_age < STOP_LATCH and self._prev_facing and \
                 self._prev_held >= DIAGONAL_HOLD and "_" in self._prev_facing and \
                 self._facing in self._prev_facing.split("_"):
-            self._facing = self._prev_facing
-            self._facing4 = NEAREST_4[self._facing]
+            self._facing = self._prev_facing  # (_facing4 stays the cardinal just walked, as 4-way would show it)
+        if self._was_moving and not moving:
+            self._facing_age = 0.0  # a stop ends the walk: the next turn starts counting afresh
         self._was_moving = moving
 
     def _resolve_directional_clip(self, moving: bool) -> str:
@@ -366,6 +368,7 @@ class SpriteAnimatorBehaviour(Behaviour):
             if facing_norm in FACINGS_8:
                 self._facing = facing_norm
                 self._facing4 = NEAREST_4.get(facing_norm, facing_norm)
+                self._facing_age = 0.0  # a facing given, not walked: nothing for the stop latch to restore
             return
         if facing_norm not in FACINGS_4:
             return

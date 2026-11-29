@@ -163,6 +163,32 @@ def test_the_latch_needs_the_diagonal_walked_for_its_hold_time():
     assert anim.current_state == "idle_up_right"
 
 
+def test_standing_on_a_diagonal_is_not_walking_it_a_tap_away_turns():
+    entity, anim = make()
+    move(entity, anim, *heading(45), frames=20)
+    move(entity, anim, 0.0, 0.0, frames=120)  # stand two seconds
+    move(entity, anim, 0.0, 150.0, frames=3)  # tap up
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_up"
+
+
+def test_a_facing_given_by_set_facing_is_not_latched_back_to():
+    entity, anim = make()
+    anim.set_facing("up_left")  # a cutscene turns the standing character
+    move(entity, anim, 0.0, 150.0, frames=2)
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_up"
+
+
+def test_with_only_four_way_clips_a_latched_diagonal_stop_idles_like_4_way():
+    entity, anim = make(facings=("up", "down", "left", "right"))
+    move(entity, anim, 0.0, 150.0, frames=20)
+    move(entity, anim, *heading(50), frames=20)  # mostly up
+    move(entity, anim, 0.0, 150.0)  # one key released early
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_up"
+
+
 def test_an_override_ends_the_latch():
     entity, anim = make()
     move(entity, anim, *heading(45), frames=20)
