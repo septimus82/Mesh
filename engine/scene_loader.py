@@ -158,6 +158,7 @@ class SceneLoader:
         self.documents: Dict[str, Dict[str, Any]] = {}
         self.last_saved_from: str | None = None  # the room the last loaded save slot was made in
         self.last_room_idless: dict[tuple[Any, Any], int] | None = None
+        self.last_player_facing: str | None = None  # the way the last loaded save slot's player faced (E18)
 
     def apply_scene_defaults(self, raw_scene: Dict[str, Any]) -> Dict[str, Any]:
         """Public wrapper so tooling can reuse the defaulting logic."""
@@ -189,11 +190,15 @@ class SceneLoader:
             raw_scene = json.loads(full_path.read_text(encoding="utf-8"))
         saved_from: str | None = None  # the room a save slot was made in
         self.last_room_idless = None  # (B-09) set below for a save slot: its room's id-less objects, by name and prefab
+        self.last_player_facing = None  # (E18) set below for a save slot that recorded it (in its meta)
         if isinstance(raw_scene, dict) and "save_format_version" in raw_scene:
             # A save slot is a scene snapshot plus save metadata (restored separately by
             # SaveManager before it loads the slot as a scene); keep only the scene part.
             meta = raw_scene.get("meta")
             saved_from = meta.get("scene_path") if isinstance(meta, dict) else None
+            from engine.scene_runtime.saved_world import saved_facing  # noqa: PLC0415
+
+            self.last_player_facing = saved_facing(raw_scene)
             room = self.saved_room(saved_from)
             if room is None and isinstance(raw_scene, dict):
                 from engine.scene_runtime.saved_world import needs_its_room  # noqa: PLC0415

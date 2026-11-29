@@ -288,6 +288,11 @@
       "type": "number",
       "description": "HD-2D scenes only: height above the ground in pixels (32 px = 1 m). 2D scenes ignore it. Not depth_z, which is draw order."
     },
+    "facing": {
+      "type": "string",
+      "enum": ["up", "down", "left", "right", "up_right", "up_left", "down_left", "down_right"],
+      "description": "An arrival spot (spawn_point): the way a player arriving there faces (a diagonal on an 8-way player; a 4-way one faces its nearest of left/right). A save records the player's own. Absent: unchanged."
+    },
     "trigger_radius": {
       "type": [
         "number",

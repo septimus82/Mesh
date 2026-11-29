@@ -224,14 +224,21 @@ def door_level(world: World | None, area: Any) -> Any:
     One point decides it: the doorway's centre. An area across a floor's edge is on whatever floor is under its
     centre, and one whose centre is on a railing or other collider gets whatever stands there (its saved elevation if
     nothing does)."""
-    z = elevation_of(area)
-    if isinstance(world, World):
-        x, y = area.center_x / PIXELS_PER_METRE, area.center_y / PIXELS_PER_METRE
-        found = {where[0] for h, _s in world.heights_at(x, y) if (where := world.stand(x, y, h, 0.0, 0.0)) is not None}
-        if found:
-            z = min(found, key=lambda h: (abs(h - z), h))
+    z = floor_near(world, area.center_x, area.center_y, elevation_of(area))
     return SimpleNamespace(center_x=area.center_x, center_y=area.center_y, width=area.width, height=area.height,
                            mesh_entity_data={"elevation": round(z * PIXELS_PER_METRE, 3)})
+
+
+def floor_near(world: World | None, x: float, y: float, z: float) -> float:
+    """The floor (m) a character stands on at (x, y) px (World.stand, at that point) nearest ``z`` m (midway: the
+    lower), or ``z`` where none is (and always without an HD-2D World). door_level's doorway and a door's arrival spot
+    (engine.scene_runtime.spawn.arrive) both stand by it."""
+    if isinstance(world, World):
+        x, y = x / PIXELS_PER_METRE, y / PIXELS_PER_METRE
+        found = {where[0] for h, _s in world.heights_at(x, y) if (where := world.stand(x, y, h, 0.0, 0.0)) is not None}
+        if found:
+            return min(found, key=lambda h: (abs(h - z), h))
+    return z
 
 
 def elevation_of(sprite: Any) -> float:

@@ -4,7 +4,7 @@ import copy
 from typing import TYPE_CHECKING, Any, Dict
 
 from engine.log_utils import get_logger
-from engine.scene_entity_gating import entity_passes_flag_gates
+from engine.scene_entity_gating import entity_passes_flag_gates, is_player_entity_payload
 from engine.swallowed_exceptions import _log_swallow
 
 logger = get_logger(__name__)
@@ -212,6 +212,7 @@ _AUTHORED_ENTITY_FIELDS = {
     "elevation",  # HD-2D height (engine.hd2d): without it a loaded NPC on a platform drops to the ground
     "encounter_cost",
     "encounter_group",
+    "facing",  # an arrival spot's facing (E18); never the player's live one (_merge_authored_entity_fields)
     "flip_x",
     "follow_speed",
     "follow_target",
@@ -309,6 +310,8 @@ def _merge_authored_entity_fields(target: dict[str, Any], source: dict[str, Any]
             continue
         if key not in _AUTHORED_ENTITY_FIELDS:
             continue
+        if key == "facing" and is_player_entity_payload(source):
+            continue  # (PlayerController writes the player's every frame: play, not the room's; saves keep it in meta)
         if is_existing_authored_entity:
             if key not in _SPRITE_SYNC_ENTITY_FIELDS:
                 continue

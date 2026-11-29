@@ -546,7 +546,7 @@ def build_slot_payload(
         room = window.scene_controller.current_scene_path
     # The room's authored settings aren't saved when the room can be read: loading takes them from the room as it is
     # then (#390). A scene with no readable room (built in memory) keeps its whole snapshot: such a save is complete.
-    from engine.scene_runtime.saved_world import MUSIC, ROOM_IDS, room_ids, slim
+    from engine.scene_runtime.saved_world import MUSIC, PLAYER_FACING, ROOM_IDS, player_facing, room_ids, slim
 
     loader = getattr(window, "scene_loader", None)
     has_room = (isinstance(room, str) and bool(room) and loader is not None and hasattr(loader, "saved_room")
@@ -574,6 +574,9 @@ def build_slot_payload(
     }
     if has_room:
         snapshot["meta"][ROOM_IDS] = room_ids(window.scene_controller)
+    facing = player_facing(window.scene_controller)
+    if facing is not None:  # (loading turns the player this way again: E18)
+        snapshot["meta"][PLAYER_FACING] = facing
     from engine.audio import MusicPlaybackSnapshot
 
     music = getattr(getattr(window, "audio", None), "snapshot_music", None)

@@ -99,7 +99,7 @@ class RoomDef:
     expedition: bool
     proto: SceneRoom  # validated at load; every instance starts as a copy of it
     doors: list[Door]
-    arrivals: dict[str, tuple[float, float]]  # spawn id (lower case) -> marker position
+    arrivals: dict[str, tuple[float, float, float | None]]  # spawn id (lower case) -> marker position, landing (px)
     drop_tables: dict[str, dict[str, Any] | None]  # enemy id -> DropTable settings (rolled anew per instance)
 
 
@@ -149,12 +149,12 @@ def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[s
         proto = SceneRoom(path, root, **queue)  # every N6 refusal applies
         _, scene = load_scene(path)
         doors: list[Door] = []
-        arrivals: dict[str, tuple[float, float]] = {}
+        arrivals: dict[str, tuple[float, float, float | None]] = {}
         for e in scene["entities"]:
             if str(e.get("tag") or "").strip().lower() == "spawn_point":  # engine.scene_runtime.spawn.find_spawn_marker
                 marker = str(e.get("spawn_id") or e.get("name") or "").strip().lower()
-                if marker:
-                    arrivals.setdefault(marker, (float(e["x"]), float(e["y"])))
+                if marker and marker not in arrivals:
+                    arrivals[marker] = (float(e["x"]), float(e["y"]), _landing(proto, e))
             cfg = config(e, "SceneTransition")
             if cfg is not None:
                 door = _door(e, {**{k: e[k] for k in e if k in ("target_scene", "spawn_id")}, **cfg})
@@ -200,6 +200,21 @@ def _door(entity: dict[str, Any], cfg: dict[str, Any]) -> Door:
     target = str(cfg.get("target_scene") or cfg.get("scene") or cfg.get("target") or "").strip()
     spawn = str(cfg.get("spawn_id") or cfg.get("target_spawn") or cfg.get("spawn_point") or "").strip()
     return Door(str(name), target, spawn, float(entity["x"]), float(entity["y"]), w / 2, h / 2)
+
+
+def _landing(proto: SceneRoom, marker: dict[str, Any]) -> float | None:
+    """The elevation (px) a player arriving at ``marker`` stands at in an HD-2D room, as single-player has it
+    (engine.scene_runtime.spawn.arrive, E18): the floor under the template's feet there nearest the marker's saved
+    elevation. None in a 2D room (the template's own, as before)."""
+    if proto.world is None:
+        return None
+    from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415
+    from engine.hd2d.world import elevation_of, floor_near  # noqa: PLC0415
+    from engine.physics_model import entity_aabb  # noqa: PLC0415
+
+    feet = entity_aabb(Body(float(marker["x"]), float(marker["y"]), *proto.size, proto.template))
+    return round(floor_near(proto.world, feet.x, feet.y, elevation_of(Body(0.0, 0.0, 0.0, 0.0, marker)))
+                 * PIXELS_PER_METRE, 3)
 
 
 class World:
@@ -345,8 +360,11 @@ class World:
         if m.party is not None:
             self._fix_leader(self.parties[m.party])
 
-    def _fresh(self, inst: Instance, at: tuple[float, float]) -> Player:
-        return Player(Body(at[0], at[1], *self.sizes[inst.key], dict(inst.room.template)))  # (its own elevation)
+    def _fresh(self, inst: Instance, at: tuple[float, float], elevation: float | None = None) -> Player:
+        template = dict(inst.room.template)  # (its own elevation, unless an arrival gives one)
+        if elevation is not None:
+            template["elevation"] = elevation
+        return Player(Body(at[0], at[1], *self.sizes[inst.key], template))
 
     def _enter(self, m: Member, inst: Instance, player: Player) -> None:
         m.eid = inst.room.join(player)
@@ -518,10 +536,12 @@ class World:
     def _transfer(self, m: Member, source: Instance, door: Door) -> TransferResult:
         key = door.target
         d = self.defs[key]
-        # Single-player's arrival (engine.scene_runtime.transitions.perform_scene_change, then spawn.py: the marker's
-        # x/y only): the room's player, as it loads, keeps its elevation. Where it can't stand there, refused
-        at = d.arrivals[door.spawn.lower()] if door.spawn else d.proto.spawn
-        if not d.proto.stands(Body(*at, *self.sizes[key], d.proto.template)):
+        # Single-player's arrival (engine.scene_runtime.spawn: the marker's x/y, and in an HD-2D room the floor there
+        # nearest the marker's saved elevation, E18: _landing). Where it can't stand there, refused
+        x, y, z = d.arrivals[door.spawn.lower()] if door.spawn else (*d.proto.spawn, None)
+        at = (x, y)
+        template = d.proto.template if z is None else {**d.proto.template, "elevation": z}
+        if not d.proto.stands(Body(x, y, *self.sizes[key], template)):
             return self._refuse(m, TransferResult.FAILED)
         if d.expedition:
             if m.party is None:
@@ -542,16 +562,18 @@ class World:
                 return self._refuse(m, TransferResult.FAILED)
         if len(target.room.players) >= wire.MAX_PLAYERS:
             return self._refuse(m, TransferResult.FULL)
-        return TransferResult.MOVED if self._move(m, source, target, at) else self._refuse(m, TransferResult.FAILED)
+        return TransferResult.MOVED if self._move(m, source, target, at, z) else self._refuse(m, TransferResult.FAILED)
 
     def _refuse(self, m: Member, result: TransferResult) -> TransferResult:
         self._notice(m, result.value)
         return result
 
-    def _move(self, m: Member, source: Instance, target: Instance, at: tuple[float, float]) -> bool:
-        """Leave ``source``, join ``target`` at ``at``; on any failure joining, back where they stood (False)."""
+    def _move(self, m: Member, source: Instance, target: Instance, at: tuple[float, float],
+              elevation: float | None = None) -> bool:
+        """Leave ``source``, join ``target`` at ``at`` (and ``elevation`` px, if given); on any failure joining, back
+        where they stood (False)."""
         assert m.eid is not None
-        player = self._fresh(target, at)  # (built before anything changes)
+        player = self._fresh(target, at, elevation)  # (built before anything changes)
         old = source.room.leave(m.eid)  # no input for the old room applies from here on
         source.touching.pop(m.eid, None)
         present = set(target.room.players)

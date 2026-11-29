@@ -16,6 +16,7 @@ from ..player_actions import (
     dispatch_attack_action,
     map_input_to_actions,
 )
+from .animator import FACINGS_8, NEAREST_4
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -194,6 +195,32 @@ class PlayerController(Behaviour):
                 self._facing = "up"
             elif vy < 0:
                 self._facing = "down"
+
+    def face(self, facing: str) -> bool:
+        """Face ``facing`` (a door's arrival spot, E18): up/down/left/right, or an 8-way diagonal. This controller's
+        facing (what interaction and attacks aim by, ``mesh_entity_data["facing"]``) is 4-way: a diagonal is its
+        nearest cardinal by NEAREST_4 (up_right: right, down_left: left), as the 8-way Animator picks one for missing
+        clips. An 8-way Animator shows the diagonal itself (set_facing), and keeps it while this reports its cardinal
+        each frame (report_facing); a 4-way one shows the cardinal. Set here, not on the Animator alone, so the
+        per-frame report never turns it back (#777). False for anything else (nothing changes)."""
+        wanted = str(facing or "").strip().lower()
+        if wanted not in FACINGS_8:
+            return False
+        self._facing = NEAREST_4.get(wanted, wanted)
+        entity_data = getattr(self.entity, "mesh_entity_data", None)
+        if isinstance(entity_data, dict):
+            entity_data["facing"] = self._facing
+        for behaviour in getattr(self.entity, "mesh_behaviours_runtime", None) or ():  # (the one _notify_ tells)
+            if callable(getattr(behaviour, "report_facing", None) or getattr(behaviour, "set_facing", None)):
+                setter = getattr(behaviour, "set_facing", None)
+                if callable(setter):
+                    try:
+                        setter(wanted)  # (8-way: the diagonal; 4-way ignores one)
+                    except Exception:  # noqa: BLE001  # REASON: optional animator hooks can fail without blocking core player movement
+                        _log_swallow("PLAY-003", "PlayerController.face: the Animator's set_facing failed", once=True)
+                break
+        self._notify_animator_facing(self._facing)
+        return True
 
     def _notify_animator_facing(self, facing: str) -> None:
         behaviours = getattr(self.entity, "mesh_behaviours_runtime", [])
