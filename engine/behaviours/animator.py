@@ -14,6 +14,15 @@ NEAREST_4 = {"up_right": "right", "up_left": "left", "down_left": "left", "down_
 STOP_LATCH = 0.12  # s: a diagonal that dropped to one of its own cardinals this recently before a stop is kept...
 DIAGONAL_HOLD = 0.1  # s: ...if it had been walked at least this long (a turn's one-frame overlap is not a diagonal)
 
+
+def _directional_kind(clip: str) -> str | None:
+    """``walk`` for ``walk_down_left`` (a facing suffix, longest first), else None."""
+    for facing in sorted(FACINGS_8, key=len, reverse=True):
+        if clip.endswith("_" + facing) and len(clip) > len(facing) + 1:
+            return clip[: -len(facing) - 1]
+    return None
+
+
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import arcade
 
@@ -253,7 +262,7 @@ class SpriteAnimatorBehaviour(Behaviour):
             elif self._directional_mode == "8-way":
                 self._update_facing_8(vx, vy, speed > self._speed_threshold, dt)
             target_clip = self._resolve_directional_clip(speed > self._speed_threshold)
-            self._set_clip_if_changed(target_clip)
+            self._set_clip_if_changed(target_clip, turn=self._directional_mode in ("4-way", "8-way"))
 
         config = self.animation_configs.get(self.current_state, {})
         fps = config.get("fps", 8.0)
@@ -320,13 +329,29 @@ class SpriteAnimatorBehaviour(Behaviour):
         if isinstance(data, dict):
             data["animation_state"] = state_name
 
-    def _set_clip_if_changed(self, clip_name: str) -> None:
+    def _set_clip_if_changed(self, clip_name: str, turn: bool = False) -> None:
+        """Play ``clip_name`` from its first frame, unless ``turn`` (the directional auto-state) and it is the current
+        clip facing another way (``walk_up`` -> ``walk_up_right``, both looping): then the phase carries on, so a turn
+        doesn't snap the stride back to its first frame. The frame index scales if the frame counts differ."""
         if not clip_name:
             return
         if self.current_state == clip_name:
             return
+        old, index, timer = self.current_state, self.frame_index, self.timer
         self.play(clip_name, force=True)
         self._current_clip_name = clip_name
+        if not turn or old not in self.animations:
+            return
+        kind = _directional_kind(old)
+        if kind is None or kind != _directional_kind(clip_name):
+            return
+        if any(self.animation_configs.get(c, {}).get("mode", "loop") != "loop" for c in (old, clip_name)):
+            return
+        old_n, new_n = len(self.animations[old]), len(self.animations[clip_name])
+        if old_n and new_n:
+            self.frame_index = min(new_n - 1, index * new_n // old_n)
+            old_fps, new_fps = (float(self.animation_configs.get(c, {}).get("fps", 8.0)) for c in (old, clip_name))
+            self.timer = timer * old_fps / new_fps if old_fps > 0 and new_fps > 0 else 0.0  # the same part of a frame
 
     def _update_facing_8(self, vx: float, vy: float, moving: bool, dt: float) -> None:
         """8-way: face the nearest 45 degree sector of the velocity while moving. On a stop, undo a diagonal's drop to
