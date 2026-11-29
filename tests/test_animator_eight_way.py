@@ -116,6 +116,49 @@ def test_set_facing_is_a_command_it_turns_a_diagonal_to_its_own_cardinal_and_tak
     assert anim.current_state == "idle_down_left"
 
 
+@pytest.mark.parametrize("stale", ["down", "left", "right", "up"])
+def test_a_scripted_diagonal_survives_the_player_controllers_unchanged_report_while_standing(stale):
+    """PlayerController reports its last walked facing every frame, standing still too: repeated unchanged after a
+    set_facing command it is no news ("down" and "left" used to undo a scripted up_right on the next frame)."""
+    entity, anim = make()
+    anim.report_facing(stale)
+    move(entity, anim, 0.0, 0.0)
+    anim.set_facing("up_right")  # a cutscene turns the standing player
+    for _ in range(30):
+        anim.report_facing(stale)
+        move(entity, anim, 0.0, 0.0)
+        assert anim.current_state == "idle_up_right"
+    turn = "left" if stale == "down" else "down"
+    anim.report_facing(turn)  # a changed report is news: it turns the character as before
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == f"idle_{turn}"
+
+
+def test_walking_the_stale_reported_way_after_a_scripted_diagonal_still_turns():
+    entity, anim = make()
+    anim.report_facing("down")
+    anim.set_facing("up_right")
+    for _ in range(5):  # S held: PlayerController's facing stays "down" (unchanged), the movement turns the Animator
+        anim.report_facing("down")
+        move(entity, anim, 0.0, -150.0)
+    assert anim.current_state == "walk_down"
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_down"
+    move(entity, anim, 150.0, 150.0)  # a jump measured as movement turns it for a frame...
+    anim.report_facing("down")  # ...and the unchanged report turns it back again, as without a command
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_down"
+
+
+def test_4_way_reports_still_turn_a_set_facing_on_the_next_frame():
+    entity, anim = make(mode="4-way", facings=("up", "down", "left", "right"))
+    anim.report_facing("down")
+    anim.set_facing("left")
+    anim.report_facing("down")
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_down"
+
+
 def test_the_player_controller_reports_rather_than_commands():
     from engine.behaviours.player_controller import PlayerController
 

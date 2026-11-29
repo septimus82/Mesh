@@ -201,6 +201,8 @@ class SpriteAnimatorBehaviour(Behaviour):
         self._facing_age = 0.0
         self._was_moving = False
         self._facing4 = NEAREST_4.get(self._facing, self._facing)  # 8-way: the 4-way facing, for missing clips
+        self._last_report: str | None = None  # 8-way: the latest report_facing, and the one a set_facing command
+        self._outvoted: str | None = None  # overrode (repeated unchanged, that report doesn't undo the command)
         self._last_pos: tuple[float, float] | None = None
 
         self._apply_frame()
@@ -338,6 +340,7 @@ class SpriteAnimatorBehaviour(Behaviour):
             if facing != self._facing:
                 self._prev_facing, self._prev_held = self._facing, self._facing_age
                 self._facing, self._facing_age = facing, 0.0
+                self._outvoted = None  # walked away from a commanded facing: reports count again
         elif self._was_moving and self._facing_age < STOP_LATCH and self._prev_facing and \
                 self._prev_held >= DIAGONAL_HOLD and "_" in self._prev_facing and \
                 self._facing in self._prev_facing.split("_"):
@@ -366,9 +369,8 @@ class SpriteAnimatorBehaviour(Behaviour):
         facing_norm = str(facing or "").lower()
         if self._directional_mode == "8-way":
             if facing_norm in FACINGS_8:
-                self._facing = facing_norm
-                self._facing4 = NEAREST_4.get(facing_norm, facing_norm)
-                self._facing_age = 0.0  # a facing given, not walked: nothing for the stop latch to restore
+                self._face_8(facing_norm)
+                self._outvoted = self._last_report
             return
         if facing_norm not in FACINGS_4:
             return
@@ -377,11 +379,22 @@ class SpriteAnimatorBehaviour(Behaviour):
     def report_facing(self, facing: str) -> None:
         """A 4-way facing another behaviour worked out from the movement (PlayerController every frame, EnemyAI).
         In 8-way a cardinal the current diagonal already contains keeps the diagonal ("right" while walking up_right
-        must not turn the character); otherwise the same as set_facing."""
+        must not turn the character), and the report a set_facing command overrode, repeated unchanged, doesn't undo
+        the command (until the report changes or the character walks); otherwise the same as set_facing."""
         facing_norm = str(facing or "").lower()
-        if self._directional_mode == "8-way" and "_" not in facing_norm and facing_norm in self._facing.split("_"):
+        if self._directional_mode != "8-way":
+            self.set_facing(facing)
             return
-        self.set_facing(facing)
+        self._last_report = facing_norm
+        if facing_norm == self._outvoted:
+            return  # PlayerController's stale facing, repeated every frame while standing: the command stands
+        self._outvoted = None
+        if facing_norm in FACINGS_8 and ("_" in facing_norm or facing_norm not in self._facing.split("_")):
+            self._face_8(facing_norm)
+
+    def _face_8(self, facing: str) -> None:
+        self._facing, self._facing4 = facing, NEAREST_4.get(facing, facing)
+        self._facing_age = 0.0  # a facing given, not walked: nothing for the stop latch to restore
 
     def request_state_override(
         self,
