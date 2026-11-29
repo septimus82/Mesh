@@ -1,10 +1,11 @@
-"""The Animator's opt-in 8-way facing: sectors, clips and fallbacks, set_facing from other behaviours, the stop latch,
-and 4-way/none unchanged."""
+"""The Animator's opt-in 8-way facing: sectors, clips and fallbacks, report_facing from other behaviours and set_facing
+as a command, the stop latch, and 4-way/none unchanged."""
 import math
 
 import pytest
 
-from engine.behaviours.animator import FACINGS_8, STOP_LATCH, SpriteAnimatorBehaviour
+from engine.behaviours.animator import DIAGONAL_HOLD, FACINGS_8, STOP_LATCH, SpriteAnimatorBehaviour
+from engine.interaction import _facing_vector
 
 pytestmark = pytest.mark.fast
 DT = 1 / 60
@@ -68,12 +69,16 @@ def test_sector_boundaries_are_halfway_between_headings(degrees, facing):
     assert anim.current_state == f"walk_{facing}"
 
 
-def test_a_sheet_with_only_four_way_clips_shows_the_nearest_one_on_diagonals():
+def test_a_sheet_with_only_four_way_clips_shows_the_clip_4_way_would_on_diagonals():
     entity, anim = make(facings=("up", "down", "left", "right"))
-    move(entity, anim, *heading(45))
-    assert anim.current_state == "walk_right"  # horizontal, as 4-way breaks the tie
-    move(entity, anim, *heading(135))
+    move(entity, anim, 100.0, 100.0)  # an exact tie: horizontal, as 4-way breaks it
+    assert anim.current_state == "walk_right"
+    move(entity, anim, -100.0, 100.0)
     assert anim.current_state == "walk_left"
+    move(entity, anim, *heading(60))  # mostly up: up, as 4-way shows it (not the up_right sector's horizontal)
+    assert anim.current_state == "walk_up"
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_up"
 
 
 def test_without_directional_clips_8_way_falls_back_to_the_base_clips():
@@ -86,20 +91,41 @@ def test_without_directional_clips_8_way_falls_back_to_the_base_clips():
     assert anim.current_state == "idle"
 
 
-def test_player_controllers_four_way_facing_does_not_turn_an_8_way_diagonal():
-    """PlayerController calls set_facing with its own 4-way facing every frame ("right" while walking up_right)."""
+def test_a_reported_four_way_facing_does_not_turn_an_8_way_diagonal():
+    """PlayerController reports its own 4-way facing every frame ("right" while walking up_right)."""
     entity, anim = make()
     move(entity, anim, *heading(45), frames=5)
     for _ in range(10):  # standing, still told "right" every frame
-        anim.set_facing("right")
+        anim.report_facing("right")
         move(entity, anim, 0.0, 0.0)
     assert anim.current_state == "idle_up_right"
-    anim.set_facing("left")  # a cardinal the diagonal doesn't contain does turn it
+    anim.report_facing("left")  # a cardinal the diagonal doesn't contain does turn it
     move(entity, anim, 0.0, 0.0)
     assert anim.current_state == "idle_left"
-    anim.set_facing("down_left")  # and 8-way takes diagonals
+
+
+def test_set_facing_is_a_command_it_turns_a_diagonal_to_its_own_cardinal_and_takes_diagonals():
+    entity, anim = make()
+    move(entity, anim, *heading(45), frames=5)
+    move(entity, anim, 0.0, 0.0)
+    anim.set_facing("up")  # a cutscene's "face up"
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_up"
+    anim.set_facing("down_left")
     move(entity, anim, 0.0, 0.0)
     assert anim.current_state == "idle_down_left"
+
+
+def test_the_player_controller_reports_rather_than_commands():
+    from engine.behaviours.player_controller import PlayerController
+
+    entity, anim = make()
+    move(entity, anim, *heading(45), frames=5)
+    controller = PlayerController.__new__(PlayerController)  # only its facing hand-off, no window needed
+    controller.entity = entity
+    controller._notify_animator_facing("right")
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_up_right"
 
 
 def test_a_diagonal_stopped_with_one_key_released_a_frame_early_keeps_its_facing():
@@ -108,6 +134,50 @@ def test_a_diagonal_stopped_with_one_key_released_a_frame_early_keeps_its_facing
     move(entity, anim, 0.0, 150.0)  # D released one frame before W
     move(entity, anim, 0.0, 0.0)
     assert anim.current_state == "idle_up_right"
+
+
+def test_a_turn_through_a_one_frame_diagonal_then_a_quick_stop_faces_the_new_way():
+    entity, anim = make()
+    move(entity, anim, 150.0, 0.0, frames=20)  # right
+    move(entity, anim, *heading(45))  # W pressed one frame before D released
+    move(entity, anim, 0.0, 150.0, frames=2)  # up, briefly
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_up"
+
+
+def test_a_one_frame_tap_sideways_while_walking_does_not_leave_a_diagonal():
+    entity, anim = make()
+    move(entity, anim, 0.0, 150.0, frames=60)  # up
+    move(entity, anim, *heading(45))  # D tapped for one frame
+    move(entity, anim, 0.0, 150.0, frames=3)
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_up"
+
+
+def test_the_latch_needs_the_diagonal_walked_for_its_hold_time():
+    entity, anim = make()
+    move(entity, anim, 0.0, 150.0, frames=30)
+    move(entity, anim, *heading(45), frames=math.ceil(DIAGONAL_HOLD / DT) + 1)  # walked long enough: a real diagonal
+    move(entity, anim, 0.0, 150.0)
+    move(entity, anim, 0.0, 0.0)
+    assert anim.current_state == "idle_up_right"
+
+
+def test_an_override_ends_the_latch():
+    entity, anim = make()
+    move(entity, anim, *heading(45), frames=20)
+    move(entity, anim, 0.0, 150.0)
+    anim.animations["attack"] = ["attack"]
+    anim.request_state_override("attack", "attack", 1.0)
+    move(entity, anim, 0.0, 0.0, frames=90)  # the override runs out, standing
+    assert anim.current_state == "idle_up"
+
+
+def test_interaction_reads_an_8_way_facing_as_a_diagonal_direction():
+    entity, anim = make()
+    move(entity, anim, *heading(225), frames=3)
+    dx, dy = _facing_vector(entity)
+    assert dx == pytest.approx(-math.sqrt(0.5)) and dy == pytest.approx(-math.sqrt(0.5))
 
 
 def test_a_cardinal_walked_longer_than_the_latch_is_kept_when_stopping():
@@ -121,7 +191,7 @@ def test_a_cardinal_walked_longer_than_the_latch_is_kept_when_stopping():
 def test_a_quick_tap_in_a_new_cardinal_direction_still_turns():
     entity, anim = make()
     move(entity, anim, 150.0, 0.0, frames=20)
-    move(entity, anim, 0.0, 150.0, frames=2)  # a two-frame tap up
+    move(entity, anim, 0.0, 150.0, frames=2)  # a two-frame tap up, no overlap
     move(entity, anim, 0.0, 0.0)
     assert anim.current_state == "idle_up"
 
@@ -138,6 +208,7 @@ def test_4_way_is_unchanged_diagonals_show_the_horizontal_clip_and_diagonal_name
     move(entity, anim, *heading(45))
     assert anim.current_state == "walk_right"
     anim.set_facing("up_left")
+    anim.report_facing("up_left")
     move(entity, anim, 0.0, 0.0)
     assert anim.current_state == "idle_right"
 

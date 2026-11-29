@@ -105,11 +105,16 @@ def _facing_vector(actor: Any | None) -> tuple[float, float] | None:
                 if isinstance(raw, str) and raw.strip():
                     facing = raw.strip().lower()
                     break
+    d = 0.7071067811865476  # an 8-way Animator's diagonals
     return {
         "up": (0.0, 1.0),
         "down": (0.0, -1.0),
         "left": (-1.0, 0.0),
         "right": (1.0, 0.0),
+        "up_right": (d, d),
+        "up_left": (-d, d),
+        "down_left": (-d, -d),
+        "down_right": (d, -d),
     }.get(str(facing or ""))
 
 

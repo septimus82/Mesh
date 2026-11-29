@@ -10,8 +10,9 @@ from .registry import register_behaviour
 
 FACINGS_4 = ("up", "down", "left", "right")
 FACINGS_8 = ("right", "up_right", "up", "up_left", "left", "down_left", "down", "down_right")  # 45 deg sectors, CCW from east
-NEAREST_4 = {"up_right": "right", "up_left": "left", "down_left": "left", "down_right": "right"}  # as 4-way breaks ties
-STOP_LATCH = 0.12  # s: a diagonal that dropped to one of its own cardinals this recently before a stop is kept
+NEAREST_4 = {"up_right": "right", "up_left": "left", "down_left": "left", "down_right": "right"}  # no velocity: as 4-way
+STOP_LATCH = 0.12  # s: a diagonal that dropped to one of its own cardinals this recently before a stop is kept...
+DIAGONAL_HOLD = 0.1  # s: ...if it had been walked at least this long (a turn's one-frame overlap is not a diagonal)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import arcade
@@ -195,9 +196,11 @@ class SpriteAnimatorBehaviour(Behaviour):
         facing_default = str(self.config.get("facing_default", "down") or "down").lower()
         facings = FACINGS_8 if self._directional_mode == "8-way" else FACINGS_4
         self._facing = facing_default if facing_default in facings else "down"
-        self._prev_facing: str | None = None  # 8-way: the facing before the latest turn, and how long ago that was
+        self._prev_facing: str | None = None  # 8-way: the facing before the latest turn, how long it was held,
+        self._prev_held = 0.0  # and how long ago the turn was
         self._facing_age = 0.0
         self._was_moving = False
+        self._facing4 = NEAREST_4.get(self._facing, self._facing)  # 8-way: the 4-way facing, for missing clips
         self._last_pos: tuple[float, float] | None = None
 
         self._apply_frame()
@@ -221,6 +224,7 @@ class SpriteAnimatorBehaviour(Behaviour):
             self._override_timer -= dt
             if self._override_timer > 0.0:
                 self._set_clip_if_changed(self._override_clip)
+                self._was_moving = False  # (no stop latch after an override)
                 return
             self._override_clip = None
             self._override_state = None
@@ -321,22 +325,30 @@ class SpriteAnimatorBehaviour(Behaviour):
     def _update_facing_8(self, vx: float, vy: float, moving: bool, dt: float) -> None:
         """8-way: face the nearest 45 degree sector of the velocity while moving. On a stop, undo a diagonal's drop to
         one of its own cardinals in the last STOP_LATCH seconds: keyboard diagonals end with one key released a frame
-        or two before the other, which would otherwise leave the character facing a cardinal."""
+        or two before the other, which would otherwise leave the character facing a cardinal. Only a diagonal walked
+        for DIAGONAL_HOLD or longer: a keyboard turn passes through a diagonal for a frame too."""
         self._facing_age += dt
         if moving:
             facing = FACINGS_8[round(math.atan2(vy, vx) / (math.pi / 4)) % 8]
+            if abs(vx) >= abs(vy):  # the 4-way facing exactly as 4-way picks it, for sheets without diagonals
+                self._facing4 = "right" if vx > 0 else "left"
+            else:
+                self._facing4 = "up" if vy > 0 else "down"
             if facing != self._facing:
-                self._prev_facing, self._facing, self._facing_age = self._facing, facing, 0.0
+                self._prev_facing, self._prev_held = self._facing, self._facing_age
+                self._facing, self._facing_age = facing, 0.0
         elif self._was_moving and self._facing_age < STOP_LATCH and self._prev_facing and \
-                "_" in self._prev_facing and self._facing in self._prev_facing.split("_"):
+                self._prev_held >= DIAGONAL_HOLD and "_" in self._prev_facing and \
+                self._facing in self._prev_facing.split("_"):
             self._facing = self._prev_facing
+            self._facing4 = NEAREST_4[self._facing]
         self._was_moving = moving
 
     def _resolve_directional_clip(self, moving: bool) -> str:
         base = self._walk_clip if moving else self._idle_clip
         if self._directional_mode == "8-way":
             kind = "walk" if moving else "idle"
-            for name in (f"{kind}_{self._facing}", f"{kind}_{NEAREST_4.get(self._facing, self._facing)}"):
+            for name in (f"{kind}_{self._facing}", f"{kind}_{self._facing4}"):
                 if name in self.animations:
                     return name
             return base
@@ -348,18 +360,25 @@ class SpriteAnimatorBehaviour(Behaviour):
         return base
 
     def set_facing(self, facing: str) -> None:
-        """Face ``facing``. In 8-way the diagonals are accepted too, and a cardinal the current diagonal already
-        contains keeps the diagonal: PlayerController reports its 4-way facing every frame ("right" while walking
-        up_right), which must not turn an 8-way character."""
+        """Face ``facing`` (a command: a cutscene, a script, an AI). 8-way also takes the diagonals."""
         facing_norm = str(facing or "").lower()
         if self._directional_mode == "8-way":
-            if facing_norm not in FACINGS_8 or ("_" not in facing_norm and facing_norm in self._facing.split("_")):
-                return
-            self._facing = facing_norm
+            if facing_norm in FACINGS_8:
+                self._facing = facing_norm
+                self._facing4 = NEAREST_4.get(facing_norm, facing_norm)
             return
         if facing_norm not in FACINGS_4:
             return
         self._facing = facing_norm
+
+    def report_facing(self, facing: str) -> None:
+        """A 4-way facing another behaviour worked out from the movement (PlayerController every frame, EnemyAI).
+        In 8-way a cardinal the current diagonal already contains keeps the diagonal ("right" while walking up_right
+        must not turn the character); otherwise the same as set_facing."""
+        facing_norm = str(facing or "").lower()
+        if self._directional_mode == "8-way" and "_" not in facing_norm and facing_norm in self._facing.split("_"):
+            return
+        self.set_facing(facing)
 
     def request_state_override(
         self,

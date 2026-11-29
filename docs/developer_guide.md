@@ -588,6 +588,7 @@ Toxic horror fog (scene settings):
   - `idle_clip` (default `idle`), `walk_clip` (default `walk`), `speed_threshold` (default `1.0`).
   - `override_duration` (default `0.2`) default timer for temporary overrides.
   - `directional_mode`: set to `4-way` to use directional clips (`idle_*`/`walk_*` for up/down/left/right). `facing_default` sets the initial facing. PlayerController/EnemyAI update facing automatically so the Animator picks the right clip when directional_mode is enabled.
+  - `8-way` adds the diagonals (`idle_up_right`, `walk_down_left`, ...): the facing is the nearest 45 degree sector of the movement, falling back to the 4-way clip when a diagonal clip is missing. Behaviours report their 4-way facing with `report_facing` (a diagonal containing it is kept); `set_facing` is an exact command and takes diagonals. A diagonal walked at least 0.1 s and dropped to one of its own cardinals in the last 0.12 s before a stop is kept (keyboard diagonals end with one key released early).
 - Other behaviours can force a temporary clip: `animator.request_state_override("attack", "attack", 0.3)`; after the timer expires, idle/walk resumes based on movement.
 
 ### EnemyAI behaviour (state machine)
