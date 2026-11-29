@@ -177,9 +177,25 @@ def test_a_4_way_player_faces_its_arrival_spots_facing(four_way: RealGame, facin
     assert _facings(hero, 10, game) == [(shown, shown, shown)] * 10
 
 
+def _load(game: RealGame, slot: str) -> Any:
+    """Continue from ``slot``: the production load and the queued room change a frame later. The player then."""
+    from engine.scene_lifecycle_controller import handle_pending_scene_load
+
+    assert game.window.save_manager.load_game(slot), "the load was refused"
+    handle_pending_scene_load(game.sc)
+    game.frames(2)
+    return game.player()
+
+
+def _slot(game: RealGame, slot: str) -> Path:
+    return Path(game.window.save_manager.save_dir) / f"{slot}.json"
+
+
 @needs_window
 def test_a_save_made_after_arriving_loads_facing_the_same_way(four_way: RealGame) -> None:
-    """The production save and Continue (the room rebuilt from the save: a new player object and PlayerController)."""
+    """The production save and Continue (the room rebuilt from the save: a new player object and PlayerController).
+    The player's facing is kept in the save's meta, never on a saved object (an older engine refuses an object with a
+    field its schema lacks, and drops meta keys it doesn't know); the arrival spot's facing comes from the room."""
     game = four_way.resume()
     hero = _arrive(game, "right")
     hero.center_x += 20.0  # (somewhere else than the spot: a load must not put it back there)
@@ -187,9 +203,83 @@ def test_a_save_made_after_arriving_loads_facing_the_same_way(four_way: RealGame
     at = (hero.center_x, hero.center_y)
     assert _facings(hero, 2, game)[-1] == ("right", "right", "right")
     assert game.window.get_next_spawn_point() is None, "the arrival was consumed"
-    game.save_load("e18_facing")
-    loaded = game.player()
+    assert game.window.save_manager.save_game("e18_facing")
+    saved = json.loads(_slot(game, "e18_facing").read_text(encoding="utf-8"))
+    assert saved["meta"]["player_facing"] == "right"
+    assert [e.get("id") for e in saved["entities"] if "facing" in e] == [], "no saved object carries a facing"
+    start = game.project.start_key()
+    author(game.project, start, [{"op": "set_entity_fields", "entity_id": _spot(game.project, start)["id"],
+                                  "fields": {"facing": "up"}}])  # (the room changes after the save)
+    loaded = _load(game, "e18_facing")
     assert loaded is not hero, "rebuilt from the save"
     assert (loaded.center_x, loaded.center_y) == at, "where it was saved: no arrival applied again"
     assert game.window.get_next_spawn_point() is None
     assert _facings(loaded, 10, game) == [("right", "right", "right")] * 10
+    spot = next(s for s in game.sc.all_sprites if getattr(s, "mesh_tag", "") == "spawn_point")
+    assert spot.mesh_entity_data.get("facing") == "up", "the arrival spot's facing is the room's, as it is now"
+
+
+@needs_window
+def test_a_save_without_a_recorded_facing_loads_as_before(four_way: RealGame) -> None:
+    """A save made before E18 has no ``meta.player_facing``: the player starts facing its default. One whose value
+    is not one of the eight facings is ignored the same way."""
+    game = four_way.resume()
+    _arrive(game, "left")
+    assert game.window.save_manager.save_game("e18_old")
+    path = _slot(game, "e18_old")
+    for value in (None, "sideways"):
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        saved["meta"].pop("player_facing", None)
+        if value is not None:
+            saved["meta"]["player_facing"] = value
+        path.write_text(json.dumps(saved), encoding="utf-8")
+        loaded = _load(game, "e18_old")
+        assert _facings(loaded, 5, game) == [("down", "down", "down")] * 5, value
+
+
+@needs_window
+def test_a_scene_snapshot_never_takes_the_players_live_facing(four_way: RealGame) -> None:
+    """The editor's and console's scene save write this snapshot into the room file: the player's facing of the moment
+    (PlayerController writes it every frame) must never reach it; an arrival spot's authored facing does."""
+    game = four_way.resume()
+    hero = _arrive(game, "left")
+    game.key("D", 3)  # (turned by walking, too)
+    assert hero.mesh_entity_data["facing"] == "right"
+    snapshot = game.window.build_scene_snapshot()
+    player = next(e for e in snapshot["entities"] if e.get("id") == hero.mesh_entity_data["id"])
+    assert "facing" not in player
+    spot = next(e for e in snapshot["entities"] if e.get("tag") == "spawn_point")
+    assert spot["facing"] == "left"
+
+
+def test_a_player_without_a_room_entry_never_copies_its_live_facing_into_a_snapshot() -> None:
+    from engine.scene_runtime.persistence import _merge_authored_entity_fields
+
+    player: dict[str, Any] = {}
+    _merge_authored_entity_fields(player, {"id": "hero", "tag": "player", "x": 1.0, "facing": "left"})
+    spot: dict[str, Any] = {}
+    _merge_authored_entity_fields(spot, {"id": "spot", "tag": "spawn_point", "x": 1.0, "facing": "left"})
+    assert "facing" not in player and spot["facing"] == "left"
+
+
+def test_a_spawns_entry_turns_a_player_without_a_player_controller_as_before() -> None:
+    """The ``spawns`` path wrote ``mesh_entity_data["facing"]`` directly before E18; a player with no
+    PlayerController still gets that."""
+    hero = _player(10.0, 10.0, 0.0)
+    arrive(SimpleNamespace(window=SimpleNamespace(hd2d_world=None)), hero, {"x": 10, "y": 10, "facing": "north"})
+    assert hero.mesh_entity_data["facing"] == "north"
+
+
+def test_face_sets_the_controllers_facing_its_data_and_the_animator() -> None:
+    from engine.behaviours.player_controller import PlayerController
+
+    told: list[tuple[str, str]] = []
+    animator = SimpleNamespace(set_facing=lambda f: told.append(("set", f)),
+                               report_facing=lambda f: told.append(("report", f)))
+    hero = SimpleNamespace(mesh_entity_data={"facing": "down"}, mesh_behaviours_runtime=[])
+    controller = PlayerController(hero, SimpleNamespace())
+    hero.mesh_behaviours_runtime = [controller, animator]
+    assert controller.face("up_right") and controller._facing == "right"
+    assert hero.mesh_entity_data["facing"] == "right"
+    assert told == [("set", "up_right"), ("report", "right")]
+    assert not controller.face("north") and controller._facing == "right", "anything else changes nothing"

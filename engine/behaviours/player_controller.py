@@ -47,10 +47,6 @@ class PlayerController(Behaviour):
         self.speed = float(self.config.get("speed", 150.0))
         self._action_state = PlayerActionState()
         self._facing = "down"
-        data = getattr(entity, "mesh_entity_data", None)  # (a loaded save's: the way it faced when saved, E18)
-        saved = str(data.get("facing") or "").lower() if isinstance(data, dict) else ""
-        if saved in FACINGS_8:
-            self._facing = NEAREST_4.get(saved, saved)
 
     def update(self, dt: float) -> None:
         speed = self.speed
@@ -218,7 +214,10 @@ class PlayerController(Behaviour):
             if callable(getattr(behaviour, "report_facing", None) or getattr(behaviour, "set_facing", None)):
                 setter = getattr(behaviour, "set_facing", None)
                 if callable(setter):
-                    setter(wanted)  # (8-way: the diagonal; 4-way ignores one)
+                    try:
+                        setter(wanted)  # (8-way: the diagonal; 4-way ignores one)
+                    except Exception:  # noqa: BLE001  # REASON: optional animator hooks can fail without blocking core player movement
+                        _log_swallow("PLAY-003", "PlayerController.face: the Animator's set_facing failed", once=True)
                 break
         self._notify_animator_facing(self._facing)
         return True

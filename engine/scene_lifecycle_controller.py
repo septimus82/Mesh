@@ -399,6 +399,12 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
             entity_state.apply_pending_saved_entities(controller, pending)
         else:
             entity_state.apply_entities(controller, pending)
+    facing = None if checked is not None else getattr(controller.window.scene_loader, "last_player_facing", None)
+    player = controller._find_player_sprite() if facing else None
+    if player is not None:  # a loaded save's player faces the way it did (E18: kept in the save's meta)
+        from engine.scene_runtime.spawn import turn  # noqa: PLC0415
+
+        turn(player, facing)
     controller._scene_index = build_scene_index_from_sprites(controller.all_sprites)
     controller.entities.invalidate("scene_load")
 

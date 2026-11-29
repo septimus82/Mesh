@@ -50,7 +50,10 @@ logger = get_logger(__name__)
 
 ROOM_IDS = "room_entity_ids"
 MUSIC = "music"  # meta: the music playing when saved ({"path", "volume"}; path None: silence)
-PLAY_OWNED = ("x", "y", "elevation", "facing")  # (what play changes on an object the room has; the rest is the room's)
+PLAY_OWNED = ("x", "y", "elevation")  # (what play changes on an object the room has; the rest is the room's)
+# meta: the way the player faced when saved (E18). In the meta, not on its object: an older engine drops the meta's
+# keys it doesn't know before it validates the scene, but refuses an object with a field its schema lacks.
+PLAYER_FACING = "player_facing"
 
 
 def _zoom(scene: dict[str, Any]) -> Any:
@@ -69,20 +72,29 @@ def slim(snapshot: dict[str, Any]) -> None:
     snapshot["settings"] = {"camera": {"zoom": copy.deepcopy(zoom)}} if zoom is not None else {}
     for key in AUTHORED:
         snapshot.pop(key, None)
+    for entity in snapshot.get("entities") or []:  # (an arrival spot's facing is the room's: loading takes it from
+        if isinstance(entity, dict):  # there, and an older engine would refuse an object carrying it)
+            entity.pop("facing", None)
 
 
-def keep_facing(snapshot: dict[str, Any], controller: Any) -> None:
-    """A new save records the player's facing on its object (``facing``, E18): loading it, PlayerController starts
-    facing that way. Only saves have it: a room file written from a running game (the editor's or console's save,
-    the same snapshot) never gets the player's facing of the moment."""
+def _facing(value: Any) -> str | None:
+    from engine.behaviours.animator import FACINGS_8  # noqa: PLC0415
+
+    return value if isinstance(value, str) and value in FACINGS_8 else None
+
+
+def player_facing(controller: Any) -> str | None:
+    """The way the player faces now (``meta.player_facing`` of a new save, E18), or None."""
     finder = getattr(controller, "_find_player_sprite", None)
     data = getattr(finder() if callable(finder) else None, "mesh_entity_data", None)
-    facing = data.get("facing") if isinstance(data, dict) else None
-    if not isinstance(facing, str) or not facing or _id(data) is None:
-        return
-    for entity in snapshot.get("entities") or []:
-        if isinstance(entity, dict) and _id(entity) == _id(data) and is_player_entity_payload(entity):
-            entity["facing"] = facing
+    return _facing(data.get("facing")) if isinstance(data, dict) else None
+
+
+def saved_facing(save: dict[str, Any]) -> str | None:
+    """The way ``save``'s player faced (its ``meta.player_facing``), or None: an older save, or anything but one of
+    the eight facings."""
+    meta = save.get("meta")
+    return _facing(meta.get(PLAYER_FACING)) if isinstance(meta, dict) else None
 
 
 def room_ids(controller: Any) -> list[str]:

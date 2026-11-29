@@ -153,10 +153,19 @@ def arrive(controller: Any, player: Any, spot: Any) -> None:
         z = floor_near(world, feet.x, feet.y, elevation_of(SimpleNamespace(mesh_entity_data=spot)))
         data["elevation"] = round(z * PIXELS_PER_METRE, 3)
     facing = spot.get("facing")
-    if facing is None:
-        return
+    if facing is not None:
+        turn(player, facing)
+
+
+def turn(player: Any, facing: Any) -> None:
+    """Turn ``player`` to ``facing``: its PlayerController.face (an arrival spot's facing, a loaded save's). A player
+    without one gets ``mesh_entity_data["facing"]`` written as it is, as before E18."""
     face = next((f for b in getattr(player, "mesh_behaviours_runtime", None) or ()
                  if callable(f := getattr(b, "face", None))), None)
-    if face is None or not face(facing):
-        logger.warning("arrival facing %r not applied (a PlayerController takes up/down/left/right or an 8-way "
-                       "diagonal)", facing)
+    if face is None:
+        data = getattr(player, "mesh_entity_data", None)
+        if isinstance(data, dict):
+            data["facing"] = facing
+    elif not face(facing):
+        logger.warning("facing %r not applied (a PlayerController takes up/down/left/right or an 8-way diagonal)",
+                       facing)
