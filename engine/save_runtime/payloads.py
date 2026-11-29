@@ -518,6 +518,9 @@ def build_slot_payload(
 
     remember_removed(window.scene_controller)  # this room's collected or defeated objects, into the game state
     snapshot = window.scene_controller.build_scene_snapshot(compact=compact)
+    from engine.scene_runtime.saved_world import keep_facing
+
+    keep_facing(snapshot, window.scene_controller)  # (the player's facing: a save's alone, E18)
     controller = getattr(window, "game_state_controller", None)
     if controller is not None:
         snapshot["game_state"] = controller.export_state()

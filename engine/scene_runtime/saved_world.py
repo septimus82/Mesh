@@ -50,7 +50,7 @@ logger = get_logger(__name__)
 
 ROOM_IDS = "room_entity_ids"
 MUSIC = "music"  # meta: the music playing when saved ({"path", "volume"}; path None: silence)
-PLAY_OWNED = ("x", "y", "elevation")  # (what play changes on an object the room has; the rest is the room's)
+PLAY_OWNED = ("x", "y", "elevation", "facing")  # (what play changes on an object the room has; the rest is the room's)
 
 
 def _zoom(scene: dict[str, Any]) -> Any:
@@ -69,6 +69,20 @@ def slim(snapshot: dict[str, Any]) -> None:
     snapshot["settings"] = {"camera": {"zoom": copy.deepcopy(zoom)}} if zoom is not None else {}
     for key in AUTHORED:
         snapshot.pop(key, None)
+
+
+def keep_facing(snapshot: dict[str, Any], controller: Any) -> None:
+    """A new save records the player's facing on its object (``facing``, E18): loading it, PlayerController starts
+    facing that way. Only saves have it: a room file written from a running game (the editor's or console's save,
+    the same snapshot) never gets the player's facing of the moment."""
+    finder = getattr(controller, "_find_player_sprite", None)
+    data = getattr(finder() if callable(finder) else None, "mesh_entity_data", None)
+    facing = data.get("facing") if isinstance(data, dict) else None
+    if not isinstance(facing, str) or not facing or _id(data) is None:
+        return
+    for entity in snapshot.get("entities") or []:
+        if isinstance(entity, dict) and _id(entity) == _id(data) and is_player_entity_payload(entity):
+            entity["facing"] = facing
 
 
 def room_ids(controller: Any) -> list[str]:

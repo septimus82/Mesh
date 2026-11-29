@@ -216,14 +216,16 @@ def door(eid: str, x: float, y: float, spawn: str, size: float = 32.0) -> dict[s
 
 def world_files(crossing: dict[str, bytes], doors: list[dict[str, Any]]) -> dict[str, bytes]:
     """Two crossing rooms: ``start`` (the demo's, with ``doors``) and ``deck``, whose player stands on the east
-    platform 2 m up, with an arrival on the west platform (``high``) and one on the ground (``low``)."""
+    platform 2 m up, with an arrival on the west platform (``high``), one on the ground (``low``) and one inside the
+    hut on the east platform, where nothing stands (``walled``)."""
     def start(scene: dict[str, Any]) -> None:
         scene["entities"] += doors
 
     def deck(scene: dict[str, Any]) -> None:
         scene["entities"][0].update(x=707.0, y=384.0, elevation=64.0)
         scene["entities"] += [{"id": "high", "tag": "spawn_point", "spawn_id": "high", "x": 317.0, "y": 391.5},
-                              {"id": "low", "tag": "spawn_point", "spawn_id": "low", "x": 512.0, "y": 114.0}]
+                              {"id": "low", "tag": "spawn_point", "spawn_id": "low", "x": 512.0, "y": 114.0},
+                              {"id": "walled", "tag": "spawn_point", "spawn_id": "walled", "x": 704.0, "y": 466.0}]
 
     files = {**edited(crossing, start), DECK_SCENE: edited(crossing, deck)[SCENE]}
     files[WORLD_FILE] = json.dumps({"id": "main", "start_scene": "start", "scenes": {
@@ -253,24 +255,27 @@ def test_a_door_over_more_than_one_floor_height_loads(crossing: dict[str, bytes]
     assert make_world(world_files(crossing, [door("bridge_door", 512.0, 400.0, "high")])).defs["start"].doors
 
 
-def test_an_arrival_keeps_the_rooms_elevation_and_one_that_cant_stand_is_refused(crossing: dict[str, bytes]) -> None:
-    world = make_world(world_files(crossing, [door("up", 512.0, 200.0, "high"), door("down", 512.0, 60.0, "low")]))
+def test_an_arrival_stands_on_the_floor_at_its_marker_and_one_that_cant_stand_is_refused(
+        crossing: dict[str, bytes]) -> None:
+    """Single-player's arrival rule (engine.scene_runtime.spawn.arrive, E18): the floor under the marker nearest its
+    saved elevation, not the elevation the room's player was saved at."""
+    world = make_world(world_files(crossing, [door("up", 512.0, 200.0, "low"), door("down", 512.0, 60.0, "walled")]))
     pid, _ = world.connect(None)
-    walk_through(world, pid, 0, -1)  # into "down": the deck room's player (2 m up) can't stand on its ground arrival
+    walk_through(world, pid, 0, -1)  # into "down": its arrival inside the hut, where nothing stands
     m = world.members[pid]
     assert m.instance == world.hub.id and m.eid in world.hub.room.players, "refused: still where it was"
     assert {"v": wire.VERSION, "type": "notice", "code": "transfer_failed"} in m.outbox
     assert world.history[-1][2:] == ("transfer", pid, f"{world.hub.id} down transfer_failed")
     m.outbox.clear()
-    walk_through(world, pid, 0, 1)  # into "up": its arrival on the west platform
+    walk_through(world, pid, 0, 1)  # into "up": its arrival on the ground (the deck room's player stands 2 m up)
     m = world.members[pid]
     assert world.instances[m.instance or ""].key == "deck"
     body = world.instances[m.instance or ""].room.players[m.eid].body
-    assert (body.center_x, body.center_y) == (317.0, 391.5), "the marker's x/y"
-    assert body.mesh_entity_data["elevation"] == 64.0, "the room's player elevation, kept (single-player's rule)"
+    assert (body.center_x, body.center_y) == (512.0, 114.0), "the marker's x/y"
+    assert body.mesh_entity_data["elevation"] == 0.0, "on the ground there, not the room's player's 2 m"
     world.input(pid, {"v": wire.VERSION, "type": "input", "tick": 0, "room": m.instance, "entity": m.eid, "seq": 999, "dx": 0, "dy": -1})
     world.step()
-    assert getattr(body, "mesh_hd2d_floor", None) == "crossing/col_platform_west" and body.mesh_entity_data["elevation"] == 64.0
+    assert getattr(body, "mesh_hd2d_floor", None) == "ground" and body.mesh_entity_data["elevation"] == 0.0
 
 
 # --- before a client enters ------------------------------------------------------------------------------------------

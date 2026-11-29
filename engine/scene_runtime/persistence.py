@@ -212,6 +212,7 @@ _AUTHORED_ENTITY_FIELDS = {
     "elevation",  # HD-2D height (engine.hd2d): without it a loaded NPC on a platform drops to the ground
     "encounter_cost",
     "encounter_group",
+    "facing",  # an arrival spot's facing (E18); the player's own is only written into saves (saved_world.keep_facing)
     "flip_x",
     "follow_speed",
     "follow_target",
