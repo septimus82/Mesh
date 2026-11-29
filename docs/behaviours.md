@@ -43,8 +43,8 @@ Cycles sprite textures using named animation states.
 | walk_clip | Clip to use when speed is above threshold | string | walk |
 | speed_threshold | Minimum speed to consider the entity moving | float | 1.0 |
 | override_duration | Default duration (seconds) for temporary state overrides | float | 0.2 |
-| directional_mode | Direction handling: 'none' or '4-way' for directional idle/walk clips | string | none |
-| facing_default | Initial facing direction (up/down/left/right) used with directional_mode | string | down |
+| directional_mode | Direction handling: 'none', '4-way' or '8-way' for directional idle/walk clips | string | none |
+| facing_default | Initial facing direction (up/down/left/right; 8-way also up_right, down_left...) | string | down |
 
 Example configuration snippet:
 ```json

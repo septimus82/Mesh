@@ -339,8 +339,8 @@ class EnemyAI(Behaviour):
                 self._facing = "down"
         animator = self._get_animator_behaviour()
         if animator is not None and hasattr(animator, "set_facing"):
-            try:
-                animator.set_facing(self._facing)
+            try:  # report_facing: the Animator keeps an 8-way diagonal this 4-way facing contains
+                getattr(animator, "report_facing", animator.set_facing)(self._facing)
             except Exception as exc:  # noqa: BLE001  # REASON: runtime fallback isolation
                 _log_swallow("ENAI-005", "engine/behaviours/enemy_ai.py blanket swallow", once=True)
                 self._log_exception_once("set_facing", exc)

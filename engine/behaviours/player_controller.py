@@ -197,8 +197,8 @@ class PlayerController(Behaviour):
 
     def _notify_animator_facing(self, facing: str) -> None:
         behaviours = getattr(self.entity, "mesh_behaviours_runtime", [])
-        for behaviour in behaviours:
-            setter = getattr(behaviour, "set_facing", None)
+        for behaviour in behaviours:  # report_facing: the Animator keeps an 8-way diagonal this 4-way facing contains
+            setter = getattr(behaviour, "report_facing", None) or getattr(behaviour, "set_facing", None)
             if callable(setter):
                 try:
                     setter(facing)
