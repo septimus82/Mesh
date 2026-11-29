@@ -211,6 +211,20 @@ def test_an_old_report_is_not_outvoted_by_a_set_facing_long_after_it():
     assert anim.current_state == "idle_left"
 
 
+def test_a_set_facing_is_not_a_report_animator_updating_first():
+    """The Animator updates before EnemyAI in a frame: a swing one frame after a scripted facing still turns it."""
+    entity, anim = make()
+    enemy = _enemy(entity)
+    move(entity, anim, 0.0, 0.0)
+    enemy._update_facing_from_vector(0.0, -1.0)  # frame 1: reports "down"
+    move(entity, anim, 0.0, 0.0)
+    anim.set_facing("up")  # frame 2: a script turns it
+    move(entity, anim, 0.0, 0.0)
+    enemy._update_facing_from_vector(0.0, -1.0)  # frame 3: a swing down
+    move(entity, anim, 0.0, 0.0)
+    assert anim._facing == "down" and anim.current_state == "idle_down"
+
+
 def test_frames_without_reports_count_during_an_override_too():
     entity, anim = make()
     enemy = _enemy(entity)
