@@ -55,6 +55,7 @@ _SAVE_EXEMPT: dict[str, str] = {
     "MonsterEncounterZoneBehaviour": "Transient encounter trigger; cooldown/roll state is re-derived from scene",
     "SequencePlayer": "Transient animation sequence; re-derived on load",
     "ParticleEmitter": "Transient visual effect; no persistent state",
+    "SurfaceFX": "Cosmetic footstep marks and wet feet; transient, never saved",
 }
 
 

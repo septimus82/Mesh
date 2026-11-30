@@ -448,6 +448,13 @@ def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, 
             parse_emitter(entity["behaviour_config"][behaviour])
         except EmitterError as exc:
             raise OpError(str(exc)) from exc
+    if behaviour == "SurfaceFX":  # footstep effects: checked as the game reads them
+        from engine.surface_fx import SurfaceFxError, parse_settings  # noqa: PLC0415
+
+        try:
+            parse_settings(entity["behaviour_config"][behaviour])
+        except SurfaceFxError as exc:
+            raise OpError(str(exc)) from exc
     if behaviour == "WaterSurface":  # water's settings are checked as the game reads them (Milestone 19A)
         from engine.water import WaterError, parse_water  # noqa: PLC0415
 

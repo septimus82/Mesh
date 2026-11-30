@@ -34,6 +34,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 PIXELS_PER_METRE = 32.0
+# What a structure's floors may be for footstep effects (engine.surface_fx; Studio: its Ground type)
+STRUCTURE_SURFACES = ("dirt", "sand", "grass", "stone", "wood", "snow")
 
 
 class Hd2dSettingsError(ValueError):
@@ -53,6 +55,8 @@ class Structure:
     # drawn, so a house never hides the player behind or inside it (renderer.cutaway_cuts: only where it covers the
     # character's picture). Opt-in, per structure.
     cutaway: bool = False
+    # What its floors are for footstep effects (engine.surface_fx): one of STRUCTURE_SURFACES, or "" (none: no effects)
+    surface: str = ""
 
 
 @dataclass(frozen=True)
@@ -192,7 +196,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         where = f"settings.hd2d.structures[{i}]"
         if not isinstance(item, dict):
             raise Hd2dSettingsError(f"{where} must be an object")
-        extra = set(item) - {"id", "model", "x", "y", "elevation", "rotation", "scale", "cutaway"}
+        extra = set(item) - {"id", "model", "x", "y", "elevation", "rotation", "scale", "cutaway", "surface"}
         if extra:
             raise Hd2dSettingsError(f"{where} has unknown keys: {', '.join(sorted(extra))}")
         model = item.get("model")
@@ -208,9 +212,12 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         cutaway = item.get("cutaway", False)
         if not isinstance(cutaway, bool):
             raise Hd2dSettingsError(f"{where}.cutaway must be true or false (got {cutaway!r})")
+        surface = item.get("surface", "")
+        if surface != "" and surface not in STRUCTURE_SURFACES:
+            raise Hd2dSettingsError(f"{where}.surface must be one of {', '.join(STRUCTURE_SURFACES)} (got {surface!r})")
         structures.append(Structure(model, _number(item, "x", where, 0.0), _number(item, "y", where, 0.0),
                                     _number(item, "elevation", where, 0.0), _number(item, "rotation", where, 0.0),
-                                    _number(item, "scale", where, 1.0, 0.01, 100.0), sid, cutaway))
+                                    _number(item, "scale", where, 1.0, 0.01, 100.0), sid, cutaway, surface))
     ground = None
     if raw.get("ground") is not None:
         g = raw["ground"]
