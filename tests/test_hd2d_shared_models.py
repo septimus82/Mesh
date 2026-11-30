@@ -99,6 +99,9 @@ def test_the_same_path_in_another_project_is_another_model(tmp_path: Path) -> No
     paths.set_content_roots([tmp_path / "b"])
     second = shared_glb(paths.resolve_path("m.glb"))
     assert first is not second and facts(second) == facts(load_glb(tmp_path / "b" / "m.glb"))
+    shutil.copyfile(tmp_path / "a" / "m.glb", tmp_path / "b" / "m.glb")
+    third = shared_glb(tmp_path / "b" / "m.glb")  # (the same content in another project: named as its own file)
+    assert third.path == tmp_path / "b" / "m.glb" != first.path and facts(third) == facts(first)
 
 
 def test_it_is_bounded_and_a_huge_model_is_not_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

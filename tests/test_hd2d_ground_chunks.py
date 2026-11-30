@@ -106,20 +106,22 @@ def before(terrain: Terrain) -> Any:
 
 
 def ground(seed: int = 1, *, size: tuple[float, float] = (640.0, 500.0), cell: int = 16, base: float = 3.0,
-           origin: tuple[float, float] = (-32.0, 16.0), hilly: float = 0.6) -> Terrain:
+           origin: tuple[float, float] = (-32.0, 16.0), hilly: float = 0.6, up: float = 0.0) -> Terrain:
     rng = random.Random(seed)
     terrain = Terrain(origin, size, base, cell)
     heights = terrain.heights
     for j in range(terrain.ny + 1):
         for i in range(terrain.nx + 1):
             if rng.random() < hilly:  # hills, hollows, cliffs and, on the border, what makes skirts
-                heights[i + j * (terrain.nx + 1)] = round(40 * math.sin(i / 3) * math.cos(j / 4) + rng.choice((0, 0, 60))) * 0.25
+                heights[i + j * (terrain.nx + 1)] = round(40 * math.sin(i / 3) * math.cos(j / 4) + rng.choice((0, 0, 60))) * 0.25 + up
     return terrain
 
 
 GROUNDS = {"hilly": ground(), "flat": ground(hilly=0.0), "cut cells": ground(2, size=(333.0, 270.0), cell=32),
            "one chunk": ground(3, size=(CHUNK * 16.0, CHUNK * 16.0)), "small cells": ground(4, size=(300.0, 200.0), cell=8),
-           "no base": ground(5, base=-0.0)}
+           "no base": ground(5, base=-0.0),
+           # a chunk on all four borders, raised all over: its faces and skirts fill its casters' slot
+           "a full slot": ground(6, size=(CHUNK * 16.0, CHUNK * 16.0), hilly=1.0, up=99.0)}
 
 
 @pytest.mark.parametrize("name", GROUNDS)
@@ -128,6 +130,8 @@ def test_the_chunks_are_the_old_ones_byte_for_byte(name: str) -> None:
     want = before(terrain)
     assert build(terrain) == want and build(terrain) == want  # (made, then kept)
     assert sculpted(terrain) == want
+    if name == "a full slot":
+        assert any(not all(c == 0 for c in want[3][(k + 1) * R.CASTER_SLOT * 12 - 36:(k + 1) * R.CASTER_SLOT * 12]) for k in range(4))
     if name == "hilly":
         assert any(len(draws) == 2 for draws in want[1].values()), "gentle and steep faces"
 

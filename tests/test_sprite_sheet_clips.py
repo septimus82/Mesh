@@ -114,6 +114,16 @@ def test_a_changed_sheet_is_seen_by_its_next_new_clip(tmp_path: Path) -> None:
     assert manager.load_sprite_sheet(str(sheet), 32, 48, 1, 0)[0].image.getpixel((0, 0)) == (0, 200, 0, 255)
 
 
+def test_a_sheet_changed_before_its_first_clip_is_cut_as_the_file_is(tmp_path: Path) -> None:
+    sheet = tmp_path / "s.bmp"
+    Image.new("RGB", (128, 48), (200, 0, 0)).save(sheet)
+    manager = AssetManager()
+    manager.get_texture(str(sheet))  # (kept, and stale from here on)
+    Image.new("RGB", (128, 48), (0, 200, 0)).save(sheet)
+    for start in range(3):
+        assert manager.load_sprite_sheet(str(sheet), 32, 48, 1, start)[0].image.getpixel((0, 0)) == (0, 200, 0, 255)
+
+
 def test_a_hot_reloaded_texture_is_not_taken_for_the_old_one(tmp_path: Path) -> None:
     red, green = Image.new("RGB", (64, 48), (200, 0, 0)), Image.new("RGB", (64, 48), (0, 200, 0))
     sheet = tmp_path / "s.bmp"

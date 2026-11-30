@@ -102,6 +102,31 @@ def test_a_pinned_configs_folder_or_path_edited_in_place_is_seen(tmp_path: Path)
     assert [paths.get_content_roots() for _ in range(3)][-1] == [b / "elsewhere"]
 
 
+def test_the_same_config_pinned_again_is_read_again(tmp_path: Path) -> None:
+    a = project(tmp_path / "a")
+    config = pin(a)
+    assert [paths.get_content_roots() for _ in range(3)][-1] == [a]
+    config.content_roots = ["elsewhere"]
+    assert paths.get_content_roots() == [a]  # (edited in place: not until it is pinned, as before)
+    paths.pin_config(config)
+    assert [paths.get_content_roots() for _ in range(3)][-1] == [a / "elsewhere"]
+
+
+def test_the_modules_state_set_directly_is_seen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """(As tests of other modules do.)"""
+    a, b = project(tmp_path / "a"), project(tmp_path / "b")
+    pin(a)
+    assert [paths.get_content_roots() for _ in range(3)][-1] == [a]
+    with monkeypatch.context() as patch:
+        patch.setattr(paths, "_CACHED_CONFIG", load_config(str(b / "config.json")))
+        assert paths.get_content_roots() == [b]
+        assert paths.get_content_roots() == [b]
+    assert [paths.get_content_roots() for _ in range(3)][-1] == [a]
+    monkeypatch.setattr(paths, "_CONFIG_PINNED", False)
+    os.chdir(b)
+    assert paths.get_content_roots() == [b]
+
+
 def test_with_nothing_pinned_the_current_folder_decides_every_time(tmp_path: Path) -> None:
     a, b = project(tmp_path / "a"), project(tmp_path / "b")
     for folder in (a, b, a):

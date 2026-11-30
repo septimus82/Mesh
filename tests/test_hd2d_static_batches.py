@@ -175,6 +175,7 @@ def _scaled(model: Model, by: float) -> Model:
 
 BASE = Hd2dSettings(structures=(Structure("barrel", 100.0, 60.0, 8.0, 30.0, 1.5, "b", False, ""),
                                 Structure("fence_2m", 200.0, 60.0, 0.0, 0.0, 1.0, "f"),
+                                Structure("barrel", 140.0, 90.0, 0.0, 0.0, 1.0, "b2"),
                                 Structure("lamp_post", 256.0, 256.0, 0.0, 0.0, 1.0, "post")),
                     lights=(PointLight(256.0, 256.0, 2.5 * 32, 200.0, (1.0, 0.8, 0.5), 1.5),))
 
@@ -195,6 +196,8 @@ CHANGES = {
     "cutaway": (_with(0, cutaway=True), MODELS), "model": (_with(0, model="stairs"), MODELS),
     "signed zero": (_with(1, rotation=-0.0, elevation=-0.0), MODELS),
     "order": (dataclasses.replace(BASE, structures=BASE.structures[::-1]), MODELS),
+    "order within a model": (dataclasses.replace(BASE, structures=(BASE.structures[2], BASE.structures[1], BASE.structures[0],
+                                                                  BASE.structures[3])), MODELS),
     "one fewer": (dataclasses.replace(BASE, structures=BASE.structures[1:]), MODELS),
     "one more": (dataclasses.replace(BASE, structures=(*BASE.structures, Structure("barrel", 1.0, 2.0, id="z"))), MODELS),
     "lamp colour": (_lamp(color=(0.2, 0.8, 0.5)), MODELS), "lamp intensity": (_lamp(intensity=0.5), MODELS),
