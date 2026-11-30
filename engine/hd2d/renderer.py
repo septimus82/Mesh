@@ -18,7 +18,7 @@ from array import array
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Iterator
 
 from PIL import Image
 
@@ -658,6 +658,56 @@ def _turned(v: array, m: list[list[float]]) -> tuple[list[list[float]], array]:
     return columns, out
 
 
+_Chunk = tuple[bytes, bytes, bytes, tuple[tuple[float, ...], tuple[float, ...]]]
+# Sculpted grounds' chunk data (never a GPU object) of the rooms played last, least recently used out first: at most
+# this much; a ground over half of it isn't kept.
+TERRAIN_BYTES = 32 * 1024 * 1024
+_kept_grounds: OrderedDict[tuple[str, bytes], tuple[dict[tuple[int, int], _Chunk], int]] = OrderedDict()
+
+
+def _baked_chunk(terrain: Any, key: tuple[int, int]) -> _Chunk:
+    """A chunk's gentle and steep faces (vertices), its shape for the casters (positions, CASTER_SLOT of them, zero past
+    its own) and its box (m)."""
+    gentle, steep = terrain.chunk_mesh(*key)
+    columns = [gentle[k::8] + steep[k::8] for k in range(3)]
+    shape = array("f", bytes(CASTER_SLOT * 12))
+    for k, column in enumerate(columns):
+        cut = column[:CASTER_SLOT]
+        shape[k:3 * len(cut):3] = cut
+    x, y, z = columns
+    box = ((min(x), min(y), min(z)), (max(x), max(y), max(z))) if x else ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+    return gentle.tobytes(), steep.tobytes(), shape.tobytes(), box
+
+
+def _baked_chunks(terrain: Any) -> Iterator[tuple[tuple[int, int], _Chunk]]:
+    """Every chunk of a ground as it is now, in order: ``_baked_chunk``'s, or what it made before of the same ground. All
+    it reads is the key: the ground's place, size, base and cell (written out) and every height. (Its paint is a texture,
+    its water and surfaces are none of these.) Sculpting changes heights, and draws its chunks by ``_baked_chunk`` alone."""
+    key = (repr((terrain.origin, terrain.size, terrain.base, terrain.cell, terrain.nx, terrain.ny)),
+           array("d", terrain.heights).tobytes())
+    kept = _kept_grounds.pop(key, None)
+    if kept is not None:
+        _kept_grounds[key] = kept  # (used last)
+        yield from kept[0].items()
+        return
+    cx_n, cy_n = terrain.chunk_count()
+    made: dict[tuple[int, int], _Chunk] = {}
+    size = len(key[1])
+    for cj in range(cy_n):
+        for ci in range(cx_n):
+            chunk = _baked_chunk(terrain, (ci, cj))
+            size += len(chunk[0]) + len(chunk[1]) + len(chunk[2])
+            if size <= TERRAIN_BYTES // 2:
+                made[ci, cj] = chunk
+            else:
+                made.clear()
+            yield (ci, cj), chunk
+    if size <= TERRAIN_BYTES // 2:
+        _kept_grounds[key] = (made, size)
+        while sum(entry[1] for entry in _kept_grounds.values()) > TERRAIN_BYTES:
+            _kept_grounds.popitem(last=False)
+
+
 class Hd2dRenderer:
     def __init__(self, window: Any, settings: Hd2dSettings, resolve: Callable[[str], Path], *, batched: bool = True,
                  models: dict[str, Model] | None = None, live: Iterable[str] = ()) -> None:
@@ -998,9 +1048,8 @@ class Hd2dRenderer:
         # rain's precipitation maps draw the whole ground in one call however many chunks it has
         self._caster_buffer = self.ctx.buffer(data=bytes(cx_n * cy_n * CASTER_SLOT * 12))
         self._caster_geometry = self.ctx.geometry([self.arcade.gl.BufferDescription(self._caster_buffer, "3f", ["in_pos"])])
-        for cj in range(cy_n):
-            for ci in range(cx_n):
-                self._terrain_chunk((ci, cj))
+        for key, baked in _baked_chunks(self.terrain):
+            self._terrain_chunk(key, baked)
         if self.terrain.paint is not None:
             self.update_paint(self.terrain, (0, 0, self.terrain.nx, self.terrain.ny))
 
@@ -1079,11 +1128,11 @@ class Hd2dRenderer:
         """The sculpted ground as shadow and rain casters: one draw (positions only)."""
         return [(self._caster_geometry, None, IDENTITY)] if self._caster_geometry is not None else []
 
-    def _terrain_chunk(self, key: tuple[int, int]) -> None:
+    def _terrain_chunk(self, key: tuple[int, int], baked: _Chunk | None = None) -> None:
         """(Re)make one chunk's drawing: its gentle faces (unpainted: the ground's texture) and its steep ones
         (unpainted: earth). The new buffers are made first: if the driver refuses one, the chunk keeps its old drawing
         (and nothing leaks)."""
-        gentle, steep = self.terrain.chunk_mesh(*key)
+        gentle, steep, shape, box = baked or _baked_chunk(self.terrain, key)
         draws: list[tuple[Any, Any, tuple[float, ...]]] = []
         buffers: list[Any] = []
         gl = self.arcade.gl
@@ -1091,7 +1140,7 @@ class Hd2dRenderer:
             for data, texture in ((gentle, self._ground_texture), (steep, self._steep_texture)):
                 if not data:
                     continue
-                buffer = self.ctx.buffer(data=data.tobytes())
+                buffer = self.ctx.buffer(data=data)
                 buffers.append(buffer)
                 geometry = self.ctx.geometry([gl.BufferDescription(buffer, "3f 3f 2f", ["in_pos", "in_nrm", "in_uv"])])
                 draws.append((geometry, texture, IDENTITY))
@@ -1101,12 +1150,9 @@ class Hd2dRenderer:
             for buffer in buffers:
                 buffer.delete()
             raise
-        points = [(d[k], d[k + 1], d[k + 2]) for d in (gentle, steep) for k in range(0, len(d), 8)]
         if self._caster_buffer is not None:  # its slot in the casters' buffer (unused vertices: zero, drawn as nothing)
-            shape = array("f", [c for p in points[:CASTER_SLOT] for c in p])
-            shape.extend([0.0] * (CASTER_SLOT * 3 - len(shape)))
             try:
-                self._caster_buffer.write(shape.tobytes(), offset=self._caster_slot(key) * CASTER_SLOT * 12)
+                self._caster_buffer.write(shape, offset=self._caster_slot(key) * CASTER_SLOT * 12)
             except BaseException:
                 for geometry, _texture, _matrix in draws:
                     geometry.flush()
@@ -1115,9 +1161,7 @@ class Hd2dRenderer:
                 raise
         self._free_terrain_chunk(key)
         self._terrain_draws[key], self._terrain_buffers[key] = draws, buffers
-        self._terrain_boxes[key] = ((min(p[0] for p in points), min(p[1] for p in points), min(p[2] for p in points)),
-                                    (max(p[0] for p in points), max(p[1] for p in points), max(p[2] for p in points))) \
-            if points else ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+        self._terrain_boxes[key] = box
 
     def _caster_slot(self, key: tuple[int, int]) -> int:
         return int(key[1] * self.terrain.chunk_count()[0] + key[0])
