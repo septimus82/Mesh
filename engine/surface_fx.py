@@ -363,10 +363,10 @@ def _quad(out: list[float], corners: Any, rgba: tuple[float, float, float, float
 
 
 def build(marks: Marks, right: tuple[float, float, float], up: tuple[float, float, float],
-          light: tuple[float, float, float] = (1.0, 1.0, 1.0)) -> tuple[list[float], int, int]:
+          light: tuple[float, ...] = (1.0, 1.0, 1.0)) -> tuple[list[float], int, int]:
     """This frame's vertices: the prints' quads, then the puffs' (facing ``right`` and ``up``); (floats, prints,
     puffs)."""
-    now, out = marks.time, []
+    now, out = marks.time, list[float]()
     for born, life, opacity, rgb, corners in marks.prints:
         t = (now - born) / life
         fade = 1.0 if t <= FADE_START else 1.0 - apply_curve("linear", (t - FADE_START) / (1.0 - FADE_START))
@@ -466,7 +466,7 @@ def _layer(window: Any, marks: Marks) -> MarkLayer | None:
 
 
 def draw_3d(window: Any, vp: tuple[float, ...], part: str, *, right: tuple[float, float, float] = (1.0, 0.0, 0.0),
-            light: tuple[float, float, float] = (1.0, 1.0, 1.0)) -> int:
+            light: tuple[float, ...] = (1.0, 1.0, 1.0)) -> int:
     """An HD-2D frame's marks (``engine.hd2d.renderer``): ``prints`` before its characters (writes this frame's
     buffer), ``puffs`` after them. Returns the draws made (0 when there are no marks)."""
     marks = getattr(window, "surface_marks", None)

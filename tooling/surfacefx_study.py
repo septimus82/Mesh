@@ -413,7 +413,7 @@ def two_d(w: Walk, out: Path | None = None) -> dict[str, Any]:
 def _gl_counts(window: Any) -> dict[str, int]:
     from hd2d_demo import _gl_counts as counts
 
-    return counts(window.ctx)
+    return dict(counts(window.ctx))
 
 
 def evidence(out: Path, only: list[str] | None = None) -> dict[str, Any]:
