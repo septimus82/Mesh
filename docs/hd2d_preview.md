@@ -299,5 +299,4 @@ sounds, plus Mesh's engine.
   everything else, however close, still cast its shadows. A light inside a larger model, such as a lantern built into a
   house model, is still blocked by that model: make the lantern a model of its own.
 - **The world's edges.** The village's ground stops at the room's edge, and there is no distant scenery.
-- **Not supported:** weather, depth of field and other post-processing effects.
 - **Not a web target.** HD-2D games are not exported to the web.

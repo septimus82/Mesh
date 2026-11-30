@@ -1,6 +1,7 @@
 # HD-2D rooms draw the room's effect particles (#780): design
 
-Status: Phase 1 design (code read only, nothing run). Branch `fix/780-hd2d-particles` from `b7d32d1f`.
+Status: implemented on branch `fix/780-hd2d-particles` (from `b7d32d1f`); this note was written before the code (Phase 1),
+its decisions and the billboard nudge are recorded below.
 
 ## Root cause
 
@@ -53,7 +54,7 @@ drawn:
 - not anchored (`base_y is None`: particles spawned by third-party code): on the floor where the particle is,
   `ground_height(x, y)`, lifted by half its height.
 
-The anchor comes from `particles.anchor_of(sprite)`, which returns `(bottom, elevation)` or `None`, read with
+The anchor comes from `particles_core.anchor_of(sprite)`, which returns `(bottom, elevation)` or `None`, read with
 `getattr` so headless doubles keep working. `emit_hit_effect`, `emit_collect_effect` and `emit_death_effect` take an
 optional `anchor=` sprite. The actor or target is passed at `events.py:37` and `61` and `projectile.py:189`. For a
 pickup, `on_collectible_event` resolves the collector by name, as `on_damage_event` already does, because the
