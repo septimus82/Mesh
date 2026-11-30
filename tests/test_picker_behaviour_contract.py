@@ -340,6 +340,17 @@ def _particles(g: RealGame) -> None:
     assert system.count_alive(g.named("Chimney").mesh_id) > 0
 
 
+def _footsteps(g: RealGame) -> None:
+    from engine.surface_fx import PRINT_RGB
+
+    marks = getattr(g.window, "surface_marks", None)
+    assert marks is None or not (marks.prints or marks.puffs), "a visit starts without footprints"
+    g.frames(90)  # (walking its route over the sand)
+    marks = g.window.surface_marks
+    assert g.behaviour("Strider", "SurfaceFX").steps >= 4
+    assert len(marks.prints) >= 4 and {p[3] for p in marks.prints} == {PRINT_RGB["sand"]}, "sand footprints"
+
+
 def _animates(g: RealGame) -> None:
     flag = g.named("Flag")
     seen = set()
@@ -539,6 +550,10 @@ ROWS: dict[str, Row] = {
                                 _shown_by_flag, KEPT, _shown_by_flag_kept),
     "TimeOfDayGate": Row(place("Owl", X, Y, ("TimeOfDayGate", {"start_hour": 20, "end_hour": 5})), _hours),
     "ParticleEmitter": Row(place("Chimney", X, Y, ("ParticleEmitter", {"mode": "burst", "count": 8})), _particles),
+    "SurfaceFX": Row(place("Strider", 200, Y, ("Patrol", {"patrol_points": [{"x": 460, "y": Y}, {"x": 200, "y": Y}],
+                                                          "patrol_speed": 120}), ("SurfaceFX", {}))
+                     + [{"op": "paint_tiles", "layer": "ground", "tile": 6,  # (the starter's Sand, mid-room)
+                         "cells": [[c, r] for c in range(4, 16) for r in range(6, 10)]}], _footsteps),
     # --- Lighting
     "LightSource": Row(place("Lantern", X, Y, ("LightSource", {"radius": 96}))
                        + [{"op": "set_room_lighting", "enabled": True}], _carried_light),

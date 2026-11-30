@@ -448,6 +448,13 @@ def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, 
             parse_emitter(entity["behaviour_config"][behaviour])
         except EmitterError as exc:
             raise OpError(str(exc)) from exc
+    if behaviour == "SurfaceFX":  # footstep effects: checked as the game reads them
+        from engine.surface_fx import SurfaceFxError, parse_settings  # noqa: PLC0415
+
+        try:
+            parse_settings(entity["behaviour_config"][behaviour])
+        except SurfaceFxError as exc:
+            raise OpError(str(exc)) from exc
     if behaviour == "WaterSurface":  # water's settings are checked as the game reads them (Milestone 19A)
         from engine.water import WaterError, parse_water  # noqa: PLC0415
 
@@ -3706,10 +3713,11 @@ def place_structure(scene: Doc, model: str, x: float, y: float, elevation: float
 
 
 def set_structure(scene: Doc, structure_id: str, x: Any = _UNSET, y: Any = _UNSET, elevation: Any = _UNSET,
-                  rotation: Any = _UNSET, scale: Any = _UNSET, cutaway: Any = _UNSET) -> Doc:
+                  rotation: Any = _UNSET, scale: Any = _UNSET, cutaway: Any = _UNSET, surface: Any = _UNSET) -> Doc:
     """Move, raise, turn or resize a placed structure (px, degrees); settings left out stay as they are.
     ``cutaway`` (true/false): in play, the part of it between the camera and the player is not drawn, so a house never
-    hides the player behind or inside it."""
+    hides the player behind or inside it. ``surface``: what its floors are for footstep effects (SurfaceFX): dirt,
+    sand, grass, stone, wood or snow; "" for none (no effects on it)."""
     out = copy.deepcopy(scene)
     _hd2d_block(out)
     entry = find_structure(out, structure_id)
@@ -3729,6 +3737,16 @@ def set_structure(scene: Doc, structure_id: str, x: Any = _UNSET, y: Any = _UNSE
             entry["cutaway"] = True
         else:
             entry.pop("cutaway", None)
+    if surface is not _UNSET:
+        from engine.hd2d.settings import STRUCTURE_SURFACES  # noqa: PLC0415
+
+        if surface not in ("", None, *STRUCTURE_SURFACES):
+            raise OpError(f"A structure's ground type must be one of {', '.join(STRUCTURE_SURFACES)}, or none "
+                          f"(got {surface!r}).")
+        if surface:
+            entry["surface"] = surface
+        else:
+            entry.pop("surface", None)
     return _checked_structures(out)
 
 

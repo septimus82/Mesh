@@ -1630,6 +1630,34 @@ Example configuration snippet:
 }
 ```
 
+## SurfaceFX
+Footstep effects: dust, footprints and wet prints matching the ground it walks on.
+
+| Name | Description | Type | Default |
+| --- | --- | --- | --- |
+| enabled | On | bool | True |
+| preset | standard, subtle or strong | string | standard |
+| dust | Dust, 0-2 (-1: the preset's) | float | -1.0 |
+| footprint_lifetime | How long a footprint lasts, s (-1: the preset's) | float | -1.0 |
+| wet_prints | Wet footprints after walking through water | bool | True |
+| footprint_opacity | How dark a fresh footprint is, 0-1 (-1: the preset's) | float | -1.0 |
+| stride | A step every this many px walked (0: from its height) | float | 0.0 |
+| contact_frames | Its walk's frames where a foot comes down (empty: by distance walked) | array | [] |
+
+Example configuration snippet:
+```json
+{
+  "name": "ExampleEntity",
+  "sprite": "assets/example.png",
+  "behaviours": ["SurfaceFX"],
+  "behaviour_config": {
+    "SurfaceFX": {
+      "enabled": "<value>"
+    }
+  }
+}
+```
+
 ## SwitchInteract
 Emits an event when interacted with.
 

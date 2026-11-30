@@ -104,6 +104,10 @@ GUIDES: dict[str, Guide] = {
                         ("start_hour", "end_hour"), {"start_hour": "From hour", "end_hour": "Until hour"}),
     "ParticleEmitter": _G("Particles", "Smoke, sparks, dust: little particles from the object.", "Appearance",
                           ("preset", "mode", "count")),
+    "SurfaceFX": _G("Footstep effects", "Dust, footprints and wet prints on the ground it walks on (paint Earth, Sand "
+                    "or Stone, or set a tile's or structure's ground type).", "Appearance",
+                    ("enabled", "preset", "dust", "footprint_lifetime", "wet_prints"),
+                    {"footprint_lifetime": "Footprints last (s)", "wet_prints": "Wet prints"}),
     # --- Lighting
     "LightSource": _G("Carry a light", "A light that moves with the object (a torch, a lantern carrier).", "Lighting",
                       ("radius", "color", "flicker_enabled"), {"radius": "Size", "color": "Colour", "flicker_enabled": "Flicker"}),

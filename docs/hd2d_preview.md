@@ -250,6 +250,19 @@ Under **Wind and motion** in the 3D view's panel:
   brush ("One thing at a time..."); a small dense dab places one. The small tree blocks like the boulder. A torch's
   flame doesn't light its surroundings: put a lamp beside it for that.
 
+## Effect particles
+
+Hit, pickup and death bursts, and the particles of a **ParticleEmitter** behaviour, appear in an HD-2D room. They
+appear where they would in a 2D room, as seen from the game's camera.
+
+- They're drawn on the character or object that made them, at its height: a hit on someone standing on a platform
+  or a bridge shows on them up there. Particles that fall below that character's feet lie on its floor rather than
+  sinking into it.
+- Buildings and characters in front of them hide them. They take the room's light as the characters do, and they
+  don't glow, just as in a 2D room.
+- A ParticleEmitter's **offset** moves its particles up the character's picture, as it does on a 2D map.
+- They show in play and in exported games. Studio's editing view doesn't show them, just as its 2D view doesn't.
+
 ## Seeing through buildings (cutaway)
 
 A building can hide the player who walks behind or into it. Select the building and switch on
@@ -259,6 +272,69 @@ the player stays in view.
 - Walls, collision and shadows stay as they are.
 - Leave it off for bridges and hills: their cover is meant to be seen.
 - The template's cottage and shop have it on.
+
+## Footstep effects (SurfaceFX)
+
+A character with **Footstep effects** kicks up dust and leaves footprints that match the ground it walks on. After it
+walks through water, it also leaves a short trail of wet prints. The effects are only for show: movement, collision,
+saves and multiplayer don't change, and every print fades away.
+
+**Turning it on.** Select the player, or any character, and use **+ Add behaviour > Appearance > Footstep effects**.
+Adding it to the player adds it in every room, because the player is shared. Its settings:
+
+| Setting | What it does |
+|---|---|
+| On | Switches the effects off without removing the behaviour. |
+| Preset | `standard`, `subtle` or `strong`: the starting dust, footprint life and darkness. Type the name. |
+| Dust | 0 to 2: how much dust each step kicks up (0: none). -1 uses the preset's value. |
+| Footprints last (s) | 0.5 to 60 seconds before a print has faded. -1 uses the preset's value. |
+| Wet prints | Wet footprints after walking out of water. |
+| More settings | Footprint darkness (0 to 1), stride (8 to 128 px per step; 0 makes it three quarters of the character's height, about 4 steps a second at the player's speed) and contact frames (see below). |
+
+Press **F4** to see the effects while playing. Nothing appears while you edit.
+
+**Telling it what the ground is.** Footstep effects never guess from colours. Ground it hasn't been told about gets
+no effects.
+
+- **HD-2D ground:** paint it with **Earth**, **Sand** or **Stone** (Shaping and painting the ground). Earth and Mud
+  get dust and prints, Sand gets lighter dust and prints, and Stone gets wet prints only. Unpainted ground, and ground
+  painted Grass, gets no effects, because painting Grass is the same as leaving the ground unpainted.
+- **HD-2D structures:** select a placed structure and click **Ground type** until it shows what its floors are made
+  of: Dirt, Sand, Grass, Stone, Wood or Snow. The setting covers all of that structure's floors, and is kept for each
+  placed copy. **None**, the default, gives no effects. Wood and Stone take wet prints only. Snow takes prints but no
+  dust.
+- **2D maps:** each tile can carry a `surface` property. The starter tileset already has one on its ground tiles:
+  Path is dirt, Sand is sand, Stone floor and Cobbles are stone, Wood floor is wood, Grass and Flowers are grass, and
+  Carpet has none. Projects made before this keep their own copy of the tileset without the property. Studio can't
+  edit tile properties yet. To give a tileset of your own surfaces, add the property in Tiled, or in the tileset's
+  JSON, on each tile that needs it:
+
+  ```json
+  {"id": 5, "properties": [{"name": "surface", "type": "string", "value": "sand"}]}
+  ```
+
+  The value must be dirt, sand, grass, stone, wood or snow; any other value gives no effects, and the log says so
+  once per room. Mesh uses the topmost layer under the characters whose
+  tile has the property.
+
+**Water.** Ripples, splashes and step sounds belong to the water: a pond's WaterSurface, or a river's wading.
+Footstep effects add nothing in water, so nothing is ever drawn twice. A pond only ripples for the characters its
+Target tags name (the player by default). To make an NPC ripple a pond, add the NPC's tag to that pond's Target tags.
+
+**Steps.** A step comes every stride walked. Standing still, turning on the spot or walking into a wall makes none.
+If the character has an animation that shows the walk, put the frames where a foot comes down in **contact frames**
+(for example `[1, 3]`) to time the steps to them.
+
+**Limits.**
+
+- At most 160 footprints and 128 dust puffs exist in a room at once. When there are more, the oldest give way. At
+  the default speed that is enough for the player and two others with the strong preset: their prints fade first.
+- Footprints, dust and wet feet are cleared when the room changes and are never saved. A save does keep the room as
+  you made it, so the Footstep effects settings and each structure's Ground type are in it, as See-through is.
+- A structure's Ground type is new. A project that uses it, opened in an older Mesh, shows that room in 2D: the older
+  Mesh refuses settings it doesn't know. A Ground type this Mesh doesn't know (from a newer one) is set aside with a
+  note in the log, and the room still plays in HD-2D.
+- Prints are drawn on the floor under the characters. Walls and railings in front of a print hide it.
 
 ## Sharing your game
 
@@ -286,5 +362,4 @@ sounds, plus Mesh's engine.
   everything else, however close, still cast its shadows. A light inside a larger model, such as a lantern built into a
   house model, is still blocked by that model: make the lantern a model of its own.
 - **The world's edges.** The village's ground stops at the room's edge, and there is no distant scenery.
-- **Not supported:** weather, particles, depth of field and other post-processing effects.
 - **Not a web target.** HD-2D games are not exported to the web.
