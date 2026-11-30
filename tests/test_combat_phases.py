@@ -168,3 +168,19 @@ def test_guard_reduces_but_never_prevents_damage() -> None:
 def test_no_guard_is_unchanged() -> None:
     state, result = resolve_attack(_spec(3.5), TargetState(hp=12.0, max_hp=12.0))
     assert (state.hp, result.applied_damage, result.guarded) == (8.5, 3.5, False)
+
+
+def test_segment_hits_box() -> None:
+    from engine.combat_phases import segment_hits_box
+
+    box = ((1.0, 1.0), (2.0, 1.03))  # a thin box
+    assert segment_hits_box((0.0, 0.5), (3.0, 0.5), *box) is False  # passes beside it
+    assert segment_hits_box((1.5, 0.0), (1.5, 3.0), *box)  # straight through its thin side
+    assert segment_hits_box((0.0, 1.01), (0.5, 1.01), *box) is False  # stops short
+    assert segment_hits_box((1.2, 1.01), (1.3, 1.01), *box)  # inside it
+
+
+def test_lock_defaults_to_a_quarter_of_the_windup() -> None:
+    p = AttackPattern.from_config({"name": "slam", "windup_s": 2.0, "recovery_s": 1.0})
+    assert (p.windup, p.lock) == (40, 10)
+    assert AttackPattern.from_config({"windup_s": 2.0, "lock_s": 0.0}).lock == 0  # (said outright: tracks to the end)

@@ -22,7 +22,7 @@ pytestmark = [pytest.mark.integration,  # (a generated project in a temporary fo
               pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
 
 FRAMES_PER_TICK = 60 // TICK_HZ
-SWING, SNAP, WALL, RESPAWN, LEASH = "Swing", "Snap", "Wall", "Respawn", "Leash"
+SWING, SNAP, WALL, RESPAWN, LEASH, SHELTER = "Swing", "Snap", "Wall", "Respawn", "Leash", "Shelter"
 TARGET = ("Health", {"max_hp": 1000.0, "hp": 1000.0})
 SNAP_PATTERN = {"name": "snap", "windup_s": 0.5, "lock_s": 0.1, "recovery_s": 0.5, "damage": 10.0,
                 "start_range": 1.2, "telegraph": True, "area": {"shape": "box", "reach": 1.5, "radius": 0.4}}
@@ -37,17 +37,15 @@ def _attacker(**over: Any) -> tuple[str, dict[str, Any]]:
 def running(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RealGame]:
     base = tmp_path_factory.mktemp("c1")
     project = new_project(base / "game")
-    rooms = {name: project.add_room(name) for name in (SWING, SNAP, WALL, RESPAWN, LEASH)}
+    rooms = {name: project.add_room(name) for name in (SWING, SNAP, WALL, RESPAWN, LEASH, SHELTER)}
     project.save()
-    room = rooms[SWING]  # (one shared player in every room: Project.player)
-    if True:
-        (shared,) = project.shared_players(room)
-        param = {"op": "set_behaviour_param", "entity_id": shared}
-        author(project, room, [{"op": "add_behaviour", "entity_id": shared, "behaviour": "Health"},
-                               {**param, "behaviour": "Health", "param": "max_hp", "value": 100.0},
-                               {**param, "behaviour": "Health", "param": "hp", "value": 100.0},
-                               {"op": "add_behaviour", "entity_id": shared, "behaviour": "AutoAttack"}])
-    author(project, rooms[SWING], batch(place("Dummy", 200, 120, TARGET, tag="enemy"),
+    (shared,) = project.shared_players(rooms[SWING])  # (one shared player in every room: Project.player)
+    param = {"op": "set_behaviour_param", "entity_id": shared}
+    author(project, rooms[SWING], [{"op": "add_behaviour", "entity_id": shared, "behaviour": "Health"},
+                                   {**param, "behaviour": "Health", "param": "max_hp", "value": 100.0},
+                                   {**param, "behaviour": "Health", "param": "hp", "value": 100.0},
+                                   {"op": "add_behaviour", "entity_id": shared, "behaviour": "AutoAttack"}])
+    author(project, rooms[SWING], batch(place("Dummy", 200, 120, TARGET, tag="enemy", respawn=True),
                                         place("Other", 200, 40, TARGET, tag="enemy")))
     author(project, rooms[SNAP], batch(place("Snapper", 200, 120, ("Health", {"max_hp": 1000.0, "hp": 1000.0}),
                                              _attacker(), tag="enemy")))
@@ -61,6 +59,9 @@ def running(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RealGame]:
                                               ("PatternAttacker", {"patterns": [SNAP_PATTERN], "aggro_range": 160.0,
                                                                    "leash_range": 48.0, "speed": 60.0}),
                                               tag="enemy")))
+    author(project, rooms[SHELTER], batch(place("Sheltered", 200, 120, ("Health", {"max_hp": 1000.0, "hp": 1000.0}),
+                                                _attacker(), tag="enemy"),
+                                          place("Rock", 400, 40, solid=True)))  # (moved between them in the test)
     launch = base / "elsewhere"
     launch.mkdir()
     with real_game(project, launch) as started:
@@ -107,11 +108,11 @@ def test_engage_swings_on_the_interval_until_cancelled(game: RealGame) -> None:
     assert len(hits) in (3, 4) and all(h["amount"] == 10.0 and h["target"] == "Dummy" for h in hits)
     assert game.behaviour("Dummy", "Health").hp == 1000.0 - 10.0 * len(hits)
     assert game.window.scene_controller is not None and fighter.target is not None
-    game.key("SPACE")  # cancel
     game.heard.clear()
+    game.key("SPACE")  # cancel
+    assert [p["reason"] for p in game.events("auto_attack_cancelled")] == ["player"]
     game.frames(3 * 60)
     assert fighter.target is None and not _hits(game)
-    assert game.events("auto_attack_cancelled") == [] or True  # (its event was emitted before the clear)
 
 
 def test_swing_facing_points_at_the_target(game: RealGame) -> None:
@@ -200,9 +201,11 @@ def test_guard_cuts_damage_never_all_and_pauses_swings(game: RealGame) -> None:
     fighter = _fighter(game)
     assert fighter.guarding and game.player().mesh_guard == pytest.approx(0.65)
     game.heard.clear()
+    defense = 100.0 - health.hp  # (nothing yet)
     health.apply_damage(20.0, source_entity="test")
-    assert 0 < 100.0 - health.hp == pytest.approx(20.0 * 0.35 - 0.0, abs=2.0)
-    taken = 100.0 - health.hp
+    taken = 100.0 - health.hp - defense
+    stats = game.window.game_state_controller.get_player_stats()  # (Health takes the player's defence off first)
+    assert taken == pytest.approx((20.0 - float(stats.get("defense", 0))) * 0.35, abs=1e-6) and taken > 0
     game.frames(2 * 60)
     assert not _hits(game)  # no swing lands while guarding
     game.window.dispatch_event("on_key_release", optional_arcade.arcade.key.LSHIFT, 0)
@@ -240,7 +243,8 @@ def test_phases_are_fixed_ticks_and_damage_only_at_impact(game: RealGame) -> Non
     impact_tick = pa.tick_count
     assert impact_tick - start == round(0.5 * TICK_HZ)  # the windup, in ticks
     assert game.events("enemy_attack_commit") and game.events("enemy_attack_impact")[0]["hits"] == ["Player"]
-    assert health.hp == pytest.approx(hp0 - 10.0, abs=0.01) or health.hp < hp0
+    stats = game.window.game_state_controller.get_player_stats()
+    assert health.hp == pytest.approx(hp0 - (10.0 - float(stats.get("defense", 0))), abs=1e-6)
     assert _run_to(game, "enemy_attack_done")
     assert pa.tick_count - impact_tick == round(0.5 * TICK_HZ)  # (active 1 tick, then the recovery's ticks)
 
@@ -331,3 +335,114 @@ def test_scene_file_keeps_respawn(running: RealGame, tmp_path: Path) -> None:
     entities = json.loads(path.read_text(encoding="utf-8"))["entities"]
     flags = {e.get("name"): e.get("respawn") for e in entities if e.get("name") in ("Comes back", "Stays gone")}
     assert flags == {"Comes back": True, "Stays gone": None}
+
+
+def test_a_target_out_of_reach_at_the_impact_is_missed(game: RealGame) -> None:
+    _enter(game, SWING)
+    _place_player(game, 170, 120)
+    game.key("SPACE")
+    game.heard.clear()
+    while not game.events("auto_attack_swing"):
+        game.frames(1)
+    dummy = game.named("Dummy")
+    dummy.center_x += 60  # stepped out of reach (still within the leash) inside the swing's windup
+    game.frames(15)
+    assert game.events("auto_attack_miss") and not _hits(game)
+    game.key("SPACE") if _fighter(game).target is not None else None
+
+
+def test_no_approach_step_while_walking_and_one_per_engagement(game: RealGame) -> None:
+    _enter(game, SWING)
+    _place_player(game, 115, 120)
+    game.window.dispatch_event("on_key_press", optional_arcade.arcade.key.S, 0)  # walking (south)
+    game.frames(2)
+    game.key("SPACE")
+    game.frames(30)
+    game.window.dispatch_event("on_key_release", optional_arcade.arcade.key.S, 0)
+    assert not game.events("auto_attack_step")
+    game.key("SPACE")
+    _place_player(game, 115, 120)
+    game.key("SPACE")
+    dummy = game.named("Dummy")
+    for _ in range(4 * 60):  # it backs off slowly: one step, never followed
+        dummy.center_x += 0.4
+        game.frames(1)
+    assert len(game.events("auto_attack_step")) == 1
+    game.key("SPACE")
+
+
+def test_a_long_frame_runs_five_ticks_at_most(game: RealGame) -> None:
+    _enter(game, SWING)
+    fighter = _fighter(game)
+    before = fighter.tick_count
+    game.window.dispatch_event("on_update", 2.0)  # a two-second stall
+    assert fighter.tick_count - before <= 5
+
+
+def test_a_deliberate_cancel_drops_a_queued_heavy(game: RealGame) -> None:
+    _enter(game, SWING)
+    _place_player(game, 170, 120)
+    game.key("SPACE")
+    game.heard.clear()
+    while not game.events("auto_attack_swing"):
+        game.frames(1)
+    game.key("F")  # queued behind the ordinary swing...
+    game.key("SPACE")  # ...then a deliberate stop
+    game.frames(60)
+    assert _fighter(game).target is None and not _hits(game, heavy=True) and not game.events("auto_attack_engaged")
+
+
+def test_combat_waits_while_a_conversation_shows(game: RealGame, monkeypatch: pytest.MonkeyPatch) -> None:
+    _enter(game, SNAP)
+    _place_player(game, 200, 150)
+    game.key("SPACE")
+    game.frames(5)
+    monkeypatch.setattr(game.window, "is_dialogue_active", lambda: True)
+    game.heard.clear()
+    game.frames(3 * 60)
+    assert not _hits(game) and not game.events("enemy_attack_impact")
+    monkeypatch.undo()
+    game.frames(3 * 60)
+    assert _hits(game) and game.events("enemy_attack_impact")
+    game.key("SPACE")
+
+
+def test_an_enemy_impact_never_lands_through_a_wall(game: RealGame) -> None:
+    _enter(game, SHELTER)
+    _place_player(game, 200, 150)  # north of it: in its area once it faces up
+    health = next(b for b in game.player().mesh_behaviours_runtime if type(b).__name__ == "Health")
+    assert _run_to(game, "enemy_attack_windup")
+    rock = game.named("Rock")
+    from engine.physics_model import entity_aabb
+
+    me, hero = entity_aabb(game.named("Sheltered")), entity_aabb(game.player())
+    foot = entity_aabb(rock)  # its footprint (its collider) between their footprints, in the area, after it took aim
+    rock.center_x += me.x - foot.x
+    rock.center_y += (me.y + hero.y) / 2 - foot.y
+    hp0 = health.hp
+    assert _run_to(game, "enemy_attack_impact", 60)
+    assert game.events("enemy_attack_impact")[0]["hits"] == [] and health.hp == hp0
+
+
+def test_an_attacker_hidden_mid_windup_drops_its_attack(game: RealGame) -> None:
+    _enter(game, SNAP)
+    snapper = game.named("Snapper")
+    _place_player(game, 200, 150)
+    assert _run_to(game, "enemy_attack_windup")
+    game.frames(3)
+    assert snapper.mesh_telegraph is not None
+    snapper.visible = False  # (as ConditionalActivator hides one)
+    game.frames(2)
+    assert snapper.mesh_telegraph is None and _snapper(game).run is None
+    snapper.visible = True
+
+
+def test_a_save_lists_respawning_objects_among_the_rooms(game: RealGame) -> None:
+    import json
+
+    _enter(game, RESPAWN)
+    manager = game.window.save_manager
+    assert manager.save_game("c1_ids")
+    meta = json.loads(Path(manager.get_save_path("c1_ids")).read_text(encoding="utf-8"))["meta"]
+    ids = set(meta.get("room_entity_ids") or [])
+    assert game.named("Comes back").mesh_entity_data["id"] in ids

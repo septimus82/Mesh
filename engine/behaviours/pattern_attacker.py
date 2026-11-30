@@ -92,7 +92,7 @@ class PatternAttacker(Behaviour):
         self.tick_count = 0
         self._acc = 0.0
         self._flash = 0
-        self._hp = self._health_hp()
+        self._hp: float | None = None  # (read on the first update: a loaded save may restore a lower one first)
         body: Any = entity  # (the entity, for its runtime attributes: mesh_telegraph, mesh_velocity_*)
         self.body = body
         body.mesh_telegraph = None
@@ -147,9 +147,21 @@ class PatternAttacker(Behaviour):
         return math.hypot(point[0] - self.home[0], point[1] - self.home[1]) <= self.leash_range
 
     # ------------------------------------------------------------------ per frame
+    def blocked(self) -> bool:
+        """Paused, game over, or a conversation showing: it waits (as the player's AutoAttack does)."""
+        window = self.window
+        if getattr(window, "paused", False) or getattr(window, "game_over", False):
+            return True
+        is_dialogue = getattr(window, "is_dialogue_active", None)
+        return bool(callable(is_dialogue) and is_dialogue())
+
     def update(self, dt: float) -> None:
-        if not alive(self.entity):
+        if not alive(self.entity):  # hidden or beaten: an attack under way is dropped, nothing left on the ground
             self.body.mesh_telegraph = None
+            self.run = None
+            return
+        if self.blocked():
+            self.body.mesh_velocity_x = self.body.mesh_velocity_y = 0.0
             return
         hp = self._health_hp()
         if hp is not None and self._hp is not None and hp < self._hp:
@@ -282,6 +294,8 @@ class PatternAttacker(Behaviour):
             if s is self.entity or getattr(s, "mesh_tag", None) != self.target_tag or not alive(s):
                 continue
             if not run.hits(centre_m(s), pad_m(s)) or not same_level(world, self.entity, s):
+                continue
+            if not line_clear(self.window, self.entity, s):  # (behind a wall in the area: sheltered)
                 continue
             health = behaviour_named(s, "Health")
             if health is not None:

@@ -24,7 +24,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
-from engine.combat_phases import TICK_HZ, Cooldown, approach_step, cardinal, in_front, in_reach, ticks
+from engine.combat_phases import TICK_HZ, Cooldown, approach_step, cardinal, in_front, in_reach, segment_hits_box, ticks
 from engine.event_emit import emit_gameplay_event
 from engine.hd2d.world import World, elevation_of, same_level
 from engine.physics_model import entity_aabb
@@ -103,14 +103,14 @@ def line_clear(window: Any, a: Any, b: Any) -> bool:
     solids = [s for s in (getattr(controller, "solid_sprites", None) or ()) if s is not a and s is not b]
     if not solids:
         return True
-    steps = max(1, int(((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 * PX / 8))
     za = elevation_of(a)
-    boxes = [(entity_aabb(s), s) for s in solids if not isinstance(world, World) or abs(elevation_of(s) - za) < 1.5]
-    for i in range(1, steps):
-        px, py = (ax + (bx - ax) * i / steps) * PX, (ay + (by - ay) * i / steps) * PX
-        for box, _s in boxes:
-            if abs(px - box.x) <= box.w / 2 and abs(py - box.y) <= box.h / 2:
-                return False
+    p0, p1 = (ax * PX, ay * PX), (bx * PX, by * PX)
+    for s in solids:  # each solid's footprint (its collider) against the line between theirs, exactly
+        if isinstance(world, World) and abs(elevation_of(s) - za) >= 1.5:
+            continue  # (another level's solid)
+        box = entity_aabb(s)
+        if segment_hits_box(p0, p1, (box.x - box.w / 2, box.y - box.h / 2), (box.x + box.w / 2, box.y + box.h / 2)):
+            return False
     return True
 
 
@@ -146,19 +146,22 @@ class AutoAttack(Behaviour):
         self._acc = 0.0
         self._heavy_was_down = False
         self._heavy_wanted = False
+        self._stepped = False
         self.tick_count = 0
 
     # ------------------------------------------------------------------ input (per frame)
-    def _input(self) -> None:
+    def blocked(self) -> bool:
+        """Paused, game over, or a conversation showing: no input is read and no combat tick runs (Guard stays as it
+        was; the enemies' PatternAttacker waits too)."""
         window = self.window
-        blocked = bool(getattr(window, "paused", False) or getattr(window, "game_over", False))
+        if getattr(window, "paused", False) or getattr(window, "game_over", False):
+            return True
         is_dialogue = getattr(window, "is_dialogue_active", None)
-        if callable(is_dialogue) and is_dialogue():
-            blocked = True
-        inp = getattr(window, "input", None)
-        if inp is None or blocked:
-            self._set_guard(False)
-            self._heavy_was_down = False
+        return bool(callable(is_dialogue) and is_dialogue())
+
+    def _input(self) -> None:
+        inp = getattr(self.window, "input", None)
+        if inp is None:
             return
         if inp.was_action_pressed("attack"):
             if self.target is not None:
@@ -209,6 +212,7 @@ class AutoAttack(Behaviour):
         if target is None:
             return False
         self.target = target
+        self._stepped = False  # (one approach step per engagement)
         self._emit("auto_attack_engaged", target)
         return True
 
@@ -216,7 +220,9 @@ class AutoAttack(Behaviour):
         if self.target is not None:
             target, self.target = self.target, None
             self._emit("auto_attack_cancelled", target, reason=reason)
-        if self.swing is not None and not self.swing["heavy"]:
+        if reason == "player":  # a deliberate stop: nothing queued or under way lands after it
+            self.swing, self._heavy_wanted = None, False
+        elif self.swing is not None and not self.swing["heavy"]:
             self.swing = None
 
     # ------------------------------------------------------------------ guard
@@ -230,6 +236,9 @@ class AutoAttack(Behaviour):
 
     # ------------------------------------------------------------------ the fixed tick
     def update(self, dt: float) -> None:
+        if self.blocked():
+            self._heavy_was_down = False
+            return
         self._input()
         self._acc = min(self._acc + max(0.0, dt), MAX_TICKS_PER_FRAME / TICK_HZ)
         while self._acc >= 1.0 / TICK_HZ:
@@ -242,7 +251,9 @@ class AutoAttack(Behaviour):
         self.swing_ready.tick()
         self.heavy_ready.tick()
         if self.target is not None and not self.valid(self.target, self.leash_range):
-            reason = "defeated" if not alive(self.target) else "lost"
+            health = behaviour_named(self.target, "Health")
+            dead = health is not None and (getattr(health, "_dead", False) or float(health.hp) <= 0.0)
+            reason = "defeated" if dead else "lost"
             self.cancel(reason)
         if self.swing is not None:
             self._advance_swing()
@@ -262,19 +273,22 @@ class AutoAttack(Behaviour):
             self._start_swing(self.target, heavy=False)
 
     def _close_in(self, target: Any) -> bool:
-        """In reach now, or after one approach step (only while the player isn't walking)."""
+        """In reach now, or after the engagement's one approach step (only while the player isn't walking): never a
+        chase, even of a target backing off slowly."""
         if self.valid(target, self.reach):
             return True
         moving = abs(getattr(self.entity, "mesh_velocity_x", 0.0) or 0.0) + abs(getattr(self.entity, "mesh_velocity_y", 0.0) or 0.0)
-        if moving > 1e-3:
+        if moving > 1e-3 or self._stepped:
             return False
         dx, dy = approach_step(centre_m(self.entity), centre_m(target), self.reach, pad_m(target), self.step_max)
         if not (dx or dy):
             return False
+        self._stepped = True
         self._move(dx * PX, dy * PX)
         return self.valid(target, self.reach)
 
     def _move(self, dx: float, dy: float) -> None:
+        before = (self.entity.center_x, self.entity.center_y)
         controller = getattr(self.window, "scene_controller", None)
         solids = getattr(controller, "solid_sprites", None)
         world = getattr(self.window, "hd2d_world", None)
@@ -284,7 +298,9 @@ class AutoAttack(Behaviour):
             from engine.physics_runtime import move_entity_with_physics, room_bounds  # noqa: PLC0415
 
             move_entity_with_physics(self.entity, (dx, dy), solids, room_bounds(self.window))
-        self._emit("auto_attack_step", self.target, dx=dx, dy=dy)
+        moved = (self.entity.center_x - before[0], self.entity.center_y - before[1])
+        if moved != (0.0, 0.0):
+            self._emit("auto_attack_step", self.target, dx=moved[0], dy=moved[1])
 
     def _start_swing(self, target: Any, *, heavy: bool) -> None:
         me, there = centre_m(self.entity), centre_m(target)
@@ -314,13 +330,16 @@ class AutoAttack(Behaviour):
             self._emit("auto_attack_miss", target, heavy=heavy)
             return
         health = behaviour_named(target, "Health")
-        amount = self.heavy_damage if heavy else self.damage
         x, y = target.center_x, getattr(target, "bottom", target.center_y)
         z = (getattr(target, "mesh_entity_data", None) or {}).get("elevation", 0.0)
+        applied = 0.0
         if health is not None:
-            health.apply_damage(amount, source_entity=str(getattr(self.entity, "mesh_name", "") or "player"),
+            before = float(health.hp)
+            health.apply_damage(self.heavy_damage if heavy else self.damage,
+                                source_entity=str(getattr(self.entity, "mesh_name", "") or "player"),
                                 source_behaviour="AutoAttack", attack_tags=("melee", "heavy" if heavy else "auto"))
-        self._emit("auto_attack_hit", target, heavy=heavy, amount=amount, x=x, y=y, elevation=z,
+            applied = round(before - float(health.hp), 6)
+        self._emit("auto_attack_hit", target, heavy=heavy, amount=applied, x=x, y=y, elevation=z,
                    defeated=not alive(target))
 
     # ------------------------------------------------------------------ events

@@ -28,6 +28,7 @@ from typing import Any
 
 TICK_HZ = 20  # the combat step: mesh_net.protocol.HZ (tests/test_combat_phases.py keeps them equal)
 GUARD_MAX = 0.9  # guard never stops all of a hit
+DEFAULT_LOCK_SHARE = 0.25  # an attack's aim locks for this share of its windup unless told otherwise
 SHAPES = ("circle", "box")
 PHASES = ("windup", "active", "recovery", "done")
 
@@ -138,7 +139,9 @@ class AttackPattern:
     @classmethod
     def from_config(cls, data: dict[str, Any]) -> AttackPattern:
         """A pattern from a behaviour config dict. Times are seconds (``windup_s``, ``active_s``, ``recovery_s``,
-        ``lock_s``, ``cooldown_s``), turned into ticks once here so every runtime agrees."""
+        ``lock_s``, ``cooldown_s``), turned into ticks once here so every runtime agrees. Without ``lock_s`` the aim
+        locks for the windup's last quarter (DEFAULT_LOCK_SHARE): an attack that tracked its target to the moment it
+        landed could never be stepped out of."""
         if not isinstance(data, dict):
             raise ValueError("an attack pattern must be an object")
         area = data.get("area") or {}
@@ -147,12 +150,13 @@ class AttackPattern:
         clips = data.get("clips") or {}
         if not isinstance(clips, dict):
             raise ValueError("an attack pattern's clips must be an object")
+        windup = ticks(float(data.get("windup_s", 0.5)))
         return cls(
             name=str(data.get("name") or "attack"),
-            windup=ticks(float(data.get("windup_s", 0.5))),
+            windup=windup,
             active=max(1, ticks(float(data.get("active_s", 1.0 / TICK_HZ)))),
             recovery=ticks(float(data.get("recovery_s", 0.5))),
-            lock=ticks(float(data.get("lock_s", 0.0))),
+            lock=ticks(float(data["lock_s"])) if "lock_s" in data else round(windup * DEFAULT_LOCK_SHARE),
             cooldown=ticks(float(data.get("cooldown_s", 0.0))),
             damage=float(data.get("damage", 1.0)),
             start_range=float(data.get("start_range", 1.0)),
@@ -232,6 +236,23 @@ class Cooldown:
     @property
     def ready(self) -> bool:
         return self.remaining <= 0
+
+
+def segment_hits_box(p0: tuple[float, float], p1: tuple[float, float], lo: tuple[float, float],
+                     hi: tuple[float, float]) -> bool:
+    """Whether the segment p0-p1 touches the axis-aligned box lo-hi (Liang-Barsky clipping; any units)."""
+    t0, t1 = 0.0, 1.0
+    for axis in (0, 1):
+        d = p1[axis] - p0[axis]
+        if abs(d) < 1e-12:
+            if p0[axis] < lo[axis] or p0[axis] > hi[axis]:
+                return False
+            continue
+        a, b = (lo[axis] - p0[axis]) / d, (hi[axis] - p0[axis]) / d
+        t0, t1 = max(t0, min(a, b)), min(t1, max(a, b))
+        if t0 > t1:
+            return False
+    return True
 
 
 def in_reach(attacker: tuple[float, float], target: tuple[float, float], reach: float, pad: float = 0.0) -> bool:

@@ -122,6 +122,19 @@ class Wall:
                 and abs(-dx * s + dy * c) < ey + half_w * abs(s) + half_h * abs(c))
 
 
+def _segment_crosses(wall: Wall, x0: float, y0: float, x1: float, y1: float) -> bool:
+    """Whether the segment (x0, y0)-(x1, y1) (m) touches the wall's footprint: its box, or its turned box in the
+    wall's own frame (Liang-Barsky clipping)."""
+    from engine.combat_phases import segment_hits_box  # noqa: PLC0415  (pure; combat_phases imports nothing here)
+
+    if wall.turned is None:
+        return segment_hits_box((x0, y0), (x1, y1), (wall.lo[0], wall.lo[1]), (wall.hi[0], wall.hi[1]))
+    cx, cy, ex, ey, c, s = wall.turned
+    u0, v0 = (x0 - cx) * c + (y0 - cy) * s, -(x0 - cx) * s + (y0 - cy) * c
+    u1, v1 = (x1 - cx) * c + (y1 - cy) * s, -(x1 - cx) * s + (y1 - cy) * c
+    return segment_hits_box((u0, v0), (u1, v1), (-ex, -ey), (ex, ey))
+
+
 def _surface(floor: str, solid: bool, corners: tuple[tuple[float, float, float], ...]) -> Surface | None:
     (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = corners
     det = (x2 - x1) * (y3 - y1) - (x3 - x1) * (y2 - y1)
@@ -407,12 +420,21 @@ class World:
         across a terrace's edge. ``end`` itself counts when it stands within a step of the line's last floor."""
         x0, y0, z = start
         dx, dy = end[0] - x0, end[1] - y0
-        n = max(1, math.ceil(math.hypot(dx, dy) / max(0.05, spacing)))
+        length = math.hypot(dx, dy)
+        lo_x, hi_x, lo_y, hi_y = min(x0, end[0]), max(x0, end[0]), min(y0, end[1]), max(y0, end[1])
+        walls = [w for w in self.walls if w.lo[0] <= hi_x and w.hi[0] >= lo_x and w.lo[1] <= hi_y and w.hi[1] >= lo_y]
+        n = max(1, math.ceil(length / max(0.05, spacing)))
         for i in range(1, n + 1):
-            where = self.stand(x0 + dx * i / n, y0 + dy * i / n, z, 0.02, 0.02, allow=1e9, block=1e9)
+            z0 = z
+            ax, ay, bx, by = x0 + dx * (i - 1) / n, y0 + dy * (i - 1) / n, x0 + dx * i / n, y0 + dy * i / n
+            where = self.stand(bx, by, z, 0.02, 0.02, allow=1e9, block=1e9)
             if where is None:
                 return False
             z = where[0]
+            # walls: the stretch itself against each footprint, exactly (a railing thinner than the floor samples)
+            if any(w.lo[2] < min(z0, z) + BODY and w.hi[2] > max(z0, z) + STEP and _segment_crosses(w, ax, ay, bx, by)
+                   for w in walls):
+                return False
         return abs(z - end[2]) <= STEP
 
     def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all") -> float:

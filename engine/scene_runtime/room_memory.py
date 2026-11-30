@@ -64,10 +64,14 @@ def removed_ids(window: Any, room: str) -> set[str]:
 
 
 def spawned_ids(entities: list[Any]) -> set[str]:
-    """The ids of a room's authored objects that room memory tracks: all with an id, except those that ``respawn``
-    (an ordinary monster: back each time the room is entered, so never remembered as removed)."""
-    return {str(e["id"]) for e in entities
-            if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"] and e.get("respawn") is not True}
+    return {str(e["id"]) for e in entities if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"]}
+
+
+def respawn_ids(entities: Any) -> set[str]:
+    """The ids of a room's objects that ``respawn`` (an ordinary monster): back each time the room is entered, so
+    never remembered as removed. They stay among the room's ids (a save's ``meta.room_entity_ids``)."""
+    return {str(e["id"]) for e in entities or []
+            if isinstance(e, dict) and e.get("respawn") is True and isinstance(e.get("id"), str) and e["id"]}
 
 
 def player_ids(entities: Any) -> set[str]:
@@ -109,7 +113,8 @@ def remember_removed(controller: Any) -> None:
         data = getattr(sprite, "mesh_entity_data", None)
         if isinstance(data, dict) and isinstance(data.get("id"), str):
             alive.add(data["id"])
-    gone = ((set(spawned) - alive) | removed_ids(controller.window, room)) - getattr(controller, "_room_player_ids", set())
+    gone = (((set(spawned) - alive) | removed_ids(controller.window, room)) - getattr(controller, "_room_player_ids", set())
+            - getattr(controller, "_room_respawn_ids", set()))
     if not gone:
         return
     memory = dict(_memory(controller.window))

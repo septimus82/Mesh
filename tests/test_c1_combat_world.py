@@ -50,3 +50,18 @@ def test_line_clear(crossing: Any, case: str) -> None:
     start, end, clear = LINES[case]
     assert crossing.line_clear(start, end) is clear
     assert crossing.line_clear(end, start) is clear  # either way
+
+
+@pytest.mark.integration  # (builds the demo project in a folder)
+def test_a_thin_wall_on_the_same_floor_blocks_the_line(crossing: Any) -> None:
+    from engine.hd2d.world import Wall
+
+    line, beside = ((6.0, 4.0, 0.0), (9.0, 4.0, 0.0)), ((6.0, 2.5, 0.0), (9.0, 2.5, 0.0))
+    assert crossing.line_clear(*line) and crossing.line_clear(*beside)
+    thin = Wall("test/thin", (7.52, 3.0, 0.0), (7.55, 5.0, 1.2))  # 3 cm: between the floor samples (0.25 m)
+    crossing.walls.append(thin)
+    try:
+        assert not crossing.line_clear(*line) and not crossing.line_clear(line[1], line[0])
+        assert crossing.line_clear(*beside)  # past its end
+    finally:
+        crossing.walls.remove(thin)
