@@ -41,6 +41,23 @@ def _spawn(manager: Any, sprite: Any) -> None:
     manager.system.spawn(burst)
 
 
+def _still(x: float, base_y: float, colour: tuple[int, ...], alpha: float, additive: bool) -> Any:
+    """A still particle 24 px up the picture of something standing at (x, ``base_y``) on the ground."""
+    from engine.particles_core import ParticleData
+
+    return ParticleData(x=x, y=base_y + 24.0, vx=0.0, vy=0.0, life=600.0, alpha0=alpha, alpha1=alpha, scale0=1.0,
+                        scale1=1.0, color=colour, size=8.0, additive=additive, base_y=base_y, base_z=0.0)
+
+
+def _rgb(picture: Any, x: float, y: float) -> tuple[float, ...]:
+    """The mean colour of the 3 x 3 pixels about (x, y) (top-left origin)."""
+    import numpy as np
+
+    a = np.asarray(picture.convert("RGB")).astype(float)
+    i, j = int(y), int(x)
+    return tuple(float(v) for v in a[i - 1:i + 2, j - 1:j + 2].reshape(-1, 3).mean(axis=0))
+
+
 def _magenta(picture: Any) -> Any:
     import numpy as np
 
@@ -103,6 +120,8 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
                             "elevation_px": hd.elevation_of(keeper),
                             "expected": _on_screen(hd, (x, y, hd.elevation_of(keeper) / PIXELS_PER_METRE + up), size),
                             "if_on_the_ground": _on_screen(hd, (x, y, up), size)}
+        hd.draw(camera=hd.camera)  # Studio's editing view (a camera of its own): draws none, as its 2D view
+        report["keeper"]["edit_view_draws"] = hd.particle_draws
         manager.clear()
         game.step(1)
         report["keeper_cleared"] = _new(game.draw(), empty)["pixels"]
@@ -116,6 +135,27 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         picture.convert("RGB").save(out / "front.png")
         report["front"] = _new(picture, empty)
         manager.clear()
+
+        # Blending, on the grass west of the player: an opaque magenta, a half-faded magenta, an additive blue
+        game.step(1)
+        bare = game.draw()
+        spots = {"opaque": (224.0, MAGENTA, 255.0, False), "half": (272.0, MAGENTA, 128.0, False),
+                 "additive": (320.0, (0, 0, 200, 255), 255.0, True)}
+        manager.system.spawn([_still(sx, player.bottom - 24.0, colour, alpha, additive)
+                              for sx, colour, alpha, additive in spots.values()])
+        game.step(1)
+        picture = game.draw()
+        picture.convert("RGB").save(out / "blend.png")
+        at = {name: _on_screen(hd, (sx / PIXELS_PER_METRE, (player.bottom - 24.0) / PIXELS_PER_METRE - PARTICLE_NUDGE,
+                                    24.0 * stretch / PIXELS_PER_METRE), size) for name, (sx, *_rest) in spots.items()}
+        report["blend"] = {name: {"bare": _rgb(bare, px, py), "drawn": _rgb(picture, px, py),
+                                  "depth": hd.depth_at(int(px), size[1] - 1 - int(py))} for name, (px, py) in at.items()}
+        manager.clear()
+        game.step(1)
+        game.draw()
+        for name, (px, py) in at.items():  # (the depth there with none drawn: they write none)
+            report["blend"][name]["bare_depth"] = hd.depth_at(int(px), size[1] - 1 - int(py))
+
         player.center_x, player.center_y = 384.0, 344.0  # north of the outpost (test_hd2d_runtime_gpu: hidden there)
         game.step(90)
         report["behind_player_visible_px"] = hd.visible_pixels(player)
@@ -133,13 +173,16 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
             hd.static = static
         report["program_made"] = hd.particle_prog is not None
 
-        # Leaving the room frees what drawing them made
+        # Leaving the room frees what drawing them made: deleted, not merely dropped (kept referenced here, an object
+        # the renderer forgot to delete stays alive; ctx.gc() would otherwise free it all the same)
         manager.clear()
+        kept = hd.gl_objects()
         game.load(f"{scenes}/plain_2d.json")
         game.step(30)
         game.draw()
         ctx.gc()
         after = hd2d_demo._gl_counts(ctx)
+        del kept
         game.load(f"{scenes}/plain_2d.json")  # (2D -> 2D: what a plain room change costs anyway)
         game.step(30)
         game.draw()
@@ -160,6 +203,19 @@ def test_a_burst_on_a_character_on_a_platform_shows_on_him_at_his_height(seen: d
     assert abs(cx - ex) <= 4.0 and abs(cy - ey) <= 4.0, keeper
     assert math.hypot(cx - gx, cy - gy) > 20.0, keeper  # (his platform's metre shows: not drawn at the ground's height)
     assert seen["keeper_cleared"] == 0  # (nothing drawn once they're gone)
+    assert keeper["edit_view_draws"] == 0  # (Studio's editing view draws none)
+    # Blended as a 2D room blends them: a half-faded one is half way between the grass and its colour; an additive one
+    # only brightens the grass under it. They write no depth (the depth there is the grass's, drawn or not).
+    blend = seen["blend"]
+    opaque, half, additive = blend["opaque"], blend["half"], blend["additive"]
+    assert opaque["drawn"][0] > opaque["bare"][0] + 60 and opaque["drawn"][2] > opaque["bare"][2] + 60, opaque
+    for c in (0, 2):  # red, blue (magenta's)
+        expected = (opaque["drawn"][c] + half["bare"][c]) / 2
+        assert abs(half["drawn"][c] - expected) < 20, (c, half, opaque)
+    assert all(d >= b - 6 for d, b in zip(additive["drawn"], additive["bare"])), additive
+    assert additive["drawn"][2] > additive["bare"][2] + 60, additive
+    for spot in blend.values():
+        assert spot["depth"] == pytest.approx(spot["bare_depth"], abs=1e-6), blend
 
 
 def test_the_outpost_hides_a_burst_behind_it_and_leaving_the_room_frees_its_gpu_objects(seen: dict[str, Any]) -> None:
