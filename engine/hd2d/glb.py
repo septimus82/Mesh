@@ -215,9 +215,13 @@ class _Reader:
         if start + stride * (count - 1) + size * comps > len(self.bin):
             raise self.fail(f"accessor {index} runs past the end of the binary chunk")
         values: list[Any] = []
-        for i in range(count):
-            row = struct.unpack_from(f"<{comps}{fmt}", self.bin, start + i * stride)
-            values.append(row if comps > 1 else row[0])
+        if stride == size * comps and start >= 0 and count > 0:  # (packed, as Blender writes them)
+            rows = struct.iter_unpack(f"<{comps}{fmt}", memoryview(self.bin)[start:start + stride * count])
+            values = list(rows) if comps > 1 else [row[0] for row in rows]
+        else:
+            for i in range(count):
+                row = struct.unpack_from(f"<{comps}{fmt}", self.bin, start + i * stride)
+                values.append(row if comps > 1 else row[0])
         if acc.get("normalized"):
             top = float((1 << (8 * size - (0 if fmt.isupper() else 1))) - 1)
             values = [tuple(v / top for v in row) if comps > 1 else row / top for row in values]
@@ -407,6 +411,22 @@ def load_glb(path: str | Path, data: bytes | None = None) -> Model:
         raise GlbError(f"{path}: malformed glTF ({type(exc).__name__}: {exc}); re-export it from Blender") from exc
 
 
+def _vertices(rows: list[tuple[Any, Any, Any]], world: Matrix, nmat: Matrix) -> array:
+    """The vertices (position, normal, uv) of a primitive, placed, a column at a time. (``sum``, not ``+``: from Python
+    3.12 it adds floats more exactly, and what was read has always been its sums.)"""
+    out = array("f", bytes(32 * len(rows)))
+    for r in range(3):
+        a, b, c, d = world[r]
+        out[r::8] = array("f", [sum((a * x, b * y, c * z, d * 1.0)) for (x, y, z), _n, _uv in rows])
+    normals = [[sum((row[0] * x, row[1] * y, row[2] * z)) for _p, (x, y, z), _uv in rows] for row in nmat]
+    lengths = [math.sqrt(x ** 2 + y ** 2 + z ** 2) or 1.0 for x, y, z in zip(*normals)]
+    for r, column in enumerate(normals):
+        out[3 + r::8] = array("f", [n / length for n, length in zip(column, lengths)])
+    out[6::8] = array("f", [u for _p, _n, (u, _v) in rows])
+    out[7::8] = array("f", [v for _p, _n, (_u, v) in rows])
+    return out
+
+
 def _load_glb(path: str | Path, data: bytes | None = None) -> Model:
     reader = _Reader(Path(path), data)
     doc = reader.doc or {}
@@ -438,12 +458,7 @@ def _load_glb(path: str | Path, data: bytes | None = None) -> Model:
                 idx = reader.accessor(prim["indices"], "SCALAR") if "indices" in prim else list(range(len(pos)))
                 if idx and max(idx) >= len(pos):
                     raise reader.fail(f"{where} has an index past its {len(pos)} vertices")
-                verts = array("f")
-                for (px, py, pz), (nx, ny, nz), (u, v) in zip(pos, nrm, uvs):
-                    w = [sum(world[r][c] * q for c, q in enumerate((px, py, pz, 1.0))) for r in range(3)]
-                    n = [sum(nmat[r][c] * q for c, q in enumerate((nx, ny, nz))) for r in range(3)]
-                    length = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) or 1.0
-                    verts.extend((w[0], w[1], w[2], n[0] / length, n[1] / length, n[2] / length, u, v))
+                verts = _vertices(list(zip(pos, nrm, uvs)), world, nmat)
                 material = materials[prim.get("material", 0)] if materials else Material("default", None)
                 model.parts.append(Part(str(node.get("name", index)), material, verts, array("I", idx)))
         for child in node.get("children", []):
