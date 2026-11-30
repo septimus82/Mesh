@@ -399,6 +399,22 @@ class World:
             return None  # water too deep for it (or blocking) somewhere under its feet: it can't stand there
         return h, best[1].floor
 
+    def line_clear(self, start: tuple[float, float, float], end: tuple[float, float, float], spacing: float = 0.25) -> bool:
+        """Whether a character could reach from ``start`` to ``end`` (m: x, y and the floor it stands on) along the
+        straight line between them: every point on it, ``spacing`` m apart, can be stood on (``stand``, with a tiny
+        footprint and water ignored) within a step of the last, so no wall, solid, ledge or floor change lies between.
+        What a melee attack asks before it lands (engine.behaviours.auto_attack): no hitting through walls, and none
+        across a terrace's edge. ``end`` itself counts when it stands within a step of the line's last floor."""
+        x0, y0, z = start
+        dx, dy = end[0] - x0, end[1] - y0
+        n = max(1, math.ceil(math.hypot(dx, dy) / max(0.05, spacing)))
+        for i in range(1, n + 1):
+            where = self.stand(x0 + dx * i / n, y0 + dy * i / n, z, 0.02, 0.02, allow=1e9, block=1e9)
+            if where is None:
+                return False
+            z = where[0]
+        return abs(z - end[2]) <= STEP
+
     def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all") -> float:
         """How far the water under a feet box centred at (x, y) on a floor at ``h`` m is over the depth it may be
         waded to (m; at its middle and corners, the most; negative within it, -1e9 where no water with a limit is).

@@ -1,0 +1,305 @@
+"""PatternAttacker behaviour: an enemy whose attacks wind up, commit, land and recover on fixed ticks (prototype C1).
+
+Each attack is an engine.combat_phases.AttackPattern (``patterns``: a list, first ready one in range wins; times in
+seconds, turned into TICK_HZ ticks once). The enemy:
+
+- **is hostile** once ``require_flag`` is set (empty: always), or once something hurts it;
+- **engages** a ``target_tag`` entity within ``aggro_range`` that is on its level and in sight, and never leaves
+  ``leash_range`` of where it started: a target beyond that is let go and it walks home (no chasing across the room);
+- **approaches** at ``speed`` until a pattern's ``start_range`` reaches the target, through the room's collision (in an
+  HD-2D room on its floors, as the player moves: World.move);
+- **attacks**: the windup tells (its clip, and its area on the ground when the pattern has ``telegraph``: the entity's
+  ``mesh_telegraph``, which the HD-2D renderer draws), aims at the target until the pattern's lock, then commits
+  (facing 4-way: the clip shown and the area always agree); the impact tick deals the pattern's damage once, to each
+  target the committed area covers that is on its level (Health.apply_damage: Guard mitigates); then it recovers (the
+  opening), and rests ``rest`` seconds before choosing again;
+- **flinches** (its ``hurt`` clip) when hurt between attacks.
+
+Clips are Animator clips ``<stem>_<facing>`` (stems from each pattern's ``clips``, and ``hurt_clip``). Events:
+``enemy_attack_windup``, ``enemy_attack_commit``, ``enemy_attack_impact`` (``hits``, the names hit), ``enemy_attack_
+recovery``, ``enemy_attack_done``, ``enemy_engaged``, ``enemy_disengaged``, ``enemy_hurt``.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, Any
+
+from engine.combat_phases import FACING_VECTORS, TICK_HZ, AttackPattern, AttackRun, Cooldown, cardinal, in_reach, ticks
+from engine.event_emit import emit_gameplay_event
+from engine.hd2d.world import World, elevation_of, same_level
+from engine.swallowed_exceptions import _log_swallow
+
+from .auto_attack import PX, alive, behaviour_named, centre_m, line_clear, pad_m
+from .base import Behaviour, ParamDef
+from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from arcade import Sprite
+
+    from engine.game import GameWindow
+
+MAX_TICKS_PER_FRAME = 5
+IMPACT_FLASH_TICKS = 3  # the telegraph stays this long after the impact, marked as landed
+
+_FIELDS = [
+    ("target_tag", "string", "player", "Tag of the entity it attacks"),
+    ("aggro_range", "float", 160.0, "How near (px) a target must come before it engages"),
+    ("leash_range", "float", 256.0, "How far (px) from where it started it may go"),
+    ("speed", "float", 36.0, "Walking speed (px/s)"),
+    ("rest", "float", 0.6, "Seconds between one attack's end and choosing the next"),
+    ("require_flag", "string", "", "Hostile only once this game flag is set (or once hurt); empty: always"),
+    ("hurt_clip", "string", "hurt", "Animator clip stem played briefly when hurt (empty: none)"),
+]
+
+
+@register_behaviour(
+    "PatternAttacker",
+    description="Enemy attacks with a windup, a committed area, one impact and a recovery, on fixed ticks.",
+    config_fields=[{"name": n, "type": t, "default": d, "description": desc} for n, t, d, desc in _FIELDS]
+    + [{"name": "patterns", "type": "array", "default": [],
+        "description": "Attack patterns (engine.combat_phases.AttackPattern.from_config), first ready one in range"}],
+)
+class PatternAttacker(Behaviour):
+    """An enemy's telegraphed attacks (see the module docstring)."""
+
+    PARAM_DEFS = {**{n: ParamDef({"string": str, "float": float}[t], default=d, description=desc)
+                     for n, t, d, desc in _FIELDS},
+                  "patterns": ParamDef(list, default=[], description="Attack patterns, first ready one in range")}
+
+    def __init__(self, entity: "Sprite", window: "GameWindow", **config: Any) -> None:
+        super().__init__(entity, window, **config)
+        c = self.config
+        self.target_tag = str(c.get("target_tag", "player"))
+        self.aggro_range, self.leash_range = float(c.get("aggro_range", 160.0)) / PX, float(c.get("leash_range", 256.0)) / PX
+        self.speed = float(c.get("speed", 36.0))
+        self.rest = ticks(float(c.get("rest", 0.6)))
+        self.require_flag = str(c.get("require_flag", "") or "")
+        self.hurt_clip = str(c.get("hurt_clip", "hurt") or "")
+        self.patterns: list[AttackPattern] = []
+        for raw in c.get("patterns") or []:
+            try:
+                self.patterns.append(AttackPattern.from_config(raw))
+            except (TypeError, ValueError) as exc:
+                _log_swallow("PATK-001", f"PatternAttacker: a pattern was refused: {exc}", once=True)
+        self.cooldowns = {p.name: Cooldown() for p in self.patterns}
+        self.resting = Cooldown()
+        self.home = centre_m(entity)
+        self.target: Any | None = None
+        self.run: AttackRun | None = None
+        self.provoked = False
+        self.facing = "down"
+        self.tick_count = 0
+        self._acc = 0.0
+        self._flash = 0
+        self._hp = self._health_hp()
+        body: Any = entity  # (the entity, for its runtime attributes: mesh_telegraph, mesh_velocity_*)
+        self.body = body
+        body.mesh_telegraph = None
+
+    # ------------------------------------------------------------------ helpers
+    def _health_hp(self) -> float | None:
+        health = behaviour_named(self.entity, "Health")
+        return float(getattr(health, "hp", 0.0)) if health is not None else None
+
+    def _animator(self) -> Any | None:
+        return behaviour_named(self.entity, "SpriteAnimatorBehaviour")  # (the Animator's class)
+
+    def _play(self, stem: str | None, ticks_long: int) -> None:
+        animator = self._animator()
+        if animator is None or not stem:
+            return
+        clip = f"{stem}_{self.facing}"
+        if clip in getattr(animator, "animations", {}):
+            animator.request_state_override(clip, clip, max(1, ticks_long) / TICK_HZ)
+
+    def _face(self, facing: str) -> None:
+        self.facing = facing
+        animator = self._animator()
+        if animator is not None and callable(getattr(animator, "set_facing", None)):
+            animator.set_facing(facing)
+
+    def hostile(self) -> bool:
+        if self.provoked or not self.require_flag:
+            return True
+        get_flag = getattr(self.window, "get_flag", None)
+        return bool(get_flag(self.require_flag)) if callable(get_flag) else False
+
+    def _valid(self, target: Any) -> bool:
+        if target is None or not alive(target):
+            return False
+        world = getattr(self.window, "hd2d_world", None)
+        return same_level(world, self.entity, target) and line_clear(self.window, self.entity, target)
+
+    def _find_target(self) -> Any | None:
+        controller = getattr(self.window, "scene_controller", None)
+        me, best = centre_m(self.entity), None
+        for s in getattr(controller, "all_sprites", None) or ():
+            if s is self.entity or getattr(s, "mesh_tag", None) != self.target_tag:
+                continue
+            c = centre_m(s)
+            d = math.hypot(c[0] - me[0], c[1] - me[1])
+            if d <= self.aggro_range and self._within_leash(c) and self._valid(s) and (best is None or d < best[0]):
+                best = (d, s)
+        return best[1] if best else None
+
+    def _within_leash(self, point: tuple[float, float]) -> bool:
+        return math.hypot(point[0] - self.home[0], point[1] - self.home[1]) <= self.leash_range
+
+    # ------------------------------------------------------------------ per frame
+    def update(self, dt: float) -> None:
+        if not alive(self.entity):
+            self.body.mesh_telegraph = None
+            return
+        hp = self._health_hp()
+        if hp is not None and self._hp is not None and hp < self._hp:
+            self.provoked = True
+            self._emit("enemy_hurt", amount=self._hp - hp)
+            if self.run is None:
+                self._play(self.hurt_clip, ticks(0.25))
+        self._hp = hp
+        self._acc = min(self._acc + max(0.0, dt), MAX_TICKS_PER_FRAME / TICK_HZ)
+        while self._acc >= 1.0 / TICK_HZ:
+            self._acc -= 1.0 / TICK_HZ
+            self.step()
+        self._walk(dt)
+
+    def _walk(self, dt: float) -> None:
+        """Between attacks: towards the engaged target until a pattern reaches it, or home when there is none."""
+        vx = vy = 0.0
+        if self.run is None and self.resting.ready:
+            me = centre_m(self.entity)
+            goal = None
+            if self.target is not None:
+                there = centre_m(self.target)
+                stop = min((p.start_range for p in self.patterns), default=1.0) * 0.8 + pad_m(self.target)
+                if math.hypot(there[0] - me[0], there[1] - me[1]) > stop:
+                    goal = there
+            elif math.hypot(self.home[0] - me[0], self.home[1] - me[1]) > 0.1:
+                goal = self.home
+            if goal is not None:
+                d = math.hypot(goal[0] - me[0], goal[1] - me[1])
+                step = min(d, self.speed / PX * dt)
+                nx, ny = me[0] + (goal[0] - me[0]) / d * step, me[1] + (goal[1] - me[1]) / d * step
+                if self.target is None or self._within_leash((nx, ny)):
+                    vx, vy = (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed
+                    self._move(vx * dt, vy * dt)
+        self.body.mesh_velocity_x, self.body.mesh_velocity_y = vx, vy
+        if vx or vy:
+            self.facing = cardinal(vx, vy)
+
+    def _move(self, dx: float, dy: float) -> None:
+        controller = getattr(self.window, "scene_controller", None)
+        solids = getattr(controller, "solid_sprites", None)
+        world = getattr(self.window, "hd2d_world", None)
+        if isinstance(world, World):
+            world.move(self.entity, (dx, dy), solids)
+        elif controller is not None and callable(getattr(controller, "move_entity_with_collision", None)):
+            controller.move_entity_with_collision(self.entity, dx, dy)
+
+    # ------------------------------------------------------------------ the fixed tick
+    def step(self) -> None:
+        self.tick_count += 1
+        for cd in self.cooldowns.values():
+            cd.tick()
+        self.resting.tick()
+        if self._flash > 0:
+            self._flash -= 1
+            if self._flash == 0:  # the landed flash is over (a windup under way draws its own again this tick)
+                self.body.mesh_telegraph = None
+        if self.run is not None:
+            self._advance()
+            return
+        if not self.hostile():
+            return
+        if self.target is not None and not (self._valid(self.target) and self._within_leash(centre_m(self.target))):
+            self._emit("enemy_disengaged")
+            self.target = None
+        if self.target is None:
+            self.target = self._find_target()
+            if self.target is not None:
+                self._emit("enemy_engaged")
+        if self.target is None or not self.resting.ready:
+            return
+        me, there = centre_m(self.entity), centre_m(self.target)
+        for p in self.patterns:
+            if self.cooldowns[p.name].ready and in_reach(me, there, p.start_range, pad_m(self.target)):
+                self._face(cardinal(there[0] - me[0], there[1] - me[1]))
+                self.run = AttackRun(p, origin=me, facing=FACING_VECTORS[self.facing])
+                self._advance()
+                return
+
+    def _aim(self) -> tuple[float, float]:
+        """Towards the target, snapped 4-way (what the clips show)."""
+        if self.target is None or not alive(self.target):
+            return FACING_VECTORS[self.facing]
+        me, there = centre_m(self.entity), centre_m(self.target)
+        return FACING_VECTORS[cardinal(there[0] - me[0], there[1] - me[1])]
+
+    def _advance(self) -> None:
+        run = self.run
+        assert run is not None
+        p = run.pattern
+        events = run.step(centre_m(self.entity), self._aim())
+        new_facing = cardinal(*run.facing)
+        if new_facing != self.facing:
+            self._face(new_facing)
+            if run.phase == "windup":
+                self._play(p.clip("windup"), p.windup - run.tick)
+        if "windup" in events:
+            self._play(p.clip("windup"), p.windup)
+            self._emit("enemy_attack_windup", pattern=p.name)
+        if "commit" in events:
+            self._emit("enemy_attack_commit", pattern=p.name)
+        if p.telegraph and run.phase == "windup":
+            self._telegraph(run, landed=False)
+        if "impact" in events:
+            self._play(p.clip("active"), p.active)
+            hits = self._impact(run)
+            if p.telegraph:
+                self._telegraph(run, landed=True)
+                self._flash = IMPACT_FLASH_TICKS
+            self._emit("enemy_attack_impact", pattern=p.name, hits=hits, x=self.entity.center_x,
+                       y=getattr(self.entity, "bottom", self.entity.center_y),
+                       elevation=(getattr(self.entity, "mesh_entity_data", None) or {}).get("elevation", 0.0),
+                       facing=self.facing)
+        if "recovery" in events:
+            self._play(p.clip("recovery"), p.recovery)
+            self._emit("enemy_attack_recovery", pattern=p.name)
+        if "done" in events:
+            self.run = None
+            self.cooldowns[p.name].start(p.cooldown)
+            self.resting.start(self.rest)
+            if self._flash == 0:
+                self.body.mesh_telegraph = None
+            self._emit("enemy_attack_done", pattern=p.name)
+
+    def _impact(self, run: AttackRun) -> list[str]:
+        controller = getattr(self.window, "scene_controller", None)
+        world = getattr(self.window, "hd2d_world", None)
+        hits = []
+        for s in list(getattr(controller, "all_sprites", None) or ()):
+            if s is self.entity or getattr(s, "mesh_tag", None) != self.target_tag or not alive(s):
+                continue
+            if not run.hits(centre_m(s), pad_m(s)) or not same_level(world, self.entity, s):
+                continue
+            health = behaviour_named(s, "Health")
+            if health is not None:
+                health.apply_damage(run.pattern.damage, source_entity=str(getattr(self.entity, "mesh_name", "") or ""),
+                                    source_behaviour="PatternAttacker", attack_tags=(run.pattern.name,))
+            hits.append(str(getattr(s, "mesh_name", "") or ""))
+        return hits
+
+    def _telegraph(self, run: AttackRun, *, landed: bool) -> None:
+        a = run.pattern.area
+        self.body.mesh_telegraph = {"shape": a.shape, "x": run.origin[0], "y": run.origin[1], "fx": run.facing[0],
+                                      "fy": run.facing[1], "reach": a.reach, "radius": a.radius,
+                                      "z": elevation_of(self.entity), "progress": run.progress,
+                                      "locked": run.locked, "landed": landed}
+
+    def _emit(self, event: str, **extra: Any) -> None:
+        payload = {"attacker": str(getattr(self.entity, "mesh_name", "") or ""),
+                   "target": str(getattr(self.target, "mesh_name", "") or "") if self.target is not None else "",
+                   **extra}
+        emit_gameplay_event(self.window, event, payload, source_entity_id=str(getattr(self.entity, "mesh_id", "") or ""),
+                            source_behaviour="PatternAttacker")

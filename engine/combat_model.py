@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -11,6 +12,7 @@ from engine.combat_constants import (
     EVENT_COMBAT_HIT,
     EVENT_COMBAT_MISS,
 )
+from engine.combat_phases import GUARD_MAX
 
 ROUND_DIGITS = 6
 CRIT_MULTIPLIER = 2.0
@@ -32,6 +34,7 @@ class TargetState:
     max_hp: float
     dead: bool = False
     invulnerable: bool = False
+    guard: float = 0.0  # the share of a hit a guarding target turns aside (0..GUARD_MAX): never the whole hit
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +43,7 @@ class DamageResult:
     was_crit: bool
     target_dead: bool
     events_emitted: tuple[str, ...]
+    guarded: bool = False
 
 
 def resolve_attack(
@@ -60,11 +64,12 @@ def resolve_attack(
             target_dead=dead,
             events_emitted=(EVENT_COMBAT_MISS,),
         )
-        return TargetState(hp=hp, max_hp=max_hp, dead=dead, invulnerable=invulnerable), result
+        return TargetState(hp=hp, max_hp=max_hp, dead=dead, invulnerable=invulnerable, guard=target_state.guard), result
 
     raw_damage = _round(max(0.0, float(spec.base_damage)))
     was_crit = raw_damage > 0.0 and _roll_crit(spec, rng)
-    adjusted_damage = _round(raw_damage * (CRIT_MULTIPLIER if was_crit else 1.0))
+    guard = _guard_share(target_state.guard)
+    adjusted_damage = _round(raw_damage * (CRIT_MULTIPLIER if was_crit else 1.0) * (1.0 - guard))
     applied_damage = _round(min(hp, adjusted_damage))
     remaining_hp = _round(max(0.0, hp - applied_damage))
     target_dead = remaining_hp <= 0.0
@@ -83,14 +88,27 @@ def resolve_attack(
         was_crit=was_crit,
         target_dead=target_dead,
         events_emitted=tuple(events),
+        guarded=guard > 0.0 and raw_damage > 0.0,
     )
     new_state = TargetState(
         hp=remaining_hp,
         max_hp=max_hp,
         dead=target_dead,
         invulnerable=invulnerable,
+        guard=target_state.guard,
     )
     return new_state, result
+
+
+def _guard_share(value: float) -> float:
+    """A guard share as resolve_attack uses it: 0..GUARD_MAX (engine.combat_phases), 0 for anything not finite."""
+    try:
+        share = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(share):
+        return 0.0
+    return min(GUARD_MAX, max(0.0, share))
 
 
 def _roll_crit(spec: AttackSpec, rng: Any | None) -> bool:

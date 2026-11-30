@@ -64,7 +64,10 @@ def removed_ids(window: Any, room: str) -> set[str]:
 
 
 def spawned_ids(entities: list[Any]) -> set[str]:
-    return {str(e["id"]) for e in entities if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"]}
+    """The ids of a room's authored objects that room memory tracks: all with an id, except those that ``respawn``
+    (an ordinary monster: back each time the room is entered, so never remembered as removed)."""
+    return {str(e["id"]) for e in entities
+            if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"] and e.get("respawn") is not True}
 
 
 def player_ids(entities: Any) -> set[str]:

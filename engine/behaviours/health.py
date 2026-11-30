@@ -151,6 +151,7 @@ class Health(Behaviour):
             max_hp=float(self.max_hp),
             dead=bool(self._dead),
             invulnerable=bool(self.invulnerable),
+            guard=getattr(self.entity, "mesh_guard", 0.0) or 0.0,  # a guarding entity's share (AutoAttack's Guard)
         )
         attack_spec = AttackSpec(
             source_id=attacker_name,
@@ -173,6 +174,7 @@ class Health(Behaviour):
             KEY_AMOUNT: float(result.applied_damage),
             KEY_WAS_CRIT: bool(result.was_crit),
             "source_behaviour": str(source_behaviour or ""),
+            "guarded": bool(result.guarded),
         }
         source_entity_id = str(getattr(self.entity, "mesh_id", "") or "")
         if result.applied_damage > 0:

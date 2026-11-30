@@ -84,6 +84,40 @@ Example configuration snippet:
 }
 ```
 
+## AutoAttack
+Player melee: engage a target and swing on a timer, a Heavy Strike on a cooldown, a held Guard.
+
+| Name | Description | Type | Default |
+| --- | --- | --- | --- |
+| target_tag | Tag of the entities it fights | string | enemy |
+| reach | Melee reach (px, centre to centre, plus half the target's width) | float | 48.0 |
+| engage_range | How far away a target can be engaged (px) | float | 112.0 |
+| leash_range | An engaged target further than this (px) is let go | float | 192.0 |
+| approach_step | The longest step taken towards a target just out of reach (px) | float | 32.0 |
+| swing_interval | Seconds between ordinary swings | float | 1.0 |
+| swing_windup | Seconds from a swing's start to its impact | float | 0.15 |
+| damage | Damage of an ordinary swing | float | 10.0 |
+| heavy_damage | Damage of a Heavy Strike | float | 22.0 |
+| heavy_cooldown | Seconds between Heavy Strikes | float | 7.0 |
+| heavy_windup | Seconds from a Heavy Strike's start to its impact | float | 0.2 |
+| heavy_key | Key for Heavy Strike (an arcade.key name; empty: none) | string | F |
+| guard_key | Key held to Guard (an arcade.key name; empty: none) | string | LSHIFT |
+| guard_share | Share of incoming damage Guard turns aside (0..0.9) | float | 0.65 |
+
+Example configuration snippet:
+```json
+{
+  "name": "ExampleEntity",
+  "sprite": "assets/example.png",
+  "behaviours": ["AutoAttack"],
+  "behaviour_config": {
+    "AutoAttack": {
+      "target_tag": "<value>"
+    }
+  }
+}
+```
+
 ## BreedingShrineZone
 Creates a breeding egg when two sufficiently bonded companions visit the shrine.
 
@@ -420,6 +454,33 @@ Example configuration snippet:
   "behaviour_config": {
     "DropTable": {
       "listen_event": "<value>"
+    }
+  }
+}
+```
+
+## Effect
+Plays a strip of frames from a sheet once (or looping), then removes its entity.
+
+| Name | Description | Type | Default |
+| --- | --- | --- | --- |
+| frame_width | Frame width in the sheet (px) | int | 32 |
+| frame_height | Frame height in the sheet (px) | int | 32 |
+| frames | How many frames, left to right from the first | int | 1 |
+| start | The first frame's index in the sheet (row by row) | int | 0 |
+| fps | Frames per second | float | 12.0 |
+| loop | Repeat the frames until the time is up | bool | False |
+| seconds | How long it shows (0: the frames once) | float | 0.0 |
+
+Example configuration snippet:
+```json
+{
+  "name": "ExampleEntity",
+  "sprite": "assets/example.png",
+  "behaviours": ["Effect"],
+  "behaviour_config": {
+    "Effect": {
+      "frame_width": "<value>"
     }
   }
 }
@@ -1119,6 +1180,34 @@ Example configuration snippet:
   "behaviour_config": {
     "PatrolPath": {
       "waypoints": "<value>"
+    }
+  }
+}
+```
+
+## PatternAttacker
+Enemy attacks with a windup, a committed area, one impact and a recovery, on fixed ticks.
+
+| Name | Description | Type | Default |
+| --- | --- | --- | --- |
+| target_tag | Tag of the entity it attacks | string | player |
+| aggro_range | How near (px) a target must come before it engages | float | 160.0 |
+| leash_range | How far (px) from where it started it may go | float | 256.0 |
+| speed | Walking speed (px/s) | float | 36.0 |
+| rest | Seconds between one attack's end and choosing the next | float | 0.6 |
+| require_flag | Hostile only once this game flag is set (or once hurt); empty: always | string | - |
+| hurt_clip | Animator clip stem played briefly when hurt (empty: none) | string | hurt |
+| patterns | Attack patterns (engine.combat_phases.AttackPattern.from_config), first ready one in range | array | [] |
+
+Example configuration snippet:
+```json
+{
+  "name": "ExampleEntity",
+  "sprite": "assets/example.png",
+  "behaviours": ["PatternAttacker"],
+  "behaviour_config": {
+    "PatternAttacker": {
+      "target_tag": "<value>"
     }
   }
 }
