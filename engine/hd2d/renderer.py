@@ -30,6 +30,7 @@ from engine.hd2d.haze import uniforms as haze_uniforms
 from engine.hd2d.lighting import LIGHTING_GLSL, Lighting, lamp_head
 from engine.hd2d.precipitation import PrecipitationMaps, key_for
 from engine.hd2d.settings import MAX_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
+from engine.hd2d.telegraph import TelegraphPass
 from engine.logging_tools import get_logger
 
 logger = get_logger(__name__)
@@ -542,7 +543,7 @@ class Hd2dRenderer:
         for obj in made:
             obj.delete()
         for name in ("scatter", "precipitation", "water", "particles", "fire_sprites", "fire_particles",
-                     "spray_particles", "_dof_pass"):
+                     "spray_particles", "_dof_pass", "telegraphs"):
             part = getattr(self, name, None)
             if part is not None:
                 part.release()
@@ -555,6 +556,8 @@ class Hd2dRenderer:
         self.shadow_prog = ctx.program(vertex_shader=SPRITE_VS, fragment_shader=SHADOW_FS)
         self.blit_prog = ctx.program(vertex_shader=BLIT_VS, fragment_shader=BLIT_FS)
         self.line_prog = ctx.program(vertex_shader=LINE_VS, fragment_shader=LINE_FS)
+        self.telegraphs: TelegraphPass | None = TelegraphPass(ctx, self.arcade)  # attack areas (engine.hd2d.telegraph)
+        self.floor_at: Callable[[float, float, float], float] | None = None  # (x, y, z) m -> the floor there (runtime)
         self._lines: dict[str, list[Any]] = {}  # Mesh Studio's overlay lines: slot -> [geometry, buffer, kept data]
         self.last_vp: list[list[float]] | None = None
         self._buffers: list[Any] = []
@@ -1071,6 +1074,7 @@ class Hd2dRenderer:
                    + [self._fbo] + list(self._dynamic[1:] if self._dynamic else []) + [part[1] for part in self._lines.values()]
                    + [self.mesh_prog, self.sprite_prog, self.shadow_prog, self.blit_prog, self.line_prog, self.ground_prog]
                    + (self.scatter.gl_objects() if self.scatter is not None else [])
+                   + (tele.gl_objects() if (tele := getattr(self, "telegraphs", None)) is not None else [])
                    + list(light._targets) + [light.caster, light.lamp_caster, light.sprite_caster, light.probe_prog]
                    + (self.particles.gl_objects() if self.particles is not None else [])
                    + (self.fire_sprites.gl_objects() if self.fire_sprites is not None else [])
@@ -1107,6 +1111,9 @@ class Hd2dRenderer:
         self.ground = None
         for program in (self.mesh_prog, self.sprite_prog, self.shadow_prog, self.blit_prog, self.line_prog):
             program.delete()
+        if (telegraphs := getattr(self, "telegraphs", None)) is not None:
+            telegraphs.release()
+            self.telegraphs = None
         if self._dof_pass is not None:
             self._dof_pass.release()
             self._dof_pass = None
@@ -1504,6 +1511,10 @@ class Hd2dRenderer:
         sp["u_solid"] = 1 if solid is not None else 0
         lighting.bind(sp)
         self.shadow_prog["u_vp"] = vp
+        if solid is None and self.telegraphs is not None:  # attack areas on the ground, under the characters
+            marks = [t for s in sprites if isinstance(t := getattr(s, "mesh_telegraph", None), dict)]
+            self.telegraphs.draw(vp, marks, self.floor_at)
+            self.draw_calls += self.telegraphs.draw_calls
         if geometry_sprites is not None:
             geometry = geometry_sprites
             for texture, first, count in ranges:
