@@ -37,24 +37,27 @@ TERRAIN = {"earth": "dirt", "mud": "dirt", "sand": "sand", "stone": "stone"}  # 
 DUST = {"dirt": 1.0, "sand": 0.6}  # how much dust each surface raises (others none)
 DRY_PRINTS = ("dirt", "sand", "snow")  # surfaces a dry foot marks
 WET_PRINTS = ("dirt", "sand", "snow", "stone", "wood")  # ... and a wet one (grass and unknown ground: never)
-DUST_RGB = {"dirt": (0.62, 0.50, 0.36), "sand": (0.86, 0.78, 0.58)}
-PRINT_RGB = {"dirt": (0.20, 0.13, 0.08), "sand": (0.42, 0.32, 0.20), "snow": (0.45, 0.52, 0.66)}
-WET_RGB = (0.08, 0.10, 0.14)
-PRINT_SIZE = (0.26, 0.14)  # m, along and across the way it walks (8 x 4.5 px)
-PRINT_SIDE = 3.0 / PX_PER_M  # m: left and right feet this far either side of its path
-PUFF_LIFE = 0.45  # s
-PUFF_SIZE = 0.16  # m across at its start (5 px); it grows to twice that
+DUST_RGB = {"dirt": (0.84, 0.74, 0.58), "sand": (0.96, 0.91, 0.76)}  # (paler than the ground it rises from)
+PRINT_RGB = {"dirt": (0.16, 0.10, 0.06), "sand": (0.40, 0.30, 0.17), "snow": (0.45, 0.52, 0.66)}
+WET_RGB = (0.04, 0.06, 0.09)
+PRINT_SIZE = (0.32, 0.22)  # m, along and across the way it walks (10 x 7 px of the art: readable seen at a slant)
+PRINT_SIDE = 4.0 / PX_PER_M  # m: left and right feet this far either side of its path
+# m a print lies above its floor: a few depth-buffer steps at the HD-2D camera's distance (about 100 m with its long
+# lens), so it never sinks into the floor it lies on (1 cm did: lost on a deck, flickering on the ground)
+PRINT_LIFT = 0.05
+PUFF_LIFE = 0.6  # s
+PUFF_SIZE = 0.24  # m across at its start (about 8 px); it grows to twice that
 PUFF_RISE = 0.25  # m it rises over its life (HD-2D; in 2D: up the map)
 FADE_START = 0.7  # a print starts fading at this share of its lifetime
-WET_STEPS = 6  # wet prints after leaving water ...
+WET_STEPS = 6  # wet prints after leaving water (the first as dark as a dry one, the last 0.5 of that) ...
 WET_SECONDS = 8.0  # ... while the feet stay wet
 TELEPORT_PX = 64.0  # moved further than this in one update: put there (a door, a respawn), not walked
 MIN_SPEED = 20.0  # px/s: slower is standing (no steps)
 RUN_SPEED = 200.0  # px/s: full dust from here
 PRESETS = {
-    "standard": {"dust": 1.0, "footprint_lifetime": 6.0, "footprint_opacity": 0.55},
-    "subtle": {"dust": 0.5, "footprint_lifetime": 3.5, "footprint_opacity": 0.35},
-    "strong": {"dust": 1.6, "footprint_lifetime": 10.0, "footprint_opacity": 0.75},
+    "standard": {"dust": 1.0, "footprint_lifetime": 6.0, "footprint_opacity": 0.7},
+    "subtle": {"dust": 0.5, "footprint_lifetime": 3.5, "footprint_opacity": 0.45},
+    "strong": {"dust": 1.6, "footprint_lifetime": 10.0, "footprint_opacity": 0.9},
 }
 DEFAULTS: dict[str, Any] = {"enabled": True, "preset": "standard", "dust": -1.0, "footprint_lifetime": -1.0,
                             "footprint_opacity": -1.0, "wet_prints": True, "stride": 0.0, "contact_frames": []}
@@ -69,7 +72,7 @@ class Settings:
     enabled: bool = True
     dust: float = 1.0  # 0-2
     lifetime: float = 6.0  # s a footprint lasts
-    opacity: float = 0.55  # a fresh footprint's
+    opacity: float = 0.7  # a fresh footprint's
     wet_prints: bool = True
     stride: float = 0.0  # px a step (0: from the character's height)
     contact_frames: tuple[int, ...] = ()
@@ -293,8 +296,8 @@ def advance(window: Any, delta_time: float) -> None:
 def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[float, float],
                   side: float) -> tuple[tuple[float, float, float], ...] | None:
     """A footprint's four corners (m) at the feet (x, y) px, the floor at ``z`` m, pointing ``direction`` (a unit
-    vector), ``side`` -1 left / 1 right of the path. Each corner lies on the floor nearest the feet' (floor_near), a
-    little above it; one that would land a step or more away (a deck's edge, a ledge): no print (never stretched down
+    vector), ``side`` -1 left / 1 right of the path. Each corner lies on the floor nearest the feet' (floor_near),
+    PRINT_LIFT above it; one that would land a step or more away (a deck's edge, a ledge): no print (never stretched down
     to the ground below, never floating)."""
     from engine.hd2d.world import STEP, floor_near  # noqa: PLC0415
 
@@ -308,7 +311,7 @@ def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[flo
         h = floor_near(world, px * PX_PER_M, py * PX_PER_M, z) if world is not None else z
         if abs(h - z) >= STEP:
             return None
-        out.append((px, py, h + 0.01))
+        out.append((px, py, h + PRINT_LIFT))
     return tuple(out)
 
 
@@ -326,7 +329,7 @@ def add_puffs(window: Any, x: float, y: float, z: float, direction: tuple[float,
         a = math.atan2(-direction[1], -direction[0]) + ((seed * 7 + i * 5) % 11 - 5) * 0.22  # (behind it, spread)
         speed = 0.25 + 0.45 * strength
         marks.puffs.append((marks.time, (x / PX_PER_M, y / PX_PER_M, z), (math.cos(a) * speed, math.sin(a) * speed),
-                            PUFF_SIZE * (0.8 + 0.5 * strength), 0.55 + 0.25 * strength, rgb))
+                            PUFF_SIZE * (0.8 + 0.5 * strength), 0.6 + 0.3 * strength, rgb))
 
 
 # --- drawing ----------------------------------------------------------------------------------------------------
@@ -340,13 +343,14 @@ void main() { v_uv = in_uv; v_colour = in_colour; gl_Position = u_vp * vec4(in_p
 """
 FS_HEAD = """
 #version 330
+uniform int u_soft;
 in vec2 v_uv; in vec4 v_colour;
 """
 FS_BODY = """
 void main() {
     vec2 q = (floor(v_uv * 8.0) + 0.5) / 8.0;  // on the art's pixel grid (a mark is about 8 texels across)
     float d = length(q - 0.5) * 2.0; if (d > 1.0) discard;
-    float a = v_colour.a * (1.0 - d * d * 0.6);
+    float a = v_colour.a * (u_soft == 1 ? 1.0 - d * d * 0.6 : (d > 0.75 ? 0.75 : 1.0));  // dust soft, prints crisp
     f_color = vec4(v_colour.rgb, a); f_emit = vec4(0.0, 0.0, 0.0, a);
 }
 """
@@ -420,13 +424,13 @@ class MarkLayer:
         self.counts = (prints, puffs)
 
     def render(self, vp: tuple[float, ...], scale: float, part: str) -> int:
-        """Draw the prints, the puffs or (``all``) both, blended, writing no depth; the draws made."""
+        """Draw the prints (crisp) or the puffs (soft), blended, writing no depth; the draws made (0 or 1)."""
         prints, puffs = self.counts
-        first, count = {"prints": (0, prints), "puffs": (prints, puffs), "all": (0, prints + puffs)}[part]
+        first, count = (0, prints) if part == "prints" else (prints, puffs)
         if not count:
             return 0
         prog = self.program
-        prog["u_vp"], prog["u_scale"] = vp, scale
+        prog["u_vp"], prog["u_scale"], prog["u_soft"] = vp, scale, 0 if part == "prints" else 1
         fbo = self.ctx.active_framebuffer
         with self.ctx.enabled(self.ctx.BLEND):
             fbo.depth_mask = False
@@ -491,4 +495,5 @@ def draw_2d(window: Any) -> None:
         return
     ctx = window.ctx
     layer.write(*build(marks, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
-    marks.draw_calls = layer.render(tuple(ctx.projection_matrix @ ctx.view_matrix), PX_PER_M, "all")
+    vp = tuple(ctx.projection_matrix @ ctx.view_matrix)
+    marks.draw_calls = layer.render(vp, PX_PER_M, "prints") + layer.render(vp, PX_PER_M, "puffs")

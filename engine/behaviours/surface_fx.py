@@ -117,8 +117,8 @@ class SurfaceFX(Behaviour):
             corners = fx.print_corners(getattr(self.window, "hd2d_world", None), x, y, z, self._way, self.side)
             if corners is not None:
                 if wet:
-                    fx.add_print(self.window, corners, fx.WET_RGB, settings.opacity * self.wet / fx.WET_STEPS,
-                                 settings.lifetime)
+                    fade = 0.4 + 0.6 * self.wet / fx.WET_STEPS  # (progressively fainter, to 0.5 of a fresh one)
+                    fx.add_print(self.window, corners, fx.WET_RGB, settings.opacity * fade, settings.lifetime)
                 else:
                     fx.add_print(self.window, corners, fx.PRINT_RGB[surface or ""], settings.opacity, settings.lifetime)
         if wet:

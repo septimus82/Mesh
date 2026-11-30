@@ -52,9 +52,9 @@ def test_a_river_under_the_deck_is_water_below_and_wood_above() -> None:
 def test_a_print_lies_on_the_floor_it_was_made_on_and_none_hangs_over_an_edge() -> None:
     world = _room().hd2d_world
     on_deck = fx.print_corners(world, 16 * P, 12 * P, 2.0, (1.0, 0.0), 1)
-    assert on_deck is not None and {round(c[2], 3) for c in on_deck} == {2.01}  # (the deck, not the ground 2 m below)
+    assert on_deck is not None and {round(c[2], 3) for c in on_deck} == {2.05}  # (the deck, not the ground 2 m below)
     below = fx.print_corners(world, 16 * P, 12 * P, 0.0, (1.0, 0.0), 1)
-    assert below is not None and {round(c[2], 3) for c in below} == {0.01}
+    assert below is not None and {round(c[2], 3) for c in below} == {0.05}
     edges = [fx.print_corners(world, 16 * P, y, 2.0, (0.0, 1.0), 1) for y in range(int(11 * P), int(13.5 * P))]
     assert None in edges  # (somewhere along the deck's side a corner would fall off it: that print is dropped)
 

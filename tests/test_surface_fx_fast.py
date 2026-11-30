@@ -70,7 +70,7 @@ def test_dust_follows_speed_and_ground() -> None:
 # --- settings ---------------------------------------------------------------------------------------------------
 
 def test_presets_fill_what_is_left_at_minus_one_and_bad_settings_are_refused() -> None:
-    assert fx.parse_settings({}) == fx.Settings(dust=1.0, lifetime=6.0, opacity=0.55)
+    assert fx.parse_settings({}) == fx.Settings(dust=1.0, lifetime=6.0, opacity=0.7)
     s = fx.parse_settings({"preset": "Subtle", "dust": 2, "contact_frames": [3, 1, 3]})
     assert (s.dust, s.lifetime, s.contact_frames) == (2.0, 3.5, (1, 3))
     for bad in ({"preset": "loud"}, {"dust": 3}, {"footprint_lifetime": 0}, {"footprint_opacity": "dark"},
@@ -207,7 +207,7 @@ def test_water_steps_draw_nothing_here_and_out_of_it_the_feet_leave_fading_wet_p
     assert len(wet) == fx.WET_STEPS == len(marks.prints)
     opacities = [p[2] for p in wet]
     assert opacities == sorted(opacities, reverse=True) and len(set(opacities)) == fx.WET_STEPS
-    assert opacities[0] == pytest.approx(0.55)
+    assert opacities[0] == pytest.approx(0.7) and opacities[-1] == pytest.approx(0.7 * 0.5)
 
 
 def test_wet_feet_dry_after_a_while_and_wet_prints_can_be_turned_off(underfoot: None) -> None:
@@ -297,7 +297,7 @@ def test_the_frames_quads_fade_prints_late_and_puffs_throughout() -> None:
 
 def test_a_print_lies_flat_at_the_feet_without_floors() -> None:
     corners = fx.print_corners(None, 64.0, 64.0, 0.0, (0.0, 1.0), 1)
-    assert corners is not None and {c[2] for c in corners} == {0.01}
+    assert corners is not None and {c[2] for c in corners} == {fx.PRINT_LIFT}
     assert sum(c[0] for c in corners) / 4 == pytest.approx(2.0 + fx.PRINT_SIDE)  # (walking up: the right foot east)
 
 
