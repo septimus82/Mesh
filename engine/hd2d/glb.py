@@ -28,6 +28,7 @@ import struct
 from array import array
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -101,15 +102,19 @@ class Model:
     path: Path
     parts: list[Part] = field(default_factory=list)
     colliders: list[Collider] = field(default_factory=list)
+    _bounds: tuple[tuple[float, float, float], tuple[float, float, float]] | None = field(
+        default=None, init=False, repr=False, compare=False)
 
     def bounds(self) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-        lo, hi = [math.inf] * 3, [-math.inf] * 3
-        for part in self.parts:
-            v = part.vertices
-            for i in range(0, len(v), 8):
+        """Its drawn parts' box. Worked out once: a Model is never changed after it is read."""
+        if self._bounds is None:
+            lo, hi = [math.inf] * 3, [-math.inf] * 3
+            for part in self.parts:
                 for k in range(3):
-                    lo[k], hi[k] = min(lo[k], v[i + k]), max(hi[k], v[i + k])
-        return (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])
+                    column = part.vertices[k::8]
+                    lo[k], hi[k] = min(chain((lo[k],), column)), max(chain((hi[k],), column))
+            self._bounds = (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])
+        return self._bounds
 
 
 def _mul(a: Matrix, b: Matrix) -> Matrix:
