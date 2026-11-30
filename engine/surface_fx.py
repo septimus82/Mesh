@@ -30,8 +30,12 @@ from engine.hd2d.settings import STRUCTURE_SURFACES
 from engine.particles_core import apply_curve
 
 PX_PER_M = 32.0
-MAX_PRINTS = 96  # footprints alive in a room at once (the oldest gives way)
-MAX_PUFFS = 128  # dust puffs likewise
+# footprints alive in a room at once (the oldest gives way): the player and two others walking at the default speed
+# (about 4 steps a second each) with the strong preset's 10 s prints make about 126, so theirs fade before any is taken
+MAX_PRINTS = 160
+MAX_PUFFS = 128  # dust puffs likewise (a step raises 2-6, each gone in under half a second)
+AUTO_STRIDE = 0.75  # stride 0: this share of the character's height (36 px for a 48 px one: 4 steps/s at 150 px/s)
+MIN_STRIDE = 8.0  # px: the shortest stride that may be set
 SURFACES = (*STRUCTURE_SURFACES, "water")  # dirt, sand, grass, stone, wood, snow, water
 TERRAIN = {"earth": "dirt", "mud": "dirt", "sand": "sand", "stone": "stone"}  # terrain paint -> surface (grass: none)
 DUST = {"dirt": 1.0, "sand": 0.6}  # how much dust each surface raises (others none)
@@ -45,9 +49,10 @@ PRINT_SIDE = 4.0 / PX_PER_M  # m: left and right feet this far either side of it
 # m a print lies above its floor: a few depth-buffer steps at the HD-2D camera's distance (about 100 m with its long
 # lens), so it never sinks into the floor it lies on (1 cm did: lost on a deck, flickering on the ground)
 PRINT_LIFT = 0.05
-PUFF_LIFE = 0.6  # s
-PUFF_SIZE = 0.24  # m across at its start (about 8 px); it grows to twice that
-PUFF_RISE = 0.25  # m it rises over its life (HD-2D; in 2D: up the map)
+PUFF_LIFE = 0.4  # s, give or take a third (each puff its own)
+PUFF_SIZE = 0.09  # m across at its start (3 px), more at speed and each a little different; it grows by half
+PUFF_RISE = 0.07  # m it rises over its life: dust stays low (HD-2D; in 2D: up the map)
+PUFF_SPREAD = 0.12  # m: how far round the foot a step's puffs start
 FADE_START = 0.7  # a print starts fading at this share of its lifetime
 WET_STEPS = 6  # wet prints after leaving water (the first as dark as a dry one, the last 0.5 of that) ...
 WET_SECONDS = 8.0  # ... while the feet stay wet
@@ -104,8 +109,9 @@ def parse_settings(raw: Any) -> Settings:
     lifetime = _number(raw, "footprint_lifetime", 0.5, 60.0)
     opacity = _number(raw, "footprint_opacity", 0.0, 1.0)
     stride = raw.get("stride", 0.0)
-    if isinstance(stride, bool) or not isinstance(stride, (int, float)) or not 0 <= stride <= 128:
-        raise SurfaceFxError(f"SurfaceFX stride must be 0 (from the character's height) to 128 px (got {stride!r})")
+    if isinstance(stride, bool) or not isinstance(stride, (int, float)) or not (stride == 0 or MIN_STRIDE <= stride <= 128):
+        raise SurfaceFxError(f"SurfaceFX stride must be 0 (from the character's height) or {MIN_STRIDE:g} to 128 px "
+                             f"(got {stride!r})")
     frames = raw.get("contact_frames", []) or []
     if not isinstance(frames, (list, tuple)) or not all(isinstance(f, int) and not isinstance(f, bool) and f >= 0
                                                         for f in frames):
@@ -152,9 +158,9 @@ def intensity(speed: float) -> float:
 
 
 def puff_count(speed: float, dust: float, surface: str | None) -> int:
-    """Puffs a step raises: none where the ground raises no dust or ``dust`` is 0, else 1-4 by speed."""
+    """Puffs a step raises: none where the ground raises no dust or ``dust`` is 0, else 2-6 by speed."""
     strength = DUST.get(surface or "", 0.0) * dust
-    return 0 if strength <= 0.0 else max(1, round(1 + 3 * intensity(speed) * min(1.0, strength)))
+    return 0 if strength <= 0.0 else max(2, round(2 + 4 * intensity(speed) * min(1.0, strength)))
 
 
 # --- what is underfoot ------------------------------------------------------------------------------------------
@@ -167,9 +173,10 @@ def terrain_surface(terrain: Any, x: float, y: float) -> str | None:
     return TERRAIN.get(terrain.material_at(x, y))
 
 
-def tile_surface(instance: Any, x: float, y: float) -> str | None:
+def tile_surface(instance: Any, x: float, y: float, unknown: set[str] | None = None) -> str | None:
     """A 2D map's surface at (x, y) px: the ``surface`` property of the topmost tile under the characters (layers
-    with z < 0) that has one."""
+    with z < 0) that has one. A value that isn't a surface is none; ``unknown`` (the room's): each such value is
+    logged the first time it is met."""
     if instance is None:
         return None
     from engine.tilemap import FLIP_MASK  # noqa: PLC0415
@@ -191,7 +198,15 @@ def tile_surface(instance: Any, x: float, y: float) -> str | None:
         tileset = next((ts for ts in instance.tilesets if ts.contains(gid)), None)
         surface = (tileset.tile_properties.get(gid - tileset.first_gid) or {}).get("surface") if tileset else None
         if surface:
-            return str(surface) if surface in SURFACES else None
+            if surface in SURFACES:
+                return str(surface)
+            if unknown is not None and str(surface) not in unknown:
+                unknown.add(str(surface))
+                from engine.logging_tools import get_logger  # noqa: PLC0415
+
+                get_logger(__name__).warning("[Mesh][SurfaceFX] a tile's surface %r isn't one of %s: no footstep "
+                                             "effects on it", surface, ", ".join(SURFACES))
+            return None
     return None
 
 
@@ -205,15 +220,25 @@ def _structure_surfaces(window: Any, renderer: Any) -> dict[str, str]:
 
 def in_water(window: Any, x: float, y: float, z: float) -> bool:
     """Whether feet at (x, y) px and elevation ``z`` m stand in water: a pond (as ``WaterSurface`` sees it; in an
-    HD-2D room not from above it, on a bridge) or a river's water (``World.water_at``: never on a deck above it)."""
+    HD-2D room by the World's own rule, ``World.excess``: a floor from a body's height under its level to just over
+    it, so neither a dock above it nor the ground under a raised one is wet; a pond whose shore is the sculpted ground,
+    any floor under its level) or a river's water (``World.water_at``: never on a deck above it)."""
     from engine import water as water_mod  # noqa: PLC0415
+    from engine.hd2d.world import BODY, POND_DRY  # noqa: PLC0415
 
     hd2d = getattr(window, "hd2d_renderer", None) is not None
+    world = getattr(window, "hd2d_world", None)
     for body in water_mod.bodies_of(window):
         cx, cy, level = body.place()
-        if water_mod.inside(body.water, (cx * PX_PER_M, cy * PX_PER_M), (x, y)) and (not hd2d or z < level + 0.35):
+        if not water_mod.inside(body.water, (cx * PX_PER_M, cy * PX_PER_M), (x, y)):
+            continue
+        if not hd2d:
             return True
-    world = getattr(window, "hd2d_world", None)
+        if body.water.shore == "terrain" and getattr(world, "terrain", None) is not None:
+            if z < level:
+                return True
+        elif level - BODY < z < level + POND_DRY:
+            return True
     return world is not None and world.water_at(x / PX_PER_M, y / PX_PER_M, z) is not None
 
 
@@ -234,7 +259,7 @@ def surface_at(window: Any, x: float, y: float, z: float) -> tuple[str | None, f
     if renderer is not None:  # an HD-2D room without floors: its ground
         return terrain_surface(getattr(renderer, "terrain", None), x, y), z
     scene = getattr(window, "scene_controller", None)
-    return tile_surface(getattr(scene, "tilemap_instance", None), x, y), 0.0
+    return tile_surface(getattr(scene, "tilemap_instance", None), x, y, marks_of(window).unknown), 0.0
 
 
 # --- the room's marks -------------------------------------------------------------------------------------------
@@ -247,21 +272,21 @@ class Marks:
         # (born, life, opacity, (r, g, b), corners: four (x, y, z) m)
         self.prints: deque[tuple[float, float, float, tuple[float, float, float], tuple[tuple[float, float, float], ...]]] = \
             deque(maxlen=MAX_PRINTS)
-        # (born, (x, y, z) m, (vx, vy) m/s, size m, opacity, (r, g, b))
-        self.puffs: deque[tuple[float, tuple[float, float, float], tuple[float, float], float, float,
+        # (born, life, (x, y, z) m, (vx, vy) m/s, size m, opacity, (r, g, b))
+        self.puffs: deque[tuple[float, float, tuple[float, float, float], tuple[float, float], float, float,
                                 tuple[float, float, float]]] = deque(maxlen=MAX_PUFFS)
         self.structures: dict[str, str] | None = None  # structure id -> surface (made on the first step on one)
+        self.unknown: set[str] = set()  # tile surface values met that aren't surfaces (each logged once a room)
         self.layer: MarkLayer | None = None
         self.error: str | None = None  # why nothing is drawn in this room (the driver refused the layer)
         self.draw_calls = 0
 
     def prune(self) -> None:
-        """Drop what has faded (each deque is in the order things were made; a print's life may differ: the front's
-        is checked)."""
+        """Drop what has faded (each deque is in the order things were made; lives differ: the front's is checked)."""
         now = self.time
         while self.prints and now - self.prints[0][0] >= self.prints[0][1]:
             self.prints.popleft()
-        while self.puffs and now - self.puffs[0][0] >= PUFF_LIFE:
+        while self.puffs and now - self.puffs[0][0] >= self.puffs[0][1]:
             self.puffs.popleft()
 
 
@@ -296,10 +321,10 @@ def advance(window: Any, delta_time: float) -> None:
 def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[float, float],
                   side: float) -> tuple[tuple[float, float, float], ...] | None:
     """A footprint's four corners (m) at the feet (x, y) px, the floor at ``z`` m, pointing ``direction`` (a unit
-    vector), ``side`` -1 left / 1 right of the path. Each corner lies on the floor nearest the feet' (floor_near),
-    PRINT_LIFT above it; one that would land a step or more away (a deck's edge, a ledge): no print (never stretched down
-    to the ground below, never floating)."""
-    from engine.hd2d.world import STEP, floor_near  # noqa: PLC0415
+    vector), ``side`` -1 left / 1 right of the path. Each corner lies on the floor nearest the feet' (``_floor``),
+    PRINT_LIFT above it; one that would land a step or more away (a deck's edge, a ledge) or on no floor at all (deep
+    water, past the world's edge): no print (never stretched down to the ground below, never floating)."""
+    from engine.hd2d.world import STEP  # noqa: PLC0415
 
     dx, dy = direction
     nx, ny = -dy, dx  # (left of the way it walks)
@@ -308,11 +333,18 @@ def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[flo
     out = []
     for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
         px, py = cx + dx * half_l * a + nx * half_w * b, cy + dy * half_l * a + ny * half_w * b
-        h = floor_near(world, px * PX_PER_M, py * PX_PER_M, z) if world is not None else z
-        if abs(h - z) >= STEP:
+        h = _floor(world, px, py, z) if world is not None else z
+        if h is None or abs(h - z) >= STEP:
             return None
         out.append((px, py, h + PRINT_LIFT))
     return tuple(out)
+
+
+def _floor(world: Any, x: float, y: float, z: float) -> float | None:
+    """The floor (m) a character could stand on at (x, y) m nearest ``z`` (midway: the lower), as
+    ``engine.hd2d.world.floor_near`` finds it, but None where there is none (that gives ``z`` back there)."""
+    found = {where[0] for h, _s in world.heights_at(x, y) if (where := world.stand(x, y, h, 0.0, 0.0)) is not None}
+    return min(found, key=lambda h: (abs(h - z), h)) if found else None
 
 
 def add_print(window: Any, corners: tuple[tuple[float, float, float], ...], rgb: tuple[float, float, float],
@@ -323,13 +355,25 @@ def add_print(window: Any, corners: tuple[tuple[float, float, float], ...], rgb:
 
 def add_puffs(window: Any, x: float, y: float, z: float, direction: tuple[float, float], count: int, strength: float,
               rgb: tuple[float, float, float], seed: int) -> None:
-    """``count`` puffs at the feet (x, y) px, z m, thrown back and out from the way it walks."""
+    """``count`` small puffs about the foot at (x, y) px, z m: each its own size, place, life and drift, mostly back from
+    the way it walks and a little to the sides; bigger and quicker with ``strength`` (0-1, from speed). Repeatable:
+    the same step (``seed``) always raises the same puffs."""
     marks = marks_of(window)
+    back = math.atan2(-direction[1], -direction[0])
     for i in range(count):
-        a = math.atan2(-direction[1], -direction[0]) + ((seed * 7 + i * 5) % 11 - 5) * 0.22  # (behind it, spread)
-        speed = 0.25 + 0.45 * strength
-        marks.puffs.append((marks.time, (x / PX_PER_M, y / PX_PER_M, z), (math.cos(a) * speed, math.sin(a) * speed),
-                            PUFF_SIZE * (0.8 + 0.5 * strength), 0.6 + 0.3 * strength, rgb))
+        a = back + (_jitter(seed, i, 0) - 0.5) * 2.4  # (behind it, fanning up to about 70 degrees either side)
+        start = PUFF_SPREAD * _jitter(seed, i, 1)
+        speed = (0.10 + 0.30 * strength) * (0.5 + _jitter(seed, i, 2))
+        marks.puffs.append((marks.time, PUFF_LIFE * (0.67 + 0.66 * _jitter(seed, i, 4)),
+                            (x / PX_PER_M + math.cos(a) * start, y / PX_PER_M + math.sin(a) * start, z),
+                            (math.cos(a) * speed, math.sin(a) * speed),
+                            PUFF_SIZE * (0.7 + 0.8 * strength) * (0.6 + 0.8 * _jitter(seed, i, 3)),
+                            0.45 + 0.3 * _jitter(seed, i, 5) + 0.15 * strength, rgb))
+
+
+def _jitter(seed: int, i: int, k: int) -> float:
+    """A repeatable number in [0, 1) for puff ``i`` of step ``seed``, its ``k``-th property (no random state)."""
+    return ((seed * 7919 + i * 104729 + k * 1299709) * 2654435761 % 4294967296) / 4294967296
 
 
 # --- drawing ----------------------------------------------------------------------------------------------------
@@ -364,26 +408,30 @@ def _quad(out: list[float], corners: Any, rgba: tuple[float, float, float, float
 
 def build(marks: Marks, right: tuple[float, float, float], up: tuple[float, float, float],
           light: tuple[float, ...] = (1.0, 1.0, 1.0)) -> tuple[list[float], int, int]:
-    """This frame's vertices: the prints' quads, then the puffs' (facing ``right`` and ``up``); (floats, prints,
-    puffs)."""
+    """This frame's vertices: the prints' quads, then the puffs' (facing ``right`` and ``up``), both in the room's
+    ``light``; (floats, prints, puffs). A new list each frame there are marks (at most the caps' 288 quads: about
+    41 KB), none when there are none."""
+
+    def lit(rgb: tuple[float, float, float]) -> tuple[float, float, float]:
+        return min(1.0, rgb[0] * light[0]), min(1.0, rgb[1] * light[1]), min(1.0, rgb[2] * light[2])
+
     now, out = marks.time, list[float]()
     for born, life, opacity, rgb, corners in marks.prints:
         t = (now - born) / life
         fade = 1.0 if t <= FADE_START else 1.0 - apply_curve("linear", (t - FADE_START) / (1.0 - FADE_START))
-        _quad(out, corners, (*rgb, opacity * max(0.0, fade)))
-    for born, (x, y, z), (vx, vy), size, opacity, rgb in marks.puffs:
-        t = min(1.0, (now - born) / PUFF_LIFE)
+        _quad(out, corners, (*lit(rgb), opacity * max(0.0, fade)))
+    for born, life, (x, y, z), (vx, vy), size, opacity, rgb in marks.puffs:
+        t = min(1.0, (now - born) / life)
         ease = t * (1.0 - t / 2)  # (slowing as it spreads)
-        cx, cy = x + vx * PUFF_LIFE * ease, y + vy * PUFF_LIFE * ease
-        s = size * (1.0 + t) / 2
+        cx, cy = x + vx * life * ease, y + vy * life * ease
+        s = size * (1.0 + 0.5 * t) / 2  # (half its width)
         lift = PUFF_RISE * ease
         bx, by, bz = cx + up[0] * lift, cy + up[1] * lift, z + up[2] * lift
         rx, ry, rz = right[0] * s, right[1] * s, right[2] * s
-        ux, uy, uz = up[0] * 2 * s, up[1] * 2 * s, up[2] * 2 * s
+        ux, uy, uz = up[0] * 1.6 * s, up[1] * 1.6 * s, up[2] * 1.6 * s  # (a little squat: low dust)
         _quad(out, ((bx - rx, by - ry, bz - rz), (bx + rx, by + ry, bz + rz),
                     (bx - rx + ux, by - ry + uy, bz - rz + uz), (bx + rx + ux, by + ry + uy, bz + rz + uz)),
-              (min(1.0, rgb[0] * light[0]), min(1.0, rgb[1] * light[1]), min(1.0, rgb[2] * light[2]),
-               opacity * (1.0 - apply_curve("ease_in", t))))
+              (*lit(rgb), opacity * (1.0 - apply_curve("ease_out", t))))
     return out, len(marks.prints), len(marks.puffs)
 
 
@@ -400,6 +448,7 @@ class MarkLayer:
         self.program: Any = None
         self.vbo: Any = None
         self.ibo: Any = None
+        self.geometry: Any = None
         self.counts = (0, 0)  # (prints, puffs) in the buffer now
         quads = MAX_PRINTS + MAX_PUFFS
         try:
@@ -442,26 +491,40 @@ class MarkLayer:
         return [o for o in (self.program, self.vbo, self.ibo) if o is not None]
 
     def release(self) -> None:
+        if self.geometry is not None:
+            self.geometry.flush()  # (its vertex array, as water's and the particles' layers free theirs)
         for obj in (self.vbo, self.ibo, self.program):
             if obj is not None:
                 obj.delete()
-        self.vbo = self.ibo = self.program = None
+        self.vbo = self.ibo = self.program = self.geometry = None
+
+
+def _gpu_refused() -> tuple[type[BaseException], ...]:
+    """What the GPU raises when it refuses a program, a buffer or a draw (as engine.hd2d.renderer's)."""
+    from pyglet.gl import GLException  # noqa: PLC0415
+
+    import engine.optional_arcade as optional_arcade  # noqa: PLC0415  # the engine's one arcade import route
+
+    return (optional_arcade.arcade.gl.ShaderException, GLException)
+
+
+def _refused(window: Any, marks: Marks, exc: BaseException) -> None:
+    """The driver refused the marks: none drawn in this room (its next load tries again), said once."""
+    marks.error = f"footstep effects: {exc}"
+    release(window)
+    from engine.logging_tools import get_logger  # noqa: PLC0415
+
+    get_logger(__name__).error("[Mesh][SurfaceFX] %s (off in this room)", marks.error)
 
 
 def _layer(window: Any, marks: Marks) -> MarkLayer | None:
     if marks.layer is None and marks.error is None:
-        from pyglet.gl import GLException  # noqa: PLC0415
-
         import engine.optional_arcade as optional_arcade  # noqa: PLC0415  # the engine's one arcade import route
 
-        gl = optional_arcade.arcade.gl
         try:
-            marks.layer = MarkLayer(window.ctx, gl=gl)
-        except (gl.ShaderException, GLException) as exc:  # the driver refused it (as the renderer's): none this room
-            marks.error = f"footstep effects: {exc}"
-            from engine.logging_tools import get_logger  # noqa: PLC0415
-
-            get_logger(__name__).error("[Mesh][SurfaceFX] %s (off in this room)", marks.error)
+            marks.layer = MarkLayer(window.ctx, gl=optional_arcade.arcade.gl)
+        except _gpu_refused() as exc:
+            _refused(window, marks, exc)
     return marks.layer
 
 
@@ -494,6 +557,10 @@ def draw_2d(window: Any) -> None:
     if layer is None:
         return
     ctx = window.ctx
-    layer.write(*build(marks, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
-    vp = tuple(ctx.projection_matrix @ ctx.view_matrix)
-    marks.draw_calls = layer.render(vp, PX_PER_M, "prints") + layer.render(vp, PX_PER_M, "puffs")
+    try:
+        layer.write(*build(marks, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
+        vp = tuple(ctx.projection_matrix @ ctx.view_matrix)
+        marks.draw_calls = layer.render(vp, PX_PER_M, "prints") + layer.render(vp, PX_PER_M, "puffs")
+    except _gpu_refused() as exc:  # (as water.draw_2d: off in this room, said, never taking the game down)
+        marks.draw_calls = 0
+        _refused(window, marks, exc)

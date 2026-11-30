@@ -134,6 +134,7 @@ class Hd2dSettings:
     haze_error: str | None = None  # why it was set aside (lenient: off, the reason kept)
     bloom: Any = None  # its glow (engine.hd2d.bloom.Bloom, M17-L4-4); None: off
     bloom_error: str | None = None  # why it was set aside (lenient: off, the reason kept)
+    surface_error: str | None = None  # why a structure's footstep surface was set aside (lenient: none)
 
 
 def asset_path(value: Any, where: str) -> str:
@@ -191,6 +192,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
     if unknown:
         raise Hd2dSettingsError(f"settings.hd2d has unknown keys: {', '.join(sorted(unknown))}")
     structures = []
+    surface_error: str | None = None  # (lenient) why a structure's footstep surface was set aside
     seen: set[str] = set()
     for i, item in enumerate(raw.get("structures", []) or []):
         where = f"settings.hd2d.structures[{i}]"
@@ -214,7 +216,12 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
             raise Hd2dSettingsError(f"{where}.cutaway must be true or false (got {cutaway!r})")
         surface = item.get("surface", "")
         if surface != "" and surface not in STRUCTURE_SURFACES:
-            raise Hd2dSettingsError(f"{where}.surface must be one of {', '.join(STRUCTURE_SURFACES)} (got {surface!r})")
+            problem = f"{where}.surface must be one of {', '.join(STRUCTURE_SURFACES)} (got {surface!r})"
+            if not lenient:  # (authoring, Studio and AI: refused)
+                raise Hd2dSettingsError(problem)
+            # (playing or editing a room: only its footstep effects are set aside, never the room)
+            surface_error = surface_error or f"{problem}: no footstep effects on its floors"
+            surface = ""
         structures.append(Structure(model, _number(item, "x", where, 0.0), _number(item, "y", where, 0.0),
                                     _number(item, "elevation", where, 0.0), _number(item, "rotation", where, 0.0),
                                     _number(item, "scale", where, 1.0, 0.01, 100.0), sid, cutaway, surface))
@@ -360,7 +367,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
                         terrain_error=terrain_error, scatter=scatter, scatter_error=scatter_error, motion=motion,
                         motion_error=motion_error, rivers=rivers, rivers_error=rivers_error, depth_of_field=dof,
                         dof_error=dof_error, post=post, post_error=post_error, haze=haze, haze_error=haze_error,
-                        bloom=bloom, bloom_error=bloom_error)
+                        bloom=bloom, bloom_error=bloom_error, surface_error=surface_error)
 
 
 def rgb(value: Any) -> Rgb | None:

@@ -276,7 +276,7 @@ Adding it to the player adds it in every room, because the player is shared. Its
 | Dust | 0 to 2: how much dust each step kicks up (0: none). -1 uses the preset's value. |
 | Footprints last (s) | 0.5 to 60 seconds before a print has faded. -1 uses the preset's value. |
 | Wet prints | Wet footprints after walking out of water. |
-| More settings | Footprint darkness (0 to 1), stride (px per step; 0 works it out from the character's height) and contact frames (see below). |
+| More settings | Footprint darkness (0 to 1), stride (8 to 128 px per step; 0 makes it three quarters of the character's height, about 4 steps a second at the player's speed) and contact frames (see below). |
 
 Press **F4** to see the effects while playing. Nothing appears while you edit.
 
@@ -300,7 +300,8 @@ no effects.
   {"id": 5, "properties": [{"name": "surface", "type": "string", "value": "sand"}]}
   ```
 
-  The value must be dirt, sand, grass, stone, wood or snow. Mesh uses the topmost layer under the characters whose
+  The value must be dirt, sand, grass, stone, wood or snow; any other value gives no effects, and the log says so
+  once per room. Mesh uses the topmost layer under the characters whose
   tile has the property.
 
 **Water.** Ripples, splashes and step sounds belong to the water: a pond's WaterSurface, or a river's wading.
@@ -313,8 +314,13 @@ If the character has an animation that shows the walk, put the frames where a fo
 
 **Limits.**
 
-- At most 96 footprints and 128 dust puffs exist in a room at once. When there are more, the oldest give way.
-- Everything is cleared when the room changes, and nothing is saved.
+- At most 160 footprints and 128 dust puffs exist in a room at once. When there are more, the oldest give way. At
+  the default speed that is enough for the player and two others with the strong preset: their prints fade first.
+- Footprints, dust and wet feet are cleared when the room changes and are never saved. A save does keep the room as
+  you made it, so the Footstep effects settings and each structure's Ground type are in it, as See-through is.
+- A structure's Ground type is new. A project that uses it, opened in an older Mesh, shows that room in 2D: the older
+  Mesh refuses settings it doesn't know. A Ground type this Mesh doesn't know (from a newer one) is set aside with a
+  note in the log, and the room still plays in HD-2D.
 - Prints are drawn on the floor under the characters. Walls and railings in front of a print hide it.
 
 ## Sharing your game

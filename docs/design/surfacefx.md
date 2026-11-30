@@ -67,15 +67,16 @@ Three pieces:
 | `footprint_lifetime` | seconds, -1 = preset | How long a print lasts. |
 | `footprint_opacity` | 0–1, -1 = preset | How dark a fresh print is. |
 | `wet_prints` | bool | Wet footprints after leaving water. |
-| `stride` | px, 0 = auto | Distance-fallback step length. Auto is 0.33 × sprite height, at least 10. |
+| `stride` | px, 0 = auto, else 8-128 | Distance-fallback step length. Auto is 0.75 × sprite height (36 px for 48 px: about 4 steps/s at 150 px/s). |
 | `contact_frames` | int array | Optional animation contact frames (section 4). |
 
-A preset also fixes the fade start (70% of the lifetime), puff life (0.45 s), wet step count (6) and wet expiry (8 s).
+A preset also fixes the fade start (70% of the lifetime), wet step count (6) and wet expiry (8 s); puffs live 0.27-0.53 s.
 
 ## 3. Surface detection
 
 Surfaces: `dirt`, `sand`, `grass`, `stone`, `wood`, `water`, and optionally `snow`. Anything else, or nothing, is
-`None`, and `None` draws nothing. An unknown value in data is logged once per room, never per step.
+`None`, and `None` draws nothing. An unknown 2D tile value is logged once per room; an unknown structure value is set
+aside when the room loads (logged then, the room staying HD-2D: review B1) and refused by `set_structure`.
 
 `surface_at` runs only on a step, never per frame, in this order:
 
@@ -122,14 +123,16 @@ Surfaces: `dirt`, `sand`, `grass`, `stone`, `wood`, `water`, and optionally `sno
     (`animation_event_sink.py:24`), but Studio never authors them, they are keyed by name, and they arrive a frame
     late. So they are not used.
   - Instead, if `contact_frames` is set and the entity has an Animator, a step fires when the Animator's
-    `frame_index` changes to a listed frame while the character is moving.
+    `frame_index` changes to a listed frame while the character is moving. Only the frame counts, never the clip:
+    a directional turn keeps the frame (#778), so a turn on a contact frame is no second step.
   - The distance fallback stays armed as a safety net: no contact within 2 × stride forces one step.
 - **Sudden stop:** no displacement means no step, and the remaining distance is kept. Dust fades out on its own.
 - **Teleport** (a door, respawn or room load): a displacement over 64 px in one update resets the clock with no step.
   The behaviour is rebuilt on every room load anyway.
-- **Speed:** `intensity = clamp((speed - 20) / 180, 0, 1)` px/s. The puff count per step is `round(1 + 3 × intensity
-  × dust)`, so 0 at dust 0. Puff size and spread scale with intensity.
-- **Side:** left and right alternate. Each print is offset ±3 px across the direction of travel.
+- **Speed:** `intensity = clamp((speed - 20) / 180, 0, 1)` px/s. The puff count per step is `round(2 + 4 × intensity
+  × dust)` (2-6), and 0 at dust 0. Puff size and drift scale with intensity; each puff has its own size, place, life
+  and drift (a repeatable jitter per step).
+- **Side:** left and right alternate. Each print is offset ±4 px across the direction of travel.
 - **Surface transitions, and entering or leaving water:** the surface is resolved at every step, so a transition
   takes effect at the next step. The first dry step after a step in water starts the wet trail.
 
@@ -147,7 +150,9 @@ the fix is to add the tag (see open question Q3).
 - Each later dry step on dirt, sand, stone, wood or snow adds a wet print: darker and cooler in tint, at opacity
   `opacity × wet / steps`. Then `wet -= 1`. Grass takes no wet prints.
 - Wetness also ends 8 s after leaving the water.
-- It lives only on the behaviour instance. It is never saved and never changes the terrain.
+- It lives only on the behaviour instance. It is never saved and never changes the terrain. (What is saved, as for
+  `cutaway`: a save slot keeps the room as authored, so a structure's `surface` and the SurfaceFX settings are in it;
+  no mark, wetness or step state ever is.)
 
 ## 6. Rendering
 
@@ -162,17 +167,21 @@ the fix is to add the tag (see open question Q3).
     cover them, structures in front hide them, and the cutaway's discarded pixels show them.
   - The fragment is a soft ellipse snapped to the art's 32 px/m texel grid, with `f_emit` written as `SHADOW_FS`
     does, so bloom, haze, grade and depth of field treat it like the ground.
-- **Dust puffs** are small billboards at the contact z (HD-2D: rising up to 0.25 m and spreading over their life),
+- **Dust puffs** are small, squat billboards about the foot (3-6 px, rising at most 7 cm, drifting back and to the sides),
   drawn after the billboards with depth test on, depth write off and blending. Their colour is the preset's dust
-  tint × the room's ambient light. The renderer already works out that light for weather (`renderer.py:1523`,
+  tint × the room's light, as the prints are (review N1: no glowing prints at night). The renderer already works out that light for weather (`renderer.py:1523`,
   repeated at `:1824` and `:1872`); it becomes one small helper all three use.
 - **2D:** one call after `water.draw_2d` draws prints and puffs, on the ground and under the characters, through the
   same `MarkLayer` with the 2D camera matrix, as `water._draw_2d` does. Puffs under the feet are a deliberate
   simplification (see the risks).
 - **Caps and pooling:**
-  - Per room: `MAX_PRINTS = 96`, `MAX_PUFFS = 128`. These are the deques' `maxlen`: the oldest gives way, as
+  - Per room: `MAX_PRINTS = 160`, `MAX_PUFFS = 128`. These are the deques' `maxlen`: the oldest gives way, as
     `water.MAX_STEPS` does.
-  - One vertex buffer sized for the caps is made once and rewritten each frame. Nothing is allocated per frame.
+  - One vertex buffer sized for the caps is made once and rewritten each frame: nothing is allocated on the GPU per
+    frame. On the CPU a frame with marks builds a new Python list (at most 288 quads, about 41 KB) and one array copy
+    of it; a frame with none builds nothing.
+  - 160 prints: the player and two others walking at the default speed with the strong preset's 10 s prints make
+    about 126, so theirs fade before the cap takes any (a fast test walks it).
   - At most 2 draw calls a frame, and none when the store is empty. The layer is never created in a room where
     nothing has stepped.
 
@@ -311,6 +320,27 @@ documented for hand editing; B2 accepted. Leave the HD-2D ParticleEmitter gap al
   a dry print's strength to half of it; dust is paler than its ground and bigger (puff life 0.6 s).
 - Commit steps 1 and 2 were merged into one commit, so every commit stays green under the registry contracts.
 - `engine/surface_fx.py` came to about 500 lines with its docstrings, against the 250 estimated.
+
+## Review round 1 changes
+
+- **B1:** a structure `surface` this engine doesn't know (say "Wood", or a later engine's "mud") is set aside on a
+  lenient load. That structure gets no surface, `Hd2dSettings.surface_error` keeps the reason, the runtime logs it once
+  when the room loads, and the room stays HD-2D. `set_structure` (authoring) still refuses it.
+  - Forward compatibility, documented only: a project that sets a structure's `surface`, opened in an engine older than
+    this change, meets that engine's refusal of unknown structure keys, so the room is drawn 2D there. `cutaway` had the
+    same situation when it was added.
+- **S1:** a pond wets the feet by the World's own rule. A floor from a body's height under the pond's level to 5 cm
+  over it is wet (`World.excess`); for a pond whose shore is the sculpted ground, any floor under its level is.
+- **S2:** a print corner with no floor under it (deep water, past the world's edge) drops the print.
+- **S3:** the layer's geometry is flushed on release.
+- **S4:** the auto stride is 0.75 × height (it was 0.33, about 9 steps a second), and the print cap is 160 (it was 96).
+- **S5:** contact frames count frame changes only, never a clip change that keeps the frame.
+- **N1:** prints are lit as the puffs are.
+- **N2:** the 2D draw catches the GPU's refusals as the renderer does: off in that room, logged once.
+- **N5:** the shortest stride that can be set is 8 px.
+- **Dust look:** each step raises 2-6 small, squat puffs (3-6 px across, under half a second, rising at most 7 cm),
+  each with its own size, place and drift, mostly back from the way it walks, bigger and quicker with speed. This
+  replaces 1-4 large round puffs, which read as bubbles.
 
 ## Open questions for the owner (answered above)
 

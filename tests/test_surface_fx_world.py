@@ -29,7 +29,7 @@ def _room(*, surface: str = "wood", river: bool = False) -> SimpleNamespace:
             "ground": {"to": [32 * P, 24 * P]}}
     if river:
         hd2d["rivers"] = [{"id": "brook", "points": [[16 * P, 0, 3 * P, 0.3 * P], [16 * P, 24 * P, 3 * P, 0.3 * P]]}]
-    settings = parse_hd2d(hd2d)
+    settings = parse_hd2d(hd2d, lenient=True)  # (as a room is loaded to play: engine.hd2d.runtime)
     world, _models, _aside = build_world(settings, None, lambda rel: CROSSING if rel == "crossing.glb" else REPO / rel)
     return SimpleNamespace(hd2d_world=world, hd2d_renderer=SimpleNamespace(settings=settings, terrain=None),
                            water_bodies=[], surface_marks=None)
@@ -78,3 +78,29 @@ def test_the_starter_tilesets_ground_says_what_it_is_underfoot() -> None:
     ground = {t["id"] for t in data["tiles"] if {"name": "layer", "type": "string", "value": "ground"} in t["properties"]}
     marked = {t["id"] for t in data["tiles"] if any(p["name"] == "surface" for p in t["properties"])}
     assert surfaces <= set(fx.SURFACES) and marked == ground - {6}  # (every ground tile but the carpet)
+
+
+def test_a_surface_this_engine_doesnt_know_sets_aside_only_the_footstep_effects() -> None:
+    hd = {"structures": [{"id": "crossing", "model": "crossing.glb", "surface": "mud"}]}
+    with pytest.raises(Hd2dSettingsError, match="surface must be one of"):
+        parse_hd2d(hd)  # authoring (set_structure, Studio, AI): refused
+    lenient = parse_hd2d(hd, lenient=True)  # playing or editing the room: it stays HD-2D, the reason kept
+    assert lenient.structures[0].surface == "" and "mud" in (lenient.surface_error or "")
+    room = _room(surface="mud")  # (its world is built, and its deck has no footstep effects)
+    assert room.hd2d_world is not None and fx.surface_at(room, 16 * P, 12 * P, 2.0) == (None, 2.0)
+
+
+def test_no_print_where_a_corner_has_no_floor_at_all() -> None:
+    world = _room().hd2d_world
+    assert fx.print_corners(world, 4.0, 5 * P, 0.0, (0.0, 1.0), -1) is None  # (at the west edge: nothing beyond)
+    assert fx.print_corners(world, 2 * P, 5 * P, 0.0, (0.0, 1.0), 1) is not None
+
+
+def test_each_corner_of_a_print_on_the_stairs_lies_on_the_stairs_where_it_is() -> None:
+    world = _room().hd2d_world
+    x, y = 10.0, 6.5  # (the west stairs climb north from y 5 to 8.5 m)
+    z = world.stand(x, y, 1.0, 0.0, 0.0)[0]
+    corners = fx.print_corners(world, x * P, y * P, z, (0.0, 1.0), 1)
+    assert corners is not None and len({round(c[2], 3) for c in corners}) == 2  # (heel lower than toe: a slope)
+    for cx, cy, cz in corners:
+        assert cz == pytest.approx(world.stand(cx, cy, z, 0.0, 0.0)[0] + fx.PRINT_LIFT)

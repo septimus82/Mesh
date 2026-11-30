@@ -69,16 +69,55 @@ def _drawn_by_marks(w: Any) -> Any:
     return ImageChops.difference(with_marks, without).getbbox()
 
 
+def _under_the_player(w: Any, z: float) -> tuple[bool, bool]:
+    """A dark print laid round the player's feet, from just in front of them to well behind (up the picture, where
+    the player's body is): (some of it is drawn, some of what it would draw is covered by the player). Four frames,
+    with and without the print, with the player shown and hidden."""
+    from PIL import ImageChops
+
+    from engine import surface_fx as fx
+
+    marks, player = w.marks(), w.player
+    saved = list(marks.prints), list(marks.puffs)
+    marks.prints.clear()
+    marks.puffs.clear()
+    x, y = w.feet()
+    corners = ((x - 0.3, y - 0.3, z), (x + 0.3, y - 0.3, z), (x - 0.3, y + 0.8, z), (x + 0.3, y + 0.8, z))
+
+    def pictures() -> tuple[Any, Any]:
+        fx.add_print(w.window, corners, (0.0, 0.0, 0.0), 1.0, 60.0)
+        with_print = _frame(w)
+        marks.prints.clear()
+        return with_print, _frame(w)
+
+    try:
+        shown = pictures()
+        player.visible = False
+        hidden = pictures()
+    finally:
+        player.visible = True
+        marks.prints.extend(saved[0])
+        marks.puffs.extend(saved[1])
+
+    def mask(a: Any, b: Any) -> Any:
+        return ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v else 0)
+
+    drawn, would_draw = mask(*shown), mask(*hidden)
+    return drawn.getbbox() is not None, ImageChops.subtract(would_draw, drawn).getbbox() is not None
+
+
 def test_a_dust_and_prints_on_earth_while_walking_and_nothing_new_standing(walk: Any) -> None:
     import surfacefx_study as study
 
     seen = study.dust(walk)
-    assert seen["prints"] >= 8 and seen["print_kinds"] == ["dirt"] and seen["puffs_while_walking"] > 0
+    assert seen["prints"] >= 4 and seen["print_kinds"] == ["dirt"] and seen["puffs_while_walking"] > 0
     assert seen["steps_while_standing"] == 0 and seen["puffs_after_standing"] == 0  # (the dust settled)
     box = _drawn_by_marks(walk)
     fx, fy = walk.feet()
     sx, sy = walk.screen_of(fx, fy, 0.0)
     assert box is not None and box[0] < sx and abs((box[1] + box[3]) / 2 - sy) < 40, "drawn behind it at its feet"
+    drawn, covered = _under_the_player(walk, 0.05)
+    assert drawn and covered, "a print at its feet is drawn round it and hidden behind it, never over it"
 
 
 def test_bc_water_is_the_waters_own_and_wet_prints_fade_out_of_it(walk: Any) -> None:
@@ -97,8 +136,8 @@ def test_d_prints_climb_the_stairs_and_lie_on_the_deck_never_below(walk: Any) ->
 
     seen = study.bridge(walk)
     assert seen["elevation_on_platform"] == 2.0
-    climb = [z for z in seen["up_the_stairs"]["print_z"]]
-    assert seen["up_the_stairs"]["print_kinds"] == ["wet"] and min(climb) > 0.1 and max(climb) < 2.0
+    climb = [z for z in seen["up_the_stairs"]["print_z"] if z < 1.95]  # (the stairs; the platform's are at 2.05)
+    assert seen["up_the_stairs"]["print_kinds"] == ["wet"] and len(climb) >= 4 and min(climb) > 0.1
     assert seen["deck_prints"] >= 3 and seen["deck_print_z"] == [2.05]  # on the deck, 2 m up
     assert 0.05 not in seen["print_z"]  # (never on the ground under the deck or the platforms)
     assert seen["under_the_deck"]["prints"] == 0  # walking in the brook beneath it: the water's
@@ -146,16 +185,18 @@ def test_diagonal_prints_point_the_way_it_walks(walk: Any) -> None:
     import surfacefx_study as study
 
     seen = study.diagonal(walk)
-    assert seen["prints"] >= 6 and all(abs(a - 45.0) <= 5.0 for a in seen["angles"]), seen["angles"]
+    assert seen["prints"] >= 4 and all(abs(a - 45.0) <= 5.0 for a in seen["angles"]), seen["angles"]
 
 
 def test_the_2d_room_draws_prints_and_dust_under_the_player(walk: Any) -> None:
     import surfacefx_study as study
 
     seen = study.two_d(walk)
-    assert seen["sand"]["prints"] >= 10 and seen["sand"]["print_kinds"] == ["sand"]
+    assert seen["sand"]["prints"] >= 7 and seen["sand"]["print_kinds"] == ["sand"]
     assert set(seen["then_path"]["print_kinds"]) == {"sand", "dirt"} and seen["draw_calls"] == 2
     assert _drawn_by_marks(walk) is not None
+    drawn, covered = _under_the_player(walk, 0.0)
+    assert drawn and covered, "drawn under the 2D player, never over it"
 
 
 def test_caps_hold_under_forced_steps_draws_stay_two_and_gl_objects_stay_level(walk: Any) -> None:

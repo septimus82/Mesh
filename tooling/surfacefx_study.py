@@ -12,7 +12,7 @@ river under ``stone_crossing`` (its deck's Ground type: wood), and SurfaceFX add
 ``add_behaviour``.
 
 Meadow (32 x 24 m, HD-2D): the crossing at (16, 12) m (platforms 2 m up west and east of a deck, stairs down south of
-each), the brook running north-south under its deck; a pond at (5, 21) m with stone east of it, then earth; the door
+each), the brook running north-south under its deck; a pond at (4, 21) m with stone east of it, then earth; the door
 to the Yard at (29, 3) m. Yard (2D): the starter's wood floor, a band of sand and a band of path (dirt).
 """
 
@@ -35,7 +35,7 @@ PX = 32.0
 SIZE = (1280, 720)  # the game's normal picture (the HD-2D camera draws the art's pixels at 2x)
 CROSSING = REPO / "tooling" / "hd2d_assets" / "stone_crossing.glb"
 NPC_PICTURE = "assets/sprites/starter_sign.png"
-POND = (5.0, 21.0)  # m (north of the crossing: its platforms hide the ground 3.5 m behind them)
+POND = (4.0, 21.0)  # m (north of the crossing: its platforms hide the ground 3.5 m behind them)
 DECK_Y = 12.45  # m: the line across the deck (behind its south railing's shadow in the picture: 0.6 m tall, it hides
 # the deck's first metre from the camera; short of the north railing)
 DOWN_Y = 11.6  # m: the line on the east platform south of its hut, to its stairs
@@ -73,8 +73,8 @@ def make_project(root: Path, *, npcs: int = 0) -> dict[str, Any]:
         {"op": "set_structure", "structure_id": "crossing", "surface": "wood"},
         {"op": "add_river", "river_id": "brook", "points": [[16 * PX, 0.5 * PX, 3 * PX, 0.0], [16 * PX, 23.5 * PX, 3 * PX, 0.0]]},
         {"op": "carve_river_bed", "river_id": "brook", "depths": [0.35, 0.35]},  # (wadeable: under half a metre)
-        {"op": "paint_terrain_stroke", "material": "stone", "dabs": _rect_dabs(7.5, 19.0, 11.0, 23.0), "radius": 20.0},
-        {"op": "paint_terrain_stroke", "material": "earth", "dabs": _rect_dabs(11.5, 18.0, 13.0, 23.5), "radius": 20.0},
+        {"op": "paint_terrain_stroke", "material": "stone", "dabs": _rect_dabs(6.0, 19.0, 12.0, 23.0), "radius": 20.0},
+        {"op": "paint_terrain_stroke", "material": "earth", "dabs": _rect_dabs(12.5, 18.0, 13.5, 23.5), "radius": 20.0},
         {"op": "paint_terrain_stroke", "material": "earth", "dabs": _rect_dabs(19.0, 17.5, 30.0, 23.5), "radius": 20.0},
         {"op": "paint_terrain_stroke", "material": "earth", "dabs": _rect_dabs(1.5, 1.0, 8.0, 4.0), "radius": 20.0},
         {"op": "place_blank", "name": "Pond", "x": POND[0] * PX, "y": POND[1] * PX},
@@ -275,13 +275,14 @@ def water(w: Walk, out: Path | None = None) -> dict[str, Any]:
     """B and C: west to east through the pond, then out over the stone and on: ripples from WaterSurface, nothing of
     ours in the water, then fading wet prints on the stone."""
     w.load("meadow")
-    w.put(2.5, POND[1])
+    w.put(1.5, POND[1])
     w.clear()
     pond = next(b for b in w.window.water_bodies)
     surface = next(b for b in pond.entity.mesh_behaviours_runtime if type(b).__name__ == "WaterSurface")
     before = surface.steps
     frames: list[Any] = []
     in_water: dict[str, int] = {}
+    shots: dict[str, Any] = {}
     tick = [0]
 
     def film() -> None:
@@ -290,16 +291,18 @@ def water(w: Walk, out: Path | None = None) -> dict[str, Any]:
         if abs(x - POND[0]) < 1.5:
             in_water["prints"] = len(w.marks().prints)
             in_water["puffs"] = len(w.marks().puffs)
+        if out is not None and "C" not in shots and x > 10.5:
+            shots["C"] = w.crop_player(w.frame())  # (on the stone, its wet prints behind)
         if out is not None and tick[0] % 3 == 0 and len(frames) < 60:
             frames.append(w.crop_player(w.frame()))
 
-    w.walk_to(0, 10.5, each=film)
+    w.walk_to(0, 13.5, each=film)  # (out over the stone, onto the earth: six wet steps)
     report = {"ripple_steps": surface.steps - before, "ripples_alive": len(w.window.water_steps),
               "marks_in_water": in_water, **_summary(w.marks()),
               "wet_opacities": [round(p[2], 3) for p in w.marks().prints]}
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
-        w.crop_player(w.frame()).save(out / "C_wet_prints.png")
+        shots.get("C", w.crop_player(w.frame())).save(out / "C_wet_prints.png")
         _gif(frames, out / "BC_water_to_wet.gif")
         _strip(frames[::6][:10], out / "BC_water_to_wet_strip.png")
     w.game.step(int(9 * 60))
@@ -457,7 +460,7 @@ def _timed(w: Walk, frames: int) -> dict[str, float]:
             "update_ms_p90": round(up[int(len(up) * 0.9)], 3), "draw_ms_p90": round(draw[int(len(draw) * 0.9)], 3)}
 
 
-def perf(out: Path, frames: int = 240) -> dict[str, Any]:
+def perf(out: Path, frames: int = 120) -> dict[str, Any]:
     """Short runs (a few seconds each) in the meadow, the player walking the earth: SurfaceFX off, on (the player),
     on with 8 walkers too; draw calls; the caps under forced steps; GL objects over room changes."""
     from engine import surface_fx as fx
@@ -478,21 +481,21 @@ def perf(out: Path, frames: int = 240) -> dict[str, Any]:
             w.clear()  # (what they made while the room settled, before being switched)
             w.game.step(30)
 
-        for name, player_on, walkers_on in (("off", False, False), ("on_player", True, False),
-                                            ("on_player_and_8_walkers", True, True)):
-            setup(player_on, walkers_on)
-            timing = _timed(w, frames)
-            marks = fx.marks_of(w.window)
-            hd = w.window.hd2d_renderer
-            report[name] = {**timing, "renderer_draw_calls": hd.draw_calls, "surface_fx_draw_calls": marks.draw_calls,
-                            "prints": len(marks.prints), "puffs": len(marks.puffs)}
-        # building a frame's vertices at the caps (CPU, Python): the per-frame cost the marks add at most
-        marks = fx.marks_of(w.window)
-        t0 = time.perf_counter()
-        for _ in range(100):
-            fx.build(marks, (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
-        report["build_vertices_ms"] = {"marks": [len(marks.prints), len(marks.puffs)],
-                                       "ms": round((time.perf_counter() - t0) * 10, 3)}
+        # interleaved (off, on, on with walkers; three rounds), so a drift in the machine's speed shows as spread
+        configs = (("off", False, False), ("on_player", True, False), ("on_player_and_8_walkers", True, True))
+        for round_no in range(3):
+            for name, player_on, walkers_on in configs:
+                setup(player_on, walkers_on)
+                timing = _timed(w, frames)
+                marks = fx.marks_of(w.window)
+                hd = w.window.hd2d_renderer
+                report.setdefault(name, {"rounds": []})["rounds"].append(
+                    {**timing, "renderer_draw_calls": hd.draw_calls, "surface_fx_draw_calls": marks.draw_calls,
+                     "prints": len(marks.prints), "puffs": len(marks.puffs)})
+        for name, _p, _w in configs:
+            rounds = report[name]["rounds"]
+            for key in ("update_ms_median", "draw_ms_median"):
+                report[name][key + "_of_rounds"] = sorted(r[key] for r in rounds)[1]
         # the caps: every walker stepping every frame for 3 s
         setup(True, True)
         walkers = [b for s in w.window.scene_controller.all_sprites for b in getattr(s, "mesh_behaviours_runtime", ())
@@ -511,6 +514,13 @@ def perf(out: Path, frames: int = 240) -> dict[str, Any]:
         w.window.dispatch_event("on_draw")
         report["forced_steps_3s"]["surface_fx_draw_calls"] = fx.marks_of(w.window).draw_calls
         w.window.ctx.gc()
+        # building a frame's vertices with the store full (CPU, Python): the most the marks add to a frame's CPU
+        marks = fx.marks_of(w.window)
+        t0 = time.perf_counter()
+        for _ in range(100):
+            fx.build(marks, (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+        report["build_vertices_ms"] = {"marks": [len(marks.prints), len(marks.puffs)],
+                                       "ms": round((time.perf_counter() - t0) * 10, 3)}
         # GL objects over room changes (meadow -> yard -> meadow -> yard), each walked and drawn
         counts = []
         for room in ("meadow", "yard", "meadow", "yard", "meadow"):

@@ -40,8 +40,9 @@ def test_standing_turning_on_the_spot_and_creeping_make_no_steps_and_keep_the_st
     clock = fx.StepClock(16.0)
     assert _walk(clock, (2.0, 0.0), 3) == 0  # 6 px towards the first step (at 8)
     assert _walk(clock, (0.0, 0.0), 120) == 0  # stopped (or turning where it stands: no movement)
-    assert not clock.advance(0.2, DT)  # 12 px/s: slower than walking
-    assert clock.advance(2.0, DT)  # walking on: the step it was nearly at
+    assert _walk(clock, (0.2, 0.0), 200) == 0  # 12 px/s for 40 px (past the step): slower than walking, none
+    assert clock.advance(2.0, DT)  # walking on: the step it was nearly at (the creeping counted for nothing)
+    assert _walk(fx.StepClock(16.0), (2.0, 0.0), 20) >= 2  # (the same 40 px walked: steps)
 
 
 def test_a_jump_is_not_a_step_and_a_slow_frame_is_one_step() -> None:
@@ -60,8 +61,8 @@ def test_contact_frames_time_the_steps_with_one_forced_after_two_strides_without
 
 
 def test_dust_follows_speed_and_ground() -> None:
-    assert fx.puff_count(30.0, 1.0, "dirt") == 1
-    assert fx.puff_count(400.0, 1.0, "dirt") == 4
+    assert fx.puff_count(30.0, 1.0, "dirt") == 2
+    assert fx.puff_count(400.0, 1.0, "dirt") == 6
     assert fx.puff_count(400.0, 1.0, "sand") < fx.puff_count(400.0, 1.0, "dirt")
     assert fx.puff_count(400.0, 0.0, "dirt") == 0
     assert [fx.puff_count(400.0, 2.0, s) for s in ("grass", "stone", "wood", "snow", None)] == [0] * 5
@@ -74,7 +75,7 @@ def test_presets_fill_what_is_left_at_minus_one_and_bad_settings_are_refused() -
     s = fx.parse_settings({"preset": "Subtle", "dust": 2, "contact_frames": [3, 1, 3]})
     assert (s.dust, s.lifetime, s.contact_frames) == (2.0, 3.5, (1, 3))
     for bad in ({"preset": "loud"}, {"dust": 3}, {"footprint_lifetime": 0}, {"footprint_opacity": "dark"},
-                {"enabled": "yes"}, {"stride": -4}, {"contact_frames": [1.5]}):
+                {"enabled": "yes"}, {"stride": -4}, {"stride": 4}, {"contact_frames": [1.5]}):
         with pytest.raises(fx.SurfaceFxError):
             fx.parse_settings(bad)
 
@@ -139,7 +140,7 @@ def _room(puddle: bool = False) -> Any:
 
 @pytest.fixture()
 def underfoot(monkeypatch: pytest.MonkeyPatch) -> None:
-    def tile(instance: Any, x: float, y: float) -> str | None:  # (the room stand-in's own map)
+    def tile(instance: Any, x: float, y: float, unknown: Any = None) -> str | None:  # (the stand-in's own map)
         return _ROOM.surface(x, y) if _ROOM is not None else None
 
     monkeypatch.setattr(fx, "tile_surface", tile)
@@ -153,6 +154,7 @@ def _walker(room: Any, x: float, y: float, **config: Any) -> tuple[Any, SurfaceF
     _ROOM = room
     entity = SimpleNamespace(center_x=x, bottom=y, height=48.0, mesh_entity_data={}, mesh_name="Walker",
                              mesh_behaviours_runtime=[])
+    config.setdefault("stride", 16.0)  # (a short stride: many steps in a short walk; the default is its own test)
     return entity, SurfaceFX(entity, room, **config)
 
 
@@ -288,10 +290,10 @@ def test_the_frames_quads_fade_prints_late_and_puffs_throughout() -> None:
         return [floats[i * 36 + 8] for i in range(prints + puffs)]
 
     assert alphas()[0] == 0.5
-    fx.advance(room, 0.3)
+    fx.advance(room, 0.1)
     a = alphas()
-    assert a[0] == 0.5 and 0.0 < a[1] < 0.8  # (the print not yet fading; the puff on its way out)
-    fx.advance(room, 6.9)  # 7.2 s of 10: fading
+    assert a[0] == 0.5 and 0.0 < a[1] < 0.9  # (the print not yet fading; the puff on its way out)
+    fx.advance(room, 7.1)  # 7.2 s of 10: fading
     assert len(alphas()) == 1 and 0.0 < alphas()[0] < 0.5
 
 
@@ -329,3 +331,94 @@ def test_a_structures_ground_type_is_set_and_cleared_by_its_edit_and_offered_to_
     with pytest.raises(ops.OpError, match="ground type"):
         ops.set_structure(scene, "bridge", surface="lava")
     assert "surface" in inspect.signature(ops.set_structure).parameters  # (authoring.describe: what the AI is offered)
+
+
+def test_vertical_and_diagonal_walks_step_by_the_distance_walked(underfoot: None) -> None:
+    counts = []
+    for step in ((3.0, 0.0), (0.0, 3.0), (3.0 / math.sqrt(2.0), 3.0 / math.sqrt(2.0))):
+        room = _room()
+        walker, b = _walker(room, 100.0, 20.0)  # (all of it on the sand)
+        _go(room, walker, b, step, 60)  # 180 px whichever way
+        counts.append(b.steps)
+    assert counts == [11, 11, 11]
+
+
+def test_the_default_stride_is_a_believable_cadence_and_prints_fade_before_the_caps_take_any(underfoot: None) -> None:
+    room = _room()
+    walker, b = _walker(room, 100.0, 200.0, stride=0.0)
+    assert b.clock.stride == 36.0  # (a 48 px character: 0.75 of its height)
+    _go(room, walker, b, (2.5, 0.0), 120)  # 2 s at the player's 150 px/s
+    assert 7 <= b.steps <= 9  # about 4 steps a second
+    for preset in ("standard", "strong"):
+        room = _room()
+        walkers = [_walker(room, 30.0, y, stride=0.0, preset=preset) for y in (100.0, 200.0, 300.0)]
+        most = 0
+        for frame in range(1200):  # 20 s, the player and two others walking back and forth over the sand
+            dx = 2.5 if (frame // 100) % 2 == 0 else -2.5
+            for entity, behaviour in walkers:
+                entity.center_x += dx
+                behaviour.update(DT)
+            fx.advance(room, DT)
+            most = max(most, len(fx.marks_of(room).prints))
+        assert most < fx.MAX_PRINTS, (preset, most)  # (none taken by the cap: each fades out first)
+
+
+def test_a_turn_on_a_contact_frame_is_not_a_second_step(underfoot: None) -> None:
+    room = _room()
+    walker, b = _walker(room, 100.0, 200.0, contact_frames=[1, 3])
+    anim = Animator()
+    walker.mesh_behaviours_runtime.append(anim)
+    _go(room, walker, b, (2.0, 0.0), 1)  # (the first update only notes where it is)
+    anim.frame_index = 1
+    _go(room, walker, b, (2.0, 0.0), 1)
+    assert b.steps == 1
+    anim.current_state = "walk_up_right"  # (#778: a directional turn keeps the frame)
+    _go(room, walker, b, (2.0, 2.0), 1)
+    assert b.steps == 1
+    anim.frame_index = 2
+    _go(room, walker, b, (2.0, 2.0), 1)
+    anim.frame_index = 3
+    _go(room, walker, b, (2.0, 2.0), 1)
+    assert b.steps == 2
+
+
+def test_an_hd2d_pond_wets_only_feet_at_its_level() -> None:
+    def room(level_px: float, shore: str = "", world: Any = None) -> Any:
+        pond = SimpleNamespace(center_x=320.0, center_y=320.0, mesh_entity_data={"elevation": level_px},
+                               mesh_behaviours_runtime=[])
+        settings = {"preset": "natural_pond" if shore else "puddle", "width": 96, "height": 96, "shape": "rect",
+                    **({"shore": shore} if shore else {})}
+        return SimpleNamespace(hd2d_renderer=SimpleNamespace(), hd2d_world=world, surface_marks=None,
+                               water_bodies=[water_mod.Body(pond, water_mod.parse_water(settings))])
+
+    raised = room(64.0)  # its water 2 m up (a pool on a platform)
+    assert fx.in_water(raised, 320, 320, 2.0) and not fx.in_water(raised, 320, 320, 0.0)  # (dry on the ground below)
+    low = room(0.0)  # a pond on the ground, a dock 0.3 m over it
+    assert fx.in_water(low, 320, 320, 0.0) and fx.in_water(low, 320, 320, -0.4)  # (waded, on its bed)
+    assert not fx.in_water(low, 320, 320, 0.3)  # (on the dock: dry)
+    assert not fx.in_water(low, 500, 320, 0.0)  # (beside it)
+    sculpted = room(0.0, shore="terrain", world=SimpleNamespace(terrain=object(), water_at=lambda *a: None))
+    assert fx.in_water(sculpted, 320, 320, -3.0) and not fx.in_water(sculpted, 320, 320, 0.1)
+
+
+def test_a_tile_surface_mesh_doesnt_know_is_none_and_said_once_a_room() -> None:
+    unknown: set[str] = set()
+    m = _map()
+    assert fx.tile_surface(m, 80, 16, unknown) is None and unknown == {"lava"}
+    assert fx.tile_surface(m, 80, 16, unknown) is None and unknown == {"lava"}  # (logged the first time only)
+
+
+def test_a_steps_dust_is_several_small_different_puffs_low_and_drifting_back() -> None:
+    room = SimpleNamespace(surface_marks=None)
+    fx.add_puffs(room, 320.0, 320.0, 0.0, (1.0, 0.0), 6, 1.0, fx.DUST_RGB["dirt"], 7)
+    puffs = list(fx.marks_of(room).puffs)
+    assert len(puffs) == 6 and len({round(p[4], 4) for p in puffs}) >= 5 and len({round(p[1], 4) for p in puffs}) >= 5
+    assert all(p[4] < 2.2 * fx.PUFF_SIZE and math.hypot(p[2][0] - 10.0, p[2][1] - 10.0) <= fx.PUFF_SPREAD + 1e-9
+               for p in puffs)  # (small, about the foot)
+    assert sum(p[3][0] for p in puffs) < 0  # (drifting back from the way it walks)
+    fx.advance(room, 0.15)
+    floats, _prints, count = fx.build(fx.marks_of(room), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+    tops = [floats[i * 36 + 9 * 2 + 2] for i in range(count)]  # (each quad's third corner: its top)
+    assert max(tops) < 0.35  # (kept low: under a quarter of a 1.5 m character)
+    fx.add_puffs(room, 320.0, 320.0, 0.0, (1.0, 0.0), 6, 1.0, fx.DUST_RGB["dirt"], 7)
+    assert [p[4] for p in list(fx.marks_of(room).puffs)[-6:]] == [p[4] for p in puffs]  # (the same step: the same dust)

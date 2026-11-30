@@ -54,10 +54,10 @@ class SurfaceFX(Behaviour):
             get_logger(__name__).error("[Mesh][SurfaceFX] %s: off: %s", getattr(entity, "mesh_name", "?"), exc)
             return
         height = abs(float(getattr(entity, "height", 48.0) or 48.0))
-        self.clock = fx.StepClock(self.settings.stride or max(10.0, height / 3))
+        self.clock = fx.StepClock(self.settings.stride or max(fx.MIN_STRIDE, height * fx.AUTO_STRIDE))
         self._last: tuple[float, float] | None = None
         self._way = (0.0, -1.0)  # the way it last walked (a unit vector)
-        self._frame: tuple[Any, int] | None = None  # its Animator's (clip, frame) last update
+        self._frame: int | None = None  # its Animator's frame last update
         self.side = 1  # the foot that comes down next: 1 right, -1 left
         self.steps = 0
         self.wet = 0  # wet prints still to leave
@@ -65,14 +65,16 @@ class SurfaceFX(Behaviour):
         self._was_in_water = False
 
     def _contact(self) -> bool | None:
-        """With contact frames: whether its Animator just came to one (None: timed by distance)."""
+        """With contact frames: whether its Animator's frame just moved onto one (None: timed by distance). Only the
+        frame counts, never its clip: a directional turn keeps the frame (#778), so turning on a contact frame is no
+        second step."""
         frames = self.settings.contact_frames if self.settings is not None else ()
         if not frames:
             return None
         for behaviour in getattr(self.entity, "mesh_behaviours_runtime", None) or ():
             if type(behaviour).__name__ == "Animator":
-                now = (getattr(behaviour, "current_state", None), int(getattr(behaviour, "frame_index", 0)))
-                came = now != self._frame and now[1] in frames
+                now = int(getattr(behaviour, "frame_index", 0))
+                came = now != self._frame and now in frames
                 self._frame = now
                 return came
         return None
