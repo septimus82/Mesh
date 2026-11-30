@@ -274,6 +274,8 @@ def dust(w: Walk, out: Path | None = None) -> dict[str, Any]:
 def water(w: Walk, out: Path | None = None) -> dict[str, Any]:
     """B and C: west to east through the pond, then out over the stone and on: ripples from WaterSurface, nothing of
     ours in the water, then fading wet prints on the stone."""
+    from engine import surface_fx
+
     w.load("meadow")
     w.put(1.5, POND[1])
     w.clear()
@@ -288,7 +290,7 @@ def water(w: Walk, out: Path | None = None) -> dict[str, Any]:
     def film() -> None:
         tick[0] += 1
         x = w.feet()[0]
-        if abs(x - POND[0]) < 1.5:
+        if surface_fx.in_water(w.window, x * PX, w.feet()[1] * PX, 0.0):  # (in it by its outline, as the game asks)
             in_water["prints"] = len(w.marks().prints)
             in_water["puffs"] = len(w.marks().puffs)
         if out is not None and "C" not in shots and x > 10.5:
@@ -299,7 +301,7 @@ def water(w: Walk, out: Path | None = None) -> dict[str, Any]:
     w.walk_to(0, 13.5, each=film)  # (out over the stone, onto the earth: six wet steps)
     report = {"ripple_steps": surface.steps - before, "ripples_alive": len(w.window.water_steps),
               "marks_in_water": in_water, **_summary(w.marks()),
-              "wet_opacities": [round(p[2], 3) for p in w.marks().prints]}
+              "wet_opacities": [round(p[2], 3) for p in w.marks().prints if p[3] == surface_fx.WET_RGB]}
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         shots.get("C", w.crop_player(w.frame())).save(out / "C_wet_prints.png")

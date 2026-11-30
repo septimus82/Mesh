@@ -126,7 +126,8 @@ def test_bc_water_is_the_waters_own_and_wet_prints_fade_out_of_it(walk: Any) -> 
     seen = study.water(walk)
     assert seen["ripple_steps"] >= 3 and seen["ripples_alive"] >= 3  # WaterSurface's
     assert seen["marks_in_water"] == {"prints": 0, "puffs": 0}  # nothing of ours in the water
-    assert seen["print_kinds"] == ["wet"] and len(seen["wet_opacities"]) == 6
+    assert "wet" in seen["print_kinds"] and set(seen["print_kinds"]) <= {"wet", "dirt"}  # (dry again on the earth)
+    assert len(seen["wet_opacities"]) == 6
     assert seen["wet_opacities"] == sorted(seen["wet_opacities"], reverse=True) and len(set(seen["wet_opacities"])) == 6
     assert seen["prints_after_9s"] == 0  # (temporary: no trace left)
 
