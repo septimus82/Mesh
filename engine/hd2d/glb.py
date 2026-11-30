@@ -20,11 +20,13 @@ Anything else is refused with a ``GlbError`` that says what and where (skins, an
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
 import struct
 from array import array
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -153,13 +155,17 @@ def _json_chunk(chunk: bytes, where: object) -> dict:
     return doc
 
 
+def _file_bytes(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        raise GlbError(f"{path}: can't be read ({exc.strerror or exc})") from exc
+
+
 class _Reader:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, data: bytes | None = None) -> None:
         self.path = path
-        try:
-            data = path.read_bytes()
-        except OSError as exc:
-            raise GlbError(f"{path}: can't be read ({exc.strerror or exc})") from exc
+        data = _file_bytes(path) if data is None else data
         if len(data) < 12 or data[:4] != b"glTF":
             raise GlbError(f"{path}: not a GLB file (export from Blender as glTF Binary, .glb)")
         version, length = struct.unpack_from("<II", data, 4)
@@ -352,19 +358,52 @@ def contained(root: str | Path, rel: str) -> bool:
     return target == base or base in target.parents
 
 
-def load_glb(path: str | Path) -> Model:
-    """A GLB file as a Model (Z-up metres). Raises GlbError, naming the file and the problem: a file that isn't
-    well-formed glTF (a missing or wrong-typed key, an index out of range) included, never another exception."""
+# The models of the rooms played last, by path and the file's content (never its times): going back to a room reads each
+# file and compares its bytes, but doesn't decode it. At most this much; a model over a quarter of it isn't kept.
+SHARED_MODEL_BYTES = 64 * 1024 * 1024
+_shared: OrderedDict[tuple[str, bytes], tuple[Model, int]] = OrderedDict()
+
+
+def shared_glb(path: str | Path) -> Model:
+    """``load_glb``, sharing the Model with whoever else reads the same file with the same content: never change it.
+    Every call reads the file, so a changed (or unreadable) one is seen as ``load_glb`` sees it."""
+    data = _file_bytes(Path(path))
+    key = (str(path), hashlib.sha256(data).digest())
+    kept = _shared.pop(key, None)
+    if kept is not None:
+        _shared[key] = kept  # (used last)
+        return kept[0]
+    model = load_glb(path, data)
+    size = _model_bytes(model)
+    if size <= SHARED_MODEL_BYTES // 4:
+        _shared[key] = (model, size)
+        while sum(bytes_ for _model, bytes_ in _shared.values()) > SHARED_MODEL_BYTES:
+            _shared.popitem(last=False)
+    return model
+
+
+def _model_bytes(model: Model) -> int:
+    """About how much memory a model holds (its vertices, indices, pictures, and 512 bytes a collision triangle)."""
+    images = {id(i): i.size[0] * i.size[1] * 4 for p in model.parts
+              for i in (p.material.image, p.material.emissive_image) if i is not None}
+    return (sum(4 * (len(p.vertices) + len(p.indices)) for p in model.parts) + sum(images.values())
+            + 512 * sum(len(c.triangles) for c in model.colliders))
+
+
+def load_glb(path: str | Path, data: bytes | None = None) -> Model:
+    """A GLB file (``data``: its bytes, already read) as a Model (Z-up metres). Raises GlbError, naming the file and the
+    problem: a file that isn't well-formed glTF (a missing or wrong-typed key, an index out of range) included, never
+    another exception."""
     try:
-        return _load_glb(path)
+        return _load_glb(path, data)
     except GlbError:
         raise
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, struct.error, RecursionError) as exc:
         raise GlbError(f"{path}: malformed glTF ({type(exc).__name__}: {exc}); re-export it from Blender") from exc
 
 
-def _load_glb(path: str | Path) -> Model:
-    reader = _Reader(Path(path))
+def _load_glb(path: str | Path, data: bytes | None = None) -> Model:
+    reader = _Reader(Path(path), data)
     doc = reader.doc or {}
     materials = reader.materials()
     model = Model(Path(path))
