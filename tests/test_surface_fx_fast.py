@@ -314,3 +314,18 @@ def test_studio_and_ai_add_it_with_its_defaults_and_bad_settings_are_refused() -
     for param, value in (("preset", "loud"), ("dust", 5), ("footprint_lifetime", 0)):
         with pytest.raises(ops.OpError, match="SurfaceFX"):
             ops.set_behaviour_param(scene, "hero", "SurfaceFX", param, value)
+
+
+def test_a_structures_ground_type_is_set_and_cleared_by_its_edit_and_offered_to_the_ai() -> None:
+    import inspect
+
+    from engine import project_ops as ops
+
+    scene = {"entities": [], "settings": {"hd2d": {"structures": [{"id": "bridge", "model": "assets/models/b.glb"}]}}}
+    wood = ops.set_structure(scene, "bridge", surface="wood")
+    assert ops.find_structure(wood, "bridge")["surface"] == "wood"
+    assert "surface" not in ops.find_structure(ops.set_structure(wood, "bridge", surface=""), "bridge")
+    assert "surface" not in ops.find_structure(ops.set_structure(scene, "bridge", x=32), "bridge")
+    with pytest.raises(ops.OpError, match="ground type"):
+        ops.set_structure(scene, "bridge", surface="lava")
+    assert "surface" in inspect.signature(ops.set_structure).parameters  # (authoring.describe: what the AI is offered)

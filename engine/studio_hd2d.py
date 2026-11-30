@@ -43,7 +43,7 @@ import engine.optional_arcade as optional_arcade
 from engine import project_ops as ops
 from engine.hd2d.picking import Picker, box, box_edges, ground_point
 from engine.hd2d.renderer import Camera, body_corners, fit_view
-from engine.hd2d.settings import PIXELS_PER_METRE, parse_hd2d
+from engine.hd2d.settings import PIXELS_PER_METRE, STRUCTURE_SURFACES, parse_hd2d
 from engine.logging_tools import get_logger
 from engine.prefabs import get_prefab_manager
 from engine.studio_inspector import LazyRow
@@ -2884,6 +2884,12 @@ class Hd2dView:
                               lambda: self.set_fields("See-through changed.", cutaway=not st.cutaway),
                               "In play, open a window in it where it would hide the player (a house, not a bridge)",
                               width=width, style=S_ACTIVE if st.cutaway else S_BUTTON))
+        kinds = ("", *STRUCTURE_SURFACES)  # (footstep effects on its floors: SurfaceFX)
+        after = kinds[(kinds.index(st.surface) + 1) % len(kinds)] if st.surface in kinds else ""
+        rows.add(self._button(f"Ground type: {st.surface.capitalize() or 'None'}",
+                              lambda: self.set_fields("Ground type changed.", surface=after),
+                              "What its floors are for footstep effects (SurfaceFX): click for the next",
+                              width=width, style=S_ACTIVE if st.surface else S_BUTTON))
         rows.add(studio._label("Drag it on the map to move it.", color=C_MUTED, size=10, width=width))
 
     def toggle_snap(self) -> None:
