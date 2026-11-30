@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import inspect
+import weakref
 from pathlib import Path
-from typing import Dict, Optional, cast
+from typing import Any, Dict, Optional, cast
 
 import engine.optional_arcade as optional_arcade
 
@@ -36,6 +38,9 @@ class AssetManager:
         # Sliced sprite-sheet frames: every load of a room asks again for each animation's frames, and decoding and
         # slicing the sheet each time cost ~75 ms a Mesh Studio reload. Cleared with the textures (hot reload).
         self._sheets: Dict[tuple[str, int, int, int, int], list[optional_arcade.arcade.Texture]] = {}
+        # Path -> (its whole texture as kept in _textures, the digest of the file its pixels were found equal to), so
+        # each of a sheet's clips doesn't decode the file again (nothing is kept alive for this).
+        self._sheet_files: Dict[str, tuple[weakref.ref[Any], bytes]] = {}
         self._placeholder: Optional[optional_arcade.arcade.Texture] = None
 
     def _resolve_path(self, path: str) -> str:
@@ -104,10 +109,19 @@ class AssetManager:
             count_to_load = start_frame + total_frames
 
             if _uses_arcade3_spritesheet_api():
-                sheet = optional_arcade.arcade.load_spritesheet(resolved_path)
+                sheet = self._open_sheet(resolved_path, full_texture)
                 get_grid = getattr(sheet, "get_texture_grid", None)
                 if not callable(get_grid):
                     raise TypeError("Arcade SpriteSheet missing get_texture_grid")
+                if callable(getattr(sheet, "get_texture", None)):
+                    # Only the clip's own frames: a frame costs its hash and hit box, and a clip late in a big sheet
+                    # made (and dropped) every frame before it.
+                    width, height = int(frame_width), int(frame_height)
+                    wanted = range(int(count_to_load))
+                    if start_frame > 0:
+                        wanted = wanted[start_frame:]
+                    return [sheet.get_texture(optional_arcade.arcade.LBWH(
+                        i % int(columns) * width, i // int(columns) * height, width, height)) for i in wanted[:total_frames]]
                 textures = cast(
                     list[optional_arcade.arcade.Texture],
                     get_grid(
@@ -146,6 +160,20 @@ class AssetManager:
             logger.error("Failed to load sprite sheet '%s': %s", path, exc)
             return []
 
+    def _open_sheet(self, resolved_path: str, full_texture: Any) -> Any:
+        """The sheet as the file is now: read from the whole texture already in memory while that is what the file
+        holds (its bytes compared each time, its pixels once), else decoded."""
+        arcade = optional_arcade.arcade
+        digest = hashlib.sha256(Path(resolved_path).read_bytes()).digest()
+        known = self._sheet_files.get(resolved_path)
+        if known is not None and known[0]() is full_texture and known[1] == digest:
+            return arcade.SpriteSheet.from_image(full_texture.image)
+        sheet = arcade.load_spritesheet(resolved_path)
+        image, kept = getattr(sheet, "image", None), getattr(full_texture, "image", None)
+        if image is not None and kept is not None and (image.mode, image.size) == (kept.mode, kept.size)                 and image.tobytes() == kept.tobytes():
+            self._sheet_files[resolved_path] = (weakref.ref(full_texture), digest)
+        return sheet
+
     def _get_placeholder_texture(self) -> Optional[optional_arcade.arcade.Texture]:
         if self._placeholder is not None:
             return self._placeholder
@@ -167,6 +195,7 @@ class AssetManager:
     def clear(self) -> None:
         self._textures.clear()
         self._sheets.clear()
+        self._sheet_files.clear()
 
     def get_cache_keys(self) -> list[str]:
         """Return a list of cached texture keys."""
