@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, cast
 
+import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 
 from .base import Behaviour, ParamDef
@@ -80,9 +81,19 @@ class Effect(Behaviour):
             texture = self.textures[index % len(self.textures) if self.loop else min(index, len(self.textures) - 1)]
             if self.entity.texture is not texture:
                 self.entity.texture = texture
-                sync = getattr(self.entity, "sync_hit_box_to_texture", None)  # (as the Animator: feet at the frame's)
-                if callable(sync):
-                    sync()
+                self._frame_feet(texture)
+
+    def _frame_feet(self, texture: Any) -> None:
+        """Its feet are its frame's bottom edge, the same for every frame. (A picture's own hit box hugs what is drawn
+        in it, and HD-2D stands a billboard on it: frames drawn at different heights would slide up and down.)"""
+        sprite: Any = self.entity
+        hitbox = getattr(optional_arcade.arcade, "hitbox", None)
+        box = getattr(hitbox, "RotatableHitBox", None)
+        if box is None:
+            return
+        w, h = texture.width / 2, texture.height / 2
+        sprite.hit_box = box(((-w, -h), (w, -h), (w, h), (-w, h)), position=(sprite.center_x, sprite.center_y),
+                             angle=sprite.angle, scale=sprite.scale)
 
     def update(self, dt: float) -> None:
         self.age += dt

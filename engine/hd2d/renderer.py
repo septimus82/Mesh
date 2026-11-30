@@ -35,7 +35,7 @@ from engine.hd2d.haze import uniforms as haze_uniforms
 from engine.hd2d.lighting import LIGHTING_GLSL, Lighting, lamp_head
 from engine.hd2d.precipitation import PrecipitationMaps, key_for
 from engine.hd2d.settings import MAX_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
-from engine.hd2d.telegraph import TelegraphPass
+from engine.hd2d.telegraph import TelegraphPass, ring_of
 from engine.logging_tools import get_logger
 from engine.physics_model import feet_y
 
@@ -1871,6 +1871,8 @@ class Hd2dRenderer:
             scene = getattr(self.window, "scene_controller", None)  # (every shown attacker: its picture may be hidden)
             marks = [t for s in list(getattr(scene, "all_sprites", None) or [])
                      if getattr(s, "visible", True) and isinstance(t := getattr(s, "mesh_telegraph", None), dict)]
+            marks += [ring_of(s, self.elevation_of(s) / PIXELS_PER_METRE) for s in sprites
+                      if getattr(s, "mesh_target_mark", None) is True]  # the player's target
             self.telegraphs.draw(vp, marks, self.floor_at)
             self.draw_calls += self.telegraphs.draw_calls
         if geometry_sprites is not None:

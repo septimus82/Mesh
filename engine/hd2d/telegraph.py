@@ -12,6 +12,8 @@ ground), blended over the ground and under the characters:
   reads at a glance;
 - a solid rim, turning from red to amber once the attack has committed (it will land there now);
 - once landed, the whole area flashes for a few ticks.
+
+A character the player has targeted (``mesh_target_mark``, set by AutoAttack) gets a gold ring on the ground under it.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ void main() { v_param = in_param; gl_Position = u_vp * vec4(in_pos, 1.0); }
 """
 TELEGRAPH_FS = """
 #version 330
-uniform float u_progress; uniform int u_locked; uniform int u_landed;
+uniform float u_progress; uniform int u_locked; uniform int u_landed; uniform int u_ring;
 in vec2 v_param;
 """ + OUTPUTS + """
 void main() {
@@ -45,6 +47,7 @@ void main() {
     vec3 c = red; float a = 0.16;
     if (fill <= u_progress) { a = 0.34; }
     if (edge > 0.86) { c = u_locked == 1 ? amber : red; a = 0.9; }
+    if (u_ring == 1) { c = vec3(1.0, 0.82, 0.36); a = edge > 0.8 || edge < 0.2 ? 0.45 : 0.95; }
     if (u_landed == 1) { c = vec3(1.0, 0.92, 0.75); a = edge > 0.86 ? 0.95 : 0.55; }
     f_color = vec4(c, a); f_emit = vec4(0.0, 0.0, 0.0, 0.0);
 }
@@ -102,6 +105,41 @@ def telegraph_vertices(t: dict[str, Any], floor_at: Callable[[float, float, floa
     return out
 
 
+RING_WIDTH = 0.09  # m
+RING_FLOORS = 8  # floor lookups round a ring (it follows a walking character: between them it is interpolated)
+
+
+def ring_of(sprite: Any, z: float) -> dict[str, Any]:
+    """A target's ring on the ground (drawn with the telegraphs): round ``sprite``'s body (its collider: where it
+    stands) on floor ``z`` m. Its place moves in small steps, so a standing target's ring is laid once."""
+    from engine.physics_model import entity_aabb  # noqa: PLC0415
+
+    box = entity_aabb(sprite)
+    return {"shape": "ring", "x": round(box.x / 2) / 16, "y": round(box.y / 2) / 16, "z": z, "fx": 0.0, "fy": -1.0,
+            "reach": 0.0, "radius": max(0.2, float(box.w) / 64) + 0.2}
+
+
+def ring_vertices(t: dict[str, Any], floor_at: Callable[[float, float, float], float] | None = None) -> array:
+    """Triangles for a ring_of: as telegraph_vertices' (its edge runs 0 inside to 1 outside)."""
+    out = array("f")
+    ox, oy, z, outer = float(t["x"]), float(t["y"]), float(t["z"]), float(t["radius"])
+    if not all(math.isfinite(v) for v in (ox, oy, z, outer)) or outer <= RING_WIDTH:
+        return out
+    floors = [_floor(floor_at, ox + math.cos(2 * math.pi * i / RING_FLOORS) * outer,
+                     oy + math.sin(2 * math.pi * i / RING_FLOORS) * outer, z) for i in range(RING_FLOORS)]
+    grid = []
+    for j in range(SEGMENTS + 1):
+        angle, at = 2 * math.pi * j / SEGMENTS, RING_FLOORS * j / SEGMENTS
+        i = int(at) % RING_FLOORS
+        h = floors[i] + (floors[(i + 1) % RING_FLOORS] - floors[i]) * (at - int(at))
+        grid.append([(ox + math.cos(angle) * r, oy + math.sin(angle) * r, h, 1.0, e)
+                     for r, e in ((outer - RING_WIDTH, 0.0), (outer, 1.0))])
+    for a, b in zip(grid, grid[1:], strict=False):
+        for corner in (a[0], a[1], b[0], b[0], a[1], b[1]):
+            out.extend(corner)
+    return out
+
+
 def place_key(t: dict[str, Any]) -> tuple | None:
     """What a telegraph's mesh depends on (not its progress or state): None for a malformed one."""
     try:
@@ -131,7 +169,7 @@ class TelegraphPass:
             key = place_key(t)
             verts = self._meshes.get(key) if key is not None else None
             if verts is None:
-                verts = telegraph_vertices(t, floor_at)
+                verts = ring_vertices(t, floor_at) if t.get("shape") == "ring" else telegraph_vertices(t, floor_at)
             if key is not None:
                 meshes[key] = verts  # (kept while it is drawn: it moves only on a combat tick, then stays)
             if verts:
@@ -154,6 +192,7 @@ class TelegraphPass:
             for t, first, count in parts:
                 self.prog["u_progress"] = float(t.get("progress", 1.0))
                 self.prog["u_locked"] = 1 if t.get("locked") else 0
+                self.prog["u_ring"] = 1 if t.get("shape") == "ring" else 0
                 self.prog["u_landed"] = 1 if t.get("landed") else 0
                 self.geometry.render(self.prog, first=first, vertices=count)
                 self.draw_calls += 1

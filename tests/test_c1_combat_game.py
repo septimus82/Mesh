@@ -610,3 +610,254 @@ def test_space_and_heavy_in_one_frame_stop_and_stay_stopped(game: RealGame) -> N
     game.heard.clear()
     game.frames(60)
     assert _fighter(game).target is None and not _hits(game) and not game.events("auto_attack_engaged")
+
+
+# ------------------------------------------------------------------ follow (targeting as in an online RPG)
+@pytest.fixture()
+def follower(game: RealGame) -> Iterator[Any]:
+    """The player's AutoAttack in the Swing room, following, with room to walk."""
+    _enter(game, SWING)
+    _place_player(game, 60, 120)
+    fighter = _fighter(game)
+    fighter.follow, fighter.engage_range, fighter.leash_range = True, 8.0, 12.0
+    yield fighter
+    if fighter.target is not None:
+        fighter.cancel("player")
+    for name in ("D", "A"):
+        game.window.dispatch_event("on_key_release", getattr(optional_arcade.arcade.key, name), 0)
+
+
+def test_follow_walks_in_faces_and_swings(game: RealGame, follower: Any) -> None:
+    dummy = game.named("Dummy")
+    assert follower.engage(dummy) and dummy.mesh_target_mark is True
+    game.frames(10)
+    assert game.player().mesh_entity_data["movement_state"] == "walk"  # (walked by PlayerController: its clips)
+    game.frames(120)
+    assert _hits(game) and follower.valid(dummy, follower.reach)
+    assert game.player().mesh_velocity_x == 0.0 and game.player().mesh_entity_data["facing"] == "right"
+    swing = game.events("auto_attack_swing")[0]
+    assert swing["dx"] > 0.95 and abs(swing["dy"]) < 0.3
+
+
+def test_follow_keeps_up_and_turns_to_a_moving_target(game: RealGame, follower: Any) -> None:
+    dummy = game.named("Dummy")
+    follower.engage(dummy)
+    game.frames(90)
+    dummy.center_x, dummy.center_y = game.player().center_x, game.player().center_y + 150  # off to the north
+    game.heard.clear()
+    game.frames(120)
+    assert _hits(game) and game.player().mesh_entity_data["facing"] == "up"
+    assert game.events("auto_attack_swing")[-1]["dy"] > 0.95
+
+
+def test_follow_the_keys_win_and_space_goes_back(game: RealGame, follower: Any) -> None:
+    dummy = game.named("Dummy")
+    follower.engage(dummy)
+    game.frames(90)
+    game.window.dispatch_event("on_key_press", optional_arcade.arcade.key.A, 0)
+    game.frames(50)  # walks off west; a swing under way may land, none starts
+    game.heard.clear()
+    game.frames(10)
+    game.window.dispatch_event("on_key_release", optional_arcade.arcade.key.A, 0)
+    x = game.player().center_x
+    game.frames(90)
+    assert not game.events("auto_attack_swing") and game.player().center_x == pytest.approx(x, abs=4)  # (stays put)
+    assert follower.target is dummy and follower.following is False
+    game.key("SPACE")  # back to it: never a cancel
+    game.frames(120)
+    assert follower.target is dummy and _hits(game)
+
+
+def test_follow_heavy_walks_in_first(game: RealGame, follower: Any) -> None:
+    game.window.dispatch_event("on_key_press", optional_arcade.arcade.key.F, 0)
+    game.frames(3)
+    game.window.dispatch_event("on_key_release", optional_arcade.arcade.key.F, 0)
+    game.frames(150)
+    swings = game.events("auto_attack_swing")
+    assert swings and swings[0]["heavy"] is True and _hits(game, heavy=True)
+
+
+def test_follow_lets_go_of_a_target_it_cannot_reach(game: RealGame, follower: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    controller = next(b for b in game.player().mesh_behaviours_runtime if type(b).__name__ == "PlayerController")
+    monkeypatch.setattr(controller, "speed", 0.0)
+    follower.engage(game.named("Dummy"))
+    game.frames(100)
+    assert [p["reason"] for p in game.events("auto_attack_cancelled")] == ["blocked"]
+    assert getattr(game.player(), "mesh_move_intent", None) is None and game.named("Dummy").mesh_target_mark is False
+
+
+def test_follow_switching_targets_drops_the_old_swing(game: RealGame, follower: Any) -> None:
+    dummy, other = game.named("Dummy"), game.named("Other")
+    follower.engage(dummy)
+    game.frames(60)
+    assert follower.engage(other) and follower.target is other
+    assert dummy.mesh_target_mark is False and other.mesh_target_mark is True
+    game.heard.clear()
+    game.frames(150)
+    assert _hits(game) and all(h["target"] == "Other" for h in _hits(game))
+
+
+def test_follow_waits_while_a_conversation_shows(game: RealGame, follower: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    follower.engage(game.named("Dummy"))
+    game.frames(10)
+    monkeypatch.setattr(game.window, "is_dialogue_active", lambda *a, **k: True)
+    game.frames(3)
+    x = game.player().center_x
+    game.frames(30)
+    assert game.player().center_x == pytest.approx(x, abs=0.01)
+
+
+def test_the_mouse_finds_the_picture_under_it(game: RealGame, follower: Any) -> None:
+    from engine.screen_pick import screen_rect, sprite_at
+
+    dummy, other = game.named("Dummy"), game.named("Other")
+    for sprite in (dummy, other):
+        rect = screen_rect(game.window, sprite)
+        assert rect is not None
+        x, y = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
+        assert sprite_at(game.window, x, y, [dummy, other]) is sprite
+        assert sprite_at(game.window, rect[0] - 3, y, [dummy, other]) is sprite  # (its grace)
+        assert sprite_at(game.window, rect[0] - 40, y, [dummy, other]) is None
+    other.center_x, other.center_y = dummy.center_x, dummy.center_y - 6  # overlapping: the one in front
+    rect = screen_rect(game.window, dummy)
+    assert rect is not None
+    assert sprite_at(game.window, (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2, [dummy, other]) is other
+
+
+def test_an_effects_frames_all_stand_on_the_frames_bottom_edge(game: RealGame) -> None:
+    """Frames drawn at different heights never slide the effect: its feet are the frame's bottom edge throughout."""
+    from PIL import Image
+
+    from engine.behaviours.effect import spawn_effect
+
+    strip = Image.new("RGBA", (64, 32))
+    strip.paste((255, 255, 255, 255), (4, 2, 12, 8))  # frame 0: drawn near the top
+    strip.paste((255, 255, 255, 255), (36, 24, 44, 30))  # frame 1: near the bottom
+    strip.save(Path(game.project.root) / "assets/sprites/fx_heights.png")
+    _enter(game, SWING)
+    effect = spawn_effect(game.window, "assets/sprites/fx_heights.png", 200, 100, frame_width=32, frame_height=32,
+                          frames=2, fps=10)
+    feet = []
+    for _ in range(10):
+        if effect.sprite_lists:
+            feet.append(effect.bottom)
+        game.frames(1)
+    assert feet and set(feet) == {84.0}
+
+
+def test_follow_space_picks_the_near_one_beside_over_the_far_one_ahead(game: RealGame, follower: Any) -> None:
+    dummy, other = game.named("Dummy"), game.named("Other")
+    dummy.center_x, dummy.center_y = 100, 70  # 64 px off to the side and behind
+    other.center_x, other.center_y = 260, 120  # 200 px straight ahead
+    _place_player(game, 60, 120, "right")
+    game.key("SPACE")
+    assert follower.target is dummy
+
+
+def _hold(game: RealGame, key: str, down: bool) -> None:
+    game.window.dispatch_event("on_key_press" if down else "on_key_release", getattr(optional_arcade.arcade.key, key), 0)
+
+
+def test_follow_heavy_in_reach_lands_while_walking(game: RealGame, follower: Any) -> None:
+    for attempt in range(3):  # (a combat tick is every third frame: each phase of it)
+        follower.cancel("player")
+        follower.heavy_ready.remaining = follower.swing_ready.remaining = 0
+        _place_player(game, 170, 120)
+        follower.engage(game.named("Dummy"))
+        game.heard.clear()
+        _hold(game, "D", True)
+        game.frames(2 + attempt)
+        game.key("F")
+        _hold(game, "D", False)
+        game.frames(20)
+        assert _hits(game, heavy=True), attempt
+
+
+def test_follow_a_waiting_heavy_never_goes_to_another(game: RealGame, follower: Any) -> None:
+    dummy, other = game.named("Dummy"), game.named("Other")
+    _place_player(game, 60, 120)
+    other.center_x, other.center_y = 90, 120  # in reach all along
+    follower.engage(dummy)
+    game.key("F")
+    assert follower._heavy_wanted and follower.target is dummy
+    dummy.visible = False  # (gone on the way)
+    game.frames(90)
+    dummy.visible = True
+    assert follower.target is None and not game.events("auto_attack_swing") and follower.heavy_ready.ready
+
+
+def test_follow_a_click_while_walking_counts_once_the_keys_are_let_go(game: RealGame, follower: Any) -> None:
+    _hold(game, "A", True)
+    game.frames(5)
+    assert follower.engage(game.named("Dummy"))
+    game.frames(5)
+    _hold(game, "A", False)
+    game.frames(150)
+    assert _hits(game)
+
+
+def test_follow_waits_under_a_menu_and_goes_on(game: RealGame, follower: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    dummy = game.named("Dummy")
+    follower.engage(dummy)
+    game.frames(5)
+    with monkeypatch.context() as menu:
+        menu.setattr(game.window, "player_input_blocked", lambda: True)
+        game.frames(3)
+        x = game.player().center_x
+        game.frames(90)
+        assert follower.target is dummy and game.player().center_x == pytest.approx(x, abs=0.01)
+    game.frames(120)
+    assert _hits(game)
+
+
+def test_follow_keeps_a_target_out_of_sight_for_a_moment(game: RealGame, follower: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    dummy, valid = game.named("Dummy"), follower.valid
+    follower.engage(dummy)
+    monkeypatch.setattr(follower, "valid", lambda *a: False)
+    game.frames(20)
+    assert follower.target is dummy
+    monkeypatch.setattr(follower, "valid", valid)
+    game.frames(6)
+    monkeypatch.setattr(follower, "valid", lambda *a: False)
+    game.frames(45)
+    assert follower.target is None
+
+
+def test_follow_a_target_that_ran_off_and_stopped_is_still_followed(game: RealGame, follower: Any) -> None:
+    dummy = game.named("Dummy")
+    dummy.center_x, dummy.center_y = 130, 120
+    follower.reach = 0.1
+    follower.engage(dummy)
+    for _ in range(30):
+        dummy.center_x += 4
+        game.frames(1)
+    game.frames(60)
+    assert follower.target is dummy and not game.events("auto_attack_cancelled")
+    follower.reach = 1.5
+
+
+def test_nobody_walks_the_player_once_the_asker_is_gone(game: RealGame, follower: Any) -> None:
+    follower.engage(game.named("Dummy"))
+    game.frames(10)
+    hero = game.player()
+    hero.mesh_behaviours_runtime.remove(follower)
+    game.frames(2)
+    x = hero.center_x
+    game.frames(30)
+    hero.mesh_behaviours_runtime.append(follower)
+    assert hero.center_x == pytest.approx(x, abs=0.01)
+
+
+def test_the_ring_goes_with_the_player(game: RealGame, follower: Any) -> None:
+    dummy = game.named("Dummy")
+    follower.engage(dummy)
+    follower.on_destroy()
+    assert dummy.mesh_target_mark is False and follower.target is None
+
+
+def test_without_follow_no_ring_and_engaging_another_is_no_cancel(game: RealGame, follower: Any) -> None:
+    follower.follow = False
+    dummy, other = game.named("Dummy"), game.named("Other")
+    follower.engage(dummy)
+    follower.engage(other)
+    assert not getattr(other, "mesh_target_mark", False) and not game.events("auto_attack_cancelled")

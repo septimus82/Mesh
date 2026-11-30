@@ -94,6 +94,7 @@ Player melee: engage a target and swing on a timer, a Heavy Strike on a cooldown
 | engage_range | How far away a target can be engaged (px) | float | 112.0 |
 | leash_range | An engaged target further than this (px) is let go | float | 192.0 |
 | approach_step | The longest step taken towards a target just out of reach (px) | float | 32.0 |
+| follow | Walk to the engaged target and keep up with it (instead of the approach step) | bool | False |
 | swing_interval | Seconds between ordinary swings | float | 1.0 |
 | swing_windup | Seconds from a swing's start to its impact | float | 0.15 |
 | damage | Damage of an ordinary swing | float | 10.0 |

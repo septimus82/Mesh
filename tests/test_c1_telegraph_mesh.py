@@ -54,3 +54,21 @@ def test_malformed_telegraphs_draw_nothing() -> None:
 def test_place_key_ignores_progress_and_state() -> None:
     assert place_key(_box(progress=0.1)) == place_key(_box(progress=0.9, locked=True, landed=True))
     assert place_key(_box()) != place_key(_box(fx=1.0, fy=0.0))
+
+
+def test_a_targets_ring_lies_round_its_body_on_the_floor() -> None:
+    from types import SimpleNamespace
+
+    from engine.hd2d.telegraph import RING_FLOORS, RING_WIDTH, ring_of, ring_vertices
+
+    sprite = SimpleNamespace(center_x=64.0, center_y=96.0, width=32.0, height=32.0, mesh_entity_data={})
+    ring = ring_of(sprite, 0.5)
+    assert place_key(ring) == place_key(ring_of(sprite, 0.5))
+    calls = []
+    verts = ring_vertices(ring, lambda x, y, z: calls.append((x, y)) or z)
+    pts = [tuple(verts[i:i + 5]) for i in range(0, len(verts), 5)]
+    assert pts and len(calls) == RING_FLOORS
+    radii = {round(math.hypot(p[0] - ring["x"], p[1] - ring["y"]), 3) for p in pts}
+    assert radii == {round(ring["radius"] - RING_WIDTH, 3), round(ring["radius"], 3)}
+    assert {round(p[2], 4) for p in pts} == {round(0.5 + LIFT, 4)}
+    assert len(ring_vertices({**ring, "radius": float("nan")})) == 0
