@@ -11,6 +11,8 @@ _CACHED_CONFIG: Optional[EngineConfig] = None
 _CONFIG_PINNED: bool = False
 _CONTENT_ROOTS: Optional[List[Path]] = None
 _CONTENT_ROOTS_SIG: Optional[tuple[str, str]] = None
+# (the pinned config, its base folder and path as written, the roots worked out for them): see get_content_roots.
+_PLAIN_ROOTS: Optional[tuple[EngineConfig, object, object, List[Path]]] = None
 _CONTENT_INDEX: Optional[ContentIndex] = None
 _CONTENT_INDEX_ROOTS: Optional[tuple[Path, ...]] = None
 
@@ -91,7 +93,16 @@ def project_root() -> Path:
 
 
 def get_content_roots() -> List[Path]:
-    global _CONTENT_ROOTS, _CONTENT_ROOTS_SIG
+    global _CONTENT_ROOTS, _CONTENT_ROOTS_SIG, _PLAIN_ROOTS
+
+    # A pinned project (a game that runs) whose config names its folder plainly (absolute, no link on the way): the
+    # signature below would come out the same, at three folder look-ups (about 0.75 ms) for each path resolved. Through
+    # a link, or relative, it is worked out every time.
+    if _PLAIN_ROOTS is not None and _CONFIG_PINNED:
+        plain, base_dir, cfg_path, roots = _PLAIN_ROOTS
+        if (roots is _CONTENT_ROOTS and _CONTENT_ROOTS_SIG is not None and plain is _CACHED_CONFIG
+                and base_dir == getattr(plain, "_config_base_dir", None) and cfg_path == getattr(plain, "_config_path", None)):
+            return roots
 
     # If roots were explicitly set via set_content_roots(), they take precedence
     # over auto-discovery and should not be invalidated by cwd changes.
@@ -110,6 +121,8 @@ def get_content_roots() -> List[Path]:
         sig = (str(cwd_base_dir), str(desired_cfg_path))
 
     if _CONTENT_ROOTS is not None and _CONTENT_ROOTS_SIG == sig:
+        written = (getattr(config, "_config_base_dir", None), getattr(config, "_config_path", None))
+        _PLAIN_ROOTS = (config, *written, _CONTENT_ROOTS) if _CONFIG_PINNED and written == sig and all(sig) else None
         return _CONTENT_ROOTS
 
     loaded_keys: object = getattr(config, "_loaded_keys", set())
