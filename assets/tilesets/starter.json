@@ -23,6 +23,11 @@
           "name": "label",
           "type": "string",
           "value": "Grass"
+        },
+        {
+          "name": "surface",
+          "type": "string",
+          "value": "grass"
         }
       ]
     },
@@ -38,6 +43,11 @@
           "name": "label",
           "type": "string",
           "value": "Flowers"
+        },
+        {
+          "name": "surface",
+          "type": "string",
+          "value": "grass"
         }
       ]
     },
@@ -53,6 +63,11 @@
           "name": "label",
           "type": "string",
           "value": "Path"
+        },
+        {
+          "name": "surface",
+          "type": "string",
+          "value": "dirt"
         }
       ]
     },
@@ -68,6 +83,11 @@
           "name": "label",
           "type": "string",
           "value": "Stone floor"
+        },
+        {
+          "name": "surface",
+          "type": "string",
+          "value": "stone"
         }
       ]
     },
@@ -83,6 +103,11 @@
           "name": "label",
           "type": "string",
           "value": "Wood floor"
+        },
+        {
+          "name": "surface",
+          "type": "string",
+          "value": "wood"
         }
       ]
     },
@@ -98,6 +123,11 @@
           "name": "label",
           "type": "string",
           "value": "Sand"
+        },
+        {
+          "name": "surface",
+          "type": "string",
+          "value": "sand"
         }
       ]
     },
@@ -128,6 +158,11 @@
           "name": "label",
           "type": "string",
           "value": "Cobbles"
+        },
+        {
+          "name": "surface",
+          "type": "string",
+          "value": "stone"
         }
       ]
     },

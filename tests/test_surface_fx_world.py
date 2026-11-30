@@ -63,3 +63,18 @@ def test_a_structures_surface_is_checked_where_it_is_written() -> None:
     with pytest.raises(Hd2dSettingsError, match="surface must be one of"):
         parse_hd2d({"structures": [{"model": "a.glb", "surface": "lava"}]})
     assert parse_hd2d({"structures": [{"model": "a.glb"}]}).structures[0].surface == ""
+
+
+def test_the_starter_tilesets_ground_says_what_it_is_underfoot() -> None:
+    import json
+    import sys
+
+    sys.path.insert(0, str(REPO / "tooling"))
+    import make_starter_tileset as maker
+
+    data = json.loads((REPO / "assets" / "tilesets" / "starter.json").read_text(encoding="utf-8"))
+    assert data == maker.tileset(), "run: py -3.13 tooling/make_starter_tileset.py (the JSON and its maker agree)"
+    surfaces = {p["value"] for t in data["tiles"] for p in t["properties"] if p["name"] == "surface"}
+    ground = {t["id"] for t in data["tiles"] if {"name": "layer", "type": "string", "value": "ground"} in t["properties"]}
+    marked = {t["id"] for t in data["tiles"] if any(p["name"] == "surface" for p in t["properties"])}
+    assert surfaces <= set(fx.SURFACES) and marked == ground - {6}  # (every ground tile but the carpet)
