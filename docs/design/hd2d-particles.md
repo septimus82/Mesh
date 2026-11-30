@@ -118,8 +118,10 @@ That's about 110 production lines and about 290 lines in total.
 
 ## Risks
 
-- **Below the feet line:** the lower part of a burst goes under the emitter's floor and is hidden by it, like sparks
-  hitting the ground. In 2D it would show below the character (see question 1).
+- **Below the feet line** (decided: question 1): the lower part of a burst lies on the emitter's floor towards the
+  camera, `1/sin(pitch)` as far, so it shows where 2D shows it and never sinks in. Every particle's picture rests on
+  the floor at least (half its height up), and an anchored one stands `PARTICLE_NUDGE` (0.1 m) in front of its
+  emitter's billboard: in its plane, the billboard's depth (GL_LESS) would hide a hit spark on its target.
 - DoF and haze apply to the depth *behind* a particle, because particles write no depth. Weather and embers behave
   the same way.
 - Lighting: particles are lit like characters, so a night room dims them. A 2D room under its LightLayer does the
@@ -140,10 +142,8 @@ That's about 110 production lines and about 290 lines in total.
   every pair of hunks, so a textual merge should be clean. Still, test the combined tree before the second merge
   (#600/#601 lesson), because both change `draw()`'s call counts.
 
-## Open questions
+## Decisions (coordinator, after review of 04bbfc9b)
 
-1. Is it acceptable that the part of a burst below the feet line is hidden by the floor? The alternative is to map
-   it onto the ground towards the camera instead (+5 lines).
-2. Should additive particles glow (write `f_emit`, so bloom picks them up), or stay unlit-by-bloom as they are in 2D?
-   The default is no.
-3. Is anchoring the pickup burst to the collector acceptable? The event payload has no item sprite or elevation.
+1. Below-feet offsets map onto the ground plane towards the camera: bursts never vanish into the floor.
+2. Additive particles don't bloom, as in 2D.
+3. The pickup burst is anchored to its collector.
