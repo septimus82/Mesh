@@ -10,10 +10,12 @@ from typing import TYPE_CHECKING, Any
 from ..particles_core import (
     ParticleSystem,
     RateAccumulator,
+    anchor_of,
     compute_anim_frame_index,
     normalize_rect,
     sample_spawn_offset,
     spawn_radial_particles,
+    stamp_anchor,
 )
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -244,6 +246,7 @@ class ParticleEmitter(Behaviour):
         for particle in particles:
             particle.alpha_curve = self._alpha_curve
             particle.scale_curve = self._scale_curve
+        stamp_anchor(particles, anchor_of(self.entity))  # (an HD-2D room draws them from where the entity stands)
         if self._anim_frames is not None:
             self._apply_animation_metadata(particles)
         elif self._random_frame_picker is not None:

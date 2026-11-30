@@ -250,6 +250,19 @@ Under **Wind and motion** in the 3D view's panel:
   brush ("One thing at a time..."); a small dense dab places one. The small tree blocks like the boulder. A torch's
   flame doesn't light its surroundings: put a lamp beside it for that.
 
+## Effect particles
+
+Hit, pickup and death bursts, and the particles of a **ParticleEmitter** behaviour, appear in an HD-2D room. They
+appear where they would in a 2D room, as seen from the game's camera.
+
+- They're drawn on the character or object that made them, at its height: a hit on someone standing on a platform
+  or a bridge shows on them up there. Particles that fall below that character's feet lie on its floor rather than
+  sinking into it.
+- Buildings and characters in front of them hide them. They take the room's light as the characters do, and they
+  don't glow, just as in a 2D room.
+- A ParticleEmitter's **offset** moves its particles up the character's picture, as it does on a 2D map.
+- They show in play and in exported games. Studio's editing view doesn't show them, just as its 2D view doesn't.
+
 ## Seeing through buildings (cutaway)
 
 A building can hide the player who walks behind or into it. Select the building and switch on
@@ -286,5 +299,4 @@ sounds, plus Mesh's engine.
   everything else, however close, still cast its shadows. A light inside a larger model, such as a lantern built into a
   house model, is still blocked by that model: make the lantern a model of its own.
 - **The world's edges.** The village's ground stops at the room's edge, and there is no distant scenery.
-- **Not supported:** weather, particles, depth of field and other post-processing effects.
 - **Not a web target.** HD-2D games are not exported to the web.

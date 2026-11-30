@@ -191,6 +191,27 @@ void main() {
     f_color = vec4(0.0, 0.0, 0.0, 0.35 * (1.0 - d * d)); f_emit = vec4(0.0, 0.0, 0.0, f_color.a);
 }
 """
+# #780: the room's effect particles (engine.particles): translucent (each its own fade), lit as the characters are,
+# never glowing (a 2D room's don't); depth-tested, written without depth (Hd2dRenderer._draw_effect_particles)
+PARTICLE_VS = """
+#version 330
+uniform mat4 u_vp;
+in vec3 in_pos; in vec2 in_uv; in float in_alpha; out vec2 v_uv; out vec3 v_world; out float v_alpha;
+void main() { v_uv = in_uv; v_world = in_pos; v_alpha = in_alpha; gl_Position = u_vp * vec4(in_pos, 1.0); }
+"""
+PARTICLE_FS = """
+#version 330
+uniform sampler2D u_tex;
+in vec2 v_uv; in vec3 v_world; in float v_alpha;
+""" + OUTPUTS + LIGHTING_GLSL + """
+void main() {
+    vec4 c = texture(u_tex, v_uv);
+    float a = c.a * v_alpha;
+    if (a < 0.004) discard;
+    f_color = vec4(c.rgb * light_at(v_world, vec3(0.0, -1.0, 0.0), true), a);
+    f_emit = vec4(0.0, 0.0, 0.0, a);
+}
+"""
 BLIT_VS = """
 #version 330
 in vec2 in_pos; out vec2 v_uv;
@@ -359,6 +380,29 @@ def cutaway_cuts(point: tuple[float, float, float], *, eye: tuple[float, float, 
     qy = abs(sum(off[i] * up[i] for i in range(3)) * scale) - half[1] + CUTAWAY_CORNER
     outside = math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - CUTAWAY_CORNER
     return outside < 0.0
+
+
+PARTICLE_NUDGE = 0.1  # m: an effect particle stands this much nearer the game's camera than its emitter's billboard
+
+
+def particle_point(particle: Any, stretch: float, ground: float, floor_px: Callable[[float, float], float],
+                   lift: float) -> tuple[float, float, float]:
+    """Where an effect particle (engine.particles_core.ParticleData: 2D px) is drawn in the 3D world: the centre (m)
+    of its picture, ``lift`` m half its height. It is a pixel of its emitter's billboard (#780): above the emitter's
+    feet line (``base_y``) it rises from the emitter's floor (``base_z``), stretched as the billboard is
+    (``stretch``: 1 / cos(pitch)); below it, it lies on that floor towards the camera, ``ground`` (1 / sin(pitch))
+    times as far, so the game's camera shows it where the 2D map does and it never sinks into the floor. One with no
+    emitter (``base_y`` None) stands on the floor where it is (``floor_px``: px from px). The game's camera looks
+    north, so 2D x is the world's x. An anchored one stands PARTICLE_NUDGE m nearer the camera than its emitter's
+    billboard: in it, the billboard's depth would hide it."""
+    x = particle.x / PIXELS_PER_METRE
+    if particle.base_y is None:
+        return x, particle.y / PIXELS_PER_METRE, floor_px(particle.x, particle.y) / PIXELS_PER_METRE + lift
+    dy = particle.y - particle.base_y
+    floor = particle.base_z / PIXELS_PER_METRE
+    if dy >= 0.0:
+        return x, particle.base_y / PIXELS_PER_METRE - PARTICLE_NUDGE, floor + max(lift, dy * stretch / PIXELS_PER_METRE)
+    return x, (particle.base_y + dy * ground) / PIXELS_PER_METRE - PARTICLE_NUDGE, floor + lift
 
 
 class Camera:
@@ -589,6 +633,12 @@ class Hd2dRenderer:
         self.fire_particles: Any = None  # ... and their embers and smoke (engine.scene_particles.FireParticles)
         self.spray_particles: Any = None  # M17-W1: its waterfalls' spray (the same particles; made when one sprays)
         self.fire_error: str | None = None  # why they're off in this room, if the GPU refused them
+        # #780: the room's effect particles (engine.particles: hit, pickup and death bursts, ParticleEmitter). Their
+        # program and buffers are made the first frame that has any; why they're off, if the GPU refused them.
+        self.particle_prog: Any = None
+        self._particle_dynamic: tuple[Any, Any, Any] | None = None
+        self.particle_draws = 0
+        self.particle_error: str | None = None
         self._fire_rows: Any = None
         self._fire_z: dict[tuple[int, int], float] = {}  # (x, y) px -> the height (px) a campfire's logs stand at
         self.precipitation = PrecipitationMaps(ctx)  # where they meet the world (Milestone 18B; made when needed)
@@ -1069,6 +1119,7 @@ class Hd2dRenderer:
         terrain = [b for bufs in self._terrain_buffers.values() for b in bufs] + [self._caster_buffer]
         objects = (list(self._buffers) + terrain + list(self._textures) + list(self._sprite_textures.values()) + list(self._fbo_parts)
                    + [self._fbo] + list(self._dynamic[1:] if self._dynamic else []) + [part[1] for part in self._lines.values()]
+                   + list(self._particle_dynamic[1:] if self._particle_dynamic else []) + [self.particle_prog]
                    + [self.mesh_prog, self.sprite_prog, self.shadow_prog, self.blit_prog, self.line_prog, self.ground_prog]
                    + (self.scatter.gl_objects() if self.scatter is not None else [])
                    + list(light._targets) + [light.caster, light.lamp_caster, light.sprite_caster, light.probe_prog]
@@ -1085,10 +1136,15 @@ class Hd2dRenderer:
     def release(self) -> None:
         """Free every GPU object this renderer made (scene change, window close)."""
         self._release_fbo()
-        if self._dynamic is not None:
-            for buffer in self._dynamic[1:]:
-                buffer.delete()
-            self._dynamic = None
+        for slot in ("_dynamic", "_particle_dynamic"):
+            dynamic = getattr(self, slot)
+            if dynamic is not None:
+                for buffer in dynamic[1:]:
+                    buffer.delete()
+                setattr(self, slot, None)
+        if self.particle_prog is not None:
+            self.particle_prog.delete()
+            self.particle_prog = None
         for part in self._lines.values():
             part[1].delete()
         self._lines = {}
@@ -1234,22 +1290,98 @@ class Hd2dRenderer:
             ranges.append((tex, first, len(idx) - first))
         return verts, idx, ranges
 
-    def _upload_dynamic(self, verts: array, idx: array) -> Any:
-        """One reused vertex + index buffer for the moving sprites, grown (doubled) only when a frame needs more,
-        so a frame allocates nothing on the GPU."""
+    def _upload_dynamic(self, verts: array, idx: array, *, particles: bool = False) -> Any:
+        """One reused vertex + index buffer for the moving sprites (``particles``: another for the effect particles,
+        whose vertices carry their alpha too), grown (doubled) only when a frame needs more, so a frame allocates
+        nothing on the GPU."""
+        slot, floats = ("_particle_dynamic", 6) if particles else ("_dynamic", 5)
+        dynamic = getattr(self, slot)
         need_v, need_i = len(verts) * 4, len(idx) * 4
-        if self._dynamic is None or self._dynamic[1].size < need_v or self._dynamic[2].size < need_i:
-            if self._dynamic is not None:
-                for buffer in self._dynamic[1:]:
+        if dynamic is None or dynamic[1].size < need_v or dynamic[2].size < need_i:
+            if dynamic is not None:
+                for buffer in dynamic[1:]:
                     buffer.delete()
-            vbo = self.ctx.buffer(reserve=20 * max(256, len(verts) // 5 * 2))  # whole vertices (5 floats)
+            vbo = self.ctx.buffer(reserve=4 * floats * max(256, len(verts) // floats * 2))  # whole vertices
             ibo = self.ctx.buffer(reserve=4 * max(384, len(idx) * 2))
-            geometry = self.ctx.geometry([self.arcade.gl.BufferDescription(vbo, "3f 2f", ["in_pos", "in_uv"])],
+            layout = ("3f 2f 1f", ["in_pos", "in_uv", "in_alpha"]) if particles else ("3f 2f", ["in_pos", "in_uv"])
+            geometry = self.ctx.geometry([self.arcade.gl.BufferDescription(vbo, *layout)],
                                          index_buffer=ibo, index_element_size=4)
-            self._dynamic = (geometry, vbo, ibo)
-        self._dynamic[1].write(verts.tobytes())
-        self._dynamic[2].write(idx.tobytes())
-        return self._dynamic[0]
+            dynamic = (geometry, vbo, ibo)
+            setattr(self, slot, dynamic)
+        dynamic[1].write(verts.tobytes())
+        dynamic[2].write(idx.tobytes())
+        return dynamic[0]
+
+    # ------------------------------------------------------------------ the room's effect particles (#780)
+    def _particle_quads(self, live: list[tuple[Any, Any]], right: tuple[float, float, float], stretch: float,
+                        ground: float) -> tuple[array, array, list[tuple[Any, bool, int, int]]]:
+        """This frame's effect particles' geometry (engine.particles.ParticleManager.live: each with the sprite a 2D
+        room draws it as, for its texture, size and alpha): a picture facing the camera at each one's
+        ``particle_point``, as tall as a billboard's pixels are (``stretch``); grouped as (texture, additive, first
+        index, index count), the normal ones first, then the additive (in the order a 2D room draws them)."""
+        verts, idx = array("f"), array("I")
+        groups: dict[tuple[int, bool], tuple[Any, bool, list[tuple[Any, Any, float]]]] = {}
+        for particle, sprite in live:
+            texture = getattr(sprite, "texture", None)
+            alpha = float(getattr(sprite, "alpha", 255)) / 255.0
+            if texture is None or getattr(texture, "image", None) is None or alpha <= 0.0 or not sprite.width:
+                continue
+            tex, additive = self._sprite_texture(texture), bool(particle.additive)
+            groups.setdefault((id(tex), additive), (tex, additive, []))[2].append((particle, sprite, alpha))
+        ranges: list[tuple[Any, bool, int, int]] = []
+        for tex, additive, members in sorted(groups.values(), key=lambda group: group[1]):
+            first = len(idx)
+            for particle, sprite, alpha in members:
+                half = abs(sprite.width) / PIXELS_PER_METRE / 2
+                h = abs(sprite.height) / PIXELS_PER_METRE * stretch / 2
+                x, y, z = particle_point(particle, stretch, ground, self.ground_height, h)
+                rx, ry = right[0] * half, right[1] * half
+                base = len(verts) // 6
+                verts.extend((x - rx, y - ry, z - h, 0.0, 1.0, alpha, x + rx, y + ry, z - h, 1.0, 1.0, alpha,
+                              x - rx, y - ry, z + h, 0.0, 0.0, alpha, x + rx, y + ry, z + h, 1.0, 0.0, alpha))
+                idx.extend((base, base + 1, base + 2, base + 2, base + 1, base + 3))
+            ranges.append((tex, additive, first, len(idx) - first))
+        return verts, idx, ranges
+
+    def _draw_effect_particles(self, vp: tuple[float, ...], cam: Camera, stretch: float, fbo: Any) -> None:
+        """The room's effect particles (engine.particles: hit, pickup and death bursts, ParticleEmitter's), where
+        their emitters stand (particle_point): depth-tested against the world (what stands in front hides them),
+        writing no depth, blended as a 2D room blends them (additive ones additively), lit as the characters are,
+        before the post-processing. A draw per texture and blend."""
+        self.particle_draws = 0
+        manager = getattr(self.window, "particle_manager", None)
+        live = manager.live() if manager is not None and self.particle_error is None else []
+        if not live:
+            return
+        ground = 1.0 / max(0.25, math.sin(math.radians(cam.pitch)))
+        verts, idx, ranges = self._particle_quads(live, cam.right(), stretch, ground)
+        if not ranges:
+            return
+        ctx = self.ctx
+        try:
+            if self.particle_prog is None:
+                self.particle_prog = ctx.program(vertex_shader=PARTICLE_VS, fragment_shader=PARTICLE_FS)
+            prog = self.particle_prog
+            prog["u_vp"], prog["u_tex"] = vp, 0
+            self.lighting.bind(prog)
+            geometry = self._upload_dynamic(verts, idx, particles=True)
+        except _gpu_refused() as exc:
+            self.particle_error = f"effect particles: {exc}"
+            logger.error("[Mesh][Particles] %s (they're off in this room)", self.particle_error)
+            return
+        saved = ctx.blend_func
+        fbo.depth_mask = False
+        try:
+            with ctx.enabled(ctx.BLEND):
+                for texture, additive, first, count in ranges:
+                    ctx.blend_func = ctx.BLEND_ADDITIVE if additive else ctx.BLEND_DEFAULT
+                    texture.use(0)
+                    geometry.render(prog, first=first, vertices=count)
+                    self.particle_draws += 1
+        finally:
+            ctx.blend_func = saved
+            fbo.depth_mask = True
+        self.draw_calls += self.particle_draws
 
     # ------------------------------------------------------------------ structures being edited (Mesh Studio)
     def _model_draws(self, model: str, matrix: tuple[float, ...]) -> list[tuple[Any, Any, tuple[float, ...]]]:
@@ -1528,6 +1660,10 @@ class Hd2dRenderer:
             self.particles.draw_calls = 0  # not drawn in this view (Studio, not previewing)
         if fires:  # their embers and smoke, in Studio's view too (a fire is part of the room, not its weather)
             self._draw_fire_particles(fires, vp, cam, world)
+        if solid is None and camera is None:  # #780: hit, pickup and death bursts, emitters (Studio's editing view:
+            self._draw_effect_particles(vp, cam, stretch, world)  # ... none, as its 2D view draws none)
+        else:
+            self.particle_draws = 0
         dof = self._dof_frame(cam, camera is None, size) if solid is None else None
         post = self.settings.post if solid is None else None
         grading = post is not None and post.active
