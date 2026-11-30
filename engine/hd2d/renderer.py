@@ -1512,7 +1512,9 @@ class Hd2dRenderer:
         lighting.bind(sp)
         self.shadow_prog["u_vp"] = vp
         if solid is None and self.telegraphs is not None:  # attack areas on the ground, under the characters
-            marks = [t for s in sprites if isinstance(t := getattr(s, "mesh_telegraph", None), dict)]
+            scene = getattr(self.window, "scene_controller", None)  # (every shown attacker: its picture may be hidden)
+            marks = [t for s in list(getattr(scene, "all_sprites", None) or [])
+                     if getattr(s, "visible", True) and isinstance(t := getattr(s, "mesh_telegraph", None), dict)]
             self.telegraphs.draw(vp, marks, self.floor_at)
             self.draw_calls += self.telegraphs.draw_calls
         if geometry_sprites is not None:

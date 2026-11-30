@@ -93,3 +93,37 @@ def test_the_telegraph_pass_is_freed_with_the_renderer(game: Any) -> None:
     objects = hd.telegraphs.gl_objects()
     assert objects and all(o in hd.gl_objects() for o in objects)
     game.player().mesh_telegraph = None
+
+
+def test_a_hidden_picture_still_shows_its_telegraph(game: Any) -> None:
+    player, hd = game.player(), game.window.hd2d_renderer
+    player.mesh_telegraph = _mark(player)
+    player.mesh_drawn = False  # (its picture hidden: not a billboard, still shown)
+    try:
+        game.draw()
+        assert hd.telegraphs.draw_calls == 1
+    finally:
+        player.mesh_drawn = True
+        player.mesh_telegraph = None
+
+
+def test_floors_are_wired_for_telegraphs(game: Any) -> None:
+    hd = game.window.hd2d_renderer
+    player = game.player()
+    assert hd.floor_at is not None
+    z = hd.floor_at(player.center_x / 32, player.bottom / 32, 0.0)
+    assert isinstance(z, float) and abs(z - (player.mesh_entity_data or {}).get("elevation", 0.0) / 32) < 0.5
+
+
+def test_release_frees_the_telegraph_pass(game: Any) -> None:
+    """(Last in this module: it releases the renderer, then loads the room again for anything after.)"""
+    hd = game.window.hd2d_renderer
+    game.player().mesh_telegraph = _mark(game.player())
+    game.draw()
+    game.player().mesh_telegraph = None
+    telegraphs = hd.telegraphs
+    assert telegraphs is not None and telegraphs.gl_objects()
+    hd.release()
+    assert hd.telegraphs is None and telegraphs.gl_objects() == []
+    game.load("packs/core_regions/scenes/start.json")
+    game.step(10)
