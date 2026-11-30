@@ -61,8 +61,9 @@ def test_contact_frames_time_the_steps_with_one_forced_after_two_strides_without
 
 
 def test_dust_follows_speed_and_ground() -> None:
-    assert fx.puff_count(30.0, 1.0, "dirt") == 3
-    assert fx.puff_count(400.0, 1.0, "dirt") == 7
+    assert fx.puff_count(30.0, 1.0, "dirt") == 4
+    assert fx.puff_count(400.0, 1.0, "dirt") == 8
+    assert fx.puff_count(150.0, 0.5, "dirt") < fx.puff_count(150.0, 1.0, "dirt") < fx.puff_count(150.0, 1.6, "dirt")
     assert fx.puff_count(400.0, 1.0, "sand") < fx.puff_count(400.0, 1.0, "dirt")
     assert fx.puff_count(400.0, 0.0, "dirt") == 0
     assert [fx.puff_count(400.0, 2.0, s) for s in ("grass", "stone", "wood", "snow", None)] == [0] * 5
@@ -292,7 +293,7 @@ def test_the_frames_quads_fade_prints_late_and_puffs_throughout() -> None:
     assert alphas()[0] == 0.5
     fx.advance(room, 0.1)
     a = alphas()
-    assert a[0] == 0.5 and 0.0 < a[1] < 0.9  # (the print not yet fading; the puff on its way out)
+    assert a[0] == 0.5 and 0.0 < a[1] < 1.0  # (the print not yet fading; the puff on its way out)
     fx.advance(room, 7.1)  # 7.2 s of 10: fading
     assert len(alphas()) == 1 and 0.0 < alphas()[0] < 0.5
 
@@ -422,3 +423,44 @@ def test_a_steps_dust_is_several_small_different_puffs_low_and_drifting_back() -
     assert max(tops) < 0.35  # (kept low: under a quarter of a 1.5 m character)
     fx.add_puffs(room, 320.0, 320.0, 0.0, (1.0, 0.0), 6, 1.0, fx.DUST_RGB["dirt"], 7)
     assert [p[4] for p in list(fx.marks_of(room).puffs)[-6:]] == [p[4] for p in puffs]  # (the same step: the same dust)
+
+
+@pytest.mark.parametrize("path", ["hd2d", "2d"])
+def test_a_gpu_refusal_turns_the_marks_off_for_the_room_said_once(path: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import engine.logging_tools as logging_tools
+
+    class Refused(Exception):
+        pass
+
+    said: list[str] = []
+    monkeypatch.setattr(fx, "_gpu_refused", lambda: (Refused,))  # (the driver's refusal types, stood in for)
+    monkeypatch.setattr(logging_tools, "get_logger", lambda name: SimpleNamespace(
+        error=lambda msg, *args: said.append(msg % args)))
+
+    class Layer:
+        def __init__(self) -> None:
+            self.released = 0
+
+        def write(self, *args: Any) -> None:
+            raise Refused("the driver says no")
+
+        def render(self, *args: Any) -> int:
+            raise Refused("the driver says no")
+
+        def release(self) -> None:
+            self.released += 1
+
+    room = SimpleNamespace(surface_marks=None, hd2d_renderer=None, ctx=None)
+    fx.add_print(room, ((0.0, 0.0, 0.0),) * 4, (0.0, 0.0, 0.0), 0.5, 5.0)
+    marks = fx.marks_of(room)
+    layer = Layer()
+    marks.layer = layer  # type: ignore[assignment]
+    for _ in range(3):  # (frame after frame)
+        if path == "hd2d":
+            assert fx.draw_3d(room, (0.0,) * 16, "prints") == 0
+            assert fx.draw_3d(room, (0.0,) * 16, "puffs") == 0
+        else:
+            fx.draw_2d(room)
+    assert marks.layer is None and layer.released == 1 and marks.draw_calls == 0  # off, its GPU objects freed
+    assert len(said) == 1 and "the driver says no" in said[0]  # said once
+    assert marks.prints  # (the room carries on: only the drawing is off)

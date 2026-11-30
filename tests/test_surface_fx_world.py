@@ -104,3 +104,16 @@ def test_each_corner_of_a_print_on_the_stairs_lies_on_the_stairs_where_it_is() -
     assert corners is not None and len({round(c[2], 3) for c in corners}) == 2  # (heel lower than toe: a slope)
     for cx, cy, cz in corners:
         assert cz == pytest.approx(world.stand(cx, cy, z, 0.0, 0.0)[0] + fx.PRINT_LIFT)
+
+
+def test_a_reimports_impact_report_still_reads_a_room_with_a_ground_type_it_doesnt_know(tmp_path: Path) -> None:
+    from engine.hd2d import catalog
+    from engine.hd2d.glb import load_glb
+
+    room = {"settings": {"hd2d": {"structures": [{"id": "crossing", "model": "crossing.glb", "x": 16 * P, "y": 12 * P,
+                                                  "surface": "mud"}],  # (a later engine's ground type)
+                                  "ground": {"to": [32 * P, 24 * P]}}},
+            "entities": [{"id": "guard", "name": "Guard", "x": 9 * P, "y": 12 * P, "elevation": 64}]}  # (on its platform)
+    cottage = REPO / "tooling" / "hd2d_assets" / "cottage.glb"
+    lines = catalog.impact(tmp_path, {"start": room}, "crossing.glb", load_glb(CROSSING), load_glb(cottage))
+    assert any("Guard" in line and "nowhere to stand" in line for line in lines), lines

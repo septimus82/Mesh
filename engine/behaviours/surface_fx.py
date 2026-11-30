@@ -128,4 +128,4 @@ class SurfaceFX(Behaviour):
         count = fx.puff_count(speed, settings.dust, surface)
         if count:
             fx.add_puffs(self.window, x, y, z, self._way, count, fx.intensity(speed), fx.DUST_RGB[surface or ""],
-                         self.steps)
+                         self.steps, fx.DUST.get(surface or "", 0.0) * settings.dust)

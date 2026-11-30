@@ -33,7 +33,7 @@ PX_PER_M = 32.0
 # footprints alive in a room at once (the oldest gives way): the player and two others walking at the default speed
 # (about 4 steps a second each) with the strong preset's 10 s prints make about 126, so theirs fade before any is taken
 MAX_PRINTS = 160
-MAX_PUFFS = 128  # dust puffs likewise (a step raises 3-7, each gone in 0.3-0.6 s)
+MAX_PUFFS = 128  # dust puffs likewise (a step raises 2-12, each gone in 0.3-0.6 s)
 AUTO_STRIDE = 0.75  # stride 0: this share of the character's height (36 px for a 48 px one: 4 steps/s at 150 px/s)
 MIN_STRIDE = 8.0  # px: the shortest stride that may be set
 SURFACES = (*STRUCTURE_SURFACES, "water")  # dirt, sand, grass, stone, wood, snow, water
@@ -50,7 +50,7 @@ PRINT_SIDE = 4.0 / PX_PER_M  # m: left and right feet this far either side of it
 # lens), so it never sinks into the floor it lies on (1 cm did: lost on a deck, flickering on the ground)
 PRINT_LIFT = 0.05
 PUFF_LIFE = 0.45  # s, give or take a third (each puff its own)
-PUFF_SIZE = 0.08  # m across at its start (2.5 px), up to twice that at speed, each different; it grows by half
+PUFF_SIZE = 0.10  # m across at its start (3 px), up to twice that at speed, each different; it grows by half
 PUFF_RISE = 0.08  # m it rises over its life: dust stays low (HD-2D; in 2D: up the map)
 PUFF_SPREAD = 0.30  # m: how far round the foot a step's puffs start (apart: specks, not one lump)
 FADE_START = 0.7  # a print starts fading at this share of its lifetime
@@ -158,9 +158,10 @@ def intensity(speed: float) -> float:
 
 
 def puff_count(speed: float, dust: float, surface: str | None) -> int:
-    """Puffs a step raises: none where the ground raises no dust or ``dust`` is 0, else 3-7 by speed."""
+    """Puffs a step raises: none where the ground raises no dust or ``dust`` is 0; else more with speed and with the
+    ground's and the setting's dust (standard dirt: 4 creeping, 7 walking, 8 running; subtle 3-4; strong 6-12)."""
     strength = DUST.get(surface or "", 0.0) * dust
-    return 0 if strength <= 0.0 else max(3, round(3 + 4 * intensity(speed) * min(1.0, strength)))
+    return 0 if strength <= 0.0 else max(2, round(1 + (3 + 4 * intensity(speed)) * min(1.5, strength)))
 
 
 # --- what is underfoot ------------------------------------------------------------------------------------------
@@ -321,10 +322,10 @@ def advance(window: Any, delta_time: float) -> None:
 def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[float, float],
                   side: float) -> tuple[tuple[float, float, float], ...] | None:
     """A footprint's four corners (m) at the feet (x, y) px, the floor at ``z`` m, pointing ``direction`` (a unit
-    vector), ``side`` -1 left / 1 right of the path. Each corner lies on the floor nearest the feet' (``_floor``),
+    vector), ``side`` -1 left / 1 right of the path. Each corner lies on the floor nearest the feet' (``floor_at``),
     PRINT_LIFT above it; one that would land a step or more away (a deck's edge, a ledge) or on no floor at all (deep
     water, past the world's edge): no print (never stretched down to the ground below, never floating)."""
-    from engine.hd2d.world import STEP  # noqa: PLC0415
+    from engine.hd2d.world import STEP, floor_at  # noqa: PLC0415
 
     dx, dy = direction
     nx, ny = -dy, dx  # (left of the way it walks)
@@ -333,18 +334,11 @@ def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[flo
     out = []
     for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
         px, py = cx + dx * half_l * a + nx * half_w * b, cy + dy * half_l * a + ny * half_w * b
-        h = _floor(world, px, py, z) if world is not None else z
+        h = floor_at(world, px, py, z) if world is not None else z
         if h is None or abs(h - z) >= STEP:
             return None
         out.append((px, py, h + PRINT_LIFT))
     return tuple(out)
-
-
-def _floor(world: Any, x: float, y: float, z: float) -> float | None:
-    """The floor (m) a character could stand on at (x, y) m nearest ``z`` (midway: the lower), as
-    ``engine.hd2d.world.floor_near`` finds it, but None where there is none (that gives ``z`` back there)."""
-    found = {where[0] for h, _s in world.heights_at(x, y) if (where := world.stand(x, y, h, 0.0, 0.0)) is not None}
-    return min(found, key=lambda h: (abs(h - z), h)) if found else None
 
 
 def add_print(window: Any, corners: tuple[tuple[float, float, float], ...], rgb: tuple[float, float, float],
@@ -354,9 +348,10 @@ def add_print(window: Any, corners: tuple[tuple[float, float, float], ...], rgb:
 
 
 def add_puffs(window: Any, x: float, y: float, z: float, direction: tuple[float, float], count: int, strength: float,
-              rgb: tuple[float, float, float], seed: int) -> None:
+              rgb: tuple[float, float, float], seed: int, amount: float = 1.0) -> None:
     """``count`` small puffs about the foot at (x, y) px, z m: each its own size, place, life and drift, mostly back from
-    the way it walks and a little to the sides; bigger and quicker with ``strength`` (0-1, from speed). Repeatable:
+    the way it walks and a little to the sides; bigger and quicker with ``strength`` (0-1, from speed), a little
+    bigger with ``amount`` (the ground's and the setting's dust, 1 for the standard preset on dirt). Repeatable:
     the same step (``seed``) always raises the same puffs."""
     marks = marks_of(window)
     back = math.atan2(-direction[1], -direction[0])
@@ -367,8 +362,9 @@ def add_puffs(window: Any, x: float, y: float, z: float, direction: tuple[float,
         marks.puffs.append((marks.time, PUFF_LIFE * (0.67 + 0.66 * _jitter(seed, i, 4)),
                             (x / PX_PER_M + math.cos(a) * start, y / PX_PER_M + math.sin(a) * start, z),
                             (math.cos(a) * speed, math.sin(a) * speed),
-                            PUFF_SIZE * (0.7 + 0.8 * strength) * (0.6 + 0.8 * _jitter(seed, i, 3)),
-                            0.55 + 0.3 * _jitter(seed, i, 5) + 0.1 * strength, rgb))
+                            PUFF_SIZE * (0.7 + 0.8 * strength) * (0.6 + 0.8 * _jitter(seed, i, 3))
+                            * (0.85 + 0.15 * min(1.5, amount)),
+                            0.6 + 0.3 * _jitter(seed, i, 5) + 0.1 * strength, rgb))
 
 
 def _jitter(seed: int, i: int, k: int) -> float:
@@ -538,10 +534,15 @@ def draw_3d(window: Any, vp: tuple[float, ...], part: str, *, right: tuple[float
     layer = _layer(window, marks)
     if layer is None:
         return 0
-    if part == "prints":
-        layer.write(*build(marks, right, (0.0, 0.0, 1.0), light))
+    try:
+        if part == "prints":
+            layer.write(*build(marks, right, (0.0, 0.0, 1.0), light))
+            marks.draw_calls = 0
+        drawn = layer.render(vp, 1.0, part)
+    except _gpu_refused() as exc:  # (as draw_2d: off in this room, said once, the room drawn on without it)
         marks.draw_calls = 0
-    drawn = layer.render(vp, 1.0, part)
+        _refused(window, marks, exc)
+        return 0
     marks.draw_calls += drawn
     return drawn
 
