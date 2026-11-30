@@ -70,7 +70,7 @@ Three pieces:
 | `stride` | px, 0 = auto, else 8-128 | Distance-fallback step length. Auto is 0.75 × sprite height (36 px for 48 px: about 4 steps/s at 150 px/s). |
 | `contact_frames` | int array | Optional animation contact frames (section 4). |
 
-A preset also fixes the fade start (70% of the lifetime), wet step count (6) and wet expiry (8 s); puffs live 0.27-0.53 s.
+A preset also fixes the fade start (70% of the lifetime), wet step count (6) and wet expiry (8 s); puffs live 0.3-0.6 s.
 
 ## 3. Surface detection
 
@@ -129,8 +129,8 @@ aside when the room loads (logged then, the room staying HD-2D: review B1) and r
 - **Sudden stop:** no displacement means no step, and the remaining distance is kept. Dust fades out on its own.
 - **Teleport** (a door, respawn or room load): a displacement over 64 px in one update resets the clock with no step.
   The behaviour is rebuilt on every room load anyway.
-- **Speed:** `intensity = clamp((speed - 20) / 180, 0, 1)` px/s. The puff count per step is `round(2 + 4 × intensity
-  × dust)` (2-6), and 0 at dust 0. Puff size and drift scale with intensity; each puff has its own size, place, life
+- **Speed:** `intensity = clamp((speed - 20) / 180, 0, 1)` px/s. The puff count per step is `round(3 + 4 × intensity
+  × dust)` (3-7), and 0 at dust 0. Puff size and drift scale with intensity; each puff has its own size, place, life
   and drift (a repeatable jitter per step).
 - **Side:** left and right alternate. Each print is offset ±4 px across the direction of travel.
 - **Surface transitions, and entering or leaving water:** the surface is resolved at every step, so a transition
@@ -167,7 +167,7 @@ the fix is to add the tag (see open question Q3).
     cover them, structures in front hide them, and the cutaway's discarded pixels show them.
   - The fragment is a soft ellipse snapped to the art's 32 px/m texel grid, with `f_emit` written as `SHADOW_FS`
     does, so bloom, haze, grade and depth of field treat it like the ground.
-- **Dust puffs** are small, squat billboards about the foot (3-6 px, rising at most 7 cm, drifting back and to the sides),
+- **Dust puffs** are small, squat billboards about the foot (2-5 px across, up to 10 px from the foot, rising at most 8 cm, drifting back and to the sides),
   drawn after the billboards with depth test on, depth write off and blending. Their colour is the preset's dust
   tint × the room's light, as the prints are (review N1: no glowing prints at night). The renderer already works out that light for weather (`renderer.py:1523`,
   repeated at `:1824` and `:1872`); it becomes one small helper all three use.
@@ -338,7 +338,7 @@ documented for hand editing; B2 accepted. Leave the HD-2D ParticleEmitter gap al
 - **N1:** prints are lit as the puffs are.
 - **N2:** the 2D draw catches the GPU's refusals as the renderer does: off in that room, logged once.
 - **N5:** the shortest stride that can be set is 8 px.
-- **Dust look:** each step raises 2-6 small, squat puffs (3-6 px across, under half a second, rising at most 7 cm),
+- **Dust look:** each step raises 3-7 small, squat puffs (2-5 px across, under 0.6 s, rising at most 8 cm, apart),
   each with its own size, place and drift, mostly back from the way it walks, bigger and quicker with speed. This
   replaces 1-4 large round puffs, which read as bubbles.
 

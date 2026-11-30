@@ -61,8 +61,8 @@ def test_contact_frames_time_the_steps_with_one_forced_after_two_strides_without
 
 
 def test_dust_follows_speed_and_ground() -> None:
-    assert fx.puff_count(30.0, 1.0, "dirt") == 2
-    assert fx.puff_count(400.0, 1.0, "dirt") == 6
+    assert fx.puff_count(30.0, 1.0, "dirt") == 3
+    assert fx.puff_count(400.0, 1.0, "dirt") == 7
     assert fx.puff_count(400.0, 1.0, "sand") < fx.puff_count(400.0, 1.0, "dirt")
     assert fx.puff_count(400.0, 0.0, "dirt") == 0
     assert [fx.puff_count(400.0, 2.0, s) for s in ("grass", "stone", "wood", "snow", None)] == [0] * 5

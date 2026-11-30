@@ -33,7 +33,7 @@ PX_PER_M = 32.0
 # footprints alive in a room at once (the oldest gives way): the player and two others walking at the default speed
 # (about 4 steps a second each) with the strong preset's 10 s prints make about 126, so theirs fade before any is taken
 MAX_PRINTS = 160
-MAX_PUFFS = 128  # dust puffs likewise (a step raises 2-6, each gone in under half a second)
+MAX_PUFFS = 128  # dust puffs likewise (a step raises 3-7, each gone in 0.3-0.6 s)
 AUTO_STRIDE = 0.75  # stride 0: this share of the character's height (36 px for a 48 px one: 4 steps/s at 150 px/s)
 MIN_STRIDE = 8.0  # px: the shortest stride that may be set
 SURFACES = (*STRUCTURE_SURFACES, "water")  # dirt, sand, grass, stone, wood, snow, water
@@ -49,10 +49,10 @@ PRINT_SIDE = 4.0 / PX_PER_M  # m: left and right feet this far either side of it
 # m a print lies above its floor: a few depth-buffer steps at the HD-2D camera's distance (about 100 m with its long
 # lens), so it never sinks into the floor it lies on (1 cm did: lost on a deck, flickering on the ground)
 PRINT_LIFT = 0.05
-PUFF_LIFE = 0.4  # s, give or take a third (each puff its own)
-PUFF_SIZE = 0.09  # m across at its start (3 px), more at speed and each a little different; it grows by half
-PUFF_RISE = 0.07  # m it rises over its life: dust stays low (HD-2D; in 2D: up the map)
-PUFF_SPREAD = 0.12  # m: how far round the foot a step's puffs start
+PUFF_LIFE = 0.45  # s, give or take a third (each puff its own)
+PUFF_SIZE = 0.08  # m across at its start (2.5 px), up to twice that at speed, each different; it grows by half
+PUFF_RISE = 0.08  # m it rises over its life: dust stays low (HD-2D; in 2D: up the map)
+PUFF_SPREAD = 0.30  # m: how far round the foot a step's puffs start (apart: specks, not one lump)
 FADE_START = 0.7  # a print starts fading at this share of its lifetime
 WET_STEPS = 6  # wet prints after leaving water (the first as dark as a dry one, the last 0.5 of that) ...
 WET_SECONDS = 8.0  # ... while the feet stay wet
@@ -158,9 +158,9 @@ def intensity(speed: float) -> float:
 
 
 def puff_count(speed: float, dust: float, surface: str | None) -> int:
-    """Puffs a step raises: none where the ground raises no dust or ``dust`` is 0, else 2-6 by speed."""
+    """Puffs a step raises: none where the ground raises no dust or ``dust`` is 0, else 3-7 by speed."""
     strength = DUST.get(surface or "", 0.0) * dust
-    return 0 if strength <= 0.0 else max(2, round(2 + 4 * intensity(speed) * min(1.0, strength)))
+    return 0 if strength <= 0.0 else max(3, round(3 + 4 * intensity(speed) * min(1.0, strength)))
 
 
 # --- what is underfoot ------------------------------------------------------------------------------------------
@@ -363,12 +363,12 @@ def add_puffs(window: Any, x: float, y: float, z: float, direction: tuple[float,
     for i in range(count):
         a = back + (_jitter(seed, i, 0) - 0.5) * 2.4  # (behind it, fanning up to about 70 degrees either side)
         start = PUFF_SPREAD * _jitter(seed, i, 1)
-        speed = (0.10 + 0.30 * strength) * (0.5 + _jitter(seed, i, 2))
+        speed = (0.20 + 0.50 * strength) * (0.5 + _jitter(seed, i, 2))
         marks.puffs.append((marks.time, PUFF_LIFE * (0.67 + 0.66 * _jitter(seed, i, 4)),
                             (x / PX_PER_M + math.cos(a) * start, y / PX_PER_M + math.sin(a) * start, z),
                             (math.cos(a) * speed, math.sin(a) * speed),
                             PUFF_SIZE * (0.7 + 0.8 * strength) * (0.6 + 0.8 * _jitter(seed, i, 3)),
-                            0.45 + 0.3 * _jitter(seed, i, 5) + 0.15 * strength, rgb))
+                            0.55 + 0.3 * _jitter(seed, i, 5) + 0.1 * strength, rgb))
 
 
 def _jitter(seed: int, i: int, k: int) -> float:
@@ -431,7 +431,7 @@ def build(marks: Marks, right: tuple[float, float, float], up: tuple[float, floa
         ux, uy, uz = up[0] * 1.6 * s, up[1] * 1.6 * s, up[2] * 1.6 * s  # (a little squat: low dust)
         _quad(out, ((bx - rx, by - ry, bz - rz), (bx + rx, by + ry, bz + rz),
                     (bx - rx + ux, by - ry + uy, bz - rz + uz), (bx + rx + ux, by + ry + uy, bz + rz + uz)),
-              (*lit(rgb), opacity * (1.0 - apply_curve("ease_out", t))))
+              (*lit(rgb), opacity * (1.0 - apply_curve("ease_in", t))))  # (seen, then gone)
     return out, len(marks.prints), len(marks.puffs)
 
 
