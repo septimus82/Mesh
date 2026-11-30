@@ -121,6 +121,6 @@ def spawn_effect(window: Any, sheet: str, x: float, y: float, *, elevation: floa
 def effect_of(sprite: Any) -> Effect | None:
     """The Effect behaviour on ``sprite`` (to renew a held one)."""
     for behaviour in getattr(sprite, "mesh_behaviours_runtime", None) or ():
-        if type(behaviour).__name__ == "Effect":
-            return behaviour  # type: ignore[no-any-return]
+        if isinstance(behaviour, Effect):
+            return behaviour
     return None

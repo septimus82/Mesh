@@ -22,6 +22,7 @@ pytestmark = [pytest.mark.integration,  # (a generated project in a temporary fo
               pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
 
 FRAMES_PER_TICK = 60 // TICK_HZ
+ROOMS: dict[str, str] = {}  # room name -> key, filled by the module's game
 SWING, SNAP, WALL, RESPAWN, LEASH, SHELTER = "Swing", "Snap", "Wall", "Respawn", "Leash", "Shelter"
 TARGET = ("Health", {"max_hp": 1000.0, "hp": 1000.0})
 SNAP_PATTERN = {"name": "snap", "windup_s": 0.5, "lock_s": 0.1, "recovery_s": 0.5, "damage": 10.0,
@@ -64,8 +65,8 @@ def running(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RealGame]:
                                           place("Rock", 400, 40, solid=True)))  # (moved between them in the test)
     launch = base / "elsewhere"
     launch.mkdir()
+    ROOMS.update(rooms)
     with real_game(project, launch) as started:
-        started.rooms = rooms  # type: ignore[attr-defined]
         yield started
 
 
@@ -77,7 +78,7 @@ def game(running: RealGame) -> RealGame:
 
 
 def _enter(g: RealGame, room: str) -> None:
-    g.enter(g.rooms[room])  # type: ignore[attr-defined]
+    g.enter(ROOMS[room])
 
 
 def _fighter(g: RealGame) -> Any:
@@ -320,7 +321,7 @@ def test_respawn_comes_back_on_entry_and_after_a_save(game: RealGame) -> None:
         game.behaviour(name, "Health").apply_damage(100, source_entity="test")
     game.frames(2)
     assert game.named("Comes back") is None and game.named("Stays gone") is None
-    game.revisit(game.rooms[RESPAWN])  # type: ignore[attr-defined]
+    game.revisit(ROOMS[RESPAWN])
     assert game.named("Comes back") is not None and game.named("Stays gone") is None
     game.behaviour("Comes back", "Health").apply_damage(100, source_entity="test")
     game.frames(2)
@@ -331,7 +332,7 @@ def test_respawn_comes_back_on_entry_and_after_a_save(game: RealGame) -> None:
 def test_scene_file_keeps_respawn(running: RealGame, tmp_path: Path) -> None:
     import json
 
-    path = Path(running.project.root) / running.project.path(running.rooms[RESPAWN])  # type: ignore[attr-defined]
+    path = Path(running.project.root) / running.project.path(ROOMS[RESPAWN])
     entities = json.loads(path.read_text(encoding="utf-8"))["entities"]
     flags = {e.get("name"): e.get("respawn") for e in entities if e.get("name") in ("Comes back", "Stays gone")}
     assert flags == {"Comes back": True, "Stays gone": None}

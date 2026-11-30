@@ -151,7 +151,7 @@ class Health(Behaviour):
             max_hp=float(self.max_hp),
             dead=bool(self._dead),
             invulnerable=bool(self.invulnerable),
-            guard=getattr(self.entity, "mesh_guard", 0.0) or 0.0,  # a guarding entity's share (AutoAttack's Guard)
+            guard=_guard(self.entity),  # a guarding entity's share (AutoAttack's Guard)
         )
         attack_spec = AttackSpec(
             source_id=attacker_name,
@@ -237,3 +237,9 @@ class Health(Behaviour):
                     {"actor": self.entity, "name": name},
                 )
             self.entity.remove_from_sprite_lists()
+
+
+def _guard(entity: object) -> float:
+    """The entity's guard share (``mesh_guard``, set by AutoAttack while guarding): a real number, or 0."""
+    value = getattr(entity, "mesh_guard", 0.0)
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0

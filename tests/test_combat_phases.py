@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import pytest
 
@@ -184,3 +185,12 @@ def test_lock_defaults_to_a_quarter_of_the_windup() -> None:
     p = AttackPattern.from_config({"name": "slam", "windup_s": 2.0, "recovery_s": 1.0})
     assert (p.windup, p.lock) == (40, 10)
     assert AttackPattern.from_config({"windup_s": 2.0, "lock_s": 0.0}).lock == 0  # (said outright: tracks to the end)
+
+
+def test_a_guard_that_is_not_a_number_is_no_guard() -> None:
+    from unittest.mock import MagicMock
+
+    junks: list[Any] = [MagicMock(), "0.5", True, None]
+    for junk in junks:
+        _s, r = resolve_attack(_spec(10.0), TargetState(hp=100.0, max_hp=100.0, guard=junk))
+        assert r.applied_damage == 10.0 and not r.guarded

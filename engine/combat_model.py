@@ -102,10 +102,9 @@ def resolve_attack(
 
 def _guard_share(value: float) -> float:
     """A guard share as resolve_attack uses it: 0..GUARD_MAX (engine.combat_phases), 0 for anything not finite."""
-    try:
-        share = float(value)
-    except (TypeError, ValueError):
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
         return 0.0
+    share = float(value)
     if not math.isfinite(share):
         return 0.0
     return min(GUARD_MAX, max(0.0, share))
