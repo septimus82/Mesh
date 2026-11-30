@@ -18,6 +18,7 @@ from engine.scene_runtime import room_memory
 from engine.scene_runtime.index_build import build_scene_index_from_sprites
 from engine.sound_emitters import reset as reset_sounds
 from engine.sprite_outline_model import parse_outline_settings
+from engine.surface_fx import reset as reset_surface_fx
 from engine.swallowed_exceptions import _log_swallow
 from engine.ui import (
     maybe_enqueue_controls_hint_toast,
@@ -346,6 +347,7 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
     configure_scene_particles(controller.window, controller.scene_settings, scene)  # after the renderer: HD-2D's own them
     reset_water(controller.window)  # its water surfaces register as their objects are made (engine.water)
     reset_fires(controller.window)  # its campfires too (engine.fire)
+    reset_surface_fx(controller.window)  # no footprints or dust from the last room (engine.surface_fx)
     reset_sounds(controller.window, str(controller.room_path or scene_path), controller.scene_settings)  # emitters too
 
     apply_scene_music(controller.window, controller.scene_settings)

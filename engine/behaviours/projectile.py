@@ -186,5 +186,5 @@ class Projectile(Behaviour):
 
                 # Visual feedback
                 if hasattr(self.window, "particle_manager"):
-                    self.window.particle_manager.emit_hit_effect(target.center_x, target.center_y)
+                    self.window.particle_manager.emit_hit_effect(target.center_x, target.center_y, anchor=target)
                 break

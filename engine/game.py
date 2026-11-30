@@ -1048,6 +1048,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             from engine.water import release as release_water  # noqa: PLC0415
 
             release_water(self)
+        if getattr(self, "surface_marks", None) is not None:  # footstep marks' layer: likewise
+            from engine.surface_fx import release as release_surface_fx  # noqa: PLC0415
+
+            release_surface_fx(self)
         arcade = engine.optional_arcade.arcade
         try:
             active = arcade.get_window() if callable(getattr(arcade, "get_window", None)) else None

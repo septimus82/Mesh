@@ -34,6 +34,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 PIXELS_PER_METRE = 32.0
+# What a structure's floors may be for footstep effects (engine.surface_fx; Studio: its Ground type)
+STRUCTURE_SURFACES = ("dirt", "sand", "grass", "stone", "wood", "snow")
 
 
 class Hd2dSettingsError(ValueError):
@@ -53,6 +55,8 @@ class Structure:
     # drawn, so a house never hides the player behind or inside it (renderer.cutaway_cuts: only where it covers the
     # character's picture). Opt-in, per structure.
     cutaway: bool = False
+    # What its floors are for footstep effects (engine.surface_fx): one of STRUCTURE_SURFACES, or "" (none: no effects)
+    surface: str = ""
 
 
 @dataclass(frozen=True)
@@ -130,6 +134,7 @@ class Hd2dSettings:
     haze_error: str | None = None  # why it was set aside (lenient: off, the reason kept)
     bloom: Any = None  # its glow (engine.hd2d.bloom.Bloom, M17-L4-4); None: off
     bloom_error: str | None = None  # why it was set aside (lenient: off, the reason kept)
+    surface_error: str | None = None  # why a structure's footstep surface was set aside (lenient: none)
 
 
 def asset_path(value: Any, where: str) -> str:
@@ -187,12 +192,13 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
     if unknown:
         raise Hd2dSettingsError(f"settings.hd2d has unknown keys: {', '.join(sorted(unknown))}")
     structures = []
+    surface_error: str | None = None  # (lenient) why a structure's footstep surface was set aside
     seen: set[str] = set()
     for i, item in enumerate(raw.get("structures", []) or []):
         where = f"settings.hd2d.structures[{i}]"
         if not isinstance(item, dict):
             raise Hd2dSettingsError(f"{where} must be an object")
-        extra = set(item) - {"id", "model", "x", "y", "elevation", "rotation", "scale", "cutaway"}
+        extra = set(item) - {"id", "model", "x", "y", "elevation", "rotation", "scale", "cutaway", "surface"}
         if extra:
             raise Hd2dSettingsError(f"{where} has unknown keys: {', '.join(sorted(extra))}")
         model = item.get("model")
@@ -208,9 +214,17 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         cutaway = item.get("cutaway", False)
         if not isinstance(cutaway, bool):
             raise Hd2dSettingsError(f"{where}.cutaway must be true or false (got {cutaway!r})")
+        surface = item.get("surface", "")
+        if surface != "" and surface not in STRUCTURE_SURFACES:
+            problem = f"{where}.surface must be one of {', '.join(STRUCTURE_SURFACES)} (got {surface!r})"
+            if not lenient:  # (authoring, Studio and AI: refused)
+                raise Hd2dSettingsError(problem)
+            # (playing or editing a room: only its footstep effects are set aside, never the room)
+            surface_error = surface_error or f"{problem}: no footstep effects on its floors"
+            surface = ""
         structures.append(Structure(model, _number(item, "x", where, 0.0), _number(item, "y", where, 0.0),
                                     _number(item, "elevation", where, 0.0), _number(item, "rotation", where, 0.0),
-                                    _number(item, "scale", where, 1.0, 0.01, 100.0), sid, cutaway))
+                                    _number(item, "scale", where, 1.0, 0.01, 100.0), sid, cutaway, surface))
     ground = None
     if raw.get("ground") is not None:
         g = raw["ground"]
@@ -353,7 +367,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
                         terrain_error=terrain_error, scatter=scatter, scatter_error=scatter_error, motion=motion,
                         motion_error=motion_error, rivers=rivers, rivers_error=rivers_error, depth_of_field=dof,
                         dof_error=dof_error, post=post, post_error=post_error, haze=haze, haze_error=haze_error,
-                        bloom=bloom, bloom_error=bloom_error)
+                        bloom=bloom, bloom_error=bloom_error, surface_error=surface_error)
 
 
 def rgb(value: Any) -> Rgb | None:

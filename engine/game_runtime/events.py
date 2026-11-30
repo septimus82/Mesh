@@ -34,7 +34,7 @@ def on_entity_died(window: Any, event: MeshEvent) -> None:
 
     # Spawn death particles
     if actor:
-        window.particle_manager.emit_death_effect(actor.center_x, actor.center_y)
+        window.particle_manager.emit_death_effect(actor.center_x, actor.center_y, anchor=actor)
 
     window.console_log(f"Entity '{name}' died!")
 
@@ -58,13 +58,15 @@ def on_damage_event(window: Any, event: MeshEvent) -> None:
     # The payload carries the target's name (a string), not a sprite: resolve it, skip if it is gone.
     target = window.scene_controller.find_sprite_by_name(event.payload.get("target"))
     if target is not None:
-        window.particle_manager.emit_hit_effect(target.center_x, target.center_y)
+        window.particle_manager.emit_hit_effect(target.center_x, target.center_y, anchor=target)
 
 def on_collectible_event(window: Any, event: MeshEvent) -> None:
     # The payload carries the pick-up position (the sprite may already be removed), not a sprite.
     position = event.payload.get("position")
     if position:
-        window.particle_manager.emit_collect_effect(position[0], position[1])
+        # Drawn from where the collector stands (an HD-2D room's floor): it is on the item it picked up.
+        collector = window.scene_controller.find_sprite_by_name(event.payload.get("collector"))
+        window.particle_manager.emit_collect_effect(position[0], position[1], anchor=collector)
 
 def on_level_up(window: Any, event: MeshEvent) -> None:
     payload = event.payload or {}

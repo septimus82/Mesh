@@ -447,7 +447,9 @@ def impact(root: str | Path, rooms: dict[str, dict[str, Any]], model_rel: str, o
     for key, scene in rooms.items():
         settings = scene.get("settings") or {}
         try:
-            hd2d = parse_hd2d(settings.get("hd2d")) if settings.get("hd2d") is not None else None
+            # (leniently, as a room is loaded to play: one hand-typed setting this engine doesn't know, say a ground
+            # type, must not leave the room out of the report)
+            hd2d = parse_hd2d(settings.get("hd2d"), lenient=True) if settings.get("hd2d") is not None else None
         except Hd2dSettingsError:
             continue
         if hd2d is None or all(st.model != model_rel for st in hd2d.structures):
