@@ -4,6 +4,7 @@ floor edge) on the floors demo's crossing, its World built as the game builds it
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -65,3 +66,19 @@ def test_a_thin_wall_on_the_same_floor_blocks_the_line(crossing: Any) -> None:
         assert crossing.line_clear(*beside)  # past its end
     finally:
         crossing.walls.remove(thin)
+
+
+@pytest.mark.integration  # (builds the demo project in a folder)
+def test_a_thin_turned_wall_blocks_the_line(crossing: Any) -> None:
+    from engine.hd2d.world import Wall
+
+    line = ((6.0, 4.0, 0.0), (9.0, 4.0, 0.0))
+    c, s = math.cos(math.radians(30.0)), math.sin(math.radians(30.0))
+    # 3 cm thick, 2 m long, turned 30 degrees, centred on the line at x 7.62 (its box round the turned corners)
+    turned = Wall("test/thin_turned", (7.1, 3.1, 0.0), (8.1, 4.9, 1.2), (7.62, 4.0, 0.015, 1.0, c, s))  # (between samples)
+    crossing.walls.append(turned)
+    try:
+        assert not crossing.line_clear(*line)
+        assert crossing.line_clear((6.0, 2.5, 0.0), (9.0, 2.5, 0.0))  # past its end
+    finally:
+        crossing.walls.remove(turned)

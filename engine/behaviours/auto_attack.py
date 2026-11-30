@@ -163,13 +163,15 @@ class AutoAttack(Behaviour):
         inp = getattr(self.window, "input", None)
         if inp is None:
             return
+        cancelled = False
         if inp.was_action_pressed("attack"):
             if self.target is not None:
                 self.cancel("player")
+                cancelled = True
             else:
                 self.engage()
         heavy_down = self.heavy_key is not None and inp.is_key_down(self.heavy_key)
-        if heavy_down and not self._heavy_was_down:
+        if heavy_down and not self._heavy_was_down and not cancelled:  # (a stop wins over a Heavy in the same frame)
             self._heavy_wanted = True
         self._heavy_was_down = heavy_down
         self._set_guard(self.guard_key is not None and inp.is_key_down(self.guard_key))
@@ -220,6 +222,7 @@ class AutoAttack(Behaviour):
         if self.target is not None:
             target, self.target = self.target, None
             self._emit("auto_attack_cancelled", target, reason=reason)
+        self._stepped = False  # (the next engagement, or a Heavy Strike without one, may take its one step)
         if reason == "player":  # a deliberate stop: nothing queued or under way lands after it
             self.swing, self._heavy_wanted = None, False
         elif self.swing is not None and not self.swing["heavy"]:
@@ -264,7 +267,9 @@ class AutoAttack(Behaviour):
                 target = self.target if self.target is not None else self.pick()
                 if target is not None and self._close_in(target):
                     if self.target is None:
+                        stepped = self._stepped
                         self.engage(target)
+                        self._stepped = stepped  # (the step it took to get here was this engagement's)
                     self._start_swing(target, heavy=True)
                     return
         if self.target is None or self.guarding or not self.swing_ready.ready:

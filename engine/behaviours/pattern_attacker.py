@@ -13,7 +13,9 @@ seconds, turned into TICK_HZ ticks once). The enemy:
   (facing 4-way: the clip shown and the area always agree); the impact tick deals the pattern's damage once, to each
   target the committed area covers that is on its level (Health.apply_damage: Guard mitigates); then it recovers (the
   opening), and rests ``rest`` seconds before choosing again;
-- **flinches** (its ``hurt`` clip) when hurt between attacks.
+- **flinches** (its ``hurt`` clip) when hurt between attacks;
+- **drops** an attack under way, silently (no ``enemy_attack_done``, no cooldown or rest), when it is hidden or
+  beaten: shown again, it may begin a fresh windup straight away.
 
 Clips are Animator clips ``<stem>_<facing>`` (stems from each pattern's ``clips``, and ``hurt_clip``). Events:
 ``enemy_attack_windup``, ``enemy_attack_commit``, ``enemy_attack_impact`` (``hits``, the names hit), ``enemy_attack_

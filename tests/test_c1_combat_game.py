@@ -446,3 +446,34 @@ def test_a_save_lists_respawning_objects_among_the_rooms(game: RealGame) -> None
     meta = json.loads(Path(manager.get_save_path("c1_ids")).read_text(encoding="utf-8"))["meta"]
     ids = set(meta.get("room_entity_ids") or [])
     assert game.named("Comes back").mesh_entity_data["id"] in ids
+
+
+def test_a_hit_reports_the_damage_applied(game: RealGame) -> None:
+    _enter(game, SWING)
+    _place_player(game, 170, 120)
+    health = game.behaviour("Dummy", "Health")
+    health.invulnerable = True
+    try:
+        game.key("SPACE")
+        game.frames(20)
+        hits = _hits(game)
+        assert hits and all(h["amount"] == 0.0 for h in hits)  # (the swing landed; nothing was taken)
+    finally:
+        health.invulnerable = False
+        game.key("SPACE")
+
+
+def test_space_and_heavy_in_one_frame_stop_and_stay_stopped(game: RealGame) -> None:
+    _enter(game, SWING)
+    _place_player(game, 170, 120)
+    game.key("SPACE")
+    game.frames(30)
+    keys = optional_arcade.arcade.key
+    game.window.dispatch_event("on_key_press", keys.SPACE, 0)
+    game.window.dispatch_event("on_key_press", keys.F, 0)
+    game.frames(1)
+    game.window.dispatch_event("on_key_release", keys.SPACE, 0)
+    game.window.dispatch_event("on_key_release", keys.F, 0)
+    game.heard.clear()
+    game.frames(60)
+    assert _fighter(game).target is None and not _hits(game) and not game.events("auto_attack_engaged")
