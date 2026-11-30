@@ -587,13 +587,27 @@ def acceptance(root: Path, out: Path) -> dict[str, Any]:
         for name, run in (("A_dust", dust), ("BC_water", water), ("D_bridge", bridge), ("diagonal", diagonal),
                           ("twoD", two_d)):
             report[name] = run(w, out / "frames")
-        # E: switched off, nothing is made
-        w.load("meadow")
-        b = next(b for b in w.player.mesh_behaviours_runtime if type(b).__name__ == "SurfaceFX")
-        b.settings = dataclasses.replace(b.settings, enabled=False)
-        w.put(3.0, 2.5)
-        w.walk_to(0, 8.5)
-        report["E_disabled"] = {"surface_marks": None if w.window.surface_marks is None else _summary(w.marks())}
+        # E: switched off, nothing is made, and the picture is the one without the behaviour at all
+        pictures = []
+        for removed in (False, True):
+            w.load("meadow")
+            b = next(b for b in w.player.mesh_behaviours_runtime if type(b).__name__ == "SurfaceFX")
+            if removed:
+                w.player.mesh_behaviours_runtime.remove(b)
+            else:
+                b.settings = dataclasses.replace(b.settings, enabled=False)
+            w.put(3.0, 2.5)
+            w.walk_to(0, 8.5)
+            w.game.step(60)
+            w.window.motion_time = w.window.water_time = 0.0
+            pictures.append(w.crop_player(w.frame()))
+            if not removed:
+                report["E_disabled"] = {"surface_marks": None if w.window.surface_marks is None
+                                        else _summary(w.marks())}
+        report["E_disabled"]["same_picture_as_without_the_behaviour"] = list(pictures[0].getdata()) == list(
+            pictures[1].getdata())
+        pictures[0].save(out / "frames" / "E_disabled.png")
+        pictures[1].save(out / "frames" / "E_without_behaviour.png")
         # a room transition: the player walks into the meadow's door, arrives in the yard
         w.load("meadow")
         w.put(DOOR_MEADOW[0], DOOR_MEADOW[1] + 2.5)
