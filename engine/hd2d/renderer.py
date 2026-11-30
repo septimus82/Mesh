@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import math
 from array import array
+from collections import OrderedDict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -550,6 +552,112 @@ def _fit_floor(camera: Camera, goal: tuple[float, float, float], floor: float,
     return fit(goal[0], x0, x1, min(xs), max(xs)), fit(goal[1], y0, y1, min(ys), max(ys)), goal[2]
 
 
+@dataclass(frozen=True)
+class _Batch:
+    """One draw's data, ready for the GPU (immutable: shared by every load of the room)."""
+
+    texture: tuple[str, str]  # (model, material name)
+    cutaway: bool
+    vertices: bytes
+    indices: bytes
+    spans: tuple[tuple[str, int, int], ...]  # (structure id, first index, count)
+    glow: tuple[float, float, float] | None
+
+
+@dataclass(frozen=True)
+class _Baked:
+    materials: tuple[tuple[str, int], ...]  # (model, part) of each texture, in the order they are first needed
+    batches: tuple[_Batch, ...]
+    triangles: int
+
+
+# The static batches of the rooms played last (the data, never a GPU object), least recently used out first: at most
+# this much, the models they were made from included; a room over half of it isn't kept.
+BAKED_BYTES = 64 * 1024 * 1024
+_baked_rooms: OrderedDict[str, tuple[tuple[Model, ...], _Baked, int]] = OrderedDict()
+
+
+def _baked_batches(structures: tuple[Any, ...], models: dict[str, Model],
+                   heads: dict[tuple[str, int], tuple[float, float, float]]) -> _Baked:
+    """``_bake``, or what it made before of the same input. All it reads is the key: every field of every structure in
+    order (model, place, elevation, rotation, scale, id, cutaway), the lamp heads (their lamps' colour x intensity),
+    written out (so 0.0 and -0.0 differ), and the models themselves (the same objects, kept alive here: a changed file
+    is another Model, and a Model never changes)."""
+    used = tuple(models[name] for name in dict.fromkeys(st.model for st in structures))
+    key = repr((structures, sorted(heads.items())))
+    kept = _baked_rooms.pop(key, None)
+    if kept is not None and all(a is b for a, b in zip(kept[0], used)):
+        _baked_rooms[key] = kept  # (used last)
+        return kept[1]
+    baked = _bake(structures, models, heads)
+    images = {id(i): i.size[0] * i.size[1] * 4 for m in used for p in m.parts
+              for i in (p.material.image, p.material.emissive_image) if i is not None}
+    size = (len(key) + sum(len(b.vertices) + len(b.indices) for b in baked.batches) + sum(images.values())
+            + sum(4 * (len(p.vertices) + len(p.indices)) for m in used for p in m.parts))
+    if size <= BAKED_BYTES // 2:
+        _baked_rooms[key] = (used, baked, size)
+        while sum(entry[2] for entry in _baked_rooms.values()) > BAKED_BYTES:
+            _baked_rooms.popitem(last=False)
+    return baked
+
+
+def _bake(structures: tuple[Any, ...], models: dict[str, Model],
+          heads: dict[tuple[str, int], tuple[float, float, float]]) -> _Baked:
+    """Every structure's parts placed and merged, a batch per (texture, cutaway, lamp head's structure id or ""): a lamp
+    head's glowing parts are drawn on their own (their glow is a uniform)."""
+    merged: dict[tuple[tuple[str, str], bool, str], tuple[array, array, list[tuple[str, int, int]]]] = {}
+    glows: dict[tuple[tuple[str, str], bool, str], tuple[float, float, float]] = {}
+    materials: dict[tuple[str, str], tuple[str, int]] = {}
+    # A part turned and scaled (not yet moved): its points' columns, and its vertices with their normals turned. Made
+    # once per rotation and scale: most structures stand turned as another of their model does.
+    turned: dict[tuple[str, int, str], tuple[list[list[float]], array]] = {}
+    triangles = 0
+    for st in structures:
+        m = _placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE, st.elevation / PIXELS_PER_METRE,
+                       st.rotation, st.scale)
+        turn = repr((st.rotation, st.scale))
+        for number, part in enumerate(models[st.model].parts):
+            texture = (st.model, part.material.name)
+            materials.setdefault(texture, (st.model, number))
+            key = (texture, st.cutaway, st.id if (st.id, number) in heads else "")
+            if key[2]:
+                glows[key] = heads[(st.id, number)]
+            verts, idx, spans = merged.setdefault(key, (array("f"), array("I"), []))
+            if spans and spans[-1][0] == st.id:  # (this structure's earlier part with this texture)
+                spans[-1] = (st.id, spans[-1][1], spans[-1][2] + len(part.indices))
+            else:
+                spans.append((st.id, len(idx), len(part.indices)))
+            base = len(verts) // 8
+            at = (st.model, number, turn)
+            if at not in turned:
+                turned[at] = _turned(part.vertices, m)
+            columns, vertices = turned[at][0], turned[at][1][:]
+            for k in range(3):
+                move = m[k][3]
+                vertices[k::8] = array("f", [v + move for v in columns[k]])
+            verts.extend(vertices)
+            idx.extend([j + base for j in part.indices])
+            triangles += len(part.indices) // 3
+    return _Baked(tuple(materials.values()),
+                  tuple(_Batch(key[0], key[1], verts.tobytes(), idx.tobytes(), tuple(spans), glows.get(key))
+                        for key, (verts, idx, spans) in merged.items()), triangles)
+
+
+def _turned(v: array, m: list[list[float]]) -> tuple[list[list[float]], array]:
+    """A part's points' columns (x, y, z), turned and scaled by ``m``, and its vertices with their normals turned."""
+    px, py, pz, nx, ny, nz = (v[k::8] for k in range(6))
+    columns = [[row[0] * x + row[1] * y + row[2] * z for x, y, z in zip(px, py, pz)] for row in m[:3]]
+    a = array("f", [m[0][0] * x + m[0][1] * y for x, y in zip(nx, ny)])
+    b = array("f", [m[1][0] * x + m[1][1] * y for x, y in zip(nx, ny)])
+    c = array("f", [m[2][2] * z for z in nz])
+    # normals were rotated (and scaled uniformly): renormalise
+    lengths = [math.sqrt(x ** 2 + y ** 2 + z ** 2) or 1.0 for x, y, z in zip(a, b, c)]
+    out = v[:]
+    for k, normal in enumerate((a, b, c)):
+        out[3 + k::8] = array("f", [n / length for n, length in zip(normal, lengths)])
+    return columns, out
+
+
 class Hd2dRenderer:
     def __init__(self, window: Any, settings: Hd2dSettings, resolve: Callable[[str], Path], *, batched: bool = True,
                  models: dict[str, Model] | None = None, live: Iterable[str] = ()) -> None:
@@ -740,14 +848,15 @@ class Hd2dRenderer:
         self._buffers.append(buffer)
         return buffer
 
-    def _geometry(self, data: array, fmt: str, names: list[str], indices: array | None = None, mode: int | None = None) -> Any:
+    def _geometry(self, data: array | bytes, fmt: str, names: list[str], indices: array | bytes | None = None,
+                  mode: int | None = None) -> Any:
         ctx = self.ctx
         kwargs: dict[str, Any] = {}
         if indices is not None:
-            kwargs.update(index_buffer=self._buffer(indices.tobytes()), index_element_size=4)
+            kwargs.update(index_buffer=self._buffer(bytes(indices)), index_element_size=4)
         if mode is not None:
             kwargs["mode"] = mode
-        return ctx.geometry([self.arcade.gl.BufferDescription(self._buffer(data.tobytes()), fmt, names)], **kwargs)
+        return ctx.geometry([self.arcade.gl.BufferDescription(self._buffer(bytes(data)), fmt, names)], **kwargs)
 
     def _texture(self, image: Image.Image, *, nearest: bool = True, repeat: bool = False) -> Any:
         ctx = self.ctx
@@ -833,48 +942,19 @@ class Hd2dRenderer:
                         self._cutaway.add(id(self.static[-1]))
                     self.triangles += len(part.indices) // 3
             return
-        # (texture id, cutaway, lamp head's structure id or "") -> (texture, vertices, indices): a lamp head's glowing
-        # parts are drawn on their own (their glow is a uniform), every other part is batched as before
-        merged: dict[tuple[int, bool, str], tuple[Any, array, array]] = {}
-        spans: dict[tuple[int, bool, str], list[tuple[str, int, int]]] = {}  # ... -> (structure id, first index, count)
-        glows: dict[tuple[int, bool, str], tuple[float, float, float]] = {}
-        for st in structures:
-            m = _placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE, st.elevation / PIXELS_PER_METRE,
-                           st.rotation, st.scale)
-            for part_index, part in enumerate(self.models[st.model].parts):
-                texture = self._material_texture(st.model, part, textures)
-                key = (id(texture), st.cutaway, st.id if (st.id, part_index) in heads else "")
-                if key[2]:
-                    glows[key] = heads[(st.id, part_index)]
-                _, verts, idx = merged.setdefault(key, (texture, array("f"), array("I")))
-                batch_spans = spans.setdefault(key, [])
-                if batch_spans and batch_spans[-1][0] == st.id:  # (this structure's earlier part with this texture)
-                    batch_spans[-1] = (st.id, batch_spans[-1][1], batch_spans[-1][2] + len(part.indices))
-                else:
-                    batch_spans.append((st.id, len(idx), len(part.indices)))
-                base = len(verts) // 8
-                v = part.vertices
-                for i in range(0, len(v), 8):
-                    px, py, pz, nx, ny, nz = v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]
-                    verts.extend((m[0][0] * px + m[0][1] * py + m[0][2] * pz + m[0][3],
-                                  m[1][0] * px + m[1][1] * py + m[1][2] * pz + m[1][3],
-                                  m[2][0] * px + m[2][1] * py + m[2][2] * pz + m[2][3],
-                                  m[0][0] * nx + m[0][1] * ny, m[1][0] * nx + m[1][1] * ny, m[2][2] * nz,
-                                  v[i + 6], v[i + 7]))
-                idx.extend(j + base for j in part.indices)
-                self.triangles += len(part.indices) // 3
-        for key, (texture, verts, idx) in merged.items():
-            cutaway = key[1]
-            # normals were rotated (and scaled uniformly): renormalise
-            for i in range(0, len(verts), 8):
-                length = math.sqrt(verts[i + 3] ** 2 + verts[i + 4] ** 2 + verts[i + 5] ** 2) or 1.0
-                verts[i + 3], verts[i + 4], verts[i + 5] = verts[i + 3] / length, verts[i + 4] / length, verts[i + 5] / length
-            self.static.append((self._geometry(verts, "3f 3f 2f", ["in_pos", "in_nrm", "in_uv"], idx), texture, IDENTITY))
-            self.static_spans[id(self.static[-1])] = spans[key]
-            if cutaway:
+        # (with structures left out, the editor is dragging them: made for the moment, never kept)
+        baked = (_bake if skip else _baked_batches)(tuple(structures), self.models, heads)
+        for model, number in baked.materials:
+            self._material_texture(model, self.models[model].parts[number], textures)
+        for batch in baked.batches:
+            self.static.append((self._geometry(batch.vertices, "3f 3f 2f", ["in_pos", "in_nrm", "in_uv"], batch.indices),
+                                textures[batch.texture], IDENTITY))
+            self.static_spans[id(self.static[-1])] = list(batch.spans)
+            if batch.cutaway:
                 self._cutaway.add(id(self.static[-1]))
-            if key in glows:
-                self._glow[id(self.static[-1])] = glows[key]
+            if batch.glow is not None:
+                self._glow[id(self.static[-1])] = batch.glow
+        self.triangles += baked.triangles
 
     def _build_ground(self, resolve: Callable[[str], Path]) -> tuple[Any, Any]:
         g = self.settings.ground
