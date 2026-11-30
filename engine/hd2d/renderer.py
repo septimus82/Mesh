@@ -20,6 +20,7 @@ from typing import Any, Callable, Iterable
 
 from PIL import Image
 
+from engine import surface_fx
 from engine.hd2d.bloom import OUTPUTS, BloomPass
 from engine.hd2d.composite import FinalComposite, final_stage, overlay_after
 from engine.hd2d.dof import DofPass, blur_radius, character_band, dof_unavailable_reason, taps_for, view_depth
@@ -1243,6 +1244,13 @@ class Hd2dRenderer:
         value = data.get("elevation", 0.0)
         return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
 
+    def sun_light(self) -> tuple[float, ...]:
+        """The light (RGB, up to 1.2) the room's unlit effects take: its ambient and a share of its sun (rain, embers,
+        water, footstep marks)."""
+        st = self.settings
+        return tuple(min(1.2, st.ambient * a + st.sun_intensity * 0.55 * max(0.0, st.sun[2]) * c)
+                     for a, c in zip(st.ambient_color, st.sun_color))
+
     def _sprite_texture(self, texture: Any) -> Any:
         key = getattr(texture, "hash", None) or id(texture)
         if key not in self._sprite_textures:
@@ -1636,6 +1644,8 @@ class Hd2dRenderer:
         sp["u_solid"] = 1 if solid is not None else 0
         lighting.bind(sp)
         self.shadow_prog["u_vp"] = vp
+        if solid is None:  # footprints (engine.surface_fx): on the floors, under the characters drawn next
+            self.draw_calls += surface_fx.draw_3d(self.window, vp, "prints", right=cam.right(), light=self.sun_light())
         if geometry_sprites is not None:
             geometry = geometry_sprites
             for texture, first, count in ranges:
@@ -1648,12 +1658,12 @@ class Hd2dRenderer:
                     texture.use(0)
                     geometry.render(sp, first=first, vertices=count)
                 self.draw_calls += 1
+        if solid is None:  # ... and the dust they kick up, in front of and behind them
+            self.draw_calls += surface_fx.draw_3d(self.window, vp, "puffs")
         self._draw_water(vp, cam, world, weather, maps, solid)
         if weather:  # the game's view (or Studio's, previewing): falling in its world, landing on it
             ground = self.settings.ground.elevation / PIXELS_PER_METRE if self.settings.ground is not None else 0.0
-            st = self.settings
-            light = tuple(min(1.2, st.ambient * a + st.sun_intensity * 0.55 * max(0.0, st.sun[2]) * c)
-                          for a, c in zip(st.ambient_color, st.sun_color))
+            light = self.sun_light()
             self.particles.draw_3d(vp, cam, ground, light, world, maps)
             self.draw_calls += self.particles.draw_calls
         elif self.particles is not None:
@@ -1956,9 +1966,8 @@ class Hd2dRenderer:
                 from engine.scene_particles import FireParticles  # noqa: PLC0415
 
                 self.fire_particles = FireParticles(self.ctx, gl=self.arcade.gl)
-            st, wind = self.settings, self.wind
-            light = tuple(min(1.2, st.ambient * a + st.sun_intensity * 0.55 * max(0.0, st.sun[2]) * c)
-                          for a, c in zip(st.ambient_color, st.sun_color))
+            wind = self.wind
+            light = self.sun_light()
             self.fire_particles.draw(vp, cam, anchors, self.motion_time % 3600.0, wind.vector, wind.gust, light, fbo)
             self.draw_calls += self.fire_particles.draw_calls
         except _gpu_refused() as exc:
@@ -2005,8 +2014,7 @@ class Hd2dRenderer:
             rain = water_mod.rain_rate(self.particles.effects, self.particles.enabled)
             shelter = next((m for e, m in zip(self.particles.effects, maps) if e.preset == "rain" and m is not None), None)
         st = self.settings
-        light = tuple(min(1.2, st.ambient * a + st.sun_intensity * 0.55 * max(0.0, st.sun[2]) * c)
-                      for a, c in zip(st.ambient_color, st.sun_color))
+        light = self.sun_light()
         self.water.draw_3d(vp, cam.eye(), fbo, time=float(getattr(self.window, "water_time", 0.0)),
                            steps=list(getattr(self.window, "water_steps", None) or []), rain=rain, shelter=shelter,
                            light=light, sky=tuple(st.sky), reflections=st.water_reflections, lighting=self.lighting)

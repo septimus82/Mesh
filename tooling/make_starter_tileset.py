@@ -17,6 +17,9 @@ T = 32
 OUT = Path(__file__).resolve().parents[1] / "assets" / "tilesets"
 
 GROUND = ["Grass", "Flowers", "Path", "Stone floor", "Wood floor", "Sand", "Carpet", "Cobbles"]
+# What each ground tile is for footstep effects (engine.surface_fx: the ``surface`` property; Carpet: none)
+SURFACE = {"Grass": "grass", "Flowers": "grass", "Path": "dirt", "Stone floor": "stone", "Wood floor": "wood",
+           "Sand": "sand", "Cobbles": "stone"}
 WALLS = ["Stone wall", "Brick wall", "Wood wall", "Fence", "Rock", "Bush", "Tree", "Water"]
 
 
@@ -90,18 +93,26 @@ def make() -> None:
 
     OUT.mkdir(parents=True, exist_ok=True)
     img.save(OUT / "starter.png")
+    (OUT / "starter.json").write_text(json.dumps(tileset(), indent=2) + "\n", encoding="utf-8")
+
+
+def _prop(name: str, value: object) -> dict[str, object]:
+    return {"name": name, "type": "bool" if isinstance(value, bool) else "string", "value": value}
+
+
+def tileset() -> dict[str, object]:
+    """starter.json: each tile's map layer and label; the ground's footstep surface; the water casts no shadow."""
     tiles = [
-        {"id": i, "properties": [{"name": "layer", "type": "string", "value": "ground"},
-                                 {"name": "label", "type": "string", "value": name}]}
+        {"id": i, "properties": [_prop("layer", "ground"), _prop("label", name)]
+         + ([_prop("surface", SURFACE[name])] if name in SURFACE else [])}
         for i, name in enumerate(GROUND)
     ] + [
-        {"id": 8 + i, "properties": [{"name": "layer", "type": "string", "value": "walls"},
-                                     {"name": "label", "type": "string", "value": name}]}
+        {"id": 8 + i, "properties": [_prop("layer", "walls"), _prop("label", name)]
+         + ([_prop("casts_shadow", False)] if name == "Water" else [])}
         for i, name in enumerate(WALLS)
     ]
-    tileset = {"type": "tileset", "name": "Starter", "tilewidth": T, "tileheight": T, "columns": 8, "tilecount": 16,
-               "image": "starter.png", "imagewidth": T * 8, "imageheight": T * 2, "margin": 0, "spacing": 0, "tiles": tiles}
-    (OUT / "starter.json").write_text(json.dumps(tileset, indent=2) + "\n", encoding="utf-8")
+    return {"type": "tileset", "name": "Starter", "tilewidth": T, "tileheight": T, "columns": 8, "tilecount": 16,
+            "image": "starter.png", "imagewidth": T * 8, "imageheight": T * 2, "margin": 0, "spacing": 0, "tiles": tiles}
 
 
 if __name__ == "__main__":

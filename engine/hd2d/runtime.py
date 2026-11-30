@@ -84,6 +84,8 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         if hd2d.scatter_error:  # broken scatter: none drawn, the rest of the room stands; the reason logged and shown
             window.hd2d_scatter_error = hd2d.scatter_error
             logger.error("[Mesh][HD-2D] this room's scattered decoration is set aside: %s", hd2d.scatter_error)
+        if hd2d.surface_error:  # a structure's footstep surface this engine doesn't know: none, the room stands
+            logger.warning("[Mesh][HD-2D] %s", hd2d.surface_error)
         if hd2d.rivers_error:  # broken rivers: none drawn, the rest of the room stands
             window.hd2d_rivers_error = hd2d.rivers_error
             logger.error("[Mesh][HD-2D] this room's rivers are set aside: %s", hd2d.rivers_error)

@@ -234,11 +234,18 @@ def floor_near(world: World | None, x: float, y: float, z: float) -> float:
     lower), or ``z`` where none is (and always without an HD-2D World). door_level's doorway and a door's arrival spot
     (engine.scene_runtime.spawn.arrive) both stand by it."""
     if isinstance(world, World):
-        x, y = x / PIXELS_PER_METRE, y / PIXELS_PER_METRE
-        found = {where[0] for h, _s in world.heights_at(x, y) if (where := world.stand(x, y, h, 0.0, 0.0)) is not None}
-        if found:
-            return min(found, key=lambda h: (abs(h - z), h))
+        found = floor_at(world, x / PIXELS_PER_METRE, y / PIXELS_PER_METRE, z)
+        if found is not None:
+            return found
     return z
+
+
+def floor_at(world: World, x: float, y: float, z: float) -> float | None:
+    """The floor (m) a character could stand on at (x, y) m (World.stand, at that point) nearest ``z`` m (midway: the
+    lower), or None where there is none (deep water, past the world's edge). floor_near stands by it; a footprint's
+    corners lie on it (engine.surface_fx)."""
+    found = {where[0] for h, _s in world.heights_at(x, y) if (where := world.stand(x, y, h, 0.0, 0.0)) is not None}
+    return min(found, key=lambda h: (abs(h - z), h)) if found else None
 
 
 def elevation_of(sprite: Any) -> float:

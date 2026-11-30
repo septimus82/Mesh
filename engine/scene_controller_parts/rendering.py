@@ -83,9 +83,10 @@ def draw(self) -> None:
     else:
         for layer in self._tilemap_background_layers:
             layer.draw()
-    from engine import water  # noqa: PLC0415
+    from engine import surface_fx, water  # noqa: PLC0415
 
     water.draw_2d(self.window)  # puddles and ponds: on the ground, under the characters
+    surface_fx.draw_2d(self.window)  # footprints and dust: likewise
 
     scene_controller_module.execute_scene_plan(
         plan,
