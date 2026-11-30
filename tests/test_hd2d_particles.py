@@ -14,6 +14,8 @@ from engine.hd2d.renderer import PARTICLE_NUDGE, particle_point
 from engine.particles import ParticleManager
 from engine.particles_core import ParticleData, ParticleSystem, anchor_of
 
+pytestmark = pytest.mark.integration
+
 M = 32.0  # px a metre
 
 
