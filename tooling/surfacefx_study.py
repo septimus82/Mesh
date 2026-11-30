@@ -102,6 +102,7 @@ def make_project(root: Path, *, npcs: int = 0) -> dict[str, Any]:
           yard)
     authoring.apply(project, [{"op": "link_rooms", "key_a": meadow, "at_a": [DOOR_MEADOW[0] * PX, DOOR_MEADOW[1] * PX],
                                "key_b": yard, "at_b": [DOOR_YARD[0] * PX + 16, DOOR_YARD[1] * PX + 16]}])
+    project.set_start_room(meadow)  # (Studio's "Set as starting room": a new game, and an export, start here)
     project.save()
     paths = {key: path for key, _label, path in project.rooms()}
     return {"root": root, "meadow": meadow, "yard": yard, "paths": paths, "player": player}
@@ -474,6 +475,7 @@ def perf(out: Path, frames: int = 240) -> dict[str, Any]:
                     if type(b).__name__ == "SurfaceFX" and b.settings is not None:
                         on = player_on if sprite is w.player else walkers_on
                         b.settings = dataclasses.replace(b.settings, enabled=on)
+            w.clear()  # (what they made while the room settled, before being switched)
             w.game.step(30)
 
         for name, player_on, walkers_on in (("off", False, False), ("on_player", True, False),
@@ -484,6 +486,13 @@ def perf(out: Path, frames: int = 240) -> dict[str, Any]:
             hd = w.window.hd2d_renderer
             report[name] = {**timing, "renderer_draw_calls": hd.draw_calls, "surface_fx_draw_calls": marks.draw_calls,
                             "prints": len(marks.prints), "puffs": len(marks.puffs)}
+        # building a frame's vertices at the caps (CPU, Python): the per-frame cost the marks add at most
+        marks = fx.marks_of(w.window)
+        t0 = time.perf_counter()
+        for _ in range(100):
+            fx.build(marks, (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+        report["build_vertices_ms"] = {"marks": [len(marks.prints), len(marks.puffs)],
+                                       "ms": round((time.perf_counter() - t0) * 10, 3)}
         # the caps: every walker stepping every frame for 3 s
         setup(True, True)
         walkers = [b for s in w.window.scene_controller.all_sprites for b in getattr(s, "mesh_behaviours_runtime", ())
@@ -517,13 +526,131 @@ def perf(out: Path, frames: int = 240) -> dict[str, Any]:
     return report
 
 
+# The exported game, run as its player runs it (its own folder's engine; hidden, never activated): settle, walk east
+# over the painted earth, draw, and report what SurfaceFX left (stdout: one SURFACEFX-EXPORT line).
+EXPORT_RUN = Path(__file__).with_name("hidden_windows.py").read_text(encoding="utf-8") + r'''
+import json, runpy, sys
+from pathlib import Path
+game, evidence = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(game))
+import engine.optional_arcade as optional_arcade
+no_activate()
+arcade = optional_arcade.arcade
+shown = arcade.Window.__init__
+def hidden(window, *args, **kwargs):
+    kwargs["visible"] = False
+    shown(window, *args, **kwargs)
+arcade.Window.__init__ = hidden
+from engine.game import GameWindow
+facts = {}
+def bounded(window):
+    window._allow_dispatch_event = True
+    def steps(n):
+        for _ in range(n):
+            window.dispatch_event("on_update", 1 / 60)
+    steps(30)
+    facts["scene"] = window.scene_controller.current_scene_path
+    facts["hd2d"] = window.hd2d_renderer is not None
+    window.dispatch_event("on_key_press", arcade.key.RIGHT, 0)
+    steps(45)
+    marks = getattr(window, "surface_marks", None)
+    facts["prints"] = len(marks.prints) if marks else 0
+    facts["puffs"] = len(marks.puffs) if marks else 0
+    window.dispatch_event("on_draw")
+    window.dispatch_event("on_key_release", arcade.key.RIGHT, 0)
+    facts["draw_calls"] = marks.draw_calls if marks else 0
+    arcade.get_image(0, 0, *window.get_framebuffer_size()).convert("RGB").save(evidence / "export_frame.png")
+    window.close()
+GameWindow.run = bounded
+import engine
+facts["engine"] = engine.__file__
+runpy.run_path(str(game / "main.py"), run_name="__main__")
+print("SURFACEFX-EXPORT " + json.dumps(facts), flush=True)
+'''
+
+
+def acceptance(root: Path, out: Path) -> dict[str, Any]:
+    """The disposable acceptance project at ``root`` (made through authoring operations), walked through every
+    scenario in a hidden window, a door into the 2D room, a save and a load; then ``mesh export build`` and the
+    exported game run hidden from its own folder."""
+    import os
+    import subprocess
+
+    from engine.scene_lifecycle_controller import handle_pending_scene_load
+
+    out.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any] = {}
+    built = make_project(root)
+    report["project"] = {k: str(v) for k, v in built.items()}
+    w = Walk(built)
+    try:
+        for name, run in (("A_dust", dust), ("BC_water", water), ("D_bridge", bridge), ("diagonal", diagonal),
+                          ("twoD", two_d)):
+            report[name] = run(w, out / "frames")
+        # E: switched off, nothing is made
+        w.load("meadow")
+        b = next(b for b in w.player.mesh_behaviours_runtime if type(b).__name__ == "SurfaceFX")
+        b.settings = dataclasses.replace(b.settings, enabled=False)
+        w.put(3.0, 2.5)
+        w.walk_to(0, 8.5)
+        report["E_disabled"] = {"surface_marks": None if w.window.surface_marks is None else _summary(w.marks())}
+        # a room transition: the player walks into the meadow's door, arrives in the yard
+        w.load("meadow")
+        w.put(DOOR_MEADOW[0], DOOR_MEADOW[1] + 2.5)
+        w.hold((w.keys.RIGHT,), 2)
+        w.walk_to(1, DOOR_MEADOW[1] - 1.0, max_frames=240)
+        w.game.step(10)
+        after = w.window.scene_controller.current_scene_path
+        marks = getattr(w.window, "surface_marks", None)
+        report["transition"] = {"arrived_in": after, "marks_on_arrival": None if marks is None else _summary(marks)}
+        report["transition"]["arrived_at"] = w.feet()
+        w.walk_to(1, 8.5, max_frames=240)  # (from the door's wood floor up onto the sand band)
+        w.walk_to(0, 12.0, max_frames=400)
+        report["transition"]["after_walking_in_the_yard"] = _summary(w.marks())
+        # a save and a load (the production Continue)
+        manager = w.window.save_manager
+        report["save"] = manager.save_game("surfacefx_acceptance")
+        report["load"] = manager.load_game("surfacefx_acceptance")
+        handle_pending_scene_load(w.window.scene_controller)
+        w.game.step(2)
+        marks = getattr(w.window, "surface_marks", None)
+        report["after_load"] = {"scene": w.window.scene_controller.current_scene_path,
+                                "marks": None if marks is None else _summary(marks)}
+        report["after_load"]["feet"] = w.feet()
+        w.hold((w.keys.LEFT,), 40)  # (on the sand, where it was saved)
+        report["after_load"]["after_walking"] = _summary(w.marks())
+        report["save_file_mentions_surfacefx_marks"] = "surface_marks" in manager.get_save_path(
+            "surfacefx_acceptance").read_text(encoding="utf-8")
+    finally:
+        w.close()
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    exported = subprocess.run([sys.executable, "-m", "mesh_cli", "export", "build", "--deterministic"], cwd=root,
+                              env={**env, "PYTHONPATH": str(REPO)}, capture_output=True, text=True, timeout=600)
+    report["export"] = {"code": exported.returncode, "tail": (exported.stdout + exported.stderr)[-600:]}
+    bundle = root / "dist" / "bundle"
+    if exported.returncode == 0 and bundle.is_dir():
+        script = out / "export_run.py"
+        script.write_text(EXPORT_RUN, encoding="utf-8")
+        ran = subprocess.run([sys.executable, str(script), str(bundle), str(out)], cwd=out, env=env,
+                             capture_output=True, text=True, timeout=300)
+        line = next((ln for ln in ran.stdout.splitlines() if ln.startswith("SURFACEFX-EXPORT ")), None)
+        report["exported_game"] = json.loads(line.split(" ", 1)[1]) if line else {"code": ran.returncode,
+                                                                                  "tail": (ran.stdout + ran.stderr)[-800:]}
+    (out / "acceptance.json").write_text(json.dumps(report, indent=2, default=str) + "\n", encoding="utf-8")
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("evidence", "perf"))
+    parser.add_argument("mode", choices=("evidence", "perf", "acceptance"))
     parser.add_argument("out", type=Path)
     parser.add_argument("--only", nargs="*", help="evidence: just these scenarios (A_dust BC_water D_bridge ...)")
+    parser.add_argument("--project", type=Path, help="acceptance: where to build the project (must not exist)")
     args = parser.parse_args(argv)
-    result = evidence(args.out, args.only) if args.mode == "evidence" else perf(args.out)
+    if args.mode == "acceptance":
+        result = acceptance(args.project or args.out / "project", args.out)
+    else:
+        result = evidence(args.out, args.only) if args.mode == "evidence" else perf(args.out)
     print(json.dumps(result, indent=2, default=str))
     return 0
 

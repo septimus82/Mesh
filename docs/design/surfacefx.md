@@ -85,8 +85,9 @@ Surfaces: `dirt`, `sand`, `grass`, `stone`, `wood`, `water`, and optionally `sno
    - or, in HD-2D, a river: `World.water_at(x, y, z)`, which already returns None on a bridge deck.
 2. **HD-2D, with a World:** `World.stand(x, y, elevation_of(sprite), 0, 0)` gives `(z, floor)`. If it returns None,
    there is no effect.
-   - `floor == "ground"`: `terrain.material_at(x, y)` mapped as grass→grass, earth→dirt, mud→dirt, stone→stone,
-     sand→sand. Unpainted or flat ground counts as grass.
+   - `floor == "ground"`: `terrain.material_at(x, y)` mapped as earth→dirt, mud→dirt, stone→stone, sand→sand.
+     Unpainted or flat ground is an unknown surface: no effects. Its data can't be told apart from ground painted
+     Grass, so painted Grass also gives none (Grass gives no dust and no prints anyway).
    - Otherwise the floor is `"<structure id>/<collider>"`. The answer is that structure's new optional `surface`
      field, or None. The id→surface table is built once per room from `renderer.settings.structures`.
    - `stand` is used, not the cached `mesh_hd2d_floor`, because only `PlayerController` and `FloorRoute` move through
@@ -270,8 +271,8 @@ runs.
    effects are never drawn in HD-2D rooms (`tick.py:146-148`), and nothing documents it. SurfaceFX does not depend on
    them (it has its own layer), but HD-2D games silently lose those effects today. I recommend a separate issue; I am
    not fixing it here.
-2. **Unpainted HD-2D ground reads as grass** whatever its texture, so a flat dirt-textured room gives no dust until it
-   is painted Earth. See Q1.
+2. **Unpainted HD-2D ground is an unknown surface** whatever its texture, so a flat dirt-textured room gives no dust
+   until it is painted Earth (decided: Q1).
 3. `contact_frames` reads the Animator's `frame_index` and `current_state`, which are public attributes but not an
    API. A fast test pins the contract.
 4. **2D puffs are drawn under the characters** (one hook). If they look wrong, a second call goes beside
@@ -294,7 +295,24 @@ runs.
 7. The GPU study and `tests/test_surface_fx_gpu.py` (A–E, diagonal, budgets, 2D), plus a lane-floor bump if needed.
 8. A docs note in `docs/hd2d_preview.md`: how to assign surfaces.
 
-## Open questions for the owner
+## Decisions (coordinator review, 2026-11-30)
+
+The design was approved as written, with these answers: Q1, unpainted ground is an unknown surface, no room-level
+field; Q2, per placement; Q3, no, creators add the tag (documented); Q4, B1 deferred, with the tile property
+documented for hand editing; B2 accepted. Leave the HD-2D ParticleEmitter gap alone.
+
+## Phase 2 deviations from this design
+
+- Prints lie **5 cm** above their floor, not 1 cm. At the HD-2D long lens's distance (about 100 m), 1 cm was at the
+  depth buffer's precision: prints sank into a deck and flickered on the ground.
+- Prints are crisp pixel ovals (alpha constant inside, a lighter rim) and puffs stay soft, so a 2D room uses two draws
+  (prints, then puffs), not one. The cap of two draws a frame holds in both kinds of room.
+- The final sizes and colours were set from hidden-window evidence: prints 0.32 x 0.22 m, darker; wet prints fade from
+  a dry print's strength to half of it; dust is paler than its ground and bigger (puff life 0.6 s).
+- Commit steps 1 and 2 were merged into one commit, so every commit stays green under the registry contracts.
+- `engine/surface_fx.py` came to about 500 lines with its docstrings, against the 250 estimated.
+
+## Open questions for the owner (answered above)
 
 - **Q1:** Should unpainted HD-2D ground stay "grass" (nothing happens), or should a room get a one-field "ground
   type" (`settings.surface_fx_ground`) for unpainted ground? The default proposed is grass, with no new field.
