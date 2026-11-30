@@ -40,6 +40,30 @@ class ParticleData:
     gravity_x: float = 0.0
     gravity_y: float = 0.0
     drag: float = 0.0
+    # Where its emitter stood when it was born (px): the emitter's feet line (its picture's bottom) and floor elevation.
+    # Only an HD-2D room reads them (engine.hd2d.renderer.particle_point); None: no emitter known (on the floor there).
+    base_y: float | None = None
+    base_z: float = 0.0
+
+
+def anchor_of(sprite: Any) -> tuple[float, float] | None:
+    """Where ``sprite`` stands, for the particles it emits (px): its feet line (its picture's bottom) and its floor's
+    elevation (its entity's ``elevation``), or None when it has no picture box. An HD-2D room draws its particles
+    from there (engine.hd2d.renderer.particle_point); a 2D room ignores it."""
+    bottom = getattr(sprite, "bottom", None) if sprite is not None else None
+    if not isinstance(bottom, (int, float)) or isinstance(bottom, bool):
+        return None
+    data = getattr(sprite, "mesh_entity_data", None)
+    value = data.get("elevation", 0.0) if isinstance(data, dict) else 0.0
+    elevation = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+    return float(bottom), elevation
+
+
+def stamp_anchor(particles: list[ParticleData], anchor: tuple[float, float] | None) -> None:
+    """Give each of ``particles`` its emitter's ``anchor`` (anchor_of); None leaves them unanchored."""
+    if anchor is not None:
+        for particle in particles:
+            particle.base_y, particle.base_z = anchor
 
 
 def appearance_key(particle: ParticleData) -> tuple[Any, ...]:
