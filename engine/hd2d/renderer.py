@@ -382,6 +382,9 @@ def cutaway_cuts(point: tuple[float, float, float], *, eye: tuple[float, float, 
     return outside < 0.0
 
 
+PARTICLE_NUDGE = 0.1  # m: an effect particle stands this much nearer the game's camera than its emitter's billboard
+
+
 def particle_point(particle: Any, stretch: float, ground: float, floor_px: Callable[[float, float], float],
                    lift: float) -> tuple[float, float, float]:
     """Where an effect particle (engine.particles_core.ParticleData: 2D px) is drawn in the 3D world: the centre (m)
@@ -390,15 +393,16 @@ def particle_point(particle: Any, stretch: float, ground: float, floor_px: Calla
     (``stretch``: 1 / cos(pitch)); below it, it lies on that floor towards the camera, ``ground`` (1 / sin(pitch))
     times as far, so the game's camera shows it where the 2D map does and it never sinks into the floor. One with no
     emitter (``base_y`` None) stands on the floor where it is (``floor_px``: px from px). The game's camera looks
-    north, so 2D x is the world's x."""
+    north, so 2D x is the world's x. An anchored one stands PARTICLE_NUDGE m nearer the camera than its emitter's
+    billboard: in it, the billboard's depth would hide it."""
     x = particle.x / PIXELS_PER_METRE
     if particle.base_y is None:
         return x, particle.y / PIXELS_PER_METRE, floor_px(particle.x, particle.y) / PIXELS_PER_METRE + lift
     dy = particle.y - particle.base_y
     floor = particle.base_z / PIXELS_PER_METRE
     if dy >= 0.0:
-        return x, particle.base_y / PIXELS_PER_METRE, floor + max(lift, dy * stretch / PIXELS_PER_METRE)
-    return x, (particle.base_y + dy * ground) / PIXELS_PER_METRE, floor + lift
+        return x, particle.base_y / PIXELS_PER_METRE - PARTICLE_NUDGE, floor + max(lift, dy * stretch / PIXELS_PER_METRE)
+    return x, (particle.base_y + dy * ground) / PIXELS_PER_METRE - PARTICLE_NUDGE, floor + lift
 
 
 class Camera:
