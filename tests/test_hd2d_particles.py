@@ -91,3 +91,37 @@ def test_hits_and_pickups_are_anchored_to_who_they_happen_to() -> None:
     hits, picked, unknown = manager.system.particles[:8], manager.system.particles[8:20], manager.system.particles[20:]
     assert {(p.base_y, p.base_z) for p in hits + picked} == {(100.0, 32.0)}
     assert len(unknown) == 12 and {p.base_y for p in unknown} == {None}  # (no collector: on the floor where it is)
+
+
+def test_a_projectiles_hit_is_anchored_to_its_target(monkeypatch: pytest.MonkeyPatch) -> None:
+    import engine.optional_arcade as optional_arcade
+    from engine.behaviours.projectile import Projectile
+    from engine.events import MeshEventBus
+
+    manager = ParticleManager(SimpleNamespace(particle_seed=5))
+    window = SimpleNamespace(particle_manager=manager, event_bus=MeshEventBus(),
+                             engine_config=SimpleNamespace(player_stats_enabled=False),
+                             audio=SimpleNamespace(play_world_sfx=lambda *_a, **_k: None))
+    monkeypatch.setattr("engine.behaviours.projectile.emit_gameplay_event", lambda *_a, **_k: None)
+    arrow = optional_arcade.arcade.Sprite()
+    arrow.mesh_name = "Arrow"
+    target = SimpleNamespace(mesh_name="Hero", center_x=100.0, center_y=124.0, bottom=100.0,
+                             mesh_entity_data={"elevation": 64.0},
+                             mesh_behaviours_runtime=[SimpleNamespace(apply_damage=lambda *_a, **_k: None)])
+    Projectile(arrow, window, speed=0.0, damage=1.0, target_tag="player", lifetime=1.0)._apply_damage(target)
+    assert len(manager.system.particles) == 8
+    assert {(p.base_y, p.base_z) for p in manager.system.particles} == {(100.0, 64.0)}
+
+
+def test_a_death_burst_is_anchored_to_who_died(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("begin_boss_gold_reward_tracking", "maybe_enqueue_boss_defeat_toast",
+                 "maybe_enqueue_miniboss_defeat_toast"):
+        monkeypatch.setattr(events, name, lambda *_a, **_k: None)
+    manager = ParticleManager(SimpleNamespace(particle_seed=9))
+    window = SimpleNamespace(particle_manager=manager, scene_controller=SimpleNamespace(current_scene_path=None),
+                             console_log=lambda _message: None)
+    goblin = SimpleNamespace(center_x=40.0, center_y=60.0, bottom=44.0, mesh_tag="enemy",
+                             mesh_entity_data={"elevation": 96.0})
+    events.on_entity_died(window, SimpleNamespace(payload={"actor": goblin, "name": "Goblin"}))
+    assert len(manager.system.particles) == 20
+    assert {(p.base_y, p.base_z) for p in manager.system.particles} == {(44.0, 96.0)}
