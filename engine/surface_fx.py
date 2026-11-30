@@ -359,7 +359,7 @@ def _quad(out: list[float], corners: Any, rgba: tuple[float, float, float, float
 
 
 def build(marks: Marks, right: tuple[float, float, float], up: tuple[float, float, float],
-          light: float = 1.0) -> tuple[list[float], int, int]:
+          light: tuple[float, float, float] = (1.0, 1.0, 1.0)) -> tuple[list[float], int, int]:
     """This frame's vertices: the prints' quads, then the puffs' (facing ``right`` and ``up``); (floats, prints,
     puffs)."""
     now, out = marks.time, []
@@ -378,7 +378,7 @@ def build(marks: Marks, right: tuple[float, float, float], up: tuple[float, floa
         ux, uy, uz = up[0] * 2 * s, up[1] * 2 * s, up[2] * 2 * s
         _quad(out, ((bx - rx, by - ry, bz - rz), (bx + rx, by + ry, bz + rz),
                     (bx - rx + ux, by - ry + uy, bz - rz + uz), (bx + rx + ux, by + ry + uy, bz + rz + uz)),
-              (min(1.0, rgb[0] * light), min(1.0, rgb[1] * light), min(1.0, rgb[2] * light),
+              (min(1.0, rgb[0] * light[0]), min(1.0, rgb[1] * light[1]), min(1.0, rgb[2] * light[2]),
                opacity * (1.0 - apply_curve("ease_in", t))))
     return out, len(marks.prints), len(marks.puffs)
 
@@ -446,13 +446,14 @@ class MarkLayer:
 
 def _layer(window: Any, marks: Marks) -> MarkLayer | None:
     if marks.layer is None and marks.error is None:
-        from arcade.gl.exceptions import ShaderException  # noqa: PLC0415
+        from pyglet.gl import GLException  # noqa: PLC0415
 
-        import engine.optional_arcade as optional_arcade  # noqa: PLC0415
+        import engine.optional_arcade as optional_arcade  # noqa: PLC0415  # the engine's one arcade import route
 
+        gl = optional_arcade.arcade.gl
         try:
-            marks.layer = MarkLayer(window.ctx, gl=optional_arcade.arcade.gl)
-        except (ShaderException, RuntimeError, ValueError, OSError) as exc:  # the driver refused it: none this room
+            marks.layer = MarkLayer(window.ctx, gl=gl)
+        except (gl.ShaderException, GLException) as exc:  # the driver refused it (as the renderer's): none this room
             marks.error = f"footstep effects: {exc}"
             from engine.logging_tools import get_logger  # noqa: PLC0415
 
@@ -461,7 +462,7 @@ def _layer(window: Any, marks: Marks) -> MarkLayer | None:
 
 
 def draw_3d(window: Any, vp: tuple[float, ...], part: str, *, right: tuple[float, float, float] = (1.0, 0.0, 0.0),
-            light: float = 1.0) -> int:
+            light: tuple[float, float, float] = (1.0, 1.0, 1.0)) -> int:
     """An HD-2D frame's marks (``engine.hd2d.renderer``): ``prints`` before its characters (writes this frame's
     buffer), ``puffs`` after them. Returns the draws made (0 when there are no marks)."""
     marks = getattr(window, "surface_marks", None)
