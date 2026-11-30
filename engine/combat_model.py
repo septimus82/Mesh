@@ -107,7 +107,8 @@ def _guard_share(value: float) -> float:
     share = float(value)
     if not math.isfinite(share):
         return 0.0
-    return min(GUARD_MAX, max(0.0, share))
+    limit: float = GUARD_MAX  # (typed here: combat_phases is outside the strict typed island)
+    return min(limit, max(0.0, share))
 
 
 def _roll_crit(spec: AttackSpec, rng: Any | None) -> bool:

@@ -10,7 +10,7 @@ saved for long: ``seconds`` is always finite (a held effect, such as a guard shi
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from engine.swallowed_exceptions import _log_swallow
 
@@ -121,6 +121,6 @@ def spawn_effect(window: Any, sheet: str, x: float, y: float, *, elevation: floa
 def effect_of(sprite: Any) -> Effect | None:
     """The Effect behaviour on ``sprite`` (to renew a held one)."""
     for behaviour in getattr(sprite, "mesh_behaviours_runtime", None) or ():
-        if isinstance(behaviour, Effect):
-            return behaviour
+        if type(behaviour).__name__ == "Effect":  # (by name, never isinstance: the module may have been reloaded)
+            return cast(Effect, behaviour)
     return None
