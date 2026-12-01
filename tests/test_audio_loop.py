@@ -261,6 +261,24 @@ def test_a_sound_that_can_not_be_read_any_more_ends_instead_of_freezing_the_game
     assert not ends and player.source is None and not player.loop and len(said) == 1
 
 
+@pytest.mark.parametrize("packet", [None, b""])
+def test_an_empty_sound_is_not_started_again(silent: Any, tone: tuple[str, bytes], packet: bytes | None) -> None:
+    """A header and no sound (pyglet restarted that for ever too), and a decoder that gives empty packets."""
+    sound = StandInSound(tone[0])
+    sound.source.get_audio_data = lambda _size: None if packet is None else AudioData(packet, 0)
+    player = seamless(sound, True)
+    player.pause()
+    player.dispatch_event("on_eos")
+    assert player.source is None and not player.loop
+
+
+def test_played_once_it_is_not_started_again(silent: Any, tone: tuple[str, bytes]) -> None:
+    player = seamless(StandInSound(tone[0]), False)
+    player.pause()
+    player.dispatch_event("on_eos")
+    assert player.source is None and not player.loop
+
+
 def test_turned_on_again_after_its_last_sound_was_read_it_starts_again(silent: Any, tone: tuple[str, bytes]) -> None:
     player = seamless(StandInSound(tone[0]), False)
     player.pause()

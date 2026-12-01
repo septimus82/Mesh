@@ -42,7 +42,7 @@ class LoopingSource(StreamingSource):
             if data is None and self.loop:
                 self._inner.seek(0.0)
                 data = self._read(num_bytes)  # None (no sound in it at all): the stream ends
-            self.heard = self.heard or data is not None
+            self.heard = self.heard or (data is not None and data.length > 0)
             return data
         except Exception as exc:  # noqa: BLE001  # REASON: an error here would end the driver's worker, so all sound
             _log_swallow("AUDO-023", "engine.audio_loop: a sound can't be read on; its stream ends")
