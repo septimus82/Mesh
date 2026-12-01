@@ -135,6 +135,7 @@ class SceneTransition(Behaviour):
             },
         )
         self._triggered = False
+        self._requested = False  # a touch door has asked for its room and the player is still in it
         if not self.target_scene:
             self._log("SceneTransition has no target_scene configured")
 
@@ -148,11 +149,17 @@ class SceneTransition(Behaviour):
     def update(self, dt: float) -> None:
         if not self.trigger_on_touch or self._triggered or self.hidden_by_show_when():
             return
+        actor = self._touching_actor()
+        if actor is None:
+            self._requested = False  # out of the doorway: walking back in is a new crossing
+        elif not self._requested:  # one request (and one scene_transition) per crossing, not one per frame (E31)
+            self._trigger_transition(reason="collision", actor=actor)
 
+    def _touching_actor(self) -> Any:
         # Find entities with target_tag
         scene_controller = getattr(self.window, "scene_controller", None)
         if not scene_controller:
-            return
+            return None
 
         candidates = []
         for sprite in scene_controller.all_sprites:
@@ -160,7 +167,7 @@ class SceneTransition(Behaviour):
                 candidates.append(sprite)
 
         if not candidates:
-            return
+            return None
         # An HD-2D room: only for a candidate on the door's level (engine.hd2d.world.door_level and same_level, as the
         # net authority's doors); a 2D room has no World, and every candidate is on it.
         world = getattr(self.window, "hd2d_world", None)
@@ -172,17 +179,16 @@ class SceneTransition(Behaviour):
                 if (candidate.left < x + half_w and candidate.right > x - half_w
                         and candidate.bottom < y + half_h and candidate.top > y - half_h
                         and same_level(world, door_level(world, self._doorway(x, y, *self.area)), candidate)):
-                    self._trigger_transition(reason="collision", actor=candidate)
-                    return
-            return
+                    return candidate
+            return None
         # Sprite against sprite (their hit boxes), not through a SpriteList made for the check: a SpriteList holds GPU
         # buffers, and a sprite keeps every list it joins, so one per update grew the GPU's buffers without end.
         check = optional_arcade.arcade.check_for_collision
         for candidate in candidates:
             if check(self.entity, candidate) and same_level(world, door_level(world, self._doorway(
                     self.entity.center_x, self.entity.bottom, self.entity.width, self.entity.height)), candidate):
-                self._trigger_transition(reason="collision", actor=candidate)
-                return
+                return candidate
+        return None
 
     def _doorway(self, x: Any, y: Any, width: Any, height: Any) -> SimpleNamespace:
         """The door's doorway for door_level: the area at (x, y), or a picture door's picture standing on its base
@@ -246,8 +252,12 @@ class SceneTransition(Behaviour):
             return
         if self.once and self._triggered:
             return
+        controller = getattr(self.window, "scene_controller", None)
+        if getattr(controller, "_fade_target", None) is not None and not getattr(controller, "_carry_player_hp", False):
+            return  # a menu / load / New Game change is fading out: a door doesn't take it over (E31)
         if self.once:
             self._triggered = True
+        self._requested = True  # (a touch door asks once per crossing: see update)
         spawn_id = self.spawn_id or None
         if spawn_id:
             setter = getattr(self.window, "set_next_spawn_point", None)
@@ -270,7 +280,6 @@ class SceneTransition(Behaviour):
         requester = getattr(self.window, "request_scene_change", None)
         if callable(requester):
             requester(self.target_scene)  # (this clears any carry mark: a door marks it after)
-            controller = getattr(self.window, "scene_controller", None)
             if controller is not None:
                 controller._carry_player_hp = True  # the player's HP goes through the door (N1)
 

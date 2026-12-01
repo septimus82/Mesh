@@ -90,9 +90,15 @@ def _try_fade_scene_change(controller: Any, scene_path: str, spawn_id: str | Non
     if not _fade_enabled(controller):
         return False
     fade_out_s, fade_in_s = _fade_durations(controller)
+    pending = getattr(controller, "_fade_target", None)
+    if pending is not None:  # a fade-out is running: the newest request sets where it ends, it doesn't restart it (E31)
+        pending[:] = [scene_path, spawn_id]
+        return True
+    controller._fade_target = target = [scene_path, spawn_id]
 
     def _complete() -> None:
-        perform_scene_change(controller, scene_path, spawn_id=spawn_id)
+        controller._fade_target = None
+        perform_scene_change(controller, str(target[0]), spawn_id=target[1])
         overlay.start_fade_in(fade_in_s)
 
     overlay.start_fade_out(fade_out_s, on_complete=_complete)
