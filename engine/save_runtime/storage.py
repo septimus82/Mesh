@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..user_dir_guard import require_override
 from .constants import DEFAULT_SAVE_DIR
 
 PUBLISHER_DIR = "MeshMind Studios"
@@ -46,7 +47,7 @@ GAME_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
 def slug(text: str) -> str:
-    """``text`` as a lowercase file-name piece (letters, digits, '-'; "Café" → "cafe"), or "" when nothing is left."""
+    """``text`` as a lowercase file-name piece (letters, digits, '-'; "CafÃ©" â†’ "cafe"), or "" when nothing is left."""
     ascii_text = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")[:40].strip("-")
 
@@ -66,7 +67,10 @@ def game_identity(config: Mapping[str, Any]) -> str:
 
 
 def user_data_home() -> Path:
-    """The platform's per-user application-data folder."""
+    """The platform's per-user application-data folder (``MESH_USER_DATA_HOME`` overrides it; automated runs need it)."""
+    if os.environ.get("MESH_USER_DATA_HOME"):
+        return Path(os.environ["MESH_USER_DATA_HOME"])
+    require_override("MESH_USER_DATA_HOME", "a player's application-data folder (saves, settings)")
     home = Path.home()
     if sys.platform == "win32":
         appdata = os.environ.get("APPDATA", "")

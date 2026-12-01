@@ -159,6 +159,7 @@ def test_an_exported_game_still_saves_per_player(tmp_path: Path, monkeypatch: py
     data = tmp_path / "player data"
     monkeypatch.setenv("APPDATA", str(data))
     monkeypatch.setenv("XDG_DATA_HOME", str(data))
+    monkeypatch.setenv("MESH_USER_DATA_HOME", str(data))
     monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "home"))
     monkeypatch.delenv(storage.SAVE_DIR_ENV, raising=False)
     launch = tmp_path / "launch"

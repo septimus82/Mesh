@@ -21,6 +21,7 @@ from .diagnostics import error as diag_error
 from .repo_root import get_repo_root
 from .runtime_settings import RuntimeSettings
 from .save_runtime import storage as save_storage
+from .user_dir_guard import require_override
 
 _SETTINGS_ENV = "MESH_RUNTIME_SETTINGS_PATH"
 SETTINGS_FILE = "user_settings.json"
@@ -51,6 +52,8 @@ def resolve_runtime_settings_path(path: str | Path | None = None) -> Path | None
     if exported is not None:
         return exported[0]
     root = get_repo_root()
+    if (root / SETTINGS_FILE).resolve() == (Path(__file__).resolve().parent.parent / SETTINGS_FILE):
+        require_override(_SETTINGS_ENV, "the checkout's own user_settings.json")
     return root / SETTINGS_FILE
 
 

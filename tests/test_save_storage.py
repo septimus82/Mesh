@@ -18,6 +18,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from engine import user_dir_guard as guard
 from engine.game_state_controller import GameStateController
 from engine.save_manager import SaveManager
 from engine.save_runtime import storage
@@ -69,6 +70,7 @@ def player(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     data = tmp_path / "Benutzer Daten é"  # (a profile path with a space and an accent)
     monkeypatch.setenv("APPDATA", str(data))
     monkeypatch.setenv("XDG_DATA_HOME", str(data))
+    monkeypatch.setenv("MESH_USER_DATA_HOME", str(data))
     monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "home"))
     monkeypatch.delenv(storage.SAVE_DIR_ENV, raising=False)
     return data if sys.platform != "darwin" else tmp_path / "home" / "Library" / "Application Support"
@@ -95,7 +97,8 @@ def test_the_platform_s_per_user_data_folder(tmp_path: Path, monkeypatch: pytest
     home = tmp_path / "home"
     monkeypatch.setattr(storage.sys, "platform", platform)
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
-    for key in ("APPDATA", "XDG_DATA_HOME"):
+    monkeypatch.setattr(guard, "is_automation", lambda: False)  # (the fallback itself is under test)
+    for key in ("APPDATA", "XDG_DATA_HOME", "MESH_USER_DATA_HOME"):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
         monkeypatch.setenv(key, value.format(tmp=tmp_path.as_posix()))

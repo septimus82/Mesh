@@ -493,6 +493,7 @@ def play(player: Path, bundle: Path, evidence: Path, *, repo: Path = REPO, leaky
     env = clean_env(evidence)
     data = player_data(home)
     env.update({"APPDATA": str(data), "XDG_DATA_HOME": str(data)})  # (Windows, Linux; macOS: ~/Library/...)
+    env["MESH_USER_DATA_HOME"] = str(data)  # (the same folder, declared: engine.user_dir_guard asks a hidden window for it)
     env.pop("MESH_RUNTIME_SETTINGS_PATH", None)  # (H9.1: a player's own rule for its settings, as for its saves)
     if leaky:
         env["PYTHONPATH"] = str(repo)

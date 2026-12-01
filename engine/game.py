@@ -144,6 +144,7 @@ from .ui import (
     SettingsOverlay,
 )
 from .ui_controller import UIController
+from .user_dir_guard import mark_automation
 from .world_controller import WorldController
 
 _BEHAVIOUR_META_EXPLICIT = "__explicit_behaviour_keys__"
@@ -455,6 +456,8 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             vsync=vsync,
             resizable=resolved_resizable,
         )
+        if not getattr(self, "visible", True):  # a hidden window is a test or tool's, never a person's
+            mark_automation()
         set_min = getattr(self, "set_minimum_size", None)
         if callable(set_min):
             try:
