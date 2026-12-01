@@ -52,8 +52,8 @@ def resolve_runtime_settings_path(path: str | Path | None = None) -> Path | None
     if exported is not None:
         return exported[0]
     root = get_repo_root()
-    if (root / SETTINGS_FILE).resolve() == (Path(__file__).resolve().parent.parent / SETTINGS_FILE):
-        require_override(_SETTINGS_ENV, "the checkout's own user_settings.json")
+    if (root / "engine" / "game.py").is_file():  # a Mesh checkout (an exported game has its own folder, above), not a project
+        require_override(_SETTINGS_ENV, "a Mesh checkout's tracked user_settings.json")
     return root / SETTINGS_FILE
 
 

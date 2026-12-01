@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from . import json_io
-from .user_dir_guard import require_override
+from .user_dir_guard import override, require_override
 
 MAX_RECENTS = 8
 _PROJECTS_ENV = "MESH_PROJECTS_PATH"
@@ -17,8 +17,8 @@ def user_data_dir() -> Path:
 
     ``MESH_USER_DIR`` overrides it (tests use a temporary one).
     """
-    if os.environ.get("MESH_USER_DIR"):
-        return Path(os.environ["MESH_USER_DIR"])
+    if override("MESH_USER_DIR"):
+        return Path(override("MESH_USER_DIR"))
     require_override("MESH_USER_DIR", "Mesh's user data folder (recent projects, logs)")
     base = os.environ.get("APPDATA") if sys.platform == "win32" else os.environ.get("XDG_CONFIG_HOME")
     return Path(base) / "Mesh" if base else Path.home() / ".mesh"
@@ -29,8 +29,8 @@ def default_projects_dir() -> Path:
 
     ``MESH_PROJECTS_DIR`` overrides it (tests use a temporary one).
     """
-    if os.environ.get("MESH_PROJECTS_DIR"):
-        return Path(os.environ["MESH_PROJECTS_DIR"])
+    if override("MESH_PROJECTS_DIR"):
+        return Path(override("MESH_PROJECTS_DIR"))
     require_override("MESH_PROJECTS_DIR", "the default projects folder")
     documents = Path.home() / "Documents"
     return (documents if documents.is_dir() else Path.home()) / "Mesh Projects"

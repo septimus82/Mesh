@@ -83,8 +83,9 @@ def _tree(folder: Path) -> dict[str, str]:
 
 
 def _env() -> dict[str, str]:
-    """A player's environment: no Mesh variables, no PYTHONPATH (the game finds only its own engine)."""
-    return {k: v for k, v in os.environ.items() if not k.startswith("MESH_") and k != "PYTHONPATH"}
+    """A player's environment: no Mesh variables but the test run's own player-data folder (this is a test's run, and
+    engine.user_dir_guard asks it for one), no PYTHONPATH (the game finds only its own engine)."""
+    return {k: v for k, v in os.environ.items() if (not k.startswith("MESH_") or k == "MESH_USER_DATA_HOME") and k != "PYTHONPATH"}
 
 
 def _link(link: Path, target: Path) -> None:

@@ -7,7 +7,9 @@ saves per player, outside its installation, which may be read-only (Program File
     macOS    ~/Library/Application Support/MeshMind Studios/<game id>/saves
     Linux    $XDG_DATA_HOME/MeshMind Studios/<game id>/saves   ($XDG_DATA_HOME: ~/.local/share when unset or relative)
 
-``MESH_SAVE_DIR`` names the saves folder itself instead (tests, automation). Anything else (a project in Mesh Studio,
+``MESH_SAVE_DIR`` names the saves folder itself instead (tests, automation). ``MESH_USER_DATA_HOME`` names the per-player
+data folder (the ``MeshMind Studios`` parent) instead; an automated run (pytest, a hidden window) must set it, or it
+raises rather than write the real one (engine/user_dir_guard.py). Anything else (a project in Mesh Studio,
 ``python main.py``, ``run_game(project_root=)``) saves to ``saves`` in its project folder (the one holding its
 config.json), whatever folder it runs in (#623); an older ``saves`` in the folder it runs in is offered read-only
 (``cwd_legacy_saves``).
@@ -37,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..user_dir_guard import require_override
+from ..user_dir_guard import override, require_override
 from .constants import DEFAULT_SAVE_DIR
 
 PUBLISHER_DIR = "MeshMind Studios"
@@ -68,8 +70,8 @@ def game_identity(config: Mapping[str, Any]) -> str:
 
 def user_data_home() -> Path:
     """The platform's per-user application-data folder (``MESH_USER_DATA_HOME`` overrides it; automated runs need it)."""
-    if os.environ.get("MESH_USER_DATA_HOME"):
-        return Path(os.environ["MESH_USER_DATA_HOME"])
+    if override("MESH_USER_DATA_HOME"):
+        return Path(override("MESH_USER_DATA_HOME"))
     require_override("MESH_USER_DATA_HOME", "a player's application-data folder (saves, settings)")
     home = Path.home()
     if sys.platform == "win32":

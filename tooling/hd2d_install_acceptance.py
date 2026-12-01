@@ -51,7 +51,7 @@ def _clean_env(out: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("MESH_") and k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "PYTHONSTARTUP")}
     env.update({"MESH_USER_DIR": str(out / "user"), "MESH_PROJECTS_DIR": str(out / "projects"),
-                "MESH_STUDIO_NO_AI_BRIDGE": "1"})
+                "MESH_USER_DATA_HOME": str(out / "data"), "MESH_STUDIO_NO_AI_BRIDGE": "1"})
     return env
 
 
