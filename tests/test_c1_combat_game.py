@@ -242,16 +242,16 @@ def _winding(g: RealGame, windup: int) -> Any:
 def test_damage_lands_at_the_impact_tick_and_the_windup_is_inside_the_interval(game: RealGame, windup: int) -> None:
     fighter = _winding(game, windup)
     starts, impacts, hp = [fighter.tick_count], [], game.behaviour("Dummy", "Health")
-    for _ in range(4 * 60):
+    while len(impacts) < 4:
         was, full = fighter.swing, hp.hp
         game.frames(1)
         if fighter.swing is not None and fighter.swing is not was:
             starts.append(fighter.tick_count)
-        if hp.hp < full:
+        if hp.hp != full:
+            assert full - hp.hp == 10.0
             impacts.append(fighter.tick_count)
-        else:
-            assert hp.hp == full
-    assert len(impacts) >= 3 and [b - a for a, b in zip(starts, impacts, strict=False)] == [windup] * len(impacts)
+        assert len(starts) - len(impacts) in (0, 1) and fighter.tick_count < 10 ** 5
+    assert [b - a for a, b in zip(starts, impacts, strict=True)] == [windup] * 4
     assert {b - a for a, b in zip(starts, starts[1:], strict=False)} == {TICK_HZ}  # a second, whatever the windup
     assert hp.hp == 1000.0 - 10.0 * len(impacts) == 1000.0 - 10.0 * len(_hits(game))  # (one hit each, none twice)
     game.key("SPACE")
@@ -271,8 +271,11 @@ def test_raising_guard_in_the_windup_drops_the_swing(game: RealGame, windup: int
     key = optional_arcade.arcade.key.LSHIFT
     game.window.dispatch_event("on_key_press", key, 0)
     game.frames(1)
-    assert fighter.guarding and fighter.swing is None and len(game.events("auto_attack_miss")) == 1
+    assert fighter.guarding
     game.window.dispatch_event("on_key_release", key, 0)
+    game.frames(FRAMES_PER_TICK)  # (the next combat tick decides, the key let go before it or not)
+    assert not fighter.guarding and fighter.swing is None
+    assert [p["reason"] for p in game.events("auto_attack_miss")] == ["guard"]
     game.frames(windup * FRAMES_PER_TICK + 3)
     assert not _hits(game)  # (still inside the dropped swing's interval)
     game.frames(60)

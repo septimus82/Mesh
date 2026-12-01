@@ -10,8 +10,9 @@
 - **Heavy Strike** (``heavy_key``, F): a stronger swing at the engaged target (or the nearest valid one), on its own
   ``heavy_cooldown``. Ordinary swings carry on after it.
 - **Guard** (``guard_key`` held, Left Shift): incoming damage is cut by ``guard_share`` (engine.combat_model,
-  TargetState.guard: never all of it) while held; no swings land meanwhile, and they resume when it is let go. Raising it drops an
-  ordinary swing still winding up (``auto_attack_miss``; its interval runs on), so none lands late when it is let go.
+  TargetState.guard: never all of it) while held; no swings land meanwhile, and they resume when it is let go. Raising it
+  (even for a moment: the press is kept for the next combat tick, which decides) drops an ordinary swing still winding
+  up (``auto_attack_miss`` with the reason "guard"; its interval runs on), so none lands late when it is let go.
 
 Rules and timing come from engine.combat_phases, stepped at its fixed TICK_HZ: a swing's impact is ``swing_windup``
 after it starts, and it lands only if the target is still valid and in reach then. Damage goes through the target's
@@ -141,6 +142,7 @@ class AutoAttack(Behaviour):
         self.guard_share = min(0.9, max(0.0, float(c.get("guard_share", 0.65))))
         self.target: Any | None = None
         self.guarding = False
+        self._guard_raised = False  # since the last combat tick
         self.swing_ready = Cooldown()  # ordinary swings: the interval
         self.heavy_ready = Cooldown()
         self.swing: dict[str, Any] | None = None  # the swing under way: {"tick", "impact", "heavy", "target"}
@@ -237,9 +239,7 @@ class AutoAttack(Behaviour):
         body: Any = self.entity
         body.mesh_guard = self.guard_share if on else 0.0  # read by Health.apply_damage
         self._emit("guard_started" if on else "guard_ended", None)
-        if on and self.swing is not None and not self.swing["heavy"]:
-            target, self.swing = self.swing["target"], None
-            self._emit("auto_attack_miss", target, heavy=False)
+        self._guard_raised = self._guard_raised or on
 
     # ------------------------------------------------------------------ the fixed tick
     def update(self, dt: float) -> None:
@@ -262,6 +262,11 @@ class AutoAttack(Behaviour):
             dead = health is not None and (getattr(health, "_dead", False) or float(health.hp) <= 0.0)
             reason = "defeated" if dead else "lost"
             self.cancel(reason)
+        raised, self._guard_raised = self._guard_raised or self.guarding, False
+        if raised and self.swing is not None and not self.swing["heavy"]:
+            target, self.swing = self.swing["target"], None
+            self._emit("auto_attack_miss", target, heavy=False, reason="guard")
+            return
         if self.swing is not None:
             self._advance_swing()
             return
@@ -336,7 +341,7 @@ class AutoAttack(Behaviour):
         self.swing = None
         target, heavy = swing["target"], swing["heavy"]
         if self.guarding and not heavy or not self.valid(target, self.reach):
-            self._emit("auto_attack_miss", target, heavy=heavy)
+            self._emit("auto_attack_miss", target, heavy=heavy, reason="guard" if self.guarding and not heavy else "target")
             return
         health = behaviour_named(target, "Health")
         x, y = target.center_x, getattr(target, "bottom", target.center_y)
