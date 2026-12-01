@@ -674,7 +674,8 @@ def _baked_chunk(terrain: Any, key: tuple[int, int], *, casters: bool = True) ->
         shape = array("f", [c for p in points[:CASTER_SLOT] for c in p])
         shape.extend([0.0] * (CASTER_SLOT * 3 - len(shape)))
     box = ((min(p[0] for p in points), min(p[1] for p in points), min(p[2] for p in points)),
-           (max(p[0] for p in points), max(p[1] for p in points), max(p[2] for p in points)))         if points else ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+           (max(p[0] for p in points), max(p[1] for p in points), max(p[2] for p in points))) \
+        if points else ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
     return gentle.tobytes(), steep.tobytes(), shape.tobytes(), box
 
 
@@ -861,17 +862,15 @@ class Hd2dRenderer:
         """The room's extent in metres (structures and ground, with headroom for characters): what the sun's
         shadow map and the precipitation maps cover. Worked out once (the room's structures as loaded)."""
         if getattr(self, "_world_box", None) is None:
-            self._world_box = self._measure_world_box(loading=True)
+            self._world_box = self._measure_world_box()
         return self._world_box
 
-    def _measure_world_box(self, loading: bool = False) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-        # (a load asks each model for its box once; a live edit of the ground measures them as it always has: its frames'
-        # cost is recorded, _baked_chunk)
+    def _measure_world_box(self) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
         corners: list[tuple[float, float, float]] = []
         for st in self.settings.structures:
             m = _placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE, st.elevation / PIXELS_PER_METRE,
                            st.rotation, st.scale)
-            lo, hi = self.models[st.model].box if loading else self.models[st.model].bounds()
+            lo, hi = self.models[st.model].bounds()
             for x in (lo[0], hi[0]):
                 for y in (lo[1], hi[1]):
                     for z in (lo[2], hi[2]):
