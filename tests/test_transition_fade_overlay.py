@@ -63,6 +63,7 @@ def test_transition_fade_overlay_loading_text_toggle() -> None:
     assert overlay.should_draw_loading_text is False
 
 
+@pytest.mark.fast
 def test_a_zero_fade_out_completes_on_the_next_update_not_inside_the_call() -> None:
     overlay = TransitionFadeOverlay(SimpleNamespace(width=100, height=100))
     done: list[int] = []
@@ -72,6 +73,7 @@ def test_a_zero_fade_out_completes_on_the_next_update_not_inside_the_call() -> N
     assert done == [1] and overlay.alpha == 255.0 and not overlay.is_fading_out
 
 
+@pytest.mark.fast
 def test_a_fade_in_started_after_a_load_counts_the_load_frame_as_one_frame() -> None:
     overlay = TransitionFadeOverlay(SimpleNamespace(width=100, height=100))
     overlay.start_fade_in(0.2, after_load=True)
@@ -81,6 +83,7 @@ def test_a_fade_in_started_after_a_load_counts_the_load_frame_as_one_frame() -> 
     assert not overlay.is_active
 
 
+@pytest.mark.fast
 def test_a_fade_out_started_before_the_capped_load_frame_counts_every_frame() -> None:
     overlay = TransitionFadeOverlay(SimpleNamespace(width=100, height=100))
     overlay.start_fade_in(0.2, after_load=True)

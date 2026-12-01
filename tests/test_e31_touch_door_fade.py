@@ -487,5 +487,23 @@ def test_the_interaction_debugger_knows_a_latched_door_and_a_menu_fade(arena: Ar
     assert rules()["not_asked_yet"] is True and rules()["no_menu_change"] is True
     door.update(DT)  # it asks; the player stands in the doorway
     assert rules()["not_asked_yet"] is False
+    assert rules()["no_menu_change"] is True  # (its own fade is not a menu change)
     arena.window.request_scene_change(str(menu_target))  # (a menu change takes over the fade)
     assert rules()["no_menu_change"] is False
+    actor.center_x += 500  # out of the doorway before the door's next update re-arms it: nothing is latched against them
+    assert rules()["not_asked_yet"] is True
+
+
+def test_a_once_door_whose_request_raises_stays_spent(arena: Arena) -> None:
+    other = _room(arena, "hollow")
+    _walk_into(arena, _door(other, once=True))
+    door = _door_behaviour(arena)
+
+    def boom(name: str, **payload: Any) -> None:
+        raise RuntimeError("a listener broke")
+
+    arena.window.emit_signal = boom
+    with pytest.raises(RuntimeError):
+        door.update(DT)
+    assert door._triggered is True  # (as before: a once door is spent by its first try, whatever came of it)
+    assert door._requested is False
