@@ -26,10 +26,12 @@ from engine.audio_loop import LoopingSource, seamless  # noqa: E402
 pytestmark = pytest.mark.fast
 
 
-def _wav(path: Path, frames: int = 4411, rate: int = 44100) -> tuple[str, bytes]:
-    pcm = b"".join((i % 30000 + 1).to_bytes(2, "little") for i in range(frames))  # no two frames nearby are alike
+def _wav(path: Path, frames: int = 4411, channels: int = 1) -> tuple[str, bytes]:
+    pcm = b"".join((i % 30000 + 1).to_bytes(2, "little") for i in range(frames * channels))  # nothing near is alike
     with wave.open(str(path), "wb") as f:
-        f.setnchannels(1), f.setsampwidth(2), f.setframerate(rate)
+        f.setnchannels(channels)
+        f.setsampwidth(2)
+        f.setframerate(44100)
         f.writeframes(pcm)
     return str(path), pcm
 
@@ -63,7 +65,7 @@ def silent(monkeypatch: pytest.MonkeyPatch) -> Any:
     driver = SilentDriver()
     monkeypatch.setattr("pyglet.media.player.get_audio_driver", lambda: driver)
     monkeypatch.setattr(audio_mod.optional_arcade.arcade, "Sound", StandInSound)
-    monkeypatch.setattr(audio_mod.optional_arcade.arcade, "stop_sound", _stop)
+    monkeypatch.setattr(audio_mod.optional_arcade.arcade, "stop_sound", _stop, raising=False)
     monkeypatch.setattr(audio_mod, "resolve_path", lambda p: p)
     yield driver
     driver.delete()
@@ -88,24 +90,48 @@ def test_off_it_plays_to_its_end_and_stops(tone: tuple[str, bytes]) -> None:
     assert source.get_audio_data(1 << 20).length == len(tone[1]) - 1024 and source.get_audio_data(1024) is None
 
 
-def test_a_decoder_that_fails_at_the_join_ends_the_stream_instead_of_the_driver_s_worker(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class Broken:
-        audio_format, info, duration = None, None, 1.0
+class Broken:
+    """A decoder that has come to its end and can't go back (or fails while reading: ``fails``)."""
 
-        def get_audio_data(self, _n: int) -> AudioData | None:
-            return None
+    audio_format, info, duration = None, None, 1.0
+    fails = "seek"
 
-        def seek(self, _t: float) -> None:
+    def get_audio_data(self, _n: int) -> AudioData | None:
+        if self.fails == "read":
+            raise OSError("gone")
+        return None
+
+    def seek(self, _t: float) -> None:
+        if self.fails == "seek":
             raise OSError("gone")
 
-    said: list[str] = []
-    monkeypatch.setattr("engine.audio_loop.logger.error", lambda text, *_a: said.append(text))
-    assert LoopingSource(Broken(), True).get_audio_data(1024) is None and len(said) == 1
-    empty = Broken()
-    empty.seek = lambda _t: None  # type: ignore[method-assign]
-    assert LoopingSource(empty, True).get_audio_data(1024) is None  # no sound in it: no endless search
+
+@pytest.mark.parametrize("fails", ["seek", "read", "nothing, but holds no sound"])
+def test_a_decoder_that_fails_ends_the_stream_instead_of_the_drivers_worker(fails: str) -> None:
+    broken = Broken()
+    broken.fails = fails
+    assert LoopingSource(broken, True).get_audio_data(1024) is None
+
+
+@pytest.mark.parametrize(("channels", "cut"), [(1, 1), (2, 1), (2, 2), (2, 3)])
+def test_a_file_cut_mid_frame_loops_on_its_whole_frames(tmp_path: Path, channels: int, cut: int) -> None:
+    """Its odd last bytes, joined to the next pass, turned that pass into full-scale noise."""
+    path, _ = _wav(tmp_path / "t.wav", 4000, channels=channels)
+    whole = Path(path).read_bytes()
+    Path(path).write_bytes(whole[:-cut])
+    pcm = whole[44 : -(2 * channels)]
+    source = LoopingSource(WaveSource(path), True)
+    buffer = SourcePrecisionBuffer(source)
+    got = b"".join(bytes(buffer.get_audio_data(4096).data) for _ in range(12))
+    assert got == (pcm * 8)[: len(got)] and len(got) > 2 * len(pcm)
+
+
+def test_it_is_the_files_sound_in_every_other_way(tone: tuple[str, bytes]) -> None:
+    inner = WaveSource(tone[0])
+    source = LoopingSource(inner, True)
+    assert (source.duration, source.audio_format) == (inner.duration, inner.audio_format) and source.duration > 0.0
+    source.seek(0.05)
+    assert bytes(source.get_audio_data(1024).data) == tone[1][2205 * 2 : 2205 * 2 + 1024]
 
 
 @pytest.mark.parametrize("bus", ["music", "ambience"])
@@ -120,6 +146,7 @@ def test_music_and_ambience_go_round_while_the_main_thread_does_nothing(
         assert audio.play_loop("k", tone[0])
         track = audio._loops["k"]
     assert track is not None
+    track.player.pause()  # off the driver's worker, so that only this test reads it
     seeks: list[float] = []
     inner = track.player.source._inner
     seek = inner.seek
@@ -138,6 +165,7 @@ def test_the_wall_clock_never_makes_it_drop_or_repeat_sound(silent: Any, tone: t
     """pyglet would ask for 8 hours of sound at once after the computer slept 8 hours."""
     player = seamless(StandInSound(tone[0]), True)
     try:
+        player.pause()  # off the driver's worker
         asked: list[int] = []
         driver_player = player._audio_player
         driver_player._get_audio_data = lambda size: asked.append(size)
@@ -160,16 +188,60 @@ def test_asked_again_without_loop_the_same_track_ends(silent: Any, tone: tuple[s
     audio.shutdown()
 
 
-def test_a_decoder_fed_by_the_main_thread_keeps_pyglets_looping() -> None:
-    class FFmpegSource(WaveSource):
-        def __init__(self) -> None:
-            pass
+@pytest.mark.parametrize("bus", ["music", "ambience"])
+def test_played_once_it_ends_at_its_end(silent: Any, tone: tuple[str, bytes], bus: str) -> None:
+    audio = AudioManager()
+    if bus == "music":
+        audio.play_music(tone[0], loop=False)
+        player = audio._music_track.player
+    else:
+        audio.play_loop("k", tone[0], loop=False)
+        player = audio._loops["k"].player
+    player.pause()
+    assert not player.loop and player._audio_player._pseudo_write_cursor == len(tone[1])  # read once, to its end
+    assert player._audio_player._get_audio_data(4096) is None
+    audio.shutdown()
 
+
+def test_after_the_sound_device_came_back_it_plays_on(silent: Any, tone: tuple[str, bytes]) -> None:
+    player = seamless(StandInSound(tone[0]), True)
+    player.pause()
+    state = vars(player._audio_player)
+    resets: list[int] = []  # (XAudio2's leaves a player that never reads on)
+    state["on_driver_reset"] = lambda: (resets.append(1), state.update(_pseudo_write_cursor=10**9))
+    player.dispatch_event("on_driver_reset")
+    assert resets == [1] and state["_pseudo_write_cursor"] < 10**6 and player.volume == 0.0
+    state.pop("on_driver_reset")
+    gone = weakref.ref(player)
+    _stop(player)
+    del player
+    assert gone() is None  # at once: its handler holds no cycle
+
+
+class _Decoder:
+    """A stand-in decoder under any class name."""
+
+    audio_format, info, duration, is_player_source = None, None, 1.0, False
+
+
+class _Player:
+    """A stand-in player (no driver)."""
+
+
+@pytest.mark.parametrize(
+    ("decoder", "seconds", "wrapped"),
+    [("WaveSource", 1.0, True), ("WMFSource", 1.0, True), ("FFmpegSource", 1.0, False), ("GStreamerSource", 1.0, False),
+     ("WaveSource", 0.01, False)],
+)
+def test_which_files_it_loops_itself(decoder: str, seconds: float, wrapped: bool) -> None:
+    """MP3 and OGG on Windows are WMFSource. FFmpeg's queue is filled by the main thread, so pyglet loops that."""
+    source = type(decoder, (_Decoder,), {})()
+    source.duration = seconds
     played: list[dict[str, Any]] = []
-    source = FFmpegSource()
-    sound = SimpleNamespace(source=source, play=lambda **kw: played.append(kw))
+    sound = SimpleNamespace(source=source, play=lambda **kw: played.append(kw) or _Player())
     seamless(sound, True)
-    assert sound.source is source and played == [{"volume": 0.0, "loop": True}]
+    assert played == [{"volume": 0.0, "loop": True}]
+    assert isinstance(sound.source, LoopingSource) is wrapped and (wrapped or sound.source is source)
 
 
 def test_released_it_holds_nothing(silent: Any, tone: tuple[str, bytes]) -> None:
