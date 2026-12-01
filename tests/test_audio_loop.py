@@ -209,13 +209,67 @@ def test_after_the_sound_device_came_back_it_plays_on(silent: Any, tone: tuple[s
     state = vars(player._audio_player)
     resets: list[int] = []  # (XAudio2's leaves a player that never reads on)
     state["on_driver_reset"] = lambda: (resets.append(1), state.update(_pseudo_write_cursor=10**9))
+    player.loop = False  # played once: as pyglet does it
     player.dispatch_event("on_driver_reset")
-    assert resets == [1] and state["_pseudo_write_cursor"] < 10**6 and player.volume == 0.0
+    assert resets == [1] and state["_pseudo_write_cursor"] == 10**9
+    player.loop = True
+    player.dispatch_event("on_driver_reset")
+    assert resets == [1, 1] and state["_pseudo_write_cursor"] < 10**6 and player.volume == 0.0
     state.pop("on_driver_reset")
     gone = weakref.ref(player)
     _stop(player)
     del player
     assert gone() is None  # at once: its handler holds no cycle
+
+
+@pytest.mark.parametrize("after", [0, 1])
+def test_a_sound_that_can_not_be_read_any_more_ends_instead_of_freezing_the_game(
+    silent: Any, tone: tuple[str, bytes], monkeypatch: pytest.MonkeyPatch, after: int
+) -> None:
+    """XAudio2 says a stream with nothing in it ended as soon as it is started, so pyglet restarted it for ever."""
+    said: list[str] = []
+    monkeypatch.setattr("engine.audio_loop.logger.error", lambda text, *_a: said.append(text))
+    player = seamless(StandInSound(tone[0]), True)
+    player.pause()
+    inner, audio_player, ends = player.source._inner, player._audio_player, [1]
+    read, reads = inner.get_audio_data, [0]
+
+    def gone(size: int) -> AudioData | None:
+        reads[0] += 1
+        if reads[0] > after:
+            raise OSError("the drive is gone")
+        return read(size)
+
+    inner.get_audio_data = gone
+    prefill = audio_player.prefill_audio
+
+    def eager() -> None:
+        prefill()
+        prefill()  # (what is left of it, then its end)
+        if audio_player._exhausted:
+            ends.append(1)
+
+    audio_player.prefill_audio = eager
+    player.play()
+    player.pause()
+    for _ in range(50):
+        if not ends:
+            break
+        ends.pop()
+        player._playing = True
+        player.dispatch_event("on_eos")
+    assert not ends and player.source is None and not player.loop and len(said) == 1
+
+
+def test_turned_on_again_after_its_last_sound_was_read_it_starts_again(silent: Any, tone: tuple[str, bytes]) -> None:
+    player = seamless(StandInSound(tone[0]), False)
+    player.pause()
+    assert player._audio_player._get_audio_data(4096) is None  # all of it read
+    player.loop = player.source.loop = True
+    player.dispatch_event("on_eos")
+    assert player.loop and player.source is not None
+    assert bytes(player.source._inner.get_audio_data(64).data) == tone[1][:64]
+    _stop(player)
 
 
 class _Decoder:

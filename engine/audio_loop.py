@@ -9,6 +9,10 @@ from pyglet.media.codecs.base import AudioData, StreamingSource
 
 from engine.swallowed_exceptions import _log_swallow
 
+from .logging_tools import get_logger
+
+logger = get_logger(__name__)
+
 # The decoders that may be taken back to their start on the driver's worker thread. pyglet's FFmpeg decoder may not: the
 # main thread fills its queue. It (and those not tried: GStreamer, PyOgg, CoreAudio) keeps pyglet's own looping.
 _DECODERS = ("WaveSource", "WMFSource")
@@ -28,6 +32,8 @@ class LoopingSource(StreamingSource):
     def __init__(self, source: Any, loop: bool) -> None:
         self._inner = source
         self.loop = bool(loop)
+        self.heard = False  # it has given sound since it was last taken to a place
+        self._failed = False
         self.audio_format, self.info, self._duration = source.audio_format, source.info, source.duration
 
     def get_audio_data(self, num_bytes: int, compensation_time: float = 0.0) -> AudioData | None:
@@ -36,9 +42,13 @@ class LoopingSource(StreamingSource):
             if data is None and self.loop:
                 self._inner.seek(0.0)
                 data = self._read(num_bytes)  # None (no sound in it at all): the stream ends
+            self.heard = self.heard or data is not None
             return data
-        except Exception:  # noqa: BLE001  # REASON: an error here would end the driver's worker, so all sound
+        except Exception as exc:  # noqa: BLE001  # REASON: an error here would end the driver's worker, so all sound
             _log_swallow("AUDO-023", "engine.audio_loop: a sound can't be read on; its stream ends")
+            if not self._failed:
+                logger.error("A sound can't be read on, so it ends: %s", exc)
+            self._failed = True
             return None
 
     def _read(self, num_bytes: int) -> AudioData | None:
@@ -50,6 +60,7 @@ class LoopingSource(StreamingSource):
         return AudioData(bytes(data.data)[:whole], whole) if whole else None
 
     def seek(self, timestamp: float) -> None:
+        self.heard = False
         self._inner.seek(timestamp)
 
 
@@ -64,14 +75,21 @@ def seamless(sound: Any, loop: bool) -> Any:
     audio = getattr(player, "_audio_player", None)
     if audio is not None:
         audio.get_audio_time_diff = lambda _audio_time: (0, False)
-    # When the sound device has gone and come back, pyglet's player never reads on (its file's end used to free it).
-    held = weakref.ref(player)
+    held = weakref.ref(player)  # (its handlers hold no cycle)
+
+    def on_eos() -> None:
+        kept = held()
+        if kept is not None:
+            # Restarted, a stream with no sound (a file gone, or empty) ends at once: pyglet would restart it for ever.
+            kept.loop = kept.loop and kept.source is not None and kept.source.heard
+            type(kept).on_eos(kept)
 
     def on_driver_reset() -> None:
         kept = held()
         if kept is not None:
             type(kept).on_driver_reset(kept)
-            kept.seek(0.0)
+            if kept.loop:  # the sound device came back: pyglet's player never reads on (a file's end used to free it)
+                kept.seek(0.0)
 
-    player.on_driver_reset = on_driver_reset
+    player.on_eos, player.on_driver_reset = on_eos, on_driver_reset
     return player
