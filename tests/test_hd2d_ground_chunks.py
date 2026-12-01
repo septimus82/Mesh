@@ -194,14 +194,11 @@ def test_sculpting_is_drawn_as_it_is_and_leaves_what_is_kept_alone(monkeypatch: 
     assert want != original and build(terrain) == want and build(ground()) == original
 
 
-def test_a_renderer_without_casters_makes_no_shape_for_them() -> None:
+def test_a_chunks_shape_fills_its_casters_slot() -> None:
+    """Its last bytes too (zeros), so a chunk that loses faces leaves none of its old ones in the casters' buffer."""
     terrain = ground()
-    stub = Stub(terrain)
-    want = before(terrain)
-    stub._caster_buffer = None
-    RENDERER._terrain_chunk(stub, (0, 0))
-    assert stub._terrain_boxes[(0, 0)] and repr(stub._terrain_boxes[(0, 0)]) == want[4][(0, 0)] and not any(stub.casters)
-    assert R._baked_chunk(terrain, (0, 0), casters=False)[2] == b"" != R._baked_chunk(terrain, (0, 0))[2]
+    cx, cy = terrain.chunk_count()
+    assert {len(R._baked_chunk(terrain, (i, j))[2]) for j in range(cy) for i in range(cx)} == {R.CASTER_SLOT * 12}
 
 
 def test_a_build_given_up_half_way_keeps_nothing() -> None:

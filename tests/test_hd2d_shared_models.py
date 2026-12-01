@@ -152,7 +152,7 @@ def test_a_models_collision_counts_for_no_less_than_it_takes(tmp_path: Path) -> 
         tracemalloc.stop()
     assert [len(c.triangles) for c in model.colliders] == [count]
     assert 400 * count < taken <= glb.model_bytes(model)
-    assert glb.model_bytes(model) == 3 * 32 + 3 * 4 + 512 * (count + 1 + 1)  # (its part, its collider)
+    assert glb.model_bytes(model) == 3 * 32 + 3 * 4 + 512 * (2 + count + 1 + 1)  # (itself, its part, its collider)
 
 
 def test_the_kits_models_count_for_no_less_than_they_take() -> None:

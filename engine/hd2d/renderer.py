@@ -663,16 +663,14 @@ TERRAIN_BYTES = 32 * 1024 * 1024
 _kept_grounds: OrderedDict[tuple[str, bytes], tuple[dict[tuple[int, int], _Chunk], int]] = OrderedDict()
 
 
-def _baked_chunk(terrain: Any, key: tuple[int, int], *, casters: bool = True) -> _Chunk:
+def _baked_chunk(terrain: Any, key: tuple[int, int]) -> _Chunk:
     """A chunk's gentle and steep faces (vertices), its shape for the casters (positions, CASTER_SLOT of them, zero past
-    its own; empty without ``casters``) and its box (m). Live sculpting makes its chunks here too, and the terrain gate
+    its own) and its box (m). Live sculpting makes its chunks here too, and the terrain gate
     (#422, CI-422A) compares its frames with recorded ones: what it costs is part of what it does."""
     gentle, steep = terrain.chunk_mesh(*key)
     points = [(d[k], d[k + 1], d[k + 2]) for d in (gentle, steep) for k in range(0, len(d), 8)]
-    shape = array("f")
-    if casters:
-        shape = array("f", [c for p in points[:CASTER_SLOT] for c in p])
-        shape.extend([0.0] * (CASTER_SLOT * 3 - len(shape)))
+    shape = array("f", [c for p in points[:CASTER_SLOT] for c in p])
+    shape.extend([0.0] * (CASTER_SLOT * 3 - len(shape)))
     box = ((min(p[0] for p in points), min(p[1] for p in points), min(p[2] for p in points)),
            (max(p[0] for p in points), max(p[1] for p in points), max(p[2] for p in points))) \
         if points else ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
@@ -1132,7 +1130,7 @@ class Hd2dRenderer:
         """(Re)make one chunk's drawing: its gentle faces (unpainted: the ground's texture) and its steep ones
         (unpainted: earth). The new buffers are made first: if the driver refuses one, the chunk keeps its old drawing
         (and nothing leaks)."""
-        gentle, steep, shape, box = baked or _baked_chunk(self.terrain, key, casters=self._caster_buffer is not None)
+        gentle, steep, shape, box = baked or _baked_chunk(self.terrain, key)
         draws: list[tuple[Any, Any, tuple[float, ...]]] = []
         buffers: list[Any] = []
         gl = self.arcade.gl

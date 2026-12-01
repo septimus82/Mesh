@@ -278,7 +278,7 @@ def test_a_rooms_size_is_its_key_its_batches_and_its_models() -> None:
     (key, (models, baked, size)), = R._baked_rooms.items()
     assert len(models) == 1 and models[0] is model
     assert sum(len(b.vertices) + len(b.indices) for b in baked.batches) == 2 * (96 + 12)
-    assert size == len(key) + 2 * (96 + 12) + 512 + 2 * 160 + (96 + 12 + 512 * (1 + 1 + 7))  # (a batch, two spans; a part...)
+    assert size == len(key) + 2 * (96 + 12) + 512 + 2 * 160 + (96 + 12 + 512 * (2 + 1 + 1 + 7))  # (a batch, two spans; a part...)
 
 
 def test_two_materials_with_one_name_draw_with_the_first() -> None:
