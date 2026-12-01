@@ -164,3 +164,125 @@ def test_walking_back_into_the_same_door_is_a_new_crossing(arena: Arena) -> None
     hero_sprite.center_x -= 500
     door.update(DT)
     assert len(seen) == 2
+
+
+# ---- round 2 -------------------------------------------------------------------------------------------------
+
+def _scene_exit(target: Path) -> dict[str, Any]:
+    return {"id": "exit", "name": "Exit", "x": 400, "y": 400, "sprite": "assets/placeholder.png",
+            "behaviours": ["SceneExit"], "behaviour_config": {"SceneExit": {"target_scene": str(target)}}}
+
+
+def test_a_zero_fade_out_still_carries_hp_and_leaves_no_mark_and_loads_outside_the_behaviour(arena: Arena) -> None:
+    import inspect
+
+    other = _room(arena, "hollow")
+    _walk_into(arena, _door(other))
+    set_hp(arena.by_id("hero"), 7)
+    _fade(arena, out_s=0.0)
+    loaded_from: list[bool] = []
+    real_load = arena.controller.load_scene
+
+    def spy(path: str) -> Any:
+        loaded_from.append(any("scene_transition" in f.filename for f in inspect.stack()))
+        return real_load(path)
+
+    arena.controller.load_scene = spy
+    _run(arena, 0.3)
+    assert arena.controller.current_scene_path == str(other)
+    assert loaded_from == [False]  # never inside the door's own update
+    assert hp_of(arena.by_id("hero")) == 7
+    assert arena.controller._carry_player_hp is False
+
+
+@pytest.mark.parametrize("how", ["direct", "queued_reload", "hot_reload", "save_load"])
+def test_a_load_during_the_fade_makes_the_faded_change_stale(arena: Arena, how: str) -> None:
+    door_target = _room(arena, "door_room")
+    arena.write_room(hero())
+    arena.enter()
+    arena.save()
+    _fade(arena, out_s=0.4)
+    arena.window.request_scene_change(str(door_target))
+    _run(arena, 0.1)
+    assert arena.controller.current_scene_path == str(arena.room)
+    if how == "direct":
+        arena.controller.load_scene(str(arena.room))
+    elif how == "queued_reload":
+        arena.window.request_scene_reload()
+    elif how == "hot_reload":
+        arena.window.reload_scene()
+    else:
+        assert arena.manager.load_game("slot1")
+    alphas = _run(arena, 0.8)
+    assert arena.controller.current_scene_path != str(door_target)
+    assert arena.controller._fade_target is None
+    assert not arena.window.transition_fade_overlay.is_active  # the fade-in still ran out
+    assert alphas[-1] == 0.0
+
+
+def test_standing_in_the_doorway_of_a_reloaded_room_asks_again(arena: Arena) -> None:
+    door_target = _room(arena, "door_room")
+    _walk_into(arena, _door(door_target))
+    _fade(arena, out_s=0.4)
+    _run(arena, 0.1)
+    arena.controller.load_scene(str(arena.room))  # a load that really happens: the first change is stale...
+    _run(arena, 1.0)
+    assert arena.controller.current_scene_path == str(door_target)  # ...and the fresh door in the doorway asks again
+
+
+def test_a_stale_mark_with_no_fade_running_never_swallows_a_request(arena: Arena) -> None:
+    other = _room(arena, "hollow")
+    arena.write_room(hero())
+    arena.enter()
+    _fade(arena)
+    arena.controller._fade_target = ["nowhere.json", None]  # a mark left behind, the overlay idle
+    arena.window.request_scene_change(str(other))
+    _run(arena, 0.5)
+    assert arena.controller.current_scene_path == str(other)
+    # the overlay replaced mid-fade (a new window setup): the next request still fades and loads
+    from engine.ui_overlays.transition_fade import TransitionFadeOverlay
+
+    arena.window.request_scene_change(str(arena.room))
+    arena.window.transition_fade_overlay = fresh = TransitionFadeOverlay(arena.window)
+    arena.window.ui_controller.ui_elements.append(fresh)
+    arena.window.request_scene_change(str(other))
+    _run(arena, 0.5)
+    assert arena.controller.current_scene_path == str(other)
+
+
+def test_a_scene_exit_asks_once_and_a_menu_request_beats_it(arena: Arena) -> None:
+    exit_target, menu_target = _room(arena, "exit_room"), _room(arena, "menu_room")
+    arena.write_room(hero(), _scene_exit(exit_target))
+    arena.enter()
+    _fade(arena, out_s=0.4)
+    arena.window.event_bus.subscribe("scene_transition", lambda e: None)
+    for _ in range(3):
+        arena.window.emit_signal("use_exit")
+    alphas = _run(arena, 0.1)
+    arena.window.emit_signal("use_exit")  # (another use while it fades: no restart)
+    set_hp(arena.by_id("hero"), 3)
+    alphas += _run(arena, 0.4)
+    assert alphas.index(255.0) <= round(0.4 / DT) + 1
+    assert arena.controller.current_scene_path == str(exit_target)
+    assert hp_of(arena.by_id("hero")) == 3  # (a scene exit is a room change: HP carried)
+
+    arena.enter()
+    arena.window.request_scene_change(str(menu_target))  # a New Game
+    arena.window.emit_signal("use_exit")
+    _run(arena, 0.7)
+    assert arena.controller.current_scene_path == str(menu_target)
+    assert hp_of(arena.by_id("hero")) == 10  # not carried into a new game
+
+
+def test_a_long_load_frame_does_not_eat_the_fade_in(arena: Arena) -> None:
+    other = _room(arena, "hollow")
+    _walk_into(arena, _door(other))
+    _fade(arena, out_s=0.2, in_s=0.3)
+    while arena.controller.current_scene_path != str(other):
+        arena.window.on_update(DT)
+    overlay = arena.window.transition_fade_overlay
+    arena.window.on_update(1.2)  # the frame the load took
+    assert overlay.is_active and overlay.alpha > 200
+    alphas = _run(arena, 0.35)
+    assert not overlay.is_active
+    assert any(0 < a < 255 for a in alphas)  # it was seen fading

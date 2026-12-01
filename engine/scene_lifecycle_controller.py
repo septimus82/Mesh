@@ -268,6 +268,7 @@ def _player_health(controller: Any) -> Any:
 def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
     """Load entities from a JSON scene file and build sprites for them."""
     print(f"[Mesh][Scene] Loading scene '{scene_path}'")
+    controller._fade_target = None  # a faded change still waiting is stale now: this load is the room change (E31)
     carried_hp: float | None = None
     if getattr(controller, "_carry_player_hp", False):
         controller._carry_player_hp = False

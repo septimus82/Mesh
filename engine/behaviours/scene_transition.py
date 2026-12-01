@@ -252,8 +252,10 @@ class SceneTransition(Behaviour):
             return
         if self.once and self._triggered:
             return
+        from engine.scene_runtime.transitions import fade_target  # noqa: PLC0415
+
         controller = getattr(self.window, "scene_controller", None)
-        if getattr(controller, "_fade_target", None) is not None and not getattr(controller, "_carry_player_hp", False):
+        if fade_target(controller) is not None and not getattr(controller, "_carry_player_hp", False):
             return  # a menu / load / New Game change is fading out: a door doesn't take it over (E31)
         if self.once:
             self._triggered = True

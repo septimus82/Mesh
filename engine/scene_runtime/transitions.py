@@ -67,11 +67,20 @@ def request_scene_change(controller: Any, scene_path: str) -> None:
     print(f"[Mesh][Scene] Queued scene change to '{scene_path}'")
 
 
+def fade_target(controller: Any) -> list[Any] | None:
+    """[scene_path, spawn_id] a fade-out that is running will load, else None (a mark left with no fade running is none)."""
+    overlay = getattr(getattr(controller, "window", None), "transition_fade_overlay", None)
+    target = getattr(controller, "_fade_target", None)
+    return target if target is not None and getattr(overlay, "is_fading_out", False) else None
+
+
 def queue_scene_change(controller: Any, scene_path: str, *, spawn_id: str | None = None) -> None:
     """Request that the game switches to another scene at the end of the frame."""
     scene_path = _resolve_scene_path(controller, scene_path)
     if not scene_path:
         return
+    if fade_target(controller) is not None and not getattr(controller, "_carry_player_hp", False):
+        return  # a menu / load / New Game change is fading out: a scene exit doesn't take it over (E31)
     controller._carry_player_hp = True  # a gameplay room change: the player's HP goes with them (N1)
     if _try_fade_scene_change(controller, scene_path, spawn_id=spawn_id):
         return
@@ -90,16 +99,17 @@ def _try_fade_scene_change(controller: Any, scene_path: str, spawn_id: str | Non
     if not _fade_enabled(controller):
         return False
     fade_out_s, fade_in_s = _fade_durations(controller)
-    pending = getattr(controller, "_fade_target", None)
+    pending = fade_target(controller)
     if pending is not None:  # a fade-out is running: the newest request sets where it ends, it doesn't restart it (E31)
         pending[:] = [scene_path, spawn_id]
         return True
     controller._fade_target = target = [scene_path, spawn_id]
 
     def _complete() -> None:
-        controller._fade_target = None
-        perform_scene_change(controller, str(target[0]), spawn_id=target[1])
-        overlay.start_fade_in(fade_in_s)
+        if controller._fade_target is target:  # (a load since made this change stale: only the fade-in remains)
+            controller._fade_target = None
+            perform_scene_change(controller, str(target[0]), spawn_id=target[1])
+        overlay.start_fade_in(fade_in_s, after_load=True)
 
     overlay.start_fade_out(fade_out_s, on_complete=_complete)
     return True
