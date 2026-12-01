@@ -13,6 +13,7 @@ from Mesh and no ``__future__`` import: the installed-product checks put this so
 outside the repository.
 """
 
+import os
 import sys
 from typing import Any, cast
 
@@ -49,6 +50,7 @@ class _NoActivateUser32:
 def no_activate() -> None:
     """From now on, no pyglet window in this process activates while it is hidden (Windows; elsewhere nothing).
     Safe to call more than once, and before or after pyglet.window is imported."""
+    os.environ["MESH_AUTOMATION"] = "1"  # (engine.user_dir_guard: this process and its children are not a person's)
     if sys.platform != "win32":
         return
     import pyglet.libs.win32 as libs  # noqa: PLC0415  # (opens no window, and leaves DPI awareness alone)

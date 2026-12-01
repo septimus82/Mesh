@@ -19,6 +19,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from engine import user_dir_guard as guard
 from engine.runtime_settings import RuntimeSettings
 from engine.runtime_settings_storage import load_runtime_settings, resolve_runtime_settings_path, save_runtime_settings
 from engine.save_runtime import storage
@@ -43,6 +44,7 @@ def player(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     data = tmp_path / "Benutzer Daten é"
     monkeypatch.setenv("APPDATA", str(data))
     monkeypatch.setenv("XDG_DATA_HOME", str(data))
+    monkeypatch.setenv("MESH_USER_DATA_HOME", str(data))
     monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "home"))
     monkeypatch.delenv("MESH_RUNTIME_SETTINGS_PATH", raising=False)  # (the tests' conftest sets one)
     monkeypatch.delenv(storage.SAVE_DIR_ENV, raising=False)
@@ -125,7 +127,8 @@ def test_each_platform_s_settings_folder(tmp_path: Path, monkeypatch: pytest.Mon
     home = tmp_path / "home"
     monkeypatch.setattr(storage.sys, "platform", platform)
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
-    for key in ("APPDATA", "XDG_DATA_HOME", "MESH_RUNTIME_SETTINGS_PATH"):
+    monkeypatch.setattr(guard, "is_automation", lambda: False)  # (the fallback itself is under test)
+    for key in ("APPDATA", "XDG_DATA_HOME", "MESH_RUNTIME_SETTINGS_PATH", "MESH_USER_DATA_HOME"):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
         monkeypatch.setenv(key, value.format(tmp=tmp_path.as_posix()))

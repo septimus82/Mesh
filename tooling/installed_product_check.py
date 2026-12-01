@@ -344,7 +344,8 @@ def clean_env(scratch: Path) -> dict[str, str]:
     projects and settings folders."""
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME") and not k.startswith("MESH_")}
     env.update({"MESH_USER_DIR": str(scratch / "user"), "MESH_PROJECTS_DIR": str(scratch / "projects"),
-                "MESH_RUNTIME_SETTINGS_PATH": str(scratch / "user" / "settings.json"), "PYTHONUTF8": "1"})
+                "MESH_RUNTIME_SETTINGS_PATH": str(scratch / "user" / "settings.json"), "PYTHONUTF8": "1",
+                "MESH_USER_DATA_HOME": str(scratch / "data")})  # (engine.user_dir_guard: a hidden run names its own)
     return env
 
 
@@ -477,8 +478,9 @@ def bundle_problems(bundle: Path) -> list[str]:
 
 
 def player_data(home: Path) -> Path:
-    """The per-user application-data folder a player whose home is ``home`` has here (H9: the platform rule runs as
-    for a player; only its base is moved, so no test ever touches the real one)."""
+    """The per-user application-data folder a player whose home is ``home`` has here. The game gets it as APPDATA /
+    XDG_DATA_HOME and, because this is an automated run, as MESH_USER_DATA_HOME (engine.user_dir_guard); the platform
+    rule itself is checked in tests/test_save_storage.py, with the guard off."""
     return home / "appdata"
 
 
@@ -493,6 +495,7 @@ def play(player: Path, bundle: Path, evidence: Path, *, repo: Path = REPO, leaky
     env = clean_env(evidence)
     data = player_data(home)
     env.update({"APPDATA": str(data), "XDG_DATA_HOME": str(data)})  # (Windows, Linux; macOS: ~/Library/...)
+    env["MESH_USER_DATA_HOME"] = str(data)  # (the same folder, declared: engine.user_dir_guard asks a hidden window for it)
     env.pop("MESH_RUNTIME_SETTINGS_PATH", None)  # (H9.1: a player's own rule for its settings, as for its saves)
     if leaky:
         env["PYTHONPATH"] = str(repo)

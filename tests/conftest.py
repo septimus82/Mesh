@@ -148,6 +148,8 @@ def _private_recent_projects(tmp_path_factory):
     added = {key: value for key, value in (("MESH_PROJECTS_PATH", str(user / "projects.json")),
                                            ("MESH_USER_DIR", str(user)),
                                            ("MESH_PROJECTS_DIR", str(user / "Mesh Projects")),
+                                           # an exported game's per-player saves and settings
+                                           ("MESH_USER_DATA_HOME", str(user / "data")),
                                            # the game's settings (volume, fog, flicker...) save to the repo's
                                            # tracked user_settings.json otherwise
                                            ("MESH_RUNTIME_SETTINGS_PATH", str(user / "user_settings.json")))

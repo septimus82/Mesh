@@ -152,8 +152,10 @@ go to their own application-data folder, under the game's `game_id` (from `confi
   give one a `game_id` (lowercase letters, digits, `.`, `_`, `-`) to separate them.
 - **Saves made before H9:** saves an export kept in `<installation>/saves` are still listed and loaded, and are
   never changed. Saving that slot again writes the player's folder, whose copy then loads first.
-- **Overrides:** `MESH_SAVE_DIR` names the saves folder (tests, automation). The policy is in
-  `engine.save_runtime.storage`.
+- **Overrides:** `MESH_SAVE_DIR` names the saves folder (tests, automation). `MESH_USER_DATA_HOME` names the
+  application-data folder itself (the `MeshMind Studios` parent) and must be set by any automated run (pytest, a
+  hidden window, `MESH_AUTOMATION=1`); without it such a run raises instead of writing a player's real folder
+  (`engine.user_dir_guard`). The policy is in `engine.save_runtime.storage`.
 
 **Where an exported game keeps its player's settings (H9.1).** The settings are music, effects and ambience
 volumes, fog and calmer flickering. They go in `user_settings.json`, beside `saves` in the same per-player game

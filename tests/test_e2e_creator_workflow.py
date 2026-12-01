@@ -92,6 +92,8 @@ def _child(mode: str, game: Path, base: Path, *, exported: bool = False, cwd: st
     env = {k: v for k, v in os.environ.items() if not k.startswith("MESH_")}
     for var in ("APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):
         env[var] = str(home)
+    env["MESH_USER_DATA_HOME"] = str(home)  # (the same folder, declared: engine.user_dir_guard asks a hidden window for it)
+    env["MESH_USER_DIR"] = str(home / "Mesh")  # (what APPDATA=home gives the projects list and logs)
     if exported:
         env.pop("PYTHONPATH", None)
     else:

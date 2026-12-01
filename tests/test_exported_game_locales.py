@@ -69,7 +69,7 @@ def _export(tmp_path: Path, locales: dict[str, str] | None = None) -> Path:
 def _play(bundle: Path, tmp_path: Path, *keys: str, locale: str = "en") -> dict[str, Any]:
     nowhere = tmp_path / "player python"
     nowhere.mkdir(exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if not k.startswith("MESH_") and k != "PYTHONPATH"}
+    env = {k: v for k, v in os.environ.items() if (not k.startswith("MESH_") or k == "MESH_USER_DATA_HOME") and k != "PYTHONPATH"}
     out = subprocess.run([sys.executable, "-I", "-c", PROBE, str(nowhere), locale, *keys], cwd=bundle,
                          capture_output=True, text=True, timeout=120, env=env)
     line = next((text for text in out.stdout.splitlines() if text.startswith("MESH-TEXT ")), None)

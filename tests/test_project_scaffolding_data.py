@@ -348,7 +348,7 @@ def test_an_exported_game_ships_its_items_and_uses_them(tmp_path: Path) -> None:
     assert build_bundle(root, bundle, deterministic=True)[0] == 0
     listed = {f["path"] for f in json.loads((bundle / "bundle_manifest.json").read_text(encoding="utf-8"))["files"]}
     assert ITEMS_FILE in listed
-    env = {k: v for k, v in os.environ.items() if not k.startswith("MESH_") and k != "PYTHONPATH"}
+    env = {k: v for k, v in os.environ.items() if (not k.startswith("MESH_") or k == "MESH_USER_DATA_HOME") and k != "PYTHONPATH"}
     out = subprocess.run([sys.executable, "-I", "-c", PROBE], cwd=bundle, capture_output=True, text=True,
                          timeout=120, env=env)
     line = next((t for t in out.stdout.splitlines() if t.startswith("MESH-ITEMS ")), None)
