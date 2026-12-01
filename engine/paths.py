@@ -98,8 +98,9 @@ def get_content_roots() -> List[Path]:
     # A pinned project (a game that runs) whose config names its folder plainly (absolute, no link on the way): the
     # signature below would come out the same, at three folder look-ups (about 0.75 ms) for each path resolved. Through
     # a link, or relative, it is worked out every time.
-    if _PLAIN_ROOTS is not None and _CONFIG_PINNED:
-        plain, base_dir, cfg_path, roots = _PLAIN_ROOTS
+    plain_roots = _PLAIN_ROOTS
+    if plain_roots is not None and _CONFIG_PINNED:
+        plain, base_dir, cfg_path, roots = plain_roots
         if (roots is _CONTENT_ROOTS and _CONTENT_ROOTS_SIG is not None and plain is _CACHED_CONFIG
                 and base_dir == getattr(plain, "_config_base_dir", None) and cfg_path == getattr(plain, "_config_path", None)):
             return roots

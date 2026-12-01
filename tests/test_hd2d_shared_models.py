@@ -3,10 +3,14 @@ that changed, bounded; every load still resolves and contains each path."""
 
 from __future__ import annotations
 
+import gc
+import json
 import os
+import random
 import shutil
 import struct
 import sys
+import tracemalloc
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Iterator
@@ -109,7 +113,7 @@ def test_it_is_bounded_and_a_huge_model_is_not_kept(tmp_path: Path, monkeypatch:
     for i in range(6):
         files.append(tmp_path / f"{i}.glb")
         shutil.copyfile(OUTPOST, files[-1])
-    size = glb._model_bytes(load_glb(OUTPOST))
+    size = glb.model_bytes(load_glb(OUTPOST))
     assert size > sum(4 * (len(p.vertices) + len(p.indices)) for p in load_glb(OUTPOST).parts)
     monkeypatch.setattr(glb, "SHARED_MODEL_BYTES", 4 * size)
     kept = [shared_glb(f) for f in files[:4]]
@@ -120,6 +124,52 @@ def test_it_is_bounded_and_a_huge_model_is_not_kept(tmp_path: Path, monkeypatch:
     before = list(glb._shared)
     shared_glb(files[5])  # (over a quarter: not kept, and nothing put out for it)
     assert list(glb._shared) == before
+
+
+def test_a_models_collision_counts_for_no_less_than_it_takes(tmp_path: Path) -> None:
+    """A floor of collision triangles sharing no point (the most a triangle takes), as load_glb reads it (tracemalloc)."""
+    rng, count = random.Random(1), 4000
+    points = b"".join(struct.pack("<9f", x, 0.0, y, x, rng.random() / 99, y + 1, x + 1, rng.random() / 99, y)
+                      for x, y in ((rng.uniform(-90, 90), rng.uniform(-90, 90)) for _ in range(count)))
+    doc = {"scenes": [{"nodes": [0, 1]}], "nodes": [{"mesh": 0}, {"mesh": 1, "extras": {"mesh_collision": "floor"}}],
+           "meshes": [{"primitives": [{"attributes": {"POSITION": i}}]} for i in (0, 1)],
+           "buffers": [{"byteLength": len(points)}], "bufferViews": [{"buffer": 0, "byteLength": len(points)}],
+           "accessors": [{"bufferView": 0, "componentType": 5126, "count": n, "type": "VEC3"} for n in (3, 3 * count)]}
+    js = json.dumps(doc).encode()
+    js += b" " * (-len(js) % 4)
+    chunks = struct.pack("<I4s", len(js), b"JSON") + js + struct.pack("<I4s", len(points), b"BIN\0") + points
+    path = tmp_path / "floor.glb"
+    path.write_bytes(b"glTF" + struct.pack("<II", 2, 12 + len(chunks)) + chunks)
+    load_glb(path)  # (what the first reading of any file leaves behind isn't the model's)
+    gc.collect()
+    tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        model = load_glb(path)
+        gc.collect()
+        taken = tracemalloc.get_traced_memory()[0] - before
+    finally:
+        tracemalloc.stop()
+    assert [len(c.triangles) for c in model.colliders] == [count]
+    assert 400 * count < taken <= glb.model_bytes(model)
+    assert glb.model_bytes(model) == 3 * 32 + 3 * 4 + 512 * (count + 1 + 1)  # (its part, its collider)
+
+
+def test_the_kits_models_count_for_no_less_than_they_take() -> None:
+    for path in KIT:
+        load_glb(path)
+    gc.collect()
+    tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        models = [load_glb(path) for path in KIT]
+        gc.collect()
+        taken = tracemalloc.get_traced_memory()[0] - before
+    finally:
+        tracemalloc.stop()
+    pictures = sum(len(i.tobytes()) for m in models for i in {id(p.material.image): p.material.image for p in m.parts}.values()
+                   if i is not None)  # (Pillow's pixels, outside what tracemalloc sees)
+    assert taken <= sum(map(glb.model_bytes, models)) - pictures
 
 
 def _link(link: Path, target: Path) -> None:

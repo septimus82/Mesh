@@ -30,11 +30,11 @@ Only data in memory, never a GPU object: each room's renderer still makes and fr
 | Models | `engine.hd2d.glb.shared_glb` | path and SHA-256 of the file's bytes, read on every load | 64 MB; a model over 16 MB isn't kept |
 | Static batches | `engine.hd2d.renderer._baked_batches` | every structure's fields, the lamp heads, the Model objects | 64 MB with their models; a room over 32 MB isn't kept |
 | Ground chunks | `engine.hd2d.renderer._baked_chunks` | the ground's place, size, base, cell and every height | 32 MB; a ground over 16 MB isn't kept |
-| A sheet's digest | `AssetManager._sheet_files` | path, and the whole texture already kept there (weakly held) | 32 bytes a sheet |
+| A sheet's digest | `AssetManager._sheet_files` | path, and the whole texture already kept there (weakly held) | a path, a weak reference, a 32-byte digest a sheet |
 | Content roots | `engine.paths._PLAIN_ROOTS` | the pinned config object, its folder and path as written | one |
 
 The least recently used goes first. The worst case is about 160 MB (the same models may be
-counted twice); the two rooms above hold about 13 MB.
+counted twice); the two rooms above hold about 15 MB.
 
 - **A changed file** is seen when it was before: models are compared by content on every load, so equal sizes and times
   don't hide a change, and a new sprite-sheet clip compares its sheet's bytes. Clips already cut stay until the asset
@@ -48,7 +48,8 @@ counted twice); the two rooms above hold about 13 MB.
   way; through a link, relative, or with nothing pinned they are worked out every time. What is new: if the project's
   folder itself is replaced by a link while the game runs, paths keep the folder's own spelling (the same files, through
   the link) where they used to be spelled through the link's target; content roots that are themselves links are not
-  followed anew until something is pinned or set.
+  followed anew until something is pinned or set. A path that climbs out of the folder with `..` then means what the
+  operating system makes of it through the link (POSIX follows the link first, Windows drops the two names as text).
 
 What is kept is immutable (`bytes`, frozen dataclasses) or never written (`Model`): tests compare every byte of it before
 and after playing, drawing, dragging and sculpting. The old algorithms live in the tests as the oracles.

@@ -158,7 +158,7 @@ def _height(at: int, value: float) -> Terrain:
     return terrain
 
 
-OTHERS = {"a height": _height(40, 99.25), "the last height": _height(-1, 99.25),
+OTHERS = {"a height": _height(40, 99.25), "a height by a hair": _height(40, ground().heights[40] + 1e-13), "the last height": _height(-1, 99.25),
           "a signed zero": _height(next(i for i, h in enumerate(ground().heights) if h == 0.0), -0.0),
           "base": _changed(base=3.5), "origin": _changed(origin=(-32.0, 17.0)), "cell": ground(cell=32),
           "size": _changed(size=(640.0, 499.0)), "wider": ground(size=(650.0, 500.0))}
@@ -205,7 +205,7 @@ def test_it_is_bounded_and_a_huge_ground_is_not_kept(monkeypatch: pytest.MonkeyP
     grounds = [ground(s) for s in range(5)]
     build(grounds[0])
     (kept, size), = R._kept_grounds.values()
-    assert size >= sum(len(part) for chunk in kept.values() for part in chunk[:3])
+    assert size == sum(len(part) for chunk in kept.values() for part in chunk[:3]) + 8 * len(grounds[0].heights)
     assert all(isinstance(part, bytes) for chunk in kept.values() for part in chunk[:3])
     sizes = []
     for g in grounds:

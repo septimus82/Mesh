@@ -170,7 +170,8 @@ class AssetManager:
             return arcade.SpriteSheet.from_image(full_texture.image)
         sheet = arcade.load_spritesheet(resolved_path)
         image, kept = getattr(sheet, "image", None), getattr(full_texture, "image", None)
-        if image is not None and kept is not None and (image.mode, image.size) == (kept.mode, kept.size)                 and image.tobytes() == kept.tobytes():
+        if (image is not None and kept is not None and (image.mode, image.size) == (kept.mode, kept.size)
+                and image.tobytes() == kept.tobytes()):
             self._sheet_files[resolved_path] = (weakref.ref(full_texture), digest)
         return sheet
 

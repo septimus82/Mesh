@@ -13,9 +13,10 @@ from types import SimpleNamespace
 from typing import Any, Iterator
 
 import pytest
+from PIL import Image
 
 from engine.hd2d import renderer as R
-from engine.hd2d.glb import Material, Model, Part, load_glb
+from engine.hd2d.glb import Collider, Material, Model, Part, load_glb
 from engine.hd2d.settings import PIXELS_PER_METRE, Hd2dSettings, PointLight, Structure
 
 pytestmark = pytest.mark.integration  # (reads the kit's models)
@@ -245,6 +246,65 @@ def test_models_kept_are_kept_alive_never_told_apart_by_id() -> None:
     build(BASE, models)
     kept = next(iter(R._baked_rooms.values()))[0]
     assert [m is models[n] for m, n in zip(kept, ("barrel", "fence_2m", "lamp_post"))] == [True] * 3
+
+
+def _floor(triangles: int) -> Model:
+    points = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+    part = Part("n", Material("m", None), array("f", [0.0] * 24), array("I", [0, 1, 2]))
+    return Model(Path("floor"), [part], [Collider("c", "floor", [points] * triangles, (0.0, 0.0, 0.0), (1.0, 1.0, 0.0))])
+
+
+def _floor_room(x: float) -> Hd2dSettings:
+    return Hd2dSettings(structures=(Structure("floor", x, 0.0, id="s"),))
+
+
+def test_what_the_models_hold_counts_and_is_let_go(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rooms of one tiny part whose model is nearly all collision (one too big to be shared is another for every load):
+    the models kept alive with them stay within the bound."""
+    monkeypatch.setattr(R, "BAKED_BYTES", 5 * 512 * 1000)
+    for x in range(8):
+        build(_floor_room(float(x)), {"floor": _floor(1000)})
+        held = sum(512 * len(c.triangles) for models, _b, _s in R._baked_rooms.values() for m in models for c in m.colliders)
+        assert held <= sum(size for _m, _b, size in R._baked_rooms.values()) <= R.BAKED_BYTES
+    assert 1 < len(R._baked_rooms) < 5
+    kept = list(R._baked_rooms)
+    build(_floor_room(99.0), {"floor": _floor(3000)})  # (over half: not kept, and nothing put out for it)
+    assert list(R._baked_rooms) == kept
+
+
+def test_a_rooms_size_is_its_key_its_batches_and_its_models() -> None:
+    model = _floor(7)
+    build(Hd2dSettings(structures=(*_floor_room(1.0).structures, Structure("floor", 3.0, 2.0, id="t"))), {"floor": model})
+    (key, (models, baked, size)), = R._baked_rooms.items()
+    assert len(models) == 1 and models[0] is model
+    assert sum(len(b.vertices) + len(b.indices) for b in baked.batches) == 2 * (96 + 12)
+    assert size == len(key) + 2 * (96 + 12) + 512 + 2 * 160 + (96 + 12 + 512 * (1 + 1 + 7))  # (a batch, two spans; a part...)
+
+
+def test_two_materials_with_one_name_draw_with_the_first() -> None:
+    first, second = (Material("m", Image.new("RGBA", (1, 1), colour)) for colour in ("red", "blue"))
+    triangle = array("f", [float(i) for i in range(24)])
+    models = {"two": Model(Path("two"), [Part("a", first, triangle, array("I", [0, 1, 2])),
+                                         Part("b", second, triangle, array("I", [2, 1, 0]))])}
+    room = Hd2dSettings(structures=(Structure("two", 1.0, 2.0, id="s"),))
+    for _ in range(2):
+        facts = build(room, models)
+        assert facts == before(room, models) and facts[1] == [(("two", "m"), id(first.image), (0.0, 0.0, 0.0))]
+
+
+def test_baking_never_writes_a_model_nor_an_earlier_structure_and_adds_to_the_triangles() -> None:
+    settings, models = _room(3)
+    held = {name: [(p.vertices.tobytes(), p.indices.tobytes()) for p in m.parts] for name, m in models.items()}
+    stub = Stub(settings, models)
+    stub.triangles = 5
+    RENDERER._build_batches(stub, None)
+    assert stub.triangles == 5 + before(settings, models)[2]
+    assert {name: [(p.vertices.tobytes(), p.indices.tobytes()) for p in m.parts] for name, m in models.items()} == held
+    # many of one model, turned alike, moved apart: each its own place, as the old algorithm put it
+    row = Hd2dSettings(structures=tuple(Structure("barrel", 40.0 * i, -7.0 * i, 3.0 * i, 30.0, 1.5, f"b{i}") for i in range(9)))
+    facts = build(row, MODELS)
+    assert facts == before(row, MODELS)
+    assert len({facts[0][0][0][k * len(facts[0][0][0]) // 9:(k + 1) * len(facts[0][0][0]) // 9] for k in range(9)}) == 9
 
 
 def test_it_is_bounded_and_a_huge_room_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:

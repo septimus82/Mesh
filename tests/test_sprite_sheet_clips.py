@@ -110,7 +110,9 @@ def test_a_changed_sheet_is_seen_by_its_next_new_clip(tmp_path: Path) -> None:
     _rewrite_unnoticeably(sheet, other)
     assert manager.load_sprite_sheet(str(sheet), 32, 48, 1, 2)[0].image.getpixel((0, 0)) == (0, 200, 0, 255)
     assert manager.load_sprite_sheet(str(sheet), 32, 48, 1, 0)[0].image.getpixel((0, 0)) == (200, 0, 0, 255)  # (kept clips stay)
+    assert manager._sheet_files
     manager.clear()
+    assert not manager._sheet_files
     assert manager.load_sprite_sheet(str(sheet), 32, 48, 1, 0)[0].image.getpixel((0, 0)) == (0, 200, 0, 255)
 
 

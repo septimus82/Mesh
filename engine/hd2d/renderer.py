@@ -26,7 +26,7 @@ from engine import surface_fx
 from engine.hd2d.bloom import OUTPUTS, BloomPass
 from engine.hd2d.composite import FinalComposite, final_stage, overlay_after
 from engine.hd2d.dof import DofPass, blur_radius, character_band, dof_unavailable_reason, taps_for, view_depth
-from engine.hd2d.glb import Model, load_glb
+from engine.hd2d.glb import Model, load_glb, model_bytes
 from engine.hd2d.haze import light_of
 from engine.hd2d.haze import onset as haze_onset
 from engine.hd2d.haze import uniforms as haze_uniforms
@@ -590,10 +590,8 @@ def _baked_batches(structures: tuple[Any, ...], models: dict[str, Model],
         _baked_rooms[key] = kept  # (used last)
         return kept[1]
     baked = _bake(structures, models, heads)
-    images = {id(i): i.size[0] * i.size[1] * 4 for m in used for p in m.parts
-              for i in (p.material.image, p.material.emissive_image) if i is not None}
-    size = (len(key) + sum(len(b.vertices) + len(b.indices) for b in baked.batches) + sum(images.values())
-            + sum(4 * (len(p.vertices) + len(p.indices)) for m in used for p in m.parts))
+    size = (len(key) + sum(map(model_bytes, used))  # (and what Python adds for each batch and span)
+            + sum(len(b.vertices) + len(b.indices) + 512 + 160 * len(b.spans) for b in baked.batches))
     if size <= BAKED_BYTES // 2:
         _baked_rooms[key] = (used, baked, size)
         while sum(entry[2] for entry in _baked_rooms.values()) > BAKED_BYTES:
@@ -631,7 +629,7 @@ def _bake(structures: tuple[Any, ...], models: dict[str, Model],
             at = (st.model, number, turn)
             if at not in turned:
                 turned[at] = _turned(part.vertices, m)
-            columns, vertices = turned[at][0], turned[at][1][:]
+            columns, vertices = turned[at]  # (its positions are written over each time; extend copies them)
             for k in range(3):
                 move = m[k][3]
                 vertices[k::8] = array("f", [v + move for v in columns[k]])

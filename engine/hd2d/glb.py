@@ -383,7 +383,7 @@ def shared_glb(path: str | Path) -> Model:
         _shared[key] = kept  # (used last)
         return kept[0]
     model = load_glb(path, data)
-    size = _model_bytes(model)
+    size = model_bytes(model)
     if size <= SHARED_MODEL_BYTES // 4:
         _shared[key] = (model, size)
         while sum(bytes_ for _model, bytes_ in _shared.values()) > SHARED_MODEL_BYTES:
@@ -391,12 +391,13 @@ def shared_glb(path: str | Path) -> Model:
     return model
 
 
-def _model_bytes(model: Model) -> int:
-    """About how much memory a model holds (its vertices, indices, pictures, and 512 bytes a collision triangle)."""
+def model_bytes(model: Model) -> int:
+    """About how much memory a model holds, not less: its vertices, indices and pictures, and what Python adds for each
+    part, picture, collider and collision triangle (measured with tracemalloc: up to about 480 bytes)."""
     images = {id(i): i.size[0] * i.size[1] * 4 for p in model.parts
               for i in (p.material.image, p.material.emissive_image) if i is not None}
-    return (sum(4 * (len(p.vertices) + len(p.indices)) for p in model.parts) + sum(images.values())
-            + 512 * sum(len(c.triangles) for c in model.colliders))
+    objects = len(model.parts) + len(images) + sum(1 + len(c.triangles) for c in model.colliders)
+    return sum(4 * (len(p.vertices) + len(p.indices)) for p in model.parts) + sum(images.values()) + 512 * objects
 
 
 def load_glb(path: str | Path, data: bytes | None = None) -> Model:
