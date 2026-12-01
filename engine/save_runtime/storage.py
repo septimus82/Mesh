@@ -47,7 +47,7 @@ GAME_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
 def slug(text: str) -> str:
-    """``text`` as a lowercase file-name piece (letters, digits, '-'; "CafÃ©" â†’ "cafe"), or "" when nothing is left."""
+    """``text`` as a lowercase file-name piece (letters, digits, '-'; "Café" → "cafe"), or "" when nothing is left."""
     ascii_text = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")[:40].strip("-")
 
