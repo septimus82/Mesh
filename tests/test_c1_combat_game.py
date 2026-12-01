@@ -218,6 +218,90 @@ def test_guard_cuts_damage_never_all_and_pauses_swings(game: RealGame) -> None:
     game.key("SPACE")
 
 
+# ------------------------------------------------------------------ the windup (3, 5 and 8 ticks: snappy to deliberate)
+@pytest.fixture(params=(3, 5, 8))
+def windup(request: pytest.FixtureRequest) -> int:
+    return int(request.param)
+
+
+def _winding(g: RealGame, windup: int) -> Any:
+    """Engage the dummy in reach with ``windup`` ticks of windup, up to its first swing's start."""
+    _enter(g, SWING)
+    _place_player(g, 170, 120)
+    fighter = _fighter(g)
+    fighter.swing_windup = windup
+    g.key("SPACE")
+    for _ in range(30):
+        if fighter.swing is not None:
+            break
+        g.frames(1)
+    assert fighter.swing is not None and fighter.swing["impact"] == windup and not _hits(g)
+    return fighter
+
+
+def test_damage_lands_at_the_impact_tick_and_the_windup_is_inside_the_interval(game: RealGame, windup: int) -> None:
+    fighter = _winding(game, windup)
+    starts, impacts, hp = [fighter.tick_count], [], game.behaviour("Dummy", "Health")
+    for _ in range(4 * 60):
+        was, full = fighter.swing, hp.hp
+        game.frames(1)
+        if fighter.swing is not None and fighter.swing is not was:
+            starts.append(fighter.tick_count)
+        if hp.hp < full:
+            impacts.append(fighter.tick_count)
+        else:
+            assert hp.hp == full
+    assert len(impacts) >= 3 and [b - a for a, b in zip(starts, impacts, strict=False)] == [windup] * len(impacts)
+    assert {b - a for a, b in zip(starts, starts[1:], strict=False)} == {TICK_HZ}  # a second, whatever the windup
+    assert hp.hp == 1000.0 - 10.0 * len(impacts) == 1000.0 - 10.0 * len(_hits(game))  # (one hit each, none twice)
+    game.key("SPACE")
+
+
+def test_cancelling_in_the_windup_lands_nothing(game: RealGame, windup: int) -> None:
+    fighter = _winding(game, windup)
+    game.key("SPACE")
+    assert fighter.target is None and fighter.swing is None
+    game.frames(2 * 60)
+    assert not _hits(game) and game.behaviour("Dummy", "Health").hp == 1000.0
+
+
+def test_raising_guard_in_the_windup_drops_the_swing(game: RealGame, windup: int) -> None:
+    """A tap of Guard, let go before the impact tick, must not let the swing land after all."""
+    fighter = _winding(game, windup)
+    key = optional_arcade.arcade.key.LSHIFT
+    game.window.dispatch_event("on_key_press", key, 0)
+    game.frames(1)
+    assert fighter.guarding and fighter.swing is None and len(game.events("auto_attack_miss")) == 1
+    game.window.dispatch_event("on_key_release", key, 0)
+    game.frames(windup * FRAMES_PER_TICK + 3)
+    assert not _hits(game)  # (still inside the dropped swing's interval)
+    game.frames(60)
+    assert len(_hits(game)) == 1 and fighter.target is not None  # the rhythm goes on by itself
+    game.key("SPACE")
+
+
+def test_a_target_out_of_reach_at_the_impact_is_missed_and_the_sequence_not_restarted(game: RealGame, windup: int) -> None:
+    fighter = _winding(game, windup)
+    started, dummy = fighter.tick_count, game.named("Dummy")
+    dummy.center_x += 60.0  # (out of reach, inside the leash)
+    while fighter.swing is not None:
+        game.frames(1)
+    assert len(game.events("auto_attack_miss")) == 1 and not _hits(game)
+    dummy.center_x -= 60.0  # back at once: the next swing is the interval's, not a new start
+    while fighter.swing is None:
+        game.frames(1)
+    assert fighter.tick_count - started == TICK_HZ and fighter.target is dummy
+    game.key("SPACE")
+
+
+def test_a_target_beaten_during_the_windup_takes_no_queued_hit(game: RealGame, windup: int) -> None:
+    fighter = _winding(game, windup)
+    game.behaviour("Dummy", "Health").apply_damage(5000.0, source_entity="test")
+    game.frames(2 * 60)
+    assert fighter.target is None and fighter.swing is None and not _hits(game)
+    assert game.behaviour("Other", "Health").hp == 1000.0  # (nor does it fall on another)
+
+
 # ------------------------------------------------------------------ PatternAttacker
 def _snapper(g: RealGame) -> Any:
     return g.behaviour("Snapper", "PatternAttacker")

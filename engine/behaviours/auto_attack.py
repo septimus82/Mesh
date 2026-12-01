@@ -10,7 +10,8 @@
 - **Heavy Strike** (``heavy_key``, F): a stronger swing at the engaged target (or the nearest valid one), on its own
   ``heavy_cooldown``. Ordinary swings carry on after it.
 - **Guard** (``guard_key`` held, Left Shift): incoming damage is cut by ``guard_share`` (engine.combat_model,
-  TargetState.guard: never all of it) while held; no swings land meanwhile, and they resume when it is let go.
+  TargetState.guard: never all of it) while held; no swings land meanwhile, and they resume when it is let go. Raising it drops an
+  ordinary swing still winding up (``auto_attack_miss``; its interval runs on), so none lands late when it is let go.
 
 Rules and timing come from engine.combat_phases, stepped at its fixed TICK_HZ: a swing's impact is ``swing_windup``
 after it starts, and it lands only if the target is still valid and in reach then. Damage goes through the target's
@@ -236,6 +237,9 @@ class AutoAttack(Behaviour):
         body: Any = self.entity
         body.mesh_guard = self.guard_share if on else 0.0  # read by Health.apply_damage
         self._emit("guard_started" if on else "guard_ended", None)
+        if on and self.swing is not None and not self.swing["heavy"]:
+            target, self.swing = self.swing["target"], None
+            self._emit("auto_attack_miss", target, heavy=False)
 
     # ------------------------------------------------------------------ the fixed tick
     def update(self, dt: float) -> None:
