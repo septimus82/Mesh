@@ -1,4 +1,4 @@
-"""Model.bounds (its vertex columns' least and greatest, worked out once) gives what the old vertex loop gave, bit for bit."""
+"""Model.box (its vertex columns' least and greatest, worked out once) and Model.bounds give what the old vertex loop gave, bit for bit."""
 
 from __future__ import annotations
 
@@ -43,11 +43,12 @@ def _model(*columns: list[tuple[float, float, float]]) -> Model:
     ([(math.inf, -math.inf, 0.0), (1.0, 1.0, 1.0)],)])
 def test_bounds_are_the_old_loops_bit_for_bit(columns: Any) -> None:
     model = _model(*columns)
-    assert _bits(model.bounds()) == _bits(_bounds_before(model)) == _bits(model.bounds())
+    assert _bits(model.box) == _bits(_bounds_before(model)) == _bits(model.bounds())
+    assert model.box is model.box
 
 
 @pytest.mark.integration
 def test_bounds_of_real_models_are_the_old_loops() -> None:
     for path in [REPO / "tooling" / "hd2d_lab" / "assets" / "stone_outpost.glb", *sorted((REPO / "assets").rglob("*.glb"))]:
         model = load_glb(path)
-        assert _bits(model.bounds()) == _bits(_bounds_before(model)), path.name
+        assert _bits(model.box) == _bits(_bounds_before(model)) == _bits(model.bounds()), path.name

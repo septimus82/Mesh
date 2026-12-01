@@ -300,7 +300,7 @@ def lamp_fixtures(lamp: tuple[float, float, float], structures: Any, models: dic
         model = models.get(st.model)
         if model is None or not model.parts or st.scale <= 0:
             continue
-        lo, hi = model.bounds()
+        lo, hi = model.box
         if max(hi[0] - lo[0], hi[1] - lo[1]) * st.scale > FIXTURE_MAX_M:
             continue
         # the lamp in the model's own space: undo the placement (move, turn about Z, scale; renderer._placement)

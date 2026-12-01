@@ -18,7 +18,7 @@ the CPU (`glFinish` moved nothing): pure-Python work done again on every load.
 | `Model.bounds`, a vertex walk per structure | 82 | 83 | 19 |
 | Sculpted ground's chunks | 109 | 110 | - |
 
-With the work below gone (door to first frame, median): the village's first visit 3449 -> 1125 ms, going back to it 1510 ->
+With what is below (door to first frame, median): the village's first visit 3449 -> about 1170 ms, going back to it 1510 ->
 391 ms, going back to the cottage 336 -> 168 ms.
 
 ## What is kept
@@ -42,7 +42,10 @@ counted twice); the two rooms above hold about 15 MB.
 - **Paths** are resolved, and contained in the content roots, on every load: a folder swapped for a link out of the
   project is refused on the next load.
 - **Mesh Studio**: while structures are dragged, batches are made for the moment and not kept; sculpting makes its own
-  chunks. A room reloaded after an edit has other fields, so other keys.
+  chunks, and measures the room's box, by the old arithmetic at its old cost: the terrain gate (#422, CI-422A) compares
+  sculpting's frames with recorded ones, and this is about loading. So a first visit makes its ground's chunks as before
+  (about 100 ms in the village), and only loads use `Model.box`, worked out once; `Model.bounds` is as it was. A room
+  reloaded after an edit has other fields, so other keys.
 - **Another project** has other paths, models and fields. Nothing needs clearing.
 - **Content roots** are taken as they were only while the pinned config names its folder absolutely with no link on the
   way; through a link, relative, or with nothing pinned they are worked out every time. What is new: if the project's
