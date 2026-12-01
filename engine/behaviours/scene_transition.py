@@ -252,14 +252,21 @@ class SceneTransition(Behaviour):
             return
         if self.once and self._triggered:
             return
-        from engine.scene_runtime.transitions import fade_target  # noqa: PLC0415
+        from engine.scene_runtime.transitions import menu_fade_running  # noqa: PLC0415
 
         controller = getattr(self.window, "scene_controller", None)
-        if fade_target(controller) is not None and not getattr(controller, "_carry_player_hp", False):
-            return  # a menu / load / New Game change is fading out: a door doesn't take it over (E31)
+        if menu_fade_running(controller):
+            return  # (a door doesn't take over a menu / load / New Game change that is fading out: E31)
         if self.once:
             self._triggered = True
-        self._requested = True  # (a touch door asks once per crossing: see update)
+        self._requested = True  # (a touch door asks once per crossing; set first so an emit that re-enters can't ask twice)
+        try:
+            self._ask(reason, actor, controller)
+        except Exception:
+            self._requested = False  # (nothing was asked: the next frame in the doorway tries again, as it always did)
+            raise
+
+    def _ask(self, reason: str, actor: Sprite | None, controller: Any) -> None:
         spawn_id = self.spawn_id or None
         if spawn_id:
             setter = getattr(self.window, "set_next_spawn_point", None)

@@ -74,13 +74,19 @@ def fade_target(controller: Any) -> list[Any] | None:
     return target if target is not None and getattr(overlay, "is_fading_out", False) else None
 
 
+def menu_fade_running(controller: Any) -> bool:
+    """A fade-out is running whose request left the HP carry mark clear: New Game, Continue, a menu or a load, not a
+    door or a scene exit (those set the mark). A door or exit does not take such a change over."""
+    return fade_target(controller) is not None and not getattr(controller, "_carry_player_hp", False)
+
+
 def queue_scene_change(controller: Any, scene_path: str, *, spawn_id: str | None = None) -> None:
     """Request that the game switches to another scene at the end of the frame."""
     scene_path = _resolve_scene_path(controller, scene_path)
     if not scene_path:
         return
-    if fade_target(controller) is not None and not getattr(controller, "_carry_player_hp", False):
-        return  # a menu / load / New Game change is fading out: a scene exit doesn't take it over (E31)
+    if menu_fade_running(controller):
+        return  # (a scene exit doesn't take over a menu / load / New Game change that is fading out: E31)
     controller._carry_player_hp = True  # a gameplay room change: the player's HP goes with them (N1)
     if _try_fade_scene_change(controller, scene_path, spawn_id=spawn_id):
         return
@@ -106,10 +112,13 @@ def _try_fade_scene_change(controller: Any, scene_path: str, spawn_id: str | Non
     controller._fade_target = target = [scene_path, spawn_id]
 
     def _complete() -> None:
-        if controller._fade_target is target:  # (a load since made this change stale: only the fade-in remains)
-            controller._fade_target = None
-            perform_scene_change(controller, str(target[0]), spawn_id=target[1])
-        overlay.start_fade_in(fade_in_s, after_load=True)
+        try:
+            if controller._fade_target is target:  # (a load since made this change stale: only the fade-in remains)
+                controller._fade_target = None
+                perform_scene_change(controller, str(target[0]), spawn_id=target[1])
+        finally:  # (also when the load raised: the screen comes back; and not over a change asked for during the load)
+            if not overlay.is_fading_out:
+                overlay.start_fade_in(fade_in_s, after_load=True)
 
     overlay.start_fade_out(fade_out_s, on_complete=_complete)
     return True

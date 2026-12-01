@@ -30,9 +30,9 @@ def arena(tmp_path: Path) -> Iterator[Arena]:
         close_window(window)
 
 
-def _door(target: Path, **extra: Any) -> dict[str, Any]:
+def _door(target: Path, door_id: str = "door", **extra: Any) -> dict[str, Any]:
     config = {"target_scene": str(target), "trigger_on_touch": True, "once": False, **extra}
-    return {"id": "door", "name": "Door", "x": 50, "y": 50, "sprite": "assets/placeholder.png",
+    return {"id": door_id, "name": door_id.title(), "x": 50, "y": 50, "sprite": "assets/placeholder.png",
             "behaviours": ["SceneTransition"], "behaviour_config": {"SceneTransition": config}}
 
 
@@ -77,6 +77,7 @@ def test_a_touch_door_with_the_fade_on_changes_the_room_once_and_fades_in(arena:
     peak = alphas.index(255.0)
     assert all(a <= b for a, b in zip(alphas[:peak], alphas[1: peak + 1]))  # climbs to black without a restart
     assert not overlay.is_active and alphas[-1] == 0.0  # and it faded in again
+    assert arena.controller._fade_target is None  # (spent at completion, not left for a later look)
     assert overlay in arena.window.ui_controller.ui_elements  # (the rebuilt UI still holds the same overlay)
     assert not overlay.blocks_input  # (the fade held the player's input while it ran, and lets go)
 
@@ -168,9 +169,10 @@ def test_walking_back_into_the_same_door_is_a_new_crossing(arena: Arena) -> None
 
 # ---- round 2 -------------------------------------------------------------------------------------------------
 
-def _scene_exit(target: Path) -> dict[str, Any]:
+def _scene_exit(target: Path, spawn: str = "") -> dict[str, Any]:
     return {"id": "exit", "name": "Exit", "x": 400, "y": 400, "sprite": "assets/placeholder.png",
-            "behaviours": ["SceneExit"], "behaviour_config": {"SceneExit": {"target_scene": str(target)}}}
+            "behaviours": ["SceneExit"],
+            "behaviour_config": {"SceneExit": {"target_scene": str(target), "target_spawn": spawn}}}
 
 
 def test_a_zero_fade_out_still_carries_hp_and_leaves_no_mark_and_loads_outside_the_behaviour(arena: Arena) -> None:
@@ -255,7 +257,6 @@ def test_a_scene_exit_asks_once_and_a_menu_request_beats_it(arena: Arena) -> Non
     arena.write_room(hero(), _scene_exit(exit_target))
     arena.enter()
     _fade(arena, out_s=0.4)
-    arena.window.event_bus.subscribe("scene_transition", lambda e: None)
     for _ in range(3):
         arena.window.emit_signal("use_exit")
     alphas = _run(arena, 0.1)
@@ -278,11 +279,213 @@ def test_a_long_load_frame_does_not_eat_the_fade_in(arena: Arena) -> None:
     other = _room(arena, "hollow")
     _walk_into(arena, _door(other))
     _fade(arena, out_s=0.2, in_s=0.3)
-    while arena.controller.current_scene_path != str(other):
+    for _ in range(120):  # (bounded: a door that never changes the room fails here, it does not hang)
+        if arena.controller.current_scene_path == str(other):
+            break
         arena.window.on_update(DT)
+    assert arena.controller.current_scene_path == str(other)
     overlay = arena.window.transition_fade_overlay
     arena.window.on_update(1.2)  # the frame the load took
     assert overlay.is_active and overlay.alpha > 200
     alphas = _run(arena, 0.35)
     assert not overlay.is_active
     assert any(0 < a < 255 for a in alphas)  # it was seen fading
+
+
+# ---- review round --------------------------------------------------------------------------------------------
+
+def _door_behaviour(arena: Arena, door_id: str = "door") -> Any:
+    return next(b for b in arena.by_id(door_id).mesh_behaviours_runtime if type(b).__name__ == "SceneTransition")
+
+
+def _spawns_applied(arena: Arena) -> list[Any]:
+    """The spawn ids perform_scene_change passes to apply_spawn (it calls through)."""
+    calls: list[Any] = []
+    real = arena.controller.apply_spawn
+
+    def spy(spawn_id: Any) -> Any:
+        calls.append(spawn_id)
+        return real(spawn_id)
+
+    arena.controller.apply_spawn = spy
+    return calls
+
+
+def test_a_faded_change_keeps_its_spawn_id_through_the_fade(arena: Arena) -> None:
+    first = _room(arena, "first")
+    arena.write_room(hero())
+    arena.enter()
+    _fade(arena)
+    calls = _spawns_applied(arena)
+    arena.window.queue_scene_change(str(first), spawn_id="west")
+    _run(arena, 0.5)
+    assert arena.controller.current_scene_path == str(first)
+    assert calls == ["west"]
+
+
+def test_a_newer_request_replaces_the_spawn_with_the_destination(arena: Arena) -> None:
+    first, second = _room(arena, "first"), _room(arena, "second")
+    arena.write_room(hero())
+    arena.enter()
+    _fade(arena, out_s=0.4)
+    calls = _spawns_applied(arena)
+    arena.window.queue_scene_change(str(first), spawn_id="west")
+    _run(arena, 0.1)
+    arena.window.queue_scene_change(str(second), spawn_id="east")
+    _run(arena, 0.6)
+    assert arena.controller.current_scene_path == str(second)
+    assert calls == ["east"]
+
+
+def test_the_newest_door_replaces_another_doors_destination(arena: Arena) -> None:
+    first, second = _room(arena, "first"), _room(arena, "second")
+    seen = _walk_into(arena, _door(first, "door_a"), _door(second, "door_b"))
+    _fade(arena)
+    _run(arena, 0.5)
+    assert len(seen) == 2  # both doors were asked (neither refused the other)
+    assert arena.controller.current_scene_path == str(seen[-1].payload["target_scene"])
+
+
+def test_a_scene_exit_replaces_a_doors_destination(arena: Arena) -> None:
+    first, second = _room(arena, "first"), _room(arena, "second")
+    _walk_into(arena, _door(first), _scene_exit(second))
+    _fade(arena, out_s=0.4)
+    _run(arena, 0.1)
+    arena.window.emit_signal("use_exit")
+    _run(arena, 0.6)
+    assert arena.controller.current_scene_path == str(second)
+
+
+def test_a_door_refused_by_a_menu_fade_is_neither_latched_nor_spent(arena: Arena) -> None:
+    menu_target, door_target = _room(arena, "menu_room"), _room(arena, "door_room")
+    seen = _walk_into(arena, _door(door_target, once=True))
+    _fade(arena, out_s=0.4)
+    arena.window.request_scene_change(str(menu_target))
+    door = _door_behaviour(arena)
+    for _ in range(3):
+        door.update(DT)  # the hero stands in the doorway
+    assert door._requested is False and door._triggered is False
+    assert seen == []
+    _run(arena, 0.6)
+    assert arena.controller.current_scene_path == str(menu_target)
+
+
+def test_a_flag_gate_opening_while_the_player_stands_in_the_doorway_lets_the_door_ask(arena: Arena) -> None:
+    other = _room(arena, "hollow")
+    locked = _door(other)
+    locked["require_flags"] = ["key"]
+    arena.window.set_flag("key", True)  # (the room is built with the door in it)
+    seen = _walk_into(arena, locked)
+    door = _door_behaviour(arena)
+    arena.window.set_flag("key", False)
+    for _ in range(3):
+        door.update(DT)
+    assert seen == [] and door._requested is False
+    arena.window.set_flag("key", True)
+    door.update(DT)
+    assert len(seen) == 1 and door._requested is True
+
+
+@pytest.mark.parametrize("asked_by", ["request", "queue"])
+def test_a_request_made_while_a_room_loads_is_not_dropped_by_the_fade_in(arena: Arena, asked_by: str) -> None:
+    second, third = _room(arena, "second"), _room(arena, "third")
+    _walk_into(arena, _door(second))
+    set_hp(arena.by_id("hero"), 7)
+    _fade(arena)
+    real_load = arena.controller.load_scene
+
+    def load(path: str) -> Any:
+        out = real_load(path)
+        if path == str(second):  # (a behaviour of the new room asks, as it starts)
+            ask = arena.window.queue_scene_change if asked_by == "queue" else arena.window.request_scene_change
+            ask(str(third))
+        return out
+
+    arena.controller.load_scene = load
+    _run(arena, 1.0)
+    assert arena.controller.current_scene_path == str(third)
+    # a queued (door-like) room change carries the HP, a requested (menu-like) one does not
+    assert hp_of(arena.by_id("hero")) == (7 if asked_by == "queue" else 10)
+    assert arena.controller._fade_target is None
+    assert not arena.window.transition_fade_overlay.is_active
+
+
+def test_a_load_that_raises_inside_the_fade_still_gives_the_screen_back(arena: Arena) -> None:
+    other = _room(arena, "hollow")
+    arena.write_room(hero())
+    arena.enter()
+    _fade(arena)
+    real_load = arena.controller.load_scene
+
+    def load(path: str) -> Any:
+        if path == str(other):
+            raise RuntimeError("the room is broken")
+        return real_load(path)
+
+    arena.controller.load_scene = load
+    arena.window.request_scene_change(str(other))
+    with pytest.raises(RuntimeError, match="the room is broken"):  # (it still propagates)
+        for _ in range(60):
+            arena.window.on_update(DT)
+    overlay = arena.window.transition_fade_overlay
+    assert overlay.is_active and overlay.alpha == 255.0
+    _run(arena, 0.5)
+    assert not overlay.is_active and not overlay.blocks_input and overlay.alpha == 0.0
+    assert arena.controller._fade_target is None
+
+
+def test_a_request_that_raises_leaves_the_door_free_to_ask_again(arena: Arena) -> None:
+    other = _room(arena, "hollow")
+    seen = _walk_into(arena, _door(other))
+    door = _door_behaviour(arena)
+    real_emit = arena.window.emit_signal
+    calls: list[int] = []
+
+    def emit(name: str, **payload: Any) -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("a listener broke")
+        real_emit(name, **payload)
+
+    arena.window.emit_signal = emit
+    with pytest.raises(RuntimeError):
+        door.update(DT)
+    assert door._requested is False  # nothing was asked
+    door.update(DT)
+    assert door._requested is True and len(seen) == 1
+
+
+def test_an_emit_that_walks_back_into_the_door_asks_once(arena: Arena) -> None:
+    other = _room(arena, "hollow")
+    seen = _walk_into(arena, _door(other))
+    door = _door_behaviour(arena)
+    real_emit = arena.window.emit_signal
+    asked: list[str] = []
+    real_request = arena.window.request_scene_change
+    arena.window.request_scene_change = lambda path: (asked.append(path), real_request(path))[1]
+
+    def emit(name: str, **payload: Any) -> None:
+        real_emit(name, **payload)
+        door.update(DT)  # a listener that reaches the door again, synchronously
+
+    arena.window.emit_signal = emit
+    door.update(DT)
+    assert len(seen) == 1 and asked == [str(other)]
+
+
+def test_the_interaction_debugger_knows_a_latched_door_and_a_menu_fade(arena: Arena) -> None:
+    from engine.runtime_diagnose import _touch
+
+    other, menu_target = _room(arena, "hollow"), _room(arena, "menu_room")
+    _walk_into(arena, _door(other))
+    _fade(arena, out_s=0.4)
+    door, sprite, actor = _door_behaviour(arena), arena.by_id("door"), arena.by_id("hero")
+
+    def rules() -> dict[str, Any]:
+        return {r["code"]: r["ok"] for r in _touch(sprite, actor, door, lambda name: False)["rules"]}
+
+    assert rules()["not_asked_yet"] is True and rules()["no_menu_change"] is True
+    door.update(DT)  # it asks; the player stands in the doorway
+    assert rules()["not_asked_yet"] is False
+    arena.window.request_scene_change(str(menu_target))  # (a menu change takes over the fade)
+    assert rules()["no_menu_change"] is False

@@ -79,3 +79,11 @@ def test_a_fade_in_started_after_a_load_counts_the_load_frame_as_one_frame() -> 
     assert overlay.is_active and 200.0 < overlay.alpha < 255.0
     overlay.update(0.2)
     assert not overlay.is_active
+
+
+def test_a_fade_out_started_before_the_capped_load_frame_counts_every_frame() -> None:
+    overlay = TransitionFadeOverlay(SimpleNamespace(width=100, height=100))
+    overlay.start_fade_in(0.2, after_load=True)
+    overlay.start_fade_out(1.0)  # (a new fade begins before the capped frame came)
+    overlay.update(0.5)
+    assert overlay.alpha == pytest.approx(127.5)
