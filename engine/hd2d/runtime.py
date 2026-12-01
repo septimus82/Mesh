@@ -68,7 +68,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
     raw = settings.get("hd2d") if isinstance(settings, dict) else None
     if raw is None:
         return
-    from engine.hd2d.glb import GlbError  # noqa: PLC0415  # only HD-2D scenes load the 3D code
+    from engine.hd2d.glb import GlbError, Model, shared_glb  # noqa: PLC0415  # only HD-2D scenes load the 3D code
     from engine.hd2d.renderer import Hd2dRenderer  # noqa: PLC0415
     from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d, parse_scene_lights  # noqa: PLC0415
     from engine.paths import resolve_path  # noqa: PLC0415
@@ -108,8 +108,12 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         # scatter model that can't be read is left out, and the scatter layer sets it aside and says so, as before.
         # R4B: its ponds that block or are waded to a depth do so by their outline; a room without a World keeps their
         # 2D box, as before)
+        models: dict[str, Model] = {}  # (this room's alone; each path is resolved, and contained, on every load)
+        for st in hd2d.structures:
+            if st.model not in models:
+                models[st.model] = shared_glb(resolve(st.model))
         collision, models, _set_aside = build_world(hd2d, scene.get("entities") if isinstance(scene, dict) else None,
-                                                    resolve)
+                                                    resolve, models=models)
         window.hd2d_renderer = Hd2dRenderer(window, hd2d, resolve, models=models)  # (drawn from the same models)
         if hd2d.dof_error:  # (a block that can't be read: off, the rest of the room stands)
             window.hd2d_dof_message = f"its depth of field is set aside (off): {hd2d.dof_error}"

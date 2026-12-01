@@ -20,12 +20,15 @@ Anything else is refused with a ``GlbError`` that says what and where (skins, an
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
 import struct
 from array import array
+from collections import OrderedDict
 from dataclasses import dataclass, field
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -99,15 +102,19 @@ class Model:
     path: Path
     parts: list[Part] = field(default_factory=list)
     colliders: list[Collider] = field(default_factory=list)
+    _bounds: tuple[tuple[float, float, float], tuple[float, float, float]] | None = field(
+        default=None, init=False, repr=False, compare=False)
 
     def bounds(self) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-        lo, hi = [math.inf] * 3, [-math.inf] * 3
-        for part in self.parts:
-            v = part.vertices
-            for i in range(0, len(v), 8):
+        """Its drawn parts' box. Worked out once: a Model is never changed after it is read."""
+        if self._bounds is None:
+            lo, hi = [math.inf] * 3, [-math.inf] * 3
+            for part in self.parts:
                 for k in range(3):
-                    lo[k], hi[k] = min(lo[k], v[i + k]), max(hi[k], v[i + k])
-        return (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])
+                    column = part.vertices[k::8]
+                    lo[k], hi[k] = min(chain((lo[k],), column)), max(chain((hi[k],), column))
+            self._bounds = (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])
+        return self._bounds
 
 
 def _mul(a: Matrix, b: Matrix) -> Matrix:
@@ -153,13 +160,17 @@ def _json_chunk(chunk: bytes, where: object) -> dict:
     return doc
 
 
+def _file_bytes(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        raise GlbError(f"{path}: can't be read ({exc.strerror or exc})") from exc
+
+
 class _Reader:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, data: bytes | None = None) -> None:
         self.path = path
-        try:
-            data = path.read_bytes()
-        except OSError as exc:
-            raise GlbError(f"{path}: can't be read ({exc.strerror or exc})") from exc
+        data = _file_bytes(path) if data is None else data
         if len(data) < 12 or data[:4] != b"glTF":
             raise GlbError(f"{path}: not a GLB file (export from Blender as glTF Binary, .glb)")
         version, length = struct.unpack_from("<II", data, 4)
@@ -204,9 +215,13 @@ class _Reader:
         if start + stride * (count - 1) + size * comps > len(self.bin):
             raise self.fail(f"accessor {index} runs past the end of the binary chunk")
         values: list[Any] = []
-        for i in range(count):
-            row = struct.unpack_from(f"<{comps}{fmt}", self.bin, start + i * stride)
-            values.append(row if comps > 1 else row[0])
+        if stride == size * comps and start >= 0 and count > 0:  # (packed, as Blender writes them)
+            rows = struct.iter_unpack(f"<{comps}{fmt}", memoryview(self.bin)[start:start + stride * count])
+            values = list(rows) if comps > 1 else [row[0] for row in rows]
+        else:
+            for i in range(count):
+                row = struct.unpack_from(f"<{comps}{fmt}", self.bin, start + i * stride)
+                values.append(row if comps > 1 else row[0])
         if acc.get("normalized"):
             top = float((1 << (8 * size - (0 if fmt.isupper() else 1))) - 1)
             values = [tuple(v / top for v in row) if comps > 1 else row / top for row in values]
@@ -352,19 +367,69 @@ def contained(root: str | Path, rel: str) -> bool:
     return target == base or base in target.parents
 
 
-def load_glb(path: str | Path) -> Model:
-    """A GLB file as a Model (Z-up metres). Raises GlbError, naming the file and the problem: a file that isn't
-    well-formed glTF (a missing or wrong-typed key, an index out of range) included, never another exception."""
+# The models of the rooms played last, by path and the file's content (never its times): going back to a room reads each
+# file and compares its bytes, but doesn't decode it. At most this much; a model over a quarter of it isn't kept.
+SHARED_MODEL_BYTES = 64 * 1024 * 1024
+_shared: OrderedDict[tuple[str, bytes], tuple[Model, int]] = OrderedDict()
+
+
+def shared_glb(path: str | Path) -> Model:
+    """``load_glb``, sharing the Model with whoever else reads the same file with the same content: never change it.
+    Every call reads the file, so a changed (or unreadable) one is seen as ``load_glb`` sees it."""
+    data = _file_bytes(Path(path))
+    key = (str(path), hashlib.sha256(data).digest())
+    kept = _shared.pop(key, None)
+    if kept is not None:
+        _shared[key] = kept  # (used last)
+        return kept[0]
+    model = load_glb(path, data)
+    size = model_bytes(model)
+    if size <= SHARED_MODEL_BYTES // 4:
+        _shared[key] = (model, size)
+        while sum(bytes_ for _model, bytes_ in _shared.values()) > SHARED_MODEL_BYTES:
+            _shared.popitem(last=False)
+    return model
+
+
+def model_bytes(model: Model) -> int:
+    """About how much memory a model holds, not less: its vertices, indices and pictures, and what Python adds for itself
+    and each part, picture, collider and collision triangle (measured with tracemalloc: up to about 480 bytes, a model 1000)."""
+    images = {id(i): i.size[0] * i.size[1] * 4 for p in model.parts
+              for i in (p.material.image, p.material.emissive_image) if i is not None}
+    objects = 2 + len(model.parts) + len(images) + sum(1 + len(c.triangles) for c in model.colliders)
+    return sum(4 * (len(p.vertices) + len(p.indices)) for p in model.parts) + sum(images.values()) + 512 * objects
+
+
+def load_glb(path: str | Path, data: bytes | None = None) -> Model:
+    """A GLB file (``data``: its bytes, already read) as a Model (Z-up metres). Raises GlbError, naming the file and the
+    problem: a file that isn't well-formed glTF (a missing or wrong-typed key, an index out of range) included, never
+    another exception."""
     try:
-        return _load_glb(path)
+        return _load_glb(path, data)
     except GlbError:
         raise
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, struct.error, RecursionError) as exc:
         raise GlbError(f"{path}: malformed glTF ({type(exc).__name__}: {exc}); re-export it from Blender") from exc
 
 
-def _load_glb(path: str | Path) -> Model:
-    reader = _Reader(Path(path))
+def _vertices(rows: list[tuple[Any, Any, Any]], world: Matrix, nmat: Matrix) -> array:
+    """The vertices (position, normal, uv) of a primitive, placed, a column at a time. (``sum``, not ``+``: from Python
+    3.12 it adds floats more exactly, and what was read has always been its sums.)"""
+    out = array("f", bytes(32 * len(rows)))
+    for r in range(3):
+        a, b, c, d = world[r]
+        out[r::8] = array("f", [sum((a * x, b * y, c * z, d * 1.0)) for (x, y, z), _n, _uv in rows])
+    normals = [[sum((row[0] * x, row[1] * y, row[2] * z)) for _p, (x, y, z), _uv in rows] for row in nmat]
+    lengths = [math.sqrt(x ** 2 + y ** 2 + z ** 2) or 1.0 for x, y, z in zip(*normals)]
+    for r, column in enumerate(normals):
+        out[3 + r::8] = array("f", [n / length for n, length in zip(column, lengths)])
+    out[6::8] = array("f", [u for _p, _n, (u, _v) in rows])
+    out[7::8] = array("f", [v for _p, _n, (_u, v) in rows])
+    return out
+
+
+def _load_glb(path: str | Path, data: bytes | None = None) -> Model:
+    reader = _Reader(Path(path), data)
     doc = reader.doc or {}
     materials = reader.materials()
     model = Model(Path(path))
@@ -394,12 +459,7 @@ def _load_glb(path: str | Path) -> Model:
                 idx = reader.accessor(prim["indices"], "SCALAR") if "indices" in prim else list(range(len(pos)))
                 if idx and max(idx) >= len(pos):
                     raise reader.fail(f"{where} has an index past its {len(pos)} vertices")
-                verts = array("f")
-                for (px, py, pz), (nx, ny, nz), (u, v) in zip(pos, nrm, uvs):
-                    w = [sum(world[r][c] * q for c, q in enumerate((px, py, pz, 1.0))) for r in range(3)]
-                    n = [sum(nmat[r][c] * q for c, q in enumerate((nx, ny, nz))) for r in range(3)]
-                    length = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) or 1.0
-                    verts.extend((w[0], w[1], w[2], n[0] / length, n[1] / length, n[2] / length, u, v))
+                verts = _vertices(list(zip(pos, nrm, uvs)), world, nmat)
                 material = materials[prim.get("material", 0)] if materials else Material("default", None)
                 model.parts.append(Part(str(node.get("name", index)), material, verts, array("I", idx)))
         for child in node.get("children", []):
