@@ -267,6 +267,10 @@ def _touch(sprite: Any, actor: Any, transition: Any, flag: Any) -> Doc:
         overlapping = bool(optional_arcade.arcade.check_for_collision(sprite, actor))
     tag, target = str(getattr(actor, "mesh_tag", "") or ""), transition.target_tag
     hidden = transition.hidden_by_show_when()
+    from engine.scene_runtime.transitions import menu_fade_running  # noqa: PLC0415
+
+    asked = bool(transition._requested) and overlapping  # (it asked once for this crossing: not again until they step out)
+    menu = menu_fade_running(getattr(transition.window, "scene_controller", None))
     return {"by_touch": True, "rules": [
         _cond("shown", not hidden, "Its \"Show when\" is met." if not hidden else
               "It is hidden by its \"Show when\": walking into it does nothing until it shows."),
@@ -279,7 +283,11 @@ def _touch(sprite: Any, actor: Any, transition: Any, flag: Any) -> Doc:
               f"Only something tagged '{target}' sets it off; the player is tagged '{tag}'.", target_tag=target,
               player_tag=tag),
         _cond("overlapping", overlapping, "The player is in its doorway now." if overlapping else
-              "The player isn't in its doorway: walk into it.")]}
+              "The player isn't in its doorway: walk into it."),
+        _cond("not_asked_yet", not asked, "It hasn't asked for its room for this crossing." if not asked else
+              "It has asked for its room already: it asks again after the player steps out of the doorway and back in."),
+        _cond("no_menu_change", not menu, "No menu or load change is fading out." if not menu else
+              "A menu or load change is fading out: walking into the door does nothing until it is done.")]}
 
 
 def diagnose(studio: Any, entity_id: str) -> Doc:
