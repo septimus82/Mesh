@@ -22,10 +22,13 @@ class _Assets:
 
 
 class _Held:
-    """A movement key held down the whole time (right)."""
+    """A movement key held down the whole time (right by default; ``up`` too for a diagonal)."""
+
+    def __init__(self, x: float = 1.0, y: float = 0.0) -> None:
+        self.x, self.y = x, y
 
     def get_axis(self, negative_action: str, positive_action: str) -> float:
-        return 1.0 if "right" in positive_action else 0.0
+        return self.x if "right" in positive_action else self.y
 
     def is_action_down(self, action: str) -> bool:
         return False
@@ -105,3 +108,15 @@ def test_scripted_walk_of_the_blocked_player_still_animates() -> None:
         entity.center_y += 10.0
         _frame(entity)
     assert animator.current_state == "walk_up"
+
+
+@pytest.mark.parametrize("held", [(0.0, 1.0), (1.0, 1.0), (-1.0, 0.0), (0.0, -1.0)])
+def test_blocking_zeroes_both_velocity_axes_whichever_way_the_key_is_held(held: tuple[float, float]) -> None:
+    window, entity, _controller, _animator = _rig()
+    window.input = _Held(*held)
+    _frame(entity)
+    assert (entity.mesh_velocity_x, entity.mesh_velocity_y) != (0.0, 0.0)
+    window.blocked = True
+    _frame(entity)
+    assert entity.mesh_velocity_x == 0.0
+    assert entity.mesh_velocity_y == 0.0

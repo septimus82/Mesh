@@ -63,8 +63,8 @@ class PlayerController(Behaviour):
                     self._action_state,
                 )
             self._sync_animation_state(0.0, 0.0)
-            sprite_: Any = self.entity  # standing still: the Animator reads these (a scripted move is measured by position)
-            sprite_.mesh_velocity_x = sprite_.mesh_velocity_y = 0.0
+            blocked_sprite: Any = self.entity  # standing still: the Animator reads these (a scripted move is measured by position)
+            blocked_sprite.mesh_velocity_x = blocked_sprite.mesh_velocity_y = 0.0
             return
 
         decision = None
