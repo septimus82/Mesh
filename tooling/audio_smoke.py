@@ -181,7 +181,9 @@ def game_checks(project: Path, out: Path) -> dict[str, Any]:
             track.player.seek(track.player.source.duration - 0.5)
             before = float(track.player.time)
             run.play(1.2)
-            report["mp3_loops"] = {"before_end_s": round(before, 2), "after_s": round(float(track.player.time), 2),
+            report["mp3_loops"] = {"before_end_s": round(before, 2),
+                                   # (the player's clock runs on over the join: where it is in the file)
+                                   "after_s": round(float(track.player.time) % float(track.player.source.duration), 2),
                                    "duration_s": round(float(track.player.source.duration), 2),
                                    "playing": bool(track.player.playing), "same_player": run.track() is track}
 
