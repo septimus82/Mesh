@@ -38,6 +38,7 @@ def _fake_user(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     for name in ("APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HOME", "USERPROFILE"):
         env[name] = str(fake)
     env["HOMEDRIVE"], env["HOMEPATH"] = "", str(fake)
+    env["XDG_CACHE_HOME"] = str(tmp_path / "cache")  # (a graphics driver's shader cache is not Mesh's: Mesa on Linux)
     env["PYTHONPATH"] = os.pathsep.join([str(REPO), str(REPO / "tooling")])
     return fake, env
 
@@ -159,6 +160,13 @@ def test_pytest_being_loaded_is_a_signal_on_its_own(tmp_path: Path) -> None:
     done = _run("import pytest\nfrom engine import projects\nprint(projects.user_data_dir())", env, tmp_path)
     assert done.returncode != 0 and "MESH_USER_DIR" in done.stderr
     assert _files(fake) == []
+
+
+def test_a_fallback_that_is_reached_is_refused_even_with_its_override_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The guard fails closed: a caller that ignored its override and fell back is refused, not let through."""
+    monkeypatch.setenv("MESH_USER_DIR", "anywhere")
+    with pytest.raises(guard.RealUserDataError, match="MESH_USER_DIR"):
+        guard.require_override("MESH_USER_DIR", "the user folder")
 
 
 def test_the_message_says_a_file_for_the_settings_path(tmp_path: Path) -> None:
