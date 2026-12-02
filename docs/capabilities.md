@@ -1,0 +1,163 @@
+# What Mesh can do
+
+One line per feature: what it does, how a game turns it on, its main limit, and where the full help is. Read this
+before building a feature in a game's own code, or before saying the engine can't do something. If a feature is here,
+use it; if it is missing or too limited, report the gap to the engine instead of rebuilding it in the game.
+
+How to turn things on:
+
+- **Studio:** Mesh Studio (`mesh edit`), the editor. Panels named below.
+- **Room edit:** a checked edit an AI or a script makes with `mesh author apply` (JSON in and out; `mesh author ops`
+  lists every edit and its settings) or the MCP tools `apply_changes` / `apply_ops`
+  ([mcp_server.md](mcp_server.md)). Studio makes the same edits. Writing room JSON by hand skips the checks.
+- **Behaviour:** add it to an object (Studio's **+ Add behaviour**, or the room edits `add_behaviour`,
+  `set_behaviour_param`, `remove_behaviour`). Every behaviour's settings are in [behaviours.md](behaviours.md).
+- **Room setting:** a key in the room file's `settings` (HD-2D ones under `settings.hd2d`), normally set by a room edit.
+
+A tests/test_capabilities_catalogue.py check fails when a behaviour, an HD-2D room key or a room edit is added
+without a line here.
+
+## HD-2D rooms (3D world, pixel-art characters)
+
+- **HD-2D room** - a 3D room of Blender models with sprite characters; `mesh new X --template hd2d_rpg`. Room setting
+  `settings.hd2d`. Limit: models are static (no animated 3D characters). [hd2d_preview.md](hd2d_preview.md)
+- **Structures** - placed `.glb` models with their collision and walkable floors: `settings.hd2d.structures`; room
+  edits `place_structure`, `set_structure`, `remove_structure`. `cutaway` hides the part between camera and player
+  (only the player is revealed). `surface` gives its floors a footstep ground type.
+- **Room size** - grow a flat HD-2D room east and north up to 256 m: `expand_hd2d_room`.
+- **Gameplay camera** - long-lens follow camera clamped to the room: `settings.hd2d.camera` (presets outdoor, indoor,
+  close, wide; pitch, fov, view, ortho, bounds); room edit `set_hd2d_camera`. No Studio controls yet.
+- **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
+  `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
+- **Shadows** - sun and lamp shadows: `settings.hd2d.shadows` (on by default), `settings.hd2d.shadow_resolution`
+  (1024/2048/4096); room edit `set_hd2d_shadows`.
+- **Ground: sculpt, paint, edges** - `settings.hd2d.ground`; Studio **Sculpt** / **Paint**; room edits
+  `sculpt_terrain`, `sculpt_terrain_stroke`, `flatten_all_terrain`, `paint_terrain_stroke`, `set_terrain_paint`,
+  `clear_terrain_paint`, `set_terrain_edges`, `settle_on_ground`. Materials: grass, earth, stone, mud, sand. Paint
+  never changes where anyone can walk.
+- **Scatter** - grass, flowers, bushes, reeds, rocks, branches, torches, banners, small trees, glowcaps, dripping rock,
+  by brush and rules: `settings.hd2d.scatter`; Studio **Scatter**; room edits `scatter_stroke`, `set_scatter`,
+  `clear_scatter`, `clear_scatter_in_rivers`. A torch's flame lights nothing: add a lamp.
+- **Wind and moving decoration** - plants sway, gusts roll, torches flicker, banners stream: `settings.hd2d.motion`;
+  Studio **Wind and motion**; room edit `set_motion`. The wind itself is `settings.wind` (below).
+- **Effect particles in 3D** - hit, pickup and death bursts and `ParticleEmitter` particles drawn on their character's
+  floor. Not shown in Studio's editing view. [design/hd2d-particles.md](design/hd2d-particles.md)
+
+## Water
+
+- **Ponds and puddles** - `WaterSurface` behaviour; room edits `set_water`, `remove_water`. Presets muddy_puddle,
+  natural_pond, stone_pool, puddle, pond; shore, depth colour, waves, reflection, rain ripples, footstep ripples,
+  step sound; `passable` auto / wade (up to a depth) / block. Ripples only for its target tags (player by default).
+- **Reflections** - puddles and ponds mirror the scene: `settings.hd2d.water_reflections` (full, half, sky);
+  room edit `set_water_reflections`.
+- **Rivers and streams** - flowing ribbons of water with banks, mouths and ends: `settings.hd2d.rivers`; Studio
+  **River**; room edits `add_river`, `set_river`, `remove_river`, `carve_river_bed`. Wading by depth or blocked.
+  Limits: HD-2D rooms only; rivers don't join; no swimming, no wading slowdown or wading sound. [hd2d_preview.md](hd2d_preview.md)
+- **Waterfalls** - a river stretch that drops at least 0.5 m becomes a waterfall with foam and spray: Studio
+  **River** panel; room edits `set_waterfall`, `remove_waterfall`. Nothing is relevelled for it: sculpt the ledge first.
+
+## Weather, wind, fire, light
+
+- **Wind** - speed, direction, gusts; moves rain, snow, leaves and decoration: `settings.wind`; room edit `set_wind`.
+- **Rain, snow, windborne leaves** - up to 4 effects per room, in 2D and HD-2D: `settings.particles`; room edits
+  `set_weather` (light / steady / heavy), `set_rain`, `set_particles`.
+- **Indoor rooms** - no rain or snow inside: `settings.weather_exposure` "indoor"; room edit
+  `set_weather_exposure`. The weather outside can still be heard (below).
+- **Campfire** - logs, flames, embers, smoke, light and crackle, lit or cold: `Campfire` behaviour; room edit
+  `set_campfire`. HD-2D rooms draw it. No smoke without the fire.
+- **Lamps and lights** - point lights with colour, radius, flicker, wall shadows: room edits `add_light`, `set_light`,
+  `duplicate_light`, `remove_light`; `LightSource` and `ToggleSceneLights` behaviours. Room lighting settings:
+  `set_room_lighting`. Character shading is in their art: lamps don't side-light them.
+- **Day and night** - a 24 h cycle tints the ambient light: config `day_night_enabled`,
+  `day_night_cycle_length_seconds`; per room `settings.time_of_day_hour`; `TimeOfDayGate` behaviour.
+  [developer_guide.md](developer_guide.md)
+
+## Picture (HD-2D post-processing, off until chosen)
+
+- **Colour grade and vignette** - `settings.hd2d.post`; room edit `set_hd2d_post` (natural, golden_hour, moonlight,
+  interior_warm).
+- **Haze** - distant scenery fades into lit haze: `settings.hd2d.haze`; room edit `set_hd2d_haze` (daytime, evening).
+- **Bloom** - glow around light emitters only (lamps, flames, glowing plants): `settings.hd2d.bloom`; room edit
+  `set_hd2d_bloom` (subtle, warm).
+- **Depth of field** - sharp around the player, softer near and far: `settings.hd2d.depth_of_field`; room edit
+  `set_depth_of_field` (subtle).
+
+## Characters and objects
+
+- **Objects and prefabs** - `place_prefab`, `place_blank`, `paste_entity`, `move_entity`, `rename_entity`,
+  `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`.
+- **Sprite animation** - named clips, auto walk/idle by movement, animation events: `Animator`,
+  `AutoAnimationByMovement`; room edits `set_animation`, `set_clip`, `reset_animation`, `animation_use_picture`.
+  [mesh_scene_spec.md](mesh_scene_spec.md)
+- **Pictures by flags, showing by flags** - `PictureByFlags`; room edits `set_picture_rules`, `set_show_when`.
+- **Footstep effects (SurfaceFX)** - dust, footprints and wet prints by ground type: `SurfaceFX` behaviour. Cosmetic;
+  at most 160 prints and 128 puffs per room. [hd2d_preview.md](hd2d_preview.md)
+- **Player** - `PlayerController`, `CameraFollow`; one shared player across rooms.
+- **Movement AI** - `Wander`, `Patrol`, `PatrolPath`, `FollowPath`, `FollowTarget`, `ChaseTarget`, `FleeFromTarget`,
+  `PatrolChase`, `NpcSchedule`, `FloorRoute` (routes over HD-2D floors).
+
+## Combat and progression
+
+- **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
+  `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
+- **Monster battles** - `MonsterEncounterZone`, `BreedingShrineZone`; battle engine in `engine/monster`.
+  [design/monster_battle_core.md](design/monster_battle_core.md)
+- **Items** - `Collectible`, `PickupCollectible`, `InventoryHolder`, `Vendor`, `RewardChest`; inventory and character
+  screens built in.
+- **Quests** - quest data, stages, rewards and a journal: `QuestGiver`, `QuestHook`, `QuestProgressOnEvent`.
+  [quests.md](quests.md)
+
+## Story, logic and events
+
+- **Dialogue** - conversations with lines, choices, flags and start rules: `Dialogue`, `DialogueRunner`; room edits
+  `set_dialogue_text`, `add_line`, `set_line`, `remove_line`, `add_choice`, `set_choice`, `remove_choice`,
+  `set_conversation`, `set_start_rules`. Shown in the engine's dialogue box (no speech bubbles).
+- **Interaction** - press-to-use objects: `Interactable`. Why something can't be used: [interaction_debugger.md](interaction_debugger.md)
+- **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits
+  `set_trigger_zone`, `remove_trigger_zone`.
+- **Events, flags, counters** - `ListenForEvent`, `EmitEventOnEvent`, `SetGameStateOnEvent`,
+  `IncrementCounterOnEvent`, `ConditionalActivator`, `EventLogger`, `Timer`.
+- **Scripted sequences** - `ActionListRunner`, `SequencePlayer`.
+- **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`.
+- **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes) built in.
+
+## Rooms and the world
+
+- **Doors and room changes** - `SceneTransition`, `SceneExit`; room edits `set_door` (door, passage or map art;
+  touch or interact), `link_rooms`. Arrival spots keep elevation and facing.
+- **Transition fade** - config or room setting `scene_fade_enabled`, `scene_fade_out_s`, `scene_fade_in_s`. Off by
+  default. Loads block the game; repeat visits are cached. [design/room-transitions.md](design/room-transitions.md)
+- **Start room** - `set_start_room`. 2D maps: `add_map`, `paint_tiles`, `resize_map`.
+- **Saves** - exported games keep each player's saves and settings in their own folder.
+  [save_roundtrip.md](save_roundtrip.md)
+
+## Sound
+
+- **Buses and volumes** - music, ambience and SFX buses under master, player sliders in Settings.
+  [audio.md](audio.md)
+- **Room music** - track, continue or silence on entry, with crossfades: room edit `set_room_music`.
+- **Sounds in the world** - positional loops (a stream, birds) with radius, distance, pan: `SoundEmitter`
+  behaviour; room edit `set_sound_emitter`. `occlusion` makes them quieter behind walls (no real filtering).
+- **Weather sounds** - rain as loud as it falls, wind as hard as it blows: `settings.weather_sounds`; room edit
+  `set_weather_sounds`; `indoors` hears the weather outside in an indoor room (quieter, not muffled).
+- **Limits** - no reverb or filters; MP3 adds about 40 ms of padding at a loop's join (use WAV or OGG for loops);
+  OGG on Windows needs Microsoft's codec extension.
+
+## Making and checking games
+
+- **Mesh Studio** - the editor: rooms, objects, behaviours, dialogue, lighting, sound, HD-2D tools, undo, save.
+- **AI authoring** - checked room edits from an AI, with previews and undo: `mesh author`, MCP server.
+  [mcp_server.md](mcp_server.md), [ai_authoring.md](ai_authoring.md)
+- **Runtime debugger** - an AI reads a running play-test's state. [runtime_debugger.md](runtime_debugger.md)
+- **AI playtesting** - an AI plays a running play-test. [ai_playtesting.md](ai_playtesting.md)
+- **Dev console** - in-game commands. [console.md](console.md)
+- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer.
+- **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
+  Not an online or MMO service. [networking/README.md](networking/README.md)
+- **Game Python** - a game's own `main.py`; only `engine.public_api` is a stable API. No plugin system.
+  [public_api.md](public_api.md)
+
+## Not in the engine (a game builds these, or asks for them)
+
+Speech bubbles, UI skins and themes, hit stop, screen flash, damage numbers, minimap, swimming, animated 3D models,
+rivers in 2D rooms, standalone executables, online multiplayer.
