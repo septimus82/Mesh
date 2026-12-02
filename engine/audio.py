@@ -681,7 +681,13 @@ class AudioManager:
             return None
         try:
             sound = optional_arcade.arcade.Sound(resolve_path(path), streaming=True)
-            player = sound.play(volume=0.0, loop=loop)
+            source = getattr(sound, "source", None)  # (a stand-in Sound has none)
+            if source is None:
+                player = sound.play(volume=0.0, loop=loop)
+            else:
+                from .audio_loop import seamless  # noqa: PLC0415  (pyglet: only where it plays sound)
+
+                player = seamless(sound, loop)
         except Exception as exc:  # noqa: BLE001  # REASON: audio fallback isolation
             _log_swallow("AUDO-016", "engine.audio blanket exception fallback")
             self._unplayable.add(path)
@@ -715,6 +721,8 @@ def _clamp01(value: Any, code: str) -> float:
 def _set_loop(player: Any, loop: bool) -> None:
     try:
         player.loop = bool(loop)
+        if hasattr(getattr(player, "source", None), "loop"):  # engine.audio_loop.LoopingSource
+            player.source.loop = bool(loop)
     except Exception:  # noqa: BLE001  # REASON: audio fallback isolation
         _log_swallow("AUDO-021", "engine.audio blanket exception fallback", once=True)
 
