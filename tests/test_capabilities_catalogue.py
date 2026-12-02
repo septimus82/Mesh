@@ -1,4 +1,4 @@
-"""docs/capabilities.md names every behaviour, every settings.hd2d key and every room edit, so agents building games
+"""docs/capabilities.md names every behaviour, every settings.hd2d key and every room and project edit, so agents building games
 on Mesh can find what the engine already does. Add a line there when this fails."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from engine.authoring import EDIT_OPS
+from engine.authoring import operations
 from engine.behaviours import list_behaviours, load_builtin_behaviours
 from engine.hd2d.settings import KEYS as HD2D_KEYS
 
@@ -30,5 +30,5 @@ def test_every_hd2d_room_key_is_in_the_catalogue() -> None:
     assert _missing(set(HD2D_KEYS), "`settings.hd2d.{}`") == []
 
 
-def test_every_room_edit_is_in_the_catalogue() -> None:
-    assert _missing(set(EDIT_OPS)) == []
+def test_every_room_and_project_edit_is_in_the_catalogue() -> None:
+    assert _missing(set(operations())) == []

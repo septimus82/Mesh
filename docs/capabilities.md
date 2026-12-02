@@ -8,13 +8,13 @@ How to turn things on:
 
 - **Studio:** Mesh Studio (`mesh edit`), the editor. Panels named below.
 - **Room edit:** a checked edit an AI or a script makes with `mesh author apply` (JSON in and out; `mesh author ops`
-  lists every edit and its settings) or the MCP tools `apply_changes` / `apply_ops`
-  ([mcp_server.md](mcp_server.md)). Studio makes the same edits. Writing room JSON by hand skips the checks.
+  lists every edit and its settings) or the MCP tool `apply_changes` (`propose_changes` to propose)
+  ([mcp_server.md](mcp_server.md)); `apply_ops` is an older tool with its own operation types. Studio makes the same edits. Writing room JSON by hand skips the checks.
 - **Behaviour:** add it to an object (Studio's **+ Add behaviour**, or the room edits `add_behaviour`,
   `set_behaviour_param`, `remove_behaviour`). Every behaviour's settings are in [behaviours.md](behaviours.md).
 - **Room setting:** a key in the room file's `settings` (HD-2D ones under `settings.hd2d`), normally set by a room edit.
 
-A tests/test_capabilities_catalogue.py check fails when a behaviour, an HD-2D room key or a room edit is added
+A tests/test_capabilities_catalogue.py check fails when a behaviour, an HD-2D room key, or a room or project edit is added
 without a line here.
 
 ## HD-2D rooms (3D world, pixel-art characters)
@@ -25,8 +25,9 @@ without a line here.
   edits `place_structure`, `set_structure`, `remove_structure`. `cutaway` hides the part between camera and player
   (only the player is revealed). `surface` gives its floors a footstep ground type.
 - **Room size** - grow a flat HD-2D room east and north up to 256 m: `expand_hd2d_room`.
-- **Gameplay camera** - long-lens follow camera clamped to the room: `settings.hd2d.camera` (presets outdoor, indoor,
-  close, wide; pitch, fov, view, ortho, bounds); room edit `set_hd2d_camera`. No Studio controls yet.
+- **Gameplay camera** - long-lens follow camera clamped to the room: `settings.hd2d.camera` (pitch, fov, distance,
+  height, ortho, follow, bounds); Studio **Camera and sun...**; room edit `set_hd2d_camera` (presets outdoor, indoor,
+  close, wide; view, pitch, fov, height, bounded, ortho). Camera shake: `GameWindow.start_camera_shake`.
 - **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
   `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
 - **Shadows** - sun and lamp shadows: `settings.hd2d.shadows` (on by default), `settings.hd2d.shadow_resolution`
@@ -69,7 +70,8 @@ without a line here.
   `duplicate_light`, `remove_light`; `LightSource` and `ToggleSceneLights` behaviours. Room lighting settings:
   `set_room_lighting`. Character shading is in their art: lamps don't side-light them.
 - **Day and night** - a 24 h cycle tints the ambient light: config `day_night_enabled`,
-  `day_night_cycle_length_seconds`; per room `settings.time_of_day_hour`; `TimeOfDayGate` behaviour.
+  `day_night_cycle_length_seconds`; per room `settings.time_of_day_hour`; `TimeOfDayGate` behaviour. 2D rooms only:
+  an HD-2D room keeps its own `settings.hd2d.sun` and ambient.
   [developer_guide.md](developer_guide.md)
 
 ## Picture (HD-2D post-processing, off until chosen)
@@ -127,7 +129,10 @@ without a line here.
   touch or interact), `link_rooms`. Arrival spots keep elevation and facing.
 - **Transition fade** - config or room setting `scene_fade_enabled`, `scene_fade_out_s`, `scene_fade_in_s`. Off by
   default. Loads block the game; repeat visits are cached. [design/room-transitions.md](design/room-transitions.md)
-- **Start room** - `set_start_room`. 2D maps: `add_map`, `paint_tiles`, `resize_map`.
+- **Rooms and start room** - Studio Rooms > **Set as starting room** (not a room edit). New rooms and 2D maps: project
+  edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
+- **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.
+  [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder.
   [save_roundtrip.md](save_roundtrip.md)
 
@@ -140,7 +145,8 @@ without a line here.
   behaviour; room edit `set_sound_emitter`. `occlusion` makes them quieter behind walls (no real filtering).
 - **Weather sounds** - rain as loud as it falls, wind as hard as it blows: `settings.weather_sounds`; room edit
   `set_weather_sounds`; `indoors` hears the weather outside in an indoor room (quieter, not muffled).
-- **Limits** - no reverb or filters; MP3 adds about 40 ms of padding at a loop's join (use WAV or OGG for loops);
+- **Limits** - no reverb or filters (a one-shot behind a wall plays its `*_muffled` file if the game has one); every
+  looping sound has a 3-33 ms gap at its join (fix in review: #796), and MP3 adds about 40 ms of padding on top;
   OGG on Windows needs Microsoft's codec extension.
 
 ## Making and checking games
@@ -151,6 +157,10 @@ without a line here.
 - **Runtime debugger** - an AI reads a running play-test's state. [runtime_debugger.md](runtime_debugger.md)
 - **AI playtesting** - an AI plays a running play-test. [ai_playtesting.md](ai_playtesting.md)
 - **Dev console** - in-game commands. [console.md](console.md)
+- **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9.
+  [input.md](input.md)
+- **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
+- **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
 - **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer.
 - **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
   Not an online or MMO service. [networking/README.md](networking/README.md)
