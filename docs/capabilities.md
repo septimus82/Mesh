@@ -9,12 +9,13 @@ How to turn things on:
 - **Studio:** Mesh Studio (`mesh edit`), the editor. Panels named below.
 - **Room edit:** a checked edit an AI or a script makes with `mesh author apply` (JSON in and out; `mesh author ops`
   lists every edit and its settings) or the MCP tool `apply_changes` (`propose_changes` to propose)
-  ([mcp_server.md](mcp_server.md)); `apply_ops` is an older tool with its own operation types. Studio makes the same edits. Writing room JSON by hand skips the checks.
+  ([mcp_server.md](mcp_server.md)); `apply_ops` is an older tool with its own operation types.
+  Studio makes the same edits. Writing room JSON by hand skips the checks.
 - **Behaviour:** add it to an object (Studio's **+ Add behaviour**, or the room edits `add_behaviour`,
   `set_behaviour_param`, `remove_behaviour`). Every behaviour's settings are in [behaviours.md](behaviours.md).
 - **Room setting:** a key in the room file's `settings` (HD-2D ones under `settings.hd2d`), normally set by a room edit.
 
-A tests/test_capabilities_catalogue.py check fails when a behaviour, an HD-2D room key, or a room or project edit is added
+tests/test_capabilities_catalogue.py fails when a behaviour, an HD-2D room key, or a room or project edit is added
 without a line here.
 
 ## HD-2D rooms (3D world, pixel-art characters)
@@ -27,7 +28,7 @@ without a line here.
 - **Room size** - grow a flat HD-2D room east and north up to 256 m: `expand_hd2d_room`.
 - **Gameplay camera** - long-lens follow camera clamped to the room: `settings.hd2d.camera` (pitch, fov, distance,
   height, ortho, follow, bounds); Studio **Camera and sun...**; room edit `set_hd2d_camera` (presets outdoor, indoor,
-  close, wide; view, pitch, fov, height, bounded, ortho). Camera shake: `GameWindow.start_camera_shake`.
+  close, wide; view, pitch, fov, height, bounded, ortho).
 - **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
   `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
 - **Shadows** - sun and lamp shadows: `settings.hd2d.shadows` (on by default), `settings.hd2d.shadow_resolution`
@@ -53,7 +54,8 @@ without a line here.
   room edit `set_water_reflections`.
 - **Rivers and streams** - flowing ribbons of water with banks, mouths and ends: `settings.hd2d.rivers`; Studio
   **River**; room edits `add_river`, `set_river`, `remove_river`, `carve_river_bed`. Wading by depth or blocked.
-  Limits: HD-2D rooms only; rivers don't join; no swimming, no wading slowdown or wading sound. [hd2d_preview.md](hd2d_preview.md)
+  Limits: HD-2D rooms only; rivers don't join; no swimming, no wading slowdown or wading sound.
+  [hd2d_preview.md](hd2d_preview.md)
 - **Waterfalls** - a river stretch that drops at least 0.5 m becomes a waterfall with foam and spray: Studio
   **River** panel; room edits `set_waterfall`, `remove_waterfall`. Nothing is relevelled for it: sculpt the ledge first.
 
@@ -114,7 +116,8 @@ without a line here.
 - **Dialogue** - conversations with lines, choices, flags and start rules: `Dialogue`, `DialogueRunner`; room edits
   `set_dialogue_text`, `add_line`, `set_line`, `remove_line`, `add_choice`, `set_choice`, `remove_choice`,
   `set_conversation`, `set_start_rules`. Shown in the engine's dialogue box (no speech bubbles).
-- **Interaction** - press-to-use objects: `Interactable`. Why something can't be used: [interaction_debugger.md](interaction_debugger.md)
+- **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
+  [interaction_debugger.md](interaction_debugger.md)
 - **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits
   `set_trigger_zone`, `remove_trigger_zone`.
 - **Events, flags, counters** - `ListenForEvent`, `EmitEventOnEvent`, `SetGameStateOnEvent`,
@@ -129,6 +132,8 @@ without a line here.
   touch or interact), `link_rooms`. Arrival spots keep elevation and facing.
 - **Transition fade** - config or room setting `scene_fade_enabled`, `scene_fade_out_s`, `scene_fade_in_s`. Off by
   default. Loads block the game; repeat visits are cached. [design/room-transitions.md](design/room-transitions.md)
+- **Camera shake** - 2D rooms only (the HD-2D camera doesn't shake): `GameWindow.start_camera_shake` (not stable
+  API), console `camera shake`.
 - **Rooms and start room** - Studio Rooms > **Set as starting room** (not a room edit). New rooms and 2D maps: project
   edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.
@@ -145,9 +150,9 @@ without a line here.
   behaviour; room edit `set_sound_emitter`. `occlusion` makes them quieter behind walls (no real filtering).
 - **Weather sounds** - rain as loud as it falls, wind as hard as it blows: `settings.weather_sounds`; room edit
   `set_weather_sounds`; `indoors` hears the weather outside in an indoor room (quieter, not muffled).
-- **Limits** - no reverb or filters (a one-shot behind a wall plays its `*_muffled` file if the game has one); every
-  looping sound has a 3-33 ms gap at its join (fix in review: #796), and MP3 adds about 40 ms of padding on top;
-  OGG on Windows needs Microsoft's codec extension.
+- **Limits** - no reverb or filters (a one-shot behind a wall plays its `*_muffled` file if the game has one); music
+  and ambience loop without a gap (WAV everywhere, MP3 and OGG on Windows), but an MP3 holds about 40 ms of silence
+  of its own: use WAV or OGG for loops. OGG on Windows needs Microsoft's codec extension.
 
 ## Making and checking games
 
