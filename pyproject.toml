@@ -359,6 +359,7 @@ module = [
     "engine.game_state_controller",
     "engine.camera_controller",
     "engine.audio",
+    "engine.audio_loop",
     "engine.assets",
     "engine.config",
     "engine.rng_service",
