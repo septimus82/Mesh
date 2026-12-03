@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import sys
 from typing import Any
 
 from .dpi_bootstrap import set_process_dpi_unaware
@@ -8,6 +10,27 @@ from .dpi_bootstrap import set_process_dpi_unaware
 set_process_dpi_unaware()
 
 from . import arcade_fallback  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
+
+# Sound that a room load can't stall (E34). pyglet picks its audio driver the moment arcade imports pyglet.media,
+# before arcade's own ARCADE_SOUND_BACKENDS handling runs. XAudio2 (the Windows default) calls back into Python on
+# its mixing thread every 10 ms, so all sound stops whenever loading holds Python. DirectSound's mixer never waits
+# for Python: pyglet's own thread keeps a buffer ahead of it. ARCADE_SOUND_BACKENDS, if set, still decides.
+WINDOWS_SOUND_DRIVERS = "openal,directsound,xaudio2,silent"
+SOUND_BUFFER_SECONDS = 2.0  # sound queued ahead of the speaker: longer than a slow room load holds Python
+
+
+def _choose_sound_driver() -> None:
+    if sys.platform != "win32" or "pyglet.media" in sys.modules:
+        return
+    try:
+        import pyglet
+    except Exception:  # noqa: BLE001  # REASON: no pyglet means the headless arcade shim, which has no sound
+        return
+    order = os.environ.get("ARCADE_SOUND_BACKENDS") or WINDOWS_SOUND_DRIVERS
+    pyglet.options.audio = tuple(name.strip() for name in order.split(",") if name.strip())
+
+
+_choose_sound_driver()
 
 _arcade: Any = None
 _arcade_gl: Any = None
@@ -25,6 +48,13 @@ if HAS_ARCADE:
         import arcade.gl as _arcade_gl
     except ImportError:
         _arcade_gl = None
+    try:
+        from pyglet.media.drivers.base import AbstractAudioPlayer
+
+        # A game that asked for more (before importing the engine) keeps it.
+        AbstractAudioPlayer.audio_buffer_length = max(AbstractAudioPlayer.audio_buffer_length, SOUND_BUFFER_SECONDS)
+    except Exception:  # noqa: BLE001  # REASON: a pyglet without this class keeps its own buffer
+        pass
 
 arcade: Any = _arcade
 arcade_gl: Any = _arcade_gl
