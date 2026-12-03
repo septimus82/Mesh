@@ -152,11 +152,15 @@ def _resolve_flag_getter(window: Any):
     return getter if callable(getter) else None
 
 
+def stamp_of(state: Any) -> int:
+    """A quest state's ``touched`` stamp: a positive whole number, or 0 (none, or not a number)."""
+    value = state.get("touched") if isinstance(state, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
 def touch(manager: Any, state: dict[str, Any]) -> None:
     """Mark this quest the one progressed last (``touched``: one more than any quest's), so the HUD pins it (#799)."""
-    root = manager._state_root()
-    latest = max((int(v.get("touched") or 0) for v in root.values() if isinstance(v, dict)), default=0)
-    state["touched"] = latest + 1
+    state["touched"] = max((stamp_of(v) for v in manager._state_root().values()), default=0) + 1
 
 
 def start_stage(
@@ -177,7 +181,8 @@ def start_stage(
     state["status"] = "active"
     state["current_stage"] = stage["id"]
     state["awaiting_stage"] = None
-    touch(manager, state)
+    if source != "auto":  # (a quest starting on its own at load isn't progress; one moving on was stamped as it did)
+        touch(manager, state)
     manager.window.emit_signal(
         "quest_stage_started",
         quest_id=quest["id"],

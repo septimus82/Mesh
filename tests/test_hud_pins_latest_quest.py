@@ -62,6 +62,7 @@ def game(tmp_path: Path) -> Iterator[Path]:
     create_project(root, "Game", template_id="blank")
     quests = {"road": {"title": "The Road", "stages": [{"id": "home", "title": "Home before dark", "text": "Go home."},
                                                        {"id": "rest", "title": "Rest", "text": "Sleep."}]},
+              "errand": {"title": "Errand", "stages": [{"id": "fetch", "title": "Fetch water", "text": "Go."}]},
               "castle": {"title": "Castle Town", "requires_flags": ["chapter_two"],
                          "stages": [{"id": "gate", "title": "To the gate", "text": "Go."}]}}
     (root / "assets/data").mkdir(parents=True, exist_ok=True)
@@ -89,3 +90,23 @@ def test_a_quest_left_hanging_doesnt_hide_the_next_one_and_a_save_keeps_it(game:
 
     assert again.complete_stage("road", "home")  # the road moves on: it is pinned again
     assert PlayerHUD.build_pinned_objective_text(again).startswith("Objective: Rest")
+
+
+def test_a_new_game_pins_the_first_quest_that_starts_on_its_own(game: Path) -> None:
+    window = _Window()
+    quests = QuestManager(window)  # the road and the errand both start at load: neither is progress
+    states = window.game_state.values["quests"]
+    assert states["road"]["status"] == states["errand"]["status"] == "active"
+    assert "touched" not in states["road"] and "touched" not in states["errand"]
+    assert PlayerHUD.build_pinned_objective_text(quests).startswith("Objective: Home before dark")
+
+
+def test_a_stamp_that_isnt_a_number_is_ignored_and_progress_goes_on(game: Path) -> None:
+    window = _Window()
+    quests = QuestManager(window)
+    window.game_state.values["quests"]["errand"]["touched"] = "abc"  # (a hand-edited save, or a script's write)
+    assert PlayerHUD.build_pinned_objective_text(quests).startswith("Objective: Home before dark")
+    assert quests.complete_stage("road", "home")
+    assert PlayerHUD.build_pinned_objective_text(quests).startswith("Objective: Rest")
+    quests.reload_from_state()
+    assert "touched" not in window.game_state.values["quests"]["errand"]
