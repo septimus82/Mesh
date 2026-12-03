@@ -167,7 +167,7 @@ without a line here.
   [input.md](input.md)
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
-- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model and ground texture a room names, wherever it is in the project; a missing one refuses the export, naming it.
+- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model and ground texture named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
 - **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
   Not an online or MMO service. [networking/README.md](networking/README.md)
 - **Game Python** - a game's own `main.py`; only `engine.public_api` is a stable API. No plugin system.
