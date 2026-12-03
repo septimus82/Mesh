@@ -7,6 +7,8 @@ from typing import Any
 
 import pytest
 
+import engine.scene_controller as scene_controller_module
+import engine.ui_overlays.damage_numbers as overlay_module
 from engine.damage_numbers_model import CRIT_SIZE, RISE, SECONDS, SIZE, DamageNumbers, parse_colors
 from engine.events import MeshEventBus
 from engine.ui_overlays.damage_numbers import DamageNumbersOverlay
@@ -64,7 +66,7 @@ def _window(enabled: bool) -> SimpleNamespace:
 
 @pytest.fixture(autouse=True)
 def _rect(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("engine.ui_overlays.damage_numbers.screen_rect", lambda _w, _s: RECT)
+    monkeypatch.setattr(overlay_module, "screen_rect", lambda _w, _s: RECT)
 
 
 def _hit(window: SimpleNamespace, target: str, amount: float = 4, **extra: object) -> None:
@@ -111,7 +113,7 @@ def test_target_by_id_picks_the_second_of_two_same_named(monkeypatch: pytest.Mon
     seen = []
     o = DamageNumbersOverlay(w)
     o.update(0.0)
-    monkeypatch.setattr("engine.ui_overlays.damage_numbers.screen_rect", lambda _w, s: seen.append(s.mesh_id) or RECT)
+    monkeypatch.setattr(overlay_module, "screen_rect", lambda _w, s: seen.append(s.mesh_id) or RECT)
     _hit(w, "Crab", target_id="c2")
     assert seen == ["c2"]
 
@@ -136,7 +138,7 @@ def test_overlay_survives_the_scene_ui_rebuild_in_order(monkeypatch: pytest.Monk
     from engine.ui_controller import UIController
 
     assert PERSISTENT_UI_ATTRS.index("damage_numbers_overlay") < PERSISTENT_UI_ATTRS.index("pause_menu")
-    monkeypatch.setattr("engine.scene_controller.get_prefab_manager", lambda: SimpleNamespace(load=lambda: None))
+    monkeypatch.setattr(scene_controller_module, "get_prefab_manager", lambda: SimpleNamespace(load=lambda: None))
     w: Any = SimpleNamespace(width=800, height=600, show_debug=False, engine_config=SimpleNamespace())
     w.ui_controller = UIController(w)
     w.clear_ui_elements = w.ui_controller.clear_ui_elements
