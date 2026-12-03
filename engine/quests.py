@@ -167,6 +167,9 @@ class QuestManager:
                 "awaiting_stage": awaiting if isinstance(awaiting, str) else None,
                 "completed_stages": [str(s) for s in completed if isinstance(s, str)],
             }
+            touched = entry.get("touched")
+            if isinstance(touched, int) and not isinstance(touched, bool) and touched > 0:
+                root[key]["touched"] = touched
         self.reload_from_state()
 
     def update_quest_states(self, controller: Any = None) -> None:
@@ -312,6 +315,7 @@ class QuestManager:
                     "awaiting_stage": state.get("awaiting_stage"),
                     "completed_stages": completed,
                     "total_stages": len(quest.get("stages", [])),
+                    "touched": int(state.get("touched") or 0),  # higher: progressed more recently (0: before #799)
                 },
             )
         return entries

@@ -152,6 +152,13 @@ def _resolve_flag_getter(window: Any):
     return getter if callable(getter) else None
 
 
+def touch(manager: Any, state: dict[str, Any]) -> None:
+    """Mark this quest the one progressed last (``touched``: one more than any quest's), so the HUD pins it (#799)."""
+    root = manager._state_root()
+    latest = max((int(v.get("touched") or 0) for v in root.values() if isinstance(v, dict)), default=0)
+    state["touched"] = latest + 1
+
+
 def start_stage(
     manager: Any,
     quest: dict[str, Any],
@@ -170,6 +177,7 @@ def start_stage(
     state["status"] = "active"
     state["current_stage"] = stage["id"]
     state["awaiting_stage"] = None
+    touch(manager, state)
     manager.window.emit_signal(
         "quest_stage_started",
         quest_id=quest["id"],
@@ -197,6 +205,7 @@ def complete_stage(
     if stage["id"] not in completed:
         completed.append(stage["id"])
     state["current_stage"] = None
+    touch(manager, state)
     manager.window.emit_signal(
         "quest_stage_completed",
         quest_id=quest["id"],

@@ -110,6 +110,12 @@ def _collect_hud_history_entries(
         return []
 
 
+def _touched(entry: dict[str, Any]) -> int:
+    """How recently a quest listing entry was progressed (higher: later; 0: unknown)."""
+    value = entry.get("touched")
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def _read_active_quest_entries(
     quest_manager: Any,
     *,
@@ -694,13 +700,15 @@ class PlayerHUD(UIElement):
         if not entries:
             return None
 
-        # The first active quest's, or none: the listing has every quest, not yet accepted and completed ones too, and
+        # An active quest's, or none: the listing has every quest, not yet accepted and completed ones too, and
         # falling back to any of them showed an objective before its quest was accepted and after it was done (#768).
-        picked = next((entry for entry in entries if isinstance(entry, dict) and not entry.get("completed")
-                       and str(entry.get("status") or "").strip().lower() in {"active", "in_progress", "started"}),
-                      None)
-        if picked is None:
+        # Of the active ones, the one progressed last (``touched``), so a quest left hanging doesn't hide the story's
+        # next (#799); with none touched (a save from before), the first.
+        active = [entry for entry in entries if isinstance(entry, dict) and not entry.get("completed")
+                  and str(entry.get("status") or "").strip().lower() in {"active", "in_progress", "started"}]
+        if not active:
             return None
+        picked = max(active, key=_touched)  # (max keeps the first of equals)
 
         stage_title = str(picked.get("stage_title") or "").strip()
         stage_text = str(picked.get("stage_text") or picked.get("description") or "").strip()
