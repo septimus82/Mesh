@@ -28,6 +28,12 @@ class HelpOverlay(UIElement):
         self._text_cache = TextCache()
 
     def _build_body_text(self) -> str:
+        player = ["Movement: W A S D", "Interact: E", "Attack: Space", "", "Q: Quest Log", "Tab: Inventory",
+                  "I: Inspector", "C: Character", "H: Help", "Esc: Pause"]
+        from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
+
+        if not dev_tools_allowed(getattr(self, "window", None)):
+            return "\n".join(player)  # (a game as players run it: the console, F3 and the variant picker are off there, #664)
         lines = [
             "Movement: W A S D",
             "Interact: E",
