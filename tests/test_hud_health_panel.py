@@ -68,7 +68,6 @@ def _play(project: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     def play(window: Any) -> None:  # (in place of window.run())
         try:
-            assert not hasattr(window, "player"), "the real window has no 'player' (the scene controller finds it)"
             hud = window.player_hud
             drawn: list[str] = []  # the panel's health and level texts, each time it draws them
             for text in (hud._health_text, hud._level_text):
@@ -84,6 +83,7 @@ def _play(project: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
             sc = window.scene_controller
             frame()
+            assert window.player is sc._find_player_sprite()  # (window.player is the scene controller's, #806 E28)
             health = next(b for b in sc._find_player_sprite().mesh_behaviours_runtime if type(b).__name__ == "Health")
             seen["health"] = (health.hp, health.max_hp)
             seen["level"] = int(window.game_state_controller.get_player_stats().get("level", 1))
