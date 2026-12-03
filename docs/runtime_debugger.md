@@ -48,7 +48,7 @@ When there is no Studio to ask, the tools refuse the same way the other Studio t
 | `nearby` | The entities nearest the player, within `radius` (320 px), nearest first (at most 12): `id`, `name`, `tag`, `x`, `y`, the offset `dx` / `dy` and `distance` (D2: where to walk, what to talk to). |
 | `dialogue` | The conversation on screen: `open`, and while open the `speaker`, the line's `text`, its `choices` (`index`, `text`, `available`) and which one is `selected`. |
 | `game_state` | `flags`, `counters`, `values` (the game's variables; `GameState` keeps `values` and `variables` as one mapping), `chapter` and `playtime_seconds`. |
-| `quests` | Each defined quest (`defined`; the first 100 are `listed`): `status`, `current_stage`, `awaiting_stage`, `completed_stages` (the first 50) with `completed_stages_total` (all of them), `total_stages` and `auto_start`. These come from the quest records the game keeps. A quest the game hasn't touched reads `inactive`, which is what the quest manager would create. Reading never creates the record. |
+| `quests` | Each defined quest (`defined`; the first 100 are `listed`): `status`, `current_stage`, `awaiting_stage`, `completed_stages` (the first 50) with `completed_stages_total` (all of them), `total_stages`, `auto_start` and `touched` (which quest was progressed last: the active quest with the highest is the one the HUD pins; 0 if never). These come from the quest records the game keeps. A quest the game hasn't touched reads `inactive`, which is what the quest manager would create. Reading never creates the record. |
 | `events` | This play-test's events, oldest first: `seq`, `type`, `entity`, `scene`, `time` and `payload`. `seq` numbers every event the game has emitted, in order. `made_this_playtest`, `no_longer_kept` (the game keeps its last 50) and `last_seq` let you see what happened between two snapshots. `events` (0–50) caps how many are listed. |
 | `diagnostics` | Errors the engine caught and carried on from since the play-test started, newest first: `site`, `count` and `last_seen`. They come from `engine/swallowed_exceptions`, which every catch site counts. The log has the details. |
 | `studio` | What Studio has open, not what the game is doing: `mode` (`editing` or `playing`), `edited_room`, `unsaved_changes`, `revision`, and the person's permissions: `ai_playtest_control` (start and stop) and `ai_gameplay_control` (play, D2). Play-testing never changes it. |
@@ -342,7 +342,8 @@ belongs to Studio's document, not to the game.
     "id": "light_the_lantern",
     "status": "active",
     "title": "Light the cellar lantern",
-    "total_stages": 2
+    "total_stages": 2,
+    "touched": 0
    }
   ]
  },
@@ -616,7 +617,8 @@ talk, Down and E to choose "I'll light it." The next snapshot shows the flag and
     "id": "light_the_lantern",
     "status": "active",
     "title": "Light the cellar lantern",
-    "total_stages": 2
+    "total_stages": 2,
+    "touched": 1
    }
   ]
  },
@@ -846,7 +848,8 @@ is the `scene_transition` that took it there, and `studio.edited_room` is still 
     "id": "light_the_lantern",
     "status": "active",
     "title": "Light the cellar lantern",
-    "total_stages": 2
+    "total_stages": 2,
+    "touched": 1
    }
   ]
  },
@@ -979,7 +982,8 @@ In D1's own run (before #446), the snapshot after the conversation showed the fl
     "id": "light_the_lantern",
     "status": "inactive",
     "title": "Light the cellar lantern",
-    "total_stages": 2
+    "total_stages": 2,
+    "touched": 0
    }
   ]
  }

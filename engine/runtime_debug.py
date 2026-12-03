@@ -40,6 +40,8 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
+from .quest_runtime import progress as quest_progress
+
 Doc = dict[str, Any]
 
 EVENTS_DEFAULT = 20
@@ -237,7 +239,8 @@ def _quests(window: Any) -> Doc:
                        "current_stage": plain(record.get("current_stage")),
                        "awaiting_stage": plain(record.get("awaiting_stage")),
                        "completed_stages": plain(done[:STAGES_MAX]), "completed_stages_total": len(done),
-                       "total_stages": len(stages) if isinstance(stages, list) else None})
+                       "total_stages": len(stages) if isinstance(stages, list) else None,
+                       "touched": quest_progress.stamp_of(record)})  # (0: never progressed; the HUD pins the most)
     return {"available": True, "quests": quests, "defined": len(definitions), "listed": len(quests)}
 
 
