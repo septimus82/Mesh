@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 import engine.optional_arcade as optional_arcade
 
 from ..input_hints import get_action_hint, set_keyboard_hints
-from ..save_runtime import storage as save_storage
 from ..text_draw import TextCache, draw_text_cached
 from .common import (
     UIElement,
@@ -31,8 +30,10 @@ class HelpOverlay(UIElement):
     def _build_body_text(self) -> str:
         player = ["Movement: W A S D", "Interact: E", "Attack: Space", "", "Q: Quest Log", "Tab: Inventory",
                   "C: Character", "H: Help", "Esc: Pause"]
-        if save_storage.is_exported_launch():
-            return "\n".join(player)  # (a player's game: the developer tools below are not theirs to use)
+        from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
+
+        if not dev_tools_allowed(getattr(self, "window", None)):
+            return "\n".join(player)  # (a game as players run it: its developer tools are off, #664)
         lines = [
             "Movement: W A S D",
             "Interact: E",

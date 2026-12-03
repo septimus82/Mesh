@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
 import engine.optional_arcade as optional_arcade
 
-from ..save_runtime import storage as save_storage
 from ..hud_model import HudViewModel, build_hud_view_model, find_player, merge_event_histories
 from engine.swallowed_exceptions import _log_swallow
 from ..text_draw import TextCache, draw_text_cached, get_text_scale
@@ -804,8 +803,10 @@ class PlayerHUD(UIElement):
                 return None
 
         hint = "Q: Quest Log  Tab: Inventory  I: Inspector  C: Character  H: Help"
-        if save_storage.is_exported_launch():
-            hint = "Q: Quest Log  Tab: Inventory  C: Character  H: Help"  # (no developer tools in a player's game)
+        from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
+
+        if not dev_tools_allowed(window):
+            hint = "Q: Quest Log  Tab: Inventory  C: Character  H: Help"  # (the Inspector is a developer tool, #664)
         setter = getattr(window, "set_flag", None)
         if callable(setter):
             setter(flag_name, True)
