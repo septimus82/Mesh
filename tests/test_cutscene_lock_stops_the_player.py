@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from engine.behaviours.player_controller import PlayerController
+from engine.behaviours.sequence_player import SequencePlayer
 
 pytestmark = [pytest.mark.fast]
 
@@ -27,3 +28,13 @@ def _controller(*, blocked: bool, locked: bool) -> PlayerController:
 ])
 def test_a_lock_or_a_menu_stops_the_player(blocked: bool, locked: bool, disabled: bool) -> None:
     assert _controller(blocked=blocked, locked=locked)._player_input_disabled() is disabled
+
+
+def test_a_sequence_removed_mid_cutscene_gives_the_controls_back() -> None:
+    released: list[str] = []
+    sequence = SequencePlayer.__new__(SequencePlayer)
+    sequence.window = SimpleNamespace(unlock_player_input=lambda owner: released.append(owner),
+                                      is_dialogue_active=lambda owner: False)
+    sequence._lock_applied, sequence._lock_owner, sequence._dialogue_owner = True, "sequence:guide", "sequence:guide"
+    sequence.on_destroy()  # (the NPC playing it was killed, or despawned)
+    assert released == ["sequence:guide"] and sequence._lock_applied is False

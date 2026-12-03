@@ -490,6 +490,15 @@ class SequencePlayer(Behaviour):
             normalized.append(clean)
         return normalized
 
+    def on_destroy(self) -> None:
+        # Removed mid-sequence (killed, despawned): give the player back their controls and close its conversation, or
+        # the lock would hold until the next room load (#789 review).
+        self._release_player_lock()
+        self._close_dialogue_if_needed()
+        on_destroy = getattr(super(), "on_destroy", None)
+        if callable(on_destroy):
+            on_destroy()
+
     def _apply_player_lock(self) -> None:
         if self._lock_applied or not self.lock_player_input:
             return
