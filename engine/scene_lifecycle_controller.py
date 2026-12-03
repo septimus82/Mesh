@@ -8,6 +8,7 @@ from typing import Any, cast
 from engine import optional_arcade
 from engine.background_layers import parse_background_layers, parse_foreground_layers
 from engine.depth_tint_model import parse_depth_tint_settings
+from engine.event_emit import emit_gameplay_event
 from engine.fire import reset as reset_fires
 from engine.hd2d.runtime import configure_scene as configure_hd2d_scene
 from engine.logging_tools import get_logger
@@ -444,6 +445,8 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
     if callable(frame_scene) and getattr(editor, "active", False):
         frame_scene()
     controller.window.clear_input_locks()
+    # The room is built, its player placed and its UI up: games and plugins hook room changes here (#806 E28).
+    emit_gameplay_event(controller.window, "scene_loaded", {"scene": controller.current_scene_path})
     return cast(dict[str, Any], scene)
 
 

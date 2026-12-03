@@ -741,6 +741,14 @@ class GameWindow(engine.optional_arcade.arcade.Window):
     def mouse_y(self) -> float:
         return self.input_controller.mouse_y
 
+    @property
+    def player(self) -> Any | None:
+        """The running room's player sprite (None in a room without one): what games and behaviours should read, the
+        same one the HUD and interactions find (#806 E28)."""
+        from engine.hud_model import find_player  # noqa: PLC0415
+
+        return find_player(self)
+
 
     def run(self) -> None:
         """Start Arcade's main loop."""
