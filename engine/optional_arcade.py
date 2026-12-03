@@ -26,7 +26,7 @@ def _choose_sound_driver() -> None:
         return
     try:
         import pyglet
-    except Exception:  # noqa: BLE001  # REASON: no pyglet means the headless arcade shim, which has no sound
+    except ImportError:  # (no pyglet: the headless arcade shim, which has no sound)
         return
     if tuple(pyglet.options.audio) == ("silent",):  # tests and tools that promise no sound, whatever else is set
         return
