@@ -96,7 +96,7 @@ def test_the_ai_walks_through_the_door_into_the_cellar(run: dict) -> None:
     assert all(step["scene"].endswith("start.json") for step in run["5_through"][:-1])
     snap = run["5_snapshot"]
     assert snap["scene"]["room"]["key"] == "cellar" and snap["player"]["available"]
-    assert snap["events"]["items"][-1]["type"] == "scene_transition"
+    assert [e["type"] for e in snap["events"]["items"]][-2:] == ["scene_transition", "scene_loaded"]
 
 
 def test_taking_the_permission_back_cancels_the_move_and_lets_go(run: dict) -> None:
