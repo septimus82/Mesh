@@ -283,7 +283,8 @@ class PlayerController(Behaviour):
         checker = getattr(window, "player_input_blocked", None)
         if callable(checker):
             try:
-                return bool(checker())
+                if bool(checker()):  # (a menu or a conversation; a cutscene's lock is asked next, #789)
+                    return True
             except Exception:  # pragma: no cover - defensive
                 _log_swallow("PLAY-001", "engine/behaviours/player_controller.py pass-only blanket swallow")
                 pass
