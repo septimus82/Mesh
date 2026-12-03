@@ -87,6 +87,13 @@ def is_exported_game(game_root: Path | None) -> bool:
     return game_root is not None and (game_root / EXPORT_MARKER).is_file()
 
 
+def is_exported_launch() -> bool:
+    """This process plays an exported game (a player's launch), not a project in development."""
+    from ..repo_root import get_repo_root
+
+    return is_exported_game(get_repo_root())
+
+
 @dataclass(frozen=True)
 class SaveLocation:
     save_dir: Path  # where saves are written (and read first)

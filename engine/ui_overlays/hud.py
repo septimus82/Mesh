@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
 import engine.optional_arcade as optional_arcade
 
+from ..save_runtime import storage as save_storage
 from ..hud_model import HudViewModel, build_hud_view_model, find_player, merge_event_histories
 from engine.swallowed_exceptions import _log_swallow
 from ..text_draw import TextCache, draw_text_cached, get_text_scale
@@ -803,6 +804,8 @@ class PlayerHUD(UIElement):
                 return None
 
         hint = "Q: Quest Log  Tab: Inventory  I: Inspector  C: Character  H: Help"
+        if save_storage.is_exported_launch():
+            hint = "Q: Quest Log  Tab: Inventory  C: Character  H: Help"  # (no developer tools in a player's game)
         setter = getattr(window, "set_flag", None)
         if callable(setter):
             setter(flag_name, True)
@@ -911,6 +914,27 @@ class PlayerHUD(UIElement):
                     )
                 top = bottom - 6.0
 
+    def _draw_objective(self, play_bar: Any) -> None:
+        """The pinned objective, at the top right (below the play bar in Studio); hidden while the quest log shows."""
+        cfg = getattr(self.window, "engine_config", None)
+        if cfg is not None and not getattr(cfg, "hud_show_objective", True):
+            return
+        is_visible = getattr(getattr(self.window, "ui_controller", None), "is_quest_log_visible", None)
+        if callable(is_visible) and is_visible():
+            return
+        objective = self.build_pinned_objective_text(getattr(self.window, "quest_manager", None))
+        if not objective:
+            return
+        text = self._quest_text
+        text.text = objective
+        text.x = self.window.width - 20.0  # (its 300 px box's right edge: the lines start at its left)
+        left = float(getattr(text, "left", text.x - 300.0))  # (a stand-in arcade's Text: the box)
+        right = left + float(getattr(text, "content_width", 300.0))
+        text.y = _below(play_bar, left, right, self.window.height - 20.0)
+        text.draw()
+        bottom = text.y - float(getattr(text, "content_height", 0.0))
+        self.drawn["objective"] = (objective, left, bottom, right, text.y)
+
     def _draw_stats(self) -> None:
         player = find_player(self.window)
         if player is None:
@@ -923,11 +947,11 @@ class PlayerHUD(UIElement):
             now_frame_or_time=float(self._hud_frame),
         )
         health_state = self._latest_view_model.health_state
-        if health_state.max_hp <= 0:
-            return
-
         rect_of = getattr(getattr(self.window, "studio", None), "play_bar_rect", None)
         play_bar = rect_of() if callable(rect_of) else None  # (once a frame: it lays the bar out)
+        if health_state.max_hp <= 0:
+            self._draw_objective(play_bar)  # (a player without Health still has quests, #806 E19)
+            return
 
         # Draw Health Bar
         bar_x = 20
@@ -965,27 +989,9 @@ class PlayerHUD(UIElement):
         self._health_text.draw()
         self.drawn["hp"] = (self._health_text.text, bar_x - 2, bar_y - bar_height - 2, bar_x + bar_width + 2, bar_y + 2)
 
-        cfg = getattr(self.window, "engine_config", None)
-        if cfg is None or getattr(cfg, "hud_show_objective", True):
-            show_objective = True
-            ui = getattr(self.window, "ui_controller", None)
-            if ui is not None:
-                is_visible = getattr(ui, "is_quest_log_visible", None)
-                if callable(is_visible) and is_visible():
-                    show_objective = False
-            if show_objective:
-                objective = self.build_pinned_objective_text(getattr(self.window, "quest_manager", None))
-                if objective:
-                    text = self._quest_text
-                    text.text = objective
-                    text.x = self.window.width - 20.0  # (its 300 px box's right edge: the lines start at its left)
-                    left = float(getattr(text, "left", text.x - 300.0))  # (a stand-in arcade's Text: the box)
-                    right = left + float(getattr(text, "content_width", 300.0))
-                    text.y = _below(play_bar, left, right, self.window.height - 20.0)
-                    text.draw()
-                    bottom = text.y - float(getattr(text, "content_height", 0.0))
-                    self.drawn["objective"] = (objective, left, bottom, right, text.y)
+        self._draw_objective(play_bar)
 
+        cfg = getattr(self.window, "engine_config", None)
         if cfg is not None and not getattr(cfg, "hud_show_xp_bar", True):
             return
 
