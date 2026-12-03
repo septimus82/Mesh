@@ -211,11 +211,12 @@ The editor is silent. A room's music, sounds and weather play in play-tests (F4)
 
 ## The playback backend and its limits
 
-Playback is Arcade's `Sound` over pyglet's media player: XAudio2 on Windows, OpenAL or PulseAudio elsewhere. Measured with Arcade 3.3.3 and pyglet 2.1.11:
+Playback is Arcade's `Sound` over pyglet's media player: DirectSound on Windows (XAudio2 if DirectSound fails), OpenAL or PulseAudio elsewhere. Mesh puts DirectSound just before XAudio2 in pyglet's driver order; an order set on purpose without both (a test's `silent`) is left alone, and `ARCADE_SOUND_BACKENDS` (for example `xaudio2,silent`) picks another order. A volume plays as loud under DirectSound as under XAudio2 (0.5 is -6 dB): Mesh corrects pyglet's DirectSound conversion, which made every volume under 1 quieter. Measured with Arcade 3.3.3 and pyglet 2.1.11:
 
 **What works:**
 - **Overlap:** two streamed tracks play at once, each with its own live volume, so crossfades really overlap.
 - **Looping:** music and ambience loop without a gap: WAV everywhere, and MP3 and OGG on Windows. The sound driver's own thread reads the file round and round (`engine/audio_loop.py`), so a slow frame or a room load at the join isn't heard. MP3 and OGG elsewhere (FFmpeg, GStreamer) use pyglet's looping, which restarts the file from the main thread: a gap of a frame or so, and longer if the game stalls there.
+- **Room loads:** sound plays on while a room loads. About 2 s is queued ahead of the speaker, and DirectSound's mixer never waits for Python, so loading that holds the game up for under 2 s at a time isn't heard. (XAudio2, pyglet's Windows default, calls into Python every 10 ms from its mixer, so it broke up through any load: measured about 15 glitches a second of loading.) A game can queue more by setting `pyglet.media.drivers.base.AbstractAudioPlayer.audio_buffer_length` after importing the engine.
 - **Silence inside a file:** an MP3 usually holds about 40 ms of it (encoder padding), so it has that gap however it is looped. For a loop, use WAV (or OGG Vorbis, which adds none). A file under 0.05 s keeps pyglet's looping.
 
 **Limits:**
@@ -228,7 +229,9 @@ Playback is Arcade's `Sound` over pyglet's media player: XAudio2 on Windows, Ope
   - **Other systems:** FFmpeg's libraries or GStreamer.
 
   A file no decoder can read is logged once ("Can't play …"), and the music playing carries on. WAV is the format that plays everywhere; test an OGG or MP3 on the platforms a game ships to.
-- **Turning a loop on or off:** about a second is read ahead. Music asked for again with `loop=False` in the last second of a pass plays once more through; one asked for with `loop=True` there starts again after a short gap.
+- **Turning a loop on or off:** about 2 s is read ahead. Music asked for again with `loop=False` in the last 2 s of a pass plays once more through; one asked for with `loop=True` there starts again after a short gap.
+- **A stall longer than the queue:** if the game is held up for more than 2 s in one go, DirectSound runs out and replays old sound, and pyglet loses its place by a lap of the queue, so old sound can go on for up to 2 s more after the stall.
+- **Changing the sound device** (headphones unplugged, Bluetooth) under DirectSound is untried: pyglet's XAudio2 driver recovers from it (`engine/audio_loop.py` follows), its DirectSound driver has no such handling.
 - **Truncated files:** a damaged file whose header is intact still loads. It plays as much as there is, in whole samples, and a looping one loops on that part.
 - **Pan:** a mono sound pans fully, the way Arcade pans it: a position on the listener's left-right axis. A stereo file may pan less, depending on the driver. Mesh's library is mono for this reason.
 - **Starting a stream:** it costs a few milliseconds. The first sound of a game also starts the audio driver (about 25 ms once). So emitters coming into reach start at most two a frame.
