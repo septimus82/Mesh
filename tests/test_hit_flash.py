@@ -144,3 +144,29 @@ def test_a_flash_the_game_set_itself_survives_ours_ending() -> None:
     crab.mesh_flash = (0, 255, 0, 0.5)  # (the game's own)
     o.update(SECONDS)
     assert crab.mesh_flash == (0, 255, 0, 0.5)
+
+
+def test_a_recolour_right_after_the_hit_is_the_colour_the_flash_ends_on() -> None:
+    w = _window(True)
+    sprite = _arcade_sprite("c1")
+    w.scene_controller.all_sprites = [sprite]
+    o = HitFlashOverlay(w)
+    o.update(0.0)
+    w.event_bus.emit("combat_damage", target="x", amount=3, target_id="c1")
+    sprite.color = (0, 200, 0, 255)  # (the game's on-hit poison tint, in the same tick as the hit)
+    o.update(0.0)
+    o.update(SECONDS)
+    assert tuple(sprite.color) == (0, 200, 0, 255)
+
+
+def test_a_glow_the_game_had_before_the_hit_comes_back() -> None:
+    w = _window(True)
+    crab = w.scene_controller.all_sprites[0]
+    crab.mesh_flash = (0, 0, 255, 0.3)  # (a steady glow of the game's)
+    o = HitFlashOverlay(w)
+    o.update(0.0)
+    w.event_bus.emit("combat_damage", target="Crab", amount=3)
+    o.update(0.0)
+    assert crab.mesh_flash != (0, 0, 255, 0.3)  # (flashing)
+    o.update(SECONDS)
+    assert crab.mesh_flash == (0, 0, 255, 0.3)

@@ -25,10 +25,16 @@ class _Flashed:
         self.sprite, self.base = sprite, _rgb(sprite)
         self.rgb: tuple[int, int, int] | None = None
         self.flash: tuple[int, int, int, float] | None = None
+        self.prior: Any = None  # (a mesh_flash the game had set: given back at the end)
 
     def apply(self, color: tuple[int, int, int], k: float) -> None:
-        if self.rgb is not None and _rgb(self.sprite) != self.rgb:
-            self.base = _rgb(self.sprite)  # (the game recoloured it meanwhile: that is its colour now)
+        # The colour on the first frame, or one the game set since our last: that is its colour now. (A game that
+        # sets exactly the RGB we last wrote can't be told apart: rare, and the flash then ends on the old base.)
+        if self.rgb is None or _rgb(self.sprite) != self.rgb:
+            self.base = _rgb(self.sprite)
+        current = getattr(self.sprite, "mesh_flash", None)
+        if self.flash is None or current != self.flash:
+            self.prior = current
         (r, g, b), (cr, cg, cb) = self.base, color
         self.rgb = (round(r + (cr - r) * k), round(g + (cg - g) * k), round(b + (cb - b) * k))
         self.flash = (*color, k)
@@ -39,7 +45,7 @@ class _Flashed:
         if self.rgb is not None and _rgb(self.sprite) == self.rgb:
             _set_rgb(self.sprite, self.base)  # (still ours; if the game changed it, it stays the game's)
         if getattr(self.sprite, "mesh_flash", None) == self.flash:
-            self.sprite.mesh_flash = None
+            self.sprite.mesh_flash = self.prior
 
 
 class HitFlashOverlay(CombatEventOverlay):
