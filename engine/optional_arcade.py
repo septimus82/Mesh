@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import sys
 from typing import Any
@@ -12,10 +13,11 @@ set_process_dpi_unaware()
 from . import arcade_fallback  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 
 # Sound that a room load can't stall (E34). pyglet picks its audio driver the moment arcade imports pyglet.media,
-# before arcade's own ARCADE_SOUND_BACKENDS handling runs. XAudio2 (the Windows default) calls back into Python on
-# its mixing thread every 10 ms, so all sound stops whenever loading holds Python. DirectSound's mixer never waits
-# for Python: pyglet's own thread keeps a buffer ahead of it. ARCADE_SOUND_BACKENDS, if set, still decides.
-WINDOWS_SOUND_DRIVERS = "openal,directsound,xaudio2,silent"
+# before arcade's own ARCADE_SOUND_BACKENDS handling runs. XAudio2 (pyglet's Windows default) calls back into Python
+# on its mixing thread every 10 ms, so all sound stops whenever loading holds Python. DirectSound's mixer never waits
+# for Python: pyglet's own thread keeps a buffer ahead of it. So on Windows DirectSound goes just before XAudio2 in
+# whatever order is set; an order without both (a test's silent driver) is left as it is. ARCADE_SOUND_BACKENDS, if
+# set, decides the order (arcade documents it, but applies it too late to count).
 SOUND_BUFFER_SECONDS = 2.0  # sound queued ahead of the speaker: longer than a slow room load holds Python
 
 
@@ -26,8 +28,30 @@ def _choose_sound_driver() -> None:
         import pyglet
     except Exception:  # noqa: BLE001  # REASON: no pyglet means the headless arcade shim, which has no sound
         return
-    order = os.environ.get("ARCADE_SOUND_BACKENDS") or WINDOWS_SOUND_DRIVERS
-    pyglet.options.audio = tuple(name.strip() for name in order.split(",") if name.strip())
+    chosen = os.environ.get("ARCADE_SOUND_BACKENDS")
+    order = [name.strip() for name in chosen.split(",") if name.strip()] if chosen else list(pyglet.options.audio)
+    if not chosen and "directsound" in order and "xaudio2" in order and order.index("xaudio2") < order.index(
+            "directsound"):
+        order.remove("directsound")
+        order.insert(order.index("xaudio2"), "directsound")
+    pyglet.options.audio = tuple(order)
+
+
+def _gain_to_hundredths_db(gain: float) -> int:
+    """A volume (0..1, amplitude) as DirectSound's hundredths of a dB: 0.5 is -6 dB, as XAudio2 plays it."""
+    if gain <= 0:
+        return -10000
+    return max(-10000, min(int(round(2000 * math.log10(min(gain, 1.0)))), 0))
+
+
+def _match_directsound_volume() -> None:
+    """pyglet's DirectSound driver turns a volume into 1000 * log2(gain) hundredths of a dB (0.5 -> -10 dB), quieter
+    than XAudio2 plays the same volume (-6 dB). Mixes were made and heard under XAudio2: make DirectSound's the same."""
+    adaptation = sys.modules.get("pyglet.media.drivers.directsound.adaptation")
+    if adaptation is None:
+        return
+    setattr(adaptation, "_gain2db", _gain_to_hundredths_db)
+    setattr(adaptation, "_db2gain", lambda db: 10 ** (db / 2000))
 
 
 _choose_sound_driver()
@@ -55,6 +79,7 @@ if HAS_ARCADE:
         AbstractAudioPlayer.audio_buffer_length = max(AbstractAudioPlayer.audio_buffer_length, SOUND_BUFFER_SECONDS)
     except Exception:  # noqa: BLE001  # REASON: a pyglet without this class keeps its own buffer
         pass
+    _match_directsound_volume()
 
 arcade: Any = _arcade
 arcade_gl: Any = _arcade_gl
