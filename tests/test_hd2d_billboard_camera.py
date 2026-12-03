@@ -38,8 +38,8 @@ def test_a_billboard_is_as_tall_as_the_drawing_camera_s_pitch_needs_whatever_the
         heights = []
         for _texture, first, count in ranges:
             for q in range(first, first + count, 6):
-                i = idx[q] * 5  # (its first corner, at its feet; its third, at its head)
-                heights.append((verts[i + 2], verts[i + 12] - verts[i + 2]))
+                i = idx[q] * 9  # (its first corner, at its feet; its third, at its head)
+                heights.append((verts[i + 2], verts[i + 20] - verts[i + 2]))
         assert heights == [pytest.approx((0.0, 96.0 / PIXELS_PER_METRE * _stretch(drawing_pitch))),
                            pytest.approx((32.0 / PIXELS_PER_METRE, 48.0 / PIXELS_PER_METRE * _stretch(drawing_pitch)))]
 

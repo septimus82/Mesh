@@ -98,6 +98,11 @@
       "type": "boolean",
       "default": false
     },
+    "hit_flash": {
+      "type": "boolean",
+      "default": false
+    },
+    "hit_flash_color": {"$ref": "#/$defs/rgbArray"},
     "hud_show_objective": {
       "type": "boolean"
     },

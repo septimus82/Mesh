@@ -47,6 +47,7 @@ from engine.ui_overlays.entity_panels_overlay import EntityPanelsOverlay
 from engine.ui_overlays.find_everything_overlay import FindEverythingOverlay
 from engine.ui_overlays.fog_overlay import FogOverlay
 from engine.ui_overlays.hd2d_settings_panel_overlay import Hd2dSettingsPanelOverlay
+from engine.ui_overlays.hit_flash import HitFlashOverlay
 from engine.ui_overlays.item_editor_overlay import ItemEditorOverlay
 from engine.ui_overlays.light_occluder_editor import LightOccluderEditorOverlay
 from engine.ui_overlays.prefab_editor_overlay import PrefabEditorOverlay
@@ -100,6 +101,7 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
     )
 
     game_ui_wiring._register_default_overlay(window, "damage_numbers_overlay", DamageNumbersOverlay(window), editor_chrome=False)
+    game_ui_wiring._register_default_overlay(window, "hit_flash_overlay", HitFlashOverlay(window), editor_chrome=False)  # (draws nothing)
     elements = window.ui_controller.ui_elements  # (drawn in list order: under the pause menu, as PERSISTENT_UI_ATTRS keeps it)
     elements.remove(window.damage_numbers_overlay)
     elements.insert(elements.index(window.game_over_screen), window.damage_numbers_overlay)
