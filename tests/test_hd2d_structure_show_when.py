@@ -150,5 +150,55 @@ def test_a_shared_room_refuses_a_structure_with_show_when() -> None:
     from mesh_net.scene_room import Unsupported, refuse_unsupported
 
     refuse_unsupported({"entities": [], "settings": {"hd2d": _hd2d()}})
+    refuse_unsupported({"entities": [], "settings": {"hd2d": _hd2d({"require_flags": []})}})  # (no flags: always shown)
     with pytest.raises(Unsupported, match="structure 'gate' depends on game flags"):
         refuse_unsupported({"entities": [], "settings": {"hd2d": _hd2d({"forbid_flags": ["raid"]})}})
+
+
+def _world_of(model: str, x: float = 384.0, y: float = 256.0) -> Any:
+    """A world with one gated structure of a starter model (hidden) on open ground."""
+    path = COTTAGE.parent / f"{model}.glb"
+    rel = f"assets/hd2d_starter/models/{model}.glb"
+    raw = {"structures": [{"id": "gate", "model": rel, "x": x, "y": y, "show_when": {"require_flags": ["on"]}}],
+           "ground": {"from": [0, 0], "to": [1024, 768]}}
+    world, _m, _a = build_world(parse_hd2d(raw), None, lambda _r: path, models={rel: load_glb(path)})
+    assert world is not None
+    world.set_hidden(frozenset({"gate"}))
+    return world
+
+
+@pytest.mark.parametrize("model", ["crate", "platform_4m"])
+def test_a_solid_topped_structure_appearing_over_a_character_never_puts_it_on_top(model: str) -> None:
+    """(review round 2) The nearest spot at any height is the top of what just appeared (1 m, 2 m up: stuck). It is
+    put on its own level, the ground, and has room to walk."""
+    world = _world_of(model)
+    player = _character(384.0, 256.0)
+    world.set_hidden(frozenset())
+    assert world.reseat(player)
+    assert player.mesh_entity_data["elevation"] == 0.0 and player.mesh_hd2d_floor == "ground"
+    moved = 0
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        before = (player.center_x, player.center_y)
+        for _ in range(40):
+            world.move(player, (dx * 2.0, dy * 2.0), [], sweep=_plain_sweep)
+        moved = max(moved, abs(player.center_x - before[0]) + abs(player.center_y - before[1]))
+        player.center_x, player.center_y = before
+    assert moved > 1.0 * PIXELS_PER_METRE  # (room to walk away: over a metre in some direction)
+
+
+def _plain_sweep(sprite: Any, delta: tuple[float, float], _solids: Any, push_out: bool = True) -> None:
+    sprite.center_x += delta[0]
+    sprite.center_y += delta[1]
+
+
+def test_a_character_whose_floor_went_is_settled_on_the_one_under_it() -> None:
+    """(review round 2) Standing on the cottage's floor (0.1 m) when it is hidden: the ground is within a step, so it
+    stays, but its recorded floor and height are the ground's now, not the hidden structure's."""
+    world = _world_of("cottage")
+    world.set_hidden(frozenset())
+    player = _character(384.0, 256.0)
+    player.mesh_entity_data["elevation"] = 0.1 * PIXELS_PER_METRE
+    player.mesh_hd2d_floor = "gate/col_floor"
+    world.set_hidden(frozenset({"gate"}))
+    assert world.reseat(player) is False
+    assert player.mesh_hd2d_floor == "ground" and player.mesh_entity_data["elevation"] == 0.0

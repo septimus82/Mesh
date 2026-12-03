@@ -351,20 +351,31 @@ class World:
 
     def reseat(self, sprite: Any) -> bool:
         """Put a character that can't stand where it is (a structure appeared over it, or the floor under it went) on
-        the nearest spot it can: ``ways_out``'s cells, widening 6, 12, 24 m, the first its feet box fits. False where
-        it already stands, or nowhere within reach was found (it stays; nothing is guessed)."""
+        the nearest spot it can, True if it moved. It looks only at spots near it (``stand``, a window of 6, then 12,
+        then 24 m: no whole-room grid is built), its own level first (floors within a step of its height: never up on
+        the roof of what has just appeared), then any level. A character that can still stand where it is is only
+        settled on the floor that is now under it (its recorded floor may have been the hidden structure's). Where
+        nothing is found it stays: nothing is guessed. The nearest spot may be across a wall."""
         box = entity_aabb(sprite)
         hw, hh = box.w / 2 / PIXELS_PER_METRE, box.h / 2 / PIXELS_PER_METRE
         x, y, z = box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE, elevation_of(sprite)
         if self.stand(x, y, z, hw, hh) is not None:
+            self._settle(sprite, x, y, z, hw, hh)
             return False
-        for radius in (6.0, 12.0, 24.0):
-            for cx, cy, cz in self.ways_out(x, y, z, radius, limit=8):
-                if self.stand(cx, cy, cz, hw, hh) is not None:
-                    sprite.center_x += (cx - x) * PIXELS_PER_METRE
-                    sprite.center_y += (cy - y) * PIXELS_PER_METRE
-                    self._settle(sprite, cx, cy, cz, hw, hh)
-                    return True
+        for own_level in (True, False):
+            for radius in (6.0, 12.0, 24.0):
+                reach = math.ceil(radius / NAV_CELL)
+                cells = sorted((math.hypot(i, j), i, j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)
+                               if math.hypot(i, j) * NAV_CELL <= radius)
+                for _d, i, j in cells:
+                    cx, cy = x + i * NAV_CELL, y + j * NAV_CELL
+                    levels = [z] if own_level else sorted({h for h, _s in self.heights_at(cx, cy)}, key=lambda h: abs(h - z))
+                    for h in levels:
+                        if self.stand(cx, cy, h, hw, hh) is not None:
+                            sprite.center_x += (cx - x) * PIXELS_PER_METRE
+                            sprite.center_y += (cy - y) * PIXELS_PER_METRE
+                            self._settle(sprite, cx, cy, h, hw, hh)
+                            return True
         return False
 
     def update_terrain(self, terrain: Terrain, chunks: Iterable[tuple[int, int]] = ()) -> None:
