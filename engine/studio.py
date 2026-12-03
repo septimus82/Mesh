@@ -300,6 +300,7 @@ class Studio(InspectorMixin, SoundMixin):
         self.ui.enable()
         self._first_clicks = FirstClicks("Studio")  # pyglet keeps only a weak reference to handlers
         window.push_handlers(self._first_clicks)
+        window.studio = self  # (the room is built as Studio's: engine.hd2d.runtime.flag_reader shows every structure)
         self._reload(recenter=True)
         self._rebuild()
         self._say("Click an object to edit it. Right-click for actions. F4 plays your game.")
@@ -3634,6 +3635,7 @@ def open_studio(window: Any, root: Any, world_file: str | None, scene_path: str 
 
     held = getattr(window, "project_ownership", None)
     taken = None
+    before = getattr(window, "studio", None)
     if held is None or not held.held:
         held = taken = project_ownership.acquire(root, project_ownership.STUDIO, wait=2.0)
     try:
@@ -3650,6 +3652,7 @@ def open_studio(window: Any, root: Any, world_file: str | None, scene_path: str 
                     project.scene(key)
         studio = Studio(window, project, held)
     except BaseException:
+        window.studio = before  # (Studio.__init__ sets it early)
         if taken is not None:
             taken.release()  # (Studio didn't open: the project is nobody's)
         raise

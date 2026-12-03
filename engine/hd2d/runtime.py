@@ -68,11 +68,13 @@ def flag_reader(window: Any) -> Any:
 
 def refresh_structures(window: Any) -> None:
     """Show and hide the room's structures by their ``show_when`` under the flags as they are now (each frame, from
-    the tick: only a room with a ``show_when`` pays, a dozen lookups, and only a change rebuilds anything): the
-    renderer stops drawing a hidden one and the collision world drops its floors and walls. A save loaded, a flag
-    set by a script or a quest: all are seen here, with no hook."""
+    the tick: a room without a ``show_when`` returns at once, one with it compares the few flags it reads with those
+    last read, and only a change rebuilds anything): the renderer stops drawing a hidden one and the collision world
+    drops its floors and walls. A save loaded, a flag set by a script or a quest: all are seen here, with no hook.
+    A character the change leaves unable to stand (a structure appeared over it, its floor went) is put on the
+    nearest spot it can (``World.reseat``): the player, and whoever has moved on the room's floors."""
     renderer = getattr(window, "hd2d_renderer", None)
-    if renderer is None:
+    if renderer is None or not renderer.gate_flags or renderer.gate_snapshot() == renderer.gate_seen:
         return
     hidden = renderer.hidden_now()
     if hidden != renderer.hidden:
@@ -80,6 +82,10 @@ def refresh_structures(window: Any) -> None:
     world = getattr(window, "hd2d_world", None)
     if world is not None and hidden != world.hidden:
         world.set_hidden(hidden)
+        controller = getattr(window, "scene_controller", None)
+        for sprite in list(getattr(controller, "all_sprites", None) or ()):
+            if getattr(sprite, "mesh_tag", None) == "player" or hasattr(sprite, "mesh_hd2d_floor"):
+                world.reseat(sprite)
 
 
 def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:

@@ -852,6 +852,10 @@ class Hd2dRenderer:
         self.water_error: str | None = None  # why they're off in this room, if the GPU refused them
         self.preview: tuple[str, tuple[float, ...]] | None = None  # a model about to be placed (Mesh Studio)
         live_ids = set(live)
+        # the flags any structure's show_when reads (none: the room pays nothing per frame), and the values last read
+        self.gate_flags: tuple[str, ...] = tuple(sorted({n for st in settings.structures for part in st.show_when
+                                                         for n in part}))
+        self.gate_seen: tuple[bool, ...] | None = None
         self.hidden: frozenset[str] = self.hidden_now()  # structures whose show_when the flags don't meet: not built
         for st in settings.structures:
             if st.id in live_ids:
@@ -1368,7 +1372,7 @@ class Hd2dRenderer:
     def _precipitation_draws(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
         """What a precipitation map is drawn from (only when one is made): the ground and every structure."""
         return ((self._terrain_casters() if self.terrain is not None else self._ground_draws()) + self.static
-                + [d for model, matrix in self.live.values() for d in self._model_draws(model, matrix)])
+                + self._live_structure_draws())
 
     # ------------------------------------------------------------------ the scene's sprites
     def _sprites(self) -> list[Any]:
@@ -1548,8 +1552,13 @@ class Hd2dRenderer:
             out.append((self._parts[(model, i)], self._material_texture(model, part, self._materials), matrix))
         return out
 
+    def _live_structure_draws(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
+        """The live structures' draws, but for those the flags hide (``show_when``)."""
+        return [d for sid, (model, matrix) in self.live.items() if sid not in self.hidden
+                for d in self._model_draws(model, matrix)]
+
     def live_draws(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
-        draws = [d for model, matrix in self.live.values() for d in self._model_draws(model, matrix)]
+        draws = self._live_structure_draws()
         if self.preview is not None:
             draws += self._model_draws(*self.preview)
         return draws
@@ -1565,12 +1574,21 @@ class Hd2dRenderer:
                      for st in self.settings.structures if st.id in ids}
         self._rebuild_static()
 
-    def hidden_now(self) -> frozenset[str]:
-        """The structures whose ``show_when`` the flags don't meet now (none where none has one)."""
+    def gate_snapshot(self) -> tuple[bool, ...] | None:
+        """The flags the structures' ``show_when`` read, as they are now (None: no flags to read, all shown)."""
         from engine.hd2d.runtime import flag_reader  # noqa: PLC0415
 
-        if not any(st.show_when != ((), ()) for st in self.settings.structures):
+        get_flag = flag_reader(self.window)
+        return None if get_flag is None else tuple(bool(get_flag(name, False)) for name in self.gate_flags)
+
+    def hidden_now(self) -> frozenset[str]:
+        """The structures whose ``show_when`` the flags don't meet now (none where none has one); notes the flags it
+        read (``gate_seen``), so a tick where they are the same need not ask again."""
+        if not self.gate_flags:
             return frozenset()
+        self.gate_seen = self.gate_snapshot()
+        from engine.hd2d.runtime import flag_reader  # noqa: PLC0415
+
         get_flag = flag_reader(self.window)
         return frozenset(st.id for st in self.settings.structures if not st.shown(get_flag))
 

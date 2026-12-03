@@ -70,18 +70,40 @@ def test_a_hidden_structure_has_no_floors_and_no_walls_and_a_shown_one_gets_them
     assert "gate" in _floors(world, AT) and len(world.walls) == walls
 
 
-def test_the_tick_refresh_follows_the_flags_and_rebuilds_only_on_a_change() -> None:
-    settings, world = _world({"require_flags": ["open"]})
-    flags: dict[str, bool] = {}
-    renderer = SimpleNamespace(settings=settings, hidden=frozenset(), rebuilt=0)
+def test_hiding_and_showing_again_leaves_the_world_as_it_was() -> None:
+    """(review P2-1) The flat ground is not a structure's: toggling never adds it again, nor changes the digest."""
+    _settings, world = _world({"require_flags": ["open"]})
+    surfaces, digest, cells = len(world.surfaces), world.collision_digest(), sum(map(len, world._index.values()))
+    hidden = {"gate"}
+    for _ in range(2):
+        world.set_hidden(frozenset(hidden))
+        assert len(world.surfaces) < surfaces
+        world.set_hidden(frozenset())
+        assert len(world.surfaces) == surfaces and sum(map(len, world._index.values())) == cells
+        assert world.collision_digest() == digest
+
+
+def _gated(settings: Any, flags: dict[str, bool]) -> SimpleNamespace:
+    """What refresh_structures asks of a renderer (the real one needs GL), by the real Structure.shown."""
+    names = tuple(sorted({n for st in settings.structures for part in st.show_when for n in part}))
+    renderer = SimpleNamespace(settings=settings, hidden=frozenset(), rebuilt=0, gate_flags=names, gate_seen=None)
+    renderer.gate_snapshot = lambda: tuple(bool(flags.get(n)) for n in names)
 
     def hidden_now() -> frozenset[str]:
+        renderer.gate_seen = renderer.gate_snapshot()
         return frozenset(st.id for st in settings.structures if not st.shown(lambda n, d=False: flags.get(n, d)))
 
     def set_hidden_ids(ids: frozenset[str]) -> None:
         renderer.hidden, renderer.rebuilt = ids, renderer.rebuilt + 1
 
     renderer.hidden_now, renderer.set_hidden_ids = hidden_now, set_hidden_ids
+    return renderer
+
+
+def test_the_tick_refresh_follows_the_flags_and_rebuilds_only_on_a_change() -> None:
+    settings, world = _world({"require_flags": ["open"]})
+    flags: dict[str, bool] = {}
+    renderer = _gated(settings, flags)
     window = SimpleNamespace(hd2d_renderer=renderer, hd2d_world=world)
     refresh_structures(window)
     assert renderer.hidden == {"gate"} and "gate" not in _floors(world, AT)
@@ -90,3 +112,43 @@ def test_the_tick_refresh_follows_the_flags_and_rebuilds_only_on_a_change() -> N
     flags["open"] = True
     refresh_structures(window)
     assert renderer.hidden == frozenset() and "gate" in _floors(world, AT) and renderer.rebuilt == 2
+
+
+def test_a_room_without_show_when_does_nothing_each_tick() -> None:
+    renderer = SimpleNamespace(gate_flags=(), hidden_now=lambda: pytest.fail("asked"), gate_snapshot=lambda: pytest.fail("read"))
+    refresh_structures(SimpleNamespace(hd2d_renderer=renderer, hd2d_world=None))
+
+
+def _character(x: float, y: float) -> SimpleNamespace:
+    return SimpleNamespace(center_x=x, center_y=y + 9.0, width=14.0, height=18.0, mesh_tag="player",
+                           mesh_entity_data={"elevation": 0.0}, mesh_hd2d_floor="ground")
+
+
+def test_a_character_where_a_structure_appears_is_put_on_the_nearest_free_spot() -> None:
+    """(review P2-4) The cottage comes up over the player: he ends up where he can move, not inside its walls."""
+    settings, world = _world({"require_flags": ["open"]})
+    flags: dict[str, bool] = {}
+    renderer = _gated(settings, flags)
+    player = _character(AT[0] + 2.4 * PIXELS_PER_METRE, AT[1])  # (in its east wall)
+    window = SimpleNamespace(hd2d_renderer=renderer, hd2d_world=world, scene_controller=SimpleNamespace(all_sprites=[player]))
+    refresh_structures(window)  # hidden: he stands in the open where its east wall will be
+    start = (player.center_x, player.center_y)
+    flags["open"] = True
+    refresh_structures(window)  # shown: its floor and walls are where he stands
+    from engine.physics_model import entity_aabb
+
+    box = entity_aabb(player)
+    half = (box.w / 2 / PIXELS_PER_METRE, box.h / 2 / PIXELS_PER_METRE)
+    spot = (box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE)
+    assert (player.center_x, player.center_y) != start
+    assert world.stand(*spot, player.mesh_entity_data["elevation"] / PIXELS_PER_METRE, *half) is not None
+    assert world.reseat(player) is False  # (already free)
+
+
+def test_a_shared_room_refuses_a_structure_with_show_when() -> None:
+    """(review P2-3) The server world hides nothing, so a client would be told its collision differs: refused at load."""
+    from mesh_net.scene_room import Unsupported, refuse_unsupported
+
+    refuse_unsupported({"entities": [], "settings": {"hd2d": _hd2d()}})
+    with pytest.raises(Unsupported, match="structure 'gate' depends on game flags"):
+        refuse_unsupported({"entities": [], "settings": {"hd2d": _hd2d({"forbid_flags": ["raid"]})}})

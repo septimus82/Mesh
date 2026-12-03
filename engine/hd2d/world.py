@@ -272,6 +272,7 @@ class World:
                     surface = _surface(floor, col.kind == "solid", placed)
                     if surface is not None:
                         self.surfaces.append(surface)
+        self._structure_surfaces, self._structure_walls = tuple(self.surfaces), tuple(self.walls)  # (set_hidden)
         g = settings.ground
         self.terrain: Terrain | None = None
         if g is not None and g.terrain is not None:  # sculpted ground (Milestone 20A): read from its heights
@@ -285,7 +286,6 @@ class World:
                 surface = _surface("ground", True, tri)
                 if surface is not None:
                     self.surfaces.append(surface)
-        self._structure_surfaces, self._structure_walls = tuple(self.surfaces), tuple(self.walls)  # (set_hidden)
         self.hidden: frozenset[str] = frozenset()  # structures whose show_when the flags don't meet: collide with nothing
         self._index: dict[tuple[int, int], list[Surface]] = {}
         for surface in self.surfaces:
@@ -348,6 +348,24 @@ class World:
         for surface in self.surfaces:
             self._add_to_index(surface)
         self._measure()
+
+    def reseat(self, sprite: Any) -> bool:
+        """Put a character that can't stand where it is (a structure appeared over it, or the floor under it went) on
+        the nearest spot it can: ``ways_out``'s cells, widening 6, 12, 24 m, the first its feet box fits. False where
+        it already stands, or nowhere within reach was found (it stays; nothing is guessed)."""
+        box = entity_aabb(sprite)
+        hw, hh = box.w / 2 / PIXELS_PER_METRE, box.h / 2 / PIXELS_PER_METRE
+        x, y, z = box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE, elevation_of(sprite)
+        if self.stand(x, y, z, hw, hh) is not None:
+            return False
+        for radius in (6.0, 12.0, 24.0):
+            for cx, cy, cz in self.ways_out(x, y, z, radius, limit=8):
+                if self.stand(cx, cy, cz, hw, hh) is not None:
+                    sprite.center_x += (cx - x) * PIXELS_PER_METRE
+                    sprite.center_y += (cy - y) * PIXELS_PER_METRE
+                    self._settle(sprite, cx, cy, cz, hw, hh)
+                    return True
+        return False
 
     def update_terrain(self, terrain: Terrain, chunks: Iterable[tuple[int, int]] = ()) -> None:
         """The ground was sculpted: its heights are read as they are now (``chunks``: what changed; nothing is
