@@ -104,6 +104,9 @@ without a line here.
 
 - **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
   `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
+- **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
+  bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
+  `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.
 - **Monster battles** - `MonsterEncounterZone`, `BreedingShrineZone`; battle engine in `engine/monster`.
   [design/monster_battle_core.md](design/monster_battle_core.md)
 - **Items** - `Collectible`, `PickupCollectible`, `InventoryHolder`, `Vendor`, `RewardChest`; inventory and character

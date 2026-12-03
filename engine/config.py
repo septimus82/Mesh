@@ -112,6 +112,8 @@ class EngineConfig:
     player_stats_enabled: bool = True
     hud_show_xp_bar: bool = True
     hud_show_objective: bool = True
+    damage_numbers: bool = False  # floating damage numbers over whoever is hit (engine.ui_overlays.damage_numbers)
+    damage_number_colors: dict[str, Any] = field(default_factory=dict)  # normal / crit / taken: [r, g, b]
 
     player_base_max_hp: int = 30
     player_base_attack: int = 5

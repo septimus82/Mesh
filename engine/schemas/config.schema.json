@@ -85,6 +85,19 @@
       "type": "integer",
       "minimum": 1
     },
+    "damage_number_colors": {
+      "type": "object",
+      "properties": {
+        "crit": {"$ref": "#/$defs/rgbArray"},
+        "normal": {"$ref": "#/$defs/rgbArray"},
+        "taken": {"$ref": "#/$defs/rgbArray"}
+      },
+      "additionalProperties": false
+    },
+    "damage_numbers": {
+      "type": "boolean",
+      "default": false
+    },
     "hud_show_objective": {
       "type": "boolean"
     },
@@ -291,6 +304,16 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "rgbArray": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "minItems": 3,
+      "maxItems": 3
     },
     "rgbaArray": {
       "type": "array",
