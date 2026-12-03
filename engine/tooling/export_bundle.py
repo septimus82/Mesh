@@ -618,6 +618,7 @@ class _GameContent:
             return
         for target, door in _door_targets(scene, self.prefabs):
             self.room(self.door_path(target), f"the room {door!r} in {rel} leads to")
+        self.hd2d(scene, rel)
         tilemap = scene.get("tilemap")
         given = [tilemap.get(k) for k in ("resolved_path", "path")] if isinstance(tilemap, dict) else []
         refs: list[str] = [r for r in given if isinstance(r, str) and r.strip()]
@@ -628,6 +629,20 @@ class _GameContent:
             map_path = self.locate(ref, bases, f"the map of {rel}")
             if map_path is not None:
                 self.tilesets(map_path)
+
+    def hd2d(self, scene: dict[str, Any], rel: str) -> None:
+        """The files a room's HD-2D settings name (structure models, the ground texture), project-relative wherever
+        they are: a missing or unbundlable one stops the export rather than the game falling back to 2D (E20)."""
+        settings = scene.get("settings")
+        block = settings.get("hd2d") if isinstance(settings, dict) else None
+        if not isinstance(block, dict):
+            return
+        for i, item in enumerate(block.get("structures") or []):
+            if isinstance(item, dict) and "model" in item:
+                self.locate(item["model"], [self.root], f"the model of structure {i} of {rel}")
+        ground = block.get("ground")
+        if isinstance(ground, dict) and ground.get("texture") is not None:
+            self.locate(ground["texture"], [self.root], f"the ground texture of {rel}")
 
     def door_path(self, target: str) -> str:
         """A door's target as the game resolves it (engine.scene_runtime.transitions): a room of the world by its
