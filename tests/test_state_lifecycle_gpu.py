@@ -7,6 +7,7 @@ each time:
 - the play-test starts as a new game: no flags from the last one, the auto_start quest at its first stage (#446),
   one listener for "ping", not in a game over;
 - one "ping" counts once, and the flag moves the quest on;
+- a listener on "scene_loaded" hears the play-test's room once (#813: not the reloads Studio queued while editing);
 - after Stop, Studio shows the room as written, the Coin included, and the document is unchanged.
 
 Silent. GL-gated: MESH_GL_SMOKE=1.
@@ -69,6 +70,10 @@ def _play_cycles(project: Path) -> list[dict]:
         {"id": "pinger", "name": "Pinger", "x": 600.0, "y": 400.0, "sprite": PICTURE,
          "behaviours": ["IncrementCounterOnEvent"],
          "behaviour_config": {"IncrementCounterOnEvent": {"event_type": "ping", "counter": "pings"}}},
+        {"id": "doorbell", "name": "Doorbell", "x": 640.0, "y": 400.0, "sprite": PICTURE,  # (queued events: #813)
+         "behaviours": ["ListenForEvent", "IncrementCounterOnEvent"],
+         "behaviour_config": {"ListenForEvent": {"event_type": "scene_loaded", "forward_as": "room_entered"},
+                              "IncrementCounterOnEvent": {"event_type": "room_entered", "counter": "rooms"}}},
         {"id": "coin", "name": "Coin", "x": 160.0, "y": 128.0, "sprite": PICTURE,
          "behaviours": ["Collectible"], "behaviour_config": {"Collectible": {"collect_by_name": "Player"}}}]
     (project / START).write_text(json.dumps(scene, indent=1), encoding="utf-8")
@@ -114,6 +119,7 @@ def test_every_play_test_starts_as_a_new_game(cycles: list[dict]) -> None:
     for cycle in cycles:
         started = cycle["started"]
         assert "agreed_to_help" not in started["flags"] and "pings" not in started["counters"]
+        assert started["counters"].get("rooms") == 1.0  # (the play-test's own room only, not Studio's edit reloads)
         assert (started["quest"]["status"], started["quest"]["current_stage"]) == ("active", "agree")  # (#446)
         assert started["listeners"] == 1 and started["game_over"] is False and started["coin"] is True
 

@@ -446,7 +446,7 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
         frame_scene()
     controller.window.clear_input_locks()
     # The room is built, its player placed and its UI up: games and plugins hook room changes here (#806 E28).
-    emit_gameplay_event(controller.window, "scene_loaded", {"scene": controller.current_scene_path})
+    emit_gameplay_event(controller.window, "scene_loaded", {"scene": controller.room_path})  # (the room, also after a save load)
     return cast(dict[str, Any], scene)
 
 
