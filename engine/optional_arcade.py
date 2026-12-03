@@ -74,13 +74,10 @@ if HAS_ARCADE:
         import arcade.gl as _arcade_gl
     except ImportError:
         _arcade_gl = None
-    try:
-        from pyglet.media.drivers.base import AbstractAudioPlayer
+    from pyglet.media.drivers.base import AbstractAudioPlayer
 
-        # A game that asked for more (before importing the engine) keeps it.
-        AbstractAudioPlayer.audio_buffer_length = max(AbstractAudioPlayer.audio_buffer_length, SOUND_BUFFER_SECONDS)
-    except Exception:  # noqa: BLE001  # REASON: a pyglet without this class keeps its own buffer
-        pass
+    # A game that asked for more (before importing the engine) keeps it.
+    AbstractAudioPlayer.audio_buffer_length = max(AbstractAudioPlayer.audio_buffer_length, SOUND_BUFFER_SECONDS)
     _match_directsound_volume()
 
 arcade: Any = _arcade
