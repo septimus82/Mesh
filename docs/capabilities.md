@@ -27,9 +27,10 @@ without a line here.
   (only the player is revealed). `surface` gives its floors a footstep ground type. `show_when` (`{"require_flags": [...], "forbid_flags": [...]}`, as
   an entity's Show when) draws it, and collides with it, only while the flags allow, and follows them live and on load
   (a portcullis that rises, a village that burns: one structure each way); Studio shows it as authored. A
-  character a change leaves unable to stand (a structure appears over it, its floor goes) is put on the nearest spot it
-  can, on its own level first: the player and whoever has moved on the room's floors; that spot may be on the other
-  side of a wall. Limits: not run online (a shared room with `show_when` is
+  character a change leaves unable to stand (a structure appears over it, its floor goes) is moved: a floor that goes
+  drops it to the floor below, a structure that appears puts it on the nearest free spot at the same height (not
+  necessarily the same connected floor), else at any height. That spot may be on the other side of a wall. It is the
+  player and whoever has moved on the room's floors. Limits: not run online (a shared room with `show_when` is
   refused); lamps and fixtures attached to a structure ignore it; a malformed `show_when` fails the room's 3D (played in
   2D, like `cutaway`).
 - **Room size** - grow a flat HD-2D room east and north up to 256 m: `expand_hd2d_room`.

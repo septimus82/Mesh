@@ -170,7 +170,7 @@ def _world_of(model: str, x: float = 384.0, y: float = 256.0) -> Any:
 @pytest.mark.parametrize("model", ["crate", "platform_4m"])
 def test_a_solid_topped_structure_appearing_over_a_character_never_puts_it_on_top(model: str) -> None:
     """(review round 2) The nearest spot at any height is the top of what just appeared (1 m, 2 m up: stuck). It is
-    put on its own level, the ground, and has room to walk."""
+    put at his own height, the ground, and has room to walk."""
     world = _world_of(model)
     player = _character(384.0, 256.0)
     world.set_hidden(frozenset())
@@ -202,3 +202,26 @@ def test_a_character_whose_floor_went_is_settled_on_the_one_under_it() -> None:
     world.set_hidden(frozenset({"gate"}))
     assert world.reseat(player) is False
     assert player.mesh_hd2d_floor == "ground" and player.mesh_entity_data["elevation"] == 0.0
+
+
+def test_a_character_whose_floor_goes_drops_to_the_ground_below_not_onto_a_neighbours_floor() -> None:
+    """(review round 3) On platform A, 2 m up, with platform B at the same height 5.5 m away: A is hidden, and he falls
+    to the ground under him rather than being carried sideways onto B."""
+    rel = "assets/hd2d_starter/models/platform_4m.glb"
+    path = COTTAGE.parent / "platform_4m.glb"
+    raw = {"structures": [{"id": "a", "model": rel, "x": 384.0, "y": 256.0, "show_when": {"require_flags": ["on"]}},
+                          {"id": "b", "model": rel, "x": 384.0 + 5.5 * PIXELS_PER_METRE, "y": 256.0}],
+           "ground": {"from": [0, 0], "to": [1024, 768]}}
+    world, _m, _a = build_world(parse_hd2d(raw), None, lambda _r: path, models={rel: load_glb(path)})
+    assert world is not None
+    world.set_hidden(frozenset())
+    player = _character(384.0, 256.0)
+    top = max(h for h, _s in world.heights_at(384.0 / PIXELS_PER_METRE, 256.0 / PIXELS_PER_METRE))
+    assert top > 1.0  # (a platform to stand on)
+    player.mesh_entity_data["elevation"] = top * PIXELS_PER_METRE
+    player.mesh_hd2d_floor = "a/col_platform"
+    world.set_hidden(frozenset({"a"}))
+    start = (player.center_x, player.center_y)
+    assert world.reseat(player)
+    assert (player.center_x, player.center_y) == start  # (no sideways move)
+    assert player.mesh_entity_data["elevation"] == 0.0 and player.mesh_hd2d_floor == "ground"

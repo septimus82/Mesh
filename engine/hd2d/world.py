@@ -70,7 +70,12 @@ class Sweep(Protocol):
     def __call__(self, sprite: Any, delta: tuple[float, float], solids: list[Any], /, *, push_out: bool = True) -> Any: ...
 
 
+RESEAT_REACH = 24.0  # m: how far World.reseat looks for a spot
 NAV_HALF = (0.3, 0.19)  # m: half the footprint the navigation grid plans for (a character's feet box)
+_RESEAT_OFFSETS = tuple((i, j) for _d, i, j in sorted(
+    (math.hypot(i, j), i, j) for i in range(-int(RESEAT_REACH / NAV_CELL), int(RESEAT_REACH / NAV_CELL) + 1)
+    for j in range(-int(RESEAT_REACH / NAV_CELL), int(RESEAT_REACH / NAV_CELL) + 1)
+    if math.hypot(i, j) * NAV_CELL <= RESEAT_REACH))  # (cell offsets, nearest first, ties by cell)
 _BUCKET = 2.0  # m: the spatial index's cell
 DIGEST_VERSION = 1  # World.collision_digest's solver version: bump on any change to how support, collision or water
 # are decided, here or in what it asks (engine.hd2d.river's RiverIndex, engine.water's outlines, engine.hd2d.terrain's
@@ -351,31 +356,47 @@ class World:
 
     def reseat(self, sprite: Any) -> bool:
         """Put a character that can't stand where it is (a structure appeared over it, or the floor under it went) on
-        the nearest spot it can, True if it moved. It looks only at spots near it (``stand``, a window of 6, then 12,
-        then 24 m: no whole-room grid is built), its own level first (floors within a step of its height: never up on
-        the roof of what has just appeared), then any level. A character that can still stand where it is is only
-        settled on the floor that is now under it (its recorded floor may have been the hidden structure's). Where
-        nothing is found it stays: nothing is guessed. The nearest spot may be across a wall."""
+        a spot it can, True if it moved. A character that can still stand is only settled on the floor now under it
+        (its recorded floor may have been the hidden structure's). One whose floor went DROPS first, to the highest
+        floor under it at that spot. Failing that, the nearest spot within ``RESEAT_REACH`` m (``stand``, no
+        whole-room grid is built, and only the walls near are checked) at its own height (the same height: floors
+        within a step of it, never up on the roof of what has just appeared; not necessarily the same connected floor),
+        then at any height. Where nothing is found it stays: nothing is guessed. The nearest spot may be across a
+        wall."""
         box = entity_aabb(sprite)
         hw, hh = box.w / 2 / PIXELS_PER_METRE, box.h / 2 / PIXELS_PER_METRE
         x, y, z = box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE, elevation_of(sprite)
-        if self.stand(x, y, z, hw, hh) is not None:
-            self._settle(sprite, x, y, z, hw, hh)
+        if self._settle(sprite, x, y, z, hw, hh):
             return False
-        for own_level in (True, False):
-            for radius in (6.0, 12.0, 24.0):
-                reach = math.ceil(radius / NAV_CELL)
-                cells = sorted((math.hypot(i, j), i, j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)
-                               if math.hypot(i, j) * NAV_CELL <= radius)
-                for _d, i, j in cells:
-                    cx, cy = x + i * NAV_CELL, y + j * NAV_CELL
-                    levels = [z] if own_level else sorted({h for h, _s in self.heights_at(cx, cy)}, key=lambda h: abs(h - z))
-                    for h in levels:
-                        if self.stand(cx, cy, h, hw, hh) is not None:
-                            sprite.center_x += (cx - x) * PIXELS_PER_METRE
-                            sprite.center_y += (cy - y) * PIXELS_PER_METRE
-                            self._settle(sprite, cx, cy, h, hw, hh)
-                            return True
+        under = self.heights_at(x, y)
+        if not any(abs(h - z) <= STEP for h, _s in under):  # (its floor went: it falls to the next one down)
+            for h in sorted({h for h, _s in under if h <= z}, reverse=True):
+                if self._settle(sprite, x, y, h, hw, hh):
+                    return True
+        buckets: dict[tuple[int, int], list[Wall]] = {}  # (the walls near, in 4 m cells: a spot asks only its own)
+        for w in self.walls:
+            if (w.lo[0] < x + RESEAT_REACH + hw and w.hi[0] > x - RESEAT_REACH - hw
+                    and w.lo[1] < y + RESEAT_REACH + hh and w.hi[1] > y - RESEAT_REACH - hh):
+                for a in range(math.floor(w.lo[0] / 4.0), math.floor(w.hi[0] / 4.0) + 1):
+                    for b in range(math.floor(w.lo[1] / 4.0), math.floor(w.hi[1] / 4.0) + 1):
+                        buckets.setdefault((a, b), []).append(w)
+
+        def near(cx: float, cy: float) -> list[Wall]:
+            found = {id(w): w for a in range(math.floor((cx - hw) / 4.0), math.floor((cx + hw) / 4.0) + 1)
+                     for b in range(math.floor((cy - hh) / 4.0), math.floor((cy + hh) / 4.0) + 1)
+                     for w in buckets.get((a, b), ())}
+            return list(found.values())
+
+        for own_height in (True, False):
+            for i, j in _RESEAT_OFFSETS:
+                cx, cy = x + i * NAV_CELL, y + j * NAV_CELL
+                levels = [z] if own_height else sorted({h for h, _s in self.heights_at(cx, cy)}, key=lambda h: abs(h - z))
+                for h in levels:
+                    if self.stand(cx, cy, h, hw, hh, walls=near(cx, cy)) is not None:
+                        sprite.center_x += (cx - x) * PIXELS_PER_METRE
+                        sprite.center_y += (cy - y) * PIXELS_PER_METRE
+                        self._settle(sprite, cx, cy, h, hw, hh)
+                        return True
         return False
 
     def update_terrain(self, terrain: Terrain, chunks: Iterable[tuple[int, int]] = ()) -> None:
@@ -425,7 +446,8 @@ class World:
         return out
 
     def stand(self, x: float, y: float, z: float, half_w: float, half_h: float,
-              allow: float = DEEP_SLACK, block: float | None = None) -> tuple[float, str] | None:
+              allow: float = DEEP_SLACK, block: float | None = None,
+              walls: Iterable[Wall] | None = None) -> tuple[float, str] | None:
         """Where a character whose feet box is centred at (x, y) and who stands at ``z`` stands: (elevation,
         floor), or None if it can't be there. ``allow``: how far over its limit the water under its feet may be
         (``excess``; ``_step``: more for a character already in deeper water, so it can walk out of it). ``block``
@@ -443,7 +465,7 @@ class World:
             for top, surface in self.heights_at(px, py):
                 if top > h + STEP and (surface.solid or top < h + BODY):
                     return None  # inside a solid, or a floor too low to fit under
-        for wall in self.walls:
+        for wall in self.walls if walls is None else walls:  # (``walls``: the ones near, for a search over many spots)
             if wall.lo[2] < h + BODY and wall.hi[2] > h + STEP and wall.overlaps(x, y, half_w, half_h):
                 return None
         if self._wet and (self.excess(x, y, h, half_w, half_h) > allow if block is None else
