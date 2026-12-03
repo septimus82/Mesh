@@ -162,9 +162,9 @@ def test_while_playing_it_reads_the_running_game(studio: _Studio) -> None:
     assert state["values"] == {"gold": 7} and "variables" not in state  # (one mapping; quests under "quests")
     assert out["quests"]["quests"] == [
         {"id": "help", "title": "Help the Guide", "auto_start": False, "status": "active", "current_stage": "cellar", "awaiting_stage": None,
-         "completed_stages": ["agree"], "completed_stages_total": 1, "total_stages": 2},
+         "completed_stages": ["agree"], "completed_stages_total": 1, "total_stages": 2, "touched": 0},
         {"id": "later", "title": "Later", "auto_start": False, "status": "inactive", "current_stage": None, "awaiting_stage": None,
-         "completed_stages": [], "completed_stages_total": 0, "total_stages": 1}]
+         "completed_stages": [], "completed_stages_total": 0, "total_stages": 1, "touched": 0}]
     events = out["events"]
     assert [(e["seq"], e["type"], e["entity"]) for e in events["items"]] == [(2, "dialogue_choice", "Guide"),
                                                                             (3, "quest_stage_completed", None)]
