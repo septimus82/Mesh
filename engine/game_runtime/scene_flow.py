@@ -28,31 +28,53 @@ def resolve_game_start_scene(
   ``engine_config.start_scene`` so engine/default worlds cannot leak in.
     """
     cfg_scene = str(getattr(engine_config, "start_scene", "") or "").strip() or None
-    if world_controller is None:
-        return cfg_scene
+    return _world_start_scene(world_controller) or cfg_scene
 
+
+def _world_start_scene(world_controller: Any | None) -> str | None:
+    """The world's start room, if it names one that exists under the content roots."""
+    if world_controller is None:
+        return None
     getter = getattr(world_controller, "get_start_scene_key", None)
     start_key = getter() if callable(getter) else None
     if not start_key:
-        return cfg_scene
+        return None
 
     path_getter = getattr(world_controller, "get_scene_path", None)
     if not callable(path_getter):
-        return cfg_scene
+        return None
 
     try:
         world_scene = str(path_getter(start_key) or "").strip() or None
     except Exception:
-        return cfg_scene
+        return None
 
     if not world_scene:
-        return cfg_scene
+        return None
 
     resolved = resolve_path(world_scene)
     if not resolved.exists() or not is_path_under_content_roots(resolved):
-        return cfg_scene
+        return None
 
     return world_scene
+
+
+def start_game(window: "GameWindow", config: Any) -> dict[str, Any]:
+    """Load the room a game opens on, as every launcher does (``main.py``, a project's ``main.py``, ``mesh play``):
+    its main menu room if it has one, else its world's start room at the world's start spawn, else
+    ``config.start_scene``. (``mesh play`` used to load ``config.start_scene`` whatever the world said, #806 E1.)"""
+    if getattr(config, "main_menu_scene", None):
+        return window.load_scene(config.main_menu_scene)
+    wc = getattr(window, "world_controller", None)
+    world_start = _world_start_scene(wc)
+    if world_start is None or wc is None:  # (no world, or its start room isn't there: nor is its spawn)
+        return window.load_scene(config.start_scene)
+    window.game_state_controller.set_var("world_id", wc.id)
+    window.game_state_controller.set_var("world_scene_key", wc.get_start_scene_key())
+    spawn_id = wc.get_start_spawn()
+    if spawn_id:
+        window.set_next_spawn_point(spawn_id)
+    return window.load_scene(world_start)
 
 
 def load_scene(window: "GameWindow", scene_path: str) -> dict[str, Any]:

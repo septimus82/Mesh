@@ -257,11 +257,16 @@ def _handle_play(args: argparse.Namespace) -> int:
         config_path="config.json",
     )
 
-    # Preload the scene to catch errors early, similar to main.py
+    from engine.game_runtime.scene_flow import start_game
+
+    # The room the game itself opens on (main menu, else the world's start room and spawn), unless --scene says.
     try:
-        window.load_scene(config.start_scene)
+        if args.scene_path:
+            window.load_scene(args.scene_path)
+        else:
+            start_game(window, config)
     except Exception as exc:  # noqa: BLE001  # REASON: misc CLI should collapse unexpected scene-load failures into a deterministic startup error
-        print(f"[Mesh][CLI] Failed to load scene '{config.start_scene}': {exc}")
+        print(f"[Mesh][CLI] Failed to load the start scene: {exc}")
         return 1
 
     window.run()
