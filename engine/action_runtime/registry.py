@@ -75,8 +75,10 @@ def _toggle_variant_picker(window: object) -> None:
 
 
 def _toggle_inspector(window: object) -> None:
-    # A developer tool: it shows the game's internals (flags, quests, ids), so a game as players run it has none (#806).
-    _toggle_dev_overlay(window, "inspector_overlay")
+    overlay = getattr(window, "inspector_overlay", None)
+    toggle = getattr(overlay, "toggle", None) if overlay is not None else None
+    if callable(toggle):
+        toggle()
 
 
 def _toggle_dev_browser(window: object) -> None:

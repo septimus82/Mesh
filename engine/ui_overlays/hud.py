@@ -803,10 +803,6 @@ class PlayerHUD(UIElement):
                 return None
 
         hint = "Q: Quest Log  Tab: Inventory  I: Inspector  C: Character  H: Help"
-        from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
-
-        if not dev_tools_allowed(window):
-            hint = "Q: Quest Log  Tab: Inventory  C: Character  H: Help"  # (the Inspector is a developer tool, #664)
         setter = getattr(window, "set_flag", None)
         if callable(setter):
             setter(flag_name, True)
