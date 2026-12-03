@@ -222,12 +222,14 @@ same checked edits (`add_river`, `set_river`, `remove_river`).
   round end is drawn as a half circle, walked and wading as drawn, and **Carve the bed** makes a bowl to match. Carving
   only lowers, so a bed carved square before stays square at its corners: those corners stay as a shallow, dry
   edge of the bed.
+- **Waterfalls:** with a point selected, **Waterfall to next point** makes the stretch from it to the next point
+  fall. Its Water level and Water below must drop at least 0.5 m, and at least half as far as the stretch runs; foam
+  and spray are fields, and **Remove waterfall** makes it an ordinary stretch again.
 - **Limits:** at most 16 rivers in a room, each at most 1,024 m long and 2,048 m together, and at most 8 flowing
   into ponds.
 
 Not yet:
 - rivers joining each other;
-- waterfalls;
 - swimming, or any way to cross deep water other than a bridge or a ford;
 - wading sounds or slowing down;
 - rivers in 2D rooms.

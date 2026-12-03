@@ -179,6 +179,11 @@ def _bounds(value: Any, where: str) -> tuple[float, float, float, float] | None:
     return float(value[0]), float(value[1]), float(value[2]), float(value[3])
 
 
+# Every key settings.hd2d may hold. docs/capabilities.md names each one (tests/test_capabilities_catalogue.py).
+KEYS = frozenset({"structures", "ground", "camera", "sun", "ambient", "shadows", "shadow_resolution", "sky",
+                  "water_reflections", "scatter", "motion", "rivers", "depth_of_field", "post", "haze", "bloom"})
+
+
 def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, lenient: bool = False) -> Hd2dSettings:
     """``settings.hd2d`` as Hd2dSettings. Raises Hd2dSettingsError naming the bad key. ``lenient`` (loading a room
     to play or edit): broken sculpted heights are set aside, the ground flat, the reason kept in ``terrain_error``,
@@ -186,9 +191,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
     terrain_error = None
     if not isinstance(raw, dict):
         raise Hd2dSettingsError(f"settings.hd2d must be an object (got {type(raw).__name__})")
-    unknown = set(raw) - {"structures", "ground", "camera", "sun", "ambient", "shadows", "shadow_resolution", "sky",
-                        "water_reflections", "scatter", "motion", "rivers", "depth_of_field", "post", "haze",
-                        "bloom"}
+    unknown = set(raw) - KEYS
     if unknown:
         raise Hd2dSettingsError(f"settings.hd2d has unknown keys: {', '.join(sorted(unknown))}")
     structures = []
