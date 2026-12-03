@@ -618,6 +618,7 @@ class _GameContent:
             return
         for target, door in _door_targets(scene, self.prefabs):
             self.room(self.door_path(target), f"the room {door!r} in {rel} leads to")
+        self.hd2d(scene, rel)
         tilemap = scene.get("tilemap")
         given = [tilemap.get(k) for k in ("resolved_path", "path")] if isinstance(tilemap, dict) else []
         refs: list[str] = [r for r in given if isinstance(r, str) and r.strip()]
@@ -628,6 +629,32 @@ class _GameContent:
             map_path = self.locate(ref, bases, f"the map of {rel}")
             if map_path is not None:
                 self.tilesets(map_path)
+
+    def hd2d(self, scene: dict[str, Any], rel: str) -> None:
+        """The files a room's HD-2D settings name (structure models, the ground texture), found as the game finds
+        them (its content roots): a missing or unbundlable one, or settings the game can't read, stops the export
+        rather than the game drawing the room 2D (E20)."""
+        from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
+
+        settings = scene.get("settings")
+        if not isinstance(settings, dict) or settings.get("hd2d") is None:
+            return
+        block = settings["hd2d"]
+        width, height = settings.get("world_width"), settings.get("world_height")  # (engine.hd2d.runtime)
+        size = (float(width), float(height)) if isinstance(width, (int, float)) and isinstance(height, (int, float)) else None
+        if not isinstance(block, dict) or not isinstance(block.get("structures") or [], list):
+            self.errors.append(f"{rel}: the game can't read its HD-2D settings (it would draw the room in 2D): "
+                               "settings.hd2d must be an object whose structures are a list")
+            return
+        try:
+            parsed = parse_hd2d(block, map_size_px=size, lenient=True)
+        except Hd2dSettingsError as exc:
+            self.errors.append(f"{rel}: the game can't read its HD-2D settings (it would draw the room in 2D): {exc}")
+            return
+        for i, structure in enumerate(parsed.structures):
+            self.locate(structure.model, self.roots, f"the model of structure {i} of {rel}")
+        if parsed.ground is not None and parsed.ground.texture:
+            self.locate(parsed.ground.texture, self.roots, f"the ground texture of {rel}")
 
     def door_path(self, target: str) -> str:
         """A door's target as the game resolves it (engine.scene_runtime.transitions): a room of the world by its
