@@ -26,8 +26,8 @@ class LoopingSource(StreamingSource):
     frame or a room load there is heard as silence. The driver's worker thread reads this one ahead instead, and the
     join needs nothing from the main thread.
 
-    ponytail: up to about a second is read ahead, so a loop turned off within it plays once more to its end (and one
-    turned on within it starts again pyglet's way)."""
+    ponytail: up to about 2 s is read ahead (optional_arcade.SOUND_BUFFER_SECONDS), so a loop turned off within it
+    plays once more to its end (and one turned on within it starts again pyglet's way)."""
 
     def __init__(self, source: Any, loop: bool) -> None:
         self._inner = source

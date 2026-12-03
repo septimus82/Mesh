@@ -152,7 +152,8 @@ without a line here.
   `set_weather_sounds`; `indoors` hears the weather outside in an indoor room (quieter, not muffled).
 - **Limits** - no reverb or filters (a one-shot behind a wall plays its `*_muffled` file if the game has one); music
   and ambience loop without a gap (WAV everywhere, MP3 and OGG on Windows), but an MP3 holds about 40 ms of silence
-  of its own: use WAV or OGG for loops. OGG on Windows needs Microsoft's codec extension.
+  of its own: use WAV or OGG for loops. OGG on Windows needs Microsoft's codec extension. Sound plays on through
+  room loads (about 2 s queued ahead; a single stall longer than that still breaks up).
 
 ## Making and checking games
 
