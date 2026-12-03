@@ -38,6 +38,7 @@ from engine.ui_overlays import providers as ui_providers
 from engine.ui_overlays.ai_chat_overlay import AIChatOverlay
 from engine.ui_overlays.asset_browser_overlay import AssetBrowserOverlay
 from engine.ui_overlays.component_inspector_overlay import ComponentInspectorOverlay
+from engine.ui_overlays.damage_numbers import DamageNumbersOverlay
 from engine.ui_overlays.debug_panels_overlay import DebugPanelsOverlay
 from engine.ui_overlays.dialogue_editor_overlay import DialogueEditorOverlay
 from engine.ui_overlays.editor_shell_overlay import EditorShellOverlay
@@ -97,6 +98,11 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
         GoldenSliceDemoHUDStripOverlay=GoldenSliceDemoHUDStripOverlay,
         DevBrowserOverlay=DevBrowserOverlay,
     )
+
+    game_ui_wiring._register_default_overlay(window, "damage_numbers_overlay", DamageNumbersOverlay(window), editor_chrome=False)
+    elements = window.ui_controller.ui_elements  # (drawn in list order: under the pause menu, as PERSISTENT_UI_ATTRS keeps it)
+    elements.remove(window.damage_numbers_overlay)
+    elements.insert(elements.index(window.game_over_screen), window.damage_numbers_overlay)
 
     window.encounter_debug_overlay = EncounterDebugOverlay(window, provider=ui_providers.encounter_debug_provider)
     window.register_ui_element(window.encounter_debug_overlay)
