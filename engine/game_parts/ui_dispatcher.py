@@ -100,6 +100,9 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
     )
 
     game_ui_wiring._register_default_overlay(window, "damage_numbers_overlay", DamageNumbersOverlay(window), editor_chrome=False)
+    elements = window.ui_controller.ui_elements  # (drawn in list order: under the pause menu, as PERSISTENT_UI_ATTRS keeps it)
+    elements.remove(window.damage_numbers_overlay)
+    elements.insert(elements.index(window.game_over_screen), window.damage_numbers_overlay)
 
     window.encounter_debug_overlay = EncounterDebugOverlay(window, provider=ui_providers.encounter_debug_provider)
     window.register_ui_element(window.encounter_debug_overlay)

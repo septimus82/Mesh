@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 SECONDS = 0.9  # a number's life
+MAX_ITEMS = 64
 RISE = 46.0  # px it floats up over its life
 SIZE, CRIT_SIZE, MISS_SIZE = 20.0, 26.0, 16.0
 DEFAULT_COLORS = {"normal": (255, 255, 255), "crit": (255, 214, 92), "taken": (255, 96, 80)}
@@ -53,6 +54,7 @@ class DamageNumbers:
         item = FloatingNumber(text, (rect[0] + rect[2]) / 2 + (self._spawned % 3 - 1) * 12, rect[3] - 6, size, color)
         self._spawned += 1
         self.items.append(item)
+        del self.items[:-MAX_ITEMS]  # (bounded whatever happens to the overlay)
         return item
 
     def advance(self, dt: float) -> None:
