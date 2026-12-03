@@ -43,6 +43,13 @@ def test_an_order_set_on_purpose_is_left_alone(fresh: pytest.MonkeyPatch, order:
     assert tuple(pyglet.options.audio) == order
 
 
+def test_silent_wins_over_arcade_sound_backends(fresh: pytest.MonkeyPatch) -> None:
+    fresh.setattr(pyglet.options, "audio", ("silent",))
+    fresh.setenv("ARCADE_SOUND_BACKENDS", "directsound,silent")
+    optional_arcade._choose_sound_driver()
+    assert tuple(pyglet.options.audio) == ("silent",)
+
+
 def test_arcade_sound_backends_decides(fresh: pytest.MonkeyPatch) -> None:
     fresh.setenv("ARCADE_SOUND_BACKENDS", "xaudio2, silent")
     optional_arcade._choose_sound_driver()

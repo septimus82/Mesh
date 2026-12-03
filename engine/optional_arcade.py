@@ -28,6 +28,8 @@ def _choose_sound_driver() -> None:
         import pyglet
     except Exception:  # noqa: BLE001  # REASON: no pyglet means the headless arcade shim, which has no sound
         return
+    if tuple(pyglet.options.audio) == ("silent",):  # tests and tools that promise no sound, whatever else is set
+        return
     chosen = os.environ.get("ARCADE_SOUND_BACKENDS")
     order = [name.strip() for name in chosen.split(",") if name.strip()] if chosen else list(pyglet.options.audio)
     if not chosen and "directsound" in order and "xaudio2" in order and order.index("xaudio2") < order.index(
