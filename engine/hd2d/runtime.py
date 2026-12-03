@@ -56,6 +56,32 @@ def _wade(window: Any, sprite: Any, feet: tuple[float, float], river: str) -> No
                         source_entity_id=None, source_behaviour="River")
 
 
+def flag_reader(window: Any) -> Any:
+    """What a structure's ``show_when`` reads the flags with: the game's own, or None (every structure shown, as
+    authored) in Mesh Studio's edit mode, where nothing of the game is running."""
+    studio = getattr(window, "studio", None)
+    if studio is not None and getattr(studio, "mode", "edit") == "edit":
+        return None
+    getter = getattr(window, "get_flag", None)
+    return getter if callable(getter) else None
+
+
+def refresh_structures(window: Any) -> None:
+    """Show and hide the room's structures by their ``show_when`` under the flags as they are now (each frame, from
+    the tick: only a room with a ``show_when`` pays, a dozen lookups, and only a change rebuilds anything): the
+    renderer stops drawing a hidden one and the collision world drops its floors and walls. A save loaded, a flag
+    set by a script or a quest: all are seen here, with no hook."""
+    renderer = getattr(window, "hd2d_renderer", None)
+    if renderer is None:
+        return
+    hidden = renderer.hidden_now()
+    if hidden != renderer.hidden:
+        renderer.set_hidden_ids(hidden)
+    world = getattr(window, "hd2d_world", None)
+    if world is not None and hidden != world.hidden:
+        world.set_hidden(hidden)
+
+
 def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
     """Called while a scene loads: drop the previous scene's renderer, make this one's if it asks for HD-2D."""
     release(window)
@@ -129,6 +155,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             logger.error("[Mesh][HD-2D] this room's bloom is set aside (off): %s", hd2d.bloom_error)
         if collision is not None:  # (floors and walls authored in the GLBs; rivers' deep water, #461 R3)
             window.hd2d_world = collision
+            collision.set_hidden(window.hd2d_renderer.hidden)  # (what its flags hide now blocks nothing)
             window.hd2d_world.on_wade = partial(_wade, window)
             if window.hd2d_renderer.terrain is not None:  # one set of heights: what is drawn is what is walked on
                 window.hd2d_world.update_terrain(window.hd2d_renderer.terrain)

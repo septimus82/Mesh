@@ -852,12 +852,13 @@ class Hd2dRenderer:
         self.water_error: str | None = None  # why they're off in this room, if the GPU refused them
         self.preview: tuple[str, tuple[float, ...]] | None = None  # a model about to be placed (Mesh Studio)
         live_ids = set(live)
+        self.hidden: frozenset[str] = self.hidden_now()  # structures whose show_when the flags don't meet: not built
         for st in settings.structures:
             if st.id in live_ids:
                 self.live[st.id] = (st.model, _column_major(_placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE,
                                                                        st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
         self._static_buffers: list[Any] = []
-        self._build_structures(skip=live_ids)
+        self._build_structures(skip=live_ids | self.hidden)
         self.terrain: Any = None  # the ground's sculpted heights (engine.hd2d.terrain, Milestone 20A), if it has any
         self.terrain_version = 0  # edits since loading (update_terrain): what the water's copy of the heights follows
         self._terrain_draws: dict[tuple[int, int], list[tuple[Any, Any, tuple[float, ...]]]] = {}  # chunk -> draws
@@ -1012,8 +1013,8 @@ class Hd2dRenderer:
                         self._cutaway.add(id(self.static[-1]))
                     self.triangles += len(part.indices) // 3
             return
-        # (with structures left out, the editor is dragging them: made for the moment, never kept)
-        baked = (_bake if skip else _baked_batches)(tuple(structures), self.models, heads)
+        # (with structures live, the editor is dragging them: made for the moment, never kept; hidden ones are a key)
+        baked = (_bake if self.live else _baked_batches)(tuple(structures), self.models, heads)
         for model, number in baked.materials:
             self._material_texture(model, self.models[model].parts[number], textures)
         for batch in baked.batches:
@@ -1559,15 +1560,33 @@ class Hd2dRenderer:
         ids = set(ids)
         if ids == set(self.live) or not self.batched:
             return
+        self.live = {st.id: (st.model, _column_major(_placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE,
+                                                                st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
+                     for st in self.settings.structures if st.id in ids}
+        self._rebuild_static()
+
+    def hidden_now(self) -> frozenset[str]:
+        """The structures whose ``show_when`` the flags don't meet now (none where none has one)."""
+        from engine.hd2d.runtime import flag_reader  # noqa: PLC0415
+
+        if not any(st.show_when != ((), ()) for st in self.settings.structures):
+            return frozenset()
+        get_flag = flag_reader(self.window)
+        return frozenset(st.id for st in self.settings.structures if not st.shown(get_flag))
+
+    def set_hidden_ids(self, ids: frozenset[str]) -> None:
+        """Draw without these structures (batched again, from what an earlier room state baked if it is the same)."""
+        if ids != self.hidden:
+            self.hidden = ids
+            self._rebuild_static()
+
+    def _rebuild_static(self) -> None:
         for buffer in self._static_buffers:
             buffer.delete()
         gone = {id(b) for b in self._static_buffers}
         self._buffers = [b for b in self._buffers if id(b) not in gone]
         self.static, self.static_spans, self.triangles = [], {}, 0
-        self.live = {st.id: (st.model, _column_major(_placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE,
-                                                                st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
-                     for st in self.settings.structures if st.id in ids}
-        self._build_structures(skip=ids)
+        self._build_structures(skip=set(self.live) | self.hidden)
         self.lighting.invalidate()
         self.precipitation.invalidate()
 

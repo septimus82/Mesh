@@ -285,6 +285,8 @@ class World:
                 surface = _surface("ground", True, tri)
                 if surface is not None:
                     self.surfaces.append(surface)
+        self._structure_surfaces, self._structure_walls = tuple(self.surfaces), tuple(self.walls)  # (set_hidden)
+        self.hidden: frozenset[str] = frozenset()  # structures whose show_when the flags don't meet: collide with nothing
         self._index: dict[tuple[int, int], list[Surface]] = {}
         for surface in self.surfaces:
             self._add_to_index(surface)
@@ -331,6 +333,21 @@ class World:
         self.bounds = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
                        max(b[3] for b in boxes)) if boxes else (0.0, 0.0, 0.0, 0.0)
         self._nav: dict[tuple[int, int], list[float]] | None = None
+
+    def set_hidden(self, ids: frozenset[str]) -> None:
+        """Structures the flags hide (``show_when``) have no floors and no walls until shown again; the ground, the
+        scatter's walls and the rest stay. A structure's floor is named ``<id>/<node>`` (ids have no '/')."""
+        if ids == self.hidden:
+            return
+        self.hidden = ids
+        ground = [s for s in self.surfaces if "/" not in s.floor]
+        self.surfaces = [s for s in self._structure_surfaces if s.floor.partition("/")[0] not in ids] + ground
+        scatter = [w for w in self.walls if w.name.startswith("scatter:")]
+        self.walls = [w for w in self._structure_walls if w.name.partition("/")[0] not in ids] + scatter
+        self._index = {}
+        for surface in self.surfaces:
+            self._add_to_index(surface)
+        self._measure()
 
     def update_terrain(self, terrain: Terrain, chunks: Iterable[tuple[int, int]] = ()) -> None:
         """The ground was sculpted: its heights are read as they are now (``chunks``: what changed; nothing is
