@@ -86,7 +86,8 @@ def test_two_seconds_of_sound_queued_ahead() -> None:
     assert AbstractAudioPlayer.audio_buffer_length >= optional_arcade.SOUND_BUFFER_SECONDS == 2.0
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="the driver order only changes on Windows")
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the driver order only changes on Windows: the default lane runs this on Windows")
 def test_a_real_game_import_gets_directsound_with_xaudio2s_volume() -> None:
     script = textwrap.dedent("""
         import engine.game  # noqa: F401
