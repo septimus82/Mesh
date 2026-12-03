@@ -100,11 +100,11 @@ def _instrument(hd: Any, rec: dict) -> None:
         stretches = set()
         for (tex, first, count), members in zip(textured, groups.values()):
             for q, s in zip(range(0, count, 6), members):
-                i = idx[first + q] * 5  # (its first corner: bottom; its third: top)
-                stretches.add(round((verts[i + 12] - verts[i + 2]) / (abs(s.height) / PIXELS_PER_METRE), 5))
+                i = idx[first + q] * 9  # (its first corner: bottom; its third: top)
+                stretches.add(round((verts[i + 20] - verts[i + 2]) / (abs(s.height) / PIXELS_PER_METRE), 5))
         assert len(stretches) <= 1, stretches  # (every billboard the same: the drawing camera's)
         rec["sprites"] = stretches.pop() if stretches else None
-        rec["heights"] = sorted({round(verts[idx[f + q] * 5 + 12] - verts[idx[f + q] * 5 + 2], 4)
+        rec["heights"] = sorted({round(verts[idx[f + q] * 9 + 20] - verts[idx[f + q] * 9 + 2], 4)
                                  for _t, f, c in textured for q in range(0, c, 6)})
         rec["drawn_heights"] = sorted({round(abs(s.height) / PIXELS_PER_METRE, 4) for s in sprites})
         return verts, idx, ranges

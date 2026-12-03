@@ -170,18 +170,19 @@ void main() {
 SPRITE_VS = """
 #version 330
 uniform mat4 u_vp;
-in vec3 in_pos; in vec2 in_uv; out vec2 v_uv; out vec3 v_world;
-void main() { v_uv = in_uv; v_world = in_pos; gl_Position = u_vp * vec4(in_pos, 1.0); }
+in vec3 in_pos; in vec2 in_uv; in vec4 in_flash; out vec2 v_uv; out vec3 v_world; out vec4 v_flash;
+void main() { v_uv = in_uv; v_world = in_pos; v_flash = in_flash; gl_Position = u_vp * vec4(in_pos, 1.0); }
 """
 SPRITE_FS = """
 #version 330
 uniform sampler2D u_tex; uniform int u_solid;
-in vec2 v_uv; in vec3 v_world;
+in vec2 v_uv; in vec3 v_world; in vec4 v_flash;  // v_flash: a hit flash's colour and amount (E27; 0 = none)
 """ + OUTPUTS + LIGHTING_GLSL + """
 void main() {
     vec4 c = texture(u_tex, v_uv);
     if (c.a < 0.5) discard;  // binary alpha: discard, write depth for the rest; no sorting needed
-    f_color = u_solid == 1 ? vec4(1.0, 0.0, 0.0, 1.0) : vec4(c.rgb * light_at(v_world, vec3(0.0, -1.0, 0.0), true), 1.0);
+    vec3 lit = c.rgb * light_at(v_world, vec3(0.0, -1.0, 0.0), true);
+    f_color = u_solid == 1 ? vec4(1.0, 0.0, 0.0, 1.0) : vec4(mix(lit, v_flash.rgb, v_flash.a), 1.0);
     f_emit = vec4(0.0, 0.0, 0.0, 1.0);
 }
 """
@@ -334,6 +335,15 @@ def _linear(c: float) -> float:
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
+def _flash_of(sprite: Any) -> tuple[float, float, float, float]:
+    """The sprite's hit flash (its ``mesh_flash``: r, g, b of 0-255 and an amount of 0-1) as a vertex attribute."""
+    flash = getattr(sprite, "mesh_flash", None)
+    if not flash:
+        return NO_FLASH
+    r, g, b, k = flash
+    return r / 255.0, g / 255.0, b / 255.0, max(0.0, min(1.0, float(k)))  # (the picture isn't gamma-encoded)
+
+
 def _placement(x: float, y: float, z: float, rotation_deg: float, scale: float) -> list[list[float]]:
     """A structure's model matrix: scale, turn about the vertical axis, move (metres)."""
     c, s = math.cos(math.radians(rotation_deg)), math.sin(math.radians(rotation_deg))
@@ -385,6 +395,7 @@ def cutaway_cuts(point: tuple[float, float, float], *, eye: tuple[float, float, 
     return outside < 0.0
 
 
+NO_FLASH = (0.0, 0.0, 0.0, 0.0)  # (a billboard's vertex flash when it isn't flashing)
 PARTICLE_NUDGE = 0.1  # m: an effect particle stands this much nearer the game's camera than its emitter's billboard
 
 
@@ -1394,7 +1405,7 @@ class Hd2dRenderer:
 
     @staticmethod
     def _quad(verts: array, idx: array, corners: tuple[float, ...]) -> None:
-        base = len(verts) // 5
+        base = len(verts) // 9
         verts.extend(corners)
         idx.extend((base, base + 1, base + 2, base + 2, base + 1, base + 3))
 
@@ -1410,8 +1421,8 @@ class Hd2dRenderer:
                 x, y = sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE
                 z = self.elevation_of(sprite) / PIXELS_PER_METRE + 0.01
                 r = max(0.3, abs(sprite.width) / PIXELS_PER_METRE * 0.45)
-                self._quad(verts, idx, (x - r, y - r * 0.6, z, 0, 0, x + r, y - r * 0.6, z, 1, 0,
-                                        x - r, y + r * 0.6, z, 0, 1, x + r, y + r * 0.6, z, 1, 1))
+                self._quad(verts, idx, (x - r, y - r * 0.6, z, 0, 0, *NO_FLASH, x + r, y - r * 0.6, z, 1, 0, *NO_FLASH,
+                                        x - r, y + r * 0.6, z, 0, 1, *NO_FLASH, x + r, y + r * 0.6, z, 1, 1, *NO_FLASH))
             ranges.append((None, 0, len(idx)))
         groups: dict[int, tuple[Any, list[Any]]] = {}
         for sprite in sprites:
@@ -1426,8 +1437,9 @@ class Hd2dRenderer:
                 z = self.elevation_of(sprite) / PIXELS_PER_METRE
                 u0, u1 = (1.0, 0.0) if getattr(sprite, "scale_x", 1.0) < 0 else (0.0, 1.0)
                 rx, ry = right[0] * half, right[1] * half  # across the picture, facing the camera
-                self._quad(verts, idx, (x - rx, y - ry, z, u0, 1.0, x + rx, y + ry, z, u1, 1.0,
-                                        x - rx, y - ry, z + h, u0, 0.0, x + rx, y + ry, z + h, u1, 0.0))
+                f = _flash_of(sprite)
+                self._quad(verts, idx, (x - rx, y - ry, z, u0, 1.0, *f, x + rx, y + ry, z, u1, 1.0, *f,
+                                        x - rx, y - ry, z + h, u0, 0.0, *f, x + rx, y + ry, z + h, u1, 0.0, *f))
             ranges.append((tex, first, len(idx) - first))
         return verts, idx, ranges
 
@@ -1435,7 +1447,7 @@ class Hd2dRenderer:
         """One reused vertex + index buffer for the moving sprites (``particles``: another for the effect particles,
         whose vertices carry their alpha too), grown (doubled) only when a frame needs more, so a frame allocates
         nothing on the GPU."""
-        slot, floats = ("_particle_dynamic", 6) if particles else ("_dynamic", 5)
+        slot, floats = ("_particle_dynamic", 6) if particles else ("_dynamic", 9)
         dynamic = getattr(self, slot)
         need_v, need_i = len(verts) * 4, len(idx) * 4
         if dynamic is None or dynamic[1].size < need_v or dynamic[2].size < need_i:
@@ -1444,7 +1456,8 @@ class Hd2dRenderer:
                     buffer.delete()
             vbo = self.ctx.buffer(reserve=4 * floats * max(256, len(verts) // floats * 2))  # whole vertices
             ibo = self.ctx.buffer(reserve=4 * max(384, len(idx) * 2))
-            layout = ("3f 2f 1f", ["in_pos", "in_uv", "in_alpha"]) if particles else ("3f 2f", ["in_pos", "in_uv"])
+            layout = (("3f 2f 1f", ["in_pos", "in_uv", "in_alpha"]) if particles
+                      else ("3f 2f 4f", ["in_pos", "in_uv", "in_flash"]))
             geometry = self.ctx.geometry([self.arcade.gl.BufferDescription(vbo, *layout)],
                                          index_buffer=ibo, index_element_size=4)
             dynamic = (geometry, vbo, ibo)

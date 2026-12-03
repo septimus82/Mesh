@@ -2,65 +2,34 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..combat_constants import EVENT_COMBAT_DAMAGE, EVENT_COMBAT_MISS, KEY_AMOUNT, KEY_TARGET, KEY_WAS_CRIT
+from ..combat_constants import EVENT_COMBAT_DAMAGE, EVENT_COMBAT_MISS, KEY_AMOUNT, KEY_WAS_CRIT
 from ..damage_numbers_model import DamageNumbers, parse_colors
 from ..hud_model import find_player
 from ..screen_pick import screen_rect
 from ..text_draw import TextCache, draw_text_cached
-from .common import UIElement
+from .combat_events import CombatEventOverlay
 
 
-class DamageNumbersOverlay(UIElement):
+class DamageNumbersOverlay(CombatEventOverlay):
     """Floating damage numbers over whoever was hit, from the combat events (config ``damage_numbers``; off by default)."""
 
+    CONFIG_KEY = "damage_numbers"
+    EVENTS = (EVENT_COMBAT_DAMAGE, EVENT_COMBAT_MISS)
+
     def __init__(self, window: Any) -> None:
-        super().__init__(window, editor_chrome=False)
+        super().__init__(window)
         self.model = DamageNumbers()
-        self._bus: Any = None
-        self._unsubscribes: list[Any] = []
-        self._room: Any = None
         self._text_cache = TextCache()
-
-    def _enabled(self) -> bool:
-        cfg = getattr(self.window, "engine_config", None)
-        editing = getattr(getattr(self.window, "editor_controller", None), "active", False)
-        return bool(getattr(cfg, "damage_numbers", False)) and not editing
-
-    def _unsubscribe(self) -> None:
-        for unsub in self._unsubscribes:
-            unsub()
-        self._unsubscribes, self._bus = [], None
 
     def update(self, dt: float) -> None:
         if not self._enabled():
             self._unsubscribe()
             self.model.clear()
             return
-        bus = getattr(self.window, "event_bus", None)
-        if bus is not self._bus:  # subscribed to one bus at a time, however often the window swaps it
-            self._unsubscribe()
-            if bus is not None:
-                self._bus = bus
-                self._unsubscribes = [bus.subscribe(EVENT_COMBAT_DAMAGE, self._on_event),
-                                      bus.subscribe(EVENT_COMBAT_MISS, self._on_event)]
-        # Every room load (a reload and a respawn too) builds a new scene index: the old room's numbers are gone.
-        room = getattr(getattr(self.window, "scene_controller", None), "_scene_index", None)
-        if room is not self._room:
-            self._room = room
+        if self._track():  # the old room's numbers are gone
             self.model.clear()
         if not getattr(self.window, "paused", False):
             self.model.advance(float(dt))
-
-    def _target(self, payload: dict[str, Any]) -> Any | None:
-        """The sprite hit: by its id (exact), else the first of that name (an event from an older Health)."""
-        scene = getattr(self.window, "scene_controller", None)
-        target_id = payload.get("target_id")
-        if target_id:
-            for sprite in getattr(scene, "all_sprites", ()):
-                if getattr(sprite, "mesh_id", None) == target_id:
-                    return sprite
-        name = payload.get(KEY_TARGET)
-        return self.window.find_sprite_by_name(name) if name else None
 
     def _on_event(self, event: Any) -> None:
         if not self._enabled():

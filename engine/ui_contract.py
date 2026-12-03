@@ -8,6 +8,7 @@ from __future__ import annotations
 
 PERSISTENT_UI_ATTRS: tuple[str, ...] = (
     "player_hud",
+    "hit_flash_overlay",
     "damage_numbers_overlay",  # (below the pause menu, game over and help: they draw over it)
     "game_over_screen",
     "pause_menu",
