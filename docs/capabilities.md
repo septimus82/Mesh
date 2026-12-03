@@ -132,8 +132,8 @@ without a line here.
   touch or interact), `link_rooms`. Arrival spots keep elevation and facing.
 - **Transition fade** - config or room setting `scene_fade_enabled`, `scene_fade_out_s`, `scene_fade_in_s`. Off by
   default. Loads block the game; repeat visits are cached. [design/room-transitions.md](design/room-transitions.md)
-- **Camera shake** - 2D rooms only (the HD-2D camera doesn't shake): `GameWindow.start_camera_shake` (not stable
-  API), console `camera shake`.
+- **Camera shake** - 2D and HD-2D rooms: `GameWindow.start_camera_shake` or `add_camera_trauma` (not stable API),
+  console `camera shake`. In an HD-2D room the amplitude is in the room's pixels (32 to a metre).
 - **Rooms and start room** - Studio Rooms > **Set as starting room** (not a room edit). New rooms and 2D maps: project
   edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.

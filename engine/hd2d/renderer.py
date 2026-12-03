@@ -415,6 +415,7 @@ class Camera:
     def __init__(self, pitch: float, fov: float, distance: float, ortho: bool, yaw: float = 0.0) -> None:
         self.pitch, self.fov, self.distance, self.ortho, self.yaw = pitch, fov, distance, ortho, yaw
         self.target = (0.0, 0.0, 0.0)
+        self.shake = (0.0, 0.0)  # camera shake this frame (m along the picture's right and up): the drawn view only
 
     def forward(self) -> tuple[float, float]:
         """The horizontal direction it looks (unit)."""
@@ -452,7 +453,17 @@ class Camera:
     def view_projection(self, aspect: float) -> list[list[float]]:
         proj = _orthographic(self.distance * math.tan(math.radians(self.fov) / 2), aspect, 0.1, 500.0) if self.ortho \
             else _perspective(self.fov, aspect, 0.1, 500.0)
-        return _mul(proj, _look_at(self.eye(), self.target))
+        eye, target = self.eye(), self.target
+        if self.shake != (0.0, 0.0):  # the whole view slides; the follow (``target``) never sees it
+            f = [target[i] - eye[i] for i in range(3)]
+            n = math.sqrt(sum(v * v for v in f)) or 1.0
+            f = [v / n for v in f]
+            s = self.right()
+            u = (s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0])
+            d = [s[i] * self.shake[0] + u[i] * self.shake[1] for i in range(3)]
+            eye = (eye[0] + d[0], eye[1] + d[1], eye[2] + d[2])
+            target = (target[0] + d[0], target[1] + d[1], target[2] + d[2])
+        return _mul(proj, _look_at(eye, target))
 
 
 KEEP_MARGIN = 0.1  # NDC: the followed character stays this far inside the picture's edges (5% of it each side)

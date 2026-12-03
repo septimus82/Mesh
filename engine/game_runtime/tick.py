@@ -204,6 +204,17 @@ def on_draw(window: "GameWindow") -> None:
         window._draw_shadowcast_debug()
 
 
+def shake_hd2d_camera(window: Any, hd2d: Any, delta_time: float) -> None:
+    """Camera shake and trauma move an HD-2D room's camera too: the 2D offset (world px), in metres."""
+    camera_controller = getattr(window, "camera_controller", None)
+    if camera_controller is None:
+        return
+    from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415  # REASON: HD-2D rooms only
+
+    sx, sy = camera_controller.shake_offset_for_frame(delta_time)
+    hd2d.camera.shake = (sx / PIXELS_PER_METRE, sy / PIXELS_PER_METRE)
+
+
 def on_update(window: "GameWindow", delta_time: float) -> None:
     # Always update input to ensure we catch menu actions
     window.input_controller.update(delta_time)
@@ -244,6 +255,7 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
     hd2d = getattr(window, "hd2d_renderer", None)
     if hd2d is not None:
         hd2d.update(delta_time)
+        shake_hd2d_camera(window, hd2d, delta_time)
     scene_particles.update(window, delta_time)  # a 2D room's environmental particles (an HD-2D room's: its renderer)
     water.advance(window, delta_time)  # its puddles and ponds move
     surface_fx.advance(window, delta_time)  # its footprints and dust age (and fade)
