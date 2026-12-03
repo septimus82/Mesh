@@ -34,7 +34,7 @@ def main() -> None:
 
     from engine.config import load_config
     from engine.game import GameWindow
-    from engine.game_runtime.scene_flow import resolve_game_start_scene
+    from engine.game_runtime.scene_flow import start_game
 
     config = load_config()
     window = GameWindow(
@@ -46,10 +46,7 @@ def main() -> None:
         config=config,
         config_path="config.json",
     )
-    start = config.main_menu_scene or resolve_game_start_scene(
-        engine_config=config, world_controller=getattr(window, "world_controller", None)
-    ) or config.start_scene
-    window.load_scene(start)
+    start_game(window, config)  # the main menu, else the world's start room and spawn
     window.run()
 
 

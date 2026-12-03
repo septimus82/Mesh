@@ -36,7 +36,7 @@ except (ImportError, AttributeError) as e:
 
 from engine.config import load_config  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 from engine.game import GameWindow  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
-from engine.game_runtime.scene_flow import resolve_game_start_scene  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
+from engine.game_runtime.scene_flow import start_game  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 
 
 def main() -> None:
@@ -64,29 +64,8 @@ def main() -> None:
         config_path="config.json",
     )
 
-    # Determine initial scene
-    spawn_id = None
-    if config.main_menu_scene:
-        initial_scene = config.main_menu_scene
-    else:
-        wc = getattr(window, "world_controller", None)
-        project_start = resolve_game_start_scene(
-            engine_config=config,
-            world_controller=wc,
-        )
-        initial_scene = project_start or config.start_scene
-        if wc is not None:
-            start_key = wc.get_start_scene_key()
-            if start_key and project_start is not None and project_start == initial_scene:
-                spawn_id = wc.get_start_spawn()
-                window.game_state_controller.set_var("world_id", wc.id)
-                window.game_state_controller.set_var("world_scene_key", start_key)
-
-    if spawn_id:
-        window.set_next_spawn_point(spawn_id)
-
-    # Capture the scene data for future systems (debug overlays, hot reload, etc.).
-    scene_data: Dict[str, Any] = window.load_scene(initial_scene)
+    # The main menu, else the world's start room and spawn, else config.start_scene (as mesh play does).
+    scene_data: Dict[str, Any] = start_game(window, config)
     _ = scene_data  # Placeholder until we expose scene metadata to other systems.
 
     try:
