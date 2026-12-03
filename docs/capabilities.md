@@ -109,8 +109,8 @@ without a line here.
   `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.
 - **Hit flash** - config `hit_flash` (off by default): whoever is hit flashes for about 0.14 s (holds, then fades), in 2D
   (the sprite's colour tints toward it) and HD-2D (the billboard's pixels mix toward it). Colour: `hit_flash_color`
-  (`[r, g, b]`, default red). Freezes while paused; cleared on room change; a game sets a sprite's `mesh_flash`
-  (`(r, g, b, amount)`) itself for other flashes. Hit and death particle bursts need no setting (both kinds of room).
+  (`[r, g, b]`, default red). Freezes while paused; cleared on room change; in HD-2D a game can set a sprite's
+  `mesh_flash` (`(r, g, b, amount)`) itself for other flashes (only the HD-2D renderer reads it). Hit and death particle bursts need no setting (both kinds of room).
 - **Monster battles** - `MonsterEncounterZone`, `BreedingShrineZone`; battle engine in `engine/monster`.
   [design/monster_battle_core.md](design/monster_battle_core.md)
 - **Items** - `Collectible`, `PickupCollectible`, `InventoryHolder`, `Vendor`, `RewardChest`; inventory and character

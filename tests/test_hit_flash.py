@@ -95,3 +95,52 @@ def test_turning_it_off_midflash_restores() -> None:
     w.engine_config.hit_flash = False
     o.update(0.0)
     assert crab.mesh_flash is None and crab.color == (255, 255, 255, 255) and w.event_bus.get_subscriber_snapshot()["types"] == {}
+
+
+def _arcade_sprite(mesh_id: str) -> object:
+    arcade = pytest.importorskip("arcade")
+    sprite = arcade.Sprite()
+    sprite.mesh_id = mesh_id
+    return sprite
+
+
+def test_a_real_sprite_keeps_the_games_alpha_and_tint_through_a_flash() -> None:
+    w = _window(True)
+    sprite = _arcade_sprite("c1")
+    w.scene_controller.all_sprites = [sprite]
+    o = HitFlashOverlay(w)
+    o.update(0.0)
+    w.event_bus.emit("combat_damage", target="x", amount=3, target_id="c1")
+    sprite.color = (200, 200, 200, 100)  # (the game ghosts it before the flash starts)
+    o.update(0.0)
+    assert tuple(sprite.color) == (255, 0, 0, 100)  # flashed, alpha untouched
+    sprite.color = (0, 0, 255, 60)  # (the game recolours and fades it mid-flash)
+    o.update(SECONDS * 0.5)
+    assert tuple(sprite.color)[3] == 60
+    o.update(SECONDS)  # (the flash ends)
+    assert tuple(sprite.color) == (0, 0, 255, 60) and sprite.mesh_flash is None
+
+
+def test_a_real_sprite_is_restored_when_nothing_else_touched_it() -> None:
+    w = _window(True)
+    sprite = _arcade_sprite("c1")
+    sprite.color = (10, 20, 30, 90)
+    w.scene_controller.all_sprites = [sprite]
+    o = HitFlashOverlay(w)
+    o.update(0.0)
+    w.event_bus.emit("combat_damage", target="x", amount=3, target_id="c1")
+    o.update(0.0)
+    o.update(SECONDS)
+    assert tuple(sprite.color) == (10, 20, 30, 90)
+
+
+def test_a_flash_the_game_set_itself_survives_ours_ending() -> None:
+    w = _window(True)
+    crab = w.scene_controller.all_sprites[0]
+    o = HitFlashOverlay(w)
+    o.update(0.0)
+    w.event_bus.emit("combat_damage", target="Crab", amount=3)
+    o.update(0.0)
+    crab.mesh_flash = (0, 255, 0, 0.5)  # (the game's own)
+    o.update(SECONDS)
+    assert crab.mesh_flash == (0, 255, 0, 0.5)

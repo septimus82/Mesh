@@ -4,79 +4,75 @@ from typing import Any
 
 from ..combat_constants import EVENT_COMBAT_DAMAGE
 from ..hit_flash_model import HitFlashes, amount, parse_color
-from .common import UIElement
+from .combat_events import CombatEventOverlay
 
 
-class HitFlashOverlay(UIElement):
+def _rgb(sprite: Any) -> tuple[int, int, int]:
+    c = sprite.color
+    return (int(c[0]), int(c[1]), int(c[2]))
+
+
+def _set_rgb(sprite: Any, rgb: tuple[int, int, int]) -> None:
+    """Write the colour's RGB only: the alpha is the game's (arcade's RGBA ``color`` setter sets it too)."""
+    alpha = sprite.color[3] if len(sprite.color) > 3 else None
+    sprite.color = rgb if alpha is None else (*rgb, alpha)
+
+
+class _Flashed:
+    """A sprite being flashed: the RGB it had, and what this overlay last wrote (so others' changes are told apart)."""
+
+    def __init__(self, sprite: Any) -> None:
+        self.sprite, self.base = sprite, _rgb(sprite)
+        self.rgb: tuple[int, int, int] | None = None
+        self.flash: tuple[int, int, int, float] | None = None
+
+    def apply(self, color: tuple[int, int, int], k: float) -> None:
+        if self.rgb is not None and _rgb(self.sprite) != self.rgb:
+            self.base = _rgb(self.sprite)  # (the game recoloured it meanwhile: that is its colour now)
+        (r, g, b), (cr, cg, cb) = self.base, color
+        self.rgb = (round(r + (cr - r) * k), round(g + (cg - g) * k), round(b + (cb - b) * k))
+        self.flash = (*color, k)
+        _set_rgb(self.sprite, self.rgb)
+        self.sprite.mesh_flash = self.flash
+
+    def restore(self) -> None:
+        if self.rgb is not None and _rgb(self.sprite) == self.rgb:
+            _set_rgb(self.sprite, self.base)  # (still ours; if the game changed it, it stays the game's)
+        if getattr(self.sprite, "mesh_flash", None) == self.flash:
+            self.sprite.mesh_flash = None
+
+
+class HitFlashOverlay(CombatEventOverlay):
     """Flashes whoever was hit, from the combat events (config ``hit_flash``; off by default). It sets the sprite's
     ``mesh_flash`` (r, g, b, amount) for the HD-2D renderer, and tints a 2D sprite's own ``color`` toward the colour."""
 
+    CONFIG_KEY = "hit_flash"
+    EVENTS = (EVENT_COMBAT_DAMAGE,)
+
     def __init__(self, window: Any) -> None:
-        super().__init__(window, editor_chrome=False)
+        super().__init__(window)
         self.model = HitFlashes()
-        self._sprites: dict[int, tuple[Any, Any]] = {}  # key -> (sprite, the colour it had before)
-        self._bus: Any = None
-        self._unsubscribes: list[Any] = []
-        self._room: Any = None
-
-    def _enabled(self) -> bool:
-        cfg = getattr(self.window, "engine_config", None)
-        editing = getattr(getattr(self.window, "editor_controller", None), "active", False)
-        return bool(getattr(cfg, "hit_flash", False)) and not editing
-
-    def _unsubscribe(self) -> None:
-        for unsub in self._unsubscribes:
-            unsub()
-        self._unsubscribes, self._bus = [], None
+        self._flashed: dict[int, _Flashed] = {}
 
     def _reset(self) -> None:
-        for sprite, before in self._sprites.values():
-            self._apply(sprite, before, None)
-        self._sprites = {}
+        for flashed in self._flashed.values():
+            flashed.restore()
+        self._flashed = {}
         self.model.clear()
-
-    @staticmethod
-    def _apply(sprite: Any, base: Any, flash: tuple[int, int, int, float] | None) -> None:
-        sprite.mesh_flash = flash
-        if flash is not None:
-            k = flash[3]
-            sprite.color = tuple(round(b + (c - b) * k) for b, c in zip(base, flash[:3])) + tuple(base[3:])
-        else:
-            sprite.color = base
 
     def update(self, dt: float) -> None:
         if not self._enabled():
             self._unsubscribe()
             self._reset()
             return
-        bus = getattr(self.window, "event_bus", None)
-        if bus is not self._bus:  # one bus at a time, however often the window swaps it
-            self._unsubscribe()
-            if bus is not None:
-                self._bus = bus
-                self._unsubscribes = [bus.subscribe(EVENT_COMBAT_DAMAGE, self._on_event)]
-        room = getattr(getattr(self.window, "scene_controller", None), "_scene_index", None)
-        if room is not self._room:  # every room load builds a new index: the old room's flashes are gone
-            self._room = room
+        if self._track():  # the old room's flashes are gone
             self._reset()
         if not getattr(self.window, "paused", False):
             for key in self.model.advance(float(dt)):
-                sprite, before = self._sprites.pop(key)
-                self._apply(sprite, before, None)
+                self._flashed.pop(key).restore()
         color = parse_color(getattr(self.window.engine_config, "hit_flash_color", None))
         for key, age in self.model.live.items():
-            sprite, before = self._sprites[key]
-            self._apply(sprite, before, (*color, amount(age)))
-
-    def _target(self, payload: dict[str, Any]) -> Any | None:
-        """The sprite hit: by its id (exact), else the first of that name (an event from an older Health)."""
-        target_id = payload.get("target_id")
-        if target_id:
-            for sprite in getattr(getattr(self.window, "scene_controller", None), "all_sprites", ()):
-                if getattr(sprite, "mesh_id", None) == target_id:
-                    return sprite
-        name = payload.get("target")
-        return self.window.find_sprite_by_name(name) if name else None
+            self._flashed[key].apply(color, amount(age))
 
     def _on_event(self, event: Any) -> None:
         if not self._enabled():
@@ -85,6 +81,6 @@ class HitFlashOverlay(UIElement):
         if sprite is None:
             return
         key = id(sprite)
-        if key not in self._sprites:
-            self._sprites[key] = (sprite, getattr(sprite, "color", (255, 255, 255, 255)))
+        if key not in self._flashed:
+            self._flashed[key] = _Flashed(sprite)
         self.model.start(key)
