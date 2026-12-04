@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 from engine.swallowed_exceptions import _log_swallow
 
 from .behaviours import load_builtin_behaviours
+from .behaviours.dialogue import choice_item_errors
 from .behaviours.registry import get_behaviour_info, get_behaviour_param_defs
 from .diagnostics import error as diag_error
 from .diagnostics import warn as diag_warn
@@ -537,6 +538,8 @@ class SceneLoader:
 
         behaviour_fields = self._validate_behaviours(entity.get("behaviours"), label, report)
         self._validate_behaviour_config_section(entity.get("behaviour_config"), label, report)
+        self._warn_choice_items(entity.get("dialogue"), label, report)
+        self._warn_choice_items({"nodes": entity.get("dialogue_nodes")}, label, report)
 
         allowed_fields = set(KNOWN_ENTITY_FIELDS)
         allowed_fields.update(behaviour_fields)
@@ -1074,6 +1077,13 @@ class SceneLoader:
                     f"{entry_label}: field '{key}' must be of type {expected_type}, got {self._type_name(value)}",
                 )
 
+    @staticmethod
+    def _warn_choice_items(dialogue: Any, where: str, report: ValidationReport) -> None:
+        """A malformed ``give_item`` / ``take_item`` / ``require_items`` is a warning: the runtime ignores it (it never
+        drops the entity or blocks a save)."""
+        for problem in choice_item_errors(dialogue):
+            report.add_warning(f"{where}: {problem}")
+
     def _validate_behaviour_config_section(
         self,
         config_value: Any,
@@ -1107,6 +1117,8 @@ class SceneLoader:
                 info,
                 report,
             )
+            if behaviour_name == "Dialogue":
+                self._warn_choice_items(config.get("dialogue"), f"{entity_label} behaviour_config[Dialogue]", report)
 
     def _require_string(
         self,

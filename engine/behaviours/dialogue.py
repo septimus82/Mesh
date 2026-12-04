@@ -4,15 +4,59 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping, Tuple
 
 if TYPE_CHECKING:
     from arcade import Sprite
 
 from ..events import MeshEvent
+from ..i18n import tr
+from ..inventory import Inventory, get_or_create_inventory, load_item_database, parse_item_specs
+from ..log_utils import get_logger
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
+_LOG = get_logger(__name__)
+
+
+def items_missing(needed: Iterable[tuple[str, int]], held: Callable[[str], int]) -> list[tuple[str, int]]:
+    """The ``(item_id, count)`` of ``needed`` the player doesn't hold (``held(item_id)`` is how many they do). One rule
+    for the game's choices and Studio's conversation tester: a choice needs its ``require_items`` and what it takes."""
+    totals: dict[str, int] = {}
+    for item_id, count in needed:  # (["rope", "rope"] needs two)
+        totals[item_id] = totals.get(item_id, 0) + count
+    return [(item_id, count) for item_id, count in totals.items() if held(item_id) < count]
+
+
+def _held(values: Mapping[str, Any]) -> Inventory:
+    """A copy of the player's inventory, read without creating one: asking what a choice needs changes nothing."""
+    bucket = values.get("inventory")
+    items = bucket.get("items") if isinstance(bucket, Mapping) else None
+    return Inventory({"items": {k: int(v) for k, v in items.items()} if isinstance(items, Mapping) else {}})
+
+
+def choice_items_missing(choice: Mapping[str, Any], held: Callable[[str], int]) -> list[tuple[str, int]]:
+    """What ``choice`` needs and the player lacks: its ``require_items``, and what its ``take_item`` takes (each
+    list counted on its own: requiring a rope and taking that rope needs one)."""
+    return items_missing(choice.get("require_items") or [], held) + items_missing(choice.get("take_item") or [], held)
+
+
+def choice_item_errors(dialogue: Any) -> list[str]:
+    """What is malformed in the ``give_item`` / ``take_item`` / ``require_items`` of every choice of a ``dialogue``
+    config (``{"nodes": {...}}``, nodes as an object or a list), for the scene validator."""
+    nodes = dialogue.get("nodes") if isinstance(dialogue, dict) else None
+    entries = list(nodes.items()) if isinstance(nodes, dict) else [(n.get("id"), n) for n in nodes or [] if isinstance(n, dict)]
+    errors: list[str] = []
+    for node_id, node in entries:
+        for choice in (node.get("choices") if isinstance(node, dict) else None) or []:
+            if not isinstance(choice, dict):
+                continue
+            for key in ("give_item", "take_item", "require_items"):
+                try:
+                    parse_item_specs(choice.get(key))
+                except ValueError as exc:
+                    errors.append(f"dialogue line '{node_id}', choice '{choice.get('text')}': {key}: {exc}")
+    return errors
 _COMPLETED = frozenset({"advance_complete", "choice_complete"})  # (dialogue_finished reasons: had to its end)
 
 
@@ -339,6 +383,9 @@ class Dialogue(Behaviour):
                 "event_payload": self._normalize_payload(choice_data.get("event_payload")),
                 "require_flags": self._normalize_flag_list(choice_data.get("require_flags")),
                 "forbid_flags": self._normalize_flag_list(choice_data.get("forbid_flags")),
+                "require_items": self._normalize_items(choice_data, "require_items"),
+                "give_item": self._normalize_items(choice_data, "give_item"),
+                "take_item": self._normalize_items(choice_data, "take_item"),
                 "once": bool(choice_data.get("once", False)),
                 "once_key": self._once_key(node_id, choice_data),
             }
@@ -378,6 +425,13 @@ class Dialogue(Behaviour):
                 if name:
                     result.append(name)
         return result
+
+    def _normalize_items(self, choice_data: Mapping[str, Any], key: str) -> list[tuple[str, int]]:
+        try:
+            return parse_item_specs(choice_data.get(key))
+        except ValueError as exc:  # (a malformed key is ignored, as the other choice keys are; the scene validator names it: ``choice_item_errors``)
+            _LOG.warning("Dialogue '%s': choice %r: %s: %s (ignored)", self.entity_name, choice_data.get("text"), key, exc)
+            return []
 
     def _normalize_counter_map(self, value: Any) -> dict[str, float]:
         if not isinstance(value, dict):
@@ -632,13 +686,17 @@ class Dialogue(Behaviour):
         for flag in choice.get("forbid_flags") or []:
             if flags.get(flag, False):
                 return False
+        window_state = getattr(self.window, "game_state", None)
+        values = getattr(window_state, "values", None)
+        if values is not None and choice_items_missing(choice, _held(values).get_count):
+            return False  # (greyed like a flag-gated choice while the player lacks the items)
         return True
 
     def _spends(self, choice: dict[str, Any]) -> bool:
         """Whether taking ``choice`` uses it up (``spent_choices``): "Choice once"; or, in an "Only once" conversation
         (spent only once it completes), any choice that changes something, so a save made after it paid but before
         the conversation completed can't pay it again."""
-        effects = ("set_flags", "clear_flags", "inc_counters", "event")
+        effects = ("set_flags", "clear_flags", "inc_counters", "event", "give_item", "take_item")
         return bool(choice.get("once") or (self.once and any(choice.get(key) for key in effects)))
 
     def _advance_graph_dialogue(self) -> bool:
@@ -714,6 +772,9 @@ class Dialogue(Behaviour):
                 break
         if choice is None or not self._choice_is_available(choice):
             return
+        if self._items_refused(choice):  # (nothing spent or applied; the box closes unspent, as a chest stays closed)
+            self._handle_dialogue_finished(reason="choice_refused", actor_name=self._last_actor)
+            return
         if self._spends(choice):
             self._choice_history.add(choice["once_key"])
             self.record_fact("spent_choices", sorted(self._choice_history))  # (before it pays)
@@ -735,6 +796,7 @@ class Dialogue(Behaviour):
             window.set_flag(name, False)
         for name, amount in (choice.get("inc_counters") or {}).items():
             window.inc_counter(name, float(amount))
+        self._apply_item_effects(choice)
         event_spec = choice.get("event")
         payload = dict((event_spec.get("payload") if isinstance(event_spec, dict) else {}) or {})
         payload.update(choice.get("event_payload") or {})
@@ -746,6 +808,56 @@ class Dialogue(Behaviour):
                 payload.setdefault("node", self._current_node_id)
                 payload.setdefault("choice_id", choice.get("id"))
                 window.emit_signal(event_type, **payload)
+
+    def _items_refused(self, choice: dict[str, Any]) -> bool:
+        """Whether the inventory can't take ``choice``'s items (``take_item`` then ``give_item``, tried on a copy): the
+        whole choice is then refused, as a pickup stays on the ground and a chest stays closed (#652/#627, D7). The
+        player is told why, except for an item id the game doesn't have: that's the creator's to fix (the log)."""
+        if not (choice.get("take_item") or choice.get("give_item")):
+            return False
+        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        if values is None:
+            return False
+        trial = _held(values)
+        for item_id, count in choice.get("take_item") or []:
+            trial.remove_item(item_id, count)
+        known = load_item_database()
+        for item_id, count in choice.get("give_item") or []:
+            refusal = trial.refusal(item_id, count)
+            if refusal is None:
+                trial.add_item(item_id, count)
+                continue
+            _LOG.warning("Dialogue '%s': choice %r refused: %s", self.entity_name, choice.get("text"), refusal)
+            if known.get(item_id) is not None:
+                self._toast(refusal)
+            return True
+        return False
+
+    def _apply_item_effects(self, choice: dict[str, Any]) -> None:
+        """``take_item`` then ``give_item`` (``_items_refused`` has checked they fit), each with a toast."""
+        if not (choice.get("take_item") or choice.get("give_item")):
+            return
+        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        if values is None:
+            return
+        inventory = get_or_create_inventory(values)
+        names = load_item_database()
+
+        def label(item_id: str, count: int) -> str:
+            item = names.get(item_id)
+            return (item.name if item else item_id) + (f" x{count}" if count > 1 else "")
+
+        for item_id, count in choice.get("take_item") or []:
+            inventory.remove_item(item_id, count)
+            self._toast(tr("UI_DIALOGUE_HANDED_OVER", item=label(item_id, count)))
+        for item_id, count in choice.get("give_item") or []:
+            inventory.add_item(item_id, count)
+            self._toast(tr("UI_DIALOGUE_RECEIVED", item=label(item_id, count)))
+
+    def _toast(self, message: str) -> None:
+        enqueue = getattr(getattr(self.window, "player_hud", None), "enqueue_toast", None)
+        if callable(enqueue):
+            enqueue(message, seconds=2.5)
 
     def _emit_choice_event(self, choice: dict[str, Any]) -> None:
         self.window.emit_signal(

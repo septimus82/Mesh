@@ -130,7 +130,15 @@ without a line here.
 
 - **Dialogue** - conversations with lines, choices, flags and start rules: `Dialogue`, `DialogueRunner`; room edits
   `set_dialogue_text`, `add_line`, `set_line`, `remove_line`, `add_choice`, `set_choice`, `remove_choice`,
-  `set_conversation`, `set_start_rules`. Shown in the engine's dialogue box (no speech bubbles).
+  `set_conversation`, `set_start_rules`. Shown in the engine's dialogue box (no speech bubbles). A choice can deal
+  with items without game code: `give_item` and `take_item` (an item id, `{"id": "rope", "count": 2}` (count
+  defaults to 1) or a list of these) and `require_items` (greyed out, like `require_flags`, until every item is
+  held). A `take_item` needs what it takes, so it is greyed out unless the player holds that much and never goes
+  below 0. The whole choice is refused, with nothing spent or applied, and the conversation closes (talk again once there is room), when the bag can't take its gives (the
+  player sees "Can't carry any more ..."; an unknown item id is only logged). Each give and take shows a
+  "Received: Rope" / "Handed over: Rope" toast. These keys go in the scene's `Dialogue` config; the scene
+  validator warns about malformed ones (the game ignores them), and Studio's conversation tester follows the
+  greying rule with pretend items (not the full-bag refusal).
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
   [interaction_debugger.md](interaction_debugger.md)
 - **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits
