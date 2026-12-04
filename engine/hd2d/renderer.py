@@ -2113,7 +2113,7 @@ class Hd2dRenderer:
         for h in hearths:
             x, y, _level = h.place()
             heights[(round(x), round(y))] = fire_mod.base(h, self.ground_height)  # (on a bridge: its deck)
-            if h.fire.flame:
+            if h.fire.flame and h.fire.logs:
                 rows["campfire"].append((round(x), round(y), 0, 100))
             if h.fire.enabled and h.fire.flame:
                 rows["campfire_flame"].append((round(x), round(y), 0, round(h.fire.size * 100)))

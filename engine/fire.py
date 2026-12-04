@@ -26,7 +26,7 @@ MAX_FIRES = 16  # whose embers and smoke are drawn at once (the particle shader'
 COLOUR = (1.0, 0.56, 0.24)  # the light's: firelight
 STRENGTH = 1.8  # its intensity at strength 1 (the HD-2D template's lamps: 1.6)
 LIGHT_UP = 0.6  # m: the light stands this far above the logs (in the flames)
-DEFAULTS = {"enabled": True, "size": 1.0, "flame": True, "smoke": True, "light": 1.0, "light_radius": 192.0}
+DEFAULTS = {"enabled": True, "size": 1.0, "flame": True, "smoke": True, "light": 1.0, "light_radius": 192.0, "logs": True}
 _KEYS = set(DEFAULTS)
 
 
@@ -42,6 +42,7 @@ class Fire:
     smoke: bool = True
     light: float = 1.0  # strength
     light_radius: float = 192.0  # px
+    logs: bool = True  # false: no logs drawn (a fire in a brazier's bowl); its flames, embers, smoke and light stay
 
 
 def parse_fire(raw: Any) -> Fire:
@@ -52,7 +53,7 @@ def parse_fire(raw: Any) -> Fire:
     if unknown:
         raise FireError(f"A campfire has no setting {sorted(unknown)[0]!r} (it has: {', '.join(DEFAULTS)}).")
     v = {**DEFAULTS, **raw}
-    for key in ("enabled", "flame", "smoke"):
+    for key in ("enabled", "flame", "smoke", "logs"):
         if not isinstance(v[key], bool):
             raise FireError(f"A campfire's {key} is true or false (got {v[key]!r}).")
 
@@ -63,7 +64,7 @@ def parse_fire(raw: Any) -> Fire:
         return float(value)
 
     return Fire(v["enabled"], number("size", 0.5, 1.5), v["flame"], v["smoke"], number("light", 0.0, 3.0),
-                number("light_radius", 32.0, 640.0))
+                number("light_radius", 32.0, 640.0), v["logs"])
 
 
 # --- a room's fires: registry (a window attribute; reset on every room load) --------------------------------------

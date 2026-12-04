@@ -24,6 +24,7 @@ from .registry import register_behaviour
         {"name": "smoke", "description": "Smoke rises from it", "type": "bool", "default": True},
         {"name": "light", "description": "Its light's strength (0-3)", "type": "float", "default": 1.0},
         {"name": "light_radius", "description": "How far its light reaches (px)", "type": "float", "default": 192.0},
+        {"name": "logs", "description": "Logs drawn (off: a fire in a brazier's bowl)", "type": "bool", "default": True},
     ],
 )
 class Campfire(Behaviour):
@@ -34,6 +35,7 @@ class Campfire(Behaviour):
         "smoke": ParamDef(bool, default=True, description="Smoke rises from it"),
         "light": ParamDef(float, default=1.0, description="Its light's strength (0-3)"),
         "light_radius": ParamDef(float, default=192.0, description="How far its light reaches (px)"),
+        "logs": ParamDef(bool, default=True, description="Logs drawn (off: a fire in a brazier's bowl)"),
     }
 
     def __init__(self, entity: Any, window: Any, **config: Any) -> None:

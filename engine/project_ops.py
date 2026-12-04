@@ -1406,7 +1406,7 @@ def campfire_of(entity: Doc) -> Doc | None:
     try:
         f = parse_fire(config if isinstance(config, dict) else {})
         out: Doc = {"enabled": f.enabled, "size": f.size, "flame": f.flame, "smoke": f.smoke, "light": f.light,
-                    "light_radius": f.light_radius}
+                    "light_radius": f.light_radius, "logs": f.logs}
     except FireError as exc:
         error, out = str(exc), dict(DEFAULTS)
     emitter = sound_emitter_of(entity)
@@ -1417,9 +1417,11 @@ def campfire_of(entity: Doc) -> Doc | None:
 
 
 def set_campfire(scene: Doc, entity_id: str, *, enabled: Any = _UNSET, size: Any = _UNSET, smoke: Any = _UNSET,
-                 light: Any = _UNSET, light_radius: Any = _UNSET, flame: Any = _UNSET, sound: Any = _UNSET) -> Doc:
+                 light: Any = _UNSET, light_radius: Any = _UNSET, flame: Any = _UNSET, sound: Any = _UNSET,
+                 logs: Any = _UNSET) -> Doc:
     """Make the object a campfire (HD-2D rooms draw it), or change it: ``enabled`` (false: cold logs, no flame, embers,
     smoke, light or sound), ``size`` (the flames, 0.5-1.5), ``flame`` (false: no logs or flames drawn, its embers, smoke and light stay),
+    ``logs`` (false: no logs drawn, its flames stay: a fire in a brazier's bowl),
     ``smoke``, ``light`` (its light's strength, 0-3) and
     ``light_radius`` (px, 32-640); ``sound``: its crackle, a project sound file played from it (a ``SoundEmitter`` on
     the same object, off while the fire is; "" takes it away). Only what is given changes."""
@@ -1430,7 +1432,7 @@ def set_campfire(scene: Doc, entity_id: str, *, enabled: Any = _UNSET, size: Any
     config = _behaviour_config(entity, "Campfire", create=True)
     assert config is not None
     given = {"enabled": enabled, "size": size, "flame": flame, "smoke": smoke, "light": light,
-             "light_radius": light_radius}
+             "light_radius": light_radius, "logs": logs}
     for key, value in given.items():
         if value is not _UNSET:
             config[key] = round(float(value), 3) if isinstance(value, (int, float)) and not isinstance(value, bool) \

@@ -76,7 +76,8 @@ without a line here.
   `set_weather_exposure`. The weather outside can still be heard (below).
 - **Campfire** - logs, flames, embers, smoke, light and crackle, lit or cold: `Campfire` behaviour; room edit
   `set_campfire`. HD-2D rooms draw it. No smoke without the fire. `flame: false` hides the logs and flames and
-  keeps the embers, smoke and light (smoke or glow with no fire to see).
+  keeps the embers, smoke and light (smoke or glow with no fire to see); `logs: false` hides only the logs (a fire in a
+  brazier's bowl).
 - **Aimed particles** - `ParticleEmitter` keys `angle_deg` (90 = up; unset = every way), `spread_deg` (cone width),
   `gravity` (px/frame/frame, negative rises: embers; positive falls: ash), `wind` (0-1, how far an HD-2D room's
   `settings.wind` carries them, read at birth; only its east-west part is shown) and `glow` (HD-2D only: drawn
