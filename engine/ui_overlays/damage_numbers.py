@@ -11,7 +11,8 @@ from .combat_events import CombatEventOverlay
 
 
 class DamageNumbersOverlay(CombatEventOverlay):
-    """Floating damage numbers over whoever was hit, from the combat events (config ``damage_numbers``; off by default)."""
+    """Floating damage numbers over whoever was hit, from the combat events (config ``damage_numbers``; off by default),
+    and any floating text a game shows over a sprite (``show_text``: a coin's "+10", whatever that config says)."""
 
     CONFIG_KEY = "damage_numbers"
     EVENTS = (EVENT_COMBAT_DAMAGE, EVENT_COMBAT_MISS)
@@ -22,24 +23,32 @@ class DamageNumbersOverlay(CombatEventOverlay):
         self._text_cache = TextCache()
 
     def update(self, dt: float) -> None:
-        if not self._enabled():
+        on = self._enabled()
+        if not on:
             self._unsubscribe()
-            self.model.clear()
-            return
-        if self._track():  # the old room's numbers are gone
+        if self._track(subscribe=on):  # the old room's numbers are gone
             self.model.clear()
         if not getattr(self.window, "paused", False):
             self.model.advance(float(dt))
 
+    def _rect(self, sprite: Any) -> tuple[float, float, float, float] | None:
+        renderer = getattr(self.window, "hd2d_renderer", None)
+        if sprite is None or renderer is not None and getattr(renderer, "last_vp", None) is None:
+            return None  # (an HD-2D room's first frame: nothing drawn yet to place a number by)
+        return screen_rect(self.window, sprite)
+
+    def show_text(self, sprite: Any, text: str, color: tuple[int, int, int]) -> None:
+        """``text`` floating up over ``sprite``, as a damage number does."""
+        rect = self._rect(sprite)
+        if rect is not None:
+            self.model.spawn(rect, 0, text=text, color=color)
+
     def _on_event(self, event: Any) -> None:
         if not self._enabled():
             return
-        renderer = getattr(self.window, "hd2d_renderer", None)
-        if renderer is not None and getattr(renderer, "last_vp", None) is None:
-            return  # (an HD-2D room's first frame: nothing drawn yet to place a number by)
         payload = getattr(event, "payload", None) or {}
         sprite = self._target(payload)
-        rect = screen_rect(self.window, sprite) if sprite is not None else None
+        rect = self._rect(sprite)
         if rect is None:
             return
         self.model.colors = parse_colors(getattr(self.window.engine_config, "damage_number_colors", None))
@@ -48,7 +57,7 @@ class DamageNumbersOverlay(CombatEventOverlay):
                          taken=player is not None and sprite is player, miss=getattr(event, "type", "") == EVENT_COMBAT_MISS)
 
     def draw(self) -> None:
-        if not self._enabled() or getattr(self.window, "game_over", False):
+        if self._editing() or getattr(self.window, "game_over", False):
             return
         for n in self.model.items:
             x, y, size, alpha = n.pose()

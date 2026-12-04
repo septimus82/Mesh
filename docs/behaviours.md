@@ -152,9 +152,11 @@ A campfire in an HD-2D room: flames, embers, smoke and a warm light (Studio: the
 | --- | --- | --- | --- |
 | enabled | Burning (off: cold logs) | bool | True |
 | size | The flames' size (0.5-1.5) | float | 1.0 |
+| flame | Logs and flames drawn (off: embers, smoke and light only) | bool | True |
 | smoke | Smoke rises from it | bool | True |
 | light | Its light's strength (0-3) | float | 1.0 |
 | light_radius | How far its light reaches (px) | float | 192.0 |
+| logs | Logs drawn (off: a fire in a brazier's bowl) | bool | True |
 
 Example configuration snippet:
 ```json
@@ -198,6 +200,30 @@ Example configuration snippet:
   "behaviour_config": {
     "ChaseTarget": {
       "target_entity_id": "<value>"
+    }
+  }
+}
+```
+
+## CoinPickup
+A coin a DropTable dropped: bounces, then the player collects it by touch.
+
+| Name | Description | Type | Default |
+| --- | --- | --- | --- |
+| value | What it adds to its counter. | int | 1 |
+| currency | The counter it adds to. | string | gold |
+| sound | Sound played when it is collected. | string | - |
+| delay | Seconds hidden before it pops out. | float | 0.0 |
+
+Example configuration snippet:
+```json
+{
+  "name": "ExampleEntity",
+  "sprite": "assets/example.png",
+  "behaviours": ["CoinPickup"],
+  "behaviour_config": {
+    "CoinPickup": {
+      "value": "<value>"
     }
   }
 }
@@ -410,6 +436,8 @@ Rolls item/gold drops when a configured event fires.
 | drops | List of drop entries. | array | [] |
 | match_self | If true, require actor/entity to be this sprite. | bool | True |
 | seed | Optional RNG seed for deterministic rolls. | int | - |
+| coins | Coin tiers ({value, sprite[, sound, scale]}): rolled gold is dropped as coins to collect. | array | [] |
+| currency | The counter gold is paid into. | string | gold |
 
 Example configuration snippet:
 ```json
@@ -982,6 +1010,11 @@ Spawns particle bursts or continuous emissions.
 | count | Burst particle count | int | 8 |
 | rate | Particles per second | float | 12.0 |
 | preset | FX preset id | string | - |
+| angle_deg | Aim: degrees counter-clockwise from east, 90 = up (leave out: every way) | float | 0.0 |
+| spread_deg | Width of the aimed cone in degrees (with angle_deg) | float | 0.0 |
+| gravity | Pull down in px per frame per frame (negative: rises) | float | 0.0 |
+| wind | How far the room's wind (settings.wind) carries it (0 none, 1 full) | float | 0.0 |
+| glow | HD-2D: drawn unlit and glowing (bloom), as embers; 2D: no effect | bool | False |
 | seed | Optional RNG seed | string | - |
 | emitter_id | Stable id for per-emitter budgets | string | - |
 | max_alive | Max alive particles for this emitter (0=unbounded) | int | 0 |
