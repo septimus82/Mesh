@@ -16,6 +16,17 @@ from engine.ui_contract import PERSISTENT_UI_ATTRS, missing_persistent_ui_attrs
 from .validate_all import UnifiedValidator
 
 
+def ui_theme_problems(config: object, root: Path) -> list[str]:
+    """What config ``ui_theme`` names that the game won't find: a font file or frame image missing from the project
+    folder ``root``, or a frame it doesn't define."""
+    from engine.ui_theme import theme_files, unknown_frames  # noqa: PLC0415
+
+    raw = getattr(config, "ui_theme", None)
+    missing = [f"{what}: {path!r} is missing from the project" for what, path in theme_files(raw)
+               if not (root / path).is_file()]
+    return missing + unknown_frames(raw)
+
+
 def run_check(
     world_path: str = "worlds/main_world.json",
     full: bool = False,
@@ -119,6 +130,14 @@ def run_check(
         print("  Fix: update config.json input_bindings and/or engine/ui.py PERSISTENT_UI_ATTRS.")
         return _fail()
     print("[Mesh][Check] Wiring ok.")
+
+    # The UI theme's files (config ui_theme: fonts, frame images), as an export checks them
+    theme_problems = ui_theme_problems(cfg, Path(getattr(cfg, "_config_base_dir", None) or "."))
+    if theme_problems:
+        print("[Mesh][Check] UI theme FAILED")
+        for problem in theme_problems:
+            print(f"[Mesh][Check] ERROR: {problem}")
+        return _fail()
 
     # 1. Validation
     print(f"[Mesh][Check] Validating world: {world_path}")

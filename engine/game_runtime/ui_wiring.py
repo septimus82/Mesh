@@ -30,6 +30,9 @@ def init_default_overlays(
     GoldenSliceDemoHUDStripOverlay: type["UIElement"],
     DevBrowserOverlay: type["UIElement"],
 ) -> None:
+    from engine.ui_overlays.game_theme import register_fonts  # noqa: PLC0415
+
+    register_fonts(window)  # (the project's ui_theme fonts, before overlays that fix their font as they are made)
     _register_default_overlay(window, "player_hud", PlayerHUD(window), editor_chrome=False)
     _register_default_overlay(window, "game_over_screen", GameOverScreen(window), editor_chrome=False)
     _register_default_overlay(window, "pause_menu", PauseMenu(window), editor_chrome=False)

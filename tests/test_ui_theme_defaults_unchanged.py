@@ -57,8 +57,9 @@ class _FakeArcade:
                 self.multiline = multiline
 
             @property
-            def content_width(self) -> float:
-                return 0.6 * float(self.font_size) * max(len(line) for line in str(self.text).split("\n"))
+            def content_width(self) -> float:  # (a theme's "Georgia" is wider, so measuring in it shows)
+                per_char = 0.7 if self.font_name == "Georgia" else 0.6
+                return per_char * float(self.font_size) * max(len(line) for line in str(self.text).split("\n"))
 
             @property
             def content_height(self) -> float:

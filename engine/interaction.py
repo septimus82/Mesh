@@ -580,6 +580,12 @@ def get_interact_prompt(window: Any, payload: Any | None = None) -> str | None:
         else:
             payload = candidate
 
+    text = format_interact_prompt_text(payload, hint=get_interact_hint(window))
+    return text or None
+
+
+def get_interact_hint(window: Any) -> str:
+    """The interact key's label for the input in use ("E"; a gamepad's button), as the prompt starts with it."""
     manager = getattr(getattr(window, "input_controller", None), "manager", None)
     if manager is None:
         manager = getattr(window, "input", None)
@@ -589,9 +595,7 @@ def get_interact_prompt(window: Any, payload: Any | None = None) -> str | None:
 
     from .input_hints import get_action_hint  # noqa: PLC0415
 
-    hint = get_action_hint("interact", input_source)
-    text = format_interact_prompt_text(payload, hint=hint)
-    return text or None
+    return get_action_hint("interact", input_source)
 
 
 def _call_interact(behaviour: Any, window: Any, actor: Any) -> None:
