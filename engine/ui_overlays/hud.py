@@ -1175,14 +1175,14 @@ class PlayerHUD(UIElement):
             game_theme.draw_bar(self.window, frame, bar_x, bar_y - bar_height, bar_width, bar_height, ratio,
                                 style.hp_fill, style.fill)
         else:
-            # Background
-            _draw_rectangle_filled(
-                center_x=bar_x + bar_width / 2,
-                center_y=bar_y - bar_height / 2,
-                width=bar_width + 4,
-                height=bar_height + 4,
-                color=style.fill
-            )
+            if style.fill is not None:  # (null: no background)
+                _draw_rectangle_filled(
+                    center_x=bar_x + bar_width / 2,
+                    center_y=bar_y - bar_height / 2,
+                    width=bar_width + 4,
+                    height=bar_height + 4,
+                    color=style.fill
+                )
 
             # Fill
             if ratio > 0:
@@ -1233,13 +1233,14 @@ class PlayerHUD(UIElement):
             game_theme.draw_bar(self.window, frame, xp_bar_x, xp_bar_y - xp_bar_height, xp_bar_width, xp_bar_height,
                                 xp_ratio, style.xp_fill, style.fill)
         else:
-            _draw_rectangle_filled(
-                center_x=xp_bar_x + xp_bar_width / 2,
-                center_y=xp_bar_y - xp_bar_height / 2,
-                width=xp_bar_width + 2,
-                height=xp_bar_height + 2,
-                color=style.fill,
-            )
+            if style.fill is not None:  # (null: no background)
+                _draw_rectangle_filled(
+                    center_x=xp_bar_x + xp_bar_width / 2,
+                    center_y=xp_bar_y - xp_bar_height / 2,
+                    width=xp_bar_width + 2,
+                    height=xp_bar_height + 2,
+                    color=style.fill,
+                )
             if xp_ratio > 0:
                 fill_width = xp_bar_width * xp_ratio
                 _draw_rectangle_filled(

@@ -371,6 +371,14 @@ def test_a_bar_frame_whose_image_cant_be_read_leaves_the_plain_trough(fake: _Fak
 
 
 @pytest.mark.fast
+def test_a_null_hud_fill_draws_the_plain_bars_without_a_background(fake: _FakeArcade) -> None:
+    hud = _hud(_themed({"hud": {"fill": None, "hp_fill": [179, 64, 47]}}, player=_player(5.0, 10.0)), [])
+    hud.draw()
+    colours = [c[5] for c in fake.calls if c[0] == "fill"]
+    assert None not in colours and (179, 64, 47, 255) in colours, "only the bars' fills (arcade rejects a None colour)"
+
+
+@pytest.mark.fast
 def test_a_themed_objective_gets_its_panel_and_reports_it(fake: _FakeArcade) -> None:
     raw = {"frames": {"thin": {"image": "assets/ui/thin.png", "slice": [3, 3, 3, 3]}},
            "objective": {"frame": "thin", "pad": [14, 12], "text": [250, 244, 226]}}
