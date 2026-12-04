@@ -58,3 +58,24 @@ def test_the_depth_of_field_focus_measures_the_character_for_the_camera_it_is_gi
     h = 1.5 * _stretch(55.0)
     assert focus == pytest.approx(d.view_depth(cam.eye(), cam.target, (10.0, 3.0, h / 2)))
     assert need == pytest.approx(d.character_band(h, 55.0))
+
+
+def _feet_of_quad(sprite: SimpleNamespace) -> float:
+    verts, idx, ranges = Hd2dRenderer._sprite_quads(_renderer(30.0), [sprite], False, stretch=1.0)
+    return verts[idx[ranges[0][1]] * 9 + 1]  # (the first corner's y: the feet line, m)
+
+
+def _hovering(feet: str | None) -> SimpleNamespace:
+    """A 48 px frame centred at y=120 (frame bottom 96) whose lowest opaque pixel is 40 px up: arcade's bottom is 136."""
+    data = {} if feet is None else {"feet": feet}
+    return SimpleNamespace(texture="embers", center_x=320.0, center_y=120.0, bottom=136.0, width=32.0, height=48.0,
+                           scale_x=1.0, mesh_entity_data=data)
+
+
+def test_a_frame_with_empty_rows_under_its_feet_stands_on_its_frame_when_it_says_so() -> None:
+    assert _feet_of_quad(_hovering("frame")) == pytest.approx(96.0 / PIXELS_PER_METRE)
+
+
+@pytest.mark.parametrize("feet", [None, "pixels", "other", 3])
+def test_every_other_character_still_stands_on_its_lowest_pixel(feet: str | None) -> None:
+    assert _feet_of_quad(_hovering(feet)) == pytest.approx(136.0 / PIXELS_PER_METRE)

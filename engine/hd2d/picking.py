@@ -14,6 +14,7 @@ from typing import Any, Iterable
 
 from engine.hd2d.glb import Model
 from engine.hd2d.settings import PIXELS_PER_METRE, Structure
+from engine.physics_model import feet_y
 
 Vec = tuple[float, float, float]
 
@@ -153,7 +154,7 @@ def _billboard_hit(o: Vec, d: Vec, sprite: Any, right: Vec, stretch: float) -> f
     """The ray against a character's billboard: upright at its feet, facing the camera (as the renderer draws it)."""
     data = getattr(sprite, "mesh_entity_data", None) or {}
     elevation = data.get("elevation", 0.0) if isinstance(data, dict) else 0.0
-    x, y = sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE
+    x, y = sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE
     z = float(elevation or 0.0) / PIXELS_PER_METRE
     half, height = abs(sprite.width) / PIXELS_PER_METRE / 2, abs(sprite.height) / PIXELS_PER_METRE * stretch
     n = (right[1], -right[0], 0.0)  # the quad's normal: horizontal, square to its right vector

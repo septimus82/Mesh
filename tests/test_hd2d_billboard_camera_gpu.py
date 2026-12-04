@@ -363,3 +363,39 @@ def test_in_play_every_billboard_follows_the_game_camera_walking_or_still(tmp_pa
             assert hd.scatter is not None and hd.fire_sprites is not None
     finally:
         game.close()
+
+
+def test_a_frame_with_empty_rows_under_its_feet_stands_on_its_frame_only_when_it_opts_in(tmp_path: Path) -> None:
+    """E40: the real renderer stands a billboard on arcade's ``bottom`` (its lowest opaque pixel) while drawing its
+    whole frame; ``"feet": "frame"`` plants it on the frame's bottom edge. The ordinary player is unchanged."""
+    import arcade
+    from hd2d_demo import HiddenGame
+    from PIL import Image
+
+    from engine.hd2d.renderer import PIXELS_PER_METRE
+
+    game = HiddenGame(_project(tmp_path, "start", False), size=(960, 540))
+    game.window.audio.set_muted(True)
+    try:
+        game.load(f"{SCENES}/start.json")
+        game.step(5)
+        player, hd = game.player(), game.window.hd2d_renderer
+        def feet() -> float:
+            verts, idx, ranges = hd._sprite_quads([player], False, stretch=1.0)
+            return verts[idx[ranges[0][1]] * 9 + 1] * PIXELS_PER_METRE
+
+        assert feet() == pytest.approx(player.bottom, abs=0.01)  # (the ordinary player: on its own bottom)
+        frame = Image.new("RGBA", (32, 48), (0, 0, 0, 0))
+        frame.paste((255, 200, 0, 255), (12, 0, 20, 8))  # (embers at the top; 40 empty rows under them)
+        player.texture = arcade.Texture(frame)
+        player.sync_hit_box_to_texture()
+        assert player.bottom > player.center_y - player.height / 2 + 30  # (the hit box ends where the pixels do)
+
+        assert feet() == pytest.approx(player.bottom, abs=0.01)  # (the base: the embers' own bottom edge)
+        player.mesh_entity_data["feet"] = "frame"
+        assert feet() == pytest.approx(player.center_y - player.height / 2, abs=0.01)
+        game.draw()  # (and the real frame draws)
+        del player.mesh_entity_data["feet"]
+        assert feet() == pytest.approx(player.bottom, abs=0.01)  # (opting out again: back on the pixels)
+    finally:
+        game.close()

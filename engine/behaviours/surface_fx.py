@@ -11,6 +11,7 @@ import math
 from typing import Any
 
 from engine import surface_fx as fx
+from engine.physics_model import feet_y
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -83,7 +84,7 @@ class SurfaceFX(Behaviour):
         settings = self.settings
         if settings is None or not settings.enabled:
             return
-        here = (float(self.entity.center_x), float(self.entity.bottom))
+        here = (float(self.entity.center_x), feet_y(self.entity))
         last, self._last = self._last, here
         if last is None:
             return
@@ -100,7 +101,7 @@ class SurfaceFX(Behaviour):
         assert settings is not None
         from engine.hd2d.world import elevation_of  # noqa: PLC0415
 
-        x, y = float(self.entity.center_x), float(self.entity.bottom)
+        x, y = float(self.entity.center_x), feet_y(self.entity)
         surface, z = fx.surface_at(self.window, x, y, elevation_of(self.entity))
         self.steps += 1
         self.side = -self.side

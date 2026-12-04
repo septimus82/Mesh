@@ -13,6 +13,7 @@ from typing import Any
 
 from engine import water as water_mod
 from engine.event_emit import emit_gameplay_event
+from engine.physics_model import feet_y
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -95,7 +96,7 @@ class WaterSurface(Behaviour):
         for sprite in list(getattr(scene, "all_sprites", None) or []):
             if getattr(sprite, "mesh_tag", None) not in self.tags:
                 continue
-            feet = (float(sprite.center_x), float(sprite.bottom))
+            feet = (float(sprite.center_x), feet_y(sprite))
             key = id(sprite)
             if not water_mod.inside(water, centre, feet):
                 self._last.pop(key, None)

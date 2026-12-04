@@ -5,6 +5,8 @@ import random
 from dataclasses import dataclass
 from typing import Any
 
+from engine.physics_model import feet_y
+
 _DEFAULT_DT = 1.0 / 60.0
 
 
@@ -56,6 +58,7 @@ def anchor_of(sprite: Any) -> tuple[float, float] | None:
     bottom = getattr(sprite, "bottom", None) if sprite is not None else None
     if not isinstance(bottom, (int, float)) or isinstance(bottom, bool):
         return None
+    bottom = feet_y(sprite)
     data = getattr(sprite, "mesh_entity_data", None)
     value = data.get("elevation", 0.0) if isinstance(data, dict) else 0.0
     elevation = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0

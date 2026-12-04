@@ -357,6 +357,10 @@ def test_set_entity_fields_sets_and_removes_but_refuses_what_the_runtime_would_n
     player = ops.find_entity(scene, "start_player")
     assert player["solid"] is False and player["components"]["collider"] == collider
     assert "solid" not in ops.find_entity(ops.set_entity_fields(scene, "start_player", solid=None), "start_player")
+    feet = ops.set_entity_fields(scene, "start_player", feet="frame")  # (E40: where an HD-2D picture stands)
+    assert ops.find_entity(feet, "start_player")["feet"] == "frame"
+    with pytest.raises(ops.OpError, match="unloadable"):
+        ops.set_entity_fields(scene, "start_player", feet="toes")
     with pytest.raises(ops.OpError, match="unloadable"):
         ops.set_entity_fields(scene, "start_player", wobble=1)  # unknown to the strict schema
     with pytest.raises(ops.OpError, match="own operations"):
