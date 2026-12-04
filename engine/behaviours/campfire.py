@@ -20,6 +20,7 @@ from .registry import register_behaviour
     config_fields=[
         {"name": "enabled", "description": "Burning (off: cold logs)", "type": "bool", "default": True},
         {"name": "size", "description": "The flames' size (0.5-1.5)", "type": "float", "default": 1.0},
+        {"name": "flame", "description": "Logs and flames drawn (off: embers, smoke and light only)", "type": "bool", "default": True},
         {"name": "smoke", "description": "Smoke rises from it", "type": "bool", "default": True},
         {"name": "light", "description": "Its light's strength (0-3)", "type": "float", "default": 1.0},
         {"name": "light_radius", "description": "How far its light reaches (px)", "type": "float", "default": 192.0},
@@ -29,6 +30,7 @@ class Campfire(Behaviour):
     PARAM_DEFS = {  # what engine.fire.parse_fire reads (checked there; Studio and AI: project_ops.set_campfire)
         "enabled": ParamDef(bool, default=True, description="Burning (off: cold logs)"),
         "size": ParamDef(float, default=1.0, description="The flames' size (0.5-1.5)"),
+        "flame": ParamDef(bool, default=True, description="Logs and flames drawn (off: embers, smoke and light only)"),
         "smoke": ParamDef(bool, default=True, description="Smoke rises from it"),
         "light": ParamDef(float, default=1.0, description="Its light's strength (0-3)"),
         "light_radius": ParamDef(float, default=192.0, description="How far its light reaches (px)"),

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -85,7 +86,7 @@ def test_set_campfire_is_one_checked_edit_and_its_crackle_follows_the_fire() -> 
     scene = ops.set_campfire(scene, "f1", enabled=False)
     entity = scene["entities"][0]
     assert entity["behaviour_config"]["SoundEmitter"]["enabled"] is False  # (put out: silent)
-    assert ops.campfire_of(entity) == {"enabled": False, "size": 1.25, "smoke": True, "light": 1.0,
+    assert ops.campfire_of(entity) == {"enabled": False, "size": 1.25, "flame": True, "smoke": True, "light": 1.0,
                                        "light_radius": 192.0, "sound": "assets/ambience/fire.wav"}
     assert ops.entity_behaviours(ops.set_campfire(scene, "f1", sound="")["entities"][0]) == ["Campfire"]
     with pytest.raises(ops.OpError):
@@ -119,3 +120,32 @@ def test_an_older_copy_of_the_animated_sheet_is_updated_and_a_changed_one_kept(t
     old.save(tmp_path / "changed.png")
     assert not _older_sheet(tmp_path / "changed.png", Path(source))
     assert not _older_sheet(Path(source), Path(source))
+
+
+def test_flame_false_keeps_embers_smoke_and_light_but_draws_no_logs_or_flames() -> None:
+    from engine.hd2d.renderer import Hd2dRenderer
+
+    assert fire.parse_fire({}).flame is True
+    with pytest.raises(fire.FireError):
+        fire.parse_fire({"flame": "no"})
+    scene = ops.set_campfire(_scene(), "f1", flame=False)
+    assert ops.campfire_of(scene["entities"][0])["flame"] is False
+
+    def rows(**settings: object) -> tuple[dict, list]:
+        seen: dict = {}
+        entity = SimpleNamespace(center_x=320.0, center_y=96.0, mesh_entity_data={})
+        window = SimpleNamespace(campfires=[fire.Hearth(entity, fire.parse_fire(settings))])
+        layer = SimpleNamespace(wind=None, motion=None, set_instances=seen.update, set_motion=lambda *_a: None)
+        renderer = SimpleNamespace(window=window, fire_error=None, fire_sprites=layer, wind=None, _fire_z={},
+                                   _fire_rows=None, motion_time=1.0, lighting=SimpleNamespace(extra_lamps=[]),
+                                   ground_height=lambda x, y: 0.0)
+        layer.wind = renderer.wind
+        fires: Any = Hd2dRenderer._fires
+        fires(renderer)
+        return seen, renderer.lighting.extra_lamps
+
+    lit, lamps = rows()
+    assert lit["campfire"] and lit["campfire_flame"] and len(lamps) == 1
+    hidden, lamps = rows(flame=False)
+    assert not hidden.get("campfire") and not hidden.get("campfire_flame")
+    assert len(lamps) == 1  # (its light stays; its embers and smoke are drawn from the hearth, not the sprites)

@@ -44,6 +44,8 @@ class ParticleData:
     # Only an HD-2D room reads them (engine.hd2d.renderer.particle_point); None: no emitter known (on the floor there).
     base_y: float | None = None
     base_z: float = 0.0
+    # y (px) it comes to rest at, never passing it (a directed emitter's ash settles on its floor); None: no floor
+    floor: float | None = None
 
 
 def anchor_of(sprite: Any) -> tuple[float, float] | None:
@@ -142,6 +144,8 @@ class ParticleSystem:
 
             particle.x += particle.vx * frame_scale
             particle.y += particle.vy * frame_scale
+            if particle.floor is not None and particle.y < particle.floor:
+                particle.y, particle.vx, particle.vy = particle.floor, 0.0, 0.0
             particle.age += dt_value
 
             t_norm = _normalized_age(particle.age, particle.life)
@@ -211,13 +215,20 @@ def spawn_radial_particles(
     sprite_rect: tuple[int, int, int, int] | None = None,
     additive: bool = False,
     emitter_id: str | None = None,
+    direction: float | None = None,
+    spread: float = 0.0,
+    gravity_y: float = 0.0,
 ) -> list[ParticleData]:
+    """``count`` particles from (x, y). Default: every way (a uniform angle). ``direction`` (radians, counter-clockwise
+    from +x, so pi / 2 is up) with ``spread`` (radians, the cone's whole width) aims them; ``gravity_y`` is added to
+    each one's vertical speed every 1/60 s (negative: falls). One angle draw either way: the RNG stream is the same."""
     particles: list[ParticleData] = []
     if count <= 0:
         return particles
 
+    lo, hi = (0.0, 2.0 * math.pi) if direction is None else (direction - spread / 2.0, direction + spread / 2.0)
     for _ in range(count):
-        angle = rng.uniform(0.0, 2.0 * math.pi)
+        angle = rng.uniform(lo, hi)
         speed = rng.uniform(speed_min, speed_max)
         vx = math.cos(angle) * speed
         vy = math.sin(angle) * speed
@@ -240,6 +251,7 @@ def spawn_radial_particles(
                 sprite_rect=sprite_rect,
                 additive=bool(additive),
                 emitter_id=emitter_id,
+                gravity_y=gravity_y,
             )
         )
     return particles
