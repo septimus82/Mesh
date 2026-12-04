@@ -364,6 +364,42 @@ def test_a_themed_quest_log_draws_its_frame_selection_and_dim_done_quests(fake: 
     assert (15.0, "Georgia") in log._probes
 
 
+@pytest.mark.fast
+def test_a_game_that_reassigns_the_toast_constants_keeps_its_toasts_and_a_theme_still_wins(
+        fake: _FakeArcade, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Before ui_theme a game set hud.TOAST_FONT / TOAST_FONT_SIZE / TOAST_TOP (Saltwake does): with no theme value
+    for them, toasts and the HUD counter are measured and drawn in those, read when drawn, as before."""
+    from engine.ui_overlays import hud as hud_module
+
+    monkeypatch.setattr(hud_module, "TOAST_FONT", "Georgia")
+    monkeypatch.setattr(hud_module, "TOAST_FONT_SIZE", 13.0)
+    monkeypatch.setattr(hud_module, "TOAST_TOP", 150.0)
+    text = "Objective updated: Find the net"
+
+    def draw(raw: Any) -> tuple[Any, dict[str, Any]]:
+        fake.calls.clear()
+        window = _window(player=_player(0.0, 0.0), counter={})
+        window.engine_config.ui_theme = raw
+        hud = _hud(window, [(text, 1.0)])
+        hud.update(0.1)
+        hud.draw()
+        return hud, {c[1]: c for c in fake.calls if c[0] == "text"}
+
+    hud, texts = draw({})
+    toast = hud.drawn["toast:0"]
+    assert toast[4] == 600 - 150, "TOAST_TOP as the game set it"
+    assert toast[3] - toast[1] == math.ceil(0.7 * 13 * len(text) + 2 * 12), "measured in Georgia at 13"
+    assert texts[text][5:7] == [13.0, "Georgia"] and texts["120"][5:7] == [13.0, "Georgia"], "toast and counter"
+    assert any(key[3:5] == ("Georgia", 13.0) for key in hud._toast_layouts), "laid out (and cached) in them"
+
+    hud, texts = draw({"toast": {"font": "Arial", "font_size": 15, "top": 120}})
+    toast = hud.drawn["toast:0"]
+    assert toast[4] == 600 - 120 and toast[3] - toast[1] == math.ceil(0.6 * 15 * len(text) + 2 * 12), "the theme's"
+    assert texts[text][5:7] == [15.0, "Arial"] and texts["120"][5:7] == [15.0, "Arial"]
+    hud, texts = draw({"font": "Arial"})  # (the top level's font wins too; size and top still the game's)
+    assert texts[text][5:7] == [13.0, "Arial"] and hud.drawn["toast:0"][4] == 600 - 150
+
+
 # --- only game overlays use it ------------------------------------------------------------------------------------
 
 @pytest.mark.fast

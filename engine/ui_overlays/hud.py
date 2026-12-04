@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, overload
 import engine.optional_arcade as optional_arcade
 
@@ -148,6 +148,16 @@ def _box(window: Any, style: UiStyle, left: float, bottom: float, right: float, 
                                height=height, color=fill)
     if outline is not None:
         _draw_tb_rectangle_outline(left, right, top, bottom, outline, style.outline_width)
+
+
+def _toast_style(window: Any) -> UiStyle:
+    """The toasts' style (config ``ui_theme.toast``; the HUD counter's too). What the theme leaves unset of the font,
+    its size and the first toast's top follows TOAST_FONT, TOAST_FONT_SIZE and TOAST_TOP as they are now: a game that
+    reassigns them (before ui_theme it was the only way) gets what it got before."""
+    style = game_theme.style(window, "toast")
+    engine: dict[str, Any] = {"font": TOAST_FONT, "font_size": TOAST_FONT_SIZE, "top": TOAST_TOP}
+    changes = {key: value for key, value in engine.items() if key not in style.explicit and getattr(style, key) != value}
+    return replace(style, **changes) if changes else style
 
 
 def _restyle(text: Any, font: Any, size: float, color: Any) -> None:
@@ -991,7 +1001,7 @@ class PlayerHUD(UIElement):
             assets = getattr(self.window, "assets", None)
             icon = assets.get_texture(config.icon) if assets is not None else None
         icon_side = COUNTER_ICON * scale if icon is not None else 0.0
-        style = game_theme.style(self.window, "toast")  # (the counter is drawn as a toast: ui_theme.toast)
+        style = _toast_style(self.window)  # (the counter is drawn as a toast: ui_theme.toast)
         pad_x, pad_y = style.pad
         layout = self.toast_layout(text)  # (measured in the toasts' font)
         width = layout.width + (icon_side + pad_x / 2 if icon is not None else 0.0)
@@ -1023,7 +1033,7 @@ class PlayerHUD(UIElement):
         from ..text_draw import get_text_scale  # noqa: PLC0415
 
         scale = get_text_scale()
-        style = game_theme.style(self.window, "toast")
+        style = _toast_style(self.window)
         max_width = min(TOAST_MAX_WIDTH, float(self.window.width) - 2 * TOAST_LEFT)
         log = getattr(getattr(self.window, "ui_controller", None), "quest_log", None)
         if log is not None and log.is_visible():  # (wrapped to the open Quest Log's left, not run under it)
@@ -1058,7 +1068,7 @@ class PlayerHUD(UIElement):
         if toasts:
             from ..text_draw import draw_text_cached  # noqa: PLC0415
 
-            style = game_theme.style(self.window, "toast")
+            style = _toast_style(self.window)
             top = self.window.height - style.top
             cache = getattr(self.window, "text_cache", None)
             for index, (toast_text, alpha) in enumerate(toasts):
