@@ -36,7 +36,6 @@ ALLOWED: dict[str, str] = {
     "dialogue_box": "#705: second link after ui_controller.dialogue_box",
     "ui": "#705: second link after ui_controller",
     "solid_sprites": "#705: second link after scene_controller.solid_sprites",
-    "player": "#705: last-resort fallback after scene_controller._find_player_sprite()",
     # Dead branches, to be removed.
     "dialogue_controller": "#706: dead check (the live block is ui_controller.input_blocked)",
     "editor": "#706: dead editor.workspace branch (the real window has editor_controller)",

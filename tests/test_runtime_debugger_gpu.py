@@ -76,8 +76,11 @@ def test_play_starts_once_and_the_snapshot_shows_the_running_room_and_player(run
     reported = _quest(snap)
     assert (reported["status"], reported["current_stage"], reported["completed_stages"]) == ("active", "agree", [])
     assert _agrees(reported, run["4_runtime_quests"])
-    assert [(e["type"], e["payload"]["stage_id"]) for e in snap["events"]["items"]] == [("quest_stage_started", "agree")]
-    assert snap["events"]["made_this_playtest"] == 1
+    items = snap["events"]["items"]
+    assert [e["type"] for e in items].count("scene_loaded") == 1  # (the play-test's room, #806 E28)
+    assert [(e["type"], e["payload"]["stage_id"]) for e in items if e["type"] != "scene_loaded"] == [
+        ("quest_stage_started", "agree")]
+    assert snap["events"]["made_this_playtest"] == 2  # (the quest start and the room loaded, #806 E28)
 
 
 def test_a_conversation_sets_the_flag_and_the_next_snapshot_shows_it_and_why(run: dict) -> None:
@@ -109,7 +112,7 @@ def test_a_door_moves_the_play_test_to_the_other_room(run: dict) -> None:
     assert run["7_moved"]["to"].endswith("cellar.json")
     snap = run["7_snapshot"]
     assert snap["scene"]["room"]["key"] == "cellar" and snap["player"]["available"]
-    assert snap["events"]["items"][-1]["type"] == "scene_transition"
+    assert [e["type"] for e in snap["events"]["items"]][-2:] == ["scene_transition", "scene_loaded"]
     assert snap["game_state"]["flags"] == run["6_snapshot"]["game_state"]["flags"]  # (the game goes on)
 
 
