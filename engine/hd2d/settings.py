@@ -31,7 +31,7 @@ import math
 import posixpath
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 PIXELS_PER_METRE = 32.0
 # What a structure's floors may be for footstep effects (engine.surface_fx; Studio: its Ground type)
@@ -57,6 +57,18 @@ class Structure:
     cutaway: bool = False
     # What its floors are for footstep effects (engine.surface_fx): one of STRUCTURE_SURFACES, or "" (none: no effects)
     surface: str = ""
+    # (flags that must be set, flags that must be clear) for it to be there at all (``show_when`` in the room file, the
+    # keys of an entity's ConditionalActivator); a hidden structure is neither drawn nor collided with. () and (): always
+    show_when: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+
+    def shown(self, get_flag: Callable[[str, bool], bool] | None) -> bool:
+        """Whether the flags (``window.get_flag``) leave it there: the entities' own test (engine.scene_entity_gating)."""
+        require, forbid = self.show_when
+        if not require and not forbid:
+            return True
+        from engine.scene_entity_gating import entity_passes_flag_gates  # noqa: PLC0415
+
+        return entity_passes_flag_gates({"require_flags": list(require), "forbid_flags": list(forbid)}, get_flag=get_flag)
 
 
 @dataclass(frozen=True)
@@ -154,6 +166,24 @@ def _finite(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+def _show_when(raw: Any, where: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """A structure's ``show_when``: ``{"require_flags": [...], "forbid_flags": [...]}`` (either may be left out)."""
+    if raw is None:
+        return (), ()
+    if not isinstance(raw, dict):
+        raise Hd2dSettingsError(f"{where} must be an object with require_flags and/or forbid_flags")
+    extra = set(raw) - {"require_flags", "forbid_flags"}
+    if extra:
+        raise Hd2dSettingsError(f"{where} has unknown keys: {', '.join(sorted(extra))}")
+    out = []
+    for key in ("require_flags", "forbid_flags"):
+        names = raw.get(key, [])
+        if not isinstance(names, list) or not all(isinstance(n, str) and n.strip() for n in names):
+            raise Hd2dSettingsError(f"{where}.{key} must be a list of flag names (got {names!r})")
+        out.append(tuple(n.strip() for n in names))
+    return out[0], out[1]
+
+
 def _number(block: dict, key: str, where: str, default: float, lo: float | None = None, hi: float | None = None) -> float:
     value = block.get(key, default)
     if not _finite(value):
@@ -201,7 +231,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         where = f"settings.hd2d.structures[{i}]"
         if not isinstance(item, dict):
             raise Hd2dSettingsError(f"{where} must be an object")
-        extra = set(item) - {"id", "model", "x", "y", "elevation", "rotation", "scale", "cutaway", "surface"}
+        extra = set(item) - {"id", "model", "x", "y", "elevation", "rotation", "scale", "cutaway", "surface", "show_when"}
         if extra:
             raise Hd2dSettingsError(f"{where} has unknown keys: {', '.join(sorted(extra))}")
         model = item.get("model")
@@ -225,9 +255,11 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
             # (playing or editing a room: only its footstep effects are set aside, never the room)
             surface_error = surface_error or f"{problem}: no footstep effects on its floors"
             surface = ""
+        show_when = _show_when(item.get("show_when"), f"{where}.show_when")
         structures.append(Structure(model, _number(item, "x", where, 0.0), _number(item, "y", where, 0.0),
                                     _number(item, "elevation", where, 0.0), _number(item, "rotation", where, 0.0),
-                                    _number(item, "scale", where, 1.0, 0.01, 100.0), sid, cutaway, surface))
+                                    _number(item, "scale", where, 1.0, 0.01, 100.0), sid, cutaway, surface,
+                                    show_when))
     ground = None
     if raw.get("ground") is not None:
         g = raw["ground"]

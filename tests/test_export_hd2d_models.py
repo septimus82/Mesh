@@ -97,3 +97,17 @@ def test_hd2d_settings_the_game_cannot_read_refuse_the_export(
     code, said = _export(game, tmp_path / "bundle", capsys)
     assert code != 0
     assert "HD-2D" in said and "start.json" in said
+
+
+def test_a_structure_hidden_by_its_flags_still_ships_its_model(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """#802: ``show_when`` hides a structure until its flags allow (a raided village's burned models): the export keeps
+    every model of every structure, shown at the start or not."""
+    models = ["assets/models/mygame/hut.glb", "assets/models/mygame/hut_burned.glb"]
+    hd2d = {"structures": [
+        {"id": "hut", "model": models[0], "x": 0, "y": 0, "show_when": {"forbid_flags": ["raid"]}},
+        {"id": "ruin_hut", "model": models[1], "x": 0, "y": 0, "show_when": {"require_flags": ["raid"]}}]}
+    game = _game(tmp_path / "game", models, keep=tuple(models), hd2d=hd2d)
+    code, said = _export(game, tmp_path / "bundle", capsys)
+    assert code == 0, said
+    for rel in models:
+        assert (tmp_path / "bundle" / rel).read_bytes() == GLB

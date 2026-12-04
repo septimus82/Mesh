@@ -255,6 +255,9 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
     hd2d = getattr(window, "hd2d_renderer", None)
     if hd2d is not None:
         hd2d.update(delta_time)
+        from engine.hd2d.runtime import refresh_structures  # noqa: PLC0415  # (loaded: this room has a renderer)
+
+        refresh_structures(window)  # a flag changed (or a save loaded): structures with a show_when appear or go
         shake_hd2d_camera(window, hd2d, delta_time)
     scene_particles.update(window, delta_time)  # a 2D room's environmental particles (an HD-2D room's: its renderer)
     water.advance(window, delta_time)  # its puddles and ponds move

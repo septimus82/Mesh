@@ -399,6 +399,12 @@ def hd2d_world(scene: dict[str, Any], root: Path) -> World | None:
 
 
 def refuse_unsupported(scene: dict[str, Any]) -> None:
+    settings = scene.get("settings")
+    hd2d = settings.get("hd2d") if isinstance(settings, dict) else None
+    for structure in (hd2d.get("structures") if isinstance(hd2d, dict) else None) or ():
+        gate = structure.get("show_when") if isinstance(structure, dict) else None
+        if isinstance(gate, dict) and (gate.get("require_flags") or gate.get("forbid_flags")):  # (#802: the server world hides nothing)
+            raise Unsupported(f"structure '{structure.get('id')}' depends on game flags, which a shared room does not have")
     for entity in scene["entities"]:
         if entity.get("require_flags") or entity.get("forbid_flags"):  # engine.scene_entity_gating
             raise Unsupported(f"entity '{entity.get('id')}' depends on game flags, which a shared room does not have")
