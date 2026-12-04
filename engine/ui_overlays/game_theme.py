@@ -10,6 +10,7 @@ from typing import Any
 
 import engine.optional_arcade as optional_arcade
 from engine.log_utils import get_logger
+from engine.text_draw import _DEFAULT_FONT_NAME
 from engine.ui_theme import ELEMENTS, Frame, UiStyle, parse_fonts, resolve
 
 logger = get_logger(__name__)
@@ -199,6 +200,18 @@ def register_fonts(window: Any) -> None:
 def measure(window: Any, text: str, font: Any, size: float) -> tuple[float, float]:
     """``text``'s width and line height in ``font`` at ``size`` (the text scale already applied)."""
     return _state(window).measure(text, font, size)
+
+
+def restyle(text: Any, font: Any, size: float, color: Any) -> None:
+    """A Text an overlay keeps, in its theme's font, size and colour (only what differs is set: each set lays it out
+    again). Called only for a project with a ``ui_theme``: without one these Texts are left exactly as made."""
+    font = font if font is not None else _DEFAULT_FONT_NAME
+    if text.font_name != font:
+        text.font_name = font
+    if text.font_size != size:
+        text.font_size = size
+    if tuple(text.color) != tuple(color):
+        text.color = color
 
 
 def snap(left: float, bottom: float, right: float, top: float) -> tuple[int, int, int, int]:

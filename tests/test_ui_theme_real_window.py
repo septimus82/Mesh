@@ -1,5 +1,6 @@
 """UI theming (#806) in a real (hidden) game window: a generated project with a ``ui_theme`` of generated frame pictures
-draws its toasts, HUD counter, HP/XP bars, objective, interaction prompt and Quest Log in those frames, through
+draws its toasts, HUD counter, HP/XP bars, objective, interaction prompt, Quest Log, dialogue box and pause menu in
+those frames, through
 arcade's real textures and atlas; only the game HUD reads the theme (Studio's chrome never does), and the bounded
 frame cache lets arcade's atlas free what it drops."""
 
@@ -37,6 +38,9 @@ THEME = {
     "hud": {"bar_frame": "bar", "hp_fill": [179, 64, 47], "xp_fill": [60, 140, 130]},
     "prompt": {"frame": "thin", "anchor": "bottom_center", "keycap": True},
     "quest_log": {"frame": "panel", "pad": [36, 30], "selected_fill": [30, 40, 60], "selected_outline": [232, 190, 110]},
+    "dialogue": {"frame": "panel", "pad": [30, 22], "speaker": [232, 190, 110], "speaker_font_size": 18,
+                 "speaker_frame": "thin", "selected_fill": [30, 40, 60]},
+    "pause_menu": {"frame": "panel", "pad": [30, 24], "selected_outline": [232, 190, 110]},
 }
 
 
@@ -75,6 +79,45 @@ def _window(root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     if window.main_menu_overlay.visible:
         window.main_menu_overlay.close()
     return window
+
+
+def test_a_themed_game_draws_its_dialogue_box_and_pause_menu_in_the_frames(tmp_path: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    window = _window(_project(tmp_path / "game"), monkeypatch)
+    drawn: list[tuple[str, tuple[float, ...], bool]] = []
+    real_draw = game_theme.draw_frame
+
+    def draw_frame(win: Any, frame: Any, *rect: float, **kw: Any) -> bool:
+        ok = real_draw(win, frame, *rect, **kw)
+        drawn.append((frame.image if frame else "", tuple(rect), ok))
+        return ok
+
+    monkeypatch.setattr(game_theme, "draw_frame", draw_frame)
+    try:
+        box = window.ui_controller.dialogue_box
+        box.play([{"speaker": "Old Bram", "text": "The net is past the drying racks.", "choices": ["Thanks", "Bye"]}],
+                 owner="test")
+        window.on_draw()
+        lay = box._current_layout()
+        assert ("assets/ui/panel.png", (lay.left, lay.bottom, lay.right, lay.top), True) in drawn, drawn
+        plaques = [rect for image, rect, ok in drawn if image == "assets/ui/thin.png" and ok and lay.bottom <= rect[1]
+                   and rect[3] <= lay.top]  # (in the box: the objective's is too)
+        assert len(plaques) == 1 and plaques[0][0] == lay.left + 30 - 15 and plaques[0][3] == lay.speaker_y + 22 / 4
+        name = box._speaker_text
+        assert (name.font_size, tuple(name.color)[:3]) == (18, (232, 190, 110)), "the name restyled"
+        assert tuple(box._body_text.color)[:3] == (250, 244, 226), "the text in the theme's colour"
+        box.clear()
+
+        drawn.clear()
+        menu = window.pause_menu
+        window.paused = True
+        menu.toggle()
+        window.on_draw()
+        panel = menu._panel_bounds()
+        assert ("assets/ui/panel.png", (panel.left, panel.bottom, panel.right, panel.top), True) in drawn, drawn
+        assert menu.layout_current_state().hit_targets[0].rect.left == panel.left + 30, "its themed padding"
+    finally:
+        dispose_game_window(window)
 
 
 def test_a_themed_game_draws_its_hud_in_the_frames(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

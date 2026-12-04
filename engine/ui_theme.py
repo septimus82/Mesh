@@ -42,7 +42,11 @@ ELEMENT_KEYS: dict[str, tuple[str, ...]] = {
     "hud": ("bar_frame", "hp_fill", "xp_fill"),
     "prompt": ("anchor", "keycap"),
     "quest_log": ("selected_fill", "selected_outline"),
+    "dialogue": ("speaker", "speaker_font_size", "speaker_frame", "choice_font_size", "selected_fill", "disabled"),
+    "pause_menu": ("backdrop", "selected_fill", "selected_outline", "row_fill", "slider_track", "slider_fill",
+                   "slider_knob"),
 }
+FRAME_KEYS: tuple[str, ...] = ("frame", "bar_frame", "speaker_frame")  # (keys naming one of ``frames``)
 FONT_SUFFIXES = (".ttf", ".otf")
 _FONT_MAGIC = (b"\x00\x01\x00\x00", b"true", b"OTTO")  # (a font file's first 4 bytes: TrueType, Apple's, OpenType)
 
@@ -75,8 +79,18 @@ class UiStyle:
     xp_fill: RGBA = _SKY
     anchor: str = "default"  # prompt: "default" (bottom left) or "bottom_center"
     keycap: bool = False  # prompt: the key drawn as a keycap
-    selected_fill: RGBA | None = None  # quest_log: behind the chosen quest
+    selected_fill: RGBA | None = None  # quest_log, dialogue, pause_menu: behind the chosen row
     selected_outline: RGBA | None = None
+    speaker: RGBA = _WHITE  # dialogue: the speaker's name (and speaker_font_size, speaker_frame: a plaque behind it)
+    speaker_font_size: float = 16.0
+    speaker_frame: Frame | None = None
+    choice_font_size: float = 13.0  # dialogue: the choices (the chosen one in accent, the others text_dim)
+    disabled: RGBA = (169, 169, 169, 255)  # dialogue: a choice that can't be taken
+    backdrop: RGBA | None = None  # pause_menu: over the whole game while paused
+    row_fill: RGBA | None = None  # pause_menu: behind each unchosen save / load row
+    slider_track: RGBA = (72, 72, 82, 230)  # pause_menu: the volume sliders
+    slider_fill: RGBA = (255, 220, 90, 230)
+    slider_knob: RGBA = (240, 240, 245, 255)
     explicit: frozenset[str] = field(default=frozenset())  # the keys ``ui_theme`` set (an element's or top-level)
 
 
@@ -87,7 +101,12 @@ DEFAULTS: dict[str, UiStyle] = {
     "hud": UiStyle(font_size=14.0, fill=(0, 0, 0, 255), outline=None),
     "prompt": UiStyle(font=("Consolas", "Courier New", "Courier"), font_size=14.0, pad=(12.0, 8.0)),
     "quest_log": UiStyle(font_size=14.0, accent=_YELLOW, fill=(8, 12, 22, 220), pad=(20.0, 20.0)),
-    **{name: UiStyle() for name in ("dialogue", "pause_menu", "shop", "character", "game_over", "help")},
+    "dialogue": UiStyle(font_size=14.0, fill=(10, 12, 20, 220), pad=(24.0, 24.0), selected_fill=(80, 120, 200, 120)),
+    # (font_size: the buttons' 20 pt, the other text scaled with it; pad: the main page's, the others' 18 unless set)
+    "pause_menu": UiStyle(font_size=20.0, text_dim=(170, 170, 170, 255), accent=_YELLOW, fill=(0, 0, 0, 170),
+                          outline=None, pad=(16.0, 16.0), backdrop=(0, 0, 0, 150), selected_fill=(255, 255, 255, 34),
+                          row_fill=(255, 255, 255, 10)),
+    **{name: UiStyle() for name in ("shop", "character", "game_over", "help")},
 }
 
 _warned: set[str] = set()
@@ -194,7 +213,7 @@ def unknown_frames(raw: Any) -> list[str]:
     frames = parse_frames(raw)
     return [f"ui_theme.{element}.{key} names the frame {own[key]!r}, which ui_theme.frames hasn't"
             for element in ELEMENTS if isinstance(own := raw.get(element), dict)
-            for key in ("frame", "bar_frame") if key in own and not (isinstance(own[key], str) and own[key] in frames)]
+            for key in FRAME_KEYS if key in own and not (isinstance(own[key], str) and own[key] in frames)]
 
 
 def _parse(key: str, value: Any, frames: dict[str, Frame]) -> tuple[bool, Any]:
@@ -202,7 +221,7 @@ def _parse(key: str, value: Any, frames: dict[str, Frame]) -> tuple[bool, Any]:
     if key == "font":
         font = _font(value)
         return font is not None, font
-    if key == "font_size":
+    if key in ("font_size", "speaker_font_size", "choice_font_size"):
         size = _number(value, 1.0, 200.0)
         return size is not None, size
     if key == "outline_width":
@@ -211,15 +230,16 @@ def _parse(key: str, value: Any, frames: dict[str, Frame]) -> tuple[bool, Any]:
     if key == "top":
         top = _number(value, -10000.0, 10000.0)
         return top is not None, top
-    if key in ("fill", "outline", "selected_fill", "selected_outline"):
+    if key in ("fill", "outline", "selected_fill", "selected_outline", "backdrop", "row_fill"):
         if value is None:
             return True, None  # (none drawn)
         color = _color(value)
         return color is not None, color
-    if key in ("text", "text_dim", "accent", "hp_fill", "xp_fill"):
+    if key in ("text", "text_dim", "accent", "hp_fill", "xp_fill", "speaker", "disabled", "slider_track", "slider_fill",
+               "slider_knob"):
         color = _color(value)
         return color is not None, color
-    if key in ("frame", "bar_frame"):
+    if key in FRAME_KEYS:
         frame = frames.get(value) if isinstance(value, str) else None
         return frame is not None, frame
     if key == "pad":
@@ -254,7 +274,7 @@ def resolve(raw: Any, element: str) -> UiStyle:
                 changes[key] = value
                 break
             _warn(f"{where}.{key} = {source[key]!r} is not valid"
-                  + (" (no such frame in ui_theme.frames)" if key in ("frame", "bar_frame") else "")
+                  + (" (no such frame in ui_theme.frames)" if key in FRAME_KEYS else "")
                   + ": the default used")
     if not changes:
         return default

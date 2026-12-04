@@ -9,8 +9,10 @@ import engine.optional_arcade as optional_arcade
 from engine.logging_tools import get_logger
 
 from ..text_draw import TextCache, draw_text_cached
+from ..ui_theme import UiStyle
+from . import game_theme
 from ._settings_data import SETTINGS_ROWS, toast_settings_not_saved, toast_settings_saved
-from .common import UIElement, _draw_rectangle_filled
+from .common import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from .widgets import Button, DrawInstruction, Label, Padding, Panel, Rect, ScrollList, Slider, Toggle, VStack
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -91,6 +93,7 @@ class PauseMenu(UIElement):
         self._last_layout: PauseMenuLayout | None = None
         self._layout_dirty = True
         self._last_window_size: tuple[int, int] | None = None
+        self._last_style: UiStyle | None = None  # (the theme laid out with: a hot reload's lays it out again)
 
         self._save_scroll = ScrollList(items=[], row_height=34, selected_index=0)
         self._load_scroll = ScrollList(items=[], row_height=34, selected_index=0)
@@ -172,9 +175,25 @@ class PauseMenu(UIElement):
             height=panel_height,
         )
 
+    def _style(self) -> UiStyle:
+        """The menu's look: config ``ui_theme.pause_menu`` (its defaults are the engine's own)."""
+        return game_theme.style(self.window, "pause_menu")
+
+    def _padding(self, default: float, bounds: Rect) -> Padding:
+        """The panel's padding: ``default`` (each page has its own), or the theme's ``pad`` [x, y] when it sets one
+        (at most what leaves 80 px of ``bounds`` inside)."""
+        style = self._style()
+        if "pad" not in style.explicit:
+            return Padding.uniform(default)
+        x = max(0.0, min(style.pad[0], (bounds.width - 80.0) / 2.0))
+        y = max(0.0, min(style.pad[1], (bounds.height - 80.0) / 2.0))
+        return Padding(left=x, right=x, top=y, bottom=y)
+
     def layout_current_state(self) -> PauseMenuLayout:
         size = self._window_size()
-        if not self._layout_dirty and self._last_layout is not None and self._last_window_size == size:
+        style = self._style()
+        if not self._layout_dirty and self._last_layout is not None and self._last_window_size == size \
+                and self._last_style is style:
             return self._last_layout
         if self.state == "save":
             layout = self._layout_save()
@@ -186,6 +205,7 @@ class PauseMenu(UIElement):
             layout = self._layout_main()
         self._last_layout = layout
         self._last_window_size = size
+        self._last_style = style
         self._layout_dirty = False
         return layout
 
@@ -212,7 +232,7 @@ class PauseMenu(UIElement):
             )
             buttons.append(button)
         stack = VStack(children=[title, *buttons], spacing=8.0, align="stretch")
-        result = Panel(children=[stack], padding=Padding.uniform(16.0), bg_style_token="pause_panel").layout(panel_bounds)
+        result = Panel(children=[stack], padding=self._padding(16.0, panel_bounds), bg_style_token="pause_panel").layout(panel_bounds)
         self._main_menu_buttons = buttons
         for index, button in enumerate(buttons):
             if button.last_rect is not None:
@@ -229,7 +249,7 @@ class PauseMenu(UIElement):
 
     def _layout_save(self) -> PauseMenuLayout:
         panel_bounds = self._panel_bounds(height_scale=0.64, min_height=330.0, max_height=500.0)
-        inner = panel_bounds.inset(Padding.uniform(18.0))
+        inner = panel_bounds.inset(self._padding(18.0, panel_bounds))
         title_bounds = Rect(inner.x, inner.top - 44.0, inner.width, 44.0)
         footer_bounds = Rect(inner.x, inner.y, inner.width, 34.0)
         list_bounds = Rect(inner.x, footer_bounds.top + 12.0, inner.width, max(80.0, title_bounds.bottom - footer_bounds.top - 24.0))
@@ -260,7 +280,7 @@ class PauseMenu(UIElement):
 
     def _layout_load(self) -> PauseMenuLayout:
         panel_bounds = self._panel_bounds(height_scale=0.64, min_height=330.0, max_height=500.0)
-        inner = panel_bounds.inset(Padding.uniform(18.0))
+        inner = panel_bounds.inset(self._padding(18.0, panel_bounds))
         title_bounds = Rect(inner.x, inner.top - 44.0, inner.width, 44.0)
         footer_bounds = Rect(inner.x, inner.y, inner.width, 34.0)
         list_bounds = Rect(inner.x, footer_bounds.top + 12.0, inner.width, max(80.0, title_bounds.bottom - footer_bounds.top - 24.0))
@@ -309,7 +329,7 @@ class PauseMenu(UIElement):
                 widget.bg_style_token = "selected" if index == self._settings_index else "idle"
             rows.append(widget)
         stack = VStack(children=rows, spacing=10.0, align="stretch")
-        result = Panel(children=[stack], padding=Padding.uniform(18.0), bg_style_token="pause_panel").layout(panel_bounds)
+        result = Panel(children=[stack], padding=self._padding(18.0, panel_bounds), bg_style_token="pause_panel").layout(panel_bounds)
         instructions = list(result.instructions)
         for index, (key, _label, _kind) in enumerate(self._SETTINGS_ROWS):
             widget = self._settings_widgets[key]
@@ -416,7 +436,17 @@ class PauseMenu(UIElement):
         return max(0, min(int(index), count - 1))
 
     def _resolve_widget_color(self, token: str, *, selected: bool = False) -> tuple[int, int, int] | tuple[int, int, int, int]:
+        """A text's colour token as drawn: chosen and "yellow" in the theme's accent, "gray" in its text_dim, the rest
+        in its text (config ``ui_theme.pause_menu``; unthemed: yellow, gray and white as always)."""
         normalized = str(token or "").strip().lower()
+        if game_theme.configured(self.window):
+            style = self._style()
+            if selected or normalized == "yellow":
+                return style.accent
+            if normalized == "gray":
+                return style.text_dim
+            if normalized not in ("light_gray", "black"):
+                return style.text
         if selected:
             return (255, 255, 0)
         if normalized == "yellow":
@@ -449,9 +479,10 @@ class PauseMenu(UIElement):
         y: float,
         *,
         color: Any,
-        font_size: int,
+        font_size: float,
         anchor_x: str,
         anchor_y: str,
+        font_name: str | tuple[str, ...] | None = None,
     ) -> None:
         try:
             draw_text_cached(
@@ -460,6 +491,7 @@ class PauseMenu(UIElement):
                 y,
                 color=color,
                 font_size=font_size,
+                font_name=font_name,
                 anchor_x=anchor_x,
                 anchor_y=anchor_y,
                 cache=self._text_cache,
@@ -467,30 +499,47 @@ class PauseMenu(UIElement):
         except (AttributeError, RuntimeError):
             return
 
+    def _draw_row_bg(self, rect: Rect, color: Any, *, selected: bool, style: UiStyle) -> None:
+        """A button's or save row's background (None: none), outlined in ``selected_outline`` when chosen."""
+        if color is not None:
+            self._safe_draw_rectangle_filled(rect.center_x, rect.center_y, rect.width, rect.height, color)
+        if selected and style.selected_outline is not None:
+            _draw_tb_rectangle_outline(rect.left, rect.right, rect.top, rect.bottom, style.selected_outline,
+                                       style.outline_width)
+
     def _draw_widget_instructions(self, instructions: list[DrawInstruction]) -> None:
+        """The laid-out menu drawn in config ``ui_theme.pause_menu`` (a game may replace this: the instructions and
+        their payloads are as they always were)."""
+        style = self._style()
+        scale = style.font_size / 20.0 if "font_size" in style.explicit else 1.0  # (the buttons' 20 pt: the rest kept in step)
         for instruction in instructions:
             kind = str(getattr(instruction, "kind", "") or "")
             payload = instruction.payload if isinstance(instruction.payload, dict) else {}
             rect = payload.get("rect")
             if kind == "panel_bg" and isinstance(rect, Rect):
-                self._safe_draw_rectangle_filled(rect.center_x, rect.center_y, rect.width, rect.height, (0, 0, 0, 170))
+                if game_theme.draw_panel(self.window, style, rect.left, rect.bottom, rect.right, rect.top):
+                    continue
+                if style.fill is not None:
+                    self._safe_draw_rectangle_filled(rect.center_x, rect.center_y, rect.width, rect.height, style.fill)
+                if style.outline is not None:
+                    _draw_tb_rectangle_outline(rect.left, rect.right, rect.top, rect.bottom, style.outline,
+                                               style.outline_width)
                 continue
             if kind == "button_bg" and isinstance(rect, Rect):
-                style_token = str(payload.get("style_token", "") or "").strip().lower()
-                color = (255, 255, 255, 34) if style_token == "selected" else (0, 0, 0, 0)
-                self._safe_draw_rectangle_filled(rect.center_x, rect.center_y, rect.width, rect.height, color)
+                chosen = str(payload.get("style_token", "") or "").strip().lower() == "selected"
+                self._draw_row_bg(rect, style.selected_fill if chosen else (0, 0, 0, 0), selected=chosen, style=style)
                 continue
             if kind == "scroll_row_bg" and isinstance(rect, Rect):
-                color = (255, 255, 255, 34) if bool(payload.get("selected", False)) else (255, 255, 255, 10)
-                self._safe_draw_rectangle_filled(rect.center_x, rect.center_y, rect.width, rect.height, color)
+                chosen = bool(payload.get("selected", False))
+                self._draw_row_bg(rect, style.selected_fill if chosen else style.row_fill, selected=chosen, style=style)
                 continue
             if kind in {"slider_track", "slider_fill", "slider_knob"} and isinstance(rect, Rect):
                 if kind == "slider_track":
-                    color = (72, 72, 82, 230)
+                    color = style.slider_track
                 elif kind == "slider_fill":
-                    color = (255, 220, 90, 230)
+                    color = style.slider_fill
                 else:
-                    color = (240, 240, 245, 255)
+                    color = style.slider_knob
                 self._safe_draw_rectangle_filled(rect.center_x, rect.center_y, rect.width, rect.height, color)
                 continue
             if kind in {"text", "button_text", "slider_label_text", "slider_value_text", "toggle_text", "scroll_row_text"}:
@@ -513,9 +562,10 @@ class PauseMenu(UIElement):
                     x,
                     y,
                     color=self._resolve_widget_color(str(payload.get("color_token", "white") or "white"), selected=selected),
-                    font_size=font_size,
+                    font_size=font_size * scale if scale != 1.0 else font_size,
                     anchor_x=anchor_x,
                     anchor_y=anchor_y,
+                    font_name=style.font,
                 )
 
     def update(self, dt: float) -> None:  # noqa: ARG002
@@ -543,7 +593,9 @@ class PauseMenu(UIElement):
         if not self.visible:
             return
         width, height = self._window_size()
-        self._safe_draw_rectangle_filled(width / 2.0, height / 2.0, width, height, (0, 0, 0, 150))
+        backdrop = self._style().backdrop
+        if backdrop is not None:
+            self._safe_draw_rectangle_filled(width / 2.0, height / 2.0, width, height, backdrop)
         layout = self.layout_current_state()
         self._draw_widget_instructions(layout.instructions)
 
