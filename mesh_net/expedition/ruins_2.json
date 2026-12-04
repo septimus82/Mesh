@@ -119,6 +119,8 @@
           "walk_clip": "walk_down"
         },
         "DropTable": {
+          "coins": [],
+          "currency": "gold",
           "drops": [
             {
               "chance": 1.0,

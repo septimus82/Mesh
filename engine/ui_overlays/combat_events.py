@@ -19,23 +19,25 @@ class CombatEventOverlay(UIElement):
         self._unsubscribes: list[Any] = []
         self._room: Any = None
 
+    def _editing(self) -> bool:
+        return bool(getattr(getattr(self.window, "editor_controller", None), "active", False))
+
     def _enabled(self) -> bool:
         cfg = getattr(self.window, "engine_config", None)
-        editing = getattr(getattr(self.window, "editor_controller", None), "active", False)
-        return bool(getattr(cfg, self.CONFIG_KEY, False)) and not editing
+        return bool(getattr(cfg, self.CONFIG_KEY, False)) and not self._editing()
 
     def _unsubscribe(self) -> None:
         for unsub in self._unsubscribes:
             unsub()
         self._unsubscribes, self._bus = [], None
 
-    def _track(self) -> bool:
-        """Subscribe to the window's current bus; True when a room has loaded since the last call (every load, a
-        reload and a respawn too, builds a new scene index)."""
+    def _track(self, subscribe: bool = True) -> bool:
+        """Subscribe to the window's current bus (unless ``subscribe`` is False); True when a room has loaded since the
+        last call (every load, a reload and a respawn too, builds a new scene index)."""
         bus = getattr(self.window, "event_bus", None)
         if bus is not self._bus:
             self._unsubscribe()
-            if bus is not None:
+            if bus is not None and subscribe:
                 self._bus = bus
                 self._unsubscribes = [bus.subscribe(event, self._on_event) for event in self.EVENTS]
         room = getattr(getattr(self.window, "scene_controller", None), "_scene_index", None)

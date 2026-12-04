@@ -135,6 +135,13 @@ without a line here.
 
 - **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
   `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
+- **Coin drops** - a `DropTable` with `coins` (tiers `{"value": 100, "sprite": "assets/sprites/coin_gold.png"}`,
+  optional `sound`, `scale`) drops its rolled gold as coins, biggest first (123: 1 x 100, 2 x 10, 3 x 1), scattered
+  round where the enemy fell (clear of walls), popping out 0.07 s apart and bouncing; the player walks into one to
+  collect it (`CoinPickup`): its value goes to the counter `currency` (default "gold") with a floating "+N" and its
+  `sound`. A sprite with a sidecar `.json` (`{"w", "h", "frames", "fps"}`, a horizontal strip) spins. 2D and HD-2D.
+  Limits: coins are never saved (gone on a room change or a load); at most 40 per drop (the rest is paid at once);
+  not in online rooms (`mesh_net` rolls its own loot and ignores `coins`).
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
   `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.
@@ -179,8 +186,10 @@ without a line here.
   greying rule with pretend items (not the full-bag refusal). `require_counters` (`{"gold": 50}`) greys a choice out
   the same way while any counter is below its amount; a fee is `require_counters: {"gold": 50}` with
   `inc_counters: {"gold": -50}` (a negative `inc_counters` alone needs nothing: counters can go below 0). Studio's
-  tester starts its pretend counters at 0 (only earlier `inc_counters` in the same test raise them). Not set by the
-  `set_choice` room edit, which keeps them (as the item keys).
+  tester starts its pretend counters at 0 (only earlier `inc_counters` in the same test raise them). The
+  `set_choice` room edit sets all four (`require_counters`, `give_item`, `take_item`, `require_items`; empty removes
+  one), refusing a malformed value with the validator's reason, so `mesh author apply`, MCP and AI plans can author
+  them; Studio's inspector has no fields for them yet.
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
   [interaction_debugger.md](interaction_debugger.md)
 - **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits
