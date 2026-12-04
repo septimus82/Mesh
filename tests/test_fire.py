@@ -86,7 +86,7 @@ def test_set_campfire_is_one_checked_edit_and_its_crackle_follows_the_fire() -> 
     scene = ops.set_campfire(scene, "f1", enabled=False)
     entity = scene["entities"][0]
     assert entity["behaviour_config"]["SoundEmitter"]["enabled"] is False  # (put out: silent)
-    assert ops.campfire_of(entity) == {"enabled": False, "size": 1.25, "flame": True, "smoke": True, "light": 1.0,
+    assert ops.campfire_of(entity) == {"enabled": False, "size": 1.25, "flame": True, "logs": True, "smoke": True, "light": 1.0,
                                        "light_radius": 192.0, "sound": "assets/ambience/fire.wav"}
     assert ops.entity_behaviours(ops.set_campfire(scene, "f1", sound="")["entities"][0]) == ["Campfire"]
     with pytest.raises(ops.OpError):
@@ -149,3 +149,8 @@ def test_flame_false_keeps_embers_smoke_and_light_but_draws_no_logs_or_flames() 
     hidden, lamps = rows(flame=False)
     assert not hidden.get("campfire") and not hidden.get("campfire_flame")
     assert len(lamps) == 1  # (its light stays; its embers and smoke are drawn from the hearth, not the sprites)
+    bowl, lamps = rows(logs=False)  # (a brazier: the fire sits in its bowl)
+    assert not bowl.get("campfire") and bowl["campfire_flame"] and len(lamps) == 1
+    assert ops.campfire_of(ops.set_campfire(_scene(), "f1", logs=False)["entities"][0])["logs"] is False
+    with pytest.raises(fire.FireError):
+        fire.parse_fire({"logs": 0})
