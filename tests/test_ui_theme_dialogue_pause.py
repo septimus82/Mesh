@@ -237,3 +237,21 @@ def test_a_game_that_draws_the_menu_itself_gets_the_same_instructions(fake: _Fak
     plain, themed = got[:3], got[3:]
     assert [[(i.kind, i.payload) for i in page] for page in themed] == [[(i.kind, i.payload) for i in page] for page in plain]
     assert all(c[0] == "fill" and c[5] in ((0, 0, 0, 150),) for c in fake.calls), "only each page's backdrop"
+
+def test_a_huge_pad_still_leaves_the_pause_menu_room_inside(fake: _FakeArcade) -> None:
+    menu = _pause({"pause_menu": {"pad": [900, 900]}})
+    panel, button = menu._panel_bounds(), menu.layout_current_state().hit_targets[0].rect
+    assert button.left == panel.left + (panel.width - 80) / 2 and button.width > 0
+
+
+def test_big_choices_or_pad_grow_the_box_instead_of_covering_the_text() -> None:
+    from engine.ui_overlays.dialogue_box import BODY_LINE_HEIGHT, compute_dialogue_layout
+
+    layout = compute_dialogue_layout(window_width=1280, window_height=720, speaker="Mother", wrapped_lines=["Hello"] * 9,
+                                     body_page=0, choice_labels=["a", "b", "c", "d"], choice_font_size=40)
+    top_choice = layout.choice_y_start + 4 * layout.choice_line_height
+    assert top_choice <= layout.body_y - BODY_LINE_HEIGHT, "a body line clear of the choices"
+    assert layout.top <= 720 - 24
+    wide = compute_dialogue_layout(window_width=800, window_height=600, speaker="", wrapped_lines=["Hi"], body_page=0,
+                                   choice_labels=[], pad=(400, 24))
+    assert wide.inner_width == 40 and wide.pad_x == (wide.box_width - 40) / 2

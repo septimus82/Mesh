@@ -250,7 +250,7 @@ without a line here.
   choice in `accent` on `selected_fill`, the others in `text_dim`, `disabled` ones in that colour; `pad` and the sizes
   lay the box out, the line heights following the sizes; the text wraps by an estimate of the font's width, not
   measured) and `pause_menu` (`backdrop` over the game, the panel's `frame` / `fill` / `outline`, `selected_fill` /
-  `selected_outline` on the chosen button or save row, `row_fill` behind the others, `slider_track` / `slider_fill` /
+  `selected_outline` on the chosen button or save row, `row_fill` behind the other save rows, `slider_track` / `slider_fill` /
   `slider_knob`; texts in `text`, gray ones in `text_dim`, the chosen in `accent`; `font_size` is the buttons' (20 by
   default) and scales the other texts with it, not the rows; `pad` replaces each page's own padding). `shop`,
   `character`, `game_over` and `help` are accepted but not drawn themed yet. A value of the wrong kind or out of range, or a misspelt key, makes the config invalid (refused, as any

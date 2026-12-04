@@ -179,12 +179,15 @@ class PauseMenu(UIElement):
         """The menu's look: config ``ui_theme.pause_menu`` (its defaults are the engine's own)."""
         return game_theme.style(self.window, "pause_menu")
 
-    def _padding(self, default: float) -> Padding:
-        """The panel's padding: ``default`` (each page has its own), or the theme's ``pad`` [x, y] when it sets one."""
+    def _padding(self, default: float, bounds: Rect) -> Padding:
+        """The panel's padding: ``default`` (each page has its own), or the theme's ``pad`` [x, y] when it sets one
+        (at most what leaves 80 px of ``bounds`` inside)."""
         style = self._style()
         if "pad" not in style.explicit:
             return Padding.uniform(default)
-        return Padding(left=style.pad[0], right=style.pad[0], top=style.pad[1], bottom=style.pad[1])
+        x = max(0.0, min(style.pad[0], (bounds.width - 80.0) / 2.0))
+        y = max(0.0, min(style.pad[1], (bounds.height - 80.0) / 2.0))
+        return Padding(left=x, right=x, top=y, bottom=y)
 
     def layout_current_state(self) -> PauseMenuLayout:
         size = self._window_size()
@@ -229,7 +232,7 @@ class PauseMenu(UIElement):
             )
             buttons.append(button)
         stack = VStack(children=[title, *buttons], spacing=8.0, align="stretch")
-        result = Panel(children=[stack], padding=self._padding(16.0), bg_style_token="pause_panel").layout(panel_bounds)
+        result = Panel(children=[stack], padding=self._padding(16.0, panel_bounds), bg_style_token="pause_panel").layout(panel_bounds)
         self._main_menu_buttons = buttons
         for index, button in enumerate(buttons):
             if button.last_rect is not None:
@@ -246,7 +249,7 @@ class PauseMenu(UIElement):
 
     def _layout_save(self) -> PauseMenuLayout:
         panel_bounds = self._panel_bounds(height_scale=0.64, min_height=330.0, max_height=500.0)
-        inner = panel_bounds.inset(self._padding(18.0))
+        inner = panel_bounds.inset(self._padding(18.0, panel_bounds))
         title_bounds = Rect(inner.x, inner.top - 44.0, inner.width, 44.0)
         footer_bounds = Rect(inner.x, inner.y, inner.width, 34.0)
         list_bounds = Rect(inner.x, footer_bounds.top + 12.0, inner.width, max(80.0, title_bounds.bottom - footer_bounds.top - 24.0))
@@ -277,7 +280,7 @@ class PauseMenu(UIElement):
 
     def _layout_load(self) -> PauseMenuLayout:
         panel_bounds = self._panel_bounds(height_scale=0.64, min_height=330.0, max_height=500.0)
-        inner = panel_bounds.inset(self._padding(18.0))
+        inner = panel_bounds.inset(self._padding(18.0, panel_bounds))
         title_bounds = Rect(inner.x, inner.top - 44.0, inner.width, 44.0)
         footer_bounds = Rect(inner.x, inner.y, inner.width, 34.0)
         list_bounds = Rect(inner.x, footer_bounds.top + 12.0, inner.width, max(80.0, title_bounds.bottom - footer_bounds.top - 24.0))
@@ -326,7 +329,7 @@ class PauseMenu(UIElement):
                 widget.bg_style_token = "selected" if index == self._settings_index else "idle"
             rows.append(widget)
         stack = VStack(children=rows, spacing=10.0, align="stretch")
-        result = Panel(children=[stack], padding=self._padding(18.0), bg_style_token="pause_panel").layout(panel_bounds)
+        result = Panel(children=[stack], padding=self._padding(18.0, panel_bounds), bg_style_token="pause_panel").layout(panel_bounds)
         instructions = list(result.instructions)
         for index, (key, _label, _kind) in enumerate(self._SETTINGS_ROWS):
             widget = self._settings_widgets[key]

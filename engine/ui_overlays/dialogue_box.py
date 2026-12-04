@@ -87,6 +87,7 @@ def compute_dialogue_layout(
     body_line_height = BODY_LINE_HEIGHT * float(font_size) / BODY_FONT_SIZE
     choice_line_height = CHOICE_LINE_HEIGHT * float(choice_font_size) / CHOICE_FONT_SIZE
     box_width = max(320.0, float(window_width) - 48.0)
+    pad_x = min(pad_x, (box_width - 40.0) / 2.0)  # (a huge pad still leaves 40 px of text)
     inner_width = box_width - (pad_x * 2.0)
     inner_columns = dialogue_inner_columns(inner_width, font_size=font_size)
     max_box_height = min(
@@ -99,6 +100,8 @@ def compute_dialogue_layout(
     choice_count = len(tuple(choice_labels))
     choice_block = choice_line_height * choice_count if choice_count > 0 else 0.0
     vertical_chrome = (pad_y * 2.0) + speaker_block + choice_block + 8.0
+    # (big choices or pad: the box grows, up to the window, to keep a body line clear of the choices)
+    max_box_height = max(max_box_height, min(vertical_chrome + body_line_height, float(window_height) - 48.0))
 
     lines_per_page = max(1, int((max_box_height - vertical_chrome) // body_line_height))
     source_lines = list(wrapped_lines) or [""]
