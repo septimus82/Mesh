@@ -47,7 +47,7 @@ SHARDS = 2  # (the default split; a plan with another count says so in PLAN_SHAR
 # both OSes at 857bc240), so the suite can grow to 15,157 before it must rise; tests/test_test_lanes_contract.py keeps
 # it within 5% of what the suite collects. A legitimate
 # test removal lowers it on purpose, in the same PR; growth past 5% raises it there too.
-DEFAULT_MIN_SELECTED = 14_400
+DEFAULT_MIN_SELECTED = 14_800
 SCHEME = "f13c-2"  # (bump when the assignment rule changes: records of another scheme are refused; 2: S1 5.9's re-pin)
 RECORD_SCHEMA = 1
 OK_OUTCOMES = ("passed", "skipped", "xfailed", "xpassed")  # (what lets an unsharded run pass too)
