@@ -22,7 +22,16 @@ _LOG = logging.getLogger(__name__)
 def items_missing(needed: Iterable[tuple[str, int]], held: Callable[[str], int]) -> list[tuple[str, int]]:
     """The ``(item_id, count)`` of ``needed`` the player doesn't hold (``held(item_id)`` is how many they do). One rule
     for the game's choices and Studio's conversation tester: a choice needs its ``require_items`` and what it takes."""
-    return [(item_id, count) for item_id, count in needed if held(item_id) < count]
+    totals: dict[str, int] = {}
+    for item_id, count in needed:  # (["rope", "rope"] needs two)
+        totals[item_id] = totals.get(item_id, 0) + count
+    return [(item_id, count) for item_id, count in totals.items() if held(item_id) < count]
+
+
+def choice_items_missing(choice: Mapping[str, Any], held: Callable[[str], int]) -> list[tuple[str, int]]:
+    """What ``choice`` needs and the player lacks: its ``require_items``, and what its ``take_item`` takes (each
+    list counted on its own: requiring a rope and taking that rope needs one)."""
+    return items_missing(choice.get("require_items") or [], held) + items_missing(choice.get("take_item") or [], held)
 
 
 def choice_item_errors(dialogue: Any) -> list[str]:
@@ -672,10 +681,8 @@ class Dialogue(Behaviour):
                 return False
         window_state = getattr(self.window, "game_state", None)
         values = getattr(window_state, "values", None)
-        needed = [*(choice.get("require_items") or []), *(choice.get("take_item") or [])]  # (a take needs what it takes)
-        if needed and values is not None:  # (greyed like a flag-gated choice while the player doesn't hold every item)
-            if items_missing(needed, get_or_create_inventory(values).get_count):
-                return False
+        if values is not None and choice_items_missing(choice, get_or_create_inventory(values).get_count):
+            return False  # (greyed like a flag-gated choice while the player lacks the items)
         return True
 
     def _spends(self, choice: dict[str, Any]) -> bool:
@@ -758,7 +765,8 @@ class Dialogue(Behaviour):
                 break
         if choice is None or not self._choice_is_available(choice):
             return
-        if self._items_refused(choice):  # (nothing spent, nothing applied: the conversation stays where it is)
+        if self._items_refused(choice):  # (nothing spent or applied; the box closes unspent, as a chest stays closed)
+            self._handle_dialogue_finished(reason="choice_refused", actor_name=self._last_actor)
             return
         if self._spends(choice):
             self._choice_history.add(choice["once_key"])
@@ -800,7 +808,10 @@ class Dialogue(Behaviour):
         player is told why, except for an item id the game doesn't have: that's the creator's to fix (the log)."""
         if not (choice.get("take_item") or choice.get("give_item")):
             return False
-        trial = Inventory({"items": dict(get_or_create_inventory(self.window.game_state.values).list_items())})
+        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        if values is None:
+            return False
+        trial = Inventory({"items": dict(get_or_create_inventory(values).list_items())})
         for item_id, count in choice.get("take_item") or []:
             trial.remove_item(item_id, count)
         known = load_item_database()
@@ -819,7 +830,10 @@ class Dialogue(Behaviour):
         """``take_item`` then ``give_item`` (``_items_refused`` has checked they fit), each with a toast."""
         if not (choice.get("take_item") or choice.get("give_item")):
             return
-        inventory = get_or_create_inventory(self.window.game_state.values)
+        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        if values is None:
+            return
+        inventory = get_or_create_inventory(values)
         names = load_item_database()
 
         def label(item_id: str, count: int) -> str:

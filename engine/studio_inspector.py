@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import engine.optional_arcade as optional_arcade
 from engine import behaviour_guide
 from engine import project_ops as ops
-from engine.behaviours.dialogue import items_missing
+from engine.behaviours.dialogue import choice_items_missing
 from engine.inventory import parse_item_specs
 from engine.studio_ui import C_ERROR, C_FIELD, C_MUTED, C_OK, C_TEXT, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, ask_path, gui
 
@@ -1224,8 +1224,8 @@ class InspectorMixin:
 
     def _preview_items_missing(self, choice: dict[str, Any], state: dict[str, Any]) -> list[tuple[str, int]]:
         """What the pretend player lacks for ``choice``: the game's rule (``items_missing``) over their pretend items."""
-        needed = [*self._preview_items(choice, "require_items"), *self._preview_items(choice, "take_item")]
-        return items_missing(needed, lambda item_id: state.setdefault("items", {}).get(item_id, 0))
+        held = lambda item_id: state.setdefault("items", {}).get(item_id, 0)  # noqa: E731
+        return choice_items_missing({key: self._preview_items(choice, key) for key in ("require_items", "take_item")}, held)
 
     def _preview_choose(self, choice: dict[str, Any]) -> None:
         state = self.preview or {}

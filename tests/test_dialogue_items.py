@@ -94,8 +94,8 @@ def test_a_refused_give_refuses_the_whole_choice_and_spends_nothing() -> None:
     _pick(dialogue, window, "reward")
     assert window.toasts == ["Can't carry any more Supply Crate"]
     assert window.game_state.flags == {} and "gold" not in window.game_state.values
-    assert dialogue._choice_history == set() and dialogue._active  # (not spent; the line is still open)
-    assert _disabled(window) == {"reward": False}
+    assert dialogue._choice_history == set() and not dialogue._active  # (not spent; the talk ended, not completed)
+    assert not dialogue._has_played
 
 
 def test_a_shop_choice_with_a_full_bag_charges_nothing() -> None:
@@ -122,7 +122,7 @@ def test_an_unknown_item_refuses_the_choice_but_is_not_toasted_to_players(caplog
     dialogue, window = _talk([{"id": "b", "text": "Bogus", "give_item": "no_such_item", "end": True}])
     with caplog.at_level("WARNING"):
         _pick(dialogue, window, "b")
-    assert window.toasts == [] and dialogue._active
+    assert window.toasts == [] and not dialogue._active and not dialogue._has_played
     assert "no_such_item" in caplog.text  # (the creator's log)
 
 
@@ -146,3 +146,10 @@ def test_malformed_values_are_ignored_at_runtime_and_raise_in_the_parser() -> No
     for bad in (5, {"count": 2}, {"id": "a", "count": 0}, {"id": "a", "count": 1.5}, {"id": "a", "count": True}, [""], [None]):
         with pytest.raises(ValueError):
             parse_item_specs(bad)
+
+
+def test_duplicate_entries_are_summed_before_checking() -> None:
+    assert items_missing([("rope", 1), ("rope", 1)], lambda _i: 1) == [("rope", 2)]
+    dialogue, window = _talk([{"id": "a", "text": "Pay", "take_item": ["rope", "rope"], "end": True}])
+    _inv(window)._state["rope"] = 1  # (an item the database may not know: held directly)
+    assert not dialogue._choice_is_available(dialogue._graph_nodes["root"]["choices"][0])
