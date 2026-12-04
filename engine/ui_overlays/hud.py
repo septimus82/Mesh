@@ -907,8 +907,10 @@ class PlayerHUD(UIElement):
         """The HUD counter (config ``hud_counter``): its icon and value in a toast-styled box at the top right, below
         the objective (and Studio's play bar). Only in a room with a player; hidden while the Quest Log is open."""
         config = self._counter_config()
+        if config is None:  # (off: nothing of the counter's is read)
+            return
         fade = self._counter_alpha
-        if config is None or fade <= 0.0 or self._counter_fade.value is None or find_player(self.window) is None:
+        if fade <= 0.0 or self._counter_fade.value is None or find_player(self.window) is None:
             return
         is_visible = getattr(getattr(self.window, "ui_controller", None), "is_quest_log_visible", None)
         if callable(is_visible) and is_visible():
