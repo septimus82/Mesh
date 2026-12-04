@@ -109,6 +109,7 @@ def draw_texture_rect_compat(
     *,
     angle: float = 0.0,
     alpha: int = 255,
+    pixelated: bool = False,
 ) -> None:
     """Draw ``texture`` centered at ``(center_x, center_y)`` with the given size.
 
@@ -129,6 +130,7 @@ def draw_texture_rect_compat(
             xywh(float(center_x), float(center_y), float(width), float(height)),
             angle=float(angle),
             alpha=int(alpha),
+            **({"pixelated": True} if pixelated else {}),  # (hard pixels: pixel-art icons)
         )
         return
     legacy = getattr(backend, "draw_texture_rectangle", None)

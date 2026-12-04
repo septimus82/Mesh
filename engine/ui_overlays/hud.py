@@ -929,11 +929,12 @@ class PlayerHUD(UIElement):
         bottom = top - height
         _draw_rectangle_filled(center_x=(left + right) / 2.0, center_y=(top + bottom) / 2.0, width=width,
                                height=height, color=(0, 0, 0, int(round(170 * fade))))
-        _draw_tb_rectangle_outline(left, right, top, bottom, optional_arcade.arcade.color.SKY_BLUE, 2)
+        sky = optional_arcade.arcade.color.SKY_BLUE  # (the outline fades with the box)
+        _draw_tb_rectangle_outline(left, right, top, bottom, (sky[0], sky[1], sky[2], int(round(255 * fade))), 2)
         x = left + TOAST_PAD_X
         if icon is not None:
             optional_arcade.draw_texture_rect_compat(x + icon_side / 2.0, (top + bottom) / 2.0, icon_side, icon_side,
-                                                     icon, alpha=int(round(255 * fade)))
+                                                     icon, alpha=int(round(255 * fade)), pixelated=True)
             x += icon_side + TOAST_PAD_X / 2
         draw_text_cached(text, x, (top + bottom) / 2.0, color=(255, 255, 255, int(round(255 * fade))),
                          font_size=TOAST_FONT_SIZE, anchor_y="center", font_name=TOAST_FONT,

@@ -76,9 +76,12 @@ def test_the_counter_draws_in_a_real_game_frame_with_its_icon_when_gold_changes(
         try:
             hud = window.player_hud
             icons: list[Any] = []
+            pixel: list[Any] = []  # (each icon draw's pixelated flag)
+            seen["pixel"] = pixel
             real = optional_arcade.draw_texture_rect_compat
             monkeypatch.setattr(optional_arcade, "draw_texture_rect_compat",
-                                lambda *a, **k: (icons.append(a[4]), real(*a, **k))[1])
+                                lambda *a, **k: (icons.append(a[4]), pixel.append(k.get("pixelated")),
+                                                 real(*a, **k))[2])
 
             def frame(dt: float = 1 / 60) -> Any:
                 icons.clear()
@@ -107,3 +110,4 @@ def test_the_counter_draws_in_a_real_game_frame_with_its_icon_when_gold_changes(
     assert seen["faded"] is None, "and fades once it has shown"
     assert seen["always"] == ("25", 0)
     assert seen["off"] is None
+    assert seen["pixel"] and all(seen["pixel"]), "a pixel-art icon is drawn with hard pixels, not smoothed"
