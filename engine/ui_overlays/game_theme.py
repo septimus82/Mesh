@@ -75,7 +75,7 @@ def bake_nine_slice(image: Any, cut: tuple[int, int, int, int], width: int, heig
 
 
 class _State:
-    """One window's theme, for one config object (a hot reload's new config builds another)."""
+    """The theme of one config object (a hot reload's new config builds another)."""
 
     def __init__(self, config: Any, raw: Any) -> None:
         self.config, self.raw = config, raw
@@ -166,12 +166,18 @@ class _State:
         return float(probe.content_width), float(probe.content_height)
 
 
+_current: _State | None = None  # (the theme of the config last drawn with: the game window's)
+
+
 def _state(window: Any) -> _State:
+    # ponytail: one config's theme at a time (a game has one window); two live configs would re-read it in turns,
+    # key a cache by config object if that ever happens.
+    global _current
     config = getattr(window, "engine_config", None)
     raw = getattr(config, "ui_theme", None)
-    state = getattr(window, "_mesh_game_theme", None)
-    if not isinstance(state, _State) or state.config is not config or state.raw is not raw:
-        state = window._mesh_game_theme = _State(config, raw)
+    state = _current
+    if state is None or state.config is not config or state.raw is not raw:
+        state = _current = _State(config, raw)
     return state
 
 

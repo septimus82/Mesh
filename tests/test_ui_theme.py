@@ -269,29 +269,32 @@ def test_a_corrupt_font_file_warns_once_and_the_game_still_starts(monkeypatch: p
     monkeypatch.setattr(pyglet.font, "have_font", lambda _name: True)
     window = SimpleNamespace(engine_config=SimpleNamespace(ui_theme={"fonts": ["Bad.ttf", "Good.ttf"]},
                                                            _config_base_dir=str(tmp_path)))
-    game_theme.register_fonts(window)  # (init_default_overlays: raising here stopped the game starting)
-    state = window._mesh_game_theme
+    game_theme.register_fonts(window)  # (as the game starts: raising here stopped it)
+    state = game_theme._state(window)
     game_theme.style(window, "toast")
-    assert window._mesh_game_theme is state, "the theme is kept: not re-read (and the font retried) every frame"
+    assert game_theme._state(window) is state and not hasattr(window, "_mesh_game_theme"), "the theme is kept: not re-read (and the font retried) every frame"
     assert added == [str((tmp_path / "Good.ttf").resolve())], "the next font is still registered"
     assert len(warnings) == 1 and "'Bad.ttf' can't be loaded as a font" in warnings[0]
 
 
 @pytest.mark.fast
-def test_the_ui_wiring_registers_fonts_before_any_overlay_is_made(monkeypatch: pytest.MonkeyPatch) -> None:
-    from engine.game_runtime import ui_wiring
+def test_the_game_registers_theme_fonts_before_any_overlay_is_made(monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.game_parts import ui_dispatcher
 
     order: list[str] = []
+
+    class _Made(Exception):
+        pass
+
+    def overlays(*_a: Any, **_k: Any) -> None:
+        order.append("overlays")
+        raise _Made  # (the rest needs a real window)
+
     monkeypatch.setattr(game_theme, "register_fonts", lambda _w: order.append("fonts"))
-
-    def overlay(name: str) -> Any:
-        return lambda _w: order.append(name) or SimpleNamespace()
-
-    window = SimpleNamespace(register_ui_element=lambda *_a, **_k: None)
-    names = ["PlayerHUD", "GameOverScreen", "PauseMenu", "HelpOverlay", "InspectorOverlay",
-             "GoldenSliceVariantPickerOverlay", "GoldenSliceDemoHUDStripOverlay", "DevBrowserOverlay"]
-    ui_wiring.init_default_overlays(window, **{name: overlay(name) for name in names})  # type: ignore[arg-type]
-    assert order[0] == "fonts" and order[1:] == names
+    monkeypatch.setattr(ui_dispatcher.game_ui_wiring, "init_default_overlays", overlays)
+    with pytest.raises(_Made):
+        ui_dispatcher.init_ui_dispatcher(SimpleNamespace())  # type: ignore[arg-type]
+    assert order == ["fonts", "overlays"]
 
 
 def _texture_draws(fake: _FakeArcade) -> list[Any]:
@@ -492,7 +495,7 @@ def test_only_game_overlays_use_the_game_theme_never_studio_or_editor_chrome() -
                          r"|import\s+\S*game_theme)", re.MULTILINE)
     importers = sorted(path.relative_to(REPO).as_posix() for path in (REPO / "engine").rglob("*.py")
                        if imports.search(path.read_text(encoding="utf-8")))
-    assert importers == ["engine/game_runtime/ui_wiring.py", "engine/ui_overlays/hud.py"], (
+    assert importers == ["engine/game_parts/ui_dispatcher.py", "engine/ui_overlays/hud.py"], (
         "a new user of the game UI theme must be a game overlay (registered editor_chrome=False): add it here")
     readers = sorted(path.relative_to(REPO).as_posix() for path in (REPO / "engine").rglob("*.py")
                      if re.search(r"\bui_theme\b", path.read_text(encoding="utf-8")))
