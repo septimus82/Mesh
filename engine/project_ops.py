@@ -359,7 +359,9 @@ def entity_behaviours(entity: Doc) -> list[str]:
 
 # Settings a behaviour works out itself when they are not set, so add_behaviour never writes their defaults (#651):
 # Health starts full (hp), the player's Health and Combat take max_hp and damage from the player's stats.
-DERIVED_WHEN_UNSET: dict[str, frozenset[str]] = {"Health": frozenset({"hp", "max_hp"}), "Combat": frozenset({"damage"})}
+# A ParticleEmitter's angle_deg: set, it aims the emitter (unset sprays every way).
+DERIVED_WHEN_UNSET: dict[str, frozenset[str]] = {"Health": frozenset({"hp", "max_hp"}), "Combat": frozenset({"damage"}),
+                                                 "ParticleEmitter": frozenset({"angle_deg"})}
 
 
 def add_behaviour(scene: Doc, entity_id: str, behaviour: str) -> Doc:

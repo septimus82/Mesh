@@ -67,7 +67,7 @@ def test_studio_places_edits_saves_reopens_and_plays_a_campfire_silently(tmp_pat
     assert report["objects_list_has_campfire"] and report["placed"]["enabled"]
     assert report["editing_preview"]["lamps"] == 1 and report["editing_preview"]["particle_draws"] == 2
     assert report["edited"] == {"enabled": True, "size": 1.3, "smoke": True, "light": 1.4, "light_radius": 224.0,
-                                "sound": "assets/ambience/forest_loop.wav"}
+                                "sound": "assets/ambience/forest_loop.wav", "flame": True}
     put_out = report["put_out"]
     assert put_out["lamps"] == 0 and put_out["particle_draws"] == 0 and put_out["crackle_enabled"] is False
     assert put_out["fire_draws"] == 1  # (its cold logs)

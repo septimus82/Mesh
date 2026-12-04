@@ -207,6 +207,7 @@ void main() { v_uv = in_uv; v_world = in_pos; v_alpha = in_alpha; gl_Position = 
 PARTICLE_FS = """
 #version 330
 uniform sampler2D u_tex;
+uniform float u_additive;  // 1 while drawing additive particles (ONE, ONE: alpha is not applied by the blend)
 in vec2 v_uv; in vec3 v_world; in float v_alpha;
 """ + OUTPUTS + LIGHTING_GLSL + """
 void main() {
@@ -214,8 +215,9 @@ void main() {
     float a = c.a * abs(v_alpha);
     if (a < 0.004) discard;
     if (v_alpha < 0.0) {  // a glowing particle (ParticleEmitter glow): unlit, and emitting as a campfire's embers do
-        f_color = vec4(c.rgb, a);
-        f_emit = vec4(mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, c.rgb)), a);
+        float fade = mix(1.0, a, u_additive);  // (an additive glow fades with its alpha too)
+        f_color = vec4(c.rgb * fade, a);
+        f_emit = vec4(mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, c.rgb)) * fade, a);
         return;
     }
     f_color = vec4(c.rgb * light_at(v_world, vec3(0.0, -1.0, 0.0), true), a);
@@ -1536,6 +1538,7 @@ class Hd2dRenderer:
             with ctx.enabled(ctx.BLEND):
                 for texture, additive, first, count in ranges:
                     ctx.blend_func = ctx.BLEND_ADDITIVE if additive else ctx.BLEND_DEFAULT
+                    prog["u_additive"] = 1.0 if additive else 0.0
                     texture.use(0)
                     geometry.render(prog, first=first, vertices=count)
                     self.particle_draws += 1

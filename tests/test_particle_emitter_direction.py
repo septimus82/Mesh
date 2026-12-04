@@ -124,5 +124,15 @@ def test_a_plain_emitter_validates_with_no_warnings_and_is_radial() -> None:
     assert all(p.floor is None for p in window.particle_system.particles)
 
 
+def test_an_emitter_added_by_the_authoring_ops_sprays_every_way() -> None:
+    from engine import project_ops as ops
+
+    scene = {"entities": [{"id": "e1", "name": "Sparks", "x": 0, "y": 0}]}
+    config = ops.find_entity(ops.add_behaviour(scene, "e1", "ParticleEmitter"), "e1")["behaviour_config"]["ParticleEmitter"]
+    assert "angle_deg" not in config  # (Studio, MCP and the AI write no angle: it would aim it east)
+    assert all(p.floor is None for p in _emit(**{**config, "mode": "burst", "count": 20}))
+    assert all(p.floor is None for p in _emit(angle_deg=None))  # (an explicit null is not aimed either)
+
+
 def test_glow_marks_its_particles_and_is_off_by_default() -> None:
     assert all(p.glow for p in _emit(count=3, glow=True)) and not any(p.glow for p in _emit(count=3))

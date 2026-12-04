@@ -190,7 +190,7 @@ class ParticleEmitter(Behaviour):
         max_alive = int(config_data.get("max_alive", 0))
         self._max_alive = max_alive if max_alive > 0 else 0
         self._emitter_id = self._resolve_emitter_id(str(config_data.get("emitter_id", "")))
-        aimed = "angle_deg" in merged_config  # (PARAM_DEFS fills a default into self.config: ask the written config)
+        aimed = merged_config.get("angle_deg") is not None  # (PARAM_DEFS fills self.config: ask the written config)
         self._direction = math.radians(float(config_data.get("angle_deg", 0.0))) if aimed else None
         self._spread = math.radians(max(0.0, float(config_data.get("spread_deg", 0.0))))
         self._gravity = float(config_data.get("gravity", 0.0))
