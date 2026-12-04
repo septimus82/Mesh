@@ -9,6 +9,7 @@ from ..inventory import get_or_create_inventory, load_item_database
 from ..logging_tools import get_logger
 from ..scene_runtime import room_memory
 from .base import Behaviour, ParamDef
+from .coin_pickup import MAX_COINS, STAGGER, coin_entity, land, split
 from .registry import register_behaviour
 
 _LOG = get_logger("engine.behaviours.drop_table")
@@ -23,6 +24,9 @@ LEFT_TAG = "left_loot"  # a remembered drop lying on the ground (its DropTable's
         {"name": "drops", "type": "array", "default": [], "description": "List of drop entries."},
         {"name": "match_self", "type": "bool", "default": True, "description": "If true, require actor/entity to be this sprite."},
         {"name": "seed", "type": "int", "default": None, "description": "Optional RNG seed for deterministic rolls."},
+        {"name": "coins", "type": "array", "default": [],
+         "description": "Coin tiers ({value, sprite[, sound, scale]}): rolled gold is dropped as coins to collect."},
+        {"name": "currency", "type": "string", "default": "gold", "description": "The counter gold is paid into."},
     ],
 )
 class DropTable(Behaviour):
@@ -38,12 +42,20 @@ class DropTable(Behaviour):
         "drops": ParamDef(list, default=[], description="List of drop entries."),
         "match_self": ParamDef(bool, default=True, description="Require actor/entity to match this sprite."),
         "seed": ParamDef(int, default=-1, description="Optional RNG seed for deterministic tests."),
+        "coins": ParamDef(list, default=[], description="Coin tiers: rolled gold is dropped as coins to collect."),
+        "currency": ParamDef(str, default="gold", description="The counter gold is paid into."),
     }
 
     def __init__(self, entity: Any, window: Any, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.listen_event = str(self.config.get("listen_event", "died") or "died")
         self.match_self = bool(self.config.get("match_self", True))
+        self.currency = str(self.config.get("currency") or "gold")
+        # Coin tiers (E44): with any, rolled gold is scattered as CoinPickup coins instead of paid at once.
+        self.coins = [{**c, "value": int(c["value"])} for c in self.config.get("coins") or ()
+                      if isinstance(c, dict) and isinstance(c.get("sprite"), str) and isinstance(c.get("value"), int)
+                      and not isinstance(c.get("value"), bool) and c["value"] > 0]
+        self._coin_gold = 0  # gold rolled for coins by this event's drops (_apply_drop), scattered once all are rolled
 
         seed = self.config.get("seed")
         if seed == -1:
@@ -109,6 +121,9 @@ class DropTable(Behaviour):
             left = self._apply_drop(drop, qty)
             if left:
                 refused[drop["item_id"]] = refused.get(drop["item_id"], 0) + left
+        if self._coin_gold:
+            total, self._coin_gold = self._coin_gold, 0
+            self._scatter(total)
         if refused:
             at = getattr(self, "_mesh_fact_key", None)
             spot = _spot_of(self.entity)
@@ -157,9 +172,39 @@ class DropTable(Behaviour):
                     enqueue(refusal, seconds=2.0)
         if gold is not None:
             gold_total = int(gold) * max(1, qty)
-            gs.add_counter("gold", gold_total)
-            self._log(f"Loot: +{gold_total} gold")
+            if self.coins:
+                self._coin_gold += gold_total
+            else:
+                gs.add_counter(self.currency, gold_total)
+                self._log(f"Loot: +{gold_total} {self.currency}")
         return left
+
+    def _scatter(self, total: int) -> None:
+        """Drop ``total`` as coins (``coins``, biggest first) around where the entity fell, one every STAGGER s. What
+        no coin is small enough for, past MAX_COINS, or that can't be made (no scene, an unreadable entity) is paid at
+        once: never lost. The coins are never saved (``mesh_unsaved``: engine.scene_runtime.persistence)."""
+        gs = self.window.game_state_controller
+        values = split(total, [tier["value"] for tier in self.coins])[:MAX_COINS]
+        controller = getattr(self.window, "scene_controller", None)
+        by_value = {tier["value"]: tier for tier in self.coins}
+        spot = _spot_of(self.entity)
+        dropped = made = 0
+        if controller is not None:
+            for value in values:
+                coin = controller._create_sprite(coin_entity(by_value[value], spot, self.currency, made * STAGGER))
+                if coin is None:
+                    continue
+                made += 1
+                coin.mesh_unsaved = True
+                land(self.window, coin, spot, self._rng)
+                if isinstance(spot.get("floor"), str):
+                    coin.mesh_hd2d_floor = spot["floor"]
+                controller.entities.enqueue_spawn(coin, layer_name="entities", is_solid=False)
+                dropped += value
+            controller.entities.apply_pending_ops(controller, stage="immediate")
+        if total - dropped:
+            gs.add_counter(self.currency, total - dropped)
+        self._log(f"Loot: {dropped} {self.currency} dropped as coins" + (f", +{total - dropped}" if total - dropped else ""))
 
     def _log(self, message: str) -> None:
         logger = getattr(self.window, "console_log", None)

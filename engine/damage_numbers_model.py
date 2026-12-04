@@ -46,11 +46,12 @@ class DamageNumbers:
         self._spawned = 0
 
     def spawn(self, rect: tuple[float, float, float, float], amount: float, *, crit: bool = False, taken: bool = False,
-              miss: bool = False) -> FloatingNumber:
-        """A number above ``rect`` (left, bottom, right, top; screen px); simultaneous ones stagger by 12 px over 3 slots."""
-        text = "Miss" if miss else str(max(1, round(amount)))
+              miss: bool = False, text: str | None = None, color: tuple[int, int, int] | None = None) -> FloatingNumber:
+        """A number above ``rect`` (left, bottom, right, top; screen px); simultaneous ones stagger by 12 px over 3 slots.
+        ``text`` / ``color``: shown instead of the amount / the colour it would take (a coin's "+10")."""
+        text = text if text is not None else "Miss" if miss else str(max(1, round(amount)))
         size = MISS_SIZE if miss else CRIT_SIZE if crit else SIZE
-        color = self.colors["taken" if taken else "crit" if crit else "normal"]
+        color = color or self.colors["taken" if taken else "crit" if crit else "normal"]
         item = FloatingNumber(text, (rect[0] + rect[2]) / 2 + (self._spawned % 3 - 1) * 12, rect[3] - 6, size, color)
         self._spawned += 1
         self.items.append(item)

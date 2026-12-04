@@ -28,6 +28,7 @@ _BUILTIN_MODULES: tuple[str, ...] = (
     "engine.behaviours.campfire",
     "engine.behaviours.patrol_chase",
     "engine.behaviours.picture_by_flags",
+    "engine.behaviours.coin_pickup",
     "engine.behaviours.collectible",
     "engine.behaviours.combat",
     "engine.behaviours.chase_target",

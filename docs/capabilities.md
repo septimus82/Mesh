@@ -121,6 +121,13 @@ without a line here.
 
 - **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
   `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
+- **Coin drops** - a `DropTable` with `coins` (tiers `{"value": 100, "sprite": "assets/sprites/coin_gold.png"}`,
+  optional `sound`, `scale`) drops its rolled gold as coins, biggest first (123: 1 x 100, 2 x 10, 3 x 1), scattered
+  round where the enemy fell (clear of walls), popping out 0.07 s apart and bouncing; the player walks into one to
+  collect it (`CoinPickup`): its value goes to the counter `currency` (default "gold") with a floating "+N" and its
+  `sound`. A sprite with a sidecar `.json` (`{"w", "h", "frames", "fps"}`, a horizontal strip) spins. 2D and HD-2D.
+  Limits: coins are never saved (gone on a room change or a load); at most 40 per drop (the rest is paid at once);
+  not in online rooms (`mesh_net` rolls its own loot and ignores `coins`).
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
   `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.

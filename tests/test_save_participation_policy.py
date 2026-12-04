@@ -56,6 +56,7 @@ _SAVE_EXEMPT: dict[str, str] = {
     "SequencePlayer": "Transient animation sequence; re-derived on load",
     "ParticleEmitter": "Transient visual effect; no persistent state",
     "SurfaceFX": "Cosmetic footstep marks and wet feet; transient, never saved",
+    "CoinPickup": "A dropped coin; its sprite is mesh_unsaved, never in a save or room memory",
 }
 
 

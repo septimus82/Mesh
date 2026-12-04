@@ -1,6 +1,7 @@
 {
   "UI_APPLIED_PRESET": "Applied: {slot}",
   "UI_CANCEL": "Cancel",
+  "UI_COIN_PICKED_UP": "+{amount}",
   "UI_DIALOGUE_RECEIVED": "Received: {item}",
   "UI_DIALOGUE_HANDED_OVER": "Handed over: {item}",
   "UI_DISCARD": "Discard",

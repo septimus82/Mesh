@@ -92,6 +92,8 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
                 reserved.add(index)
 
     for sprite in controller.all_sprites:
+        if getattr(sprite, "mesh_unsaved", False):
+            continue  # (never saved: a dropped coin, engine.behaviours.coin_pickup)
         # Start with the original entity data if available
         entity_data = getattr(sprite, "mesh_entity_data", {})
         if not isinstance(entity_data, dict):
