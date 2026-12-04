@@ -244,9 +244,16 @@ without a line here.
   the first toast's distance from the window top), `objective` (the pinned objective; a box only when given a frame,
   fill or outline), `hud` (HP/XP bars: `bar_frame` around both, `hp_fill`, `xp_fill`; `fill` is the plain bars'
   background), `prompt` (the interaction prompt; `anchor` "default" or "bottom_center", `keycap` true draws its key
-  as a keycap sized to its `font_size`, its letter in the prompt's `fill` colour) and `quest_log` (`selected_fill`, `selected_outline` behind
-  the chosen quest; `text_dim` also greys done quests). `dialogue`, `pause_menu`, `shop`, `character`, `game_over` and `help` are accepted but not drawn themed
-  yet. A value of the wrong kind or out of range, or a misspelt key, makes the config invalid (refused, as any
+  as a keycap sized to its `font_size`, its letter in the prompt's `fill` colour), `quest_log` (`selected_fill`, `selected_outline` behind
+  the chosen quest; `text_dim` also greys done quests), `dialogue` (the dialogue box: `font_size` the text's,
+  `speaker` / `speaker_font_size` the name's, `speaker_frame` a plaque behind the name, `choice_font_size`, the chosen
+  choice in `accent` on `selected_fill`, the others in `text_dim`, `disabled` ones in that colour; `pad` and the sizes
+  lay the box out, the line heights following the sizes; the text wraps by an estimate of the font's width, not
+  measured) and `pause_menu` (`backdrop` over the game, the panel's `frame` / `fill` / `outline`, `selected_fill` /
+  `selected_outline` on the chosen button or save row, `row_fill` behind the others, `slider_track` / `slider_fill` /
+  `slider_knob`; texts in `text`, gray ones in `text_dim`, the chosen in `accent`; `font_size` is the buttons' (20 by
+  default) and scales the other texts with it, not the rows; `pad` replaces each page's own padding). `shop`,
+  `character`, `game_over` and `help` are accepted but not drawn themed yet. A value of the wrong kind or out of range, or a misspelt key, makes the config invalid (refused, as any
   config.json error). An unknown frame name, an uninstalled font family or a missing or unreadable font or frame file
   warns once while the game runs and falls back (the default font, the plain box); `mesh check` reports those files
   and names and `mesh export build` refuses them. Studio's own panels never use it.

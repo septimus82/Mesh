@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any, Sequence
 import engine.optional_arcade as optional_arcade
 
 from ..text_draw import TextCache, draw_text_cached
+from ..ui_theme import UiStyle
+from . import game_theme
 from .ai_chat_overlay import _truncate, wrap_transcript_text
 from .common import (
     UIElement,
@@ -47,6 +49,8 @@ class DialogueLayout:
     body_y: float
     choice_y_start: float
     choice_label_columns: int
+    choice_line_height: float = CHOICE_LINE_HEIGHT  # (config ui_theme.dialogue's choice_font_size scales it)
+    pad_x: float = DIALOGUE_PADDING  # (the text's indent from the box's left)
 
 
 def dialogue_inner_columns(inner_width_px: float, *, font_size: float = BODY_FONT_SIZE) -> int:
@@ -72,22 +76,31 @@ def compute_dialogue_layout(
     wrapped_lines: Sequence[str],
     body_page: int,
     choice_labels: Sequence[str],
+    pad: tuple[float, float] = (DIALOGUE_PADDING, DIALOGUE_PADDING),
+    font_size: float = BODY_FONT_SIZE,
+    speaker_font_size: float = SPEAKER_FONT_SIZE,
+    choice_font_size: float = CHOICE_FONT_SIZE,
 ) -> DialogueLayout:
+    """The box laid out for its text; ``pad`` and the font sizes are config ``ui_theme.dialogue``'s (the defaults are
+    the engine's own look): the line heights follow the sizes."""
+    pad_x, pad_y = float(pad[0]), float(pad[1])
+    body_line_height = BODY_LINE_HEIGHT * float(font_size) / BODY_FONT_SIZE
+    choice_line_height = CHOICE_LINE_HEIGHT * float(choice_font_size) / CHOICE_FONT_SIZE
     box_width = max(320.0, float(window_width) - 48.0)
-    inner_width = box_width - (DIALOGUE_PADDING * 2.0)
-    inner_columns = dialogue_inner_columns(inner_width)
+    inner_width = box_width - (pad_x * 2.0)
+    inner_columns = dialogue_inner_columns(inner_width, font_size=font_size)
     max_box_height = min(
         max(MIN_DIALOGUE_HEIGHT, float(window_height) * MAX_DIALOGUE_HEIGHT_RATIO),
         MAX_DIALOGUE_HEIGHT,
     )
 
     has_speaker = bool(str(speaker or "").strip())
-    speaker_block = 22.0 if has_speaker else 0.0
+    speaker_block = 22.0 * float(speaker_font_size) / SPEAKER_FONT_SIZE if has_speaker else 0.0
     choice_count = len(tuple(choice_labels))
-    choice_block = CHOICE_LINE_HEIGHT * choice_count if choice_count > 0 else 0.0
-    vertical_chrome = (DIALOGUE_PADDING * 2.0) + speaker_block + choice_block + 8.0
+    choice_block = choice_line_height * choice_count if choice_count > 0 else 0.0
+    vertical_chrome = (pad_y * 2.0) + speaker_block + choice_block + 8.0
 
-    lines_per_page = max(1, int((max_box_height - vertical_chrome) // BODY_LINE_HEIGHT))
+    lines_per_page = max(1, int((max_box_height - vertical_chrome) // body_line_height))
     source_lines = list(wrapped_lines) or [""]
     pages: list[tuple[str, ...]] = [
         tuple(source_lines[start : start + lines_per_page])
@@ -98,7 +111,7 @@ def compute_dialogue_layout(
 
     page_index = max(0, min(int(body_page), len(pages) - 1))
     visible_lines = pages[page_index]
-    body_height = len(visible_lines) * BODY_LINE_HEIGHT
+    body_height = len(visible_lines) * body_line_height
     box_height = min(max_box_height, max(MIN_DIALOGUE_HEIGHT, vertical_chrome + body_height))
 
     left = (float(window_width) - box_width) / 2.0
@@ -106,10 +119,10 @@ def compute_dialogue_layout(
     bottom = 24.0
     top = bottom + box_height
 
-    speaker_y = top - (DIALOGUE_PADDING / 2.0)
-    body_y = top - DIALOGUE_PADDING - speaker_block
-    choice_y_start = bottom + DIALOGUE_PADDING + 8.0
-    choice_label_columns = dialogue_inner_columns(inner_width - 8.0, font_size=CHOICE_FONT_SIZE)
+    speaker_y = top - (pad_y / 2.0)
+    body_y = top - pad_y - speaker_block
+    choice_y_start = bottom + pad_y + 8.0
+    choice_label_columns = dialogue_inner_columns(inner_width - 8.0, font_size=choice_font_size)
 
     return DialogueLayout(
         box_width=box_width,
@@ -127,6 +140,8 @@ def compute_dialogue_layout(
         body_y=body_y,
         choice_y_start=choice_y_start,
         choice_label_columns=choice_label_columns,
+        choice_line_height=choice_line_height,
+        pad_x=pad_x,
     )
 
 
@@ -145,6 +160,7 @@ class DialogueBox(UIElement):
         self._wrapped_body_lines: list[str] = []
         self._body_page: int = 0
         self._wrap_inner_width: float = 0.0
+        self._wrap_font_size: float = BODY_FONT_SIZE
         self._text_cache = TextCache()
         speaker_color = getattr(optional_arcade.arcade.color, "ALPINE", optional_arcade.arcade.color.WHITE)
         self._speaker_text = optional_arcade.arcade.Text(
@@ -235,6 +251,7 @@ class DialogueBox(UIElement):
         self._wrapped_body_lines = []
         self._body_page = 0
         self._wrap_inner_width = 0.0
+        self._wrap_font_size = BODY_FONT_SIZE
         self._speaker_text.text = ""
         self._body_text.text = ""
 
@@ -359,19 +376,33 @@ class DialogueBox(UIElement):
         self._body_page = 0
         layout = self._current_layout_for_text(str(entry.get("text", "")))
         self._wrap_inner_width = layout.inner_width
+        self._wrap_font_size = self._style().font_size
         self._wrapped_body_lines = wrap_dialogue_body(
             str(entry.get("text", "")),
             layout.inner_width,
+            font_size=self._wrap_font_size,
         )
+
+    def _style(self) -> UiStyle:
+        """The box's look: config ``ui_theme.dialogue`` (its defaults are the engine's own)."""
+        return game_theme.style(self.window, "dialogue")
+
+    @staticmethod
+    def _layout_options(style: UiStyle) -> dict[str, Any]:
+        return {"pad": style.pad, "font_size": style.font_size, "speaker_font_size": style.speaker_font_size,
+                "choice_font_size": style.choice_font_size}
 
     def _refresh_wrapped_body_if_needed(self) -> None:
         if self._current_entry is None:
             return
-        inner_width = max(320.0, float(self.window.width) - 48.0) - (DIALOGUE_PADDING * 2.0)
-        if abs(inner_width - self._wrap_inner_width) < 0.5:
+        style = self._style()
+        inner_width = max(320.0, float(self.window.width) - 48.0) - (style.pad[0] * 2.0)
+        wrap = (inner_width, style.font_size)  # (a hot reload's theme can change the size: wrapped again)
+        if abs(inner_width - self._wrap_inner_width) < 0.5 and self._wrap_font_size == wrap[1]:
             return
-        self._wrap_inner_width = inner_width
-        self._wrapped_body_lines = wrap_dialogue_body(str(self._current_entry.get("text", "")), inner_width)
+        self._wrap_inner_width, self._wrap_font_size = wrap
+        self._wrapped_body_lines = wrap_dialogue_body(str(self._current_entry.get("text", "")), inner_width,
+                                                      font_size=style.font_size)
         speaker = self._speaker_text.text if self._speaker_text.text else ""
         choice_labels = [str(choice.get("text", "")) for choice in self._choices]
         preview = compute_dialogue_layout(
@@ -381,14 +412,16 @@ class DialogueBox(UIElement):
             wrapped_lines=self._wrapped_body_lines,
             body_page=self._body_page,
             choice_labels=choice_labels,
+            **self._layout_options(style),
         )
         if self._body_page >= preview.body_page_count:
             self._body_page = max(0, preview.body_page_count - 1)
 
     def _current_layout_for_text(self, text: str) -> DialogueLayout:
+        style = self._style()
         box_width = max(320.0, float(self.window.width) - 48.0)
-        inner_width = box_width - (DIALOGUE_PADDING * 2.0)
-        wrapped = wrap_dialogue_body(text, inner_width)
+        inner_width = box_width - (style.pad[0] * 2.0)
+        wrapped = wrap_dialogue_body(text, inner_width, font_size=style.font_size)
         speaker = self._speaker_text.text if self._speaker_text.text else ""
         choice_labels = [str(choice.get("text", "")) for choice in self._choices]
         return compute_dialogue_layout(
@@ -398,6 +431,7 @@ class DialogueBox(UIElement):
             wrapped_lines=wrapped,
             body_page=self._body_page,
             choice_labels=choice_labels,
+            **self._layout_options(style),
         )
 
     def _current_layout(self) -> DialogueLayout:
@@ -411,35 +445,51 @@ class DialogueBox(UIElement):
             wrapped_lines=self._wrapped_body_lines,
             body_page=self._body_page,
             choice_labels=choice_labels,
+            **self._layout_options(self._style()),
         )
 
     def draw(self) -> None:
         if not self._visible:
             return
         layout = self._current_layout()
+        style = self._style()
+        themed = game_theme.configured(self.window)  # (only then are the kept Texts restyled: as made otherwise)
 
-        _draw_rectangle_filled(
-            center_x=self.window.width / 2.0,
-            center_y=layout.bottom + layout.box_height / 2.0,
-            width=layout.box_width,
-            height=layout.box_height,
-            color=(10, 12, 20, 220),
-        )
-        _draw_tb_rectangle_outline(
-            layout.left,
-            layout.right,
-            layout.top,
-            layout.bottom,
-            optional_arcade.arcade.color.SKY_BLUE,
-            2,
-        )
+        if not game_theme.draw_panel(self.window, style, layout.left, layout.bottom, layout.right, layout.top):
+            if style.fill is not None:
+                _draw_rectangle_filled(
+                    center_x=self.window.width / 2.0,
+                    center_y=layout.bottom + layout.box_height / 2.0,
+                    width=layout.box_width,
+                    height=layout.box_height,
+                    color=style.fill,
+                )
+            if style.outline is not None:
+                _draw_tb_rectangle_outline(
+                    layout.left,
+                    layout.right,
+                    layout.top,
+                    layout.bottom,
+                    style.outline,
+                    style.outline_width,
+                )
 
-        text_x = layout.left + DIALOGUE_PADDING
+        text_x = layout.left + layout.pad_x
         if self._speaker_text.text:
+            if themed:
+                game_theme.restyle(self._speaker_text, style.font, style.speaker_font_size, style.speaker)
+                if style.speaker_frame is not None:  # (a plaque: half the pad wider than the name each side)
+                    width, height = game_theme.measure(self.window, self._speaker_text.text, style.font,
+                                                       style.speaker_font_size)
+                    game_theme.draw_frame(self.window, style.speaker_frame, text_x - layout.pad_x / 2.0,
+                                          layout.speaker_y - height - style.pad[1] / 4.0,
+                                          text_x + width + layout.pad_x / 2.0, layout.speaker_y + style.pad[1] / 4.0)
             self._speaker_text.x = text_x
             self._speaker_text.y = layout.speaker_y
             self._speaker_text.draw()
 
+        if themed:
+            game_theme.restyle(self._body_text, style.font, style.font_size, style.text)
         body_text = "\n".join(layout.visible_body_lines)
         self._body_text.text = body_text
         self._body_text.x = text_x
@@ -450,33 +500,32 @@ class DialogueBox(UIElement):
         if self._choices:
             choice_x = text_x + 4.0
             max_choice_width = layout.inner_width - 8.0
+            row = layout.choice_line_height
             for index, choice in enumerate(self._choices):
                 # Top to bottom in the authored order (y points up: the first choice gets the highest row), so
                 # "down" moves down the list. They were drawn bottom-up, the first choice last.
-                choice_y = layout.choice_y_start + (len(self._choices) - 1 - index) * CHOICE_LINE_HEIGHT
+                choice_y = layout.choice_y_start + (len(self._choices) - 1 - index) * row
                 raw_text = str(choice.get("text", ""))
                 label = format_choice_label(raw_text, max_columns=layout.choice_label_columns)
                 disabled = bool(choice.get("disabled"))
                 is_selected = index == self._choice_index
-                bg_alpha = 120 if is_selected else 0
-                if bg_alpha:
+                if is_selected and style.selected_fill is not None:
                     _draw_rectangle_filled(
                         center_x=choice_x + max_choice_width / 2.0,
-                        center_y=choice_y + CHOICE_LINE_HEIGHT / 2.0,
+                        center_y=choice_y + row / 2.0,
                         width=max_choice_width,
-                        height=CHOICE_LINE_HEIGHT,
-                        color=(80, 120, 200, bg_alpha),
+                        height=row,
+                        color=style.selected_fill,
                     )
                 prefix = "➤" if is_selected else "·"
-                color = optional_arcade.arcade.color.SKY_BLUE if is_selected else optional_arcade.arcade.color.LIGHT_GRAY
-                if disabled:
-                    color = optional_arcade.arcade.color.DARK_GRAY
+                color = style.disabled if disabled else style.accent if is_selected else style.text_dim
                 draw_text_cached(
                     f"{prefix} {label}",
                     choice_x,
                     choice_y,
                     color=color,
-                    font_size=CHOICE_FONT_SIZE,
+                    font_size=style.choice_font_size,
+                    font_name=style.font,
                     anchor_y="bottom",
                     width=int(max_choice_width),
                     cache=self._text_cache,

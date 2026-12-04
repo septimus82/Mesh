@@ -110,9 +110,15 @@ def test_the_schema_takes_the_whole_element_list_and_refuses_unknown_keys() -> N
     good["hud"].update(bar_frame="panel", hp_fill=[1, 2, 3], xp_fill=[1, 2, 3, 4])
     good["prompt"].update(anchor="bottom_center", keycap=True)
     good["quest_log"].update(selected_fill=None, selected_outline=[1, 2, 3])
+    good["dialogue"].update(speaker=[1, 2, 3], speaker_font_size=18, speaker_frame="panel", choice_font_size=12,
+                            selected_fill=None, disabled=[9, 9, 9])
+    good["pause_menu"].update(backdrop=None, selected_fill=[1, 2, 3], selected_outline=None, row_fill=None,
+                              slider_track=[1, 2, 3], slider_fill=[1, 2, 3], slider_knob=[1, 2, 3])
+    assert all(set(keys) <= set(good[element]) for element, keys in ui_theme.ELEMENT_KEYS.items()), "all in the schema"
     validate({"ui_theme": good}, "config.schema.json", "config.json")
     for bad in ({"colour": [1, 2, 3]}, {"toast": {"keycap": True}}, {"text": [256, 0, 0]}, {"fonts": ["a.png"]},
-                {"frames": {"p": {"image": "p.png"}}}, {"dialogue": {"top": 1}}, {"hud": {"pad": [1, 2, 3]}}):
+                {"frames": {"p": {"image": "p.png"}}}, {"dialogue": {"top": 1}}, {"hud": {"pad": [1, 2, 3]}},
+                {"pause_menu": {"speaker": [1, 2, 3]}}, {"dialogue": {"choice_font_size": 0}}):
         with pytest.raises(SchemaValidationError):
             validate({"ui_theme": bad}, "config.schema.json", "config.json")
 
@@ -503,7 +509,8 @@ def test_only_game_overlays_use_the_game_theme_never_studio_or_editor_chrome() -
                          r"|import\s+\S*game_theme)", re.MULTILINE)
     importers = sorted(path.relative_to(REPO).as_posix() for path in (REPO / "engine").rglob("*.py")
                        if imports.search(path.read_text(encoding="utf-8")))
-    assert importers == ["engine/game_parts/ui_dispatcher.py", "engine/ui_overlays/hud.py"], (
+    assert importers == ["engine/game_parts/ui_dispatcher.py", "engine/ui_overlays/dialogue_box.py",
+                         "engine/ui_overlays/hud.py", "engine/ui_overlays/pause_menu.py"], (
         "a new user of the game UI theme must be a game overlay (registered editor_chrome=False): add it here")
     readers = sorted(path.relative_to(REPO).as_posix() for path in (REPO / "engine").rglob("*.py")
                      if re.search(r"\bui_theme\b", path.read_text(encoding="utf-8")))

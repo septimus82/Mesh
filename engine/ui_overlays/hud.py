@@ -8,7 +8,7 @@ import engine.optional_arcade as optional_arcade
 
 from ..hud_model import HudViewModel, build_hud_view_model, find_player, merge_event_histories
 from engine.swallowed_exceptions import _log_swallow
-from ..text_draw import _DEFAULT_FONT_NAME, TextCache, draw_text_cached, get_text_scale
+from ..text_draw import TextCache, draw_text_cached, get_text_scale
 from ..ui_theme import UiStyle
 from . import game_theme
 from .common import (
@@ -169,16 +169,7 @@ def _toast_style(window: Any) -> UiStyle:
     return result
 
 
-def _restyle(text: Any, font: Any, size: float, color: Any) -> None:
-    """A Text an overlay keeps, in its theme's font, size and colour (only what differs is set: each set lays it out
-    again). Called only for a project with a ``ui_theme``: without one these Texts are left exactly as made."""
-    font = font if font is not None else _DEFAULT_FONT_NAME
-    if text.font_name != font:
-        text.font_name = font
-    if text.font_size != size:
-        text.font_size = size
-    if tuple(text.color) != tuple(color):
-        text.color = color
+_restyle = game_theme.restyle
 
 
 def _below(play_bar: Any, left: float, right: float, top: float) -> float:
