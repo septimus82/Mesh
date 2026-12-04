@@ -25,7 +25,7 @@ FIXTURE = Path(__file__).resolve().parent / "fixtures" / "ui_theme_default_calls
 _COLORS = {
     "WHITE": (255, 255, 255, 255), "BLACK": (0, 0, 0, 255), "RED": (255, 0, 0, 255), "YELLOW": (255, 255, 0, 255),
     "GRAY": (128, 128, 128, 255), "LIGHT_GRAY": (211, 211, 211, 255), "SKY_BLUE": (135, 206, 235, 255),
-    "LIME_GREEN": (50, 205, 50, 255),
+    "LIME_GREEN": (50, 205, 50, 255), "DARK_GRAY": (169, 169, 169, 255),
 }
 
 
@@ -44,6 +44,7 @@ class _FakeArcade:
         self.calls: list[Any] = []
         self.color = SimpleNamespace(**_COLORS)
         self.key = SimpleNamespace(ESCAPE=1, Q=2, J=3, UP=4, W=5, DOWN=6, S=7)
+        self.MOUSE_BUTTON_LEFT = 1
         calls = self.calls
 
         class Text:
@@ -224,6 +225,63 @@ def scenario_quest_log_empty(monkeypatch: pytest.MonkeyPatch) -> Any:
     return _quest_log([], monkeypatch)
 
 
+def _dialogue(entries: list[dict[str, Any]], *, width: int = 800, height: int = 600, choice: int = 0) -> Any:
+    from engine.ui_overlays.dialogue_box import DialogueBox
+
+    box = DialogueBox(_window(width=width, height=height))
+    box.play(entries, owner="npc")
+    for _ in range(choice):
+        box.move_choice_cursor(1)
+    box.draw()
+    layout = box._current_layout()
+    return [layout.left, layout.top, layout.body_page_count, layout.choice_y_start]
+
+
+def scenario_dialogue_plain() -> Any:
+    return _dialogue([{"text": "The tide is out."}])
+
+
+def scenario_dialogue_speaker_long() -> Any:
+    return _dialogue([{"speaker": "Old Bram", "text": "Listen. " + "The gulls know where the net went. " * 30}],
+                     width=640, height=480)
+
+
+def scenario_dialogue_choices() -> Any:
+    choices = ["Ask about the net", {"text": "Pay 5 gold", "disabled": True}, "Leave " + "very slowly " * 12]
+    return _dialogue([{"speaker": "Mira", "text": "What will it be?", "choices": choices}], choice=1)
+
+
+def _pause(state: str, *, slots: list[str] | None = None, index: int = 0) -> Any:
+    from engine.ui_overlays.pause_menu import PauseMenu
+
+    window = _window(width=1024, height=640)
+    window.save_manager = SimpleNamespace(list_saves=lambda: list(slots or []))
+    menu = PauseMenu(window)
+    menu.toggle()
+    if state != "main":
+        menu._activate_action(f"pause.main.{state}")
+    for _ in range(index):
+        menu._move_selection(1)
+    menu.draw()
+    return [[t.action_id, [t.rect.x, t.rect.y, t.rect.width, t.rect.height]] for t in menu.layout_current_state().hit_targets]
+
+
+def scenario_pause_main() -> Any:
+    return _pause("main", index=2)
+
+
+def scenario_pause_settings() -> Any:
+    return _pause("settings", index=3)
+
+
+def scenario_pause_save() -> Any:
+    return _pause("save", slots=["quicksave", "save_20261204_101500"], index=1)
+
+
+def scenario_pause_load_empty() -> Any:
+    return _pause("load")
+
+
 SCENARIOS: dict[str, Callable[..., Any]] = {name[len("scenario_"):]: fn for name, fn in sorted(globals().items())
                                             if name.startswith("scenario_")}
 
@@ -240,8 +298,9 @@ def _record(name: str, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def test_every_scenario_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
     if os.environ.get("MESH_RECORD_UI_THEME_DEFAULTS") == "1":
-        FIXTURE.write_text(json.dumps({name: _record(name, monkeypatch) for name in SCENARIOS}, indent=1) + "\n",
-                           encoding="utf-8")
+        kept = json.loads(FIXTURE.read_text(encoding="utf-8")) if os.environ.get("MESH_RECORD_ONLY_NEW") == "1" else {}
+        FIXTURE.write_text(json.dumps({name: kept.get(name) or _record(name, monkeypatch) for name in SCENARIOS},
+                                      indent=1) + "\n", encoding="utf-8")
     assert sorted(json.loads(FIXTURE.read_text(encoding="utf-8"))) == sorted(SCENARIOS)
 
 
