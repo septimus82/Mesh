@@ -122,7 +122,12 @@ without a line here.
 
 - **Dialogue** - conversations with lines, choices, flags and start rules: `Dialogue`, `DialogueRunner`; room edits
   `set_dialogue_text`, `add_line`, `set_line`, `remove_line`, `add_choice`, `set_choice`, `remove_choice`,
-  `set_conversation`, `set_start_rules`. Shown in the engine's dialogue box (no speech bubbles).
+  `set_conversation`, `set_start_rules`. Shown in the engine's dialogue box (no speech bubbles). A choice can deal
+  with items without game code: `give_item` and `take_item` (an item id, `{"id": "rope", "count": 2}` (count
+  defaults to 1) or a list of these; a take never goes below what is held, a give the inventory can't all take gives
+  what fits) and `require_items` (greyed out, like `require_flags`, until every item is held); each give and take
+  shows a "Received: Rope" / "Handed over: Rope" toast on the player HUD. `mesh content audit` checks the keys
+  in `assets/data/dialogues.json`.
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
   [interaction_debugger.md](interaction_debugger.md)
 - **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits

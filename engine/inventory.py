@@ -175,6 +175,22 @@ class Inventory:
         self._state.clear()
 
 
+def parse_item_specs(value: Any) -> list[tuple[str, int]]:
+    """Items named in authored data as ``(item_id, count)``: an item id, ``{"id": "rope", "count": 2}`` (count
+    optional, default 1) or a list of those. ``None`` is no items; anything else malformed raises ValueError."""
+    if value is None:
+        return []
+    out: list[tuple[str, int]] = []
+    for entry in value if isinstance(value, list) else [value]:
+        raw_id, raw_count = (entry.get("id"), entry.get("count", 1)) if isinstance(entry, dict) else (entry, 1)
+        if not isinstance(raw_id, str) or not raw_id.strip():
+            raise ValueError(f"an item needs an id (a name, or {{\"id\": \"rope\", \"count\": 2}}), not {entry!r}")
+        if isinstance(raw_count, bool) or not isinstance(raw_count, int) or raw_count < 1:
+            raise ValueError(f"item '{raw_id}': count must be a whole number of at least 1, not {raw_count!r}")
+        out.append((raw_id.strip(), raw_count))
+    return out
+
+
 def get_inventory_bucket(game_state_values: Dict[str, Any]) -> Dict[str, Any]:
     return cast(Dict[str, Any], game_state_values.setdefault("inventory", {}))
 
