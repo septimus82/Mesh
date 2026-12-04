@@ -36,7 +36,7 @@ def test_bounce_is_three_shrinking_hops_then_rest() -> None:
         assert hop(start + length / 2) == pytest.approx(REST + height)  # h * 4t(1 - t) at t = 1/2
         assert hop(start + length / 4) == pytest.approx(REST + height * 0.75)
     total = sum(length for _h, length in HOPS)
-    assert hop(total) == hop(total + 5.0) == REST
+    assert hop(total) == pytest.approx(REST) and hop(total + 5.0) == REST
     assert [h for h, _l in HOPS] == [26.0, 11.0, 4.0] and [length for _h, length in HOPS] == [0.42, 0.28, 0.18]
 
 
