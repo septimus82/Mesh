@@ -318,6 +318,7 @@ class InputManager:
         """Bind the default movement keys plus interaction shortcuts."""
         self.bind_default_movement(arcade_module)
         self.bind("interact", arcade_module.key.E)
+        self.bind("interact_next", arcade_module.key.R)  # (E's target: the next thing in reach)
         self.bind("attack", arcade_module.key.SPACE)
         self.bind("show_quests", arcade_module.key.Q)
         self.bind("show_quests", arcade_module.key.J)

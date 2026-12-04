@@ -191,7 +191,12 @@ without a line here.
   one), refusing a malformed value with the validator's reason, so `mesh author apply`, MCP and AI plans can author
   them; Studio's inspector has no fields for them yet.
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
-  [interaction_debugger.md](interaction_debugger.md)
+  [interaction_debugger.md](interaction_debugger.md). Two things in reach at once (a bed and the chest at its foot):
+  action `interact_next` (R, gamepad RB, rebindable in `input_bindings`) moves E to the next one, best first, round
+  again after the last; the choice holds while the same things stay in reach and resets when that set changes. The
+  engine's prompt adds "· R next" then; a game's own prompt reads `others` (how many more are in reach) on the
+  provider's `InteractionCandidate` (`engine.interaction.resolve_interaction_candidate`, what E uses). Facing is
+  still 4-way: the next one is reached by R, not by turning.
 - **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits
   `set_trigger_zone`, `remove_trigger_zone`.
 - **Events, flags, counters** - `ListenForEvent`, `EmitEventOnEvent`, `SetGameStateOnEvent`,
@@ -261,7 +266,8 @@ without a line here.
 - **Runtime debugger** - an AI reads a running play-test's state. [runtime_debugger.md](runtime_debugger.md)
 - **AI playtesting** - an AI plays a running play-test. [ai_playtesting.md](ai_playtesting.md)
 - **Dev console** - in-game commands. [console.md](console.md)
-- **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9.
+- **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9;
+  `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.

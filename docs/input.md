@@ -10,6 +10,7 @@ Engine fallback defaults are bound via `InputManager.bind_default_actions(arcade
 | --- | --- |
 | `attack` | `SPACE` |
 | `interact` | `E` |
+| `interact_next` | `R` |
 | `move_down` | `S, DOWN` |
 | `move_left` | `A, LEFT` |
 | `move_right` | `D, MOTION_RIGHT` |
