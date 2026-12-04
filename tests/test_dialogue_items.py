@@ -118,7 +118,11 @@ def test_a_take_makes_room_for_a_give_in_the_same_choice() -> None:
     assert window.toasts == ["Handed over: Supply Crate", "Received: Supply Crate"]
 
 
-def test_an_unknown_item_refuses_the_choice_but_is_not_toasted_to_players(caplog: pytest.LogCaptureFixture) -> None:
+def test_an_unknown_item_refuses_the_choice_but_is_not_toasted_to_players(caplog: pytest.LogCaptureFixture,
+                                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.behaviours import dialogue as dialogue_module
+
+    monkeypatch.setattr(dialogue_module._LOG, "propagate", True)  # (engine loggers don't propagate: let caplog see it)
     dialogue, window = _talk([{"id": "b", "text": "Bogus", "give_item": "no_such_item", "end": True}])
     with caplog.at_level("WARNING"):
         _pick(dialogue, window, "b")
@@ -153,3 +157,10 @@ def test_duplicate_entries_are_summed_before_checking() -> None:
     dialogue, window = _talk([{"id": "a", "text": "Pay", "take_item": ["rope", "rope"], "end": True}])
     _inv(window)._state["rope"] = 1  # (an item the database may not know: held directly)
     assert not dialogue._choice_is_available(dialogue._graph_nodes["root"]["choices"][0])
+
+
+def test_asking_what_a_choice_needs_creates_no_inventory() -> None:
+    dialogue, window = _talk([{"id": "a", "text": "x", "require_items": "rope", "end": True}])
+    window.game_state.values.pop("inventory", None)
+    assert not dialogue._choice_is_available(dialogue._graph_nodes["root"]["choices"][0])
+    assert "inventory" not in window.game_state.values  # (reading changes nothing: the runtime diagnose relies on it)

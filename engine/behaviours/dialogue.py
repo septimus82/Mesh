@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import logging
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping, Tuple
 
 if TYPE_CHECKING:
@@ -13,10 +12,11 @@ if TYPE_CHECKING:
 from ..events import MeshEvent
 from ..i18n import tr
 from ..inventory import Inventory, get_or_create_inventory, load_item_database, parse_item_specs
+from ..log_utils import get_logger
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
-_LOG = logging.getLogger(__name__)
+_LOG = get_logger(__name__)
 
 
 def items_missing(needed: Iterable[tuple[str, int]], held: Callable[[str], int]) -> list[tuple[str, int]]:
@@ -26,6 +26,13 @@ def items_missing(needed: Iterable[tuple[str, int]], held: Callable[[str], int])
     for item_id, count in needed:  # (["rope", "rope"] needs two)
         totals[item_id] = totals.get(item_id, 0) + count
     return [(item_id, count) for item_id, count in totals.items() if held(item_id) < count]
+
+
+def _held(values: Mapping[str, Any]) -> Inventory:
+    """A copy of the player's inventory, read without creating one: asking what a choice needs changes nothing."""
+    bucket = values.get("inventory")
+    items = bucket.get("items") if isinstance(bucket, Mapping) else None
+    return Inventory({"items": {k: int(v) for k, v in items.items()} if isinstance(items, Mapping) else {}})
 
 
 def choice_items_missing(choice: Mapping[str, Any], held: Callable[[str], int]) -> list[tuple[str, int]]:
@@ -681,7 +688,7 @@ class Dialogue(Behaviour):
                 return False
         window_state = getattr(self.window, "game_state", None)
         values = getattr(window_state, "values", None)
-        if values is not None and choice_items_missing(choice, get_or_create_inventory(values).get_count):
+        if values is not None and choice_items_missing(choice, _held(values).get_count):
             return False  # (greyed like a flag-gated choice while the player lacks the items)
         return True
 
@@ -811,7 +818,7 @@ class Dialogue(Behaviour):
         values = getattr(getattr(self.window, "game_state", None), "values", None)
         if values is None:
             return False
-        trial = Inventory({"items": dict(get_or_create_inventory(values).list_items())})
+        trial = _held(values)
         for item_id, count in choice.get("take_item") or []:
             trial.remove_item(item_id, count)
         known = load_item_database()
