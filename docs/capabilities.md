@@ -39,6 +39,20 @@ without a line here.
   close, wide; view, pitch, fov, height, bounded, ortho).
 - **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
   `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
+- **Distant backdrop** - a panorama picture behind everything, in place of the sky colour, as if infinitely far and
+  fixed to the world: turning the camera scrolls it, tilting it moves it up or down, moving it never shifts it; hard
+  pixels, square on screen. `settings.hd2d.backdrop`: `image`; `span` (degrees round the camera its width covers,
+  repeating; default the room's game camera's view across a 16:9 screen); `horizon` (optional: the picture's row on the
+  world's horizon, 0 top, 1 bottom, beyond allowed; default its middle row at the game camera's view centre); `tint`.
+  Room edit `set_hd2d_backdrop` (`image` None: off). With the defaults a 16:9 picture's width fills the game's screen
+  and its height all but slivers at the top corners and bottom edge (1-4% of the screen at the presets): draw it
+  3:2 to cover the screen; make
+  it about as wide in pixels as the game's screen for 1:1 pixels. Its middle faces north (the game's camera). A camera
+  tilted up at run time (a reveal) sees it lower on screen, the sky colour above it: draw it taller than 16:9 (it
+  grows up and down from its middle row) or use `horizon` for that. The sky colour
+  shows above, below and through it. Not hazed (blurred by depth of field as the farthest thing), graded; unlit, never
+  glows. One layer. Shared (online) rooms draw it too. Not in Studio's panels (room edit only).
+  [engine/hd2d/backdrop.py](../engine/hd2d/backdrop.py)
 - **Shadows** - sun and lamp shadows: `settings.hd2d.shadows` (on by default), `settings.hd2d.shadow_resolution`
   (1024/2048/4096); room edit `set_hd2d_shadows`.
 - **Ground: sculpt, paint, edges** - `settings.hd2d.ground`; Studio **Sculpt** / **Paint**; room edits
@@ -221,7 +235,7 @@ without a line here.
   [input.md](input.md)
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
-- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model and ground texture named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
+- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
 - **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
   Not an online or MMO service. [networking/README.md](networking/README.md)
 - **Game Python** - a game's own `main.py`; only `engine.public_api` is a stable API. No plugin system.

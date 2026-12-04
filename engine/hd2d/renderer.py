@@ -23,6 +23,8 @@ from typing import Any, Callable, Iterable, Iterator
 from PIL import Image
 
 from engine import surface_fx
+from engine.hd2d.backdrop import BACKDROP_FS
+from engine.hd2d.backdrop import layout as backdrop_layout
 from engine.hd2d.bloom import OUTPUTS, BloomPass
 from engine.hd2d.composite import FinalComposite, final_stage, overlay_after
 from engine.hd2d.dof import DofPass, blur_radius, character_band, dof_unavailable_reason, taps_for, view_depth
@@ -451,8 +453,8 @@ class Camera:
         back = math.cos(p) * self.distance
         return (self.target[0] - fx * back, self.target[1] - fy * back, self.target[2] + math.sin(p) * self.distance)
 
-    def ray(self, ndc_x: float, ndc_y: float, aspect: float) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-        """The world ray (origin, unit direction) through a point of the picture (-1 .. 1 across and up)."""
+    def basis(self) -> tuple[list[float], list[float], list[float]]:
+        """Its forward, right and up directions (unit; shake aside: it slides the view, never turns it)."""
         eye, t = self.eye(), self.target
         f = [t[i] - eye[i] for i in range(3)]
         n = math.sqrt(sum(v * v for v in f)) or 1.0
@@ -461,6 +463,12 @@ class Camera:
         n = math.sqrt(s[0] ** 2 + s[1] ** 2) or 1.0
         s = [s[0] / n, s[1] / n, 0.0]
         u = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]]
+        return f, s, u
+
+    def ray(self, ndc_x: float, ndc_y: float, aspect: float) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+        """The world ray (origin, unit direction) through a point of the picture (-1 .. 1 across and up)."""
+        eye = self.eye()
+        f, s, u = self.basis()
         half_h = math.tan(math.radians(self.fov) / 2)
         if self.ortho:
             hh, hw = self.distance * half_h, self.distance * half_h * aspect
@@ -857,6 +865,12 @@ class Hd2dRenderer:
         self._bloom: BloomPass | None = None
         self.bloom_unavailable: str | None = None  # why it's off on this computer (the driver refused it)
         self.last_bloom: dict[str, Any] | None = None  # the last frame's (passes, levels, base size); None: none
+        # The room's backdrop (settings.backdrop, engine.hd2d.backdrop, E42): its program and picture are made the first
+        # frame that has it (and again when it changes), freed when it goes. A picture that can't be read leaves the
+        # sky colour, the reason kept (``backdrop_error``) and logged once.
+        self._backdrop_for: Any = None  # the settings.backdrop the program and texture below were made for
+        self._backdrop_gl: tuple[Any, Any] | None = None  # (program, texture)
+        self.backdrop_error: str | None = None
         self.water: Any = None  # the room's puddles and ponds on the GPU (engine.water; made when it has any)
         self.water_error: str | None = None  # why they're off in this room, if the GPU refused them
         self.preview: tuple[str, tuple[float, ...]] | None = None  # a model about to be placed (Mesh Studio)
@@ -1289,7 +1303,8 @@ class Hd2dRenderer:
                    + self.precipitation.gl_objects() + (self.water.gl_objects() if self.water is not None else [])
                    + (self._dof_pass.gl_objects() if self._dof_pass is not None else [])
                    + (self._composite.gl_objects() if self._composite is not None else [])
-                   + (self._bloom.gl_objects() if self._bloom is not None else []))
+                   + (self._bloom.gl_objects() if self._bloom is not None else [])
+                   + list(self._backdrop_gl or ()))
         return [o for o in objects if o is not None]
 
     def release(self) -> None:
@@ -1329,6 +1344,7 @@ class Hd2dRenderer:
             self._composite.release()
             self._composite = None
         self._free_bloom()
+        self._free_backdrop()
         if self.ground_prog is not None:
             self.ground_prog.delete()
             self.ground_prog = None
@@ -1786,6 +1802,8 @@ class Hd2dRenderer:
         world.clear(color=(*(round(c * 255) for c in self.settings.sky), 255), depth=1.0)
         if bloom is not None:
             bloom[0].clear_emission()
+        if solid is None:
+            self._draw_backdrop(cam, size[0] / max(1, size[1]))
         ctx.enable(ctx.DEPTH_TEST)
         fires = self._fires(cam.target) if solid is None else []
         mp = self.mesh_prog
@@ -1921,6 +1939,67 @@ class Hd2dRenderer:
         if lines_after and overlay is not None:  # Studio's lines over the picture, sharp (_overlay_after)
             self._overlay_after(fbo, previous, overlay, vp, viewport)
         return pixels
+
+    def _backdrop_frame(self) -> tuple[Any, Any] | None:
+        """The backdrop's (program, texture) for the room's settings now, made (or remade) when they changed; None: off,
+        or its picture can't be used (the sky colour; ``backdrop_error`` says why)."""
+        want = self.settings.backdrop
+        if want == self._backdrop_for:
+            return self._backdrop_gl
+        self._free_backdrop()
+        self._backdrop_for, self.backdrop_error = want, None
+        if want is None:
+            return None
+        from engine.hd2d.settings import Hd2dSettingsError  # noqa: PLC0415
+
+        ctx = self.ctx
+        made: list[Any] = []  # (what a failure part-way frees: nothing is kept, the setting is not tried again)
+        try:
+            with Image.open(self._resolve(want.image)) as img:
+                img.load()
+                limit = int(ctx.info.MAX_TEXTURE_SIZE)
+                if max(img.size) > limit:
+                    raise ValueError(f"it is {img.size[0]} x {img.size[1]} pixels; this computer draws at most {limit}")
+                rgba = img.convert("RGBA")
+            made.append(ctx.program(vertex_shader=BLIT_VS, fragment_shader=BACKDROP_FS))
+            made.append(ctx.texture(rgba.size, components=4, data=rgba.tobytes(), filter=(ctx.NEAREST, ctx.NEAREST)))
+        except _gpu_refused() + (OSError, SyntaxError, ValueError, Hd2dSettingsError, Image.DecompressionBombError) as exc:
+            for obj in made:
+                obj.delete()
+            self.backdrop_error = f"the backdrop '{want.image}' can't be drawn ({exc}): the sky colour shows instead"
+            logger.error("[Mesh][HD-2D] %s", self.backdrop_error)
+            return None
+        program, texture = made
+        texture.wrap_x, texture.wrap_y = ctx.REPEAT, ctx.CLAMP_TO_EDGE
+        self._backdrop_gl = (program, texture)
+        return self._backdrop_gl
+
+    def _draw_backdrop(self, cam: Camera, aspect: float) -> None:
+        """The room's backdrop into the world just cleared to its sky colour, without depth: behind everything."""
+        made = self._backdrop_frame()
+        if made is None:
+            return
+        program, texture = made
+        b, game = self.settings.backdrop, self.settings.camera  # (placed by the room's game camera as authored: fixed
+        span, horizon = backdrop_layout(b, (texture.width, texture.height), game.pitch, game.fov)  # to the world)
+        half_h = math.tan(math.radians(cam.fov) / 2)
+        f, s, u = cam.basis()
+        program["u_f"], program["u_s"], program["u_u"] = tuple(f), tuple(s), tuple(u)
+        program["u_half"] = (half_h * aspect, half_h)
+        program["u_span"], program["u_horizon"] = math.radians(span), horizon
+        program["u_ratio"] = texture.width / texture.height
+        program["u_tint"], program["u_sky"] = b.tint, tuple(self.settings.sky)
+        program["u_tex"] = 0
+        texture.use(0)
+        with self.ctx.enabled_only():  # (no depth test: no depth written, the world's depth stays the far plane)
+            self._blit.render(program)
+        self.draw_calls += 1
+
+    def _free_backdrop(self) -> None:
+        if self._backdrop_gl is not None:
+            for obj in self._backdrop_gl:
+                obj.delete()
+        self._backdrop_gl, self._backdrop_for = None, None
 
     def _haze_uniforms(self, haze: Any) -> dict[str, Any]:
         """The composite's haze values for ``haze``, lit as the room's open ground is (engine.hd2d.haze.light_of):

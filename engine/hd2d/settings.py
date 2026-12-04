@@ -20,7 +20,8 @@ puddles and ponds mirror what stands above them: ``"full"`` (a copy of the frame
 half-size copy: a quarter of the memory, coarser mirror images) or ``"sky"`` (the sky's colour only, no copy).
 ``depth_of_field`` is its lens blur (engine.hd2d.dof; no key: off). ``post`` is its colour grade and vignette
 (engine.hd2d.post; no key: off). ``haze`` is its atmospheric depth (engine.hd2d.haze; no key: off). ``bloom`` is
-its glow from what emits light (engine.hd2d.bloom; no key: off).
+its glow from what emits light (engine.hd2d.bloom; no key: off). ``backdrop`` is a distant panorama picture drawn
+behind everything in place of the ``sky`` colour (engine.hd2d.backdrop; no key: off).
 ``rivers`` are its streams (engine.hd2d.river: a list of ``{"id", "points": [[x, y, width, level], ...]}``, upstream
 to downstream).
 """
@@ -147,6 +148,8 @@ class Hd2dSettings:
     bloom: Any = None  # its glow (engine.hd2d.bloom.Bloom, M17-L4-4); None: off
     bloom_error: str | None = None  # why it was set aside (lenient: off, the reason kept)
     surface_error: str | None = None  # why a structure's footstep surface was set aside (lenient: none)
+    backdrop: Any = None  # its distant panorama (engine.hd2d.backdrop.Backdrop, E42); None: the sky colour alone
+    backdrop_error: str | None = None  # why it was set aside (lenient: off, the reason kept)
 
 
 def asset_path(value: Any, where: str) -> str:
@@ -211,7 +214,8 @@ def _bounds(value: Any, where: str) -> tuple[float, float, float, float] | None:
 
 # Every key settings.hd2d may hold. docs/capabilities.md names each one (tests/test_capabilities_catalogue.py).
 KEYS = frozenset({"structures", "ground", "camera", "sun", "ambient", "shadows", "shadow_resolution", "sky",
-                  "water_reflections", "scatter", "motion", "rivers", "depth_of_field", "post", "haze", "bloom"})
+                  "water_reflections", "scatter", "motion", "rivers", "depth_of_field", "post", "haze", "bloom",
+                  "backdrop"})
 
 
 def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, lenient: bool = False) -> Hd2dSettings:
@@ -395,6 +399,15 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         if not lenient:
             raise Hd2dSettingsError(str(exc)) from exc
         bloom, bloom_error = None, str(exc)  # (off, the reason kept; the rest of the room stands)
+    from engine.hd2d.backdrop import BackdropError, parse_backdrop  # noqa: PLC0415
+
+    backdrop_error = None
+    try:
+        backdrop = parse_backdrop(raw.get("backdrop"))
+    except BackdropError as exc:
+        if not lenient:
+            raise Hd2dSettingsError(str(exc)) from exc
+        backdrop, backdrop_error = None, str(exc)  # (off, the reason kept; the rest of the room stands)
     return Hd2dSettings(tuple(structures), ground, camera, (float(sun[0]), float(sun[1]), float(sun[2])),
                         _number(raw, "ambient", "settings.hd2d", 0.55, 0.0, 1.0), sun_color,
                         _number(sun_block, "intensity", "settings.hd2d.sun", 1.0, 0.0, 10.0), shadows=shadows,
@@ -402,7 +415,8 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
                         terrain_error=terrain_error, scatter=scatter, scatter_error=scatter_error, motion=motion,
                         motion_error=motion_error, rivers=rivers, rivers_error=rivers_error, depth_of_field=dof,
                         dof_error=dof_error, post=post, post_error=post_error, haze=haze, haze_error=haze_error,
-                        bloom=bloom, bloom_error=bloom_error, surface_error=surface_error)
+                        bloom=bloom, bloom_error=bloom_error, surface_error=surface_error, backdrop=backdrop,
+                        backdrop_error=backdrop_error)
 
 
 def rgb(value: Any) -> Rgb | None:
