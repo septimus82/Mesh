@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from engine.behaviours.dialogue import Dialogue
+from engine.behaviours.dialogue import Dialogue, items_missing
 from engine.inventory import get_or_create_inventory, parse_item_specs
 from tests.test_dialogue_interaction import DummyEntity, DummyWindow
 
@@ -72,26 +72,70 @@ def test_require_items_greys_the_choice_until_held_then_take_item_spends_it() ->
     assert window.toasts == ["Received: Healing Potion", "Handed over: Healing Potion"]
 
 
-def test_take_item_never_goes_below_zero_and_takes_what_is_held() -> None:
-    dialogue, window = _talk([{"id": "a", "text": "Pay", "take_item": {"id": "healing_potion", "count": 5}, "end": True}])
-    _inv(window).add_item("healing_potion", 2)
+def test_take_item_implies_its_own_requirement_so_it_never_goes_below_zero() -> None:
+    dialogue, window = _talk([{"id": "a", "text": "Pay", "take_item": {"id": "healing_potion", "count": 2}, "end": True}])
+    _inv(window).add_item("healing_potion", 1)
+    assert _disabled(window) == {"a": True}  # (holds 1, the take wants 2: no require_items needed)
+    _pick(dialogue, window, "a")
+    assert _inv(window).get_count("healing_potion") == 1 and window.toasts == [] and dialogue._active
+    _inv(window).add_item("healing_potion", 1)
     _pick(dialogue, window, "a")
     assert _inv(window).get_count("healing_potion") == 0
-    assert window.toasts == ["Handed over: Healing Potion x2"]
 
 
-def test_a_give_that_does_not_fit_gives_what_fits_and_says_why() -> None:
-    dialogue, window = _talk([{"id": "a", "text": "Take", "give_item": {"id": "supply_crate", "count": 2}, "end": True},
-                              {"id": "b", "text": "Bogus", "give_item": "no_such_item", "end": True}])
-    _pick(dialogue, window, "a")
+def test_a_refused_give_refuses_the_whole_choice_and_spends_nothing() -> None:
+    """The once-conversation reward: the player already holds the non-stackable crate (#652/#627, D7)."""
+    dialogue, window = _talk([{"id": "reward", "text": "Accept reward", "give_item": "supply_crate",
+                               "set_flags": {"rewarded": True}, "inc_counters": {"gold": 5}, "end": True}])
+    dialogue.once = True
+    window.set_flag = lambda name, value: window.game_state.flags.__setitem__(name, value)
+    window.inc_counter = lambda name, step: window.game_state.values.__setitem__(name, step)
+    _inv(window).add_item("supply_crate")
+    _pick(dialogue, window, "reward")
+    assert window.toasts == ["Can't carry any more Supply Crate"]
+    assert window.game_state.flags == {} and "gold" not in window.game_state.values
+    assert dialogue._choice_history == set() and dialogue._active  # (not spent; the line is still open)
+    assert _disabled(window) == {"reward": False}
+
+
+def test_a_shop_choice_with_a_full_bag_charges_nothing() -> None:
+    dialogue, window = _talk([{"id": "buy", "text": "Buy a potion", "inc_counters": {"gold": -10},
+                               "give_item": "healing_potion", "end": True}])
+    window.set_flag = lambda *_: None
+    window.inc_counter = lambda name, step: window.game_state.values.__setitem__(name, step)
+    _inv(window).add_item("healing_potion", 10)  # (a full stack)
+    _pick(dialogue, window, "buy")
+    assert "gold" not in window.game_state.values and window.toasts == ["Can't carry any more Healing Potion"]
+    assert _inv(window).get_count("healing_potion") == 10
+
+
+def test_a_take_makes_room_for_a_give_in_the_same_choice() -> None:
+    dialogue, window = _talk([{"id": "swap", "text": "Swap", "take_item": "supply_crate",
+                               "give_item": "supply_crate", "end": True}])
+    _inv(window).add_item("supply_crate")
+    _pick(dialogue, window, "swap")
     assert _inv(window).get_count("supply_crate") == 1
-    assert window.toasts == ["Received: Supply Crate", "Can't carry any more Supply Crate"]
+    assert window.toasts == ["Handed over: Supply Crate", "Received: Supply Crate"]
 
 
-def test_an_unknown_item_is_refused_with_a_toast() -> None:
+def test_an_unknown_item_refuses_the_choice_but_is_not_toasted_to_players(caplog: pytest.LogCaptureFixture) -> None:
     dialogue, window = _talk([{"id": "b", "text": "Bogus", "give_item": "no_such_item", "end": True}])
-    _pick(dialogue, window, "b")
-    assert window.toasts == ["Unknown item 'no_such_item' (not in assets/data/items.json)"]
+    with caplog.at_level("WARNING"):
+        _pick(dialogue, window, "b")
+    assert window.toasts == [] and dialogue._active
+    assert "no_such_item" in caplog.text  # (the creator's log)
+
+
+def test_items_missing_is_the_one_rule() -> None:
+    held = {"rope": 1}.get
+    assert items_missing([("rope", 1)], lambda i: held(i, 0)) == []
+    assert items_missing([("rope", 2), ("coin", 1)], lambda i: held(i, 0)) == [("rope", 2), ("coin", 1)]
+
+
+def test_availability_tolerates_a_window_without_game_state() -> None:
+    dialogue, window = _talk([{"id": "a", "text": "x", "require_items": "rope", "end": True}])
+    del window.game_state
+    assert dialogue._choice_is_available(dialogue._graph_nodes["root"]["choices"][0])
 
 
 def test_malformed_values_are_ignored_at_runtime_and_raise_in_the_parser() -> None:

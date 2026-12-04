@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 from engine.swallowed_exceptions import _log_swallow
 
 from .behaviours import load_builtin_behaviours
+from .behaviours.dialogue import choice_item_errors
 from .behaviours.registry import get_behaviour_info, get_behaviour_param_defs
 from .diagnostics import error as diag_error
 from .diagnostics import warn as diag_warn
@@ -1107,6 +1108,9 @@ class SceneLoader:
                 info,
                 report,
             )
+            if behaviour_name == "Dialogue":
+                for problem in choice_item_errors(config.get("dialogue")):
+                    report.add_error(f"{entity_label} behaviour_config[Dialogue]: {problem}")
 
     def _require_string(
         self,

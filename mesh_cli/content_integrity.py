@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel, sort_diagnostics
-from engine.inventory import parse_item_specs
 from engine.log_utils import normalize_path
 from engine.persistence_io import dumps_json_deterministic
 
@@ -607,13 +606,6 @@ def scan_dialogues(
                             collector.error(code="content.dialogues.invalid_choice_next", file=file, pointer=_ptr(choice_ptr, "next"), message=f"choice next node '{choice_next.strip()}' does not exist")
                         if not choice_end and choice_next is None:
                             collector.warning(code="content.dialogues.choice_terminal", file=file, pointer=choice_ptr, message="choice has no 'next' and no 'end': true")
-
-                        for items_key in ("give_item", "take_item", "require_items"):
-                            try:
-                                parse_item_specs(choice.get(items_key))
-                            except ValueError as exc:
-                                collector.error(code="content.dialogues.invalid_items", file=file, pointer=_ptr(choice_ptr, items_key),
-                                                message=f"{items_key}: {exc}")
 
                         emit_event = choice.get("emit_event")
                         if isinstance(emit_event, str):

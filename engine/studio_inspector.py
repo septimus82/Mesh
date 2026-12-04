@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING, Any, Callable
 import engine.optional_arcade as optional_arcade
 from engine import behaviour_guide
 from engine import project_ops as ops
+from engine.behaviours.dialogue import items_missing
+from engine.inventory import parse_item_specs
 from engine.studio_ui import C_ERROR, C_FIELD, C_MUTED, C_OK, C_TEXT, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, ask_path, gui
 
 if TYPE_CHECKING:
@@ -1199,6 +1201,7 @@ class InspectorMixin:
             for choice in choices:
                 missing = [f for f in choice.get("require_flags") or [] if f not in state["flags"]]
                 blocked = [f for f in choice.get("forbid_flags") or [] if f in state["flags"]]
+                missing = missing + [item for item, _count in self._preview_items_missing(choice, state)]
                 reason = f"  (needs {_names(missing)})" if missing else (f"  (not with {_names(blocked)})" if blocked else "")
                 rows.add(self._button(_short(choice.get("text", ""), 30) + reason, partial(self._preview_choose, choice), width=width,
                                       disabled=bool(missing or blocked)))
@@ -1212,8 +1215,25 @@ class InspectorMixin:
         row.add(self._button("Back to editing", self._end_preview, width=150))
         rows.add(row)
 
+    @staticmethod
+    def _preview_items(choice: dict[str, Any], key: str) -> list[tuple[str, int]]:
+        try:
+            return parse_item_specs(choice.get(key))
+        except ValueError:  # (the scene validator names it)
+            return []
+
+    def _preview_items_missing(self, choice: dict[str, Any], state: dict[str, Any]) -> list[tuple[str, int]]:
+        """What the pretend player lacks for ``choice``: the game's rule (``items_missing``) over their pretend items."""
+        needed = [*self._preview_items(choice, "require_items"), *self._preview_items(choice, "take_item")]
+        return items_missing(needed, lambda item_id: state.setdefault("items", {}).get(item_id, 0))
+
     def _preview_choose(self, choice: dict[str, Any]) -> None:
         state = self.preview or {}
+        items = state.setdefault("items", {})
+        for item_id, count in self._preview_items(choice, "take_item"):
+            items[item_id] = max(0, items.get(item_id, 0) - count)
+        for item_id, count in self._preview_items(choice, "give_item"):
+            items[item_id] = items.get(item_id, 0) + count
         state["flags"] |= set((choice.get("set_flags") or {}).keys())
         state["flags"] -= set(choice.get("clear_flags") or [])
         for name, step in (choice.get("inc_counters") or {}).items():
