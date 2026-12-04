@@ -1276,6 +1276,8 @@ def environment_problems(scene: Dict[str, Any]) -> list[str]:
         parse_exposure(settings.get("weather_exposure"))
     except SceneParticlesError as exc:
         problems.append(f"settings.particles: {exc}")
+    if not isinstance(settings.get("wet_ground", False), bool):
+        problems.append(f"settings.wet_ground must be true or false (got {settings.get('wet_ground')!r})")
     if settings.get("hd2d") is not None:
         w, h = settings.get("world_width"), settings.get("world_height")
         size = (float(w), float(h)) if isinstance(w, (int, float)) and isinstance(h, (int, float)) else None

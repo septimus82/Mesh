@@ -368,14 +368,6 @@ def _listener(window: Any, scape: Soundscape) -> tuple[float, float, float] | No
     return (at[0], at[1], 0.0) if at is not None else None
 
 
-def _rain_rate(window: Any) -> float:
-    from engine.water import rain_rate  # noqa: PLC0415
-
-    renderer = getattr(window, "hd2d_renderer", None)
-    layer = getattr(renderer, "particles", None) if renderer is not None else getattr(window, "scene_particles", None)
-    return rain_rate(layer.effects, layer.enabled) if layer is not None else 0.0
-
-
 def _ease(now: float, target: float, dt: float, seconds: float) -> float:
     return target if seconds <= 0 else now + (target - now) * min(1.0, dt / seconds)
 
@@ -480,9 +472,11 @@ def update(window: Any, dt: float) -> None:
             chosen.add(key)
             per_sound[sound] = per_sound.get(sound, 0) + 1
 
+    from engine.water import room_rain  # noqa: PLC0415
+
     weather = scape.weather
     outside = scape.indoor and weather.indoors  # (Milestone 21C2: an indoor room hearing the weather outside it)
-    rain_target = min(1.0, scape.outside_rain if outside else _rain_rate(window)) * weather.rain_volume \
+    rain_target = min(1.0, scape.outside_rain if outside else room_rain(window)) * weather.rain_volume \
         if weather.rain else 0.0
     wind_target = 0.0
     if weather.wind and scape.wind is not None and not scape.wind.calm:

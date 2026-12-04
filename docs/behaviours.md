@@ -438,6 +438,7 @@ Rolls item/gold drops when a configured event fires.
 | seed | Optional RNG seed for deterministic rolls. | int | - |
 | coins | Coin tiers ({value, sprite[, sound, scale]}): rolled gold is dropped as coins to collect. | array | [] |
 | currency | The counter gold is paid into. | string | gold |
+| scatter | How far coins land from where the entity fell: [nearest, farthest] px. | array | [8.0, 22.0] |
 
 Example configuration snippet:
 ```json
@@ -1583,7 +1584,7 @@ Footstep effects: dust, footprints and wet prints matching the ground it walks o
 | preset | standard, subtle or strong | string | standard |
 | dust | Dust, 0-2 (-1: the preset's) | float | -1.0 |
 | footprint_lifetime | How long a footprint lasts, s (-1: the preset's) | float | -1.0 |
-| wet_prints | Wet footprints after walking through water | bool | True |
+| wet_prints | Wet footprints out of water or on rain-wet ground | bool | True |
 | footprint_opacity | How dark a fresh footprint is, 0-1 (-1: the preset's) | float | -1.0 |
 | stride | A step every this many px walked (0: from its height) | float | 0.0 |
 | contact_frames | Its walk's frames where a foot comes down (empty: by distance walked) | array | [] |

@@ -1019,6 +1019,22 @@ def set_weather_exposure(scene: Doc, exposure: Any) -> Doc:
     return _checked(scene, out)
 
 
+def set_wet_ground(scene: Doc, wet: bool) -> Doc:
+    """Whether the room's ground is wet without rain, after the rain (``settings.wet_ground``): footprints of
+    characters with SurfaceFX are wet prints on stone, wood, earth, sand and snow. Rain falling wets it anyway."""
+    if not isinstance(wet, bool):
+        raise OpError(f"wet must be true or false (got {wet!r})")
+    out = copy.deepcopy(scene)
+    settings = out.get("settings")
+    if settings is not None and not isinstance(settings, dict):
+        raise OpError("This room's settings aren't readable.")
+    if wet:
+        out.setdefault("settings", {})["wet_ground"] = True
+    elif settings:
+        settings.pop("wet_ground", None)
+    return _checked(scene, out)
+
+
 # --- water surfaces (Milestone 19A) -----------------------------------------------------------------------------
 
 def water_of(entity: Doc) -> Doc | None:

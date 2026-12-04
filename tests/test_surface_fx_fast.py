@@ -464,3 +464,72 @@ def test_a_gpu_refusal_turns_the_marks_off_for_the_room_said_once(path: str, mon
     assert marks.layer is None and layer.released == 1 and marks.draw_calls == 0  # off, its GPU objects freed
     assert len(said) == 1 and "the driver says no" in said[0]  # said once
     assert marks.prints  # (the room carries on: only the drawing is off)
+
+
+# --- wet ground (E46): rain, or the room's settings.wet_ground ----------------------------------------------------
+
+def _rain(room: Any, on: bool = True) -> Any:
+    room.scene_particles = SimpleNamespace(effects=(SimpleNamespace(preset="rain", count=3000, speed=1.0),),
+                                           enabled=[on])
+    return room
+
+
+def test_in_the_rain_every_step_on_stone_leaves_a_full_wet_print_and_wet_sand_raises_no_dust(underfoot: None) -> None:
+    room = _rain(_room())
+    walker, b = _walker(room, 400.0, 200.0)  # stone (dry: no prints)
+    _go(room, walker, b, (3.0, 0.0), 60)
+    marks = fx.marks_of(room)
+    assert b.steps == 11 and len(marks.prints) == 11 and all(p[3] == fx.WET_RGB for p in marks.prints)
+    assert {round(p[2], 6) for p in marks.prints} == {0.7}  # (as dark as a fresh print: no fading trail)
+    room = _rain(_room())
+    walker, b = _walker(room, 100.0, 200.0)  # sand
+    _go(room, walker, b, (3.0, 0.0), 60)
+    assert all(p[3] == fx.WET_RGB for p in fx.marks_of(room).prints) and not fx.marks_of(room).puffs
+    walker.center_x, walker.bottom = 100.0, 500.0  # grass: never a wet print
+    fx.marks_of(room).prints.clear()
+    _go(room, walker, b, (3.0, 0.0), 30)
+    assert not fx.marks_of(room).prints
+
+
+def test_rain_switched_off_wet_prints_off_or_no_rain_leave_stone_unmarked(underfoot: None) -> None:
+    for room, config in ((_rain(_room(), on=False), {}), (_rain(_room()), {"wet_prints": False}), (_room(), {})):
+        walker, b = _walker(room, 400.0, 200.0, **config)
+        _go(room, walker, b, (3.0, 0.0), 60)
+        assert b.steps == 11 and not fx.marks_of(room).prints
+
+
+def test_the_rooms_wet_ground_wets_the_feet_without_rain(underfoot: None) -> None:
+    room = _room()
+    room.scene_controller.scene_settings = {"wet_ground": True}
+    walker, b = _walker(room, 400.0, 200.0)
+    _go(room, walker, b, (3.0, 0.0), 60)
+    assert len(fx.marks_of(room).prints) == 11 and all(p[3] == fx.WET_RGB for p in fx.marks_of(room).prints)
+    room.scene_controller.scene_settings = {"wet_ground": "yes"}  # (only true is wet)
+    assert not fx.ground_wet(room, 400.0, 200.0, 0.0)
+
+
+def test_an_hd2d_floor_over_the_head_keeps_the_ground_under_it_dry() -> None:
+    def world(*heights: float) -> Any:
+        return SimpleNamespace(heights_at=lambda x, y: [(h, None) for h in heights])
+
+    room = _rain(SimpleNamespace(hd2d_renderer=None, hd2d_world=world(0.0), scene_controller=None))
+    assert fx.ground_wet(room, 64.0, 64.0, 0.0)  # (only the ground it stands on)
+    room.hd2d_world = world(0.0, 2.0)  # a deck 2 m up
+    assert not fx.ground_wet(room, 64.0, 64.0, 0.0) and fx.ground_wet(room, 64.0, 64.0, 2.0)  # (dry under, wet on it)
+    room.hd2d_world = world(0.0, 1.0)  # (a step or a low ledge beside: nothing over the head)
+    assert fx.ground_wet(room, 64.0, 64.0, 0.0)
+
+
+def test_wet_ground_is_set_and_cleared_by_its_edit_said_in_words_and_checked() -> None:
+    from engine import authoring
+    from engine import project_ops as ops
+    from engine.scene_loader import environment_problems
+
+    scene: dict[str, Any] = {"entities": [], "settings": {}}
+    wet = ops.set_wet_ground(scene, True)
+    assert wet["settings"]["wet_ground"] is True and "wet_ground" not in ops.set_wet_ground(wet, False)["settings"]
+    with pytest.raises(ops.OpError, match="true or false"):
+        ops.set_wet_ground(scene, "yes")
+    assert authoring._weather_lines("Yard", {}, {"wet_ground": True}) == ["Yard: ground wet without rain"]
+    assert environment_problems(wet) == [] and environment_problems({"settings": {"wet_ground": 1}}) == [
+        "settings.wet_ground must be true or false (got 1)"]

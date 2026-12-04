@@ -343,6 +343,14 @@ def rain_rate(effects: Any, enabled: Any) -> float:
     return min(2.0, rate)
 
 
+def room_rain(window: Any) -> float:
+    """``rain_rate`` of the rain falling in the window's room now: an HD-2D room's renderer's particles, else the 2D
+    room's (an indoor room's rain never falls: 0)."""
+    renderer = getattr(window, "hd2d_renderer", None)
+    layer = getattr(renderer, "particles", None) if renderer is not None else getattr(window, "scene_particles", None)
+    return rain_rate(layer.effects, layer.enabled) if layer is not None else 0.0
+
+
 VS = """
 #version 330
 uniform mat4 u_vp; uniform int u_flat;

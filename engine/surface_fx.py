@@ -10,6 +10,9 @@ Cosmetic only: nothing here changes movement, collision, saves or the network. D
 - **Water is the water's own**: a step in water draws nothing here (its ripples, splash, sound and ``water_step`` event
   stay with ``WaterSurface`` and the rivers' wading), so nothing is ever doubled. It wets the feet: the next few dry
   steps leave fading wet prints.
+- **Wet ground** (``ground_wet``): while the room's rain falls (``engine.water.room_rain``: never indoors), or its
+  ``settings.wet_ground`` is true (after the rain), every step on ground that takes wet prints leaves one, raising no
+  dust; not under an HD-2D structure's floor (a deck or a collider over the head). A roof with no collider is not seen.
 - **Marks** (prints and dust puffs) are plain tuples in a room store with hard caps (the oldest gives way), aged by the
   room's clock (``advance``: it stops while the game is paused); nothing is simulated per frame. ``reset`` on every
   room load empties it and frees the drawing layer; ``release`` on window close.
@@ -261,6 +264,23 @@ def surface_at(window: Any, x: float, y: float, z: float) -> tuple[str | None, f
         return terrain_surface(getattr(renderer, "terrain", None), x, y), z
     scene = getattr(window, "scene_controller", None)
     return tile_surface(getattr(scene, "tilemap_instance", None), x, y, marks_of(window).unknown), 0.0
+
+
+def ground_wet(window: Any, x: float, y: float, z: float) -> bool:
+    """Whether the ground is wet for feet at (x, y) px on a floor at ``z`` m: the room's rain falls or its
+    ``settings.wet_ground`` is true, and no HD-2D floor is over the head there."""
+    settings = getattr(getattr(window, "scene_controller", None), "scene_settings", None)
+    if not (isinstance(settings, dict) and settings.get("wet_ground") is True):
+        from engine.water import room_rain  # noqa: PLC0415
+
+        if room_rain(window) <= 0.0:
+            return False
+    world = getattr(window, "hd2d_world", None)
+    if world is None:
+        return True
+    from engine.hd2d.world import BODY  # noqa: PLC0415
+
+    return not any(h > z + BODY for h, _ in world.heights_at(x / PX_PER_M, y / PX_PER_M))
 
 
 # --- the room's marks -------------------------------------------------------------------------------------------
