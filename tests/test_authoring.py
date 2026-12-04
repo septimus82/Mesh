@@ -49,6 +49,24 @@ def test_a_batch_is_one_undo_step_and_refers_to_what_it_made(project: Project) -
     assert not project.can_undo()  # the whole batch was one step
 
 
+
+def test_set_choice_takes_items_and_required_counters_through_apply(project: Project) -> None:
+    params = {p["name"] for p in {d["op"]: d for d in authoring.describe()}["set_choice"]["params"]}
+    assert {"require_counters", "give_item", "take_item", "require_items"} <= params
+    authoring.apply(project, [*NPC_BATCH, {"op": "add_choice", "entity_id": "Sexton", "node_id": "root",
+                                           "text": "Buy a lantern"}])
+    authoring.apply(project, [{"op": "set_choice", "entity_id": "Sexton", "node_id": "root", "index": 0,
+                               "require_counters": {"gold": 5}, "give_item": "lantern",
+                               "take_item": {"id": "coin", "count": 5}, "require_items": "purse"}])
+    sexton = next(e for e in project.scene()["entities"] if e.get("name") == "Sexton")
+    choice = sexton["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["root"]["choices"][0]
+    assert {k: choice[k] for k in ("require_counters", "give_item", "take_item", "require_items")} == {
+        "require_counters": {"gold": 5.0}, "give_item": ["lantern"], "take_item": [{"id": "coin", "count": 5}],
+        "require_items": ["purse"]}
+    with pytest.raises(authoring.ChangeError, match="require_counters: counter 'gold': the amount must be a number"):
+        authoring.apply(project, [{"op": "set_choice", "entity_id": "Sexton", "node_id": "root", "index": 0,
+                                   "require_counters": {"gold": "five"}}])
+
 def test_a_refused_change_leaves_everything_as_it_was(project: Project) -> None:
     before = project.all_documents()
     with pytest.raises(authoring.ChangeError) as err:

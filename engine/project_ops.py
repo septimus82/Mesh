@@ -22,8 +22,10 @@ from typing import Any, Collection, Iterable, Iterator
 
 from engine.ai_ops import build_prefab_entity_definition
 from engine.behaviours import load_builtin_behaviours
+from engine.behaviours.dialogue import parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
 from engine.entity_paint_mode import make_entity_id
+from engine.inventory import parse_item_specs
 from engine.log_utils import get_logger
 from engine.pathfinding.nav_grid import NavGrid, build_nav_grid_from_scene_payload
 from engine.physics_model import Aabb
@@ -2361,8 +2363,13 @@ def add_choice(scene: Doc, entity_id: str, node_id: str, text: str = "Choice") -
 
 def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: Any = _UNSET, next_line: Any = _UNSET,
                require_flags: Any = _UNSET, forbid_flags: Any = _UNSET, set_flags: Any = _UNSET,
-               clear_flags: Any = _UNSET, add_counters: Any = _UNSET, once: Any = _UNSET) -> Doc:
-    """Edit a choice: its words, where it leads, what it needs and what it changes."""
+               clear_flags: Any = _UNSET, add_counters: Any = _UNSET, once: Any = _UNSET,
+               require_counters: Any = _UNSET, give_item: Any = _UNSET, take_item: Any = _UNSET,
+               require_items: Any = _UNSET) -> Doc:
+    """Edit a choice: its words, where it leads, what it needs and what it changes.
+
+    ``require_counters`` is ``{"gold": 50}``; ``give_item`` / ``take_item`` / ``require_items`` are an item id,
+    ``{"id": "rope", "count": 2}`` or a list of these. Empty (or None) removes any of them."""
     out = copy.deepcopy(scene)
     _config, _graph_doc, nodes = _graph(find_entity(out, entity_id))
     choices = _node(nodes, node_id).get("choices") or []
@@ -2404,6 +2411,25 @@ def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: An
             choice["once"] = True
         else:
             choice.pop("once", None)
+    if require_counters is not _UNSET:
+        try:  # (the game's and the scene validator's own rule)
+            amounts = parse_counter_amounts(require_counters or None)
+        except ValueError as exc:
+            raise OpError(f"require_counters: {exc}") from exc
+        if amounts:
+            choice["require_counters"] = amounts
+        else:
+            choice.pop("require_counters", None)
+    for key, value in (("give_item", give_item), ("take_item", take_item), ("require_items", require_items)):
+        if value is not _UNSET:
+            try:
+                specs = parse_item_specs(value or None)
+            except ValueError as exc:
+                raise OpError(f"{key}: {exc}") from exc
+            if specs:
+                choice[key] = [item if count == 1 else {"id": item, "count": count} for item, count in specs]
+            else:
+                choice.pop(key, None)
     return _checked(scene, out)
 
 
