@@ -156,6 +156,30 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         for name, (px, py) in at.items():  # (the depth there with none drawn: they write none)
             report["blend"][name]["bare_depth"] = hd.depth_at(int(px), size[1] - 1 - int(py))
 
+        # E39: in a dark room a glowing particle keeps its full colour and a plain one is dark
+        import dataclasses
+
+        lit_settings = hd.lighting.settings
+        hd.lighting.settings = dataclasses.replace(lit_settings, ambient=0.0, sun_intensity=0.0)
+        try:
+            game.step(1)
+            spots = {"plain": 224.0, "glow": 272.0}
+            night = []
+            for name, sx in spots.items():
+                one = _still(sx, player.bottom - 24.0, MAGENTA, 255.0, False)
+                one.glow = name == "glow"
+                night.append(one)
+            manager.system.spawn(night)
+            game.step(1)
+            picture = game.draw()
+            picture.convert("RGB").save(out / "night.png")
+            report["night"] = {name: _rgb(picture, *_on_screen(
+                hd, (sx / PIXELS_PER_METRE, (player.bottom - 24.0) / PIXELS_PER_METRE - PARTICLE_NUDGE,
+                     24.0 * stretch / PIXELS_PER_METRE), size)) for name, sx in spots.items()}
+        finally:
+            hd.lighting.settings = lit_settings
+            manager.clear()
+
         # E39: a ParticleEmitter aimed up with negative gravity (an ember) rises off the player's feet in the picture
         from engine.behaviours.particle_emitter import ParticleEmitter
         from engine.hd2d.renderer import particle_point
@@ -258,3 +282,9 @@ def test_an_ember_aimed_up_rises_in_the_picture_and_never_sinks_below_its_floor(
     assert first["pixels"] > 8 and later["pixels"] > 8, ember
     assert 0.0 <= rise0 < rise1 and ember["heights"][1] > ember["heights"][0] + 0.5, ember  # (m: it gains height)
     assert later["centroid"][1] < first["centroid"][1] - 5.0, ember  # (higher in the picture)
+
+
+def test_a_glowing_particle_stays_bright_in_a_dark_room_and_a_plain_one_goes_dark(seen: dict[str, Any]) -> None:
+    glow, plain = seen["night"]["glow"], seen["night"]["plain"]
+    assert glow[0] > 220 and glow[2] > 220 and glow[1] < 60, glow
+    assert max(plain) < 60, plain

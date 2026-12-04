@@ -44,7 +44,8 @@ class ParticleData:
     # Only an HD-2D room reads them (engine.hd2d.renderer.particle_point); None: no emitter known (on the floor there).
     base_y: float | None = None
     base_z: float = 0.0
-    # y (px) it comes to rest at, never passing it (a directed emitter's ash settles on its floor); None: no floor
+    glow: bool = False  # an HD-2D room draws it unlit and emitting (bloom), as a campfire's embers; a 2D room ignores it
+    # y (px) a particle moving down lands on (a directed emitter's ash settles on its floor); None: no floor
     floor: float | None = None
 
 
@@ -144,8 +145,10 @@ class ParticleSystem:
 
             particle.x += particle.vx * frame_scale
             particle.y += particle.vy * frame_scale
-            if particle.floor is not None and particle.y < particle.floor:
-                particle.y, particle.vx, particle.vy = particle.floor, 0.0, 0.0
+            if particle.floor is not None and particle.y < particle.floor and particle.vy < 0.0:  # (landing, not rising)
+                particle.y, particle.vy = particle.floor, 0.0
+                if particle.gravity_y < 0.0:  # (pulled down: it settles; a jet slides on)
+                    particle.vx = 0.0
             particle.age += dt_value
 
             t_norm = _normalized_age(particle.age, particle.life)

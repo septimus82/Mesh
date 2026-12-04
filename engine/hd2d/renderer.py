@@ -196,7 +196,8 @@ void main() {
 }
 """
 # #780: the room's effect particles (engine.particles): translucent (each its own fade), lit as the characters are,
-# never glowing (a 2D room's don't); depth-tested, written without depth (Hd2dRenderer._draw_effect_particles)
+# glowing only if asked (ParticleData.glow: a negative vertex alpha; a 2D room's never do); depth-tested, written
+# without depth (Hd2dRenderer._draw_effect_particles)
 PARTICLE_VS = """
 #version 330
 uniform mat4 u_vp;
@@ -210,8 +211,13 @@ in vec2 v_uv; in vec3 v_world; in float v_alpha;
 """ + OUTPUTS + LIGHTING_GLSL + """
 void main() {
     vec4 c = texture(u_tex, v_uv);
-    float a = c.a * v_alpha;
+    float a = c.a * abs(v_alpha);
     if (a < 0.004) discard;
+    if (v_alpha < 0.0) {  // a glowing particle (ParticleEmitter glow): unlit, and emitting as a campfire's embers do
+        f_color = vec4(c.rgb, a);
+        f_emit = vec4(mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, c.rgb)), a);
+        return;
+    }
     f_color = vec4(c.rgb * light_at(v_world, vec3(0.0, -1.0, 0.0), true), a);
     f_emit = vec4(0.0, 0.0, 0.0, a);
 }
@@ -1486,6 +1492,7 @@ class Hd2dRenderer:
         for tex, additive, members in sorted(groups.values(), key=lambda group: group[1]):
             first = len(idx)
             for particle, sprite, alpha in members:
+                alpha = -alpha if particle.glow else alpha  # (a negative alpha: glows; PARTICLE_FS)
                 half = abs(sprite.width) / PIXELS_PER_METRE / 2
                 h = abs(sprite.height) / PIXELS_PER_METRE * stretch / 2
                 x, y, z = particle_point(particle, stretch, ground, self.ground_height, h)
