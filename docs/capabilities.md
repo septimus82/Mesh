@@ -186,8 +186,10 @@ without a line here.
   greying rule with pretend items (not the full-bag refusal). `require_counters` (`{"gold": 50}`) greys a choice out
   the same way while any counter is below its amount; a fee is `require_counters: {"gold": 50}` with
   `inc_counters: {"gold": -50}` (a negative `inc_counters` alone needs nothing: counters can go below 0). Studio's
-  tester starts its pretend counters at 0 (only earlier `inc_counters` in the same test raise them). Not set by the
-  `set_choice` room edit, which keeps them (as the item keys).
+  tester starts its pretend counters at 0 (only earlier `inc_counters` in the same test raise them). The
+  `set_choice` room edit sets all four (`require_counters`, `give_item`, `take_item`, `require_items`; empty removes
+  one), refusing a malformed value with the validator's reason, so `mesh author apply`, MCP and AI plans can author
+  them; Studio's inspector has no fields for them yet.
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
   [interaction_debugger.md](interaction_debugger.md)
 - **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits

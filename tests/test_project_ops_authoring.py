@@ -122,6 +122,40 @@ def test_a_conversation_built_line_by_line_with_choices_runs_in_the_dialogue_beh
     assert [rule["node"] for rule in behaviour._graph_starts] == [done, dig]
 
 
+
+def test_set_choice_sets_and_clears_items_and_required_counters_with_the_games_rules() -> None:
+    """E22/E43 choice keys through the room edit (the game wrote require_counters into the room file by hand)."""
+    scene, grave = _with_grave()
+    scene, line = ops.add_line(scene, grave, text="A toll, traveller.")
+    scene = ops.add_choice(scene, grave, line, "Pay")
+    scene = ops.set_choice(scene, grave, line, 0, require_counters={"gold": 50}, give_item="pass",
+                           take_item={"id": "coin", "count": 2}, require_items=[" lamp ", {"id": "rope", "count": 1}])
+    choice = ops.conversation(ops.find_entity(scene, grave))["nodes"][line]["choices"][0]
+    assert choice == {"text": "Pay", "require_counters": {"gold": 50.0}, "give_item": ["pass"],
+                      "take_item": [{"id": "coin", "count": 2}], "require_items": ["lamp", "rope"]}
+    entity = type("E", (), {"mesh_name": "Grave", "mesh_entity_data": {}})()
+    ran = Dialogue(entity, None, **ops.find_entity(scene, grave)["behaviour_config"]["Dialogue"])
+    game = ran._graph_nodes[line]["choices"][0]  # the game reads what the edit wrote
+    assert (game["require_counters"], game["give_item"], game["take_item"], game["require_items"]) == (
+        {"gold": 50.0}, [("pass", 1)], [("coin", 2)], [("lamp", 1), ("rope", 1)])
+
+    for key, bad, reason in (("require_counters", {"gold": "lots"}, "the amount must be a number"),
+                             ("require_counters", 50, "needs an object of counter amounts"),
+                             ("give_item", {"id": "rope", "count": 0}, "count must be a whole number"),
+                             ("take_item", [""], "an item needs an id"),
+                             ("require_items", 7, "an item needs an id")):
+        with pytest.raises(ops.OpError, match=f"^{key}: .*{reason}"):
+            ops.set_choice(scene, grave, line, 0, **{key: bad})
+
+    cleared = scene
+    for key, empty in (("require_counters", {}), ("give_item", None), ("take_item", ""), ("require_items", [])):
+        cleared = ops.set_choice(cleared, grave, line, 0, **{key: empty})
+        assert key not in ops.conversation(ops.find_entity(cleared, grave))["nodes"][line]["choices"][0]
+    assert ops.conversation(ops.find_entity(cleared, grave))["nodes"][line]["choices"][0] == {"text": "Pay"}
+    kept = ops.set_choice(scene, grave, line, 0, text="Pay up")  # unnamed keys are left alone
+    assert ops.conversation(ops.find_entity(kept, grave))["nodes"][line]["choices"][0]["take_item"] == [
+        {"id": "coin", "count": 2}]
+
 def test_a_separate_line_follows_nothing() -> None:
     """Hollowmere: + Line silently ran the last line on into a new one meant for later (Milestone 11)."""
     scene, grave = _with_grave()
