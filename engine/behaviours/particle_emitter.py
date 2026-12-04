@@ -7,6 +7,7 @@ import random
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..hd2d.settings import PIXELS_PER_METRE
 from ..particles_core import (
     ParticleSystem,
     RateAccumulator,
@@ -69,6 +70,11 @@ class ParticleEmitter(Behaviour):
         "count": ParamDef(int, default=8, description="Burst particle count"),
         "rate": ParamDef(float, default=12.0, description="Particles per second"),
         "preset": ParamDef(str, default="", description="FX preset id"),
+        "angle_deg": ParamDef(float, default=0.0, description="Aim: degrees counter-clockwise from east, 90 = up (leave out: every way)"),
+        "spread_deg": ParamDef(float, default=0.0, description="Width of the aimed cone in degrees (with angle_deg)"),
+        "gravity": ParamDef(float, default=0.0, description="Pull down in px per frame per frame (negative: rises)"),
+        "wind": ParamDef(float, default=0.0, description="How far the room's wind (settings.wind) carries it (0 none, 1 full)"),
+        "glow": ParamDef(bool, default=False, description="HD-2D: drawn unlit and glowing (bloom), as embers; 2D: no effect"),
         "seed": ParamDef(str, default="", description="Optional RNG seed"),
         "emitter_id": ParamDef(str, default="", description="Stable id for per-emitter budgets"),
         "max_alive": ParamDef(int, default=0, description="Max alive particles for this emitter (0=unbounded)"),
@@ -184,6 +190,12 @@ class ParticleEmitter(Behaviour):
         max_alive = int(config_data.get("max_alive", 0))
         self._max_alive = max_alive if max_alive > 0 else 0
         self._emitter_id = self._resolve_emitter_id(str(config_data.get("emitter_id", "")))
+        aimed = merged_config.get("angle_deg") is not None  # (PARAM_DEFS fills self.config: ask the written config)
+        self._direction = math.radians(float(config_data.get("angle_deg", 0.0))) if aimed else None
+        self._spread = math.radians(max(0.0, float(config_data.get("spread_deg", 0.0))))
+        self._gravity = float(config_data.get("gravity", 0.0))
+        self._glow = bool(config_data.get("glow", False))
+        self._wind = float(config_data.get("wind", 0.0))
         self._rng = random.Random(_coerce_optional_int(config_data.get("seed")))
         self._rate_accum = RateAccumulator()
         self._burst_fired = False
@@ -237,16 +249,28 @@ class ParticleEmitter(Behaviour):
             sprite_rect=self._sprite_rect,
             additive=self._additive,
             emitter_id=self._emitter_id,
+            direction=self._direction,
+            spread=self._spread,
+            gravity_y=-self._gravity or 0.0,
         )
+        if self._wind:  # ponytail: the wind at birth, not its gusts; add per-frame wind if gusty drift matters
+            drift = self._wind_drift()
+            for particle in particles:
+                particle.vx += drift
         if self._spawn_cfg.get("shape") != "point":
             for particle in particles:
                 dx, dy = sample_spawn_offset(self._rng, self._spawn_cfg)
                 particle.x += dx
                 particle.y += dy
         for particle in particles:
+            particle.glow = self._glow
             particle.alpha_curve = self._alpha_curve
             particle.scale_curve = self._scale_curve
-        stamp_anchor(particles, anchor_of(self.entity))  # (an HD-2D room draws them from where the entity stands)
+        anchor = anchor_of(self.entity)
+        stamp_anchor(particles, anchor)  # (an HD-2D room draws them from where the entity stands)
+        if self._direction is not None and anchor is not None:  # (aimed: settles on its floor, never below it)
+            for particle in particles:
+                particle.floor = anchor[0]
         if self._anim_frames is not None:
             self._apply_animation_metadata(particles)
         elif self._random_frame_picker is not None:
@@ -254,6 +278,15 @@ class ParticleEmitter(Behaviour):
                 frame = self._random_frame_picker.pick(self._rng)
                 particle.sprite_rect = _frame_index_to_rect(frame, self._random_frame_picker.frame_size, self._random_frame_picker.grid_cols)
         system.spawn(particles)
+
+    def _wind_drift(self) -> float:
+        """The room's wind's east speed in px per frame, times ``wind``; HD-2D rooms only. North and south wind is not
+        shown (up is height in HD-2D: it would lift or sink the particle)."""
+        renderer = getattr(self.window, "hd2d_renderer", None)
+        wind = getattr(renderer, "wind", None)
+        if wind is None:
+            return 0.0
+        return float(wind.vector[0]) * self._wind * PIXELS_PER_METRE / 60.0
 
     def _apply_animation_metadata(self, particles: list[Any]) -> None:
         if not particles or self._anim_frames is None:
@@ -327,6 +360,14 @@ def validate_particle_emitter_config(config: dict[str, Any], *, allow_preset: bo
         _resolve_spawn_shape_config(config)
     except ValueError as exc:
         errors.append(str(exc))
+
+    for key in ("angle_deg", "spread_deg", "gravity", "wind"):
+        value = config.get(key)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)):
+            errors.append(f"{key} must be a number (got {value!r})")
+    wind = config.get("wind")
+    if isinstance(wind, (int, float)) and not isinstance(wind, bool) and math.isfinite(wind) and not 0.0 <= wind <= 1.0:
+        errors.append(f"wind must be from 0 to 1 (got {wind!r})")
 
     for key in ("alpha_curve", "scale_curve"):
         try:

@@ -196,7 +196,8 @@ void main() {
 }
 """
 # #780: the room's effect particles (engine.particles): translucent (each its own fade), lit as the characters are,
-# never glowing (a 2D room's don't); depth-tested, written without depth (Hd2dRenderer._draw_effect_particles)
+# glowing only if asked (ParticleData.glow: a negative vertex alpha; a 2D room's never do); depth-tested, written
+# without depth (Hd2dRenderer._draw_effect_particles)
 PARTICLE_VS = """
 #version 330
 uniform mat4 u_vp;
@@ -206,12 +207,19 @@ void main() { v_uv = in_uv; v_world = in_pos; v_alpha = in_alpha; gl_Position = 
 PARTICLE_FS = """
 #version 330
 uniform sampler2D u_tex;
+uniform float u_additive;  // 1 while drawing additive particles (ONE, ONE: alpha is not applied by the blend)
 in vec2 v_uv; in vec3 v_world; in float v_alpha;
 """ + OUTPUTS + LIGHTING_GLSL + """
 void main() {
     vec4 c = texture(u_tex, v_uv);
-    float a = c.a * v_alpha;
+    float a = c.a * abs(v_alpha);
     if (a < 0.004) discard;
+    if (v_alpha < 0.0) {  // a glowing particle (ParticleEmitter glow): unlit, and emitting as a campfire's embers do
+        float fade = mix(1.0, a, u_additive);  // (an additive glow fades with its alpha too)
+        f_color = vec4(c.rgb * fade, a);
+        f_emit = vec4(mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, c.rgb)) * fade, a);
+        return;
+    }
     f_color = vec4(c.rgb * light_at(v_world, vec3(0.0, -1.0, 0.0), true), a);
     f_emit = vec4(0.0, 0.0, 0.0, a);
 }
@@ -1491,6 +1499,7 @@ class Hd2dRenderer:
         for tex, additive, members in sorted(groups.values(), key=lambda group: group[1]):
             first = len(idx)
             for particle, sprite, alpha in members:
+                alpha = -alpha if particle.glow else alpha  # (a negative alpha: glows; PARTICLE_FS)
                 half = abs(sprite.width) / PIXELS_PER_METRE / 2
                 h = abs(sprite.height) / PIXELS_PER_METRE * stretch / 2
                 x, y, z = particle_point(particle, stretch, ground, self.ground_height, h)
@@ -1534,6 +1543,7 @@ class Hd2dRenderer:
             with ctx.enabled(ctx.BLEND):
                 for texture, additive, first, count in ranges:
                     ctx.blend_func = ctx.BLEND_ADDITIVE if additive else ctx.BLEND_DEFAULT
+                    prog["u_additive"] = 1.0 if additive else 0.0
                     texture.use(0)
                     geometry.render(prog, first=first, vertices=count)
                     self.particle_draws += 1
@@ -2103,8 +2113,9 @@ class Hd2dRenderer:
         for h in hearths:
             x, y, _level = h.place()
             heights[(round(x), round(y))] = fire_mod.base(h, self.ground_height)  # (on a bridge: its deck)
-            rows["campfire"].append((round(x), round(y), 0, 100))
-            if h.fire.enabled:
+            if h.fire.flame:
+                rows["campfire"].append((round(x), round(y), 0, 100))
+            if h.fire.enabled and h.fire.flame:
                 rows["campfire_flame"].append((round(x), round(y), 0, round(h.fire.size * 100)))
         try:
             if self.fire_sprites is None:

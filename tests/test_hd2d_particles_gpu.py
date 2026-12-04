@@ -156,6 +156,51 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         for name, (px, py) in at.items():  # (the depth there with none drawn: they write none)
             report["blend"][name]["bare_depth"] = hd.depth_at(int(px), size[1] - 1 - int(py))
 
+        # E39: in a dark room a glowing particle keeps its full colour and a plain one is dark
+        import dataclasses
+
+        lit_settings = hd.lighting.settings
+        hd.lighting.settings = dataclasses.replace(lit_settings, ambient=0.0, sun_intensity=0.0)
+        try:
+            game.step(1)
+            spots = {"plain": 224.0, "glow": 272.0}
+            night = []
+            for name, sx in spots.items():
+                one = _still(sx, player.bottom - 24.0, MAGENTA, 255.0, False)
+                one.glow = name == "glow"
+                night.append(one)
+            manager.system.spawn(night)
+            game.step(1)
+            picture = game.draw()
+            picture.convert("RGB").save(out / "night.png")
+            report["night"] = {name: _rgb(picture, *_on_screen(
+                hd, (sx / PIXELS_PER_METRE, (player.bottom - 24.0) / PIXELS_PER_METRE - PARTICLE_NUDGE,
+                     24.0 * stretch / PIXELS_PER_METRE), size)) for name, sx in spots.items()}
+        finally:
+            hd.lighting.settings = lit_settings
+            manager.clear()
+
+        # E39: a ParticleEmitter aimed up with negative gravity (an ember) rises off the player's feet in the picture
+        from engine.behaviours.particle_emitter import ParticleEmitter
+        from engine.hd2d.renderer import particle_point
+
+        game.step(1)
+        empty = _magenta(game.draw())
+        ember = ParticleEmitter(player, game.window, mode="burst", count=1, angle_deg=90.0, speed_min=0.0,
+                                speed_max=0.0, gravity=-0.02, life_min=600.0, life_max=600.0, color=list(MAGENTA[:3]),
+                                size=8.0, alpha0=255.0, alpha1=255.0, scale0=1.0, scale1=1.0)
+        ember.update(1 / 60)
+        particle = manager.system.particles[0]
+        heights, spots = [], []
+        for _ in range(2):
+            game.step(1 if not heights else 40)
+            picture = game.draw()
+            ground = 1.0 / max(0.25, math.sin(math.radians(hd.camera.pitch)))
+            heights.append(particle_point(particle, stretch, ground, hd.ground_height, 0.125)[2])
+            spots.append((_new(picture, empty), particle.y - particle.base_y))
+        report["ember"] = {"heights": heights, "spots": spots}
+        manager.clear()
+
         player.center_x, player.center_y = 384.0, 344.0  # north of the outpost (test_hd2d_runtime_gpu: hidden there)
         game.step(90)
         report["behind_player_visible_px"] = hd.visible_pixels(player)
@@ -229,3 +274,17 @@ def test_the_outpost_hides_a_burst_behind_it_and_leaving_the_room_frees_its_gpu_
         assert gl["after_2d_room"][kind] == gl["before"][kind], (kind, gl)
     plain_load = gl["after_another_2d_load"]["buffer"] - gl["after_2d_room"]["buffer"]
     assert gl["after_2d_room"]["buffer"] - gl["before"]["buffer"] <= plain_load, gl
+
+
+def test_an_ember_aimed_up_rises_in_the_picture_and_never_sinks_below_its_floor(seen: dict[str, Any]) -> None:
+    ember = seen["ember"]
+    (first, rise0), (later, rise1) = ember["spots"]
+    assert first["pixels"] > 8 and later["pixels"] > 8, ember
+    assert 0.0 <= rise0 < rise1 and ember["heights"][1] > ember["heights"][0] + 0.5, ember  # (m: it gains height)
+    assert later["centroid"][1] < first["centroid"][1] - 5.0, ember  # (higher in the picture)
+
+
+def test_a_glowing_particle_stays_bright_in_a_dark_room_and_a_plain_one_goes_dark(seen: dict[str, Any]) -> None:
+    glow, plain = seen["night"]["glow"], seen["night"]["plain"]
+    assert glow[0] > 220 and glow[2] > 220 and glow[1] < 60, glow
+    assert max(plain) < 60, plain

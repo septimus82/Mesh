@@ -11,7 +11,8 @@ Built from what is there, no new particle framework:
   alone (the same time, the same flicker), with no shadow map of its own.
 
 Settings (``behaviour_config.Campfire``; Studio and AI: ``project_ops.set_campfire``): ``enabled`` (off: no flame,
-embers, smoke or light, only the cold logs), ``size`` (the flames, 0.5-1.5), ``smoke``, ``light`` (its strength,
+embers, smoke or light, only the cold logs), ``size`` (the flames, 0.5-1.5), ``flame`` (false: no logs or flames, only its
+embers, smoke and light), ``smoke``, ``light`` (its strength,
 0-3) and ``light_radius`` (px). A 2D room draws none of it (its objects have no logs to show)."""
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ MAX_FIRES = 16  # whose embers and smoke are drawn at once (the particle shader'
 COLOUR = (1.0, 0.56, 0.24)  # the light's: firelight
 STRENGTH = 1.8  # its intensity at strength 1 (the HD-2D template's lamps: 1.6)
 LIGHT_UP = 0.6  # m: the light stands this far above the logs (in the flames)
-DEFAULTS = {"enabled": True, "size": 1.0, "smoke": True, "light": 1.0, "light_radius": 192.0}
+DEFAULTS = {"enabled": True, "size": 1.0, "flame": True, "smoke": True, "light": 1.0, "light_radius": 192.0}
 _KEYS = set(DEFAULTS)
 
 
@@ -37,6 +38,7 @@ class FireError(ValueError):
 class Fire:
     enabled: bool = True
     size: float = 1.0  # the flames (times their drawn size)
+    flame: bool = True  # false: no logs or flames drawn; its embers, smoke and light still are
     smoke: bool = True
     light: float = 1.0  # strength
     light_radius: float = 192.0  # px
@@ -50,7 +52,7 @@ def parse_fire(raw: Any) -> Fire:
     if unknown:
         raise FireError(f"A campfire has no setting {sorted(unknown)[0]!r} (it has: {', '.join(DEFAULTS)}).")
     v = {**DEFAULTS, **raw}
-    for key in ("enabled", "smoke"):
+    for key in ("enabled", "flame", "smoke"):
         if not isinstance(v[key], bool):
             raise FireError(f"A campfire's {key} is true or false (got {v[key]!r}).")
 
@@ -60,7 +62,7 @@ def parse_fire(raw: Any) -> Fire:
             raise FireError(f"A campfire's {key} is a number from {lo:g} to {hi:g} (got {value!r}).")
         return float(value)
 
-    return Fire(v["enabled"], number("size", 0.5, 1.5), v["smoke"], number("light", 0.0, 3.0),
+    return Fire(v["enabled"], number("size", 0.5, 1.5), v["flame"], v["smoke"], number("light", 0.0, 3.0),
                 number("light_radius", 32.0, 640.0))
 
 
