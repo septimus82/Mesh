@@ -44,9 +44,7 @@ def on_entity_died(window: Any, event: MeshEvent) -> None:
         window.console_log("PLAYER DIED!")
         if defeat.player_defeated(window):
             return  # (config defeat_mode "respawn": back in a room, no game-over screen)
-        window.game_over = True
-        window.game_over_screen.visible = True
-        window.paused = True
+        defeat.show_game_over(window)
 
 def on_any_event_boss_reward_clarity(window: Any, event: MeshEvent) -> None:
     if event.type != "died":

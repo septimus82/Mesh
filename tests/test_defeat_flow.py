@@ -57,6 +57,7 @@ class _Game:
     def __init__(self, cfg: EngineConfig) -> None:
         self.engine_config, self.event_bus, self.asked = cfg, MeshEventBus(), []
         self.game_state_controller = SimpleNamespace(state=object())
+        self.game_over, self.paused, self.game_over_screen = False, False, SimpleNamespace(visible=False)
         self.player = SimpleNamespace(mesh_behaviours_runtime=[Health(3)])
         self.scene_controller = SimpleNamespace(room_path=HERE, current_scene_path=HERE, _pending_scene_path=None,
                                                 _find_player_sprite=lambda: None)
@@ -102,19 +103,30 @@ def test_respawn_asks_once_and_finishes_only_after_its_room_has_loaded() -> None
     assert len(game.heard["player_respawned"]) == 1
 
 
-@pytest.mark.parametrize("how", ["another_room", "new_game", "no_player"])
+@pytest.mark.parametrize("how", ["another_room", "new_game"])
 def test_a_load_that_is_not_the_respawns_drops_it(how: str) -> None:
-    """A Continue that took over the fade loads its save file, New Game / Studio Play or Stop begins a new session, a
-    failed load leaves no player: none of them is the respawn (no full HP, no event), and nothing is left pending."""
+    """A Continue that took over the fade loads its save file, New Game / Studio Play or Stop begins a new session:
+    neither is the respawn (no full HP, no event), and nothing is left pending."""
     game = _Game(_cfg(defeat_mode="respawn"))
     assert player_defeated(game) is True
     if how == "new_game":
         game.game_state_controller.state = object()  # (GameStateController.replace_state)
-    game.load("saves/slot1.json" if how == "another_room" else HERE, player=how != "no_player")
+    game.load("saves/slot1.json" if how == "another_room" else HERE)
     settle(game)
     assert game.heard["player_respawned"] == [] and game.player.mesh_behaviours_runtime[0].hp == 3
     assert getattr(game, PENDING) is None
     assert player_defeated(game) is True and len(game.asked) == 2  # (a later defeat respawns again)
+
+
+def test_a_respawn_that_brings_no_player_back_is_the_game_over_screen() -> None:
+    """Its load failed or was refused: the defeated player is gone, so the game ends as without the setting, never a
+    room left without its player."""
+    game = _Game(_cfg(defeat_mode="respawn"))
+    player_defeated(game)
+    game.load(player=False)
+    settle(game)
+    assert game.game_over and game.paused and game.game_over_screen.visible
+    assert game.heard["player_respawned"] == [] and getattr(game, PENDING) is None
 
 
 def test_a_defeat_before_the_tick_settled_the_last_respawn_finishes_it_first() -> None:

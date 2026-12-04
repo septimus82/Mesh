@@ -90,8 +90,13 @@ def settle(window: Any) -> None:
         return
     setattr(window, PENDING, None)
     player = controller._find_player_sprite()
-    if (player is None or room_memory.room_key(controller.current_scene_path) != room_memory.room_key(pending.path)
-            or room_memory.session(window) is not pending.session):
+    same_game = room_memory.session(window) is pending.session
+    if player is None and same_game:  # (its load failed, or was refused: the defeated player is gone from the room)
+        logger.warning("respawn in %s didn't bring the player back: the game-over screen instead", pending.path)
+        show_game_over(window)
+        return
+    if player is None or room_memory.room_key(controller.current_scene_path) != room_memory.room_key(pending.path) \
+            or not same_game:
         logger.info("respawn in %s dropped: another room load or a new game took its place", pending.path)
         return
     for behaviour in getattr(player, "mesh_behaviours_runtime", None) or ():
@@ -102,3 +107,10 @@ def settle(window: Any) -> None:
     if message and hud is not None:
         hud.enqueue_toast(tr(message), seconds=3.0)
     emit_gameplay_event(window, "player_respawned", {"scene": controller.room_path, "spawn": pending.spawn})
+
+
+def show_game_over(window: Any) -> None:
+    """The game-over screen (defeat_mode "game_over", or a respawn that couldn't bring the player back)."""
+    window.game_over = True
+    window.game_over_screen.visible = True
+    window.paused = True
