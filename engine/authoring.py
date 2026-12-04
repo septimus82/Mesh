@@ -58,7 +58,7 @@ EDIT_OPS: frozenset[str] = frozenset({
     "set_room_lighting", "set_room_music", "set_scatter", "set_shadows", "set_show_when", "set_solid",
     "set_sound_emitter", "set_start_rules", "set_structure", "set_terrain_edges", "set_terrain_paint",
     "set_trigger_zone", "set_water", "set_water_reflections", "set_waterfall", "set_weather", "set_weather_exposure",
-    "set_weather_sounds", "set_wind", "settle_on_ground",
+    "set_weather_sounds", "set_wet_ground", "set_wind", "settle_on_ground",
 })
 # ``(scene, ...) -> Doc`` functions that only read (they return something *about* the room, not the room), or prepare.
 # Naming one in a change is refused: applying one would replace the room with its answer.
@@ -783,6 +783,8 @@ def _weather_lines(label: str, before: Doc, after: Doc) -> list[str]:
     if before.get("weather_exposure") != after.get("weather_exposure"):
         lines.append(f"{label}: weather exposure {before.get('weather_exposure') or 'outdoor'} -> "
                      f"{after.get('weather_exposure') or 'outdoor'}")
+    if bool(before.get("wet_ground")) != bool(after.get("wet_ground")):
+        lines.append(f"{label}: ground {'wet' if after.get('wet_ground') else 'dry'} without rain")
     mirrors = [(s.get("hd2d") or {}).get("water_reflections") if isinstance(s.get("hd2d"), dict) else None
                for s in (before, after)]
     if mirrors[0] != mirrors[1]:  # Milestone 19B

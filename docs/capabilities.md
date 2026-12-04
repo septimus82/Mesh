@@ -90,6 +90,10 @@ without a line here.
   `set_weather` (light / steady / heavy), `set_rain`, `set_particles`.
 - **Indoor rooms** - no rain or snow inside: `settings.weather_exposure` "indoor"; room edit
   `set_weather_exposure`. The weather outside can still be heard (below).
+- **Wet ground** - while rain falls outdoors, `SurfaceFX` steps on stone, wood, earth, sand and snow leave wet prints
+  (and raise no dust); `settings.wet_ground` true keeps the ground wet without rain (after the rain); room edit
+  `set_wet_ground`. 2D and HD-2D. Prints only: no puddles or sheen. In HD-2D only a structure's floor over the head (a
+  deck, an upper storey: a collider) keeps the ground under it dry; a roof without a collider doesn't.
 - **Campfire** - logs, flames, embers, smoke, light and crackle, lit or cold: `Campfire` behaviour; room edit
   `set_campfire`. HD-2D rooms draw it. No smoke without the fire. `flame: false` hides the logs and flames and
   keeps the embers, smoke and light (smoke or glow with no fire to see); `logs: false` hides only the logs (a fire in a

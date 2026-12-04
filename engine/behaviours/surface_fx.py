@@ -1,6 +1,6 @@
 """Footstep effects (``engine.surface_fx``): the character leaves dust, footprints and wet prints matching the ground
 it walks on. Cosmetic only (no movement, collision, save or network change); a step in water is the water's own
-(``WaterSurface``'s ripples), and only wets the feet.
+(``WaterSurface``'s ripples), and only wets the feet. Rain-wet ground (``fx.ground_wet``) takes wet prints.
 
 Steps are timed by how far the feet actually move (a wall, a stop or turning on the spot makes none), or, with
 ``contact_frames``, by the frames of its Animator's walk where a foot comes down (read, never changed)."""
@@ -26,7 +26,7 @@ from .registry import register_behaviour
         {"name": "dust", "description": "Dust, 0-2 (-1: the preset's)", "type": "float", "default": -1.0},
         {"name": "footprint_lifetime", "description": "How long a footprint lasts, s (-1: the preset's)",
          "type": "float", "default": -1.0},
-        {"name": "wet_prints", "description": "Wet footprints after walking through water", "type": "bool",
+        {"name": "wet_prints", "description": "Wet footprints out of water or on rain-wet ground", "type": "bool",
          "default": True},
     ],
 )
@@ -37,7 +37,7 @@ class SurfaceFX(Behaviour):
         "dust": ParamDef(float, default=-1.0, description="Dust, 0-2 (-1: the preset's)"),
         "footprint_lifetime": ParamDef(float, default=-1.0, description="How long a footprint lasts, s (-1: the preset's)"),
         "footprint_opacity": ParamDef(float, default=-1.0, description="How dark a fresh footprint is, 0-1 (-1: the preset's)"),
-        "wet_prints": ParamDef(bool, default=True, description="Wet footprints after walking through water"),
+        "wet_prints": ParamDef(bool, default=True, description="Wet footprints out of water or on rain-wet ground"),
         "stride": ParamDef(float, default=0.0, description="A step every this many px walked (0: from its height)"),
         "contact_frames": ParamDef(list, default=[], description="Its walk's frames where a foot comes down (empty: "
                                    "by distance walked)"),
@@ -115,18 +115,19 @@ class SurfaceFX(Behaviour):
                 self.wet, self.wet_until = fx.WET_STEPS, marks.time + fx.WET_SECONDS
         if self.wet and marks.time >= self.wet_until:
             self.wet = 0
-        wet = self.wet > 0 and surface in fx.WET_PRINTS
+        soaked = settings.wet_prints and surface in fx.WET_PRINTS and fx.ground_wet(self.window, x, y, z)
+        wet = (self.wet > 0 or soaked) and surface in fx.WET_PRINTS
         if wet or surface in fx.DRY_PRINTS:
             corners = fx.print_corners(getattr(self.window, "hd2d_world", None), x, y, z, self._way, self.side)
             if corners is not None:
                 if wet:
-                    fade = 0.4 + 0.6 * self.wet / fx.WET_STEPS  # (progressively fainter, to 0.5 of a fresh one)
+                    fade = 1.0 if soaked else 0.4 + 0.6 * self.wet / fx.WET_STEPS  # (fainter, to 0.5 of a fresh one)
                     fx.add_print(self.window, corners, fx.WET_RGB, settings.opacity * fade, settings.lifetime)
                 else:
                     fx.add_print(self.window, corners, fx.PRINT_RGB[surface or ""], settings.opacity, settings.lifetime)
-        if wet:
+        if self.wet and wet:
             self.wet -= 1
-        count = fx.puff_count(speed, settings.dust, surface)
+        count = 0 if soaked else fx.puff_count(speed, settings.dust, surface)
         if count:
             fx.add_puffs(self.window, x, y, z, self._way, count, fx.intensity(speed), fx.DUST_RGB[surface or ""],
                          self.steps, fx.DUST.get(surface or "", 0.0) * settings.dust)

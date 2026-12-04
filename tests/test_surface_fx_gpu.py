@@ -8,6 +8,7 @@ with the player's own key events:
 - D: wet prints climbing the crossing's stairs and lying on its wooden deck 2 m up, never on the ground below; a
   print the deck's railing stands in front of is hidden (depth-tested), one in plain view is drawn;
 - E: switched off, nothing is made and the frame is exactly the frame without it;
+- #806 E46: the room's rain wets the stone (wet prints), and a 2D room's wet ground without rain;
 - diagonal walking, the 2D room, the caps under forced steps (at most two draws), GL objects level over room changes.
 """
 
@@ -226,3 +227,36 @@ def test_caps_hold_under_forced_steps_draws_stay_two_and_gl_objects_stay_level(w
         _frame(walk)
         counts.append(study._gl_counts(walk.window))
     assert counts[1] == counts[3] and counts[2] == counts[4], counts
+
+
+def test_rain_wets_the_stone_square_and_the_2d_yard_is_wet_after_the_rain(walk: Any) -> None:
+    """#806 E46: the room's own rain (set_rain) and wet ground (set_wet_ground), loaded as the game loads them."""
+    import json
+
+    import surfacefx_study as study
+
+    from engine import authoring
+    from engine.studio_project import Project
+
+    root = Path(walk.built["root"])
+    project = Project(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
+
+    def edit(room: str, change: dict[str, Any]) -> None:
+        authoring.apply(project, [{"room": walk.built[room], **change}])
+        project.save()
+
+    edit("meadow", {"op": "set_rain", "strength": "steady"})
+    edit("yard", {"op": "set_wet_ground", "wet": True})
+    try:
+        walk.load("meadow")
+        walk.put(6.5, study.POND[1])  # (east of the pond, on the stone)
+        walk.clear()
+        walk.walk_to(0, 11.5)
+        seen = study._summary(walk.marks())
+        assert seen["prints"] >= 4 and seen["print_kinds"] == ["wet"], seen  # (dry stone takes none)
+        yard = study.two_d(walk)  # no rain there: its wet ground
+        assert yard["sand"]["prints"] >= 7 and yard["sand"]["print_kinds"] == ["wet"], yard
+        assert yard["then_path"]["print_kinds"] == ["wet"] and yard["then_path"]["puffs"] == 0, yard
+    finally:
+        edit("meadow", {"op": "set_rain", "strength": "off"})
+        edit("yard", {"op": "set_wet_ground", "wet": False})
