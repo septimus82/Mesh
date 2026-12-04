@@ -111,3 +111,21 @@ def test_a_structure_hidden_by_its_flags_still_ships_its_model(tmp_path: Path, c
     assert code == 0, said
     for rel in models:
         assert (tmp_path / "bundle" / rel).read_bytes() == GLB
+
+
+def test_a_room_s_backdrop_image_ships_and_a_missing_or_unreadable_one_refuses(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """E42: the picture ``settings.hd2d.backdrop`` names ships with the game; one that is missing, or a block the game
+    can't read (it would draw the sky colour alone), stops the export naming it."""
+    image = "assets/backdrops/coast.png"
+    game = _game(tmp_path / "game", [], keep=(image,), hd2d={"backdrop": {"image": image, "horizon": 0.6}})
+    code, said = _export(game, tmp_path / "bundle", capsys)
+    assert code == 0, said
+    assert (tmp_path / "bundle" / image).read_bytes() == GLB  # (the file as it is: the exporter copies, never reads)
+    for n, (hd2d, named) in enumerate(((
+            {"backdrop": {"image": "assets/backdrops/gone.png"}}, "assets/backdrops/gone.png"),
+            ({"backdrop": {"image": image, "repeat": 0}}, "backdrop.repeat"))):
+        game = _game(tmp_path / f"game{n}", [], keep=(image,), hd2d=hd2d)
+        code, said = _export(game, tmp_path / f"bundle{n}", capsys)
+        assert code != 0 and named in said and "start.json" in said, said
+        assert not (tmp_path / f"bundle{n}").exists()

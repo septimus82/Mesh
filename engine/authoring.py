@@ -52,8 +52,8 @@ EDIT_OPS: frozenset[str] = frozenset({
     "remove_line", "remove_river", "remove_structure", "remove_trigger_zone", "remove_water", "remove_waterfall",
     "rename_entity", "reset_animation", "resize_map", "scatter_stroke", "sculpt_terrain", "sculpt_terrain_stroke",
     "set_animation", "set_behaviour_param", "set_campfire", "set_choice", "set_clip", "set_collider",
-    "set_conversation", "set_depth_of_field", "set_dialogue_text", "set_door", "set_entity_fields", "set_hd2d_bloom",
-    "set_hd2d_camera", "set_hd2d_haze", "set_hd2d_post", "set_hd2d_shadows", "set_hd2d_sun", "set_light", "set_line",
+    "set_conversation", "set_depth_of_field", "set_dialogue_text", "set_door", "set_entity_fields", "set_hd2d_backdrop",
+    "set_hd2d_bloom", "set_hd2d_camera", "set_hd2d_haze", "set_hd2d_post", "set_hd2d_shadows", "set_hd2d_sun", "set_light", "set_line",
     "set_look", "set_motion", "set_particles", "set_picture", "set_picture_rules", "set_rain", "set_river",
     "set_room_lighting", "set_room_music", "set_scatter", "set_shadows", "set_show_when", "set_solid",
     "set_sound_emitter", "set_start_rules", "set_structure", "set_terrain_edges", "set_terrain_paint",
@@ -232,6 +232,10 @@ def _bind(func: Callable[..., Any], args: Doc, scene: Doc, room: str, project: P
             problem = model_problem(project.root, value)
             if problem:
                 raise ChangeError(index, name, problem)
+        elif key == "image" and name == "set_hd2d_backdrop" and value is not None:  # a picture in the project
+            problem = _picture_problem(project.root, value)
+            if problem:
+                raise ChangeError(index, name, problem)
         bound[key] = value
     for p in params.values():  # a ``**fields`` setting is given as one object, {"fields": {"scale": 1.2}}
         if p.kind is inspect.Parameter.VAR_KEYWORD and p.name in bound:
@@ -244,6 +248,31 @@ def _bind(func: Callable[..., Any], args: Doc, scene: Doc, room: str, project: P
     if missing:
         raise ChangeError(index, name, f"missing setting(s): {', '.join(missing)}.")
     return bound
+
+
+def _picture_problem(root: Any, image: Any) -> str | None:
+    """Why ``image`` can't be a room's backdrop, or None: a project-relative path inside the project (links followed),
+    naming a picture that can be read."""
+    from PIL import Image  # noqa: PLC0415
+
+    from engine.hd2d.glb import contained  # noqa: PLC0415
+    from engine.hd2d.settings import Hd2dSettingsError, asset_path  # noqa: PLC0415
+
+    try:
+        rel = asset_path(image, "The backdrop image")
+    except Hd2dSettingsError as err:
+        return str(err)
+    if not contained(root, rel):
+        return f"The image '{image}' lies outside the project (a link out of it); copy the file into the project."
+    path = Path(root) / rel
+    if not path.is_file():
+        return f"There is no image '{image}' in the project."
+    try:
+        with Image.open(path) as img:
+            img.verify()
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as err:  # (PIL's broken-file errors)
+        return f"The image '{image}' can't be read as a picture ({err})."
+    return None
 
 
 def _deref(value: Any, created: dict[int, str | int], index: int, name: str) -> Any:
@@ -453,6 +482,7 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
         lines += _post_lines(label, old.get("settings") or {}, room.get("settings") or {})
         lines += _haze_lines(label, old.get("settings") or {}, room.get("settings") or {})
         lines += _bloom_lines(label, old.get("settings") or {}, room.get("settings") or {})
+        lines += _backdrop_lines(label, old.get("settings") or {}, room.get("settings") or {})
     if world_b.get("start_scene") != world_a.get("start_scene") and world_b:
         lines.append(f"Start room: {world_b.get('start_scene')} -> {world_a.get('start_scene')}")
     player_b, player_a = before.get("player"), after.get("player")
@@ -662,6 +692,24 @@ def _bloom_lines(label: str, before: Doc, after: Doc) -> list[str]:
     words = [f"{k} {now[k]:g}" for k in ("strength", "threshold", "spread")
              if isinstance(now.get(k), (int, float)) and not isinstance(now.get(k), bool)]
     return [f"{label}: bloom {now.get('preset')}" + (f" ({', '.join(words)})" if words else "")]
+
+
+def _backdrop_lines(label: str, before: Doc, after: Doc) -> list[str]:
+    """The room's backdrop changed (E42), in words."""
+    def backdrop(settings: Doc) -> Any:
+        hd2d = settings.get("hd2d")
+        return hd2d.get("backdrop") if isinstance(hd2d, dict) else None
+
+    if backdrop(before) == backdrop(after):
+        return []
+    now = backdrop(after)
+    if not isinstance(now, dict):
+        return [f"{label}: backdrop off"]
+    words = [f"{k} {now[k]:g}" for k in ("repeat", "horizon")
+             if isinstance(now.get(k), (int, float)) and not isinstance(now.get(k), bool)]
+    if isinstance(now.get("tint"), str):
+        words.append(f"tint {now['tint']}")
+    return [f"{label}: backdrop {now.get('image')}" + (f" ({', '.join(words)})" if words else "")]
 
 
 def _dof_lines(label: str, before: Doc, after: Doc) -> list[str]:

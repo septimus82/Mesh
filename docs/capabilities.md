@@ -39,6 +39,13 @@ without a line here.
   close, wide; view, pitch, fov, height, bounded, ortho).
 - **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
   `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
+- **Distant backdrop** - a panorama picture behind everything, in place of the sky colour, as if infinitely far: it
+  turns with the camera's yaw, keeps its horizon row on the world's horizon as the pitch changes, never moves as the
+  camera moves; hard pixels. `settings.hd2d.backdrop` (`image`, `repeat` 1-64: copies round a full turn, also its
+  size; `horizon` 0-1, default 0.5: its row on the horizon, from the top; `tint`); room edit `set_hd2d_backdrop`
+  (`image` None: off). Its middle faces north (the game's camera). The sky colour shows above, below and through it.
+  Not hazed (blurred by depth of field as the farthest thing), graded; unlit, never glows. One layer, no parallax
+  between layers. Shared (online) rooms draw it too. Not in Studio's panels (room edit only). [engine/hd2d/backdrop.py](../engine/hd2d/backdrop.py)
 - **Shadows** - sun and lamp shadows: `settings.hd2d.shadows` (on by default), `settings.hd2d.shadow_resolution`
   (1024/2048/4096); room edit `set_hd2d_shadows`.
 - **Ground: sculpt, paint, edges** - `settings.hd2d.ground`; Studio **Sculpt** / **Paint**; room edits
@@ -202,7 +209,7 @@ without a line here.
   [input.md](input.md)
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
-- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model and ground texture named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
+- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
 - **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
   Not an online or MMO service. [networking/README.md](networking/README.md)
 - **Game Python** - a game's own `main.py`; only `engine.public_api` is a stable API. No plugin system.

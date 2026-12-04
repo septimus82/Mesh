@@ -631,9 +631,9 @@ class _GameContent:
                 self.tilesets(map_path)
 
     def hd2d(self, scene: dict[str, Any], rel: str) -> None:
-        """The files a room's HD-2D settings name (structure models, the ground texture), found as the game finds
-        them (its content roots): a missing or unbundlable one, or settings the game can't read, stops the export
-        rather than the game drawing the room 2D (E20)."""
+        """The files a room's HD-2D settings name (structure models, the ground texture, the backdrop image), found as
+        the game finds them (its content roots): a missing or unbundlable one, or settings the game can't read, stops
+        the export rather than the game drawing the room 2D (E20) or without its backdrop (E42)."""
         from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
 
         settings = scene.get("settings")
@@ -655,6 +655,10 @@ class _GameContent:
             self.locate(structure.model, self.roots, f"the model of structure {i} of {rel}")
         if parsed.ground is not None and parsed.ground.texture:
             self.locate(parsed.ground.texture, self.roots, f"the ground texture of {rel}")
+        if parsed.backdrop_error:  # (the game would draw the sky colour alone: said, as a missing file is)
+            self.errors.append(f"{rel}: the game can't read its backdrop: {parsed.backdrop_error}")
+        if parsed.backdrop is not None:
+            self.locate(parsed.backdrop.image, self.roots, f"the backdrop image of {rel}")
 
     def door_path(self, target: str) -> str:
         """A door's target as the game resolves it (engine.scene_runtime.transitions): a room of the world by its

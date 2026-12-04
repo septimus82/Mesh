@@ -3316,6 +3316,51 @@ def set_hd2d_bloom(scene: Doc, preset: Any = _UNSET, strength: Any = _UNSET, thr
     return _checked(scene, out)
 
 
+def set_hd2d_backdrop(scene: Doc, image: Any = _UNSET, repeat: Any = _UNSET, horizon: Any = _UNSET,
+                      tint: Any = _UNSET) -> Doc:
+    """This HD-2D room's distant backdrop (``settings.hd2d.backdrop``; engine.hd2d.backdrop): a panorama picture drawn
+    behind everything, in place of the sky colour, in the game and in Studio's view; as if infinitely far, it turns
+    with the camera and keeps its horizon on the world's horizon as the camera tilts; off in every room until chosen.
+    ``image``: a picture in the project (its middle faces north, where the game's camera looks), or None (off: the
+    block removed). ``repeat`` (whole number 1-64, default 1): how many times it goes round a full turn of the camera
+    (also how big it looks: more repeats, smaller pixels). ``horizon`` (0-1, default 0.5): which of its rows, from the
+    top, sits on the horizon (the game's camera looks down: past the room's edge it sees the picture just below that
+    row). ``tint`` ("#rrggbb", default white): multiplies its colours. None for any of these: its default. Only what is
+    given changes."""
+    from engine.hd2d.backdrop import BackdropError, parse_backdrop, stored  # noqa: PLC0415
+
+    out = copy.deepcopy(scene)
+    if not isinstance((out.get("settings") or {}).get("hd2d"), dict):
+        raise OpError("This room isn't an HD-2D room, so it has no backdrop.")
+    hd2d = _hd2d_block(out)
+    try:  # (a block that can't be read: start afresh, so it can be repaired)
+        now = parse_backdrop(hd2d.get("backdrop"))
+    except BackdropError:
+        now = None
+    given = {k: v for k, v in (("repeat", repeat), ("horizon", horizon), ("tint", tint)) if v is not _UNSET}
+    if image is None:
+        if given:
+            raise OpError("The backdrop is off: there is nothing to set.")
+        hd2d.pop("backdrop", None)
+        return _checked(scene, out)
+    if image is _UNSET and now is None:
+        raise OpError("This room has no backdrop: choose its image first.")
+    raw: dict[str, Any] = stored(now) or {}
+    if image is not _UNSET:
+        raw["image"] = image
+    for key, value in given.items():
+        if value is None:
+            raw.pop(key, None)
+        else:
+            raw[key] = copy.deepcopy(value)
+    try:
+        backdrop = parse_backdrop(raw)
+    except BackdropError as exc:
+        raise OpError(str(exc)) from exc
+    hd2d["backdrop"] = stored(backdrop)
+    return _checked(scene, out)
+
+
 def find_structure(scene: Doc, structure_id: str) -> Doc | None:
     return next((s for s in structures(scene) if isinstance(s, dict) and s.get("id") == structure_id), None)
 
