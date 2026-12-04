@@ -12,7 +12,7 @@ from typing import Any, Sequence, cast
 
 import engine.optional_arcade as optional_arcade
 from engine.hd2d.settings import PIXELS_PER_METRE
-from engine.hd2d.world import World, same_level
+from engine.hd2d.world import World, _on_level, same_level
 from engine.hud_model import find_player
 from engine.i18n import tr
 from engine.log_utils import get_logger
@@ -91,25 +91,33 @@ def coin_entity(tier: dict[str, Any], spot: dict[str, Any], currency: str, delay
 
 
 def land(window: Any, coin: Any, spot: dict[str, Any], rng: random.Random) -> None:
-    """Put ``coin`` SCATTER px out from ``spot`` (x, y, elevation px) in a random direction, where it fits: in an HD-2D
-    room on a floor World.stand takes within a step of the spot's, in 2D clear of the room's solids. Where no try fits
-    (a corner), on the spot itself."""
+    """Put ``coin`` SCATTER px out from ``spot`` (x, y, elevation px[, floor]) in a random direction, where it fits:
+    clear of the room's 2D solids (with an HD-2D World: those on the level it lands on, as World.move has them) and,
+    with a World, on a floor World.stand takes within a step of the spot's (that floor is its ``mesh_hd2d_floor``).
+    Where no try fits (a corner), on the spot itself, on the spot's floor."""
     world = getattr(window, "hd2d_world", None)
-    solids = getattr(getattr(window, "scene_controller", None), "solid_sprites", None)
+    solids = list(getattr(getattr(window, "scene_controller", None), "solid_sprites", None) or ())
     x0, y0, z0 = float(spot["x"]), float(spot["y"]), float(spot.get("elevation", 0.0))
     for _ in range(TRIES):
         angle, reach = rng.uniform(0.0, 2.0 * math.pi), rng.uniform(*SCATTER)
         x, y = x0 + reach * math.cos(angle), y0 + reach * math.sin(angle)
         coin.center_x, coin.center_y = x, y
+        z, floor, level = z0, spot.get("floor"), solids
         if isinstance(world, World):
             found = world.stand(x / PIXELS_PER_METRE, y / PIXELS_PER_METRE, z0 / PIXELS_PER_METRE, HALF, HALF)
-            if found is not None:
-                coin.mesh_entity_data["elevation"] = round(found[0] * PIXELS_PER_METRE, 3)
-                return
-        elif not solids or not optional_arcade.arcade.check_for_collision_with_list(coin, solids):
+            if found is None:
+                continue
+            z, floor = round(found[0] * PIXELS_PER_METRE, 3), found[1]
+            level = [s for s in solids if _on_level(s, found[0])]
+        if not any(optional_arcade.arcade.check_for_collision(coin, solid) for solid in level):
+            coin.mesh_entity_data["elevation"] = z
+            if isinstance(floor, str):
+                coin.mesh_hd2d_floor = floor
             return
     coin.center_x, coin.center_y = x0, y0
     coin.mesh_entity_data["elevation"] = z0
+    if isinstance(spot.get("floor"), str):
+        coin.mesh_hd2d_floor = spot["floor"]
 
 
 @register_behaviour(
@@ -149,8 +157,8 @@ class CoinPickup(Behaviour):
         if self.taken:
             return
         data = cast(Any, self.entity).mesh_entity_data
-        if self._floor is None:
-            self._hd2d = isinstance(getattr(self.window, "hd2d_world", None), World)
+        if self._floor is None:  # (an HD-2D room is one with its renderer: it may have no World, engine.hd2d.runtime)
+            self._hd2d = getattr(self.window, "hd2d_renderer", None) is not None
             self._floor = float(data.get("elevation", 0.0)) if self._hd2d else float(self.entity.center_y)
         self.age += dt
         if self.age < 0:

@@ -197,8 +197,6 @@ class DropTable(Behaviour):
                 made += 1
                 coin.mesh_unsaved = True
                 land(self.window, coin, spot, self._rng)
-                if isinstance(spot.get("floor"), str):
-                    coin.mesh_hd2d_floor = spot["floor"]
                 controller.entities.enqueue_spawn(coin, layer_name="entities", is_solid=False)
                 dropped += value
             controller.entities.apply_pending_ops(controller, stage="immediate")

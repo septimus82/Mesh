@@ -42,25 +42,47 @@ def test_bounce_is_three_shrinking_hops_then_rest() -> None:
 
 @pytest.mark.fast
 def test_hd2d_coins_land_on_a_floor_never_past_its_edge() -> None:
-    """At the ground's west edge (x 0), half the directions have no floor: every coin still lands on the ground."""
+    """At the ground's west edge (x 0), half the directions have no floor: every coin still lands on the ground, and
+    records the floor it landed on, not the enemy's."""
     world = World(parse_hd2d({"ground": {"elevation": 64}}), {})
     window = SimpleNamespace(hd2d_world=world, scene_controller=SimpleNamespace(solid_sprites=None))
     rng = random.Random(3)
-    spot = {"x": 2.0, "y": 100.0, "elevation": 64.0}
+    spot = {"x": 2.0, "y": 100.0, "elevation": 64.0, "floor": "deck"}
     for _ in range(20):
         coin = SimpleNamespace(center_x=0.0, center_y=0.0, mesh_entity_data={"elevation": 64.0})
         land(window, coin, spot, rng)
         assert coin.center_x >= 0.0
         assert world.stand(coin.center_x / PIXELS_PER_METRE, coin.center_y / PIXELS_PER_METRE, 2.0, HALF, HALF)
-        assert coin.mesh_entity_data["elevation"] == 64.0
+        assert coin.mesh_entity_data["elevation"] == 64.0 and coin.mesh_hd2d_floor == "ground"
 
 
 @pytest.mark.fast
-def test_hd2d_bounce_is_the_coins_elevation() -> None:
+def test_hd2d_coins_miss_the_solids_on_their_level_only() -> None:
+    """A crate on the ground east of the enemy is never landed in; one 6 m up west of it (on a deck) is no obstacle."""
+    arcade = optional_arcade.arcade
+    world = World(parse_hd2d({"ground": {"elevation": 64}}), {})
+    crate, high = arcade.SpriteSolidColor(64, 64, 250, 100), arcade.SpriteSolidColor(64, 64, 150, 100)
+    crate.mesh_entity_data, high.mesh_entity_data = {"elevation": 64.0}, {"elevation": 64.0 + 6 * PIXELS_PER_METRE}
+    window = SimpleNamespace(hd2d_world=world, scene_controller=SimpleNamespace(solid_sprites=[crate, high]))
+    rng = random.Random(5)
+    under_high = 0
+    for _ in range(30):
+        coin = arcade.SpriteSolidColor(18, 18)
+        coin.mesh_entity_data = {"elevation": 64.0}
+        land(window, coin, {"x": 200.0, "y": 100.0, "elevation": 64.0}, rng)
+        assert not arcade.check_for_collision(coin, crate), "a coin landed in the crate"
+        under_high += arcade.check_for_collision(coin, high)
+    assert under_high > 0
+
+
+@pytest.mark.fast
+def test_hd2d_bounce_is_the_coins_elevation_even_without_a_world() -> None:
+    """An HD-2D room is one with its renderer: a flat one with no colliding models has no World (build_world), and its
+    coins still bounce by elevation, never by y (which is depth there)."""
     from engine.behaviours.coin_pickup import CoinPickup
 
-    world = World(parse_hd2d({"ground": {"elevation": 64}}), {})
-    window = SimpleNamespace(hd2d_world=world, scene_controller=SimpleNamespace(_find_player_sprite=lambda: None))
+    window = SimpleNamespace(hd2d_world=None, hd2d_renderer=SimpleNamespace(),
+                             scene_controller=SimpleNamespace(_find_player_sprite=lambda: None))
     coin = SimpleNamespace(center_x=100.0, center_y=100.0, visible=True, mesh_entity_data={"elevation": 64.0})
     behaviour = CoinPickup(coin, window, value=5, delay=0.1)
     assert coin.visible is False
