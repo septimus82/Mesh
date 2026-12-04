@@ -9,7 +9,7 @@ from ..inventory import get_or_create_inventory, load_item_database
 from ..logging_tools import get_logger
 from ..scene_runtime import room_memory
 from .base import Behaviour, ParamDef
-from .coin_pickup import MAX_COINS, STAGGER, coin_entity, land, split
+from .coin_pickup import MAX_COINS, SCATTER, STAGGER, coin_entity, land, parse_scatter, split
 from .registry import register_behaviour
 
 _LOG = get_logger("engine.behaviours.drop_table")
@@ -27,6 +27,8 @@ LEFT_TAG = "left_loot"  # a remembered drop lying on the ground (its DropTable's
         {"name": "coins", "type": "array", "default": [],
          "description": "Coin tiers ({value, sprite[, sound, scale]}): rolled gold is dropped as coins to collect."},
         {"name": "currency", "type": "string", "default": "gold", "description": "The counter gold is paid into."},
+        {"name": "scatter", "type": "array", "default": list(SCATTER),
+         "description": "How far coins land from where the entity fell: [nearest, farthest] px."},
     ],
 )
 class DropTable(Behaviour):
@@ -44,6 +46,8 @@ class DropTable(Behaviour):
         "seed": ParamDef(int, default=-1, description="Optional RNG seed for deterministic tests."),
         "coins": ParamDef(list, default=[], description="Coin tiers: rolled gold is dropped as coins to collect."),
         "currency": ParamDef(str, default="gold", description="The counter gold is paid into."),
+        "scatter": ParamDef(list, default=list(SCATTER),
+                            description="How far coins land from where the entity fell: [nearest, farthest] px."),
     }
 
     def __init__(self, entity: Any, window: Any, **config: Any) -> None:
@@ -55,6 +59,7 @@ class DropTable(Behaviour):
         self.coins = [{**c, "value": int(c["value"])} for c in self.config.get("coins") or ()
                       if isinstance(c, dict) and isinstance(c.get("sprite"), str) and isinstance(c.get("value"), int)
                       and not isinstance(c.get("value"), bool) and c["value"] > 0]
+        self.scatter = parse_scatter(self.config.get("scatter"))
         self._coin_gold = 0  # gold rolled for coins by this event's drops (_apply_drop), scattered once all are rolled
 
         seed = self.config.get("seed")
@@ -196,7 +201,7 @@ class DropTable(Behaviour):
                     continue
                 made += 1
                 coin.mesh_unsaved = True
-                land(self.window, coin, spot, self._rng)
+                land(self.window, coin, spot, self._rng, self.scatter)
                 controller.entities.enqueue_spawn(coin, layer_name="entities", is_solid=False)
                 dropped += value
             controller.entities.apply_pending_ops(controller, stage="immediate")

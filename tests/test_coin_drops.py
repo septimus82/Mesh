@@ -12,7 +12,7 @@ from typing import Any, Iterator
 import pytest
 
 from engine import optional_arcade
-from engine.behaviours.coin_pickup import HALF, HOPS, REST, SCATTER, STAGGER, hop, land, split
+from engine.behaviours.coin_pickup import HALF, HOPS, REST, SCATTER, STAGGER, hop, land, parse_scatter, split
 from engine.hd2d.settings import PIXELS_PER_METRE, parse_hd2d
 from engine.hd2d.world import World
 
@@ -93,6 +93,48 @@ def test_hd2d_bounce_is_the_coins_elevation_even_without_a_world() -> None:
     assert coin.center_y == 100.0  # (in HD-2D the picture stays on its spot: the renderer lifts it)
     behaviour.update(5.0)
     assert coin.mesh_entity_data["elevation"] == pytest.approx(64.0 + REST)
+
+
+@pytest.mark.fast
+def test_scatter_sets_how_far_coins_land() -> None:
+    """A big enemy's body hides coins within the default 8-22 px: ``scatter`` [nearest, farthest] widens the ring."""
+    window = SimpleNamespace(hd2d_world=None, scene_controller=SimpleNamespace(solid_sprites=None))
+    rng = random.Random(7)
+    for _ in range(40):
+        coin = SimpleNamespace(center_x=0.0, center_y=0.0, mesh_entity_data={})
+        land(window, coin, {"x": 500.0, "y": 500.0}, rng, (60.0, 90.0))
+        assert 60.0 - 1e-6 <= ((coin.center_x - 500) ** 2 + (coin.center_y - 500) ** 2) ** 0.5 <= 90.0 + 1e-6
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(("raw", "expected"), [
+    (None, SCATTER), ([90, 60], (60.0, 90.0)), ([-5, 30.5], (0.0, 30.5)), ([40, 40], (40.0, 40.0)),
+    ([10], SCATTER), ([1, 2, 3], SCATTER), ("far", SCATTER), (50, SCATTER), ([True, 50], SCATTER),
+    ([0, float("inf")], SCATTER),
+])
+def test_scatter_reads_nearest_and_farthest_or_falls_back(raw: Any, expected: tuple[float, float]) -> None:
+    assert parse_scatter(raw) == expected
+
+
+@pytest.mark.fast
+def test_a_drop_table_lands_its_coins_within_its_scatter() -> None:
+    from engine.behaviours.drop_table import DropTable
+    from engine.events import MeshEventBus
+    from engine.game_state_controller import GameStateController
+
+    spawned: list[Any] = []
+    entities = SimpleNamespace(enqueue_spawn=lambda coin, **_k: spawned.append(coin), apply_pending_ops=lambda *_a, **_k: None)
+    controller = SimpleNamespace(solid_sprites=None, entities=entities, _create_sprite=lambda data: SimpleNamespace(
+        center_x=data["x"], center_y=data["y"], mesh_entity_data=data))
+    window = SimpleNamespace(event_bus=MeshEventBus(), console_log=lambda _m: None, hd2d_world=None,
+                             scene_controller=controller)
+    window.game_state_controller = GameStateController(window)
+    entity = SimpleNamespace(center_x=300.0, center_y=300.0)
+    DropTable(entity, window, drops=[{"gold": 12}], coins=[{"value": 1, "sprite": "c.png"}], scatter=[70, 40], seed=3)
+    window.event_bus.emit("died", actor=entity)
+    assert len(spawned) == 12
+    for coin in spawned:
+        assert 40.0 - 1e-6 <= ((coin.center_x - 300) ** 2 + (coin.center_y - 300) ** 2) ** 0.5 <= 70.0 + 1e-6
 
 
 @pytest.mark.fast
