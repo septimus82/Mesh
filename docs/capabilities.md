@@ -128,6 +128,14 @@ without a line here.
   (the sprite's colour tints toward it) and HD-2D (the billboard's pixels mix toward it). Colour: `hit_flash_color`
   (`[r, g, b]`, default red). Freezes while paused; cleared on room change; in HD-2D a game can set a sprite's
   `mesh_flash` (`(r, g, b, amount)`) itself for other flashes (only the HD-2D renderer reads it). Hit and death particle bursts need no setting (both kinds of room).
+- **Defeat and respawn** - config `defeat_mode`: "game_over" (default: the game-over screen) or "respawn": the player
+  comes back in `respawn_room` (a room file or world room key; default: the room they were defeated in) at
+  `respawn_spawn` (a spawn point, as a door's `spawn_id`; default: where that room puts its player) with full health, as
+  on any room entry (the transition fade if on; what they defeated stays defeated), 2D and HD-2D. `respawn_message`: a
+  toast then (a locale key such as `UI_DEFEAT_RESPAWNED`, or text). Events `player_defeated` (payload `scene`, `mode`;
+  either mode) and `player_respawned` (`scene`, `spawn`; the room built, the player placed). Limits: single player
+  (online rooms never defeat the player); no invulnerability after respawning; a `respawn_room` that isn't there gives
+  the game-over screen.
 - **Monster battles** - `MonsterEncounterZone`, `BreedingShrineZone`; battle engine in `engine/monster`.
   [design/monster_battle_core.md](design/monster_battle_core.md)
 - **Items** - `Collectible`, `PickupCollectible`, `InventoryHolder`, `Vendor`, `RewardChest`; inventory and character

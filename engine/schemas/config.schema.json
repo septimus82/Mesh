@@ -51,6 +51,10 @@
     "debug_on_start": {
       "type": "boolean"
     },
+    "defeat_mode": {
+      "enum": ["game_over", "respawn"],
+      "default": "game_over"
+    },
     "debug_page": {
       "type": "integer"
     },
@@ -214,6 +218,15 @@
     "profiles": {
       "type": "object",
       "additionalProperties": true
+    },
+    "respawn_message": {
+      "type": ["string", "null"]
+    },
+    "respawn_room": {
+      "type": ["string", "null"]
+    },
+    "respawn_spawn": {
+      "type": ["string", "null"]
     },
     "resizable": {
       "type": "boolean",
