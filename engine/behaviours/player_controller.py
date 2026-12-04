@@ -165,7 +165,8 @@ class PlayerController(Behaviour):
                 dispatch_events(scene_controller, b_events)
 
         pressed = getattr(input_manager, "was_action_pressed", None)
-        if callable(pressed) and pressed("interact_next") is True:
+        # (a key on both interact and interact_next interacts with what the prompt shows: no cycle under it)
+        if callable(pressed) and pressed("interact_next") is True and pressed("interact") is not True:
             self._cycle_interaction()
         self._handle_interact(decision.interact_triggered if decision is not None else False)
         self._handle_attack(decision.attack_triggered if decision is not None else False)

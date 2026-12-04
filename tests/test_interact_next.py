@@ -217,3 +217,29 @@ def test_a_config_without_interact_next_gets_r_unless_r_is_taken() -> None:
     taken = loaded({"interact": ["E"], "attack": ["R"]})
     assert "interact_next" not in taken
     assert loaded({"interact": ["E"], "interact_next": ["F"]})["interact_next"] == [optional_arcade.arcade.key.F]
+
+
+def test_one_key_on_interact_and_interact_next_interacts_with_what_the_prompt_shows() -> None:
+    window, actor, _things, calls = _three()
+    manager = InputManager()
+    manager.bind("interact", KEY_R)
+    manager.bind("interact_next", KEY_R)
+    window.input = manager
+    controller = PlayerController(actor, as_any(window), speed=0.0)
+    shown = _picked(window)
+    manager.press(KEY_R)
+    manager.update(0.016)
+    controller.update(0.016)
+    assert calls == [shown] == ["bed"], "the prompt's pick, not the next one"
+
+
+def test_a_settings_key_for_another_action_takes_r_from_interact_next() -> None:
+    from engine.settings import SettingsV1, apply_settings
+
+    manager = InputManager()
+    manager.bind("interact", KEY_E)
+    manager.bind("interact_next", KEY_R)
+    window = SimpleNamespace(input_controller=SimpleNamespace(manager=manager), engine_config=None)
+    apply_settings(window, SettingsV1(keybinds={"interact": KEY_R}))
+    bindings = manager.get_bindings()
+    assert KEY_R in bindings["interact"] and KEY_R not in bindings.get("interact_next", [])

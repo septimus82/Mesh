@@ -146,6 +146,8 @@ def apply_settings(window: Any, settings: SettingsV1) -> None:
         except Exception:
             _log_swallow("SETT-005", "engine/settings.py blanket swallow", once=True)
             continue
+        if action_name != "interact_next" and int(key_code) in (existing or {}).get("interact_next", []):
+            unbind("interact_next", int(key_code))  # (its default R yields to a key the player chose for another action)
 
     # Keep config bindings in sync (names), but do not auto-save config.json.
     if optional_arcade.arcade is None:
