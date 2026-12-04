@@ -716,4 +716,4 @@ def feet_y(sprite: Any) -> float:
     data = getattr(sprite, "mesh_entity_data", None)
     if isinstance(data, dict) and data.get("feet") == "frame":
         return as_float(getattr(sprite, "center_y", 0.0), 0.0) - abs(as_float(getattr(sprite, "height", 0.0), 0.0)) / 2
-    return as_float(getattr(sprite, "bottom", 0.0), 0.0)
+    return float(sprite.bottom)

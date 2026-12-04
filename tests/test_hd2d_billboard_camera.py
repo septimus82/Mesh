@@ -79,3 +79,46 @@ def test_a_frame_with_empty_rows_under_its_feet_stands_on_its_frame_when_it_says
 @pytest.mark.parametrize("feet", [None, "pixels", "other", 3])
 def test_every_other_character_still_stands_on_its_lowest_pixel(feet: str | None) -> None:
     assert _feet_of_quad(_hovering(feet)) == pytest.approx(136.0 / PIXELS_PER_METRE)
+
+
+def test_screen_pick_follows_the_drawn_quad_for_a_frame_footed_sprite() -> None:
+    """E40 review: damage numbers, picking and hover targets (screen_rect, _nearness) use the drawn feet."""
+    from engine import screen_pick
+
+    cam = Camera(30.0, 12.0, 53.5, False)
+    cam.target = (10.0, 3.0, 0.0)
+    window = SimpleNamespace(width=960, height=540, hd2d_renderer=SimpleNamespace(camera=cam, last_vp=cam.view_projection(16 / 9)))
+    opted = _hovering("frame")  # frame bottom 96, lowest pixel 136
+    standing = _hovering(None)
+    standing.bottom = 96.0  # (an ordinary sprite whose pixels reach its frame's bottom: the same quad)
+    assert screen_pick.screen_rect(window, opted) == pytest.approx(screen_pick.screen_rect(window, standing))
+    assert screen_pick.screen_rect(window, opted) != pytest.approx(screen_pick.screen_rect(window, _hovering(None)))
+    assert screen_pick._nearness(window, opted) == pytest.approx(screen_pick._nearness(window, standing))
+
+
+def test_a_runtime_spawned_entity_keeps_its_feet_through_a_save() -> None:
+    from engine.scene_runtime import persistence
+
+    target: dict = {}
+    persistence._merge_authored_entity_fields(target, {"feet": "frame", "junk": 1})
+    persistence._remove_runtime_only_entity_fields(target)
+    assert target == {"feet": "frame"}
+
+
+def test_no_hd2d_code_reads_a_sprite_s_bottom_as_its_standing_point() -> None:
+    """Standing points come from feet_y; the only direct reads are screen_pick's 2D branches."""
+    from pathlib import Path
+
+    import engine
+
+    root = Path(engine.__file__).parent
+    reads = [f"{p.relative_to(root).as_posix()}:{i}" for p in [*(root / "hd2d").rglob("*.py"), root / "screen_pick.py"]
+             for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if ".bottom" in line]
+    assert [r.split(":")[0] for r in reads] == ["screen_pick.py", "screen_pick.py"], reads  # (the two 2D branches)
+
+
+def test_feet_default_path_fails_loudly_without_a_bottom() -> None:
+    from engine.physics_model import feet_y
+
+    with pytest.raises(AttributeError):
+        feet_y(SimpleNamespace(mesh_entity_data={}))

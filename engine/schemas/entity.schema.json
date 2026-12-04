@@ -291,7 +291,7 @@
     "feet": {
       "type": "string",
       "enum": ["pixels", "frame"],
-      "description": "HD-2D scenes only: where the picture stands. pixels (default): on its lowest non-transparent pixel. frame: on its whole frame's bottom edge, for a frame with empty rows under the feet (rising embers, a hovering effect) or a sheet whose frames differ."
+      "description": "Where the picture stands (HD-2D drawing; also its water wading and effect-particle anchors, which a 2D room follows too). pixels (default): on its lowest non-transparent pixel. frame: on its whole frame's bottom edge, for a frame with empty rows under the feet (rising embers, a hovering effect) or a sheet whose frames differ."
     },
     "facing": {
       "type": "string",

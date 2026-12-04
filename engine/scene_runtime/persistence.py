@@ -212,6 +212,7 @@ _AUTHORED_ENTITY_FIELDS = {
     "elevation",  # HD-2D height (engine.hd2d): without it a loaded NPC on a platform drops to the ground
     "encounter_cost",
     "encounter_group",
+    "feet",  # E40: without it a runtime-spawned frame-footed entity floats again after a load
     "facing",  # an arrival spot's facing (E18); never the player's live one (_merge_authored_entity_fields)
     "flip_x",
     "follow_speed",
