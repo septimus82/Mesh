@@ -130,10 +130,11 @@ without a line here.
   `mesh_flash` (`(r, g, b, amount)`) itself for other flashes (only the HD-2D renderer reads it). Hit and death particle bursts need no setting (both kinds of room).
 - **Defeat and respawn** - config `defeat_mode`: "game_over" (default: the game-over screen) or "respawn": the player
   comes back in `respawn_room` (a room file or world room key; default: the room they were defeated in) at
-  `respawn_spawn` (a spawn point, as a door's `spawn_id`; default: where that room puts its player) with full health, as
-  on any room entry (the transition fade if on; what they defeated stays defeated), 2D and HD-2D. `respawn_message`: a
-  toast then (a locale key such as `UI_DEFEAT_RESPAWNED`, or text). Events `player_defeated` (payload `scene`, `mode`;
-  either mode) and `player_respawned` (`scene`, `spawn`; the room built, the player placed). Limits: single player
+  `respawn_spawn` (a spawn point, as a door's `spawn_id`; default: where that room puts its player) through the ordinary
+  room load (the transition fade if on; what they defeated stays defeated), 2D and HD-2D, and is then given full health
+  (whatever HP that room's player has). `respawn_message`: a toast then (a locale key such as `UI_DEFEAT_RESPAWNED`, or
+  text). Events `player_defeated` (payload `scene`, `mode`; either mode) and `player_respawned` (`scene`, `spawn`; after
+  the room change, player placed). A Continue or New Game during the fade is not a respawn. Limits: single player
   (online rooms never defeat the player); no invulnerability after respawning; a `respawn_room` that isn't there gives
   the game-over screen.
 - **Monster battles** - `MonsterEncounterZone`, `BreedingShrineZone`; battle engine in `engine/monster`.

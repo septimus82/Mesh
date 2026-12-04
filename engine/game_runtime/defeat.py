@@ -1,22 +1,35 @@
 """#806 E26: what a defeat does. Config ``defeat_mode``: "game_over" (the default: the game-over screen, as always) or
 "respawn": the player comes back in ``respawn_room`` (default: the room they were defeated in) at ``respawn_spawn``
-(default: where that room puts its player) with full health, through the ordinary room load (the room-transition fade
-when ``scene_fade_enabled``), with an optional ``respawn_message`` toast. Events ``player_defeated`` (either mode)
-and ``player_respawned`` (once the room is built and the player placed). Single player: online rooms don't defeat
-the player."""
+(default: where that room puts its player) through the ordinary room load (the room-transition fade when
+``scene_fade_enabled``), then gets full health and an optional ``respawn_message`` toast. Events ``player_defeated``
+(either mode) and ``player_respawned``. Single player: online rooms don't defeat the player.
+
+A respawn asks for its room, then ``settle`` (each frame, from the game tick) finishes it once no room load is on its
+way any more: after the whole room change, spawn placement included (a faded change places the player after
+``scene_loaded``). It is finished only if that load was the respawn's: the room it asked for, in the same game
+session, with a player. A Continue, New Game or Studio Play/Stop that took over the fade, or a load that failed, just
+drops it."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 from engine.event_emit import emit_gameplay_event
 from engine.i18n import tr
 from engine.log_utils import get_logger
 from engine.paths import resolve_path
+from engine.scene_runtime import room_memory
+from engine.scene_runtime.transitions import _resolve_scene_path, fade_target
 
 logger = get_logger(__name__)
 
-PENDING = "_mesh_respawn_pending"  # window attribute while a respawn's room load is on its way: (unsubscribe, spawn)
+PENDING = "_mesh_respawn_pending"  # window attribute while a respawn is on its way (a Respawn)
+
+
+class Respawn(NamedTuple):
+    path: str  # the room file the respawn's load builds (as the load resolves it)
+    spawn: str | None
+    session: Any  # the game session it began in (room_memory.session: New Game, Studio Play/Stop replace it)
 
 
 def respawn_target(config: Any, current_room: str | None, *, room_exists: Any = None) -> tuple[str, str | None] | None:
@@ -38,12 +51,14 @@ def respawn_target(config: Any, current_room: str | None, *, room_exists: Any = 
 def player_defeated(window: Any) -> bool:
     """The player was just defeated: say so, and bring them back if the game chose respawn. False: game over."""
     controller = getattr(window, "scene_controller", None)
+    if getattr(window, PENDING, None) is not None:
+        if _loading(controller):
+            return True  # (the respawn's room is still on its way: one defeat, one respawn)
+        settle(window)  # (its room is up: finished first, then this defeat is a new one)
     room = getattr(controller, "room_path", None)
     room = room if isinstance(room, str) else None
-    if getattr(window, PENDING, None) is not None:
-        return True  # (a respawn is already on its way: one defeat, one respawn)
     target = respawn_target(getattr(window, "engine_config", None), room,
-                            room_exists=lambda r: _room_exists(controller, r))
+                            room_exists=lambda r: resolve_path(_resolve_scene_path(controller, r)).is_file())
     emit_gameplay_event(window, "player_defeated", {"scene": room, "mode": "game_over" if target is None else "respawn"})
     if target is None:
         return False
@@ -54,29 +69,31 @@ def player_defeated(window: Any) -> bool:
     ui = getattr(window, "ui_controller", None)
     if ui is not None:
         ui.close_dialogue()
-    unsubscribe = window.event_bus.subscribe("scene_loaded", lambda _event: _respawned(window))
-    setattr(window, PENDING, (unsubscribe, spawn))
+    setattr(window, PENDING, Respawn(_resolve_scene_path(controller, room), spawn, room_memory.session(window)))
     if spawn:
         window.set_next_spawn_point(spawn)
     window.request_scene_change(room)  # (a fresh room entry: HP isn't carried, the fade runs if the game has one)
     return True
 
 
-def _room_exists(controller: Any, room: str) -> bool:
-    from engine.scene_runtime.transitions import _resolve_scene_path  # noqa: PLC0415  # (a world key or a file)
+def _loading(controller: Any) -> bool:
+    """A room load has been asked for and hasn't run yet (queued for the next frame, or behind a fade-out)."""
+    return bool(getattr(controller, "_pending_scene_path", None) or getattr(controller, "_pending_scene_change", None)
+                or fade_target(controller) is not None)
 
-    return resolve_path(_resolve_scene_path(controller, room)).is_file()
 
-
-def _respawned(window: Any) -> None:
+def settle(window: Any) -> None:
+    """Finish the respawn on its way once its room has loaded (else drop it); nothing while a load is still coming."""
     pending = getattr(window, PENDING, None)
-    if pending is None:
+    controller = getattr(window, "scene_controller", None)
+    if pending is None or controller is None or _loading(controller):
         return
     setattr(window, PENDING, None)
-    unsubscribe, spawn = pending
-    unsubscribe()
-    controller = window.scene_controller
     player = controller._find_player_sprite()
+    if (player is None or room_memory.room_key(controller.current_scene_path) != room_memory.room_key(pending.path)
+            or room_memory.session(window) is not pending.session):
+        logger.info("respawn in %s dropped: another room load or a new game took its place", pending.path)
+        return
     for behaviour in getattr(player, "mesh_behaviours_runtime", None) or ():
         if type(behaviour).__name__ == "Health":  # (matched by name, as everywhere: reloads make new classes)
             behaviour.hp = float(behaviour.max_hp)
@@ -84,4 +101,4 @@ def _respawned(window: Any) -> None:
     hud = getattr(window, "player_hud", None)
     if message and hud is not None:
         hud.enqueue_toast(tr(message), seconds=3.0)
-    emit_gameplay_event(window, "player_respawned", {"scene": controller.room_path, "spawn": spawn})
+    emit_gameplay_event(window, "player_respawned", {"scene": controller.room_path, "spawn": pending.spawn})
