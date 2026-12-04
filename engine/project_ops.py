@@ -3675,12 +3675,21 @@ def unique_structure_id(scene: Doc, base: str) -> str:
     return candidate
 
 
+def _put_show_when(entry: Doc, show_when: Any) -> None:
+    """Set (or, for None / ``{}``, clear) a structure's ``show_when``; its shape is checked by ``parse_hd2d`` after."""
+    if show_when is None or show_when == {}:
+        entry.pop("show_when", None)
+    else:
+        entry["show_when"] = copy.deepcopy(show_when)
+
+
 def place_structure(scene: Doc, model: str, x: float, y: float, elevation: float = 0.0, rotation: float = 0.0,
-                    scale: float = 1.0, structure_id: str | None = None) -> tuple[Doc, str]:
+                    scale: float = 1.0, structure_id: str | None = None, show_when: Any = None) -> tuple[Doc, str]:
     """Place a copy of an imported Blender model (its id from the project's models, or its project-relative .glb)
     in this HD-2D room, at (x, y) px on the ground (32 px = 1 m), ``elevation`` px up, turned ``rotation`` degrees.
     Its collision and floors come with the model. Returns the new structure's id (unique in the room; from the
-    model's name unless given)."""
+    model's name unless given). ``show_when`` (``{"require_flags": [...], "forbid_flags": [...]}``): it is only there
+    while those flags allow."""
     out = copy.deepcopy(scene)
     hd2d = _hd2d_block(out)
     if not isinstance(model, str) or not model.lower().endswith(".glb"):
@@ -3712,16 +3721,19 @@ def place_structure(scene: Doc, model: str, x: float, y: float, elevation: float
             number %= 360.0
         if number != default:
             entry[key] = round(number, 2)
+    _put_show_when(entry, show_when)
     hd2d.setdefault("structures", []).append(entry)
     return _checked_structures(out), sid
 
 
 def set_structure(scene: Doc, structure_id: str, x: Any = _UNSET, y: Any = _UNSET, elevation: Any = _UNSET,
-                  rotation: Any = _UNSET, scale: Any = _UNSET, cutaway: Any = _UNSET, surface: Any = _UNSET) -> Doc:
+                  rotation: Any = _UNSET, scale: Any = _UNSET, cutaway: Any = _UNSET, surface: Any = _UNSET,
+                  show_when: Any = _UNSET) -> Doc:
     """Move, raise, turn or resize a placed structure (px, degrees); settings left out stay as they are.
     ``cutaway`` (true/false): in play, the part of it between the camera and the player is not drawn, so a house never
     hides the player behind or inside it. ``surface``: what its floors are for footstep effects (SurfaceFX): dirt,
-    sand, grass, stone, wood or snow; "" for none (no effects on it)."""
+    sand, grass, stone, wood or snow; "" for none (no effects on it). ``show_when``
+    (``{"require_flags": [...], "forbid_flags": [...]}``): it is only there while those flags allow; null or {} clears."""
     out = copy.deepcopy(scene)
     _hd2d_block(out)
     entry = find_structure(out, structure_id)
@@ -3751,6 +3763,8 @@ def set_structure(scene: Doc, structure_id: str, x: Any = _UNSET, y: Any = _UNSE
             entry["surface"] = surface
         else:
             entry.pop("surface", None)
+    if show_when is not _UNSET:
+        _put_show_when(entry, show_when)
     return _checked_structures(out)
 
 

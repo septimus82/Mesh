@@ -24,7 +24,7 @@ without a line here.
   `settings.hd2d`. Limit: models are static (no animated 3D characters). [hd2d_preview.md](hd2d_preview.md)
 - **Structures** - placed `.glb` models with their collision and walkable floors: `settings.hd2d.structures`; room
   edits `place_structure`, `set_structure`, `remove_structure`. `cutaway` hides the part between camera and player
-  (only the player is revealed). `surface` gives its floors a footstep ground type. `show_when` (`{"require_flags": [...], "forbid_flags": [...]}`, as
+  (only the player is revealed). `surface` gives its floors a footstep ground type. `show_when` (set by `place_structure` / `set_structure`, null or `{}` clears: `{"require_flags": [...], "forbid_flags": [...]}`, as
   an entity's Show when) draws it, and collides with it, only while the flags allow, and follows them live and on load
   (a portcullis that rises, a village that burns: one structure each way); Studio shows it as authored. A
   character a change leaves unable to stand (a structure appears over it, its floor goes) is moved: a floor that goes
