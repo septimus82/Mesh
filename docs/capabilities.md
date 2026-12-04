@@ -138,6 +138,9 @@ without a line here.
 - **Events, flags, counters** - `ListenForEvent`, `EmitEventOnEvent`, `SetGameStateOnEvent`,
   `IncrementCounterOnEvent`, `ConditionalActivator`, `EventLogger`, `Timer`.
 - **Scripted sequences** - `ActionListRunner`, `SequencePlayer`.
+- **Room loaded, the player** - event `scene_loaded` (payload `scene`: the room file, forward slashes, also after a
+  Continue) once each room is built, its player placed and its UI up; `window.player` is the room's player sprite
+  (None in a room without one).
 - **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`.
 - **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes) built in.
 

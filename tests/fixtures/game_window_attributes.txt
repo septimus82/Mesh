@@ -241,6 +241,7 @@ perf_stats
 persist_scene_to_disk
 persistence_service
 physics_broadphase_overlay
+player
 player_input_blocked
 plugin_manager
 post_process_pipeline

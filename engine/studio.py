@@ -1163,6 +1163,7 @@ class Studio(InspectorMixin, SoundMixin):
         state = getattr(self.window, "game_state_controller", None)
         if state is not None:
             state.replace_state({})  # every play-test is a new game: no flags left from the last one or a loaded save
+        self.window._mesh_event_queue = []  # nor events queued by the edit-time reloads (each says scene_loaded)
         self.window.load_scene(self.project.path(self.project.current))
         self.window.paused = False
         self._fade_overhead()
