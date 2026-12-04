@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import engine.optional_arcade as optional_arcade
 from engine import behaviour_guide
 from engine import project_ops as ops
-from engine.behaviours.dialogue import choice_items_missing
+from engine.behaviours.dialogue import choice_items_missing, counters_missing, parse_counter_amounts
 from engine.inventory import parse_item_specs
 from engine.studio_ui import C_ERROR, C_FIELD, C_MUTED, C_OK, C_TEXT, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, ask_path, gui
 
@@ -1202,6 +1202,7 @@ class InspectorMixin:
                 missing = [f for f in choice.get("require_flags") or [] if f not in state["flags"]]
                 blocked = [f for f in choice.get("forbid_flags") or [] if f in state["flags"]]
                 missing = missing + [item for item, _count in self._preview_items_missing(choice, state)]
+                missing = missing + [f"{name} {amount:g}" for name, amount in self._preview_counters_missing(choice, state)]
                 reason = f"  (needs {_names(missing)})" if missing else (f"  (not with {_names(blocked)})" if blocked else "")
                 rows.add(self._button(_short(choice.get("text", ""), 30) + reason, partial(self._preview_choose, choice), width=width,
                                       disabled=bool(missing or blocked)))
@@ -1226,6 +1227,16 @@ class InspectorMixin:
         """What the pretend player lacks for ``choice``: the game's rule (``items_missing``) over their pretend items."""
         held = lambda item_id: state.setdefault("items", {}).get(item_id, 0)  # noqa: E731
         return choice_items_missing({key: self._preview_items(choice, key) for key in ("require_items", "take_item")}, held)
+
+    @staticmethod
+    def _preview_counters_missing(choice: dict[str, Any], state: dict[str, Any]) -> list[tuple[str, float]]:
+        """The ``require_counters`` the pretend player is short of (the game's rule, ``counters_missing``): their
+        pretend counters start at 0 and follow the choices' ``inc_counters``."""
+        try:
+            needed = parse_counter_amounts(choice.get("require_counters"))
+        except ValueError:  # (the scene validator names it)
+            return []
+        return counters_missing(needed, lambda name: float(state.setdefault("counters", {}).get(name, 0)))
 
     def _preview_choose(self, choice: dict[str, Any]) -> None:
         state = self.preview or {}

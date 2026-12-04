@@ -41,9 +41,33 @@ def choice_items_missing(choice: Mapping[str, Any], held: Callable[[str], int]) 
     return items_missing(choice.get("require_items") or [], held) + items_missing(choice.get("take_item") or [], held)
 
 
+def parse_counter_amounts(value: Any) -> dict[str, float]:
+    """A choice's ``require_counters`` as ``{counter: amount}`` (``{"gold": 50}``). ``None`` is none; anything else
+    malformed raises ValueError."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f'needs an object of counter amounts, like {{"gold": 50}}, not {value!r}')
+    out: dict[str, float] = {}
+    for name, amount in value.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"a counter needs a name, not {name!r}")
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)):
+            raise ValueError(f"counter '{name}': the amount must be a number, not {amount!r}")
+        out[name.strip()] = float(amount)
+    return out
+
+
+def counters_missing(needed: Mapping[str, float], value: Callable[[str], float]) -> list[tuple[str, float]]:
+    """The ``(counter, amount)`` of a choice's ``require_counters`` the player has less of (``value(counter)`` is how
+    much they have). One rule for the game's choices and Studio's conversation tester. A negative ``inc_counters``
+    needs nothing: counters may go below 0, so a fee says ``require_counters`` itself."""
+    return [(name, amount) for name, amount in needed.items() if value(name) < amount]
+
+
 def choice_item_errors(dialogue: Any) -> list[str]:
-    """What is malformed in the ``give_item`` / ``take_item`` / ``require_items`` of every choice of a ``dialogue``
-    config (``{"nodes": {...}}``, nodes as an object or a list), for the scene validator."""
+    """What is malformed in the ``give_item`` / ``take_item`` / ``require_items`` / ``require_counters`` of every
+    choice of a ``dialogue`` config (``{"nodes": {...}}``, nodes as an object or a list), for the scene validator."""
     nodes = dialogue.get("nodes") if isinstance(dialogue, dict) else None
     entries = list(nodes.items()) if isinstance(nodes, dict) else [(n.get("id"), n) for n in nodes or [] if isinstance(n, dict)]
     errors: list[str] = []
@@ -56,6 +80,10 @@ def choice_item_errors(dialogue: Any) -> list[str]:
                     parse_item_specs(choice.get(key))
                 except ValueError as exc:
                     errors.append(f"dialogue line '{node_id}', choice '{choice.get('text')}': {key}: {exc}")
+            try:
+                parse_counter_amounts(choice.get("require_counters"))
+            except ValueError as exc:
+                errors.append(f"dialogue line '{node_id}', choice '{choice.get('text')}': require_counters: {exc}")
     return errors
 _COMPLETED = frozenset({"advance_complete", "choice_complete"})  # (dialogue_finished reasons: had to its end)
 
@@ -386,6 +414,7 @@ class Dialogue(Behaviour):
                 "require_items": self._normalize_items(choice_data, "require_items"),
                 "give_item": self._normalize_items(choice_data, "give_item"),
                 "take_item": self._normalize_items(choice_data, "take_item"),
+                "require_counters": self._normalize_required_counters(choice_data),
                 "once": bool(choice_data.get("once", False)),
                 "once_key": self._once_key(node_id, choice_data),
             }
@@ -432,6 +461,14 @@ class Dialogue(Behaviour):
         except ValueError as exc:  # (a malformed key is ignored, as the other choice keys are; the scene validator names it: ``choice_item_errors``)
             _LOG.warning("Dialogue '%s': choice %r: %s: %s (ignored)", self.entity_name, choice_data.get("text"), key, exc)
             return []
+
+    def _normalize_required_counters(self, choice_data: Mapping[str, Any]) -> dict[str, float]:
+        try:
+            return parse_counter_amounts(choice_data.get("require_counters"))
+        except ValueError as exc:  # (ignored like a malformed item key; the scene validator names it)
+            _LOG.warning("Dialogue '%s': choice %r: require_counters: %s (ignored)", self.entity_name,
+                         choice_data.get("text"), exc)
+            return {}
 
     def _normalize_counter_map(self, value: Any) -> dict[str, float]:
         if not isinstance(value, dict):
@@ -690,6 +727,10 @@ class Dialogue(Behaviour):
         values = getattr(window_state, "values", None)
         if values is not None and choice_items_missing(choice, _held(values).get_count):
             return False  # (greyed like a flag-gated choice while the player lacks the items)
+        get_counter = getattr(self.window, "get_counter", None)
+        if callable(get_counter) and counters_missing(choice.get("require_counters") or {},
+                                                      lambda name: float(get_counter(name, 0.0))):
+            return False  # (greyed the same way while a counter is short: a fee the player can't pay)
         return True
 
     def _spends(self, choice: dict[str, Any]) -> bool:

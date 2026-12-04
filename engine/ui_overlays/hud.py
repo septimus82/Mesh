@@ -33,6 +33,48 @@ TOAST_LINE_HEIGHT = 22.0  # the line pitch at text scale 1, as before; a taller 
 TOAST_FONT, TOAST_FONT_SIZE = "Consolas", 12.0
 ELLIPSIS = "\u2026"  # ends the last Quest Log line that fits when more of its text doesn't
 HUD_GAP = 6.0  # between a HUD box and what it keeps clear of (Studio's play bar, the open Quest Log)
+# The HUD counter (config ``hud_counter``: gold...): "on_change" shows it this long after its value changes, then fades.
+COUNTER_SHOW_S, COUNTER_FADE_S = 2.0, 0.5
+COUNTER_ICON = 20.0  # the icon's square side, at text scale 1
+
+
+@dataclass(frozen=True, slots=True)
+class HudCounter:
+    """Config ``hud_counter``, read: which game-state counter, its icon (a project image path) and when it shows."""
+    counter: str = "gold"
+    icon: str | None = None
+    show: str = "always"  # or "on_change"
+
+
+def parse_hud_counter(raw: Any) -> HudCounter | None:
+    """``hud_counter`` as a HudCounter (an object, its keys over the defaults: ``{}`` shows gold), None when off."""
+    if not isinstance(raw, dict):
+        return None
+    counter = str(raw.get("counter") or "").strip() or "gold"
+    icon = str(raw.get("icon") or "").strip() or None
+    return HudCounter(counter, icon, "on_change" if raw.get("show") == "on_change" else "always")
+
+
+class CounterFade:
+    """How visible an "on_change" counter is: fully for COUNTER_SHOW_S after its value changes, then fading out over
+    COUNTER_FADE_S. The first value seen (the game starting, a save loading into a fresh HUD) is not a change."""
+
+    def __init__(self) -> None:
+        self.value: float | None = None
+        self.age = math.inf
+
+    def tick(self, value: float, dt: float) -> float:
+        """Advance by ``dt`` seconds with the counter now at ``value``; the alpha, 0..1."""
+        self.age = 0.0 if self.value is not None and value != self.value else self.age + dt
+        self.value = value
+        if self.age <= COUNTER_SHOW_S:
+            return 1.0
+        return max(0.0, 1.0 - (self.age - COUNTER_SHOW_S) / COUNTER_FADE_S)
+
+
+def format_counter(value: float) -> str:
+    """A counter's value as the HUD writes it: whole numbers without a point (counters are floats)."""
+    return str(int(value)) if float(value).is_integer() else f"{value:.1f}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -647,7 +689,9 @@ class PlayerHUD(UIElement):
         self._toast_layouts: dict[tuple[str, float, float], ToastLayout] = {}
         self._hud_frame: int = 0
         self._latest_view_model: HudViewModel | None = None
-        # What the last draw put on screen: kind ("hp", "objective", "toast:<n>") -> (text, left, bottom, right, top).
+        self._counter_fade = CounterFade()
+        self._counter_alpha = 0.0  # (the HUD counter's, set each update: 1 for "always")
+        # What the last draw put on screen: kind ("hp", "objective", "counter", "toast:<n>") -> (text, left, bottom, right, top).
         self.drawn: dict[str, tuple[str, float, float, float, float]] = {}
         self._health_text = optional_arcade.arcade.Text(
             text="",
@@ -820,6 +864,7 @@ class PlayerHUD(UIElement):
     def update(self, dt: float) -> None:
         self._hud_frame += 1
         self._toast_manager.tick(float(dt))
+        self._update_counter(float(dt))
 
         if getattr(getattr(self.window, "editor_controller", None), "active", False):
             return
@@ -837,8 +882,63 @@ class PlayerHUD(UIElement):
         if getattr(getattr(self.window, "editor_controller", None), "active", False):
             return
         self._draw_stats()
+        self._draw_counter()
         # Toasts ("Game saved", ...) show even for a player without health stats, as in most Studio games.
         self._draw_toasts()
+
+    def _counter_config(self) -> HudCounter | None:
+        return parse_hud_counter(getattr(getattr(self.window, "engine_config", None), "hud_counter", None))
+
+    def _update_counter(self, dt: float) -> None:
+        config = self._counter_config()
+        get_counter = getattr(self.window, "get_counter", None)
+        if config is None or not callable(get_counter):
+            self._counter_alpha = 0.0
+            return
+        alpha = self._counter_fade.tick(float(get_counter(config.counter, 0.0)), dt)
+        self._counter_alpha = 1.0 if config.show == "always" else alpha
+
+    def _draw_counter(self) -> None:
+        """The HUD counter (config ``hud_counter``): its icon and value in a toast-styled box at the top right, below
+        the objective (and Studio's play bar). Only in a room with a player; hidden while the Quest Log is open."""
+        config = self._counter_config()
+        fade = self._counter_alpha
+        if config is None or fade <= 0.0 or self._counter_fade.value is None or find_player(self.window) is None:
+            return
+        is_visible = getattr(getattr(self.window, "ui_controller", None), "is_quest_log_visible", None)
+        if callable(is_visible) and is_visible():
+            return
+        text = format_counter(self._counter_fade.value)
+        scale = get_text_scale()
+        icon = None
+        if config.icon:
+            assets = getattr(self.window, "assets", None)
+            icon = assets.get_texture(config.icon) if assets is not None else None
+        icon_side = COUNTER_ICON * scale if icon is not None else 0.0
+        layout = self.toast_layout(text)  # (measured in the toasts' font: a skin's font measures it too)
+        width = layout.width + (icon_side + TOAST_PAD_X / 2 if icon is not None else 0.0)
+        height = max(layout.height, icon_side + 2 * TOAST_PAD_Y)
+        right = float(self.window.width) - 20.0
+        left = right - width
+        objective = self.drawn.get("objective")
+        if objective is not None and objective[1] < right and objective[3] > left:
+            top = objective[2] - HUD_GAP
+        else:
+            rect_of = getattr(getattr(self.window, "studio", None), "play_bar_rect", None)
+            top = _below(rect_of() if callable(rect_of) else None, left, right, float(self.window.height) - 20.0)
+        bottom = top - height
+        _draw_rectangle_filled(center_x=(left + right) / 2.0, center_y=(top + bottom) / 2.0, width=width,
+                               height=height, color=(0, 0, 0, int(round(170 * fade))))
+        _draw_tb_rectangle_outline(left, right, top, bottom, optional_arcade.arcade.color.SKY_BLUE, 2)
+        x = left + TOAST_PAD_X
+        if icon is not None:
+            optional_arcade.draw_texture_rect_compat(x + icon_side / 2.0, (top + bottom) / 2.0, icon_side, icon_side,
+                                                     icon, alpha=int(round(255 * fade)))
+            x += icon_side + TOAST_PAD_X / 2
+        draw_text_cached(text, x, (top + bottom) / 2.0, color=(255, 255, 255, int(round(255 * fade))),
+                         font_size=TOAST_FONT_SIZE, anchor_y="center", font_name=TOAST_FONT,
+                         cache=getattr(self.window, "text_cache", None))
+        self.drawn["counter"] = (text, left, bottom, right, top)
 
     def toast_layout(self, text: str) -> ToastLayout:
         """``text``'s toast in this window, now: its lines measured in the font it is drawn in (at the text scale),

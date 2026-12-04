@@ -132,6 +132,12 @@ without a line here.
   [design/monster_battle_core.md](design/monster_battle_core.md)
 - **Items** - `Collectible`, `PickupCollectible`, `InventoryHolder`, `Vendor`, `RewardChest`; inventory and character
   screens built in.
+- **Gold and other counters** - money is the game-state counter `gold` (saved; `DropTable` and `Vendor` pay and charge
+  it, a dialogue choice's `inc_counters` changes it). HUD counter: config `hud_counter` (off by default), e.g.
+  `{"counter": "gold", "icon": "assets/ui/coin.png", "show": "on_change"}` (`{}` shows gold always): one number at the
+  top right, below the objective, in the toasts' box and font; `on_change` shows it for 2 s after the value changes,
+  then fades. 2D and HD-2D rooms; only in a room with a player, not in Studio's edit view or while the Quest Log is
+  open. A missing icon draws the placeholder picture.
 - **Quests** - quest data, stages, rewards and a journal: `QuestGiver`, `QuestHook`, `QuestProgressOnEvent`.
   [quests.md](quests.md)
 
@@ -147,7 +153,10 @@ without a line here.
   player sees "Can't carry any more ..."; an unknown item id is only logged). Each give and take shows a
   "Received: Rope" / "Handed over: Rope" toast. These keys go in the scene's `Dialogue` config; the scene
   validator warns about malformed ones (the game ignores them), and Studio's conversation tester follows the
-  greying rule with pretend items (not the full-bag refusal).
+  greying rule with pretend items (not the full-bag refusal). `require_counters` (`{"gold": 50}`) greys a choice out
+  the same way while any counter is below its amount; a fee is `require_counters: {"gold": 50}` with
+  `inc_counters: {"gold": -50}` (a negative `inc_counters` alone needs nothing: counters can go below 0). Not set by
+  the `set_choice` room edit (nor are the item keys).
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
   [interaction_debugger.md](interaction_debugger.md)
 - **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits
