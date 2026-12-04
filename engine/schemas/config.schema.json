@@ -103,6 +103,15 @@
       "default": false
     },
     "hit_flash_color": {"$ref": "#/$defs/rgbArray"},
+    "hud_counter": {
+      "type": ["object", "null"],
+      "properties": {
+        "counter": {"type": "string", "minLength": 1},
+        "icon": {"type": ["string", "null"]},
+        "show": {"enum": ["always", "on_change"]}
+      },
+      "additionalProperties": false
+    },
     "hud_show_objective": {
       "type": "boolean"
     },

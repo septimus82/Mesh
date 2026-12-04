@@ -112,6 +112,8 @@ class EngineConfig:
     player_stats_enabled: bool = True
     hud_show_xp_bar: bool = True
     hud_show_objective: bool = True
+    # One counter on the HUD (engine.ui_overlays.hud): None is off; {"counter": "gold", "icon": path, "show": "always"|"on_change"}
+    hud_counter: dict[str, Any] | None = None
     damage_numbers: bool = False  # floating damage numbers over whoever is hit (engine.ui_overlays.damage_numbers)
     damage_number_colors: dict[str, Any] = field(default_factory=dict)  # normal / crit / taken: [r, g, b]
     hit_flash: bool = False  # whoever is hit flashes (engine.ui_overlays.hit_flash); 2D and HD-2D
