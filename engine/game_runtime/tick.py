@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 from engine import scene_particles, sound_emitters, surface_fx, water
+from engine.game_runtime import defeat
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow, record_swallowed
 from engine.ui import maybe_auto_open_quest_log, maybe_enqueue_demo_interior_hint, maybe_enqueue_quest_progress_toast
@@ -249,6 +250,7 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
     if getattr(window, "cutscene_controller", None) is not None:
         window.cutscene_controller.update(delta_time)
 
+    defeat.settle(window)  # a respawn whose room has loaded (and its player been placed) is finished
     window.scene_controller.update(delta_time)
     if getattr(window, "cutscene_controller", None) is not None:
         window.cutscene_controller.handle_dialogue_input()

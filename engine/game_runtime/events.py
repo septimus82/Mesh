@@ -1,6 +1,7 @@
 from typing import Any
 
 from engine.events import MeshEvent
+from engine.game_runtime import defeat
 from engine.ui import (
     begin_boss_gold_reward_tracking,
     maybe_enqueue_boss_defeat_toast,
@@ -41,9 +42,9 @@ def on_entity_died(window: Any, event: MeshEvent) -> None:
     # Check if player
     if getattr(actor, "mesh_tag", "") == "player":
         window.console_log("PLAYER DIED!")
-        window.game_over = True
-        window.game_over_screen.visible = True
-        window.paused = True
+        if defeat.player_defeated(window):
+            return  # (config defeat_mode "respawn": back in a room, no game-over screen)
+        defeat.show_game_over(window)
 
 def on_any_event_boss_reward_clarity(window: Any, event: MeshEvent) -> None:
     if event.type != "died":

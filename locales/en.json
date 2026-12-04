@@ -3,6 +3,7 @@
   "UI_CANCEL": "Cancel",
   "UI_DIALOGUE_RECEIVED": "Received: {item}",
   "UI_DIALOGUE_HANDED_OVER": "Handed over: {item}",
+  "UI_DEFEAT_RESPAWNED": "You were defeated.",
   "UI_DISCARD": "Discard",
   "UI_LIGHT_EDITOR": "Light Editor",
   "UI_LOADING": "LOADING\u2026",
