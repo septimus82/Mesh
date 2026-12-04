@@ -45,6 +45,7 @@ class Stub:
         self._cutaway: set[int] = set()
         self._glow: dict[int, Any] = {}
         self.triangles = 0
+        self.live: dict[str, Any] = {}  # (no live structures, none hidden by flags: as the renderer starts)
         self.textures: list[Any] = []
 
     def _lamp_heads(self) -> Any:
@@ -69,6 +70,7 @@ class Stub:
 def build(settings: Hd2dSettings, models: dict[str, Model], skip: set[str] | None = None, *, batched: bool = True) -> Any:
     stub = Stub(settings, models)
     stub.batched = batched
+    stub.live = dict.fromkeys(skip or ())  # (what is left out here is what the editor drags: live)
     RENDERER._build_batches(stub, skip)
     return stub.facts()
 

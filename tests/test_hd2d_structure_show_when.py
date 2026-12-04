@@ -14,6 +14,8 @@ from engine.hd2d.runtime import refresh_structures
 from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d
 from engine.hd2d.world import PIXELS_PER_METRE, build_world
 
+pytestmark = pytest.mark.integration  # (reads the starter kit's models)
+
 COTTAGE = Path(__file__).resolve().parents[1] / "assets" / "hd2d_starter" / "models" / "cottage.glb"
 MODEL = "assets/hd2d_starter/models/cottage.glb"
 AT = (384.0, 256.0)
