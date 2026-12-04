@@ -159,6 +159,8 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             logger.error("[Mesh][HD-2D] this room's haze is set aside (off): %s", hd2d.haze_error)
         if hd2d.bloom_error:  # (and its bloom)
             logger.error("[Mesh][HD-2D] this room's bloom is set aside (off): %s", hd2d.bloom_error)
+        if hd2d.backdrop_error:  # (and its backdrop: the sky colour alone)
+            logger.error("[Mesh][HD-2D] this room's backdrop is set aside (off): %s", hd2d.backdrop_error)
         if collision is not None:  # (floors and walls authored in the GLBs; rivers' deep water, #461 R3)
             window.hd2d_world = collision
             collision.set_hidden(window.hd2d_renderer.hidden)  # (what its flags hide now blocks nothing)

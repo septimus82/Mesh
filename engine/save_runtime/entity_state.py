@@ -436,6 +436,8 @@ def serialize_entities(
     states: list[SavedEntityState] = []
     seen: dict[str, int] = {}
     for sprite in sprites:
+        if getattr(sprite, "mesh_unsaved", False):
+            continue  # (never saved: a dropped coin, engine.behaviours.coin_pickup)
         state = serialize_entity(
             sprite,
             errors=errors,

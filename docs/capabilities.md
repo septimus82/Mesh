@@ -39,6 +39,20 @@ without a line here.
   close, wide; view, pitch, fov, height, bounded, ortho).
 - **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
   `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
+- **Distant backdrop** - a panorama picture behind everything, in place of the sky colour, as if infinitely far and
+  fixed to the world: turning the camera scrolls it, tilting it moves it up or down, moving it never shifts it; hard
+  pixels, square on screen. `settings.hd2d.backdrop`: `image`; `span` (degrees round the camera its width covers,
+  repeating; default the room's game camera's view across a 16:9 screen); `horizon` (optional: the picture's row on the
+  world's horizon, 0 top, 1 bottom, beyond allowed; default its middle row at the game camera's view centre); `tint`.
+  Room edit `set_hd2d_backdrop` (`image` None: off). With the defaults a 16:9 picture's width fills the game's screen
+  and its height all but slivers at the top corners and bottom edge (1-4% of the screen at the presets): draw it
+  3:2 to cover the screen; make
+  it about as wide in pixels as the game's screen for 1:1 pixels. Its middle faces north (the game's camera). A camera
+  tilted up at run time (a reveal) sees it lower on screen, the sky colour above it: draw it taller than 16:9 (it
+  grows up and down from its middle row) or use `horizon` for that. The sky colour
+  shows above, below and through it. Not hazed (blurred by depth of field as the farthest thing), graded; unlit, never
+  glows. One layer. Shared (online) rooms draw it too. Not in Studio's panels (room edit only).
+  [engine/hd2d/backdrop.py](../engine/hd2d/backdrop.py)
 - **Shadows** - sun and lamp shadows: `settings.hd2d.shadows` (on by default), `settings.hd2d.shadow_resolution`
   (1024/2048/4096); room edit `set_hd2d_shadows`.
 - **Ground: sculpt, paint, edges** - `settings.hd2d.ground`; Studio **Sculpt** / **Paint**; room edits
@@ -121,6 +135,13 @@ without a line here.
 
 - **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
   `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
+- **Coin drops** - a `DropTable` with `coins` (tiers `{"value": 100, "sprite": "assets/sprites/coin_gold.png"}`,
+  optional `sound`, `scale`) drops its rolled gold as coins, biggest first (123: 1 x 100, 2 x 10, 3 x 1), scattered
+  round where the enemy fell (clear of walls), popping out 0.07 s apart and bouncing; the player walks into one to
+  collect it (`CoinPickup`): its value goes to the counter `currency` (default "gold") with a floating "+N" and its
+  `sound`. A sprite with a sidecar `.json` (`{"w", "h", "frames", "fps"}`, a horizontal strip) spins. 2D and HD-2D.
+  Limits: coins are never saved (gone on a room change or a load); at most 40 per drop (the rest is paid at once);
+  not in online rooms (`mesh_net` rolls its own loot and ignores `coins`).
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
   `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.
@@ -165,8 +186,10 @@ without a line here.
   greying rule with pretend items (not the full-bag refusal). `require_counters` (`{"gold": 50}`) greys a choice out
   the same way while any counter is below its amount; a fee is `require_counters: {"gold": 50}` with
   `inc_counters: {"gold": -50}` (a negative `inc_counters` alone needs nothing: counters can go below 0). Studio's
-  tester starts its pretend counters at 0 (only earlier `inc_counters` in the same test raise them). Not set by the
-  `set_choice` room edit, which keeps them (as the item keys).
+  tester starts its pretend counters at 0 (only earlier `inc_counters` in the same test raise them). The
+  `set_choice` room edit sets all four (`require_counters`, `give_item`, `take_item`, `require_items`; empty removes
+  one), refusing a malformed value with the validator's reason, so `mesh author apply`, MCP and AI plans can author
+  them; Studio's inspector has no fields for them yet.
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
   [interaction_debugger.md](interaction_debugger.md)
 - **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits
@@ -242,7 +265,7 @@ without a line here.
   [input.md](input.md)
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
-- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model and ground texture named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
+- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
 - **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
   Not an online or MMO service. [networking/README.md](networking/README.md)
 - **Game Python** - a game's own `main.py`; only `engine.public_api` is a stable API. No plugin system.
