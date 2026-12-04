@@ -96,6 +96,11 @@ def test_the_counter_draws_in_a_real_game_frame_with_its_icon_when_gold_changes(
             seen["paid"] = frame()
             window.on_update(COUNTER_SHOW_S + COUNTER_FADE_S)  # (the HUD's clock; one long frame)
             seen["faded"] = frame()
+            room = window.scene_controller.room_path
+            window.add_counter("gold", 75)  # (as a load or New Game changes gold: a fresh room, a new player)
+            window.scene_controller.load_scene(str(room))
+            frame()
+            seen["reloaded"] = frame()
             window.engine_config.hud_counter = {"show": "always"}  # (no icon)
             seen["always"] = frame()
             window.engine_config.hud_counter = None
@@ -108,6 +113,7 @@ def test_the_counter_draws_in_a_real_game_frame_with_its_icon_when_gold_changes(
     assert seen["start"] is None
     assert seen["paid"] == ("25", 1), "the counter shows the new gold with its icon"
     assert seen["faded"] is None, "and fades once it has shown"
-    assert seen["always"] == ("25", 0)
+    assert seen["reloaded"] is None, "a room load (New Game, a load) is no change: the counter doesn't flash"
+    assert seen["always"] == ("100", 0)
     assert seen["off"] is None
     assert seen["pixel"] and all(seen["pixel"]), "a pixel-art icon is drawn with hard pixels, not smoothed"

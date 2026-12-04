@@ -690,6 +690,7 @@ class PlayerHUD(UIElement):
         self._hud_frame: int = 0
         self._latest_view_model: HudViewModel | None = None
         self._counter_fade = CounterFade()
+        self._counter_player: Any = None  # (whose game the fade watches: a new player sprite = a room load, a new game)
         self._counter_alpha = 0.0  # (the HUD counter's, set each update: 1 for "always")
         # What the last draw put on screen: kind ("hp", "objective", "counter", "toast:<n>") -> (text, left, bottom, right, top).
         self.drawn: dict[str, tuple[str, float, float, float, float]] = {}
@@ -895,6 +896,10 @@ class PlayerHUD(UIElement):
         if config is None or not callable(get_counter):
             self._counter_alpha = 0.0
             return
+        player = find_player(self.window)
+        if player is not self._counter_player:  # (every room load builds its player anew: New Game, a load, Play, a
+            self._counter_player = player  # door; the gold it starts with is no change, so nothing flashes)
+            self._counter_fade = CounterFade()
         alpha = self._counter_fade.tick(float(get_counter(config.counter, 0.0)), dt)
         self._counter_alpha = 1.0 if config.show == "always" else alpha
 
