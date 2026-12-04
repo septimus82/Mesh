@@ -137,7 +137,7 @@ without a line here.
   `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
 - **Coin drops** - a `DropTable` with `coins` (tiers `{"value": 100, "sprite": "assets/sprites/coin_gold.png"}`,
   optional `sound`, `scale`) drops its rolled gold as coins, biggest first (123: 1 x 100, 2 x 10, 3 x 1), scattered
-  round where the enemy fell (clear of walls), popping out 0.07 s apart and bouncing; the player walks into one to
+  round where the enemy fell (clear of walls; `scatter`: [nearest, farthest] px, default [8, 22], wider for big enemies), popping out 0.07 s apart and bouncing; the player walks into one to
   collect it (`CoinPickup`): its value goes to the counter `currency` (default "gold") with a floating "+N" and its
   `sound`. A sprite with a sidecar `.json` (`{"w", "h", "frames", "fps"}`, a horizontal strip) spins. 2D and HD-2D.
   Limits: coins are never saved (gone on a room change or a load); at most 40 per drop (the rest is paid at once);

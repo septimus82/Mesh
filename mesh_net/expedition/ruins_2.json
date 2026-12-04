@@ -129,6 +129,10 @@
           ],
           "listen_event": "died",
           "match_self": true,
+          "scatter": [
+            8.0,
+            22.0
+          ],
           "seed": 3
         },
         "Health": {

@@ -28,7 +28,7 @@ HOPS: tuple[tuple[float, float], ...] = ((26.0, 0.42), (11.0, 0.28), (4.0, 0.18)
 REST = 3.0
 STAGGER = 0.07  # s between one coin of a drop and the next
 PICKUP_AFTER = 0.3  # s into its bounce before it can be collected (it pops out of the enemy first)
-SCATTER = (8.0, 22.0)  # px from where the enemy fell (nearest, farthest)
+SCATTER = (8.0, 22.0)  # px from where the enemy fell (nearest, farthest): DropTable ``scatter``'s default
 TRIES = 6  # landing spots tried before one falls on the enemy's spot
 HALF = 0.15  # m: half a coin, what has to fit where it lands (HD-2D)
 MAX_COINS = 40  # per drop; the rest of the money is paid at once
@@ -43,6 +43,21 @@ def split(amount: int, values: Sequence[int]) -> list[int]:
         count, amount = divmod(amount, value)
         out += [value] * count
     return out
+
+
+def parse_scatter(raw: Any) -> tuple[float, float]:
+    """A DropTable ``scatter``: ``[nearest, farthest]`` px (either order, none below 0), else SCATTER (with a
+    warning when something unusable was given)."""
+    if raw is None:
+        return SCATTER
+    try:
+        near, far = sorted(max(0.0, float(v)) for v in raw if not isinstance(v, bool))
+        if math.isfinite(far):
+            return near, far
+    except (TypeError, ValueError):
+        pass
+    _LOG.warning("DropTable scatter %r is not [nearest, farthest] px: using %s", raw, list(SCATTER))
+    return SCATTER
 
 
 def hop(t: float) -> float:
@@ -90,8 +105,9 @@ def coin_entity(tier: dict[str, Any], spot: dict[str, Any], currency: str, delay
     return entity
 
 
-def land(window: Any, coin: Any, spot: dict[str, Any], rng: random.Random) -> None:
-    """Put ``coin`` SCATTER px out from ``spot`` (x, y, elevation px[, floor]) in a random direction, where it fits:
+def land(window: Any, coin: Any, spot: dict[str, Any], rng: random.Random,
+         scatter: tuple[float, float] = SCATTER) -> None:
+    """Put ``coin`` ``scatter`` px (nearest, farthest) out from ``spot`` (x, y, elevation px[, floor]) in a random direction, where it fits:
     clear of the room's 2D solids (with an HD-2D World: those on the level it lands on, as World.move has them) and,
     with a World, on a floor World.stand takes within a step of the spot's (that floor is its ``mesh_hd2d_floor``).
     Where no try fits (a corner), on the spot itself, on the spot's floor."""
@@ -99,7 +115,7 @@ def land(window: Any, coin: Any, spot: dict[str, Any], rng: random.Random) -> No
     solids = list(getattr(getattr(window, "scene_controller", None), "solid_sprites", None) or ())
     x0, y0, z0 = float(spot["x"]), float(spot["y"]), float(spot.get("elevation", 0.0))
     for _ in range(TRIES):
-        angle, reach = rng.uniform(0.0, 2.0 * math.pi), rng.uniform(*SCATTER)
+        angle, reach = rng.uniform(0.0, 2.0 * math.pi), rng.uniform(*scatter)
         x, y = x0 + reach * math.cos(angle), y0 + reach * math.sin(angle)
         coin.center_x, coin.center_y = x, y
         z, floor, level = z0, spot.get("floor"), solids
