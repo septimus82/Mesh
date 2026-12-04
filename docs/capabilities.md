@@ -232,6 +232,27 @@ without a line here.
   of its own: use WAV or OGG for loops. OGG on Windows needs Microsoft's codec extension. Sound plays on through
   room loads (about 2 s queued ahead; a single stall longer than that still breaks up).
 
+## Game UI look
+
+- **UI theme** - config `ui_theme` (off by default: the engine's own look): `fonts` (project .ttf/.otf files to
+  register), `font` (a family or a list, the first installed wins), `text` / `text_dim` / `accent` colours
+  (`[r, g, b]` or `[r, g, b, a]`), and `frames`: named 9-slice pictures (`{"image": path, "slice": [left, right, top,
+  bottom]}`; corners kept, edges and middle tiled, drawn pixelated; a frame drawn smaller than its borders shrinks
+  them in proportion, keeping their outer pixels). Then per element `font`, `font_size`, `text`,
+  `text_dim`, `accent`, `fill`, `outline`, `outline_width`, `frame` (a frame's name) and `pad` (`[x, y]`); an element's
+  value wins over the top level's, which wins over the engine default. Themed now: `toast` (also the HUD counter; `top`:
+  the first toast's distance from the window top), `objective` (the pinned objective; a box only when given a frame,
+  fill or outline), `hud` (HP/XP bars: `bar_frame` around both, `hp_fill`, `xp_fill`; `fill` is the plain bars'
+  background), `prompt` (the interaction prompt; `anchor` "default" or "bottom_center", `keycap` true draws its key
+  as a keycap sized to its `font_size`, its letter in the prompt's `fill` colour) and `quest_log` (`selected_fill`, `selected_outline` behind
+  the chosen quest; `text_dim` also greys done quests). `dialogue`, `pause_menu`, `shop`, `character`, `game_over` and `help` are accepted but not drawn themed
+  yet. A value of the wrong kind or out of range, or a misspelt key, makes the config invalid (refused, as any
+  config.json error). An unknown frame name, an uninstalled font family or a missing or unreadable font or frame file
+  warns once while the game runs and falls back (the default font, the plain box); `mesh check` reports those files
+  and names and `mesh export build` refuses them. Studio's own panels never use it.
+  E.g. `{"font": ["Georgia"], "text": [250, 244, 226], "frames": {"thin": {"image": "assets/ui/panel_thin.png",
+  "slice": [28, 28, 28, 28]}}, "toast": {"frame": "thin", "pad": [18, 10]}}`.
+
 ## Making and checking games
 
 - **Mesh Studio** - the editor: rooms, objects, behaviours, dialogue, lighting, sound, HD-2D tools, undo, save.
@@ -252,5 +273,5 @@ without a line here.
 
 ## Not in the engine (a game builds these, or asks for them)
 
-Speech bubbles, UI skins and themes, hit stop, screen flash, minimap, swimming, animated 3D models,
+Speech bubbles, hit stop, screen flash, minimap, swimming, animated 3D models,
 rivers in 2D rooms, standalone executables, online multiplayer.

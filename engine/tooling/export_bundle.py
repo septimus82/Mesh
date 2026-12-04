@@ -583,6 +583,7 @@ class _GameContent:
             if self.errors:
                 return
         self.prefabs = _prefabs(self.roots)
+        self.ui_theme(config.get("ui_theme"))
         if config.get("world_file"):
             path = self.locate(config["world_file"], self.roots, "the world (config.json 'world_file')")
             data = self.read(path, "world", "the world") if path else None
@@ -605,6 +606,19 @@ class _GameContent:
             self.errors.append("config.json names no 'start_scene': the game has no room to start in")
         if config.get("main_menu_scene"):
             self.room(config["main_menu_scene"], "the menu room (config.json 'main_menu_scene')")
+
+    def ui_theme(self, raw: Any) -> None:
+        """The font files and frame images config ``ui_theme`` names (project-relative, as engine.ui_overlays.game_theme
+        reads them), and frames it names that it doesn't define: a missing or unreadable one stops the export rather
+        than the game drawing its UI without them."""
+        from engine.ui_theme import theme_file_problem, theme_files, unknown_frames  # noqa: PLC0415
+
+        for what, path in theme_files(raw):
+            found = self.locate(path, [self.root], what)
+            problem = theme_file_problem(found) if found is not None else None
+            if problem:
+                self.errors.append(f"{what}: {path!r} can't be used: {problem}")
+        self.errors.extend(f"config.json: {problem}" for problem in unknown_frames(raw))
 
     def room(self, ref: Any, what: str) -> None:
         """A room, then everything it reaches: the rooms its doors lead to, its map file."""

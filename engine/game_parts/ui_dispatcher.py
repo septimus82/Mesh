@@ -34,6 +34,7 @@ from engine.ui import (
     TilePaintOverlay,
     UIElement,
 )
+from engine.ui_overlays import game_theme
 from engine.ui_overlays import providers as ui_providers
 from engine.ui_overlays.ai_chat_overlay import AIChatOverlay
 from engine.ui_overlays.asset_browser_overlay import AssetBrowserOverlay
@@ -88,6 +89,7 @@ def _should_construct_main_menu_overlay(window: "GameWindow") -> bool:
 
 
 def init_ui_dispatcher(window: "GameWindow") -> None:
+    game_theme.register_fonts(window)  # (the project's ui_theme fonts, before overlays that fix their font as made)
     game_ui_wiring.init_default_overlays(
         window,
         PlayerHUD=PlayerHUD,

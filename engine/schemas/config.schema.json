@@ -275,6 +275,30 @@
       "type": "string",
       "minLength": 1
     },
+    "ui_theme": {
+      "type": "object",
+      "description": "The game UI's look (engine/ui_theme.py, docs/capabilities.md): fonts, colours and 9-slice frames per overlay.",
+      "properties": {
+        "fonts": {"type": "array", "items": {"type": "string", "pattern": "\\.([tT][tT][fF]|[oO][tT][fF])$"}},
+        "font": {"$ref": "#/$defs/uiFont"},
+        "text": {"$ref": "#/$defs/uiColor"},
+        "text_dim": {"$ref": "#/$defs/uiColor"},
+        "accent": {"$ref": "#/$defs/uiColor"},
+        "frames": {"type": "object", "additionalProperties": {"type": "object", "properties": {"image": {"type": "string", "minLength": 1}, "slice": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 4, "maxItems": 4}}, "required": ["image", "slice"], "additionalProperties": false}},
+        "toast": {"$ref": "#/$defs/uiStyle", "properties": {"top": {"type": "number"}}, "unevaluatedProperties": false},
+        "objective": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "hud": {"$ref": "#/$defs/uiStyle", "properties": {"bar_frame": {"type": "string", "minLength": 1}, "hp_fill": {"$ref": "#/$defs/uiColor"}, "xp_fill": {"$ref": "#/$defs/uiColor"}}, "unevaluatedProperties": false},
+        "prompt": {"$ref": "#/$defs/uiStyle", "properties": {"anchor": {"enum": ["default", "bottom_center"]}, "keycap": {"type": "boolean"}}, "unevaluatedProperties": false},
+        "quest_log": {"$ref": "#/$defs/uiStyle", "properties": {"selected_fill": {"$ref": "#/$defs/uiColorOrNull"}, "selected_outline": {"$ref": "#/$defs/uiColorOrNull"}}, "unevaluatedProperties": false},
+        "dialogue": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "pause_menu": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "shop": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "character": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "game_over": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "help": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false}
+      },
+      "additionalProperties": false
+    },
     "vsync": {
       "type": "boolean"
     },
@@ -310,6 +334,10 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "uiColor": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 4},
+    "uiColorOrNull": {"oneOf": [{"$ref": "#/$defs/uiColor"}, {"type": "null"}]},
+    "uiFont": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1}]},
+    "uiStyle": {"type": "object", "properties": {"font": {"$ref": "#/$defs/uiFont"}, "font_size": {"type": "number", "minimum": 1, "maximum": 200}, "text": {"$ref": "#/$defs/uiColor"}, "text_dim": {"$ref": "#/$defs/uiColor"}, "accent": {"$ref": "#/$defs/uiColor"}, "fill": {"$ref": "#/$defs/uiColorOrNull"}, "outline": {"$ref": "#/$defs/uiColorOrNull"}, "outline_width": {"type": "number", "minimum": 0, "maximum": 64}, "frame": {"type": "string", "minLength": 1}, "pad": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1000}, "minItems": 2, "maxItems": 2}}},
     "jsonPath": {
       "type": "string",
       "minLength": 1,

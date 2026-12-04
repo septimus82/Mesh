@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import math
 from collections import deque
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, overload
 import engine.optional_arcade as optional_arcade
 
 from ..hud_model import HudViewModel, build_hud_view_model, find_player, merge_event_histories
 from engine.swallowed_exceptions import _log_swallow
-from ..text_draw import TextCache, draw_text_cached, get_text_scale
+from ..text_draw import _DEFAULT_FONT_NAME, TextCache, draw_text_cached, get_text_scale
+from ..ui_theme import UiStyle
+from . import game_theme
 from .common import (
     UIElement,
     _draw_tb_rectangle_outline,
@@ -30,12 +32,13 @@ TOAST_TOP = 110.0  # the first toast's top, down from the window's top (the next
 TOAST_PAD_X, TOAST_PAD_Y = 12.0, 6.0
 TOAST_MIN_WIDTH, TOAST_MAX_WIDTH = 180.0, 640.0  # (a short message keeps its box; a long one wraps before 640 px)
 TOAST_LINE_HEIGHT = 22.0  # the line pitch at text scale 1, as before; a taller font or text scale gets more
-TOAST_FONT, TOAST_FONT_SIZE = "Consolas", 12.0
+TOAST_FONT, TOAST_FONT_SIZE = "Consolas", 12.0  # (the defaults; config ui_theme.toast sets others: engine.ui_theme)
 ELLIPSIS = "\u2026"  # ends the last Quest Log line that fits when more of its text doesn't
 HUD_GAP = 6.0  # between a HUD box and what it keeps clear of (Studio's play bar, the open Quest Log)
 # The HUD counter (config ``hud_counter``: gold...): "on_change" shows it this long after its value changes, then fades.
 COUNTER_SHOW_S, COUNTER_FADE_S = 2.0, 0.5
 COUNTER_ICON = 20.0  # the icon's square side, at text scale 1
+KEYCAP_HEIGHT = 27.0  # the prompt's keycap at 14 pt (ui_theme.prompt.keycap; scaled by its font_size)
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,16 +112,73 @@ def _wrap(text: str, fits: Callable[[str], bool]) -> list[str]:
     return lines or [text]
 
 
-def layout_toast(text: str, *, measure: Callable[[str], float], line_height: float, max_width: float) -> ToastLayout:
+def layout_toast(text: str, *, measure: Callable[[str], float], line_height: float, max_width: float,
+                 pad: tuple[float, float] = (TOAST_PAD_X, TOAST_PAD_Y)) -> ToastLayout:
     """The lines and box of a toast at most ``max_width`` wide (padding included): ``measure`` gives a line's width as
-    the font draws it."""
+    the font draws it; ``pad`` is the text's distance from the box's sides and from its top and bottom."""
+    pad_x, pad_y = pad
     # In whole pixels: a box edge between two pixels smears its outline over both.
     max_width, line_height = float(math.floor(max_width)), float(math.ceil(line_height))
-    inner = max(1.0, max_width - 2 * TOAST_PAD_X)
+    inner = max(1.0, max_width - 2 * pad_x)
     lines = tuple(_wrap(text, lambda s: measure(s) <= inner))
-    text_width = math.ceil(max(measure(line) for line in lines) + 2 * TOAST_PAD_X)
+    text_width = math.ceil(max(measure(line) for line in lines) + 2 * pad_x)
     width = min(max_width, max(TOAST_MIN_WIDTH, float(text_width)))
-    return ToastLayout(lines, width, len(lines) * line_height + 2 * TOAST_PAD_Y, line_height)
+    return ToastLayout(lines, width, len(lines) * line_height + 2 * pad_y, line_height)
+
+
+@overload
+def _faded(color: tuple[int, int, int, int], fade: float) -> tuple[int, int, int, int]: ...
+@overload
+def _faded(color: None, fade: float) -> None: ...
+@overload
+def _faded(color: tuple[int, int, int, int] | None, fade: float) -> tuple[int, int, int, int] | None: ...
+def _faded(color: tuple[int, int, int, int] | None, fade: float) -> tuple[int, int, int, int] | None:
+    """``color`` with its alpha times ``fade`` (None stays None: nothing drawn)."""
+    return None if color is None else (color[0], color[1], color[2], int(round(color[3] * fade)))
+
+
+def _box(window: Any, style: UiStyle, left: float, bottom: float, right: float, top: float, *, width: float,
+         height: float, fill: Any, outline: Any, alpha: float = 1.0) -> None:
+    """A game overlay's box: its theme frame (config ``ui_theme``) when it has one, else the plain box as always,
+    filled then outlined (either None: not drawn)."""
+    if game_theme.draw_panel(window, style, left, bottom, right, top, alpha=alpha):
+        return
+    if fill is not None:
+        _draw_rectangle_filled(center_x=(left + right) / 2.0, center_y=(top + bottom) / 2.0, width=width,
+                               height=height, color=fill)
+    if outline is not None:
+        _draw_tb_rectangle_outline(left, right, top, bottom, outline, style.outline_width)
+
+
+_toast_cache: tuple[UiStyle | None, Any, Any, Any, UiStyle] = (None, None, None, None, UiStyle())  # (style, constants, result)
+
+
+def _toast_style(window: Any) -> UiStyle:
+    """The toasts' style (config ``ui_theme.toast``; the HUD counter's too). What the theme leaves unset of the font,
+    its size and the first toast's top follows TOAST_FONT, TOAST_FONT_SIZE and TOAST_TOP as they are now: a game that
+    reassigns them (before ui_theme it was the only way) gets what it got before."""
+    global _toast_cache
+    style = game_theme.style(window, "toast")
+    cached = _toast_cache
+    if cached[0] is style and cached[1] == TOAST_FONT and cached[2] == TOAST_FONT_SIZE and cached[3] == TOAST_TOP:
+        return cached[4]  # (once a frame per toast: no new objects while nothing changed)
+    engine: dict[str, Any] = {"font": TOAST_FONT, "font_size": TOAST_FONT_SIZE, "top": TOAST_TOP}
+    changes = {key: value for key, value in engine.items() if key not in style.explicit and getattr(style, key) != value}
+    result = replace(style, **changes) if changes else style
+    _toast_cache = (style, TOAST_FONT, TOAST_FONT_SIZE, TOAST_TOP, result)
+    return result
+
+
+def _restyle(text: Any, font: Any, size: float, color: Any) -> None:
+    """A Text an overlay keeps, in its theme's font, size and colour (only what differs is set: each set lays it out
+    again). Called only for a project with a ``ui_theme``: without one these Texts are left exactly as made."""
+    font = font if font is not None else _DEFAULT_FONT_NAME
+    if text.font_name != font:
+        text.font_name = font
+    if text.font_size != size:
+        text.font_size = size
+    if tuple(text.color) != tuple(color):
+        text.color = color
 
 
 def _below(play_bar: Any, left: float, right: float, top: float) -> float:
@@ -196,34 +256,51 @@ class InteractPromptOverlay(UIElement):
         if not text:
             return
 
-        # The box grows to fit the label (the font is monospaced, ~10.5 px a character at 14 pt):
-        # a fixed width let long names spill off the screen's left edge.
-        width = max(220.0, len(text) * 10.5 + 24.0)
+        style = game_theme.style(self.window, "prompt")
+        key, label = None, text
+        if style.keycap:  # ("E: Interact: Chest" as the key E on a keycap, then "Interact: Chest")
+            from ..interaction import get_interact_hint  # noqa: PLC0415
+
+            hint = get_interact_hint(self.window)
+            if hint and text.startswith(f"{hint}: "):
+                key, label = hint, text[len(hint) + 2:]
+        pad_x, pad_y = style.pad
+        cap_height = KEYCAP_HEIGHT * style.font_size / 14.0
         height = 40.0
-        left = 20.0
+        if key is None and "font" not in style.explicit and "font_size" not in style.explicit:
+            # The box grows to fit the label (the font is monospaced, ~10.5 px a character at 14 pt):
+            # a fixed width let long names spill off the screen's left edge.
+            width = max(220.0, len(text) * 10.5 + 2 * pad_x)
+        else:  # (a theme's font, or a keycap: measured)
+            text_width, line_height = game_theme.measure(self.window, label, style.font, style.font_size)
+            cap_width = game_theme.measure(self.window, key, style.font, style.font_size)[0] + 16 if key else 0.0
+            height = max(height, line_height + 2 * pad_y, cap_height + 2 * pad_y if key else 0.0)
+            width = max(220.0, math.ceil(text_width + 2 * pad_x + (max(cap_height - 2, cap_width) + 10 if key else 0)))
+        left = 20.0 if style.anchor != "bottom_center" else float((int(self.window.width) - int(width)) // 2)
         bottom = 150.0
         right = left + width
         top = bottom + height
 
-        _draw_rectangle_filled(
-            center_x=(left + right) / 2.0,
-            center_y=(top + bottom) / 2.0,
-            width=width,
-            height=height,
-            color=(0, 0, 0, 170),
-        )
-        _draw_tb_rectangle_outline(left, right, top, bottom, optional_arcade.arcade.color.SKY_BLUE, 2)
+        _box(self.window, style, left, bottom, right, top, width=width, height=height, fill=style.fill,
+             outline=style.outline)
 
-        optional_arcade.arcade.draw_text(
-            text,
-            (left + right) / 2.0,
-            (top + bottom) / 2.0,
-            optional_arcade.arcade.color.WHITE,
-            14,
-            anchor_x="center",
-            anchor_y="center",
-            font_name=("Consolas", "Courier New", "Courier"),
-        )
+        font = {"font_name": style.font} if style.font is not None else {}
+        if key is None:
+            optional_arcade.arcade.draw_text(
+                text,
+                (left + right) / 2.0,
+                (top + bottom) / 2.0,
+                style.text,
+                style.font_size,
+                anchor_x="center",
+                anchor_y="center",
+                **font,
+            )
+            return
+        cap = game_theme.draw_keycap(self.window, style, key, left + pad_x, (top + bottom - cap_height) / 2.0,
+                                     cap_height, style.font_size)
+        optional_arcade.arcade.draw_text(label, left + pad_x + cap + 10, (top + bottom) / 2.0, style.text,
+                                         style.font_size, anchor_x="left", anchor_y="center", **font)
 
 
 def compute_objective_tracker_lines(
@@ -421,9 +498,9 @@ class QuestLog(UIElement):
             font_size=12,
             anchor_y="top",
         )
-        self._probes: dict[float, Any] = {}  # font size -> a Text that measures lines in it
-        self._layouts: dict[tuple[str, float, float], tuple[list[tuple[str, float]], float]] = {}
-        self._ellipses: dict[tuple[str, float, float], tuple[str, float]] = {}
+        self._probes: dict[tuple[float, Any], Any] = {}  # (font size, font) -> a Text that measures lines in it
+        self._layouts: dict[tuple[str, float, float, Any], tuple[list[tuple[str, float]], float]] = {}
+        self._ellipses: dict[tuple[str, float, float, Any], tuple[str, float]] = {}
         self._text_cache = TextCache()  # one Text a line drawn
         # What the last draw put on screen: (kind, line, left, top, width, height); kind "title:<n>" or "detail".
         self.drawn_lines: list[tuple[str, str, float, float, float, float]] = []
@@ -489,33 +566,33 @@ class QuestLog(UIElement):
             return
 
         entries = self._collect_entries()
+        style = game_theme.style(self.window, "quest_log")
+        font, size = style.font, style.font_size  # (the quests' titles; the heading 6 pt bigger, details 2 smaller)
+        pad_x, pad_y = style.pad
         left, bottom, right, top = self.panel_rect()
         width, height = right - left, top - bottom
         self.drawn_panel = (left, bottom, right, top)  # (the box drawn here, from these same numbers)
-        _draw_rectangle_filled(
-            center_x=(left + right) / 2.0,
-            center_y=(top + bottom) / 2.0,
-            width=width,
-            height=height,
-            color=(8, 12, 22, 220),
-        )
-        _draw_tb_rectangle_outline(left, right, top, bottom, optional_arcade.arcade.color.SKY_BLUE, 2)
+        _box(self.window, style, left, bottom, right, top, width=width, height=height, fill=style.fill,
+             outline=style.outline)
 
-        self._title_text.x = left + 20.0
-        self._title_text.y = top - 20.0
+        if game_theme.configured(self.window):
+            _restyle(self._title_text, font, size + 6, style.text)
+            _restyle(self._hint_text, font, size - 2, style.text_dim)
+        self._title_text.x = left + pad_x
+        self._title_text.y = top - pad_y
         self._title_text.draw()
-        self._hint_text.x = left + 20.0
-        self._hint_text.y = bottom + 24.0
+        self._hint_text.x = left + pad_x
+        self._hint_text.y = bottom + (pad_y + 4.0)
         self._hint_text.draw()
 
-        content_y = top - 52.0
-        padding = 20.0
+        content_y = top - (pad_y + 32.0)
+        padding = pad_x
         content_width = width - padding * 1.5
-        floor = bottom + 40.0  # (text stops above the "Press Q to close" hint)
+        floor = bottom + (pad_y + 20.0)  # (text stops above the "Press Q to close" hint)
         self.drawn_lines = []
         if not entries:
             self._draw_wrapped("No tracked quests yet.", left + padding, content_y, content_width, floor,
-                               font_size=13, color=optional_arcade.arcade.color.LIGHT_GRAY)
+                               font_size=size - 1, color=style.text_dim, font=font)
             return
 
         left_width = max(180.0, content_width * 0.45)
@@ -527,28 +604,36 @@ class QuestLog(UIElement):
         # The list starts at the first title that keeps the selected one in view (it doesn't scroll otherwise).
         heights = []
         for entry in entries[: selected_index + 1]:
-            lines, pitch = self._layout(str(entry.get("title", "<quest>")), 14, left_width)
+            lines, pitch = self._layout(str(entry.get("title", "<quest>")), size, left_width, font)
             heights.append(len(lines) * pitch)
         first = 0
         while first < selected_index and sum(heights[first:]) > content_y - floor:
             first += 1
+        if style.selected_fill is not None or style.selected_outline is not None:  # (behind the chosen quest)
+            row_top = content_y - sum(heights[first:selected_index])
+            row_bottom = max(floor, row_top - heights[selected_index])
+            row = (left + padding - 6.0, row_bottom - 2.0, left + padding + left_width + 6.0, row_top + 2.0)
+            _box(self.window, UiStyle(outline_width=style.outline_width), *row, width=row[2] - row[0],
+                 height=row[3] - row[1], fill=style.selected_fill, outline=style.selected_outline)
+        # (done quests: the theme's dim colour; grey without one)
+        done_color = style.text_dim if "text_dim" in style.explicit else optional_arcade.arcade.color.GRAY
         y = content_y
         for idx in range(first, len(entries)):
             entry = entries[idx]
-            title_color = optional_arcade.arcade.color.YELLOW if idx == selected_index else optional_arcade.arcade.color.WHITE
+            title_color = style.accent if idx == selected_index else style.text
             if entry.get("completed"):
-                title_color = optional_arcade.arcade.color.GRAY
+                title_color = done_color
             y = self._draw_wrapped(str(entry.get("title", "<quest>")), left + padding, y, left_width, floor,
-                                   font_size=14, color=title_color, kind=f"title:{idx}")
+                                   font_size=size, color=title_color, kind=f"title:{idx}", font=font)
 
         selected = entries[selected_index]
-        detail_color = optional_arcade.arcade.color.LIGHT_GRAY
+        detail_color = style.text_dim
         status = "Complete" if selected.get("completed") else "Active"
         objective = selected.get("current_objective") or selected.get("text") or "-"
         y = self._draw_wrapped(f"Status: {status}", right_left, content_y, right_width, floor,
-                               font_size=12, color=detail_color, kind="detail")
+                               font_size=size - 2, color=detail_color, kind="detail", font=font)
         self._draw_wrapped(f"Objective: {objective}", right_left, min(y, content_y - 20.0), right_width, floor,
-                           font_size=12, color=detail_color, kind="detail")
+                           font_size=size - 2, color=detail_color, kind="detail", font=font)
 
     def panel_rect(self) -> tuple[float, float, float, float]:
         """The panel's left, bottom, right and top edges in this window (toasts keep to its left while it's open)."""
@@ -556,55 +641,59 @@ class QuestLog(UIElement):
         left = self.window.width - width - 24.0
         return left, 72.0, left + width, 72.0 + max(220.0, self.window.height - 160.0)
 
-    def _measure(self, line: str, size: float) -> float:
-        """``line``'s width in the Quest Log's font at ``size`` (text scale applied)."""
-        probe = self._probes.get(size)
+    def _measure(self, line: str, size: float, font: Any = None) -> float:
+        """``line``'s width in the Quest Log's font (None: the default) at ``size`` (text scale applied)."""
+        probe = self._probes.get((size, font))
         if probe is None:
-            probe = self._probes[size] = optional_arcade.arcade.Text("Ag", 0, 0, font_size=size)
+            probe = self._probes[(size, font)] = optional_arcade.arcade.Text(
+                "Ag", 0, 0, font_size=size, **({"font_name": font} if font is not None else {}))
         probe.text = line
         return float(getattr(probe, "content_width", 0.6 * size * len(line)))
 
-    def _layout(self, text: str, font_size: float, width: float) -> tuple[list[tuple[str, float]], float]:
+    def _layout(self, text: str, font_size: float, width: float,
+                font: Any = None) -> tuple[list[tuple[str, float]], float]:
         """``text`` in lines no wider than ``width`` (each with its width), broken at its newlines too, and the line
         pitch: measured once in the font it is drawn in, at the text scale."""
         size = font_size * get_text_scale()
-        key = (text, size, width)
+        key = (text, size, width, font)
         layout = self._layouts.get(key)
         if layout is None:
-            self._measure("Ag", size)  # (the font's line height, whatever the probe measured last)
-            pitch = float(getattr(self._probes[size], "content_height", 1.5 * size))
-            lines = [line for part in text.split("\n") for line in _wrap(part, lambda s: self._measure(s, size) <= width)]
+            self._measure("Ag", size, font)  # (the font's line height, whatever the probe measured last)
+            pitch = float(getattr(self._probes[(size, font)], "content_height", 1.5 * size))
+            lines = [line for part in text.split("\n")
+                     for line in _wrap(part, lambda s: self._measure(s, size, font) <= width)]
             if len(self._layouts) > 128:
                 self._layouts.clear()
-            layout = self._layouts[key] = ([(line, self._measure(line, size)) for line in lines], pitch)
+            layout = self._layouts[key] = ([(line, self._measure(line, size, font)) for line in lines], pitch)
         return layout
 
-    def _ellipsized(self, line: str, size: float, width: float) -> tuple[str, float]:
+    def _ellipsized(self, line: str, size: float, width: float, font: Any = None) -> tuple[str, float]:
         """``line`` shortened to end in an ellipsis within ``width``, and its width."""
-        key = (line, size, width)
+        key = (line, size, width, font)
         cached = self._ellipses.get(key)
         if cached is None:
             cut = line.rstrip()
-            while cut and self._measure(cut + ELLIPSIS, size) > width:
+            while cut and self._measure(cut + ELLIPSIS, size, font) > width:
                 cut = cut[:-1].rstrip()
             if len(self._ellipses) > 128:
                 self._ellipses.clear()
-            cached = self._ellipses[key] = (cut + ELLIPSIS, self._measure(cut + ELLIPSIS, size))
+            cached = self._ellipses[key] = (cut + ELLIPSIS, self._measure(cut + ELLIPSIS, size, font))
         return cached
 
     def _draw_wrapped(self, text: str, x: float, top: float, width: float, floor: float, *, font_size: float,
-                      color: Any, kind: str = "text") -> float:
+                      color: Any, kind: str = "text", font: Any = None) -> float:
         """Draw ``text`` from ``top`` down in lines no wider than ``width``, one cached Text a line (arcade's
         draw_text keeps one label for every call with the same font and width, and its ``multiline`` isn't part of
         that key, so a single-line call before it left a multiline one unwrapped). Lines that would reach below
         ``floor`` are left out, the last one kept ending in an ellipsis. Returns the top of the next line."""
-        lines, pitch = self._layout(text, font_size, width)
+        lines, pitch = self._layout(text, font_size, width, font)
         for n, (line, line_width) in enumerate(lines):
             if top - pitch < floor:
                 break
             if n + 1 < len(lines) and top - 2 * pitch < floor:  # (the last line with room, and more to come)
-                line, line_width = self._ellipsized(line, font_size * get_text_scale(), width)
-            draw_text_cached(line, x, top, color=color, font_size=font_size, anchor_y="top", cache=self._text_cache)
+                line, line_width = self._ellipsized(line, font_size * get_text_scale(), width, font)
+            draw_text_cached(line, x, top, color=color, font_size=font_size, font_name=font, anchor_y="top",
+                             cache=self._text_cache)
             self.drawn_lines.append((kind, line, x, top, line_width, pitch))
             top -= pitch
         return top
@@ -686,7 +775,7 @@ class PlayerHUD(UIElement):
         from ..ui_toasts import ToastManager  # noqa: PLC0415
 
         self._toast_manager: ToastManager = ToastManager()
-        self._toast_layouts: dict[tuple[str, float, float], ToastLayout] = {}
+        self._toast_layouts: dict[tuple[Any, ...], ToastLayout] = {}
         self._hud_frame: int = 0
         self._latest_view_model: HudViewModel | None = None
         self._counter_fade = CounterFade()
@@ -922,9 +1011,11 @@ class PlayerHUD(UIElement):
             assets = getattr(self.window, "assets", None)
             icon = assets.get_texture(config.icon) if assets is not None else None
         icon_side = COUNTER_ICON * scale if icon is not None else 0.0
-        layout = self.toast_layout(text)  # (measured in the toasts' font: a skin's font measures it too)
-        width = layout.width + (icon_side + TOAST_PAD_X / 2 if icon is not None else 0.0)
-        height = max(layout.height, icon_side + 2 * TOAST_PAD_Y)
+        style = _toast_style(self.window)  # (the counter is drawn as a toast: ui_theme.toast)
+        pad_x, pad_y = style.pad
+        layout = self.toast_layout(text)  # (measured in the toasts' font)
+        width = layout.width + (icon_side + pad_x / 2 if icon is not None else 0.0)
+        height = max(layout.height, icon_side + 2 * pad_y)
         right = float(self.window.width) - 20.0
         left = right - width
         objective = self.drawn.get("objective")
@@ -934,17 +1025,15 @@ class PlayerHUD(UIElement):
             rect_of = getattr(getattr(self.window, "studio", None), "play_bar_rect", None)
             top = _below(rect_of() if callable(rect_of) else None, left, right, float(self.window.height) - 20.0)
         bottom = top - height
-        _draw_rectangle_filled(center_x=(left + right) / 2.0, center_y=(top + bottom) / 2.0, width=width,
-                               height=height, color=(0, 0, 0, int(round(170 * fade))))
-        sky = optional_arcade.arcade.color.SKY_BLUE  # (the outline fades with the box)
-        _draw_tb_rectangle_outline(left, right, top, bottom, (sky[0], sky[1], sky[2], int(round(255 * fade))), 2)
-        x = left + TOAST_PAD_X
+        _box(self.window, style, left, bottom, right, top, width=width, height=height, fill=_faded(style.fill, fade),
+             outline=_faded(style.outline, fade), alpha=fade)  # (the outline fades with the box)
+        x = left + pad_x
         if icon is not None:
             optional_arcade.draw_texture_rect_compat(x + icon_side / 2.0, (top + bottom) / 2.0, icon_side, icon_side,
                                                      icon, alpha=int(round(255 * fade)), pixelated=True)
-            x += icon_side + TOAST_PAD_X / 2
-        draw_text_cached(text, x, (top + bottom) / 2.0, color=(255, 255, 255, int(round(255 * fade))),
-                         font_size=TOAST_FONT_SIZE, anchor_y="center", font_name=TOAST_FONT,
+            x += icon_side + pad_x / 2
+        draw_text_cached(text, x, (top + bottom) / 2.0, color=_faded(style.text, fade),
+                         font_size=style.font_size, anchor_y="center", font_name=style.font,
                          cache=getattr(self.window, "text_cache", None))
         self.drawn["counter"] = (text, left, bottom, right, top)
 
@@ -954,14 +1043,15 @@ class PlayerHUD(UIElement):
         from ..text_draw import get_text_scale  # noqa: PLC0415
 
         scale = get_text_scale()
+        style = _toast_style(self.window)
         max_width = min(TOAST_MAX_WIDTH, float(self.window.width) - 2 * TOAST_LEFT)
         log = getattr(getattr(self.window, "ui_controller", None), "quest_log", None)
         if log is not None and log.is_visible():  # (wrapped to the open Quest Log's left, not run under it)
             max_width = min(max_width, log.panel_rect()[0] - HUD_GAP - TOAST_LEFT)
         objective = self.drawn.get("objective")  # (this frame's: a long one reaches down past the toasts' top)
-        if objective is not None and objective[2] < float(self.window.height) - TOAST_TOP:
+        if objective is not None and objective[2] < float(self.window.height) - style.top:
             max_width = min(max_width, objective[1] - HUD_GAP - TOAST_LEFT)
-        key = (text, max_width, scale)
+        key = (text, max_width, scale, style.font, style.font_size, style.pad)
         layout = self._toast_layouts.get(key)
         if layout is None:
             text_class = getattr(optional_arcade.arcade, "Text", None)
@@ -970,7 +1060,8 @@ class PlayerHUD(UIElement):
                     return 7.5 * scale * len(line)
                 pitch = TOAST_LINE_HEIGHT * scale
             else:
-                probe = text_class("Ag", 0, 0, font_size=TOAST_FONT_SIZE * scale, font_name=TOAST_FONT)
+                probe = text_class("Ag", 0, 0, font_size=style.font_size * scale,
+                                   **({"font_name": style.font} if style.font is not None else {}))
 
                 def measure(line: str) -> float:
                     probe.text = line
@@ -979,7 +1070,7 @@ class PlayerHUD(UIElement):
             if len(self._toast_layouts) > 64:
                 self._toast_layouts.clear()
             layout = self._toast_layouts[key] = layout_toast(text, measure=measure, line_height=pitch,
-                                                             max_width=max_width)
+                                                             max_width=max_width, pad=style.pad)
         return layout
 
     def _draw_toasts(self) -> None:
@@ -987,7 +1078,8 @@ class PlayerHUD(UIElement):
         if toasts:
             from ..text_draw import draw_text_cached  # noqa: PLC0415
 
-            top = self.window.height - TOAST_TOP
+            style = _toast_style(self.window)
+            top = self.window.height - style.top
             cache = getattr(self.window, "text_cache", None)
             for index, (toast_text, alpha) in enumerate(toasts):
                 if not toast_text:
@@ -998,23 +1090,18 @@ class PlayerHUD(UIElement):
                 layout = self.toast_layout(toast_text)
                 left, right, bottom = TOAST_LEFT, TOAST_LEFT + layout.width, top - layout.height
                 self.drawn[f"toast:{index}"] = (toast_text, left, bottom, right, top)
-                _draw_rectangle_filled(
-                    center_x=(left + right) / 2.0,
-                    center_y=(top + bottom) / 2.0,
-                    width=layout.width,
-                    height=layout.height,
-                    color=(0, 0, 0, int(round(170 * fade))),
-                )
-                _draw_tb_rectangle_outline(left, right, top, bottom, optional_arcade.arcade.color.SKY_BLUE, 2)
+                # (the plain box's outline never faded; a frame fades with the text)
+                _box(self.window, style, left, bottom, right, top, width=layout.width, height=layout.height,
+                     fill=_faded(style.fill, fade), outline=style.outline, alpha=fade)
                 for n, line in enumerate(layout.lines):
                     draw_text_cached(
                         line,
-                        left + TOAST_PAD_X,
-                        top - TOAST_PAD_Y - n * layout.line_height,
-                        color=(255, 255, 255, int(round(255 * fade))),
-                        font_size=TOAST_FONT_SIZE,
+                        left + style.pad[0],
+                        top - style.pad[1] - n * layout.line_height,
+                        color=_faded(style.text, fade),
+                        font_size=style.font_size,
                         anchor_y="top",
-                        font_name=TOAST_FONT,
+                        font_name=style.font,
                         cache=cache,
                     )
                 top = bottom - 6.0
@@ -1030,15 +1117,30 @@ class PlayerHUD(UIElement):
         objective = self.build_pinned_objective_text(getattr(self.window, "quest_manager", None))
         if not objective:
             return
+        style = game_theme.style(self.window, "objective")
         text = self._quest_text
+        if game_theme.configured(self.window):
+            _restyle(text, style.font, style.font_size, style.text)
+        boxed = style.frame is not None or style.fill is not None or style.outline is not None  # (none by default)
+        pad_x, pad_y = style.pad if boxed else (0.0, 0.0)
         text.text = objective
-        text.x = self.window.width - 20.0  # (its 300 px box's right edge: the lines start at its left)
+        text.x = self.window.width - 20.0 - pad_x  # (its 300 px box's right edge: the lines start at its left)
         left = float(getattr(text, "left", text.x - 300.0))  # (a stand-in arcade's Text: the box)
         right = left + float(getattr(text, "content_width", 300.0))
-        text.y = _below(play_bar, left, right, self.window.height - 20.0)
+        if not boxed:
+            text.y = _below(play_bar, left, right, self.window.height - 20.0)
+            text.draw()
+            bottom = text.y - float(getattr(text, "content_height", 0.0))
+            self.drawn["objective"] = (objective, left, bottom, right, text.y)
+            return
+        left, right = left - pad_x, right + pad_x
+        top = _below(play_bar, left, right, self.window.height - 20.0)
+        text.y = top - pad_y
+        bottom = text.y - float(getattr(text, "content_height", 0.0)) - pad_y
+        _box(self.window, style, left, bottom, right, top, width=right - left, height=top - bottom, fill=style.fill,
+             outline=style.outline)
         text.draw()
-        bottom = text.y - float(getattr(text, "content_height", 0.0))
-        self.drawn["objective"] = (objective, left, bottom, right, text.y)
+        self.drawn["objective"] = (objective, left, bottom, right, top)
 
     def _draw_stats(self) -> None:
         player = find_player(self.window)
@@ -1058,41 +1160,52 @@ class PlayerHUD(UIElement):
             self._draw_objective(play_bar)  # (a player without Health still has quests, #806 E19)
             return
 
+        style = game_theme.style(self.window, "hud")
+        themed = game_theme.configured(self.window)
+        frame = style.bar_frame  # (config ui_theme.hud.bar_frame: around each bar, its slice outside the bar)
         # Draw Health Bar
         bar_x = 20
         bar_width = 200
         bar_height = 20
-        bar_y = _below(play_bar, bar_x - 2, bar_x + bar_width + 2, self.window.height - 28) - 2  # (its border: 2)
+        edge = frame.slice if frame is not None else (2, 2, 2, 2)  # (its border: left, right, top, bottom)
+        bar_y = _below(play_bar, bar_x - edge[0], bar_x + bar_width + edge[1], self.window.height - 28) - edge[2]
 
-        # Background
-        _draw_rectangle_filled(
-            center_x=bar_x + bar_width / 2,
-            center_y=bar_y - bar_height / 2,
-            width=bar_width + 4,
-            height=bar_height + 4,
-            color=optional_arcade.arcade.color.BLACK
-        )
-
-        # Fill
         ratio = max(0.0, min(1.0, health_state.hp / health_state.max_hp)) if health_state.max_hp > 0 else 0
-        if ratio > 0:
-            fill_width = bar_width * ratio
-            _draw_rectangle_filled(
-                center_x=bar_x + fill_width / 2,
-                center_y=bar_y - bar_height / 2,
-                width=fill_width,
-                height=bar_height,
-                color=optional_arcade.arcade.color.RED
-            )
+        if frame is not None:
+            game_theme.draw_bar(self.window, frame, bar_x, bar_y - bar_height, bar_width, bar_height, ratio,
+                                style.hp_fill, style.fill)
+        else:
+            if style.fill is not None:  # (null: no background)
+                _draw_rectangle_filled(
+                    center_x=bar_x + bar_width / 2,
+                    center_y=bar_y - bar_height / 2,
+                    width=bar_width + 4,
+                    height=bar_height + 4,
+                    color=style.fill
+                )
+
+            # Fill
+            if ratio > 0:
+                fill_width = bar_width * ratio
+                _draw_rectangle_filled(
+                    center_x=bar_x + fill_width / 2,
+                    center_y=bar_y - bar_height / 2,
+                    width=fill_width,
+                    height=bar_height,
+                    color=style.hp_fill
+                )
 
         # Text overlay
+        if themed:
+            _restyle(self._health_text, style.font, style.font_size, style.text)
         self._health_text.text = f"{int(health_state.hp)} / {int(health_state.max_hp)}"
         self._health_text.x = bar_x + bar_width / 2
         self._health_text.y = bar_y - bar_height / 2
         self._health_text.anchor_x = "center"
         self._health_text.anchor_y = "center"
         self._health_text.draw()
-        self.drawn["hp"] = (self._health_text.text, bar_x - 2, bar_y - bar_height - 2, bar_x + bar_width + 2, bar_y + 2)
+        self.drawn["hp"] = (self._health_text.text, bar_x - edge[0], bar_y - bar_height - edge[3],
+                            bar_x + bar_width + edge[1], bar_y + edge[2])
 
         self._draw_objective(play_bar)
 
@@ -1113,24 +1226,33 @@ class PlayerHUD(UIElement):
         xp_bar_width = 200
         xp_bar_height = 10
         xp_bar_x = 20
-        xp_bar_y = bar_y - bar_height - 12
+        # (the frames 9 px apart, as the plain bars' 2 and 1 px borders are)
+        xp_bar_y = bar_y - bar_height - (12 if frame is None else edge[3] + 9 + edge[2])
 
-        _draw_rectangle_filled(
-            center_x=xp_bar_x + xp_bar_width / 2,
-            center_y=xp_bar_y - xp_bar_height / 2,
-            width=xp_bar_width + 2,
-            height=xp_bar_height + 2,
-            color=optional_arcade.arcade.color.BLACK,
-        )
-        if xp_ratio > 0:
-            fill_width = xp_bar_width * xp_ratio
-            _draw_rectangle_filled(
-                center_x=xp_bar_x + fill_width / 2,
-                center_y=xp_bar_y - xp_bar_height / 2,
-                width=fill_width,
-                height=xp_bar_height,
-                color=optional_arcade.arcade.color.SKY_BLUE,
-            )
+        if frame is not None:
+            game_theme.draw_bar(self.window, frame, xp_bar_x, xp_bar_y - xp_bar_height, xp_bar_width, xp_bar_height,
+                                xp_ratio, style.xp_fill, style.fill)
+        else:
+            if style.fill is not None:  # (null: no background)
+                _draw_rectangle_filled(
+                    center_x=xp_bar_x + xp_bar_width / 2,
+                    center_y=xp_bar_y - xp_bar_height / 2,
+                    width=xp_bar_width + 2,
+                    height=xp_bar_height + 2,
+                    color=style.fill,
+                )
+            if xp_ratio > 0:
+                fill_width = xp_bar_width * xp_ratio
+                _draw_rectangle_filled(
+                    center_x=xp_bar_x + fill_width / 2,
+                    center_y=xp_bar_y - xp_bar_height / 2,
+                    width=fill_width,
+                    height=xp_bar_height,
+                    color=style.xp_fill,
+                )
+        if themed:
+            _restyle(self._xp_text, style.font, style.font_size - 2, style.text)
+            _restyle(self._level_text, style.font, style.font_size - 2, style.text)
         self._xp_text.text = f"XP: {int(xp)}/{int(xp_needed)}"
         self._xp_text.x = xp_bar_x + xp_bar_width / 2
         self._xp_text.y = xp_bar_y - xp_bar_height / 2
@@ -1139,7 +1261,7 @@ class PlayerHUD(UIElement):
         self._xp_text.draw()
 
         self._level_text.text = f"Lv {int(stats.get('level', 1))}"
-        self._level_text.x = xp_bar_x + xp_bar_width + 12
+        self._level_text.x = xp_bar_x + xp_bar_width + (12 if frame is None else edge[1] + 11)
         self._level_text.y = xp_bar_y - xp_bar_height / 2
         self._level_text.anchor_x = "left"
         self._level_text.anchor_y = "center"
