@@ -609,12 +609,15 @@ class _GameContent:
 
     def ui_theme(self, raw: Any) -> None:
         """The font files and frame images config ``ui_theme`` names (project-relative, as engine.ui_overlays.game_theme
-        reads them), and frames it names that it doesn't define: a missing one stops the export rather than the game
-        drawing its UI without them."""
-        from engine.ui_theme import theme_files, unknown_frames  # noqa: PLC0415
+        reads them), and frames it names that it doesn't define: a missing or unreadable one stops the export rather
+        than the game drawing its UI without them."""
+        from engine.ui_theme import theme_file_problem, theme_files, unknown_frames  # noqa: PLC0415
 
         for what, path in theme_files(raw):
-            self.locate(path, [self.root], what)
+            found = self.locate(path, [self.root], what)
+            problem = theme_file_problem(found) if found is not None else None
+            if problem:
+                self.errors.append(f"{what}: {path!r} can't be used: {problem}")
         self.errors.extend(f"config.json: {problem}" for problem in unknown_frames(raw))
 
     def room(self, ref: Any, what: str) -> None:

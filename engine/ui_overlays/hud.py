@@ -38,7 +38,7 @@ HUD_GAP = 6.0  # between a HUD box and what it keeps clear of (Studio's play bar
 # The HUD counter (config ``hud_counter``: gold...): "on_change" shows it this long after its value changes, then fades.
 COUNTER_SHOW_S, COUNTER_FADE_S = 2.0, 0.5
 COUNTER_ICON = 20.0  # the icon's square side, at text scale 1
-KEYCAP_HEIGHT = 27.0  # the interaction prompt's key on a keycap (config ui_theme.prompt.keycap)
+KEYCAP_HEIGHT = 27.0  # the prompt's keycap at 14 pt (ui_theme.prompt.keycap; scaled by its font_size)
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,14 +150,23 @@ def _box(window: Any, style: UiStyle, left: float, bottom: float, right: float, 
         _draw_tb_rectangle_outline(left, right, top, bottom, outline, style.outline_width)
 
 
+_toast_cache: tuple[UiStyle | None, Any, Any, Any, UiStyle] = (None, None, None, None, UiStyle())  # (style, constants, result)
+
+
 def _toast_style(window: Any) -> UiStyle:
     """The toasts' style (config ``ui_theme.toast``; the HUD counter's too). What the theme leaves unset of the font,
     its size and the first toast's top follows TOAST_FONT, TOAST_FONT_SIZE and TOAST_TOP as they are now: a game that
     reassigns them (before ui_theme it was the only way) gets what it got before."""
+    global _toast_cache
     style = game_theme.style(window, "toast")
+    cached = _toast_cache
+    if cached[0] is style and cached[1] == TOAST_FONT and cached[2] == TOAST_FONT_SIZE and cached[3] == TOAST_TOP:
+        return cached[4]  # (once a frame per toast: no new objects while nothing changed)
     engine: dict[str, Any] = {"font": TOAST_FONT, "font_size": TOAST_FONT_SIZE, "top": TOAST_TOP}
     changes = {key: value for key, value in engine.items() if key not in style.explicit and getattr(style, key) != value}
-    return replace(style, **changes) if changes else style
+    result = replace(style, **changes) if changes else style
+    _toast_cache = (style, TOAST_FONT, TOAST_FONT_SIZE, TOAST_TOP, result)
+    return result
 
 
 def _restyle(text: Any, font: Any, size: float, color: Any) -> None:
@@ -256,6 +265,7 @@ class InteractPromptOverlay(UIElement):
             if hint and text.startswith(f"{hint}: "):
                 key, label = hint, text[len(hint) + 2:]
         pad_x, pad_y = style.pad
+        cap_height = KEYCAP_HEIGHT * style.font_size / 14.0
         height = 40.0
         if key is None and "font" not in style.explicit and "font_size" not in style.explicit:
             # The box grows to fit the label (the font is monospaced, ~10.5 px a character at 14 pt):
@@ -264,8 +274,8 @@ class InteractPromptOverlay(UIElement):
         else:  # (a theme's font, or a keycap: measured)
             text_width, line_height = game_theme.measure(self.window, label, style.font, style.font_size)
             cap_width = game_theme.measure(self.window, key, style.font, style.font_size)[0] + 16 if key else 0.0
-            height = max(height, line_height + 2 * pad_y, KEYCAP_HEIGHT + 2 * pad_y if key else 0.0)
-            width = max(220.0, math.ceil(text_width + 2 * pad_x + (max(KEYCAP_HEIGHT - 2, cap_width) + 10 if key else 0)))
+            height = max(height, line_height + 2 * pad_y, cap_height + 2 * pad_y if key else 0.0)
+            width = max(220.0, math.ceil(text_width + 2 * pad_x + (max(cap_height - 2, cap_width) + 10 if key else 0)))
         left = 20.0 if style.anchor != "bottom_center" else float((int(self.window.width) - int(width)) // 2)
         bottom = 150.0
         right = left + width
@@ -287,8 +297,8 @@ class InteractPromptOverlay(UIElement):
                 **font,
             )
             return
-        cap = game_theme.draw_keycap(self.window, style, key, left + pad_x, (top + bottom - KEYCAP_HEIGHT) / 2.0,
-                                     KEYCAP_HEIGHT, style.font_size)
+        cap = game_theme.draw_keycap(self.window, style, key, left + pad_x, (top + bottom - cap_height) / 2.0,
+                                     cap_height, style.font_size)
         optional_arcade.arcade.draw_text(label, left + pad_x + cap + 10, (top + bottom) / 2.0, style.text,
                                          style.font_size, anchor_x="left", anchor_y="center", **font)
 
@@ -1163,7 +1173,7 @@ class PlayerHUD(UIElement):
         ratio = max(0.0, min(1.0, health_state.hp / health_state.max_hp)) if health_state.max_hp > 0 else 0
         if frame is not None:
             game_theme.draw_bar(self.window, frame, bar_x, bar_y - bar_height, bar_width, bar_height, ratio,
-                                style.hp_fill)
+                                style.hp_fill, style.fill)
         else:
             # Background
             _draw_rectangle_filled(
@@ -1221,7 +1231,7 @@ class PlayerHUD(UIElement):
 
         if frame is not None:
             game_theme.draw_bar(self.window, frame, xp_bar_x, xp_bar_y - xp_bar_height, xp_bar_width, xp_bar_height,
-                                xp_ratio, style.xp_fill)
+                                xp_ratio, style.xp_fill, style.fill)
         else:
             _draw_rectangle_filled(
                 center_x=xp_bar_x + xp_bar_width / 2,

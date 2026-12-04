@@ -7,6 +7,7 @@ from __future__ import annotations
 import gc
 import math
 import re
+import time
 import weakref
 from pathlib import Path
 from types import SimpleNamespace
@@ -134,7 +135,37 @@ def test_nine_slice_keeps_corners_and_tiles_edges_and_middle() -> None:
     assert [px[x, 0] for x in range(1, 11)] == [src.getpixel((1 + (x - 1) % 3, 0)) for x in range(1, 11)], "top edge tiled"
     assert [px[0, y] for y in range(1, 8)] == [src.getpixel((0, 1 + (y - 1) % 2)) for y in range(1, 8)], "left edge tiled"
     assert px[7, 4] == src.getpixel((1 + 6 % 3, 1 + 3 % 2)), "middle tiled, not stretched"
-    assert game_theme.bake_nine_slice(src, (1, 1, 1, 1), 1, 1).size == (3, 3), "never smaller than its corners"
+
+
+@pytest.mark.fast
+def test_a_frame_smaller_than_its_borders_shrinks_them_and_keeps_its_size() -> None:
+    from PIL import Image
+
+    src = Image.new("RGBA", (9, 9))
+    for x in range(9):
+        for y in range(9):
+            src.putpixel((x, y), (x * 20, y * 20, 7, 255))
+    out = game_theme.bake_nine_slice(src, (4, 4, 4, 4), 5, 7)  # (borders 4 + 4: too many for 5 wide, 7 tall)
+    assert out.size == (5, 7), "drawn at the size asked, not squashed from a bigger bake"
+    px = out.load()
+    assert [px[x, 0][0] for x in range(5)] == [0, 20, 80, 140, 160], "2 + 2 outer border columns, 1 middle one"
+    assert [px[0, y][1] for y in range(7)] == [0, 20, 40, 80, 120, 140, 160], "3 + 3 outer border rows, 1 middle"
+    assert game_theme.bake_nine_slice(src, (4, 4, 4, 4), 1, 1).size == (1, 1)
+    assert game_theme.bake_nine_slice(src, (4, 4, 4, 4), 9, 9).tobytes() == src.tobytes(), "room enough: as drawn"
+
+
+@pytest.mark.fast
+def test_baking_a_big_frame_from_a_one_pixel_middle_is_quick() -> None:
+    from PIL import Image
+
+    src = Image.new("RGBA", (9, 9), (90, 60, 30, 255))
+    best = 1.0
+    for _ in range(3):
+        start = time.perf_counter()
+        out = game_theme.bake_nine_slice(src, (4, 4, 4, 4), 500, 600)  # (pasting it pixel by pixel took 0.5 s)
+        best = min(best, time.perf_counter() - start)
+    assert out.size == (500, 600) and out.getpixel((250, 300)) == (90, 60, 30, 255)
+    assert best < 0.05, f"{best * 1000:.1f} ms (about 1 ms expected)"
 
 
 class _Texture:
@@ -217,6 +248,35 @@ def test_fonts_are_registered_and_a_missing_family_warns(monkeypatch: pytest.Mon
     assert "'Nope' is not installed" in warnings[1] and "the next one listed" in warnings[1]
 
 
+@pytest.mark.integration  # (font files in a temporary folder)
+def test_a_corrupt_font_file_warns_once_and_the_game_still_starts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                                                  warnings: list[str]) -> None:
+    if not optional_arcade.has_arcade():
+        pytest.skip("needs pyglet")
+    import pyglet
+
+    (tmp_path / "Bad.ttf").write_bytes(b"not a font")
+    (tmp_path / "Good.ttf").write_bytes(b"also fine here")
+    added: list[str] = []
+
+    def add_file(path: str) -> None:
+        if path.endswith("Bad.ttf"):
+            raise OSError("not a font file")  # (what pyglet raises on Windows; FreeType raises FontException)
+        added.append(path)
+
+    monkeypatch.setattr(game_theme, "_registered_fonts", set())
+    monkeypatch.setattr(pyglet.font, "add_file", add_file)
+    monkeypatch.setattr(pyglet.font, "have_font", lambda _name: True)
+    window = SimpleNamespace(engine_config=SimpleNamespace(ui_theme={"fonts": ["Bad.ttf", "Good.ttf"]},
+                                                           _config_base_dir=str(tmp_path)))
+    game_theme.register_fonts(window)  # (init_default_overlays: raising here stopped the game starting)
+    state = window._mesh_game_theme
+    game_theme.style(window, "toast")
+    assert window._mesh_game_theme is state, "the theme is kept: not re-read (and the font retried) every frame"
+    assert added == [str((tmp_path / "Good.ttf").resolve())], "the next font is still registered"
+    assert len(warnings) == 1 and "'Bad.ttf' can't be loaded as a font" in warnings[0]
+
+
 @pytest.mark.fast
 def test_the_ui_wiring_registers_fonts_before_any_overlay_is_made(monkeypatch: pytest.MonkeyPatch) -> None:
     from engine.game_runtime import ui_wiring
@@ -295,6 +355,19 @@ def test_themed_hud_bars_sit_in_their_frame_and_report_it(fake: _FakeArcade) -> 
 
 
 @pytest.mark.fast
+def test_a_bar_frame_whose_image_cant_be_read_leaves_the_plain_trough(fake: _FakeArcade, warnings: list[str]) -> None:
+    raw = {"frames": {"gone": {"image": "assets/ui/gone.png", "slice": [5, 5, 4, 4]}},
+           "hud": {"bar_frame": "gone", "fill": [9, 9, 9], "hp_fill": [179, 64, 47]}}
+    hud = _hud(_themed(raw, player=_player(5.0, 10.0)), [])
+    hud.draw()
+    fills = [c for c in fake.calls if c[0] == "fill"]
+    top = 600 - 28 - 4
+    assert fills[0][1:] == [18, 222, top - 20 - 2, top + 2, (9, 9, 9, 255)], "the trough, 2 px over, in the hud fill"
+    assert fills[1][1:] == [20, 120, top - 20, top, (179, 64, 47, 255)], "then half filled"
+    assert not _texture_draws(fake) and len(warnings) == 1
+
+
+@pytest.mark.fast
 def test_a_themed_objective_gets_its_panel_and_reports_it(fake: _FakeArcade) -> None:
     raw = {"frames": {"thin": {"image": "assets/ui/thin.png", "slice": [3, 3, 3, 3]}},
            "objective": {"frame": "thin", "pad": [14, 12], "text": [250, 244, 226]}}
@@ -323,9 +396,13 @@ def test_a_themed_prompt_is_measured_centred_and_shows_its_key_on_a_keycap(fake:
     key = next(c for c in fake.calls if c[0] == "draw_text" and c[1] == "E")
     frame = _texture_draws(fake)[0][2]
     width = frame[2]
-    cap = max(27 - 2, 0.7 * 15 * len("E") + 16)  # (the key measured in the theme's font; 27 px tall, the box 43)
-    assert width == math.ceil(16 + cap + 10 + 0.7 * 15 * len("Interact: The Old Sea Chest") + 16) and frame[0] == 400
-    left = 400 - width / 2
+    cap_height = 27 * 15 / 14  # (27 px at 14 pt: it follows the prompt's font size)
+    cap = max(cap_height - 2, 0.7 * 15 * len("E") + 16)  # (the key measured in the theme's font)
+    keycap = next(c for c in fake.calls if c[0] == "fill")
+    assert keycap[4] - keycap[3] == round(cap_height), "the keycap as tall as its font size makes it"
+    assert width == math.ceil(16 + cap + 10 + 0.7 * 15 * len("Interact: The Old Sea Chest") + 16)
+    left = (800 - width) // 2  # (centred, in whole pixels)
+    assert frame[0] == left + width / 2
     cap_drawn = round(left + 16 + cap) - (left + 16)  # (in whole pixels)
     assert label[2] == left + 16 + cap_drawn + 10 and label[6] == "Georgia" and label[7] == "left"
     assert key[6] == "Georgia" and key[2] == left + 16 + cap_drawn / 2
@@ -371,9 +448,16 @@ def test_a_game_that_reassigns_the_toast_constants_keeps_its_toasts_and_a_theme_
     for them, toasts and the HUD counter are measured and drawn in those, read when drawn, as before."""
     from engine.ui_overlays import hud as hud_module
 
+    plain = _window()
+    plain.engine_config.ui_theme = {}
+    assert hud_module._toast_style(plain).font == "Consolas" and hud_module._toast_style(plain).top == 110.0
     monkeypatch.setattr(hud_module, "TOAST_FONT", "Georgia")
+    assert hud_module._toast_style(plain).font == "Georgia", "the constants read when drawn, not when last cached"
     monkeypatch.setattr(hud_module, "TOAST_FONT_SIZE", 13.0)
+    assert hud_module._toast_style(plain).font_size == 13.0
     monkeypatch.setattr(hud_module, "TOAST_TOP", 150.0)
+    assert hud_module._toast_style(plain).top == 150.0
+    assert hud_module._toast_style(plain) is hud_module._toast_style(plain), "nothing new made while nothing changed"
     text = "Objective updated: Find the net"
 
     def draw(raw: Any) -> tuple[Any, dict[str, Any]]:
@@ -427,8 +511,10 @@ def test_mesh_check_and_export_report_missing_theme_files(tmp_path: Path) -> Non
     raw = {"fonts": ["assets/ui/Sea.ttf"], "frames": {"panel": PANEL, "gone": {"image": "assets/ui/gone.png",
                                                                                 "slice": [1, 1, 1, 1]}},
            "toast": {"frame": "panel"}, "hud": {"bar_frame": "nope"}}
+    from PIL import Image
+
     (tmp_path / "assets" / "ui").mkdir(parents=True)
-    (tmp_path / "assets" / "ui" / "panel.png").write_bytes(b"png")
+    Image.new("RGBA", (12, 10)).save(tmp_path / "assets" / "ui" / "panel.png")
     problems = ui_theme_problems(SimpleNamespace(ui_theme=raw), tmp_path)
     assert len(problems) == 3 and "'assets/ui/Sea.ttf' is missing" in problems[0] and "gone.png" in problems[1]
     assert "ui_theme.hud.bar_frame names the frame 'nope'" in problems[2]
@@ -436,8 +522,40 @@ def test_mesh_check_and_export_report_missing_theme_files(tmp_path: Path) -> Non
     content.ui_theme(raw)
     assert len(content.errors) == 3 and "missing from the project" in content.errors[0]
     assert [rel for rel, _ in content.files.values()] == ["assets/ui/panel.png"], "the theme's files are bundled"
-    (tmp_path / "assets" / "ui" / "Sea.ttf").write_bytes(b"ttf")
-    (tmp_path / "assets" / "ui" / "gone.png").write_bytes(b"png")
+    (tmp_path / "assets" / "ui" / "Sea.ttf").write_bytes(_TTF)
+    Image.new("RGBA", (3, 3)).save(tmp_path / "assets" / "ui" / "gone.png")
     del raw["hud"]
     assert ui_theme_problems(SimpleNamespace(ui_theme=raw), tmp_path) == []
     assert ui_theme_problems(SimpleNamespace(), tmp_path) == []
+
+
+_TTF = b"\x00\x01\x00\x00" + (1).to_bytes(2, "big") + bytes(6) + b"head" + bytes(4) + (28).to_bytes(4, "big") + bytes(4)
+
+
+@pytest.mark.integration  # (files in a temporary folder)
+def test_mesh_check_and_export_refuse_unreadable_or_outside_theme_files(tmp_path: Path) -> None:
+    from engine.tooling.check import ui_theme_problems
+    from engine.tooling.export_bundle import _GameContent
+
+    project = tmp_path / "game"
+    (project / "ui").mkdir(parents=True)
+    (project / "ui" / "Sea.ttf").write_bytes(b"wOFF" + _TTF[4:])  # (a web font renamed .ttf)
+    (project / "ui" / "Cut.otf").write_bytes(_TTF[:24] + (100).to_bytes(4, "big"))  # (cut short: a table runs off its end)
+    (project / "ui" / "Ok.ttf").write_bytes(_TTF)
+    (project / "ui" / "panel.png").write_bytes(b"png")
+    (tmp_path / "out.png").write_bytes(b"png")
+    raw = {"fonts": ["ui/Sea.ttf", "ui/Cut.otf", "ui/Ok.ttf", "C:/Windows/Fonts/arial.ttf"],
+           "frames": {"panel": {"image": "ui/panel.png", "slice": [1, 1, 1, 1]},
+                      "out": {"image": "../out.png", "slice": [1, 1, 1, 1]}}}
+    problems = ui_theme_problems(SimpleNamespace(ui_theme=raw), project)
+    expected = [
+        "'ui/Sea.ttf' can't be used: it is not a whole TrueType or OpenType font",
+        "'ui/Cut.otf' can't be used: it is not a whole TrueType or OpenType font",
+        "'C:/Windows/Fonts/arial.ttf' is an absolute path; a game names its files relative to its folder",
+        "'../out.png' is outside the project folder",
+        "'ui/panel.png' can't be used: it can't be read (cannot identify image file"]
+    assert [p.split(": ", 1)[1][:len(want)] for p, want in zip(problems, expected, strict=True)] == expected
+    content = _GameContent(project)
+    content.ui_theme(raw)
+    assert len(content.errors) == 5, content.errors
+    assert sum("can't be used" in e for e in content.errors) == 3

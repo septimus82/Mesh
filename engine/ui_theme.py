@@ -12,12 +12,18 @@ arcade): drawing it is engine.ui_overlays.game_theme; the Studio editor's own lo
 Each element (ELEMENTS) takes ``font``, ``font_size``, ``text``, ``text_dim``, ``accent``, ``fill``, ``outline``,
 ``outline_width``, ``frame`` (a name in ``frames``) and ``pad`` ([x, y]), and some take more (ELEMENT_KEYS). A value is
 the element's, else the top level's (``font``, ``text``, ``text_dim``, ``accent``), else the element's engine default:
-today's look exactly, so no ``ui_theme`` draws as before. A bad value is left out (the default used) with one warning.
+today's look exactly, so no ``ui_theme`` draws as before.
+
+The schema refuses the whole config for a value of the wrong kind or out of range, or a misspelt key. What it can't
+see warns once and falls back when the game runs: a frame name ``frames`` hasn't, a font family not installed, a font
+or frame file missing or unreadable (the default font, the plain box); ``mesh check`` and export refuse those files and
+names. (resolve also leaves out a bad value with one warning, for a config that skipped the schema.)
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 from engine.log_utils import get_logger
@@ -38,6 +44,7 @@ ELEMENT_KEYS: dict[str, tuple[str, ...]] = {
     "quest_log": ("selected_fill", "selected_outline"),
 }
 FONT_SUFFIXES = (".ttf", ".otf")
+_FONT_MAGIC = (b"\x00\x01\x00\x00", b"true", b"OTTO")  # (a font file's first 4 bytes: TrueType, Apple's, OpenType)
 
 _WHITE, _YELLOW, _SKY = (255, 255, 255, 255), (255, 255, 0, 255), (135, 206, 235, 255)
 
@@ -155,6 +162,29 @@ def theme_files(raw: Any) -> list[tuple[str, str]]:
     files += [(f"the image of frame {name!r} (config.json ui_theme.frames)", frame.image)
               for name, frame in parse_frames(raw).items()]
     return files
+
+
+def theme_file_problem(path: Path) -> str | None:
+    """Why the game can't use the theme file at ``path`` (it exists), or None: a font file that isn't a whole TrueType /
+    OpenType font (its header and table directory checked, not each glyph), a frame image that can't be read as the
+    game reads it. What ``mesh check`` and export refuse."""
+    try:
+        if path.suffix.lower() in FONT_SUFFIXES:
+            data = path.read_bytes()
+            count = int.from_bytes(data[4:6], "big") if len(data) >= 12 else 0
+            tables = [(int.from_bytes(data[at + 8:at + 12], "big"), int.from_bytes(data[at + 12:at + 16], "big"))
+                      for at in range(12, 12 + 16 * count, 16)]
+            if data[:4] not in _FONT_MAGIC or not count or len(data) < 12 + 16 * count or any(
+                    offset + length > len(data) for offset, length in tables):
+                return "it is not a whole TrueType or OpenType font"
+            return None
+        from PIL import Image  # noqa: PLC0415
+
+        with Image.open(path) as opened:
+            opened.convert("RGBA")  # (as engine.ui_overlays.game_theme reads a frame)
+    except (OSError, ValueError) as exc:
+        return f"it can't be read ({exc})"
+    return None
 
 
 def unknown_frames(raw: Any) -> list[str]:

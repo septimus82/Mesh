@@ -26,29 +26,51 @@ def _warn(message: str) -> None:
         logger.warning("[Mesh][UiTheme] %s", message)
 
 
-def bake_nine_slice(image: Any, cut: tuple[int, int, int, int], width: int, height: int) -> Any:
-    """``image`` (PIL, RGBA) as a ``width`` x ``height`` image: its corners as drawn, its edges and middle tiled (not
-    stretched), so pixel art keeps its pixels. Never smaller than the corners and one middle pixel."""
+def _tiled(piece: Any, width: int, height: int) -> Any:
+    """``piece`` repeated to fill ``width`` x ``height`` (doubling what's filled, so a 1 px piece is a few pastes)."""
     from PIL import Image  # noqa: PLC0415
 
-    left, right, top, bottom = cut
+    row = Image.new("RGBA", (width, piece.height), (0, 0, 0, 0))
+    row.paste(piece, (0, 0))
+    done = piece.width
+    while done < width:
+        row.paste(row.crop((0, 0, min(done, width - done), piece.height)), (done, 0))
+        done *= 2
+    out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    out.paste(row, (0, 0))
+    done = piece.height
+    while done < height:
+        out.paste(out.crop((0, 0, width, min(done, height - done))), (0, done))
+        done *= 2
+    return out
+
+
+def bake_nine_slice(image: Any, cut: tuple[int, int, int, int], width: int, height: int) -> Any:
+    """``image`` (PIL, RGBA) as a ``width`` x ``height`` image: its corners as drawn, its edges and middle tiled (not
+    stretched), so pixel art keeps its pixels. A size smaller than the borders and one middle pixel shrinks the
+    borders in proportion (their outer pixels kept, the inner ones left out): the frame is always the size asked."""
+    from PIL import Image  # noqa: PLC0415
+
     sw, sh = image.size
-    left, right, top, bottom = min(left, sw - 1), min(right, max(0, sw - 1 - left)), min(top, sh - 1), min(bottom, max(0, sh - 1 - top))
-    width, height = max(width, left + right + 1), max(height, top + bottom + 1)
+    cut_l, cut_t = min(cut[0], sw - 1), min(cut[2], sh - 1)
+    cut_r, cut_b = min(cut[1], max(0, sw - 1 - cut_l)), min(cut[3], max(0, sh - 1 - cut_t))
+    width, height = max(1, width), max(1, height)
+    left, right, top, bottom = cut_l, cut_r, cut_t, cut_b  # (as drawn)
+    if left + right >= width:  # (too narrow for the borders: they share all but one middle pixel)
+        left = cut_l * (width - 1) // (cut_l + cut_r)
+        right = width - 1 - left
+    if top + bottom >= height:
+        top = cut_t * (height - 1) // (cut_t + cut_b)
+        bottom = height - 1 - top
     out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     mid_w, mid_h = width - left - right, height - top - bottom
-    columns = ((0, left, 0, left), (left, sw - right, left, mid_w), (sw - right, sw, width - right, right))
-    rows = ((0, top, 0, top), (top, sh - bottom, top, mid_h), (sh - bottom, sh, height - bottom, bottom))
+    columns = ((0, left, 0, left), (cut_l, sw - cut_r, left, mid_w), (sw - right, sw, width - right, right))
+    rows = ((0, top, 0, top), (cut_t, sh - cut_b, top, mid_h), (sh - bottom, sh, height - bottom, bottom))
     for x0, x1, dx, w in columns:
         for y0, y1, dy, h in rows:
             if w <= 0 or h <= 0 or x1 <= x0 or y1 <= y0:
                 continue
-            piece = image.crop((x0, y0, x1, y1))
-            for y in range(0, h, piece.height):
-                for x in range(0, w, piece.width):
-                    part = piece if x + piece.width <= w and y + piece.height <= h else \
-                        piece.crop((0, 0, min(piece.width, w - x), min(piece.height, h - y)))
-                    out.paste(part, (dx + x, dy + y))
+            out.paste(_tiled(image.crop((x0, y0, x1, y1)), w, h), (dx, dy))
     return out
 
 
@@ -79,6 +101,7 @@ class _State:
         if not optional_arcade.has_arcade():
             return
         import pyglet  # noqa: PLC0415
+        from pyglet.font.base import FontException  # noqa: PLC0415
 
         for rel in parse_fonts(self.raw):
             path = (self.root / rel).resolve()
@@ -87,7 +110,11 @@ class _State:
             if not path.is_file():
                 _warn(f"ui_theme.fonts: {rel!r} is missing from the project ({path})")
                 continue
-            pyglet.font.add_file(str(path))
+            try:
+                pyglet.font.add_file(str(path))
+            except (OSError, FontException) as exc:  # (a corrupt font file: the game runs without it)
+                _warn(f"ui_theme.fonts: {rel!r} can't be loaded as a font ({exc}): left out")
+                continue
             _registered_fonts.add(str(path))
         themed = {style.font for style in self.styles.values() if "font" in style.explicit and style.font is not None}
         for font in sorted(themed, key=str):
@@ -196,13 +223,17 @@ def draw_panel(window: Any, style_: UiStyle, left: float, bottom: float, right: 
 
 
 def draw_bar(window: Any, frame: Frame, left: float, bottom: float, width: float, height: float, ratio: float,
-             fill: tuple[int, int, int, int]) -> tuple[float, float, float, float]:
+             fill: tuple[int, int, int, int], background: tuple[int, int, int, int] | None = (0, 0, 0, 255),
+             ) -> tuple[float, float, float, float]:
     """A bar whose trough is ``left, bottom, width, height``: ``frame`` drawn around it (its slice outside the
-    trough, its middle the trough's background), then the trough filled to ``ratio``. Returns the frame's left,
+    trough, its middle the trough's background), then the trough filled to ``ratio``. A frame whose image can't be
+    read leaves the trough plain: ``background`` with a 2 px border, as an unthemed bar. Returns the frame's left,
     bottom, right, top."""
     cut_l, cut_r, cut_t, cut_b = frame.slice
     outer = (left - cut_l, bottom - cut_b, left + width + cut_r, bottom + height + cut_t)
-    draw_frame(window, frame, *outer)
+    if not draw_frame(window, frame, *outer) and background is not None:
+        x, y, w, h = snap(left - 2, bottom - 2, left + width + 2, bottom + height + 2)
+        optional_arcade.arcade.draw_lrbt_rectangle_filled(x, x + w, y, y + h, background)
     ratio = max(0.0, min(1.0, ratio))
     if ratio > 0:
         x, y, w, h = snap(left, bottom, left + width * ratio, bottom + height)
