@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from engine.hd2d.world import PIXELS_PER_METRE, elevation_of
+from engine.physics_model import feet_y
 
 PICK_PAD = 6.0  # px of grace round a picture: small characters are easy to click
 
@@ -37,7 +38,7 @@ def screen_rect(window: Any, sprite: Any) -> tuple[float, float, float, float] |
     else:
         from engine.hd2d.renderer import body_corners  # noqa: PLC0415  # (only HD-2D rooms load the 3D code)
 
-        shown = body_corners(sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE, elevation_of(sprite),
+        shown = body_corners(sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE, elevation_of(sprite),
                              abs(sprite.width) / PIXELS_PER_METRE, abs(sprite.height) / PIXELS_PER_METRE, renderer.camera)
         pts = [(p[0], p[1]) for c in shown if (p := _project(window, renderer.last_vp, c)) is not None]
     if len(pts) < 4:
@@ -59,7 +60,7 @@ def _nearness(window: Any, sprite: Any) -> float:
     renderer = _hd2d(window)
     if renderer is None:
         return float(sprite.bottom)
-    p = _project(window, renderer.last_vp, (sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE,
+    p = _project(window, renderer.last_vp, (sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE,
                                             elevation_of(sprite)))
     return p[2] if p is not None else float("inf")
 

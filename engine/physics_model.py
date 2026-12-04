@@ -706,3 +706,14 @@ def shapes_overlap(shape_a: Aabb | Circle, shape_b: Aabb | Circle) -> bool:
     if isinstance(shape_b, Circle):
         return circle_aabb_overlap((shape_b.x, shape_b.y), shape_b.radius, shape_aabb(shape_a))
     return shape_a.intersection(shape_b) is not None
+
+
+def feet_y(sprite: Any) -> float:
+    """Where a sprite stands (px): its ``bottom`` (the lowest non-transparent pixel of its frame: arcade's hit box), or,
+    for an entity with ``"feet": "frame"``, the bottom edge of its whole frame, so empty rows under the feet (rising
+    embers, a hovering effect) don't lift it and a sheet whose frames differ doesn't make it jitter. HD-2D draws,
+    shades, picks, anchors effects and wades from this one point."""
+    data = getattr(sprite, "mesh_entity_data", None)
+    if isinstance(data, dict) and data.get("feet") == "frame":
+        return as_float(getattr(sprite, "center_y", 0.0), 0.0) - abs(as_float(getattr(sprite, "height", 0.0), 0.0)) / 2
+    return float(sprite.bottom)

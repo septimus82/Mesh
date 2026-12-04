@@ -45,6 +45,7 @@ from engine.hd2d.picking import Picker, box, box_edges, ground_point
 from engine.hd2d.renderer import Camera, body_corners, fit_view
 from engine.hd2d.settings import PIXELS_PER_METRE, STRUCTURE_SURFACES, parse_hd2d
 from engine.logging_tools import get_logger
+from engine.physics_model import feet_y
 from engine.prefabs import get_prefab_manager
 from engine.studio_inspector import LazyRow
 from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, gui
@@ -387,7 +388,7 @@ class Hd2dView:
         entity_sprite = self._selected_sprite()
         if entity_sprite is not None:
             e = (entity_sprite.mesh_entity_data or {}).get("elevation", 0.0) or 0.0
-            sx, sy, sz = entity_sprite.center_x / 32, entity_sprite.bottom / 32, float(e) / 32
+            sx, sy, sz = entity_sprite.center_x / 32, feet_y(entity_sprite) / 32, float(e) / 32
             half = abs(entity_sprite.width) / 64
             renderer.draw_lines(vp, box_edges((sx - half, sy - half / 2, sz), (sx + half, sy + half / 2, sz + 1.6)),
                                 (0.45, 0.8, 1.0, 1.0), through=True)

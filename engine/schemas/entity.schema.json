@@ -288,6 +288,11 @@
       "type": "number",
       "description": "HD-2D scenes only: height above the ground in pixels (32 px = 1 m). 2D scenes ignore it. Not depth_z, which is draw order."
     },
+    "feet": {
+      "type": "string",
+      "enum": ["pixels", "frame"],
+      "description": "Where the picture stands (HD-2D drawing; also its water wading and effect-particle anchors, which a 2D room follows too). pixels (default): on its lowest non-transparent pixel. frame: on its whole frame's bottom edge, for a frame with empty rows under the feet (rising embers, a hovering effect) or a sheet whose frames differ."
+    },
     "facing": {
       "type": "string",
       "enum": ["up", "down", "left", "right", "up_right", "up_left", "down_left", "down_right"],

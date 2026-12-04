@@ -52,6 +52,8 @@ without a line here.
   Studio **Wind and motion**; room edit `set_motion`. The wind itself is `settings.wind` (below).
 - **Effect particles in 3D** - hit, pickup and death bursts and `ParticleEmitter` particles drawn on their character's
   floor. Not shown in Studio's editing view. [design/hd2d-particles.md](design/hd2d-particles.md)
+- **Billboard feet** - an HD-2D picture (and its water wading and particle anchors) stands on its lowest non-transparent pixel; an object with `"feet": "frame"`
+  (`set_entity_fields`) stands on its whole frame's bottom edge instead (embers, hovering effects, frames that differ).
 
 ## Water
 

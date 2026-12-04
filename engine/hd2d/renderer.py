@@ -34,6 +34,7 @@ from engine.hd2d.lighting import LIGHTING_GLSL, Lighting, lamp_head
 from engine.hd2d.precipitation import PrecipitationMaps, key_for
 from engine.hd2d.settings import MAX_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
 from engine.logging_tools import get_logger
+from engine.physics_model import feet_y
 
 logger = get_logger(__name__)
 
@@ -373,7 +374,7 @@ def cutaway_box(sprite: Any, floor_m: float, pitch: float) -> tuple[tuple[float,
     included). Seen along the camera's line of sight, the stretched billboard is exactly the sprite's own height."""
     stretch = 1.0 / max(0.5, math.cos(math.radians(pitch)))
     w, h = abs(sprite.width) / PIXELS_PER_METRE, abs(sprite.height) / PIXELS_PER_METRE
-    middle = (sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE, floor_m + h * stretch / 2)
+    middle = (sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE, floor_m + h * stretch / 2)
     return middle, (w / 2 + CUTAWAY_MARGIN, h / 2 + CUTAWAY_MARGIN)
 
 
@@ -1431,7 +1432,7 @@ class Hd2dRenderer:
         verts, idx, ranges = array("f"), array("I"), []
         if shadows:
             for sprite in sprites:
-                x, y = sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE
+                x, y = sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE
                 z = self.elevation_of(sprite) / PIXELS_PER_METRE + 0.01
                 r = max(0.3, abs(sprite.width) / PIXELS_PER_METRE * 0.45)
                 self._quad(verts, idx, (x - r, y - r * 0.6, z, 0, 0, *NO_FLASH, x + r, y - r * 0.6, z, 1, 0, *NO_FLASH,
@@ -1446,7 +1447,7 @@ class Hd2dRenderer:
             for sprite in members:
                 half = abs(sprite.width) / PIXELS_PER_METRE / 2
                 h = abs(sprite.height) / PIXELS_PER_METRE * stretch
-                x, y = sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE
+                x, y = sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE
                 z = self.elevation_of(sprite) / PIXELS_PER_METRE
                 u0, u1 = (1.0, 0.0) if getattr(sprite, "scale_x", 1.0) < 0 else (0.0, 1.0)
                 rx, ry = right[0] * half, right[1] * half  # across the picture, facing the camera
@@ -1700,7 +1701,7 @@ class Hd2dRenderer:
 
     def _body(self, sprite: Any) -> list[tuple[float, float, float]]:
         """``sprite``'s billboard corners (m) as the game's camera draws it: feet and head (body_corners)."""
-        return body_corners(sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE,
+        return body_corners(sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE,
                             self.elevation_of(sprite) / PIXELS_PER_METRE, abs(sprite.width) / PIXELS_PER_METRE,
                             abs(sprite.height) / PIXELS_PER_METRE, self.camera)
 
@@ -1713,7 +1714,7 @@ class Hd2dRenderer:
         if sprite is None:
             return
         cam = self.settings.camera
-        goal = (sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE,
+        goal = (sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE,
                 self.elevation_of(sprite) / PIXELS_PER_METRE + cam.height)
         body: list[tuple[float, float, float]] = []  # what of the character must stay in the picture (bounded rooms)
         if cam.bounds is not None:
@@ -2010,7 +2011,7 @@ class Hd2dRenderer:
             return view_depth(eye, target, target), 0.0
         stretch = 1.0 / max(0.5, math.cos(math.radians(cam.pitch)))
         h = abs(sprite.height) / PIXELS_PER_METRE * stretch
-        mid = (sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE,
+        mid = (sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE,
                self.elevation_of(sprite) / PIXELS_PER_METRE + h / 2)
         return view_depth(eye, target, mid), character_band(h, cam.pitch)
 

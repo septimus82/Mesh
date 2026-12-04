@@ -46,7 +46,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Protocol
 
 from engine.hd2d.settings import PIXELS_PER_METRE, Hd2dSettings
-from engine.physics_model import entity_aabb
+from engine.physics_model import entity_aabb, feet_y
 
 if TYPE_CHECKING:  # the reader is only needed where models are loaded (engine.hd2d.runtime)
     from engine.hd2d.glb import Model
@@ -617,7 +617,7 @@ class World:
 
     def _wade(self, sprite: Any) -> None:
         """A character in a river's shallow water: a step every WADE_STEP m it moves through it (``on_wade``)."""
-        x, y = sprite.center_x / PIXELS_PER_METRE, sprite.bottom / PIXELS_PER_METRE
+        x, y = sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE
         water = self.water_at(x, y, elevation_of(sprite))
         sprite.mesh_hd2d_wading = water  # (depth m, river id), or None on dry ground
         if water is None:
@@ -628,7 +628,7 @@ class World:
             return
         sprite.mesh_hd2d_waded = (x, y)
         if self.on_wade is not None:
-            self.on_wade(sprite, (sprite.center_x, sprite.bottom), water[1])
+            self.on_wade(sprite, (sprite.center_x, feet_y(sprite)), water[1])
 
     def _step(self, sprite: Any, delta: tuple[float, float], solids: list[Any],
               sweep: Sweep) -> None:
