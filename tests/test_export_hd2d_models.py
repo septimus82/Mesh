@@ -124,7 +124,7 @@ def test_a_room_s_backdrop_image_ships_and_a_missing_or_unreadable_one_refuses(
     assert (tmp_path / "bundle" / image).read_bytes() == GLB  # (the file as it is: the exporter copies, never reads)
     for n, (hd2d, named) in enumerate(((
             {"backdrop": {"image": "assets/backdrops/gone.png"}}, "assets/backdrops/gone.png"),
-            ({"backdrop": {"image": image, "repeat": 0}}, "backdrop.repeat"))):
+            ({"backdrop": {"image": image, "span": 0}}, "backdrop.span"))):
         game = _game(tmp_path / f"game{n}", [], keep=(image,), hd2d=hd2d)
         code, said = _export(game, tmp_path / f"bundle{n}", capsys)
         assert code != 0 and named in said and "start.json" in said, said

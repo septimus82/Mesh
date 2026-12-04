@@ -1,27 +1,35 @@
 """An HD-2D room's distant backdrop (E42, #806): a panorama picture drawn behind everything, in the game and in Mesh
 Studio's view, where the room's ``sky`` colour showed before.
 
-    "settings": {"hd2d": {"backdrop": {"image": "assets/backdrops/coast.png", "repeat": 1, "horizon": 0.5,
+    "settings": {"hd2d": {"backdrop": {"image": "assets/backdrops/coast.png", "span": 24.3, "horizon": 0.4,
                                         "tint": "#ffffff"}}}
 
 - No ``backdrop`` block: **off**, the ``sky`` colour behind everything as before.
-- ``image`` (required): a project-relative picture (as the ground's texture). Its middle is north, where the game's
-  camera looks; its left and right edges meet behind (south), so only a camera that turns all the way round (Studio's)
-  needs it to wrap seamlessly.
-- ``repeat`` (whole number 1-64, default 1): how many times the picture goes round a full turn of the camera. It also
-  sets how big it looks: a camera seeing W degrees across (its ``fov`` x the picture's aspect: the outdoor preset's 12
-  degrees tall is about 21 across at 16:9) sees about ``repeat`` x W / 360 of its width, and its pixels stay square: a
-  bigger ``repeat`` shows more of it, in smaller pixels (at 21 degrees across, ``repeat`` 17 fits its whole width).
-- ``horizon`` (0-1, default 0.5): which of its rows, from the top (0) to the bottom (1), sits on the horizon. The game's
-  camera looks down, so what it sees past the room's edge is the picture just *below* that row: put distant sea, hills
-  or treetops there; what is above it shows when the camera is lowered (a reveal shot).
+- ``image`` (required): a project-relative picture (as the ground's texture). Its middle faces north, where the game's
+  camera looks.
+- ``span`` (degrees, more than 0, at most 360; default: the game's view): how far round the camera the picture's width
+  reaches. By default it is the turn the room's game camera (``settings.hd2d.camera``: its ``pitch`` and ``fov``)
+  covers across the middle of a 16:9 screen (``default_span``), so the picture's width exactly fills the game's
+  screen. It repeats every ``span`` degrees round, so a camera that turns far enough (Studio's) sees it again, with a
+  seam where its edges meet unless it is drawn to wrap.
+- ``horizon`` (a row of the picture: 0 its top, 1 its bottom, and beyond either; default: none): the row that sits on
+  the world's horizon, for a picture that has a horizon of its own (a reveal shot lowering the camera to it). Without
+  it the picture's middle row sits at the middle of the game camera's view (its ``pitch`` below the horizon), so a
+  16:9 picture fills the game's screen with no tuning: its width exactly, its height all but slivers at the top
+  corners and the bottom edge (a perspective screen is not a Mercator one: 1.4% of the screen at the outdoor preset,
+  3.6% at the indoor one). A 3:2 picture (a little taller) covers the whole screen at every preset.
 - ``tint`` ("#rrggbb", default white): multiplies the picture's colours (a dusk or night version of a day picture).
 
-How it is drawn: as if infinitely far, round the camera on a cylinder (``texel``): turning the camera (its yaw)
-scrolls it, tilting the camera (its pitch) moves it up and down so its horizon row stays on the world's horizon, and
-moving the camera doesn't move it at all. Its pixels are square on the cylinder (a full turn is ``repeat`` x its width
-in pixels, its height in the same pixels), drawn hard (nearest). A flat (orthographic) camera sees it as the same
-camera with perspective would. Where the picture is transparent, and above and below it, the ``sky`` colour shows.
+How it is drawn: as if infinitely far (``texel``). Turning the camera (its yaw) scrolls it; it is fixed to the world,
+not to the screen, so moving the camera doesn't move it and tilting the camera moves it up and down. It is placed by
+the room's game camera as authored, never by the camera as it is now: a game that tilts its camera up at run time (a
+reveal from the authored 30 degrees to 26) sees the picture lower on screen and the sky colour above it, as the world
+itself moves. For that, draw it taller than 16:9 (it grows up and down from its middle row: more sky at the top), or
+set ``horizon``. Its rows go down as Mercator's do (the asinh of the view direction's slope), so its pixels are square
+on screen in the middle of any view, at any pitch. Drawn hard (nearest): a picture as many pixels wide as the game's
+screen draws about one picture pixel per screen pixel at the default span. A flat (orthographic) camera sees it as
+the same camera with perspective would. Where the picture is transparent, and above and below it, the ``sky`` colour
+shows.
 
 It is part of the room's backdrop, not its scenery: drawn without depth (nothing can stand behind it), so the haze
 leaves it as it is (it is already as far as the creator painted it) and the depth of field blurs it as the farthest
@@ -36,9 +44,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-TAU = 2.0 * math.pi
-REPEAT = (1, 64)
-DEFAULT_HORIZON = 0.5
+GAME_ASPECT = 16 / 9  # the screen the default span fills
+HORIZON = (-10.0, 10.0)  # how far outside the picture its horizon row may be named
 FLAT = 1e-4  # the horizontal length a straight-up or straight-down view direction is given (the shader's too)
 WHITE = (1.0, 1.0, 1.0)
 
@@ -50,20 +57,41 @@ class BackdropError(ValueError):
 @dataclass(frozen=True)
 class Backdrop:
     image: str  # project-relative, '/' separators
-    repeat: int = 1
-    horizon: float = DEFAULT_HORIZON
+    span: float | None = None  # degrees; None: the game camera's view (default_span)
+    horizon: float | None = None  # the picture's row on the world's horizon; None: its middle at the view's centre
     tint: tuple[float, float, float] = WHITE
 
 
-def texel(direction: tuple[float, float, float], size: tuple[int, int], repeat: int,
+def default_span(pitch: float, fov: float, aspect: float = GAME_ASPECT) -> float:
+    """The turn (degrees) a camera ``pitch`` degrees down with a vertical ``fov`` covers across the middle row of an
+    ``aspect`` screen: the picture's width at the default span, end to end across the game's screen."""
+    half_w = math.tan(math.radians(fov) / 2) * aspect
+    return 2.0 * math.degrees(math.atan2(half_w, math.cos(math.radians(pitch))))
+
+
+def layout(backdrop: Backdrop, size: tuple[int, int], pitch: float, fov: float) -> tuple[float, float]:
+    """(span in degrees, the picture's row on the world's horizon) for a picture ``size`` (width, height) pixels in a
+    room whose game camera is ``pitch`` degrees down with a vertical ``fov``: the room's own, else the defaults (the
+    game's view across; the middle row at the view's centre, ``pitch`` below the horizon)."""
+    span = backdrop.span if backdrop.span is not None else default_span(pitch, fov)
+    if backdrop.horizon is not None:
+        return span, backdrop.horizon
+    # (the view's centre is asinh(tan(pitch)) Mercator units below the horizon; the picture's rows per unit: its
+    # height in spans, as its pixels are square)
+    return span, 0.5 - math.asinh(math.tan(math.radians(pitch))) * size[0] / size[1] / math.radians(span)
+
+
+def texel(direction: tuple[float, float, float], size: tuple[int, int], span: float,
           horizon: float) -> tuple[float, float] | None:
-    """Where a view direction (x east, y north, z up) meets the picture (``size`` its width and height in pixels):
-    (u, t), u 0..1 across (north at its middle, turning clockwise: east three quarters of the way at ``repeat`` 1), t
-    0..1 down from its top row; None above or below it (the sky colour). What the shader computes per pixel."""
+    """Where a view direction (x east, y north, z up) meets the picture (``size`` its width and height in pixels; it
+    covers ``span`` degrees across, row ``horizon`` on the world's horizon): (u, t), u 0..1 across (north at its middle,
+    turning clockwise, wrapping every ``span``), t 0..1 down from its top row (Mercator: the asinh of the direction's
+    slope, so its pixels are square on screen); None above or below it (the sky colour). The shader's, per pixel."""
     x, y, z = direction
-    flat = max(math.hypot(x, y), FLAT)
-    u = (math.atan2(x, y) / TAU * repeat + 0.5) % 1.0
-    t = horizon - size[0] / size[1] * repeat * (z / flat) / TAU
+    across = max(math.hypot(x, y), FLAT)
+    width = math.radians(span)
+    u = (math.atan2(x, y) / width + 0.5) % 1.0
+    t = horizon - size[0] / size[1] * math.asinh(z / across) / width
     return (u, t) if 0.0 <= t <= 1.0 else None
 
 
@@ -78,27 +106,26 @@ def view_direction(basis: tuple[Any, Any, Any], half: tuple[float, float], ndc: 
 BACKDROP_FS = """
 #version 330
 uniform sampler2D u_tex; uniform vec3 u_f; uniform vec3 u_s; uniform vec3 u_u; uniform vec2 u_half;
-uniform float u_repeat; uniform float u_horizon; uniform float u_ratio; uniform vec3 u_tint; uniform vec3 u_sky;
+uniform float u_span; uniform float u_horizon; uniform float u_ratio; uniform vec3 u_tint; uniform vec3 u_sky;
 in vec2 v_uv;
 layout(location = 0) out vec4 f_color; layout(location = 1) out vec4 f_emit;
 void main() {
     vec2 n = v_uv * 2.0 - 1.0;
     vec3 d = u_f + u_s * n.x * u_half.x + u_u * n.y * u_half.y;
     float across = max(length(d.xy), 1e-4);  // (FLAT)
-    float t = u_horizon - u_ratio * u_repeat * (d.z / across) / 6.28318530718;
+    float t = u_horizon - u_ratio * asinh(d.z / across) / u_span;  // (u_span in radians)
     if (t < 0.0 || t > 1.0) discard;  // above or below the picture: the sky colour the frame was cleared to
-    vec4 c = texture(u_tex, vec2(fract(atan(d.x, d.y) / 6.28318530718 * u_repeat + 0.5), t));
+    vec4 c = texture(u_tex, vec2(fract(atan(d.x, d.y) / u_span + 0.5), t));
     f_color = vec4(mix(u_sky, c.rgb * u_tint, c.a), 1.0);
     f_emit = vec4(0.0, 0.0, 0.0, 1.0);
 }
 """
 
 
-def _number(raw: dict[str, Any], key: str, lo: float, hi: float, where: str) -> float:
+def _number(raw: dict[str, Any], key: str, where: str) -> float:
     value = raw[key]
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
-            or not lo <= value <= hi:
-        raise BackdropError(f"{where}.{key} must be a number from {lo:g} to {hi:g} (got {value!r})")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise BackdropError(f"{where}.{key} must be a number (got {value!r})")
     return float(value)
 
 
@@ -109,7 +136,7 @@ def parse_backdrop(raw: Any) -> Backdrop | None:
     where = "settings.hd2d.backdrop"
     if not isinstance(raw, dict):
         raise BackdropError(f"{where} must be an object (got {type(raw).__name__})")
-    unknown = set(raw) - {"image", "repeat", "horizon", "tint"}
+    unknown = set(raw) - {"image", "span", "horizon", "tint"}
     if unknown:
         raise BackdropError(f"{where} has unknown keys: {', '.join(sorted(map(str, unknown)))}")
     from engine.hd2d.settings import Hd2dSettingsError, asset_path, rgb  # noqa: PLC0415
@@ -118,33 +145,40 @@ def parse_backdrop(raw: Any) -> Backdrop | None:
         image = asset_path(raw.get("image"), f"{where}.image")
     except Hd2dSettingsError as exc:
         raise BackdropError(str(exc)) from exc
-    repeat = raw.get("repeat", 1)
-    if isinstance(repeat, bool) or not isinstance(repeat, int) or not REPEAT[0] <= repeat <= REPEAT[1]:
-        raise BackdropError(f"{where}.repeat must be a whole number from {REPEAT[0]} to {REPEAT[1]} (got {repeat!r})")
-    horizon = _number(raw, "horizon", 0.0, 1.0, where) if "horizon" in raw else DEFAULT_HORIZON
+    span = horizon = None
+    if "span" in raw:
+        span = _number(raw, "span", where)
+        if not 0.0 < span <= 360.0:
+            raise BackdropError(f"{where}.span must be more than 0 and at most 360 degrees (got {raw['span']!r})")
+    if "horizon" in raw:
+        horizon = _number(raw, "horizon", where)
+        if not HORIZON[0] <= horizon <= HORIZON[1]:
+            raise BackdropError(f"{where}.horizon must be a row from {HORIZON[0]:g} to {HORIZON[1]:g} (0 the top, 1 "
+                                f"the bottom; got {raw['horizon']!r})")
     tint = WHITE
     if "tint" in raw:
         read = rgb(raw["tint"]) if isinstance(raw["tint"], (str, list, tuple)) else None
         if read is None:
             raise BackdropError(f"{where}.tint must be a colour like #ffd0a0 (got {raw['tint']!r})")
         tint = read
-    return Backdrop(image, repeat, horizon, tint)
+    return Backdrop(image, span, horizon, tint)
 
 
 def stored(backdrop: Backdrop | None) -> dict[str, Any] | None:
-    """What the scene keeps: None (no key: off), else the image and only the values that differ from the defaults."""
+    """What the scene keeps: None (no key: off), else the image and only the values the room sets itself."""
     if backdrop is None:
         return None
     from engine.hd2d.haze import hex_color  # noqa: PLC0415
 
     out: dict[str, Any] = {"image": backdrop.image}
-    if backdrop.repeat != 1:
-        out["repeat"] = backdrop.repeat
-    if backdrop.horizon != DEFAULT_HORIZON:
+    if backdrop.span is not None:
+        out["span"] = backdrop.span
+    if backdrop.horizon is not None:
         out["horizon"] = backdrop.horizon
     if hex_color(backdrop.tint) != "#ffffff":
         out["tint"] = hex_color(backdrop.tint)
     return out
 
 
-__all__ = ["BACKDROP_FS", "Backdrop", "BackdropError", "parse_backdrop", "stored", "texel", "view_direction"]
+__all__ = ["BACKDROP_FS", "Backdrop", "BackdropError", "default_span", "layout", "parse_backdrop", "stored", "texel",
+           "view_direction"]

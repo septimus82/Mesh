@@ -705,7 +705,7 @@ def _backdrop_lines(label: str, before: Doc, after: Doc) -> list[str]:
     now = backdrop(after)
     if not isinstance(now, dict):
         return [f"{label}: backdrop off"]
-    words = [f"{k} {now[k]:g}" for k in ("repeat", "horizon")
+    words = [f"{k} {now[k]:g}" for k in ("span", "horizon")
              if isinstance(now.get(k), (int, float)) and not isinstance(now.get(k), bool)]
     if isinstance(now.get("tint"), str):
         words.append(f"tint {now['tint']}")

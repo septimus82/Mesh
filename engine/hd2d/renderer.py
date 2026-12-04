@@ -24,6 +24,7 @@ from PIL import Image
 
 from engine import surface_fx
 from engine.hd2d.backdrop import BACKDROP_FS
+from engine.hd2d.backdrop import layout as backdrop_layout
 from engine.hd2d.bloom import OUTPUTS, BloomPass
 from engine.hd2d.composite import FinalComposite, final_stage, overlay_after
 from engine.hd2d.dof import DofPass, blur_radius, character_band, dof_unavailable_reason, taps_for, view_depth
@@ -1952,6 +1953,7 @@ class Hd2dRenderer:
         from engine.hd2d.settings import Hd2dSettingsError  # noqa: PLC0415
 
         ctx = self.ctx
+        made: list[Any] = []  # (what a failure part-way frees: nothing is kept, the setting is not tried again)
         try:
             with Image.open(self._resolve(want.image)) as img:
                 img.load()
@@ -1959,12 +1961,15 @@ class Hd2dRenderer:
                 if max(img.size) > limit:
                     raise ValueError(f"it is {img.size[0]} x {img.size[1]} pixels; this computer draws at most {limit}")
                 rgba = img.convert("RGBA")
-            program = ctx.program(vertex_shader=BLIT_VS, fragment_shader=BACKDROP_FS)
+            made.append(ctx.program(vertex_shader=BLIT_VS, fragment_shader=BACKDROP_FS))
+            made.append(ctx.texture(rgba.size, components=4, data=rgba.tobytes(), filter=(ctx.NEAREST, ctx.NEAREST)))
         except _gpu_refused() + (OSError, SyntaxError, ValueError, Hd2dSettingsError, Image.DecompressionBombError) as exc:
+            for obj in made:
+                obj.delete()
             self.backdrop_error = f"the backdrop '{want.image}' can't be drawn ({exc}): the sky colour shows instead"
             logger.error("[Mesh][HD-2D] %s", self.backdrop_error)
             return None
-        texture = ctx.texture(rgba.size, components=4, data=rgba.tobytes(), filter=(ctx.NEAREST, ctx.NEAREST))
+        program, texture = made
         texture.wrap_x, texture.wrap_y = ctx.REPEAT, ctx.CLAMP_TO_EDGE
         self._backdrop_gl = (program, texture)
         return self._backdrop_gl
@@ -1975,12 +1980,13 @@ class Hd2dRenderer:
         if made is None:
             return
         program, texture = made
-        b = self.settings.backdrop
+        b, game = self.settings.backdrop, self.settings.camera  # (placed by the room's game camera as authored: fixed
+        span, horizon = backdrop_layout(b, (texture.width, texture.height), game.pitch, game.fov)  # to the world)
         half_h = math.tan(math.radians(cam.fov) / 2)
         f, s, u = cam.basis()
         program["u_f"], program["u_s"], program["u_u"] = tuple(f), tuple(s), tuple(u)
         program["u_half"] = (half_h * aspect, half_h)
-        program["u_repeat"], program["u_horizon"] = float(b.repeat), b.horizon
+        program["u_span"], program["u_horizon"] = math.radians(span), horizon
         program["u_ratio"] = texture.width / texture.height
         program["u_tint"], program["u_sky"] = b.tint, tuple(self.settings.sky)
         program["u_tex"] = 0

@@ -3316,17 +3316,18 @@ def set_hd2d_bloom(scene: Doc, preset: Any = _UNSET, strength: Any = _UNSET, thr
     return _checked(scene, out)
 
 
-def set_hd2d_backdrop(scene: Doc, image: Any = _UNSET, repeat: Any = _UNSET, horizon: Any = _UNSET,
+def set_hd2d_backdrop(scene: Doc, image: Any = _UNSET, span: Any = _UNSET, horizon: Any = _UNSET,
                       tint: Any = _UNSET) -> Doc:
     """This HD-2D room's distant backdrop (``settings.hd2d.backdrop``; engine.hd2d.backdrop): a panorama picture drawn
-    behind everything, in place of the sky colour, in the game and in Studio's view; as if infinitely far, it turns
-    with the camera and keeps its horizon on the world's horizon as the camera tilts; off in every room until chosen.
-    ``image``: a picture in the project (its middle faces north, where the game's camera looks), or None (off: the
-    block removed). ``repeat`` (whole number 1-64, default 1): how many times it goes round a full turn of the camera
-    (also how big it looks: more repeats, smaller pixels). ``horizon`` (0-1, default 0.5): which of its rows, from the
-    top, sits on the horizon (the game's camera looks down: past the room's edge it sees the picture just below that
-    row). ``tint`` ("#rrggbb", default white): multiplies its colours. None for any of these: its default. Only what is
-    given changes."""
+    behind everything, in place of the sky colour, in the game and in Studio's view; as if infinitely far, fixed to the
+    world: turning the camera scrolls it, tilting it moves it up or down; off in every room until chosen. By default a
+    16:9 picture fills the game's screen: its width spans the game camera's view and its middle row sits at the
+    view's centre. ``image``: a picture in the project (its middle faces north, where the game's camera looks; about as
+    many pixels wide as the game's screen for one picture pixel per screen pixel), or None (off: the block removed).
+    ``span`` (degrees, more than 0, at most 360): how far round the camera its width reaches (it repeats every span);
+    default the game camera's view across. ``horizon`` (a row: 0 its top, 1 its bottom, beyond either allowed): the row
+    put on the world's horizon instead, for a picture with a horizon of its own (a reveal shot). ``tint`` ("#rrggbb",
+    default white): multiplies its colours. None for any of these: its default. Only what is given changes."""
     from engine.hd2d.backdrop import BackdropError, parse_backdrop, stored  # noqa: PLC0415
 
     out = copy.deepcopy(scene)
@@ -3337,7 +3338,7 @@ def set_hd2d_backdrop(scene: Doc, image: Any = _UNSET, repeat: Any = _UNSET, hor
         now = parse_backdrop(hd2d.get("backdrop"))
     except BackdropError:
         now = None
-    given = {k: v for k, v in (("repeat", repeat), ("horizon", horizon), ("tint", tint)) if v is not _UNSET}
+    given = {k: v for k, v in (("span", span), ("horizon", horizon), ("tint", tint)) if v is not _UNSET}
     if image is None:
         if given:
             raise OpError("The backdrop is off: there is nothing to set.")
