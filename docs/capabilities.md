@@ -245,6 +245,8 @@ without a line here.
 - **Room music** - track, continue or silence on entry, with crossfades: room edit `set_room_music`.
 - **Sounds in the world** - positional loops (a stream, birds) with radius, distance, pan: `SoundEmitter`
   behaviour; room edit `set_sound_emitter`. `occlusion` makes them quieter behind walls (no real filtering).
+  From game code: `window.audio.play_loop(key, path, volume=, pan=, pitch=)` (`pitch` 1.0 as recorded, 2.0 an
+  octave up and twice as fast; asked again it changes) and `stop_loop(key)`. [audio.md](audio.md)
 - **Weather sounds** - rain as loud as it falls, wind as hard as it blows: `settings.weather_sounds`; room edit
   `set_weather_sounds`; `indoors` hears the weather outside in an indoor room (quieter, not muffled).
 - **Limits** - no reverb or filters (a one-shot behind a wall plays its `*_muffled` file if the game has one); music
