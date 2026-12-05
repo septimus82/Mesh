@@ -86,9 +86,9 @@ def test_an_older_save_without_an_hour_loads_the_clock_running(arena: Arena, wor
     arena.window.engine_config.day_night_world_clock = world_clock
     _write_room(arena)
     arena.enter()
-    arena.save()
-    older = arena.read()
-    del older["game_state"]["variables"]["time_of_day_hours"]
+    _hours(arena, 1)  # (the game's frames write time_of_day_hours: a save straight after entering has none yet)
+    older = arena.save()
+    assert older["game_state"]["variables"].pop("time_of_day_hours") == pytest.approx(7.0)  # then made an older save
     arena.slot().write_text(json.dumps(older), encoding="utf-8")
     clock = arena.window.day_night
     clock.held = True
