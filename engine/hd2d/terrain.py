@@ -68,6 +68,9 @@ class Terrain:
     heights: list[float] = field(default_factory=list)
     paint: bytearray | None = None  # PAINTED bytes a corner, ordered as ``heights``; None: nothing painted (grass)
     edges: str = "soft"
+    # the water level (px, as the base) over each border corner some water's outline covers (``set_edge_water``): the
+    # skirt there stops at the water's surface (E14a); not stored, the renderer's from the room's water
+    edge_water: dict[tuple[int, int], float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.nx = max(1, math.ceil(self.size[0] / self.cell))
@@ -209,6 +212,12 @@ class Terrain:
     def corner(self, i: int, j: int) -> float:
         i, j = min(max(i, 0), self.nx), min(max(j, 0), self.ny)
         return self.heights[i + j * (self.nx + 1)]
+
+    def set_edge_water(self, level_at: Callable[[float, float], float | None]) -> None:
+        """Which border corners lie in water: ``level_at`` (x, y px) is the water's level there (px) or None (dry)."""
+        border = {(i, j) for i in range(self.nx + 1) for j in (0, self.ny)}
+        border |= {(i, j) for j in range(self.ny + 1) for i in (0, self.nx)}
+        self.edge_water = {c: level for c in sorted(border) if (level := level_at(*self.corner_xy(*c))) is not None}
 
     def corner_xy(self, i: int, j: int) -> tuple[float, float]:
         """Corner (i, j)'s place (px); the last row and column end at the ground's edge."""
@@ -463,7 +472,8 @@ class Terrain:
     def _skirt(self, ci: int, cj: int, out: array) -> None:
         """The border's side wall within this chunk, where the ground there leaves its base level: between the ground
         and the base (and a little below), so a hill cut by the room's edge, or a hollow, is closed, not a paper
-        shell. Level border stays as the flat ground's edge. Only this chunk's own corners decide it."""
+        shell. Level border stays as the flat ground's edge. Only this chunk's own corners decide it. Where a corner is
+        under water (``edge_water``) the wall stops at the water's surface: none stands out of it (E14a)."""
         cells_i, cells_j = self.chunk_cells(ci, cj)
         edges = []
         if cells_j and cells_j.start == 0:
@@ -479,10 +489,18 @@ class Terrain:
             if self.corner(*a) == 0.0 and self.corner(*b) == 0.0:
                 continue
             pa, pb = self._point(*a), self._point(*b)
-            ta, tb = (pa[0], pa[1], max(pa[2], base)), (pb[0], pb[1], max(pb[2], base))
+            ta, tb = (pa[0], pa[1], self._skirt_top(a, pa[2], base)), (pb[0], pb[1], self._skirt_top(b, pb[2], base))
             ba, bb = (pa[0], pa[1], min(pa[2], base) - 0.25), (pb[0], pb[1], min(pb[2], base) - 0.25)
             for q in (ta, tb, bb, ta, bb, ba):
                 out.extend((q[0], q[1], q[2], nx, ny, 0.0, q[1] if nx else q[0], q[2]))
+
+    def _skirt_top(self, c: tuple[int, int], z: float, base: float) -> float:
+        """The top (m) of the skirt at border corner ``c``, whose ground is at ``z`` m: the base, or the water's surface
+        where that is lower and over the ground."""
+        level = self.edge_water.get(c)
+        if level is not None and z < level / PX:
+            return max(z, min(base, level / PX))
+        return max(z, base)
 
     def chunk_surfaces(self, ci: int, cj: int) -> list[tuple[tuple[float, float, float], ...]]:
         """The chunk's triangles a character may stand on (m): all but the too-steep ones."""

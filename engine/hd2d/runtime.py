@@ -144,9 +144,12 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         for st in hd2d.structures:
             if st.model not in models:
                 models[st.model] = shared_glb(resolve(st.model))
-        collision, models, _set_aside = build_world(hd2d, scene.get("entities") if isinstance(scene, dict) else None,
-                                                    resolve, models=models)
-        window.hd2d_renderer = Hd2dRenderer(window, hd2d, resolve, models=models)  # (drawn from the same models)
+        room_entities = scene.get("entities") if isinstance(scene, dict) else None
+        collision, models, _set_aside = build_world(hd2d, room_entities, resolve, models=models)
+        from engine.hd2d.river import ponds_of  # noqa: PLC0415
+
+        window.hd2d_renderer = Hd2dRenderer(window, hd2d, resolve, models=models,  # (drawn from the same models)
+                                            ponds=ponds_of(room_entities))
         if hd2d.dof_error:  # (a block that can't be read: off, the rest of the room stands)
             window.hd2d_dof_message = f"its depth of field is set aside (off): {hd2d.dof_error}"
             logger.error("[Mesh][HD-2D] this room's depth of field is set aside (off): %s", hd2d.dof_error)
