@@ -104,7 +104,7 @@ def broken(scene: dict) -> None:
     """A field this engine's schema doesn't have, and more networked objects than a snapshot carries."""
     lever = next(e for e in scene["entities"] if "SwitchInteract" in e.get("behaviours", []))
     scene["entities"] += [{**copy.deepcopy(lever), "id": f"lever_{i}", "y": 40.0 + i} for i in range(33)]
-    scene["entities"][-1]["respawn"] = True
+    scene["entities"][-1]["not_an_entity_field"] = True  # (no schema has it: C1 added respawn)
 
 
 @pytest.fixture
@@ -353,7 +353,7 @@ def test_the_audit_names_every_unsupported_feature_of_every_room(audited: Path) 
     assert "prefab 'walker' (assets/prefabs.json) has the behaviour GameOwnWalker" in gated_part
     assert "entity 'odd' has the behaviour NoSuchBehaviour" in gated_part
     assert "- Dialogue on 'chatty'" in gated_part
-    assert "this engine's scene schema refuses it at '/entities/" in broken_part and "'respawn' was unexpected" in broken_part
+    assert "this engine's scene schema refuses it at '/entities/" in broken_part and "'not_an_entity_field' was unexpected" in broken_part
     assert "more than 32 networked objects" in broken_part
     assert "**With `--strip-unsupported` (DEGRADED (diagnostic)) still refused:**" in broken_part
 
