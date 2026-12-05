@@ -64,3 +64,53 @@ def test_first_close_inside_a_patched_get_window_keeps_the_active_one(monkeypatc
         assert optional_arcade.arcade.get_window() is second
     finally:
         dispose_game_window(second)
+
+
+def _no_active_window() -> bool:
+    try:
+        optional_arcade.arcade.get_window()
+    except RuntimeError:
+        return True
+    return False
+
+
+def test_closing_the_only_window_leaves_none_active() -> None:
+    """Nothing to keep: no stand-in, no closed window brought back."""
+    only = _window()
+    try:
+        only.close()
+        assert _no_active_window()
+    finally:
+        dispose_game_window(only)
+
+
+def test_closing_the_active_window_inside_a_patched_get_window_leaves_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    other = _window()
+    active = _window()
+    try:
+        monkeypatch.setattr(optional_arcade.arcade, "get_window", lambda: object())
+        active.close()
+        monkeypatch.undo()
+        assert _no_active_window()  # (the window being closed was the active one: arcade's own rule)
+    finally:
+        other.close()
+        dispose_game_window(active)
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2), (2, 0, 1), (1, 2, 0), (0, 2, 1)])
+def test_closing_several_windows_in_any_order_keeps_only_a_live_active_one(order: tuple[int, int, int]) -> None:
+    windows = [_window(), _window(), _window()]  # the last one made is the active one
+    active = windows[2]
+    try:
+        for index in order:
+            windows[index].close()
+            if active is not None and windows[index] is active:
+                active = None
+            if active is None:
+                assert _no_active_window(), (order, index)
+            else:
+                assert optional_arcade.arcade.get_window() is active, (order, index)
+    finally:
+        for window in windows:
+            window.close()  # (a closed window again: nothing)
+        assert _no_active_window()
