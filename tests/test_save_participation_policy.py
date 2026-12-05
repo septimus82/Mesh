@@ -56,6 +56,9 @@ _SAVE_EXEMPT: dict[str, str] = {
     "SequencePlayer": "Transient animation sequence; re-derived on load",
     "ParticleEmitter": "Transient visual effect; no persistent state",
     "SurfaceFX": "Cosmetic footstep marks and wet feet; transient, never saved",
+    "AutoAttack": "Transient engagement and cooldowns; the player's health and guard live in Health",
+    "PatternAttacker": "Transient attack in progress; re-derived from scene on load (its HP is Health's)",
+    "Effect": "Short-lived visual feedback; removes itself",
     "CoinPickup": "A dropped coin; its sprite is mesh_unsaved, never in a save or room memory",
 }
 

@@ -132,10 +132,11 @@ GUIDES: dict[str, Guide] = {
     "CameraFollow": _G("Camera follows it", "The camera keeps this object in view (the player has it).", "Advanced"),
 }
 # Engine plumbing, monster-game parts and debugging aids: found by searching, not listed for beginners.
-ADVANCED = {"ActionListRunner", "BreedingShrineZone", "DialogueRunner", "EmitEventOnEvent", "EncounterCleared",
-            "EventLogger", "Hitbox", "IncrementCounterOnEvent", "ListenForEvent", "MainMenuBehaviour", "MessageOnZoneEnter",
-            "MonsterEncounterZone", "OfferPerkChoice", "Projectile", "QuestHook", "QuestProgressOnEvent", "RangedAttackAI",
-            "SceneExit"}
+ADVANCED = {"ActionListRunner", "AutoAttack", "BreedingShrineZone", "DialogueRunner", "Effect", "EmitEventOnEvent",
+            "EncounterCleared", "EventLogger", "Hitbox", "IncrementCounterOnEvent", "ListenForEvent", "MainMenuBehaviour",
+            "MessageOnZoneEnter", "MonsterEncounterZone", "OfferPerkChoice", "PatternAttacker", "Projectile", "QuestHook",
+            "QuestProgressOnEvent", "RangedAttackAI", "SceneExit"}
+# (AutoAttack, PatternAttacker, Effect: combat prototype C1, found by searching until a playtest settles them)
 
 
 def guide(name: str, description: str = "") -> Guide:

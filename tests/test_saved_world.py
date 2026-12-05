@@ -102,3 +102,13 @@ def test_a_save_that_recorded_the_player_as_removed_still_brings_it_back(player:
     room["entities"].append(player)
     scene = compose(_save([], removed=("hero", "chest"), room_ids=["hero", "chest"]), room, ROOM_PATH)
     assert [e["id"] for e in scene["entities"]] == ["hero"]  # (the player back; the chest stays removed)
+
+
+def test_a_respawning_object_recorded_as_removed_comes_back() -> None:
+    """(combat prototype C1) An object that ``respawn``s is back on every entry: a save that recorded it as removed
+    (made before it was marked, or by an older engine) brings it back from the room."""
+    room = _room("player", "crab")
+    room["entities"][1]["respawn"] = True
+    scene = compose(_save([{"id": "player", "x": 0.0, "y": 0.0}], removed=("crab",), room_ids=["player", "crab"]),
+                    room, ROOM_PATH)
+    assert [e["id"] for e in scene["entities"]] == ["player", "crab"]
