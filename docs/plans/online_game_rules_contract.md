@@ -56,8 +56,8 @@ Classes:
 | Defeat: wake at home | 1415-1430, 1897-1903 | **a** (`defeat_mode: "respawn"`) + d | clears `game_over`, requests a scene |
 | Regeneration, food and drink buffs, Sharpened, potions | 1988-2035, 524-534, 2336-2353 | b | Python-attribute timers on `Crabs.clock`, not saved |
 | Squire skills: `SkillTree` pure, `SquireSkills` effects and cooldowns | 2497-2899 | b (tree pure) + c (tab) | effects act on sprites and behaviours |
-| Fishing | 2061-2182 | b + c | module `random.uniform` / `random.choice` |
-| Gull, glints, NPC manners | 2183-2296, 3494-3556 | c | sprites |
+| Fishing | 2072-2186 | b + c | module `random.uniform` / `random.choice` |
+| Gull, glints, NPC manners | 2187-2296, 3494-3556 | c | sprites |
 | Action bar, HUD, damage words, swing smears | 2297-2476, 2900-3271 | c (partly **a**: `damage_numbers`, `hit_flash`) | `time.monotonic` blinking |
 | Title screen and save slots | 3272-3493 | d + c | input, text |
 | Fade with timed words | 3557-3716 | c (partly **a**: scene fade) | replaces `window.request_scene_change` (3576); runs rule callbacks at its midpoint |
@@ -78,8 +78,8 @@ The target has three layers:
 
 - **(i) Definitions:** JSON, read by both runtimes.
 - **(ii) Simulation:** one graphics-free, tick-stepped implementation, run by `GameWindow` in single-player and by
-  `mesh_net` online. This is M4's pattern: `combat_phases` already runs at `TICK_HZ = 20`, equal to the protocol's
-  rate **[V]**.
+  `mesh_net` online. This is M4's pattern (the shared movement and hitbox model). C1's `combat_phases`, on the unmerged
+  `feat/c1-combat-rules` branch, also runs at `TICK_HZ = 20`, equal to the protocol's rate **[V on that branch]**.
 - **(iii) Presentation:** subscribes to events and state and decides nothing.
 
 Options evaluated **[I]**:
@@ -91,8 +91,10 @@ Options evaluated **[I]**:
 | **C. Server-side scripting (Lua, a DSL)** | Rejected: a second language, sandbox and debugger for one game, duplicating Python and action lists. |
 | **D. Separate rule sets for single-player and online** | Rejected: guaranteed drift. `mesh_net` already mirrors `DropTable` in `roll_drops` (`scene_room.py:1056`) **[V]**, which shows the cost even at small scale. |
 
-**Recommendation: A for generic rules, B-lite for the rest**, with the B decision taken at Step 5. Until then, the
-gameplay session writes rules so that either route is a move, not a rewrite.
+**Recommendation: A by default; B-lite only if the bespoke remainder grows**, decided at Step 5. Today A covers
+everything the game has except the Big Ladle boss and Over Here!, which can become two engine behaviours. B's
+state-view API is the expensive part and a lasting commitment, so it has to earn its place. Until then, the gameplay
+session writes rules so that either route is a move, not a rewrite.
 
 **Per-player world state** is the larger Step 5 problem, more than code location. Every Saltwake flag is one global
 `GameState` **[V]**. The server refuses any room whose entities or structures are gated by flags, because "a shared
@@ -100,6 +102,9 @@ room does not have" them **[V]** (`scene_room.py:401-411`). **Don't build phasin
 its own instance of an `expedition` room **[V]** (`world.py:1-8`). Story rooms (the cottage, the camp, the burning
 village) become party instances that read the party leader's character flags. Shared hubs (Lingard's square) use
 only character-independent content, plus per-character visibility of purely cosmetic things on the client.
+Two constraints apply **[V]**: an expedition refuses a player with no party (`world.py:546-548`, `NO_PARTY`), so
+solo story play needs an automatic party of one; and the start room can't be an expedition (`world.py:178-179`),
+so online play should start in a shared hub such as Lingard.
 
 ## 4. The contract (follow from today)
 
@@ -118,7 +123,8 @@ Each rule: what, why, and how to check. It applies to **new and touched code**: 
    skill id, item id or dialogue choice) that the server validates and applies. `design/direction.md` already says
    this. *Check:* key handlers call one function and mutate nothing themselves.
 4. **Data and engine features first.** Read `docs/capabilities.md` before writing rules. Use:
-   - choice `give_item` / `take_item` / `require_items` / `require_counters` / `inc_counters`;
+   - choice `give_item` / `take_item` / `require_items` / `require_counters` / `inc_counters` (a choice whose items
+     don't fit is refused, `dialogue.py:854-866`, so it replaces `inv.can_add` guards);
    - `QuestGiver` and `QuestProgressOnEvent`;
    - `DropTable` coins;
    - `defeat_mode`;
@@ -126,13 +132,14 @@ Each rule: what, why, and how to check. It applies to **new and touched code**: 
 
    *Why:* engine features are what the server will understand first. *Check:* no new request flag that only moves
    an item.
-5. **Time comes from the game clock, never frames or wall time.** Combat goes in ticks (`combat_phases.ticks`).
+5. **Time comes from the game clock, never frames or wall time.** Combat goes in ticks (`combat_phases.ticks` on the C1 branch; elsewhere a fixed step of 1/`mesh_net.protocol.HZ`).
    Anything lasting beyond a fight is an expiry time on a saved clock: `get_playtime_seconds()` now, DN1's world
-   clock later. `time.monotonic` is for presentation only. *Why:* the server runs fixed ticks and must give the same
+   clock later (saved expiries will need migrating when it arrives). `time.monotonic` is for presentation only. *Why:* the server runs fixed ticks and must give the same
    result at any frame rate. *Check:* a headless step at `dt` 1/30 and 1/144 reaches the same state; grep
    `time.monotonic` in rules.
-6. **Randomness is seeded and injected.** Create each system's RNG in one place and pass it in. Never call module
-   `random.*` in rules. *Why:* reproducible tests now; server-owned rolls later (a client never rolls its own
+6. **Outcome randomness is seeded and injected.** Rolls that decide outcomes (crit, defence, a fishing catch, a
+   drop) use an RNG created in one place and passed in; never module `random.*` in rules. Cosmetic randomness
+   (barks, taunts, horn timing) may stay unseeded. *Why:* reproducible tests now; server-owned rolls later (a client never rolls its own
    crit). *Check:* a seeded fight replays identically; grep `random\.(random|uniform|choice|randint)` in rules
    finds nothing.
 7. **Presentation subscribes and never decides.** Poses, barks, shakes, sounds and words react to events. Crit,
@@ -145,10 +152,13 @@ Each rule: what, why, and how to check. It applies to **new and touched code**: 
 9. **Never assume one player.** New rules take a `player_id` or character record. Area rules (Over Here!,
    regeneration) take the list of characters they affect. *Why:* the server holds many. *Check:* function
    signatures.
-10. **Give every flag a scope.** Character flags are the default. Room-visit state (`crabs_cleared`,
-    `broken <goblin>`) doesn't belong in flags; keep it in the room or derive it. Inventory mirrors (`has_bucket`)
-    are derived views: replace them with `require_items` when you touch them. *Why:* the server must know which
-    record a flag lives in. *Check:* any flag reset on room entry is room state.
+10. **Give every flag a scope, by name.** Mesh has one global flags dict and no scoping, so the scope is a naming
+    convention: an unprefixed flag is character (story) state; `room.` marks per-visit state that must survive a
+    save (`broken <goblin>` is a flag on purpose so a mid-fight save keeps it); `world.` marks state shared by every
+    player. Engine room memory (`engine/scene_runtime/room_memory.py`) fits per-visit state that needn't be saved.
+    Inventory mirrors (`has_bucket`) are derived views: replace them with `require_items` when you touch them.
+    *Why:* the server must know which record a flag lives in, and renaming later breaks saves. *Check:* every new
+    flag is unprefixed character state or carries `room.` / `world.`.
 11. **Cutscenes are per-player presentation with one commit.** A cutscene may choose *when* a command is sent
     (at a fade's midpoint), never *what* it does. It sets flags only through that command. NPCs it walks are
     cosmetic. Story-gated content (`show_when`, `ConditionalActivator`) goes in rooms that can become party
