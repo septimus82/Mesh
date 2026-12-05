@@ -27,6 +27,7 @@ from mesh_net.scene_room import (
     Unsupported,
     activator_gate,
     check_state,
+    contained,
     coop_files,
     disposable_project,
     flag_gates,
@@ -645,3 +646,76 @@ def test_a_git_or_mesh_file_and_an_unreadable_folder_are_left_out(project: Path,
     files = project_files(project, skipped)
     assert not {".git", "assets/.mesh", "locked/a.json"} & set(files) and COOP_SCENE in files
     assert skipped == ["'locked/' can't be read (Access is denied): not copied"]
+
+
+# ---- POSIX-shaped files (the Linux portability review): faked here, so Windows and Linux both run them ------------
+def test_a_file_or_an_entry_that_cant_be_read_is_named_not_a_crash(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unreadable file (mode 0600 of another user) and an entry of a folder without search permission."""
+    write(project, {"assets/private.json": b"{}", "assets/nosearch/a.json": b"{}"})
+    real_read, real_lstat = Path.read_bytes, os.lstat
+
+    def read_bytes(self: Path) -> bytes:
+        if self.name == "private.json":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_read(self)
+
+    def lstat(path: object, *a: object, **k: object) -> os.stat_result:
+        if Path(str(path)).parent.name == "nosearch":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_lstat(path, *a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    monkeypatch.setattr(os, "lstat", lstat)
+    skipped: list[str] = []
+    files = project_files(project, skipped)
+    assert "assets/private.json" not in files and "assets/nosearch/a.json" not in files and COOP_SCENE in files
+    assert "'assets/private.json' can't be read (Permission denied): not copied" in skipped
+    assert "'assets/nosearch/a.json' can't be read (Permission denied): not copied" in skipped
+
+
+def test_a_world_file_that_is_a_pipe_or_link_is_never_read(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A named pipe would block the read for ever; a link could name a file outside the project."""
+    import stat
+
+    from mesh_net import world
+
+    real_lstat = os.lstat
+
+    def lstat(path: object, *a: object, **k: object) -> object:
+        st = real_lstat(path, *a, **k)  # type: ignore[arg-type]
+        if Path(str(path)).name == Path(WORLD_FILE).name:
+            return type("Fifo", (), {"st_mode": stat.S_IFIFO | 0o644, "st_nlink": 1, "st_file_attributes": 0})()
+        return st
+
+    monkeypatch.setattr(world.os, "lstat", lstat)
+    monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: pytest.fail(f"read {self}"))
+    with pytest.raises(Unsupported, match="is a link or not a regular file: not read"):
+        scene_file(project, "yard")
+
+
+def test_a_world_file_linked_from_outside_is_never_read(project: Path) -> None:
+    outside = project.parent / "outside_world.json"
+    outside.write_bytes((project / WORLD_FILE).read_bytes())
+    (project / WORLD_FILE).unlink()
+    try:
+        (project / WORLD_FILE).symlink_to(outside)
+    except OSError:
+        pytest.skip("this account can't make symbolic links")
+    with pytest.raises(Unsupported, match="is a link or not a regular file: not read"):
+        scene_file(project, "yard")
+
+
+def test_a_link_loop_is_refused_not_a_crash(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Python 3.11 and 3.12 raise RuntimeError("Symlink loop") from Path.resolve."""
+    from engine.hd2d.settings import Hd2dSettingsError
+
+    real = Path.resolve
+
+    def resolve(self: Path, *a: object, **k: object) -> Path:
+        if self.name == "loop.png":
+            raise RuntimeError(f"Symlink loop from {self}")
+        return real(self, *a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+    with pytest.raises(Hd2dSettingsError, match="can't be resolved"):
+        contained(project)("assets/loop.png")

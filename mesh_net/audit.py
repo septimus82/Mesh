@@ -163,8 +163,11 @@ def main() -> None:
     args = parser.parse_args()
     if not args.project.is_dir():
         parser.error(f"{args.project} is not a folder")
-    with redirect_stdout(sys.stderr):  # (the engine's own messages, as it loads each room)
-        report = audit(args.project, args.world)
+    try:
+        with redirect_stdout(sys.stderr):  # (the engine's own messages, as it loads each room)
+            report = audit(args.project, args.world)
+    except Unsupported as exc:  # (the world file itself: a link, a pipe, unreadable)
+        parser.error(str(exc))
     print(report)
 
 

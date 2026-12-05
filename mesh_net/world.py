@@ -14,8 +14,10 @@ import dataclasses
 import enum
 import hashlib
 import json
+import os
 import re
 import secrets
+import stat
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -34,6 +36,7 @@ from .scene_room import (
     config,
     contained,
     ignored_lines,
+    indirect,
     load_scene,
     parse_input,
     project_files,
@@ -149,11 +152,22 @@ class Party:
 
 
 def world_rooms(root: Path, world_file: str = WORLD_FILE) -> dict[str, Any]:
-    """The rooms the project's world file lists ({key: entry}), or {} for a project without one."""
+    """The rooms the project's world file lists ({key: entry}), or {} for a project without one. Read only as a
+    regular file of the project: a link (it could name a file outside it), a named pipe (a read would never end) or a
+    hard link is Unsupported, as is one that can't be read."""
+    path = root / world_file
     try:
-        world = json.loads((root / world_file).read_text(encoding="utf-8"))
+        st = os.lstat(path)
     except FileNotFoundError:
         return {}
+    except OSError as exc:
+        raise Unsupported(f"the world file '{world_file}' can't be read ({exc.strerror or type(exc).__name__})") from exc
+    if indirect(str(path)) or not stat.S_ISREG(st.st_mode) or st.st_nlink > 1:
+        raise Unsupported(f"the world file '{world_file}' is a link or not a regular file: not read")
+    try:
+        world = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise Unsupported(f"the world file '{world_file}' can't be read ({exc.strerror or type(exc).__name__})") from exc
     scenes = world.get("scenes") if isinstance(world, dict) else None
     return scenes if isinstance(scenes, dict) else {}
 

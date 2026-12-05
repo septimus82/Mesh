@@ -437,15 +437,18 @@ def project_files(root: Path, skipped: list[str] | None = None) -> dict[str, byt
             if name in (".mesh", ".git"):
                 continue
             path, rel = here / name, (here / name).relative_to(root).as_posix()
-            st = os.lstat(path)
-            if indirect(str(path)):
-                left.append(f"'{rel}' is a link: not copied")
-            elif not stat.S_ISREG(st.st_mode):
-                left.append(f"'{rel}' is not a regular file: not copied")
-            elif st.st_nlink > 1:
-                left.append(f"'{rel}' is a hard link (one of {st.st_nlink} names of a file): not copied")
-            else:
-                found[rel] = path.read_bytes()
+            try:
+                st = os.lstat(path)
+                if indirect(str(path)):
+                    left.append(f"'{rel}' is a link: not copied")
+                elif not stat.S_ISREG(st.st_mode):
+                    left.append(f"'{rel}' is not a regular file: not copied")
+                elif st.st_nlink > 1:
+                    left.append(f"'{rel}' is a hard link (one of {st.st_nlink} names of a file): not copied")
+                else:
+                    found[rel] = path.read_bytes()
+            except OSError as exc:  # (a file, or a folder without search permission, this user can't read)
+                left.append(f"'{rel}' can't be read ({exc.strerror or type(exc).__name__}): not copied")
     left.sort()
     return dict(sorted(found.items()))
 
@@ -503,7 +506,11 @@ def contained(root: Path, base: Path | None = None) -> Callable[[str], Path]:
         if PureWindowsPath(rel).drive or PureWindowsPath(rel).root or PurePosixPath(rel).root:
             raise Hd2dSettingsError(f"'{rel}' is an absolute, drive or network path; the project's own are relative")
         path = (base or root) / rel
-        if not path.resolve().is_relative_to(top):
+        try:
+            inside = path.resolve().is_relative_to(top)
+        except (RuntimeError, OSError) as exc:  # (a link loop: Python 3.11 and 3.12 raise RuntimeError)
+            raise Hd2dSettingsError(f"'{rel}' can't be resolved (a link loop?)") from exc
+        if not inside:
             raise Hd2dSettingsError(f"'{rel}' lies outside the project's content (a link out of it?)")
         return path
 
