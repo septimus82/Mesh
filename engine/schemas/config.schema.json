@@ -41,6 +41,10 @@
     "day_night_start_hour": {
       "type": "number"
     },
+    "day_night_world_clock": {
+      "type": "boolean",
+      "default": false
+    },
     "day_start_hour": {
       "type": "number",
       "deprecated": true

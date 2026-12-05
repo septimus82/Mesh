@@ -85,6 +85,7 @@ class EngineConfig:
     day_night_enabled: bool = False
     day_night_start_hour: float = 21.0
     day_night_cycle_length_seconds: float = 600.0
+    day_night_world_clock: bool = False  # one clock for the whole game: a room's time_of_day_hour only seeds a new game
     input_bindings: dict[str, list[str]] = field(default_factory=dict)
     input: dict[str, Any] = field(default_factory=lambda: {
         "rumble_enabled": False,

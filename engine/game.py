@@ -1064,8 +1064,12 @@ class GameWindow(engine.optional_arcade.arcade.Window):
 
             release_surface_fx(self)
         arcade = engine.optional_arcade.arcade
+        # arcade's own record of the active window: arcade.get_window may be patched by a test (a stand-in) while
+        # pyglet collects a leftover window, and arcade.Window.close sets the active window to None either way
+        get_active = getattr(getattr(arcade, "window_commands", None), "get_window", None) or getattr(
+            arcade, "get_window", None)
         try:
-            active = arcade.get_window() if callable(getattr(arcade, "get_window", None)) else None
+            active = get_active() if callable(get_active) else None
         except RuntimeError:  # no active window
             active = None
         base_close = getattr(arcade.Window, "close", None)
@@ -1075,7 +1079,9 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         # closes a window when it is garbage-collected, at an unpredictable moment): the window in use then
         # lost its context mid-frame ("No window is active"). Closing another window keeps the active one.
         set_window = getattr(arcade, "set_window", None)
-        if active is not None and active is not self and callable(set_window):
+        # Only a real window: a test patching get_window() to a stand-in while an old window is collected must not
+        # make the stand-in arcade's window for every test after it.
+        if isinstance(active, arcade.Window) and active is not self and callable(set_window):
             set_window(active)
 
     def on_resize(self, width: int, height: int) -> None:
