@@ -319,6 +319,23 @@ def test_an_ambience_loop_asked_for_again_is_not_duplicated(backend: Backend) ->
     assert backend.live() == [] and audio.loops() == {}
 
 
+def test_an_ambience_loop_plays_at_its_pitch_and_the_default_never_touches_it(backend: Backend) -> None:
+    """#806 E32: ``play_loop(pitch=...)`` sets the player's pitch; left at 1.0 the player is never touched."""
+    audio = AudioManager()
+    audio.play_loop("pond", "assets/ambience/water.wav")
+    assert not hasattr(backend.players[0], "pitch")  # (the default: as before)
+    audio.play_loop("pond", "assets/ambience/water.wav", pitch=1.5)  # asked again: the pitch changes, no second copy
+    assert len(backend.players) == 1 and backend.players[0].pitch == 1.5
+    audio.play_loop("wind", "assets/ambience/wind.wav", pitch=0.5)  # a new loop starts at its pitch
+    assert backend.players[1].pitch == 0.5
+    for bad in (0, -1.0, float("nan"), float("inf"), True, "2", None):
+        with pytest.raises(ValueError, match="pitch"):
+            audio.play_loop("pond", "assets/ambience/rain.wav", pitch=bad)  # type: ignore[arg-type]
+    assert audio.loops() == {"pond": "assets/ambience/water.wav", "wind": "assets/ambience/wind.wav"}
+    audio.play_loop("pond", "assets/ambience/water.wav")  # back to 1.0
+    assert backend.players[0].pitch == 1.0 and len(backend.players) == 2
+
+
 def test_shutdown_releases_every_player(backend: Backend) -> None:
     audio = AudioManager()
     audio.play_music(A)

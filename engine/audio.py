@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from math import hypot
+from math import hypot, isfinite
 from pathlib import Path
 from typing import Any, Dict
 
@@ -605,17 +605,21 @@ class AudioManager:
     # Ambience (persistent loops; Milestone 21B's emitters build on these)
     # ------------------------------------------------------------------
     def play_loop(self, key: str, path: str, *, volume: float = 1.0, fade_in_s: float = 0.0, pan: float | None = None,
-                  loop: bool = True) -> bool:
+                  loop: bool = True, pitch: float = 1.0) -> bool:
         """Keep the ambience loop ``key`` playing ``path`` at ``volume``. Asked again with the same path (a room
         loaded again, or a sound emitter every frame as the listener moves), it keeps playing: only its volume and
         ``pan`` change (a fade under way carries on), never a second copy. One still fading out after ``stop_loop``
         fades back in from where it is. Another path crossfades to it. ``pan``: -1 (left) to 1 (right); None leaves
-        it as it is (centred to start). ``loop`` False: it plays once. False if the file can't be played."""
+        it as it is (centred to start). ``loop`` False: it plays once. ``pitch``: playback speed, 1.0 as recorded (2.0
+        an octave up and twice as fast); asked again, it changes. False if the file can't be played.
+        ValueError if ``pitch`` isn't a finite number above 0."""
+        rate = _pitch(pitch)
         level = _clamp01(volume, "AUDO-020")
         current = self._loops.get(key)
         if current is not None and current.path == path:
             current.volume = level
             self._set_pan(current, pan)
+            _set_pitch(current, rate)
             self._set_player_volume(current)
             return True
         track = next((t for t in self._fading if t.bus == "ambience" and t.key == key and t.path == path), None)
@@ -629,6 +633,7 @@ class AudioManager:
             track.key, track.scale = key, 0.0
         track.fade_to(1.0, fade_in_s)
         self._set_pan(track, pan)
+        _set_pitch(track, rate)
         if current is not None:
             current.fade_to(0.0, fade_in_s)
             self._fading.append(current)
@@ -718,6 +723,24 @@ def _clamp01(value: Any, code: str) -> float:
     return max(0.0, min(number, 1.0)) if number == number else 1.0
 
 
+def _pitch(value: Any) -> float:
+    """``value`` as a playback rate: a finite number above 0 (ValueError otherwise; a bool is not a number here)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or value <= 0:
+        raise ValueError(f"pitch must be a finite number above 0, not {value!r}")
+    return float(value)
+
+
+def _set_pitch(track: _Track, pitch: float) -> None:
+    """Set a player's pitch only when it changes: a track left at 1.0 never touches ``player.pitch``."""
+    if pitch == track.pitch:
+        return
+    track.pitch = pitch
+    try:
+        track.player.pitch = pitch
+    except Exception:  # noqa: BLE001  # REASON: audio fallback isolation (a stand-in player in tests)
+        _log_swallow("AUDO-024", "engine.audio blanket exception fallback", once=True)
+
+
 def _set_loop(player: Any, loop: bool) -> None:
     try:
         player.loop = bool(loop)
@@ -738,6 +761,7 @@ class _Track:
     loop: bool
     key: str = ""  # an ambience loop's key
     pan: float | None = None  # -1 left .. 1 right; None: never set (centred)
+    pitch: float = 1.0  # playback rate (an ambience loop's pitch)
     scale: float = 1.0  # where its fade is, 0..1
     start: float = 1.0
     target: float = 1.0

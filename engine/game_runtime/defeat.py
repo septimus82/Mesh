@@ -95,8 +95,9 @@ def settle(window: Any) -> None:
         logger.warning("respawn in %s didn't bring the player back: the game-over screen instead", pending.path)
         show_game_over(window)
         return
-    if player is None or room_memory.room_key(controller.current_scene_path) != room_memory.room_key(pending.path) \
-            or not same_game:
+    # (the load that ran was the respawn's only if it read the respawn's room: a Continue reads its save slot)
+    loaded = room_memory.room_key(getattr(controller, "loaded_scene_file", None))
+    if player is None or loaded != room_memory.room_key(pending.path) or not same_game:
         logger.info("respawn in %s dropped: another room load or a new game took its place", pending.path)
         return
     for behaviour in getattr(player, "mesh_behaviours_runtime", None) or ():

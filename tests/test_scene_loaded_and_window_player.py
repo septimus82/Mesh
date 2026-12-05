@@ -48,6 +48,24 @@ def test_after_continue_the_event_names_the_room_not_the_save(arena: Arena) -> N
     assert heard == [str(arena.room).replace("\\", "/")]
 
 
+def test_after_continue_current_scene_path_is_the_room_not_the_save(arena: Arena) -> None:
+    """#745 / #806 E23: after a load, ``current_scene_path`` is the room's path, as a fresh entry gives it (game
+    scripts, D1/D2 snapshots and reloads read it); loading again and saving again still work from there."""
+    room = str(arena.room).replace("\\", "/")
+    arena.write_room(HERO, ROCK)
+    arena.enter()
+    assert arena.controller.current_scene_path.replace("\\", "/") == room  # (what a fresh entry gives)
+    arena.save("slot1")
+    for _ in range(2):  # (a second Continue of the same slot: the slot is loaded, never taken for a reload)
+        assert arena.load("slot1")
+        assert arena.controller.current_scene_path == room
+        assert arena.controller.room_path == room
+        assert [s.mesh_id for s in arena.sprites()].count("hero") == 1
+    assert arena.save("slot2")["meta"]["scene_path"] == room  # (the next save still records the room)
+    arena.controller.request_scene_reload()
+    assert arena.controller._pending_scene_path == room  # (a reload rebuilds the room, not the save as it was)
+
+
 def test_a_room_without_a_player_has_none(arena: Arena) -> None:
     arena.write_room(ROCK, name="Empty")
     arena.enter()

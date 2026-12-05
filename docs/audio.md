@@ -184,7 +184,7 @@ The editor is silent. A room's music, sounds and weather play in play-tests (F4)
 
 | Call | What it does |
 |---|---|
-| `play_loop(key, path, volume=, fade_in_s=, pan=, loop=)` | keeps one loop per key: asked again, it isn't duplicated. Asked every frame with the same path (a sound emitter), only its volume and pan change; one still fading out after `stop_loop` fades back in |
+| `play_loop(key, path, volume=, fade_in_s=, pan=, loop=, pitch=)` | keeps one loop per key: asked again, it isn't duplicated. Asked every frame with the same path (a sound emitter), only its volume, pan and pitch change; one still fading out after `stop_loop` fades back in. `pitch`: playback rate, 1.0 as recorded (a finite number above 0, else ValueError) |
 | `stop_loop(key, fade_out_s=)` | stops that loop |
 | `loops()` | the loops playing |
 
