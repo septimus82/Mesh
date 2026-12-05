@@ -68,9 +68,9 @@ def edited(files: dict[str, bytes], change: Callable[[dict[str, Any]], None], re
     return {**files, rel: json.dumps(scene).encode()}
 
 
-def make_room(files: dict[str, bytes]) -> SceneRoom:
+def make_room(files: dict[str, bytes], strip: bool = False) -> SceneRoom:
     with disposable_project(files, scaffold=False) as root:
-        return SceneRoom(root / SCENE, root)
+        return SceneRoom(root / SCENE, root, strip=strip)
 
 
 def raised_deck(glb: bytes, by: float = 0.5) -> bytes:
@@ -345,14 +345,16 @@ def test_the_authority_keeps_exactly_the_entities_single_player_keeps(crossing: 
 
     load_builtin_behaviours()  # (as the game window has them)
     files = edited(crossing, decorative_pond)
+    with pytest.raises(Unsupported, match="entity 'pond' .*this engine's loader leaves it out"):
+        make_room(files)  # (a room without it isn't the room authored: refused, named; never dropped quietly)
     with disposable_project(files, scaffold=False) as root:
-        room = SceneRoom(root / SCENE, root)
+        room = SceneRoom(root / SCENE, root, strip=True)  # (the degraded diagnostic leaves it out, saying so)
         scene = SceneLoader().load_scene(str(root / SCENE))  # single-player's loader
         window = build_world(parse_hd2d(scene["settings"]["hd2d"], lenient=True), scene["entities"], contained(root))[0]
     assert "pond" not in room.ids and "pond" not in [e.get("id") for e in scene["entities"]]
+    assert [line for line in room.stripped if line.startswith("entity 'pond' (")]
     assert window is not None and room.digest == window.collision_digest()
     check_window_world(SimpleNamespace(hd2d_world=window, hd2d_error=None), room)  # the client joins
-    assert room.identity == make_room(edited(crossing, lambda s: None)).identity, "as if the pond weren't there"
 
 
 def test_the_authoritys_copy_of_the_behaviour_metadata_is_current() -> None:
@@ -409,7 +411,8 @@ def test_a_refused_room_stays_said_and_is_never_resumed_into(crossing: dict[str,
 
 def test_the_authority_runs_an_hd2d_room_without_graphics(crossing: dict[str, bytes], tmp_path: Path) -> None:
     """In a fresh process: no Arcade, so no behaviours loaded (scene validation reads mesh_net/behaviours.json), and
-    the same room (its dropped pond included) as this process, which has them, builds."""
+    the same room (its dropped pond included, as the degraded diagnostic leaves it out) as this process, which has
+    them, builds."""
     from engine.behaviours import load_builtin_behaviours
 
     load_builtin_behaviours()
@@ -421,7 +424,7 @@ def test_the_authority_runs_an_hd2d_room_without_graphics(crossing: dict[str, by
     code = ("import sys; from pathlib import Path; from mesh_net.scene_room import *; from mesh_net.server import Server\n"
             "from mesh_net import protocol as wire\n"
             f"files = {{p.relative_to(r).as_posix(): p.read_bytes() for r in [Path({str(project)!r})] for p in r.rglob('*') if p.is_file()}}\n"
-            "with disposable_project(files, scaffold=False) as root: room = SceneRoom(root / 'packs/core_regions/scenes/start.json', root)\n"
+            "with disposable_project(files, scaffold=False) as root: room = SceneRoom(root / 'packs/core_regions/scenes/start.json', root, strip=True)\n"
             "Server(room); eid = room.join()\n"
             "for seq in range(1, 31): room.input(eid, wire.input_frame(eid, seq, -1, 0, room.tick + 1)); room.step()\n"
             "assert room.world is not None and room.players[eid].body.center_x < 512 - 100\n"
@@ -429,7 +432,7 @@ def test_the_authority_runs_an_hd2d_room_without_graphics(crossing: dict[str, by
             "assert not bad, bad\n"
             "print(room.identity)")
     done = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
-    assert done.stdout.strip().splitlines()[-1] == make_room(files).identity
+    assert done.stdout.strip().splitlines()[-1] == make_room(files, strip=True).identity
 
 
 # --- M3-2: wire v2 carries each body's elevation and floor ----------------------------------------------------------

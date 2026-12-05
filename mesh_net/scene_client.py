@@ -1,7 +1,8 @@
-"""A Mesh game window playing a scene hosted by ``python -m mesh_net.server --coop``.
+"""A Mesh game window playing a scene hosted by ``python -m mesh_net.server --coop`` (or ``--project``).
 
-Run ``python -m mesh_net.scene_client`` in two terminals. The room loads through the ordinary scene loader and
-draws through the ordinary renderer and camera. The server owns every rule, so the window keeps only the
+Run ``python -m mesh_net.scene_client`` in two terminals (with the server's ``--project DIR --scene ROOM``, and its
+``--strip-unsupported`` if it has it, for a project's room: the window plays a disposable copy of that project).
+The room loads through the ordinary scene loader and draws through the ordinary renderer and camera. The server owns every rule, so the window keeps only the
 presentation behaviours (KEEP) and places what each snapshot says: one avatar per connected player, made from
 the scene's player definition, plus the state of the gate, the lever, the enemy and its drop.
 """
@@ -20,7 +21,19 @@ from engine.interaction import DEFAULT_INTERACT_MAX_DIST
 
 from . import protocol as wire
 from .demo import Arena, open_arena
-from .scene_room import FACINGS, HITBOX_S, Feedback, Prediction, SceneRoom, check_progress, check_state, coop_files, parse_input
+from .scene_room import (
+    DEGRADED,
+    FACINGS,
+    HITBOX_S,
+    Feedback,
+    Prediction,
+    SceneRoom,
+    check_progress,
+    check_state,
+    coop_files,
+    parse_input,
+    strip_unknown,
+)
 
 KEEP = ("Animator",)  # draws the picture the server's movement implies
 FOLLOW = "CameraFollow"  # the local player's avatar keeps the scene's own camera behaviour
@@ -275,9 +288,18 @@ class SceneArena(Arena):
     feedback: Feedback
     prediction: Prediction
 
-    def __init__(self, window: Any, arcade: Any, root: Path, scene: str) -> None:
+    def __init__(self, window: Any, arcade: Any, root: Path, scene: str, strip: bool = False) -> None:
+        """``strip``: the room as the server's ``--strip-unsupported`` plays it (SceneRoom): a DEGRADED diagnostic,
+        printed line by line and shown first in the window's caption."""
         super().__init__(window, arcade)
-        self.view = SceneView(window, arcade, SceneRoom(root / scene, root))  # what the server builds, from own files
+        # what the server builds, from own files
+        room = SceneRoom(root / scene, root, strip=strip)
+        self.view = SceneView(window, arcade, room)
+        self.marker = f"{DEGRADED} | " if strip else ""
+        for line in room.stripped:
+            print(f"{DEGRADED}: {line}", flush=True)
+        for line in room.ignored:
+            print(f"Mesh does NOT run online (drawn here, doing nothing): {line}", flush=True)
         self.identity = self.view.identity
         self.checks = {"check": self.view.check, "check_input": parse_input, "progress": check_progress}
         self.feedback = Feedback()
@@ -358,9 +380,38 @@ class SceneArena(Arena):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=46870)
+    parser.add_argument("--project", type=Path, help="play a room of this Mesh project (with --scene), as the server's "
+                                                     "--project hosts it; from a disposable copy of its files")
+    parser.add_argument("--scene", help="with --project: the room, a room key of the project's world file or a scene "
+                                        "path in the project")
+    parser.add_argument("--strip-unsupported", action="store_true",
+                        help="with --project: as the server's, a DEGRADED diagnostic (never real play), marked so in "
+                             "the window's title and caption")
     args = parser.parse_args()
-    with open_arena(coop_files(), SIZE, SceneArena) as arena:
+    if (args.project is None) != (args.scene is None):
+        parser.error("--project and --scene go together")
+    if args.strip_unsupported and args.project is None:
+        parser.error("--strip-unsupported needs --project")
+    with project_arena(args.project, args.scene, args.strip_unsupported) as arena:
         asyncio.run(arena.run(args.port))
+
+
+def project_arena(project: Path | None, scene: str | None, strip: bool = False, size: tuple[int, int] = SIZE) -> Any:
+    """The window (open_arena) for the packaged co-op room, or for ``scene`` of ``project`` (mesh_net.world.project_copy:
+    inside the project) on a disposable copy of its files; ``strip``: as the server's --strip-unsupported, a DEGRADED
+    diagnostic (printed, and in the window's title)."""
+    if project is None:
+        return open_arena(coop_files(), size, SceneArena)
+    from .world import project_copy  # noqa: PLC0415
+
+    files, rel, skipped = project_copy(project.resolve(), str(scene))
+    for line in skipped:
+        print(f"Mesh did not copy: {line}", flush=True)
+    for line in strip_unknown(files, rel) if strip else ():  # (as the server's copy: mesh_net.server.project_room)
+        print(f"{DEGRADED}: {line}: taken off, so it runs nowhere (here and on the server)", flush=True)
+    title = f"Mesh local room - {DEGRADED}, not for real play" if strip else "Mesh local room"
+    return open_arena(files, size, lambda window, arcade, root, loaded: SceneArena(window, arcade, root, loaded, strip),
+                      rel, title)
 
 
 if __name__ == "__main__":
