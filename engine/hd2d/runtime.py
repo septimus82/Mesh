@@ -44,6 +44,13 @@ def _contained(resolve: Any) -> Any:
     return resolve_inside
 
 
+def _floor_m(world: Any, x: float, y: float, z: float) -> float:
+    """The floor (m) at (x, y) m nearest ``z`` m (engine.hd2d.world.floor_near, which takes the point in px)."""
+    from engine.hd2d.world import PIXELS_PER_METRE, floor_near  # noqa: PLC0415  (built only for HD-2D rooms)
+
+    return floor_near(world, x * PIXELS_PER_METRE, y * PIXELS_PER_METRE, z)
+
+
 def _wade(window: Any, sprite: Any, feet: tuple[float, float], river: str) -> None:
     """A step through a river's shallow water (#461 R3): a ripple where it lands and a ``water_step`` event, as a
     step through a pond (engine.behaviours.water_surface)."""
@@ -167,6 +174,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             window.hd2d_world.on_wade = partial(_wade, window)
             if window.hd2d_renderer.terrain is not None:  # one set of heights: what is drawn is what is walked on
                 window.hd2d_world.update_terrain(window.hd2d_renderer.terrain)
+            window.hd2d_renderer.floor_at = partial(_floor_m, collision)  # telegraphs lie on these floors
     except (Hd2dSettingsError, GlbError) as exc:
         window.hd2d_error = str(exc)
         logger.error("[Mesh][HD-2D] this scene is drawn 2D: %s", exc)
