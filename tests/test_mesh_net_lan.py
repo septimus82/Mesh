@@ -329,10 +329,15 @@ def test_metrics_lines_events_and_summary_on_a_loopback_run(tmp_path, capsys):
     records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     lines = [r for r in records if "tick_ms" in r and "summary" not in r]
     assert len(lines) >= 3
+    assert [line.get("partial", False) for line in lines] == [False] * (len(lines) - 1) + [True]  # (only the last)
     for line in lines:
         spread = line["tick_ms"]
         assert 0 <= spread["p50"] <= spread["p95"] <= spread["max"] < 1000
-        assert line["ticks"] >= 1 and line["cpu_percent"] >= 0 and line["stalled"] >= 0
+        if line.get("partial"):  # (the time since the line before: it may hold no tick, nor a measurable CPU %)
+            assert line["ticks"] >= 0 and (line["cpu_percent"] is None or line["cpu_percent"] >= 0)
+        else:
+            assert line["ticks"] >= 1 and line["cpu_percent"] >= 0
+        assert line["stalled"] >= 0
         assert 0 <= line["overruns"] <= line["ticks"] and line["wall"] > 0
         assert line["memory_peak_bytes"] >= line["memory_bytes"] > 0
         assert line["player_count"] <= 1 and len(line["players"]) <= 1 and 0 <= line["player_seconds"] <= line["seconds"]
@@ -353,6 +358,33 @@ def test_metrics_lines_events_and_summary_on_a_loopback_run(tmp_path, capsys):
     assert summary["bytes_out"] == sum(b_out for _, b_out in played) == sum(line["bytes_out"] for line in lines)
     assert abs(summary["player_seconds"] - sum(line["player_seconds"] for line in lines)) < 0.01
     assert 0 < summary["player_seconds"] < summary["seconds"]
+
+
+@pytest.mark.integration
+def test_a_partial_line_right_after_an_interval_has_no_tick_and_no_cpu_figure(tmp_path):
+    """close() landing just after an interval's line, before another tick (a fake clock): its partial line has 0
+    ticks, is marked partial, gives no CPU % (too short to measure), and the lines still sum to the summary."""
+    now = [0.0]
+    path = tmp_path / "m.jsonl"
+    metrics = Metrics(path, interval=1.0, clock=lambda: now[0])
+    peers = {1: type("Writer", (), {})()}  # (a connection's writer stands in: no bytes counted)
+    metrics.event("join", player=1)
+    for step in range(1, 21):
+        now[0] = step * 0.05
+        metrics.tick(0.001, peers, 0.0)
+    now[0] = 1.002  # (the interval's line was just written, at 1.0; no tick since)
+    metrics.event("leave", None, player=1)
+    metrics.close(0.0)
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    lines = [r for r in records if "tick_ms" in r and not r.get("summary")]
+    summary = records[-1]
+    assert [line.get("partial", False) for line in lines] == [False, True]
+    last = lines[-1]
+    assert last["ticks"] == 0 and last["overruns"] == 0 and last["cpu_percent"] is None and last["seconds"] == 0.002
+    assert lines[0]["ticks"] == 20 and lines[0]["cpu_percent"] is not None
+    assert summary["ticks"] == sum(line["ticks"] for line in lines) == 20
+    assert summary["player_seconds"] == round(sum(line["player_seconds"] for line in lines), 3) == 1.002
+    assert last["player_seconds"] == 0.002
 
 
 @pytest.mark.fast
@@ -385,6 +417,10 @@ def test_lan_check_report_splits_idle_and_active_and_reads_reconnects():
     assert "APPLICATION PAYLOAD" in text and "APPROXIMATIONS" in text and "not network bandwidth" in text
     assert "admission gate, not secure authentication" in text
     assert "same character" in text and "NEW player" not in text  # (expedition: only its own checklist)
+    partial = {**line(104, [], 0.0, stalled=0.75), "ticks": 0, "cpu_percent": None, "partial": True, "seconds": 0.002,
+               "tick_ms": {"p50": 0.0, "p95": 0.0, "max": 0.0}, "player_seconds": 0.0, "players": {}}
+    with_partial = build_report([*records[:-1], partial, records[-1]], marks, {"server": "192.168.1.20:46870"})
+    assert "| active | 2.0 | 0.75 / 2.0 / 3.0 | 1 | 2.0 | 2.0 | 67 / 600 | 0.25 | 1 |" in with_partial  # (unchanged)
     project = build_report(records, marks, {}, "project")
     assert "NEW player" in project and "same character" not in project and "persistent characters" not in project
     assert "next join after 6.5 s: P1, a new player" in project

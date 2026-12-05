@@ -217,6 +217,12 @@ line a second (`tick_ms` p50/p95/max, `overruns`, `cpu_percent`, `memory_bytes`,
 `stalled`, `wall`), an event line for each join, leave and refusal, a last line for the partial second, and a
 `summary` line when it stops (Ctrl+C, or Ctrl+Break on Windows). Without the flag nothing is measured.
 
+The last line is marked `"partial": true`. It covers only the time since the line before it, so it may hold no tick
+at all (`ticks` 0), but it still carries the bytes and player-seconds of that time, so the lines add up exactly to
+the summary. When it is shorter than 0.1 s its `cpu_percent` is `null`: the OS's CPU clock moves in steps (15.6 ms
+on Windows) too coarse to give a percentage over a few milliseconds. The tool's report leaves a null CPU figure and a
+zero-tick line's empty tick spread out of the phase figures.
+
 ## Limits
 
 IPv4 only, at most 8 players, one trusted private network, no encryption, no accounts or sign-up, no internet

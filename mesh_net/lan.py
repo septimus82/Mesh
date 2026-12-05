@@ -205,6 +205,9 @@ def _spread(durations: list[float]) -> dict[str, float]:
     return {"p50": round(pick(0.5) * 1000, 3), "p95": round(pick(0.95) * 1000, 3), "max": round(ordered[-1] * 1000, 3)}
 
 
+PARTIAL_CPU_MIN = 0.1  # s: a shorter partial line has no CPU % (Windows' process_time steps 15.6 ms)
+
+
 class Count:
     def __init__(self) -> None:
         self.bytes_in = self.bytes_out = self.mark_in = self.mark_out = 0
@@ -220,8 +223,10 @@ class Metrics:
     """``--metrics FILE``: one JSON line a second (tick p50/p95/max of the room's step + send, overruns: ticks whose
     step + send took longer than a tick, process CPU %, memory, application payload bytes in and out per player and
     in all, players and their exact connected seconds in the interval, stalled), session events as they happen (join,
-    leave, refused), a last line for the partial interval at exit and a summary line; each with ``wall`` (time.time)
-    so a reader can split a run into phases. Appended to FILE, flushed each line.
+    leave, refused), a last line for the partial interval at exit (``"partial": true``; it may hold no tick at all,
+    and its ``cpu_percent`` is null when it is shorter than PARTIAL_CPU_MIN s, too short for the OS's CPU clock) and
+    a summary line; each with ``wall`` (time.time) so a reader can split a run into phases. Appended to FILE, flushed
+    each line.
 
     Bytes are the frames the server reads and writes (application payload), not network bandwidth: TCP/IP headers,
     ACKs and retransmissions are not counted."""
@@ -273,7 +278,7 @@ class Metrics:
             self.joined[player] = now
         elif kind == "leave" and player is not None:
             self.left_seconds += now - max(self.at, self.joined.pop(player, self.at))
-            count = self.counts.get(writer)
+            count = self.counts.get(writer) if writer is not None else None
             if count is not None:
                 old = self.left.get(str(player), [0, 0])
                 self.left[str(player)] = [a + b for a, b in zip(old, count.take())]
@@ -288,8 +293,9 @@ class Metrics:
         if self.clock() - self.at >= self.interval:
             self._interval(peers, stalled)
 
-    def _interval(self, peers: dict[int, Any], stalled: float) -> None:
-        """The line for the interval since the last: bytes of the players online and of those who left in it."""
+    def _interval(self, peers: dict[int, Any], stalled: float, partial: bool = False) -> None:
+        """The line for the interval since the last: bytes of the players online and of those who left in it.
+        ``partial``: the last line, at exit (marked so; no CPU % if it is too short to measure one)."""
         now, cpu = self.clock(), time.process_time()
         current, peak = memory()
         players, self.left = self.left, {}
@@ -301,9 +307,11 @@ class Metrics:
                 players[str(pid)] = [a + b for a, b in zip(players.get(str(pid), [0, 0]), count.take())]
         total = self.total
         elapsed = max(1e-9, now - self.at)
+        cpu_percent = None if partial and elapsed < PARTIAL_CPU_MIN else round(100 * (cpu - self.cpu_at) / elapsed, 1)
+        extra = {"partial": True} if partial else {}
         self._line({"t": round(now - self.start, 3), "wall": round(time.time(), 3), "seconds": round(elapsed, 3),
                     "ticks": len(self.second), "tick_ms": _spread(self.second), "overruns": self.second_overruns,
-                    "cpu_percent": round(100 * (cpu - self.cpu_at) / elapsed, 1), "memory_bytes": current,
+                    "cpu_percent": cpu_percent, **extra, "memory_bytes": current,
                     "memory_peak_bytes": peak, "bytes_in": total.bytes_in - total.mark_in,
                     "bytes_out": total.bytes_out - total.mark_out, "players": dict(sorted(players.items())),
                     "player_count": len(peers), "player_seconds": round(player_seconds, 3),
@@ -316,7 +324,7 @@ class Metrics:
     def close(self, stalled: float, peers: dict[int, Any] | None = None) -> None:
         """The partial interval's line (its ticks, and the bytes and seconds of players who were still on or left in
         it), then the run's summary line; then the file is closed."""
-        self._interval(peers or {}, stalled)
+        self._interval(peers or {}, stalled, partial=True)
         seconds = max(1e-9, self.clock() - self.start)
         self._line({"summary": True, "wall": round(time.time(), 3), "seconds": round(seconds, 3), "ticks": len(self.run),
                     "tick_ms": _spread(self.run), "overruns": self.overruns,

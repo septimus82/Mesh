@@ -82,16 +82,20 @@ def line_phase(line: dict[str, Any], marks: list[tuple[float, str]]) -> str:
 
 def stats(lines: list[dict[str, Any]]) -> dict[str, Any] | None:
     """One phase from its per-second lines (each with ``stalled_delta``: its own increase of ``stalled``). Tick p50
-    is APPROXIMATE (the median of the seconds' p50s), so is p95 (the worst second's); max is exact."""
+    is APPROXIMATE (the median of the seconds' p50s), so is p95 (the worst second's); max is exact. The last, partial
+    line may hold no tick (its zero spread is left out) and no CPU % (null: too short to measure; left out)."""
     if not lines:
         return None
     player_seconds = sum(line["player_seconds"] for line in lines)
     player_bytes = [b for line in lines for b in line["players"].values()]
     seconds = sum(line["seconds"] for line in lines)
-    return {"seconds": round(seconds, 1), "p50": median(line["tick_ms"]["p50"] for line in lines),
-            "p95": max(line["tick_ms"]["p95"] for line in lines), "max": max(line["tick_ms"]["max"] for line in lines),
+    ticked = [line["tick_ms"] for line in lines if line["ticks"]]
+    measured = [line for line in lines if line["cpu_percent"] is not None]
+    cpu_seconds = sum(line["seconds"] for line in measured)
+    return {"seconds": round(seconds, 1), "p50": median(t["p50"] for t in ticked) if ticked else None,
+            "p95": max(t["p95"] for t in ticked) if ticked else None, "max": max(t["max"] for t in ticked) if ticked else None,
             "overruns": sum(line["overruns"] for line in lines), "ticks": sum(line["ticks"] for line in lines),
-            "cpu": round(sum(line["cpu_percent"] * line["seconds"] for line in lines) / seconds, 1),
+            "cpu": round(sum(line["cpu_percent"] * line["seconds"] for line in measured) / cpu_seconds, 1) if cpu_seconds else None,
             "memory_mib": round(max(line["memory_peak_bytes"] for line in lines) / 2**20, 1),
             "in_per_player": round(sum(b[0] for b in player_bytes) / player_seconds) if player_seconds else None,
             "out_per_player": round(sum(b[1] for b in player_bytes) / player_seconds) if player_seconds else None,
