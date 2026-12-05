@@ -5,6 +5,7 @@ on the game clock (not while paused), never saved, and gone with the room: the n
 
 from __future__ import annotations
 
+import dataclasses
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
@@ -35,7 +36,8 @@ def _lighting(settings: Hd2dSettings) -> Lighting:
 def _window() -> Any:
     lamp = PointLight(64.0, 64.0, 48.0, 128.0, (1.0, 0.5, 0.25), 2.0)
     settings = Hd2dSettings(lights=(lamp,))
-    renderer = SimpleNamespace(settings=settings, lighting=_lighting(settings), light_ease={}, world_box=lambda: BOX,
+    renderer = SimpleNamespace(settings=settings, room_settings=settings, lighting=_lighting(settings), light_ease={},
+                               world_box=lambda: BOX,
                                release=lambda: None)
     return SimpleNamespace(hd2d_renderer=renderer)
 
@@ -125,6 +127,46 @@ def test_a_bad_value_raises_and_changes_nothing(bad: dict[str, Any]) -> None:
     with pytest.raises(Hd2dSettingsError):
         runtime.set_hd2d_light(window, **bad)
     assert window.hd2d_renderer.settings is settings and window.hd2d_renderer.light_ease == {}
+
+
+def test_reset_after_a_change_eases_back_to_the_light_the_room_was_built_with() -> None:
+    window = _window()
+    renderer = window.hd2d_renderer
+    room = renderer.room_settings
+    runtime.set_hd2d_light(window, sun=[1, 0, 1], sun_color="#ff8000", sun_intensity=4.0, ambient=0.1,
+                           ambient_color="#0000ff", sky="#101010", lamps=3.0)
+    renderer.settings = dataclasses.replace(renderer.settings, ambient=0.9)  # (the live settings overwritten, as a game may)
+    runtime.set_hd2d_light(window, reset=True, seconds=2.0)
+    runtime.advance_light(renderer, 1.0)
+    assert renderer.settings.ambient == pytest.approx(0.725)  # (halfway from 0.9 to the room's 0.55)
+    assert renderer.lighting.lamp_scale == pytest.approx(2.0)
+    runtime.advance_light(renderer, 1.0)
+    assert {key: getattr(renderer.settings, key) for key in runtime.LIGHT_KEYS} ==         {key: getattr(room, key) for key in runtime.LIGHT_KEYS}
+    assert renderer.lighting.lamp_scale == 1.0 and renderer.lighting.sun == _unit(room.sun)
+    assert renderer.light_ease == {}
+
+
+def test_reset_mid_ease_starts_from_the_light_now() -> None:
+    window = _window()
+    renderer = window.hd2d_renderer
+    runtime.set_hd2d_light(window, seconds=2.0, ambient=0.15)
+    runtime.advance_light(renderer, 1.0)
+    assert renderer.settings.ambient == pytest.approx(0.35)
+    runtime.set_hd2d_light(window, reset=True, seconds=1.0)
+    assert renderer.settings.ambient == pytest.approx(0.35)  # (no jump)
+    runtime.advance_light(renderer, 0.5)
+    assert renderer.settings.ambient == pytest.approx(0.45)
+    runtime.advance_light(renderer, 0.5)
+    assert renderer.settings.ambient == 0.55 and renderer.light_ease == {}
+
+
+def test_reset_with_a_named_key_takes_that_key_as_its_target() -> None:
+    window = _window()
+    renderer = window.hd2d_renderer
+    runtime.set_hd2d_light(window, ambient=0.1, sun_intensity=5.0, lamps=0.0)
+    runtime.set_hd2d_light(window, reset=True, ambient=0.8, lamps=2.0)
+    assert (renderer.settings.ambient, renderer.lighting.lamp_scale) == (0.8, 2.0)
+    assert renderer.settings.sun_intensity == 1.0  # (the room's own)
 
 
 def test_a_room_without_hd2d_has_no_light_to_change() -> None:

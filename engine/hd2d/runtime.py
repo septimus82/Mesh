@@ -179,13 +179,15 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
 
 def set_hd2d_light(window: Any, *, seconds: float = 0.0, sun: Any = None, sun_color: Any = None,
                    sun_intensity: Any = None, ambient: Any = None, ambient_color: Any = None, sky: Any = None,
-                   lamps: Any = None, post: Any = None, haze: Any = None) -> bool:
+                   lamps: Any = None, post: Any = None, haze: Any = None, reset: bool = False) -> bool:
     """E33: change the shown HD-2D room's light, eased from where it is now to these values over ``seconds`` (0: at
     once) on the game clock, so it stops while the game is paused. Values are written as the room's settings.hd2d
     writes them: ``sun`` a direction [x, y, z], ``sun_color``, ``ambient_color`` and ``sky`` colours ("#rrggbb" or
     [r, g, b] 0-255), ``sun_intensity`` 0-10, ``ambient`` 0-1; ``lamps`` scales the room's own lamps' brightness (1:
     as the room has them; their lamp heads' glow stays). ``post`` and ``haze`` (blocks as settings.hd2d.post and
     .haze) switch at once, not eased. A key left out keeps what it is doing; a call mid-ease starts from the light now.
+    ``reset``: every eased key goes back to the room's own light as the renderer was built with it (lamps x1); keys
+    named with it are the targets instead.
     Runtime only: never saved, and the next room (or a load) shows its own light. Returns False in a room without
     HD-2D; a bad value raises Hd2dSettingsError and changes nothing."""
     renderer = getattr(window, "hd2d_renderer", None)
@@ -208,6 +210,8 @@ def set_hd2d_light(window: Any, *, seconds: float = 0.0, sun: Any = None, sun_co
         target["lamps"] = float(lamps)
     if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or not 0.0 <= seconds < float("inf"):
         raise Hd2dSettingsError(f"seconds must be a number 0 or more (got {seconds!r})")
+    if reset:
+        target = {**{key: getattr(renderer.room_settings, key) for key in LIGHT_KEYS}, "lamps": 1.0, **target}
     instant = {key: getattr(parsed, key) for key, value in (("post", post), ("haze", haze)) if value is not None}
     if instant:
         renderer.settings = dataclasses.replace(renderer.settings, **instant)
@@ -217,10 +221,11 @@ def set_hd2d_light(window: Any, *, seconds: float = 0.0, sun: Any = None, sun_co
     return True
 
 
+LIGHT_KEYS = ("sun", "sun_color", "sun_intensity", "ambient", "ambient_color", "sky")  # the Hd2dSettings it eases
+
+
 def _light_now(renderer: Any) -> dict[str, Any]:
-    s = renderer.settings
-    return {"sun": s.sun, "sun_color": s.sun_color, "sun_intensity": s.sun_intensity, "ambient": s.ambient,
-            "ambient_color": s.ambient_color, "sky": s.sky, "lamps": renderer.lighting.lamp_scale}
+    return {**{key: getattr(renderer.settings, key) for key in LIGHT_KEYS}, "lamps": renderer.lighting.lamp_scale}
 
 
 def _mix(a: Any, b: Any, u: float) -> Any:
