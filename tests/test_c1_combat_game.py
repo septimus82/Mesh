@@ -414,7 +414,20 @@ def test_a_long_frame_never_walks_past_the_leash(game: RealGame) -> None:
     walker.target = hero
     walker._walk(2.0)  # a two-second stall: 120 px at 60 px/s, more than the 90 px to the target
     assert _centre_x(body) - home_x <= 96.0 + 1e-6
-    assert _centre_x(body) - home_x == pytest.approx(90.0, abs=1e-6)
+    import math
+
+    from engine.behaviours.auto_attack import centre_m, pad_m
+
+    stop = min(p.start_range for p in walker.patterns) * 0.8 + pad_m(hero)
+    assert math.dist(centre_m(hero), centre_m(body)) == pytest.approx(stop, abs=1e-6)  # stops short, not on top of it
+
+
+def test_enemies_wait_while_input_is_locked(game: RealGame, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A cutscene (SequencePlayer locks input by default) holds combat as a conversation does."""
+    walker, _body, _home_x = _walker(game, 0.0)
+    assert not walker.blocked() and not _fighter(game).blocked()
+    monkeypatch.setattr(game.window, "is_input_locked", lambda: True)
+    assert walker.blocked() and _fighter(game).blocked()
 
 
 def test_walking_home_on_a_long_frame_stops_at_home(game: RealGame) -> None:
@@ -445,6 +458,17 @@ def test_effect_plays_then_removes_itself(game: RealGame) -> None:
     assert sprite in game.window.scene_controller.all_sprites
     game.frames(30)
     assert sprite not in game.window.scene_controller.all_sprites
+
+
+def test_an_effect_is_never_saved(game: RealGame) -> None:
+    from engine.behaviours.effect import spawn_effect
+
+    _enter(game, SWING)
+    sprite = spawn_effect(game.window, "assets/sprites/starter_sign.png", 100, 100, frames=2, loop=True,
+                          name="Spark")
+    assert sprite is not None and game.named("Spark") is sprite
+    game.save_load("c1_effect")
+    assert game.named("Spark") is None  # (a loaded game doesn't replay an old hit)
 
 
 def test_respawn_comes_back_on_entry_and_after_a_save(game: RealGame) -> None:
@@ -705,6 +729,22 @@ def test_follow_waits_while_a_conversation_shows(game: RealGame, follower: Any, 
     x = game.player().center_x
     game.frames(30)
     assert game.player().center_x == pytest.approx(x, abs=0.01)
+
+
+def test_follow_waits_through_a_cutscene_and_keeps_its_target(game: RealGame, follower: Any,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    dummy = game.named("Dummy")
+    follower.engage(dummy)
+    game.frames(5)
+    with monkeypatch.context() as scene:
+        scene.setattr(game.window, "is_input_locked", lambda: True)
+        game.frames(3)
+        x = game.player().center_x
+        game.frames(90)  # (more than FOLLOW_STUCK_S of standing still: no "blocked" cancel)
+        assert follower.target is dummy and game.player().center_x == pytest.approx(x, abs=0.01)
+        assert not game.events("auto_attack_cancelled")
+    game.frames(120)
+    assert _hits(game)
 
 
 def test_the_mouse_finds_the_picture_under_it(game: RealGame, follower: Any) -> None:

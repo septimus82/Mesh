@@ -150,12 +150,15 @@ class PatternAttacker(Behaviour):
 
     # ------------------------------------------------------------------ per frame
     def blocked(self) -> bool:
-        """Paused, game over, or a conversation showing: it waits (as the player's AutoAttack does)."""
+        """Paused, game over, a conversation showing or input locked (a cutscene): it waits (as the player's AutoAttack does)."""
         window = self.window
         if getattr(window, "paused", False) or getattr(window, "game_over", False):
             return True
         is_dialogue = getattr(window, "is_dialogue_active", None)
-        return bool(callable(is_dialogue) and is_dialogue())
+        if callable(is_dialogue) and is_dialogue():
+            return True
+        locked = getattr(window, "is_input_locked", None)  # a cutscene (SequencePlayer locks input by default)
+        return bool(callable(locked) and locked() is True)
 
     def update(self, dt: float) -> None:
         if not alive(self.entity):  # hidden or beaten: an attack under way is dropped, nothing left on the ground
@@ -183,17 +186,17 @@ class PatternAttacker(Behaviour):
         vx = vy = 0.0
         if self.run is None and self.resting.ready:
             me = centre_m(self.entity)
-            goal = None
+            goal, short = None, 0.0
             if self.target is not None:
                 there = centre_m(self.target)
                 stop = min((p.start_range for p in self.patterns), default=1.0) * 0.8 + pad_m(self.target)
                 if math.hypot(there[0] - me[0], there[1] - me[1]) > stop:
-                    goal = there
+                    goal, short = there, stop  # (it stops ``stop`` short of the target, not on top of it)
             elif math.hypot(self.home[0] - me[0], self.home[1] - me[1]) > 0.1:
                 goal = self.home
             if goal is not None:
                 d = math.hypot(goal[0] - me[0], goal[1] - me[1])
-                step = min(d, self.speed / PX * dt)
+                step = min(d - short, self.speed / PX * dt)
                 nx, ny = me[0] + (goal[0] - me[0]) / d * step, me[1] + (goal[1] - me[1]) / d * step
                 if self.target is None or self._within_leash((nx, ny)):
                     vx, vy = (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed

@@ -122,6 +122,7 @@ def spawn_effect(window: Any, sheet: str, x: float, y: float, *, elevation: floa
         sprite = controller._create_sprite(data)
         if sprite is None:
             return None
+        sprite.mesh_unsaved = True  # (never written into a save: a loaded game doesn't replay old hits)
         controller.add_sprite_to_layer(sprite, "entities")
     except Exception:  # noqa: BLE001  # REASON: feedback effects are optional; a failure must not stop the attack
         _log_swallow("EFCT-002", "spawn_effect: the effect could not be added", once=True)

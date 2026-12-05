@@ -10,9 +10,9 @@
 - **Follow** (``follow`` on: targeting as in an online RPG, instead of the approach step): engaging a target (a game's
   mouse click through ``engage``, or ``attack``) walks the player to it, through PlayerController (its speed, walk
   clips, collision), keeps it in reach while it moves, and faces it. Space never cancels; it goes back to the target.
-  Walking by the keys ends the following and starts no swing while held: the target stays, and swings go on if the
-  player stops in reach. A Heavy Strike out of reach walks in first. A target that can't be reached
-  (``FOLLOW_STUCK_S`` of walking without moving) is let go; one out of sight for a moment (``FOLLOW_LOST_S``) isn't.
+  Walking by the keys ends the following and starts no ordinary swing while held (a Heavy Strike in reach still
+  lands): the target stays, and swings go on if the player stops in reach. A Heavy Strike out of reach walks in
+  first. A target that can't be reached (``FOLLOW_STUCK_S`` of walking without moving) is let go; one out of sight for a moment (``FOLLOW_LOST_S``) isn't.
 - **Heavy Strike** (``heavy_key``, F): a stronger swing at the engaged target (or the nearest valid one), on its own
   ``heavy_cooldown``. Ordinary swings carry on after it.
 - **Guard** (``guard_key`` held, Left Shift): incoming damage is cut by ``guard_share`` (engine.combat_model,
@@ -170,13 +170,16 @@ class AutoAttack(Behaviour):
 
     # ------------------------------------------------------------------ input (per frame)
     def blocked(self) -> bool:
-        """Paused, game over, or a conversation showing: no input is read and no combat tick runs (Guard stays as it
+        """Paused, game over, a conversation showing or input locked (a cutscene): no input is read and no combat tick runs (Guard stays as it
         was; the enemies' PatternAttacker waits too)."""
         window = self.window
         if getattr(window, "paused", False) or getattr(window, "game_over", False):
             return True
         is_dialogue = getattr(window, "is_dialogue_active", None)
-        return bool(callable(is_dialogue) and is_dialogue())
+        if callable(is_dialogue) and is_dialogue():
+            return True
+        locked = getattr(window, "is_input_locked", None)  # a cutscene (SequencePlayer locks input by default)
+        return bool(callable(locked) and locked() is True)
 
     def _input(self) -> None:
         inp = getattr(self.window, "input", None)
