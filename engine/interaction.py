@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import inspect
 import math
-from dataclasses import dataclass
+import weakref
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Iterable
 
 from engine.fire import fires_of
@@ -24,6 +25,7 @@ class InteractionCandidate:
     facing_alignment: float
     priority: int
     behaviours: tuple[Any, ...]
+    others: int = 0  # how many more are in reach (interact_next, R, cycles to them): a prompt's "R next"
 
 
 def _entity_payload(entity: Any) -> dict[str, Any]:
@@ -333,27 +335,26 @@ def _candidate_from_entity(
     )
 
 
-def select_interaction_candidate(
+def rank_interaction_candidates(
     entities: Iterable[Any],
     *,
     actor: Any | None,
     max_dist: float = DEFAULT_INTERACT_MAX_DIST,
     get_flag: Callable[[str, bool], bool] | None = None,
     world: Any = None,
-) -> InteractionCandidate | None:
-    """``world``: the room's HD-2D World (``window.hd2d_world``): only what is on the actor's level
-    (engine.hd2d.world.same_level) is a candidate. None (a 2D room): planar."""
+) -> list[InteractionCandidate]:
+    """Every candidate in reach, best first (the order select_interaction_candidate picks by)."""
     if actor is None:
-        return None
+        return []
     actor_pos = _position(actor)
     if actor_pos is None:
-        return None
+        return []
     try:
         capped = float(max_dist)
     except (TypeError, ValueError):
         capped = DEFAULT_INTERACT_MAX_DIST
     if capped <= 0.0 or not math.isfinite(capped):
-        return None
+        return []
     candidates: list[InteractionCandidate] = []
     for entity in entities:
         try:
@@ -373,17 +374,27 @@ def select_interaction_candidate(
                 raise
         if candidate is not None:
             candidates.append(candidate)
-    if not candidates:
-        return None
-    return min(
-        candidates,
-        key=lambda item: (
-            -int(item.priority),
-            -float(item.facing_alignment),
-            float(item.distance),
-            str(item.entity_id),
-        ),
-    )
+    return sorted(candidates, key=_rank)
+
+
+def _rank(item: InteractionCandidate) -> tuple[int, float, float, str]:
+    return (-int(item.priority), -float(item.facing_alignment), float(item.distance), str(item.entity_id))
+
+
+def select_interaction_candidate(
+    entities: Iterable[Any],
+    *,
+    actor: Any | None,
+    max_dist: float = DEFAULT_INTERACT_MAX_DIST,
+    get_flag: Callable[[str, bool], bool] | None = None,
+    world: Any = None,
+) -> InteractionCandidate | None:
+    """The natural pick: highest priority, then most directly faced, then nearest, then id. ``others``: how many more
+    are in reach. ``world``: the room's HD-2D World (``window.hd2d_world``): only what is on the actor's level
+    (engine.hd2d.world.same_level) is a candidate. None (a 2D room): planar. (A window's interact_next choice:
+    resolve_interaction_candidate.)"""
+    ranked = rank_interaction_candidates(entities, actor=actor, max_dist=max_dist, get_flag=get_flag, world=world)
+    return replace(ranked[0], others=len(ranked) - 1) if ranked else None
 
 
 def _find_actor(window: Any, actor: Any | None = None) -> Any | None:
@@ -425,17 +436,66 @@ def resolve_interaction_candidate(
     actor: Any | None = None,
     max_dist: float = DEFAULT_INTERACT_MAX_DIST,
 ) -> InteractionCandidate | None:
+    """What E uses now: the natural pick, or the one interact_next (cycle_interaction) moved to while the same
+    things stay in reach. The prompt and perform_interaction both ask here, so they never disagree."""
+    return _cycled(window, _window_ranked(window, actor, max_dist), forget=True)
+
+
+def cycle_interaction(
+    window: Any,
+    *,
+    actor: Any | None = None,
+    max_dist: float = DEFAULT_INTERACT_MAX_DIST,
+) -> InteractionCandidate | None:
+    """interact_next (R): move E to the next thing in reach, in the natural order, round again after the last. With
+    one or none in reach nothing changes. Returns what E now uses."""
+    ranked = _window_ranked(window, actor, max_dist)
+    current = _cycled(window, ranked, forget=True)
+    if current is None or len(ranked) < 2:
+        return current
+    at = next(i for i, c in enumerate(ranked) if c.entity is current.entity)
+    chosen = ranked[(at + 1) % len(ranked)]
+    try:
+        _CYCLE[window] = (frozenset(id(c.entity) for c in ranked), id(chosen.entity))
+    except TypeError:  # (a window that can't be weakly referenced, a test's SimpleNamespace: no cycling)
+        return current
+    return replace(chosen, others=len(ranked) - 1)
+
+
+# window -> (the ids of the things in reach when interact_next was pressed, the one it chose). The choice holds while
+# exactly that set is in reach (turning a little reorders it, but doesn't change it); when the set changes it is
+# forgotten and E is back on the natural pick. Weak: a closed window takes its entry with it.
+_CYCLE: "weakref.WeakKeyDictionary[Any, tuple[frozenset[int], int]]" = weakref.WeakKeyDictionary()
+
+
+def _window_ranked(window: Any, actor: Any | None, max_dist: float) -> list[InteractionCandidate]:
     actor = _find_actor(window, actor)
     if actor is None:
-        return None
+        return []
     getter = getattr(window, "get_flag", None)
-    return select_interaction_candidate(
+    return rank_interaction_candidates(
         _iter_scene_entities(window),
         actor=actor,
         max_dist=max_dist,
         get_flag=getter if callable(getter) else None,
         world=getattr(window, "hd2d_world", None),
     )
+
+
+def _cycled(window: Any, ranked: list[InteractionCandidate], *, forget: bool) -> InteractionCandidate | None:
+    """The natural pick (ranked[0]), or interact_next's choice while the same set is in reach. ``forget``: drop a
+    choice whose set is gone (the game's own path); False only looks (runtime_diagnose)."""
+    try:
+        held = _CYCLE.get(window)
+    except TypeError:
+        held = None
+    chosen = ranked[0] if ranked else None
+    if held is not None:
+        if held[0] == frozenset(id(c.entity) for c in ranked):
+            chosen = next((c for c in ranked if id(c.entity) == held[1]), chosen)
+        elif forget:
+            _CYCLE.pop(window, None)
+    return None if chosen is None else replace(chosen, others=len(ranked) - 1)
 
 
 def is_interactable(entity: Any, *, actor: Any | None = None) -> bool:
@@ -581,14 +641,19 @@ def get_interact_prompt(window: Any, payload: Any | None = None) -> str | None:
             payload = candidate
 
     text = format_interact_prompt_text(payload, hint=get_interact_hint(window))
-    return text or None
+    others = payload.others if isinstance(payload, InteractionCandidate) else 0
+    key = get_interact_next_hint(window) if text and others > 0 else ""
+    return (f"{text} · {key} next" if key else text) or None
+
+
+def _input_manager(window: Any) -> Any | None:
+    manager = getattr(getattr(window, "input_controller", None), "manager", None)
+    return getattr(window, "input", None) if manager is None else manager
 
 
 def get_interact_hint(window: Any) -> str:
     """The interact key's label for the input in use ("E"; a gamepad's button), as the prompt starts with it."""
-    manager = getattr(getattr(window, "input_controller", None), "manager", None)
-    if manager is None:
-        manager = getattr(window, "input", None)
+    manager = _input_manager(window)
     input_source = "keyboard_mouse"
     if manager is not None:
         input_source = str(getattr(manager, "input_source", input_source))
@@ -596,6 +661,26 @@ def get_interact_hint(window: Any) -> str:
     from .input_hints import get_action_hint  # noqa: PLC0415
 
     return get_action_hint("interact", input_source)
+
+
+def get_interact_next_hint(window: Any) -> str:
+    """interact_next's key for the input in use, for a prompt's "R next": the key it is bound to now (rebound: that
+    one; unbound: "", so nothing is offered that can't be pressed); a gamepad's "RB"."""
+    manager = _input_manager(window)
+    from .input_hints import get_action_hint  # noqa: PLC0415
+
+    if manager is not None and str(getattr(manager, "input_source", "")) == "gamepad":
+        return get_action_hint("interact_next", "gamepad")
+    getter = getattr(manager, "get_bindings", None)
+    if not callable(getter):
+        return get_action_hint("interact_next", "keyboard_mouse")
+    codes = sorted(getter().get("interact_next", ()))
+    if not codes:
+        return ""
+    from .input_runtime.bindings import key_code_to_name  # noqa: PLC0415
+
+    name = key_code_to_name(codes[0])
+    return name.title() if len(name) > 1 else name
 
 
 def _call_interact(behaviour: Any, window: Any, actor: Any) -> None:

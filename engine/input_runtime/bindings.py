@@ -16,6 +16,7 @@ DEFAULT_ACTIONS: tuple[str, ...] = (
     "move_left",
     "move_right",
     "interact",
+    "interact_next",
     "attack",
     "show_quests",
     "show_inventory",

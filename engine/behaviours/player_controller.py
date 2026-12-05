@@ -164,6 +164,10 @@ class PlayerController(Behaviour):
                 )
                 dispatch_events(scene_controller, b_events)
 
+        pressed = getattr(input_manager, "was_action_pressed", None)
+        # (a key on both interact and interact_next interacts with what the prompt shows: no cycle under it)
+        if callable(pressed) and pressed("interact_next") is True and pressed("interact") is not True:
+            self._cycle_interaction()
         self._handle_interact(decision.interact_triggered if decision is not None else False)
         self._handle_attack(decision.attack_triggered if decision is not None else False)
 
@@ -260,6 +264,12 @@ class PlayerController(Behaviour):
             logger = getattr(window, "console_log", None)
             if callable(logger):
                 logger(f"Interaction failed: {exc}")
+
+    def _cycle_interaction(self) -> None:
+        """interact_next (R / RB): E's target moves to the next thing in reach (two things side by side)."""
+        from ..interaction import cycle_interaction  # noqa: PLC0415
+
+        cycle_interaction(self.window, actor=self.entity, max_dist=float(self.INTERACT_RADIUS))
 
     def _dialogue_blocks_input(self) -> bool:
         window = getattr(self, "window", None)

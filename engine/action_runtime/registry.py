@@ -237,6 +237,7 @@ def build_actions() -> dict[str, ActionHandler]:
         "move_left": _noop,
         "move_right": _noop,
         "interact": _noop,
+        "interact_next": _noop,  # (PlayerController cycles E's target: engine.interaction.cycle_interaction)
         "attack": _noop,
         # UI toggles.
         "show_quests": _toggle_quest_log,

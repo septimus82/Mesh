@@ -433,8 +433,8 @@ def _reach_and_selection(window: Any, sprite: Any, actor: Any) -> list[Doc]:
             return found
     getter = getattr(window, "get_flag", None)
     entities = list(interaction._iter_scene_entities(window))
-    winner = interaction.select_interaction_candidate(entities, actor=actor, get_flag=getter if callable(getter) else None,
-                                                      world=world)
+    winner = interaction._cycled(window, interaction.rank_interaction_candidates(  # (interact_next's choice too:
+        entities, actor=actor, get_flag=getter if callable(getter) else None, world=world), forget=False)  # only looks)
     ranked: list[Doc] = []
     for entity in entities:
         candidate = interaction._candidate_from_entity(entity, actor=actor, actor_pos=me,

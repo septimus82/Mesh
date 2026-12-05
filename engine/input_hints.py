@@ -6,6 +6,7 @@ from typing import Iterable
 
 _GAMEPAD_HINTS: dict[str, str] = {
     "interact": "A",
+    "interact_next": "RB",
     "toggle_help": "B",
     "attack": "X",
     "show_inventory": "Y",
@@ -14,6 +15,7 @@ _GAMEPAD_HINTS: dict[str, str] = {
 
 _DEFAULT_KEYBOARD_HINTS: dict[str, str] = {
     "interact": "E",
+    "interact_next": "R",
     "attack": "Space",
     "pause_menu": "Esc",
     "toggle_help": "H",
