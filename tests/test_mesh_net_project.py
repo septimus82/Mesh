@@ -623,6 +623,7 @@ def test_only_links_and_junctions_count_as_indirection_not_other_reparse_points(
     from mesh_net import scene_room
 
     for tag, link in ((stat.IO_REPARSE_TAG_SYMLINK, True), (stat.IO_REPARSE_TAG_MOUNT_POINT, True),
+                      (0xA000001D, True), (0xA0000027, True),  # (a WSL symlink, a WCI link: name surrogates)
                       (0x80000013, False), (0x9000001A, False)):  # (the dedup and a cloud-files tag)
         found = SimpleNamespace(st_mode=stat.S_IFREG, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
                                 st_reparse_tag=tag)

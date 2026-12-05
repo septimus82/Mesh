@@ -389,10 +389,11 @@ def coop_files() -> dict[str, bytes]:
 
 
 LINK_TAGS = (stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT)  # (Windows: a symbolic link, a junction)
+NAME_SURROGATE = 0x20000000  # (a reparse tag that stands for another name: a WSL symlink, a WCI link... )
 
 
 def indirect(path: str) -> bool:
-    """A symbolic link or a junction: what a copy never follows. Other Windows reparse points (deduplicated or cloud
+    """A symbolic link, a junction or any reparse point that names another path: what a copy never follows. Other Windows reparse points (deduplicated or cloud
     files: their content is the file's own) are not links. Where a reparse point has no tag to read, os.path's
     junction test decides."""
     st = os.lstat(path)
@@ -404,7 +405,7 @@ def indirect(path: str) -> bool:
     if tag is None:
         isjunction = getattr(os.path, "isjunction", None)  # (Python 3.12+)
         return bool(isjunction and isjunction(path))
-    return tag in LINK_TAGS
+    return tag in LINK_TAGS or bool(tag & NAME_SURROGATE)
 
 
 def project_files(root: Path, skipped: list[str] | None = None) -> dict[str, bytes]:
