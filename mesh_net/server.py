@@ -17,7 +17,17 @@ from pathlib import Path
 from typing import Any
 
 from . import protocol as wire
-from .lan import LanMode, Metrics, SecretRefused, lan_interface, local_addresses, peer_allowed, secret_matches, write_secret
+from .lan import (
+    LanMode,
+    Metrics,
+    SecretRefused,
+    bindable,
+    lan_interface,
+    local_addresses,
+    peer_allowed,
+    secret_matches,
+    write_secret,
+)
 from .simulation import Player, Room
 
 logger = logging.getLogger(__name__)
@@ -117,9 +127,8 @@ class Server:
         async with self._lifecycle:
             if self.listener is not None:
                 raise RuntimeError("server already listening")
-            address = self.lan.address if self.lan is not None else "127.0.0.1"
-            if not address or ipaddress.ip_address(address).is_unspecified:  # (ValueError for a hostname too)
-                raise ValueError("a Mesh server never binds a wildcard address")
+            # (every Mesh listener is made here: only 127.0.0.1 or a private address is ever bound, ValueError else)
+            address = bindable(self.lan.address if self.lan is not None else "127.0.0.1")
             listener = await asyncio.start_server(self._accept, address, port, limit=wire.MAX_BYTES, backlog=16)
             try:
                 clock = asyncio.create_task(self._run_clock())
@@ -148,10 +157,11 @@ class Server:
         self.connections[task] = writer
         task.add_done_callback(self._finished)
 
-    def _note(self, kind: str, **fields: Any) -> None:
-        """A session event for --metrics (a join, a resume, a leave, a refusal); nothing without it."""
+    def _note(self, kind: str, writer: Any = None, **fields: Any) -> None:
+        """A session event for --metrics (a join, a resume, a leave with its connection's ``writer``, a refusal);
+        nothing without it."""
         if self.metrics is not None:
-            self.metrics.event(kind, **fields)
+            self.metrics.event(kind, writer, **fields)
 
     def _check_join(self, msg: wire.Message, *keys: str) -> None:
         """A join frame's fields (wire.fields). A LAN server's join also carries the run's ``secret``, checked after
@@ -207,7 +217,7 @@ class Server:
         finally:
             if eid is not None:
                 del self.peers[eid]
-                self._note("leave", player=eid)
+                self._note("leave", writer, player=eid)
                 self.offline[credential] = (self.room.tick + 30 * wire.HZ, self.room.leave(eid))
             writer.transport.abort()
 
@@ -300,7 +310,7 @@ class WorldServer(Server):
         finally:
             if pid is not None:
                 del self.peers[pid]
-                self._note("leave", player=pid, room=self.world.members[pid].instance)
+                self._note("leave", writer, player=pid, room=self.world.members[pid].instance)
                 self.world.disconnect(pid)
             writer.transport.abort()
 
@@ -571,8 +581,10 @@ def main() -> None:
         metrics = None
         if metrics_path is not None:
             metrics = Metrics(metrics_path)
-            if sys.platform == "win32":  # (a measured run stopped with Ctrl+Break still writes its summary)
-                signal.signal(signal.SIGBREAK, signal.default_int_handler)
+        if sys.platform == "win32" and (lan is not None or metrics is not None):
+            # (stopped with Ctrl+Break, as tooling/net_lan_check.py does, a LAN run still deletes its secret file and a
+            # measured run writes its summary)
+            signal.signal(signal.SIGBREAK, signal.default_int_handler)
         try:
             asyncio.run(serve(args.port, room, host, lan, metrics))
         except KeyboardInterrupt:

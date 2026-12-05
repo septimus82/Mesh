@@ -17,7 +17,16 @@ from mesh_net import characters
 from mesh_net import protocol as wire
 from mesh_net.characters import CharacterStore
 from mesh_net.client import connect
-from mesh_net.lan import LanMode, Metrics, lan_interface, peer_allowed, read_secret, secret_matches, server_address
+from mesh_net.lan import (
+    LanMode,
+    Metrics,
+    bindable,
+    lan_interface,
+    peer_allowed,
+    read_secret,
+    secret_matches,
+    server_address,
+)
 from mesh_net.server import Server, WorldServer, open_store, serve, start_lan
 
 LOCAL = {IPv4Address(a) for a in ("192.168.1.20", "10.1.2.3", "172.20.0.5", "169.254.7.7")}
@@ -326,7 +335,7 @@ def test_metrics_lines_events_and_summary_on_a_loopback_run(tmp_path, capsys):
         assert line["ticks"] >= 1 and line["cpu_percent"] >= 0 and line["stalled"] >= 0
         assert 0 <= line["overruns"] <= line["ticks"] and line["wall"] > 0
         assert line["memory_peak_bytes"] >= line["memory_bytes"] > 0
-        assert line["player_count"] == len(line["players"]) <= 1
+        assert line["player_count"] <= 1 and len(line["players"]) <= 1 and 0 <= line["player_seconds"] <= line["seconds"]
     played = [line["players"][str(entity)] for line in lines if line["players"]]
     assert played and sum(b_in for b_in, _ in played) > 0 and sum(b_out for _, b_out in played) > 0
     assert sum(line["bytes_out"] for line in lines) >= sum(b_out for _, b_out in played)
@@ -337,31 +346,118 @@ def test_metrics_lines_events_and_summary_on_a_loopback_run(tmp_path, capsys):
     assert summary["most_players"] == 1 and summary["bytes_in"] > 0 and summary["bytes_out"] > 0
     assert 0 <= summary["tick_ms"]["p50"] <= summary["tick_ms"]["p95"] <= summary["tick_ms"]["max"]
     assert summary["memory_peak_bytes"] > 0 and summary["player_seconds"] > 0
-    assert summary["overruns"] >= sum(line["overruns"] for line in lines)  # (the summary counts the last ticks too)
+    # Exact: the last, partial interval has its own line, and a player's last part (its leave) is in a line too.
+    assert summary["ticks"] == sum(line["ticks"] for line in lines)
+    assert summary["overruns"] == sum(line["overruns"] for line in lines)
+    assert summary["bytes_in"] == sum(b_in for b_in, _ in played) == sum(line["bytes_in"] for line in lines)
+    assert summary["bytes_out"] == sum(b_out for _, b_out in played) == sum(line["bytes_out"] for line in lines)
+    assert abs(summary["player_seconds"] - sum(line["player_seconds"] for line in lines)) < 0.01
+    assert 0 < summary["player_seconds"] < summary["seconds"]
 
 
 @pytest.mark.fast
 def test_lan_check_report_splits_idle_and_active_and_reads_reconnects():
     from tooling.net_lan_check import build_report
 
-    def line(wall, players, p50, overruns=0):
+    def line(wall, players, p50, overruns=0, stalled=0.0, departed=()):
         return {"t": wall, "wall": wall, "seconds": 1.0, "ticks": 20, "overruns": overruns, "cpu_percent": 2.0,
                 "tick_ms": {"p50": p50, "p95": p50 * 2, "max": p50 * 3}, "memory_bytes": 2**20,
                 "memory_peak_bytes": 2**21, "bytes_in": 100, "bytes_out": 900, "player_count": len(players),
-                "players": {str(p): [50, 450] for p in players}, "stalled": 0.0}
+                "players": {str(p): [50, 450] for p in (*players, *departed)},
+                "player_seconds": len(players) + 0.5 * len(departed), "stalled": stalled}
 
-    records = [line(100, [], 0.25), line(101, [], 0.25),
-               {"event": "join", "wall": 102.0, "player": 1, "resume": False, "room": "start"},
-               line(102, [1], 0.5, overruns=1), line(103, [1], 1.0),
-               {"event": "leave", "wall": 103.5, "player": 1, "room": "start"},
+    records = [line(100, [], 0.25, stalled=0.5), line(101, [], 0.25, stalled=0.5),
+               {"event": "join", "wall": 101.2, "player": 1, "resume": False, "room": "start"},
+               line(102, [1], 0.5, overruns=1, stalled=0.75), line(103, [], 1.0, departed=[1], stalled=0.75),
+               {"event": "leave", "wall": 102.5, "player": 1, "room": "start"},
                {"event": "refused", "wall": 104.0, "reason": "join_secret_missing"},
-               {"event": "join", "wall": 110.0, "player": 1, "resume": True, "room": "start"},
+               {"event": "join", "wall": 109.0, "player": 1, "resume": True, "room": "start"},
                {"summary": True, "seconds": 12.0, "ticks": 240, "overruns": 1, "cpu_percent": 2.0,
                 "tick_ms": {"p50": 0.2, "p95": 1.0, "max": 1.8}, "memory_peak_bytes": 2**21, "bytes_in": 400,
-                "bytes_out": 3600, "player_seconds": 2.0, "most_players": 1, "stalled": 0.0}]
-    text = build_report(records, [(99.0, "idle"), (101.5, "active")], {"server": "192.168.1.20:46870"})
-    assert "| idle | 2.0 | 0.25 / 0.5 / 0.75 | 0 |" in text
-    assert "| active | 2.0 | 0.75 / 2.0 / 3.0 | 1 | 2.0 | 2.0 | 50 / 450 |" in text
+                "bytes_out": 3600, "player_seconds": 2.0, "most_players": 1, "stalled": 0.75}]
+    # (the active mark at 101.4 falls inside the line ending at 101 (interval 100-101: idle) and before 102's midpoint)
+    marks = [(99.0, "idle"), (101.4, "active")]
+    text = build_report(records, marks, {"server": "192.168.1.20:46870"})
+    assert "| idle | 2.0 | 0.25 / 0.5 / 0.75 | 0 | 2.0 | 2.0 | None / None | 0.5 | 0 |" in text  # (first second's stall)
+    assert "| active | 2.0 | 0.75 / 2.0 / 3.0 | 1 | 2.0 | 2.0 | 67 / 600 | 0.25 | 1 |" in text  # (1.5 player-s)
     assert "back after 6.5 s as the same player (resume), same room" in text
     assert "refused (join_secret_missing): 1" in text and "200 B/s in, 1800 B/s out" in text
+    assert "APPLICATION PAYLOAD" in text and "APPROXIMATIONS" in text and "not network bandwidth" in text
     assert "admission gate, not secure authentication" in text
+    assert "same character" in text and "NEW player" not in text  # (expedition: only its own checklist)
+    project = build_report(records, marks, {}, "project")
+    assert "NEW player" in project and "same character" not in project and "persistent characters" not in project
+    assert "next join after 6.5 s: P1, a new player" in project
+
+
+@pytest.mark.fast
+def test_lan_mode_repr_never_shows_the_secret():
+    mode = lan(LOOPBACK_NET)
+    assert SECRET not in repr(mode) and SECRET not in str(mode) and "127.0.0.1" in repr(mode)
+
+
+@pytest.mark.fast
+def test_only_loopback_or_a_private_address_is_bindable():
+    assert bindable("127.0.0.1") == "127.0.0.1" and bindable("192.168.1.20") == "192.168.1.20"
+    for refused in ("8.8.8.8", "100.64.0.1", "0.0.0.0", "::", "", "::ffff:0.0.0.0", "::ffff:192.168.1.20", "::1",
+                    "127.0.0.2", "localhost", "fe80::1", "192.168.1.20/24"):
+        with pytest.raises(ValueError):
+            bindable(refused)
+
+
+@pytest.mark.integration
+def test_server_start_never_binds_a_refused_address(monkeypatch):
+    """Through Server.start and WorldServer.start (every Mesh listener), with asyncio.start_server stubbed: it is
+    never called for a refused address, and is called with a private one (stopped there: nothing is bound)."""
+    from mesh_net import server as server_module
+
+    hosts = []
+
+    class Stop(Exception):
+        pass
+
+    async def start_server(_accept, host, *_args, **_kwargs):
+        hosts.append(host)
+        raise Stop
+
+    monkeypatch.setattr(server_module.asyncio, "start_server", start_server)
+
+    async def run():
+        for make in (lambda: Server(), lambda: WorldServer(None)):
+            for refused in ("8.8.8.8", "::ffff:0.0.0.0", "0.0.0.0", "::", "", "localhost"):
+                server = make()
+                server.lan = LanMode(refused, (OTHER_NET,), SECRET)
+                with pytest.raises(ValueError):
+                    await server.start(0)
+                assert server.listener is None
+            assert hosts == []
+            server = make()
+            server.lan = LanMode("192.168.1.20", (OTHER_NET,), SECRET)
+            with pytest.raises(Stop):
+                await server.start(0)
+            assert hosts.pop() == "192.168.1.20"
+    asyncio.run(run())
+
+
+@pytest.mark.integration
+def test_a_lan_server_stopped_by_ctrl_c_deletes_its_secret_file(monkeypatch, capsys):
+    """main() with --lan (the address check injected to take loopback), stopped as Ctrl+C / Ctrl+Break stop it: the
+    secret file it named is gone, and on Windows Ctrl+Break is made a clean stop (SIGBREAK) for a LAN run."""
+    import signal
+
+    from mesh_net import server as server_module
+
+    installed = []
+    monkeypatch.setattr(server_module, "lan_interface", lambda text, local: IPv4Interface("127.0.0.1/8"))
+    monkeypatch.setattr(server_module.signal, "signal", lambda sig, handler: installed.append(sig))
+
+    async def interrupted(*_args, **_kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(server_module, "serve", interrupted)
+    monkeypatch.setattr(sys, "argv", ["mesh_net.server", "--lan", "127.0.0.1", "--port", "0"])
+    server_module.main()
+    path = re.search(r"Mesh join secret written to (.+?) \(each client", capsys.readouterr().out).group(1)
+    assert not os.path.exists(path)
+    if sys.platform == "win32":  # (asyncio.run's own SIGINT handling aside)
+        assert signal.SIGBREAK in installed

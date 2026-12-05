@@ -23,7 +23,7 @@ import tempfile
 import time
 import weakref
 from collections.abc import Callable, Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
 from typing import Any
@@ -48,7 +48,7 @@ class LanMode:
 
     address: str
     networks: tuple[IPv4Network, ...]
-    secret: str
+    secret: str = field(repr=False)  # (never in a repr, a log line or a traceback's locals shown as text)
 
 
 def _private(text: str) -> tuple[IPv4Address, IPv4Network]:
@@ -69,6 +69,14 @@ def _private(text: str) -> tuple[IPv4Address, IPv4Network]:
         raise ValueError(f"{address} is not private (10/8, 172.16/12, 192.168/16, 169.254/16): a public network is "
                          "never served")
     return address, block
+
+
+def bindable(address: str) -> str:
+    """What any Mesh listener may bind: exactly 127.0.0.1, or a private IPv4 address (a LAN test's). A wildcard, a
+    public, IPv6 (an IPv4-mapped one too) or hostname address is refused (ValueError naming why), whoever built it."""
+    if address == LOOPBACK:
+        return address
+    return str(_private(address)[0])
 
 
 def lan_interface(text: str, local: Collection[IPv4Address]) -> IPv4Interface:
@@ -201,12 +209,22 @@ class Count:
     def __init__(self) -> None:
         self.bytes_in = self.bytes_out = self.mark_in = self.mark_out = 0
 
+    def take(self) -> list[int]:
+        """[in, out] since the last take."""
+        delta = [self.bytes_in - self.mark_in, self.bytes_out - self.mark_out]
+        self.mark_in, self.mark_out = self.bytes_in, self.bytes_out
+        return delta
+
 
 class Metrics:
     """``--metrics FILE``: one JSON line a second (tick p50/p95/max of the room's step + send, overruns: ticks whose
-    step + send took longer than a tick, process CPU %, memory, bytes in and out per player and in all, players,
-    stalled), session events as they happen (join, leave, refused), and a summary line at exit; each with ``wall``
-    (time.time) so a reader can split a run into phases. Appended to FILE, flushed each line."""
+    step + send took longer than a tick, process CPU %, memory, application payload bytes in and out per player and
+    in all, players and their exact connected seconds in the interval, stalled), session events as they happen (join,
+    leave, refused), a last line for the partial interval at exit and a summary line; each with ``wall`` (time.time)
+    so a reader can split a run into phases. Appended to FILE, flushed each line.
+
+    Bytes are the frames the server reads and writes (application payload), not network bandwidth: TCP/IP headers,
+    ACKs and retransmissions are not counted."""
 
     def __init__(self, path: Path, interval: float = 1.0, clock: Callable[[], float] = time.perf_counter,
                  budget: float = 1 / wire.HZ) -> None:
@@ -218,6 +236,9 @@ class Metrics:
         self.run: list[float] = []  # ponytail: every tick of the run kept (20 floats/s); a histogram if runs get long
         self.counts: weakref.WeakKeyDictionary[Any, Count] = weakref.WeakKeyDictionary()  # writer -> its connection's
         self.total = Count()
+        self.joined: dict[int, float] = {}  # player -> when it joined (clock)
+        self.left: dict[str, list[int]] = {}  # bytes of players who left during this interval (their last part)
+        self.left_seconds = 0.0  # their connected seconds in this interval
         self.player_seconds = 0.0
         self.most = 0
         self.overruns = self.second_overruns = 0
@@ -243,8 +264,20 @@ class Metrics:
 
         reader.feed_data, writer.write = fed, wrote
 
-    def event(self, kind: str, **fields: Any) -> None:
-        self._line({"event": kind, "t": round(self.clock() - self.start, 3), "wall": round(time.time(), 3), **fields})
+    def event(self, kind: str, writer: Any = None, **fields: Any) -> None:
+        """A session event. A join starts the player's connected time; a leave (with its connection's ``writer``)
+        files its last bytes and seconds for the interval's line."""
+        now = self.clock()
+        player = fields.get("player")
+        if kind == "join" and player is not None:
+            self.joined[player] = now
+        elif kind == "leave" and player is not None:
+            self.left_seconds += now - max(self.at, self.joined.pop(player, self.at))
+            count = self.counts.get(writer)
+            if count is not None:
+                old = self.left.get(str(player), [0, 0])
+                self.left[str(player)] = [a + b for a, b in zip(old, count.take())]
+        self._line({"event": kind, "t": round(now - self.start, 3), "wall": round(time.time(), 3), **fields})
 
     def tick(self, seconds: float, peers: dict[int, Any], stalled: float) -> None:
         self.second.append(seconds)
@@ -252,30 +285,38 @@ class Metrics:
         if seconds > self.budget:
             self.overruns += 1
             self.second_overruns += 1
-        now = self.clock()
-        if now - self.at < self.interval:
-            return
-        cpu = time.process_time()
+        if self.clock() - self.at >= self.interval:
+            self._interval(peers, stalled)
+
+    def _interval(self, peers: dict[int, Any], stalled: float) -> None:
+        """The line for the interval since the last: bytes of the players online and of those who left in it."""
+        now, cpu = self.clock(), time.process_time()
         current, peak = memory()
-        players: dict[str, list[int]] = {}
+        players, self.left = self.left, {}
+        player_seconds, self.left_seconds = self.left_seconds, 0.0
         for pid, writer in sorted(peers.items()):
+            player_seconds += now - max(self.at, self.joined.get(pid, self.at))
             count = self.counts.get(writer)
             if count is not None:
-                players[str(pid)] = [count.bytes_in - count.mark_in, count.bytes_out - count.mark_out]
-                count.mark_in, count.mark_out = count.bytes_in, count.bytes_out
+                players[str(pid)] = [a + b for a, b in zip(players.get(str(pid), [0, 0]), count.take())]
         total = self.total
-        self._line({"t": round(now - self.start, 3), "wall": round(time.time(), 3), "seconds": round(now - self.at, 3),
+        elapsed = max(1e-9, now - self.at)
+        self._line({"t": round(now - self.start, 3), "wall": round(time.time(), 3), "seconds": round(elapsed, 3),
                     "ticks": len(self.second), "tick_ms": _spread(self.second), "overruns": self.second_overruns,
-                    "cpu_percent": round(100 * (cpu - self.cpu_at) / (now - self.at), 1), "memory_bytes": current,
-                    "memory_peak_bytes": peak, "bytes_in": total.bytes_in - total.mark_in, "bytes_out": total.bytes_out - total.mark_out,
-                    "players": players, "player_count": len(peers), "stalled": round(stalled, 3)})
-        self.player_seconds += len(peers) * (now - self.at)
+                    "cpu_percent": round(100 * (cpu - self.cpu_at) / elapsed, 1), "memory_bytes": current,
+                    "memory_peak_bytes": peak, "bytes_in": total.bytes_in - total.mark_in,
+                    "bytes_out": total.bytes_out - total.mark_out, "players": dict(sorted(players.items())),
+                    "player_count": len(peers), "player_seconds": round(player_seconds, 3),
+                    "stalled": round(stalled, 3)})
+        self.player_seconds += player_seconds
         self.most = max(self.most, len(peers))
-        total.mark_in, total.mark_out = total.bytes_in, total.bytes_out
+        total.take()
         self.second, self.at, self.cpu_at, self.second_overruns = [], now, cpu, 0
 
-    def close(self, stalled: float) -> None:
-        """The run's summary line; then the file is closed."""
+    def close(self, stalled: float, peers: dict[int, Any] | None = None) -> None:
+        """The partial interval's line (its ticks, and the bytes and seconds of players who were still on or left in
+        it), then the run's summary line; then the file is closed."""
+        self._interval(peers or {}, stalled)
         seconds = max(1e-9, self.clock() - self.start)
         self._line({"summary": True, "wall": round(time.time(), 3), "seconds": round(seconds, 3), "ticks": len(self.run),
                     "tick_ms": _spread(self.run), "overruns": self.overruns,
