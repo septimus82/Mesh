@@ -387,6 +387,51 @@ def test_leash_never_leaves_home(game: RealGame) -> None:
     assert abs(homebody.center_x - home[0]) <= 48.0 + 2 and abs(homebody.center_y - home[1]) <= 48.0 + 2
 
 
+def _centre_x(sprite: Any) -> float:
+    """The body centre's x (px): what the leash measures."""
+    from engine.behaviours.auto_attack import centre_m
+
+    return centre_m(sprite)[0] * 32.0
+
+
+def _walker(g: RealGame, offset_px: float) -> tuple[Any, Any, float]:
+    """Homebody's PatternAttacker standing ``offset_px`` east of home (speed 60 px/s, leash 96 px: the review's numbers),
+    and home's x (px). Only its walk is driven (``_walk``), so no tick picks or drops a target meanwhile."""
+    _enter(g, LEASH)
+    walker = g.behaviour("Homebody", "PatternAttacker")
+    walker.speed, walker.leash_range = 60.0, 96.0 / 32.0
+    body = g.named("Homebody")
+    home_x = walker.home[0] * 32.0
+    body.center_x += home_x + offset_px - _centre_x(body)
+    return walker, body, home_x
+
+
+def test_a_long_frame_never_walks_past_the_leash(game: RealGame) -> None:
+    walker, body, home_x = _walker(game, 0.0)
+    hero = game.player()
+    hero.center_x += home_x + 90.0 - _centre_x(hero)  # 90 px east, inside the 96 px leash
+    hero.center_y += body.center_y - hero.center_y
+    walker.target = hero
+    walker._walk(2.0)  # a two-second stall: 120 px at 60 px/s, more than the 90 px to the target
+    assert _centre_x(body) - home_x <= 96.0 + 1e-6
+    assert _centre_x(body) - home_x == pytest.approx(90.0, abs=1e-6)
+
+
+def test_walking_home_on_a_long_frame_stops_at_home(game: RealGame) -> None:
+    walker, body, home_x = _walker(game, 30.0)
+    walker.target = None
+    walker._walk(2.0)
+    assert _centre_x(body) == pytest.approx(home_x, abs=1e-6)
+
+
+def test_a_normal_frame_walks_speed_times_dt(game: RealGame) -> None:
+    walker, body, home_x = _walker(game, 30.0)
+    walker.target = None
+    walker._walk(1 / 60)
+    assert _centre_x(body) == pytest.approx(home_x + 29.0, abs=1e-6)  # 60 px/s for 1/60 s: one pixel nearer home
+    assert body.mesh_velocity_x == pytest.approx(-60.0)
+
+
 # ------------------------------------------------------------------ Effect and respawn
 def test_effect_plays_then_removes_itself(game: RealGame) -> None:
     from engine.behaviours.effect import effect_of, spawn_effect

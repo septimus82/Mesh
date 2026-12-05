@@ -197,7 +197,9 @@ class PatternAttacker(Behaviour):
                 nx, ny = me[0] + (goal[0] - me[0]) / d * step, me[1] + (goal[1] - me[1]) / d * step
                 if self.target is None or self._within_leash((nx, ny)):
                     vx, vy = (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed
-                    self._move(vx * dt, vy * dt)
+                    # the step the leash check passed, capped at the goal: a long frame never carries it past
+                    # its leash or beyond home
+                    self._move((nx - me[0]) * PX, (ny - me[1]) * PX)
         self.body.mesh_velocity_x, self.body.mesh_velocity_y = vx, vy
         if vx or vy:
             self.facing = cardinal(vx, vy)
