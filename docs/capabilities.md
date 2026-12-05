@@ -137,8 +137,8 @@ without a line here.
   structures with colliders, sculpted ground or rivers) `Patrol` and `PatrolPath` walk as the player does: up and down
   steps and slopes, stopped by walls, ledges, deep water and the solids on their level. Limits there: straight lines
   between points (no way found round a wall or over stairs elsewhere: `FloorRoute` does that), so a point it can't
-  reach holds it against what is in the way; one saved where it can't stand (its elevation not within a step of a
-  floor) stays put, as the player would. The other movers (`Wander`, `EnemyAI`, `FollowTarget`...) still move 2D there.
+  reach holds it against what is in the way. One authored or saved off its floor (its elevation not within a step
+  of one) is first put on the nearest floor (as a `show_when` change does), once, on its first walk in the room. The other movers (`Wander`, `EnemyAI`, `FollowTarget`...) still move 2D there.
 
 ## Combat and progression
 

@@ -107,6 +107,28 @@ def test_solids_on_its_level_stop_a_patrol_but_not_those_on_another_floor(world:
     assert furthest < 14.0 - 0.3, "a solid on its own floor stops it"
 
 
+def test_a_patroller_authored_off_its_floor_is_seated_once_then_walks(world: World,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    seats: list[Any] = []
+    reseat = world.reseat
+    monkeypatch.setattr(world, "reseat", lambda sprite: seats.append(sprite) or reseat(sprite))
+    above = _walker(10, 3, 1.0)  # 1 m over the ground: World.move alone would never move it
+    patrol = PatrolBehaviour(above, _window(world), patrol_points=[_point(10, 3), _point(10, 12)], patrol_speed=120.0)
+    below = _walker(10, 12, 1.0)  # 1 m under the west platform's top, inside it
+    path = PatrolPathBehaviour(below, _window(world), waypoints=[[12 * 32, 12 * 32 + 18]], speed=60.0)
+    top = 0.0
+    for frame in range(180):
+        patrol.update(DT)
+        path.update(DT)
+        top = max(top, above.mesh_entity_data["elevation"])
+        if frame:  # (Patrol's first frame only turns to its next point: it starts on the first)
+            assert _stands(world, above) and _stands(world, below)
+    # (seated once each, on its first walk: Patrol's is its second frame)
+    assert len(seats) == 2 and seats[0] is below and seats[1] is above
+    assert top == pytest.approx(64.0), "seated on the ground, then up the stairs"
+    assert below.mesh_entity_data["elevation"] == pytest.approx(64.0) and below.center_x / 32 > 11.5, "on and along"
+
+
 @pytest.mark.parametrize("world_kind", ["no world attribute", "None"])
 def test_2d_rooms_still_use_the_scene_mover_with_the_same_steps(world_kind: str) -> None:
     calls: list[tuple[float, float]] = []

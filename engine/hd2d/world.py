@@ -264,10 +264,17 @@ def walk(window: Any, sprite: Any, dx: float, dy: float) -> bool:
     """Move a character by (dx, dy) px over its room's HD-2D floors (``window.hd2d_world``): World.move, the player's
     own movement, blocked by the walls and by the scene's 2D solids on its level, its elevation following the floor up
     and down steps and slopes. False, and nothing moved, in a room without a World (a 2D room): the caller's 2D move
-    then. The Patrol and PatrolPath behaviours walk by it (#806 E17)."""
+    then. The Patrol and PatrolPath behaviours walk by it (#806 E17).
+
+    Its first walk in the room seats it (World.reseat, as a show_when change does): one authored or saved at an
+    elevation off any floor (World.move would never move it) is put on the nearest floor first. Once per sprite (a
+    room load makes new ones); a seat that finds nowhere is not tried again."""
     world = getattr(window, "hd2d_world", None)
     if not isinstance(world, World):
         return False
+    if not getattr(sprite, "mesh_hd2d_seated", False):
+        sprite.mesh_hd2d_seated = True
+        world.reseat(sprite)
     world.move(sprite, (dx, dy), getattr(getattr(window, "scene_controller", None), "solid_sprites", None))
     return True
 
