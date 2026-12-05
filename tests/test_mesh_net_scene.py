@@ -456,7 +456,7 @@ def test_server_tiles_are_the_engines_tiles():
             load_tilemap_layers(ctl, SceneLoader().load_scene(str(path)), path.parent, load_tilemap_func=manager.load_map)
             engine = sorted((s.center_x, s.center_y, s.width, s.height) for s in ctl.solid_sprites)
             try:
-                bodies = tile_bodies(load_scene(path)[1], path.parent)
+                bodies = tile_bodies(load_scene(path)[1], path.parent, root)
             except Unsupported as exc:
                 return engine, str(exc)
         return engine, sorted((b.center_x, b.center_y, b.width, b.height) for b in bodies)

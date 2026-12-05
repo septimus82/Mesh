@@ -19,8 +19,10 @@ OTHER = (255, 191, 76)
 
 @contextmanager
 def open_arena(files_: dict[str, bytes] | None = None, size: tuple[int, int] = (wire.WIDTH, wire.HEIGHT),
-               make=lambda window, arcade, root, scene: Arena(window, arcade)):
-    """Each client owns a disposable Mesh project and a single GL context."""
+               make=lambda window, arcade, root, scene: Arena(window, arcade), scene: str | None = None,
+               title: str = "Mesh local room"):
+    """Each client owns a disposable Mesh project and a single GL context. ``scene``: the room it loads (a path in
+    the project; None: the project's start scene); ``title``: the window's, until a session captions it."""
     with disposable_project(files_ or {}) as root:
         from engine import optional_arcade
         from engine.config import load_config
@@ -29,10 +31,10 @@ def open_arena(files_: dict[str, bytes] | None = None, size: tuple[int, int] = (
         path = root / "config.json"
         config = load_config(str(path))
         config.cocreative_live_bridge_enabled = False
-        scene = config.start_scene
+        scene = scene or config.start_scene
         if files_ is None:
             (root / scene).write_bytes(files("mesh_net").joinpath("sample_room.json").read_bytes())
-        window = GameWindow(width=size[0], height=size[1], title="Mesh local room",
+        window = GameWindow(width=size[0], height=size[1], title=title,
                             vsync=False, resizable=False, config=config, config_path=str(path))
         try:
             window.load_scene(scene)
@@ -77,6 +79,7 @@ class Arena:
         self.prediction: Prediction | None = None
         self.clock = time.monotonic  # (s) when a key press happened (tests: a virtual clock)
         self.status = "Connecting"
+        self.marker = ""  # (its caption's first words: SceneArena's degraded diagnostic run)
         window.push_handlers(on_key_press=self.press, on_key_release=self.release,
                              on_close=self.stop, on_deactivate=self.blur)
 
@@ -205,6 +208,11 @@ class Arena:
     def on_state(self, state: wire.Message, entity: int, fresh: bool) -> None:
         """A state the client applied (``fresh``: the welcome's, a session's first). A scene room presents combat."""
 
+    def title_text(self) -> str:
+        """The window's caption: its status, after its mark (``marker``: a degraded diagnostic run says so first).
+        (Not ``caption``: mesh_net.world_client.WorldArena has its own, the party line its status is made from.)"""
+        return f"{self.marker}{self.status}"
+
     def describe(self, state: wire.Message, entity: int) -> str:
         loot = int(state["holder"] == entity)
         return f"P{entity} | HP {state['enemy_hp']} | loot {loot} | arrows, Space attack, E take, F2 leave"
@@ -248,8 +256,8 @@ class Arena:
                 if task and task.done():
                     task.result()
                     task = None
-                if self.status != caption:
-                    caption = self.status
+                if self.title_text() != caption:
+                    caption = self.title_text()
                     self.window.set_caption(caption)
                 self.draw(loop.time())
                 self.window.flip()
