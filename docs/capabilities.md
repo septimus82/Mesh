@@ -235,7 +235,8 @@ without a line here.
   edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.
   [mesh_scene_spec.md](mesh_scene_spec.md)
-- **Saves** - exported games keep each player's saves and settings in their own folder.
+- **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can
+  skip the "Game saved" toast: `window.save_manager.save_game(slot, quiet=True)` (a failed save still says so).
   [save_roundtrip.md](save_roundtrip.md)
 
 ## Sound
