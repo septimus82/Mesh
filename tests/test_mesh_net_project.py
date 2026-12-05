@@ -25,15 +25,18 @@ from mesh_net.scene_room import (
     Prediction,
     SceneRoom,
     Unsupported,
+    activator_gate,
     check_state,
     coop_files,
     disposable_project,
+    flag_gates,
     parse_input,
     project_files,
     strip_unknown,
 )
 from mesh_net.server import Server, project_room
 from mesh_net.world import WORLD_FILE, scene_file
+from tests.net_tmp import private_temp
 
 pytestmark = [pytest.mark.integration]
 
@@ -162,10 +165,10 @@ def test_the_server_hosts_a_project_room_on_loopback_without_writing_the_project
     room = room_of(project)
     before = listing(project)
 
-    async def run() -> None:
+    async def run(env: dict[str, str]) -> None:
         proc = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "mesh_net.server", "--project", str(project), "--scene", "yard", "--port", "0",
-            cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
         lines = []
         try:
             async with asyncio.timeout(60):
@@ -182,8 +185,24 @@ def test_the_server_hosts_a_project_room_on_loopback_without_writing_the_project
             proc.kill()
             await proc.wait()
 
-    asyncio.run(run())
+    with private_temp() as (env, _):  # (a killed server can't remove its copy of the project: its temp folder goes)
+        asyncio.run(run(env))
     assert listing(project) == before
+
+
+def test_a_conditional_activator_gate_counts_in_the_keys_the_behaviour_reads() -> None:
+    """``flags``/``forbidden_flags`` and the entity's own data, as ConditionalActivator merges them: else a window
+    hides the entity while the server keeps it solid."""
+    gated = {"behaviours": ["ConditionalActivator"]}
+    scene = {"settings": {}, "entities": [
+        {**gated, "id": "a", "behaviour_config": {"ConditionalActivator": {"flags": ["raid"]}}},
+        {**gated, "id": "b", "behaviour_config": {"ConditionalActivator": {"forbidden_flags": ["raid"]}}},
+        {**gated, "id": "c", "flags": ["raid"]},
+        {**gated, "id": "d"}]}
+    assert flag_gates(scene)[2] == ["a", "b", "c"]
+    assert activator_gate(scene["entities"][0]) == {"require_flags": ["raid"], "forbid_flags": []}
+    assert activator_gate(scene["entities"][1]) == {"require_flags": [], "forbid_flags": ["raid"]}
+    assert activator_gate({"id": "e"}) is None
 
 
 def test_the_command_line_has_no_host_and_checks_its_options(monkeypatch: pytest.MonkeyPatch,

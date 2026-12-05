@@ -486,9 +486,20 @@ def flag_gates(scene: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
                   if isinstance(s, dict) and isinstance(gate := s.get("show_when"), dict)
                   and (gate.get("require_flags") or gate.get("forbid_flags"))]
     entities = [str(e.get("id")) for e in scene["entities"] if e.get("require_flags") or e.get("forbid_flags")]
-    activated = [str(e.get("id")) for e in scene["entities"] if (c := config(e, "ConditionalActivator")) is not None
-                 and (c.get("require_flags") or c.get("forbid_flags"))]
+    activated = [str(e.get("id")) for e in scene["entities"] if (g := activator_gate(e)) is not None
+                 and (g["require_flags"] or g["forbid_flags"])]
     return structures, entities, activated
+
+
+def activator_gate(entity: dict[str, Any]) -> dict[str, Any] | None:
+    """An entity's ConditionalActivator flags as the behaviour reads them (its entity data merged with its settings,
+    ``flags``/``forbidden_flags`` as aliases), in the keys engine.scene_entity_gating reads; None without one."""
+    c = config(entity, "ConditionalActivator")
+    if c is None:
+        return None
+    merged = {**entity, **c}
+    return {"require_flags": merged.get("require_flags") or merged.get("flags") or [],
+            "forbid_flags": merged.get("forbid_flags") or merged.get("forbidden_flags") or []}
 
 
 def flag_reasons(scene: dict[str, Any]) -> list[str]:
@@ -707,7 +718,7 @@ class SceneRoom:
             kept = [e for e in scene["entities"] if str(e.get("id")) not in entities or fresh(e)]
             # (a window keeps a hidden ConditionalActivator's entity, invisible: here it stays, neither solid nor run)
             inert = {str(e.get("id")) for e in kept if str(e.get("id")) in activated
-                     and not fresh(config(e, "ConditionalActivator") or {})}
+                     and not fresh(activator_gate(e) or {})}
             self.stripped += [f"structure '{i}' depends on game flags: {'hidden' if i in hide else 'shown'}, as with "
                               "no flag set" for i in structures]
             shown = {str(e.get("id")) for e in kept}
