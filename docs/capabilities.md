@@ -160,7 +160,9 @@ without a line here.
   commit, land once and recover; engages a target in sight on its level within `aggro_range`, never leaves
   `leash_range` of home. A pattern with `telegraph` shows its area on an HD-2D floor while winding up. `Effect`: a
   short frame strip (slash, spark, shield) that removes itself. Entity field `respawn: true`: back each time its room
-  is entered. Limits: prototype; single player (`mesh_net` does not run them); telegraphs draw in HD-2D rooms only.
+  is entered. Combat waits while a conversation shows or input is locked (a cutscene). Limits: prototype; single
+  player (`mesh_net` does not run them); telegraphs draw in HD-2D rooms only; a cutscene that locks input can't wait
+  for a combat event (nothing fights during it).
 - **Coin drops** - a `DropTable` with `coins` (tiers `{"value": 100, "sprite": "assets/sprites/coin_gold.png"}`,
   optional `sound`, `scale`) drops its rolled gold as coins, biggest first (123: 1 x 100, 2 x 10, 3 x 1), scattered
   round where the enemy fell (clear of walls; `scatter`: [nearest, farthest] px, default [8, 22], wider for big enemies), popping out 0.07 s apart and bouncing; the player walks into one to
