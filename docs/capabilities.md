@@ -39,6 +39,12 @@ without a line here.
   close, wide; view, pitch, fov, height, bounded, ortho).
 - **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
   `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
+- **Light changes while a room is shown** - game Python `engine.hd2d.runtime.set_hd2d_light(window, seconds=...,
+  sun=, sun_color=, sun_intensity=, ambient=, ambient_color=, sky=, lamps=, post=, haze=, reset=)` eases the shown
+  HD-2D room's light there on the game clock (stops while paused; values as `settings.hd2d` writes them; `lamps`
+  scales the room's lamps; `reset=True` goes back to the room's own light, named keys excepted); `post` and `haze`
+  switch at once. Runtime only: not saved, the next room or a load shows its own light. Lamp heads keep their glow.
+  No room edit, cutscene or dialogue action.
 - **Distant backdrop** - a panorama picture behind everything, in place of the sky colour, as if infinitely far and
   fixed to the world: turning the camera scrolls it, tilting it moves it up or down, moving it never shifts it; hard
   pixels, square on screen. `settings.hd2d.backdrop`: `image`; `span` (degrees round the camera its width covers,

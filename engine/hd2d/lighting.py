@@ -348,6 +348,7 @@ class Lighting:
         self.sun_vp = sun_matrix(self.sun, world_lo, world_hi)
         self.lamps = [lamp for lamp in settings.lights][:MAX_LIGHTS]
         self.extra_lamps: list[Any] = []  # this frame's (campfires: engine.fire), after the room's; no shadow maps
+        self.lamp_scale = 1.0  # the room's lamps' brightness, scaled at runtime (set_hd2d_light, E33)
         self.lamp_slots: list[int] = []
         self.face_vps: list[list[list[float]]] = []
         slot = 0
@@ -428,7 +429,8 @@ class Lighting:
         for i, lamp in enumerate(lamps):
             pos[i * 4: i * 4 + 4] = [*self._lamp_pos(lamp), lamp.radius / PIXELS_PER_METRE]
             slot = self.lamp_slots[i] if i < len(self.lamps) else -1
-            col[i * 4: i * 4 + 4] = [*(c * lamp.intensity for c in lamp.color), float(slot)]
+            scale = self.lamp_scale if i < len(self.lamps) else 1.0
+            col[i * 4: i * 4 + 4] = [*(c * lamp.intensity * scale for c in lamp.color), float(slot)]
         program["u_light_pos"] = tuple(pos)
         program["u_light_col"] = tuple(col)
         faces = [_column_major(m) for m in self.face_vps] + [_column_major([[1.0 if r == c else 0.0 for c in range(4)]

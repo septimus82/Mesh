@@ -904,6 +904,8 @@ class Hd2dRenderer:
         if settings.scatter:
             self.ensure_scatter(settings.scatter)
         self.lighting = Lighting(ctx, self.arcade, settings, *self.world_box())
+        self.light_ease: dict[str, tuple[Any, Any, float, float]] = {}  # key: (from, to, s, s run) (set_hd2d_light)
+        self.room_settings = settings  # as built: the light set_hd2d_light(reset=True) goes back to, whatever replaces .settings
         self.lighting.set_fixtures(settings.structures, self.models)  # each lamp's own lantern (lamp_fixtures)
 
     def world_box(self) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
