@@ -1064,8 +1064,12 @@ class GameWindow(engine.optional_arcade.arcade.Window):
 
             release_surface_fx(self)
         arcade = engine.optional_arcade.arcade
+        # arcade's own record of the active window: arcade.get_window may be patched by a test (a stand-in) while
+        # pyglet collects a leftover window, and arcade.Window.close sets the active window to None either way
+        get_active = getattr(getattr(arcade, "window_commands", None), "get_window", None) or getattr(
+            arcade, "get_window", None)
         try:
-            active = arcade.get_window() if callable(getattr(arcade, "get_window", None)) else None
+            active = get_active() if callable(get_active) else None
         except RuntimeError:  # no active window
             active = None
         base_close = getattr(arcade.Window, "close", None)
