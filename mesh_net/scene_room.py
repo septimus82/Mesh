@@ -430,9 +430,17 @@ def project_files(root: Path, skipped: list[str] | None = None) -> dict[str, byt
         for name in list(dirs):
             if name in (".mesh", ".git"):
                 dirs.remove(name)
-            elif indirect(str(here / name)):
+                continue
+            where = (here / name).relative_to(root).as_posix()
+            try:
+                link = indirect(str(here / name))
+            except OSError as exc:  # (inside a folder without search permission)
                 dirs.remove(name)
-                left.append(f"'{(here / name).relative_to(root).as_posix()}/' is a link or junction: not copied")
+                left.append(f"'{where}/' can't be read ({exc.strerror or type(exc).__name__}): not copied")
+                continue
+            if link:
+                dirs.remove(name)
+                left.append(f"'{where}/' is a link or junction: not copied")
         for name in names:
             if name in (".mesh", ".git"):
                 continue

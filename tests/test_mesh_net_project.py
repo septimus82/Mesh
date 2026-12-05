@@ -651,7 +651,7 @@ def test_a_git_or_mesh_file_and_an_unreadable_folder_are_left_out(project: Path,
 # ---- POSIX-shaped files (the Linux portability review): faked here, so Windows and Linux both run them ------------
 def test_a_file_or_an_entry_that_cant_be_read_is_named_not_a_crash(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An unreadable file (mode 0600 of another user) and an entry of a folder without search permission."""
-    write(project, {"assets/private.json": b"{}", "assets/nosearch/a.json": b"{}"})
+    write(project, {"assets/private.json": b"{}", "assets/nosearch/a.json": b"{}", "assets/nosearch/sub/b.json": b"{}"})
     real_read, real_lstat = Path.read_bytes, os.lstat
 
     def read_bytes(self: Path) -> bytes:
@@ -671,6 +671,8 @@ def test_a_file_or_an_entry_that_cant_be_read_is_named_not_a_crash(project: Path
     assert "assets/private.json" not in files and "assets/nosearch/a.json" not in files and COOP_SCENE in files
     assert "'assets/private.json' can't be read (Permission denied): not copied" in skipped
     assert "'assets/nosearch/a.json' can't be read (Permission denied): not copied" in skipped
+    assert "'assets/nosearch/sub/' can't be read (Permission denied): not copied" in skipped  # (a folder in it too)
+    assert "assets/nosearch/sub/b.json" not in files
 
 
 def test_a_world_file_that_is_a_pipe_or_link_is_never_read(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
