@@ -226,13 +226,15 @@ def ground_for(terrain: Any, flat: tuple[tuple[float, float], tuple[float, float
                waters: list[tuple[Any, tuple[float, float], float]],
                footprints: list[tuple[float, float, float, float, float]], margin: float = 0.3 * PX,
                spots: Iterable[tuple[float, float]] = (), clear: float = 1.0 * PX, rivers: Any = (),
-               ponds: Any = ()) -> Ground:
+               ponds: Any = (), shapes: Iterable[tuple[float, float, float, float, Any]] = ()) -> Ground:
     """A room's ``Ground``: its sculpted ``terrain`` (engine.hd2d.terrain.Terrain), else the ``flat`` ground (from,
     to, elevation px); ``waters``: (engine.water.Water, centre px, level px); ``footprints``: structures as (x, y,
     half width, half depth, turn degrees) px, kept ``margin`` px clear; ``spots``: where people step in and out
     (doors, arrivals, the player's start, the ends of stairs and bridges), kept ``clear`` px clear; ``rivers``: the
     room's rivers (engine.hd2d.river.River), their water where their ribbons lie (#461 R3), not in the ponds
-    (``ponds``, engine.hd2d.river.Pond) they flow into (R4)."""
+    (``ponds``, engine.hd2d.river.Pond) they flow into (R4); ``shapes``: structures drawn without colliders (a path,
+    lanes) by their triangles seen from above, kept ``margin`` px clear (E13): each (x, y px, turn degrees, px a model
+    metre, (its model's box, [(a, b, c, the triangle's box), ...]) in the model's own space, m)."""
     from engine import water as water_mod  # noqa: PLC0415
     from engine.hd2d.river import RiverIndex  # noqa: PLC0415
 
@@ -256,19 +258,51 @@ def ground_for(terrain: Any, flat: tuple[tuple[float, float], tuple[float, float
     spot_list = list(spots)
     near_side = clear * 1.6  # (towards the camera, south: what stands there is drawn over a character's feet)
 
+    boxes = []  # (its turn's cosine and sine worked out once, and how far its corners reach: most points are further)
+    for cx, cy, hw, hd, turn in footprints:
+        a = math.radians(-turn)
+        boxes.append((cx, cy, hw, hd, math.cos(a), math.sin(a), math.hypot(hw + margin, hd + margin) + 1e-6))
+    drawn = []  # (a point is taken into its model's space; the margin there is margin / k)
+    for sx, sy, turn, k, (box, tris) in shapes:
+        a, far = math.radians(turn), max(math.hypot(box[u], box[v]) for u in (0, 2) for v in (1, 3))
+        drawn.append((sx, sy, math.cos(a), math.sin(a), k, margin / k, box, far * k + 1.5 * margin + 1e-6, tris))
+
     def structure(x: float, y: float) -> bool:
         if any((x - sx) ** 2 + (y - sy) ** 2 < (near_side if y < sy else clear) ** 2 for sx, sy in spot_list):
             return True
-        for cx, cy, hw, hd, turn in footprints:
-            a = math.radians(-turn)
-            lx = (x - cx) * math.cos(a) - (y - cy) * math.sin(a)
-            ly = (x - cx) * math.sin(a) + (y - cy) * math.cos(a)
+        for cx, cy, hw, hd, c, sn, reach in boxes:
+            if abs(x - cx) > reach or abs(y - cy) > reach:
+                continue
+            lx = (x - cx) * c - (y - cy) * sn
+            ly = (x - cx) * sn + (y - cy) * c
             if abs(lx) <= hw + margin and abs(ly) <= hd + margin:
+                return True
+        for sx, sy, c, sn, k, m, (x0, y0, x1, y1), reach, tris in drawn:
+            dx, dy = x - sx, y - sy
+            if abs(dx) > reach or abs(dy) > reach:
+                continue
+            lx, ly = (dx * c + dy * sn) / k, (dy * c - dx * sn) / k
+            if x0 - m <= lx <= x1 + m and y0 - m <= ly <= y1 + m and any(
+                    t[3][0] - m <= lx <= t[3][2] + m and t[3][1] - m <= ly <= t[3][3] + m and _near(lx, ly, m, t)
+                    for t in tris):
                 return True
         return False
 
     material = terrain.material_at if terrain is not None else (lambda x, y: "grass")
     return Ground(surface, material, water, structure)
+
+
+def _near(x: float, y: float, margin: float, tri: Any) -> bool:
+    """Whether the square ``margin`` px round (x, y) meets the triangle ``tri`` (its three corners, px; its box is
+    the caller's test): no edge of the triangle has the square wholly outside it. A flat one (a wall seen from above)
+    is its line."""
+    for p, q, r in ((tri[0], tri[1], tri[2]), (tri[1], tri[2], tri[0]), (tri[2], tri[0], tri[1])):
+        nx, ny = q[1] - p[1], p[0] - q[0]
+        if nx * (r[0] - p[0]) + ny * (r[1] - p[1]) > 0:  # (pointing away from the third corner)
+            nx, ny = -nx, -ny
+        if nx * (x - p[0]) + ny * (y - p[1]) > margin * (abs(nx) + abs(ny)):
+            return False
+    return True
 
 
 @dataclass

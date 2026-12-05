@@ -254,3 +254,73 @@ def test_a_model_on_a_slope_stands_on_its_lowest_ground() -> None:
 
     assert foot_height(slope, 100.0, 50.0, 20.0, 0.0) == 80.0, "the low side touches: nothing floats"
     assert foot_height(lambda x, y: 7.0, 100.0, 50.0, 20.0, 33.0) == 7.0
+
+
+# --- E13 (#806): scatter keeps off where a structure stands on the ground, not off its whole box --------------------
+
+def _model(colliders: list[tuple[str, tuple[float, float, float], tuple[float, float, float]]],
+           quads: list[tuple[float, ...]]) -> Any:
+    """A model in memory: ``colliders`` (kind, lo, hi; m) and drawn flat quads (x0, y0, x1, y1; m, at z 0), or
+    triangles (x0, y0, x1, y1, x2, y2)."""
+    from array import array  # noqa: PLC0415
+
+    from engine.hd2d.glb import Collider, Material, Model, Part  # noqa: PLC0415
+
+    parts = []
+    for q in quads:
+        corners = list(zip(q[::2], q[1::2])) if len(q) == 6 else [(q[0], q[1]), (q[2], q[1]), (q[2], q[3]), (q[0], q[3])]
+        vertices = array("f", [c for x, y in corners for c in (x, y, 0, 0, 0, 1, 0, 0)])
+        parts.append(Part("quad", Material("m", None), vertices, array("I", [0, 1, 2, 0, 2, 3][:len(corners) * 3 - 6])))
+    return Model(Path("in_memory.glb"), parts, [Collider(n, kind, [], lo, hi) for n, (kind, lo, hi) in
+                                               enumerate(colliders)])
+
+
+def _ground_with(model: Any, rotation: float = 0.0) -> Any:
+    room = _room()
+    room["settings"]["hd2d"]["structures"] = [{"id": "s", "model": "m.glb", "x": 512.0, "y": 384.0,
+                                               "rotation": rotation}]
+    return ops.scatter_context(room, {"m.glb": model})[0]
+
+
+def test_an_l_shaped_house_leaves_its_corner_free_and_its_overhang_too() -> None:
+    house = _model([("wall", (-3.0, -1.0, 0.0), (3.0, 1.0, 3.0)),  # an L: a wing along x ...
+                    ("wall", (-3.0, -1.0, 0.0), (-1.0, 5.0, 3.0)),  # ... and one up y
+                    ("wall", (1.0, 1.0, 2.5), (3.0, 5.0, 3.0))],  # a beam overhead, over the L's corner
+                   [(-3.0, -1.0, 3.0, 5.0)])  # its roof covers the whole box
+    for turn in (0.0, 90.0, 33.0):
+        ground = _ground_with(house, turn)
+        a = math.radians(turn)
+
+        def at(x: float, y: float, a: float = a) -> tuple[float, float]:
+            return 512 + PX * (x * math.cos(a) - y * math.sin(a)), 384 + PX * (x * math.sin(a) + y * math.cos(a))
+
+        assert ground.structure(*at(0.0, 0.0)) and ground.structure(*at(-2.0, 4.0)), turn  # the two wings
+        assert ground.structure(*at(1.1, 1.1)), turn  # (0.3 m clear of its walls)
+        assert not ground.structure(*at(2.0, 3.0)), turn  # the corner of the L, under the beam: free (its box: not)
+
+
+def test_a_path_without_colliders_is_kept_off_where_it_is_drawn() -> None:
+    lanes = _model([], [(-6.0, -0.5, 6.0, 0.5), (-0.5, 0.5, 0.5, 6.0),  # two lanes, a T, and a triangle
+                        (6.0, -0.5, 10.0, -0.5, 6.0, 3.5)])
+    ground = _ground_with(lanes)
+    assert ground.structure(512 + 5 * PX, 384) and ground.structure(512, 384 + 5 * PX)  # on the lanes
+    assert ground.structure(512 + 4 * PX, 384 + 0.7 * PX)  # (0.3 m clear of their edge)
+    assert not ground.structure(512 + 4 * PX, 384 + 4 * PX)  # between them: its box held this too, before
+    assert not ground.structure(512 + 4 * PX, 384 + 0.9 * PX)
+    assert ground.structure(512 + 7 * PX, 384 + 2 * PX) and ground.structure(512 + 8 * PX, 384 + 1.6 * PX)
+    assert not ground.structure(512 + 9 * PX, 384 + 2.5 * PX)  # (in the triangle's box, not near it)
+
+
+def test_a_structure_whose_footprint_is_its_box_keeps_scatter_off_exactly_as_before() -> None:
+    crate = _model([("solid", (-0.5, -0.5, 0.0), (0.5, 0.5, 1.0))], [(-0.5, -0.5, 0.5, 0.5)])
+    for turn in (0.0, 30.0):
+        ground = _ground_with(crate, turn)
+        a, margin = math.radians(-turn), 0.3 * PX
+
+        def before(x: float, y: float, a: float = a) -> bool:  # (the old rule, with the model's box)
+            lx = (x - 512) * math.cos(a) - (y - 384) * math.sin(a)
+            ly = (x - 512) * math.sin(a) + (y - 384) * math.cos(a)
+            return abs(lx) <= 0.5 * PX + margin and abs(ly) <= 0.5 * PX + margin
+
+        points = [(512 + dx * 0.37, 384 + dy * 0.41) for dx in range(-90, 91) for dy in range(-90, 91)]
+        assert [ground.structure(*p) for p in points] == [before(*p) for p in points], turn

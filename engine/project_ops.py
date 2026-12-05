@@ -4160,19 +4160,22 @@ def scatter_context(scene: Doc, models: Any = None) -> tuple[Any, list[tuple[str
                 if isinstance(value, list) and len(value) > 1 and all(
                         isinstance(p, dict) and isinstance(p.get("x"), (int, float)) for p in value):
                     routes.append((f"{name}'s route", [at] + [(float(p["x"]), float(p.get("y", 0))) for p in value]))
-    footprints = []
+    footprints: list[tuple[float, float, float, float, float]] = []
+    shapes: list[tuple[float, float, float, float, Any]] = []
     for s in structures(scene):
         if not isinstance(s, dict) or not isinstance(s.get("x"), (int, float)) or not isinstance(s.get("y"), (int, float)):
             continue
         model = (models or {}).get(s.get("model")) or _model_read(str(s.get("model")))
-        box = model.bounds() if model is not None and model.parts else None
         scale, turn = float(s.get("scale") or 1.0), float(s.get("rotation") or 0.0)
-        (x0, y0, _z0), (x1, y1, _z1) = box or ((-1.0, -1.0, 0.0), (1.0, 1.0, 0.0))
         a = math.radians(turn)
-        mx, my = (x0 + x1) / 2 * scale * PX_PER_M, (y0 + y1) / 2 * scale * PX_PER_M
-        cx, cy = float(s["x"]) + mx * math.cos(a) - my * math.sin(a), float(s["y"]) + mx * math.sin(a) + my * math.cos(a)
-        hw, hd = (x1 - x0) / 2 * scale * PX_PER_M, (y1 - y0) / 2 * scale * PX_PER_M
-        footprints.append((cx, cy, hw, hd, turn))
+        boxes, drawn = _ground_footprint(model)
+        for x0, y0, x1, y1 in boxes:
+            mx, my = (x0 + x1) / 2 * scale * PX_PER_M, (y0 + y1) / 2 * scale * PX_PER_M
+            cx, cy = float(s["x"]) + mx * math.cos(a) - my * math.sin(a), float(s["y"]) + mx * math.sin(a) + my * math.cos(a)
+            hw, hd = (x1 - x0) / 2 * scale * PX_PER_M, (y1 - y0) / 2 * scale * PX_PER_M
+            footprints.append((cx, cy, hw, hd, turn))
+        if drawn is not None:
+            shapes.append((float(s["x"]), float(s["y"]), turn, scale * PX_PER_M, drawn))
         for col in model.colliders if model is not None else ():  # where a raised floor comes down to the ground:
             if col.kind not in ("floor", "solid") or not col.triangles:  # the foot of stairs or a ramp (not every
                 continue  # side of a crate, a wall or a bridge's railing)
@@ -4186,7 +4189,46 @@ def scatter_context(scene: Doc, models: Any = None) -> tuple[Any, list[tuple[str
     from engine.hd2d.river import ponds_of  # noqa: PLC0415
 
     return ground_for(terrain, flat, waters, footprints, spots=[at for _label, at in spots],
-                      rivers=_parsed_rivers(scene), ponds=ponds_of(entities(scene))), spots, routes
+                      rivers=_parsed_rivers(scene), ponds=ponds_of(entities(scene)), shapes=shapes), spots, routes
+
+
+GROUND_REACH_M = 0.5  # a collider whose bottom is below this (m, in its model) stands on the ground: scatter keeps off it
+
+
+def _ground_footprint(model: Any) -> tuple[list[tuple[float, float, float, float]], Any]:
+    """Where a structure's model stands on the ground, in its own space (m), for scatter to keep off (E13): the boxes
+    (x0, y0, x1, y1) of its colliders that reach the ground (not a bridge's deck, a lintel or a roof overhead), so an
+    L-shaped house leaves its corner free; a model with no colliders (a path, lanes, a rug) by its drawn triangles
+    seen from above (x, y), so the meadow grows between its lanes. A model whose one collider is its drawn box (a
+    crate, a hedge) is kept off exactly as before; one that can't be read, or draws nothing, is 2 x 2 m."""
+    if model is None or not model.parts:
+        return [(-1.0, -1.0, 1.0, 1.0)], None
+    if not model.colliders:
+        return [], _drawn_triangles(model)
+    return [(c.lo[0], c.lo[1], c.hi[0], c.hi[1]) for c in model.colliders if c.lo[2] < GROUND_REACH_M], None
+
+
+def _drawn_triangles(model: Any) -> Any:
+    """A model's drawn triangles as seen from above, in its own space (m), as ``engine.hd2d.scatter.ground_for``'s
+    ``shapes`` take them: (their box, [(a, b, c, the triangle's box), ...]). Worked out once a model (it never changes
+    once read), for the last few hundred models."""
+    kept = _DRAWN.get(id(model))
+    if kept is None or kept[0] is not model:
+        if len(_DRAWN) >= 256:
+            _DRAWN.clear()
+        tris = []
+        for part in model.parts:
+            v, ix = part.vertices, part.indices
+            for k in range(0, len(ix) - 2, 3):
+                tri = tuple((v[8 * i], v[8 * i + 1]) for i in ix[k:k + 3])
+                xs, ys = [p[0] for p in tri], [p[1] for p in tri]
+                tris.append((*tri, (min(xs), min(ys), max(xs), max(ys))))
+        (x0, y0, _z0), (x1, y1, _z1) = model.bounds()
+        kept = _DRAWN[id(model)] = (model, ((x0, y0, x1, y1), tris))
+    return kept[1]
+
+
+_DRAWN: dict[int, tuple[Any, Any]] = {}  # id(model) -> (model, its drawn triangles: _drawn_triangles)
 
 
 def _parsed_rivers(scene: Doc, strict: bool = False) -> tuple[Any, ...]:
