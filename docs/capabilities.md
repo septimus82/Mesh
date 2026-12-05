@@ -153,6 +153,14 @@ without a line here.
 
 - **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
   `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
+- **Telegraphed melee (prototype C1)** - on fixed 20 Hz combat ticks (engine.combat_phases). The player's `AutoAttack`:
+  Space engages the nearest enemy in front (pressed again: cancels), swings every `swing_interval` while it is in
+  `reach`, at most one approach step (no chasing); Heavy Strike (F) on a cooldown; Guard (Left Shift, held) cuts damage
+  by `guard_share` and drops a swing still winding up. An enemy's `PatternAttacker`: attack patterns that wind up,
+  commit, land once and recover; engages a target in sight on its level within `aggro_range`, never leaves
+  `leash_range` of home. A pattern with `telegraph` shows its area on an HD-2D floor while winding up. `Effect`: a
+  short frame strip (slash, spark, shield) that removes itself. Entity field `respawn: true`: back each time its room
+  is entered. Limits: prototype; single player (`mesh_net` does not run them); telegraphs draw in HD-2D rooms only.
 - **Coin drops** - a `DropTable` with `coins` (tiers `{"value": 100, "sprite": "assets/sprites/coin_gold.png"}`,
   optional `sound`, `scale`) drops its rolled gold as coins, biggest first (123: 1 x 100, 2 x 10, 3 x 1), scattered
   round where the enemy fell (clear of walls; `scatter`: [nearest, farthest] px, default [8, 22], wider for big enemies), popping out 0.07 s apart and bouncing; the player walks into one to

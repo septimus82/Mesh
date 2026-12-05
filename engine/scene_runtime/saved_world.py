@@ -194,7 +194,8 @@ def compose(save: dict[str, Any], room: dict[str, Any], room_path: str) -> dict[
     have = {i for i in map(_id, kept) if i}
     removed = _removed(save, room_path)
     added = [copy.deepcopy(e) for e in room.get("entities") or []
-             if _id(e) and _id(e) not in have and (_id(e) not in removed or is_player_entity_payload(e))]  # (#750)
+             if _id(e) and _id(e) not in have
+             and (_id(e) not in removed or is_player_entity_payload(e) or e.get("respawn") is True)]  # (#750)
     out["entities"] = kept + added
     if "state" in save:
         out["state"] = copy.deepcopy(save["state"])

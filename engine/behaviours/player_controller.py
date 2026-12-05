@@ -51,6 +51,10 @@ class PlayerController(Behaviour):
     def update(self, dt: float) -> None:
         speed = self.speed
         input_manager = getattr(self.window, "input", None)
+        sprite_any: Any = self.entity
+        intent = getattr(sprite_any, "mesh_move_intent", None)  # (asked anew each frame: whoever asked may be gone)
+        if intent is not None:
+            sprite_any.mesh_move_intent = None
 
         if self._player_input_disabled():
             if input_manager is not None:
@@ -95,6 +99,9 @@ class PlayerController(Behaviour):
             if optional_arcade.arcade.key.D in keys:
                 vx += 1.0
 
+        if vx == 0.0 and vy == 0.0:  # no key held: a behaviour may walk the player (AutoAttack following its target)
+            if isinstance(intent, tuple) and len(intent) == 2:
+                vx, vy = float(intent[0]), float(intent[1])
         if vx != 0.0 or vy != 0.0:
             length = (vx**2 + vy**2) ** 0.5
             vx = (vx / length) * speed
