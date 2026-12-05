@@ -50,3 +50,17 @@ def test_closing_a_closed_window_again_changes_nothing(monkeypatch: pytest.Monke
         assert optional_arcade.arcade.get_window() is second
     finally:
         dispose_game_window(second)
+
+
+def test_first_close_inside_a_patched_get_window_keeps_the_active_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A leftover window collected (so closed for the first time) while a test patches ``get_window`` to a stand-in
+    made the stand-in arcade's window: a SpriteList in a later test then failed on ``get_window().ctx``."""
+    first = _window()
+    second = _window()  # the active window now
+    try:
+        monkeypatch.setattr(optional_arcade.arcade, "get_window", lambda: object())
+        first.close()  # (as pyglet's __del__ does for a window never closed)
+        monkeypatch.undo()
+        assert optional_arcade.arcade.get_window() is second
+    finally:
+        dispose_game_window(second)

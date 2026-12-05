@@ -1075,7 +1075,9 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         # closes a window when it is garbage-collected, at an unpredictable moment): the window in use then
         # lost its context mid-frame ("No window is active"). Closing another window keeps the active one.
         set_window = getattr(arcade, "set_window", None)
-        if active is not None and active is not self and callable(set_window):
+        # Only a real window: a test patching get_window() to a stand-in while an old window is collected must not
+        # make the stand-in arcade's window for every test after it.
+        if isinstance(active, arcade.Window) and active is not self and callable(set_window):
             set_window(active)
 
     def on_resize(self, width: int, height: int) -> None:
