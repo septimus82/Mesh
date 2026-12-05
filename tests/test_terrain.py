@@ -391,3 +391,80 @@ def test_the_cli_sculpts_a_room_that_isn_t_the_first(tmp_path: Path) -> None:
     assert result["ok"], result
     fresh = Project(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
     assert fresh.scene(other)["settings"]["hd2d"]["ground"]["terrain"]["chunks"]
+
+
+# --- E14a (#806): the border's skirt stops at the water's surface ----------------------------------------------------
+
+def _skirted(seed: int = 7) -> Terrain:
+    """A ground whose border leaves its base level here and there (skirts), every height exact in binary."""
+    rng = random.Random(seed)
+    t = Terrain((-32.0, 16.0), (600.0, 520.0), 3.0, 16)
+    for j in range(t.ny + 1):
+        for i in range(t.nx + 1):
+            if rng.random() < 0.6:
+                t.heights[i + j * (t.nx + 1)] = rng.choice((0.0, 0.0, -90.0, 60.0, 12.5, -30.25))
+    return t
+
+
+def _mesh_digest(t: Terrain) -> str:
+    import hashlib  # noqa: PLC0415
+
+    h = hashlib.sha256()
+    cx, cy = t.chunk_count()
+    for cj in range(cy):
+        for ci in range(cx):
+            for part in t.chunk_mesh(ci, cj):
+                h.update(part.tobytes())
+    return h.hexdigest()
+
+
+def _skirt_vertices(t: Terrain) -> list[tuple[float, ...]]:
+    cx, cy = t.chunk_count()
+    steep = [t.chunk_mesh(ci, cj)[1] for cj in range(cy) for ci in range(cx)]
+    return [tuple(s[k:k + 8]) for s in steep for k in range(0, len(s), 8) if s[k + 5] == 0.0]  # (normal z 0: a wall)
+
+
+def test_a_room_without_water_draws_its_ground_byte_for_byte_as_before() -> None:
+    # recorded from the code before E14a (f005ef19's terrain.py); sha256 of every chunk's gentle and steep vertices
+    before = "9ad3364e244aa35748e56fab58a5cced2bf249460c49f64b4b6efb25c6b6ed10"
+    t = _skirted()
+    assert _skirt_vertices(t)  # (there are skirts to keep)
+    assert _mesh_digest(t) == before
+    t.set_edge_water(lambda x, y: None)  # (water nowhere on its border)
+    assert t.edge_water == {} and _mesh_digest(t) == before
+    t.set_edge_water(lambda x, y: -1000.0)  # (water everywhere, but below every border corner: none covered)
+    assert t.edge_water and _mesh_digest(t) == before
+
+
+def test_no_skirt_stands_out_of_water_over_a_lowered_border() -> None:
+    t = Terrain((0.0, 0.0), (320.0, 320.0), 0.0, 16)
+    for j in range(7):  # a bay along the south edge, 2.7 m below the ground
+        for i in range(t.nx + 1):
+            t.heights[i + j * (t.nx + 1)] = -86.4
+    dry = _skirt_vertices(t)
+    assert max(v[2] for v in dry) == 0.0  # (the bug: an earth wall from the bay's bed up to the ground's level)
+    level = -52.8  # water 1.65 m below the ground, over the bay (and nowhere else)
+    t.set_edge_water(lambda x, y: level if y <= 6 * 16 else None)
+    wet = _skirt_vertices(t)
+    assert len(wet) == len(dry)  # (the same walls: only their tops move)
+    for (x, y, z, *_r), (_x, _y, z0, *_s) in zip(wet, dry):
+        if y == 0.0:  # the south edge, all under water: from below the bed up to the water's surface, no higher
+            assert z == pytest.approx(level / PX, abs=1e-6) if z0 == 0.0 else z == z0
+        if y > 6 * 16 / PX:  # the dry border beyond the bay: as it was
+            assert z == z0
+    assert min(v[2] for v in wet) == min(v[2] for v in dry)  # (still closed below the water)
+    t.set_edge_water(lambda x, y: 10.0)  # water above the ground's level: the wall is under it anyway, as it was
+    assert _skirt_vertices(t) == dry
+
+
+def test_the_skirt_follows_the_rooms_ponds_and_rivers_but_not_a_gated_pond() -> None:
+    from engine.hd2d.river import Pond, parse_river, water_level  # noqa: PLC0415
+
+    sea = water.parse_water({"preset": "pond", "shape": "rect", "width": 400, "height": 200})
+    pond = Pond("sea", (160.0, 40.0), -52.8, sea)
+    level_at = water_level((), (pond,))
+    assert level_at(160.0, 0.0) == -52.8 and level_at(160.0, 300.0) is None
+    assert water_level((), (dataclasses.replace(pond, gated=True),))(160.0, 0.0) is None
+    river = parse_river({"id": "brook", "points": [[300, -40, 64, -20], [300, 400, 64, -20]]})
+    both = water_level((river,), (pond,))
+    assert both(300.0, 320.0) == pytest.approx(-20.0) and both(160.0, 0.0) == -52.8

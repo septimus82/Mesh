@@ -64,10 +64,13 @@ without a line here.
 - **Ground: sculpt, paint, edges** - `settings.hd2d.ground`; Studio **Sculpt** / **Paint**; room edits
   `sculpt_terrain`, `sculpt_terrain_stroke`, `flatten_all_terrain`, `paint_terrain_stroke`, `set_terrain_paint`,
   `clear_terrain_paint`, `set_terrain_edges`, `settle_on_ground`. Materials: grass, earth, stone, mud, sand. Paint
-  never changes where anyone can walk.
+  never changes where anyone can walk. Ground raised or lowered at the room's edge is closed by an earth skirt down
+  (or up) to the ground's level; under a pond's or river's water it stops at the water's surface.
 - **Scatter** - grass, flowers, bushes, reeds, rocks, branches, torches, banners, small trees, glowcaps, dripping rock,
   by brush and rules: `settings.hd2d.scatter`; Studio **Scatter**; room edits `scatter_stroke`, `set_scatter`,
-  `clear_scatter`, `clear_scatter_in_rivers`. A torch's flame lights nothing: add a lamp.
+  `clear_scatter`, `clear_scatter_in_rivers`. A torch's flame lights nothing: add a lamp. Off structures means off
+  where they stand on the ground: their colliders that reach it (not a deck or beam overhead), or, for a model without
+  colliders (a path, lanes), what it draws; not their whole box.
 - **Wind and moving decoration** - plants sway, gusts roll, torches flicker, banners stream: `settings.hd2d.motion`;
   Studio **Wind and motion**; room edit `set_motion`. The wind itself is `settings.wind` (below).
 - **Effect particles in 3D** - hit, pickup and death bursts and `ParticleEmitter` particles drawn on their character's

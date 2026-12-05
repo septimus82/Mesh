@@ -741,6 +741,22 @@ def ponds_of(entities: Any) -> tuple[Pond, ...]:
     return tuple(out)
 
 
+def water_level(rivers: tuple[River, ...], ponds: tuple[Pond, ...]) -> Callable[[float, float], float | None]:
+    """The water's level (px) at (x, y) px: the highest of the ponds' (not one shown only when flags say) and the
+    rivers' there, or None (dry). The sculpted ground's skirt stops at it (E14a, ``Terrain.set_edge_water``)."""
+    shown = [p for p in ponds if not p.gated]
+    flowing = RiverIndex(tuple(rivers), tuple(ponds))
+
+    def level_at(x: float, y: float) -> float | None:
+        levels = [p.level for p in shown if water_mod.inside(p.water, p.centre, (x, y))]
+        river = flowing.level_at(x / PX, y / PX) if flowing else None
+        if river is not None:
+            levels.append(river[0] * PX)
+        return max(levels) if levels else None
+
+    return level_at
+
+
 def capped(river: River, mouth: Mouth | None) -> tuple[float, float]:
     """The radii (m) of the round caps its free ends finish in (``ends``): at its source ("round", "round_source"),
     and at its last point ("round", "round_end") unless it flows into a pond there; 0: square."""
