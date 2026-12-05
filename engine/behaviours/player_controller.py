@@ -6,6 +6,7 @@ import math
 from typing import Any
 
 import engine.optional_arcade as optional_arcade
+from engine.hd2d.world import World as Hd2dWorld
 from engine.swallowed_exceptions import _log_swallow
 
 from ..animation_state import request_animation_state
@@ -15,6 +16,7 @@ from ..player_actions import (
     dispatch_attack_action,
     map_input_to_actions,
 )
+from .animator import FACINGS_8, NEAREST_4
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -61,6 +63,8 @@ class PlayerController(Behaviour):
                     self._action_state,
                 )
             self._sync_animation_state(0.0, 0.0)
+            blocked_sprite: Any = self.entity  # standing still: the Animator reads these (a scripted move is measured by position)
+            blocked_sprite.mesh_velocity_x = blocked_sprite.mesh_velocity_y = 0.0
             return
 
         decision = None
@@ -97,8 +101,9 @@ class PlayerController(Behaviour):
             vy = (vy / length) * speed
             self._update_facing_from_velocity(vx, vy)
         self._sync_animation_state(vx, vy)
-        self.entity.mesh_velocity_x = vx
-        self.entity.mesh_velocity_y = vy
+        sprite: Any = self.entity  # Mesh's own sprite attributes (mesh_*) are set dynamically
+        sprite.mesh_velocity_x = vx
+        sprite.mesh_velocity_y = vy
 
         before_x = float(getattr(self.entity, "center_x", 0.0))
         before_y = float(getattr(self.entity, "center_y", 0.0))
@@ -107,9 +112,12 @@ class PlayerController(Behaviour):
         scene_controller = getattr(self.window, "scene_controller", None)
         solid_sprites = getattr(scene_controller, "solid_sprites", None)
 
-        if solid_sprites is not None:
-            from engine.physics_runtime import move_entity_with_physics
-            move_entity_with_physics(self.entity, (vx * dt, vy * dt), solid_sprites)
+        hd2d_world = getattr(self.window, "hd2d_world", None)
+        if isinstance(hd2d_world, Hd2dWorld):  # an HD-2D room with floors: height-aware movement
+            hd2d_world.move(self.entity, (vx * dt, vy * dt), solid_sprites)
+        elif solid_sprites is not None:
+            from engine.physics_runtime import move_entity_with_physics, room_bounds
+            move_entity_with_physics(self.entity, (vx * dt, vy * dt), solid_sprites, room_bounds(self.window))
         else:
             # Fallback for legacy / headless without scene
             self.window.move_entity_with_collision(self.entity, vx * dt, vy * dt)
@@ -156,6 +164,10 @@ class PlayerController(Behaviour):
                 )
                 dispatch_events(scene_controller, b_events)
 
+        pressed = getattr(input_manager, "was_action_pressed", None)
+        # (a key on both interact and interact_next interacts with what the prompt shows: no cycle under it)
+        if callable(pressed) and pressed("interact_next") is True and pressed("interact") is not True:
+            self._cycle_interaction()
         self._handle_interact(decision.interact_triggered if decision is not None else False)
         self._handle_attack(decision.attack_triggered if decision is not None else False)
 
@@ -190,10 +202,36 @@ class PlayerController(Behaviour):
             elif vy < 0:
                 self._facing = "down"
 
+    def face(self, facing: str) -> bool:
+        """Face ``facing`` (a door's arrival spot, E18): up/down/left/right, or an 8-way diagonal. This controller's
+        facing (what interaction and attacks aim by, ``mesh_entity_data["facing"]``) is 4-way: a diagonal is its
+        nearest cardinal by NEAREST_4 (up_right: right, down_left: left), as the 8-way Animator picks one for missing
+        clips. An 8-way Animator shows the diagonal itself (set_facing), and keeps it while this reports its cardinal
+        each frame (report_facing); a 4-way one shows the cardinal. Set here, not on the Animator alone, so the
+        per-frame report never turns it back (#777). False for anything else (nothing changes)."""
+        wanted = str(facing or "").strip().lower()
+        if wanted not in FACINGS_8:
+            return False
+        self._facing = NEAREST_4.get(wanted, wanted)
+        entity_data = getattr(self.entity, "mesh_entity_data", None)
+        if isinstance(entity_data, dict):
+            entity_data["facing"] = self._facing
+        for behaviour in getattr(self.entity, "mesh_behaviours_runtime", None) or ():  # (the one _notify_ tells)
+            if callable(getattr(behaviour, "report_facing", None) or getattr(behaviour, "set_facing", None)):
+                setter = getattr(behaviour, "set_facing", None)
+                if callable(setter):
+                    try:
+                        setter(wanted)  # (8-way: the diagonal; 4-way ignores one)
+                    except Exception:  # noqa: BLE001  # REASON: optional animator hooks can fail without blocking core player movement
+                        _log_swallow("PLAY-003", "PlayerController.face: the Animator's set_facing failed", once=True)
+                break
+        self._notify_animator_facing(self._facing)
+        return True
+
     def _notify_animator_facing(self, facing: str) -> None:
         behaviours = getattr(self.entity, "mesh_behaviours_runtime", [])
-        for behaviour in behaviours:
-            setter = getattr(behaviour, "set_facing", None)
+        for behaviour in behaviours:  # report_facing: the Animator keeps an 8-way diagonal this 4-way facing contains
+            setter = getattr(behaviour, "report_facing", None) or getattr(behaviour, "set_facing", None)
             if callable(setter):
                 try:
                     setter(facing)
@@ -227,6 +265,12 @@ class PlayerController(Behaviour):
             if callable(logger):
                 logger(f"Interaction failed: {exc}")
 
+    def _cycle_interaction(self) -> None:
+        """interact_next (R / RB): E's target moves to the next thing in reach (two things side by side)."""
+        from ..interaction import cycle_interaction  # noqa: PLC0415
+
+        cycle_interaction(self.window, actor=self.entity, max_dist=float(self.INTERACT_RADIUS))
+
     def _dialogue_blocks_input(self) -> bool:
         window = getattr(self, "window", None)
         if window is None:
@@ -249,7 +293,8 @@ class PlayerController(Behaviour):
         checker = getattr(window, "player_input_blocked", None)
         if callable(checker):
             try:
-                return bool(checker())
+                if bool(checker()):  # (a menu or a conversation; a cutscene's lock is asked next, #789)
+                    return True
             except Exception:  # pragma: no cover - defensive
                 _log_swallow("PLAY-001", "engine/behaviours/player_controller.py pass-only blanket swallow")
                 pass

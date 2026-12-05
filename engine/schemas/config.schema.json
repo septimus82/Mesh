@@ -7,6 +7,9 @@
     "ambient_darkness_alpha": {
       "type": "integer"
     },
+    "ambience_volume": {
+      "type": "number"
+    },
     "ambient_light_rgba": {
       "$ref": "#/$defs/rgbaArray"
     },
@@ -48,6 +51,10 @@
     "debug_on_start": {
       "type": "boolean"
     },
+    "defeat_mode": {
+      "enum": ["game_over", "respawn"],
+      "default": "game_over"
+    },
     "debug_page": {
       "type": "integer"
     },
@@ -81,6 +88,33 @@
     "height": {
       "type": "integer",
       "minimum": 1
+    },
+    "damage_number_colors": {
+      "type": "object",
+      "properties": {
+        "crit": {"$ref": "#/$defs/rgbArray"},
+        "normal": {"$ref": "#/$defs/rgbArray"},
+        "taken": {"$ref": "#/$defs/rgbArray"}
+      },
+      "additionalProperties": false
+    },
+    "damage_numbers": {
+      "type": "boolean",
+      "default": false
+    },
+    "hit_flash": {
+      "type": "boolean",
+      "default": false
+    },
+    "hit_flash_color": {"$ref": "#/$defs/rgbArray"},
+    "hud_counter": {
+      "type": ["object", "null"],
+      "properties": {
+        "counter": {"type": "string", "minLength": 1},
+        "icon": {"type": ["string", "null"]},
+        "show": {"enum": ["always", "on_change"]}
+      },
+      "additionalProperties": false
     },
     "hud_show_objective": {
       "type": "boolean"
@@ -124,6 +158,14 @@
     "lighting_shadows_mode": {
       "type": "string",
       "minLength": 1
+    },
+    "lighting_shadow_softness": {
+      "type": "string",
+      "enum": [
+        "sharp",
+        "soft",
+        "softer"
+      ]
     },
     "main_menu_scene": {
       "$ref": "#/$defs/jsonPathOrNull"
@@ -186,6 +228,15 @@
       "type": "object",
       "additionalProperties": true
     },
+    "respawn_message": {
+      "type": ["string", "null"]
+    },
+    "respawn_room": {
+      "type": ["string", "null"]
+    },
+    "respawn_spawn": {
+      "type": ["string", "null"]
+    },
     "resizable": {
       "type": "boolean",
       "default": true
@@ -224,6 +275,30 @@
       "type": "string",
       "minLength": 1
     },
+    "ui_theme": {
+      "type": "object",
+      "description": "The game UI's look (engine/ui_theme.py, docs/capabilities.md): fonts, colours and 9-slice frames per overlay.",
+      "properties": {
+        "fonts": {"type": "array", "items": {"type": "string", "pattern": "\\.([tT][tT][fF]|[oO][tT][fF])$"}},
+        "font": {"$ref": "#/$defs/uiFont"},
+        "text": {"$ref": "#/$defs/uiColor"},
+        "text_dim": {"$ref": "#/$defs/uiColor"},
+        "accent": {"$ref": "#/$defs/uiColor"},
+        "frames": {"type": "object", "additionalProperties": {"type": "object", "properties": {"image": {"type": "string", "minLength": 1}, "slice": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 4, "maxItems": 4}}, "required": ["image", "slice"], "additionalProperties": false}},
+        "toast": {"$ref": "#/$defs/uiStyle", "properties": {"top": {"type": "number"}}, "unevaluatedProperties": false},
+        "objective": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "hud": {"$ref": "#/$defs/uiStyle", "properties": {"bar_frame": {"type": "string", "minLength": 1}, "hp_fill": {"$ref": "#/$defs/uiColor"}, "xp_fill": {"$ref": "#/$defs/uiColor"}}, "unevaluatedProperties": false},
+        "prompt": {"$ref": "#/$defs/uiStyle", "properties": {"anchor": {"enum": ["default", "bottom_center"]}, "keycap": {"type": "boolean"}}, "unevaluatedProperties": false},
+        "quest_log": {"$ref": "#/$defs/uiStyle", "properties": {"selected_fill": {"$ref": "#/$defs/uiColorOrNull"}, "selected_outline": {"$ref": "#/$defs/uiColorOrNull"}}, "unevaluatedProperties": false},
+        "dialogue": {"$ref": "#/$defs/uiStyle", "properties": {"speaker": {"$ref": "#/$defs/uiColor"}, "speaker_font_size": {"type": "number", "minimum": 1, "maximum": 200}, "speaker_frame": {"type": "string", "minLength": 1}, "choice_font_size": {"type": "number", "minimum": 1, "maximum": 200}, "selected_fill": {"$ref": "#/$defs/uiColorOrNull"}, "disabled": {"$ref": "#/$defs/uiColor"}}, "unevaluatedProperties": false},
+        "pause_menu": {"$ref": "#/$defs/uiStyle", "properties": {"backdrop": {"$ref": "#/$defs/uiColorOrNull"}, "selected_fill": {"$ref": "#/$defs/uiColorOrNull"}, "selected_outline": {"$ref": "#/$defs/uiColorOrNull"}, "row_fill": {"$ref": "#/$defs/uiColorOrNull"}, "slider_track": {"$ref": "#/$defs/uiColor"}, "slider_fill": {"$ref": "#/$defs/uiColor"}, "slider_knob": {"$ref": "#/$defs/uiColor"}}, "unevaluatedProperties": false},
+        "shop": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "character": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "game_over": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "help": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false}
+      },
+      "additionalProperties": false
+    },
     "vsync": {
       "type": "boolean"
     },
@@ -247,10 +322,22 @@
     },
     "xp_per_level": {
       "type": "integer"
+    },
+    "game_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "description": "Stable id of the game: an exported game keeps its players' saves under it."
     }
   },
   "additionalProperties": false,
   "$defs": {
+    "uiColor": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 4},
+    "uiColorOrNull": {"oneOf": [{"$ref": "#/$defs/uiColor"}, {"type": "null"}]},
+    "uiFont": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1}]},
+    "uiStyle": {"type": "object", "properties": {"font": {"$ref": "#/$defs/uiFont"}, "font_size": {"type": "number", "minimum": 1, "maximum": 200}, "text": {"$ref": "#/$defs/uiColor"}, "text_dim": {"$ref": "#/$defs/uiColor"}, "accent": {"$ref": "#/$defs/uiColor"}, "fill": {"$ref": "#/$defs/uiColorOrNull"}, "outline": {"$ref": "#/$defs/uiColorOrNull"}, "outline_width": {"type": "number", "minimum": 0, "maximum": 64}, "frame": {"type": "string", "minLength": 1}, "pad": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1000}, "minItems": 2, "maxItems": 2}}},
     "jsonPath": {
       "type": "string",
       "minLength": 1,
@@ -272,6 +359,16 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "rgbArray": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "minItems": 3,
+      "maxItems": 3
     },
     "rgbaArray": {
       "type": "array",

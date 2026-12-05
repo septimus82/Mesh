@@ -17,6 +17,7 @@ Architecture:
 Default Key Bindings:
     Movement: WASD / Arrow keys
     Interact: E / Gamepad A
+    Next interact target: R / Gamepad RB (when two things are in reach)
     Attack: Space / Gamepad X
     Inventory: Tab / Gamepad Y
     Pause: Escape / Gamepad Start
@@ -25,6 +26,7 @@ Default Key Bindings:
 Gamepad Support:
     - Left stick: Movement (with configurable deadzone)
     - A button: Interact
+    - RB: the next thing to interact with
     - X button: Attack
     - Y button: Inventory
     - Start: Pause menu
@@ -89,6 +91,7 @@ _GAMEPAD_AXIS_PAIRS: tuple[tuple[str, str], ...] = (
 )
 _GAMEPAD_BUTTON_ACTIONS: dict[str, str] = {
     "a": "interact",
+    "rb": "interact_next",
     "b": "toggle_help",
     "x": "attack",
     "y": "show_inventory",
@@ -172,6 +175,7 @@ def read_gamepad_state(controller: object) -> tuple[float, float, set[str], floa
         "b": (("b", "button_b", "east"), 1),
         "x": (("x", "button_x", "west"), 2),
         "y": (("y", "button_y", "north"), 3),
+        "rb": (("rb", "rightshoulder", "right_shoulder", "button_rb"), 5),
         "back": (("back", "select", "button_back", "button_select"), 6),
         "start": (("start", "menu", "button_start", "button_menu"), 7),
     }
@@ -431,6 +435,11 @@ class InputController:
             self.manager.bind(ACTION_SHOW_CHARACTER, optional_arcade.arcade.key.C)
         if "interact" not in self.manager.get_bindings():
             self.manager.bind("interact", optional_arcade.arcade.key.E)
+        r_key = optional_arcade.arcade.key.R  # interact_next (E47): a config from before it gets R, unless R is taken
+        if "interact_next" not in self.manager.get_bindings() and not any(
+            r_key in keys for keys in self.manager.get_bindings().values()
+        ):
+            self.manager.bind("interact_next", r_key)
         if not bindings and not applied:  # {} (the EngineConfig default) means "unconfigured" too
             self.manager.bind_default_actions(optional_arcade.arcade)
         # Keep baseline movement/pause bindings reachable even with partial config.

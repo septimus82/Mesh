@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..event_emit import emit_gameplay_event
 from ..gameplay_event_bus import EventConfigError
+from ..hd2d.world import walk
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -398,10 +399,12 @@ class PatrolPathBehaviour(Behaviour):
             move_x = nx * step
             move_y = ny * step
 
-        # Apply movement
+        # Apply movement (an HD-2D room: over its floors, as the player walks)
         scene = getattr(self.window, "scene_controller", None)
         mover = getattr(scene, "move_entity_with_collision", None) if scene else None
-        if callable(mover):
+        if walk(self.window, self.entity, move_x, move_y):
+            pass  # (else its 2D move, below, as ever)
+        elif callable(mover):
             mover(self.entity, move_x, move_y)
         else:
             self.entity.center_x = ex + move_x
