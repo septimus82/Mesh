@@ -388,7 +388,8 @@ def coop_files() -> dict[str, bytes]:
     return {**tileset, **room}
 
 
-LINK_TAGS = (stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT)  # (Windows: a symbolic link, a junction)
+# Windows' tags for a symbolic link and a junction (stat names them only on Windows: an import elsewhere must not fail)
+LINK_TAGS = (0xA000000C, 0xA0000003)
 NAME_SURROGATE = 0x20000000  # (a reparse tag that stands for another name: a WSL symlink, a WCI link... )
 
 
