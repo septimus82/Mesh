@@ -1,14 +1,23 @@
 """Local stdin/stdout test driver for one hidden co-op scene window (mesh_net.scene_client), never a network endpoint.
 
-Commands: ``state``, ``press KEY``, ``release KEY``, ``capture``, ``quit``. Each prints one ``NET_PROOF {json}`` line.
-``capture`` renders the frame twice, with and without the avatars, and reports how many pixels each avatar
-changed inside its picture's box on screen: drawn by the scene renderer, where the camera puts it.
+Commands: ``state``, ``press KEY``, ``release KEY``, ``capture``, ``frame PATH``, ``quit``. Each prints one
+``NET_PROOF {json}`` line. ``capture`` renders the frame twice, with and without the avatars, and reports how many
+pixels each avatar changed inside its picture's box on screen: drawn by the scene renderer, where the camera puts it.
+``frame PATH`` saves the window's picture, read back from its framebuffer. Every reply has ``avatars``: where the
+window shows each player (x, y).
+
+Arguments: ``PORT [--project DIR --scene ROOM [--strip-unsupported]]``: a room of a project (mesh_net.scene_client's
+own options; tooling/net_project_demo.py) instead of the packaged co-op room. A project's window takes only the keys
+this driver dispatches (tooling.net_world_probe.only_dispatched) and keeps held keys when the OS deactivates it.
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import sys
+from contextlib import ExitStack
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -17,8 +26,9 @@ import pyglet
 # A test driver never uses the sound card (tests/conftest.py's rule): a swing or a hit plays a sound (M4-2).
 pyglet.options["audio"] = ("silent",)
 
-from mesh_net.scene_client import SIZE, SceneArena  # noqa: E402
-from mesh_net.scene_room import coop_files  # noqa: E402
+from mesh_net.scene_client import SceneArena, project_arena  # noqa: E402
+
+MODIFIERS = [0]  # the modifier bits on the keys this driver dispatches (a project's window: OWN)
 
 
 def rendered(arena) -> Any:
@@ -70,10 +80,14 @@ async def drive(arena, port: int) -> None:
                 return
             if cmd[0] in ("press", "release"):
                 event = "on_key_press" if cmd[0] == "press" else "on_key_release"
-                arena.window.dispatch_event(event, getattr(arena.arcade.key, cmd[1]), 0)
+                arena.window.dispatch_event(event, getattr(arena.arcade.key, cmd[1]), MODIFIERS[0])
+            if cmd[0] == "frame":
+                arena.draw(asyncio.get_running_loop().time())
+                rendered(arena).save(cmd[1])
             result = {"state": arena.client.state if arena.client else None,
                       "entity": arena.client.entity if arena.client else None,
-                      "identity": arena.identity, "status": arena.status}
+                      "identity": arena.identity, "status": arena.status,
+                      "avatars": {eid: [s.center_x, s.center_y] for eid, s in arena.avatars.items()}}
             if cmd[0] == "capture":
                 result.update(capture(arena))
             print("NET_PROOF " + json.dumps(result), flush=True)
@@ -84,7 +98,6 @@ async def drive(arena, port: int) -> None:
 
 if __name__ == "__main__":
     from engine import optional_arcade
-    from mesh_net.demo import open_arena
     from tooling.hidden_windows import no_activate
 
     no_activate()  # hidden, and never activated: no focus or keys taken from the person
@@ -93,5 +106,23 @@ if __name__ == "__main__":
     def hidden(window, *args, **kwargs):
         original(window, *args, **{**kwargs, "visible": False})
 
-    with patch.object(optional_arcade.arcade.Window, "__init__", hidden), open_arena(coop_files(), SIZE, SceneArena) as arena:
-        asyncio.run(drive(arena, int(sys.argv[1])))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("port", type=int)
+    parser.add_argument("--project", type=Path)
+    parser.add_argument("--scene")
+    parser.add_argument("--strip-unsupported", action="store_true")
+    args = parser.parse_args()
+    with ExitStack() as stack:
+        if args.project is not None:
+            from engine.game import GameWindow
+            from tooling.net_world_probe import OWN, only_dispatched
+
+            MODIFIERS[0] = OWN
+            for cls, names in ((SceneArena, ("press", "release")), (GameWindow, ("on_key_press", "on_key_release"))):
+                for name in names:
+                    stack.enter_context(patch.object(cls, name, only_dispatched(getattr(cls, name))))
+        stack.enter_context(patch.object(optional_arcade.arcade.Window, "__init__", hidden))
+        arena = stack.enter_context(project_arena(args.project, args.scene, args.strip_unsupported))
+        if args.project is not None:  # (driven by this probe, a hidden window keeps its held keys: net_world_probe)
+            arena.window.remove_handlers(on_deactivate=arena.blur)
+        asyncio.run(drive(arena, args.port))

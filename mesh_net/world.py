@@ -24,7 +24,19 @@ from typing import Any
 
 from . import persistence
 from . import protocol as wire
-from .scene_room import BOUND, Body, Player, SceneRoom, Unsupported, check_state, config, load_scene, parse_input, roll_drops
+from .scene_room import (
+    BOUND,
+    Body,
+    Player,
+    SceneRoom,
+    Unsupported,
+    check_state,
+    config,
+    contained,
+    load_scene,
+    parse_input,
+    roll_drops,
+)
 
 WORLD_FILE = "packs/core_regions/worlds/main.json"
 EXPEDITION_TAG = "expedition"
@@ -132,6 +144,35 @@ class Party:
     id: int
     leader: int
     members: list[int]
+
+
+def world_rooms(root: Path, world_file: str = WORLD_FILE) -> dict[str, Any]:
+    """The rooms the project's world file lists ({key: entry}), or {} for a project without one."""
+    try:
+        world = json.loads((root / world_file).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    scenes = world.get("scenes") if isinstance(world, dict) else None
+    return scenes if isinstance(scenes, dict) else {}
+
+
+def scene_file(root: Path, scene: str, world_file: str = WORLD_FILE) -> str:
+    """The project-relative path of ``scene`` (``--scene``): a room key of the project's world file, else a scene path
+    in the project. Unsupported where that lies, links followed, outside the project (engine.hd2d.runtime's content
+    rule, mesh_net.scene_room.contained) or is no file."""
+    from engine.hd2d.settings import Hd2dSettingsError  # noqa: PLC0415
+
+    entry = world_rooms(root, world_file).get(scene)
+    rel = entry.get("path") if isinstance(entry, dict) else scene
+    if not isinstance(rel, str) or not rel.strip():
+        raise Unsupported(f"room '{scene}' has no scene path in the world file")
+    try:
+        path = contained(root)(rel)
+    except Hd2dSettingsError as exc:
+        raise Unsupported(f"scene '{rel}' lies outside the project") from exc
+    if not path.is_file():
+        raise Unsupported(f"scene '{rel}' is not a file of the project (nor a room of its world)")
+    return path.resolve().relative_to(root.resolve()).as_posix()
 
 
 def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[str, dict[str, RoomDef]]:

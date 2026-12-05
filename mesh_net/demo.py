@@ -19,8 +19,9 @@ OTHER = (255, 191, 76)
 
 @contextmanager
 def open_arena(files_: dict[str, bytes] | None = None, size: tuple[int, int] = (wire.WIDTH, wire.HEIGHT),
-               make=lambda window, arcade, root, scene: Arena(window, arcade)):
-    """Each client owns a disposable Mesh project and a single GL context."""
+               make=lambda window, arcade, root, scene: Arena(window, arcade), scene: str | None = None):
+    """Each client owns a disposable Mesh project and a single GL context. ``scene``: the room it loads (a path in
+    the project; None: the project's start scene)."""
     with disposable_project(files_ or {}) as root:
         from engine import optional_arcade
         from engine.config import load_config
@@ -29,7 +30,7 @@ def open_arena(files_: dict[str, bytes] | None = None, size: tuple[int, int] = (
         path = root / "config.json"
         config = load_config(str(path))
         config.cocreative_live_bridge_enabled = False
-        scene = config.start_scene
+        scene = scene or config.start_scene
         if files_ is None:
             (root / scene).write_bytes(files("mesh_net").joinpath("sample_room.json").read_bytes())
         window = GameWindow(width=size[0], height=size[1], title="Mesh local room",

@@ -341,38 +341,89 @@ def queue_from(args: argparse.Namespace, environ: Any = os.environ) -> dict[str,
     return dict(zip(QUEUE_NAMES, queue_settings(**values, preset=preset)))
 
 
+def project_room(stack: ExitStack, project: Path, scene: str, queue: dict[str, Any], rewind: bool, strip: bool) -> Any:
+    """``--project``: the SceneRoom of ``scene`` (a world room key or a scene path, inside the project:
+    mesh_net.world.scene_file), played from a disposable copy of the project's files that is this process's current
+    folder and content root (mesh_net.scene_room.disposable_project), as --coop plays its packaged files. A room it
+    can't run ends the process, naming every reason (SystemExit); ``strip``: what it names is left out and printed."""
+    from engine.schema_validation import SchemaValidationError  # noqa: PLC0415
+
+    from .scene_room import SceneRoom, Unsupported, disposable_project, project_files, strip_unknown  # noqa: PLC0415
+    from .world import scene_file  # noqa: PLC0415
+
+    try:
+        rel = scene_file(project, scene)
+    except Unsupported as exc:
+        raise SystemExit(f"[Mesh][Net] {exc}") from None
+    files = project_files(project)
+    unknown = strip_unknown(files, rel) if strip else []  # (the windows' copies take the same off: scene_client)
+    for line in unknown:
+        print(f"Mesh stripped: {line}: taken off, so it runs nowhere (here and in the windows)", flush=True)
+    root = stack.enter_context(disposable_project(files, scaffold=False))
+    try:
+        room = SceneRoom(root / rel, root, **queue, rewind=rewind, strip=strip)
+    except Unsupported as exc:
+        reasons = "".join(f"\n- {r}" for r in exc.reasons)
+        raise SystemExit(f"[Mesh][Net] this server can't run the room:{reasons}\n(python -m mesh_net.audit "
+                         "--project PROJECT lists every room's reasons)") from None
+    except SchemaValidationError as exc:
+        raise SystemExit(f"[Mesh][Net] this engine can't load the room: {exc}") from None
+    for line in room.stripped:
+        print(f"Mesh stripped: {line}", flush=True)
+    print(f"Mesh scene {room.identity[:12]} ({rel}{', stripped' if strip else ''})", flush=True)
+    return room
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=46870)
     parser.add_argument("--coop", action="store_true", help="host the packaged co-op scene (mesh_net/coop)")
     parser.add_argument("--expedition", action="store_true",
                         help="host the packaged hub and expedition rooms (mesh_net/expedition)")
+    parser.add_argument("--project", type=Path, help="host one room of this Mesh project (with --scene), played from a "
+                        "disposable copy of its files (never written); python -m mesh_net.audit says which rooms it can")
+    parser.add_argument("--scene", help="with --project: the room, a room key of the project's world file or a scene "
+                                        "path in the project")
+    parser.add_argument("--strip-unsupported", action="store_true",
+                        help="with --project: play the room with what this server can't run left out, each named as it "
+                             "starts (flag-gated objects as a fresh game shows them; moving or unknown behaviours on "
+                             "enemies and solids; a player template's missing collider); without it such a room is "
+                             "refused. Every client must pass it too")
     parser.add_argument("--store", help="with --expedition: keep characters in this character store (N8; it must "
                                         "exist: python -m mesh_net.characters new-store PATH)")
     from .scene_room import QUEUE, QUEUE_PRESETS  # noqa: PLC0415
 
-    parser.add_argument("--queue", choices=sorted(QUEUE_PRESETS), help="with --coop or --expedition: the input queue's "
+    parser.add_argument("--queue", choices=sorted(QUEUE_PRESETS), help="with --coop, --expedition or --project: the input "
+                        "queue's "
                         f"preset ({QUEUE} is the provisional default; else MESH_NET_QUEUE): " + "; ".join(
                             f"{k} = depth {d}, hold {h}, drain {r}" for k, (d, h, r) in QUEUE_PRESETS.items()))
     for name, what in (("depth", "inputs that may wait (1-20)"),
                        ("hold", "ticks a direction is walked counting the one that reads it (1-5)"),
                        ("drain", "drop the oldest waiting input when more than one has waited this many ticks in a "
                                  "row (2-20; 0 off)")):
-        parser.add_argument(f"--input-{name}", type=int, help=f"with --coop or --expedition: the input queue's {name}: "
+        parser.add_argument(f"--input-{name}", type=int, help=f"with --coop, --expedition or --project: the input "
+                                                              f"queue's {name}: "
                                                               f"{what}; else MESH_NET_INPUT_{name.upper()}, else the "
                                                               "preset's")
-    parser.add_argument("--rewind", choices=("on", "off"), help="with --coop or --expedition: lag compensation (M4-5: "
+    parser.add_argument("--rewind", choices=("on", "off"), help="with --coop, --expedition or --project: lag compensation (M4-5: "
                         "an attack's targets judged where its window showed them, at most 300 ms back); else "
                         "MESH_NET_REWIND (1/0), else on")
     args = parser.parse_args()
     if args.store and not args.expedition:
         parser.error("--store needs --expedition")
+    if (args.project is None) != (args.scene is None):
+        parser.error("--project and --scene go together")
+    if args.project is not None and (args.coop or args.expedition):
+        parser.error("--project hosts its own room: not with --coop or --expedition")
+    if args.strip_unsupported and args.project is None:
+        parser.error("--strip-unsupported needs --project")
     try:
-        queue = queue_from(args)
+        queue: dict[str, Any] = queue_from(args)  # (SceneRoom's keywords: depth, hold, drain)
         rewind = rewind_from(args)
     except ValueError as exc:
         parser.error(str(exc))
     store_path = Path(args.store).resolve() if args.store else None  # (before the room folder becomes the cwd)
+    project = args.project.resolve() if args.project is not None else None
     with ExitStack() as stack:
         room: Any = None
         host: type[Server] = Server
@@ -411,7 +462,9 @@ def main() -> None:
             root = stack.enter_context(disposable_project(coop_files(), scaffold=False))
             room = SceneRoom(root / COOP_SCENE, root, **queue, rewind=rewind)
             print(f"Mesh scene {room.identity[:12]}", flush=True)
-        if args.coop or args.expedition:
+        elif project is not None:
+            room = project_room(stack, project, args.scene, queue, rewind, args.strip_unsupported)
+        if args.coop or args.expedition or project is not None:
             print("Mesh input queue " + " ".join(f"{k} {v}" for k, v in queue.items()), flush=True)
             print(f"Mesh lag compensation {'on' if rewind else 'off'}", flush=True)
         try:
