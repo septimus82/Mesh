@@ -260,6 +260,18 @@ def elevation_of(sprite: Any) -> float:
     return float(value) / PIXELS_PER_METRE if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
 
 
+def walk(window: Any, sprite: Any, dx: float, dy: float) -> bool:
+    """Move a character by (dx, dy) px over its room's HD-2D floors (``window.hd2d_world``): World.move, the player's
+    own movement, blocked by the walls and by the scene's 2D solids on its level, its elevation following the floor up
+    and down steps and slopes. False, and nothing moved, in a room without a World (a 2D room): the caller's 2D move
+    then. The Patrol and PatrolPath behaviours walk by it (#806 E17)."""
+    world = getattr(window, "hd2d_world", None)
+    if not isinstance(world, World):
+        return False
+    world.move(sprite, (dx, dy), getattr(getattr(window, "scene_controller", None), "solid_sprites", None))
+    return True
+
+
 class World:
     def __init__(self, settings: Hd2dSettings, models: dict[str, Model], ponds: tuple[Any, ...] = ()) -> None:
         self.surfaces: list[Surface] = []
