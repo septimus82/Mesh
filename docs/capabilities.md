@@ -299,11 +299,14 @@ without a line here.
 - **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
 - **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
   A project's own room: `python -m mesh_net.server --project DIR --scene ROOM` and
-  `python -m mesh_net.scene_client --project DIR --scene ROOM` (loopback only; `--strip-unsupported` plays a
-  refused room anyway: a game's own behaviours off, flags as in a fresh game, movers standing, each printed);
-  `python -m mesh_net.audit --project DIR` lists every room it can't host and why. Limits: one room
-  per server (no doors), no game flags (flag-gated objects refused), no rivers or ponds, no solid or enemy movers
-  but FloorRoute, no game's own behaviours. Not an online or MMO service.
+  `python -m mesh_net.scene_client --project DIR --scene ROOM` (loopback only). A room it can't run is refused,
+  naming every reason; what it shows but doesn't run online (dialogue, quests, shops, wandering NPCs...) is printed
+  by the server and each window. `--strip-unsupported` is a DEGRADED diagnostic, never real play nor a
+  compatibility mode: it shows how much of a refused room the server could run, printing each thing left out as
+  DEGRADED and marking each window's title. `python -m mesh_net.audit --project DIR` lists every room it can't
+  host and why. Limits: one room per server (no doors), no game flags or time of day (gated objects refused), no
+  rivers or ponds, no solid or enemy movers but FloorRoute, no game's own behaviours, no links out of the project
+  (links, junctions and hard links are not copied). Not an online or MMO service.
   [networking/README.md](networking/README.md), [n6_scene_integration.md](networking/n6_scene_integration.md)
 - **Game Python** - a game's own `main.py`; only `engine.public_api` is a stable API. No plugin system.
   [public_api.md](public_api.md)

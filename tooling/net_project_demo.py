@@ -25,15 +25,18 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-from tooling.net_windows import command, stop_workers  # noqa: E402
+from tooling.net_windows import command, stop_workers, worker_logs  # noqa: E402
 
 TOLERANCE = 0.5  # px: a window's drawn avatar against the snapshot row, once everyone stands
 
@@ -47,9 +50,13 @@ async def run(project: Path, room: str, out: Path, strip: bool) -> bool:
     log: list[dict[str, Any]] = []
     text: list[str] = []
     extra = ["--strip-unsupported"] if strip else []
+    # Every process's temp folder: each plays from a copy of the project there (scene_room.disposable_project), which
+    # a stopped process can't remove; this run removes the folder, so no copy of the project outlives it.
+    temp = tempfile.mkdtemp(prefix="mesh-net-demo-")
+    env = {**os.environ, "TMP": temp, "TEMP": temp, "TMPDIR": temp}
     server = await asyncio.create_subprocess_exec(
         sys.executable, "-m", "mesh_net.server", "--project", str(project), "--scene", room, "--port", "0", *extra,
-        cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     assert server.stdout is not None
     out_stream = server.stdout
     windows: list[Any] = []
@@ -78,7 +85,7 @@ async def run(project: Path, room: str, out: Path, strip: bool) -> bool:
         for _ in range(2):
             windows.append(await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "tooling.net_scene_probe", port, "--project", str(project), "--scene", room, *extra,
-                cwd=REPO, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT))
+                cwd=REPO, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env))
         async with asyncio.timeout(120):
             while True:
                 a, b = await both("state")
@@ -89,6 +96,15 @@ async def run(project: Path, room: str, out: Path, strip: bool) -> bool:
         a_start, b_start = rows(a)[ea], rows(b)[eb]
         text.append(f"window A is player {ea}, window B is player {eb}; A status: {a['status']}")
         check("both windows joined the same room", a["identity"] == b["identity"], a["identity"][:12])
+        if strip:  # (a degraded diagnostic run says so: every line the server printed of it, and each window)
+            said = [t for t in text if t.startswith("server: ") and ("strip" in t.lower() or "DEGRADED" in t)]
+            check("the server marks every line of the degraded run DEGRADED",
+                  bool(said) and all("DEGRADED" in t for t in said), said[-1:] if said else "none")
+            check("each window's caption says DEGRADED", all(r["caption"].startswith("DEGRADED") for r in (a, b)),
+                  (a["caption"], b["caption"]))
+            check("each window printed what was left out, marked DEGRADED",
+                  all(any(x.startswith("DEGRADED") for x in worker_logs[w]) for w in windows),
+                  [sum(x.startswith("DEGRADED") for x in worker_logs[w]) for w in windows])
         await both(f"frame {out / 'frames' / 'a_1_joined.png'}", f"frame {out / 'frames' / 'b_1_joined.png'}")
 
         await both("press UP", "press LEFT")
@@ -131,9 +147,17 @@ async def run(project: Path, room: str, out: Path, strip: bool) -> bool:
             problems = await stop_workers(windows) if windows else []
         finally:
             server.terminate()  # (even when a window already died: no server left behind)
-        rest = (await out_stream.read()).decode(errors="replace")
-        await server.wait()
+            rest = (await out_stream.read()).decode(errors="replace")
+            await server.wait()
+            copies = sorted(p.name for p in Path(temp).glob("mesh-room-*"))
+            for _ in range(20):  # (a just-stopped process's handles can take a moment to go)
+                shutil.rmtree(temp, ignore_errors=True)
+                if not os.path.exists(temp):
+                    break
+                await asyncio.sleep(0.25)
         text += ["server: " + r for r in rest.splitlines()] + [f"window problem: {p}" for p in problems]
+        check("no copy of the project outlives the run (the processes' temp folder removed)", not os.path.exists(temp),
+              f"{len(copies)} copies there when the processes stopped")
         ok = ok and not problems
         (out / "demo_log.json").write_text(json.dumps(log, indent=1), encoding="utf-8")
         (out / "demo_log.txt").write_text("\n".join(text) + "\n", encoding="utf-8")

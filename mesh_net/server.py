@@ -345,32 +345,38 @@ def project_room(stack: ExitStack, project: Path, scene: str, queue: dict[str, A
     """``--project``: the SceneRoom of ``scene`` (a world room key or a scene path, inside the project:
     mesh_net.world.scene_file), played from a disposable copy of the project's files that is this process's current
     folder and content root (mesh_net.scene_room.disposable_project), as --coop plays its packaged files. A room it
-    can't run ends the process, naming every reason (SystemExit); ``strip``: what it names is left out and printed."""
+    can't run ends the process, naming every reason (SystemExit). ``strip`` (--strip-unsupported): a DEGRADED
+    diagnostic run, never real play; what it leaves out is printed, each line marked DEGRADED. Either way, files the
+    copy left out (links) and what the room has that does nothing online are printed as it starts."""
     from engine.schema_validation import SchemaValidationError  # noqa: PLC0415
 
-    from .scene_room import SceneRoom, Unsupported, disposable_project, project_files, strip_unknown  # noqa: PLC0415
-    from .world import scene_file  # noqa: PLC0415
+    from .scene_room import DEGRADED, SceneRoom, Unsupported, disposable_project, strip_unknown  # noqa: PLC0415
+    from .world import project_copy  # noqa: PLC0415
 
     try:
-        rel = scene_file(project, scene)
+        files, rel, skipped = project_copy(project, scene)
     except Unsupported as exc:
-        raise SystemExit(f"[Mesh][Net] {exc}") from None
-    files = project_files(project)
+        raise SystemExit("[Mesh][Net] this server can't run the room:" + "".join(f"\n- {r}" for r in exc.reasons)) from None
+    for line in skipped:
+        print(f"Mesh did not copy: {line}", flush=True)
     unknown = strip_unknown(files, rel) if strip else []  # (the windows' copies take the same off: scene_client)
     for line in unknown:
-        print(f"Mesh stripped: {line}: taken off, so it runs nowhere (here and in the windows)", flush=True)
+        print(f"{DEGRADED}: {line}: taken off, so it runs nowhere (here and in the windows)", flush=True)
     root = stack.enter_context(disposable_project(files, scaffold=False))
     try:
         room = SceneRoom(root / rel, root, **queue, rewind=rewind, strip=strip)
     except Unsupported as exc:
-        reasons = "".join(f"\n- {r}" for r in exc.reasons)
+        reasons = "".join(f"\n- {r}" for r in [*exc.reasons, *(f"(not copied) {s}" for s in skipped)])
         raise SystemExit(f"[Mesh][Net] this server can't run the room:{reasons}\n(python -m mesh_net.audit "
                          "--project PROJECT lists every room's reasons)") from None
     except SchemaValidationError as exc:
         raise SystemExit(f"[Mesh][Net] this engine can't load the room: {exc}") from None
     for line in room.stripped:
-        print(f"Mesh stripped: {line}", flush=True)
-    print(f"Mesh scene {room.identity[:12]} ({rel}{', stripped' if strip else ''})", flush=True)
+        print(f"{DEGRADED}: {line}", flush=True)
+    for line in room.ignored:
+        print(f"Mesh does NOT run online (drawn in the windows, doing nothing): {line}", flush=True)
+    marker = f", {DEGRADED}: a diagnostic, not for real play" if strip else ""
+    print(f"Mesh scene {room.identity[:12]} ({rel}{marker})", flush=True)
     return room
 
 
@@ -385,10 +391,11 @@ def main() -> None:
     parser.add_argument("--scene", help="with --project: the room, a room key of the project's world file or a scene "
                                         "path in the project")
     parser.add_argument("--strip-unsupported", action="store_true",
-                        help="with --project: play the room with what this server can't run left out, each named as it "
-                             "starts (flag-gated objects as a fresh game shows them; moving or unknown behaviours on "
-                             "enemies and solids; a player template's missing collider); without it such a room is "
-                             "refused. Every client must pass it too")
+                        help="with --project: a DEGRADED diagnostic, to see how much of a room this server could run; "
+                             "never for real play and not a compatibility mode. What it can't run is left out instead "
+                             "of refused, each printed as DEGRADED (flag-gated objects as a fresh game shows them; "
+                             "a game's own behaviours; moving behaviours on enemies and solids; a player template's "
+                             "missing collider). Every client must pass it too, and shows DEGRADED in its title")
     parser.add_argument("--store", help="with --expedition: keep characters in this character store (N8; it must "
                                         "exist: python -m mesh_net.characters new-store PATH)")
     from .scene_room import QUEUE, QUEUE_PRESETS  # noqa: PLC0415

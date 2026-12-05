@@ -5,42 +5,35 @@
 Each room of the project's world file (else each ``packs/*/scenes/*.json`` and ``scenes/*.json``) is loaded as
 ``python -m mesh_net.server --project DIR --scene ROOM`` loads it: by mesh_net.scene_room.SceneRoom itself, whose
 refusal checks name every reason they find (and, here, this engine's schema errors too), from a disposable copy of
-the project (nothing of the project is written, no server starts). Then again as ``--strip-unsupported`` loads it:
-what that would leave out, or what still refuses it. Its doors are checked as the world server (mesh_net.world, N7)
+the project (nothing of the project is written, no server starts). Then again as ``--strip-unsupported`` loads it
+(a DEGRADED diagnostic, never real play): what that would leave out, or what still refuses it. Its doors are checked as the world server (mesh_net.world, N7)
 checks them, and the world against that server's limits. Last, what the room has that runs nowhere online though it
 may load: entities the engine's loader leaves out, behaviours this engine doesn't know (a game's own) and behaviours
-the server ignores (scenery there). The report is Markdown, on stdout.
+the server ignores (drawn in the windows, doing nothing online: the server and each window print them too). Files
+the project copy leaves out (links, junctions, hard links: scene_room.project_files) come first. The report is
+Markdown, on stdout.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from collections import defaultdict
 from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
 from .scene_room import (
-    COMBAT,
+    DEGRADED,
     SceneRoom,
     Unsupported,
-    behaviour_types,
     config,
     disposable_project,
+    ignored_lines,
     load_scene,
     project_files,
     strip_unknown,
 )
 from .world import KEY, MAX_INSTANCES, WORLD_FILE, _door, scene_file, world_rooms
-
-# What the server runs of a room (SceneRoom, mesh_net.world), by the role an entity has there; every other behaviour
-# an entity carries is scenery to it (ignored). The client window keeps Animator and the template's CameraFollow.
-RUN_BY_ALL = ("Animator", "DoorLock", "SwitchInteract")
-RUN_BY_TEMPLATE = ("CameraFollow", "Combat", "PlayerController")
-RUN_BY_ENEMY = ("DropTable", "FloorRoute", "Health")  # (FloorRoute in an HD-2D room only)
-RUN_BY_WORLD = ("SceneTransition",)  # doors: the world server (N7) only; one room's server ignores them
-NOTES = {"SceneTransition": "a door only for the world server (N7)"}
 
 
 def rooms_of(root: Path, world_file: str) -> dict[str, str]:
@@ -79,25 +72,6 @@ def stripped(copy: Path, files: dict[str, bytes], rel: str) -> tuple[list[str], 
             (copy / k).write_bytes(files[k])
         get_prefab_manager().load(force=True)
     return remaining, [f"{u}: taken off" for u in unknown] + left
-
-
-def ignored(scene: dict[str, Any]) -> dict[str, list[str]]:
-    """{behaviour: entity ids} of what the server runs nothing of in a loaded scene (RUN_BY_*)."""
-    templates = [e for e in scene["entities"] if e.get("tag") == "player"]
-    target = str({**COMBAT, **(config(templates[0], "Combat") or {})}["target_tag"]) if templates else COMBAT["target_tag"]
-    hd2d = (scene.get("settings") or {}).get("hd2d") is not None
-    found: dict[str, list[str]] = defaultdict(list)
-    for e in scene["entities"]:
-        names = behaviour_types(e)
-        runs = {*RUN_BY_ALL, *RUN_BY_WORLD}
-        if e.get("tag") == "player":
-            runs.update(RUN_BY_TEMPLATE)
-        if e.get("tag") == target and "Health" in names:
-            runs.update(n for n in RUN_BY_ENEMY if n != "FloorRoute" or hd2d)
-        for name in names:
-            if name not in runs:
-                found[name].append(str(e.get("id")))
-    return dict(found)
 
 
 def doors(scene: dict[str, Any], rooms: dict[str, str]) -> list[str]:
@@ -139,7 +113,11 @@ def audit(project: Path, world_file: str = WORLD_FILE) -> str:
     out += ["", "World server (`--expedition`-style, N7): " + ("refused: " + "; ".join(world) if world else
                                                               "no world-level refusal") + ".", ""]
     rows, sections = [], []
-    files = project_files(root)
+    skipped: list[str] = []
+    files = project_files(root, skipped)
+    if skipped:
+        out += ["Files a copy of the project leaves out (no server or window reads them; a room that needs one is "
+                "refused or misses it):", *[f"- {line}" for line in skipped], ""]
     with disposable_project(files, scaffold=False) as copy:
         for key, rel in rooms.items():
             dropped: list[str] = []
@@ -160,20 +138,20 @@ def audit(project: Path, world_file: str = WORLD_FILE) -> str:
             part = [f"## {key}", "", f"`{rel}`: {len(scene['entities'])} entities the server keeps, "
                     f"{'HD-2D' if (scene.get('settings') or {}).get('hd2d') is not None else '2D'}.", ""]
             part += ["**The server loads it.**"] if not refused else section("Refused by the server:", refused)[1:]
-            part += section("With `--strip-unsupported` it loads, leaving out:", left if refused and not remaining else [])
-            part += section("With `--strip-unsupported` still refused:", remaining)
+            part += section(f"With `--strip-unsupported` ({DEGRADED}, never real play) it loads, leaving out:",
+                            left if refused and not remaining else [])
+            part += section(f"With `--strip-unsupported` ({DEGRADED}) still refused:", remaining)
             part += section("Doors the world server (N7) would refuse:", doors(scene, rooms))
             part += section("Entities this engine's loader leaves out (neither the server nor a window has them):",
                             dropped)
             part += section("Behaviours this engine doesn't know (a game's own; `--strip-unsupported` takes them off):",
                             unknown)
-            part += section("Behaviours the server ignores (scenery there):",
-                            [f"{n}{' (' + NOTES[n] + ')' if n in NOTES else ''}: {', '.join(ids)}"
-                             for n, ids in sorted(ignored(scene).items())])
+            part += section("Behaviours that do NOT run online (drawn in the windows, doing nothing):",
+                            ignored_lines(scene))
             sections += [*part, ""]
     accepted = sum(1 for r in rows if "**loads**" in r)
     out += [f"{accepted} of {len(rooms)} rooms load as they are.", "",
-            "| Room | Server | With --strip-unsupported | Entities left out | Unknown behaviours |",
+            "| Room | Server | With --strip-unsupported (degraded diagnostic) | Entities left out | Unknown behaviours |",
             "|---|---|---|---|---|", *rows, "", *sections]
     return "\n".join(out)
 

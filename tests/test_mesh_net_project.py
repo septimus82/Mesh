@@ -342,25 +342,27 @@ def test_the_audit_names_every_unsupported_feature_of_every_room(audited: Path) 
     refused = gated_part.split("**With")[0]
     for reason in ("entity 'sign_raid' depends on game flags", "entity 'sign_calm' depends on game flags",
                    "entity 'sign_after' depends on game flags (ConditionalActivator)",
-                   f"the enemy '{BANDIT}' moves by Patrol", "the player template needs a sized box or circle collider"):
+                   f"the enemy '{BANDIT}' moves by Patrol", "the player template needs a sized box or circle collider",
+                   "entity 'walker' (", "entity 'odd' ("):
         assert reason in refused, reason  # (all of them: not only the first)
-    assert "**With `--strip-unsupported` it loads, leaving out:**" in gated_part
+    assert "**With `--strip-unsupported` (DEGRADED (diagnostic), never real play) it loads, leaving out:**" in gated_part
     assert "door 'door_e' must be walked into" in gated_part
     left_out = gated_part.split("leaves out")[1].split("**")[1]  # (the engine's loader: GameOwnWalker from its prefab)
-    assert "- walker: " in left_out and "GameOwnWalker" in left_out and "- odd: " in left_out
-    assert "prefab 'walker' has the behaviour GameOwnWalker" in gated_part
+    assert "- 'walker' (" in left_out and "GameOwnWalker" in left_out and "- 'odd' (" in left_out
+    assert "prefab 'walker' (assets/prefabs.json) has the behaviour GameOwnWalker" in gated_part
     assert "entity 'odd' has the behaviour NoSuchBehaviour" in gated_part
-    assert "- Dialogue: chatty" in gated_part
+    assert "- Dialogue on 'chatty'" in gated_part
     assert "this engine's scene schema refuses it at '/entities/" in broken_part and "'respawn' was unexpected" in broken_part
     assert "more than 32 networked objects" in broken_part
-    assert "**With `--strip-unsupported` still refused:**" in broken_part
+    assert "**With `--strip-unsupported` (DEGRADED (diagnostic)) still refused:**" in broken_part
 
 
 def test_strip_unsupported_plays_a_fresh_game_of_the_room_and_names_all_it_left_out(
         audited: Path, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(Unsupported) as refused:
         room_of(audited, "gated")
-    assert len(refused.value.reasons) == 5
+    assert len(refused.value.reasons) == 7  # (walker and odd: the engine's loader leaves them out)
+    assert sum("this engine's loader leaves it out" in r for r in refused.value.reasons) == 2
     room = room_of(audited, "gated", strip=True)
     assert "sign_raid" not in room.ids and "sign_calm" in room.ids  # (as with no flag set)
     assert BANDIT in room.enemies and {"walker", "odd"} <= set(room.ids)  # (their unknown behaviours taken off)
@@ -382,7 +384,197 @@ def test_strip_unsupported_plays_a_fresh_game_of_the_room_and_names_all_it_left_
             project_room(stack, audited, "gated", queue, True, strip=False)
     assert os.getcwd() == cwd
     out = capsys.readouterr().out
-    assert all(f"Mesh stripped: {line}" in out for line in room.stripped)
-    assert "Mesh stripped: prefab 'walker' has the behaviour GameOwnWalker" in out
-    assert "Mesh stripped: entity 'odd' has the behaviour NoSuchBehaviour" in out
+    assert all(f"DEGRADED (diagnostic): {line}" in out for line in room.stripped)
+    assert "DEGRADED (diagnostic): prefab 'walker' (assets/prefabs.json) has the behaviour GameOwnWalker" in out
+    assert "DEGRADED (diagnostic): entity 'odd' has the behaviour NoSuchBehaviour" in out
+    strip_lines = [line for line in out.splitlines() if "strip" in line.lower() or "taken off" in line
+                   or "as with no flag set" in line or "stand still" in line]
+    assert strip_lines and all(line.startswith("DEGRADED (diagnostic): ") or "DEGRADED (diagnostic): a diagnostic"
+                               in line for line in strip_lines), strip_lines
+    assert "Mesh does NOT run online (drawn in the windows, doing nothing): Dialogue on 'chatty'" in out
     assert room.identity != room_of(audited, "yard").identity
+
+
+# --- review round 2: nothing unsupported is shown as working; the copy reads nothing outside the project ------------
+
+WALL = "packs/core_regions/scenes/wall.json"
+QUEUE = {"depth": None, "hold": None, "drain": None}
+
+
+def test_an_entity_the_engines_loader_leaves_out_refuses_the_room_unless_degraded(project: Path) -> None:
+    """A solid wall with a game's own behaviour: the loader drops it in a window and here; a room without it is not
+    the room authored, so it is refused, named. Only the degraded diagnostic may go on without it, saying so."""
+    add_scene(project, WALL, lambda s: s["entities"].append(
+        {"id": "wall", "x": 300.0, "y": 256.0, "solid": True, "sprite": "assets/sprites/door.png",
+         "behaviours": ["GameOwnWall"]}))
+    with pytest.raises(Unsupported, match=r"entity 'wall' \(.*GameOwnWall.*\): this engine's loader leaves it out"):
+        room_of(project, WALL)
+    with disposable_project(project_files(project), scaffold=False) as root:  # (degraded, the behaviour still on)
+        room = SceneRoom(root / WALL, root, strip=True)
+    assert "wall" not in room.ids
+    assert [line for line in room.stripped if line.startswith("entity 'wall' (")] == [
+        next(line for line in room.stripped if "GameOwnWall" in line)]
+
+
+def test_objects_a_window_hides_as_it_builds_them_refuse_the_room_even_degraded(project: Path) -> None:
+    """TimeOfDayGate (its visibility) and a solid CoinPickup with a delay hide an object as a window builds it: here
+    it would block, invisible. Refused, degraded or not; a TimeOfDayGate that leaves visibility alone isn't."""
+    door = {"sprite": "assets/sprites/door.png", "solid": True, "y": 256.0}
+    add_scene(project, WALL, lambda s: s["entities"].extend([
+        {**door, "id": "night_wall", "x": 300.0, "behaviours": ["TimeOfDayGate"],
+         "behaviour_config": {"TimeOfDayGate": {"start_hour": 20.0, "end_hour": 6.0}}},
+        {**door, "id": "lamp", "x": 330.0, "behaviours": ["TimeOfDayGate"],
+         "behaviour_config": {"TimeOfDayGate": {"affect_visibility": False}}},
+        {**door, "id": "coin", "x": 360.0, "behaviours": ["CoinPickup"],
+         "behaviour_config": {"CoinPickup": {"delay": 0.5}}}]))
+    for strip in (False, True):
+        with pytest.raises(Unsupported) as refused:
+            room_of(project, WALL, strip=strip)
+        reasons = refused.value.reasons
+        assert any("'night_wall' is shown or hidden by the time of day (TimeOfDayGate)" in r for r in reasons), strip
+        assert any("the solid 'coin' is hidden until its CoinPickup pops out" in r for r in reasons), strip
+        assert not any("'lamp'" in r for r in reasons)
+
+
+def test_what_a_room_shows_but_the_server_runs_nothing_of_is_printed_as_not_running(
+        project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def extras(scene: dict) -> None:
+        scene["entities"] += [
+            {"id": "wanderer", "x": 300.0, "y": 150.0, "sprite": "assets/sprites/starter_sign.png",
+             "behaviours": ["Wander", "Dialogue"]},
+            {"id": "thorns", "x": 340.0, "y": 150.0, "sprite": "assets/sprites/starter_sign.png",
+             "behaviours": ["DamageOnTouch"]}]
+    add_scene(project, WALL, extras)
+    room = room_of(project, WALL)  # (it loads: none of them blocks or hides anything)
+    assert {"Wander on 'wanderer'", "Dialogue on 'wanderer'", "DamageOnTouch on 'thorns'"} <= set(room.ignored)
+    with ExitStack() as stack:
+        project_room(stack, project, WALL, QUEUE, True, strip=False)
+    out = capsys.readouterr().out
+    for line in ("Wander on 'wanderer'", "Dialogue on 'wanderer'", "DamageOnTouch on 'thorns'"):
+        assert f"Mesh does NOT run online (drawn in the windows, doing nothing): {line}" in out
+    assert "DEGRADED" not in out
+
+
+def test_a_degraded_window_says_so_in_its_title_its_caption_and_its_output(
+        audited: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    from types import SimpleNamespace
+
+    from mesh_net import scene_client
+    from mesh_net.demo import Arena
+
+    seen: dict = {}
+    monkeypatch.setattr(scene_client, "open_arena",
+                        lambda files, size, make, rel, title="?": seen.update(title=title, rel=rel))
+    scene_client.project_arena(audited, "gated", strip=True)
+    assert seen == {"title": "Mesh local room - DEGRADED (diagnostic), not for real play", "rel": GATED}
+    out = capsys.readouterr().out
+    assert "DEGRADED (diagnostic): prefab 'walker' (assets/prefabs.json) has the behaviour GameOwnWalker" in out
+    scene_client.project_arena(audited, "gated")
+    assert seen["title"] == "Mesh local room" and "DEGRADED" not in capsys.readouterr().out
+    shown = Arena.caption(SimpleNamespace(marker="DEGRADED (diagnostic) | ", status="P1 | gate locked"))
+    assert shown == "DEGRADED (diagnostic) | P1 | gate locked"
+
+
+def test_the_server_help_calls_strip_a_degraded_diagnostic(monkeypatch: pytest.MonkeyPatch,
+                                                           capsys: pytest.CaptureFixture[str]) -> None:
+    from mesh_net import server
+
+    monkeypatch.setattr(sys, "argv", ["mesh_net.server", "--help"])
+    with pytest.raises(SystemExit):
+        server.main()
+    text = " ".join(capsys.readouterr().out.split())
+    assert "a DEGRADED diagnostic" in text and "never for real play and not a compatibility mode" in text
+    assert "anyway" not in text
+
+
+def test_strip_cleans_every_prefab_source_the_engine_merges(audited: Path) -> None:
+    pack = "packs/extra/data/prefabs.json"
+    write(audited, {pack: json.dumps([{"id": "packed", "display_name": "Packed", "tags": [],
+                                       "entity": {"behaviours": ["GameOwnPacked"]}}]).encode()})
+    files = project_files(audited)
+    lines = strip_unknown(files, GATED)
+    assert ("prefab 'packed' (packs/extra/data/prefabs.json) has the behaviour GameOwnPacked, which this engine "
+            "doesn't know (a game's own?)") in lines
+    assert "GameOwnPacked" not in files[pack].decode() and "GameOwnWalker" not in files["assets/prefabs.json"].decode()
+
+
+@pytest.mark.parametrize("kind", ["absolute", "drive", "unc", "parent"])
+@pytest.mark.parametrize("where", ["picture", "map", "tileset", "tileset picture"])
+def test_a_file_a_room_names_outside_the_project_is_never_read(project: Path, where: str, kind: str) -> None:
+    """Pictures, the map, its tilesets and their pictures go through contained(): absolute, drive and network paths
+    are refused before anything resolves, and a relative one that leaves the project (to a real file) is refused."""
+    starter, map_rel = project / "assets/tilesets/starter.json", "packs/core_regions/maps/start.json"
+    ext = ".png" if where in ("picture", "tileset picture") else ".json"
+    (project.parent / f"outside{ext}").write_bytes(
+        (project / "assets/tilesets/starter.png").read_bytes() if ext == ".png" else starter.read_bytes())
+    up = {"picture": "../", "map": "../../../../", "tileset": "../../../../", "tileset picture": "../../../"}[where]
+    path = {"absolute": str(project.parent / f"outside{ext}"), "drive": f"C:outside{ext}",
+            "unc": f"\\\\server\\share\\outside{ext}", "parent": f"{up}outside{ext}"}[kind]
+    if where == "picture":
+        add_scene(project, WALL, lambda s: s["entities"].append(
+            {"id": "sign", "x": 300.0, "y": 256.0, "solid": True, "sprite": path}))
+    elif where == "map":
+        add_scene(project, WALL, lambda s: s["tilemap"].update(path=path))
+    elif where == "tileset":
+        add_scene(project, WALL, lambda s: None)
+        data = json.loads((project / map_rel).read_text(encoding="utf-8"))
+        data["tilesets"][0]["source"] = path
+        write(project, {map_rel: json.dumps(data).encode()})
+    else:
+        add_scene(project, WALL, lambda s: None)
+        data = json.loads(starter.read_text(encoding="utf-8"))
+        data["image"] = path
+        write(project, {"assets/tilesets/starter.json": json.dumps(data).encode()})
+    expected = "lies outside the project" if kind == "parent" else "is an absolute, drive or network path"
+    with pytest.raises(Unsupported, match=expected):
+        room_of(project, WALL)
+
+
+def test_a_copy_follows_no_link_junction_or_hard_link_and_names_each(
+        project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    outside = tmp_path / "outside_dir"
+    outside.mkdir()
+    (outside / "secret.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "borrowed.json").write_text("{}", encoding="utf-8")
+    try:
+        if sys.platform == "win32":  # (a junction needs no privilege; a symbolic link may)
+            import _winapi
+
+            _winapi.CreateJunction(str(outside), str(project / "assets/junction"))
+            _winapi.CreateJunction(str(project), str(project / "assets/loop"))  # (one back into the project)
+        else:
+            (project / "assets/junction").symlink_to(outside, target_is_directory=True)
+            (project / "assets/loop").symlink_to(project, target_is_directory=True)
+        os.link(tmp_path / "borrowed.json", project / "assets/borrowed.json")  # (a second name of an outside file)
+    except OSError as exc:
+        pytest.skip(f"this file system can't make the links: {exc}")
+    skipped: list[str] = []
+    files = project_files(project, skipped)
+    assert not any(rel.startswith(("assets/junction/", "assets/loop/")) or rel == "assets/borrowed.json" for rel in files)
+    assert COOP_SCENE in files
+    assert skipped == ["'assets/borrowed.json' is a hard link (one of 2 names of a file): not copied",
+                       "'assets/junction/' is a link or junction: not copied",
+                       "'assets/loop/' is a link or junction: not copied"]
+    assert all(line in audit(project) for line in skipped)
+    write(project, {".mesh/room.json": (project / COOP_SCENE).read_bytes()})  # (a scene the copy never takes)
+    with ExitStack() as stack, pytest.raises(SystemExit) as refused:
+        project_room(stack, project, ".mesh/room.json", QUEUE, True, strip=False)
+    assert "scene '.mesh/room.json' is not among the files a copy of the project takes" in str(refused.value)
+    assert "'assets/junction/' is a link or junction: not copied" in str(refused.value)
+    with ExitStack() as stack:
+        project_room(stack, project, "yard", QUEUE, True, strip=False)
+    assert "Mesh did not copy: 'assets/loop/' is a link or junction: not copied" in capsys.readouterr().out
+
+
+def test_a_conditional_activator_reads_malformed_flag_lists_as_the_behaviour_does(project: Path) -> None:
+    """ConditionalActivator stringifies a list's items and splits a string on "," and ";": else a window hides an
+    object (a flag "1" is never set) that the server keeps solid."""
+    gated_ = {"behaviours": ["ConditionalActivator"]}
+    assert activator_gate({**gated_, "behaviour_config": {"ConditionalActivator": {"require_flags": "raid; night ,"}}}) \
+        == {"require_flags": ["raid", "night"], "forbid_flags": []}
+    assert activator_gate({**gated_, "flags": [1, " x ", None, ""]}) == {"require_flags": ["1", "x"], "forbid_flags": []}
+    add_scene(project, WALL, lambda s: s["entities"].append(
+        {**gated_, "id": "odd_sign", "x": 300.0, "y": 256.0, "solid": True, "sprite": "assets/sprites/door.png",
+         "behaviour_config": {"ConditionalActivator": {"require_flags": [1]}}}))
+    room = room_of(project, WALL, strip=True)
+    assert all(b.mesh_entity_data.get("id") != "odd_sign" for b in room.solids_ever())  # (hidden, as in a window)

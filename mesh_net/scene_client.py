@@ -22,6 +22,7 @@ from engine.interaction import DEFAULT_INTERACT_MAX_DIST
 from . import protocol as wire
 from .demo import Arena, open_arena
 from .scene_room import (
+    DEGRADED,
     FACINGS,
     HITBOX_S,
     Feedback,
@@ -31,7 +32,6 @@ from .scene_room import (
     check_state,
     coop_files,
     parse_input,
-    project_files,
     strip_unknown,
 )
 
@@ -289,10 +289,17 @@ class SceneArena(Arena):
     prediction: Prediction
 
     def __init__(self, window: Any, arcade: Any, root: Path, scene: str, strip: bool = False) -> None:
-        """``strip``: the room as the server's ``--strip-unsupported`` plays it (SceneRoom)."""
+        """``strip``: the room as the server's ``--strip-unsupported`` plays it (SceneRoom): a DEGRADED diagnostic,
+        printed line by line and shown first in the window's caption."""
         super().__init__(window, arcade)
         # what the server builds, from own files
-        self.view = SceneView(window, arcade, SceneRoom(root / scene, root, strip=strip))
+        room = SceneRoom(root / scene, root, strip=strip)
+        self.view = SceneView(window, arcade, room)
+        self.marker = f"{DEGRADED} | " if strip else ""
+        for line in room.stripped:
+            print(f"{DEGRADED}: {line}", flush=True)
+        for line in room.ignored:
+            print(f"Mesh does NOT run online (drawn here, doing nothing): {line}", flush=True)
         self.identity = self.view.identity
         self.checks = {"check": self.view.check, "check_input": parse_input, "progress": check_progress}
         self.feedback = Feedback()
@@ -377,7 +384,9 @@ def main() -> None:
                                                      "--project hosts it; from a disposable copy of its files")
     parser.add_argument("--scene", help="with --project: the room, a room key of the project's world file or a scene "
                                         "path in the project")
-    parser.add_argument("--strip-unsupported", action="store_true", help="with --project: as the server's")
+    parser.add_argument("--strip-unsupported", action="store_true",
+                        help="with --project: as the server's, a DEGRADED diagnostic (never real play), marked so in "
+                             "the window's title and caption")
     args = parser.parse_args()
     if (args.project is None) != (args.scene is None):
         parser.error("--project and --scene go together")
@@ -388,18 +397,21 @@ def main() -> None:
 
 
 def project_arena(project: Path | None, scene: str | None, strip: bool = False, size: tuple[int, int] = SIZE) -> Any:
-    """The window (open_arena) for the packaged co-op room, or for ``scene`` of ``project`` (mesh_net.world.scene_file:
-    inside the project) on a disposable copy of its files; ``strip``: as the server's --strip-unsupported."""
+    """The window (open_arena) for the packaged co-op room, or for ``scene`` of ``project`` (mesh_net.world.project_copy:
+    inside the project) on a disposable copy of its files; ``strip``: as the server's --strip-unsupported, a DEGRADED
+    diagnostic (printed, and in the window's title)."""
     if project is None:
         return open_arena(coop_files(), size, SceneArena)
-    from .world import scene_file  # noqa: PLC0415
+    from .world import project_copy  # noqa: PLC0415
 
-    rel = scene_file(project.resolve(), str(scene))
-    files = project_files(project.resolve())
-    if strip:
-        strip_unknown(files, rel)  # (as the server's copy: mesh_net.server.project_room)
+    files, rel, skipped = project_copy(project.resolve(), str(scene))
+    for line in skipped:
+        print(f"Mesh did not copy: {line}", flush=True)
+    for line in strip_unknown(files, rel) if strip else ():  # (as the server's copy: mesh_net.server.project_room)
+        print(f"{DEGRADED}: {line}: taken off, so it runs nowhere (here and on the server)", flush=True)
+    title = f"Mesh local room - {DEGRADED}, not for real play" if strip else "Mesh local room"
     return open_arena(files, size, lambda window, arcade, root, loaded: SceneArena(window, arcade, root, loaded, strip),
-                      rel)
+                      rel, title)
 
 
 if __name__ == "__main__":

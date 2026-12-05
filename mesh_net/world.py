@@ -35,6 +35,7 @@ from .scene_room import (
     contained,
     load_scene,
     parse_input,
+    project_files,
     roll_drops,
 )
 
@@ -173,6 +174,19 @@ def scene_file(root: Path, scene: str, world_file: str = WORLD_FILE) -> str:
     if not path.is_file():
         raise Unsupported(f"scene '{rel}' is not a file of the project (nor a room of its world)")
     return path.resolve().relative_to(root.resolve()).as_posix()
+
+
+def project_copy(root: Path, scene: str, world_file: str = WORLD_FILE) -> tuple[dict[str, bytes], str, list[str]]:
+    """What ``--project root --scene scene`` plays (the server's, a window's): (the project's files for a disposable
+    copy: scene_room.project_files, the scene's project-relative path: scene_file, the files the copy left out and
+    why). Unsupported, naming those, when the scene itself is one it leaves out (under .mesh or .git, a link)."""
+    rel = scene_file(root, scene, world_file)
+    skipped: list[str] = []
+    files = project_files(root, skipped)
+    if rel not in files:
+        raise Unsupported(f"scene '{rel}' is not among the files a copy of the project takes (none under .mesh or "
+                          ".git, no links)", *skipped)
+    return files, rel, skipped
 
 
 def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[str, dict[str, RoomDef]]:

@@ -48,13 +48,15 @@ import json
 import math
 import os
 import random
+import re
+import stat
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import chdir, contextmanager
 from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 
@@ -80,6 +82,8 @@ if TYPE_CHECKING:  # (2D rooms never load the 3D code)
     from engine.hd2d.route import FloorRoute
     from engine.hd2d.world import World
 
+# --strip-unsupported's mark, on every line it prints and in each window's title and caption: a diagnostic, never play.
+DEGRADED = "DEGRADED (diagnostic)"
 ACTIONS = ("attack", "take", "use")
 MAX_OBJECTS = 32  # doors + levers + enemies: keeps a full snapshot inside one frame
 BOUND = 100_000.0  # coordinate sanity limit on the wire (x, y and elevation, px)
@@ -172,6 +176,7 @@ COOP_FILES = {"packs/core_regions/scenes/start.json": "scene.json", "packs/core_
               "assets/prefabs.json": "prefabs.json"}
 COOP_SCENE = "packs/core_regions/scenes/start.json"
 PREFABS = "assets/prefabs.json"  # a project's prefabs (engine.prefabs reads them from the content root)
+PREFAB_SOURCE = re.compile(r"assets/prefabs\.json|packs/[^/]+/data/prefabs\.json")  # every one engine.prefabs merges
 COOP_TILESET = ("assets/tilesets/starter.json", "assets/tilesets/starter.png")
 FACINGS = ((1, 0), (0, 1), (-1, 0), (0, -1))  # right, up, left, down: the wire carries the index
 
@@ -217,9 +222,14 @@ def picture_size(entity: dict[str, Any], root: Path) -> tuple[float, float] | No
         return None
     from PIL import Image  # noqa: PLC0415
 
+    from engine.hd2d.settings import Hd2dSettingsError  # noqa: PLC0415
     from engine.repo_root import bundled_file  # noqa: PLC0415
 
-    path = root / sprite if (root / sprite).is_file() else bundled_file(sprite)
+    try:
+        local = contained(root)(sprite)
+    except Hd2dSettingsError as exc:
+        raise Unsupported(f"entity '{entity.get('id')}' has a picture outside the project: {exc}") from exc
+    path = local if local.is_file() else bundled_file(sprite)  # (relative and inside: also inside the engine's own)
     if path is None:
         return None
     try:
@@ -327,7 +337,7 @@ def load_scene(path: Path, schema_errors: list[str] | None = None,
         if check.ok:
             kept.append(resolved)
         elif left_out is not None:
-            left_out.append(f"{entity.get('id') if isinstance(entity, dict) else i}: {'; '.join(check.errors)}")
+            left_out.append(f"'{entity.get('id') if isinstance(entity, dict) else i}' ({'; '.join(check.errors)})")
     scene["entities"] = kept
     canonical = json.dumps(scene, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
     return hashlib.sha256(canonical.encode()).hexdigest(), scene
@@ -378,21 +388,52 @@ def coop_files() -> dict[str, bytes]:
     return {**tileset, **room}
 
 
-def project_files(root: Path) -> dict[str, bytes]:
+def indirect(path: str) -> bool:
+    """A symbolic link, a junction or any other reparse point (Windows): what a copy never follows."""
+    st = os.lstat(path)
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def project_files(root: Path, skipped: list[str] | None = None) -> dict[str, bytes]:
     """A game project's files, for a disposable copy that a server or client process plays from (disposable_project:
-    the project's own files are never written, and its content is the only content): every file under ``root`` but
-    its ``.mesh`` and ``.git`` folders, and none that lies, links followed, outside it."""
-    base = root.resolve()
-    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*"))
-            if p.is_file() and not {".mesh", ".git"} & set(p.relative_to(root).parts) and p.resolve().is_relative_to(base)}
+    the project's own files are never written, and its content is the only content): every regular file under
+    ``root`` but its ``.mesh`` and ``.git`` folders. No filesystem indirection is followed, so nothing outside the
+    project is read: links and junctions (to files or folders) and hard-linked files (a second name of a file that
+    may live anywhere) are left out, each added to ``skipped`` with why. (Checked, then read: a local attacker able
+    to write into the project could swap a file in between. Not defended: whoever can write there can change the
+    room anyway.)"""
+    found: dict[str, bytes] = {}
+    left = skipped if skipped is not None else []
+    for top, dirs, names in os.walk(root):
+        here = Path(top)
+        for name in list(dirs):
+            if name in (".mesh", ".git"):
+                dirs.remove(name)
+            elif indirect(str(here / name)):
+                dirs.remove(name)
+                left.append(f"'{(here / name).relative_to(root).as_posix()}/' is a link or junction: not copied")
+        for name in names:
+            path, rel = here / name, (here / name).relative_to(root).as_posix()
+            st = os.lstat(path)
+            if indirect(str(path)):
+                left.append(f"'{rel}' is a link: not copied")
+            elif not stat.S_ISREG(st.st_mode):
+                left.append(f"'{rel}' is not a regular file: not copied")
+            elif st.st_nlink > 1:
+                left.append(f"'{rel}' is a hard link (one of {st.st_nlink} names of a file): not copied")
+            else:
+                found[rel] = path.read_bytes()
+    left.sort()
+    return dict(sorted(found.items()))
 
 
 def strip_unknown(files: dict[str, bytes], scene: str) -> list[str]:
     """``--strip-unsupported``'s part that a window needs too, done to a disposable copy's ``files`` (project_files)
     before the server or a window plays them: each behaviour this engine doesn't know (a game's own: not in
-    behaviour_metadata) is taken off the project's prefabs and off ``scene``'s entities, each one named. Otherwise the
+    behaviour_metadata) is taken off the project's prefabs (every source the engine merges: engine.prefabs
+    PrefabManager.get_prefab_sources, PREFAB_SOURCE) and off ``scene``'s entities, each one named. Otherwise the
     engine's loader leaves out every entity carrying one (load_scene), on the server and in a window alike: a player
-    template made from such a prefab too."""
+    template made from such a prefab too. (Whatever the loader still leaves out, SceneRoom names.)"""
     known = behaviour_metadata()
     stripped: list[str] = []
 
@@ -410,13 +451,13 @@ def strip_unknown(files: dict[str, bytes], scene: str) -> list[str]:
             stripped.extend(f"{where} has the behaviour {n}, which this engine doesn't know (a game's own?)" for n in names)
         return bool(names)
 
-    prefabs = json.loads(files[PREFABS].decode("utf-8")) if PREFABS in files else None
-    changed = False
-    for prefab in prefabs if isinstance(prefabs, list) else ():
-        if isinstance(prefab, dict):
-            changed = clean(prefab.get("entity"), f"prefab '{prefab.get('id')}'") or changed
-    if changed:
-        files[PREFABS] = json.dumps(prefabs, indent=2).encode()
+    for source in sorted(k for k in files if PREFAB_SOURCE.fullmatch(k)):
+        prefabs, changed = json.loads(files[source].decode("utf-8")), False
+        for prefab in prefabs if isinstance(prefabs, list) else ():
+            if isinstance(prefab, dict):
+                changed = clean(prefab.get("entity"), f"prefab '{prefab.get('id')}' ({source})") or changed
+        if changed:
+            files[source] = json.dumps(prefabs, indent=2).encode()
     room, changed = json.loads(files[scene].decode("utf-8")), False
     for entity in room.get("entities") or ():
         changed = clean(entity, f"entity '{entity.get('id') if isinstance(entity, dict) else None}'") or changed
@@ -425,16 +466,21 @@ def strip_unknown(files: dict[str, bytes], scene: str) -> list[str]:
     return stripped
 
 
-def contained(root: Path) -> Callable[[str], Path]:
-    """A scene path to the project's file, refused (Hd2dSettingsError) when it lies, links followed, outside the
-    project: engine.hd2d.runtime._contained's rule, with the project folder as the one content root."""
+def contained(root: Path, base: Path | None = None) -> Callable[[str], Path]:
+    """A path a scene names (relative to ``base``, else to the project folder) to the project's file, refused
+    (Hd2dSettingsError) when it is absolute, on a drive or a network share, or lies, links followed, outside the
+    project: engine.hd2d.runtime._contained's rule, with the project folder as the one content root.
+    (Checked, then read by the caller: a local attacker able to write into the project could swap a file for a link
+    in between. Not defended: whoever can write there can change the room anyway.)"""
     from engine.hd2d.settings import Hd2dSettingsError  # noqa: PLC0415
 
-    base = root.resolve()
+    top = root.resolve()
 
     def resolve(rel: str) -> Path:
-        path = root / rel
-        if not path.resolve().is_relative_to(base):
+        if PureWindowsPath(rel).drive or PureWindowsPath(rel).root or PurePosixPath(rel).root:
+            raise Hd2dSettingsError(f"'{rel}' is an absolute, drive or network path; the project's own are relative")
+        path = (base or root) / rel
+        if not path.resolve().is_relative_to(top):
             raise Hd2dSettingsError(f"'{rel}' lies outside the project's content (a link out of it?)")
         return path
 
@@ -498,8 +544,71 @@ def activator_gate(entity: dict[str, Any]) -> dict[str, Any] | None:
     if c is None:
         return None
     merged = {**entity, **c}
-    return {"require_flags": merged.get("require_flags") or merged.get("flags") or [],
-            "forbid_flags": merged.get("forbid_flags") or merged.get("forbidden_flags") or []}
+    return {"require_flags": flag_list(merged.get("require_flags") or merged.get("flags")),
+            "forbid_flags": flag_list(merged.get("forbid_flags") or merged.get("forbidden_flags"))}
+
+
+def flag_list(payload: Any) -> list[str]:
+    """ConditionalActivator._normalize_flag_list: a list's items as text, a string split on "," and ";", blanks
+    dropped (so the server reads a malformed list as the window's behaviour does)."""
+    if isinstance(payload, (list, tuple)):
+        items: Any = payload
+    else:
+        items = payload.replace(";", ",").split(",") if isinstance(payload, str) else []
+    return [name for entry in items if (name := str(entry or "").strip())]
+
+
+def visibility_gates(scene: dict[str, Any]) -> list[str]:
+    """Why the room is refused, even with ``--strip-unsupported``, for objects a window hides or shows as it builds
+    them by something a shared room can't agree on: a TimeOfDayGate (affect_visibility, its default: the window's
+    hour, read once as it loads, since the window then removes the behaviour) and a solid CoinPickup with a delay
+    (hidden until it pops out, which no window runs). Either way an object would block on the server while a window
+    doesn't show it."""
+    found = []
+    for e in scene["entities"]:
+        gate = config(e, "TimeOfDayGate")
+        if gate is not None and gate.get("affect_visibility", True):
+            found.append(f"entity '{e.get('id')}' is shown or hidden by the time of day (TimeOfDayGate), which a shared "
+                         "room does not have")
+        coin = config(e, "CoinPickup")
+        if coin is not None and e.get("solid") and positive(coin.get("delay")):
+            found.append(f"the solid '{e.get('id')}' is hidden until its CoinPickup pops out, which a window never runs")
+    return found
+
+
+# What the server runs of a room (SceneRoom, mesh_net.world), by the role an entity has there; every other behaviour
+# an entity carries draws in the windows but does nothing online (ignored: printed as the server and a window start,
+# listed by mesh_net.audit). The client window keeps Animator and the template's CameraFollow.
+RUN_BY_ALL = ("Animator", "DoorLock", "SwitchInteract")
+RUN_BY_TEMPLATE = ("CameraFollow", "Combat", "PlayerController")
+RUN_BY_ENEMY = ("DropTable", "FloorRoute", "Health")  # (FloorRoute in an HD-2D room only)
+RUN_BY_WORLD = ("SceneTransition",)  # doors: the world server (N7) only; one room's server ignores them
+IGNORED_NOTES = {"SceneTransition": "a door only for the world server (N7)"}
+
+
+def ignored(scene: dict[str, Any]) -> dict[str, list[str]]:
+    """{behaviour: entity ids} of what the server runs nothing of in a loaded scene (RUN_BY_*)."""
+    templates = [e for e in scene["entities"] if e.get("tag") == "player"]
+    target = str({**COMBAT, **(config(templates[0], "Combat") or {})}["target_tag"]) if templates else COMBAT["target_tag"]
+    hd2d = (scene.get("settings") or {}).get("hd2d") is not None
+    found: dict[str, list[str]] = {}
+    for e in scene["entities"]:
+        names = behaviour_types(e)
+        runs = {*RUN_BY_ALL, *RUN_BY_WORLD}
+        if e.get("tag") == "player":
+            runs.update(RUN_BY_TEMPLATE)
+        if e.get("tag") == target and "Health" in names:
+            runs.update(n for n in RUN_BY_ENEMY if n != "FloorRoute" or hd2d)
+        for name in names:
+            if name not in runs:
+                found.setdefault(name, []).append(str(e.get("id")))
+    return dict(sorted(found.items()))
+
+
+def ignored_lines(scene: dict[str, Any]) -> list[str]:
+    """ignored(), a line each: "Dialogue on 'a', 'b'"."""
+    return [f"{n} on {', '.join(repr(i) for i in ids)}{' (' + IGNORED_NOTES[n] + ')' if n in IGNORED_NOTES else ''}"
+            for n, ids in ignored(scene).items()]
 
 
 def flag_reasons(scene: dict[str, Any]) -> list[str]:
@@ -524,11 +633,12 @@ def positive(value: Any) -> float | None:
     return number if math.isfinite(number) and number > 0.0 else None
 
 
-def tile_bodies(scene: dict[str, Any], scene_dir: Path) -> list[Body]:
+def tile_bodies(scene: dict[str, Any], scene_dir: Path, root: Path) -> list[Body]:
     """The blocking tiles engine.tilemap builds from the scene's painted collision layers (one tile-sized box each).
 
     Only Studio's inline ``tiles`` grids, and JSON tilesets read as engine.tilemap reads them; anything else (a
-    collision layer kept only in the map file, a missing or TSX tileset) is refused."""
+    collision layer kept only in the map file, a missing or TSX tileset) is refused, and so is a map, tileset or
+    tileset picture outside the project ``root``: contained."""
     tilemap = scene.get("tilemap")
     if not isinstance(tilemap, dict):
         return []
@@ -537,10 +647,14 @@ def tile_bodies(scene: dict[str, Any], scene_dir: Path) -> list[Body]:
               if isinstance(layer, dict) and (layer.get("collision") or (blocking and _name(layer) == blocking))]
     if not layers:
         return []
+    from engine.hd2d.settings import Hd2dSettingsError  # noqa: PLC0415
+
     try:
-        return _tiles(tilemap, layers, scene_dir)
+        return _tiles(tilemap, layers, scene_dir, root)
     except Unsupported:
         raise
+    except Hd2dSettingsError as exc:
+        raise Unsupported(f"the scene's map or tileset is not the project's own: {exc}") from exc
     except (OSError, ValueError, KeyError, TypeError) as exc:  # (json.JSONDecodeError is a ValueError)
         raise Unsupported(f"the scene's map or tileset cannot be read as the engine reads it: {exc!r}") from exc
 
@@ -549,8 +663,8 @@ def _name(layer: dict[str, Any]) -> str:
     return str(layer.get("id") or layer.get("name") or layer.get("layer") or "")
 
 
-def _tiles(tilemap: dict[str, Any], layers: list[dict[str, Any]], scene_dir: Path) -> list[Body]:
-    map_path = scene_dir / str(tilemap["path"])
+def _tiles(tilemap: dict[str, Any], layers: list[dict[str, Any]], scene_dir: Path, root: Path) -> list[Body]:
+    map_path = contained(root, scene_dir)(str(tilemap["path"]))
     payload = json.loads(map_path.read_text(encoding="utf-8"))
     if str(payload.get("orientation", "")).lower() != "orthogonal":
         raise Unsupported("the map is not orthogonal (engine.tilemap loads no tiles from it)")
@@ -560,9 +674,10 @@ def _tiles(tilemap: dict[str, Any], layers: list[dict[str, Any]], scene_dir: Pat
         source = entry.get("source")
         if source and not str(source).lower().endswith(".json"):
             raise Unsupported(f"tileset '{source}' is not a JSON tileset")
-        data = json.loads((map_path.parent / source).read_text(encoding="utf-8")) if source else entry
-        base = (map_path.parent / source).parent if source else map_path.parent
-        if (not (base / str(data["image"])).is_file() or int(data["tilecount"]) <= 0
+        tileset = contained(root, map_path.parent)(str(source)) if source else None
+        data = json.loads(tileset.read_text(encoding="utf-8")) if tileset else entry
+        base = tileset.parent if tileset else map_path.parent
+        if (not contained(root, base)(str(data["image"])).is_file() or int(data["tilecount"]) <= 0
                 or int(data.get("imagewidth", 0)) <= 0 or int(data.get("imageheight", 0)) <= 0):
             raise Unsupported(f"tileset '{source or data.get('name')}' lacks a picture, its size or a tile count")
         tilesets.append((int(entry.get("firstgid", 1)), int(data["tilecount"]), int(data["tilewidth"]),
@@ -660,12 +775,14 @@ class SceneRoom:
         stop only where nothing further can be checked (the 3D build fails, no single player template). ``audit``
         (mesh_net.audit): this engine's schema errors are reasons too, each listed, and the checks go on.
 
-        ``strip`` (opt-in: the server's and client's ``--strip-unsupported``): the room is played as single-player's
-        fresh game shows it with these left out instead of refused, each named in ``stripped``: objects and
-        structures gated on game flags are there or not as with no flag set (engine.scene_entity_gating); a moving
-        behaviour on an enemy or a solid runs nothing (it stands still); a player template without a sized collider
-        walks with its whole picture as its box (single-player: Arcade's alpha-trimmed hit box). Everything else is
-        still refused. (Its other part, behaviours this engine doesn't know, is done to the project's files before
+        ``strip`` (opt-in: the server's and client's ``--strip-unsupported``): an explicitly DEGRADED diagnostic, to
+        see how much of a room the server could run; never for real play, never a compatibility layer. The room is
+        loaded as single-player's fresh game shows it with these left out instead of refused, each named in
+        ``stripped``: objects and structures gated on game flags are there or not as with no flag set
+        (engine.scene_entity_gating); entities this engine's loader leaves out are gone; a moving behaviour on an
+        enemy or a solid runs nothing (it stands still); a player template without a sized collider walks with its
+        whole picture as its box (single-player: Arcade's alpha-trimmed hit box). Everything else is still refused.
+        (Its other part, behaviours this engine doesn't know, is done to the project's files before
         this loads them: strip_unknown.) Both ends of a room must agree on it: it is part of the room's identity."""
         self.depth, self.hold, self.drain = queue_settings(depth, hold, drain)
         self.rewind = REWIND if rewind is None else bool(rewind)
@@ -702,8 +819,13 @@ class SceneRoom:
         """The room from its files (__init__): each refusal it can go on past is added to ``found``; one it can't is
         raised."""
         schema: list[str] | None = [] if audit else None
-        scene_hash, scene = load_scene(path, schema)
+        left_out: list[str] = []
+        scene_hash, scene = load_scene(path, schema, left_out)
         found += [f"this engine's scene schema refuses it {e}" for e in schema or ()]
+        # (missing in every window too, so never kept here; but a room without it is not the room authored)
+        (self.stripped if strip else found).extend(
+            f"entity {e}: this engine's loader leaves it out, so neither this server nor a window has it" for e in left_out)
+        found += visibility_gates(scene)
         hide: frozenset[str] = frozenset()
         if strip:
             from engine.scene_entity_gating import entity_passes_flag_gates  # noqa: PLC0415
@@ -815,13 +937,14 @@ class SceneRoom:
                          f"{len(self.levers) + len(self.doors) + len(self.enemies)})")
         networked = set(self.levers) | set(self.doors) | set(self.enemies)
         try:
-            tiles = tile_bodies(scene, path.parent)
+            tiles = tile_bodies(scene, path.parent, root)
         except Unsupported as exc:
             found.extend(exc.reasons)
             tiles = []
         self.scenery = tiles + [b for e in others if e.get("solid") and e["id"] not in networked
                                 and (b := sized(body, e)) is not None]
         self.ids = sorted(e["id"] for e in entities)
+        self.ignored = ignored_lines(scene)  # (drawn in the windows, doing nothing here: printed as each end starts)
         geometry = [[b.center_x, b.center_y, b.width, b.height] for b in self.solids_ever()]
         geometry.append(list(self._template_size()))
         collision = [self.digest] if self.digest is not None else []  # (a 2D room's identity is as before)
@@ -844,7 +967,8 @@ class SceneRoom:
 
     def _movers(self, e: dict[str, Any]) -> list[str]:
         """MOVERS: why an enemy moving by anything but FloorRoute, or a solid moving at all, is refused ([]: it isn't).
-        (A behaviour this engine doesn't know never gets here: load_scene leaves its entity out, as a window does.)"""
+        (A behaviour this engine doesn't know never gets here: load_scene leaves its entity out, as a window does,
+        and _load names it.)"""
         enemy = e["id"] in self.enemies
         moving = [n for n in MOVERS if config(e, n) is not None
                   and not (n == "FloorRoute" and (enemy or self.world is None))]
