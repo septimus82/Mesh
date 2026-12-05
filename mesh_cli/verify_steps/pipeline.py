@@ -793,6 +793,10 @@ def run_verify_steps(state: VerifyStepContext) -> None:
                     code = int(pytest_result.returncode)
                     error = "" if code == 0 else f"failed with code {code}"
                     pytest_fast_ran = True
+                    if code != 0:  # (its own output names the failing tests: else a CI log says only "failed")
+                        output = f"{getattr(pytest_result, 'stdout', '') or ''}{getattr(pytest_result, 'stderr', '') or ''}"
+                        tail = "\n".join(output.splitlines()[-120:])
+                        sys.stderr.write(f"[Mesh][Verify] pytest-fast output (last 120 lines):\n{tail}\n")
             except Exception as exc:  # noqa: BLE001  # REASON: pytest-fast step isolation
                 _log_swallow("VSTP-009", "pytest-fast step isolation fallback", once=False)
                 code = 1
