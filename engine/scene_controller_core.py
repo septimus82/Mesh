@@ -289,6 +289,7 @@ class SceneController:
         self.solid_sprites: optional_arcade.arcade.SpriteList = optional_arcade.arcade.SpriteList()
         self.scene_settings: Dict[str, Any] = {}
         self.current_scene_path: str | None = None
+        self.loaded_scene_file: str | None = None  # the file the room was built from: the save slot after a load (E23)
         self._pending_scene_path: str | None = None
         self._carry_player_hp: bool = False  # set by a door: the next room load keeps the player's HP (N1)
         self._fade_target: list[Any] | None = None  # [scene_path, spawn_id] of a fade-out in flight (E31)

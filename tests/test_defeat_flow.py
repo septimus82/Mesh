@@ -59,8 +59,8 @@ class _Game:
         self.game_state_controller = SimpleNamespace(state=object())
         self.game_over, self.paused, self.game_over_screen = False, False, SimpleNamespace(visible=False)
         self.player = SimpleNamespace(mesh_behaviours_runtime=[Health(3)])
-        self.scene_controller = SimpleNamespace(room_path=HERE, current_scene_path=HERE, _pending_scene_path=None,
-                                                _find_player_sprite=lambda: None)
+        self.scene_controller = SimpleNamespace(room_path=HERE, current_scene_path=HERE, loaded_scene_file=HERE,
+                                                _pending_scene_path=None, _find_player_sprite=lambda: None)
         self.heard: dict[str, list[dict[str, Any]]] = {"player_defeated": [], "player_respawned": []}
         for kind, seen in self.heard.items():
             self.event_bus.subscribe(kind, lambda event, seen=seen: seen.append(dict(event.payload)))
@@ -76,6 +76,7 @@ class _Game:
         """The queued load runs: ``room`` is built (with or without a player)."""
         controller = self.scene_controller
         controller._pending_scene_path, controller.current_scene_path, controller.room_path = None, room, room
+        controller.loaded_scene_file = room
         controller._find_player_sprite = (lambda: self.player) if player else (lambda: None)
 
 

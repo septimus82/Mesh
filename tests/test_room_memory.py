@@ -80,8 +80,12 @@ def test_a_save_records_the_room_it_was_made_in_not_the_save_file(monkeypatch) -
     assert snapshot["meta"]["scene_path"] == "packs/rooms/hall.json"
 
 
-def test_load_scene_leaves_out_remembered_objects_and_applies_a_loaded_saves_object_states(monkeypatch) -> None:
-    """The two load-time halves, through the real load_scene with a stand-in controller."""
+@pytest.mark.parametrize(("path", "saved_from"), [("packs/rooms/hall.json", None),  # a room entered
+                                                  ("saves/quicksave.json", "packs/rooms/hall.json")])  # a save loaded
+def test_load_scene_leaves_out_remembered_objects_and_applies_a_loaded_saves_object_states(
+        monkeypatch, path: str, saved_from: str | None) -> None:
+    """The two load-time halves, through the real load_scene with a stand-in controller. Both ways in, the room's
+    path is ``current_scene_path`` (E23 / #745: a load used to leave the save file's there)."""
     from engine import scene_lifecycle_controller as lifecycle
 
     state = _State()
@@ -103,7 +107,7 @@ def test_load_scene_leaves_out_remembered_objects_and_applies_a_loaded_saves_obj
         return SimpleNamespace()
 
     controller = SimpleNamespace(
-        window=SimpleNamespace(scene_loader=SimpleNamespace(load_scene=lambda _p: scene, last_saved_from=None),
+        window=SimpleNamespace(scene_loader=SimpleNamespace(load_scene=lambda _p: scene, last_saved_from=saved_from),
                                game_state_controller=state, get_flag=lambda *_a, **_k: False,
                                save_manager=SimpleNamespace(save_dir="saves")),
         layers={"entities": []}, entities=Entities(), _create_sprite=create, all_sprites=[],
@@ -127,7 +131,9 @@ def test_load_scene_leaves_out_remembered_objects_and_applies_a_loaded_saves_obj
     controller._default_collision_rules = {}
     controller._background_plane_texture_cache = {}
     with pytest.raises(Stop):
-        lifecycle.load_scene(controller, "packs/rooms/hall.json")
+        lifecycle.load_scene(controller, path)
+    assert controller.current_scene_path == controller.room_path == "packs/rooms/hall.json"
+    assert controller.loaded_scene_file == path  # (the file read: the save slot after a load)
     assert created == ["npc"]
     assert controller._room_spawned_ids == {"npc"}
     assert applied == [[{"entity_id": "Npc", "x": 1.0, "y": 2.0}]]

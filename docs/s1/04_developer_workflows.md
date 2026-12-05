@@ -458,7 +458,7 @@ Studio's "Show only when flags allow" uses ConditionalActivator, which re-evalua
 
 - **Shipped switch gates can be walked round while locked** (14 of 15 solid DoorLock scenes; no collision layer). CONFIRMED, P2 content: §3. File with the #639 content follow-up.
 - **Model provenance stores the creator's absolute source path** in the project's `assets/models/catalog.json` (`source.file`). The export's copy does not include it. P3 (privacy, if a project folder is shared): store a project-relative or basename path.
-- **After a load, `scene_controller.current_scene_path` is the save slot**, and `room_path` is the room (B-09 design). Not a defect. A tool reading `current_scene_path` to name the room after a load gets `quicksave`; my chain's first version did. Worth a docstring.
+- **After a load, `scene_controller.current_scene_path` is the save slot**, and `room_path` is the room (B-09 design). Not a defect. A tool reading `current_scene_path` to name the room after a load gets `quicksave`; my chain's first version did. Worth a docstring. (Since #806 E23, `current_scene_path` is the room after a load too; `loaded_scene_file` is the file read, the save slot.)
 
 ---
 

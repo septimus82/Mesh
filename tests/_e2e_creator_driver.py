@@ -171,7 +171,7 @@ class Player:
         sprite = self.named(name)
         return next((b for b in (sprite.mesh_behaviours_runtime if sprite else []) if type(b).__name__ == kind), None)
 
-    def room(self) -> str:  # (after a load, current_scene_path is the save slot; room_path the room it was made in)
+    def room(self) -> str:  # (the room, also after a load: room_path, and current_scene_path since E23)
         return Path(str(getattr(self.sc, "room_path", "") or getattr(self.sc, "current_scene_path", "") or "")).stem
 
     def gold(self) -> float:
