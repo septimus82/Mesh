@@ -1,230 +1,237 @@
 # Online game rules: the Step 5 contract (investigation, nothing built)
 
-Status: architecture study for staged online Step 5 ("game rules on the server"). No engine change. Sources read at
-engine `4b6a5786`, Saltwake's combat branch at `3cb3b00` (its `main.py`, 6,433 lines), and Mesh branch
-`feat/c1-combat-rules` at `aaab0c47`. **[V]** means verified in code at those commits. **[I]** means inference or
-recommendation.
+Status: architecture study for staged online Step 5 ("game rules on the server"), revised after owner review. No
+engine change. Sources: engine `4b6a5786` (`mesh_net` unchanged since), Saltwake's combat branch at `3cb3b00` for the
+`main.py` inventory and at `32498ff` for its world, rooms and quests, and Mesh branch `feat/c1-combat-rules` at
+`aaab0c47`. **[V]** = verified in code at those commits. **[I]** = inference or recommendation.
 
-## 1. Summary and recommendation
+## 1. Principle and summary
 
-Saltwake's rules all run inside one `main.py` that replaces the window's update and key handlers **[V]**
-(`main.py:6294-6397`). `mesh_net` runs none of it. The server simulates its own hand-written subset of the engine:
-movement, levers and doors, enemy HP and drops, using pure engine models (`combat_model`, `physics_model`, the HD-2D
-`World`, `FloorRoute`) **[V]** (`mesh_net/scene_room.py:1-45`). The client keeps only `Animator` **[V]**
-(`scene_client.py:25`).
+> **One rule, one implementation.** Every gameplay rule (combat outcome, drop, quest step, reward, buff) exists
+> once, in graphics-free code over plain state, and both `GameWindow` (single-player) and the server run that same
+> code. No second rule set, ever.
 
-Two findings shape the answer:
+Three layers, accepted in principle: **definitions** (JSON both runtimes read), **authoritative simulation** (one
+tick-stepped implementation) and **presentation** (subscribes to events, decides nothing).
 
-1. **Part of `main.py` now duplicates engine features** that landed after it was written: dialogue
-   `give_item` / `take_item` / `require_items` (#816), `defeat_mode: "respawn"`, `set_hd2d_light` (#834), scene
-   fades, `ui_theme`, damage numbers and hit flash.
-2. **The game already writes its core rules the right way in places.** `Progression` and `SkillTree` are pure,
-   data-driven and documented "so a server can run the same" **[V]** (`main.py:142-243`, `2497-2550`). The rest
-   (combat outcomes, buffs, food, skills' effects) is tangled with sprites, frame `dt`, unseeded RNG and display names.
+Today Saltwake's rules run inside `main.py`, which replaces the window's handlers **[V]** (`main.py:6294-6397`);
+`mesh_net` runs none of it, only engine models for movement, levers, doors, enemy HP and drops **[V]**
+(`scene_room.py:1-45`). Where the server mirrors instead of importing, the principle is already broken in small:
+`roll_drops` re-implements `DropTable` **[V]** (`scene_room.py:1056`): debt to fold back, not a pattern.
 
-**Recommendation [I]: data first, then engine features, then one pure rules layer. No plugin system and no
-scripting.**
+**Recommendation [I]:** data first, engine features second, bespoke rules as pure functions third; where those run
+online stays open until Step 5 (§3). The larger problems are state ownership (§4), the online opening (§5) and
+progression in party instances (§6).
 
-- **Shared definitions** stay in project JSON: the engine's own files where they exist (items, quests, dialogue,
-  `DropTable`, `PatternAttacker` patterns), the game's data files (`progression.json`, `skills.json`,
-  `defences.json`, `big_ladle.json`) for the rest.
-- **Generic RPG rules move into the engine,** so both runtimes get them: consumables, timed buffs,
-  attribute-to-stat tables, a crit/defence table, repeatable quests.
-- **Bespoke rules** (Big Ladle's stew and stagger, Over Here!) stay game Python, written as pure functions over
-  plain state with a player id and an injected RNG and clock.
-- **At Step 5,** the server would import exactly those functions through one narrow, project-declared hook. That
-  is a decision for the owner then, not now. The contract below keeps either outcome cheap: if the hook is refused,
-  the same pure functions become engine behaviours.
+## 2. Inventory of `main.py` (lines at `3cb3b00`)
 
-## 2. Inventory of `main.py` (line ranges at `3cb3b00`)
-
-Classes:
-- **(a)** the engine already does it;
-- **(b)** pure rules that could be a graphics-free model;
-- **(c)** presentation;
-- **(d)** single-player by design.
-
-| System | Lines | Class | Touches (window / sprites / input / time) **[V]** |
-|---|---|---|---|
-| Character record (`schema_version`, `id`, `name`, `appearance`), appearance swap | 72-127 | b + c | state var; rewrites Animator textures each update |
-| `Progression` (XP curve, attributes, stats) | 142-243 | b, already pure | none |
-| `Growth`: earn XP, level-up, quest rewards paid once, stats pushed onto behaviours | 244-425 | b tangled with c | writes `Health.max_hp` and AutoAttack fields every frame; toasts, sound |
-| Errands: request flags become item moves, quests started by flags, inventory-mirror flags | 426-580 | mostly **a** (#816 choice items, `QuestGiver`, `QuestProgressOnEvent`), rest b | inventory, quests, toasts, polled every frame |
-| Autosave on progress | 581-612 | d | save manager |
-| Crabs combat layer: crit and miss/dodge/parry/block rolls, hit share, shell and shield, damage overrides | 965-990, 1185-1300, 1887-1987 | b tangled with c | unseeded `random.Random()` (903-910); keyed by `mesh_name`; mutates `fighter.damage` per frame |
-| Boss rules: charge carry, wall daze, stun, knock-back, stagger, call for help, stew | 1313-1349, 1643-1820 | b tangled with c | moves sprites with `attack._move`; `dt`-integrated |
-| Defeat: wake at home | 1415-1430, 1897-1903 | **a** (`defeat_mode: "respawn"`) + d | clears `game_over`, requests a scene |
-| Regeneration, food and drink buffs, Sharpened, potions | 1988-2035, 524-534, 2336-2353 | b | Python-attribute timers on `Crabs.clock`, not saved |
-| Squire skills: `SkillTree` pure, `SquireSkills` effects and cooldowns | 2497-2899 | b (tree pure) + c (tab) | effects act on sprites and behaviours |
-| Fishing | 2072-2186 | b + c | module `random.uniform` / `random.choice` |
-| Gull, glints, NPC manners | 2187-2296, 3494-3556 | c | sprites |
-| Action bar, HUD, damage words, swing smears | 2297-2476, 2900-3271 | c (partly **a**: `damage_numbers`, `hit_flash`) | `time.monotonic` blinking |
-| Title screen and save slots | 3272-3493 | d + c | input, text |
-| Fade with timed words | 3557-3716 | c (partly **a**: scene fade) | replaces `window.request_scene_change` (3576); runs rule callbacks at its midpoint |
-| Story: mood picked from flags, supper, sleep, rest, herbs, auto-started talks | 3738-3953 | b (mood, handlers) + c (light: **a** `set_hd2d_light`) | moves the player, heals, writes renderer settings (3783-3789) |
-| Raid: followers, horns, portcullis, flags derived from other flags | 3994-4268 | d + b | moves NPC sprites, `random` horns |
-| Cutscenes: Entrance, Quay, Ashes, Patrol, Reveal | 4283-4869 | d | camera, input block, NPC walks, flags at the end |
-| Coast ambience, music | 4878-5097 | c (partly **a**: `SoundEmitter`, `set_room_music`) | wall-clock time |
-| Bag (equip, eat, drink), skin, speech bubbles, controls help | 5098-6260 | c; Bag's equip/eat are b commands | patches `DialogueBox`, `PlayerHUD`, `HelpOverlay`, `PauseMenu` (5913-6260) |
-| Room border | 6276-6293 | b (should be room collision, **a**) | moves the player sprite |
-| Wiring | 6294-6400 | none | replaces `on_update`, `on_key_press`, `on_key_release`, `on_text`, `audio.bus_gain` |
-
-The module's top level imports only the standard library and reads JSON **[V, by reading; not executed]**. A
-graphics-free importer could therefore load its pure classes today.
-
-## 3. The split, and the options
-
-The target has three layers:
-
-- **(i) Definitions:** JSON, read by both runtimes.
-- **(ii) Simulation:** one graphics-free, tick-stepped implementation, run by `GameWindow` in single-player and by
-  `mesh_net` online. This is M4's pattern (the shared movement and hitbox model). C1's `combat_phases`, on the unmerged
-  `feat/c1-combat-rules` branch, also runs at `TICK_HZ = 20`, equal to the protocol's rate **[V on that branch]**.
-- **(iii) Presentation:** subscribes to events and state and decides nothing.
-
-Options evaluated **[I]**:
-
-| Option | Verdict |
+| Class | Systems **[V]** |
 |---|---|
-| **A. Everything as engine behaviours and data; no game code online** | Right for everything generic: the server already speaks only `behaviours.json`, data has the smallest attack surface, and Studio and AI authoring see it. Wrong as the *only* route: every one-off boss mechanic would turn behaviours into a rules language. |
-| **B. A game-rules module behind a narrow command/event API, loaded by both runtimes** | Right for the bespoke remainder. Minimum: the project names one module (today `main.py`'s pure section); the server checks it imports without Arcade, pyglet or `GameWindow`, then calls `handle(state_view, player_id, command, ctx) -> events` and `tick(state_view, ctx)`, with `ctx` carrying the clock, a seeded RNG and data. That *is* an extension point, but not the parked plugin system: one module, no lifecycle, UI, mods folder or dependencies; supplied by the server's operator, never by clients. Its cost is a stable state-view API. (`engine/plugin_system.py` already loads a `mods/` folder from `game.py:707-719` **[V]**, while capabilities.md says "No plugin system": don't build on it.) |
-| **C. Server-side scripting (Lua, a DSL)** | Rejected: a second language, sandbox and debugger for one game, duplicating Python and action lists. |
-| **D. Separate rule sets for single-player and online** | Rejected: guaranteed drift. `mesh_net` already mirrors `DropTable` in `roll_drops` (`scene_room.py:1056`) **[V]**, which shows the cost even at small scale. |
+| **Engine does it already** | errand item moves (#816 choices, `QuestGiver`), wake at home (`defeat_mode`), `Story.lit` (`set_hd2d_light`), fades, damage words |
+| **Pure rules, ready** | `Progression` (142-243), `SkillTree` (2497-2550) |
+| **Rules tangled with presentation** | `Growth` writes behaviour fields every frame (244-425); Crabs combat rolls on an unseeded `random.Random()` (903-910) and keys on `mesh_name`; boss rules move sprites and integrate `dt` (1643-1820); regeneration, food and Sharpened are unsaved attribute timers (1988-2035); fishing uses module `random` (2072-2186); Bag's equip and eat |
+| **Presentation** | HUD, action bar, gull, ambience, skin, bubbles; patches engine UI classes (5913-6260) |
+| **Single-player by design** | autosave, title and slots, raid followers, the five cutscenes (4283-4869, flags set at the end) |
 
-**Recommendation: A by default; B-lite only if the bespoke remainder grows**, decided at Step 5. Today A covers
-everything the game has except the Big Ladle boss and Over Here!, which can become two engine behaviours. B's
-state-view API is the expensive part and a lasting commitment, so it has to earn its place. Until then, the gameplay
-session writes rules so that either route is a move, not a rewrite.
+The top level imports only the standard library **[V, by reading]**.
 
-**Per-player world state** is the larger Step 5 problem, more than code location. Every Saltwake flag is one global
-`GameState` **[V]**. The server refuses any room whose entities or structures are gated by flags, because "a shared
-room does not have" them **[V]** (`scene_room.py:401-411`). **Don't build phasing [I].** N7 already gives each party
-its own instance of an `expedition` room **[V]** (`world.py:1-8`). Story rooms (the cottage, the camp, the burning
-village) become party instances that read the party leader's character flags. Shared hubs (Lingard's square) use
-only character-independent content, plus per-character visibility of purely cosmetic things on the client.
-Two constraints apply **[V]**: an expedition refuses a player with no party (`world.py:546-548`, `NO_PARTY`), so
-solo story play needs an automatic party of one; and the start room can't be an expedition (`world.py:178-179`),
-so online play should start in a shared hub such as Lingard.
+## 3. Where bespoke rules run: two open options
 
-## 4. The contract (follow from today)
+Generic rules belong in the engine regardless (§8). The open question is the **bespoke remainder**: Big Ladle's
+charge, stew and stagger, and Over Here!. Both options satisfy the principle; neither is preferred now **[I]**.
 
-Each rule: what, why, and how to check. It applies to **new and touched code**: no rewrite of working systems.
+| | **A. Engine behaviours and data** | **B-lite. One trusted game-rules module** |
+|---|---|---|
+| What | A behaviour with parameters per mechanic | One project-named module of pure functions, loaded by both runtimes; the server checks it imports without Arcade, pyglet or `GameWindow`, then calls `handle(state_view, player_id, command, ctx) -> events` and `tick(state_view, ctx)` |
+| Trust | Engine code | Supplied by the server operator, never by clients; same trust as engine code |
+| For | Smallest attack surface; Studio and AI see it; reusable | Behaviours don't grow into a rules language |
+| Cost | An engine change per mechanic; one-off behaviours | A stable state-view API: a lasting commitment |
+| Not | | Not the parked plugin system: one module, no lifecycle, UI, mods folder or dependencies. `engine/plugin_system.py` loads a `mods/` folder (`game.py:707-719` **[V]**) while capabilities.md says "No plugin system": don't build on it |
 
-1. **State lives in game state, not in Python attributes.** Use flags, counters, vars, inventory, quests,
-   level/xp and equipment. Python attributes are only for presentation or per-visit transients.
-   *Why:* only game state saves, and only it maps to a server's character record. *Check:* save mid-effect, quit,
-   load: the outcome matches. Grep new `self.*_until`, `self.buffs` and similar outside presentation classes.
-2. **Rules never read the window, sprites, pixels or UI.** They take ids, metres, state and data. `main.py`'s top
-   level stays standard-library only. *Why:* the server has no window. *Check:* with arcade and pyglet blocked
-   (`sys.modules["arcade"] = sys.modules["pyglet"] = None`), importing `main` succeeds. New rule functions take no
-   `window`.
-3. **Each rule change is one named command.** Write it as `verb(state, player_id, args, ctx) -> events`, called
-   from a key, a dialogue request flag or an engine event. *Why:* online, input arrives as an intent (a target id,
-   skill id, item id or dialogue choice) that the server validates and applies. `design/direction.md` already says
-   this. *Check:* key handlers call one function and mutate nothing themselves.
-4. **Data and engine features first.** Read `docs/capabilities.md` before writing rules. Use:
-   - choice `give_item` / `take_item` / `require_items` / `require_counters` / `inc_counters` (a choice whose items
-     don't fit is refused, `dialogue.py:854-866`, so it replaces `inv.can_add` guards);
-   - `QuestGiver` and `QuestProgressOnEvent`;
-   - `DropTable` coins;
-   - `defeat_mode`;
-   - `set_hd2d_light`, the scene fade, `ui_theme`, `damage_numbers`, `set_room_music` and `SoundEmitter`.
+**Decision criteria for Step 5 [I]:**
+1. *Reuse:* would a second game use the mechanic with different numbers? Yes: A.
+2. *Shape:* does it fit a behaviour with a handful of parameters, or does it need multi-entity, multi-tick game state
+   (a boss sequence)? The latter favours B-lite.
+3. *Count:* two or three mechanics at Step 5: A is cheaper than any API; a growing stream (bosses per chapter):
+   B-lite's one-time API cost wins.
+4. *Authoring:* must Studio or AI tools edit it? Then A.
+5. *State view:* B-lite only if a read-only view (entities by id, character and instance state) plus writes through
+   returned events is enough. If rules need arbitrary engine internals, it is the plugin system by accretion: refuse.
 
-   *Why:* engine features are what the server will understand first. *Check:* no new request flag that only moves
-   an item.
-5. **Time comes from the game clock, never frames or wall time.** Combat goes in ticks (`combat_phases.ticks` on the C1 branch; elsewhere a fixed step of 1/`mesh_net.protocol.HZ`).
-   Anything lasting beyond a fight is an expiry time on a saved clock: `get_playtime_seconds()` now, DN1's world
-   clock later (saved expiries will need migrating when it arrives). `time.monotonic` is for presentation only. *Why:* the server runs fixed ticks and must give the same
-   result at any frame rate. *Check:* a headless step at `dt` 1/30 and 1/144 reaches the same state; grep
-   `time.monotonic` in rules.
-6. **Outcome randomness is seeded and injected.** Rolls that decide outcomes (crit, defence, a fishing catch, a
-   drop) use an RNG created in one place and passed in; never module `random.*` in rules. Cosmetic randomness
-   (barks, taunts, horn timing) may stay unseeded. *Why:* reproducible tests now; server-owned rolls later (a client never rolls its own
-   crit). *Check:* a seeded fight replays identically; grep `random\.(random|uniform|choice|randint)` in rules
-   finds nothing.
-7. **Presentation subscribes and never decides.** Poses, barks, shakes, sounds and words react to events. Crit,
-   defence and damage are decided first, in rule code. *Why:* online, the client only learns outcomes. *Check:*
-   with presentation off (headless), a scripted fight ends in the same state.
-8. **Ids are stable; names are presentation.** Rules key on entity `id` or a data `kind`, never on `mesh_name`
-   such as "Big Ladle" or "Crab 1". Never rename shipped flag, quest or item ids. *Why:* names get localised and
-   duplicated; saves and the server store key on ids. *Check:* grep `mesh_name ==` and `in CRAB_NAMES` in new rule
-   code.
-9. **Never assume one player.** New rules take a `player_id` or character record. Area rules (Over Here!,
-   regeneration) take the list of characters they affect. *Why:* the server holds many. *Check:* function
-   signatures.
-10. **Give every flag a scope, by name.** Mesh has one global flags dict and no scoping, so the scope is a naming
-    convention: an unprefixed flag is character (story) state; `room.` marks per-visit state that must survive a
-    save (`broken <goblin>` is a flag on purpose so a mid-fight save keeps it); `world.` marks state shared by every
-    player. Engine room memory (`engine/scene_runtime/room_memory.py`) fits per-visit state that needn't be saved.
-    Inventory mirrors (`has_bucket`) are derived views: replace them with `require_items` when you touch them.
-    *Why:* the server must know which record a flag lives in, and renaming later breaks saves. *Check:* every new
-    flag is unprefixed character state or carries `room.` / `world.`.
-11. **Cutscenes are per-player presentation with one commit.** A cutscene may choose *when* a command is sent
-    (at a fade's midpoint), never *what* it does. It sets flags only through that command. NPCs it walks are
-    cosmetic. Story-gated content (`show_when`, `ConditionalActivator`) goes in rooms that can become party
-    instances, not shared hubs. *Why:* the server can't play a cutscene for one player in a shared room. *Check:*
-    each cutscene class calls at most its start and end commands; the Lingard square gates no solid or interactive
-    entity on flags.
-12. **Never trust a derived or client value.** Gold changes only through `DropTable`, `inc_counters` or a rule
-    command; never set it from UI. Rewards are paid once through an idempotent record (`Growth`'s `paid` list is
-    the model). *Why:* online, any value the client sends is an attack surface. *Check:* grep
-    `set_counter("gold"`; every reward has a "paid" key.
+Rejected: **C. server-side scripting** (a second language, sandbox and debugger); **D. separate rule sets** for
+single-player and online (guaranteed drift; `roll_drops` shows the cost).
 
-**Fine as they are:** `Progression` and `SkillTree` with their JSON; the character record with an `id`; the
-progression var with its `paid` list; the defence and boss data files; reacting to engine events (`auto_attack_*`,
-`enemy_attack_*`); emitting `squire_skill` for quests; `Crabs.clock` pausing with the game; the autosave policy
-(single-player only).
+**What the gameplay session does now so both stay possible:** write each bespoke rule as
+`verb(state, player_id, args, ctx) -> events` in `main.py`'s pure section: no window, sprites, module RNG, wall time
+or display names. It is both B-lite's body and an A behaviour's specification: either route is a move, not a rewrite.
 
-**Migrate when touched:** errand request flags to choice items (#816); mirror flags to `require_items`;
-`Story.lit` to `set_hd2d_light`; `defeated` to `defeat_mode` where its limits allow; unseeded RNGs to injected ones;
-buffs, meals and Sharpened to state vars with expiry; name-keyed checks to ids or kinds; the border to room
-collision; `install_skin` to `ui_theme` where it covers.
+## 4. Who owns which state
 
-## 5. Engine implications for Step 5 [I]
+Today these are not distinct: Mesh has one global flags dict, N8 stores only items and unlocks, and room state
+lives and dies with its instance **[V]**. The target gives each kind one owner:
+
+| Kind | Owner and lifetime | Saltwake examples | Name |
+|---|---|---|---|
+| **World** | The server; lasts across restarts | a siege of Lingard, a shared hub's market day | `world.` flags |
+| **Room instance** | One instance of one room; shared rooms have one, expeditions one per party (or player, §5 **[I]**). Ends with it **[V]** (`persistence.py:222-225`, `world.py:289-296`) | crabs cleared on this run, a lever pulled, `broken <goblin>` | `room.<room key>.` flags; enemies, levers, drops |
+| **Party** | In memory, resets with the server **[V]** (`persistence.py:3`) | membership, leader, instance access | none |
+| **Character** | The character record; permanent | quests, story flags, inventory, gold, level, xp, unlocks, skills, buff expiries | unprefixed flags, counters, vars |
+
+**Prefix decision [I]:** keep `world.` and unprefixed. Keep `room.` but redefine it as *room-instance state* and add
+the room key (`room.the_gully.gate_open`): one global dict in single-player otherwise collides across rooms, and the
+server needs the key to route it. In a shared room, `room.` state is shared by everyone there; in an expedition, it
+belongs to that run. **No `party.` prefix:** parties are transient and own nothing durable; what a party "did" is
+either instance state or each member's character state. A cross-room run prefix (`run.`) is not needed by anything
+in Saltwake today; add it only when a mechanic needs it.
+
+## 5. Saltwake's opening online
+
+The opening (the cottage, the village, the gully and camp, the raid, the Novice chapter) is part of the intended
+online experience. Online play does **not** start in Lingard.
+
+Today **[V]**: the world's start room is the cottage (`worlds/main.json`), and a `start` room exists. The server
+refuses a start room that is an expedition (`world.py:178-179`); every new join enters the shared start instance
+(`world.py:340`), as do players leaving a party's expedition and failed resumes (`world.py:329`, `473`, `493`). An
+expedition refuses a party-less player (`world.py:546-548`). The story rooms are flag-gated throughout (the village alone
+has hundreds of flag conditions), which a server room refuses (`scene_room.py:401-411`); so is the gully's river.
+
+**The "automatic party of one" is the wrong tool [V/I].** A player in a party can't accept an invitation
+(`world.py:437-438`), and leaving a party ejects them from its expedition to the hub (`world.py:462-473`). So
+"join a friend" would throw the player out of their own opening.
+
+**Smallest engine change [I]: a private instance owner.** An `Instance` today belongs to a party or to nobody
+(`world.py:111`, `247`). Make its owner a party *or one character*: an expedition room entered by a party-less
+player opens that player's private instance instead of refusing. About six sites in `world.py` change (the owner key,
+`_cleanup`, the resume check at 322-324, the transfer at 546-549). Size **S-M**. Then either:
+
+- **(a)** the world starts in a small shared arrival room (Saltwake's `start`, which can double as character select)
+  whose door leads into the private cottage: no other routing change; or
+- **(b)** new characters start directly in their private cottage: separate the *fallback hub* from the *start room*,
+  lift the restriction at 178-179, and record each character's room so a returning one resumes there (N8 stores no
+  location **[V]**, `characters.py:110-115`). Size **M**.
+
+(a) first, (b) if the arrival room harms the opening. A partied player gets the party's instance (co-op). Routing is small; the content needs §8's L work, which Step 5 needs anyway.
+
+## 6. Progression in party instances
+
+Today **[V]**: loot is personal: every character present when an enemy dies gets its own roll and claims it once
+(`persistence.py:7-10`, `231-237`). Unlocks go to every character present, each completion counted once
+(`persistence.py:11-13`, `238-244`). "Present" means online: a member held for resume earns nothing
+(`persistence.py:228-229`). Completions are keyed per server run (`characters.py:75-80`): a story reward keyed so
+would pay again after a restart. The leader is the
+longest-standing *online* member and changes when they disconnect (`world.py:479-485`). Story flags and quests aren't stored per
+character yet.
+
+| Option | Verdict **[I]** |
+|---|---|
+| **Leader's state** | Wrong. The leader changes mid-run on a disconnect, so the instance's story would change underneath the party. A finished leader drags others past content; the leader can grief by choice. |
+| **Lowest common progress** | Right for the *instance's* story view: nobody skips content. Generic form: the instance sees the intersection of the members' story flags, which equals the least-advanced member while story flags are only ever set. Branches (the three openings) can intersect to a state nobody had: the entry check catches it. |
+| **Entry requirements** | Right as a guard, not a model: refuse a story instance whose members' branches are incompatible (different openings), never refuse merely uneven progress. |
+| **Per-member credit** | Right: kills, items and quest steps go to each present member against their own character state. Already N8's rule for loot and unlocks. |
+
+**Recommendation [I]:**
+1. Character progression (quest steps, story flags, items, gold, xp) is written only by server commands, each
+   paid once per character under a run-independent key (the quest step id, as `Growth`'s `paid` list).
+2. Instance state (enemies, levers, doors, `room.` flags) belongs to the instance and never writes character state.
+3. At creation, a story instance takes its story view from the members present: the intersection of their story
+   flags. A story command done in the instance advances the instance's view and credits each present member whose own
+   state is at that step. Nobody's character state ever moves backwards.
+4. **Member already done:** sees the earlier stage as a helper; dialogue is evaluated against *the talker's*
+   character, so NPCs offer them nothing done; they earn kills and own loot; repeated steps are no-ops by key.
+5. **Member not started:** credited for each step done while present; nothing skipped.
+6. **`show_when` / `ConditionalActivator`:** solid and interactive content gates on the instance's view (one
+   shared world); purely cosmetic content may gate per character on the client.
+7. **Join mid-instance:** enter as it is; credit only for steps done while present. If the instance is past the
+   joiner's own progress, they keep their own state and play those steps later in their own instance: no skip, no
+   loss. **Leave:** everything credited stays (committed per step, not at the end); they return to the hub as today.
+   **Rejoin:** back into the same instance while it lives and they're still a member (today's rule, 322-324).
+   Credit should also reach members held for resume (a 30 s drop during the boss mustn't cost the step): S.
+
+**What the gameplay session does now:** key every quest step and reward by character with a paid key; keep
+instance-only facts (`broken <goblin>`, crabs cleared) as `room.<room>.` state, never as story flags; never derive a
+story flag from a room flag.
+
+## 7. The contract (follow from today)
+
+It applies to **new and touched code** only: no rewrite of `main.py`. Each rule: what, why, check.
+
+1. **State lives in game state, not Python attributes.** *Why:* only game state saves and maps to a character
+   record. *Check:* save mid-effect, load: same outcome.
+2. **Rules never read the window, sprites, pixels or UI;** they take ids, metres, state and data. *Check:* with
+   `sys.modules["arcade"] = sys.modules["pyglet"] = None`, importing `main` succeeds.
+3. **Each rule change is one named command,** `verb(state, player_id, args, ctx) -> events`, called from a key, a
+   dialogue request flag or an engine event. *Why:* online, input arrives as an intent the server validates.
+   *Check:* key handlers call one function and mutate nothing.
+4. **Data and engine features first** (`docs/capabilities.md`): choice `give_item` / `take_item` / `require_items` /
+   `require_counters` / `inc_counters` (refused when items don't fit, `dialogue.py:854-866`), `QuestGiver`,
+   `DropTable`, `defeat_mode`, `set_hd2d_light`, `ui_theme`.
+   *Check:* no new request flag that only moves an item.
+5. **Time comes from the game clock,** never frames or wall time. Combat in ticks (`combat_phases.ticks` on the C1
+   branch, else 1/`mesh_net.protocol.HZ`); long durations as an expiry on `get_playtime_seconds()` (DN1's world clock
+   later). `time.monotonic` is presentation only. *Check:* a headless step at `dt` 1/30 and 1/144 ends the same.
+6. **Outcome randomness is owned by whoever is authoritative, and injected.** Rules take an RNG in `ctx`, never
+   module `random.*`. The server makes one per instance from a secret seed (`secrets`) and never sends seeds or RNG state to clients; the client never rolls an outcome (crit, defence,
+   catch, drop) and only shows results. Fixed seeds are for tests and server-side replays only. An authored
+   `DropTable` seed (meant for tests, `drop_table.py:46`) is honoured online today and gives every character the same
+   drop, readable from the scene file every client has **[V]** (`scene_room.py:1061-1062`, `persistence.py:234-235`): the
+   server must ignore it. Cosmetic randomness may stay unseeded. *Check:* a seeded fight replays identically; grep
+   `random\.(random|uniform|choice|randint)` in rules finds nothing.
+7. **Presentation subscribes and never decides.** Crit, defence and damage are decided first, in rule code.
+   *Check:* headless, a scripted fight ends in the same state.
+8. **Ids are stable; names are presentation.** Key on entity `id` or data `kind`, never `mesh_name`. Never rename
+   shipped flag, quest or item ids. *Check:* no `mesh_name ==` in new rule code.
+9. **Never assume one player.** Rules take a `player_id`; area rules take the list they affect. *Check:* signatures.
+10. **Every flag has an owner, by name** (§4): unprefixed = character; `room.<room key>.` = room-instance state;
+    `world.` = shared by every player. Room memory (`room_memory.py`) suits per-visit state that needn't save.
+    Mirror flags (`has_bucket`) become `require_items` when touched. Never derive character state from room state.
+    *Check:* every new flag is unprefixed story state or carries one of the two prefixes.
+11. **Cutscenes are presentation of an outcome already committed.** The trigger (a dialogue choice, a door, a
+    defeat) sends one command; the server applies all its effects in one transaction (flags, items, gold, quest
+    step) under a per-character paid key; the cutscene then shows it. A disconnect mid-cutscene loses nothing (it was
+    committed) and a replay or resend duplicates nothing (the key). On reconnect the client sees the state and may
+    skip the scene. NPCs a cutscene walks are cosmetic. Shared rooms gate no solid or interactive entity on
+    character flags. *Check:* no cutscene sends commands; each trigger sends one, with a paid key.
+12. **Never trust a derived or client value.** Gold changes only through drops, `inc_counters` or a rule command,
+    never from UI. Every reward has an idempotent paid key per character. *Check:* grep `set_counter("gold"`.
+
+**Migrate when touched:** errand flags to choice items; mirror flags to `require_items`; `Story.lit` to
+`set_hd2d_light`; unseeded RNGs to injected ones; buffs and meals to state vars with expiry; name checks to ids; the
+border to room collision. Lingard's gate square already gates entities on flags and uses `ConditionalActivator`
+**[V]**: as a shared hub, those become cosmetic or move.
+
+## 8. Engine implications for Step 5 [I]
 
 | Need | Size |
 |---|---|
-| Per-character game state in the N8 store: flags, counters including gold, vars, quests, level and xp. Today it holds items and unlocks only, "no currency" **[V]** (`persistence.py:9`). Schema migration and save-to-character mapping. | L |
-| Server-side dialogue choices: the client sends `choose(dialogue, node, choice)`; the server checks `require_*` against the character's state and applies give, take, flags and counters through the engine's own quest, inventory and dialogue models (graphics-free imports **[V]** for `game_state_controller`, `quests`, `inventory`) | M-L |
-| Flag-gated content in party-instanced rooms: lift the `show_when` / `ConditionalActivator` refusal where an instance has an owning party | M |
-| Generic rules in the engine: consumables, timed buffs, attribute-to-stat tables applied to behaviours, a crit/defence table in `AutoAttack`/`combat_model`, repeatable quests | M each |
-| The rules hook (option B), if the owner approves: load check, command dispatch, state view, per-instance seeded RNG, rate limits | M, plus a lasting API cost |
-| Public update and input hooks, so a game stops replacing `on_update` and `on_key_press` | S-M |
+| Per-character state in the N8 store: flags, counters including gold, vars, quests, level, xp, room; run-independent paid keys. Today: items and unlocks only (`persistence.py:9`) **[V]** | L |
+| Server-side dialogue choices: `choose(dialogue, node, choice)` checked against the talker's character, applied through the engine's quest, inventory and dialogue models (graphics-free **[V]**) | M-L |
+| Private instance owner (§5), then optionally start-in-instance | S-M, then M |
+| Flag-gated content in owned instances: the instance's story view (intersection) for solid content | M |
+| Story credit to members held for resume | S |
+| Server-owned secret RNG per instance; ignore authored seeds online | S |
+| Fold `roll_drops` back into one shared drop function | S |
+| Generic rules: consumables, timed buffs, attribute-to-stat tables, a crit/defence table, repeatable quests | M each |
+| The rules module (B-lite), if chosen: load check, dispatch, state view, rate limits | M + lasting API |
+| Public update and input hooks, so a game stops replacing window handlers | S-M |
 
-Risks:
+Risks: window monkey-patching won't compose with `mesh_net`'s client loop; frame-integrated rules differ at 60 fps
+and 20 Hz; M4's open items gate anything public (`m4_checkpoint.md` §4 **[V]**).
 
-- **Authority versus cutscenes.** Cutscenes that move NPCs and set flags mid-way (the Raid's followers, the Quay
-  walk) have no server meaning: keep them cosmetic or in party instances (rule 11).
-- **Window monkey-patching.** `mesh_net`'s client builds its own loop and strips behaviours; a `main.py` that
-  replaces window methods won't compose with it. It needs public hooks.
-- **Determinism.** Frame-integrated rules (regeneration, the boss's dash) differ between a 60 fps window and a
-  20 Hz server; `FloorRoute`'s frame-rate dependence is a known case **[V]** (`m4_checkpoint.md` §4).
-- **Security.** Intents only (move, target, skill, item, choice); never gold, XP, quest stages or flags. M4's open
-  items (greedy-liar burst, `view_tick` bound) gate anything public **[V]** (`m4_checkpoint.md` §4).
-- **Hook scope creep.** One module of pure functions, or it becomes the plugin system by accretion.
-
-## 6. What not to build [I]
+## 9. What not to build [I]
 
 - No scripting language, DSL or general plugin system; don't revive `engine/plugin_system.py`.
-- No separate online rule set, and no networking code in Saltwake now.
-- No ECS or "rules engine" rewrite of `main.py`, and no file split (an export ships only `main.py` as game Python).
-- No command-bus framework: plain functions plus the existing gameplay event bus are enough.
-- No per-player phasing in shared rooms: use N7 party instances.
-- No server-side cutscenes; no client prediction of quests or inventory (only movement and combat need it).
-- No missions or daily rotation in `main.py`: ask the engine (`docs/after_the_tutorial.md` already says so).
+- No separate online rule set, networking code in Saltwake, `main.py` rewrite or command-bus framework.
+- No per-player phasing in shared rooms, and no automatic party of one: private and party instances.
+- No server-side cutscenes or client prediction of quests and inventory.
 
-## 7. Open questions for the owner
+## 10. Open questions for the owner
 
-1. At Step 5, may the server import a project's pure rules module (option B-lite), or must every online rule be an
-   engine feature?
-2. Story rooms as party instances, led by the party leader's flags: acceptable for co-op story, and for strangers
-   meeting in the hub?
-3. Which flags are world-wide, if any (a server event such as a siege of Lingard)?
-4. Should single-player Saltwake keep its three openings and cutscenes offline-only, with online starting in Lingard
-   (Chapter 2)? That would cut Step 5's scope sharply.
-5. Order of the engine requests below against DN1, DN2 and E50.
+1. Step 5 bespoke rules: A or B-lite, judged by §3's criteria then. Is anything missing from the criteria?
+2. Online start: an arrival room before the private cottage (a), or straight into it (b)?
+3. May a party play the opening together, and friends on different openings share one (the entry check refuses)?
+4. Mixed parties: is "the instance shows the least-advanced member's story; ahead members help" acceptable?
+5. Which state is world-wide, if any (a siege of Lingard)? Does anything need cross-room run state (`run.`)?
+6. Order of these engine requests against DN1, DN2 and E50.
 
-**Feature requests for #806:** consumable "use item" effects (heal, heal over time, out of combat); timed buffs on
-the game clock; repeatable and daily quests (the duty board, bounties); a seeded crit/miss/dodge/parry/block table
-scaled by stats in C1 combat; stats from attributes applied to `Health` and `AutoAttack` by the engine; public
-update and input hooks to replace window monkey-patching.
+**Feature requests for #806:** §8's generic rules (crit table scaled by stats in C1 combat; buffs on the game clock)
+and public update and input hooks.
