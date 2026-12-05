@@ -19,10 +19,10 @@ _BASELINE_SILENT_PASSES = {
 }
 _BASELINE_EXCEPTION_ENVELOPES = {
     "mesh_cli/verify_steps/pipeline.py": (  # the same 31 handlers; #422 F13 (H4) and #624 B (ALLOWED_SKIPS, the merge-
-        359, 399, 419, 444, 476, 502, 528, 567, 607, 746,   # base mypy guard) moved them
-        796, 826, 889, 971, 1108, 1166, 1210, 1403, 1608, 1841,
-        2107, 2140, 2172, 2206, 2229, 2255, 2291, 2348, 2413, 2467,
-        2503,
+        359, 399, 419, 444, 476, 502, 528, 567, 607, 746,   # base mypy guard), verify's pytest-fast tail moved them
+        800, 830, 893, 975, 1112, 1170, 1214, 1407, 1612, 1845,
+        2111, 2144, 2176, 2210, 2233, 2259, 2295, 2352, 2417, 2471,
+        2507,
     ),
     "engine/lighting/__init__.py": (  # the same handlers; Milestones 12, 12.1, 13 and the post-M16 health check
         480, 488, 497, 505, 514, 533, 542, 552, 796, 936,   # (one line: the old light layer's release) moved them
