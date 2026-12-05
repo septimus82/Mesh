@@ -77,3 +77,23 @@ def test_a_save_made_during_a_hold_loads_at_the_held_hour_and_running(arena: Are
     assert clock.hour == pytest.approx(9.0)  # released: no jump
     assert arena.load()
     assert clock.hour == pytest.approx(8.0) and clock.held is False
+
+
+@pytest.mark.parametrize("world_clock", [False, True])
+def test_an_older_save_without_an_hour_loads_the_clock_running(arena: Arena, world_clock: bool) -> None:
+    """A save from before DN1 has no ``time_of_day_hours``: loading it while a story holds the clock lets the hold go
+    (the load keeps the session, so the room entry alone wouldn't)."""
+    arena.window.engine_config.day_night_world_clock = world_clock
+    _write_room(arena)
+    arena.enter()
+    arena.save()
+    older = arena.read()
+    del older["game_state"]["variables"]["time_of_day_hours"]
+    arena.slot().write_text(json.dumps(older), encoding="utf-8")
+    clock = arena.window.day_night
+    clock.held = True
+    assert arena.load()
+    assert clock.held is False
+    before = clock.hour
+    _hours(arena, 1)
+    assert clock.hour == pytest.approx((before + 1.0) % 24.0)

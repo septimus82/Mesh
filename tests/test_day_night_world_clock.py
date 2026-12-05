@@ -176,6 +176,29 @@ def test_a_save_without_a_usable_hour_leaves_the_clock_to_the_room(hour: Any) ->
     assert window.day_night.hour == pytest.approx(6.0)
 
 
+@pytest.mark.parametrize("mode", ["slot", "snapshot"])
+@pytest.mark.parametrize("world_clock", [True, False])
+@pytest.mark.parametrize("variables", [{}, {"time_of_day_hours": None}, {"time_of_day_hours": "noon"},
+                                       {"time_of_day_hours": True}, {"time_of_day_hours": float("nan")},
+                                       {"time_of_day_hours": float("inf")}, {"time_of_day_hours": [12]}],
+                         ids=["missing", "none", "text", "bool", "nan", "inf", "list"])
+def test_a_load_lets_a_hold_go_even_without_a_usable_hour(mode: str, world_clock: bool, variables: dict) -> None:
+    """A save never holds the clock: loading an older save (no ``time_of_day_hours``) or one with a bad hour in a
+    session whose clock is held must not leave it held. (A load keeps the session: import_state, not a new game.)"""
+    window = _window(world_clock=world_clock)
+    window.scene_controller = None
+    _enter(window, time_of_day_hour=6)
+    window.day_night.held = True
+    session = window.game_state_controller.state
+    assert payloads.apply_loaded_payload(window, {"game_state": {"variables": dict(variables)}}, mode=mode)
+    assert window.game_state_controller.state is session  # (the same session: the room entry won't release it)
+    _enter(window, time_of_day_hour=6)  # the saved room's entry the load makes
+    assert window.day_night.held is False
+    before = window.day_night.hour
+    window.day_night.update(10.0)  # 240 s a day: an hour
+    assert window.day_night.hour == pytest.approx((before + 1.0) % 24.0)
+
+
 # ---- TimeOfDayGate and NpcSchedule in an HD-2D room ---------------------------------------------------------------
 def test_gate_and_schedule_follow_the_clock_in_an_hd2d_room() -> None:
     """An HD-2D room keeps its own sun, so it shows no day/night tint (day_night_enabled off): with a world clock the
