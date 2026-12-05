@@ -316,8 +316,8 @@ def run(args: argparse.Namespace, temp: Path, report: Path) -> bool:
         stop_server(server, stop)
         if reader is not None:
             reader.join(5)
-        if server.stdout is not None:
-            server.stdout.close()
+        if server.stdout is not None and (reader is None or not reader.is_alive()):
+            server.stdout.close()  # (never under a pump still reading: that would block)
     context = {"date": time.strftime("%Y-%m-%d %H:%M"), "server": f"{args.lan.split('/')[0]}:{args.port}",
                "mode": "project room (no accounts)" if mode == "project" else "expedition, disposable characters",
                "server exit": str(server.returncode), "temp folder (deleted)": str(temp)}
