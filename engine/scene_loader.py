@@ -86,6 +86,7 @@ KNOWN_EXTRA_FIELDS = {
     "occluder_poly",
     "components",  # the movement collider (schema-documented; Studio's Footprint and Circle write it)
     "elevation",  # HD-2D scenes only: height above the ground (engine.hd2d); 2D ignores it
+    "respawn",  # back each time its room is entered: never remembered as removed (engine.scene_runtime.room_memory)
     "feet",  # where the picture stands: "pixels" or "frame" (physics_model.feet_y)
 }
 KNOWN_ENTITY_FIELDS: Set[str] = set(DEFAULT_ENTITY.keys()) | KNOWN_EXTRA_FIELDS
