@@ -204,3 +204,14 @@ def test_the_game_loop_eases_the_light_only_while_not_paused(paused: bool) -> No
             mock.patch.object(tick, "water"), mock.patch.object(tick, "surface_fx"):
         tick.on_update(window, 0.5)
     assert renderer.settings.ambient == pytest.approx(0.55 if paused else 0.35)
+
+
+def test_a_sun_eased_to_its_opposite_never_points_nowhere() -> None:
+    window = _window()
+    renderer = window.hd2d_renderer
+    sun = renderer.settings.sun
+    runtime.set_hd2d_light(window, sun=[-c for c in sun], seconds=2.0)
+    runtime.advance_light(renderer, 1.0)  # (the midpoint: the straight mix is (0, 0, 0))
+    assert sum(c * c for c in renderer.lighting.sun) == pytest.approx(1.0)
+    runtime.advance_light(renderer, 1.0)
+    assert renderer.settings.sun == pytest.approx(tuple(-c for c in sun))

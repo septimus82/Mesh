@@ -249,6 +249,8 @@ def advance_light(renderer: Any, delta_time: float) -> None:
             renderer.light_ease[key] = (start, end, seconds, run)
     lighting = renderer.lighting
     lighting.lamp_scale = values.pop("lamps", lighting.lamp_scale)
+    if "sun" in values and sum(c * c for c in values["sun"]) < 1e-12:  # (opposite suns mix through zero: keep the last)
+        values["sun"] = renderer.settings.sun
     if values:
         renderer.settings = lighting.settings = dataclasses.replace(renderer.settings, **values)
     if "sun" in values:  # (the sun's shadow map turns with it: drawn every frame)
