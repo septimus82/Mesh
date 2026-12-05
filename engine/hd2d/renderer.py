@@ -718,9 +718,11 @@ def _baked_chunk(terrain: Any, key: tuple[int, int]) -> _Chunk:
 
 def _baked_chunks(terrain: Any) -> Iterator[tuple[tuple[int, int], _Chunk]]:
     """Every chunk of a ground as it is now, in order: ``_baked_chunk``'s, or what it made before of the same ground. All
-    it reads is the key: the ground's place, size, base and cell (written out) and every height. (Its paint is a texture,
-    its water and surfaces are none of these.) Sculpting changes heights, and draws its chunks by ``_baked_chunk`` alone."""
-    key = (repr((terrain.origin, terrain.size, terrain.base, terrain.cell, terrain.nx, terrain.ny)),
+    it reads is the key: the ground's place, size, base and cell (written out), the water over its border (E14a) and
+    every height. (Its paint is a texture, its surfaces none of these.) Sculpting changes heights, and draws its chunks
+    by ``_baked_chunk`` alone."""
+    key = (repr((terrain.origin, terrain.size, terrain.base, terrain.cell, terrain.nx, terrain.ny,
+                 sorted(terrain.edge_water.items()))),
            array("d", terrain.heights).tobytes())
     kept = _kept_grounds.pop(key, None)
     if kept is not None:
@@ -747,11 +749,13 @@ def _baked_chunks(terrain: Any) -> Iterator[tuple[tuple[int, int], _Chunk]]:
 
 class Hd2dRenderer:
     def __init__(self, window: Any, settings: Hd2dSettings, resolve: Callable[[str], Path], *, batched: bool = True,
-                 models: dict[str, Model] | None = None, live: Iterable[str] = ()) -> None:
+                 models: dict[str, Model] | None = None, live: Iterable[str] = (), ponds: tuple[Any, ...] = ()) -> None:
         """``models``: already-read models to reuse (engine.hd2d.world.build_world's), kept as the same dict: what is
         read later (scatter models) is added to it, so the collision world reading it sees them too. ``live``: structure ids
         kept out of the static batches and drawn with a transform that can change every frame (the one being
-        edited; ``set_live``)."""
+        edited; ``set_live``). ``ponds``: the room's ponds (engine.hd2d.river.ponds_of): the sculpted ground's skirt
+        stops at their surface, and its rivers' (E14a)."""
+        self._ponds = ponds
         import engine.optional_arcade as optional_arcade  # noqa: PLC0415  # the engine's one arcade import route
 
         self.models: dict[str, Model] = {} if models is None else models  # read (and validated) first: a bad file fails before GL work
@@ -1073,11 +1077,13 @@ class Hd2dRenderer:
 
     # ------------------------------------------------------------------ sculpted ground (Milestone 20A)
     def _build_terrain(self, resolve: Callable[[str], Path]) -> None:
+        from engine.hd2d.river import water_level  # noqa: PLC0415
         from engine.hd2d.terrain import Terrain  # noqa: PLC0415
 
         g = self.settings.ground
         assert g is not None
         self.terrain = Terrain.from_ground(g)
+        self.terrain.set_edge_water(water_level(self.settings.rivers, self._ponds))
         if g.texture:
             with Image.open(resolve(g.texture)) as img:
                 self._ground_texture = self._texture(img, repeat=True)

@@ -186,7 +186,7 @@ def test_a_folder_swapped_for_a_link_out_of_the_project_is_refused_on_the_next_l
     """The production load (engine.hd2d.runtime.configure_scene), its renderer stood in for (no window here)."""
     from engine.hd2d import renderer, runtime  # noqa: PLC0415
 
-    def stand_in(_window: Any, _settings: Any, _resolve: Any, *, models: dict[str, Model]) -> Any:
+    def stand_in(_window: Any, _settings: Any, _resolve: Any, *, models: dict[str, Model], **_more: Any) -> Any:
         return SimpleNamespace(models=models, hidden=frozenset(), terrain=None, release=lambda: None, dof_status=lambda: ("off", ""))
 
     monkeypatch.setattr(renderer, "Hd2dRenderer", stand_in)
@@ -216,7 +216,7 @@ def test_a_room_gets_only_its_own_models(tmp_path: Path, monkeypatch: pytest.Mon
 
     given: list[dict[str, Model]] = []
 
-    def stand_in(_window: Any, _settings: Any, _resolve: Any, *, models: dict[str, Model]) -> Any:
+    def stand_in(_window: Any, _settings: Any, _resolve: Any, *, models: dict[str, Model], **_more: Any) -> Any:
         given.append(models)
         return SimpleNamespace(hidden=frozenset(), terrain=None, release=lambda: None, dof_status=lambda: ("off", ""))
 

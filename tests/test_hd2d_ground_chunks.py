@@ -233,3 +233,34 @@ def test_it_is_bounded_and_a_huge_ground_is_not_kept(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(R, "TERRAIN_BYTES", 2 * min(sizes) - 64)
     before_, huge = list(R._kept_grounds), grounds[4]
     assert build(huge) == before(huge) and list(R._kept_grounds) == before_
+
+
+def test_the_ground_a_renderer_builds_stops_its_skirt_at_the_rooms_water() -> None:
+    """E14a: ``_build_terrain`` gives the ground the water over its border (its ``ponds``, its rivers) before any chunk
+    is made: under a pond over a bay at the room's edge no skirt stands above the water."""
+    from engine import water  # noqa: PLC0415
+    from engine.hd2d.river import Pond  # noqa: PLC0415
+
+    bay = Terrain((0.0, 0.0), (320.0, 320.0), 0.0, 16)
+    for j in range(7):
+        for i in range(bay.nx + 1):
+            bay.heights[i + j * (bay.nx + 1)] = -86.4
+    ground = SimpleNamespace(texture="", lo=(0, 0), hi=(320, 320), elevation=0.0, terrain=bay.settings())
+    sea = Pond("sea", (160.0, 40.0), -52.8, water.parse_water({"preset": "pond", "shape": "rect", "width": 400,
+                                                               "height": 200}))
+    for ponds, top in (((), 0.0), ((sea,), -52.8 / 32)):
+        stub = Stub(bay)
+        stub.settings, stub._ponds, stub.ground_prog = SimpleNamespace(ground=ground, rivers=()), ponds, "program"
+        stub._texture = lambda *_a, **_k: "texture"
+        stub.ctx.buffer = lambda data: SimpleNamespace(data=bytes(data), delete=lambda: None, write=lambda *_a, **_k: None)
+        stub._terrain_chunk = lambda key, baked=None, stub=stub: RENDERER._terrain_chunk(stub, key, baked)
+        RENDERER._build_terrain(stub, lambda rel: (_ for _ in ()).throw(OSError(rel)))
+        walls = [w for data in stub._terrain_buffers.values() for b in data for w in _walls(b.data)]
+        south = [z for _x, y, z in walls if y == 0.0]
+        assert south and max(south) == pytest.approx(top, abs=1e-6), ponds
+
+
+def _walls(data: bytes) -> list[tuple[float, float, float]]:
+    v = array("f")
+    v.frombytes(data)
+    return [(v[k], v[k + 1], v[k + 2]) for k in range(0, len(v), 8) if v[k + 5] == 0.0]
