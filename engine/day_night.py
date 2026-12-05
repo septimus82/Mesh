@@ -40,6 +40,12 @@ class DayNightCycle:
     ) -> None:
         self.lighting = lighting
         self.enabled = bool(enabled)
+        # World clock (config day_night_world_clock, set as each room is entered): the clock runs in every room, also
+        # one that doesn't show it (``enabled`` then only says whether this room is tinted by it).
+        self.world_clock = False
+        self._held = False
+        self._restored = False  # a loaded save's hour, kept through the room entry the load makes
+        self._session: object = object()  # the game session (GameState) the clock was last set for: none yet
         self._hour = float(start_hour) % 24.0
         self.set_cycle_length_seconds(cycle_length_seconds)
         if keys is None:
@@ -77,11 +83,49 @@ class DayNightCycle:
         if self.enabled:
             self._apply_ambient()
 
+    @property
+    def held(self) -> bool:
+        """Whether the game holds the clock (story lighting): it doesn't advance, so it doesn't jump on release.
+        Runtime only: never saved; a load or a new game lets it go."""
+        return self._held
+
+    @held.setter
+    def held(self, value: bool) -> None:
+        self._held = bool(value)
+
+    def restore(self, hour: float) -> None:
+        """A loaded save's hour (engine.save_runtime.payloads): it stands through the room entry the load makes,
+        and a hold is let go (the save has none)."""
+        self._hour = float(hour) % 24.0
+        self._held = False
+        self._restored = True
+        if self.enabled:
+            self._apply_ambient()
+
+    def enter_room(self, room_hour: float | None, *, session: object, start_hour: float) -> None:
+        """Set the clock as a room is entered (engine.scene_runtime.scene_load_apply).
+
+        - A loaded save's room: the save's hour stands.
+        - A new game (a new ``session``: New Game, Studio's Play): the room's ``time_of_day_hour``, else
+          ``start_hour``; a hold is let go.
+        - Any other room entry: the room's ``time_of_day_hour`` resets the clock, unless it's a world clock."""
+        new_game = session is not self._session
+        self._session = session
+        if self._restored:
+            self._restored = False
+            return
+        if new_game:
+            self._held = False
+            self.set_hour(start_hour if room_hour is None else room_hour)
+        elif room_hour is not None and not self.world_clock:
+            self.set_hour(room_hour)
+
     def update(self, delta_time: float) -> None:
-        if not self.enabled:
+        if self._held or not (self.enabled or self.world_clock):
             return
         self._hour = (self._hour + self._hours_per_second * delta_time) % 24.0
-        self._apply_ambient()
+        if self.enabled:
+            self._apply_ambient()
 
     def compute_ambient_rgb(self) -> tuple[int, int, int]:
         """Return ambient RGB without alpha for the current time."""

@@ -46,7 +46,8 @@ def test_a_room_with_a_named_background_colour_still_applies_day_night_and_initi
     monkeypatch.setattr(scene_load_apply.optional_arcade.arcade, "get_window", lambda: object())
     monkeypatch.setattr(scene_load_apply.optional_arcade.arcade, "set_background_color", lambda _c: None)
     hours: list[float] = []
-    day_night = SimpleNamespace(enabled=False, set_hour=hours.append, set_cycle_length_seconds=lambda _s: None)
+    day_night = SimpleNamespace(enabled=False, enter_room=lambda hour, **_k: hours.append(hour),
+                                set_cycle_length_seconds=lambda _s: None)
     controller = _scene_settings_controller(SimpleNamespace(day_night_enabled=False), day_night,
                                             SimpleNamespace(ambient_color=(9, 9, 9, 255), base_ambient_color=(255, 255, 255, 255)))
     scene_load_apply.apply_scene_settings(controller, {"background_color": "BLACK", "day_night_enabled": True,

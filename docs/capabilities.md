@@ -113,8 +113,14 @@ without a line here.
   `duplicate_light`, `remove_light`; `LightSource` and `ToggleSceneLights` behaviours. Room lighting settings:
   `set_room_lighting`. Character shading is in their art: lamps don't side-light them.
 - **Day and night** - a 24 h cycle tints the ambient light: config `day_night_enabled`,
-  `day_night_cycle_length_seconds`; per room `settings.time_of_day_hour`; `TimeOfDayGate` behaviour. 2D rooms only:
-  an HD-2D room keeps its own `settings.hd2d.sun` and ambient.
+  `day_night_cycle_length_seconds`, `day_night_start_hour`; per room `settings.day_night_enabled`,
+  `settings.time_of_day_hour` (resets the clock on every entry); `TimeOfDayGate` and `NpcSchedule` behaviours (also in
+  HD-2D rooms). Saves keep the hour (game-state var `time_of_day_hours`): a load brings it back; a new game starts at
+  its first room's hour, else `day_night_start_hour`. Config `day_night_world_clock: true`: one clock for the whole
+  game: a room's hour only seeds a new game, and the clock runs in every room (a room's `day_night_enabled` only
+  says whether it is tinted). Hold it for story lighting: `window.day_night.held = True` (it stops, so no jump on
+  release; runtime only, a load or a new game lets go). Tint: 2D rooms only: an HD-2D room keeps its own
+  `settings.hd2d.sun` and ambient.
   [developer_guide.md](developer_guide.md)
 
 ## Picture (HD-2D post-processing, off until chosen)

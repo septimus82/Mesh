@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, cast
 
 from engine import optional_arcade
 from engine.scene_runtime import authoring as _authoring_runtime
+from engine.scene_runtime import room_memory
 from engine.swallowed_exceptions import _log_swallow
 from engine.tilemap import TilemapInstance
 
@@ -165,11 +166,15 @@ def apply_scene_settings(controller: Any, settings: Dict[str, Any]) -> None:
         if getattr(day_night, "enabled", False) and not enabled and lighting is not None and base_ambient is not None:
             lighting.ambient_color = base_ambient  # the clock stops: back to the project's ambient light
         day_night.enabled = enabled
+        day_night.world_clock = bool(getattr(config, "day_night_world_clock", False))
+        room_hour = None
         if "time_of_day_hour" in settings:
             try:
-                day_night.set_hour(float(settings["time_of_day_hour"]))
+                room_hour = float(settings["time_of_day_hour"])
             except (TypeError, ValueError):
                 pass
+        day_night.enter_room(room_hour, session=room_memory.session(controller.window),
+                             start_hour=float(getattr(config, "day_night_start_hour", 21.0)))
         if "day_night_cycle_length_seconds" in settings:
             try:
                 day_night.set_cycle_length_seconds(float(settings["day_night_cycle_length_seconds"]))
