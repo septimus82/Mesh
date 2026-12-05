@@ -87,7 +87,7 @@ async def drive(arena, port: int) -> None:
             result = {"state": arena.client.state if arena.client else None,
                       "entity": arena.client.entity if arena.client else None,
                       "identity": arena.identity, "status": arena.status,
-                      "caption": arena.window.caption, "title_mark": arena.caption(),
+                      "caption": arena.window.caption, "title_mark": arena.title_text(),
                       "avatars": {eid: [s.center_x, s.center_y] for eid, s in arena.avatars.items()}}
             if cmd[0] == "capture":
                 result.update(capture(arena))

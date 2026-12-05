@@ -471,7 +471,7 @@ def test_a_degraded_window_says_so_in_its_title_its_caption_and_its_output(
     assert "DEGRADED (diagnostic): prefab 'walker' (assets/prefabs.json) has the behaviour GameOwnWalker" in out
     scene_client.project_arena(audited, "gated")
     assert seen["title"] == "Mesh local room" and "DEGRADED" not in capsys.readouterr().out
-    shown = Arena.caption(SimpleNamespace(marker="DEGRADED (diagnostic) | ", status="P1 | gate locked"))
+    shown = Arena.title_text(SimpleNamespace(marker="DEGRADED (diagnostic) | ", status="P1 | gate locked"))
     assert shown == "DEGRADED (diagnostic) | P1 | gate locked"
 
 
@@ -578,3 +578,69 @@ def test_a_conditional_activator_reads_malformed_flag_lists_as_the_behaviour_doe
          "behaviour_config": {"ConditionalActivator": {"require_flags": [1]}}}))
     room = room_of(project, WALL, strip=True)
     assert all(b.mesh_entity_data.get("id") != "odd_sign" for b in room.solids_ever())  # (hidden, as in a window)
+
+
+# --- review round 3 ----------------------------------------------------------------------------------------------
+
+
+def test_a_world_window_title_shows_its_disconnect_and_refusal_status() -> None:
+    """WorldArena's own caption() is the party line its status is made from: the shared loop's title must not call
+    that name, or a disconnect or a refusal never shows."""
+    import inspect
+
+    from mesh_net.demo import Arena
+    from mesh_net.world_client import WorldArena
+
+    arena = WorldArena.__new__(WorldArena)
+    arena.marker = ""
+    for status in ("Disconnected | R resume / N new", "Refused: this window plays the HD-2D room in 2D | N new"):
+        arena.status = status
+        assert arena.title_text() == status
+    loop = inspect.getsource(Arena.run)
+    assert "self.title_text()" in loop and "self.caption()" not in loop
+
+
+def test_a_door_does_not_run_on_one_rooms_server_and_is_said_to_but_runs_on_the_world_server(
+        project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from mesh_net.scene_room import ignored_lines
+
+    add_scene(project, WALL, lambda s: s["entities"].append(
+        {"id": "door_e", "x": 100.0, "y": 100.0, "behaviours": ["SceneTransition"],
+         "behaviour_config": {"SceneTransition": {"target_scene": "yard"}}}))
+    assert "SceneTransition on 'door_e' (a door only for the world server (N7))" in room_of(project, WALL).ignored
+    with ExitStack() as stack:
+        project_room(stack, project, WALL, QUEUE, True, strip=False)
+    assert "doing nothing): SceneTransition on 'door_e' (a door only for the world server (N7))" in capsys.readouterr().out
+    scene = json.loads((project / WALL).read_text(encoding="utf-8"))
+    assert not any(line.startswith("SceneTransition") for line in ignored_lines(scene, world=True))
+
+
+def test_only_links_and_junctions_count_as_indirection_not_other_reparse_points(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A deduplicated or cloud file is a reparse point too, but its content is its own: copied, not skipped."""
+    import stat
+    from types import SimpleNamespace
+
+    from mesh_net import scene_room
+
+    for tag, link in ((stat.IO_REPARSE_TAG_SYMLINK, True), (stat.IO_REPARSE_TAG_MOUNT_POINT, True),
+                      (0x80000013, False), (0x9000001A, False)):  # (the dedup and a cloud-files tag)
+        found = SimpleNamespace(st_mode=stat.S_IFREG, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                                st_reparse_tag=tag)
+        monkeypatch.setattr(scene_room.os, "lstat", lambda path, found=found: found)
+        assert scene_room.indirect("x") is link, hex(tag)
+
+
+def test_a_git_or_mesh_file_and_an_unreadable_folder_are_left_out(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write(project, {".git": b"gitdir: ../elsewhere/.git", "assets/.mesh": b"x", "locked/a.json": b"{}"})
+    real = os.scandir
+
+    def scandir(path: str = ".") -> object:
+        if Path(path).name == "locked":
+            raise PermissionError(13, "Access is denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    skipped: list[str] = []
+    files = project_files(project, skipped)
+    assert not {".git", "assets/.mesh", "locked/a.json"} & set(files) and COOP_SCENE in files
+    assert skipped == ["'locked/' can't be read (Access is denied): not copied"]

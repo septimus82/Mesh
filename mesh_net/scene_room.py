@@ -388,23 +388,42 @@ def coop_files() -> dict[str, bytes]:
     return {**tileset, **room}
 
 
+LINK_TAGS = (stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT)  # (Windows: a symbolic link, a junction)
+
+
 def indirect(path: str) -> bool:
-    """A symbolic link, a junction or any other reparse point (Windows): what a copy never follows."""
+    """A symbolic link or a junction: what a copy never follows. Other Windows reparse points (deduplicated or cloud
+    files: their content is the file's own) are not links. Where a reparse point has no tag to read, os.path's
+    junction test decides."""
     st = os.lstat(path)
-    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    if not getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return False
+    tag = getattr(st, "st_reparse_tag", None)
+    if tag is None:
+        isjunction = getattr(os.path, "isjunction", None)  # (Python 3.12+)
+        return bool(isjunction and isjunction(path))
+    return tag in LINK_TAGS
 
 
 def project_files(root: Path, skipped: list[str] | None = None) -> dict[str, bytes]:
     """A game project's files, for a disposable copy that a server or client process plays from (disposable_project:
     the project's own files are never written, and its content is the only content): every regular file under
-    ``root`` but its ``.mesh`` and ``.git`` folders. No filesystem indirection is followed, so nothing outside the
-    project is read: links and junctions (to files or folders) and hard-linked files (a second name of a file that
-    may live anywhere) are left out, each added to ``skipped`` with why. (Checked, then read: a local attacker able
+    ``root`` but anything named ``.mesh`` or ``.git`` (a folder, or a worktree's or submodule's ``.git`` file). No
+    filesystem indirection is followed, so nothing outside the project is read: links and junctions (to files or
+    folders) and hard-linked files (a second name of a file that may live anywhere) are left out, and so is a folder
+    that can't be read, each added to ``skipped`` with why. (Checked, then read: a local attacker able
     to write into the project could swap a file in between. Not defended: whoever can write there can change the
     room anyway.)"""
     found: dict[str, bytes] = {}
     left = skipped if skipped is not None else []
-    for top, dirs, names in os.walk(root):
+
+    def unreadable(exc: OSError) -> None:
+        where = Path(exc.filename).relative_to(root).as_posix() if exc.filename else "?"
+        left.append(f"'{where}/' can't be read ({exc.strerror or type(exc).__name__}): not copied")
+
+    for top, dirs, names in os.walk(root, onerror=unreadable):
         here = Path(top)
         for name in list(dirs):
             if name in (".mesh", ".git"):
@@ -413,6 +432,8 @@ def project_files(root: Path, skipped: list[str] | None = None) -> dict[str, byt
                 dirs.remove(name)
                 left.append(f"'{(here / name).relative_to(root).as_posix()}/' is a link or junction: not copied")
         for name in names:
+            if name in (".mesh", ".git"):
+                continue
             path, rel = here / name, (here / name).relative_to(root).as_posix()
             st = os.lstat(path)
             if indirect(str(path)):
@@ -586,15 +607,16 @@ RUN_BY_WORLD = ("SceneTransition",)  # doors: the world server (N7) only; one ro
 IGNORED_NOTES = {"SceneTransition": "a door only for the world server (N7)"}
 
 
-def ignored(scene: dict[str, Any]) -> dict[str, list[str]]:
-    """{behaviour: entity ids} of what the server runs nothing of in a loaded scene (RUN_BY_*)."""
+def ignored(scene: dict[str, Any], world: bool = False) -> dict[str, list[str]]:
+    """{behaviour: entity ids} of what the server runs nothing of in a loaded scene (RUN_BY_*): one room's server
+    (``--project``, ``--coop``), else (``world``) a room of the world server, which runs its doors."""
     templates = [e for e in scene["entities"] if e.get("tag") == "player"]
     target = str({**COMBAT, **(config(templates[0], "Combat") or {})}["target_tag"]) if templates else COMBAT["target_tag"]
     hd2d = (scene.get("settings") or {}).get("hd2d") is not None
     found: dict[str, list[str]] = {}
     for e in scene["entities"]:
         names = behaviour_types(e)
-        runs = {*RUN_BY_ALL, *RUN_BY_WORLD}
+        runs = {*RUN_BY_ALL, *(RUN_BY_WORLD if world else ())}
         if e.get("tag") == "player":
             runs.update(RUN_BY_TEMPLATE)
         if e.get("tag") == target and "Health" in names:
@@ -605,10 +627,10 @@ def ignored(scene: dict[str, Any]) -> dict[str, list[str]]:
     return dict(sorted(found.items()))
 
 
-def ignored_lines(scene: dict[str, Any]) -> list[str]:
+def ignored_lines(scene: dict[str, Any], world: bool = False) -> list[str]:
     """ignored(), a line each: "Dialogue on 'a', 'b'"."""
     return [f"{n} on {', '.join(repr(i) for i in ids)}{' (' + IGNORED_NOTES[n] + ')' if n in IGNORED_NOTES else ''}"
-            for n, ids in ignored(scene).items()]
+            for n, ids in ignored(scene, world).items()]
 
 
 def flag_reasons(scene: dict[str, Any]) -> list[str]:

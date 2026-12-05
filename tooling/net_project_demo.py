@@ -54,9 +54,13 @@ async def run(project: Path, room: str, out: Path, strip: bool) -> bool:
     # a stopped process can't remove; this run removes the folder, so no copy of the project outlives it.
     temp = tempfile.mkdtemp(prefix="mesh-net-demo-")
     env = {**os.environ, "TMP": temp, "TEMP": temp, "TMPDIR": temp}
-    server = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "mesh_net.server", "--project", str(project), "--scene", room, "--port", "0", *extra,
-        cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    try:
+        server = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", "mesh_net.server", "--project", str(project), "--scene", room, "--port", "0", *extra,
+            cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    except OSError:  # (no server started: nothing of it to stop, only the folder to remove)
+        shutil.rmtree(temp, ignore_errors=True)
+        raise
     assert server.stdout is not None
     out_stream = server.stdout
     windows: list[Any] = []

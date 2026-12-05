@@ -33,6 +33,7 @@ from .scene_room import (
     check_state,
     config,
     contained,
+    ignored_lines,
     load_scene,
     parse_input,
     project_files,
@@ -203,6 +204,7 @@ def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[s
         path = root / entry["path"]
         proto = SceneRoom(path, root, **queue)  # every N6 refusal applies
         _, scene = load_scene(path)
+        proto.ignored = ignored_lines(scene, world=True)  # (its doors run here)
         doors: list[Door] = []
         arrivals: dict[str, tuple[float, float, float | None]] = {}
         for e in scene["entities"]:

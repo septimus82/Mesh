@@ -208,8 +208,9 @@ class Arena:
     def on_state(self, state: wire.Message, entity: int, fresh: bool) -> None:
         """A state the client applied (``fresh``: the welcome's, a session's first). A scene room presents combat."""
 
-    def caption(self) -> str:
-        """The window's caption: its status, after its mark (``marker``: a degraded diagnostic run says so first)."""
+    def title_text(self) -> str:
+        """The window's caption: its status, after its mark (``marker``: a degraded diagnostic run says so first).
+        (Not ``caption``: mesh_net.world_client.WorldArena has its own, the party line its status is made from.)"""
         return f"{self.marker}{self.status}"
 
     def describe(self, state: wire.Message, entity: int) -> str:
@@ -255,8 +256,8 @@ class Arena:
                 if task and task.done():
                     task.result()
                     task = None
-                if self.caption() != caption:
-                    caption = self.caption()
+                if self.title_text() != caption:
+                    caption = self.title_text()
                     self.window.set_caption(caption)
                 self.draw(loop.time())
                 self.window.flip()
