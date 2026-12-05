@@ -189,8 +189,9 @@ class SaveManager:
             )
         return self.save_dir / f"{clean_name}.json"
 
-    def save_game(self, slot_name: str, compact: bool = False) -> bool:
-        """Save the current game state to a slot."""
+    def save_game(self, slot_name: str, compact: bool = False, *, quiet: bool = False) -> bool:
+        """Save the current game state to a slot. ``quiet``: no "Game saved" toast (a game's own autosave, #806 E49);
+        a save that fails still says so."""
         if self.waiting_for_switched_room("Saved"):
             return False
         path = self.get_save_path(slot_name)
@@ -239,7 +240,8 @@ class SaveManager:
             save_io.write_json_pretty_atomic(path, snapshot, serialize_diags)
 
             # Said only once the file is written: a player who saves twice should hear it twice.
-            self._toast("Game saved")
+            if not quiet:
+                self._toast("Game saved")
             self._last_saved_signature = content_hash
 
             sys.stderr.write(f"[Mesh][Save] Game saved to '{path}'\n")
