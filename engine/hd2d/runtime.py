@@ -175,3 +175,79 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         window.hd2d_error = f"{type(exc).__name__}: {exc}"
         logger.error("[Mesh][HD-2D] this scene is drawn 2D: %s", window.hd2d_error, exc_info=True)
 
+
+
+def set_hd2d_light(window: Any, *, seconds: float = 0.0, sun: Any = None, sun_color: Any = None,
+                   sun_intensity: Any = None, ambient: Any = None, ambient_color: Any = None, sky: Any = None,
+                   lamps: Any = None, post: Any = None, haze: Any = None) -> bool:
+    """E33: change the shown HD-2D room's light, eased from where it is now to these values over ``seconds`` (0: at
+    once) on the game clock, so it stops while the game is paused. Values are written as the room's settings.hd2d
+    writes them: ``sun`` a direction [x, y, z], ``sun_color``, ``ambient_color`` and ``sky`` colours ("#rrggbb" or
+    [r, g, b] 0-255), ``sun_intensity`` 0-10, ``ambient`` 0-1; ``lamps`` scales the room's own lamps' brightness (1:
+    as the room has them; their lamp heads' glow stays). ``post`` and ``haze`` (blocks as settings.hd2d.post and
+    .haze) switch at once, not eased. A key left out keeps what it is doing; a call mid-ease starts from the light now.
+    Runtime only: never saved, and the next room (or a load) shows its own light. Returns False in a room without
+    HD-2D; a bad value raises Hd2dSettingsError and changes nothing."""
+    renderer = getattr(window, "hd2d_renderer", None)
+    if renderer is None:
+        return False
+    from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d, rgb  # noqa: PLC0415  # (HD-2D rooms only)
+
+    sun_block = {k: v for k, v in (("direction", sun), ("color", sun_color), ("intensity", sun_intensity)) if v is not None}
+    raw = {k: v for k, v in (("ambient", ambient), ("sky", sky), ("post", post), ("haze", haze)) if v is not None}
+    parsed = parse_hd2d({**raw, "sun": sun_block})  # (checked as a room's settings are)
+    given = {"sun": sun, "sun_color": sun_color, "sun_intensity": sun_intensity, "ambient": ambient, "sky": sky}
+    target: dict[str, Any] = {key: getattr(parsed, key) for key, value in given.items() if value is not None}
+    if ambient_color is not None:
+        target["ambient_color"] = rgb(ambient_color)
+        if target["ambient_color"] is None:
+            raise Hd2dSettingsError(f"ambient_color must be a colour (got {ambient_color!r})")
+    if lamps is not None:
+        if not isinstance(lamps, (int, float)) or isinstance(lamps, bool) or not 0.0 <= lamps <= 10.0:
+            raise Hd2dSettingsError(f"lamps must be a number from 0 to 10 (got {lamps!r})")
+        target["lamps"] = float(lamps)
+    if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or not 0.0 <= seconds < float("inf"):
+        raise Hd2dSettingsError(f"seconds must be a number 0 or more (got {seconds!r})")
+    instant = {key: getattr(parsed, key) for key, value in (("post", post), ("haze", haze)) if value is not None}
+    if instant:
+        renderer.settings = dataclasses.replace(renderer.settings, **instant)
+    now = _light_now(renderer)
+    renderer.light_ease.update({key: (now[key], value, float(seconds), 0.0) for key, value in target.items()})
+    advance_light(renderer, 0.0)  # (seconds 0: there now)
+    return True
+
+
+def _light_now(renderer: Any) -> dict[str, Any]:
+    s = renderer.settings
+    return {"sun": s.sun, "sun_color": s.sun_color, "sun_intensity": s.sun_intensity, "ambient": s.ambient,
+            "ambient_color": s.ambient_color, "sky": s.sky, "lamps": renderer.lighting.lamp_scale}
+
+
+def _mix(a: Any, b: Any, u: float) -> Any:
+    if isinstance(a, tuple):
+        return tuple(x + (y - x) * u for x, y in zip(a, b))
+    return a + (b - a) * u
+
+
+def advance_light(renderer: Any, delta_time: float) -> None:
+    """Move the light set_hd2d_light is easing on by ``delta_time`` (s; the game loop's, while not paused)."""
+    if not renderer.light_ease:
+        return
+    values: dict[str, Any] = {}
+    for key, (start, end, seconds, run) in list(renderer.light_ease.items()):
+        run += max(0.0, delta_time)
+        u = 1.0 if run >= seconds else run / seconds
+        values[key] = end if u >= 1.0 else _mix(start, end, u * u * (3.0 - 2.0 * u))  # (smoothstep: eases in and out)
+        if u >= 1.0:
+            del renderer.light_ease[key]
+        else:
+            renderer.light_ease[key] = (start, end, seconds, run)
+    lighting = renderer.lighting
+    lighting.lamp_scale = values.pop("lamps", lighting.lamp_scale)
+    if values:
+        renderer.settings = lighting.settings = dataclasses.replace(renderer.settings, **values)
+    if "sun" in values:  # (the sun's shadow map turns with it: drawn every frame)
+        from engine.hd2d.lighting import _unit  # noqa: PLC0415
+
+        lighting.sun = _unit(values["sun"])
+        lighting.set_world_box(*renderer.world_box())
