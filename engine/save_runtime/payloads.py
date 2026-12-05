@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any, Literal, Protocol
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel, sort_diagnostics
@@ -257,6 +258,19 @@ def _apply_world_from_snapshot(
         )
 
 
+def _restore_clock(window: object, controller: Any) -> None:
+    """The day/night clock's hour from the loaded game state (``time_of_day_hours``, written every frame), if the save
+    has one: ``DayNightCycle.restore``. A hold is let go either way: a save never holds the clock, and a load keeps the
+    game session (import_state), so the room entry after it wouldn't let go of it (an older save has no hour)."""
+    day_night = getattr(window, "day_night", None)
+    if day_night is not None and hasattr(day_night, "held"):
+        day_night.held = False
+    restore = getattr(day_night, "restore", None)
+    hour = controller.get_var("time_of_day_hours", None) if hasattr(controller, "get_var") else None
+    if callable(restore) and isinstance(hour, (int, float)) and not isinstance(hour, bool) and math.isfinite(hour):
+        restore(float(hour))
+
+
 def apply_loaded_payload(
     window: object,
     payload: dict[str, Any],
@@ -334,6 +348,7 @@ def apply_loaded_payload(
                     hint="Inspect snapshot game_state payload compatibility.",
                 ),
             )
+        _restore_clock(window, controller)
 
         spawn_zone_id = payload.get("spawn_zone_id")
         setter = getattr(window, "set_next_spawn_point", None)
@@ -377,6 +392,7 @@ def apply_loaded_payload(
                     hint="Check game_state payload shape for import_state/replace_state.",
                 ),
             )
+        _restore_clock(window, controller)
 
     # Apply saved entity state (v2)
     saved_entities = payload.get("saved_entities")
