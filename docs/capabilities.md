@@ -133,7 +133,12 @@ without a line here.
   at most 160 prints and 128 puffs per room. [hd2d_preview.md](hd2d_preview.md)
 - **Player** - `PlayerController`, `CameraFollow`; one shared player across rooms.
 - **Movement AI** - `Wander`, `Patrol`, `PatrolPath`, `FollowPath`, `FollowTarget`, `ChaseTarget`, `FleeFromTarget`,
-  `PatrolChase`, `NpcSchedule`, `FloorRoute` (routes over HD-2D floors).
+  `PatrolChase`, `NpcSchedule`, `FloorRoute` (routes over HD-2D floors). In an HD-2D room with floors (a World:
+  structures with colliders, sculpted ground or rivers) `Patrol` and `PatrolPath` walk as the player does: up and down
+  steps and slopes, stopped by walls, ledges, deep water and the solids on their level. Limits there: straight lines
+  between points (no way found round a wall or over stairs elsewhere: `FloorRoute` does that), so a point it can't
+  reach holds it against what is in the way. One authored or saved off its floor (its elevation not within a step
+  of one) is first put on the nearest floor (as a `show_when` change does), once, on its first walk in the room. The other movers (`Wander`, `EnemyAI`, `FollowTarget`...) still move 2D there.
 
 ## Combat and progression
 
