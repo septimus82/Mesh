@@ -127,8 +127,10 @@ async def run(project: Path, room: str, out: Path, strip: bool) -> bool:
                   f"drawn {drawn}, server {truth}, error {error:.3f} px")
         await both(f"frame {out / 'frames' / 'a_3_settled.png'}", f"frame {out / 'frames' / 'b_3_settled.png'}")
     finally:
-        problems = await stop_workers(windows) if windows else []
-        server.terminate()
+        try:
+            problems = await stop_workers(windows) if windows else []
+        finally:
+            server.terminate()  # (even when a window already died: no server left behind)
         rest = (await out_stream.read()).decode(errors="replace")
         await server.wait()
         text += ["server: " + r for r in rest.splitlines()] + [f"window problem: {p}" for p in problems]
