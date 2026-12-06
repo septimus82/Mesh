@@ -1,18 +1,20 @@
 """Rendering benchmark baseline (R-P0): generated 2D and HD-2D rooms with N sprites, measured in one hidden window.
 
     py -3.13 tooling/render_bench.py --out OUT_DIR [--rooms 2d,hd2d] [--modes static,moving,animated]
-        [--counts 100,250,500,1000,2000] [--warmup 10] [--frames 60] [--min-frames 30] [--repeats 3] [--count-frames 20]
-        [--seed 7] [--spin-up 30]
+        [--counts 100,250,500,1000,2000] [--warmup 10] [--frames 60] [--min-frames 34] [--repeats 3] [--count-frames 20]
+        [--seed 7] [--spin-up 30] [--textures 20]
 
 Measurement only: nothing in the engine is changed. OUT_DIR must not exist (or be empty); it gets the disposable
 project the rooms are generated into (``project/``, Mesh's own bundled art only), a user folder for the run
-(``user/``; MESH_USER_DIR / MESH_PROJECTS_* point there unless already set), one raw JSON per pass (``raw/``, every
-frame's samples), ``summary.json`` (metadata + aggregates) and ``summary.md``.
+(``user/``: MESH_USER_DIR, MESH_PROJECTS_*, MESH_RUNTIME_SETTINGS_PATH are always pointed there; values they had are
+recorded in summary.json), one raw JSON per pass (``raw/``, every frame's samples), ``summary.json`` (metadata +
+aggregates, rewritten after every scenario) and ``summary.md``. Both JSON kinds carry ``schema_version``.
 
 Workloads (identical for a given seed, room, mode and count): N entities on a seeded layout, half of them placed inside
 the fixed camera's 2D view and half elsewhere on a 2560 x 1440 px map, the player (the camera follows it) standing
 still at the map's centre. Textures: 20 single frames cropped from five of Mesh's starter sheets (static, moving), or
-4-frame walk clips over those sheets (animated: 80 distinct frames), so batches are mixed. ``moving``: the tool sets
+4-frame walk clips over those sheets (animated: 80 distinct frames), so batches are mixed (``--textures N`` uses only
+the first N of the 20, e.g. 1 for a single-texture variant). ``moving``: the tool sets
 each entity's position from a seeded circle of the frame index before each update (outside the timed region).
 Fixed dt (1/60 s) per update; no workload reads the wall clock. No audio (pyglet's silent driver), hidden windows only.
 
@@ -20,7 +22,8 @@ The run starts with ``--spin-up`` seconds of discarded frames (spin_up: the firs
 (room, mode, N) is: for each repeat, a fresh load of the room, 60 settle updates, ``--warmup`` drawn frames
 (discarded), then the measured frames: ``--frames`` up to 250 entities, proportionally fewer above that, never fewer
 than ``--min-frames`` (frames_for). Then one more load, the same settle and warm-up, and ``--count-frames``
-*instrumented* frames for draw calls and HD-2D on-screen counts. Their timings are kept but never aggregated, because
+*instrumented* frames for draw calls and HD-2D on-screen counts. Every load is followed by ``gc.collect()`` (outside
+the timing), so the load's garbage is not collected inside measured frames. Their timings are kept but never aggregated, because
 the counting wrappers cost time. Free RAM is checked before each scenario; below ``--min-free-gb`` the run stops
 cleanly and writes what it has.
 
@@ -35,21 +38,28 @@ How each metric is measured (also in summary.json "methods"):
   it is an upper bound on GPU work, not GPU busy time.
 * gpu_tail_ms: wall time from on_draw returning to the GPU finishing (the query's result, ctx.finish()): GPU work not
   hidden behind the CPU's submission (a lower bound on GPU work).
-* draw_calls: glDraw* / glMultiDraw* calls counted by wrapping every binding of those GL entry points in the loaded
-  pyglet and arcade modules (instrumented pass only). Also recorded: the engine's own estimates (render.draw_calls,
+* draw_calls: GL draw calls counted by wrapping every binding, in the loaded pyglet and arcade modules, of each
+  glDraw* / glMultiDraw* name pyglet.gl exposes except glDrawBuffer(s) (instrumented pass only; the names are in
+  summary.json "draw_entry_points", the bindings wrapped in each instrumented raw file). Also recorded: the engine's own estimates (render.draw_calls,
   tile_draw_calls in 2D; Hd2dRenderer.stats() draw_calls / shadow_draws in HD-2D).
 * visible: 2D, the engine's render_sprites_submitted counter (sprites that passed its camera cull and went to the
   render queue; culled = world.entities.count - that; its render_sprites_culled counter is never incremented, so it is
   not used). HD-2D: the renderer culls no sprites; the tool counts billboards with a corner inside the clip volume of the renderer's last
   view-projection (instrumented pass only).
-* GL objects: arcade ctx.stats (created, freed) per kind, per-frame deltas, live counts at the end of each pass.
+* GL objects: arcade ctx.stats (created, freed) per kind, per-frame deltas, live counts at the end of each pass
+  (queries left out: arcade's freed count for them overshoots).
+* percentiles: nearest rank (index int(n * q)); n/a unless a sample lies above the rank (p99 needs 101 samples).
+* repeat spread: (highest - lowest) / lowest of the timing passes' frame p50s, flagged above 15%.
+* gc_collections: Python garbage collections (all generations) during each measured frame.
 * process memory: Windows GetProcessMemoryInfo (working set = RSS, peak working set for the process so far, private).
 * VRAM: GL_NVX_gpu_memory_info (device-wide, all processes) or GL_ATI_meminfo (free pools), else "not measurable".
+  Reported as the change over each pass (start to end) and as the device-wide absolute.
 """
 
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import math
 import os
@@ -79,23 +89,30 @@ ROOMS = ("2d", "hd2d")
 MODES = ("static", "moving", "animated")
 COUNTS = (100, 250, 500, 1000, 2000)
 OMEGA = 1.5  # rad/s: the moving workload's angular speed
-GL_KINDS = ("buffer", "vertex_array", "geometry", "texture", "framebuffer", "program", "query")
-DRAW_ENTRY_POINTS = ("glDrawArrays", "glDrawElements", "glDrawArraysInstanced", "glDrawElementsInstanced",
-                     "glMultiDrawArrays", "glMultiDrawElements")
+# (not "query": arcade 3.3 counts a query's deletion again when its finalizer runs after an explicit delete(), so its
+# freed count overshoots and live goes negative)
+GL_KINDS = ("buffer", "vertex_array", "geometry", "texture", "framebuffer", "program")
+NOT_DRAWS = ("glDrawBuffer", "glDrawBuffers")  # (glDraw* names that set state and draw nothing)
 PERCENTILES = (50, 90, 95, 99)
+SCHEMA_VERSION = 1  # raw/*.json and summary.json; bump when a field changes meaning
+SPREAD_FLAG = 0.15  # a scenario whose timing passes' frame p50s differ by more than this (of the lowest) is flagged
+TEXTURES = 20  # distinct textures (5 sheets x 4 rows); --textures uses fewer
 FULL_FRAMES_UP_TO = 250  # entities: --frames measured up to this count, proportionally fewer above (frames_for)
 
 
 # ---------------------------------------------------------------------- pure parts (tests/test_render_bench.py)
 def summarize(values: list[float]) -> dict[str, Any]:
-    """count, mean, min, p50/p90/p95/p99 (nearest rank, as engine.perf.PerfStats picks them), max, stdev."""
+    """count, mean, min, p50/p90/p95/p99 (nearest rank, index int(n * q), as engine.perf.PerfStats picks them), max,
+    stdev. A percentile is None (n/a) unless at least one sample lies above its rank: with too few samples it would
+    only repeat the maximum (p99 needs 101 samples)."""
     data = sorted(float(v) for v in values)
     if not data:
         return {"count": 0}
     n = len(data)
     out: dict[str, Any] = {"count": n, "mean": round(sum(data) / n, 4), "min": round(data[0], 4)}
     for q in PERCENTILES:
-        out[f"p{q}"] = round(data[min(n - 1, int(n * q / 100))], 4)
+        rank = int(n * q / 100)
+        out[f"p{q}"] = round(data[rank], 4) if rank <= n - 2 else None
     out["max"] = round(data[-1], 4)
     out["stdev"] = round(statistics.pstdev(data), 4)
     return out
@@ -151,7 +168,9 @@ def aggregate(passes: list[dict[str, Any]], instrumented: dict[str, Any] | None)
     out["mean_fps"] = round(1000 / frame_mean, 2) if frame_mean else None
     out["per_pass"] = [{"frame_p50": summarize(p["frames"]["frame_ms"]).get("p50"),
                         "frame_mean": summarize(p["frames"]["frame_ms"]).get("mean"),
-                        "load_ms": p["load_ms"]} for p in passes]
+                        "load_ms": p["load_ms"], "gc_collections": sum(p["frames"].get("gc_collections", []))}
+                       for p in passes]
+    out["repeat_spread"] = repeat_spread([p["frame_p50"] for p in out["per_pass"]])
     created = [v for p in passes for v in p["frames"]["gl_created"]["buffer"]]
     out["buffers_created_per_frame"] = summarize(created)
     visible = [v for p in passes for v in p["frames"].get("visible", []) if v is not None]
@@ -167,7 +186,26 @@ def aggregate(passes: list[dict[str, Any]], instrumented: dict[str, Any] | None)
     last = passes[-1] if passes else {}
     out["memory_end"] = last.get("memory_end")
     out["vram_end"] = last.get("vram_end")
+    deltas = [p["vram_delta_mb"] for p in passes if p.get("vram_delta_mb") is not None]
+    out["vram_delta_mb"] = summarize(deltas) if deltas else None
     return out
+
+
+def repeat_spread(p50s: list[float | None]) -> dict[str, Any]:
+    """How far the timing passes' frame p50s disagree: (highest - lowest) / lowest, flagged above SPREAD_FLAG."""
+    values = [v for v in p50s if v is not None]
+    if len(values) < 2 or min(values) <= 0:
+        return {"spread": None, "flagged": False}
+    spread = (max(values) - min(values)) / min(values)
+    return {"spread": round(spread, 4), "flagged": spread > SPREAD_FLAG}
+
+
+def file_hashes(root: Path, folders: tuple[str, ...]) -> dict[str, str]:
+    """sha256 of every file under ``folders`` of ``root`` (relative POSIX paths, sorted)."""
+    import hashlib
+
+    return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for folder in folders for path in sorted((root / folder).rglob("*")) if path.is_file()}
 
 
 def methods() -> dict[str, str]:
@@ -175,6 +213,13 @@ def methods() -> dict[str, str]:
     section = (__doc__ or "").split("How each metric is measured", 1)[1]
     bullets = (chunk.split(":", 1) for chunk in section.split("\n* ")[1:])
     return {name.strip(): " ".join(text.split()) for name, text in bullets}
+
+
+def _spread(spread: dict[str, Any] | None) -> str:
+    if not spread or spread.get("spread") is None:
+        return "-"
+    text = f"{spread['spread']:.0%}"
+    return f"**{text}**" if spread.get("flagged") else text
 
 
 def _fmt(value: Any, digits: int = 2) -> str:
@@ -199,12 +244,24 @@ def summary_markdown(meta: dict[str, Any], scenarios: list[dict[str, Any]]) -> s
              f"- GPU timing: {'measurable' if gpu.get('measurable') else 'not measurable: ' + str(gpu.get('reason'))}"
              f"{' (UNTRUSTED: ' + gpu['untrusted'] + ')' if gpu.get('untrusted') else ''}",
              f"- VRAM: {meta.get('vram_start', {}).get('source') or 'not measurable: ' + str(meta.get('vram_start', {}).get('reason'))}",
-             "", "Times in ms. frame = update + draw + GPU finish + ctx.gc(); FPS = 1000 / mean frame. GPU span: the timer query "
-             "(includes GPU idle while the CPU submits); GPU tail: GPU work left after on_draw returned. Methods: summary.json.", "",
+             f"- Textures: {meta.get('args', {}).get('textures')} distinct, mixed on every batch run (the 2D batcher's worst "
+             "case: it merges only neighbours sharing a texture)",
+             "", "Reading the table (times in ms; every method is in summary.json \"methods\"):",
+             "- frame = update + draw + waiting for the GPU + ctx.gc(), one after another: CPU and GPU work serialized, so "
+             "mean FPS (1000 / mean frame) is pessimistic.",
+             "- GPU span: the timer query, including the GPU idling while the CPU submits (an upper bound when CPU-bound); "
+             "GPU tail: GPU work left after on_draw returned (a lower bound).",
+             "- visible: 2D, sprites past the engine's camera cull (its render_sprites_submitted); HD-2D, billboards with a "
+             "corner on screen (the HD-2D renderer culls nothing and draws every sprite).",
+             "- moving: the tool repositions the sprites each frame (no physics, no behaviours): the render cost of moved "
+             "sprites, not of game logic.",
+             f"- p-values are '-' (n/a) when too few samples lie above them; repeat spread = (highest - lowest) / lowest of "
+             f"the repeats' frame p50s, **bold** above {SPREAD_FLAG:.0%}.",
+             "- VRAM: device-wide used (every process) at the end, and its change over each pass (median).", "",
              "| room | mode | N | frames | visible | update p50 | update p95 | draw p50 | draw p95 | frame p50 | p90 | p95 | p99 | max "
              "| mean FPS | GPU span p50 | GPU span p95 | GPU tail p50 | draw calls | buffers/frame | frame p50 per repeat "
-             "| RSS MB | peak RSS MB | VRAM used MB |",
-             "|" + "---|" * 24]
+             "| repeat spread | RSS MB | peak RSS MB | VRAM used MB (device) | VRAM change MB (pass) |",
+             "|" + "---|" * 26]
     for s in scenarios:
         a = s.get("aggregate") or {}
         u, d, f, g, tail = (a.get(k, {}) for k in ("update_ms", "draw_ms", "frame_ms", "gpu_ms", "gpu_tail_ms"))
@@ -215,8 +272,13 @@ def summary_markdown(meta: dict[str, Any], scenarios: list[dict[str, Any]]) -> s
             _fmt(f.get("p50")), _fmt(f.get("p90")), _fmt(f.get("p95")), _fmt(f.get("p99")), _fmt(f.get("max")),
             _fmt(a.get("mean_fps"), 1), _fmt(g.get("p50")), _fmt(g.get("p95")), _fmt(tail.get("p50")),
             _fmt(a.get("draw_calls", {}).get("p50")), _fmt(a.get("buffers_created_per_frame", {}).get("mean")),
-            ", ".join(_fmt(p["frame_p50"]) for p in a.get("per_pass", [])),
-            _fmt(mem.get("rss_mb"), 1), _fmt(mem.get("peak_rss_mb"), 1), _fmt((a.get("vram_end") or {}).get("used_mb"), 1)]) + " |")
+            ", ".join(_fmt(p["frame_p50"]) for p in a.get("per_pass", [])), _spread(a.get("repeat_spread")),
+            _fmt(mem.get("rss_mb"), 1), _fmt(mem.get("peak_rss_mb"), 1), _fmt((a.get("vram_end") or {}).get("used_mb"), 1),
+            _fmt((a.get("vram_delta_mb") or {}).get("p50"), 1)]) + " |")
+    flagged = [f"{s['room']}/{s['mode']}/{s['count']}" for s in scenarios
+               if ((s.get("aggregate") or {}).get("repeat_spread") or {}).get("flagged")]
+    if flagged:
+        lines += ["", f"**Repeats disagree by more than {SPREAD_FLAG:.0%}:** {', '.join(flagged)}"]
     if meta.get("aborted"):
         lines += ["", f"**Run stopped early:** {meta['aborted']}"]
     return "\n".join(lines) + "\n"
@@ -251,7 +313,12 @@ def process_memory() -> dict[str, Any]:
     import ctypes
     from ctypes import wintypes
 
-    from health_stress_study import _Counters  # (the PROCESS_MEMORY_COUNTERS_EX layout that study already declares)
+    class _Counters(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS_EX
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                    *((name, ctypes.c_size_t) for name in (
+                        "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage",
+                        "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage",
+                        "PrivateUsage"))]
 
     counters = _Counters()
     counters.cb = ctypes.sizeof(counters)
@@ -294,7 +361,7 @@ def git_state() -> dict[str, Any]:
             "dirty_files": status[:50]}
 
 
-def metadata(window: Any, args: argparse.Namespace, gpu_timing: dict[str, Any]) -> dict[str, Any]:
+def metadata(window: Any, args: argparse.Namespace, gpu_timing: dict[str, Any], project: Path) -> dict[str, Any]:
     import platform
 
     import pyglet
@@ -304,6 +371,7 @@ def metadata(window: Any, args: argparse.Namespace, gpu_timing: dict[str, Any]) 
 
     available, total = free_ram_bytes()
     return {
+        "schema_version": SCHEMA_VERSION,
         "tool": "tooling/render_bench.py", "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "commit": git_state(),
         "machine": {**machine(window), "ram_total_gb": round(total / 2**30, 1), "ram_free_gb_at_start": round(available / 2**30, 1),
                     "platform_machine": platform.machine()},
@@ -317,6 +385,9 @@ def metadata(window: Any, args: argparse.Namespace, gpu_timing: dict[str, Any]) 
         "workload": {"map_px": [MAP_TILES[0] * TILE, MAP_TILES[1] * TILE], "camera_centre_px": list(CENTRE), "dt": DT,
                      "settle_updates": SETTLE_UPDATES, "sheets": list(SHEETS), "hd2d_camera": HD2D_CAMERA, "omega": OMEGA},
         "methods": methods(),
+        "draw_entry_points": draw_entry_points(),
+        "environment": {k: v for k, v in sorted(os.environ.items()) if k.startswith("MESH_")},
+        "project_files_sha256": file_hashes(project, ("packs", "assets/sprites", "assets/hd2d_starter", "assets/tilesets")),
     }
 
 
@@ -325,8 +396,10 @@ def _room_path(room: str, mode: str, count: int) -> str:
     return f"{SCENES}/bench_{room}_{mode}_{count}.json"
 
 
-def make_project(project: Path, rooms: list[str], modes: list[str], counts: list[int], seed: int) -> None:
-    """A blank-template project with one generated room per scenario (Mesh's own bundled art only)."""
+def make_project(project: Path, rooms: list[str], modes: list[str], counts: list[int], seed: int,
+                 textures: int = TEXTURES) -> None:
+    """A blank-template project with one generated room per scenario (Mesh's own bundled art only), its entities using
+    the first ``textures`` of the 20 frames (or walk clips)."""
     import shutil
 
     from PIL import Image
@@ -362,7 +435,8 @@ def make_project(project: Path, rooms: list[str], modes: list[str], counts: list
                 path = _room_path(room, mode, count)
                 entities = [{**player, "x": CENTRE[0], "y": CENTRE[1]}]
                 for i, item in enumerate(layout(count, seed)):
-                    look = dict(walkers[item["texture"]]) if mode == "animated" else {"sprite": crops[item["texture"]]}
+                    which = item["texture"] % textures
+                    look = dict(walkers[which]) if mode == "animated" else {"sprite": crops[which]}
                     entities.append({"id": f"bench_{i}", "name": f"Bench {i}", **look, "x": item["x"], "y": item["y"]})
                 scene: dict[str, Any] = {"name": f"Bench {room} {mode} {count}", "schema_version": 1, "version": 1,
                                          "entities": entities}
@@ -380,18 +454,19 @@ def make_project(project: Path, rooms: list[str], modes: list[str], counts: list
 
 # ---------------------------------------------------------------------- measuring
 class DrawCounter:
-    """Counts GL draw calls: every binding of the glDraw* / glMultiDraw* entry points in the loaded pyglet and arcade
+    """Counts GL draw calls: every binding of the draw entry points (draw_entry_points) in the loaded pyglet and arcade
     modules (arcade calls ``pyglet.gl.<name>``; pyglet's graphics and image modules hold their own bindings) is
-    replaced by a counting wrapper while installed. Tool process only."""
+    replaced by a counting wrapper while installed. ``wrapped``: the bindings it replaced. Tool process only."""
 
     def __init__(self) -> None:
         self.count = 0
         self._saved: list[tuple[Any, str, Any]] = []
+        self.wrapped: list[str] = []
 
     def install(self) -> None:
-        import pyglet.gl.gl as raw
+        import pyglet.gl
 
-        originals = {name: getattr(raw, name) for name in DRAW_ENTRY_POINTS if hasattr(raw, name)}
+        originals = {name: getattr(pyglet.gl, name) for name in draw_entry_points()}
         for module_name, module in list(sys.modules.items()):
             if module is None or not module_name.startswith(("pyglet", "arcade")):
                 continue
@@ -400,6 +475,7 @@ class DrawCounter:
                 if namespace.get(name) is original:
                     self._saved.append((module, name, original))
                     setattr(module, name, self._wrap(original))
+        self.wrapped = sorted(f"{module.__name__}.{name}" for module, name, _ in self._saved)
 
     def _wrap(self, original: Callable[..., Any]) -> Callable[..., Any]:
         def counted(*args: Any) -> Any:
@@ -412,6 +488,19 @@ class DrawCounter:
         for module, name, original in reversed(self._saved):
             setattr(module, name, original)
         self._saved.clear()
+
+
+def draw_entry_points() -> list[str]:
+    """Every GL draw entry point pyglet.gl exposes: its glDraw* and glMultiDraw* names (indirect, base-vertex, instanced,
+    transform-feedback and mesh-task ones included), less the two that only set state (NOT_DRAWS)."""
+    import pyglet.gl
+
+    return draw_names(dir(pyglet.gl))
+
+
+def draw_names(names: list[str]) -> list[str]:
+    """The draw entry points among GL function names: glDraw* and glMultiDraw*, less NOT_DRAWS."""
+    return sorted(name for name in names if name.startswith(("glDraw", "glMultiDraw")) and name not in NOT_DRAWS)
 
 
 def _gl_stats(ctx: Any) -> dict[str, tuple[int, int]]:
@@ -451,6 +540,7 @@ def run_pass(game: Any, room: str, mode: str, count: int, items: list[dict[str, 
     t0 = time.perf_counter()
     game.load(_room_path(room, mode, count))
     load_ms = round((time.perf_counter() - t0) * 1000, 1)
+    gc.collect()  # the load's garbage, collected now: not by a collection inside the measured frames
     hd = getattr(window, "hd2d_renderer", None)
     if (room == "hd2d") != (hd is not None):
         raise RuntimeError(f"{room} room loaded with hd2d_renderer={hd!r}")
@@ -464,6 +554,7 @@ def run_pass(game: Any, room: str, mode: str, count: int, items: list[dict[str, 
     keys = ["update_ms", "draw_ms", "frame_ms", "gpu_ms", "gpu_tail_ms", "visible", "culled", "entities", "engine_draw_calls",
             "tile_draw_calls", "render_batches", "hd2d_draw_calls", "hd2d_shadow_draws", "draw_calls"]
     samples: dict[str, Any] = {k: [] for k in keys}
+    samples["gc_collections"] = []
     samples["gl_created"] = {k: [] for k in GL_KINDS}
     samples["gl_freed"] = {k: [] for k in GL_KINDS}
     def place(frame: int) -> None:
@@ -474,6 +565,7 @@ def run_pass(game: Any, room: str, mode: str, count: int, items: list[dict[str, 
         place(frame_index)
         window.dispatch_event("on_update", DT)
     frame_index = SETTLE_UPDATES
+    vram_start = vram()
     try:
         for i in range(warmup + frames):
             record = i >= warmup
@@ -484,7 +576,11 @@ def run_pass(game: Any, room: str, mode: str, count: int, items: list[dict[str, 
         if counter is not None:
             counter.uninstall()
     samples = {k: v for k, v in samples.items() if not (isinstance(v, list) and not any(x is not None for x in v))}
-    out: dict[str, Any] = {"load_ms": load_ms, "frames": samples, "memory_end": process_memory(), "vram_end": vram(),
+    vram_end = vram()
+    out: dict[str, Any] = {"load_ms": load_ms, "frames": samples, "memory_end": process_memory(), "vram_start": vram_start,
+                           "vram_end": vram_end,
+                           "vram_delta_mb": (round(vram_end["used_mb"] - vram_start["used_mb"], 1)
+                                             if "used_mb" in vram_end and "used_mb" in vram_start else None),
                            "gl_live_end": {k: v[0] - v[1] for k, v in _gl_stats(ctx).items()},
                            "scene_settings": dict(window.scene_controller.scene_settings or {})}
     sc = window.scene_controller
@@ -494,6 +590,8 @@ def run_pass(game: Any, room: str, mode: str, count: int, items: list[dict[str, 
     out["lighting_2d"] = lighting.get_stats() if lighting is not None and hd is None else None
     if hd is not None:
         out["hd2d_stats"] = hd.stats()
+    if counter is not None:
+        out["draw_entry_points_wrapped"] = counter.wrapped
     if query is not None:
         query.delete()
     return out
@@ -507,6 +605,7 @@ def _frame(window: Any, query: Any, counter: DrawCounter | None, samples: dict[s
     place(frame_index)
     perf.counters.clear()  # (this frame's counters only: an HD-2D frame sets none of the 2D ones)
     before = _gl_stats(ctx)
+    collections = sum(s["collections"] for s in gc.get_stats())
     start = time.perf_counter()
     window.dispatch_event("on_update", DT)
     if counter is not None:
@@ -525,6 +624,7 @@ def _frame(window: Any, query: Any, counter: DrawCounter | None, samples: dict[s
     if not record:
         return frame_index + 1
     after = _gl_stats(ctx)
+    samples["gc_collections"].append(sum(s["collections"] for s in gc.get_stats()) - collections)
     c = perf.counters
     samples["update_ms"].append(round(perf.samples["update_ms"][-1], 4))
     samples["draw_ms"].append(round(perf.samples["draw_ms"][-1], 4))
@@ -600,10 +700,15 @@ def run(args: argparse.Namespace) -> int:
         raise SystemExit(f"{out} is not empty: pick a new folder (raw results are never overwritten)")
     (out / "raw").mkdir(parents=True, exist_ok=True)
     user = out / "user"
-    for key, default in (("MESH_USER_DIR", user), ("MESH_PROJECTS_DIR", user / "projects"),
-                         ("MESH_PROJECTS_PATH", user / "projects.json"), ("MESH_RUNTIME_SETTINGS_PATH", user / "user_settings.json")):
-        os.environ.setdefault(key, str(default))
-    os.environ["MESH_STUDIO_NO_AI_BRIDGE"] = "1"
+    overridden = {}
+    for key, value in (("MESH_USER_DIR", user), ("MESH_PROJECTS_DIR", user / "projects"),
+                       ("MESH_PROJECTS_PATH", user / "projects.json"), ("MESH_RUNTIME_SETTINGS_PATH", user / "user_settings.json"),
+                       ("MESH_STUDIO_NO_AI_BRIDGE", "1")):
+        if os.environ.get(key) not in (None, str(value)):
+            overridden[key] = os.environ[key]
+        os.environ[key] = str(value)  # always the run's own folder: never a person's settings or recent projects
+    if os.environ.get("MESH_LIGHTING_PROFILE"):
+        overridden["MESH_LIGHTING_PROFILE"] = os.environ.pop("MESH_LIGHTING_PROFILE")  # (its own timer query would nest)
     import pyglet
 
     pyglet.options["audio"] = ("silent",)  # never the sound card: before anything opens one
@@ -616,17 +721,25 @@ def run(args: argparse.Namespace) -> int:
     if available < floor:
         raise SystemExit(f"only {available / 2**30:.1f} GB RAM free; the floor is {args.min_free_gb} GB")
     project = out / "project"
-    make_project(project, args.rooms, args.modes, args.counts, args.seed)
+    make_project(project, args.rooms, args.modes, args.counts, args.seed, args.textures)
     game = HiddenGame(project, size=tuple(args.size))
     scenarios: list[dict[str, Any]] = []
     meta: dict[str, Any] = {}
     code = 0
+
+    def write_summary() -> None:  # (after every scenario: a crash keeps what was measured)
+        (out / "summary.json").write_text(json.dumps({"schema_version": SCHEMA_VERSION, "meta": meta, "scenarios": scenarios},
+                                                     indent=1, default=str) + "\n", encoding="utf-8")
+        (out / "summary.md").write_text(summary_markdown(meta, scenarios), encoding="utf-8")
+
     try:
         game.load(_room_path(args.rooms[0], args.modes[0], args.counts[0]))
         game.step(2)
         gpu_timing = _gpu_timing(game.window)
+        meta = metadata(game.window, args, gpu_timing, project)  # before the spin-up, and written at once
+        meta["environment_overridden"] = overridden
+        write_summary()
         spin_up(game.window, args.spin_up)
-        meta = metadata(game.window, args, gpu_timing)
         for room in args.rooms:
             for mode in args.modes:
                 for count in args.counts:
@@ -649,7 +762,7 @@ def run(args: argparse.Namespace) -> int:
                                           frames=args.count_frames if instrumented else scenario["frames_per_pass"],
                                           gpu=bool(gpu_timing["measurable"]), instrumented=instrumented)
                         name = f"{room}_{mode}_{count}_{'instrumented' if instrumented else f'r{k}'}.json"
-                        raw = {"commit": meta["commit"], "scenario": scenario, "pass": "instrumented" if instrumented else k,
+                        raw = {"schema_version": SCHEMA_VERSION, "commit": meta["commit"], "scenario": scenario, "pass": "instrumented" if instrumented else k,
                                "instrumented": instrumented, **result}
                         (out / "raw" / name).write_text(json.dumps(raw) + "\n", encoding="utf-8")
                         if instrumented:
@@ -658,6 +771,7 @@ def run(args: argparse.Namespace) -> int:
                             passes.append(result)
                     scenario["raw_files"] = sorted(p.name for p in (out / "raw").glob(f"{room}_{mode}_{count}_*.json"))
                     scenarios.append(scenario)
+                    write_summary()
                 if code:
                     break
             if code:
@@ -665,9 +779,7 @@ def run(args: argparse.Namespace) -> int:
     finally:
         game.close()
         meta["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-        (out / "summary.json").write_text(json.dumps({"meta": meta, "scenarios": scenarios}, indent=1, default=str) + "\n",
-                                          encoding="utf-8")
-        (out / "summary.md").write_text(summary_markdown(meta, scenarios), encoding="utf-8")
+        write_summary()
     return code
 
 
@@ -691,12 +803,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--warmup", type=int, default=10, help="drawn frames discarded before measuring")
     parser.add_argument("--frames", type=int, default=60, help=f"measured frames per repeat, up to {FULL_FRAMES_UP_TO} entities "
                         "(proportionally fewer above, never below --min-frames)")
-    parser.add_argument("--min-frames", type=int, default=30, help="the fewest measured frames per repeat")
+    parser.add_argument("--min-frames", type=int, default=34, help="the fewest measured frames per repeat (34 x 3 repeats: "
+                        "the 101 pooled samples a p99 needs)")
     parser.add_argument("--repeats", type=int, default=3, help="timing passes per scenario (each a fresh room load)")
     parser.add_argument("--count-frames", type=int, default=20, help="instrumented frames (draw calls, HD-2D on-screen)")
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--textures", type=int, choices=range(1, TEXTURES + 1), default=TEXTURES, metavar="1-20",
+                        help="distinct textures the entities use (20: mixed, the 2D batcher's worst case; 1: one texture)")
     parser.add_argument("--spin-up", type=float, default=30.0, help="seconds of discarded frames before the first scenario "
-                        "(CPU and GPU clocks leave idle)")
+                        "(the first scenario ran slow without)")
     parser.add_argument("--size", type=int, nargs=2, default=list(VIEW), metavar=("W", "H"))
     parser.add_argument("--min-free-gb", type=float, default=8.0, help="stop before a scenario with less RAM free")
     args = parser.parse_args(argv)
