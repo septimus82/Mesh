@@ -14,9 +14,11 @@ rather than simulated differently from single-player.
 
 HD-2D rooms (M1-A-2) walk on the one collision world single-player builds (engine.hd2d.world.build_world, from this
 project's files, no GL) through ``World.move`` with this module's Arcade-free sweep (``move``): one floor solver. Each
-body's elevation is its ``mesh_entity_data["elevation"]``, as a sprite's. Refused (:func:`hd2d_world`) where this
-authority would differ from single-player: a room single-player plays 2D, water that limits walking (owner D4), a
-template that can't stand where it is. The room's ``World.collision_digest`` is part of its identity, so a client whose
+body's elevation is its ``mesh_entity_data["elevation"]``, as a sprite's. Water (owner decision D-B, reopening D4)
+is that World's own: rivers and ponds that block or limit wading stop every body exactly as single-player's, with no
+change of speed (single-player has none); wading ripples and sounds are presentation, never the server's. Refused
+(:func:`hd2d_world`) where this authority would differ from single-player: a room single-player plays 2D, a template
+that can't stand where it is. The room's ``World.collision_digest`` is part of its identity, so a client whose
 files give another collision world is refused before it enters (mesh_net.scene_client.check_window_world adds its
 window's own world). Snapshots carry each body's elevation and floor (wire v2, mesh_net.protocol); clients place
 avatars there and check them against their own world (check_state), never send them.
@@ -249,6 +251,17 @@ class Body:
     height: float
     mesh_entity_data: dict[str, Any]
     mesh_hd2d_floor: str | None = None  # HD-2D: the floor it stands on (World.move sets it; SceneRoom.join first)
+
+    @property
+    def bottom(self) -> float:
+        """Its picture's bottom edge (px; engine.physics_model.feet_y's ``"feet": "frame"`` reading, a sprite having
+        its hit box's): only World.move's wading presentation reads it (``mesh_hd2d_wading``), never movement."""
+        return self.center_y - abs(self.height) / 2
+
+    @property
+    def mesh_behaviours(self) -> list[str]:
+        """Its behaviours' names, as a sprite has them: World._on_level holds a WaterSurface solid to its own level."""
+        return behaviour_types(self.mesh_entity_data)
 
 
 def body(entity: dict[str, Any], root: Path) -> Body:
@@ -532,8 +545,8 @@ def hd2d_world(scene: dict[str, Any], root: Path) -> World | None:
     from this project's files. Unsupported where this authority would move characters differently from single-player:
     a room single-player plays 2D (its HD-2D block or a structure can't be read; or nothing in it is 3D to walk on, so
     single-player moves it in 2D under a 3D picture), collision single-player sets aside (broken sculpted heights,
-    scatter or rivers, an unreadable scatter model), and water that limits walking (``rivers or ponds``, as
-    World._wet: owner decision D4)."""
+    scatter or rivers, an unreadable scatter model). Rivers and ponds are run (owner decision D-B, reopening D4): the
+    World holds them, so World.move limits every body in water as single-player's does."""
     settings = scene.get("settings") or {}
     raw = settings.get("hd2d")
     if raw is None:  # (engine.hd2d.runtime: any value makes a 3D room)
@@ -555,8 +568,6 @@ def hd2d_world(scene: dict[str, Any], root: Path) -> World | None:
     if world is None:
         raise Unsupported("HD-2D room with nothing 3D to walk on (no colliders, sculpted ground or rivers): "
                           "single-player moves it in 2D")
-    if world.rivers or world.ponds:
-        raise Unsupported("HD-2D room with rivers or ponds that limit walking: water is not run online (owner D4)")
     return world
 
 
@@ -621,7 +632,9 @@ RUN_BY_ALL = ("Animator", "DoorLock", "SwitchInteract")
 RUN_BY_TEMPLATE = ("CameraFollow", "Combat", "PlayerController")
 RUN_BY_ENEMY = ("DropTable", "FloorRoute", "Health")  # (FloorRoute in an HD-2D room only)
 RUN_BY_WORLD = ("SceneTransition",)  # doors: the world server (N7) only; one room's server ignores them
-IGNORED_NOTES = {"SceneTransition": "a door only for the world server (N7)"}
+IGNORED_NOTES = {"SceneTransition": "a door only for the world server (N7)",
+                 "WaterSurface": "its water still blocks and limits wading on the server, as single-player's; its "
+                                 "ripples, splashes and step sounds are not shown"}
 
 
 def ignored(scene: dict[str, Any], world: bool = False) -> dict[str, list[str]]:
@@ -1616,8 +1629,9 @@ class Prediction:
     dropped from a full queue, after a stall or an outage longer than DEPTH ticks; a gate or an enemy the snapshot
     changed) the difference is a correction. Its x/y offset fades out over SMOOTH_S; elevation and floor take the server's at once,
     so the avatar is never drawn between floors. Hidden per-body solver state is never carried (the floor solver's
-    water escape cap, ``mesh_hd2d_deep_cap``, is not on the wire): replays start without it, so a prediction there can
-    differ until the next snapshot puts it back (online rooms refuse such water today: hd2d_world, owner decision D4).
+    water escape cap, ``mesh_hd2d_deep_cap``, is not on the wire), and needs not be: World._step sets it only for a body
+    found in water over its limit, and a player never is (it joins and arrives only where World.stand stands it, within
+    the limit, and every step ends where it stands within it), so the server's is always None, as a replay's.
 
     A direction pressed between two sends builds the next input at once (``press``): the avatar moves on the frame
     that reads the key, and that input is the one the next send carries (``next``, then ``sent`` with its seq). The

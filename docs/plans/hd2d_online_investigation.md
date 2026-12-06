@@ -239,7 +239,8 @@ Command: `py -3.13`, `PYTHONPATH=D:\Games\Mesh-HDPLAN`, with `engine.__file__` c
     - In wet rooms `_step` writes per-body state (`mesh_hd2d_deep_cap`, `world.py:443-452`).
     - `_wade` reads `sprite.bottom` (`world.py:413`), which `Body` lacks.
     - Wading events are a single-player side effect.
-    - Lifting the refusal is **owner decision D4**.
+    - Lifting the refusal is **owner decision D4**. *Lifted by owner decision D-B (Online Step 3): the server runs
+      the water through the same World, `Body` gives `_wade` its `bottom`; see docs/networking/n6_scene_integration.md.*
   - **Spawn (template).** The player template must stand. Its `elevation` is used as `z`, and `World.stand` must not
     return `None` there. Otherwise the room is refused, naming the entity. `SceneRoom.spawn` is x/y only today
     (`scene_room.py:319`).

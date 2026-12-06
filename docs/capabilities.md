@@ -328,8 +328,9 @@ without a line here.
   by the server and each window. `--strip-unsupported` is a DEGRADED diagnostic, never real play nor a
   compatibility mode: it shows how much of a refused room the server could run, printing each thing left out as
   DEGRADED and marking each window's title. `python -m mesh_net.audit --project DIR` lists every room it can't
-  host and why. Limits: one room per server (no doors), no game flags or time of day (gated objects refused), no
-  rivers or ponds, no solid or enemy movers but FloorRoute, no game's own behaviours, no links out of the project
+  host and why. An HD-2D room's rivers and ponds stop and limit wading exactly as in single-player (their ripples,
+  splashes and step sounds aren't shown online). Limits: one room per server (no doors), no game flags or time of
+  day (gated objects refused), no solid or enemy movers but FloorRoute, no game's own behaviours, no links out of the project
   (links, junctions and hard links are not copied); a trusted, operator-supplied project on a stable filesystem
   only: not a sandbox for an untrusted project, nor safe while the project is being changed. Not an online or MMO
   service.
