@@ -388,6 +388,7 @@ class CameraController:
             self.gui_camera = ArcadeCamera(window=window)
         self.zoom_state = CameraZoomState()
         self.shake_state = CameraShakeState()
+        self._shake_advanced = False  # the 2D follow advanced the shake this frame (shake_offset_for_frame)
         self.areas: list[CameraArea] = []
         self.active_area: CameraArea | None = None
         self.padding: float = 0.0
@@ -575,6 +576,17 @@ class CameraController:
 
         return (self.window.width / 2.0, self.window.height / 2.0)
 
+    def world_rect(self) -> tuple[float, float, float, float] | None:
+        """The room's rectangle clamp_camera_to_world keeps the camera in (left, bottom, right, top, px): its camera
+        bounds (scene settings, else its tilemap's size), else (0, 0) to its world size; None: a room with no size.
+        A 2D room's movers are kept in the same one (engine.physics_runtime.room_bounds)."""
+        if self.bounds is not None:
+            return self.bounds
+        w, h = self.window.world_width, self.window.world_height
+        if isinstance(w, (int, float)) and isinstance(h, (int, float)) and w > 0 and h > 0:
+            return (0.0, 0.0, float(w), float(h))
+        return None
+
     def clamp_camera_to_world(
         self,
         target_x: float,
@@ -712,7 +724,16 @@ class CameraController:
         state.current = state.clamp(state.current + step)
         self._set_camera_zoom_value(state.current)
 
+    def shake_offset_for_frame(self, dt: float) -> tuple[float, float]:
+        """This frame's shake offset (world px), for a camera other than the 2D follow (an HD-2D room's). Advances the
+        shake unless the 2D camera follow already did this frame, so a room with both doesn't shake at double speed."""
+        if not self._shake_advanced:
+            self._update_camera_shake(dt)
+        self._shake_advanced = False
+        return self.shake_state.offset_x, self.shake_state.offset_y
+
     def _update_camera_shake(self, dt: float) -> None:
+        self._shake_advanced = True
         state = self.shake_state
         legacy_x = 0.0
         legacy_y = 0.0
@@ -921,7 +942,7 @@ class CameraController:
             "yes",
             "on",
         }
-        pre_viewport = (None, None)
+        pre_viewport: tuple[int | None, int | None] = (None, None)
         if diag_enabled:
             from engine import resize_diagnostics
 

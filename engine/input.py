@@ -16,6 +16,9 @@ class InputManager:
 
     def __init__(self) -> None:
         self._keys_down: Set[int] = set()
+        # Keys pressed (down from up) since the last update: a tap whose press and release both land between two
+        # updates (a quick tap at a low frame rate, a hitch, scripted or remote input) still counts as pressed.
+        self._keys_tapped: Set[int] = set()
         self._actions: Dict[str, Set[int]] = {}
         self._capturing_text: bool = False
         self._text_buffer: str = ""
@@ -166,12 +169,19 @@ class InputManager:
     # --- raw key tracking -------------------------------------------------
     def press(self, key: int) -> None:
         """Record that the provided key is currently held down."""
+        if key not in self._keys_down:
+            self._keys_tapped.add(key)
         self._keys_down.add(key)
         self.note_keyboard_mouse_activity()
 
     def release(self, key: int) -> None:
         """Mark the provided key as no longer pressed."""
         self._keys_down.discard(key)
+
+    def release_all(self) -> None:
+        """Forget every held key; it counts as held again only once pressed again."""
+        self._keys_down.clear()
+        self._keys_tapped.clear()
 
     def is_key_down(self, key: int) -> bool:
         """Return True when the provided key is currently pressed."""
@@ -277,7 +287,7 @@ class InputManager:
         for action in active_actions:
             down = self.is_action_down(action)
             previous = self._action_state.get(action, False)
-            if down and not previous:
+            if (down and not previous) or not self._keys_tapped.isdisjoint(self._actions.get(action, ())):
                 pressed.add(action)
             self._action_state[action] = down
         # Drop state for actions that were removed since the last frame.
@@ -285,6 +295,7 @@ class InputManager:
             if action not in active_actions:
                 self._action_state.pop(action, None)
         self._actions_pressed = pressed
+        self._keys_tapped.clear()
 
     # --- convenience defaults --------------------------------------------
     def bind_default_movement(self, arcade_module) -> None:
@@ -307,6 +318,7 @@ class InputManager:
         """Bind the default movement keys plus interaction shortcuts."""
         self.bind_default_movement(arcade_module)
         self.bind("interact", arcade_module.key.E)
+        self.bind("interact_next", arcade_module.key.R)  # (E's target: the next thing in reach)
         self.bind("attack", arcade_module.key.SPACE)
         self.bind("show_quests", arcade_module.key.Q)
         self.bind("show_quests", arcade_module.key.J)

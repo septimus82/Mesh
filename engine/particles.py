@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias, cast
 import engine.optional_arcade as optional_arcade
 
 from .culling import is_sprite_visible, sprite_bounds
-from .particles_core import ParticleData, ParticleSystem, appearance_key
+from .particles_core import ParticleData, ParticleSystem, anchor_of, appearance_key, stamp_anchor
 from .paths import resolve_path
 from .render_queue import DrawSpriteCmd
 from .swallowed_exceptions import _log_swallow
@@ -125,6 +125,11 @@ class ParticleManager:
         if self._arcade_available:
             self._sync_sprites()
 
+    def live(self) -> list[tuple[ParticleData, "Sprite"]]:
+        """This frame's particles with the sprites a 2D room draws them as (texture, size, alpha), for a renderer
+        that draws them itself (an HD-2D room's: engine.hd2d.renderer)."""
+        return list(zip(self.system.particles, self._sprites))
+
     def draw(self) -> None:
         if self.particles is None:
             return
@@ -211,7 +216,7 @@ class ParticleManager:
             self._draw_additive.draw()
         self._set_particle_cull_counter(culled)
 
-    def emit_hit_effect(self, x: float, y: float, color: tuple = _DEFAULT_WHITE) -> None:
+    def emit_hit_effect(self, x: float, y: float, color: tuple = _DEFAULT_WHITE, *, anchor: Any = None) -> None:
         """Emit a burst of particles for a hit effect."""
         rng = self._effect_rng or random
         particles = []
@@ -238,9 +243,10 @@ class ParticleManager:
                     size=4.0,
                 )
             )
+        stamp_anchor(particles, anchor_of(anchor))
         self.system.spawn(particles)
 
-    def emit_collect_effect(self, x: float, y: float) -> None:
+    def emit_collect_effect(self, x: float, y: float, *, anchor: Any = None) -> None:
         """Emit a burst of particles for a collection effect."""
         rng = self._effect_rng or random
         particles = []
@@ -267,9 +273,10 @@ class ParticleManager:
                     size=5.0,
                 )
             )
+        stamp_anchor(particles, anchor_of(anchor))
         self.system.spawn(particles)
 
-    def emit_death_effect(self, x: float, y: float, color: tuple = _DEFAULT_RED) -> None:
+    def emit_death_effect(self, x: float, y: float, color: tuple = _DEFAULT_RED, *, anchor: Any = None) -> None:
         """Emit a larger burst for death."""
         rng = self._effect_rng or random
         particles = []
@@ -296,6 +303,7 @@ class ParticleManager:
                     size=6.0,
                 )
             )
+        stamp_anchor(particles, anchor_of(anchor))
         self.system.spawn(particles)
 
     def clear(self) -> None:

@@ -187,7 +187,7 @@ def test_scene_day_night_cycle_length_setting_still_applies(monkeypatch: pytest.
     calls: list[float] = []
     day_night = SimpleNamespace(
         enabled=False,
-        set_hour=lambda _hour: None,
+        enter_room=lambda _hour, **_k: None,
         set_cycle_length_seconds=lambda seconds: calls.append(seconds),
     )
     controller = SimpleNamespace(window=SimpleNamespace(day_night=day_night, set_next_spawn_point=lambda _id: None))

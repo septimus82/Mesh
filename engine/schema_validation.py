@@ -57,6 +57,15 @@ def validate(data: Any, schema_name: str, file_path: str | Path) -> Any:
     )
 
 
+def schema_errors(data: Any, schema_name: str) -> list[str]:
+    """Every error *data* has against the named schema (``at '<pointer>': <message>`` each, in document order), not
+    only the first that ``validate`` raises: for reports that list them all (mesh_net.audit)."""
+    errors = sorted(_get_validator(schema_name).iter_errors(data),
+                    key=lambda e: [(0, t, "") if isinstance(t, int) else (1, 0, str(t)) for t in e.absolute_path])
+    picked = [_pick_relevant_error([e]) for e in errors]
+    return [f"at '{_json_pointer(e.absolute_path)}': {e.message}" for e in picked]
+
+
 def _get_validator(schema_name: str) -> Draft202012Validator:
     validator = _SCHEMA_CACHE.get(schema_name)
     if validator is not None:

@@ -67,22 +67,34 @@ Arcade 3 migration status, shim ownership (long-term vs temporary), and sign-off
 
 ### pytest-fast durations guard
 
-The `verify-all` pipeline runs `pytest-fast` with `--write-durations` and records per-test timings in:
-`.mesh/metrics/pytest_durations_fast.json`. The `pytest-fast-duration-guard` step compares totals against:
-- `.mesh/metrics/pytest_fast_total_seconds.txt`
-- `.mesh/metrics/pytest_fast_top10_seconds.txt`
+The `verify-all` pipeline runs `pytest-fast` with `--write-durations`, which records pytest's `--durations 25`
+report (the 25 slowest setup/call/teardown entries, not every test) in `.mesh/metrics/pytest_durations_fast.json`.
+The `pytest-fast-duration-guard` step reports their sum (`slowest_entries_seconds`), the slowest 10
+(`slowest10_seconds`) and, separately, the step's wall-clock time (`wall_seconds`) under `pytest_fast` in
+`verify_all_summary.json`.
 
-It fails only if a baseline regresses by **both** +20s and +15%.
-
-To intentionally refresh baselines:
+It judges them only against a baseline someone recorded on purpose, and fails only if either sum regresses by
+**both** +20s and +15% against it. A run never writes its own baseline, so a fresh checkout (and every CI job) has
+none and the step is report-only there (#422 F13). To record one on this machine:
 
 ```bash
-python -m tooling.pytest_fast --write-durations
-python -m mesh_cli verify-all --artifacts artifacts
+MESH_RECORD_PYTEST_FAST_BASELINE=1 python -m mesh_cli verify-all --artifacts artifacts
 ```
 
-Baselines are updated on a passing run. Keep them committed (or persisted in CI workspace) for stable gating.
-Note: the guard is based on the default serial `pytest-fast` run; avoid `--xdist` when updating baselines.
+The baseline (`.mesh/metrics/pytest_fast_duration_baseline.json`) keeps when, at which commit and on which platform
+and Python it was recorded, and the earlier baselines in `history`; a baseline from another platform, Python or entry
+count is not compared. The old `pytest_fast_total_seconds.txt`/`pytest_fast_top10_seconds.txt` files (written by
+every passing run before) are left alone and no longer used.
+Note: the guard is based on the default serial `pytest-fast` run; avoid `--xdist` when recording a baseline.
+
+### Step-time budgets in CI
+
+`tooling/metrics/verify_step_budget.json` sets each slow step's fixed threshold; rule f (`mesh_cli/verify.py`) fails a
+step over it only when the speed advisory also calls it slow. `pytest-fast` and `exception-policy-scan` are
+**report-only** (`report_only_ceiling_ratios`): over their threshold they are reported (and annotated in GitHub
+Actions), and they fail only over threshold x ceiling ratio. A budgeted step that did not run fails an enforced run,
+and verify-all ends with `result: OK`, `FAILED (functional: ...)` or `FAILED (timing only: ...)`. Evidence and the
+way back to enforcement: `docs/reviews/h4_ci_timing_reliability.md`.
 
 ### Local test tiers (Tier 0/1/2)
 
@@ -94,19 +106,47 @@ python -m tooling.test_tiers tier1
 python -m tooling.test_tiers tier2
 ```
 
-Tier summary:
+Tier summary (`python -m tooling.test_tiers <tier>`; the same lanes CI runs, #422 H6):
 - **tier0**: compileall + `pytest -m fast`
 - **tier1**: `pytest -m "fast or integration"` + `verify-all`
 - **tier2**: full `pytest -q`
+- **extended**: `-m "(slow or e2e) and not gl"`: the tests the default run deselects (the installed-product tests excepted:
+  CI's required `installed (<os>)` jobs run them)
+- **gpu**: `-m gl` with `MESH_GL_SMOKE=1`: every test that needs a GL context. `tests/conftest.py` gives the `gl` marker to
+  each test whose skipif names `MESH_GL_SMOKE`, whatever its file is called. With `MESH_REQUIRE_GL=1` (set by this lane)
+  a GL test skipped by that gate fails instead of passing quietly.
+- **acceptance**: the creator-workflow GL tests (`ACCEPTANCE` in `tooling/test_tiers.py`), a subset of gpu
+
+Each lane writes `artifacts/pytest_<tier>.xml` and `pytest_<tier>_summary.json` and fails when it selects or runs no test,
+or fewer than its `min_selected`. `.github/workflows/extended.yml` runs the extended and gpu lanes on Linux and Windows
+after every integration merge, nightly (once on main), on demand and on PRs that change the selection policy; its GL is
+Mesa's software renderer, not a physical GPU, so its times depend on the runner: the gpu lane's summary records the
+runner's calibration before and after its tests (CPU, vCPUs, a fixed CPU loop and llvmpipe frame:
+`tooling/runner_calibration.py`), where it ran (runner OS and image, GL vendor/renderer/version, Mesa and LLVM
+versions, the Mesa settings in `test_tiers.MESA_ENV` that are set) and the values tests record with `record_testsuite_property("measure.<name>", ...)`
+(the terrain stroke's frame times), on passing runs too. Reporting only; the terrain stroke's own test enforces its
+runner-calibrated gate (`tooling/terrain_advisory.py`, `docs/reviews/ci422a3_terrain_gate.md`) on GitHub-hosted
+4-vCPU Mesa runners; on other CI hardware it fails as unsupported, and on a developer's machine its verdict is
+NOT VALIDATED (measured and recorded, functional checks still asserted). Each OS's gpu lane runs as two shard jobs of
+whole modules: Windows' by the gpu plan in `tooling/ci_shards.py` (`python -m tooling.test_tiers --shard K/2 gpu`),
+Linux's by its own, measured on Linux (`--shard K/2 --shard-plan gpu-linux gpu`). Each fan-in, `gpu (<os>, py3.11)`, is
+green only when both of its shards succeeded and together ran the whole `gl` selection once, on that commit, with at
+least the lane's `min_selected`. A pull request from the integration branch itself (#344) leaves its lanes
+out when `tooling/extended_dedup.py` finds it would test the same tree as that commit's push run, and links the push run
+as the evidence; any doubt runs them. Required CI (`ci.yml`) does the same with the same check: #344's duplicate run
+leaves every test job and both `tests (<os>, py3.11)` fan-ins out, and the integration push run is the result that
+counts. `tests/test_test_lanes_contract.py` fails when a test runs in no lane
+(`tests/baselines/never_runs.txt` lists the deliberate exceptions).
 
 Fast vs integration tests (headless contract):
 - **fast**: Must be headless-safe and GL-free. No direct `arcade` imports, no `arcade.gl`, no SpriteList/GL context usage.
 - **integration**: May use Arcade/GL/runtime. Mark with `@pytest.mark.integration` (and `@pytest.mark.slow` if heavy).
 - Any test without an explicit marker defaults to **integration**.
 
-CI runs:
-- **fast-headless**: compileall + `pytest -m fast` with Arcade blocked via `MESH_TEST_BLOCK_ARCADE=1`.
-- **integration-gl**: `python -m tooling.test_tiers tier1` (fast + integration + verify-all).
+CI runs (`.github/workflows/ci.yml`, required on every PR): the default suite (`pytest (<os>)`), verify-all with the
+fast tier, the release bundle (`verify (<os>)`), the installed product (`installed (<os>)`), the Arcade 3 canary and web
+smoke. `extended.yml` (not required on PRs) runs the extended and gpu lanes. The `fast-headless` run with
+`MESH_TEST_BLOCK_ARCADE=1` is local only; no workflow runs it.
 
 > **Windows Note**: If you encounter console buffer crashes or encoding errors when running the full suite (Tier 2) on Windows, use the dedicated hardened runner which redirects output to a file:
 > ```bash
@@ -332,9 +372,11 @@ Edit `assets/data/quests.json` to add new quests.
   - `enter_event`: optional Mesh event emitted when entering a block.
   - Reads time from DayNight or `game_state.variables["time_of_day_hours"]`; wraps across midnight.
 - Shops & Vendors: **Vendor** opens a Shop panel and sells items.
-  - Config: `currency_counter` (default `gold`), `stock` [{item_id, price, quantity}], optional `listen_event` to open, `buy_sound`/`fail_sound`, `buy_rate`/`sell_rate`, `sell_enabled`, `sell_whitelist`/`sell_blacklist`.
+  - Config: `currency_counter` (default `gold`), `stock` [{item_id, price, quantity}], `shop_id`, `open_on`, `listen_event` (default `open_shop`), `buy_sound`/`fail_sound`, `buy_rate`/`sell_rate`, `sell_enabled`, `sell_whitelist`/`sell_blacklist`.
+  - Opening (`open_on`, default `interact`): the player presses E on the shopkeeper. If the same object also talks (**Dialogue**), E starts the conversation and the shop opens when the conversation completes; an "Only once" conversation that was already had opens the shop straight away. `open_on: "event"` turns E off for the shop: only `listen_event` opens it, which is how a conversation choice opens a shop (a choice with `"event": {"type": "open_shop", "payload": {"shop_id": "..."}}`; see Ridge Outpost's merchant). `listen_event` also opens an `interact` shop; sent during that object's conversation, it waits for the conversation's end. An event whose payload names a `shop_id` opens only the shop with that id.
   - Shop UI supports BUY/SELL modes (toggle with Left/Right/Tab), shows prices (rates applied) and player gold; navigation uses arrows/Enter/Esc; player input is blocked while open.
   - Currency uses GameState counters; items go to `game_state.values.inventory`.
+  - Selling an equipped item: equipment never outlives ownership. Selling the last owned copy unequips it and its stat bonus goes at once; while another copy is owned, the equipped one stays equipped (each filled slot needs its own copy, counted weapon, armor, accessory). The same holds for any other removal (console, using an item), and a save whose equipped item is no longer owned loads unequipped (the file itself isn't rewritten). A refused sale (not owned, not stocked, blacklisted, selling off) changes no item, gold or equipment.
   - Example NightMerchant:
     ```json
     {
@@ -343,7 +385,6 @@ Edit `assets/data/quests.json` to add new quests.
       "behaviour_config": {
         "TimeOfDayGate": { "start_hour": 20, "end_hour": 4, "affect_visibility": true },
         "Vendor": {
-          "listen_event": "interact",
           "stock": [
             { "item_id": "potion_small", "price": 50, "quantity": 5 },
             { "item_id": "potion_large", "price": 150, "quantity": -1 }
@@ -504,7 +545,7 @@ The editor runtime is split into focused controllers to keep `editor_controller.
 - Lighting uses Arcade's LightLayer; ambient and enable/disable flags live in `config.json` (`lighting_enabled`, `lighting_ambient_color`).
 - Lighting helpers live in `engine/lighting/types.py` (types), `engine/lighting/cookies.py` (light cookies), `engine/lighting/shafts.py` (light shafts), `engine/lighting/shadow_pipeline.py` (shadow rendering), `engine/lighting/shadow_selection.py` (shadow-light selection), `engine/lighting/occluder_utils.py` (occluder parsing), `engine/lighting/occluder_layer_builder.py` (occluder layer rebuild), `engine/lighting/static_light_builder.py` (static/dynamic light rebuild), `engine/lighting/lighting_stats.py` (lighting stats aggregation), `engine/lighting/polygon_raycaster.py` (shadow polygon ray-casting), `engine/lighting/shadowcast_snapshot.py` (shadowcast debug snapshot), and `engine/lighting/lighting_snapshot.py` (lighting state snapshot), all re-exported/used by `engine/lighting/__init__.py`.
 - Editor Lights Tool (`L`): toggle lights mode, click empty space to add a light, click/drag to move, `Del` to remove, `Up/Down` (Shift for bigger steps) to change radius, `M` toggles mode, `C` cycles preset colors. Undo/redo works like other tools; save with `F6`.
-- Day/Night: global cycle (config flags `day_night_enabled`, `day_night_cycle_length_seconds`, `day_night_start_hour`) interpolates ambient lighting over 24h. Legacy config keys `day_length_seconds` and `day_start_hour` still load as aliases. Scenes can override with `settings.time_of_day_hour`, `settings.day_night_enabled`, and `settings.day_night_cycle_length_seconds`. Dev console: `time_of_day`, `set_time_of_day <hour>`, `daynight on|off` (alias `day_night` on/off). Time-of-day persists in game state as `time_of_day_hours`.
+- Day/Night: global cycle (config flags `day_night_enabled`, `day_night_cycle_length_seconds`, `day_night_start_hour`) interpolates ambient lighting over 24h. Legacy config keys `day_length_seconds` and `day_start_hour` still load as aliases. Scenes can override with `settings.time_of_day_hour`, `settings.day_night_enabled`, and `settings.day_night_cycle_length_seconds`. Dev console: `time_of_day`, `set_time_of_day <hour>`, `daynight on|off` (alias `day_night` on/off). Time-of-day persists in game state as `time_of_day_hours` and comes back on a load. `day_night_world_clock: true` makes it one clock for the whole game: a room's `time_of_day_hour` only seeds a new game, and the clock keeps running in rooms with `day_night_enabled` off (they just aren't tinted). Games hold it with `window.day_night.held = True` (runtime only; a load or a new game releases it).
 - Behaviour: `ToggleSceneLights` listens for an event (`listen_event`) and toggles/forces on/off lights matching a `group` or `indices` in `scene.lights`. Mode options: `toggle`, `on`, `off`. Useful with `ToggleSwitch`/`TriggerZone` to drive torches or alarms.
 
 ### Volumetric Fog Overlay (v1)
@@ -547,6 +588,10 @@ Toxic horror fog (scene settings):
   - `idle_clip` (default `idle`), `walk_clip` (default `walk`), `speed_threshold` (default `1.0`).
   - `override_duration` (default `0.2`) default timer for temporary overrides.
   - `directional_mode`: set to `4-way` to use directional clips (`idle_*`/`walk_*` for up/down/left/right). `facing_default` sets the initial facing. PlayerController/EnemyAI update facing automatically so the Animator picks the right clip when directional_mode is enabled.
+  - `8-way` adds the diagonals (`idle_up_right`, `walk_down_left`, ...): the facing is the nearest 45 degree sector of the movement, falling back to the 4-way clip when a diagonal clip is missing. Behaviours report their 4-way facing with `report_facing` (a diagonal containing it is kept); `set_facing` is an exact command and takes diagonals. A diagonal walked at least 0.1 s and dropped to one of its own cardinals in the last 0.12 s before a stop is kept (keyboard diagonals end with one key released early).
+  - In `4-way` and `8-way`, a turn while moving or standing (`walk_up` -> `walk_up_right`, `idle_left` -> `idle_down_left`) keeps the clip's phase: the frame and its timer carry over (scaled if the frame counts differ), so the stride doesn't restart. Changing kind (walk to idle), an override, or a non-looping clip starts from the first frame as before.
+    - A facing given with `set_facing` (a cutscene, a script) stands while the character stands: PlayerController's unchanged per-frame report doesn't undo it. Walking, or a changed report, turns the character again. A report that doesn't come every frame is always news: EnemyAI reports per swing while attacking, so its swings always turn it; while chasing or fleeing it reports every frame, like PlayerController (a scripted facing on a chasing enemy that is blocked and not moving stands). (With PlayerController's `speed` at or below the Animator's `speed_threshold`, walking doesn't count as walking for the Animator: only a changed report turns it.)
+    - **Limitation:** 8-way is how the character looks, not where gameplay aims. Interaction (`engine/interaction.py` `_facing_vector`) and the melee swing (`Combat`) read `facing` from the entity's data first, and PlayerController keeps that as its 4-way facing: after walking up-right it is `right` (a diagonal goes to its horizontal, as in 4-way). So a character showing `idle_up_right` swings right and prefers the object straight right of it when several are in reach. An enemy diagonally up-right is hit only when it is close (measured with Combat's default `range` and `hitbox_size` of 32: hit at 44 px from the player's centre but not at 52 px, while straight right was hit up to 60 px). An object straight up wasn't hit at any distance measured (targets 32 px wide or less; the hitbox test is geometric, so a wider target can still be reached). The aim is exactly the same as in 4-way. A `set_facing` likewise changes only how the character looks: a cutscene that turns a standing player north (`up`) leaves PlayerController's facing at `down`, so interaction and the swing still aim down until the player walks.
 - Other behaviours can force a temporary clip: `animator.request_state_override("attack", "attack", 0.3)`; after the timer expires, idle/walk resumes based on movement.
 
 ### EnemyAI behaviour (state machine)

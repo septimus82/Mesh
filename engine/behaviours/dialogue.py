@@ -2,14 +2,90 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Tuple
+import hashlib
+import json
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping, Tuple
 
 if TYPE_CHECKING:
     from arcade import Sprite
 
 from ..events import MeshEvent
+from ..i18n import tr
+from ..inventory import Inventory, get_or_create_inventory, load_item_database, parse_item_specs
+from ..log_utils import get_logger
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+_LOG = get_logger(__name__)
+
+
+def items_missing(needed: Iterable[tuple[str, int]], held: Callable[[str], int]) -> list[tuple[str, int]]:
+    """The ``(item_id, count)`` of ``needed`` the player doesn't hold (``held(item_id)`` is how many they do). One rule
+    for the game's choices and Studio's conversation tester: a choice needs its ``require_items`` and what it takes."""
+    totals: dict[str, int] = {}
+    for item_id, count in needed:  # (["rope", "rope"] needs two)
+        totals[item_id] = totals.get(item_id, 0) + count
+    return [(item_id, count) for item_id, count in totals.items() if held(item_id) < count]
+
+
+def _held(values: Mapping[str, Any]) -> Inventory:
+    """A copy of the player's inventory, read without creating one: asking what a choice needs changes nothing."""
+    bucket = values.get("inventory")
+    items = bucket.get("items") if isinstance(bucket, Mapping) else None
+    return Inventory({"items": {k: int(v) for k, v in items.items()} if isinstance(items, Mapping) else {}})
+
+
+def choice_items_missing(choice: Mapping[str, Any], held: Callable[[str], int]) -> list[tuple[str, int]]:
+    """What ``choice`` needs and the player lacks: its ``require_items``, and what its ``take_item`` takes (each
+    list counted on its own: requiring a rope and taking that rope needs one)."""
+    return items_missing(choice.get("require_items") or [], held) + items_missing(choice.get("take_item") or [], held)
+
+
+def parse_counter_amounts(value: Any) -> dict[str, float]:
+    """A choice's ``require_counters`` as ``{counter: amount}`` (``{"gold": 50}``). ``None`` is none; anything else
+    malformed raises ValueError."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f'needs an object of counter amounts, like {{"gold": 50}}, not {value!r}')
+    out: dict[str, float] = {}
+    for name, amount in value.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"a counter needs a name, not {name!r}")
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)):
+            raise ValueError(f"counter '{name}': the amount must be a number, not {amount!r}")
+        out[name.strip()] = float(amount)
+    return out
+
+
+def counters_missing(needed: Mapping[str, float], value: Callable[[str], float]) -> list[tuple[str, float]]:
+    """The ``(counter, amount)`` of a choice's ``require_counters`` the player has less of (``value(counter)`` is how
+    much they have). One rule for the game's choices and Studio's conversation tester. A negative ``inc_counters``
+    needs nothing: counters may go below 0, so a fee says ``require_counters`` itself."""
+    return [(name, amount) for name, amount in needed.items() if value(name) < amount]
+
+
+def choice_item_errors(dialogue: Any) -> list[str]:
+    """What is malformed in the ``give_item`` / ``take_item`` / ``require_items`` / ``require_counters`` of every
+    choice of a ``dialogue`` config (``{"nodes": {...}}``, nodes as an object or a list), for the scene validator."""
+    nodes = dialogue.get("nodes") if isinstance(dialogue, dict) else None
+    entries = list(nodes.items()) if isinstance(nodes, dict) else [(n.get("id"), n) for n in nodes or [] if isinstance(n, dict)]
+    errors: list[str] = []
+    for node_id, node in entries:
+        for choice in (node.get("choices") if isinstance(node, dict) else None) or []:
+            if not isinstance(choice, dict):
+                continue
+            for key in ("give_item", "take_item", "require_items"):
+                try:
+                    parse_item_specs(choice.get(key))
+                except ValueError as exc:
+                    errors.append(f"dialogue line '{node_id}', choice '{choice.get('text')}': {key}: {exc}")
+            try:
+                parse_counter_amounts(choice.get("require_counters"))
+            except ValueError as exc:
+                errors.append(f"dialogue line '{node_id}', choice '{choice.get('text')}': require_counters: {exc}")
+    return errors
+_COMPLETED = frozenset({"advance_complete", "choice_complete"})  # (dialogue_finished reasons: had to its end)
 
 
 @register_behaviour(
@@ -70,10 +146,29 @@ from .registry import register_behaviour
             "type": "object",
             "default": {},
         },
+        {
+            "name": "require_flags",
+            "description": "Flags that must all be set before this dialogue can start (by talking, an event or auto_start)",
+            "type": "array",
+            "default": [],
+        },
+        {
+            "name": "forbid_flags",
+            "description": "Flags that must all be clear before this dialogue can start",
+            "type": "array",
+            "default": [],
+        },
     ],
 )
 class Dialogue(Behaviour):
     """Feeds scripted or branching dialogue into the DialogueBox overlay."""
+
+    # What stays spent when the room is left and re-entered, or a save loaded (room memory facts, S1 4.1; #620):
+    # ``played``, an "Only once" conversation had to its end (one closed early, or saved mid-way, can be had again);
+    # ``spent_choices``, the keys (``_once_key``) of the choices used up (``_spends``: "Choice once", and in an "Only
+    # once" conversation any choice that changes something). Each is recorded the moment it happens, a choice before
+    # it pays anything.
+    FACT_FIELDS = ("played", "spent_choices")
 
     PARAM_DEFS = {
         "start_event": ParamDef(str, default="", description="Mesh event name that auto-starts this dialogue"),
@@ -84,6 +179,8 @@ class Dialogue(Behaviour):
         "dialogue": ParamDef(dict, default={}, description="Inline dialogue object"),
         "dialogue_lines": ParamDef(list, default=[], description="Legacy array of dialogue line entries"),
         "dialogue_nodes": ParamDef(dict, default={}, description="Graph-based dialogue nodes map"),
+        "require_flags": ParamDef(list, default=[], description="Flags that must all be set before this dialogue can start"),
+        "forbid_flags": ParamDef(list, default=[], description="Flags that must all be clear before this dialogue can start"),
     }
 
     def __init__(self, entity: Any, window: Any, **config: Any) -> None:
@@ -101,8 +198,10 @@ class Dialogue(Behaviour):
         self.config["event_value"] = self.event_value
         self.config["auto_start"] = self.auto_start
         self.config["once"] = self.once
+        self._read_flag_conditions(merged)
         self._script = self._build_script(merged)
         self._graph_nodes, self._graph_start = self._build_graph(merged)
+        self._graph_starts = self._build_starts(merged)
         self._owner_id = f"dialogue::{self.entity_name}"
         self._pending_auto = self.auto_start
         self._active = False
@@ -119,13 +218,37 @@ class Dialogue(Behaviour):
     def on_config_updated(self, param_name: str, value: Any) -> None:
         """Editor hook (inspector edits, live-op proposals): re-parse lines so the next talk uses them."""
         del value  # already written into self.config by the editor
+        if param_name in {"require_flags", "forbid_flags"}:
+            self._read_flag_conditions(self.config)
+            return
         if param_name not in {"dialogue", "dialogue_lines", "dialogue_speaker"}:
             return
         merged = self._merge_entity_data(self.entity, self.config)
         self._script = self._build_script(merged)
         self._graph_nodes, self._graph_start = self._build_graph(merged)
+        self._graph_starts = self._build_starts(merged)
         if not self._active:
             self._has_played = False  # an edited "once" line should be hearable again
+
+    def _read_flag_conditions(self, source: Dict[str, Any]) -> None:
+        self.require_flags = self._normalize_flag_list(source.get("require_flags"))
+        self.forbid_flags = self._normalize_flag_list(source.get("forbid_flags"))
+        self.config["require_flags"] = list(self.require_flags)
+        self.config["forbid_flags"] = list(self.forbid_flags)
+
+    def _flags_allow(self) -> bool:
+        """Whether the game state lets this dialogue start (its require_flags / forbid_flags).
+
+        A pending auto_start keeps waiting until they do, so ``auto_start`` with
+        ``require_flags`` means "start as soon as these flags are set".
+        """
+        return self._flags_ok(self.require_flags, self.forbid_flags)
+
+    def _flags_ok(self, require: list[str], forbid: list[str]) -> bool:
+        getter = getattr(self.window, "get_flag", None)
+        if not callable(getter):
+            return not require
+        return all(getter(flag) for flag in require) and not any(getter(flag) for flag in forbid)
 
     @staticmethod
     def _merge_entity_data(entity: Sprite, config: Dict[str, Any] | None) -> Dict[str, Any]:
@@ -209,6 +332,22 @@ class Dialogue(Behaviour):
             start_node = fallback_start
         return (normalized, start_node)
 
+    def _build_starts(self, data: Dict[str, Any]) -> list[dict[str, Any]]:
+        """Conditional first lines: ``dialogue.starts = [{node, require_flags, forbid_flags}]``.
+
+        Like an RPG Maker event's pages: the first rule whose flags allow it picks the line the
+        conversation opens with ("the grave is already open"); otherwise it opens at ``start``.
+        """
+        root = data.get("dialogue")
+        rules = root.get("starts") if isinstance(root, dict) else None
+        out: list[dict[str, Any]] = []
+        for rule in rules if isinstance(rules, list) else []:
+            node = str(rule.get("node", "")).strip() if isinstance(rule, dict) else ""
+            if node:
+                out.append({"node": node, "require_flags": self._normalize_flag_list(rule.get("require_flags")),
+                            "forbid_flags": self._normalize_flag_list(rule.get("forbid_flags"))})
+        return out
+
     def _iter_nodes(self, nodes_root: Any) -> Iterable[tuple[str, dict[str, Any]]]:
         if isinstance(nodes_root, dict):
             for node_id, payload in nodes_root.items():
@@ -272,10 +411,25 @@ class Dialogue(Behaviour):
                 "event_payload": self._normalize_payload(choice_data.get("event_payload")),
                 "require_flags": self._normalize_flag_list(choice_data.get("require_flags")),
                 "forbid_flags": self._normalize_flag_list(choice_data.get("forbid_flags")),
+                "require_items": self._normalize_items(choice_data, "require_items"),
+                "give_item": self._normalize_items(choice_data, "give_item"),
+                "take_item": self._normalize_items(choice_data, "take_item"),
+                "require_counters": self._normalize_required_counters(choice_data),
                 "once": bool(choice_data.get("once", False)),
+                "once_key": self._once_key(node_id, choice_data),
             }
             normalized.append(choice)
         return normalized
+
+    @staticmethod
+    def _once_key(node_id: str, choice_data: Mapping[str, Any]) -> str:
+        """What a "Choice once" choice is remembered by once taken (``spent_choices``): its line and its own authored
+        ``id``, or, without one (Studio writes none), its line and its words. Never its position, so reordering a
+        line's choices keeps each one's state. Editing a choice's words (when it has no id) or renaming its line makes
+        it a new choice, not yet taken."""
+        own = str(choice_data.get("id", "")).strip()
+        identity = ["id", own] if own else ["text", str(choice_data.get("text", ""))]
+        return hashlib.sha256(json.dumps([node_id, *identity]).encode("utf-8")).hexdigest()[:16]
 
     def _normalize_flag_map(self, value: Any) -> dict[str, bool]:
         if not isinstance(value, dict):
@@ -300,6 +454,21 @@ class Dialogue(Behaviour):
                 if name:
                     result.append(name)
         return result
+
+    def _normalize_items(self, choice_data: Mapping[str, Any], key: str) -> list[tuple[str, int]]:
+        try:
+            return parse_item_specs(choice_data.get(key))
+        except ValueError as exc:  # (a malformed key is ignored, as the other choice keys are; the scene validator names it: ``choice_item_errors``)
+            _LOG.warning("Dialogue '%s': choice %r: %s: %s (ignored)", self.entity_name, choice_data.get("text"), key, exc)
+            return []
+
+    def _normalize_required_counters(self, choice_data: Mapping[str, Any]) -> dict[str, float]:
+        try:
+            return parse_counter_amounts(choice_data.get("require_counters"))
+        except ValueError as exc:  # (ignored like a malformed item key; the scene validator names it)
+            _LOG.warning("Dialogue '%s': choice %r: require_counters: %s (ignored)", self.entity_name,
+                         choice_data.get("text"), exc)
+            return {}
 
     def _normalize_counter_map(self, value: Any) -> dict[str, float]:
         if not isinstance(value, dict):
@@ -344,8 +513,14 @@ class Dialogue(Behaviour):
 
     # --- behaviour lifecycle -----------------------------------------------
 
+    def apply_facts(self, facts: Mapping[str, Any]) -> None:
+        """This object's recorded once-state in this room (re-entry, a loaded save): onto the markers the checks read."""
+        if facts.get("played"):
+            self._has_played = True
+        self._choice_history.update(str(key) for key in facts.get("spent_choices") or ())
+
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
-        if self._pending_auto and (self._script or self._graph_nodes):
+        if self._pending_auto and (self._script or self._graph_nodes) and not self._box_busy_elsewhere():
             if self._start_dialogue(trigger="auto"):
                 self._pending_auto = False
                 self._emit_line_event(stage="auto", actor_name=self._last_actor)
@@ -365,6 +540,7 @@ class Dialogue(Behaviour):
         if self._is_box_active():
             if self._graph_active:
                 progressed = self._advance_graph_dialogue()
+                self._ignore_interact_press_once = True  # don't let this press also pick a choice on the next line
                 if progressed:
                     self._emit_line_event(stage="advance", actor_name=self._last_actor)
             else:
@@ -380,10 +556,17 @@ class Dialogue(Behaviour):
         if started:
             self._emit_line_event(stage="start", actor_name=actor_name)
 
+    @property
+    def talking(self) -> bool:
+        """A conversation of this object's is showing (started and not yet finished)."""
+        return self._active
+
     def can_interact_with(self, _actor: Sprite) -> bool:
         if self._is_box_active():
             return True
         if not self._script and not self._graph_nodes:
+            return False
+        if not self._flags_allow():
             return False
         return not bool(self.once and self._has_played)
 
@@ -422,6 +605,8 @@ class Dialogue(Behaviour):
             return False
         if self.once and self._has_played and not self._is_box_active():
             return False
+        if not self._flags_allow():
+            return False
         box = self._get_box()
         if box is None:
             print("[Mesh][Dialogue] WARNING: DialogueBox unavailable")
@@ -432,11 +617,10 @@ class Dialogue(Behaviour):
             success = box.play(self._script, owner=self._owner_id)
         if not success:
             return False
-        self._has_played = True
         self._active = True
         self._last_actor = actor_name
-        if trigger == "interact":
-            self._ignore_interact_press_once = True
+        # The press that opened this (or closed the previous speaker's box) must not skip its first line.
+        self._ignore_interact_press_once = True
         self.window.emit_signal(
             "dialogue_started",
             entity=self.entity_name,
@@ -473,6 +657,8 @@ class Dialogue(Behaviour):
         if not callable(pressed) or not pressed("interact"):
             return
         advanced = self._advance_dialogue()
+        # This press is used up: if the next line offers choices, it must not also pick one.
+        self._ignore_interact_press_once = True
         if advanced:
             self._emit_line_event(stage="advance", actor_name=self._last_actor)
         else:
@@ -484,6 +670,10 @@ class Dialogue(Behaviour):
         if not self._graph_nodes:
             return False
         start_id = self._graph_start or next(iter(self._graph_nodes))
+        for rule in self._graph_starts:
+            if rule["node"] in self._graph_nodes and self._flags_ok(rule["require_flags"], rule["forbid_flags"]):
+                start_id = rule["node"]
+                break
         self._graph_active = True
         self._current_node_id = start_id
         return self._show_node(start_id)
@@ -523,7 +713,7 @@ class Dialogue(Behaviour):
         return entry
 
     def _choice_is_available(self, choice: dict[str, Any]) -> bool:
-        if choice.get("once") and choice.get("id") in self._choice_history:
+        if self._spends(choice) and choice.get("once_key") in self._choice_history:
             return False
         state = getattr(self.window, "game_state", None)
         flags = getattr(state, "flags", {}) if state else {}
@@ -533,7 +723,22 @@ class Dialogue(Behaviour):
         for flag in choice.get("forbid_flags") or []:
             if flags.get(flag, False):
                 return False
+        window_state = getattr(self.window, "game_state", None)
+        values = getattr(window_state, "values", None)
+        if values is not None and choice_items_missing(choice, _held(values).get_count):
+            return False  # (greyed like a flag-gated choice while the player lacks the items)
+        get_counter = getattr(self.window, "get_counter", None)
+        if callable(get_counter) and counters_missing(choice.get("require_counters") or {},
+                                                      lambda name: float(get_counter(name, 0.0))):
+            return False  # (greyed the same way while a counter is short: a fee the player can't pay)
         return True
+
+    def _spends(self, choice: dict[str, Any]) -> bool:
+        """Whether taking ``choice`` uses it up (``spent_choices``): "Choice once"; or, in an "Only once" conversation
+        (spent only once it completes), any choice that changes something, so a save made after it paid but before
+        the conversation completed can't pay it again."""
+        effects = ("set_flags", "clear_flags", "inc_counters", "event", "give_item", "take_item")
+        return bool(choice.get("once") or (self.once and any(choice.get(key) for key in effects)))
 
     def _advance_graph_dialogue(self) -> bool:
         if not self._graph_active or not self._current_node_id:
@@ -608,8 +813,12 @@ class Dialogue(Behaviour):
                 break
         if choice is None or not self._choice_is_available(choice):
             return
-        if choice.get("once"):
-            self._choice_history.add(choice.get("id"))
+        if self._items_refused(choice):  # (nothing spent or applied; the box closes unspent, as a chest stays closed)
+            self._handle_dialogue_finished(reason="choice_refused", actor_name=self._last_actor)
+            return
+        if self._spends(choice):
+            self._choice_history.add(choice["once_key"])
+            self.record_fact("spent_choices", sorted(self._choice_history))  # (before it pays)
         self._apply_choice_effects(choice)
         self._emit_choice_event(choice)
         next_node = choice.get("next")
@@ -628,6 +837,7 @@ class Dialogue(Behaviour):
             window.set_flag(name, False)
         for name, amount in (choice.get("inc_counters") or {}).items():
             window.inc_counter(name, float(amount))
+        self._apply_item_effects(choice)
         event_spec = choice.get("event")
         payload = dict((event_spec.get("payload") if isinstance(event_spec, dict) else {}) or {})
         payload.update(choice.get("event_payload") or {})
@@ -639,6 +849,56 @@ class Dialogue(Behaviour):
                 payload.setdefault("node", self._current_node_id)
                 payload.setdefault("choice_id", choice.get("id"))
                 window.emit_signal(event_type, **payload)
+
+    def _items_refused(self, choice: dict[str, Any]) -> bool:
+        """Whether the inventory can't take ``choice``'s items (``take_item`` then ``give_item``, tried on a copy): the
+        whole choice is then refused, as a pickup stays on the ground and a chest stays closed (#652/#627, D7). The
+        player is told why, except for an item id the game doesn't have: that's the creator's to fix (the log)."""
+        if not (choice.get("take_item") or choice.get("give_item")):
+            return False
+        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        if values is None:
+            return False
+        trial = _held(values)
+        for item_id, count in choice.get("take_item") or []:
+            trial.remove_item(item_id, count)
+        known = load_item_database()
+        for item_id, count in choice.get("give_item") or []:
+            refusal = trial.refusal(item_id, count)
+            if refusal is None:
+                trial.add_item(item_id, count)
+                continue
+            _LOG.warning("Dialogue '%s': choice %r refused: %s", self.entity_name, choice.get("text"), refusal)
+            if known.get(item_id) is not None:
+                self._toast(refusal)
+            return True
+        return False
+
+    def _apply_item_effects(self, choice: dict[str, Any]) -> None:
+        """``take_item`` then ``give_item`` (``_items_refused`` has checked they fit), each with a toast."""
+        if not (choice.get("take_item") or choice.get("give_item")):
+            return
+        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        if values is None:
+            return
+        inventory = get_or_create_inventory(values)
+        names = load_item_database()
+
+        def label(item_id: str, count: int) -> str:
+            item = names.get(item_id)
+            return (item.name if item else item_id) + (f" x{count}" if count > 1 else "")
+
+        for item_id, count in choice.get("take_item") or []:
+            inventory.remove_item(item_id, count)
+            self._toast(tr("UI_DIALOGUE_HANDED_OVER", item=label(item_id, count)))
+        for item_id, count in choice.get("give_item") or []:
+            inventory.add_item(item_id, count)
+            self._toast(tr("UI_DIALOGUE_RECEIVED", item=label(item_id, count)))
+
+    def _toast(self, message: str) -> None:
+        enqueue = getattr(getattr(self.window, "player_hud", None), "enqueue_toast", None)
+        if callable(enqueue):
+            enqueue(message, seconds=2.5)
 
     def _emit_choice_event(self, choice: dict[str, Any]) -> None:
         self.window.emit_signal(
@@ -660,6 +920,10 @@ class Dialogue(Behaviour):
         self._active = False
         self._graph_active = False
         self._current_node_id = None
+        if reason in _COMPLETED:  # (one closed early, or saved mid-way, can be had again)
+            if self.once and not self._has_played:
+                self.record_fact("played", True)
+            self._has_played = True
         box = self._get_box()
         if box is not None:
             box.clear(owner=self._owner_id)
@@ -693,6 +957,12 @@ class Dialogue(Behaviour):
     def _is_box_active(self) -> bool:
         box = self._get_box()
         return bool(box and box.is_active_for(self._owner_id))
+
+    def _box_busy_elsewhere(self) -> bool:
+        """Another speaker has the box: an auto-start waits rather than cutting them off."""
+        box = self._get_box()
+        active = getattr(box, "is_active", False)
+        return bool(box and (active() if callable(active) else active) and not box.is_active_for(self._owner_id))
 
     def _get_box(self):
         box = getattr(self.window, "dialogue_box", None)
