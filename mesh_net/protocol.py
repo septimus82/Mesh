@@ -1,10 +1,10 @@
-"""Version 3 wire messages. Each bounded UTF-8 JSON object ends in LF.
+"""Version 4 wire messages. Each bounded UTF-8 JSON object ends in LF.
 
 Every message carries ``"v": VERSION`` and is checked exactly (``fields``). A peer speaking another version is refused
 (:class:`VersionMismatch`): a server answers such a join with ``{"type": "refused", "code": "protocol_version"}`` and
-closes, a client refuses any frame of another version. There is no downgrade and no v2 or v1 behaviour (owner decision
-OD2, as D1 was for v2). A v2 server, whose own check is exact too, answers a v3 join with its v2 ``refused`` frame,
-which a v3 client refuses for its version. JSON's ``NaN`` and ``Infinity`` are refused in any frame.
+closes, a client refuses any frame of another version. There is no downgrade and no v3, v2 or v1 behaviour (owner
+decision OD2, as D1 was for v2). An older server, whose own check is exact too, answers a v4 join with its own
+``refused`` frame, which a v4 client refuses for its version. JSON's ``NaN`` and ``Infinity`` are refused in any frame.
 
 Version 2 (owner decision D1): a scene snapshot's player row carries the authority's own placement of that body
 (mesh_net.scene_room.check_state):
@@ -34,6 +34,13 @@ once, so that no later M4 stage needs a v4:
   stands now). Neither lets the authority start more than one attack (or one use or take) a tick;
 * a ``welcome`` carries ``hz``, the authority's tick rate, which must be this side's ``HZ``.
 
+Version 4 (Online Step 3, owner decision D-H: server-authoritative solid patrols) adds one key to a scene snapshot:
+
+* ``movers``: a row ``[id, x, y, elevation, floor]`` for each solid the authority walks on a patrol (Patrol or
+  PatrolPath: mesh_net.scene_room.SceneRoom.patrols), sorted by id, placed as an enemy row is (``[]`` in a room with
+  none). A client checks each against its own room (mesh_net.scene_room.check_bodies), shows it as it shows enemies
+  (Playback, two ticks behind; never predicted) and predicts its own avatar against it where the row puts it.
+
 A frame is at most MAX_BYTES, and a room whose largest snapshot would not fit is refused at load (Unsupported), never
 at run time. v3's longer rows lower how many enemies fit: with 8 players and floor ids at their 128-character limit,
 about 25 enemies with 12-character ids, 22 with 24, 18 with 40 (fewer than the 32 networked objects allowed before).
@@ -57,7 +64,7 @@ import re
 from typing import Any
 
 Message = dict[str, Any]
-VERSION = 3
+VERSION = 4
 MAX_BYTES = 8192
 MAX_PLAYERS = 8
 HZ = 20

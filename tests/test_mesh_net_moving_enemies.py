@@ -268,13 +268,14 @@ def test_a_hit_on_a_moving_enemy_is_judged_where_it_is_now(routed: dict[str, byt
     assert swing_at(centre, after.y), "where it is after this tick's walk: a hit, on this tick"
 
 
-@pytest.mark.parametrize("case", ["enemy patrol", "enemy wander", "solid patrol", "solid floor route",
+@pytest.mark.parametrize("case", ["enemy patrol", "enemy wander", "solid wander", "solid floor route",
                                   "enemy can't stand"])
 def test_movers_the_authority_cant_reproduce_are_refused_at_load(files: dict[str, bytes], case: str) -> None:
     entity = {
         "enemy patrol": bandit(560.0, 122.0, behaviours=["Animator", "Health", "Patrol"]),
         "enemy wander": bandit(560.0, 122.0, behaviours=["Animator", "Health", "DropTable", "Wander"]),
-        "solid patrol": {"id": "post", "x": 560.0, "y": 122.0, "solid": True, "behaviours": ["Patrol"],
+        # (a solid's Patrol or PatrolPath alone runs on the server since Step 3, D-H: tests/test_mesh_net_patrols.py)
+        "solid wander": {"id": "post", "x": 560.0, "y": 122.0, "solid": True, "behaviours": ["Wander"],
                          "components": {"collider": {"kind": "box", "w": 16, "h": 16}}},
         "solid floor route": {"id": "post", "x": 560.0, "y": 122.0, "solid": True, "behaviours": ["FloorRoute"],
                               "behaviour_config": {"FloorRoute": {"route": [[600.0, 104.0, 0.0]]}},
@@ -282,7 +283,7 @@ def test_movers_the_authority_cant_reproduce_are_refused_at_load(files: dict[str
         "enemy can't stand": bandit(560.0, 122.0, elevation=64.0, route={"route": [[600.0, 104.0, 0.0]]}),
     }[case]
     expected = {"enemy patrol": "the enemy .* moves by Patrol", "enemy wander": "the enemy .* moves by Wander",
-                "solid patrol": "the solid 'post' moves by Patrol", "solid floor route": "the solid 'post' moves by FloorRoute",
+                "solid wander": "the solid 'post' moves by Wander", "solid floor route": "the solid 'post' moves by FloorRoute",
                 "enemy can't stand": "walks a FloorRoute but can't stand where it is"}[case]
     with pytest.raises(Unsupported, match=expected):
         room_of(with_entities(files, entity))
