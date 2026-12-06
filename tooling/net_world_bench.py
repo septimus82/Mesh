@@ -389,9 +389,13 @@ def bench(fixtures: list[str], kinds: list[str], players: list[int], instances: 
     if need > world_mod.MAX_INSTANCES and not beyond:
         raise SystemExit(f"{need} instances or rooms exceed MAX_INSTANCES ({world_mod.MAX_INSTANCES}); "
                          "--beyond-ceilings lifts it in this process only")
+    lifted = {"MAX_INSTANCES": need} if beyond and need > world_mod.MAX_INSTANCES else {}
+    if trace and tracemalloc.is_tracing():
+        raise SystemExit("--tracemalloc needs tracemalloc off at start (not python -X tracemalloc): the bench starts and "
+                         "stops it around each instance creation")
     scenarios = []
     with ExitStack() as stack:
-        if beyond and need > world_mod.MAX_INSTANCES:
+        if lifted:
             print(f"WARNING: --beyond-ceilings: MAX_INSTANCES lifted from {world_mod.MAX_INSTANCES} to {need} in this "
                   "bench process only; the server's defaults are unchanged", file=sys.stderr, flush=True)
             stack.enter_context(mock.patch.object(world_mod, "MAX_INSTANCES", need))
@@ -406,7 +410,7 @@ def bench(fixtures: list[str], kinds: list[str], players: list[int], instances: 
                                   flush=True)
                             scenarios.append(row)
     return {"tool": "net_world_bench", "format": 1, "seed": seed, "ticks": ticks, "warmup": warmup, "hz": wire.HZ,
-            "tracemalloc": trace, "beyond_ceilings": beyond, "ceilings": ceilings,
+            "tracemalloc": trace, "beyond_ceilings": bool(lifted), "ceilings": ceilings, "lifted": lifted,
             "generated": {"shared": shared, "layers": layers},
             "timer_overhead_ns": timer_overhead_ns(),
             "environment": {"python": platform.python_version(), "system": platform.system(),

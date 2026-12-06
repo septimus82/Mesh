@@ -66,4 +66,9 @@ def test_ceilings_are_lifted_only_inside_the_bench_and_only_on_request() -> None
     report = bench.bench(["generated"], ["party"], [4], [9], ticks=1, warmup=0, seed=1, trace=False, shared=2,
                          layers=2, beyond=True)  # (four parties of one, two layers each, and the hub)
     assert report["scenarios"][0]["instances"]["start"] == 9
+    assert report["beyond_ceilings"] is True and report["lifted"] == {"MAX_INSTANCES": 9}
+    assert report["ceilings"]["MAX_INSTANCES"] == 8  # (the server's default, as reported)
     assert world_mod.MAX_INSTANCES == 8  # (restored: the server's default never changes)
+    within = bench.bench(["generated"], ["party"], [1], [2], ticks=1, warmup=0, seed=1, trace=False, shared=1,
+                         layers=2, beyond=True)  # (asked for, but nothing needs lifting)
+    assert within["beyond_ceilings"] is False and within["lifted"] == {}

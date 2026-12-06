@@ -57,7 +57,7 @@ Everything is timed from outside `World`, so `world.py` has no hook in it:
 | Instance creation (ms, per room key) | Around `World._create` (the deep copy of the room's prototype). The hub's creation at start is included |
 | Memory | Process RSS (bytes) before the world is built, after placement, and at the end. Optionally (`--tracemalloc`), the bytes each new instance still holds when `_create` returns |
 | Deliver and encode (ms) | Around `World.deliver()` and `mesh_net.protocol.encode`, done as `WorldServer._send` does it: one encoding per frame object |
-| `room_state` bytes | Each instance's encoded state frame, per tick, as the server encodes it |
+| `room_state` bytes | Each delivered instance's encoded state frame (rooms with a player in them; kept rooms send none), per tick, as the server encodes it |
 | Wire bytes per tick | All frames to all players in one tick, as written to the sockets (a shared room's state counts once per player) |
 | `enter` bytes | The room-entry frames after placement |
 | Transfers | Every `TransferResult`, during placement and during the run |
@@ -111,5 +111,5 @@ They don't mean:
 only way past `MAX_INSTANCES`:
 
 - It patches `mesh_net.world.MAX_INSTANCES` for the length of the run, in the bench's own process only.
-- It prints a warning, and the report records `"beyond_ceilings": true`.
+- It prints a warning, and the report records `"beyond_ceilings": true` and the lifted value under `"lifted"` (`"ceilings"` keeps the server's defaults). If nothing needs lifting, nothing is lifted and both say so.
 - The server's defaults never change.
