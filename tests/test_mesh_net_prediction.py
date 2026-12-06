@@ -264,8 +264,8 @@ def test_an_hd2d_correction_snaps_elevation_and_floor_and_fades_only_x_and_y() -
 def test_hidden_solver_state_is_never_carried_and_the_prediction_converges() -> None:
     """The floor solver keeps per-body state that is not on the wire (``mesh_hd2d_deep_cap``, escaping deep water):
     every reconciliation rebuilds the avatar from the server's row, so none of it survives into a replay, and once the
-    server's walk and the window's agree again the window is exactly where the server is. (Online rooms refuse such
-    water today: owner decision D4. The disagreement is made here by a solid only the server has.)"""
+    server's walk and the window's agree again the window is exactly where the server is. (A player never has a cap
+    online: tests/test_hd2d_net_water.py. The disagreement is made here by a solid only the server has.)"""
     with coop_room() as room:
         eid = room.join()
         place(room, eid, *OPEN, 0)

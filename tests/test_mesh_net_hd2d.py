@@ -194,8 +194,7 @@ def test_rooms_the_authority_would_run_differently_are_refused(crossing: dict[st
         scene["entities"][0].update(x=624.0, y=432.0 + 18.0)
 
     broken = {**crossing, MODEL: b"not a model"}
-    for files, message in ((edited(crossing, pond), "rivers or ponds"), (edited(crossing, river), "rivers or ponds"),
-                           (edited(crossing, broken_river), "partly sets aside: settings.hd2d.rivers"),
+    for files, message in ((edited(crossing, broken_river), "partly sets aside: settings.hd2d.rivers"),
                            (edited(crossing, nothing_3d), "single-player moves it in 2D"),
                            (edited(crossing, bad_block), "single-player plays 2D"),
                            (broken, "single-player plays 2D"),
@@ -203,6 +202,11 @@ def test_rooms_the_authority_would_run_differently_are_refused(crossing: dict[st
                            (edited(crossing, template_in_the_hut), "can't stand where it is")):
         with pytest.raises(Unsupported, match=message):
             make_room(files)
+    # (Rivers and ponds that limit walking were refused here until owner decision D-B reopened D4: they now load, and
+    # the World runs their water: tests/test_hd2d_net_water.py)
+    with_pond, with_river = make_room(edited(crossing, pond)), make_room(edited(crossing, river))
+    assert with_pond.world is not None and [p.id for p, _box in with_pond.world.ponds] == ["pond"]
+    assert with_river.world is not None and [r.id for r in with_river.world._river_specs] == ["brook"]
 
 
 # --- N7: doors and arrivals ------------------------------------------------------------------------------------------
