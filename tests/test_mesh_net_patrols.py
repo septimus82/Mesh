@@ -286,7 +286,11 @@ def test_a_player_standing_in_its_way_is_walked_through_as_in_single_player(hd2d
         state = crowded.snapshot()
         shown_a.push(state, tick / wire.HZ)
         shown_b.push(state, tick / wire.HZ)
-        assert shown_a.enemies(tick / wire.HZ) == shown_b.enemies(tick / wire.HZ)
+        shown = shown_a.enemies(tick / wire.HZ)
+        assert shown == shown_b.enemies(tick / wire.HZ)
+        if tick > 2:  # (two ticks behind the latest: that state's row, as Playback shows peers)
+            two_back = next(r for r in shown_a.states if r["tick"] == tick - 2)["movers"][0]
+            assert shown[NPC] == tuple(two_back[1:]), "each window shows it where the server had it"
         assert [(x.center_x, x.center_y) for x in a.solids(state) if x.mesh_entity_data.get("id") == NPC] == [
             (x.center_x, x.center_y) for x in b.solids(state) if x.mesh_entity_data.get("id") == NPC] == [
             tuple(state["movers"][0][1:3])]
