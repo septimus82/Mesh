@@ -2,13 +2,21 @@ from typing import Any
 
 from engine.events import MeshEvent
 from engine.game_runtime import defeat
-from engine.scene_entity_gating import is_player_sprite
 from engine.ui import (
     begin_boss_gold_reward_tracking,
     maybe_enqueue_boss_defeat_toast,
     maybe_enqueue_miniboss_defeat_toast,
     maybe_finish_boss_gold_reward_toast,
 )
+
+
+def _is_player(window: Any, actor: Any) -> bool:
+    """The room's player as the game finds it (still in the room: Health removes the sprite after "died"), or a
+    sprite tagged exactly ``player`` (as before; windows without a finder)."""
+    finder = getattr(getattr(window, "scene_controller", None), "_find_player_sprite", None)
+    if actor is not None and callable(finder) and actor is finder():
+        return True
+    return getattr(actor, "mesh_tag", "") == "player"
 
 
 def on_entity_died(window: Any, event: MeshEvent) -> None:
@@ -41,7 +49,7 @@ def on_entity_died(window: Any, event: MeshEvent) -> None:
     window.console_log(f"Entity '{name}' died!")
 
     # Check if player
-    if is_player_sprite(actor):
+    if _is_player(window, actor):
         window.console_log("PLAYER DIED!")
         if defeat.player_defeated(window):
             return  # (config defeat_mode "respawn": back in a room, no game-over screen)

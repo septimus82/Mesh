@@ -67,3 +67,13 @@ def test_a_non_player_death_is_not_game_over(arena: Arena) -> None:
     arena.enter()
     _kill(arena, "gob")
     assert (arena.window.game_over, arena.window.game_over_screen.visible) == (False, False)
+
+
+def test_a_second_player_controller_sprite_dying_is_not_game_over(arena: Arena) -> None:
+    twin = {**_hero("escort", True), "id": "twin", "name": "Twin", "x": 90}
+    arena.write_room(_hero("player", True), twin)
+    arena.enter()
+    _kill(arena, "twin")
+    assert (arena.window.game_over, arena.window.game_over_screen.visible) == (False, False)
+    _kill(arena, "hero")
+    assert arena.window.game_over is True

@@ -37,15 +37,6 @@ def is_player_entity_payload(entity: Any) -> bool:
     return False
 
 
-def is_player_sprite(sprite: Any) -> bool:
-    """Whether a running sprite is a player, by the rule ``find_primary_player_sprite`` finds it: tagged ``player`` (any
-    case) or carrying a PlayerController."""
-    tag = getattr(sprite, "mesh_tag", None)
-    if isinstance(tag, str) and tag.strip().lower() == "player":
-        return True
-    return any(b.__class__.__name__ == "PlayerController" for b in getattr(sprite, "mesh_behaviours_runtime", None) or [])
-
-
 def entity_passes_flag_gates(entity: Any, *, get_flag: Callable[[str, bool], bool] | None) -> bool:
     if not isinstance(entity, dict):
         return False
