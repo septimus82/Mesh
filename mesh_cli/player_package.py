@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ from engine.swallowed_exceptions import _log_swallow
 
 DEFAULT_RUNTIME_ENTRY = "python -m mesh_cli play-runtime --headless-smoke"
 _PACKAGE_SOURCE_ROOTS: tuple[str, ...] = ("engine", "mesh_cli")
+_MANIFEST_CREATED_BY = "mesh_cli package-player"
 _NON_RUNTIME_FILE_SUFFIXES: tuple[str, ...] = (".pyc", ".pyo")
 
 
@@ -80,7 +82,7 @@ def build_manifest_payload(
     forbidden_sorted = sorted(_normalize_relpath(path) for path in forbidden_hits)
     return {
         "schema_version": 1,
-        "created_by": "mesh_cli package-player",
+        "created_by": _MANIFEST_CREATED_BY,
         "package_root": _normalize_relpath(package_root),
         "included_files": included_sorted,
         "excluded_prefixes": excluded_sorted,
@@ -127,6 +129,25 @@ def _inside(path: Path, out_root: Path, stage: Path) -> Path:
     return stage / full.relative_to(out_root) if full.is_relative_to(out_root) else path
 
 
+def _manifest_target(manifest_path: str | None, out_root: Path, repo_root: Path) -> Path:
+    target = Path(manifest_path) if manifest_path else (out_root / "manifest.json")
+    return target if target.is_absolute() else repo_root / target
+
+
+def _replaceable_manifest(target: Path) -> str | None:
+    """Why an existing file outside the output may not be replaced by the package manifest (None when it may)."""
+    if not os.path.lexists(target):
+        return None
+    try:
+        if target.is_file() and not target.is_symlink():
+            data = json.loads(target.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("created_by") == _MANIFEST_CREATED_BY:
+                return None
+    except (OSError, ValueError):
+        pass
+    return f"{target} already exists and is not an earlier package-player manifest"
+
+
 def package_player_bundle(
     *,
     out_dir: str,
@@ -144,9 +165,19 @@ def package_player_bundle(
     repo_root = _resolve_repo_root(cwd)
     out_root = Path(os.path.abspath(repo_root / out_dir))  # (not resolved: a link given as --out is refused, never followed)
 
+    manifest_target = _manifest_target(manifest_path, out_root, repo_root)
+    external = not Path(os.path.abspath(manifest_target)).is_relative_to(out_root)
+    print(f"[Mesh][PackagePlayer] out: {out_root}")
+    print(f"[Mesh][PackagePlayer] manifest: {manifest_target}")
+    if external and (problem := _replaceable_manifest(manifest_target)):
+        print(f"[Mesh][PackagePlayer] ERROR: {problem}; nothing was changed")
+        return 1
+    pending: dict[str, Any] = {}
+
     def build(stage: Path) -> int:
         if _build_package(stage, out_root, repo_root, manifest_path=manifest_path, smoke=smoke,
-                          smoke_diagnostics_artifact=smoke_diagnostics_artifact) != 0:
+                          smoke_diagnostics_artifact=smoke_diagnostics_artifact,
+                          pending_manifest=pending if external else None) != 0:
             raise ExportError("the player package was not built (see above)")
         seal_bundle(stage, "mesh package-player")
         return 0
@@ -154,7 +185,14 @@ def package_player_bundle(
     result = build_into(out_root, build, tag="[Mesh][PackagePlayer]", created_by="mesh package-player",
                         protected=(repo_root, cwd), legacy=("manifest.json", "package_check.json", "engine", "mesh_cli"),
                         sources=[repo_root / name for name in _PACKAGE_SOURCE_ROOTS])
-    return 0 if result == 0 else 1
+    if result != 0:
+        return 1
+    if external:  # only after the package is published; re-checked, as the file may have changed during the build
+        if problem := _replaceable_manifest(manifest_target):
+            print(f"[Mesh][PackagePlayer] ERROR: {problem}; the manifest was not written")
+            return 1
+        write_json_atomic(manifest_target, pending["payload"], indent=2, sort_keys=True, trailing_newline=True)
+    return 0
 
 
 def _build_package(
@@ -165,6 +203,7 @@ def _build_package(
     manifest_path: str | None,
     smoke: bool,
     smoke_diagnostics_artifact: str | None,
+    pending_manifest: dict[str, Any] | None = None,
 ) -> int:
     """Write the package into ``stage`` (reported as ``out_root``, where it will be); 0 when its checks pass."""
     included_files: list[str] = []
@@ -228,17 +267,18 @@ def _build_package(
         forbidden_hits=forbidden_hits,
     )
 
-    manifest_target = Path(manifest_path) if manifest_path else (out_root / "manifest.json")
-    if not manifest_target.is_absolute():
-        manifest_target = repo_root / manifest_target
+    manifest_target = _manifest_target(manifest_path, out_root, repo_root)
     manifest_written = _inside(manifest_target, out_root, stage)
-    write_json_atomic(
-        manifest_written,
-        manifest_payload,
-        indent=2,
-        sort_keys=True,
-        trailing_newline=True,
-    )
+    if pending_manifest is None:
+        write_json_atomic(
+            manifest_written,
+            manifest_payload,
+            indent=2,
+            sort_keys=True,
+            trailing_newline=True,
+        )
+    else:  # outside the output: written by the caller after the package is published
+        pending_manifest["payload"] = manifest_payload
 
     smoke_ok = True
     smoke_rc = 0
@@ -258,8 +298,8 @@ def _build_package(
         sort_keys=True,
         trailing_newline=True,
     )
-    manifest_canonical_json = False
-    if manifest_written.exists():
+    manifest_canonical_json = pending_manifest is not None  # (written later by the same deterministic writer)
+    if pending_manifest is None and manifest_written.exists():
         manifest_canonical_json = manifest_written.read_text(encoding="utf-8") == expected_manifest_text
     check_payload = {
         "ok": bool(len(forbidden_hits) == 0 and smoke_ok and manifest_sorted and manifest_canonical_json),
