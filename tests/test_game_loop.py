@@ -81,6 +81,7 @@ def game_window():
 def test_game_over_state(game_window):
     # Simulate player death
     player = MockEntity("player")
+    game_window.scene_controller._find_player_sprite.return_value = player  # (the room's player, as the real finder)
     event = MeshEvent("died", {"actor": player, "name": "Player"})
 
     # Call the handler directly

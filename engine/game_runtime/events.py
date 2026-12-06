@@ -11,12 +11,10 @@ from engine.ui import (
 
 
 def _is_player(window: Any, actor: Any) -> bool:
-    """The room's player as the game finds it (still in the room: Health removes the sprite after "died"), or a
-    sprite tagged exactly ``player`` (as before; windows without a finder)."""
+    """The room's player as the game finds it (still in the room: Health removes the sprite after "died"). No scene
+    controller or finder: not the player."""
     finder = getattr(getattr(window, "scene_controller", None), "_find_player_sprite", None)
-    if actor is not None and callable(finder) and actor is finder():
-        return True
-    return getattr(actor, "mesh_tag", "") == "player"
+    return actor is not None and callable(finder) and actor is finder()
 
 
 def on_entity_died(window: Any, event: MeshEvent) -> None:

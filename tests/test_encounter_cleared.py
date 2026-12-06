@@ -21,6 +21,10 @@ class _SceneController:
         self.all_sprites: list[_Sprite] = []
         self.current_scene_path = "scenes/game1a_combat_room.json"
 
+    def _find_player_sprite(self) -> Any:
+        """The real finder's rule for this scene: the first sprite tagged ``player``."""
+        return next((s for s in self.all_sprites if s.mesh_tag == "player"), None)
+
 
 class _Sprite:
     def __init__(self, name: str, tag: str, scene: _SceneController) -> None:

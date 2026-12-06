@@ -77,3 +77,19 @@ def test_a_second_player_controller_sprite_dying_is_not_game_over(arena: Arena) 
     assert (arena.window.game_over, arena.window.game_over_screen.visible) == (False, False)
     _kill(arena, "hero")
     assert arena.window.game_over is True
+
+
+@pytest.mark.parametrize("respawn", [False, True])
+def test_a_second_sprite_tagged_player_dying_is_not_game_over(arena: Arena, respawn: bool) -> None:
+    # (the primary is the real finder's pick: the first sprite tagged "player" in the room's order, here "hero")
+    arena.window.engine_config.defeat_mode = "respawn" if respawn else "game_over"
+    arena.write_room(_hero("player", True), {**_hero("player", False), "id": "twin", "name": "Twin", "x": 90})
+    arena.enter()
+    assert arena.controller._find_player_sprite() is arena.by_id("hero")
+    _kill(arena, "twin")
+    assert (arena.window.game_over, arena.window.game_over_screen.visible) == (False, False)
+    assert arena.controller._pending_scene_path is None
+    _kill(arena, "hero")
+    for _ in range(30):
+        arena.window.on_update(1 / 60)
+    assert (arena.window.game_over is True) == (not respawn)
