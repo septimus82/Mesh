@@ -112,7 +112,7 @@ class Door:
         return same_level(self.world, self.level, body)
 
 
-# Where a player arrives (_arrive): x, y, the HD-2D elevation it lands at (px; None: the template's) and its facing
+# Where a player arrives (_door_arrival): x, y, the HD-2D elevation it lands at (px; None: the template's) and its facing
 # (an index into FACINGS; None: as a new player faces)
 Arrival = tuple[float, float, float | None, int | None]
 
@@ -125,7 +125,7 @@ class RoomDef:
     expedition: bool
     proto: SceneRoom  # validated at load; every instance starts as a copy of it
     doors: list[Door]
-    arrivals: dict[str, Arrival]  # spawn id (as a door into this room names it) -> where it arrives (_arrive)
+    arrivals: dict[str, Arrival]  # spawn id (as a door into this room names it) -> where it arrives (_door_arrival)
     drop_tables: dict[str, dict[str, Any] | None]  # enemy id -> DropTable settings (rolled anew per instance)
 
 
@@ -251,7 +251,7 @@ def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[s
             if target is None:
                 raise Unsupported(f"door '{door.id}' leads to '{door.target}', which is not a room of this world")
             if door.spawn and door.spawn not in target.arrivals:
-                target.arrivals[door.spawn] = _arrive(target.proto, loaded[door.target], door.spawn, (
+                target.arrivals[door.spawn] = _door_arrival(target.proto, loaded[door.target], door.spawn, (
                     f"door '{door.id}' arrives at '{door.spawn}', which room '{door.target}' lacks"))
     start = world.get("start_scene")
     if start not in defs or defs[start].expedition:
@@ -324,7 +324,7 @@ def arrival(scene: dict[str, Any], spawn_id: str) -> tuple[float | None, float |
     return None
 
 
-def _arrive(proto: SceneRoom, scene: dict[str, Any], spawn_id: str, refusal: str) -> Arrival:
+def _door_arrival(proto: SceneRoom, scene: dict[str, Any], spawn_id: str, refusal: str) -> Arrival:
     """A player arriving at ``spawn_id`` in the room (arrival), as single-player's spawn.arrive lands and turns it
     (E18); Unsupported(``refusal``) where nothing is found."""
     found = arrival(scene, spawn_id)
