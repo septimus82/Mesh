@@ -137,4 +137,5 @@ def show_game_over(window: Any) -> None:
     """The game-over screen (defeat_mode "game_over", or a respawn that couldn't bring the player back)."""
     window.game_over = True
     window.game_over_screen.visible = True
+    window.game_over_screen.space_was_down = None  # (a SPACE held from the death isn't a retry)
     window.paused = True
