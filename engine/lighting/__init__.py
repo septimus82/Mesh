@@ -292,7 +292,7 @@ class LightManager:
         self.shadow_quality: str = "normal"
         self.character_shadows: bool = True  # characters cast shadows from lamps (light_compositor.character_shadows)
         self._opaque_boxes: dict[Any, Any] = {}
-        self._character_heights: dict[int, float] = {}
+        self._character_heights = _light_compositor.CharacterHeights()  # (keyed on the sprite, held weakly)
 
         if self.available:
             self._rebuild_layer()

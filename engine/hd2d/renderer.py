@@ -14,6 +14,7 @@ shadow maps); a frame is the sun's shadow pass (and, once, the lamps'), then the
 from __future__ import annotations
 
 import math
+import weakref
 from array import array
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -808,7 +809,8 @@ class Hd2dRenderer:
         self._textures: list[Any] = []
         self._fbo: Any = None
         self._fbo_parts: list[Any] = []
-        self._sprite_textures: dict[Any, Any] = {}
+        # A sprite picture's GL copy, held as long as its arcade Texture lives (see _sprite_texture)
+        self._sprite_textures: weakref.WeakKeyDictionary[Any, Any] = weakref.WeakKeyDictionary()
         self._dynamic: tuple[Any, Any, Any] | None = None  # (geometry, vertex buffer, index buffer)
         self.triangles = 0
         self._blit = self._geometry(array("f", [-1, -1, 1, -1, -1, 1, 1, 1]), "2f", ["in_pos"], mode=ctx.TRIANGLE_STRIP)
@@ -1338,7 +1340,8 @@ class Hd2dRenderer:
             texture.delete()
         for buffer in self._buffers:
             buffer.delete()
-        self._buffers, self._textures, self._sprite_textures, self.static = [], [], {}, []
+        self._buffers, self._textures, self.static = [], [], []
+        self._sprite_textures = weakref.WeakKeyDictionary()
         self.static_spans, self._emission, self._glow = {}, {}, {}
         for key in list(self._terrain_draws):
             self._free_terrain_chunk(key)
@@ -1441,12 +1444,17 @@ class Hd2dRenderer:
                      for a, c in zip(st.ambient_color, st.sun_color))
 
     def _sprite_texture(self, texture: Any) -> Any:
-        key = getattr(texture, "hash", None) or id(texture)
-        if key not in self._sprite_textures:
-            self._sprite_textures[key] = self.ctx.texture(texture.image.size, components=4,
-                                                          data=texture.image.convert("RGBA").tobytes(),
-                                                          filter=(self.ctx.NEAREST, self.ctx.NEAREST))
-        return self._sprite_textures[key]
+        """The GL copy of an arcade Texture's picture, made once per Texture object. Keyed on the object itself, held
+        weakly: a Texture that dies (a blended animation frame, a game's short-lived picture) takes its entry with it,
+        so a new Texture at the same address can't be handed the dead one's picture, and the cache holds no more than
+        the live Textures. The dropped GL texture is freed by arcade's context_gc queue at the next frame's flip (on
+        the GL thread, never while this frame still draws it); release() frees the rest at room unload."""
+        gl_texture = self._sprite_textures.get(texture)
+        if gl_texture is None:
+            gl_texture = self._sprite_textures[texture] = self.ctx.texture(
+                texture.image.size, components=4, data=texture.image.convert("RGBA").tobytes(),
+                filter=(self.ctx.NEAREST, self.ctx.NEAREST))
+        return gl_texture
 
     @staticmethod
     def _quad(verts: array, idx: array, corners: tuple[float, ...]) -> None:
