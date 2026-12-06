@@ -230,6 +230,13 @@ def _fmt(value: Any, digits: int = 2) -> str:
     return str(value)
 
 
+def _textures_line(textures: Any) -> str:
+    if textures == 1:
+        return "1, shared by every entity (the 2D batcher's best case: every neighbour shares it)"
+    worst = " (the 2D batcher's worst case)" if textures == TEXTURES else ""
+    return f"{textures} distinct, mixed{worst}: the 2D batcher merges only neighbours sharing a texture"
+
+
 def summary_markdown(meta: dict[str, Any], scenarios: list[dict[str, Any]]) -> str:
     """The summary table: one row per scenario."""
     gpu = meta.get("gpu_timing", {})
@@ -244,8 +251,7 @@ def summary_markdown(meta: dict[str, Any], scenarios: list[dict[str, Any]]) -> s
              f"- GPU timing: {'measurable' if gpu.get('measurable') else 'not measurable: ' + str(gpu.get('reason'))}"
              f"{' (UNTRUSTED: ' + gpu['untrusted'] + ')' if gpu.get('untrusted') else ''}",
              f"- VRAM: {meta.get('vram_start', {}).get('source') or 'not measurable: ' + str(meta.get('vram_start', {}).get('reason'))}",
-             f"- Textures: {meta.get('args', {}).get('textures')} distinct, mixed on every batch run (the 2D batcher's worst "
-             "case: it merges only neighbours sharing a texture)",
+             f"- Textures: {_textures_line(meta.get('args', {}).get('textures'))}",
              "", "Reading the table (times in ms; every method is in summary.json \"methods\"):",
              "- frame = update + draw + waiting for the GPU + ctx.gc(), one after another: CPU and GPU work serialized, so "
              "mean FPS (1000 / mean frame) is pessimistic.",
@@ -762,7 +768,8 @@ def run(args: argparse.Namespace) -> int:
                                           frames=args.count_frames if instrumented else scenario["frames_per_pass"],
                                           gpu=bool(gpu_timing["measurable"]), instrumented=instrumented)
                         name = f"{room}_{mode}_{count}_{'instrumented' if instrumented else f'r{k}'}.json"
-                        raw = {"schema_version": SCHEMA_VERSION, "commit": meta["commit"], "scenario": scenario, "pass": "instrumented" if instrumented else k,
+                        raw = {"schema_version": SCHEMA_VERSION, "commit": meta["commit"], "seed": args.seed, "textures": args.textures,
+                               "scenario": scenario, "pass": "instrumented" if instrumented else k,
                                "instrumented": instrumented, **result}
                         (out / "raw" / name).write_text(json.dumps(raw) + "\n", encoding="utf-8")
                         if instrumented:

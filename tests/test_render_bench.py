@@ -115,6 +115,9 @@ def test_summary_markdown_has_one_row_per_scenario_and_reports_an_abort() -> Non
                                                      {"frames": {"draw_calls": [164]}})}
     text = rb.summary_markdown(meta, [flagged])
     assert "**100%**" in text and "Repeats disagree by more than 15%:** 2d/static/100" in text
+    best = rb.summary_markdown({**meta, "args": {"textures": 1}}, [scenario])
+    worst = rb.summary_markdown({**meta, "args": {"textures": rb.TEXTURES}}, [scenario])
+    assert "best case" in best and "worst case" not in best and "worst case" in worst
 
 
 def test_every_metric_has_its_method_recorded() -> None:

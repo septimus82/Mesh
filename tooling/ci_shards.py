@@ -43,9 +43,9 @@ from xml.etree import ElementTree
 SHARDS = 2  # (the default split; a plan with another count says so in PLAN_SHARDS, e.g. Windows' default suite: 3)
 # The default suite's floor (#648): CI's checks of it on both OSes (``check --min-selected``: each OS's fan-in over its
 # shards) fail when it collects fewer tests, so a conftest, marker or collection
-# change that drops most of the suite turns CI red instead of green. Set about 0.7% under what CI collects (14,503 on
-# both OSes at 857bc240), so the suite can grow to 15,157 before it must rise; tests/test_test_lanes_contract.py keeps
-# it within 5% of what the suite collects. A legitimate
+# change that drops most of the suite turns CI red instead of green. Set about 3.7% under what the default lane collects
+# (15,582 at db57ed9b + #862), so the suite can grow to 15,789 before it must rise; tests/test_test_lanes_contract.py
+# keeps it within 5% of what the suite collects. A legitimate
 # test removal lowers it on purpose, in the same PR; growth past 5% raises it there too.
 # 14,800 -> 15,000 with R-P0's render_bench tests: the default lane collects 15,582 here (db57ed9b + #862), and 14,800
 # had fallen just over 5% under it.
