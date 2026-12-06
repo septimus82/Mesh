@@ -7,13 +7,14 @@ operations (engine.project_ops)."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, Callable
 
 import pytest
 
+import engine.optional_arcade as optional_arcade
 from engine import project_ops as ops
 from engine.behaviours.animator import FACINGS_8
 from engine.schema_validation import SchemaValidationError
@@ -230,58 +231,108 @@ def test_a_new_player_starts_at_the_worlds_start_spawn_facing_its_way() -> None:
     assert (d.room(a).key, d.at(a), d.player(a).facing) == (HUB, (704.0, 160.0), 2)
 
 
-def test_a_start_spawn_that_is_missing_is_refused_and_the_audit_says_so(tmp_path: Path) -> None:
-    files = with_world(expedition_files(), start_spawn="nowhere")
-    message = "the world's start spawn 'nowhere' is not in room 'start'"
-    with pytest.raises(Unsupported) as refused:
-        make_world(files)
-    assert refused.value.reasons == [message]
-    assert f"refused: {message}." in audit(project(tmp_path / "missing", files))
+def test_a_stale_start_spawn_starts_players_where_the_room_has_them_with_a_warning(tmp_path: Path) -> None:
+    """A ``start_spawn`` left from another start room (set with MCP's set_world_start, then Studio's "Set as starting
+    room", which changes only ``start_scene``): single-player logs it and starts the player where the room has it
+    (engine/scene_runtime/spawn.py:116-118). So does the server; the world loads, and the audit warns, not refuses."""
+    stale = json.loads(expedition_files()[WORLD_FILE])
+    stale.update(start_scene=R1, start_spawn="from_start")  # (Layer 1's arrival: the start spawn of that start room)
+    files = {**expedition_files(), WORLD_FILE: json.dumps(ops.set_start_room(stale, HUB)).encode()}
+    d = Driver(make_world(files))
+    a, _ = d.join()
+    assert (d.room(a).key, d.at(a), d.player(a).facing) == (HUB, (128.0, 256.0), DOWN), "as single-player"
+    report = audit(project(tmp_path / "stale", files))
+    assert "no world-level refusal." in report
+    assert ("World server warning: the world's start spawn 'from_start' is not in room 'start': players start where "
+            "the room has its player, as in single-player.") in report
 
 
-def test_an_hd2d_start_spawn_lands_on_its_floor_and_one_that_cant_stand_is_refused(
+def test_an_hd2d_start_spawn_lands_on_its_floor_and_one_that_cant_stand_starts_where_the_room_has_it(
         crossing: dict[str, bytes], tmp_path: Path) -> None:  # noqa: F811
     """In an HD-2D start room the start spawn lands as E18 lands an arrival (the floor there nearest the spot's
-    elevation: the deck room's player stands 2 m up, its ``low`` spot is on the ground) and turns as it says; one
-    where nothing stands (``walled``, inside the hut) is refused, and the audit says so."""
+    elevation: the deck room's player stands 2 m up, its ``low`` spot is on the ground) and turns as it says. One
+    where nothing stands (``walled``, inside the hut): single-player has no rule for it (it leaves the player inside,
+    at floor_near's answer); the server can't run a body there, so it starts players where the room has its player,
+    and the audit warns."""
     def deck_world(spawn: str) -> dict[str, bytes]:
         files = world_files(crossing, [])
         deck = json.loads(files[DECK_SCENE])
         files[DECK_SCENE] = json.dumps(ops.set_entity_fields(deck, "low", facing="down_right")).encode()
         return with_world(files, start_scene="deck", start_spawn=spawn)
 
+    def started(world: Any) -> tuple[float, float, float, int]:
+        pid, _ = world.connect(None)
+        player = world.hub.room.players[world.members[pid].eid]
+        return player.body.center_x, player.body.center_y, player.body.mesh_entity_data["elevation"], player.facing
+
     world = make_world(deck_world("low"))
     assert world.begin == (512.0, 114.0, 0.0, FACING_NAMES.index("right"))
-    pid, _ = world.connect(None)
-    player = world.hub.room.players[world.members[pid].eid]
-    assert (player.body.center_x, player.body.center_y, player.body.mesh_entity_data["elevation"], player.facing) == (
-        512.0, 114.0, 0.0, 0)
+    assert started(world) == (512.0, 114.0, 0.0, 0)
     files = deck_world("walled")
-    message = "the world's start spawn 'walled' is where a player can't stand in room 'deck'"
-    with pytest.raises(Unsupported) as refused:
-        make_world(files)
-    assert refused.value.reasons == [message]
-    assert f"refused: {message}." in audit(project(tmp_path / "walled", files))
+    assert started(make_world(files)) == (707.0, 384.0, 64.0, DOWN), "the deck room's player's place, 2 m up"
+    assert ("World server warning: the world's start spawn 'walled' is where a player can't stand in room 'deck': "
+            "players start where the room has its player") in audit(project(tmp_path / "walled", files))
 
 
-def test_a_window_turns_a_new_avatar_the_way_its_row_faces() -> None:
-    """mesh_net.scene_client.SceneView (both windows: scene_client and world_client draw through its sync) turns a
-    new avatar's Animator to its row's facing (an arrival's); from then on the Animator turns it by how it moves, so
-    a later row never turns it again."""
-    from mesh_net.scene_client import SceneView
+needs_window = pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")
 
-    turned: list[str] = []
-    animator = SimpleNamespace(set_facing=turned.append)
-    avatar = SimpleNamespace(center_x=0.0, center_y=0.0, mesh_entity_data={"elevation": 0.0}, mesh_hd2d_floor=None,
-                             mesh_behaviours_runtime=[SimpleNamespace(), animator])
-    view = object.__new__(SceneView)
-    view.flashes, view.avatars, view.sprites, view.drops, view.doors, view.levers = {}, {}, {}, {}, [], []
-    view.marks = []
-    view.room, view.window = SimpleNamespace(world=None), SimpleNamespace()
-    view._spawn = lambda eid, own: avatar
-    state = {"players": [[7, 64.0, 160.0, 2, 0, None, 0, 0]], "open": [], "used": [], "enemies": [], "drops": [],
-             "loot": []}
-    view.sync(state, {7: (64.0, 160.0, 0.0, None)}, 7, 0.05)
-    assert turned == ["left"]
-    view.sync({**state, "players": [[7, 64.0, 160.0, 1, 0, None, 0, 0]]}, {7: (64.0, 160.0, 0.0, None)}, 7, 0.05)
-    assert turned == ["left"], "only a new avatar"
+
+def world_window(monkeypatch: pytest.MonkeyPatch, body: Callable[[Any, Any, int], None]) -> None:
+    """``body(arena, world, pid)``: a real world window (mesh_net.world_client.WorldArena, as ``python -m
+    mesh_net.world_client`` opens it; hidden, never activated, muted; a 2D room, so no GPU lane) holding the frames a
+    World sent a new player: its start room at the world's ``start_spawn``, whose marker faces left."""
+    import engine.config
+    from mesh_net.demo import open_arena
+    from mesh_net.world_client import SIZE, WorldArena
+    from tooling.hidden_windows import no_activate
+
+    files = with_world(edited(HUB, lambda s: faced(s, HUB_ARRIVAL, "left")), start_spawn="from_ancient_ruins_layer_1")
+    world = make_world(files)
+    pid, _ = world.connect(None)
+    no_activate()
+    shown, load = optional_arcade.arcade.Window.__init__, engine.config.load_config
+    monkeypatch.setattr(optional_arcade.arcade.Window, "__init__",
+                        lambda self, *a, **k: shown(self, *a, **{**k, "visible": False}))
+    monkeypatch.setattr(engine.config, "load_config", lambda *a, **k: dataclasses.replace(load(*a, **k), master_volume=0.0))
+    with open_arena(files, SIZE, WorldArena) as arena:
+        arena.phase = "loading"  # (as its session sets it on the welcome)
+        for frame in world.take(pid):
+            arena.on_frame(frame, 0.0)
+        body(arena, world, pid)
+
+
+@needs_window
+def test_a_window_turns_a_new_avatar_the_way_its_row_faces(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The window shows the room the enter named: SceneView (scene_client's and world_client's) spawns each avatar
+    from the room's player definition, with its Animator, and turns a new one to its row's facing (an arrival's,
+    here the start spawn's: left); from then on the Animator turns it by how it moves, so a later row never turns it
+    again."""
+    def check(arena: Any, world: Any, pid: int) -> None:
+        arena.draw(0.0)
+        avatar = arena.avatars[arena.entity]
+        animator = next(b for b in avatar.mesh_behaviours_runtime if type(b).__name__ == "SpriteAnimatorBehaviour")
+        assert animator._facing == "left"
+        own = arena.state["players"][0]
+        arena.state = {**arena.state, "players": [[*own[:3], 1, *own[4:]]]}  # (a later row: facing up)
+        arena.draw(0.05)
+        assert arena.avatars[arena.entity] is avatar and animator._facing == "left", "only a new avatar"
+
+    world_window(monkeypatch, check)
+
+
+@needs_window
+def test_entering_a_room_lets_go_of_the_held_direction_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Single-player's door arrival releases every held key (engine/scene_runtime/spawn.py:131-135), so the arrival's
+    facing holds until a key is pressed again. The world window lets go of its held direction keys when the room an
+    enter named shows (it sends nothing before): its first input there stands still; a key pressed again walks."""
+    def check(arena: Any, world: Any, pid: int) -> None:
+        key = arena.arcade.key
+        arena.press(key.D, 0)  # (held from walking into the door, while the room loads)
+        assert arena.keys == [key.D]
+        arena.draw(0.0)
+        assert arena.phase == "playing" and arena.keys == [] and arena.outgoing()[0] == (0, 0), "standing"
+        arena.prediction.sent(1)  # (as its session says before the input goes)
+        arena.press(key.W, 0)
+        assert arena.outgoing()[0] == (0, 1), "a key pressed again walks"
+
+    world_window(monkeypatch, check)

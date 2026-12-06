@@ -96,8 +96,8 @@ def doors(scene: dict[str, Any], rooms: dict[str, str], scenes: dict[str, dict[s
 
 
 def start_spawn(copy: Path, world_file: str, rooms: dict[str, str], scenes: dict[str, dict[str, Any]]) -> list[str]:
-    """Why the world server would refuse the world's ``start_spawn`` (mesh_net.world.start_arrival), if its start
-    room loads."""
+    """What the world server warns of the world's ``start_spawn`` (mesh_net.world.start_arrival: never a refusal,
+    single-player starts the player where the room has it), if its start room loads."""
     world = json.loads((copy / world_file).read_text(encoding="utf-8"))
     if not isinstance(world, dict) or not world.get("start_spawn") or world.get("start_scene") not in scenes:
         return []
@@ -106,11 +106,8 @@ def start_spawn(copy: Path, world_file: str, rooms: dict[str, str], scenes: dict
         proto = SceneRoom(copy / scene_file(copy, rooms[start]), copy)
     except Unsupported:  # (the room's own refusals: said in its section)
         return []
-    try:
-        start_arrival(world, proto, scenes[start])
-    except Unsupported as exc:
-        return exc.reasons
-    return []
+    warning = start_arrival(world, proto, scenes[start])[1]
+    return [warning] if warning else []
 
 
 def section(title: str, lines: list[str]) -> list[str]:
@@ -146,8 +143,7 @@ def audit(project: Path, world_file: str = WORLD_FILE) -> str:
                 scenes[key] = load_scene(copy / scene_file(copy, rel), [], [])[1]
             except Unsupported:
                 pass  # (said in its own section below)
-        if world_rooms(root, world_file):
-            world += start_spawn(copy, world_file, rooms, scenes)
+        warnings = start_spawn(copy, world_file, rooms, scenes) if world_rooms(root, world_file) else []
         for key, rel in rooms.items():
             dropped: list[str] = []
             try:
@@ -179,7 +175,8 @@ def audit(project: Path, world_file: str = WORLD_FILE) -> str:
                             ignored_lines(scene))
             sections += [*part, ""]
     out[verdict_at:verdict_at] = ["", "World server (`--expedition`-style, N7): " + (
-        "refused: " + "; ".join(world) if world else "no world-level refusal") + ".", ""]
+        "refused: " + "; ".join(world) if world else "no world-level refusal") + ".",
+        *[f"World server warning: {w}." for w in warnings], ""]
     accepted = sum(1 for r in rows if "**loads**" in r)
     out += [f"{accepted} of {len(rooms)} rooms load as they are.", "",
             "| Room | Server | With --strip-unsupported (degraded diagnostic) | Entities left out | Unknown behaviours |",

@@ -200,33 +200,47 @@ remove the margin problem; that change is outside N7.
 
 ## Arrivals: position, height and facing (Online Step 3, S3-1)
 
-The server places a player as single-player does, every time (`mesh_net.world.room_defs`, `arrival`,
-`start_arrival`; worked out once at load):
+Where single-player defines where a player arrives, the server follows it (`mesh_net.world.room_defs`, `arrival`,
+`start_arrival`; worked out once at load). The differences are listed under "Limits" below.
 
 - **Through a door**: the door's `spawn_id`, found by single-player's own `resolve_spawn_target`
   (`engine/scene_runtime/spawn.py:61-93`) in its order: a `spawn_point` marker by `spawn_id` or name, then any object
   by id, by a TriggerZone's `zone_id`, by name, last the scene's `spawns` entry (by key, else `default`; this engine's
   scene schema refuses a `spawns` key, so no room that loads has one). Case and spaces are ignored except for
   `spawns` keys. The objects are the room's entities as a window spawns them (`entity_factory`), at their saved x/y,
-  in file order. Nothing found: refused at load, naming the door; `mesh_net.audit` names the same door.
+  in file order.
 - **Height and facing** (E18, `spawn.arrive`, `spawn.py:139-157`): in an HD-2D room the floor under the player there
   nearest the spot's saved elevation (unchanged); the spot's `facing` turns the player as `PlayerController.face`
   does (`engine/behaviours/player_controller.py:212-236`): up, down, left, right, and a diagonal as its nearest
   cardinal (up_right and down_right: right; up_left and down_left: left). The scene schema refuses any other value.
-  No `facing`: a new player's (down). The facing is the avatar's on the server and every snapshot row's
-  (`[entity, x, y, facing, ...]`, unchanged wire), so all windows agree.
+  No `facing`: a new player's (down). The facing is the avatar's on the server and its snapshot rows'
+  (`[entity, x, y, facing, ...]`, unchanged wire).
 - **A door without a `spawn_id`**: where the destination room has its player, facing down (no arrival), as before.
 - **Starting** (a new player, one sent back to the start room on leaving a party's expedition, and one whose
   retained room is gone on resuming): single-player starts a game at the world file's `start_spawn`
   (`engine/game_runtime/scene_flow.py:62-77`), found and landed as a door's arrival, so the server does too; without
-  one, where the start room has its player, as before. A `start_spawn` that isn't found, or where a player can't
-  stand (HD-2D), refuses the world at load; the audit says so at world level. A resume within the retention time
-  keeps the player's position and facing.
+  one, where the start room has its player, as before. A `start_spawn` nothing in the start room answers (a stale
+  one: Studio's "Set as starting room" changes only `start_scene`) starts players where the room has its player, as
+  single-player does (`spawn.py:116-118` logs it); the server logs a warning and `mesh_net.audit` prints one. A
+  resume within the retention time keeps the player's position and facing.
 - **Windows**: a window turns a new avatar (its own on entering a room, or a peer arriving) to its row's facing
   (`mesh_net/scene_client.py` `SceneView._face`, its Animator's `set_facing`); from then on the Animator turns it by
-  how it moves, as before. Limits: the wire carries four facings, so an 8-way Animator shows an arrival's diagonal as
-  its cardinal online (single-player shows the diagonal itself); and a turn in place without moving (pressing into
-  a wall) is the server's but not shown, as before.
+  how it moves, as before. On every `enter` the world window lets go of its held direction keys, as single-player's
+  door arrival releases held input (`spawn.py:131-135`): the arrival's facing holds until a key is pressed again.
+
+Limits (where online differs or is unverified):
+
+- The wire carries four facings, so an 8-way Animator shows an arrival's diagonal as its nearest cardinal online;
+  single-player shows the diagonal itself.
+- A door arrival nothing answers is refused at load, naming the door (as before this slice; `mesh_net.audit` names
+  the same door). Single-player logs it and leaves the player where the room has it.
+- An HD-2D `start_spawn` where nothing stands: single-player has no rule for it (`spawn.arrive` takes `floor_near`'s
+  answer, `engine/hd2d/world.py:250-258`, the spot's own elevation, and leaves the player inside). The server can't
+  run a body that can't stand, so it starts players where the room has its player, with a warning (audit too). A
+  door arrival where nothing stands is refused at transfer time (`transfer_failed`), as before.
+- A turn in place without moving (pressing into a wall) is the server's but not shown in the windows, as before.
+- The window side is covered by headless and hidden-window tests only; two visible windows side by side were not
+  checked.
 
 ## Single-player findings and limits
 

@@ -14,6 +14,7 @@ import dataclasses
 import enum
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -59,6 +60,7 @@ EXPEDITION_FILES = {
     "assets/prefabs.json": "prefabs.json",
     "assets/data/items.json": "items.json",
 }
+logger = logging.getLogger(__name__)
 MAX_CONNECTIONS = wire.MAX_PLAYERS  # online players (mesh_net.server's accept limit)
 MAX_CHARACTERS = 16  # online + retained after a disconnect, as N5
 MAX_INSTANCES = 8  # room instances, the hub included
@@ -254,21 +256,35 @@ def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[s
     start = world.get("start_scene")
     if start not in defs or defs[start].expedition:
         raise Unsupported("the world's start room must be one of its rooms and not an expedition")
-    return start, start_arrival(world, defs[start].proto, loaded[start]), defs
+    begin, warning = start_arrival(world, defs[start].proto, loaded[start])
+    if warning:
+        logger.warning("Mesh world: %s", warning)  # (single-player logs it too; mesh_net.audit says it)
+    return start, begin, defs
 
 
-def start_arrival(world: dict[str, Any], proto: SceneRoom, scene: dict[str, Any]) -> Arrival:
+def start_arrival(world: dict[str, Any], proto: SceneRoom, scene: dict[str, Any]) -> tuple[Arrival, str | None]:
     """Where a player starts in the world's start room (``proto``, its ``scene``), as single-player starts a game
-    there (engine.game_runtime.scene_flow.start_game): at the world's ``start_spawn`` (arrival: E18's floor and
-    facing), else where the room has its player. Unsupported where that spawn is not found or can't be stood on."""
+    there (engine.game_runtime.scene_flow.start_game), and a warning or None. At the world's ``start_spawn``
+    (arrival: E18's floor and facing); without one, where the room has its player. A ``start_spawn`` nothing in the
+    room answers (a stale one: Studio's "Set as starting room" changes only ``start_scene``): where the room has its
+    player, as single-player (engine/scene_runtime/spawn.py:116-118 logs it and leaves the player there), with a
+    warning. One in an HD-2D room where nothing stands: single-player has no rule for it (spawn.arrive takes
+    floor_near's answer, engine/hd2d/world.py:250-258: the spot's own elevation where no floor is, and leaves the
+    player in it); the server can't run a body that can't stand, so there too, with a warning."""
     spawn, start = str(world.get("start_spawn") or ""), world.get("start_scene")
+    here: Arrival = (*proto.spawn, None, None)
     if not spawn:
-        return (*proto.spawn, None, None)
-    begin = _arrive(proto, scene, spawn, f"the world's start spawn '{spawn}' is not in room '{start}'")
+        return here, None
+    found = arrival(scene, spawn)
+    if found is None:
+        return here, (f"the world's start spawn '{spawn}' is not in room '{start}': players start where the room has "
+                      "its player, as in single-player")
+    begin = _arrival_at(proto, found)
     if not proto.stands(Body(begin[0], begin[1], *proto.size,
                              proto.template if begin[2] is None else {**proto.template, "elevation": begin[2]})):
-        raise Unsupported(f"the world's start spawn '{spawn}' is where a player can't stand in room '{start}'")
-    return begin
+        return here, (f"the world's start spawn '{spawn}' is where a player can't stand in room '{start}': players "
+                      "start where the room has its player (single-player would leave them in it)")
+    return begin, None
 
 
 def arrival(scene: dict[str, Any], spawn_id: str) -> tuple[float | None, float | None, dict[str, Any]] | None:
@@ -314,6 +330,10 @@ def _arrive(proto: SceneRoom, scene: dict[str, Any], spawn_id: str, refusal: str
     found = arrival(scene, spawn_id)
     if found is None:
         raise Unsupported(refusal)
+    return _arrival_at(proto, found)
+
+
+def _arrival_at(proto: SceneRoom, found: tuple[float | None, float | None, dict[str, Any]]) -> Arrival:
     x, y, spot = found
     x, y = proto.spawn[0] if x is None else x, proto.spawn[1] if y is None else y
     return x, y, _landing(proto, x, y, spot), _facing(spot)
