@@ -4,8 +4,8 @@ same ``collision_digest`` as the World the net authority builds from the same fi
 
 Two rooms from the floors demo's crossing (tooling/hd2d_floors_demo.py build), edited with Studio's own operations:
 
-- A: a scatter boulder, sculpted ground and a pond. The authority refuses the room (water that limits walking), so it
-  is compared with the World from the authority's own ``build_world`` call, the one SceneRoom makes before that refusal;
+- A: a scatter boulder, sculpted ground and a pond. Refused until owner decision D-B reopened D4 (water that limits
+  walking); it now loads, its water run by the World it builds, compared with a fully loaded SceneRoom;
 - B: the boulder and the sculpted ground, no pond: compared with a fully loaded SceneRoom.
 
 Hidden windows only, audio at master 0. GL-gated: set MESH_GL_SMOKE=1."""
@@ -111,12 +111,12 @@ def window_digest(files: dict[str, bytes], tmp: Path) -> tuple[str, Any, float]:
             game.close()
 
 
-def test_the_pond_room_the_authority_refuses_has_the_windows_collision_world(tmp_path: Path) -> None:
+def test_the_pond_room_loads_with_the_windows_collision_world(tmp_path: Path) -> None:
     files = room_files(tmp_path / "files", pond=True)
-    refused, world = authority(files)
-    assert "rivers or ponds" in str(refused), "SceneRoom refuses it (owner D4)"
-    assert world is not None and world.ponds, "built with its pond, then refused"
-    assert window_digest(files, tmp_path)[0] == world.collision_digest()
+    room, world = authority(files)
+    assert not isinstance(room, Exception), room  # (refused until owner decision D-B reopened D4)
+    assert room.world is world and world.ponds, "loaded with its pond, its water run by the World"
+    assert room.digest == world.collision_digest() == window_digest(files, tmp_path)[0]
 
 
 def test_the_room_without_the_pond_loads_with_the_windows_collision_world(tmp_path: Path) -> None:
