@@ -129,23 +129,79 @@ def _inside(path: Path, out_root: Path, stage: Path) -> Path:
     return stage / full.relative_to(out_root) if full.is_relative_to(out_root) else path
 
 
+def _package_root(out_root: Path, repo_root: Path) -> str:
+    return _normalize_relpath(out_root.relative_to(repo_root) if out_root.is_relative_to(repo_root) else out_root)
+
+
 def _manifest_target(manifest_path: str | None, out_root: Path, repo_root: Path) -> Path:
     target = Path(manifest_path) if manifest_path else (out_root / "manifest.json")
-    return target if target.is_absolute() else repo_root / target
+    target = target if target.is_absolute() else repo_root / target
+    real, real_out = Path(os.path.realpath(target)), Path(os.path.realpath(out_root))
+    # (reached through a junction or symlink, a path into the output is still inside it)
+    return out_root / real.relative_to(real_out) if real.is_relative_to(real_out) else target
 
 
-def _replaceable_manifest(target: Path) -> str | None:
-    """Why an existing file outside the output may not be replaced by the package manifest (None when it may)."""
+_MANIFEST_KEYS = {"schema_version", "created_by", "package_root", "included_files", "excluded_prefixes",
+                  "runtime_entry", "content_roots_included", "checks"}
+_CHECK_KEYS = {"file_count", "total_bytes", "forbidden_hits"}
+_MAX_MANIFEST_BYTES = 4 * 1024 * 1024
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _str_list(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _is_own_previous_manifest(data: object, package_root: str) -> str | None:
+    """Why ``data`` is not an earlier manifest of THIS package, exactly as ``build_manifest_payload`` writes one
+    (None when it is)."""
+    if not isinstance(data, dict) or set(data) != _MANIFEST_KEYS:
+        return "does not have exactly the keys of a package-player manifest"
+    checks = data["checks"]
+    if not isinstance(checks, dict) or set(checks) != _CHECK_KEYS:
+        return "does not have exactly the checks of a package-player manifest"
+    if not (_is_int(data["schema_version"]) and data["schema_version"] == 1) or data["created_by"] != _MANIFEST_CREATED_BY:
+        return "is not a version 1 package-player manifest"
+    if not (isinstance(data["package_root"], str) and isinstance(data["runtime_entry"], str)
+            and _str_list(data["included_files"]) and _str_list(data["excluded_prefixes"])
+            and _str_list(data["content_roots_included"]) and _str_list(checks["forbidden_hits"])
+            and _is_int(checks["file_count"]) and _is_int(checks["total_bytes"])
+            and checks["file_count"] >= 0 and checks["total_bytes"] >= 0):
+        return "has fields of the wrong type"
+    if checks["file_count"] != len(data["included_files"]):
+        return "has a file_count that does not match its included_files"
+    if data["package_root"] != package_root:
+        return f"is the manifest of another package ({data['package_root']})"
+    return None
+
+
+def _replaceable_manifest(target: Path, package_root: str) -> str | None:
+    """Why the package manifest may not be written to ``target`` outside the output (None when it may)."""
+    ancestor = target.parent
+    while not os.path.lexists(ancestor) and ancestor != ancestor.parent:
+        ancestor = ancestor.parent
+    if not ancestor.is_dir():
+        return f"{target} cannot be created: {ancestor} is not a folder"
     if not os.path.lexists(target):
         return None
+    if target.is_symlink():
+        return f"{target} already exists and is a link"
+    if not target.is_file():
+        return f"{target} already exists and is not a file"
     try:
-        if target.is_file() and not target.is_symlink():
-            data = json.loads(target.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and data.get("created_by") == _MANIFEST_CREATED_BY:
-                return None
-    except (OSError, ValueError):
-        pass
-    return f"{target} already exists and is not an earlier package-player manifest"
+        if target.stat().st_size > _MAX_MANIFEST_BYTES:
+            return f"{target} already exists and is too large to be a package-player manifest"
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except OSError as exc:
+        return f"{target} already exists and cannot be read ({exc})"
+    except ValueError:
+        return f"{target} already exists and is not JSON"
+    if reason := _is_own_previous_manifest(data, package_root):
+        return f"{target} already exists and {reason}; it is not an earlier manifest of this package"
+    return None
 
 
 def package_player_bundle(
@@ -166,10 +222,11 @@ def package_player_bundle(
     out_root = Path(os.path.abspath(repo_root / out_dir))  # (not resolved: a link given as --out is refused, never followed)
 
     manifest_target = _manifest_target(manifest_path, out_root, repo_root)
-    external = not Path(os.path.abspath(manifest_target)).is_relative_to(out_root)
+    package_root = _package_root(out_root, repo_root)
+    external = not Path(os.path.abspath(manifest_target)).is_relative_to(out_root)  # (_manifest_target resolves links)
     print(f"[Mesh][PackagePlayer] out: {out_root}")
     print(f"[Mesh][PackagePlayer] manifest: {manifest_target}")
-    if external and (problem := _replaceable_manifest(manifest_target)):
+    if external and (problem := _replaceable_manifest(manifest_target, package_root)):
         print(f"[Mesh][PackagePlayer] ERROR: {problem}; nothing was changed")
         return 1
     pending: dict[str, Any] = {}
@@ -188,10 +245,15 @@ def package_player_bundle(
     if result != 0:
         return 1
     if external:  # only after the package is published; re-checked, as the file may have changed during the build
-        if problem := _replaceable_manifest(manifest_target):
-            print(f"[Mesh][PackagePlayer] ERROR: {problem}; the manifest was not written")
+        late = f"the package was built in {out_root} but the manifest was not written"
+        if problem := _replaceable_manifest(manifest_target, package_root):
+            print(f"[Mesh][PackagePlayer] ERROR: {problem}; {late}")
             return 1
-        write_json_atomic(manifest_target, pending["payload"], indent=2, sort_keys=True, trailing_newline=True)
+        try:
+            write_json_atomic(manifest_target, pending["payload"], indent=2, sort_keys=True, trailing_newline=True)
+        except OSError as exc:
+            print(f"[Mesh][PackagePlayer] ERROR: {exc}; {late}")
+            return 1
     return 0
 
 
@@ -257,7 +319,7 @@ def _build_package(
     )
 
     content_roots_included = sorted({"scenes"} if any(path.startswith("scenes/") for path in included_files) else set())
-    package_root = _normalize_relpath(out_root.relative_to(repo_root) if out_root.is_relative_to(repo_root) else out_root)
+    package_root = _package_root(out_root, repo_root)
     manifest_payload = build_manifest_payload(
         package_root=package_root,
         included_files=included_files,
