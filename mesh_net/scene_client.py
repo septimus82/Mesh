@@ -24,6 +24,7 @@ from .demo import Arena, open_arena
 from .lan import add_client_arguments, client_target
 from .scene_room import (
     DEGRADED,
+    FACING_NAMES,
     FACINGS,
     HITBOX_S,
     Feedback,
@@ -234,6 +235,7 @@ class SceneView:
             if sprite is None:
                 sprite = self.avatars[eid] = self._spawn(eid, eid == own)
                 sprite.center_x, sprite.center_y = at[:2]
+                self._face(sprite, next((r[3] for r in state["players"] if r[0] == eid), None) if state else None)
             self._place(sprite, at, dt)
         for enemy, at in (enemies or {}).items():  # (M4-4: walking on the server; shown as peers are, never predicted)
             self._place(self.sprites[enemy], at, dt)
@@ -261,6 +263,17 @@ class SceneView:
                 drop.center_x, drop.center_y = x, y
                 drop.mesh_id = drop.mesh_name = f"drop:{enemy}"
                 self.scene.entities.enqueue_spawn(drop, layer_name="entities", is_solid=False)
+
+    @staticmethod
+    def _face(sprite: Any, facing: int | None) -> None:
+        """A new avatar faces the way its row says (an arrival's facing, E18: the server turned it as single-player
+        does); from then on its Animator turns it by how it moves. (Its Animator's set_facing, as
+        PlayerController.face sets it in single-player.)"""
+        if facing is None:
+            return
+        for behaviour in getattr(sprite, "mesh_behaviours_runtime", None) or ():
+            if callable(setter := getattr(behaviour, "set_facing", None)):
+                setter(FACING_NAMES[facing])
 
     def _place(self, sprite: Any, at: tuple[float, float, float, str | None], dt: float) -> None:
         """A body where the server's row puts it (x, y, elevation, floor), its Animator walking or standing by how far

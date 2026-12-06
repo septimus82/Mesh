@@ -17,6 +17,7 @@ Markdown, on stdout.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -33,7 +34,7 @@ from .scene_room import (
     project_files,
     strip_unknown,
 )
-from .world import KEY, MAX_INSTANCES, WORLD_FILE, _door, scene_file, world_rooms
+from .world import KEY, MAX_INSTANCES, WORLD_FILE, _door, arrival, scene_file, start_arrival, world_rooms
 
 
 def rooms_of(root: Path, world_file: str) -> dict[str, str]:
@@ -74,8 +75,9 @@ def stripped(copy: Path, files: dict[str, bytes], rel: str) -> tuple[list[str], 
     return remaining, [f"{u}: taken off" for u in unknown] + left
 
 
-def doors(scene: dict[str, Any], rooms: dict[str, str]) -> list[str]:
-    """Why the world server (N7) would refuse the room's doors (mesh_net.world's own door rule, each door)."""
+def doors(scene: dict[str, Any], rooms: dict[str, str], scenes: dict[str, dict[str, Any]] | None = None) -> list[str]:
+    """Why the world server (N7) would refuse the room's doors (mesh_net.world's own door rule, each door; and given
+    ``scenes``, {room key: its loaded scene}, an arrival nothing in its room answers: mesh_net.world.arrival)."""
     found = []
     for e in scene["entities"]:
         cfg = config(e, "SceneTransition")
@@ -88,7 +90,27 @@ def doors(scene: dict[str, Any], rooms: dict[str, str]) -> list[str]:
             continue
         if door.target not in rooms:
             found.append(f"door '{door.id}' leads to '{door.target}', which is not a room of this world")
+        elif door.spawn and scenes and door.target in scenes and arrival(scenes[door.target], door.spawn) is None:
+            found.append(f"door '{door.id}' arrives at '{door.spawn}', which room '{door.target}' lacks")
     return found
+
+
+def start_spawn(copy: Path, world_file: str, rooms: dict[str, str], scenes: dict[str, dict[str, Any]]) -> list[str]:
+    """Why the world server would refuse the world's ``start_spawn`` (mesh_net.world.start_arrival), if its start
+    room loads."""
+    world = json.loads((copy / world_file).read_text(encoding="utf-8"))
+    if not isinstance(world, dict) or not world.get("start_spawn") or world.get("start_scene") not in scenes:
+        return []
+    start = world["start_scene"]
+    try:
+        proto = SceneRoom(copy / scene_file(copy, rooms[start]), copy)
+    except Unsupported:  # (the room's own refusals: said in its section)
+        return []
+    try:
+        start_arrival(world, proto, scenes[start])
+    except Unsupported as exc:
+        return exc.reasons
+    return []
 
 
 def section(title: str, lines: list[str]) -> list[str]:
@@ -110,8 +132,7 @@ def audit(project: Path, world_file: str = WORLD_FILE) -> str:
         world += [f"room key '{k}' is not a short lower-case key" for k in rooms if not KEY.fullmatch(k)]
     else:
         out.append(f"No world file (`{world_file}`): every scene file in the project's scene folders, {len(rooms)}.")
-    out += ["", "World server (`--expedition`-style, N7): " + ("refused: " + "; ".join(world) if world else
-                                                              "no world-level refusal") + ".", ""]
+    verdict_at = len(out)  # (the world-level verdict, once the copy has said whether its start spawn is found)
     rows, sections = [], []
     skipped: list[str] = []
     files = project_files(root, skipped)
@@ -119,6 +140,14 @@ def audit(project: Path, world_file: str = WORLD_FILE) -> str:
         out += ["Files a copy of the project leaves out (no server or window reads them; a room that needs one is "
                 "refused or misses it):", *[f"- {line}" for line in skipped], ""]
     with disposable_project(files, scaffold=False) as copy:
+        scenes: dict[str, dict[str, Any]] = {}  # every room that loads, for the doors' arrivals
+        for key, rel in rooms.items():
+            try:
+                scenes[key] = load_scene(copy / scene_file(copy, rel), [], [])[1]
+            except Unsupported:
+                pass  # (said in its own section below)
+        if world_rooms(root, world_file):
+            world += start_spawn(copy, world_file, rooms, scenes)
         for key, rel in rooms.items():
             dropped: list[str] = []
             try:
@@ -141,7 +170,7 @@ def audit(project: Path, world_file: str = WORLD_FILE) -> str:
             part += section(f"With `--strip-unsupported` ({DEGRADED}, never real play) it loads, leaving out:",
                             left if refused and not remaining else [])
             part += section(f"With `--strip-unsupported` ({DEGRADED}) still refused:", remaining)
-            part += section("Doors the world server (N7) would refuse:", doors(scene, rooms))
+            part += section("Doors the world server (N7) would refuse:", doors(scene, rooms, scenes))
             part += section("Entities this engine's loader leaves out (neither the server nor a window has them):",
                             dropped)
             part += section("Behaviours this engine doesn't know (a game's own; `--strip-unsupported` takes them off):",
@@ -149,6 +178,8 @@ def audit(project: Path, world_file: str = WORLD_FILE) -> str:
             part += section("Behaviours that do NOT run online (drawn in the windows, doing nothing):",
                             ignored_lines(scene))
             sections += [*part, ""]
+    out[verdict_at:verdict_at] = ["", "World server (`--expedition`-style, N7): " + (
+        "refused: " + "; ".join(world) if world else "no world-level refusal") + ".", ""]
     accepted = sum(1 for r in rows if "**loads**" in r)
     out += [f"{accepted} of {len(rooms)} rooms load as they are.", "",
             "| Room | Server | With --strip-unsupported (degraded diagnostic) | Entities left out | Unknown behaviours |",

@@ -59,7 +59,7 @@ room instance is already a self-contained object a future process could host).
 
 - **Room definitions.** At start the world loads every room in the world file once (an N6 `SceneRoom` each, with all
   N6 refusals), plus its doors and arrival markers. Every door must lead to a room in the world and to an arrival
-  marker that exists there, and must be a walk-in door with an authored area (`passage` / `map_art` style):
+  that exists there (see "Arrivals" below), and must be a walk-in door with an authored area (`passage` / `map_art` style):
   a picture door's area is Arcade's hit box, which the server cannot compute without Arcade (the same reason N6
   refuses picture hit boxes). Unsupported doors are refused at load.
 - **Room kinds** come from the world file's existing `tags`: a room tagged `expedition` is instanced per party;
@@ -198,6 +198,36 @@ Alternating full runs of the test came out 8/8 on each. The evidence points to t
 it cannot rule out a small difference. Making N6's test walk in short steps near the gap (as N7's test does) would
 remove the margin problem; that change is outside N7.
 
+## Arrivals: position, height and facing (Online Step 3, S3-1)
+
+The server places a player as single-player does, every time (`mesh_net.world.room_defs`, `arrival`,
+`start_arrival`; worked out once at load):
+
+- **Through a door**: the door's `spawn_id`, found by single-player's own `resolve_spawn_target`
+  (`engine/scene_runtime/spawn.py:61-93`) in its order: a `spawn_point` marker by `spawn_id` or name, then any object
+  by id, by a TriggerZone's `zone_id`, by name, last the scene's `spawns` entry (by key, else `default`; this engine's
+  scene schema refuses a `spawns` key, so no room that loads has one). Case and spaces are ignored except for
+  `spawns` keys. The objects are the room's entities as a window spawns them (`entity_factory`), at their saved x/y,
+  in file order. Nothing found: refused at load, naming the door; `mesh_net.audit` names the same door.
+- **Height and facing** (E18, `spawn.arrive`, `spawn.py:139-157`): in an HD-2D room the floor under the player there
+  nearest the spot's saved elevation (unchanged); the spot's `facing` turns the player as `PlayerController.face`
+  does (`engine/behaviours/player_controller.py:212-236`): up, down, left, right, and a diagonal as its nearest
+  cardinal (up_right and down_right: right; up_left and down_left: left). The scene schema refuses any other value.
+  No `facing`: a new player's (down). The facing is the avatar's on the server and every snapshot row's
+  (`[entity, x, y, facing, ...]`, unchanged wire), so all windows agree.
+- **A door without a `spawn_id`**: where the destination room has its player, facing down (no arrival), as before.
+- **Starting** (a new player, one sent back to the start room on leaving a party's expedition, and one whose
+  retained room is gone on resuming): single-player starts a game at the world file's `start_spawn`
+  (`engine/game_runtime/scene_flow.py:62-77`), found and landed as a door's arrival, so the server does too; without
+  one, where the start room has its player, as before. A `start_spawn` that isn't found, or where a player can't
+  stand (HD-2D), refuses the world at load; the audit says so at world level. A resume within the retention time
+  keeps the player's position and facing.
+- **Windows**: a window turns a new avatar (its own on entering a room, or a peer arriving) to its row's facing
+  (`mesh_net/scene_client.py` `SceneView._face`, its Animator's `set_facing`); from then on the Animator turns it by
+  how it moves, as before. Limits: the wire carries four facings, so an 8-way Animator shows an arrival's diagonal as
+  its cardinal online (single-player shows the diagonal itself); and a turn in place without moving (pressing into
+  a wall) is the server's but not shown, as before.
+
 ## Single-player findings and limits
 
 - **Room memory in a network client.** Single-player room memory records objects removed during play and leaves them
@@ -210,8 +240,8 @@ remove the margin problem; that change is outside N7.
   (`tooling/net_world_probe.py`) ignores deactivation. Whether a visible window loses focus on a room change was not
   checked by desktop automation (not authorised on the owner's machine).
 - Picture doors, doors used with E, event or one-shot doors, HD-2D rooms and flag-gated objects are refused at load.
-  A door's `spawn_id` must name an arrival marker in the destination (single-player falls back to the room's
-  default position instead).
+  A door's `spawn_id` must name something single-player finds in the destination (see "Arrivals"); where nothing
+  answers, single-player logs it and leaves the player where the room has it, but the world is refused.
 - Loot does not travel between rooms: there are no inventories (out of scope). A player who leaves a room leaves
   its loot held by nobody.
 - Instances are a shared budget: 8 including the hub, and a one-person party gets its own expedition. A few solo

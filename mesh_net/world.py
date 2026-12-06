@@ -22,12 +22,14 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from . import persistence
 from . import protocol as wire
 from .scene_room import (
     BOUND,
+    FACING_NAMES,
     Body,
     Player,
     SceneRoom,
@@ -108,6 +110,11 @@ class Door:
         return same_level(self.world, self.level, body)
 
 
+# Where a player arrives (_arrive): x, y, the HD-2D elevation it lands at (px; None: the template's) and its facing
+# (an index into FACINGS; None: as a new player faces)
+Arrival = tuple[float, float, float | None, int | None]
+
+
 @dataclass
 class RoomDef:
     key: str
@@ -116,7 +123,7 @@ class RoomDef:
     expedition: bool
     proto: SceneRoom  # validated at load; every instance starts as a copy of it
     doors: list[Door]
-    arrivals: dict[str, tuple[float, float, float | None]]  # spawn id (lower case) -> marker position, landing (px)
+    arrivals: dict[str, Arrival]  # spawn id (as a door into this room names it) -> where it arrives (_arrive)
     drop_tables: dict[str, dict[str, Any] | None]  # enemy id -> DropTable settings (rolled anew per instance)
 
 
@@ -204,28 +211,26 @@ def project_copy(root: Path, scene: str, world_file: str = WORLD_FILE) -> tuple[
     return files, rel, skipped
 
 
-def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[str, dict[str, RoomDef]]:
-    """Every room of the world file, validated as one world: (start key, {key: RoomDef}). ``queue``: the rooms'
-    input-queue settings (SceneRoom: depth, hold, drain) and lag compensation (rewind)."""
+def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[str, Arrival, dict[str, RoomDef]]:
+    """Every room of the world file, validated as one world: (start key, where a player starts there, {key:
+    RoomDef}). ``queue``: the rooms' input-queue settings (SceneRoom: depth, hold, drain) and lag compensation
+    (rewind)."""
     world = json.loads((root / world_file).read_text(encoding="utf-8"))
     scenes = world.get("scenes")
     if not isinstance(scenes, dict) or not scenes or len(scenes) > MAX_INSTANCES:
         raise Unsupported(f"the world needs 1 to {MAX_INSTANCES} rooms")
     defs: dict[str, RoomDef] = {}
+    loaded: dict[str, dict[str, Any]] = {}
     for key, entry in sorted(scenes.items()):
         if not KEY.fullmatch(str(key)) or not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
             raise Unsupported(f"room '{key}' needs a short lower-case key and a scene path")
         path = root / entry["path"]
         proto = SceneRoom(path, root, **queue)  # every N6 refusal applies
         _, scene = load_scene(path)
+        loaded[key] = scene
         proto.ignored = ignored_lines(scene, world=True)  # (its doors run here)
         doors: list[Door] = []
-        arrivals: dict[str, tuple[float, float, float | None]] = {}
         for e in scene["entities"]:
-            if str(e.get("tag") or "").strip().lower() == "spawn_point":  # engine.scene_runtime.spawn.find_spawn_marker
-                marker = str(e.get("spawn_id") or e.get("name") or "").strip().lower()
-                if marker and marker not in arrivals:
-                    arrivals[marker] = (float(e["x"]), float(e["y"]), _landing(proto, e))
             cfg = config(e, "SceneTransition")
             if cfg is not None:
                 door = _door(e, {**{k: e[k] for k in e if k in ("target_scene", "spawn_id")}, **cfg})
@@ -236,19 +241,92 @@ def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[s
                     door = dataclasses.replace(door, world=proto.world, level=door_level(proto.world, area))
                 doors.append(door)
         tags = entry.get("tags") or []
-        defs[key] = RoomDef(key, entry["path"], str(entry.get("label") or key), EXPEDITION_TAG in tags, proto, doors, arrivals,
+        defs[key] = RoomDef(key, entry["path"], str(entry.get("label") or key), EXPEDITION_TAG in tags, proto, doors, {},
                             {i: config(e, "DropTable") for e in scene["entities"] if (i := e.get("id")) in proto.enemies})
     for d in defs.values():
         for door in d.doors:
             target = defs.get(door.target)
             if target is None:
                 raise Unsupported(f"door '{door.id}' leads to '{door.target}', which is not a room of this world")
-            if door.spawn and door.spawn.lower() not in target.arrivals:
-                raise Unsupported(f"door '{door.id}' arrives at '{door.spawn}', which room '{door.target}' lacks")
+            if door.spawn and door.spawn not in target.arrivals:
+                target.arrivals[door.spawn] = _arrive(target.proto, loaded[door.target], door.spawn, (
+                    f"door '{door.id}' arrives at '{door.spawn}', which room '{door.target}' lacks"))
     start = world.get("start_scene")
     if start not in defs or defs[start].expedition:
         raise Unsupported("the world's start room must be one of its rooms and not an expedition")
-    return start, defs
+    return start, start_arrival(world, defs[start].proto, loaded[start]), defs
+
+
+def start_arrival(world: dict[str, Any], proto: SceneRoom, scene: dict[str, Any]) -> Arrival:
+    """Where a player starts in the world's start room (``proto``, its ``scene``), as single-player starts a game
+    there (engine.game_runtime.scene_flow.start_game): at the world's ``start_spawn`` (arrival: E18's floor and
+    facing), else where the room has its player. Unsupported where that spawn is not found or can't be stood on."""
+    spawn, start = str(world.get("start_spawn") or ""), world.get("start_scene")
+    if not spawn:
+        return (*proto.spawn, None, None)
+    begin = _arrive(proto, scene, spawn, f"the world's start spawn '{spawn}' is not in room '{start}'")
+    if not proto.stands(Body(begin[0], begin[1], *proto.size,
+                             proto.template if begin[2] is None else {**proto.template, "elevation": begin[2]})):
+        raise Unsupported(f"the world's start spawn '{spawn}' is where a player can't stand in room '{start}'")
+    return begin
+
+
+def arrival(scene: dict[str, Any], spawn_id: str) -> tuple[float | None, float | None, dict[str, Any]] | None:
+    """Where single-player puts a player arriving at ``spawn_id`` in ``scene`` (engine.scene_runtime.spawn.
+    apply_pending_spawn_point), found by its own resolve_spawn_target, in its order: a ``spawn_point`` marker by
+    spawn_id or name, then any object by id, by a TriggerZone's zone_id, by name, last the scene's ``spawns`` entry
+    (by key, else its ``default``). (x, y, the spot it arrives with: E18 reads its elevation and facing); x or y None:
+    the player's own (a ``spawns`` entry without it). None: nothing there (single-player logs it and leaves the
+    player where the room has it; the world server refuses the world). The objects are the scene's entities as a
+    window spawns them (entity_factory: name, tag and behaviour settings; at their x/y, since an arrival happens as
+    the room loads), in file order."""
+    from engine.behaviours.utils import (  # noqa: PLC0415
+        build_behaviour_config_map,
+        prepare_behaviour_configs,
+        prune_optional_behaviour_defaults,
+        strip_behaviour_metadata,
+    )
+    from engine.scene_index import SceneIndex  # noqa: PLC0415
+    from engine.scene_runtime.spawn import resolve_spawn_target  # noqa: PLC0415
+
+    sprites = []
+    for e in scene["entities"]:
+        raw = [prune_optional_behaviour_defaults(c)
+               for c in prepare_behaviour_configs(e.get("behaviours", []), include_metadata=True)]
+        data = {**e, "behaviours": [strip_behaviour_metadata(c) for c in raw]}
+        data["behaviour_config"] = build_behaviour_config_map(data, raw)
+        sprites.append(SimpleNamespace(mesh_tag=data.get("tag"), mesh_entity_data=data,
+                                       mesh_name=data.get("mesh_name") or data.get("name") or data.get("prefab_id"),
+                                       center_x=float(e.get("x", 0)), center_y=float(e.get("y", 0))))
+    found = resolve_spawn_target(spawn_id, all_sprites=sprites, scene_index=SceneIndex.build_from_sprites(sprites),
+                                 scene_data=scene)
+    if found.marker is not None:
+        return found.marker.center_x, found.marker.center_y, found.marker.mesh_entity_data
+    if found.spawn is not None:
+        x, y = found.spawn.get("x"), found.spawn.get("y")
+        return None if x is None else float(x), None if y is None else float(y), found.spawn
+    return None
+
+
+def _arrive(proto: SceneRoom, scene: dict[str, Any], spawn_id: str, refusal: str) -> Arrival:
+    """A player arriving at ``spawn_id`` in the room (arrival), as single-player's spawn.arrive lands and turns it
+    (E18); Unsupported(``refusal``) where nothing is found."""
+    found = arrival(scene, spawn_id)
+    if found is None:
+        raise Unsupported(refusal)
+    x, y, spot = found
+    x, y = proto.spawn[0] if x is None else x, proto.spawn[1] if y is None else y
+    return x, y, _landing(proto, x, y, spot), _facing(spot)
+
+
+def _facing(spot: dict[str, Any]) -> int | None:
+    """The facing (an index into FACINGS) PlayerController.face turns a player to for a spot's ``facing``: up, down,
+    left, right, or an 8-way diagonal as its nearest cardinal (NEAREST_4: up_right is right). None for none or
+    anything else: the facing is left as it is (single-player logs a facing it can't take)."""
+    from engine.behaviours.animator import FACINGS_8, NEAREST_4  # noqa: PLC0415
+
+    wanted = str(spot.get("facing") or "").strip().lower()
+    return FACING_NAMES.index(NEAREST_4.get(wanted, wanted)) if wanted in FACINGS_8 else None
 
 
 def _door(entity: dict[str, Any], cfg: dict[str, Any]) -> Door:
@@ -273,18 +351,18 @@ def _door(entity: dict[str, Any], cfg: dict[str, Any]) -> Door:
     return Door(str(name), target, spawn, float(entity["x"]), float(entity["y"]), w / 2, h / 2)
 
 
-def _landing(proto: SceneRoom, marker: dict[str, Any]) -> float | None:
-    """The elevation (px) a player arriving at ``marker`` stands at in an HD-2D room, as single-player has it
-    (engine.scene_runtime.spawn.arrive, E18): the floor under the template's feet there nearest the marker's saved
-    elevation. None in a 2D room (the template's own, as before)."""
+def _landing(proto: SceneRoom, x: float, y: float, spot: dict[str, Any]) -> float | None:
+    """The elevation (px) a player arriving at x, y (``spot``: the arrival's marker or ``spawns`` entry) stands at in
+    an HD-2D room, as single-player has it (engine.scene_runtime.spawn.arrive, E18): the floor under the template's
+    feet there nearest the spot's saved elevation. None in a 2D room (the template's own, as before)."""
     if proto.world is None:
         return None
     from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415
     from engine.hd2d.world import elevation_of, floor_near  # noqa: PLC0415
     from engine.physics_model import entity_aabb  # noqa: PLC0415
 
-    feet = entity_aabb(Body(float(marker["x"]), float(marker["y"]), *proto.size, proto.template))
-    return round(floor_near(proto.world, feet.x, feet.y, elevation_of(Body(0.0, 0.0, 0.0, 0.0, marker)))
+    feet = entity_aabb(Body(x, y, *proto.size, proto.template))
+    return round(floor_near(proto.world, feet.x, feet.y, elevation_of(Body(0.0, 0.0, 0.0, 0.0, spot)))
                  * PIXELS_PER_METRE, 3)
 
 
@@ -300,7 +378,8 @@ class World:
         room's input queue (mesh_net.scene_room.queue_settings; None: the defaults). ``rewind``: every room's lag
         compensation (M4-5; None: mesh_net.scene_room.REWIND). Each room instance keeps its own history."""
         self.root = root
-        self.start, self.defs = room_defs(root, world_file, depth=depth, hold=hold, drain=drain, rewind=rewind)
+        self.start, self.begin, self.defs = room_defs(root, world_file, depth=depth, hold=hold, drain=drain,
+                                                      rewind=rewind)
         self.progress = persistence.Progress.open(root, self.defs, store, rules) if store is not None else None
         identities = sorted([key, d.proto.identity, d.expedition] for key, d in self.defs.items())
         self.identity = hashlib.sha256(json.dumps(identities).encode()).hexdigest()
@@ -397,7 +476,7 @@ class World:
             if inst is not None and allowed and player is not None:
                 self._enter(m, inst, player)
             else:
-                self._enter(m, self.hub, self._fresh(self.hub, self.hub.room.spawn))
+                self._enter(m, self.hub, self._started())
             if m.party is not None:
                 self._fix_leader(self.parties[m.party])
         else:
@@ -408,7 +487,7 @@ class World:
             self.members[m.pid] = m
             if progress is not None and state is not None:
                 progress.bind(m.pid, state)
-            self._enter(m, self.hub, self._fresh(self.hub, self.hub.room.spawn))
+            self._enter(m, self.hub, self._started())
         credential = secrets.token_hex(32)
         self._log("resume" if resume is not None else "connect", m.pid, m.instance or "")
         m.token = credential  # kept, but only usable once this connection ends (disconnect files it)
@@ -431,11 +510,21 @@ class World:
         if m.party is not None:
             self._fix_leader(self.parties[m.party])
 
-    def _fresh(self, inst: Instance, at: tuple[float, float], elevation: float | None = None) -> Player:
+    def _fresh(self, inst: Instance, at: tuple[float, float], elevation: float | None = None,
+               facing: int | None = None) -> Player:
         template = dict(inst.room.template)  # (its own elevation, unless an arrival gives one)
         if elevation is not None:
             template["elevation"] = elevation
-        return Player(Body(at[0], at[1], *self.sizes[inst.key], template))
+        player = Player(Body(at[0], at[1], *self.sizes[inst.key], template))
+        if facing is not None:  # (else as a new player faces, as single-player's new PlayerController)
+            player.facing = facing
+        return player
+
+    def _started(self) -> Player:
+        """A player placed in the start room as single-player starts a game there (room_defs: the world's
+        ``start_spawn``, else where the room has its player)."""
+        x, y, elevation, facing = self.begin
+        return self._fresh(self.hub, (x, y), elevation, facing)
 
     def _enter(self, m: Member, inst: Instance, player: Player) -> None:
         m.eid = inst.room.join(player)
@@ -538,10 +627,11 @@ class World:
         # (The hub always has room: online players <= MAX_CONNECTIONS == one room's MAX_PLAYERS.)
         if inst is not None and inst.party == party.id:  # their access to the party's expedition ends with it
             if m.online:
-                self._move(m, inst, self.hub, self.hub.room.spawn)
+                x, y, elevation, facing = self.begin
+                self._move(m, inst, self.hub, (x, y), elevation, facing)
                 self._notice(m, "left_expedition")
             else:
-                m.instance, m.player = self.hub.id, self._fresh(self.hub, self.hub.room.spawn)
+                m.instance, m.player = self.hub.id, self._started()
         if not party.members:
             self._dissolve(party)
         else:
@@ -561,7 +651,7 @@ class World:
             pending.pop(party.id, None)
         for inst in [i for i in self.instances.values() if i.party == party.id]:
             for m in [m for m in self.members.values() if m.instance == inst.id]:
-                m.instance, m.player = self.hub.id, self._fresh(self.hub, self.hub.room.spawn)  # (retained only)
+                m.instance, m.player = self.hub.id, self._started()  # (retained only)
             self._destroy(inst)
 
     def _log(self, event: str, pid: int, detail: str = "") -> None:
@@ -609,7 +699,7 @@ class World:
         d = self.defs[key]
         # Single-player's arrival (engine.scene_runtime.spawn: the marker's x/y, and in an HD-2D room the floor there
         # nearest the marker's saved elevation, E18: _landing). Where it can't stand there, refused
-        x, y, z = d.arrivals[door.spawn.lower()] if door.spawn else (*d.proto.spawn, None)
+        x, y, z, facing = d.arrivals[door.spawn] if door.spawn else (*d.proto.spawn, None, None)
         at = (x, y)
         template = d.proto.template if z is None else {**d.proto.template, "elevation": z}
         if not d.proto.stands(Body(x, y, *self.sizes[key], template)):
@@ -633,18 +723,19 @@ class World:
                 return self._refuse(m, TransferResult.FAILED)
         if len(target.room.players) >= wire.MAX_PLAYERS:
             return self._refuse(m, TransferResult.FULL)
-        return TransferResult.MOVED if self._move(m, source, target, at, z) else self._refuse(m, TransferResult.FAILED)
+        moved = self._move(m, source, target, at, z, facing)
+        return TransferResult.MOVED if moved else self._refuse(m, TransferResult.FAILED)
 
     def _refuse(self, m: Member, result: TransferResult) -> TransferResult:
         self._notice(m, result.value)
         return result
 
     def _move(self, m: Member, source: Instance, target: Instance, at: tuple[float, float],
-              elevation: float | None = None) -> bool:
-        """Leave ``source``, join ``target`` at ``at`` (and ``elevation`` px, if given); on any failure joining, back
-        where they stood (False)."""
+              elevation: float | None = None, facing: int | None = None) -> bool:
+        """Leave ``source``, join ``target`` at ``at`` (and ``elevation`` px and ``facing``, if given); on any failure
+        joining, back where they stood (False)."""
         assert m.eid is not None
-        player = self._fresh(target, at, elevation)  # (built before anything changes)
+        player = self._fresh(target, at, elevation, facing)  # (built before anything changes)
         old = source.room.leave(m.eid)  # no input for the old room applies from here on
         source.touching.pop(m.eid, None)
         present = set(target.room.players)
