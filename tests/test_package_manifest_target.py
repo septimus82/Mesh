@@ -249,3 +249,58 @@ def test_deeply_nested_json_is_refused_without_a_traceback(project: Path, tmp_pa
     target.write_bytes(b"[" * (1024 * 1024))
     assert _package(tmp_path / "pkg", target) == 1
     assert target.read_bytes() == b"[" * (1024 * 1024) and not (tmp_path / "pkg").exists()
+
+
+def _sealed_b_then_a_targets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_target: Any) -> tuple[Path, Path, int]:
+    """Repo B packages into dist/pkg; repo A is then run with --manifest ``make_target(B's package)``. Returns
+    (B's package, the target, A's exit code)."""
+    repos = {name: _repo(tmp_path / name) for name in ("a", "b")}
+    current = {"root": repos["b"]}
+    monkeypatch.setattr(pp, "_resolve_repo_root", lambda start: current["root"])
+    monkeypatch.chdir(repos["b"])
+    assert int(main(["package-player", "--out", "dist/pkg"])) == 0
+    pkg = repos["b"] / "dist" / "pkg"
+    target = make_target(pkg)
+    current["root"] = repos["a"]
+    monkeypatch.chdir(repos["a"])
+    return pkg, target, int(main(["package-player", "--out", "dist/pkg", "--manifest", str(target)]))
+
+
+def _assert_b_untouched_and_rebuilds(pkg: Path, before: dict[str, bytes], monkeypatch: pytest.MonkeyPatch) -> None:
+    assert {p.relative_to(pkg).as_posix(): p.read_bytes() for p in pkg.rglob("*") if p.is_file()} == before
+    monkeypatch.chdir(pkg.parents[1])
+    monkeypatch.setattr(pp, "_resolve_repo_root", lambda start: pkg.parents[1])
+    assert int(main(["package-player", "--out", "dist/pkg"])) == 0  # (still sealed: replaced, not refused)
+
+
+@pytest.mark.parametrize("sub", ["engine/m.json", "newdir/m.json", "scenes/a/b/m.json"])
+def test_a_manifest_deeper_inside_another_sealed_package_is_refused(
+        sub: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def snapshot(pkg: Path) -> Path:
+        snapshots.append({p.relative_to(pkg).as_posix(): p.read_bytes() for p in pkg.rglob("*") if p.is_file()})
+        return pkg / sub
+
+    snapshots: list[dict[str, bytes]] = []
+    pkg, target, rc = _sealed_b_then_a_targets(tmp_path, monkeypatch, snapshot)
+    assert rc == 1 and not target.exists() and "sealed package" in capsys.readouterr().out
+    _assert_b_untouched_and_rebuilds(pkg, snapshots[0], monkeypatch)
+
+
+def test_a_junction_into_another_sealed_packages_subfolder_is_refused(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    snapshots: list[dict[str, bytes]] = []
+
+    def via_link(pkg: Path) -> Path:
+        snapshots.append({p.relative_to(pkg).as_posix(): p.read_bytes() for p in pkg.rglob("*") if p.is_file()})
+        link = tmp_path / "elsewhere"
+        if sys.platform == "win32":
+            import _winapi
+
+            _winapi.CreateJunction(str(pkg / "engine"), str(link))
+        else:
+            link.symlink_to(pkg / "engine", target_is_directory=True)
+        return link / "m.json"
+
+    pkg, target, rc = _sealed_b_then_a_targets(tmp_path, monkeypatch, via_link)
+    assert rc == 1 and "sealed package" in capsys.readouterr().out
+    _assert_b_untouched_and_rebuilds(pkg, snapshots[0], monkeypatch)

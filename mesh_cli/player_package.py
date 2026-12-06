@@ -192,8 +192,9 @@ def _replaceable_manifest(target: Path, package_root: str, out_root: Path) -> st
     journal = Path(os.path.realpath(_journal_path(out_root)))
     if any(real.is_relative_to(folder) for folder in work) or real in (journal, journal.with_name(journal.name + ".tmp")):
         return f"{target} is inside this export's own working files"
-    if os.path.lexists(target.parent / "bundle_manifest.json"):
-        return f"{target} would be added to the sealed package in {target.parent}"
+    for folder in real.parents:  # (real is resolved, so a link into a package is seen; folders not made yet are walked too)
+        if (folder / "bundle_manifest.json").is_file():
+            return f"{target} would be added to the sealed package in {folder}"
     if not os.path.lexists(target):
         return None
     if target.is_symlink():
