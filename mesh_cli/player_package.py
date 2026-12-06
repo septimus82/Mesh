@@ -178,13 +178,22 @@ def _is_own_previous_manifest(data: object, package_root: str) -> str | None:
     return None
 
 
-def _replaceable_manifest(target: Path, package_root: str) -> str | None:
+def _replaceable_manifest(target: Path, package_root: str, out_root: Path) -> str | None:
     """Why the package manifest may not be written to ``target`` outside the output (None when it may)."""
     ancestor = target.parent
     while not os.path.lexists(ancestor) and ancestor != ancestor.parent:
         ancestor = ancestor.parent
     if not ancestor.is_dir():
         return f"{target} cannot be created: {ancestor} is not a folder"
+    from engine.tooling.export_bundle import _journal_path, _staging_paths
+
+    real = Path(os.path.realpath(target))
+    work = [Path(os.path.realpath(folder)) for folder in _staging_paths(out_root)]
+    journal = Path(os.path.realpath(_journal_path(out_root)))
+    if any(real.is_relative_to(folder) for folder in work) or real in (journal, journal.with_name(journal.name + ".tmp")):
+        return f"{target} is inside this export's own working files"
+    if os.path.lexists(target.parent / "bundle_manifest.json"):
+        return f"{target} would be added to the sealed package in {target.parent}"
     if not os.path.lexists(target):
         return None
     if target.is_symlink():
@@ -197,8 +206,8 @@ def _replaceable_manifest(target: Path, package_root: str) -> str | None:
         data = json.loads(target.read_text(encoding="utf-8"))
     except OSError as exc:
         return f"{target} already exists and cannot be read ({exc})"
-    except ValueError:
-        return f"{target} already exists and is not JSON"
+    except (ValueError, RecursionError):
+        return f"{target} already exists and is not JSON that can be parsed"
     if reason := _is_own_previous_manifest(data, package_root):
         return f"{target} already exists and {reason}; it is not an earlier manifest of this package"
     return None
@@ -226,7 +235,7 @@ def package_player_bundle(
     external = not Path(os.path.abspath(manifest_target)).is_relative_to(out_root)  # (_manifest_target resolves links)
     print(f"[Mesh][PackagePlayer] out: {out_root}")
     print(f"[Mesh][PackagePlayer] manifest: {manifest_target}")
-    if external and (problem := _replaceable_manifest(manifest_target, package_root)):
+    if external and (problem := _replaceable_manifest(manifest_target, package_root, out_root)):
         print(f"[Mesh][PackagePlayer] ERROR: {problem}; nothing was changed")
         return 1
     pending: dict[str, Any] = {}
@@ -246,7 +255,7 @@ def package_player_bundle(
         return 1
     if external:  # only after the package is published; re-checked, as the file may have changed during the build
         late = f"the package was built in {out_root} but the manifest was not written"
-        if problem := _replaceable_manifest(manifest_target, package_root):
+        if problem := _replaceable_manifest(manifest_target, package_root, out_root):
             print(f"[Mesh][PackagePlayer] ERROR: {problem}; {late}")
             return 1
         try:

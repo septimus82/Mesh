@@ -183,7 +183,11 @@ def test_a_manifest_inside_the_output_still_works(project: Path, tmp_path: Path)
 def test_a_failed_build_writes_no_manifest_and_keeps_the_old_one(
         project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     manifest = tmp_path / "neighbour" / "m.json"
-    assert _package(tmp_path / "pkg", manifest) == 0
+    previous = _own_manifest(tmp_path / "pkg")  # (this package's own, then made different from what a build writes)
+    previous["included_files"] = ["engine/old.py"]
+    previous["checks"] = {**previous["checks"], "file_count": 1}
+    manifest.parent.mkdir()
+    manifest.write_text(json.dumps(previous), encoding="utf-8")
     old = manifest.read_bytes()
 
     def failing(*args: object, **kwargs: object) -> object:
@@ -201,3 +205,47 @@ def test_the_default_manifest_is_still_written_into_the_package(project: Path, t
     out = tmp_path / "out" / "pkg"
     assert _package(out) == 0
     assert json.loads((out / "manifest.json").read_text(encoding="utf-8"))["created_by"] == "mesh_cli package-player"
+
+
+def _repo(root: Path) -> Path:
+    for rel, text in {"engine/__init__.py": "", "engine/runtime.py": "A = 1\n", "engine/editor/tool.py": "",
+                      "mesh_cli/__init__.py": "", DEFAULT_SMOKE_SCENE: "{}\n"}.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    return root
+
+
+def test_another_repos_in_package_manifest_is_refused_and_stays_sealed(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    repos = {name: _repo(tmp_path / name) for name in ("a", "b")}
+    roots = {"current": repos["b"]}
+    monkeypatch.setattr(pp, "_resolve_repo_root", lambda start: roots["current"])
+    monkeypatch.chdir(repos["b"])
+    assert int(main(["package-player", "--out", "dist/pkg"])) == 0
+    theirs = repos["b"] / "dist" / "pkg" / "manifest.json"
+    before = theirs.read_bytes()
+    roots["current"] = repos["a"]
+    monkeypatch.chdir(repos["a"])
+    assert int(main(["package-player", "--out", "dist/pkg", "--manifest", str(theirs)])) == 1
+    assert theirs.read_bytes() == before and "sealed package" in capsys.readouterr().out
+    roots["current"] = repos["b"]
+    monkeypatch.chdir(repos["b"])
+    assert int(main(["package-player", "--out", "dist/pkg"])) == 0  # (still a sealed bundle: the rebuild replaces it)
+
+
+@pytest.mark.parametrize("name", [".pkg~new/x/m.json", ".pkg~old/m.json", ".pkg~export.json", ".pkg~export.json.tmp"])
+def test_a_manifest_inside_this_runs_working_files_is_refused_up_front(
+        name: str, project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "out" / "pkg"
+    out.parent.mkdir()
+    target = out.parent / name
+    assert _package(out, target) == 1
+    assert not target.exists() and not out.exists()
+    assert "working files" in capsys.readouterr().out
+
+
+def test_deeply_nested_json_is_refused_without_a_traceback(project: Path, tmp_path: Path) -> None:
+    target = tmp_path / "deep.json"
+    target.write_bytes(b"[" * (1024 * 1024))
+    assert _package(tmp_path / "pkg", target) == 1
+    assert target.read_bytes() == b"[" * (1024 * 1024) and not (tmp_path / "pkg").exists()
