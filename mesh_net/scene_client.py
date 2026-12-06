@@ -21,6 +21,7 @@ from engine.interaction import DEFAULT_INTERACT_MAX_DIST
 
 from . import protocol as wire
 from .demo import Arena, open_arena
+from .lan import add_client_arguments, client_target
 from .scene_room import (
     DEGRADED,
     FACINGS,
@@ -387,12 +388,15 @@ def main() -> None:
     parser.add_argument("--strip-unsupported", action="store_true",
                         help="with --project: as the server's, a DEGRADED diagnostic (never real play), marked so in "
                              "the window's title and caption")
+    add_client_arguments(parser)
     args = parser.parse_args()
     if (args.project is None) != (args.scene is None):
         parser.error("--project and --scene go together")
     if args.strip_unsupported and args.project is None:
         parser.error("--strip-unsupported needs --project")
+    server, secret = client_target(parser, args)
     with project_arena(args.project, args.scene, args.strip_unsupported) as arena:
+        arena.server, arena.secret = server, secret
         asyncio.run(arena.run(args.port))
 
 

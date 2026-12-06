@@ -4,15 +4,30 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import ipaddress
 import logging
 import os
 import secrets
+import signal
+import sys
+import time
 from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
 from . import protocol as wire
+from .lan import (
+    LanMode,
+    Metrics,
+    SecretRefused,
+    bindable,
+    lan_interface,
+    local_addresses,
+    peer_allowed,
+    secret_matches,
+    write_secret,
+)
 from .simulation import Player, Room
 
 logger = logging.getLogger(__name__)
@@ -86,6 +101,8 @@ class Server:
         self._lifecycle = asyncio.Lock()
         self.due: float | None = None  # (loop time) when the clock's current tick is due
         self.stalled = 0.0  # seconds the loop was held up beyond a tick, as the clock has counted them
+        self.lan: LanMode | None = None  # (Online Step 2, mesh_net.lan) None: loopback, no peer filter, no join secret
+        self.metrics: Metrics | None = None  # (--metrics)
 
     def held(self) -> float:
         """Seconds this server's loop has been held up beyond a tick (a step, a store write, GC, the process paused),
@@ -110,7 +127,9 @@ class Server:
         async with self._lifecycle:
             if self.listener is not None:
                 raise RuntimeError("server already listening")
-            listener = await asyncio.start_server(self._accept, "127.0.0.1", port, limit=wire.MAX_BYTES, backlog=16)
+            # (every Mesh listener is made here: only 127.0.0.1 or a private address is ever bound, ValueError else)
+            address = bindable(self.lan.address if self.lan is not None else "127.0.0.1")
+            listener = await asyncio.start_server(self._accept, address, port, limit=wire.MAX_BYTES, backlog=16)
             try:
                 clock = asyncio.create_task(self._run_clock())
                 port = int(listener.sockets[0].getsockname()[1])
@@ -125,9 +144,38 @@ class Server:
         if self.listener is None or len(self.connections) >= wire.MAX_PLAYERS:
             writer.transport.abort()
             return
+        if self.lan is not None and not peer_allowed(writer.get_extra_info("peername"), self.lan.networks):
+            peer = writer.get_extra_info("peername")
+            logger.warning("[Mesh][Net] refused a connection from %s: not on %s", peer and peer[0],
+                           ", ".join(map(str, self.lan.networks)))
+            self._note("refused", reason="peer", peer=peer and peer[0])
+            writer.transport.abort()
+            return
+        if self.metrics is not None:
+            self.metrics.count(reader, writer)
         task = asyncio.create_task(self._handle(reader, writer))
         self.connections[task] = writer
         task.add_done_callback(self._finished)
+
+    def _note(self, kind: str, writer: Any = None, **fields: Any) -> None:
+        """A session event for --metrics (a join, a resume, a leave with its connection's ``writer``, a refusal);
+        nothing without it."""
+        if self.metrics is not None:
+            self.metrics.event(kind, writer, **fields)
+
+    def _check_join(self, msg: wire.Message, *keys: str) -> None:
+        """A join frame's fields (wire.fields). A LAN server's join also carries the run's ``secret``, checked after
+        the version (SecretRefused); loopback joins are as before, and one with a ``secret`` is refused."""
+        if self.lan is None:
+            wire.fields(msg, "join", *keys)
+            return
+        given = msg.pop("secret", None)
+        wire.fields(msg, "join", *keys)
+        if not secret_matches(given, self.lan.secret):
+            why = "missing" if given is None else "wrong"  # (never what was sent)
+            logger.warning("[Mesh][Net] refused a join: %s join secret", why)
+            self._note("refused", reason=f"join_secret_{why}")
+            raise SecretRefused(f"{why} join secret")
 
     def _finished(self, task: asyncio.Task[None]) -> None:
         self.connections.pop(task, None)
@@ -140,8 +188,8 @@ class Server:
         try:
             msg = await wire.read(reader)
             try:
-                wire.fields(msg, "join", "resume")
-            except wire.VersionMismatch as exc:
+                self._check_join(msg, "resume")
+            except (wire.VersionMismatch, SecretRefused) as exc:
                 await self._refuse(writer, exc)
                 raise
             key = msg["resume"]
@@ -152,6 +200,7 @@ class Server:
             eid = self.room.join(self.offline[key][1] if key is not None else None)
             self.offline.pop(key, None)  # (only once joined: a refused join keeps the retained character)
             self.peers[eid] = writer
+            self._note("join", player=eid, resume=key is not None)
             writer.write(wire.encode({"v": wire.VERSION, "type": "welcome", "session": secrets.token_hex(16),
                                       "entity": eid, "resume": credential, "state": self.room.snapshot(),
                                       "hz": wire.HZ}))
@@ -168,6 +217,7 @@ class Server:
         finally:
             if eid is not None:
                 del self.peers[eid]
+                self._note("leave", writer, player=eid)
                 self.offline[credential] = (self.room.tick + 30 * wire.HZ, self.room.leave(eid))
             writer.transport.abort()
 
@@ -184,6 +234,7 @@ class Server:
         loop = asyncio.get_running_loop()
         while True:
             await self._next_tick(loop)
+            began = time.perf_counter()
             self.room.step()
             self.offline = {k: v for k, v in self.offline.items() if v[0] > self.room.tick}
             data = wire.encode(self.room.snapshot())
@@ -192,6 +243,8 @@ class Server:
                     writer.transport.abort()
                 elif not writer.is_closing():
                     writer.write(data)
+            if self.metrics is not None:
+                self.metrics.tick(time.perf_counter() - began, self.peers, self.stalled)
 
     async def close(self) -> None:
         async with self._lifecycle:
@@ -226,12 +279,13 @@ class WorldServer(Server):
         try:
             msg = await wire.read(reader)
             try:
-                wire.fields(msg, "join", "resume", *(("character",) if "character" in msg else ()))
+                self._check_join(msg, "resume", *(("character",) if "character" in msg else ()))
                 pid, credential = self.world.connect(msg["resume"], msg.get("character"))
             except Exception as exc:
                 await self._refuse(writer, exc)  # (another protocol version, or mesh_net.persistence.Refused)
                 raise
             self.peers[pid] = writer
+            self._note("join", player=pid, resume=msg["resume"] is not None, room=self.world.members[pid].instance)
             from .world import welcome  # noqa: PLC0415  # (the world's own frame builder)
 
             writer.write(wire.encode(welcome(secrets.token_hex(16), pid, credential, self.world.identity)))
@@ -256,6 +310,7 @@ class WorldServer(Server):
         finally:
             if pid is not None:
                 del self.peers[pid]
+                self._note("leave", writer, player=pid, room=self.world.members[pid].instance)
                 self.world.disconnect(pid)
             writer.transport.abort()
 
@@ -263,6 +318,7 @@ class WorldServer(Server):
         loop = asyncio.get_running_loop()
         while True:
             await self._next_tick(loop)
+            began = time.perf_counter()
             try:
                 self.world.step()
                 self._send(self.world.deliver())
@@ -274,6 +330,8 @@ class WorldServer(Server):
                 for connection in list(self.connections.values()):
                     connection.transport.abort()
                 raise
+            if self.metrics is not None:
+                self.metrics.tick(time.perf_counter() - began, self.peers, self.stalled)
 
     def _send(self, delivery: dict[int, list[wire.Message]]) -> None:
         encoded: dict[int, bytes] = {}  # one encoding per frame object (a room's state is shared by its players)
@@ -291,15 +349,48 @@ class WorldServer(Server):
                 writer.write(data)
 
 
-async def serve(port: int, room: Any = None, host: type[Server] = Server) -> None:
+async def serve(port: int, room: Any = None, host: type[Server] = Server, lan: LanMode | None = None,
+                metrics: Metrics | None = None) -> None:
     server = host(room)
+    server.lan, server.metrics = lan, metrics
     try:
         bound = await server.start(port)
-        print(f"Mesh room listening on 127.0.0.1:{bound}", flush=True)
+        print(f"Mesh room listening on {lan.address if lan else '127.0.0.1'}:{bound}", flush=True)
         assert server.clock is not None
         await server.clock  # runs until stopped; if the room or world fails, the process ends with its error
     finally:
         await server.close()
+        if metrics is not None:
+            metrics.close(server.stalled)
+
+
+def start_lan(interface: ipaddress.IPv4Interface, stack: ExitStack) -> LanMode:
+    """``--lan``'s mode for one run: the bound address, the peers' subnet, and a fresh join secret in a new file (its
+    path printed, never its value; deleted when ``stack`` closes)."""
+    secret_path, secret = write_secret()
+    stack.callback(secret_path.unlink, missing_ok=True)
+    print(f"Mesh LAN TEST (trusted private network only): peers from {interface.network} only. The join secret is an "
+          "admission gate, not secure authentication; the traffic is UNENCRYPTED and observable on the network, so "
+          "disposable keys only", flush=True)
+    print(f"Mesh join secret written to {secret_path} (each client: --join-secret FILE)", flush=True)
+    return LanMode(str(interface.ip), (interface.network,), secret)
+
+
+def open_store(path: Path, lan: bool) -> Any:
+    """``--store``: the character store; on a LAN (``lan``) only a disposable one (its keys cross the network
+    unencrypted). SystemExit naming why it can't be used."""
+    from .characters import CharacterStore, StoreUnavailable  # noqa: PLC0415
+
+    try:
+        store = CharacterStore(path)
+    except StoreUnavailable as exc:
+        raise SystemExit(f"[Mesh][Net] {exc}") from None
+    if lan and not store.disposable:
+        store.close()
+        raise SystemExit(f"[Mesh][Net] --lan serves only a disposable character store, and {path.name} is not one "
+                         "(make one with: python -m mesh_net.characters new-store PATH --disposable): its keys cross "
+                         "the network unencrypted")
+    return store
 
 
 QUEUE_NAMES = ("depth", "hold", "drain")
@@ -415,6 +506,15 @@ def main() -> None:
     parser.add_argument("--rewind", choices=("on", "off"), help="with --coop, --expedition or --project: lag compensation (M4-5: "
                         "an attack's targets judged where its window showed them, at most 300 ms back); else "
                         "MESH_NET_REWIND (1/0), else on")
+    parser.add_argument("--lan", metavar="ADDRESS[/PREFIX]", help="a LAN TEST on a trusted private network (never "
+                        "on by default): serve this private IPv4 address of this machine (never a wildcard), accept "
+                        "connections from its subnet only (default /24) and joins with this run's join secret only "
+                        "(written to a new file, named as it starts: an admission gate, not secure authentication); a "
+                        "--store must be disposable. Unencrypted: keys, the secret and play are observable on the "
+                        "network (docs/networking/lan_testing.md)")
+    parser.add_argument("--metrics", type=Path, help="append one JSON line a second to this file (tick p50/p95/max, "
+                        "overruns, CPU, memory, bytes per player, players, stalled), session events, and a summary "
+                        "at exit (Ctrl+C, or Ctrl+Break on Windows)")
     args = parser.parse_args()
     if args.store and not args.expedition:
         parser.error("--store needs --expedition")
@@ -429,8 +529,15 @@ def main() -> None:
         rewind = rewind_from(args)
     except ValueError as exc:
         parser.error(str(exc))
+    interface = None
+    if args.lan is not None:
+        try:
+            interface = lan_interface(args.lan, local_addresses())
+        except ValueError as exc:
+            parser.error(f"--lan: {exc}")
     store_path = Path(args.store).resolve() if args.store else None  # (before the room folder becomes the cwd)
     project = args.project.resolve() if args.project is not None else None
+    metrics_path = args.metrics.resolve() if args.metrics is not None else None
     with ExitStack() as stack:
         room: Any = None
         host: type[Server] = Server
@@ -441,13 +548,9 @@ def main() -> None:
 
             store = None
             if store_path is not None:
-                from .characters import CharacterStore
                 from .persistence import expedition_rules
 
-                try:
-                    store = CharacterStore(store_path)
-                except StoreUnavailable as exc:
-                    raise SystemExit(f"[Mesh][Net] {exc}") from None
+                store = open_store(store_path, interface is not None)
                 stack.callback(store.close)
             root = stack.enter_context(disposable_project(expedition_files(), scaffold=False))
             try:
@@ -474,8 +577,16 @@ def main() -> None:
         if args.coop or args.expedition or project is not None:
             print("Mesh input queue " + " ".join(f"{k} {v}" for k, v in queue.items()), flush=True)
             print(f"Mesh lag compensation {'on' if rewind else 'off'}", flush=True)
+        lan = start_lan(interface, stack) if interface is not None else None
+        metrics = None
+        if metrics_path is not None:
+            metrics = Metrics(metrics_path)
+        if sys.platform == "win32" and (lan is not None or metrics is not None):
+            # (stopped with Ctrl+Break, as tooling/net_lan_check.py does, a LAN run still deletes its secret file and a
+            # measured run writes its summary)
+            signal.signal(signal.SIGBREAK, signal.default_int_handler)
         try:
-            asyncio.run(serve(args.port, room, host))
+            asyncio.run(serve(args.port, room, host, lan, metrics))
         except KeyboardInterrupt:
             pass
 

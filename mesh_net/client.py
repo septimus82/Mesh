@@ -51,12 +51,16 @@ class Client:
 async def connect(port: int, resume: str | None = None, check: Callable[[wire.Message], None] = wire.snapshot,
                   check_input: Callable[[wire.Message, int], object] = wire.movement,
                   progress: Callable[[wire.Message, wire.Message, int, int], None] | None = None,
-                  ) -> AsyncIterator[Client]:
-    reader, writer = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port, limit=wire.MAX_BYTES), 3)
+                  host: str = "127.0.0.1", secret: str | None = None) -> AsyncIterator[Client]:
+    """``host``: the server (a LAN test's, mesh_net.lan.server_address); ``secret``: a LAN server's join secret."""
+    reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, limit=wire.MAX_BYTES), 3)
     try:
-        writer.write(wire.encode({"v": wire.VERSION, "type": "join", "resume": resume}))
+        join: wire.Message = {"v": wire.VERSION, "type": "join", "resume": resume}
+        if secret is not None:
+            join["secret"] = secret
+        writer.write(wire.encode(join))
         hello = await wire.read(reader)
-        if hello.get("type") == "refused":  # (the server said why: another protocol version)
+        if hello.get("type") == "refused":  # (the server said why: another protocol version, no join secret)
             wire.fields(hello, "refused", "code")
             raise wire.Invalid(f"refused ({str(hello['code'])[:32]})")
         wire.fields(hello, "welcome", "entity", "session", "resume", "state", "hz")
