@@ -59,8 +59,7 @@ def test_dropped_sprite_textures_free_their_gl_copies(tmp_path: Path) -> None:
             hd._sprite_texture(frame)
             del frame
         gc.collect()
-        ctx.gc()
-        assert not ctx.objects
+        assert ctx.gc() >= 120  # every dropped copy went to arcade's context_gc queue, freed at the frame's end
         assert len(hd._sprite_textures) == cached + 1
         assert textures() == before + 1  # only the kept Texture's copy is still live
         assert hd._sprite_texture(keep) is kept

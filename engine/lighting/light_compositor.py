@@ -481,9 +481,10 @@ def character_shadows(manager: Any, window: Any, atlas: Any) -> list[CharacterSh
         sx, sy = abs(float(getattr(sprite, "scale_x", 1.0) or 1.0)), abs(float(getattr(sprite, "scale_y", 1.0) or 1.0))
         cx, cy = float(sprite.center_x), float(sprite.center_y)
         feet = (cx + ((left + right) / 2 - tw / 2) * sx, cy - (bottom - th / 2) * sy)
-        if sprite not in heights:  # once per character: the walk cycle must not make its shadow breathe
-            heights[sprite] = max(4.0, (bottom - top) * sy)
-        height = float(settings.get("height") or heights[sprite])
+        measured = heights.get(sprite)
+        if measured is None:  # once per character: the walk cycle must not make its shadow breathe
+            measured = heights[sprite] = max(4.0, (bottom - top) * sy)
+        height = float(settings.get("height") or measured)
         half_w, half_h = tw * sx / 2, th * sy / 2
         body = (cx - half_w, cy - half_h, cx + half_w, cy + half_h)
         body_uv = (u0, v1, u1, v0)  # world bottom-left is the picture's bottom row

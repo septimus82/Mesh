@@ -25,6 +25,9 @@ from engine.lighting import LightManager
 from engine.lighting import light_compositor as LC
 from engine.lighting.static_light_builder import rebuild_static_and_dynamic_lights
 
+# (it imports arcade, which the fast tier blocks: tests/conftest.py MESH_TEST_BLOCK_ARCADE)
+pytestmark = pytest.mark.integration
+
 
 class _GlTexture:
     """A stub GL texture: the pixels it was given."""
