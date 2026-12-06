@@ -710,6 +710,42 @@ def tile_bodies(scene: dict[str, Any], scene_dir: Path, root: Path) -> list[Body
         raise Unsupported(f"the scene's map or tileset cannot be read as the engine reads it: {exc!r}") from exc
 
 
+def room_edges(scene: dict[str, Any], scene_dir: Path, root: Path) -> list[tuple[float, float, float, float]] | None:
+    """Every rectangle (left, bottom, right, top, px) a 2D room's edges may be in single-player, which keeps its movers
+    inside them (engine.physics_runtime.room_bounds: the camera's world_rect, its scene's camera bounds, else its map's
+    size, else its world size): a patrol that stays inside all of them never meets them. []: a room with no size. None:
+    its map can't be read here, so its size isn't known."""
+    settings = scene.get("settings") or {}
+    edges = []
+    bounds = (settings.get("camera") or {}).get("bounds") if isinstance(settings.get("camera"), dict) else None
+    if isinstance(bounds, dict):  # (CameraController._parse_camera_bounds)
+        try:
+            left, right, bottom, top = (float(bounds[k]) for k in ("left", "right", "bottom", "top"))
+        except (KeyError, TypeError, ValueError):
+            pass  # (single-player warns and keeps none)
+        else:
+            if right != left and top != bottom:
+                edges.append((min(left, right), min(bottom, top), max(left, right), max(bottom, top)))
+    tilemap = scene.get("tilemap")
+    if isinstance(tilemap, dict) and tilemap.get("path"):  # (engine.tilemap.load_map: the map's size, or the scene's)
+        from engine.hd2d.settings import Hd2dSettingsError  # noqa: PLC0415
+
+        try:
+            payload = json.loads(contained(root, scene_dir)(str(tilemap["path"])).read_text(encoding="utf-8"))
+            tw, th = int(payload.get("tilewidth", 0)), int(payload.get("tileheight", 0))
+            sizes = [(int(payload.get("width", 0)), int(payload.get("height", 0))),
+                     (tilemap.get("width"), tilemap.get("height"))]
+        except (OSError, ValueError, TypeError, AttributeError, Hd2dSettingsError):  # (not the project's own, or not a map)
+            return None
+        edges += [(0.0, 0.0, float(w * tw), float(h * th)) for w, h in sizes
+                  if isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0 and tw > 0 and th > 0]
+    size = [v for v in (settings.get("world_width"), settings.get("world_height"))
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0]
+    if len(size) == 2:
+        edges.append((0.0, 0.0, float(size[0]), float(size[1])))
+    return edges
+
+
 def _name(layer: dict[str, Any]) -> str:
     return str(layer.get("id") or layer.get("name") or layer.get("layer") or "")
 
@@ -825,8 +861,8 @@ class _Stage:
     @staticmethod
     def move_entity_with_collision(sprite: Body, dx: float, dy: float) -> None:
         """A 2D room: single-player's move (engine.scene_controller_parts.gameplay_runtime.move_entity_with_collision)
-        where nothing is in the way, its pieces as it cuts them: load refuses a patrol anything solid could touch
-        (SceneRoom._paths_clear), as that move meets them through Arcade's picture hit boxes, which this has none of."""
+        where nothing is in the way, its pieces as it cuts them: load refuses a patrol anything solid or the room's
+        edges could touch (SceneRoom._paths_clear), as that move meets them through Arcade's picture hit boxes, which this has none of."""
         nx, ny = fast_move_steps(dx, sprite.width), fast_move_steps(dy, sprite.height)
         for _ in range(nx):
             sprite.center_x += dx / nx
@@ -1039,7 +1075,8 @@ class SceneRoom:
             tiles = []
         self.scenery = tiles + [b for e in others if e.get("solid") and e["id"] not in networked
                                 and (b := sized(body, e)) is not None]
-        refused = self._run_patrols(entities, template)
+        refused = self._run_patrols(entities, template, room_edges(scene, path.parent, root)
+                                     if self.patrols and self.world is None else [])
         for i, _ in refused:
             self.patrols[i].behaviour = None  # (``strip``: it stands still)
         (self.stripped if strip else found).extend(reason for _, reason in refused)
@@ -1079,12 +1116,14 @@ class SceneRoom:
                 "run (online, only FloorRoute moves an enemy, in an HD-2D room"
                 f"{'' if enemy else ', and Patrol or PatrolPath alone a solid'}): it would stand still here"]
 
-    def _run_patrols(self, entities: list[dict[str, Any]], template: dict[str, Any]) -> list[tuple[str, str]]:
+    def _run_patrols(self, entities: list[dict[str, Any]], template: dict[str, Any],
+                     edges: list[tuple[float, float, float, float]] | None) -> list[tuple[str, str]]:
         """Each patroller's behaviour (engine.behaviours.patrol, .patrol_path), built as single-player builds it
         (create_behaviour, its settings as config() reads them) on the room's _Stage, and why any can't run here as in
         single-player ((id, why) each; []: every one can): the player template is solid (single-player's player would stop it; here
         none does); a waypoint is the player (online, many); an HD-2D patroller without a sized collider (single-player
-        walks it through Arcade's picture hit boxes then); a 2D patroller anything solid could touch (_paths_clear)."""
+        walks it through Arcade's picture hit boxes then); a 2D patroller anything solid or the room's
+        ``edges`` (room_edges) could touch (_paths_clear)."""
         self.stage: _Stage | None = None
         if not self.patrols:
             return []
@@ -1093,7 +1132,7 @@ class SceneRoom:
         from engine.behaviours.registry import create_behaviour  # noqa: PLC0415
 
         if self.world is not None:
-            self.world.sweep = move  # (engine.hd2d.world.walk's World.move, as World.move here)
+            self.world._sweep = move  # (engine.hd2d.world.walk's World.move, as World.move here)
 
         def tags(e: dict[str, Any]) -> list[str]:  # (engine.scene_controller_parts.entity_factory's mesh_tags)
             raw = e.get("tags")
@@ -1126,14 +1165,16 @@ class SceneRoom:
                 reasons.append((i, f"HD-2D: the patrolling solid '{i}' needs a sized box or circle collider (Studio "
                                    "characters start with an automatic one); Arcade's picture hit boxes cannot run "
                                    "without Arcade"))
-        return reasons + (self._paths_clear() if self.world is None else [])
+        return reasons + (self._paths_clear(edges) if self.world is None else [])
 
-    def _paths_clear(self) -> list[tuple[str, str]]:
+    def _paths_clear(self, edges: list[tuple[float, float, float, float]] | None) -> list[tuple[str, str]]:
         """A 2D room: why a patroller can't run here ((id, why) each; []: every one can). Single-player moves it through Arcade's
         picture hit boxes (move_entity_with_collision), which this server has none of, so it runs only patrols nothing
         solid can touch, whose walk is the same free walk in both (_Stage): each leg (from where it stands, waypoint to
         waypoint, and back to the first in a loop) swept by all its picture can block with (turned any way when it is
-        turned; its collider too), widened by its arrival radius, clear of every other solid's and patroller's.
+        turned; its collider too), widened by its arrival radius, clear of every other solid's and patroller's, and
+        inside every rectangle the room's edges may be (``edges``, room_edges), which single-player's move keeps it in
+        (engine.physics_model.keep_inside, on those hit boxes). A solid whose size isn't known refuses them all.
         Never too little: a patrol near a wall may be refused that would pass it."""
 
         def reach(b: Body) -> Aabb | None:
@@ -1188,8 +1229,21 @@ class SceneRoom:
         others = [(f"'{b.mesh_entity_data['id']}'" if b.mesh_entity_data else "a painted collision tile", b)
                   for b in self.solids_ever() if b.mesh_entity_data.get("id") not in self.patrols]
         why = "a 2D room: single-player meets it through Arcade's picture hit boxes, which this server has none of"
+        unknown = [o for o, b in others if reach(b) is None]
         for i, legs in swept.items():
-            blocks = [o for o, b in others if (box := reach(b)) is None or any(touch(leg, box) for leg in legs)]
+            if edges is None:
+                reasons.append((i, f"the room's map size can't be read: a 2D room can't tell whether the patrolling "
+                                   f"solid '{i}' would meet its edges, which stop it in single-player"))
+            elif out := [e for e in edges if any(leg.x - leg.w / 2 < e[0] or leg.y - leg.h / 2 < e[1] or
+                                                 leg.x + leg.w / 2 > e[2] or leg.y + leg.h / 2 > e[3] for leg in legs)]:
+                reasons.append((i, f"the patrolling solid '{i}' walks where the room's edge "
+                                   f"{tuple(round(v, 2) for v in out[0])} could stop it, as single-player's move does "
+                                   f"(its hit box kept inside the room), which this server doesn't model"))
+            if unknown:
+                reasons.append((i, f"the room holds the solid {unknown[0]}, whose size is not known (a frame-list "
+                                   f"animation or a collision polygon): a 2D room can't rule out that it blocks the "
+                                   f"patrolling solid '{i}' ({why})"))
+            blocks = [o for o, b in others if (box := reach(b)) is not None and any(touch(leg, box) for leg in legs)]
             blocks += [f"'{j}'" for j, theirs in swept.items()
                        if j != i and any(touch(a, c) for a in legs for c in theirs)]
             if blocks:

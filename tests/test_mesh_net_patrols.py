@@ -115,7 +115,8 @@ def single_player(files: dict[str, bytes], name: str, ticks: int) -> list[Row]:
     """Single-player's own behaviour (create_behaviour, as the game builds it) on the patroller's sprite, at DT. HD-2D:
     the World the game builds and engine.hd2d.world.walk with the game's sweep (Arcade's physics runtime), its solids
     the room's. 2D: the game's move_entity_with_collision with Arcade's own collision check, the patroller's sprite
-    its picture (its hit box Arcade's), every other solid a box of its size."""
+    its picture (its hit box Arcade's), every other solid a box of its size, and the room's edges its map's rectangle
+    (engine.physics_runtime.room_bounds, as the tilemap sets the camera's bounds)."""
     from engine.behaviours import patrol, patrol_path  # noqa: F401  # (registers them)
     from engine.behaviours.registry import create_behaviour
     from engine.scene_loader import SceneLoader
@@ -138,7 +139,7 @@ def single_player(files: dict[str, bytes], name: str, ticks: int) -> list[Row]:
 
             from engine.scene_controller_parts.gameplay_runtime import move_entity_with_collision
 
-            room = SceneRoom(root / SCENE, root)
+            room = SceneRoom(root / SCENE, root, strip=True)  # (only its solids: a refused patrol still walks here)
             from engine.repo_root import bundled_file
 
             local = root / entity["sprite"]
@@ -152,7 +153,10 @@ def single_player(files: dict[str, bytes], name: str, ticks: int) -> list[Row]:
                     wall = arcade.SpriteSolidColor(max(1, int(b.width)), max(1, int(b.height)), color=(0, 0, 0, 255))
                     wall.center_x, wall.center_y = b.center_x, b.center_y
                     walls.append(wall)
-            controller = SimpleNamespace(solid_sprites=walls, window=None, all_sprites=markers(entities, sprite))
+            tilemap = json.loads(files[SCENE])["tilemap"]
+            rect = (0.0, 0.0, tilemap["width"] * tilemap["tilewidth"], tilemap["height"] * tilemap["tileheight"])
+            edges = SimpleNamespace(hd2d_world=None, camera_controller=SimpleNamespace(world_rect=lambda: rect))
+            controller = SimpleNamespace(solid_sprites=walls, window=edges, all_sprites=markers(entities, sprite))
             controller.move_entity_with_collision = lambda s, dx, dy: move_entity_with_collision(controller, s, dx, dy)
             window = SimpleNamespace(hd2d_world=None, scene_controller=controller,
                                      move_entity_with_collision=controller.move_entity_with_collision)
@@ -390,8 +394,32 @@ def test_every_n7_instance_walks_its_own_patroller(hd2d: dict[str, bytes], monke
     assert row(a.body) == row(b.body) and row(a.body)[:2] != at, "both walked, alike"
 
 
-@pytest.mark.parametrize("case", ["2d wall", "2d two patrollers", "2d collision polygon", "hd2d no collider",
-                                  "solid template", "waypoint is the player", "patrol and wander", "enemy patrol path"])
+def open_room(*entities: dict[str, Any]) -> dict[str, bytes]:
+    """The co-op room with no painted walls (its map's 768 x 512 px rectangle all open), holding ``entities``."""
+    files = with_entities(coop_files(), *entities)
+    scene = json.loads(files[SCENE])
+    del scene["tilemap"]["collision_layer_id"]
+    for layer in scene["tilemap"]["tile_layers"]:
+        layer["collision"] = False
+    return {**files, SCENE: json.dumps(scene).encode()}
+
+
+def test_2d_room_edges_stop_it_in_single_player_so_a_route_past_them_is_refused() -> None:
+    """Single-player's 2D move keeps a mover inside its room (keep_inside): a patroller sent to a waypoint at x 8 stops
+    with its hit box at the edge and never arrives. The server doesn't model that edge, so it refuses such a patrol at
+    load (rather than walk it to x 8 and on); a route inside the room still runs, alike in both."""
+    out = open_room(keeper("PatrolPath", (128.0, 160.0), {"waypoints": [[8, 160], [128, 300]], "speed": 80.0}))
+    trace = single_player(out, "PatrolPath", 200)
+    assert min(x for x, *_ in trace) > 8.0 + 4.0, "single-player stops it at the room's edge, short of x 8"
+    assert len({r[:2] for r in trace[-60:]}) == 1, "and it stands there, never arriving"
+    with pytest.raises(Unsupported, match=r"'keeper' walks where the room's edge \(0.0, 0.0, 768.0, 512.0\) could stop"):
+        room_of(out)
+    inside = open_room(keeper("PatrolPath", (128.0, 160.0), {"waypoints": [[60, 160], [128, 300]], "speed": 80.0}))
+    assert_same(single_player(inside, "PatrolPath", 300), authority(room_of(inside), 300))
+
+
+@pytest.mark.parametrize("case", ["2d wall", "2d two patrollers", "2d collision polygon", "2d far unknown solid",
+                                  "hd2d no collider", "solid template", "waypoint is the player", "patrol and wander", "enemy patrol path"])
 def test_what_the_authority_cant_reproduce_is_refused_at_load(hd2d: dict[str, bytes], case: str) -> None:
     loop = TWO_D["loop"]
     files, expected = {
@@ -401,6 +429,11 @@ def test_what_the_authority_cant_reproduce_is_refused_at_load(hd2d: dict[str, by
                               "the patrolling solid 'keeper' walks where 'other' could block it"),
         "2d collision polygon": (with_entities(coop_files(), keeper(*loop, collision_poly=[[-8, -8], [8, -8], [0, 8]])),
                                  "'keeper' has a picture whose size is not known"),
+        "2d far unknown solid": (with_entities(coop_files(), keeper(*loop), {
+            "id": "statue", "x": 600.0, "y": 400.0, "solid": True, "sprite": "assets/sprites/starter_villager.png",
+            "collision_poly": [[-8, -8], [8, -8], [0, 8]]}),
+            "the room holds the solid 'statue', whose size is not known .* can't rule out that it blocks the "
+            "patrolling solid 'keeper'"),
         "hd2d no collider": (with_entities(hd2d, keeper(*HD2D["ground loop"], components={})),
                              "HD-2D: the patrolling solid 'keeper' needs a sized box or circle collider"),
         "solid template": (with_entities(coop_files(), keeper(*loop)), "the player template '.*' is solid"),

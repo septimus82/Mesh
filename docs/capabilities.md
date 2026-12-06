@@ -330,8 +330,8 @@ without a line here.
   DEGRADED and marking each window's title. `python -m mesh_net.audit --project DIR` lists every room it can't
   host and why. Limits: one room per server (no doors), no game flags or time of day (gated objects refused), no
   rivers or ponds, no solid or enemy movers but an enemy's FloorRoute (HD-2D) and a solid's Patrol or PatrolPath
-  (run by the server; in 2D only where nothing solid is in its way: [patrols.md](networking/patrols.md)), no game's
-  own behaviours, no links out of the project
+  (run by the server; in 2D only where nothing solid nor the room's edge is in its way:
+  [patrols.md](networking/patrols.md)), no game's own behaviours, no links out of the project
   (links, junctions and hard links are not copied); a trusted, operator-supplied project on a stable filesystem
   only: not a sandbox for an untrusted project, nor safe while the project is being changed. Not an online or MMO
   service.
