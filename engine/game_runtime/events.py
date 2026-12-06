@@ -2,6 +2,7 @@ from typing import Any
 
 from engine.events import MeshEvent
 from engine.game_runtime import defeat
+from engine.scene_entity_gating import is_player_sprite
 from engine.ui import (
     begin_boss_gold_reward_tracking,
     maybe_enqueue_boss_defeat_toast,
@@ -40,7 +41,7 @@ def on_entity_died(window: Any, event: MeshEvent) -> None:
     window.console_log(f"Entity '{name}' died!")
 
     # Check if player
-    if getattr(actor, "mesh_tag", "") == "player":
+    if is_player_sprite(actor):
         window.console_log("PLAYER DIED!")
         if defeat.player_defeated(window):
             return  # (config defeat_mode "respawn": back in a room, no game-over screen)
