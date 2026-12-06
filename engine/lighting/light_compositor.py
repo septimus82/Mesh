@@ -18,6 +18,7 @@ lit without shadows and says why; it never falls back to painting black over the
 from __future__ import annotations
 
 import math
+import weakref
 from array import array
 from typing import Any
 
@@ -442,6 +443,11 @@ def _opaque_box(texture: Any, cache: dict[Any, tuple[int, int, int, int] | None]
     return cache[name]
 
 
+# LightManager._character_heights: each character's shadow height while its sprite lives. Keyed on the sprite,
+# never on id(): the manager lives per window, and a new sprite (the next room, a respawn) can reuse an address.
+CharacterHeights = weakref.WeakKeyDictionary
+
+
 def character_shadows(manager: Any, window: Any, atlas: Any) -> list[CharacterShadow]:
     """The characters that cast shadows this frame, with what their pictures look like right now."""
     scene = getattr(window, "scene_controller", None)
@@ -449,7 +455,7 @@ def character_shadows(manager: Any, window: Any, atlas: Any) -> list[CharacterSh
     if not sprites or atlas is None:
         return []
     boxes: dict[Any, Any] = manager._opaque_boxes
-    heights: dict[int, float] = manager._character_heights
+    heights = manager._character_heights  # (keyed on the sprite, held weakly)
     out: list[CharacterShadow] = []
     for sprite in sprites:
         data = getattr(sprite, "mesh_entity_data", None)
@@ -475,16 +481,16 @@ def character_shadows(manager: Any, window: Any, atlas: Any) -> list[CharacterSh
         sx, sy = abs(float(getattr(sprite, "scale_x", 1.0) or 1.0)), abs(float(getattr(sprite, "scale_y", 1.0) or 1.0))
         cx, cy = float(sprite.center_x), float(sprite.center_y)
         feet = (cx + ((left + right) / 2 - tw / 2) * sx, cy - (bottom - th / 2) * sy)
-        key = id(sprite)
-        if key not in heights:  # once per character: the walk cycle must not make its shadow breathe
-            heights[key] = max(4.0, (bottom - top) * sy)
-        height = float(settings.get("height") or heights[key])
+        measured = heights.get(sprite)
+        if measured is None:  # once per character: the walk cycle must not make its shadow breathe
+            measured = heights[sprite] = max(4.0, (bottom - top) * sy)
+        height = float(settings.get("height") or measured)
         half_w, half_h = tw * sx / 2, th * sy / 2
         body = (cx - half_w, cy - half_h, cx + half_w, cy + half_h)
         body_uv = (u0, v1, u1, v0)  # world bottom-left is the picture's bottom row
         strength = max(0.0, min(1.0, float(settings.get("strength", DEFAULT_CHARACTER_STRENGTH))))
         length = max(0.2, min(3.0, float(settings.get("length", 1.0))))
-        out.append(CharacterShadow(feet, height, (right - left) * sx / 2, uv, body, body_uv, strength, length, key))
+        out.append(CharacterShadow(feet, height, (right - left) * sx / 2, uv, body, body_uv, strength, length, id(sprite)))
     return out
 
 
