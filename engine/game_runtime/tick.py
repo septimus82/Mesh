@@ -241,6 +241,7 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
             window.game_over_screen.visible = False
             window.paused = False
             window.request_scene_reload()
+            setattr(window, defeat.RETRY, True)  # (settle shows the screen again if the reload brings no player back)
         return
 
     if window.paused:

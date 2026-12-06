@@ -24,6 +24,7 @@ from engine.scene_runtime.transitions import _resolve_scene_path, fade_target
 logger = get_logger(__name__)
 
 PENDING = "_mesh_respawn_pending"  # window attribute while a respawn is on its way (a Respawn)
+RETRY = "_mesh_retry_pending"  # window attribute from SPACE on the game-over screen until its room reload has settled
 
 
 class Respawn(NamedTuple):
@@ -86,6 +87,12 @@ def settle(window: Any) -> None:
     """Finish the respawn on its way once its room has loaded (else drop it); nothing while a load is still coming."""
     pending = getattr(window, PENDING, None)
     controller = getattr(window, "scene_controller", None)
+    if getattr(window, RETRY, False) and controller is not None and not _loading(controller):
+        setattr(window, RETRY, False)
+        if controller._find_player_sprite() is None:  # (the retry's reload was refused or failed: still no player)
+            logger.warning("retry didn't bring the player back: the game-over screen again")
+            show_game_over(window)
+            return
     if pending is None or controller is None or _loading(controller):
         return
     setattr(window, PENDING, None)
