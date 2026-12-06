@@ -234,14 +234,16 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
                 logger.warning("[Mesh][Audio] WARNING: update failed: %r", exc)
                 setattr(window, "_mesh_audio_update_error_logged", True)
 
+    space_down = window.input.is_key_down(optional_arcade.arcade.key.SPACE)
+    space_pressed = space_down and not getattr(window, "_mesh_space_was_down", False)  # (a held SPACE retries once)
+    window._mesh_space_was_down = space_down
     if window.game_over:
         # Check for restart (SPACE or Attack)
-        if window.input.was_action_pressed("attack") or window.input.is_key_down(optional_arcade.arcade.key.SPACE):
+        if window.input.was_action_pressed("attack") or space_pressed:
             window.game_over = False
             window.game_over_screen.visible = False
             window.paused = False
-            window.request_scene_reload()
-            setattr(window, defeat.RETRY, True)  # (settle shows the screen again if the reload brings no player back)
+            defeat.retry(window)
         return
 
     if window.paused:

@@ -10,7 +10,7 @@ from typing import Iterator
 import pytest
 
 from engine import optional_arcade
-from tests._b01_arena import Arena, close_window, hero, hp_of, make_window
+from tests._b01_arena import PIC, Arena, close_window, hero, hp_of, make_window
 
 pytestmark = [pytest.mark.integration,
               pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
@@ -87,4 +87,41 @@ def test_a_refused_retry_shows_game_over_again_and_works_once_fixed(arena: Arena
     _retry(arena)
     player = arena.controller._find_player_sprite()
     assert player is not None and hp_of(player) == 10
+    assert (arena.window.game_over, arena.window.game_over_screen.visible) == (False, False)
+
+
+def test_a_held_space_retries_once(arena: Arena, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.scene_runtime import reload_check
+
+    arena.write_room(hero())
+    arena.enter()
+    _die(arena)
+    arena.room.write_text("{ not json", encoding="utf-8")
+    checks: list[str] = []
+    real = reload_check.check
+    monkeypatch.setattr(reload_check, "check", lambda *a, **k: (checks.append("x"), real(*a, **k))[1])
+    arena.window.dispatch_event("on_key_press", optional_arcade.arcade.key.SPACE, 0)
+    _frames(arena, 60)  # (SPACE held the whole time)
+    assert len(checks) == 1 and _game_over(arena)
+    arena.window.dispatch_event("on_key_release", optional_arcade.arcade.key.SPACE, 0)
+    _frames(arena, 2)
+    _press(arena, "ESCAPE")
+    _retry(arena)  # (released and pressed again: one more attempt)
+    assert len(checks) == 2 and _game_over(arena)
+
+
+def test_a_retry_a_new_game_took_over_is_dropped(arena: Arena) -> None:
+
+    arena.write_room(hero())
+    arena.enter()
+    _die(arena)
+    key = optional_arcade.arcade.key.SPACE
+    arena.window.dispatch_event("on_key_press", key, 0)
+    _frames(arena, 1)  # (the reload is queued)
+    arena.window.dispatch_event("on_key_release", key, 0)
+    arena.window.game_state_controller.replace_state({})  # (New Game)
+    arena.write_room({"id": "rock", "name": "Rock", "x": 80, "y": 80, "sprite": PIC})  # (its first room: no player)
+    arena.enter()
+    _frames(arena, 4)
+    assert arena.controller._find_player_sprite() is None
     assert (arena.window.game_over, arena.window.game_over_screen.visible) == (False, False)

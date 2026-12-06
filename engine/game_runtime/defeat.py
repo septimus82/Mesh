@@ -27,6 +27,19 @@ PENDING = "_mesh_respawn_pending"  # window attribute while a respawn is on its 
 RETRY = "_mesh_retry_pending"  # window attribute from SPACE on the game-over screen until its room reload has settled
 
 
+class Retry(NamedTuple):
+    path: str | None  # the room being reloaded (room_memory.room_key)
+    session: Any  # the game session it began in (as Respawn.session)
+
+
+def retry(window: Any) -> None:
+    """SPACE on the game-over screen: reload this room, and show the screen again if that brings no player back."""
+    window.request_scene_reload()
+    controller = getattr(window, "scene_controller", None)
+    path = room_memory.room_key(getattr(controller, "loaded_scene_file", None))
+    setattr(window, RETRY, Retry(path, room_memory.session(window)))
+
+
 class Respawn(NamedTuple):
     path: str  # the room file the respawn's load builds (as the load resolves it)
     spawn: str | None
@@ -87,9 +100,12 @@ def settle(window: Any) -> None:
     """Finish the respawn on its way once its room has loaded (else drop it); nothing while a load is still coming."""
     pending = getattr(window, PENDING, None)
     controller = getattr(window, "scene_controller", None)
-    if getattr(window, RETRY, False) and controller is not None and not _loading(controller):
-        setattr(window, RETRY, False)
-        if controller._find_player_sprite() is None:  # (the retry's reload was refused or failed: still no player)
+    retrying = getattr(window, RETRY, None)
+    if retrying is not None and controller is not None and not _loading(controller):
+        setattr(window, RETRY, None)
+        loaded = room_memory.room_key(getattr(controller, "loaded_scene_file", None))
+        same_game = room_memory.session(window) is retrying.session and loaded == retrying.path
+        if same_game and controller._find_player_sprite() is None:  # (the reload was refused or failed: still no player)
             logger.warning("retry didn't bring the player back: the game-over screen again")
             show_game_over(window)
             return
