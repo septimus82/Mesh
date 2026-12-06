@@ -334,6 +334,9 @@ class WorldArena(Arena):
                 self.window.clear(color=(16, 16, 24))
                 return
             self.shown, self.pending, self.last, self.phase, self.refusal = self.room, None, None, "playing", None
+            # The room shows (nothing is sent before): as single-player's arrival releases every held key
+            # (engine/scene_runtime/spawn.py:131-135), the arrival's facing holds until a key is pressed again.
+            self.keys.clear()
             if self.state is not None and self.entity is not None:  # (predicting from the latest row, nothing sent yet)
                 self.prediction.start(self.defs[self.key].proto, self.state, self.entity)
         dt = 0.0 if self.last is None else min(0.1, now - self.last)

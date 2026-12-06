@@ -388,7 +388,7 @@ def test_an_n7_transfer_walks_nothing_into_the_new_room() -> None:
                                  playback=None, pending=None, phase="playing", feedback=Feedback(),
                                  prediction=Prediction(), seq=0, actions=[], view=None, shown=old, window=window,
                                  notice=None, loads=[], arcade=None, note=lambda e: None, refusal=None, request=None,
-                                 connected=True, last=None, status="")
+                                 connected=True, last=None, status="", keys=[])  # (WorldArena holds its pressed keys)
     hub_state = {**enter["state"], "players": [[old_eid, 640.0, 256.0, 0, 0, None, 0, 0]], "scene": hub.identity}
     arena.prediction.start(hub, hub_state, old_eid)
     for seq in (1, 2, 3):  # sent in the last room, never acknowledged there

@@ -179,6 +179,7 @@ PREFABS = "assets/prefabs.json"  # a project's prefabs (engine.prefabs reads the
 PREFAB_SOURCE = re.compile(r"assets/prefabs\.json|packs/[^/]+/data/prefabs\.json")  # every one engine.prefabs merges
 COOP_TILESET = ("assets/tilesets/starter.json", "assets/tilesets/starter.png")
 FACINGS = ((1, 0), (0, 1), (-1, 0), (0, -1))  # right, up, left, down: the wire carries the index
+FACING_NAMES = ("right", "up", "left", "down")  # FACINGS' names, as PlayerController and the Animator say them
 
 
 class Unsupported(ValueError):
