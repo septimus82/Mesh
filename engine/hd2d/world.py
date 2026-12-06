@@ -324,6 +324,9 @@ class World:
                 if surface is not None:
                     self.surfaces.append(surface)
         self.hidden: frozenset[str] = frozenset()  # structures whose show_when the flags don't meet: collide with nothing
+        # The sweep move() uses when given none (None: the game's). The net authority sets its Arcade-free twin
+        # (mesh_net.scene_room.move), so the behaviours it runs that walk by ``walk`` (Patrol, PatrolPath) use it too.
+        self._sweep: Sweep | None = None
         self._index: dict[tuple[int, int], list[Surface]] = {}
         for surface in self.surfaces:
             self._add_to_index(surface)
@@ -656,13 +659,14 @@ class World:
         Long moves (a slow frame) go in steps no longer than half the footprint's smaller side, so every wall,
         railing and gap on the way is met by some step: nothing is tunnelled through. A normal frame is one step.
 
-        ``sweep(sprite, delta, solids)``: the 2D move through its level's solids; by default the game's
-        (engine.physics_runtime.move_entity_with_physics, Arcade), the net authority passing its Arcade-free twin
-        (mesh_net.scene_room.move)."""
+        ``sweep(sprite, delta, solids)``: the 2D move through its level's solids; by default this World's ``_sweep``,
+        else the game's (engine.physics_runtime.move_entity_with_physics, Arcade); the net authority passes (and
+        sets) its Arcade-free twin (mesh_net.scene_room.move)."""
         box = entity_aabb(sprite)
         longest = max(abs(delta[0]), abs(delta[1]))
         steps = max(1, math.ceil(longest / max(1.0, min(box.w, box.h) / 2)))
         solids = list(solids or ())
+        sweep = sweep or self._sweep
         if sweep is None:
             from engine.physics_runtime import move_entity_with_physics  # noqa: PLC0415
 

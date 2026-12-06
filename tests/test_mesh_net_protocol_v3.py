@@ -49,13 +49,13 @@ def world() -> World:
         return World(root)
 
 
-@pytest.mark.parametrize("version", [2, 1, 4, 0, "3", 3.0, True, None])
+@pytest.mark.parametrize("version", [3, 2, 1, 5, 0, "4", 4.0, True, None])  # (v4 since Step 3 D-H: v3 is another)
 def test_every_frame_of_another_version_is_refused_as_such(version: Any) -> None:
     msg = {"v": version, "type": "join", "resume": None}
-    with pytest.raises(wire.VersionMismatch, match="speaks version 3 only"):
+    with pytest.raises(wire.VersionMismatch, match="speaks version 4 only"):
         wire.fields(msg, "join", "resume")
     wire.fields({**msg, "v": wire.VERSION}, "join", "resume")
-    assert wire.VERSION == 3
+    assert wire.VERSION == 4
 
 
 def test_a_frame_without_a_version_is_malformed_not_another_version(coop: SceneRoom) -> None:
@@ -90,7 +90,7 @@ def test_a_disconnect_says_why() -> None:
         wire.fields({"v": 2, "type": "welcome"}, "welcome")
     except wire.VersionMismatch as exc:
         mismatch = exc
-    assert mismatch is not None and reason(mismatch) == "protocol version 2: this Mesh speaks version 3 only"
+    assert mismatch is not None and reason(mismatch) == "protocol version 2: this Mesh speaks version 4 only"
     assert reason(wire.Invalid("refused (protocol_version)")) == "refused (protocol_version)"
     assert reason(asyncio.IncompleteReadError(b"", None)) == "IncompleteReadError"
     assert len(reason(wire.Invalid("x" * 500))) == 64
@@ -170,7 +170,7 @@ def test_an_old_server_is_refused_by_a_v3_client(world: World) -> None:
             asyncio.run(join_fake(answer, joins))
     with pytest.raises(EOFError):
         asyncio.run(join_fake(None, joins))
-    assert [j["v"] for j in joins] == [3, 3, 3], "one v3 join each time, never an older retry"
+    assert [j["v"] for j in joins] == [4, 4, 4], "one v4 join each time, never an older retry"
 
     with pytest.raises(wire.VersionMismatch):
         check_welcome({**welcome("0" * 32, 1, "a" * 64, world.identity), "v": 2}, world.identity)

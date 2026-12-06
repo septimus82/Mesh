@@ -37,6 +37,12 @@ engine.hd2d.route.FloorRoute, the one model single-player's behaviour runs (Worl
 module's sweep); its row carries where it is now, and hits are judged there. Any other way of moving an enemy, or a
 solid, is refused at load (MOVERS): it would stand still here while it walks in single-player.
 
+Step 3 (owner decision D-H): a solid non-enemy whose only mover is ``Patrol`` or ``PatrolPath`` walks it here, each
+tick (1/HZ s of the game clock), through the engine's own behaviour (SceneRoom.patrols, _Stage); in an HD-2D room by
+engine.hd2d.world.walk (World.move with this module's sweep), in a 2D room only where nothing solid can touch it
+(SceneRoom._paths_clear). Players don't block it, as single-player's player (not solid) doesn't. Wire v4 carries where
+each is (``movers``); clients show it as they show enemies and predict their own avatar against it.
+
 M4-5 (owner decision of 2026-11-25, OD5): bounded lag compensation. An attack's ``view_tick`` (the tick its window
 showed the enemies at: Playback's cursor) has its targets judged where they were then (REWIND_CAP, SceneRoom.history,
 SceneRoom._judged_at), the attacker where it stands now; never further back than 300 ms, never ahead, never before the
@@ -61,6 +67,7 @@ from functools import cache
 from importlib.resources import files
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from engine.combat_model import AttackSpec, TargetState, resolve_attack
@@ -72,6 +79,7 @@ from engine.physics_model import (
     collider_shape,
     entity_aabb,
     entity_shape,
+    fast_move_steps,
     shape_aabb,
     shapes_overlap,
     solid_box,
@@ -148,12 +156,14 @@ QUEUE_PRESETS = {
 QUEUE = "drain"
 DEPTH, HOLD, DRAIN = QUEUE_PRESETS[QUEUE]
 QUEUE_LIMITS = {"depth": (1, 20), "hold": (1, wire.HZ // 4), "drain": (2, 20)}  # (drain 0 is off)
-# The behaviours that move their character in single-player. This authority moves only an enemy's FloorRoute, in an
-# HD-2D room (M4-4; in a 2D room FloorRoute moves nothing, here or in single-player). An enemy, or anything solid,
-# carrying any other (or a solid non-enemy carrying FloorRoute in an HD-2D room) would stand still here while it walks
-# in single-player: refused at load (SceneRoom).
+# The behaviours that move their character in single-player. This authority moves an enemy's FloorRoute, in an
+# HD-2D room (M4-4; in a 2D room FloorRoute moves nothing, here or in single-player), and a solid non-enemy's Patrol or
+# PatrolPath when that is its only mover (PATROLS, Step 3 owner decision D-H: SceneRoom.patrols). An enemy, or anything
+# solid, carrying any other (or a solid non-enemy carrying FloorRoute in an HD-2D room) would stand still here while it
+# walks in single-player: refused at load (SceneRoom).
 MOVERS = ("ChaseTarget", "EnemyAI", "FleeFromTarget", "FloorRoute", "FollowPath", "FollowTarget", "NpcSchedule",
           "Patrol", "PatrolChase", "PatrolPath", "PlayerController", "RangedEnemyAI", "SequencePlayer", "Wander")
+PATROLS = ("Patrol", "PatrolPath")
 
 
 def queue_settings(depth: object = None, hold: object = None, drain: object = None,
@@ -653,6 +663,8 @@ def ignored(scene: dict[str, Any], world: bool = False) -> dict[str, list[str]]:
             runs.update(RUN_BY_TEMPLATE)
         if e.get("tag") == target and "Health" in names:
             runs.update(n for n in RUN_BY_ENEMY if n != "FloorRoute" or hd2d)
+        elif walked := patrol(e, False, hd2d):
+            runs.add(walked)  # (a patroller's: SceneRoom.patrols)
         for name in names:
             if name not in runs:
                 found.setdefault(name, []).append(str(e.get("id")))
@@ -711,6 +723,42 @@ def tile_bodies(scene: dict[str, Any], scene_dir: Path, root: Path) -> list[Body
         raise Unsupported(f"the scene's map or tileset is not the project's own: {exc}") from exc
     except (OSError, ValueError, KeyError, TypeError) as exc:  # (json.JSONDecodeError is a ValueError)
         raise Unsupported(f"the scene's map or tileset cannot be read as the engine reads it: {exc!r}") from exc
+
+
+def room_edges(scene: dict[str, Any], scene_dir: Path, root: Path) -> list[tuple[float, float, float, float]] | None:
+    """Every rectangle (left, bottom, right, top, px) a 2D room's edges may be in single-player, which keeps its movers
+    inside them (engine.physics_runtime.room_bounds: the camera's world_rect, its scene's camera bounds, else its map's
+    size, else its world size): a patrol that stays inside all of them never meets them. []: a room with no size. None:
+    its map can't be read here, so its size isn't known."""
+    settings = scene.get("settings") or {}
+    edges = []
+    bounds = (settings.get("camera") or {}).get("bounds") if isinstance(settings.get("camera"), dict) else None
+    if isinstance(bounds, dict):  # (CameraController._parse_camera_bounds)
+        try:
+            left, right, bottom, top = (float(bounds[k]) for k in ("left", "right", "bottom", "top"))
+        except (KeyError, TypeError, ValueError):
+            pass  # (single-player warns and keeps none)
+        else:
+            if right != left and top != bottom:
+                edges.append((min(left, right), min(bottom, top), max(left, right), max(bottom, top)))
+    tilemap = scene.get("tilemap")
+    if isinstance(tilemap, dict) and tilemap.get("path"):  # (engine.tilemap.load_map: the map's size, or the scene's)
+        from engine.hd2d.settings import Hd2dSettingsError  # noqa: PLC0415
+
+        try:
+            payload = json.loads(contained(root, scene_dir)(str(tilemap["path"])).read_text(encoding="utf-8"))
+            tw, th = int(payload.get("tilewidth", 0)), int(payload.get("tileheight", 0))
+            sizes = [(int(payload.get("width", 0)), int(payload.get("height", 0))),
+                     (tilemap.get("width"), tilemap.get("height"))]
+        except (OSError, ValueError, TypeError, AttributeError, Hd2dSettingsError):  # (not the project's own, or not a map)
+            return None
+        edges += [(0.0, 0.0, float(w * tw), float(h * th)) for w, h in sizes
+                  if isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0 and tw > 0 and th > 0]
+    size = [v for v in (settings.get("world_width"), settings.get("world_height"))
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0]
+    if len(size) == 2:
+        edges.append((0.0, 0.0, float(size[0]), float(size[1])))
+    return edges
 
 
 def _name(layer: dict[str, Any]) -> str:
@@ -804,6 +852,46 @@ class Enemy:
     holder: Player | None = None
     hit_seq: int = 0  # the hits it has taken in this room instance (wire v3)
     route: FloorRoute | None = None  # HD-2D: the FloorRoute it walks (M4-4), each tick while alive
+
+
+@dataclass
+class Patroller:
+    """A solid non-enemy walking a patrol (PATROLS; owner decision D-H): the engine's own Patrol or PatrolPath
+    behaviour, built as single-player builds it (create_behaviour) on ``body``, with the room's _Stage as its window."""
+
+    body: Body
+    behaviour: Any
+
+
+class _Stage:
+    """What the engine's Patrol and PatrolPath behaviours read of their window, for the patrollers a room runs
+    (SceneRoom._walk_patrols): its HD-2D World (engine.hd2d.world.walk: World.move with this module's sweep, which the
+    room sets as the World's), the solids now, the room's objects as waypoint markers (where the scene puts them;
+    ``all_sprites``), and the 2D move."""
+
+    def __init__(self, world: World | None, markers: list[Any]) -> None:
+        self.hd2d_world, self.scene_controller, self.all_sprites = world, self, markers
+        self.solid_sprites: list[Body] = []
+
+    @staticmethod
+    def move_entity_with_collision(sprite: Body, dx: float, dy: float) -> None:
+        """A 2D room: single-player's move (engine.scene_controller_parts.gameplay_runtime.move_entity_with_collision)
+        where nothing is in the way, its pieces as it cuts them: load refuses a patrol anything solid or the room's
+        edges could touch (SceneRoom._paths_clear), as that move meets them through Arcade's picture hit boxes, which this has none of."""
+        nx, ny = fast_move_steps(dx, sprite.width), fast_move_steps(dy, sprite.height)
+        for _ in range(nx):
+            sprite.center_x += dx / nx
+        for _ in range(ny):
+            sprite.center_y += dy / ny
+
+
+def patrol(entity: dict[str, Any], enemy: bool, hd2d: bool) -> str | None:
+    """The patrol (PATROLS) this authority runs for ``entity`` (SceneRoom.patrols): a solid, not an enemy, whose only
+    mover (MOVERS; FloorRoute moves nothing in a 2D room) it is. None: no patrol of its runs here."""
+    if enemy or not entity.get("solid"):
+        return None
+    moving = [n for n in MOVERS if config(entity, n) is not None and (n != "FloorRoute" or hd2d)]
+    return moving[0] if len(moving) == 1 and moving[0] in PATROLS else None
 
 
 def hitbox_ticks(hz: int = wire.HZ) -> int:
@@ -984,12 +1072,17 @@ class SceneRoom:
         for e in others:
             for reason in self._movers(e):
                 (self.stripped if strip else found).append(reason)
+        self.patrols: dict[str, Patroller] = {}  # (each one's behaviour: _run_patrols, once the solids are known)
+        for e in others:
+            if patrol(e, e["id"] in self.enemies, self.world is not None) and (b := sized(body, e)) is not None:
+                b.mesh_entity_data = dict(e)  # (its own: walking sets its elevation)
+                self.patrols[e["id"]] = Patroller(b, None)
         if self.world is not None and any(e.route for e in self.enemies.values()):
             self.world.walkable()  # (its navigation grid, built now rather than on the first tick)
-        if len(self.levers) + len(self.doors) + len(self.enemies) > MAX_OBJECTS:
-            found.append(f"more than {MAX_OBJECTS} networked objects (levers, doors and enemies: "
-                         f"{len(self.levers) + len(self.doors) + len(self.enemies)})")
-        networked = set(self.levers) | set(self.doors) | set(self.enemies)
+        objects = len(self.levers) + len(self.doors) + len(self.enemies) + len(self.patrols)
+        if objects > MAX_OBJECTS:
+            found.append(f"more than {MAX_OBJECTS} networked objects (levers, doors, enemies and patrollers: {objects})")
+        networked = set(self.levers) | set(self.doors) | set(self.enemies) | set(self.patrols)
         try:
             tiles = tile_bodies(scene, path.parent, root)
         except Unsupported as exc:
@@ -997,6 +1090,11 @@ class SceneRoom:
             tiles = []
         self.scenery = tiles + [b for e in others if e.get("solid") and e["id"] not in networked
                                 and (b := sized(body, e)) is not None]
+        refused = self._run_patrols(entities, template, room_edges(scene, path.parent, root)
+                                     if self.patrols and self.world is None else [])
+        for i, _ in refused:
+            self.patrols[i].behaviour = None  # (``strip``: it stands still)
+        (self.stripped if strip else found).extend(reason for _, reason in refused)
         self.ids = sorted(e["id"] for e in entities)
         self.ignored = ignored_lines(scene)  # (drawn in the windows, doing nothing here: printed as each end starts)
         geometry = [[b.center_x, b.center_y, b.width, b.height] for b in self.solids_ever()]
@@ -1026,10 +1124,146 @@ class SceneRoom:
         enemy = e["id"] in self.enemies
         moving = [n for n in MOVERS if config(e, n) is not None
                   and not (n == "FloorRoute" and (enemy or self.world is None))]
-        if not moving or not (enemy or e.get("solid")):
+        if not moving or not (enemy or e.get("solid")) or patrol(e, enemy, self.world is not None):
             return []
-        return [f"{'the enemy' if enemy else 'the solid'} '{e['id']}' moves by {moving[0]}, which this server does not "
-                "run (online, only FloorRoute moves an enemy, in an HD-2D room): it would stand still here"]
+        named = moving[0] if enemy else next((n for n in moving if n not in PATROLS), moving[0])
+        return [f"{'the enemy' if enemy else 'the solid'} '{e['id']}' moves by {named}, which this server does not "
+                "run (online, only FloorRoute moves an enemy, in an HD-2D room"
+                f"{'' if enemy else ', and Patrol or PatrolPath alone a solid'}): it would stand still here"]
+
+    def _run_patrols(self, entities: list[dict[str, Any]], template: dict[str, Any],
+                     edges: list[tuple[float, float, float, float]] | None) -> list[tuple[str, str]]:
+        """Each patroller's behaviour (engine.behaviours.patrol, .patrol_path), built as single-player builds it
+        (create_behaviour, its settings as config() reads them) on the room's _Stage, and why any can't run here as in
+        single-player ((id, why) each; []: every one can): the player template is solid (single-player's player would stop it; here
+        none does); a waypoint is the player (online, many); an HD-2D patroller without a sized collider (single-player
+        walks it through Arcade's picture hit boxes then); a 2D patroller anything solid or the room's
+        ``edges`` (room_edges) could touch (_paths_clear)."""
+        self.stage: _Stage | None = None
+        if not self.patrols:
+            return []
+        from engine.behaviours import patrol as _patrol  # noqa: F401, PLC0415  # (importing registers it)
+        from engine.behaviours import patrol_path as _patrol_path  # noqa: F401, PLC0415
+        from engine.behaviours.registry import create_behaviour  # noqa: PLC0415
+
+        if self.world is not None:
+            self.world._sweep = move  # (engine.hd2d.world.walk's World.move, as World.move here)
+
+        def tags(e: dict[str, Any]) -> list[str]:  # (engine.scene_controller_parts.entity_factory's mesh_tags)
+            raw = e.get("tags")
+            found = [t for t in raw if isinstance(t, str) and t] if isinstance(raw, list) else []
+            return [e["tag"], *found] if isinstance(e.get("tag"), str) and e["tag"] and e["tag"] not in found else found
+
+        markers = []
+        for e in entities:
+            if e is not template:
+                marker: Any = (self.patrols[e["id"]].body if e["id"] in self.patrols
+                               else SimpleNamespace(center_x=float(e.get("x", 0.0)), center_y=float(e.get("y", 0.0))))
+                marker.mesh_id, marker.mesh_tags = e["id"], tags(e)
+                marker.mesh_name = e.get("mesh_name") or e.get("name") or e.get("prefab_id")
+                markers.append(marker)
+        self.stage = _Stage(self.world, markers)
+        reasons = [(i, f"the player template '{template['id']}' is solid: in single-player it would stop the "
+                       f"patrolling '{i}', which no player does here") for i in sorted(self.patrols)] if template.get("solid") else []
+        player = {template["id"], template.get("mesh_name") or template.get("name"), *tags(template)}
+        for i, p in sorted(self.patrols.items()):
+            name = patrol(p.body.mesh_entity_data, False, self.world is not None)
+            assert name is not None
+            cfg = config(p.body.mesh_entity_data, name) or {}
+            p.behaviour = create_behaviour(name, p.body, self.stage, config=cfg)
+            if p.behaviour is None:
+                reasons.append((i, f"the solid '{i}' has a {name} this engine can't build"))
+            if {str(w).strip() for w in cfg.get("waypoints") or () if isinstance(w, str)} & player or (
+                    str(cfg.get("waypoint_tag") or "").strip() in player):
+                reasons.append((i, f"the solid '{i}' patrols to the player, who has no one place online"))
+            if self.world is not None and collider_shape(p.body) is None:
+                reasons.append((i, f"HD-2D: the patrolling solid '{i}' needs a sized box or circle collider (Studio "
+                                   "characters start with an automatic one); Arcade's picture hit boxes cannot run "
+                                   "without Arcade"))
+        return reasons + (self._paths_clear(edges) if self.world is None else [])
+
+    def _paths_clear(self, edges: list[tuple[float, float, float, float]] | None) -> list[tuple[str, str]]:
+        """A 2D room: why a patroller can't run here ((id, why) each; []: every one can). Single-player moves it through Arcade's
+        picture hit boxes (move_entity_with_collision), which this server has none of, so it runs only patrols nothing
+        solid can touch, whose walk is the same free walk in both (_Stage): each leg (from where it stands, waypoint to
+        waypoint, and back to the first in a loop) swept by all its picture can block with (turned any way when it is
+        turned; its collider too), widened by its arrival radius, clear of every other solid's and patroller's, and
+        inside every rectangle the room's edges may be (``edges``, room_edges), which single-player's move keeps it in
+        (engine.physics_model.keep_inside, on those hit boxes). A solid whose size isn't known refuses them all.
+        Never too little: a patrol near a wall may be refused that would pass it."""
+
+        def reach(b: Body) -> Aabb | None:
+            """A box holding any hit box Arcade could give ``b``'s sprite, and its collider; None: not known."""
+            data = b.mesh_entity_data
+            if not data:  # (a painted collision tile: its tile)
+                return entity_aabb(b)
+            if data.get("collision_poly"):
+                return None
+            w, h = b.width, b.height
+            if not (w and h):  # (no picture: single-player draws the placeholder's)
+                size = None if data.get("animations") or data.get("sprite_sheet") or data.get("sprite") else picture_size(
+                    {"sprite": "assets/placeholder.png", "scale": data.get("scale")}, self.root)
+                if size is None:
+                    return None
+                w, h = size
+            if data.get("rotation"):
+                w = h = math.hypot(w, h)
+            box, own = Aabb(b.center_x, b.center_y, w, h), entity_aabb(b)
+            return span([(box.x - box.w / 2, box.y - box.h / 2), (box.x + box.w / 2, box.y + box.h / 2),
+                         (own.x - own.w / 2, own.y - own.h / 2), (own.x + own.w / 2, own.y + own.h / 2)])
+
+        def span(points: list[tuple[float, float]], pad: tuple[float, float, float, float] = (0, 0, 0, 0)) -> Aabb:
+            x0, y0 = min(x for x, _ in points) - pad[0], min(y for _, y in points) - pad[1]
+            x1, y1 = max(x for x, _ in points) + pad[2], max(y for _, y in points) + pad[3]
+            return Aabb((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0)
+
+        def touch(a: Aabb, b: Aabb) -> bool:  # (edges touching too)
+            return abs(a.x - b.x) <= (a.w + b.w) / 2 and abs(a.y - b.y) <= (a.h + b.h) / 2
+
+        swept: dict[str, list[Aabb]] = {}
+        reasons: list[tuple[str, str]] = []
+        for i, p in sorted(self.patrols.items()):
+            mine, b = reach(p.body), p.behaviour
+            if b is None:
+                continue
+            if mine is None:
+                reasons.append((i, f"the patrolling solid '{i}' has a picture whose size is not known (a frame-list "
+                                   "animation or a collision polygon): a 2D room can't tell what it may walk into"))
+                continue
+            if type(b).__name__ == "PatrolPathBehaviour":  # (its markers stand where the scene puts them: now as then)
+                b._resolve_waypoints()
+                points, slack = (b._waypoints if b.enabled and b.state == "patrolling" else []), b.arrive_radius
+                loop = b.mode == "loop"
+            else:  # Patrol
+                points, slack, loop = ([] if b._disabled else b.points), 0.0, True
+            at = (p.body.center_x, p.body.center_y)
+            pad = (at[0] - mine.x + mine.w / 2 + slack, at[1] - mine.y + mine.h / 2 + slack,
+                   mine.x + mine.w / 2 - at[0] + slack, mine.y + mine.h / 2 - at[1] + slack)
+            route = [at, *points, *(points[:1] if loop and len(points) > 1 else [])]
+            swept[i] = [span([a, c], pad) for a, c in zip(route, route[1:])]
+        others = [(f"'{b.mesh_entity_data['id']}'" if b.mesh_entity_data else "a painted collision tile", b)
+                  for b in self.solids_ever() if b.mesh_entity_data.get("id") not in self.patrols]
+        why = "a 2D room: single-player meets it through Arcade's picture hit boxes, which this server has none of"
+        unknown = [o for o, b in others if reach(b) is None]
+        for i, legs in swept.items():
+            if edges is None:
+                reasons.append((i, f"the room's map size can't be read: a 2D room can't tell whether the patrolling "
+                                   f"solid '{i}' would meet its edges, which stop it in single-player"))
+            elif out := [e for e in edges if any(leg.x - leg.w / 2 < e[0] or leg.y - leg.h / 2 < e[1] or
+                                                 leg.x + leg.w / 2 > e[2] or leg.y + leg.h / 2 > e[3] for leg in legs)]:
+                reasons.append((i, f"the patrolling solid '{i}' walks where the room's edge "
+                                   f"{tuple(round(v, 2) for v in out[0])} could stop it, as single-player's move does "
+                                   f"(its hit box kept inside the room), which this server doesn't model"))
+            if unknown:
+                reasons.append((i, f"the room holds the solid {unknown[0]}, whose size is not known (a frame-list "
+                                   f"animation or a collision polygon): a 2D room can't rule out that it blocks the "
+                                   f"patrolling solid '{i}' ({why})"))
+            blocks = [o for o, b in others if (box := reach(b)) is not None and any(touch(leg, box) for leg in legs)]
+            blocks += [f"'{j}'" for j, theirs in swept.items()
+                       if j != i and any(touch(a, c) for a in legs for c in theirs)]
+            if blocks:
+                reasons.append((i, f"the patrolling solid '{i}' walks where {blocks[0]} could block it ({why})"))
+        return reasons
 
     # --- sessions (called by mesh_net.server) ---------------------------------------------------------
 
@@ -1106,7 +1340,8 @@ class SceneRoom:
 
     def solids_ever(self) -> list[Body]:
         """Everything that can block. The identity covers it, so clients also agree on the room's collision."""
-        return self.scenery + [b for b, _ in self.doors.values() if b is not None] + [e.body for e in self.enemies.values()]
+        return (self.scenery + [b for b, _ in self.doors.values() if b is not None] + [e.body for e in self.enemies.values()]
+                + [p.body for p in self.patrols.values()])
 
     def _worst_snapshot(self) -> wire.Message:
         """The largest snapshot this room can send (ticks and ids at their wire maximum: never reached)."""
@@ -1117,7 +1352,8 @@ class SceneRoom:
                             for i in range(wire.MAX_PLAYERS)],
                 "open": sorted(self.doors), "used": sorted(self.levers),
                 "enemies": [[i, e.state.max_hp, wire.MAX_SEQ, far, far, far, floor] for i, e in self.enemies.items()],
-                "drops": sorted(self.enemies), "loot": [[i, wire.MAX_SEQ] for i in self.enemies]}
+                "drops": sorted(self.enemies), "loot": [[i, wire.MAX_SEQ] for i in self.enemies],
+                "movers": [[i, far, far, far, floor] for i in self.patrols]}
 
     def leave(self, eid: int) -> Player:
         p = self.players.pop(eid)
@@ -1157,10 +1393,14 @@ class SceneRoom:
         if state is None:
             locked = self.locked
             enemies = [e.body for e in self.enemies.values() if e.solid and not e.state.dead]
+            enemies += [p.body for p in self.patrols.values()]
         else:
             locked, rows = set(self.doors) - set(state["open"]), {r[0]: r for r in state["enemies"] if r[1] > 0}
             enemies = [Body(r[3], r[4], e.body.width, e.body.height, {**e.body.mesh_entity_data, "elevation": r[5]}, r[6])
                        for i, e in self.enemies.items() if e.solid and (r := rows.get(i)) is not None]
+            movers = {r[0]: r for r in state["movers"]}  # (wire v4: where each patroller is)
+            enemies += [Body(m[1], m[2], p.body.width, p.body.height, {**p.body.mesh_entity_data, "elevation": m[3]}, m[4])
+                        for i, p in self.patrols.items() if (m := movers.get(i)) is not None]
         doors = [b for i, (b, _) in self.doors.items() if b is not None and i in locked]
         return self.scenery + doors + enemies
 
@@ -1191,6 +1431,7 @@ class SceneRoom:
         (walk), while under HOLD ticks from the last input read."""
         self.tick += 1
         self._walk_enemies()
+        self._walk_patrols()
         self._remember()
         solids = self.solids()
         for eid, p in sorted(self.players.items()):
@@ -1236,6 +1477,18 @@ class SceneRoom:
             if enemy.route is not None and not enemy.state.dead:
                 solids = self.solids() if solids is None else solids
                 enemy.route.update(self.world, enemy.body, 1 / wire.HZ, solids, sweep=move)
+
+    def _walk_patrols(self) -> None:
+        """Each patroller (by id) walks one tick (1/HZ s, the game clock) of its patrol: the engine's own Patrol or
+        PatrolPath behaviour (owner decision D-H), through what blocks now (the enemies where they have just walked, the
+        patrollers before it where they have); HD-2D: engine.hd2d.world.walk (World.move with this module's sweep), 2D:
+        _Stage's free walk. Players never block it, as single-player's player (not solid) doesn't: it walks through
+        one standing in its way, as there."""
+        if self.stage is not None:
+            self.stage.solid_sprites = self.solids()
+            for _, patroller in sorted(self.patrols.items()):
+                if patroller.behaviour is not None:  # (none: ``strip`` stands it still)
+                    patroller.behaviour.update(1 / wire.HZ)
 
     def _remember(self) -> None:
         """This tick's pose of each live enemy, as this tick's snapshot row carries it (x/y to 0.01 px, elevation to
@@ -1417,7 +1670,9 @@ class SceneRoom:
                 "enemies": [[i, e.state.hp, e.hit_seq, round(e.body.center_x, 2), round(e.body.center_y, 2),
                              *self.level(e.body)] for i, e in sorted(self.enemies.items())],
                 "drops": sorted(i for i, e in self.enemies.items() if e.dropped),
-                "loot": [[i, owner.get(id(e.holder))] for i, e in sorted(self.enemies.items()) if e.holder is not None]}
+                "loot": [[i, owner.get(id(e.holder))] for i, e in sorted(self.enemies.items()) if e.holder is not None],
+                "movers": [[i, round(p.body.center_x, 2), round(p.body.center_y, 2), *self.level(p.body)]
+                           for i, p in sorted(self.patrols.items())]}
 
 
 def _int(value: Any) -> int | None:
@@ -1477,7 +1732,7 @@ def check_state(msg: wire.Message, scene: str | None = None, room: SceneRoom | N
     own room, that every body stands where the client's own collision world says it can: check_levels)."""
     if not isinstance(msg, dict):
         raise wire.Invalid("invalid scene snapshot")
-    wire.fields(msg, "scene_state", "tick", "scene", "players", "open", "used", "enemies", "drops", "loot")
+    wire.fields(msg, "scene_state", "tick", "scene", "players", "open", "used", "enemies", "drops", "loot", "movers")
     if not wire.integer(msg["tick"], 0) or not isinstance(msg["scene"], str) or len(msg["scene"]) != 64:
         raise wire.Invalid("invalid scene snapshot")
     if scene is not None and msg["scene"] != scene:
@@ -1506,9 +1761,15 @@ def check_state(msg: wire.Message, scene: str | None = None, room: SceneRoom | N
             isinstance(r, list) and len(r) == 2 and isinstance(r[0], str)
             and (r[1] is None or (wire.integer(r[1], 1) and r[1] in seen)) for r in loot):
         raise wire.Invalid("invalid loot")
+    movers = msg["movers"]  # [id, x, y, elevation, floor] (wire v4)
+    if type(movers) is not list or len(movers) > MAX_OBJECTS or not all(
+            isinstance(r, list) and len(r) == 5 and isinstance(r[0], str) and all(_number(v) for v in r[1:4])
+            and _floor(r[4]) for r in movers) or len({r[0] for r in movers}) != len(movers):
+        raise wire.Invalid("invalid movers")
     if room is not None:
         check_levels(players, room)
         check_enemies(enemies, room)
+        check_bodies([(r[0], *r[1:]) for r in movers], {i: p.body for i, p in room.patrols.items()}, room, "mover")
 
 
 def _floor(value: Any) -> bool:
@@ -1521,20 +1782,27 @@ def check_enemies(rows: list[Any], room: SceneRoom) -> None:
     room: elevation 0 and no floor. An HD-2D room: no floor (a body the authority never stood on one), or a floor its
     collision world has, under the enemy's own box within a step of its elevation (check_levels' rule: floor_under;
     M4-4's enemies walk, so its 0.01 px rounding at a floor's edge too)."""
-    if any(r[0] not in room.enemies for r in rows):
-        raise wire.Invalid("an enemy row names an enemy this room does not have")
+    check_bodies([(r[0], *r[3:]) for r in rows], {i: e.body for i, e in room.enemies.items()}, room, "enemy")
+
+
+def check_bodies(rows: list[tuple[Any, ...]], bodies: dict[str, Body], room: SceneRoom, kind: str) -> None:
+    """check_enemies' rule for (id, x, y, elevation, floor) rows of ``kind`` ("enemy", or "mover": a patroller's row,
+    wire v4), each one of ``bodies``."""
+    a = "an" if kind[0] in "aeiou" else "a"
+    if any(r[0] not in bodies for r in rows):
+        raise wire.Invalid(f"{a} {kind} row names {a} {kind} this room does not have")
     if room.world is None:
-        if any(r[5] != 0 or r[6] is not None for r in rows):
-            raise wire.Invalid("a 2D room's enemy row carries an elevation or a floor")
+        if any(r[3] != 0 or r[4] is not None for r in rows):
+            raise wire.Invalid(f"a 2D room's {kind} row carries an elevation or a floor")
         return
-    for enemy_id, _hp, _hits, x, y, elevation, floor in rows:
+    for body_id, x, y, elevation, floor in rows:
         if floor is None:
             continue
         if floor not in room.floor_ids:
-            raise wire.Invalid(f"an enemy row stands on a floor this room does not have: {str(floor)[:48]!r}")
-        body = room.enemies[enemy_id].body
+            raise wire.Invalid(f"{a} {kind} row stands on a floor this room does not have: {str(floor)[:48]!r}")
+        body = bodies[body_id]
         if not floor_under(room, Body(x, y, body.width, body.height, body.mesh_entity_data), floor, elevation):
-            raise wire.Invalid(f"an enemy row's floor {floor!r} is not under it at elevation {elevation:g} px")
+            raise wire.Invalid(f"{a} {kind} row's floor {floor!r} is not under it at elevation {elevation:g} px")
 
 
 def check_progress(before: wire.Message, after: wire.Message, own: int, sent: int) -> None:

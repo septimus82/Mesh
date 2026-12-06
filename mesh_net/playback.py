@@ -60,16 +60,17 @@ class Playback:
         return result
 
     def enemies(self, now: float) -> dict[str, tuple[float, float, float, Any]]:
-        """A scene room's enemies (wire v3 rows ``[id, hp, hit_seq, x, y, elevation, floor]``) as players are shown:
-        (x, y, elevation) two ticks behind, interpolated, the floor the nearer state's (M4-4: they walk on the server;
-        never predicted)."""
+        """A scene room's enemies (wire v3 rows ``[id, hp, hit_seq, x, y, elevation, floor]``) and patrolling solids
+        (wire v4 ``movers`` rows ``[id, x, y, elevation, floor]``) as players are shown: (x, y, elevation) two ticks
+        behind, interpolated, the floor the nearer state's (M4-4, D-H: they walk on the server; never predicted)."""
         if not self.states or "enemies" not in self.states[-1]:
             return {}
         latest, left, right, alpha = self._between(now)
-        before = {r[0]: r for r in left["enemies"]}
-        after = {r[0]: r for r in right["enemies"]}
         result: dict[str, tuple[float, float, float, Any]] = {}
-        for row in latest["enemies"]:
-            a, b = before.get(row[0], row), after.get(row[0], row)
-            result[row[0]] = between(a[3:7], b[3:7], alpha)
+        for key, at in (("enemies", 3), ("movers", 1)):
+            before = {r[0]: r for r in left.get(key, ())}
+            after = {r[0]: r for r in right.get(key, ())}
+            for row in latest.get(key, ()):
+                a, b = before.get(row[0], row), after.get(row[0], row)
+                result[row[0]] = between(a[at:at + 4], b[at:at + 4], alpha)
         return result

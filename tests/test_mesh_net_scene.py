@@ -233,7 +233,7 @@ def test_inputs_and_snapshots_are_validated():
             parse_input(bad, 3)
     state = {"v": wire.VERSION, "type": "scene_state", "tick": 1, "scene": "a" * 64,
              "players": [[1, 2.5, 3, 0, 0, None, 0, 0]], "open": [], "used": [],
-             "enemies": [["e", 3.0, 0, 10.0, 20.0, 0, None]], "drops": [], "loot": [["e", 1]]}
+             "enemies": [["e", 3.0, 0, 10.0, 20.0, 0, None]], "drops": [], "loot": [["e", 1]], "movers": []}
     check_state(state)
     for bad in ({"players": [[1, 2, 3, 4, 0, None, 0, 0]]},
                 {"players": [[1, 2, 3, 0, 0, None, 0, 0], [1, 2, 3, 0, 0, None, 0, 0]]},
