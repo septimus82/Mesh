@@ -15,10 +15,11 @@ rather than simulated differently from single-player.
 HD-2D rooms (M1-A-2) walk on the one collision world single-player builds (engine.hd2d.world.build_world, from this
 project's files, no GL) through ``World.move`` with this module's Arcade-free sweep (``move``): one floor solver. Each
 body's elevation is its ``mesh_entity_data["elevation"]``, as a sprite's. Water (owner decision D-B, reopening D4)
-is that World's own: rivers and ponds that block or limit wading stop every body exactly as single-player's, with no
-change of speed (single-player has none); wading ripples and sounds are presentation, never the server's. Refused
-(:func:`hd2d_world`) where this authority would differ from single-player: a room single-player plays 2D, a template
-that can't stand where it is. The room's ``World.collision_digest`` is part of its identity, so a client whose
+is that World's own: rivers and ponds that block or limit wading stop every moving body as single-player's World.move
+does, with no change of speed (single-player has none); wading ripples and sounds are presentation, never the
+server's. Refused (:func:`hd2d_world`) where this authority would differ from single-player: a room single-player
+plays 2D, a template that can't stand where it is (in deep or blocking water too: single-player would let it wade out;
+online no body starts or arrives there, an N7 door into such a spot fails). The room's ``World.collision_digest`` is part of its identity, so a client whose
 files give another collision world is refused before it enters (mesh_net.scene_client.check_window_world adds its
 window's own world). Snapshots carry each body's elevation and floor (wire v2, mesh_net.protocol); clients place
 avatars there and check them against their own world (check_state), never send them.
@@ -633,8 +634,8 @@ RUN_BY_TEMPLATE = ("CameraFollow", "Combat", "PlayerController")
 RUN_BY_ENEMY = ("DropTable", "FloorRoute", "Health")  # (FloorRoute in an HD-2D room only)
 RUN_BY_WORLD = ("SceneTransition",)  # doors: the world server (N7) only; one room's server ignores them
 IGNORED_NOTES = {"SceneTransition": "a door only for the world server (N7)",
-                 "WaterSurface": "its water still blocks and limits wading on the server, as single-player's; its "
-                                 "ripples, splashes and step sounds are not shown"}
+                 "WaterSurface": "its ripples, splashes and step sounds are presentation, not shown online; any "
+                                 "collision or wading limit it has runs on the server"}
 
 
 def ignored(scene: dict[str, Any], world: bool = False) -> dict[str, list[str]]:
@@ -937,8 +938,8 @@ class SceneRoom:
                 self.stripped.append(f"the player template '{template['id']}' has no sized collider: it walks with its "
                                      f"whole picture ({self.size[0]:g} x {self.size[1]:g} px) as its box")
         if not self.stands(Body(*self.spawn, *self._template_size(), template)):
-            found.append(f"HD-2D: the player template '{template['id']}' can't stand where it is at its "
-                         "elevation (no floor within a step, or inside a wall or under a low deck)")
+            found.append(f"HD-2D: the player template '{template['id']}' can't stand where it is at its elevation "
+                         f"({self.why_not(Body(*self.spawn, *self._template_size(), template))})")
         self.step_px = float((config(template, "PlayerController") or {}).get("speed", SPEED)) / wire.HZ
         combat = {**COMBAT, **(config(template, "Combat") or {})}
         self.damage, self.reach, self.hitbox = float(combat["damage"]), float(combat["range"]), float(combat["hitbox_size"])
@@ -1012,7 +1013,7 @@ class SceneRoom:
             return None
         if not self.stands(b):
             raise Unsupported(f"HD-2D: the enemy '{b.mesh_entity_data['id']}' walks a FloorRoute but can't stand where "
-                              "it is at its elevation (no floor within a step, or inside a wall or under a low deck)")
+                              f"it is at its elevation ({self.why_not(b)})")
         from engine.hd2d.route import FloorRoute  # noqa: PLC0415  # (2D rooms never load the 3D code)
 
         return FloorRoute.from_config(cfg)
@@ -1069,6 +1070,21 @@ class SceneRoom:
         from engine.hd2d.world import elevation_of  # noqa: PLC0415
 
         return self._stand(body, elevation_of(body)) is not None
+
+    def why_not(self, body: Body) -> str:
+        """Why ``body`` can't stand where it is (``stands`` False): water over its wading limit when only the water
+        refuses it (World.stand with the water ignored, as World.line_clear asks), else the floors and walls."""
+        from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415
+        from engine.hd2d.world import elevation_of  # noqa: PLC0415
+
+        assert self.world is not None
+        box = entity_aabb(body)
+        dry = self.world.stand(box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE, elevation_of(body),
+                               box.w / 2 / PIXELS_PER_METRE, box.h / 2 / PIXELS_PER_METRE, allow=1e9, block=1e9)
+        if dry is not None:
+            return ("in deep or blocking water, over its wading limit: single-player would let it wade out, the server "
+                    "never starts or arrives a body there")
+        return "no floor within a step, or inside a wall or under a low deck"
 
     def floors(self, body: Body) -> set[float]:
         """Every elevation (m, to 1 mm) ``body``, centred where it is, could stand at (several under a bridge)."""

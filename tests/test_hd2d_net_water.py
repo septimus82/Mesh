@@ -36,6 +36,7 @@ from engine.hd2d.world import DEEP_SLACK, World
 from engine.physics_model import entity_aabb
 from mesh_net import protocol as wire
 from mesh_net.scene_room import (
+    Unsupported,
     ROUNDING,
     Body,
     Player,
@@ -290,6 +291,46 @@ def test_put_in_deep_or_blocking_water_a_body_only_wades_out(runs: dict) -> None
     assert pool[-1][1] - FEET > POOL[1] + 64, "out of the pond, north"
 
 
+def refusal(project: Path, change: Any) -> str:
+    """Why the server refuses the water room with ``change`` made to its scene (a copy of its files)."""
+    files = {p.relative_to(project).as_posix(): p.read_bytes() for p in project.rglob("*") if p.is_file()}
+    scene = json.loads(files[SCENE])
+    change(scene)
+    with disposable_project({**files, SCENE: json.dumps(scene).encode()}, scaffold=False) as root:
+        with pytest.raises(Unsupported) as refused:
+            SceneRoom(root / SCENE, root)
+    return str(refused.value)
+
+
+def test_a_start_in_deep_water_is_refused_naming_the_water_and_only_then(project: Path, room: SceneRoom) -> None:
+    """Single-player would let a character start in deep water and wade out; online none starts there (the room is
+    refused), and the refusal says it is the water, never when it is the floors."""
+    deep = (275.2, 480.0)  # px: the brook's deep middle (ESCAPES)
+    z = floor_z(room, *deep)
+
+    def template_in_the_brook(scene: dict[str, Any]) -> None:
+        player = next(e for e in scene["entities"] if e.get("tag") == "player" or e.get("prefab_id") == "player")
+        player.update(x=deep[0], y=deep[1], elevation=z)
+
+    def enemy_in_the_brook(scene: dict[str, Any]) -> None:
+        scene["entities"].append({"id": "eel", "x": deep[0], "y": deep[1], "elevation": z, "tag": "enemy",
+                                  "components": {"collider": {"kind": "box", "w": 16, "h": 12}},
+                                  "behaviours": ["Health", "FloorRoute"],
+                                  "behaviour_config": {"Health": {"max_hp": 3},
+                                                       "FloorRoute": {"route": [[640.0, 462.0, 0.0]]}}})
+
+    def template_in_the_air(scene: dict[str, Any]) -> None:
+        player = next(e for e in scene["entities"] if e.get("tag") == "player" or e.get("prefab_id") == "player")
+        player["elevation"] = 64.0  # 2 m up over open ground: no floor
+
+    why = refusal(project, template_in_the_brook)
+    assert "player template" in why and "in deep or blocking water" in why, why
+    why = refusal(project, enemy_in_the_brook)
+    assert "enemy 'eel' walks a FloorRoute" in why and "in deep or blocking water" in why, why
+    why = refusal(project, template_in_the_air)
+    assert "no floor within a step" in why and "water" not in why, why
+
+
 # --- two clients, and a window's prediction -------------------------------------------------------------------------
 
 
@@ -323,11 +364,11 @@ def test_a_prediction_over_water_matches_the_server(project: Path, room: SceneRo
             for state in [s for due, s in snapshots if due == t]:
                 check_state(state, mine.identity, mine)
                 corrections.append(prediction.reconcile(state, eid))
+            assert prediction.body is not None and getattr(prediction.body, "mesh_hd2d_deep_cap", None) is None, t
         assert corrections and max(c[0] for c in corrections) <= CORRECTED
         assert not any(c[1] or c[2] for c in corrections), "elevation and floor never corrected"
         body = room.players[eid].body
         assert body.center_x / PX > 34.0, "it crossed the ford"
-        assert prediction.body is not None and not hasattr(prediction.body, "mesh_hd2d_deep_cap")
     finally:
         room.leave(eid)
 
@@ -379,4 +420,4 @@ def test_the_audit_agrees_the_water_room_loads(project: Path) -> None:
     report = audit(project)
     row = next(line for line in report.splitlines() if line.startswith("| ") and "start" in line)
     assert "**loads**" in row, row
-    assert "WaterSurface on" in report and "still blocks and limits wading on the server" in report
+    assert "WaterSurface on" in report and "any collision or wading limit it has runs on the server" in report
