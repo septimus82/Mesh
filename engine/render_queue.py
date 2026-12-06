@@ -97,6 +97,9 @@ class SpriteRenderQueue:
     def begin_frame(self) -> None:
         self.draw_list.clear()
         self.stats = RenderQueueStats()
+        begin = getattr(self.renderer, "begin_frame", None)
+        if callable(begin):
+            begin()
 
     def submit(self, cmd: DrawSpriteCmd) -> None:
         self.draw_list.submit(cmd)

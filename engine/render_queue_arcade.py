@@ -15,6 +15,7 @@ class ArcadeSpriteBatcher:
         self._sprite_lists: dict[BatchKey, Any] = {}
         self._sprite_pool: dict[BatchKey, list[Any]] = {}
         self._texture_cache: dict[Any, Any] = {}
+        self._keys_used: set[BatchKey] = set()  # batch keys drawn since begin_frame
         self._additive_warned = False
 
     def draw(self, draw_list: SpriteDrawList) -> RenderQueueStats:
@@ -40,11 +41,13 @@ class ArcadeSpriteBatcher:
                     self._restore_default_blend()
                 current_blend = blend
 
+            self._keys_used.add(key)
             sprite_list = self._sprite_lists.get(key)
-            if sprite_list is None:
+            if sprite_list is None:  # a new list is already empty: clearing it would rebuild its GPU buffers again
                 sprite_list = optional_arcade.arcade.SpriteList()
                 self._sprite_lists[key] = sprite_list
-            sprite_list.clear()
+            else:
+                sprite_list.clear()
 
             active: list[Any] = []
             for cmd in cmds:
@@ -61,6 +64,19 @@ class ArcadeSpriteBatcher:
         if current_blend != "normal":
             self._restore_default_blend()
         return stats
+
+    def begin_frame(self) -> None:
+        """Forget the lists and pooled sprites of batch keys the last frame didn't draw.
+
+        Keys are per texture (often ``id(texture)``), so keeping them all would grow with every texture the session
+        ever drew, across rooms, and the pooled sprites would keep those textures alive. A frame draws through several
+        flushes (scene, then each particle system), so pruning happens here, once per frame, not after each draw.
+        """
+        for key in self._sprite_lists.keys() - self._keys_used:
+            del self._sprite_lists[key]
+        for key in self._sprite_pool.keys() - self._keys_used:
+            del self._sprite_pool[key]
+        self._keys_used.clear()
 
     def _apply_cmd(self, sprite: Any, cmd: DrawSpriteCmd) -> None:
         sprite.center_x = float(cmd.x)
@@ -180,4 +196,5 @@ class ArcadeSpriteBatcher:
                 pass
         self._sprite_pool.clear()
         self._sprite_lists.clear()
+        self._keys_used.clear()
         return pool_count + list_count
