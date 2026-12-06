@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gc
 import weakref
+from types import SimpleNamespace
 
 import arcade
 import PIL.Image as Image
@@ -141,3 +142,80 @@ def test_frame_draw_order_and_contents_unchanged_and_steady_state_reuses_lists(e
     assert ("texture_id", id(c)) not in {k.texture_key for k in batcher._sprite_lists}
     assert ("texture_id", id(c)) not in {k.texture_key for k in batcher._sprite_pool}
     assert frame(include_c=True) == with_c  # a texture coming back is drawn exactly as before
+
+
+def _studio_frame_self(window: object, mode: str) -> SimpleNamespace:
+    """Just what Studio.on_draw touches besides the window; every panel/overlay draw is a no-op."""
+    noop = lambda *a, **k: None  # noqa: E731
+    return SimpleNamespace(
+        mode=mode, window=window, hd2d=SimpleNamespace(active=False), ui=SimpleNamespace(draw=noop),
+        play_ui=SimpleNamespace(draw=noop), _apply_camera=noop, _draw_canvas=noop, _draw_world_overlay=noop,
+        _draw_panels=noop, _draw_scrollbars=noop, _draw_sheet=noop, _draw_import_preview=noop, _draw_previews=noop,
+        _draw_tooltip=noop, _dump_layout=noop,
+    )
+
+
+class _StudioWindow:
+    """A window whose scene draw flushes through the render queue, as scene_controller_parts/rendering.py does."""
+
+    def __init__(self, events: list) -> None:
+        noop = lambda *a, **k: None  # noqa: E731
+        self.batcher = ArcadeSpriteBatcher(_Window(events))
+        self.render_queue = SpriteRenderQueue(self.batcher)
+        self.begin_frames = 0
+        forward = self.render_queue.begin_frame
+
+        def _counted_begin() -> None:
+            self.begin_frames += 1
+            forward()
+
+        self.render_queue.begin_frame = _counted_begin
+        self.camera_controller = SimpleNamespace(sync_gui_camera_to_window=noop, use_gui_camera=noop)
+        self.camera = SimpleNamespace(use=noop)
+        self.clear = noop
+        self.lighting = None
+        self.textures: list = []
+        self.scene_controller = SimpleNamespace(draw=self._draw_scene)
+
+    def _draw_scene(self) -> None:
+        for i, t in enumerate(self.textures):
+            self.render_queue.submit(_cmd(t, i))
+        self.render_queue.flush()
+
+    def on_draw(self) -> None:  # the game's draw (tick.on_draw) starts its own frame
+        self.render_queue.begin_frame()
+        self._draw_scene()
+
+
+def test_studio_edit_mode_starts_one_render_frame_per_draw_and_stays_bounded(events: list) -> None:
+    from engine.studio import Studio
+
+    window = _StudioWindow(events)
+    studio = _studio_frame_self(window, "edit")
+    old_refs = []
+    for room in range(20):  # a creator switching rooms in edit mode; the game's own draw never runs
+        window.textures = [_texture((room, i, 9)) for i in range(30)]
+        if room < 19:
+            old_refs.extend(weakref.ref(t) for t in window.textures)
+        for _frame in range(3):
+            assert Studio.on_draw(studio) is True
+            events.clear()
+    window.textures = []
+    assert Studio.on_draw(studio) is True
+    gc.collect()
+
+    assert len(window.batcher._sprite_lists) <= 30
+    assert sum(len(p) for p in window.batcher._sprite_pool.values()) <= 30
+    assert sum(1 for r in old_refs if r() is not None) == 0
+    assert window.begin_frames == 20 * 3 + 1
+
+
+def test_studio_play_mode_does_not_start_a_second_render_frame(events: list) -> None:
+    from engine.studio import Studio
+
+    window = _StudioWindow(events)
+    window.textures = [_texture((1, 2, 3))]
+    studio = _studio_frame_self(window, "play")
+    for _ in range(3):
+        assert Studio.on_draw(studio) is True  # play mode draws through type(window).on_draw, which begins the frame
+    assert window.begin_frames == 3

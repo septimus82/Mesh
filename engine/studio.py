@@ -2698,6 +2698,9 @@ class Studio(InspectorMixin, SoundMixin):
         w.clear(color=C_BG)
         self._apply_camera()
         w.camera.use()
+        render_queue = getattr(w, "render_queue", None)
+        if render_queue is not None:  # as the game's draw does: this frame replaces the game's, which starts one
+            render_queue.begin_frame()
         lighting = getattr(w, "lighting", None)
         if self.hd2d.active:  # an HD-2D room: the 3D world the game draws, seen with the editor's camera
             w.camera_controller.use_gui_camera()
