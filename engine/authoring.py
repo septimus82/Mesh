@@ -556,6 +556,11 @@ def _weather_words(effects: Any) -> str:
             text += f" (wind {', '.join(dirs)} m/s)" if dirs else " (no wind)"
         if e.get("enabled") is False:
             text += " (off)"
+        gate = e.get("show_when")
+        if isinstance(gate, dict):  # (a show_when: shown only while the flags allow)
+            words = [f"{f} set" for f in gate.get("require_flags") or () if isinstance(f, str)] + \
+                [f"{f} clear" for f in gate.get("forbid_flags") or () if isinstance(f, str)]
+            text += f" (shown while {', '.join(words)})" if words else ""
         parts.append(text)
     return ", ".join(parts)
 
