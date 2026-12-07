@@ -230,3 +230,26 @@ def test_many_textures_stay_bounded_and_released_keys_free_their_buffers(window:
     assert batcher._sprite_lists == {} and batcher._sprite_pool == {} and batcher._spare_lists == []
     assert _raw_live_buffers(ctx) == baseline, "clear_sprite_cache() frees every buffer there and then"
     assert _live_buffers(ctx) == baseline, "clear_sprite_cache() frees every buffer"
+
+
+def test_a_lone_dropped_list_frees_its_buffers_there_and_then(window: Any) -> None:
+    """One key's list, dropped alone, is the last object ctx.gc() deletes: its buffers must still go at once."""
+    import gc
+
+    from PIL import Image
+
+    from engine.render_queue_arcade import ArcadeSpriteBatcher
+
+    ctx = window.ctx
+    gc.collect()
+    baseline = _live_buffers(ctx)
+    batcher = ArcadeSpriteBatcher(window)
+    t = optional_arcade.arcade.Texture(Image.new("RGBA", (4, 4), (5, 6, 7, 255)), hash="rp1-lone")
+    _frame(window, batcher, [_cmd(t, 10, 10)])
+    assert _live_buffers(ctx) > baseline  # (and nothing else left queued for the pass that frees the list)
+    batcher.begin_frame()  # the last frame drew it: kept
+    batcher.begin_frame()  # undrawn: its one list becomes a spare
+    assert len(batcher._spare_lists) == 1 and not ctx.objects
+    batcher.begin_frame()  # nobody took it: freed
+    assert batcher._spare_lists == []
+    assert _raw_live_buffers(ctx) == baseline, "a lone dropped list frees its buffers there and then"

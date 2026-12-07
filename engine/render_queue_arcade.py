@@ -143,12 +143,12 @@ class ArcadeSpriteBatcher:
         """Delete the GL objects of the lists just dropped now, not over the next frames. A drawn list's vertex array
         holds its buffers, and arcade's ctx.gc() lets go of the last object it deletes only as it returns: when that is
         a vertex array, one pass leaves its buffers queued until a later ctx.gc(), so the live GL object count could
-        differ between frames that draw the same. The second pass deletes them. (ctx.gc() deletes only objects
-        nothing references any more.)"""
+        differ between frames that draw the same. ctx.gc() returns how many objects it deleted, so passes repeat until
+        one deletes nothing. (ctx.gc() deletes only objects nothing references any more.)"""
         collect = getattr(getattr(self.window, "ctx", None), "gc", None)
         if callable(collect):
-            collect()
-            collect()
+            while isinstance(deleted := collect(), int) and deleted:  # (a stand-in context's gc() may return a mock)
+                pass
 
     def _apply_cmd(self, sprite: Any, cmd: DrawSpriteCmd) -> None:
         sprite.center_x = float(cmd.x)
