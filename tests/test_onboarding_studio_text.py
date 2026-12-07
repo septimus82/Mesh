@@ -8,10 +8,10 @@ import pytest
 
 from mesh_cli.blank_project import create_blank_project
 
+pytestmark = pytest.mark.integration  # both read files, as the repo's other doc tests do
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.integration
 def test_new_project_next_steps_describe_studio(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert create_blank_project("onb_game", tmp_path) == 0
     out = capsys.readouterr().out
