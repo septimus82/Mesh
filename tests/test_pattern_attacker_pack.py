@@ -163,6 +163,7 @@ def test_a_member_never_engages_or_chases_beyond_its_leash() -> None:
     short = room.enemy("Short", 174.0, pack="north", leash_range=128.0, speed=60.0)  # the hero is 174 px from its home
     room.update(60)
     assert short.target is None and short.entity.center_x == 174.0  # never alerted into a chase it may not make
+    assert room.bus.engaged() == ["Near"]  # (not engaged, even for a moment)
 
     room2 = Room()
     near = room2.enemy("Near", 100.0, pack="north", speed=60.0)
@@ -187,6 +188,7 @@ def test_a_member_out_of_sight_does_not_join() -> None:
     room.window.scene_controller.solid_sprites = [wall]
     room.update()
     assert near.target is room.hero and walled.target is None
+    assert room.bus.engaged() == ["Near"]  # (not engaged, even for a moment)
 
 
 def test_dead_hidden_and_frozen_members_do_not_join() -> None:
