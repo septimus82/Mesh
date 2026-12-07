@@ -8,7 +8,6 @@ crashed so at 2d/moving/500). GL-gated: MESH_GL_SMOKE=1.
 
 from __future__ import annotations
 
-import gc
 import os
 from pathlib import Path
 from typing import Any, Iterator
@@ -28,7 +27,7 @@ REPO = Path(__file__).resolve().parents[1]
 
 @pytest.fixture(scope="module")
 def window() -> Iterator[Any]:
-    with pytest.MonkeyPatch.context() as env:  # (no_activate marks the process as automation: for this module only)
+    with pytest.MonkeyPatch.context() as env:  # (MESH_AUTOMATION for this module only; no_activate's patch stays)
         env.syspath_prepend(str(REPO / "tooling"))
         env.setenv("MESH_AUTOMATION", "1")
         from hidden_windows import no_activate
@@ -49,8 +48,9 @@ def test_the_timing_probe_leaves_the_next_query_alive_through_a_mid_draw_gc(wind
     timing = rb._gpu_timing(window)
     if not timing.get("measurable"):
         pytest.skip(f"this context has no timer queries: {timing.get('reason')}")
-    gc.collect()  # (the probe's dropped query is queued now, as it is by the next pass)
+    # (the probe's dropped query is already queued on ctx.objects: its __del__ ran as _gpu_timing returned)
     query = ctx.query(samples=False, time=True, primitives=False)
-    with query:  # (its exit reads the result: a deleted live query raises GLException here)
+    with query:  # (its exit reads the result: a deleted live query raises GLException there, via pyglet's debug_gl
+        # error check, which is on by default and nothing in Mesh turns off)
         ctx.gc()  # what the render-queue batcher's begin_frame does inside on_draw
     assert query.time_elapsed >= 0
