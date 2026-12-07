@@ -79,8 +79,10 @@ class ArcadeSpriteBatcher:
         emptied: lists keep their own sprites across frames, and a list taken from another key sheds that key's
         sprites (and textures) into the taker's pool, which would otherwise grow for as long as the taker is drawn.
         """
-        self._release(self._spare_lists)
-        self._spare_lists = []
+        if self._spare_lists:
+            self._release(self._spare_lists)
+            self._spare_lists = []
+            self._delete_released_gl_objects()
         for key in self._sprite_lists.keys() - self._keys_used.keys():
             self._spare_lists.extend(self._sprite_lists.pop(key))
         for key, used in self._keys_used.items():
@@ -131,12 +133,22 @@ class ArcadeSpriteBatcher:
     @staticmethod
     def _release(sprite_lists: list[Any]) -> None:
         """Empty lists that are being dropped. Sprites and their lists reference each other, so a dropped list still
-        holding sprites would keep its GPU buffers until Python's cycle collector ran; emptied, it is freed at once:
-        the next ctx.gc() deletes its vertex array and the one after that its buffers. (pop(), not clear(): clear()
-        would build new buffers first.)"""
+        holding sprites would keep its GPU buffers until Python's cycle collector ran; emptied, it is freed as soon as
+        the caller lets go of it. (pop(), not clear(): clear() would build new buffers first.)"""
         for sprite_list in sprite_lists:
             while len(sprite_list):
                 sprite_list.pop()
+
+    def _delete_released_gl_objects(self) -> None:
+        """Delete the GL objects of the lists just dropped now, not over the next frames. A drawn list's vertex array
+        holds its buffers, and arcade's ctx.gc() lets go of the last object it deletes only as it returns: when that is
+        a vertex array, one pass leaves its buffers queued until a later ctx.gc(), so the live GL object count could
+        differ between frames that draw the same. The second pass deletes them. (ctx.gc() deletes only objects
+        nothing references any more.)"""
+        collect = getattr(getattr(self.window, "ctx", None), "gc", None)
+        if callable(collect):
+            collect()
+            collect()
 
     def _apply_cmd(self, sprite: Any, cmd: DrawSpriteCmd) -> None:
         sprite.center_x = float(cmd.x)
@@ -263,4 +275,6 @@ class ArcadeSpriteBatcher:
         self._spare_lists.clear()
         self._idle_keys.clear()
         self._keys_used.clear()
+        if list_count:
+            self._delete_released_gl_objects()
         return pool_count + list_count

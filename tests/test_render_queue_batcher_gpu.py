@@ -6,7 +6,7 @@ what a fresh batcher (no state from earlier frames) draws for the same commands,
 alpha blends. Steady-state frames create no GL buffers, nor do frames whose batch keys all change (an animation's
 next frame: lists of keys the last frame dropped are reused); many distinct textures over many frames keep the lists,
 spares, pooled sprites and live GL buffers bounded; keys two frames left undrawn, and clear_sprite_cache(), free their
-buffers (two ctx.gc() calls later). GL-gated: MESH_GL_SMOKE=1.
+buffers there and then, so equal frames have equal live GL object counts. GL-gated: MESH_GL_SMOKE=1.
 """
 
 from __future__ import annotations
@@ -174,9 +174,14 @@ def test_steady_state_frames_create_no_gl_buffers(window: Any, textures: dict[st
     assert ctx.stats.geometry[0] - geometry == 0
 
 
+def _raw_live_buffers(ctx: Any) -> int:
+    created, freed = ctx.stats.buffer
+    return created - freed
+
+
 def _live_buffers(ctx: Any) -> int:
-    """Live GL buffers after two frames' ctx.gc() (what Window.flip() runs). A dropped list that was drawn goes in two
-    steps: the first ctx.gc() deletes its vertex array, which held its buffers; they are deleted by the next one."""
+    """Live GL buffers once everything dropped is deleted: two ctx.gc() passes (what Window.flip() runs each frame),
+    as a drawn list's vertex array holds its buffers and arcade queues them only as the pass that deleted it returns."""
     ctx.gc()
     ctx.gc()
     created, freed = ctx.stats.buffer
@@ -212,6 +217,7 @@ def test_many_textures_stay_bounded_and_released_keys_free_their_buffers(window:
     assert 0 < len(batcher._spare_lists) <= 12
     batcher.begin_frame()  # nobody took them: freed
     assert batcher._spare_lists == []
+    assert _raw_live_buffers(ctx) == baseline, "freed there and then, not a frame later (no ctx.gc() of our own)"
     assert _live_buffers(ctx) == baseline, "dropped keys' buffers are freed by ctx.gc(), without gc.collect()"
 
     t = arcade.Texture(Image.new("RGBA", (4, 4), (9, 9, 9, 255)), hash="rp1-bounded-clear")
@@ -222,4 +228,5 @@ def test_many_textures_stay_bounded_and_released_keys_free_their_buffers(window:
     assert len(batcher._spare_lists) == 1 and _live_buffers(ctx) > baseline
     assert batcher.clear_sprite_cache() >= 2
     assert batcher._sprite_lists == {} and batcher._sprite_pool == {} and batcher._spare_lists == []
+    assert _raw_live_buffers(ctx) == baseline, "clear_sprite_cache() frees every buffer there and then"
     assert _live_buffers(ctx) == baseline, "clear_sprite_cache() frees every buffer"
