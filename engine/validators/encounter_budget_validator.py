@@ -14,6 +14,18 @@ class ValidationResult:
     level: str
     message: str
 
+_BUDGET_KEYS = (
+    "encounter_budget",
+    "encounter_group_budgets",
+    "encounter_group_elite_caps",
+    "encounter_group_allow_elites",
+    "encounter_preset_id",
+    "encounter_budget_profile",
+    "boss_budget_reserve",
+    "elite_cap",
+)
+
+
 class EncounterBudgetValidator:
     """Validates encounter budget settings and costs."""
 
@@ -142,10 +154,12 @@ class EncounterBudgetValidator:
         # But the validator just returns results. The runner decides if it's failure.
         # So I should return WARN if missing.
 
+        # Only scenes that opt into encounter budgeting need costed prefabs; the player is never an encounter.
+        uses_budgeting = any(settings.get(key) not in (None, "", {}, []) for key in _BUDGET_KEYS)
         pm = get_prefab_manager()
-        for i, entity in enumerate(scene_data.get("entities", [])):
+        for i, entity in enumerate(scene_data.get("entities", []) if uses_budgeting else []):
             pid = entity.get("prefab_id")
-            if pid and pid != "theme_enemy_placeholder":
+            if pid and pid not in ("theme_enemy_placeholder", "player"):
                 prefab = pm.get_prefab(pid)
                 if prefab:
                     cost = get_base_encounter_cost(prefab, default=None)
