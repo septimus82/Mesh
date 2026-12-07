@@ -1351,7 +1351,9 @@ WEATHER_STRENGTHS: dict[str, dict[str, int]] = {  # particles in the box about t
     "snow": {"light": 800, "steady": 2000, "heavy": 4500},
     "wind": {"light": 150, "steady": 400, "heavy": 900},
 }
-_PLAIN_WEATHER = {"preset", "count", "enabled", "show_when"}  # what ``set_weather`` writes; else the room's own
+_PLAIN_WEATHER = {"preset", "count", "enabled"}  # what ``set_weather`` writes; anything else is the room's own
+# (``show_when`` too, which set_rain / set_weather also write: Studio names it under "Kept as set", the one sign
+# in its weather panel that the effect is shown by flags)
 
 
 def weather_of(scene: Doc) -> list[Doc]:

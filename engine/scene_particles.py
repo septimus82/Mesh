@@ -805,7 +805,9 @@ def refresh(window: Any) -> None:
     if seen == layer.gate_seen:
         return
     layer.gate_seen = seen
-    layer.enabled[:] = [e.enabled and show_when_passes(e.show_when, get_flag) for e in layer.effects]
+    for i, effect in enumerate(layer.effects):  # (only those with a show_when: the others keep what they were set)
+        if effect.show_when != ((), ()):
+            layer.enabled[i] = effect.enabled and show_when_passes(effect.show_when, get_flag)
 
 
 def room_bounds_2d(settings: dict, scene: Any) -> tuple[float, float, float, float] | None:

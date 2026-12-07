@@ -52,10 +52,11 @@ before Milestone 21C2; in an outdoor room the setting does nothing.
 
 **Rain shown by flags:** the rain sound belongs to the room's rain effects (``preset`` "rain" in its ``particles``):
 it is as loud as the rain of them shown, so a rain effect with a ``show_when`` (engine.scene_particles.refresh) takes
-its sound with it. When the flags leave no rain shown in such a room (``rain_gated``), the rain loop is stopped at
-once (``stop_loop``, a short fade, then the backend's stop), not eased out over seconds; it eases in again when the
-rain comes back. Indoors, the rain heard from outside is the rain the flags would show. A room whose rain has no
-``show_when`` is as before.
+its sound with it. In such a room (``rain_gated``), whenever its rain sound has nothing to play (no rain shown,
+or heard from indoors: hidden by flags, or for any other reason, such as an indoor room that doesn't hear the
+weather outside), the rain loop is stopped at once (``stop_loop``, a short fade, then the backend's stop), not
+eased out over seconds; it eases in again when the rain comes back. Indoors, the rain heard from outside is the rain
+the flags would show. A room whose rain has no ``show_when`` is as before.
 
 **Loudness together:** when the ambience playing would add up past ``HEADROOM`` (about two full-strength
 sounds), every ambience level is scaled down together, smoothly, so a stream beside rain beside wind never piles up.
@@ -538,7 +539,7 @@ def update(window: Any, dt: float) -> None:
         key = f"weather:{name}"
         level = _ease(scape.levels.get(name, 0.0), target, dt, WEATHER_EASE_S)
         if name == "rain" and scape.rain_gated and target <= 0.0:
-            level = 0.0  # its rain switched off by flags: the sound stops with it (below), not eased out
+            level = 0.0  # (a room with flag-shown rain: nothing to play, whatever the reason, stops it now, below)
         playing = key in audio.loops()
         volume = level * scape.headroom
         if path and level > SILENT:

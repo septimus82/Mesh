@@ -33,8 +33,9 @@ SOUNDS = {"rain": RAIN, "rain_volume": 0.6}
 @pytest.fixture
 def backend(monkeypatch: pytest.MonkeyPatch) -> Backend:
     fake = Backend()
-    monkeypatch.setattr(audio_mod.optional_arcade.arcade, "Sound", fake.sound)
-    monkeypatch.setattr(audio_mod.optional_arcade.arcade, "stop_sound", fake.stop)
+    # (raising=False: with arcade blocked, MESH_TEST_BLOCK_ARCADE=1, its stand-in module has no stop_sound)
+    monkeypatch.setattr(audio_mod.optional_arcade.arcade, "Sound", fake.sound, raising=False)
+    monkeypatch.setattr(audio_mod.optional_arcade.arcade, "stop_sound", fake.stop, raising=False)
     monkeypatch.setattr(audio_mod, "resolve_path", lambda p: p)
     return fake
 
@@ -154,6 +155,19 @@ def test_flags_unchanged_cost_a_few_reads_and_nothing_else() -> None:
     assert _shown(plain) == [True]
 
 
+def test_a_flag_change_rewrites_only_the_effects_with_a_show_when() -> None:
+    window = _window({})
+    sp.configure(window, {"particles": GATED})
+    layer = _layer(window)
+    layer.set_enabled(1, False)  # (the leaves switched off by the layer's own switch: no show_when)
+    window.flags["storm_over"] = True
+    sp.refresh(window)
+    assert layer.enabled == [False, False]
+    window.flags["storm_over"] = False
+    sp.refresh(window)
+    assert layer.enabled == [True, False]  # the rain back; the leaves left as they were set
+
+
 def test_a_save_loaded_or_the_room_entered_again_is_read_from_the_flags_alone() -> None:
     window = _window({})
     sp.configure(window, {"particles": GATED})
@@ -242,6 +256,15 @@ def test_set_rain_takes_show_when_checks_it_and_clears_it() -> None:
     assert snow["settings"]["particles"] == [{"preset": "snow", "show_when": {"require_flags": ["winter"]}}]
     with pytest.raises(ops.OpError, match="unknown keys"):
         ops.set_particles(scene, [{"preset": "rain", "show_when": {"when": ["x"]}}])
+
+
+def test_studio_s_weather_panel_names_the_show_when_as_kept() -> None:
+    scene: dict[str, Any] = {"entities": [], "settings": {}}
+    rain = next(w for w in ops.weather_of(ops.set_rain(scene, "steady", show_when={"forbid_flags": ["storm_over"]}))
+                if w["preset"] == "rain")
+    assert rain["custom"] == ["show_when"] and rain["strength"] == "steady"  # "Kept as set: its own show_when."
+    plain = next(w for w in ops.weather_of(ops.set_rain(scene, "steady")) if w["preset"] == "rain")
+    assert plain["custom"] == []
 
 
 def test_the_ai_tooling_sees_it_and_the_change_is_told_in_words() -> None:
