@@ -760,7 +760,7 @@ def run(args: argparse.Namespace) -> int:
                                                 "room_file": _room_path(room, mode, count),
                                                 "frames_per_pass": frames_for(count, args.frames, args.min_frames),
                                                 "free_ram_gb_before": round(available / 2**30, 1)}
-                    passes = []
+                    passes: list[dict[str, Any]] = []
                     print(f"[render_bench] {room} {mode} {count}", flush=True)
                     for k in range(args.repeats + 1):
                         instrumented = k == args.repeats
