@@ -27,12 +27,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from engine.hd2d.bloom import OUTPUTS
+from engine.hd2d.settings import Hd2dSettingsError, parse_show_when, show_when_passes
 from engine.wind import GLSL as WIND_GLSL
 
 PX_PER_M = 32.0
 MAX_EFFECTS = 4
 MAX_COUNT = 20000  # per effect
-_KEYS = {"preset", "count", "speed", "wind", "gust", "lifetime", "seed", "area", "opacity", "enabled"}
+_KEYS = {"preset", "count", "speed", "wind", "gust", "lifetime", "seed", "area", "opacity", "enabled", "show_when"}
 
 
 class SceneParticlesError(ValueError):
@@ -51,6 +52,9 @@ class ParticleEffect:
     area: tuple[float, float, float]  # m: the box about the camera: across, along the view, high
     opacity: float  # 0..1
     enabled: bool = True
+    # (flags that must be set, flags that must be clear) for it to be shown (``show_when``, as a structure's: (), ()
+    # always); followed live (``refresh``), and its weather sound with it (engine.sound_emitters)
+    show_when: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
 
 
 @dataclass(frozen=True)
@@ -142,6 +146,10 @@ def parse_particles(raw: Any, wind: Any = None) -> tuple[ParticleEffect, ...]:
         seed = item.get("seed", 1)
         if isinstance(seed, bool) or not isinstance(seed, int):
             raise SceneParticlesError(f"{where}.seed must be a whole number")
+        try:  # (checked as a structure's is)
+            show_when = parse_show_when(item.get("show_when"), f"{where}.show_when")
+        except Hd2dSettingsError as exc:
+            raise SceneParticlesError(str(exc)) from exc
         out.append(ParticleEffect(
             preset=str(item["preset"]), count=count, speed=_number(item.get("speed", 1.0), f"{where}.speed", 0.0, 5.0),
             wind=_pair(item.get("wind", list(room.vector if room else preset.wind)), f"{where}.wind", 30.0),
@@ -149,7 +157,8 @@ def parse_particles(raw: Any, wind: Any = None) -> tuple[ParticleEffect, ...]:
             lifetime=_number(item.get("lifetime", preset.lifetime or 1.0), f"{where}.lifetime", 0.5, 60.0),
             seed=seed, area=(_number(area[0], f"{where}.area", 4.0, 120.0), _number(area[1], f"{where}.area", 4.0, 120.0),
                              _number(area[2], f"{where}.area", 1.0, 40.0)),
-            opacity=_number(item.get("opacity", preset.opacity), f"{where}.opacity", 0.0, 1.0), enabled=enabled))
+            opacity=_number(item.get("opacity", preset.opacity), f"{where}.opacity", 0.0, 1.0), enabled=enabled,
+            show_when=show_when))
     return tuple(out)
 
 
@@ -585,6 +594,9 @@ class ParticleLayer:
         """``bounds``: the room's rectangle (x0, y0, x1, y1 m) particles are kept inside, if it has one."""
         self.ctx, self.effects, self.time, self.bounds = ctx, effects, 0.0, bounds
         self.enabled = [e.enabled for e in effects]
+        # the flags its effects' ``show_when`` read, and what they were when last read (``refresh``; () not yet)
+        self.gate_flags: tuple[str, ...] = tuple(sorted({n for e in effects for part in e.show_when for n in part}))
+        self.gate_seen: tuple[bool, ...] | None = ()
         self.depth_test = True  # False only to show what depth testing hides (diagnostics)
         self.shelter = True  # False only to show Stage 18A's behaviour beside 18B's (diagnostics: negative controls)
         self.probe = False  # True: write each particle's world position and id (diagnostics; a float target)
@@ -767,11 +779,35 @@ def configure(window: Any, settings: Any, scene: Any = None) -> None:
 
             window.scene_particles = ParticleLayer(window.ctx, effects, gl=optional_arcade.arcade.gl,
                                                    bounds=room_bounds_2d(settings, scene))
+        refresh(window)  # (shown by its flags from its first frame)
     except Exception as exc:  # bad settings, or a driver that can't build them: the room still loads, without them
         window.scene_particles_error = str(exc)
         from engine.logging_tools import get_logger  # noqa: PLC0415
 
         get_logger(__name__).error("[Mesh][Particles] this room's particles are off: %s", exc)
+
+
+def refresh(window: Any) -> None:
+    """Show and hide the room's effects by their ``show_when`` under the flags as they are now, as its structures are
+    (engine.hd2d.runtime.refresh_structures, with the same flags: ``flag_reader``, so Mesh Studio's edit mode shows
+    them as authored). Called each frame from the tick and once as the room loads: a room without a ``show_when``
+    returns at once; one with it reads its few flags and changes the layer's ``enabled`` only when they change. A save
+    loaded, a flag set by a script: all seen here, nothing stored. The rain heard follows (engine.sound_emitters: the
+    rain sound's loudness is the rain shown). Presentation only: nothing in the game reads it."""
+    renderer = getattr(window, "hd2d_renderer", None)
+    layer = getattr(renderer, "particles", None) if renderer is not None else getattr(window, "scene_particles", None)
+    if layer is None or not layer.gate_flags:
+        return
+    from engine.hd2d.runtime import flag_reader  # noqa: PLC0415
+
+    get_flag = flag_reader(window)
+    seen = None if get_flag is None else tuple(bool(get_flag(name, False)) for name in layer.gate_flags)
+    if seen == layer.gate_seen:
+        return
+    layer.gate_seen = seen
+    for i, effect in enumerate(layer.effects):  # (only those with a show_when: the others keep what they were set)
+        if effect.show_when != ((), ()):
+            layer.enabled[i] = effect.enabled and show_when_passes(effect.show_when, get_flag)
 
 
 def room_bounds_2d(settings: dict, scene: Any) -> tuple[float, float, float, float] | None:

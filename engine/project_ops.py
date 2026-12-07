@@ -980,7 +980,9 @@ def set_particles(scene: Doc, effects: Any) -> Doc:
     Each effect: ``preset`` ("rain", "snow" or "wind": windborne leaves), and optionally ``count`` (0-20000),
     ``speed`` (0-5, times the preset's fall or drift), ``wind`` ([east, north] m/s, each -30..30), ``gust`` (0-1),
     ``lifetime`` (0.5-60 s, how long a leaf is seen), ``seed`` (a whole number: another pattern), ``area``
-    ([across 4-120, along 4-120, high 1-40] m about the camera), ``opacity`` (0-1), ``enabled`` (true/false)."""
+    ([across 4-120, along 4-120, high 1-40] m about the camera), ``opacity`` (0-1), ``enabled`` (true/false),
+    ``show_when`` (``{"require_flags": [...], "forbid_flags": [...]}``, as a structure's: shown only while the game's
+    flags allow, followed live; rain's weather sound with it)."""
     from engine.scene_particles import SceneParticlesError, parse_particles  # noqa: PLC0415
 
     try:
@@ -1327,15 +1329,18 @@ def rain_strength(scene: Doc) -> str:
     return min((k for k in RAIN_STRENGTHS if k != "off"), key=lambda k: abs(RAIN_STRENGTHS[k] - count))
 
 
-def set_rain(scene: Doc, strength: Any) -> Doc:
+def set_rain(scene: Doc, strength: Any, show_when: Any = _UNSET) -> Doc:
     """The room's rain: ``strength`` "off", "light", "steady" or "heavy" (its ``rain`` particle effect, shown; snow and
     leaves the room has are kept, and so are its rain's own settings: ``set_weather``). It falls in the room's wind;
-    its sound is ``set_weather_sounds``' rain."""
+    its sound is ``set_weather_sounds``' rain. ``show_when`` (``{"require_flags": [...], "forbid_flags": [...]}``, as a
+    structure's; null or ``{}`` clears): it falls, and is heard, only while the game's flags allow, followed live."""
     if strength not in RAIN_STRENGTHS:
         raise OpError(f"Rain must be one of {', '.join(RAIN_STRENGTHS)} (got {strength!r}).")
     if strength == "off":
+        if show_when is not _UNSET:
+            raise OpError("Rain that is off has no show_when: choose light, steady or heavy.")
         return set_weather(scene, "rain", strength="none")
-    return set_weather(scene, "rain", strength=strength, enabled=True, first=True)
+    return set_weather(scene, "rain", strength=strength, enabled=True, first=True, show_when=show_when)
 
 
 # --- weather particles in Studio (Milestone 23C): rain, snow and windborne leaves -------------------------------
@@ -1347,6 +1352,8 @@ WEATHER_STRENGTHS: dict[str, dict[str, int]] = {  # particles in the box about t
     "wind": {"light": 150, "steady": 400, "heavy": 900},
 }
 _PLAIN_WEATHER = {"preset", "count", "enabled"}  # what ``set_weather`` writes; anything else is the room's own
+# (``show_when`` too, which set_rain / set_weather also write: Studio names it under "Kept as set", the one sign
+# in its weather panel that the effect is shown by flags)
 
 
 def weather_of(scene: Doc) -> list[Doc]:
@@ -1370,12 +1377,15 @@ def weather_of(scene: Doc) -> list[Doc]:
     return out
 
 
-def set_weather(scene: Doc, preset: Any, *, strength: Any = _UNSET, enabled: Any = _UNSET, first: bool = False) -> Doc:
+def set_weather(scene: Doc, preset: Any, *, strength: Any = _UNSET, enabled: Any = _UNSET, first: bool = False,
+                show_when: Any = _UNSET) -> Doc:
     """The room's rain (``preset`` "rain"), snow ("snow") or windborne leaves ("wind"; not the room's wind itself,
     ``set_wind``, which they all move in): ``strength`` "none" (taken away: every effect of that kind), or "light",
     "steady" or "heavy" (added if the room has none: at the end, or ``first``); ``enabled`` (false: kept, but not
-    shown). Only what is given changes, and only the room's first effect of that kind: its other settings (speed,
-    area, seed...), its other effects and its weather sounds are kept. A room has at most 4 effects."""
+    shown); ``show_when`` (``{"require_flags": [...], "forbid_flags": [...]}``, as a structure's; null or ``{}``
+    clears: shown only while the game's flags allow). Only what is given changes, and only the room's first effect of
+    that kind: its other settings (speed, area, seed...), its other effects and its weather sounds are kept. A room
+    has at most 4 effects."""
     from engine.scene_particles import MAX_EFFECTS  # noqa: PLC0415
 
     if preset not in WEATHER_STRENGTHS:
@@ -1387,6 +1397,8 @@ def set_weather(scene: Doc, preset: Any, *, strength: Any = _UNSET, enabled: Any
         raise OpError(f"{WEATHER_KINDS[preset]} is shown or not: true or false (got {enabled!r}).")
     effects = [copy.deepcopy(e) for e in _particles_of(scene)]
     if strength == "none":
+        if show_when is not _UNSET:
+            raise OpError(f"{WEATHER_KINDS[preset]} taken away has no show_when.")
         return set_particles(scene, [e for e in effects if not (isinstance(e, dict) and e.get("preset") == preset)])
     mine = next((e for e in effects if isinstance(e, dict) and e.get("preset") == preset), None)
     if mine is None:
@@ -1406,6 +1418,8 @@ def set_weather(scene: Doc, preset: Any, *, strength: Any = _UNSET, enabled: Any
         mine.pop("enabled", None)  # (shown: as an effect is by default)
     elif enabled is False:
         mine["enabled"] = False
+    if show_when is not _UNSET:
+        _put_show_when(mine, show_when)  # (its shape checked as the game reads it: set_particles)
     return set_particles(scene, effects)
 
 
