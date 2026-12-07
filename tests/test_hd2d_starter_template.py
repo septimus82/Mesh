@@ -262,8 +262,11 @@ def test_the_inside_door_takes_the_player_out_only_from_its_doorway(project: Pat
                            mesh_entity_data=door)
         window = MagicMock()
         window.get_flag = lambda name, default=False: default
-        window.scene_controller = SimpleNamespace(all_sprites=[player])
-        SceneTransition(entity, window, **config).update(1 / 60)
+        window.scene_controller = SimpleNamespace(all_sprites=[])  # (its first frame: nobody in it)
+        behaviour = SceneTransition(entity, window, **config)
+        behaviour.update(1 / 60)
+        window.scene_controller.all_sprites = [player]  # (walked in: one arrived in a doorway isn't a crossing)
+        behaviour.update(1 / 60)
         return bool(window.request_scene_change.called)
 
     steps = [round(3.5 + i * 0.01, 2) for i in range(300)]  # feet y 3.50 .. 6.49 m, straight in at the door's x

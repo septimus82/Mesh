@@ -90,7 +90,7 @@ def walk(files: dict[str, bytes], case: str) -> tuple[list[bool], list[bool], in
                                      console_log=lambda _m: None)
             sprite = Picture(center_x=entity["x"], center_y=entity["y"], width=32.0, height=32.0, mesh_tag="door",
                              mesh_name="door", mesh_entity_data=entity)
-            SceneTransition(sprite, window, **entity["behaviour_config"]["SceneTransition"]).update(1 / 20)
+            walked_in(SceneTransition, sprite, window, entity["behaviour_config"]["SceneTransition"], 1 / 20)
             fired.append(requests == ["deck"])
             planar.append(Door("d", "deck", "", entity["x"], entity["y"], area / 2, area / 2).touches(
                 Body(x, y, *size, {})))
@@ -122,6 +122,16 @@ def authority(net: NetWorld, at: Body, z: float, script: list[tuple[int, int]]) 
             assert net.instances[m.instance or ""].key == "deck"
             return tick
     return None
+
+
+def walked_in(make: Any, sprite: Any, window: Any, config: dict[str, Any], dt: float = 1 / 60) -> None:
+    """``make``'s door at ``sprite``: an update with nobody in its doorway (one arrived in isn't crossed), then one with
+    the window's sprites (they walked in)."""
+    sprites, window.scene_controller.all_sprites = window.scene_controller.all_sprites, []
+    door = make(sprite, window, **config)
+    door.update(dt)
+    window.scene_controller.all_sprites = sprites
+    door.update(dt)
 
 
 class Picture(SimpleNamespace):
@@ -249,7 +259,7 @@ def test_a_picture_door_fires_only_on_its_level(case: str, sp_world: World, monk
     window = SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=[hero]), hd2d_world=sp_world,
                              request_scene_change=requests.append, set_next_spawn_point=lambda _s: None,
                              console_log=lambda _m: None)
-    behaviour("SceneTransition")(sprite, window, **entity["behaviour_config"]["SceneTransition"]).update(1 / 60)
+    walked_in(behaviour("SceneTransition"), sprite, window, entity["behaviour_config"]["SceneTransition"])
     assert (requests == ["deck"]) is expected, case
 
 
@@ -270,7 +280,7 @@ def test_a_2d_room_s_door_fires_whatever_the_elevations() -> None:
             window.hd2d_world = None
         sprite = Picture(center_x=100.0, center_y=100.0, width=32.0, height=32.0, mesh_tag="door", mesh_name="door",
                          mesh_entity_data=entity)
-        SceneTransition(sprite, window, **entity["behaviour_config"]["SceneTransition"]).update(1 / 60)
+        walked_in(SceneTransition, sprite, window, entity["behaviour_config"]["SceneTransition"])
         assert requests == ["deck"], none
     assert Door("d", "deck", "", 100.0, 100.0, AREA / 2, AREA / 2).touches(Body(100.0, 100.0, 32.0, 48.0, {"elevation": 0.0}))
 
@@ -295,7 +305,7 @@ def test_a_door_saved_at_0_on_ground_sculpted_up_since_is_on_that_ground() -> No
                              console_log=lambda _m: None)
     sprite = Picture(center_x=16.0 * M, center_y=12.0 * M, width=32.0, height=32.0, mesh_tag="door", mesh_name="door",
                      mesh_entity_data=entity)
-    behaviour("SceneTransition")(sprite, window, **entity["behaviour_config"]["SceneTransition"]).update(1 / 60)
+    walked_in(behaviour("SceneTransition"), sprite, window, entity["behaviour_config"]["SceneTransition"])
     assert requests == ["deck"], "single-player"
     assert Door("d", "deck", "", 16.0 * M, 12.0 * M, AREA / 2, AREA / 2, world, level).touches(
         Body(hero.center_x, hero.center_y, 32.0, 48.0, hero.mesh_entity_data)), "the authority"
@@ -338,5 +348,5 @@ def test_the_starter_village_doors_still_fire(tmp_path: Path, monkeypatch: pytes
         window = SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=[hero]), hd2d_world=world,
                                  request_scene_change=requests.append, set_next_spawn_point=lambda _s: None,
                                  console_log=lambda _m: None)
-        SceneTransition(sprite, window, **entity["behaviour_config"]["SceneTransition"]).update(1 / 60)
+        walked_in(SceneTransition, sprite, window, entity["behaviour_config"]["SceneTransition"])
         assert len(requests) == 1, rel

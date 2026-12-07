@@ -260,6 +260,7 @@ def test_a_touch_door_hidden_by_show_when_isnt_set_off_until_it_shows(made: Any,
     assert out["touch"]["on_contact"] is False and "Show when" in out["blocking"]["message"]
     studio.window.set_flag("has_key", True)
     _place(studio, 400, 100)  # (shown now; away from it)
+    studio.window.on_update(1 / 60)  # (a frame out of the doorway it was arrived in: walking back in is a crossing)
     away = _diag(studio, "door")
     assert away["available"] is False and away["blocking"]["code"] == "overlapping" and away["touch"]["on_contact"]
     _place(studio, 150, 100)  # (in its doorway: the next frame uses it)

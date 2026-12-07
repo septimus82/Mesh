@@ -49,9 +49,17 @@ def _fade(arena: Arena, out_s: float = 0.2, in_s: float = 0.2) -> None:
 
 
 def _walk_into(arena: Arena, *doors: dict[str, Any]) -> list[Any]:
-    """The arena room with ``doors`` the (standing) hero overlaps; returns the scene_transition events seen."""
+    """The arena room with ``doors``, the hero walked into their doorways (the doors' first update saw them out of it:
+    a room entered in a doorway isn't a crossing); returns the scene_transition events seen."""
     arena.write_room(hero(), *doors)
     arena.enter()
+    hero_sprite = arena.by_id("hero")
+    hero_sprite.center_x += 500
+    for sprite in arena.sprites():
+        for behaviour in sprite.mesh_behaviours_runtime:
+            if type(behaviour).__name__ == "SceneTransition":
+                behaviour.update(DT)
+    hero_sprite.center_x -= 500
     seen: list[Any] = []
     arena.window.event_bus.subscribe("scene_transition", seen.append)
     return seen
@@ -222,14 +230,20 @@ def test_a_load_during_the_fade_makes_the_faded_change_stale(arena: Arena, how: 
     assert alphas[-1] == 0.0
 
 
-def test_standing_in_the_doorway_of_a_reloaded_room_asks_again(arena: Arena) -> None:
+def test_a_reloaded_room_entered_in_the_doorway_asks_only_after_a_step_out_and_back(arena: Arena) -> None:
     door_target = _room(arena, "door_room")
     _walk_into(arena, _door(door_target))
     _fade(arena, out_s=0.4)
     _run(arena, 0.1)
     arena.controller.load_scene(str(arena.room))  # a load that really happens: the first change is stale...
     _run(arena, 1.0)
-    assert arena.controller.current_scene_path == str(door_target)  # ...and the fresh door in the doorway asks again
+    assert arena.controller.current_scene_path == str(arena.room)  # ...and the fresh door, entered in, doesn't ask
+    hero_sprite = arena.by_id("hero")
+    hero_sprite.center_x += 500  # out of the doorway, then back in: a crossing
+    _run(arena, DT)
+    hero_sprite.center_x -= 500
+    _run(arena, 1.0)
+    assert arena.controller.current_scene_path == str(door_target)
 
 
 def test_a_stale_mark_with_no_fade_running_never_swallows_a_request(arena: Arena) -> None:

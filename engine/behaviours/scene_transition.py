@@ -135,7 +135,8 @@ class SceneTransition(Behaviour):
             },
         )
         self._triggered = False
-        self._requested = False  # a touch door has asked for its room and the player is still in it
+        self._requested = False  # a touch door has asked for its room (or was arrived in) and the player is still in it
+        self._looked = False  # a touch door has had an update with touch on (whoever is in its doorway then came in there)
         if not self.target_scene:
             self._log("SceneTransition has no target_scene configured")
 
@@ -147,13 +148,22 @@ class SceneTransition(Behaviour):
         return data
 
     def update(self, dt: float) -> None:
-        if not self.trigger_on_touch or self._triggered or self.hidden_by_show_when():
+        if not self.trigger_on_touch or self._triggered:
+            self._looked = False  # (touch turned on later: whoever is in its doorway then was already there)
             return
         actor = self._touching_actor()
         if actor is None:
             self._requested = False  # out of the doorway: walking back in is a new crossing
-        elif not self._requested:  # one request (and one scene_transition) per crossing, not one per frame (E31)
+        elif not self._looked:
+            # In its doorway at its first look: the room loaded with the player there (a door's arrival spot, a save
+            # loaded, a respawn, a reload), or the door was made or its touch turned on where they stand. They came in
+            # there, not through it: already crossed until they step out (rooms no longer send the player back and
+            # forth), as the net authority's doors (mesh_net.world.World._enter). Hidden or flag-locked doors take
+            # this look too, so one shown or unlocked while the player stands in it asks only if they walked in.
+            self._requested = True
+        elif not self._requested and not self.hidden_by_show_when():  # one request per crossing, not per frame (E31)
             self._trigger_transition(reason="collision", actor=actor)
+        self._looked = True
 
     def _touching_actor(self) -> Any:
         # Find entities with target_tag

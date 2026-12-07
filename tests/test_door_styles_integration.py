@@ -94,12 +94,15 @@ class _Feet:
 
 
 def _runtime(door: dict, player: _Feet) -> tuple[SceneTransition, MagicMock]:
-    """The saved door as the game builds it, one frame run with the player standing at ``player``."""
+    """The saved door as the game builds it, one frame run with the player standing at ``player`` (walked there: the
+    door's first frame had nobody in it, as an arrival in a doorway isn't a crossing)."""
     entity = MagicMock(mesh_name=door["name"], center_x=door["x"], center_y=door["y"], mesh_entity_data=door)
     window = MagicMock()
     window.get_flag = lambda name, default=False: default
-    window.scene_controller = SimpleNamespace(all_sprites=[player])
+    window.scene_controller = SimpleNamespace(all_sprites=[])
     behaviour = SceneTransition(entity, window, **door["behaviour_config"]["SceneTransition"])
+    behaviour.update(1 / 60)
+    window.scene_controller.all_sprites = [player]
     behaviour.update(1 / 60)
     return behaviour, window
 
@@ -145,8 +148,11 @@ def test_a_door_area_centres_on_the_picture_unless_asked_for_its_base() -> None:
                            mesh_entity_data={**door, "behaviour_config": {"SceneTransition": cfg}})
         window = MagicMock()
         window.get_flag = lambda name, default=False: default
-        window.scene_controller = SimpleNamespace(all_sprites=[_Feet(100.0, player_y)])  # a 40 px tall box
-        SceneTransition(entity, window, **cfg).update(1 / 60)
+        window.scene_controller = SimpleNamespace(all_sprites=[])  # (its first frame: nobody in it)
+        behaviour = SceneTransition(entity, window, **cfg)
+        behaviour.update(1 / 60)
+        window.scene_controller.all_sprites = [_Feet(100.0, player_y)]  # a 40 px tall box, walked in
+        behaviour.update(1 / 60)
         return window.request_scene_change.called
 
     # The area is 8 px high: about y 96-104 at the centre, 64-72 at the base. A player at y 110 overlaps only the first,
