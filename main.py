@@ -46,7 +46,7 @@ from engine.game_runtime.scene_flow import start_game  # noqa: E402 # REASON: DP
 
 def main() -> None:
     """Initialize Arcade, load the test scene, and start the game loop."""
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)  # (exactly --edit: as the DPI choice above)
     parser.add_argument(
         "--edit",
         action="store_true",
@@ -67,6 +67,7 @@ def main() -> None:
         vsync=config.vsync,
         config=config,
         config_path="config.json",
+        player_window=True,  # (the player's window settings: a game, not a tool)
     )
 
     # The main menu, else the world's start room and spawn, else config.start_scene (as mesh play does).

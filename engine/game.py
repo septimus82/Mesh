@@ -430,6 +430,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         resizable: bool | None = None,
         config: EngineConfig | None = None,
         config_path: str = "config.json",
+        player_window: bool = False,
     ) -> None:
         """Initialize the game window and all engine subsystems.
 
@@ -442,6 +443,8 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             resizable: Allow the OS window to be resized. None uses config/default.
             config: Pre-loaded EngineConfig, or None to use defaults.
             config_path: Path to config.json for runtime reference.
+            player_window: A game's own window (its main.py): made, and changed, as the player's window settings say
+                (engine.window_settings). Tools, ``mesh play`` and Studio leave it off: their window is the size asked.
         """
         resolved_resizable = (
             resizable
@@ -449,7 +452,9 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             else (getattr(config, "resizable", True) if config is not None else True)
         )
         style: str | None = None
-        if getattr(config, "_mesh_launch_mode", None) != "editor":  # (the player's window; never Studio's or the editor's)
+        # (never Studio's or the editor's window, whatever the caller says)
+        self.player_window = player_window and getattr(config, "_mesh_launch_mode", None) != "editor"
+        if self.player_window:
             from engine.window_settings import startup_window
 
             width, height, fullscreen, style = startup_window(width, height, fullscreen)

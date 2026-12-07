@@ -310,17 +310,20 @@ without a line here.
   (`user_settings.json` `window_mode`: windowed, fullscreen or borderless; `window_size`: a preset that fits the
   screen's work area with its title bar, or the game's own size). Applied when the game starts; windowed/fullscreen
   and the size also at once; borderless (a borderless window at screen size) at the next start. Fullscreen covers the
-  screen at the desktop resolution (no display-mode change). Mesh Studio and its play-tests keep their own window
-  (no window rows there). Older settings files load and save unchanged. Limit: the primary monitor's work area.
-- **Text size** - Settings **Text Size** (75% to 200%): the player's `text_scale` for engine text. Pixel-sized boxes and
-  pictures don't scale.
+  screen at the desktop resolution (no display-mode change). Only a game's own window: its `main.py` makes it with
+  `GameWindow(..., player_window=True)` (new projects' and Mesh's do; an older project adds it). Tools (`mesh perf`,
+  `mesh trace`, the public runtime API), `mesh play`, Mesh Studio and its play-tests keep the window they ask for (no
+  window rows there). Older settings files load and save unchanged. Limit: the primary monitor's work area.
+- **Text size** - Settings **Text Size** (75% to 200%): the player's `text_scale` for engine text (not in Studio's
+  play-tests). Pixel-sized boxes and pictures don't scale.
 - **Native pixels (Windows, opt-in)** - config `native_pixels` true, or `MESH_NATIVE_PIXELS=1` (`0` forces it off),
   read by the game's `main.py` (`set_game_dpi_mode()`) before the engine loads. Mesh is normally DPI-unaware, so on a
   scaled display Windows stretches the game (125%: a 1920 x 1080 window is 2400 x 1350 on screen, soft, and with its
   title bar it doesn't fit a 1440p screen). Native pixels draws in the screen's own pixels: crisp, the size it says;
   UI drawn in pixels looks smaller (by the display's scale). Only `python main.py` (the game's own or Mesh's): not
-  `mesh play`, never Studio or the editor (they refuse to open in such a process). A project made before needs its
-  `main.py` to call `set_game_dpi_mode()` instead of `set_process_dpi_unaware()`.
+  `mesh play`, never Studio or the editor (Studio, `mesh edit`'s editor and the legacy editor's F4 all refuse such a
+  process). A project made before needs its `main.py` to call `set_game_dpi_mode()` instead of
+  `set_process_dpi_unaware()`. Native only when Windows accepts the awareness; else the game runs as always.
 
 ## Making and checking games
 

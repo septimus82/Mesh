@@ -13,7 +13,6 @@ import engine.optional_arcade as optional_arcade
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
-from ._settings_data import SETTINGS_ROWS as SETTINGS_ROWS  # (re-exported: every row, as a game's menu shows them)
 from ._settings_data import choice_text, cycle_choice, settings_rows, toast_settings_not_saved, toast_settings_saved
 from .common import (
     UIElement,

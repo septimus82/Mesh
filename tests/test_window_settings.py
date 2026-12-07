@@ -1,6 +1,7 @@
 """C2: a player's window settings in a game (engine.window_settings, kept with the H9.1 per-player settings): windowed,
 fullscreen or borderless, a window size made to fit the screen's work area, and a Text Size row for ``text_scale``.
-Mesh Studio and the editor never apply them. Older settings files load, and save again, unchanged."""
+Only a game's own window (``GameWindow(..., player_window=True)``, a game's main.py) applies them: never tools such as
+``mesh perf``, nor Mesh Studio or the editor. Older settings files load, and save again, unchanged."""
 
 from __future__ import annotations
 
@@ -24,8 +25,10 @@ NATIVE_125 = ((2560, 1380), (20, 49))
 class _Window:
     """Just enough of a game window (pyglet's set_fullscreen, set_size, style), recording what was asked of it."""
 
-    def __init__(self, *, fullscreen: bool = False, style: str | None = None, launch_mode: str | None = None) -> None:
+    def __init__(self, *, fullscreen: bool = False, style: str | None = None, launch_mode: str | None = None,
+                 player_window: bool = True) -> None:
         self.width, self.height, self.fullscreen, self.style = 1280, 720, fullscreen, style
+        self.player_window = player_window
         self.engine_config = SimpleNamespace(_mesh_launch_mode=launch_mode)
         self.calls: list[tuple[Any, ...]] = []
 
@@ -42,6 +45,20 @@ class _Window:
 def screen_125(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ws, "work_area_and_frame", lambda: UNAWARE_125)
     monkeypatch.setattr(ws, "screen_size", lambda: (2048, 1152))
+
+
+@pytest.fixture
+def failures(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """What engine.window_settings reported failing (each is also logged, as it is)."""
+    seen: list[str] = []
+    logged = ws._failed
+
+    def record(tag: str, what: str) -> None:
+        seen.append(what)
+        logged(tag, what)
+
+    monkeypatch.setattr(ws, "_failed", record)
+    return seen
 
 
 @pytest.fixture
@@ -155,14 +172,65 @@ def test_borderless_waits_for_the_next_start(screen_125: None) -> None:
 
 
 @pytest.mark.fast
-def test_studio_and_the_editor_keep_their_window(screen_125: None) -> None:
+def test_studio_the_editor_and_tools_keep_their_window(screen_125: None) -> None:
     editor = _Window(launch_mode="editor")
     studio = _Window()
     studio.studio = object()  # type: ignore[attr-defined]  # (a Studio play-test: the game runs inside Studio)
-    for window in (editor, studio):
+    tool = _Window(player_window=False)  # (mesh perf, mesh trace, the public runtime API: the size they ask for)
+    for window in (editor, studio, tool):
         RuntimeSettings(window_mode="fullscreen", window_size=(1600, 900)).apply(window)
         assert window.calls == []
-    assert not ws.is_game_window(editor) and not ws.is_game_window(studio) and ws.is_game_window(_Window())
+        assert not ws.is_game_window(window)
+    assert ws.is_game_window(_Window())
+
+
+@pytest.mark.fast
+def test_a_window_call_that_fails_is_logged_and_the_rest_still_applies(monkeypatch: pytest.MonkeyPatch,
+                                                                      screen_125: None, failures: list[str]) -> None:
+    from pyglet.window import WindowException
+
+    from engine.text_draw import get_text_scale, set_text_scale
+
+    window = _Window()
+
+    def refuse(_fullscreen: bool = True) -> None:
+        raise WindowException("the driver refused")
+
+    window.set_fullscreen = refuse  # type: ignore[method-assign]
+    try:
+        RuntimeSettings(window_mode="fullscreen", text_scale=1.5).apply(window)  # (does not raise into the menu)
+        assert get_text_scale() == 1.5
+    finally:
+        set_text_scale(1.0)
+    assert len(failures) == 1 and failures[0].startswith("changing the window")
+
+
+@pytest.mark.fast
+def test_no_display_means_no_sizes_read_and_nothing_raised(monkeypatch: pytest.MonkeyPatch,
+                                                           failures: list[str]) -> None:
+    import pyglet.display
+    from pyglet.window import NoSuchDisplayException
+
+    def no_display() -> Any:
+        raise NoSuchDisplayException("no display")
+
+    monkeypatch.setattr(pyglet.display, "get_display", no_display)
+    monkeypatch.setattr(ws.sys, "platform", "linux")
+    assert ws.screen_size() is None and ws.work_area_and_frame() is None
+    assert ws.fitted((1920, 1080)) == (1920, 1080), "as chosen when the screen can't be read"
+    assert ws.offered_sizes() == list(ws.SIZE_PRESETS)
+    assert failures and set(failures) == {"reading the screen size"}
+
+
+@pytest.mark.fast
+def test_borderless_without_a_screen_size_starts_as_a_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    import engine.runtime_settings_storage as storage
+
+    monkeypatch.setattr(ws, "screen_size", lambda: None)
+    monkeypatch.setattr(ws, "work_area_and_frame", lambda: None)
+    monkeypatch.setattr(storage, "load_runtime_settings",
+                        lambda _path, *, base: RuntimeSettings(window_mode="borderless"))
+    assert ws.startup_window(1280, 720, True) == (1280, 720, False, None)
 
 
 # ------------------------------------------------------------------------------------------------ the menus
@@ -236,12 +304,19 @@ def test_the_text_size_row_sets_the_text_scale(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.fast
-def test_studio_play_tests_show_no_window_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_studio_play_tests_show_no_window_or_text_size_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     from engine.ui_overlays._settings_data import SETTINGS_ROWS, settings_rows
 
+    def keys(window: Any) -> list[str]:
+        return [row[0] for row in settings_rows(window)]
+
     menu = _pause_menu(_Window(launch_mode="editor"), monkeypatch)
-    keys = [row[0] for row in menu._SETTINGS_ROWS]
-    assert "window_mode" not in keys and "window_size" not in keys and "text_scale" in keys
+    assert not {"window_mode", "window_size", "text_scale"} & {row[0] for row in menu._SETTINGS_ROWS}
+    studio = _Window()
+    studio.studio = object()  # type: ignore[attr-defined]
+    assert not {"window_mode", "window_size", "text_scale"} & set(keys(studio))
+    tool = keys(_Window(player_window=False))
+    assert "text_scale" in tool and "window_mode" not in tool and "window_size" not in tool
     assert settings_rows(_Window()) == SETTINGS_ROWS
 
 
@@ -277,13 +352,39 @@ def test_rows_that_dont_all_fit_follow_the_selection(monkeypatch: pytest.MonkeyP
         shown = [t.action_id for t in menu.layout_current_state().hit_targets]
         assert f"pause.settings.{menu._SETTINGS_ROWS[index][0]}" in shown, (size, index)
     menu._settings_index = 0
-    for _ in range(last):
+    menu._invalidate_layout()
+    for _ in range(last + 3):
         menu.on_mouse_scroll(10.0, 10.0, 0.0, -1.0)
-    assert menu._settings_index == last, "the wheel walks down to Back"
+    assert menu._settings_index == last, "the wheel walks down to Back and stops there (no wrap to the top)"
+    for _ in range(last + 3):
+        menu.on_mouse_scroll(10.0, 10.0, 0.0, 1.0)
+    assert menu._settings_index == 0, "and back up to the first row, where it stops"
 
     for selected in range(last + 1):
         layout = compute_menu_panel_layout(*size, last + 1, selected)
         assert layout.first <= selected < layout.first + len(layout.cards) and layout.selected_card is not None
+
+
+@pytest.mark.fast
+def test_clicking_a_shown_row_never_moves_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The run of rows a small window shows stays put while the chosen row is in it: a click lands where it's aimed."""
+    window = _Window()
+    window.width, window.height = 640, 480
+    menu = _pause_menu(window, monkeypatch)
+    last = len(menu._SETTINGS_ROWS) - 1
+    for _ in range(last):  # (down to Back: the run scrolls to the bottom)
+        menu.on_key_press(optional_arcade.arcade.key.DOWN, 0)
+    before = {t.action_id: (t.rect.x, t.rect.y) for t in menu.layout_current_state().hit_targets}
+    assert "pause.settings.music_volume" not in before, "not all rows fit at 480 px: the run has moved down"
+    top = min(before, key=lambda action: -before[action][1])  # (the highest row shown)
+    target = next(t for t in menu.layout_current_state().hit_targets if t.action_id == top)
+    menu.on_mouse_press(target.rect.center_x, target.rect.center_y, optional_arcade.arcade.MOUSE_BUTTON_LEFT, 0)
+    menu._invalidate_layout()
+    after = {t.action_id: (t.rect.x, t.rect.y) for t in menu.layout_current_state().hit_targets}
+    assert after == before, "the clicked row (and the rest) stay where they were"
+    menu.on_key_press(optional_arcade.arcade.key.UP, 0)  # (out of the run: it moves one row, no more)
+    moved = {t.action_id: (t.rect.x, t.rect.y) for t in menu.layout_current_state().hit_targets}
+    assert moved != before and top in moved
 
 
 # ------------------------------------------------------------------------------------------------ GameWindow
@@ -321,23 +422,50 @@ def headless_game_window(monkeypatch: pytest.MonkeyPatch):
         engine.game.GameWindow.__bases__ = original_bases
 
 
-@pytest.mark.integration
-@pytest.mark.parametrize("launch_mode", [None, "play", "editor"])
-def test_only_a_games_window_is_made_as_the_player_chose(headless_game_window: list[dict[str, Any]],
-                                                         own_settings_file: Path, screen_125: None,
-                                                         launch_mode: str | None) -> None:
+def _config(launch_mode: str | None = None) -> Any:
     from engine.config import EngineConfig
-    from engine.game import GameWindow
 
-    own_settings_file.write_text(json.dumps({"version": 1, "window_mode": "borderless"}), encoding="utf-8")
     config = EngineConfig(width=1280, height=720, title="t", vsync=False, start_scene="", world_file=None,
                           main_menu_scene=None, master_volume=0.0)
     if launch_mode:
         setattr(config, "_mesh_launch_mode", launch_mode)
-    GameWindow(width=1280, height=720, title="t", vsync=False, config=config)
+    return config
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("player_window", "launch_mode", "chosen"), [
+    (True, None, True),  # a game's main.py (and an exported game's)
+    (True, "editor", False),  # Mesh Studio or the editor: the project's window, whatever the player chose
+    (False, None, False),  # a tool or the public runtime API
+    (False, "play", False),  # mesh play
+])
+def test_only_a_games_own_window_is_made_as_the_player_chose(headless_game_window: list[dict[str, Any]],
+                                                             own_settings_file: Path, screen_125: None,
+                                                             player_window: bool, launch_mode: str | None,
+                                                             chosen: bool) -> None:
+    from engine.game import GameWindow
+
+    own_settings_file.write_text(json.dumps({"version": 1, "window_mode": "borderless"}), encoding="utf-8")
+    GameWindow(width=1280, height=720, title="t", vsync=False, config=_config(launch_mode), player_window=player_window)
     made = headless_game_window[0]
-    if launch_mode == "editor":  # (Mesh Studio or the editor: the project's window, whatever the player chose)
+    if chosen:
+        assert (made["width"], made["height"], made["style"], made["location"]) == (2048, 1152, "borderless", (0, 0))
+    else:
         assert (made["width"], made["height"], made["fullscreen"]) == (1280, 720, False)
         assert "style" not in made and "location" not in made
-    else:
-        assert (made["width"], made["height"], made["style"], made["location"]) == (2048, 1152, "borderless", (0, 0))
+
+
+@pytest.mark.integration
+def test_mesh_perfs_window_size_wins_over_the_players(headless_game_window: list[dict[str, Any]],
+                                                       own_settings_file: Path, screen_125: None) -> None:
+    """``mesh perf`` measures at the size it asks for: its window is made exactly as engine/tooling/perf_command.py
+    makes it (1280 x 720, no player_window), and a player's saved size and mode never change it."""
+    from engine.config import EngineConfig
+    from engine.game import GameWindow
+
+    own_settings_file.write_text(json.dumps({"version": 1, "window_mode": "fullscreen", "window_size": [1600, 900]}),
+                                 encoding="utf-8")
+    window = GameWindow(1280, 720, "Mesh Perf Run", config=EngineConfig())  # (perf_command's window_factory)
+    made = headless_game_window[0]
+    assert (made["width"], made["height"], made["fullscreen"]) == (1280, 720, False) and "style" not in made
+    assert window.player_window is False

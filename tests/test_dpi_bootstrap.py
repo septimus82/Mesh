@@ -38,7 +38,7 @@ def fresh_bootstrap(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
     calls: list[tuple[int, int]] = []
     monkeypatch.setattr(dpi_bootstrap, "_applied", False)
     monkeypatch.setattr(dpi_bootstrap, "_native", False)
-    monkeypatch.setattr(dpi_bootstrap, "_win32_set_awareness", lambda *pair: calls.append(pair))
+    monkeypatch.setattr(dpi_bootstrap, "_win32_set_awareness", lambda *pair: calls.append(pair) or True)
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.delitem(sys.modules, "pyglet", raising=False)
     monkeypatch.delenv(dpi_bootstrap.NATIVE_PIXELS_ENV, raising=False)
@@ -95,6 +95,18 @@ def test_a_game_that_doesnt_ask_is_dpi_unaware_as_always(tmp_path, fresh_bootstr
 
 
 @pytest.mark.fast
+def test_native_pixels_is_reported_only_when_windows_took_it(tmp_path, monkeypatch: pytest.MonkeyPatch,
+                                                            fresh_bootstrap: list[tuple[int, int]]) -> None:
+    from engine import dpi_bootstrap
+
+    monkeypatch.setattr(dpi_bootstrap, "_win32_set_awareness",
+                        lambda *pair: fresh_bootstrap.append(pair) or pair == (-1, 0))  # (refuses per-monitor)
+    assert dpi_bootstrap.set_game_dpi_mode(_config(tmp_path, '{"native_pixels": true}')) is False
+    assert not dpi_bootstrap.native_pixels_active(), "pyglet stays at arcade's stretch: the process isn't aware"
+    assert fresh_bootstrap == [(-4, 2), (-1, 0)], "it runs DPI-unaware, as always"
+
+
+@pytest.mark.fast
 def test_native_pixels_never_comes_too_late_or_off_windows(
         tmp_path, monkeypatch: pytest.MonkeyPatch, fresh_bootstrap: list[tuple[int, int]]) -> None:
     from engine import dpi_bootstrap
@@ -138,6 +150,38 @@ def test_the_editor_and_studio_refuse_a_native_pixels_process(tmp_path, monkeypa
 
 
 @pytest.mark.fast
+def test_the_legacy_editor_never_opens_in_a_native_pixels_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F4 (every route lands on legacy_editor_allowed and then _enable_editor_mode), even with MESH_LEGACY_EDITOR=1."""
+    from types import SimpleNamespace
+
+    from engine import dpi_bootstrap
+    from engine.action_runtime.registry import legacy_editor_allowed
+    from engine.editor.overlays_modals import _enable_editor_mode
+
+    window = SimpleNamespace(engine_config=SimpleNamespace(_mesh_launch_mode=None), paused=False)
+    monkeypatch.setenv("MESH_LEGACY_EDITOR", "1")
+    monkeypatch.setattr(dpi_bootstrap, "_native", False)
+    assert legacy_editor_allowed(window) is True
+    monkeypatch.setattr(dpi_bootstrap, "_native", True)
+    assert legacy_editor_allowed(window) is False
+    editor = SimpleNamespace(active=False, window=window)
+    _enable_editor_mode(editor)
+    assert editor.active is False and window.paused is False
+
+
+@pytest.mark.fast
+def test_studio_never_opens_in_a_native_pixels_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from engine import dpi_bootstrap
+    from engine.studio import open_studio
+
+    monkeypatch.setattr(dpi_bootstrap, "_native", True)
+    with pytest.raises(RuntimeError, match="native-pixels"):
+        open_studio(SimpleNamespace(), "nowhere", None)
+
+
+@pytest.mark.fast
 def test_main_py_keeps_the_editor_dpi_unaware_and_lets_the_game_choose() -> None:
     """main.py decides before pyglet loads: ``--edit`` (the editor) is always unaware; the game may opt in."""
     from pathlib import Path
@@ -146,6 +190,8 @@ def test_main_py_keeps_the_editor_dpi_unaware_and_lets_the_game_choose() -> None
     head = source[:source.index("import argparse")]
     assert 'if "--edit" in sys.argv[1:]:\n    set_process_dpi_unaware()\nelse:\n    set_game_dpi_mode()' in head
     assert "import pyglet" not in head and "engine.game" not in head
+    assert "argparse.ArgumentParser(add_help=False, allow_abbrev=False)" in source, "--ed is not --edit"
+    assert "player_window=True" in source
 
 
 @pytest.mark.integration
@@ -156,3 +202,4 @@ def test_a_new_games_main_py_lets_the_game_choose(tmp_path) -> None:
     source = (tmp_path / "game" / "main.py").read_text(encoding="utf-8")
     assert "set_game_dpi_mode()" in source and "set_process_dpi_unaware" not in source
     assert source.index("set_game_dpi_mode()") < source.index("from engine.game import")
+    assert "player_window=True" in source, "the player's window settings: a game's own window"

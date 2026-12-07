@@ -10,7 +10,7 @@ SETTINGS_ROWS: tuple[tuple[str, str, str], ...] = (
     ("ambience_volume", "Ambience Volume", "slider"),  # rain, wind, water, birds (Milestone 21B)
     ("fog_enabled", "Fog", "toggle"),
     ("reduced_flicker", "Calmer Flickering", "toggle"),  # gentler flicker, no stutter (accessibility)
-    ("window_mode", "Window", "choice"),  # engine.window_settings: games only, never Studio or the editor
+    ("window_mode", "Window", "choice"),  # engine.window_settings: a game's own window only
     ("window_size", "Window Size", "choice"),
     ("text_scale", "Text Size", "choice"),
     ("back", "Back", "action"),
@@ -20,12 +20,14 @@ TEXT_SCALES = (0.75, 1.0, 1.25, 1.5, 2.0)
 
 
 def settings_rows(window: Any) -> tuple[tuple[str, str, str], ...]:
-    """The rows this window's menu shows: the window rows only in a game (Studio and the editor keep their window)."""
-    from ..window_settings import is_game_window  # noqa: PLC0415
+    """The rows this window's menu shows: the window rows only in a game's own window (``player_window``), and no
+    Text Size in Mesh Studio or its play-tests (Studio's text is its own)."""
+    from ..window_settings import is_game_window, is_studio  # noqa: PLC0415
 
-    if is_game_window(window):
-        return SETTINGS_ROWS
-    return tuple(row for row in SETTINGS_ROWS if row[0] not in _WINDOW_ROWS)
+    hidden: set[str] = set() if is_game_window(window) else set(_WINDOW_ROWS)
+    if is_studio(window):
+        hidden.add("text_scale")
+    return tuple(row for row in SETTINGS_ROWS if row[0] not in hidden)
 
 
 def _choices(window: Any, key: str) -> list[tuple[Any, str]]:
@@ -34,7 +36,7 @@ def _choices(window: Any, key: str) -> list[tuple[Any, str]]:
     if key == "window_mode":
         return [(mode, mode.capitalize()) for mode in ws.WINDOW_MODES]
     if key == "window_size":
-        sizes = ws.size_choices(*ws.work_area_and_frame())
+        sizes = ws.offered_sizes()
         return [(None, "Game Default")] + [(size, f"{size[0]} x {size[1]}") for size in sizes]
     if key == "text_scale":
         return [(scale, f"{int(round(scale * 100))}%") for scale in TEXT_SCALES]

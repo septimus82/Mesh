@@ -88,7 +88,8 @@ class PauseMenu(UIElement):
         self.save_slots: list[str] = []
         self.selected_save_index = 0
         self._settings_index = 0
-        self._SETTINGS_ROWS = settings_rows(window)  # (no window rows in Studio's play-tests)
+        self._SETTINGS_ROWS = settings_rows(window)  # (no window rows in tools or Studio's play-tests)
+        self._settings_first = 0  # the first settings row shown, when they don't all fit
         self._text_cache = TextCache()
         self._main_menu_buttons: list[Button] = []
         self._last_layout: PauseMenuLayout | None = None
@@ -354,16 +355,20 @@ class PauseMenu(UIElement):
         )
 
     def _shown_settings(self, room: float) -> list[tuple[int, tuple[str, str, str]]]:
-        """The settings rows that fit ``room`` (below the title), always including the chosen one: all of them when
-        there's room, else a run of them around it (a small window)."""
+        """The settings rows that fit ``room`` (below the title): all of them when there's room, else a run of them
+        that holds the chosen one. The run stays put while the chosen row is in it (a click never moves the row under
+        the pointer) and moves only as far as needed when the choice leaves it."""
         heights = [self._settings_widgets[key].preferred_height() + 10.0 for key, _label, _kind in self._SETTINGS_ROWS]
         chosen = self._clamp_index(self._settings_index, len(heights))
-        first = 0
+        first = min(self._settings_first, chosen)
         while first < chosen and sum(heights[first:chosen + 1]) > room + 1e-6:
             first += 1
+        while first > 0 and sum(heights[first - 1:]) <= room + 1e-6:  # (room for more: no gap left below the last)
+            first -= 1
         last = chosen + 1
         while last < len(heights) and sum(heights[first:last + 1]) <= room + 1e-6:
             last += 1
+        self._settings_first = first
         return list(enumerate(self._SETTINGS_ROWS))[first:last]
 
     def _decorate_settings_row(
@@ -847,8 +852,13 @@ class PauseMenu(UIElement):
         if not self.visible:
             return False
         layout = self.layout_current_state()
-        if self.state == "settings" and scroll_y:  # (rows that don't all fit: the wheel walks through them)
-            return self._move_selection(-1 if scroll_y > 0 else 1)
+        if self.state == "settings" and scroll_y:
+            # (rows that don't all fit: the wheel walks through them, stopping at the first and last rather than
+            # wrapping as the arrow keys do: a wheel spun on past Back would jump to the top)
+            step = -1 if scroll_y > 0 else 1
+            if 0 <= self._settings_index + step < len(self._SETTINGS_ROWS):
+                return self._move_selection(step)
+            return True
         if self.state not in {"save", "load"}:
             return True
         viewport = layout.list_viewport

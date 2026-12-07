@@ -302,7 +302,7 @@ def test_settings_selection_styling_follows_keyboard_and_gamepad_navigation() ->
     assert menu.on_key_press(optional_arcade.arcade.key.DOWN, 0) is True
     assert _selected_setting_actions(menu) == {"pause.settings.reduced_flicker"}  # Milestone 12.1
 
-    menu._settings_index = 8  # (after Window, Window Size and Text Size)
+    menu._settings_index = 6  # (after Text Size: no window rows, not a game's own window)
     menu._invalidate_layout()
     assert _selected_setting_actions(menu) == {"pause.settings.back"}
 
@@ -456,8 +456,6 @@ def test_settings_widgets_click_keyboard_and_gamepad_apply_and_persist() -> None
         "pause.settings.ambience_volume",
         "pause.settings.fog_enabled",
         "pause.settings.reduced_flicker",
-        "pause.settings.window_mode",
-        "pause.settings.window_size",
         "pause.settings.text_scale",
         "pause.settings.back",
     ]

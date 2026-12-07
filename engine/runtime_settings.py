@@ -160,10 +160,6 @@ class RuntimeSettings:
                 _log_swallow("RUNT-003", "engine/runtime_settings.py pass-only blanket swallow")
                 pass
 
-        from engine.window_settings import apply_window_settings  # noqa: PLC0415
-
-        apply_window_settings(window, self)
-
         # Push text scale to the text drawing module
         try:
             from engine.text_draw import set_text_scale
@@ -171,6 +167,11 @@ class RuntimeSettings:
         except Exception:  # noqa: BLE001  # REASON: runtime fallback isolation
             _log_swallow("RUNT-005", "engine/runtime_settings.py pass-only blanket swallow")
             pass
+
+        # The window last (a game's own window only; a failed window call is logged there and changes nothing else)
+        from engine.window_settings import apply_window_settings  # noqa: PLC0415
+
+        apply_window_settings(window, self)
 
 
 def ensure_runtime_settings(window: Any) -> RuntimeSettings:

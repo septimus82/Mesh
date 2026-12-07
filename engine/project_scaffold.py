@@ -46,6 +46,7 @@ def main() -> None:
         vsync=config.vsync,
         config=config,
         config_path="config.json",
+        player_window=True,  # the player's window settings (windowed, fullscreen, size)
     )
     start_game(window, config)  # the main menu, else the world's start room and spawn
     window.run()

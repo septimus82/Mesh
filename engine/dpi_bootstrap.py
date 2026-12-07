@@ -40,7 +40,8 @@ _applied = False
 _native = False
 
 
-def _win32_set_awareness(context: int, process_awareness: int) -> None:
+def _win32_set_awareness(context: int, process_awareness: int) -> bool:
+    """Set the process's DPI awareness; whether Windows took it (it refuses once awareness is set)."""
     try:
         import ctypes
 
@@ -48,14 +49,13 @@ def _win32_set_awareness(context: int, process_awareness: int) -> None:
         user32 = ctypes_module.windll.user32
         set_context = getattr(user32, "SetProcessDpiAwarenessContext", None)
         if set_context is not None and set_context(ctypes.c_void_p(context)):
-            return
+            return True
 
         shcore = ctypes_module.windll.shcore
         set_awareness = getattr(shcore, "SetProcessDpiAwareness", None)
-        if set_awareness is not None:
-            set_awareness(process_awareness)
-    except Exception:
-        return
+        return set_awareness is not None and set_awareness(process_awareness) == 0
+    except (AttributeError, OSError):  # (no windll / no such API: an old or unusual Windows; the caller decides)
+        return False
 
 
 def set_process_dpi_unaware() -> None:
@@ -88,9 +88,11 @@ def set_game_dpi_mode(config_path: str | Path = "config.json") -> bool:
     global _applied, _native
     if (not _applied and sys.platform == "win32" and "pyglet" not in sys.modules
             and native_pixels_requested(config_path)):
-        _applied = _native = True
-        _win32_set_awareness(*_PER_MONITOR_AWARE)
-        return True
+        _applied = True
+        _native = _win32_set_awareness(*_PER_MONITOR_AWARE)
+        if not _native:  # (Windows refused: the game runs DPI-unaware, as always)
+            _win32_set_awareness(*_UNAWARE)
+        return _native
     set_process_dpi_unaware()
     return _native
 
