@@ -12,6 +12,7 @@ import pytest
 from engine.project_scaffold import create_project
 from engine.validators.encounter_budget_validator import EncounterBudgetValidator
 
+pytestmark = pytest.mark.integration  # the validator reads config and presets; one test runs the CLI
 ROOT = Path(__file__).resolve().parents[1]
 ENTITIES = [{"name": "Hero", "prefab_id": "player"}, {"name": "Slime", "prefab_id": "mesh_test_uncosted_prefab"}]
 
@@ -40,12 +41,14 @@ def test_scene_with_budget_still_warns_for_uncosted_prefab_but_not_the_player() 
     assert len(warned) == 1 and "mesh_test_uncosted_prefab" in warned[0]
 
 
-@pytest.mark.parametrize("key,value", [("elite_cap", 1), ("boss_budget_reserve", 1), ("encounter_group_budgets", {"a": 1})])
+@pytest.mark.parametrize("key,value", [
+    ("elite_cap", 1), ("boss_budget_reserve", 1), ("encounter_group_budgets", {"a": 1}),
+    ("encounter_preset_id", "normal"), ("encounter_budget_profile", "normal"),
+])
 def test_other_budget_settings_also_enable_the_check(key: str, value: object) -> None:
     assert len(_warnings({key: value})) == 1
 
 
-@pytest.mark.integration
 def test_fresh_hd2d_rpg_project_doctor_has_no_encounter_cost_warnings(tmp_path: Path) -> None:
     project = tmp_path / "fresh"
     create_project(project, "fresh", template_id="hd2d_rpg")

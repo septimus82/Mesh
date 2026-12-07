@@ -166,7 +166,7 @@ class EncounterBudgetValidator:
                     if cost is None:
                         results.append(ValidationResult(
                             scene_path,
-                            "WARN", # Runner can upgrade to ERROR
+                            "WARN",  # tooling_runtime/run.py records every non-ERROR result as a warning; nothing upgrades it
                             f"Entity[{i}] '{entity.get('name')}' (prefab '{pid}') missing encounter_cost"
                         ))
 
