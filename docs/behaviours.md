@@ -1232,6 +1232,7 @@ Enemy attacks with a windup, a committed area, one impact and a recovery, on fix
 | rest | Seconds between one attack's end and choosing the next | float | 0.6 |
 | require_flag | Hostile only once this game flag is set (or once hurt); empty: always | string | - |
 | hurt_clip | Animator clip stem played briefly when hurt (empty: none) | string | hurt |
+| pack | Pack name: when one member engages a target or is hurt by one, the others in the room with this pack engage it too (each within its own leash, level and sight); empty: alone | string | - |
 | patterns | Attack patterns (engine.combat_phases.AttackPattern.from_config), first ready one in range | array | [] |
 
 Example configuration snippet:
