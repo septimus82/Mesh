@@ -196,3 +196,20 @@ def test_an_older_single_file_saves_continue_is_a_load_not_an_entry(arena: Arena
     assert apply_savegame(window, payload)  # (asks for the room file itself, not a save slot)
     assert handle_pending_scene_load(arena.controller) and arena.controller.room_path == mill.replace("\\", "/")
     assert _card(arena) is None and arena.controller.room_entered is False
+
+
+def test_a_legacy_continue_into_a_room_without_a_player_leaves_nothing_behind(arena: Arena) -> None:
+    """engine.savegame clears its pending room only once it places a player: read once by the load it asked for."""
+    window = arena.window
+    yard = _room(arena.room, "Yard")
+    empty = arena.root / "empty.json"
+    empty.write_text(json.dumps({"name": "Empty", "schema_version": 1, "version": 1, "layers": [], "entities": []}),
+                     encoding="utf-8")
+    _go(arena, yard)
+    window._mesh_pending_savegame_scene_path = str(empty)  # (as apply_savegame_to_window sets it)
+    window._mesh_pending_savegame_player_pos = (10.0, 10.0)
+    _go(arena, str(empty))
+    assert arena.controller.room_entered is False and window._mesh_pending_savegame_scene_path is None
+    _go(arena, yard)
+    _go(arena, str(empty))
+    assert arena.controller.room_entered is True  # (a later door into it is an entry again)

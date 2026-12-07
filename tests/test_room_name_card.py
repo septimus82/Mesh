@@ -275,3 +275,25 @@ def test_a_long_name_is_cut_with_an_ellipsis_to_fit_the_box(fake: _FakeArcade) -
     left, _bottom, right, _top = card.drawn or (0, 0, 0, 0)
     assert text.endswith("\u2026") and text.startswith("The Very")
     assert right - left <= 300 - 40 and round(0.6 * 22 * len(text)) <= right - left - 2 * 28  # (the text in its box)
+
+
+def test_a_long_name_is_measured_once_not_every_frame(fake: _FakeArcade, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.ui_overlays import game_theme
+
+    calls: list[str] = []
+    measure = game_theme.measure
+    monkeypatch.setattr(game_theme, "measure", lambda *a: calls.append(a[1]) or measure(*a))
+    window = _window()
+    window.width = 320
+    card = RoomNameCard(window)
+    _enter(window, card, name="An Old Mill " * 7)  # (about 80 characters)
+    card.update(1.0)
+    card.draw()
+    first = len(calls)
+    assert 2 <= first <= 10  # (the whole name, then halving: about log2(80) cuts, then the cut once more)
+    for _ in range(5):
+        card.draw()
+    assert len(calls) == first  # (later frames: none)
+    window.width = 400  # (a resized window: measured again, once)
+    card.draw()
+    assert first < len(calls) <= 2 * first

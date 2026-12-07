@@ -314,7 +314,11 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
     # A real entry (``scene_loaded``'s ``entered``): a door into another room, or a new game (New Game, Studio's Play);
     # never a save loading, a hot reload, the same room again (a reload, a respawn where the player fell).
     # A new game wins: New Game from the menu into the room behind it is queued as a reload of that room.
-    legacy_continue = getattr(controller.window, "_mesh_pending_savegame_scene_path", None)  # (engine.savegame's)
+    # (engine.savegame's legacy Continue names its room just before asking for it: read once, by this very load; its
+    # player position, _mesh_pending_savegame_player_pos, is applied further down, as before)
+    legacy_continue = getattr(controller.window, "_mesh_pending_savegame_scene_path", None)
+    if legacy_continue is not None:
+        controller.window._mesh_pending_savegame_scene_path = None
     controller.room_entered = not from_save and not (legacy_continue and _same_room(legacy_continue, scene_path)) and (
         left_session is not room_memory.session(controller.window)
         or (checked is None and not _same_room(left_room, controller.room_path)))

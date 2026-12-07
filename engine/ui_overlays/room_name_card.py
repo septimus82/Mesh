@@ -32,6 +32,7 @@ class RoomNameCard(CombatEventOverlay):
         self.drawn: tuple[float, float, float, float] | None = None  # (left, bottom, right, top) last drawn
         self._text_cache = TextCache()
         self._warned: set[str] = set()
+        self._fitted: tuple[Any, tuple[str, float, float]] = (None, ("", 0.0, 0.0))  # (key, what _fit gave for it)
 
     def update(self, dt: float) -> None:
         if self._track(subscribe=False):
@@ -82,19 +83,33 @@ class RoomNameCard(CombatEventOverlay):
         if alpha > 0.0:
             self.draw_card(self.text, alpha)
 
+    def _fit(self, text: str, room: float, font: Any, size: float) -> tuple[str, float, float]:
+        """``text`` as drawn in ``room`` px (a long one cut, ending in an ellipsis), its width and line height: measured
+        once per text, width, font and size (the cut by halving), not every frame."""
+        key = (text, room, font, size)
+        if self._fitted[0] == key:
+            return self._fitted[1]
+        width, line_height = game_theme.measure(self.window, text, font, size)
+        if width > room:
+            low, high = 0, len(text) - 1  # (the longest cut that fits: text[:low] always does, text[:high + 1] doesn't)
+            while low < high:
+                mid = (low + high + 1) // 2
+                if game_theme.measure(self.window, text[:mid].rstrip() + ELLIPSIS, font, size)[0] <= room:
+                    low = mid
+                else:
+                    high = mid - 1
+            text = text[:low].rstrip() + ELLIPSIS
+            width = game_theme.measure(self.window, text, font, size)[0]
+        self._fitted = (key, (text, width, line_height))
+        return self._fitted[1]
+
     def draw_card(self, text: str, alpha: float) -> None:
         """Draw the card: ``text`` (translated) at ``alpha`` (0..1). Replace it to give a game its own card."""
         window = self.window
         style = game_theme.style(window, "room_name")
-        size = style.font_size * get_text_scale()
-        text_width, line_height = game_theme.measure(window, text, style.font, size)
         pad_x, pad_y = style.pad
-        room = float(window.width) - 40.0 - 2 * pad_x  # (the widest text the box holds)
-        if text_width > room:  # (a long name: cut, ending in an ellipsis)
-            text = next((cut for n in range(len(text) - 1, 0, -1)
-                         if game_theme.measure(window, cut := text[:n].rstrip() + ELLIPSIS, style.font, size)[0] <= room),
-                        ELLIPSIS)
-            text_width = game_theme.measure(window, text, style.font, size)[0]
+        text, text_width, line_height = self._fit(text, float(window.width) - 40.0 - 2 * pad_x, style.font,
+                                                  style.font_size * get_text_scale())
         width = min(float(math.ceil(text_width + 2 * pad_x)), float(window.width) - 40.0)
         height = float(math.ceil(line_height + 2 * pad_y))
         left = float(round((window.width - width) / 2.0))
