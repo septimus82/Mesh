@@ -121,6 +121,8 @@ class EngineConfig:
     damage_number_colors: dict[str, Any] = field(default_factory=dict)  # normal / crit / taken: [r, g, b]
     hit_flash: bool = False  # whoever is hit flashes (engine.ui_overlays.hit_flash); 2D and HD-2D
     hit_flash_color: list[int] = field(default_factory=lambda: [255, 80, 64])  # [r, g, b]
+    # The room's name shown on entering it (engine.room_name_card): true or {seconds_in, hold, seconds_out, first_visit_only}
+    room_name_card: bool | dict[str, Any] = False
     # What a defeat does (engine.game_runtime.defeat): "game_over" (the screen) or "respawn"
     defeat_mode: str = "game_over"
     respawn_room: str | None = None  # a room file or world room key; None: the room the player was defeated in

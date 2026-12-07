@@ -237,8 +237,10 @@ without a line here.
   `IncrementCounterOnEvent`, `ConditionalActivator`, `EventLogger`, `Timer`.
 - **Scripted sequences** - `ActionListRunner`, `SequencePlayer`.
 - **Room loaded, the player** - event `scene_loaded` (payload `scene`: the room file, forward slashes, also after a
-  Continue) once each room is built, its player placed and its UI up; `window.player` is the room's player sprite
-  (None in a room without one).
+  Continue; `entered`: true for a real entry, a door into another room or a new game (New Game, Studio's Play), false
+  for a save loading, a hot reload, a reload of the same room or a respawn into the room the player fell in) once each
+  room is built, its player placed and its UI up; `window.player` is the room's player sprite (None in a room without
+  one).
 - **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`.
 - **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes) built in.
 
@@ -246,6 +248,15 @@ without a line here.
 
 - **Doors and room changes** - `SceneTransition`, `SceneExit`; room edits `set_door` (door, passage or map art;
   touch or interact), `link_rooms`. Arrival spots keep elevation and facing.
+- **Room-name card** - config `room_name_card` (off by default): on a real entry into a room (`scene_loaded`'s
+  `entered`) its name fades in, holds and fades out at the top centre, clear of the HUD: `true` or `{"seconds_in":
+  0.4, "hold": 1.6, "seconds_out": 0.6, "first_visit_only": false}`. Room setting `settings.room_name_card`: the same
+  plus `text`, or `false` for none there; the room's wins. Room edit `set_room_name_card` (`enabled` true / false /
+  null = as the config says, `text`). Text: the room's `text`, else its world label, else the room file's `name`
+  (through the locale, so a locale key works). `first_visit_only` remembers rooms in the game-state variable
+  `rooms_entered` (saved; New Game clears it). Its clock holds while paused and during the transition fade; never in a
+  room without a player or in Studio's edit view. Look: `ui_theme.room_name`; a game draws its own by replacing
+  `RoomNameCard.draw_card(self, text, alpha)` (engine.ui_overlays.room_name_card). Limit: one line (80 characters).
 - **Transition fade** - config or room setting `scene_fade_enabled`, `scene_fade_out_s`, `scene_fade_in_s`. Off by
   default. Loads block the game; repeat visits are cached. [design/room-transitions.md](design/room-transitions.md)
 - **Camera shake** - 2D and HD-2D rooms: `GameWindow.start_camera_shake` or `add_camera_trauma` (not stable API),
@@ -294,7 +305,8 @@ without a line here.
   measured) and `pause_menu` (`backdrop` over the game, the panel's `frame` / `fill` / `outline`, `selected_fill` /
   `selected_outline` on the chosen button or save row, `row_fill` behind the other save rows, `slider_track` / `slider_fill` /
   `slider_knob`; texts in `text`, gray ones in `text_dim`, the chosen in `accent`; `font_size` is the buttons' (20 by
-  default) and scales the other texts with it, not the rows; `pad` replaces each page's own padding). `shop`,
+  default) and scales the other texts with it, not the rows; `pad` replaces each page's own padding) and
+  `room_name` (the room-name card; `top`: its distance from the window top, 40 by default). `shop`,
   `character`, `game_over` and `help` are accepted but not drawn themed yet. A value of the wrong kind or out of range, or a misspelt key, makes the config invalid (refused, as any
   config.json error). An unknown frame name, an uninstalled font family or a missing or unreadable font or frame file
   warns once while the game runs and falls back (the default font, the plain box); `mesh check` reports those files

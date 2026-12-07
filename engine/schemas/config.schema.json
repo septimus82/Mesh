@@ -245,6 +245,22 @@
       "type": "boolean",
       "default": true
     },
+    "room_name_card": {
+      "description": "The room's name fades in and out on entering a room (engine/room_name_card.py); a room's settings.room_name_card wins.",
+      "oneOf": [
+        {"type": "boolean"},
+        {
+          "type": "object",
+          "properties": {
+            "seconds_in": {"type": "number", "minimum": 0, "maximum": 60},
+            "hold": {"type": "number", "minimum": 0, "maximum": 60},
+            "seconds_out": {"type": "number", "minimum": 0, "maximum": 60},
+            "first_visit_only": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "scene_fade_enabled": {
       "type": "boolean"
     },
@@ -299,7 +315,8 @@
         "shop": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
         "character": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
         "game_over": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
-        "help": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false}
+        "help": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
+        "room_name": {"$ref": "#/$defs/uiStyle", "properties": {"top": {"type": "number"}}, "unevaluatedProperties": false}
       },
       "additionalProperties": false
     },

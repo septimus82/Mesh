@@ -55,7 +55,7 @@ EDIT_OPS: frozenset[str] = frozenset({
     "set_conversation", "set_depth_of_field", "set_dialogue_text", "set_door", "set_entity_fields", "set_hd2d_backdrop",
     "set_hd2d_bloom", "set_hd2d_camera", "set_hd2d_haze", "set_hd2d_post", "set_hd2d_shadows", "set_hd2d_sun", "set_light", "set_line",
     "set_look", "set_motion", "set_particles", "set_picture", "set_picture_rules", "set_rain", "set_river",
-    "set_room_lighting", "set_room_music", "set_scatter", "set_shadows", "set_show_when", "set_solid",
+    "set_room_lighting", "set_room_music", "set_room_name_card", "set_scatter", "set_shadows", "set_show_when", "set_solid",
     "set_sound_emitter", "set_start_rules", "set_structure", "set_terrain_edges", "set_terrain_paint",
     "set_trigger_zone", "set_water", "set_water_reflections", "set_waterfall", "set_weather", "set_weather_exposure",
     "set_weather_sounds", "set_wet_ground", "set_wind", "settle_on_ground",

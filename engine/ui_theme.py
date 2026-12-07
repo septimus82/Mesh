@@ -33,12 +33,13 @@ logger = get_logger(__name__)
 RGBA = tuple[int, int, int, int]
 
 ELEMENTS: tuple[str, ...] = ("toast", "objective", "hud", "prompt", "quest_log", "dialogue", "pause_menu", "shop",
-                             "character", "game_over", "help")
+                             "character", "game_over", "help", "room_name")
 TOP_LEVEL_STYLE_KEYS: tuple[str, ...] = ("font", "text", "text_dim", "accent")  # (also read by every element)
 STYLE_KEYS: tuple[str, ...] = ("font", "font_size", "text", "text_dim", "accent", "fill", "outline", "outline_width",
                                "frame", "pad")
 ELEMENT_KEYS: dict[str, tuple[str, ...]] = {
     "toast": ("top",),
+    "room_name": ("top",),
     "hud": ("bar_frame", "hp_fill", "xp_fill"),
     "prompt": ("anchor", "keycap"),
     "quest_log": ("selected_fill", "selected_outline"),
@@ -73,7 +74,7 @@ class UiStyle:
     outline_width: float = 2.0
     frame: Frame | None = None
     pad: tuple[float, float] = (12.0, 6.0)
-    top: float = 110.0  # toast: the first toast's top, down from the window's top
+    top: float = 110.0  # toast: the first toast's top, down from the window's top (room_name: the card's)
     bar_frame: Frame | None = None  # hud: drawn around the HP and XP bars in place of their black backgrounds
     hp_fill: RGBA = (255, 0, 0, 255)
     xp_fill: RGBA = _SKY
@@ -107,6 +108,9 @@ DEFAULTS: dict[str, UiStyle] = {
                           outline=None, pad=(16.0, 16.0), backdrop=(0, 0, 0, 150), selected_fill=(255, 255, 255, 34),
                           row_fill=(255, 255, 255, 10)),
     **{name: UiStyle() for name in ("shop", "character", "game_over", "help")},
+    # (the room-name card, top centre: engine.ui_overlays.room_name_card)
+    "room_name": UiStyle(font_size=22.0, fill=(8, 12, 22, 170), outline=(255, 255, 255, 90), outline_width=1.0,
+                         pad=(28.0, 10.0), top=40.0),
 }
 
 _warned: set[str] = set()

@@ -1259,6 +1259,7 @@ def environment_problems(scene: Dict[str, Any]) -> list[str]:
     """What of a room's weather, wind, water and HD-2D settings the game can't use, checked strictly as the
     operations check them (``mesh validate``, AI validation). A room loading sets each such part aside and plays on
     (said in Studio and logged), so these are reported here rather than refusing the room."""
+    from engine import room_name_card  # noqa: PLC0415
     from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
     from engine.scene_particles import SceneParticlesError, parse_exposure, parse_particles  # noqa: PLC0415
     from engine.water import WaterError, parse_water  # noqa: PLC0415
@@ -1279,6 +1280,10 @@ def environment_problems(scene: Dict[str, Any]) -> list[str]:
         problems.append(f"settings.particles: {exc}")
     if not isinstance(settings.get("wet_ground", False), bool):
         problems.append(f"settings.wet_ground must be true or false (got {settings.get('wet_ground')!r})")
+    try:
+        room_name_card.check(settings.get("room_name_card"), room=True)
+    except room_name_card.CardError as exc:
+        problems.append(str(exc))
     if settings.get("hd2d") is not None:
         w, h = settings.get("world_width"), settings.get("world_height")
         size = (float(w), float(h)) if isinstance(w, (int, float)) and isinstance(h, (int, float)) else None

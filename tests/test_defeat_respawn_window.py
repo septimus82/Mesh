@@ -92,7 +92,7 @@ def test_respawn_in_the_room_at_its_spawn_point_with_full_health(arena: Arena) -
     back = arena.by_id("hero")
     assert (back.center_x, back.center_y, hp_of(back)) == (200, 120, 10)
     assert window.player is back and not window.is_input_locked()
-    assert loaded == [{"scene": _scene(arena.room)}]
+    assert loaded == [{"scene": _scene(arena.room), "entered": False}]  # (a respawn where the player fell: no entry)
     assert respawned == [{"scene": _scene(arena.room), "spawn": "camp"}]
     assert "You were defeated." in arena.toasts()
 
