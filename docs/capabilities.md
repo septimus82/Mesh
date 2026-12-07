@@ -48,7 +48,11 @@ without a line here.
   then scales that view up. Once its top edge is within 12 degrees of the horizon (default lens: from about 980
   lines; the template's: about 2230) the follow fits the room to that 12-degree lens instead of the real picture, whose
   floor runs off hundreds of metres: big rooms are still followed, with sky past their far edge, and the player is
-  never held at the picture's top edge. Limits: a small room (an interior) reaches its bounds sooner and shows the
+  never held at the picture's top edge; a little of the area nearest the camera (south of the room) can show too
+  (default lens, player at the south edge: about 0.5 m at 1080 lines, 1.8 m at 1440; the template's: only above
+  about 2230). Cost, measured on one desktop GPU (RTX 4070): no measurable frame-time cost, but at 4K a window room's
+  bloom chain has about 9x the texels of a fixed room's and its rain is drawn up to 9 times, so on a lower-end or
+  integrated GPU prefer `"fixed"`. Limits: a small room (an interior) reaches its bounds sooner and shows the
   `sky` colour round it, so leave it `"fixed"` there; a room smaller than the picture is centred in floor metres, not
   on screen, and the far floor is foreshortened, so in a very tall or big picture a small room sits high with sky
   below it; Studio's

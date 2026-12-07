@@ -2149,6 +2149,7 @@ class Hd2dRenderer:
         if not game or authored.view_scale != "window":
             return 1.0
         up = math.tan(math.radians(self.camera.fov) / 2) / math.tan(math.radians(authored.fov) / 2)
+        # (across: self._aspect is this frame's: draw() sets it for the game camera before anything asks)
         return up * max(1.0, self._aspect / VIEW_SCALE_ASPECT) if across else up
 
     def _bloom_refused(self, exc: BaseException) -> None:
