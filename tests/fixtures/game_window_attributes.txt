@@ -27,6 +27,7 @@ _mesh_hint_shown_controls
 _mesh_hint_shown_quest_log
 _mesh_pending_savegame_player_pos
 _mesh_pending_savegame_scene_path
+_mesh_window_choice
 _mouse_x
 _mouse_y
 _on_any_event
@@ -243,6 +244,7 @@ persistence_service
 physics_broadphase_overlay
 player
 player_input_blocked
+player_window
 plugin_manager
 post_process_pipeline
 prefab_editor_overlay
