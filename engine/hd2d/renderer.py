@@ -432,6 +432,18 @@ def particle_point(particle: Any, stretch: float, ground: float, floor_px: Calla
     return x, (particle.base_y + dy * ground) / PIXELS_PER_METRE - PARTICLE_NUDGE, floor + lift
 
 
+VIEW_SCALE_LINES = 720  # px: the window height that shows a view_scale "window" room's camera as authored
+
+
+def window_fov(fov: float, height_px: float) -> float:
+    """The vertical field of view (degrees) that shows a picture ``height_px`` tall the world at the pixel density
+    ``fov`` shows a VIEW_SCALE_LINES-tall one (settings.hd2d.camera.view_scale "window"): the tangent of its half
+    scaled by the heights' ratio, so the picture's height at the camera's target scales by it, perspective or
+    orthographic (whose half-height is distance * tan(fov / 2))."""
+    s = max(1.0, float(height_px)) / VIEW_SCALE_LINES
+    return math.degrees(2.0 * math.atan(math.tan(math.radians(fov) / 2.0) * s))
+
+
 class Camera:
     """A camera looking down at a point (metres) from ``pitch`` degrees above the horizon. The game's looks north
     (yaw 0); Mesh Studio's editing camera can turn about the vertical axis (yaw, degrees clockwise from north)."""
@@ -1791,6 +1803,8 @@ class Hd2dRenderer:
         previous = ctx.active_framebuffer
         size = (int(viewport[2]), int(viewport[3])) if viewport else (int(previous.size[0]), int(previous.size[1]))
         fbo = self._target_fbo(size)
+        if camera is None and self.settings.camera.view_scale == "window":  # (ray, the follow's probes, last_vp: all
+            self.camera.fov = window_fov(self.settings.camera.fov, size[1])  # read it from the camera)
         if camera is None and not self._camera_ready:
             self.update(0.0)
         cam = camera or self.camera
@@ -2012,7 +2026,9 @@ class Hd2dRenderer:
             return
         program, texture = made
         b, game = self.settings.backdrop, self.settings.camera  # (placed by the room's game camera as authored: fixed
-        span, horizon = backdrop_layout(b, (texture.width, texture.height), game.pitch, game.fov)  # to the world)
+        # to the world; view_scale "window": by its lens at this window's height, so a default span fills the window)
+        fov = self.camera.fov if game.view_scale == "window" else game.fov
+        span, horizon = backdrop_layout(b, (texture.width, texture.height), game.pitch, fov)
         half_h = math.tan(math.radians(cam.fov) / 2)
         f, s, u = cam.basis()
         program["u_f"], program["u_s"], program["u_u"] = tuple(f), tuple(s), tuple(u)
@@ -2130,7 +2146,8 @@ class Hd2dRenderer:
         dof = self.settings.depth_of_field
         if dof is None or not dof.active or (not game and not self.dof_preview) or self.dof_status()[0] != "on":
             return None
-        radius = blur_radius(dof, size[1])
+        # (view_scale "window": the world's pixels are a VIEW_SCALE_LINES-tall picture's at any window height)
+        radius = blur_radius(dof, VIEW_SCALE_LINES if game and self.settings.camera.view_scale == "window" else size[1])
         if radius < 0.5:  # (too little to move a pixel)
             return None
         if self._dof_pass is None:

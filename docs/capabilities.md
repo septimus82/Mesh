@@ -35,8 +35,15 @@ without a line here.
   2D, like `cutaway`).
 - **Room size** - grow a flat HD-2D room east and north up to 256 m: `expand_hd2d_room`.
 - **Gameplay camera** - long-lens follow camera clamped to the room: `settings.hd2d.camera` (pitch, fov, distance,
-  height, ortho, follow, bounds); Studio **Camera and sun...**; room edit `set_hd2d_camera` (presets outdoor, indoor,
-  close, wide; view, pitch, fov, height, bounded, ortho).
+  height, ortho, follow, bounds, view_scale); Studio **Camera and sun...**; room edit `set_hd2d_camera` (presets
+  outdoor, indoor, close, wide; view, pitch, fov, height, bounded, ortho, view_scale).
+- **Bigger window, more world** - `settings.hd2d.camera.view_scale`: `"fixed"` (default: every window shows the same
+  view, scaled up) or `"window"` (per room: a window H pixels tall shows H / 720 times as much of the world, at the
+  pixel density a 720-line window shows the authored camera: at the focus, sprites keep their 720-line size).
+  Picking, the follow and its bounds, the cutaway, haze and depth of field (its blur stays the same pixels) follow
+  it; a backdrop without a `span` widens to fill the window. Limits: a small room (an interior) reaches its bounds
+  sooner and shows the `sky` colour round it, so leave it `"fixed"` there; Studio's editing view and its camera
+  **See it** show the authored (720-line) view; bloom's glow keeps its share of the picture.
 - **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
   `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
 - **Light changes while a room is shown** - game Python `engine.hd2d.runtime.set_hd2d_light(window, seconds=...,
