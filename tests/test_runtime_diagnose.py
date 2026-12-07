@@ -253,13 +253,19 @@ def test_a_touch_door_hidden_by_show_when_isnt_set_off_until_it_shows(made: Any,
     studio = made(dict(HERO, x=150), touch)  # (standing in its doorway)
     requested: list[str] = []
     monkeypatch.setattr(studio.window, "request_scene_change", requested.append)
+    studio.window.on_update(1 / 60)  # (arrived in its doorway: that isn't a crossing either)
+    _place(studio, 400, 100)
     studio.window.on_update(1 / 60)
-    assert requested == []  # (the game: hidden, walking into it does nothing)
+    _place(studio, 150, 100)  # (walked back in)
+    studio.window.on_update(1 / 60)
+    door = next(b for b in _sprite(studio, "door").mesh_behaviours_runtime if type(b).__name__ == "SceneTransition")
+    assert requested == [] and door._requested is False  # (the game: hidden, walking into it does nothing)
     out = _diag(studio, "door")
     assert out["how"] == "touch" and out["available"] is False and out["blocking"]["code"] == "shown"
     assert out["touch"]["on_contact"] is False and "Show when" in out["blocking"]["message"]
     studio.window.set_flag("has_key", True)
     _place(studio, 400, 100)  # (shown now; away from it)
+    studio.window.on_update(1 / 60)  # (a frame out of the doorway it was arrived in: walking back in is a crossing)
     away = _diag(studio, "door")
     assert away["available"] is False and away["blocking"]["code"] == "overlapping" and away["touch"]["on_contact"]
     _place(studio, 150, 100)  # (in its doorway: the next frame uses it)

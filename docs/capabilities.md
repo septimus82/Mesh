@@ -251,7 +251,8 @@ without a line here.
 ## Rooms and the world
 
 - **Doors and room changes** - `SceneTransition`, `SceneExit`; room edits `set_door` (door, passage or map art;
-  touch or interact), `link_rooms`. Arrival spots keep elevation and facing.
+  touch or interact), `link_rooms`. Arrival spots keep elevation and facing. A touch door the player is already in when
+  the room loads (arrival, Continue, respawn) or its touch comes on doesn't fire until they step out and back in.
 - **Transition fade** - config or room setting `scene_fade_enabled`, `scene_fade_out_s`, `scene_fade_in_s`. Off by
   default. Loads block the game; repeat visits are cached. [design/room-transitions.md](design/room-transitions.md)
 - **Camera shake** - 2D and HD-2D rooms: `GameWindow.start_camera_shake` or `add_camera_trauma` (not stable API),
