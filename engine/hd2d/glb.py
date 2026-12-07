@@ -339,6 +339,19 @@ def _collider(reader: _Reader, doc: dict, node: dict, index: int, world: Matrix,
     return Collider(name, kind, triangles, lo, hi)
 
 
+def in_export_folder(root: str | Path, rel: str) -> bool:
+    """Whether ``rel`` lies in a folder below ``root`` that holds an exported game's marker (``bundle_manifest.json``):
+    a build copy of the game is never a source of models, only the project's own files are."""
+    from engine.repo_root import EXPORTED_GAME_MARKER  # noqa: PLC0415
+
+    folder = Path(root)
+    for part in rel.replace("\\", "/").split("/")[:-1]:
+        folder = folder / part
+        if (folder / EXPORTED_GAME_MARKER).is_file():
+            return True
+    return False
+
+
 def model_problem(root: str | Path, model: str) -> str | None:
     """Why ``model`` can't be placed as a structure, or None: it must be a project-relative path inside the project
     (``engine.hd2d.settings.asset_path``; and, symlinks followed, still inside it), an existing .glb, and usable."""
@@ -350,6 +363,8 @@ def model_problem(root: str | Path, model: str) -> str | None:
         return str(err)
     if not contained(root, rel):
         return f"The model '{model}' lies outside the project (a link out of it); copy the file into the project."
+    if in_export_folder(root, rel):
+        return f"The model '{model}' is inside an exported build of the game; use the project's own copy of it."
     path = Path(root) / rel
     if not rel.lower().endswith(".glb") or not path.is_file():
         return f"There is no model '{model}' in the project (a .glb file, as Blender exports it)."
