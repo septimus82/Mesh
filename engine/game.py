@@ -457,6 +457,11 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         if self.player_window:
             from engine.window_settings import startup_window
 
+            # (the player's settings are the launched project's: pin its root first, as below, or they'd be read
+            # from wherever the engine is)
+            launch_dir = getattr(config, "_config_base_dir", None)
+            if launch_dir and is_standalone_project_root(Path(str(launch_dir))):
+                pin_launched_project_root(Path(str(launch_dir)), config=config)
             width, height, fullscreen, style = startup_window(width, height, fullscreen)
         super().__init__(
             width=width,

@@ -456,6 +456,35 @@ def test_only_a_games_own_window_is_made_as_the_player_chose(headless_game_windo
 
 
 @pytest.mark.integration
+def test_a_game_started_from_source_reads_its_own_settings_and_writes_nothing(
+        headless_game_window: list[dict[str, Any]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        screen_125: None) -> None:
+    """A project's main.py (no settings override, as a player runs it): the window is made from the project's own
+    user_settings.json, read before anything else resolves the project root, and nothing is written."""
+    from engine.game import GameWindow
+    from engine.repo_root import engine_source_root
+
+    game = tmp_path / "game"
+    game.mkdir()
+    (game / "config.json").write_text("{}", encoding="utf-8")
+    (game / "user_settings.json").write_text(json.dumps({"version": 1, "window_size": [1600, 900]}), encoding="utf-8")
+    monkeypatch.delenv("MESH_RUNTIME_SETTINGS_PATH", raising=False)
+    checkout_settings = engine_source_root() / "user_settings.json"
+    checkout_before = checkout_settings.read_bytes() if checkout_settings.is_file() else None
+    project_before = {path.name: path.read_bytes() for path in game.iterdir() if path.is_file()}
+    config = _config()
+    setattr(config, "_config_base_dir", str(game))
+
+    GameWindow(width=1280, height=720, title="t", vsync=False, config=config, player_window=True)
+
+    made = headless_game_window[0]
+    assert (made["width"], made["height"]) == (1600, 900), "the project's own settings, not the engine checkout's"
+    project_after = {path.name: path.read_bytes() for path in game.iterdir() if path.is_file()}
+    assert project_after == project_before, "no settings written"
+    assert (checkout_settings.read_bytes() if checkout_settings.is_file() else None) == checkout_before
+
+
+@pytest.mark.integration
 def test_mesh_perfs_window_size_wins_over_the_players(headless_game_window: list[dict[str, Any]],
                                                        own_settings_file: Path, screen_125: None) -> None:
     """``mesh perf`` measures at the size it asks for: its window is made exactly as engine/tooling/perf_command.py
