@@ -665,7 +665,7 @@ class ParticleLayer:
     def _draw(self, vp: tuple[float, ...], boxes: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
               right: tuple[float, float, float], up: tuple[float, float, float], light: tuple[float, float, float],
               flat: bool, maps: list[Any] | None = None, toward_eye: tuple[float, float, float] = (0.0, 0.0, 0.0),
-              bounds: tuple[float, float, float, float] | None = None, tiles: int = 1) -> None:
+              bounds: tuple[float, float, float, float] | None = None, tiles: tuple[int, int] = (1, 1)) -> None:
         prog = self.program
         prog["u_vp"] = vp
         prog["u_time"] = self.time
@@ -693,22 +693,23 @@ class ParticleLayer:
                 prog["u_precip_vp"], prog["u_precip_depth_m"] = shelter.vp, shelter.depth_m
                 prog["u_precip_dir"] = shelter.direction
             prog["u_box_size"] = box_size
-            for ix in range(tiles):  # (one box, or tiles x tiles of them centred on it)
-                for iy in range(tiles):
-                    k = ((ix - (tiles - 1) / 2) * box_size[0], (iy - (tiles - 1) / 2) * box_size[1])
+            nx, ny = tiles
+            for ix in range(nx):  # (one box, or nx across x ny of them centred on it)
+                for iy in range(ny):
+                    k = ((ix - (nx - 1) / 2) * box_size[0], (iy - (ny - 1) / 2) * box_size[1])
                     prog["u_box_min"] = (box_min[0] + k[0], box_min[1] + k[1], box_min[2])
-                    prog["u_fade"] = (float(ix == 0), float(iy == 0), float(ix == tiles - 1), float(iy == tiles - 1))
+                    prog["u_fade"] = (float(ix == 0), float(iy == 0), float(ix == nx - 1), float(iy == ny - 1))
                     geometry.render(prog, instances=effect.count)
                     self.draw_calls += 1
 
     def draw_3d(self, vp: tuple[float, ...], camera: Any, ground: float, light: tuple[float, float, float],
-                fbo: Any, maps: list[Any] | None = None, spread: float = 1.0) -> None:
+                fbo: Any, maps: list[Any] | None = None, spread: tuple[float, float] = (1.0, 1.0)) -> None:
         """Into an HD-2D frame already drawn (its depth kept): depth-tested, not writing depth, blended. ``maps``:
         per effect, its precipitation map (engine.hd2d.precipitation) or None: with one, it stops at surfaces and
         under shelter, and shows where it landed; without, it falls as in Stage 18A. ``spread``: how many times the
         authored view the camera shows across and up (settings.hd2d.camera.view_scale "window"): each effect's box is
-        drawn as that many copies a side (rounded up), side by side round its own, so a bigger window is filled at the
-        same density (its particles repeat a box apart)."""
+        drawn as that many copies across and deep (rounded up), side by side round its own, so a bigger or wider window
+        is filled at the same density (its particles repeat a box apart)."""
         self.draw_calls = 0
         if not self.visible():
             return
@@ -730,7 +731,8 @@ class ParticleLayer:
                 if not self.depth_test:
                     ctx.disable(ctx.DEPTH_TEST)
                 self._draw(vp, boxes, (s[0], s[1], 0.0), u, light, flat=False, maps=maps,
-                           toward_eye=(-f[0], -f[1], -f[2]), bounds=self.bounds, tiles=box_tiles(spread))
+                           toward_eye=(-f[0], -f[1], -f[2]), bounds=self.bounds,
+                           tiles=(box_tiles(spread[0]), box_tiles(spread[1])))
         finally:
             ctx.enable(ctx.DEPTH_TEST)
             fbo.depth_mask = True

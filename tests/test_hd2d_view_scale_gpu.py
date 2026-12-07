@@ -164,7 +164,8 @@ def test_studios_camera_never_changes_the_game_cameras_lens(project: tuple[Path,
 
 def test_weather_and_bloom_follow_the_wider_view(project: tuple[Path, dict[str, str]]) -> None:
     """A window room with rain and bloom: at 720 lines one rain box and the bloom chain BASE_HEIGHT tall, as a fixed
-    room; at 1440 lines (twice the authored view) the rain's box drawn 2 x 2 times and the chain twice as tall."""
+    room; at 1440 lines (twice the authored view) the rain's box drawn 2 x 2 times and the chain twice as tall; at
+    32:9 (5120 x 1440: four times the authored view across) 4 x 2 times."""
     from hd2d_demo import HiddenGame
 
     from engine.hd2d.bloom import BASE_HEIGHT
@@ -178,20 +179,20 @@ def test_weather_and_bloom_follow_the_wider_view(project: tuple[Path, dict[str, 
         hd, ctx = game.window.hd2d_renderer, game.window.ctx
         assert hd.particles is not None and hd.settings.bloom is not None
         seen = {}
-        for w, h in ((1280, 720), (2560, 1440)):
+        for w, h in ((1280, 720), (2560, 1440), (5120, 1440)):
             colour, depth = ctx.texture((w, h), components=4), ctx.depth_texture((w, h))
             fbo = ctx.framebuffer(color_attachments=[colour], depth_attachment=depth)
             try:
                 fbo.use()
                 hd.draw()
-                seen[h] = (hd.particles.draw_calls, (hd.last_bloom or {}).get("base"))
+                seen[w] = (hd.particles.draw_calls, (hd.last_bloom or {}).get("base"))
             finally:
                 game.window.use()
                 for obj in (fbo, colour, depth):
                     obj.delete()
                 ctx.gc()
         assert hd.bloom_unavailable is None
-        assert seen[720][1] == (1280 * BASE_HEIGHT // 720, BASE_HEIGHT) and seen[1440][1][1] == 2 * BASE_HEIGHT, seen
-        assert seen[720][0] == 1 and seen[1440][0] == 4, seen
+        assert seen[1280][1] == (1280 * BASE_HEIGHT // 720, BASE_HEIGHT) and seen[2560][1][1] == 2 * BASE_HEIGHT, seen
+        assert seen[1280][0] == 1 and seen[2560][0] == 4 and seen[5120][0] == 8, seen
     finally:
         game.close()

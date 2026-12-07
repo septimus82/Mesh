@@ -434,6 +434,7 @@ def particle_point(particle: Any, stretch: float, ground: float, floor_px: Calla
 
 
 VIEW_SCALE_LINES = 720  # px: the window height that shows a view_scale "window" room's camera as authored
+VIEW_SCALE_ASPECT = 16 / 9  # the reference window's (1280 x 720) width / height
 HORIZON_MARGIN = 1.0  # degrees: a widened perspective lens's top edge stays at least this far below the horizon
 
 
@@ -453,6 +454,19 @@ def window_fov(fov: float, height_px: float, pitch: float | None = None) -> floa
     return math.degrees(2.0 * half)
 
 
+ROOM_FIT_MARGIN = 12.0  # degrees: a bounded room's follow fits its floor to a lens whose top edge is this far down
+
+
+def room_fit_fov(fov: float, lens: float, pitch: float) -> float:
+    """The lens (degrees) a bounded room's follow fits the picture of its floor to (fit_view's ``room_fov``) when its
+    view_scale "window" lens ``lens`` is widened from ``fov``: ``lens``, until its top edge comes within
+    ROOM_FIT_MARGIN of the horizon (never narrower than ``fov``). Nearer the horizon the floor's far edge runs off
+    hundreds of metres, so every room would read as smaller than the picture and be centred far up it, the followed
+    character held at the picture's top edge; fitted to this lens a room keeps to the picture's lower part and the
+    sky above it shows past the room's far edge."""
+    return min(lens, max(fov, 2.0 * (pitch - ROOM_FIT_MARGIN)))
+
+
 class Camera:
     """A camera looking down at a point (metres) from ``pitch`` degrees above the horizon. The game's looks north
     (yaw 0); Mesh Studio's editing camera can turn about the vertical axis (yaw, degrees clockwise from north)."""
@@ -460,6 +474,7 @@ class Camera:
     def __init__(self, pitch: float, fov: float, distance: float, ortho: bool, yaw: float = 0.0) -> None:
         self.pitch, self.fov, self.distance, self.ortho, self.yaw = pitch, fov, distance, ortho, yaw
         self.target = (0.0, 0.0, 0.0)
+        self.fit_fov: float | None = None  # the lens a bounded room's follow fits its floor to (fit_view); None: fov
         self.shake = (0.0, 0.0)  # camera shake this frame (m along the picture's right and up): the drawn view only
 
     def forward(self) -> tuple[float, float]:
@@ -546,15 +561,16 @@ def _shows(camera: Camera, target: tuple[float, float, float], points: list[tupl
 
 def fit_view(camera: Camera, goal: tuple[float, float, float], floor: float,
              bounds: tuple[float, float, float, float], aspect: float,
-             keep: Iterable[tuple[float, float, float]] = ()) -> tuple[float, float, float]:
+             keep: Iterable[tuple[float, float, float]] = (), room_fov: float | None = None) -> tuple[float, float, float]:
     """``goal`` (the follow camera's target, m) moved so the picture of the floor at height ``floor`` (m) stays inside
     ``bounds`` (m: x0, y0, x1, y1), and centred on them along an axis where they are narrower than the picture.
     Unchanged when the picture reaches the horizon (there is no edge of the floor to keep to).
     ``keep``: points (m; the followed character's corners, head and feet: body_corners) that must stay in the picture:
     the bounds give way to them, by the least move that shows them (keep_shown). The picture is a tilted trapezoid,
     narrower near the camera than far from it, and characters stand up from the floor, so a picture kept inside the
-    room can still leave a character at its edge out of it."""
-    return keep_shown(camera, _fit_floor(camera, goal, floor, bounds, aspect), goal, list(keep), aspect)
+    room can still leave a character at its edge out of it. ``room_fov``: the lens (degrees) whose picture of the
+    floor is kept to the room (room_fit_fov), when it isn't the camera's; ``keep`` is always shown by the camera's."""
+    return keep_shown(camera, _fit_floor(camera, goal, floor, bounds, aspect, room_fov), goal, list(keep), aspect)
 
 
 def keep_shown(camera: Camera, start: tuple[float, float, float], end: tuple[float, float, float],
@@ -594,9 +610,11 @@ def keep_shown(camera: Camera, start: tuple[float, float, float], end: tuple[flo
 
 
 def _fit_floor(camera: Camera, goal: tuple[float, float, float], floor: float,
-               bounds: tuple[float, float, float, float], aspect: float) -> tuple[float, float, float]:
-    """fit_view's room part: the picture of the floor kept inside ``bounds``."""
-    probe = Camera(camera.pitch, camera.fov, camera.distance, camera.ortho, camera.yaw)
+               bounds: tuple[float, float, float, float], aspect: float,
+               room_fov: float | None = None) -> tuple[float, float, float]:
+    """fit_view's room part: the picture of the floor (through ``room_fov``, else the camera's lens) kept inside
+    ``bounds``."""
+    probe = Camera(camera.pitch, camera.fov if room_fov is None else room_fov, camera.distance, camera.ortho, camera.yaw)
     probe.target = goal
     xs, ys = [], []
     for nx, ny in ((-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)):
@@ -1782,7 +1800,8 @@ class Hd2dRenderer:
             ground = self.settings.ground
             floor = ground.elevation / PIXELS_PER_METRE if ground is not None else goal[2] - cam.height
             x0, y0, x1, y1 = (v / PIXELS_PER_METRE for v in cam.bounds)
-            goal = fit_view(self.camera, goal, floor, (x0, y0, x1, y1), self._aspect, keep=body)
+            goal = fit_view(self.camera, goal, floor, (x0, y0, x1, y1), self._aspect, keep=body,
+                            room_fov=self.camera.fit_fov)
         if not self._camera_ready:
             self.camera.target, self._camera_ready = goal, True
             return
@@ -1812,10 +1831,8 @@ class Hd2dRenderer:
         previous = ctx.active_framebuffer
         size = (int(viewport[2]), int(viewport[3])) if viewport else (int(previous.size[0]), int(previous.size[1]))
         fbo = self._target_fbo(size)
-        authored = self.settings.camera
-        if camera is None and authored.view_scale == "window":  # the game camera's lens for this picture's height:
-            # ray(), the follow's probes and last_vp (picking, culling) all read it from the camera
-            self.camera.fov = window_fov(authored.fov, size[1], None if authored.ortho else authored.pitch)
+        if camera is None:
+            self._set_game_lens(size[1])
         if camera is None and not self._camera_ready:
             self.update(0.0)
         cam = camera or self.camera
@@ -1932,7 +1949,8 @@ class Hd2dRenderer:
         if weather:  # the game's view (or Studio's, previewing): falling in its world, landing on it
             ground = self.settings.ground.elevation / PIXELS_PER_METRE if self.settings.ground is not None else 0.0
             light = self.sun_light()
-            self.particles.draw_3d(vp, cam, ground, light, world, maps, spread=self.view_spread(camera is None))
+            spread = (self.view_spread(camera is None, across=True), self.view_spread(camera is None))
+            self.particles.draw_3d(vp, cam, ground, light, world, maps, spread=spread)
             self.draw_calls += self.particles.draw_calls
         elif self.particles is not None:
             self.particles.draw_calls = 0  # not drawn in this view (Studio, not previewing)
@@ -2111,13 +2129,27 @@ class Hd2dRenderer:
         self.last_bloom = {"passes": bloom[0].passes, "base": tuple(glow.size)}
         return glow
 
-    def view_spread(self, game: bool) -> float:
-        """How many times the authored view (across and up) the game camera shows this frame: view_scale "window"
-        widens its lens with the window's height (window_fov); 1 otherwise, and for Studio's camera (``game`` False)."""
+    def _set_game_lens(self, height: int) -> None:
+        """The game camera's lens for a picture ``height`` lines tall (view_scale "window": window_fov; ray(), the
+        follow's probes and last_vp, so picking and culling, all read it from the camera), and the lens its bounded
+        room's follow fits the floor to (room_fit_fov; None: its own)."""
+        authored = self.settings.camera
+        window = authored.view_scale == "window"
+        if window:
+            self.camera.fov = window_fov(authored.fov, height, None if authored.ortho else authored.pitch)
+        perspective = window and not authored.ortho
+        self.camera.fit_fov = room_fit_fov(authored.fov, self.camera.fov, authored.pitch) if perspective else None
+
+    def view_spread(self, game: bool, across: bool = False) -> float:
+        """How many times the authored view (up) the game camera shows this frame: view_scale "window" widens its lens
+        with the window's height (window_fov); 1 otherwise, and for Studio's camera (``game`` False). ``across``: how
+        many times the authored view across instead: a picture wider than VIEW_SCALE_ASPECT (1280 x 720's) shows its
+        aspect's share more again (32:9, twice)."""
         authored = self.settings.camera
         if not game or authored.view_scale != "window":
             return 1.0
-        return math.tan(math.radians(self.camera.fov) / 2) / math.tan(math.radians(authored.fov) / 2)
+        up = math.tan(math.radians(self.camera.fov) / 2) / math.tan(math.radians(authored.fov) / 2)
+        return up * max(1.0, self._aspect / VIEW_SCALE_ASPECT) if across else up
 
     def _bloom_refused(self, exc: BaseException) -> None:
         self.bloom_unavailable = f"bloom is off on this computer: the graphics driver refused it ({exc})"

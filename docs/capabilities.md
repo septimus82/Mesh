@@ -42,10 +42,16 @@ without a line here.
   pixel density a 720-line window shows the authored camera: at the focus, sprites keep their 720-line size).
   Height-driven: a wider screen also shows more across (3440x1440: 2x the 720 view up, 2.7x a 1280 one across).
   Picking, the follow and its bounds, the cutaway, haze, depth of field and bloom (blur and glows keep their size in
-  the world), and weather (its box repeats to fill the window) follow it; a backdrop without a `span` widens to fill
-  the window. A perspective lens stops widening 1 degree short of the horizon (default `fov` 30 at `pitch` 32: about
-  1610 lines; the template's `fov` 12: about 3800); a taller window then scales that view up. Limits: a small room
-  (an interior) reaches its bounds sooner and shows the `sky` colour round it, so leave it `"fixed"` there; Studio's
+  the world), and weather (its box repeats across and deep to fill the window, wider than 16:9 more across) follow
+  it; a backdrop without a `span` widens to fill the window. A perspective lens stops widening 1 degree short of the
+  horizon (default `fov` 30 at `pitch` 32: about 1610 lines; the template's `fov` 12: about 3800); a taller window
+  then scales that view up. Once its top edge is within 12 degrees of the horizon (default lens: from about 980
+  lines; the template's: about 2230) the follow fits the room to that 12-degree lens instead of the real picture, whose
+  floor runs off hundreds of metres: big rooms are still followed, with sky past their far edge, and the player is
+  never held at the picture's top edge. Limits: a small room (an interior) reaches its bounds sooner and shows the
+  `sky` colour round it, so leave it `"fixed"` there; a room smaller than the picture is centred in floor metres, not
+  on screen, and the far floor is foreshortened, so in a very tall or big picture a small room sits high with sky
+  below it; Studio's
   editing view and its camera **See it** show the authored (720-line) view; the light budget is unchanged (the
   room's first 8 lamps, then the campfires nearest the camera; the 16 nearest campfires smoke), so in a big window a
   fire at the edge can show without its light or smoke.

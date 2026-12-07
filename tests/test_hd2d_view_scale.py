@@ -19,8 +19,10 @@ from engine.hd2d.renderer import (
     VIEW_SCALE_LINES,
     Camera,
     Hd2dRenderer,
+    body_corners,
     fit_view,
     keep_shown,
+    room_fit_fov,
     window_fov,
 )
 from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d
@@ -135,10 +137,11 @@ def _stand_in(view_scale: str, height: int, **more: Any) -> Any:
     ``height`` lines tall (draw() sets its lens), plus ``more``."""
     pitch, fov, distance = OUTDOOR
     lens = window_fov(fov, height, pitch) if view_scale == "window" else fov
+    more.setdefault("_aspect", ASPECT)
     stand_in = SimpleNamespace(camera=Camera(pitch, lens, distance, False),
                                settings=SimpleNamespace(camera=SimpleNamespace(view_scale=view_scale, fov=fov, pitch=pitch,
                                                                                ortho=False)), **more)
-    stand_in.view_spread = lambda game: Hd2dRenderer.view_spread(stand_in, game)
+    stand_in.view_spread = lambda game, across=False: Hd2dRenderer.view_spread(stand_in, game, across)
     return stand_in
 
 
@@ -219,14 +222,67 @@ def test_a_bounded_room_holds_at_every_window_height(height: int) -> None:
     assert all(camera.ray(nx, 1.0, ASPECT)[1][2] < 0.0 for nx in (-1.0, 1.0)), "the top corners meet the floor"
 
 
-def _rain_covers(camera: Camera, area: tuple[float, float, float], tiles: int, nx: float, ny: float) -> bool:
+def _followed_at(view_scale: str, height: int, room: tuple[float, float], spot: tuple[float, float]) -> list[float]:
+    """A frame ``height`` lines tall's lens (Hd2dRenderer._set_game_lens, as draw() sets it) and Hd2dRenderer.update's
+    first frame (the camera put straight on its goal) in a ``room`` (m) bounded room with Mesh's default lens (pitch
+    32, fov 30, 15 m), the player standing at ``spot`` (m): the picture's y (NDC) of their feet and head corners."""
+    pitch, fov, distance = 32.0, 30.0, 15.0
+    sprite = SimpleNamespace(center_x=spot[0] * 32.0, bottom=spot[1] * 32.0, width=32.0, height=58.0)
+    camera = Camera(pitch, fov, distance, False)
+    stand_in = SimpleNamespace(particles=None, moving=False, followed=lambda: sprite, _camera_ready=False,
+                               camera=camera, _aspect=ASPECT, elevation_of=lambda s: 0.0,
+                               settings=SimpleNamespace(ground=None, camera=SimpleNamespace(
+                                   view_scale=view_scale, fov=fov, pitch=pitch, ortho=False, height=0.8,
+                                   bounds=(0.0, 0.0, room[0] * 32.0, room[1] * 32.0))))
+    stand_in._body = lambda s: body_corners(spot[0], spot[1], 0.0, 1.0, 58.0 / 32.0, camera)
+    Hd2dRenderer._set_game_lens(stand_in, height)
+    assert camera.fov == (window_fov(fov, height, pitch) if view_scale == "window" else fov)
+    Hd2dRenderer.update(stand_in, 0.0)
+    return [_ndc(camera, p)[1] for p in stand_in._body(sprite)]
+
+
+@pytest.mark.parametrize("room", [(64.0, 48.0), (200.0, 160.0)])
+@pytest.mark.parametrize("height", [1440, 1800, 2160])
+def test_a_wide_lens_near_the_horizon_keeps_the_player_off_the_top_edge(room: tuple[float, float], height: int) -> None:
+    """Near its limit Mesh's default lens sees the floor's far edge hundreds of metres off, so fitted to its own
+    picture every room read as smaller than it and was centred far up it, the player held at the top margin (head at
+    0.9). The follow fits the room to room_fit_fov's lens (top edge ROOM_FIT_MARGIN below the horizon): a player in
+    the room's middle stands in the picture's middle part, one at its near edge in the lower half."""
+    for spot, top in (((room[0] / 2, room[1] / 2), 0.4), ((room[0] / 2, 3.0), 0.0)):
+        ys = _followed_at("window", height, room, spot)
+        assert max(ys) < top, (spot, ys)
+        assert min(ys) > -0.9 + 1e-6, (spot, ys)
+
+
+def test_the_room_fit_lens_changes_nothing_short_of_its_limit() -> None:
+    """room_fit_fov is the camera's lens until its top edge comes within ROOM_FIT_MARGIN of the horizon (the recipe's
+    outdoor lens up to 2160 lines, the default's to about 980), then stops; never narrower than the authored lens. Fixed
+    rooms fit to the camera's own lens (the same first frame as before)."""
+    pitch, fov, _distance = OUTDOOR
+    for height in (720, 1080, 1440, 2160):
+        lens = window_fov(fov, height, pitch)
+        assert room_fit_fov(fov, lens, pitch) == lens
+    assert room_fit_fov(30.0, window_fov(30.0, 960, 32.0), 32.0) == window_fov(30.0, 960, 32.0)
+    assert room_fit_fov(30.0, window_fov(30.0, 1440, 32.0), 32.0) == pytest.approx(40.0)
+    assert room_fit_fov(30.0, 34.0, 20.0) == 30.0  # (authored past the limit: the authored lens)
+    room, spot = (64.0, 48.0), (32.0, 24.0)
+    camera = Camera(32.0, 30.0, 15.0, False)
+    sprite_body = body_corners(*spot, 0.0, 1.0, 58.0 / 32.0, camera)
+    camera.target = fit_view(camera, (*spot, 0.8), 0.0, (0.0, 0.0, *room), ASPECT, keep=sprite_body)
+    assert _followed_at("fixed", 2160, room, spot) == [_ndc(camera, p)[1] for p in sprite_body]
+
+
+def _rain_covers(camera: Camera, area: tuple[float, float, float], tiles: int | tuple[int, int], nx: float, ny: float,
+                 aspect: float = ASPECT) -> bool:
     """Whether the weather's box (box_for_3d about the camera's target, as ParticleLayer.draw_3d places it), drawn as
-    ``tiles`` x ``tiles`` copies, holds some of the ray through (nx, ny) between the ground and the box's top."""
+    ``tiles`` copies (across, deep; one number: both), holds some of the ray through (nx, ny) between the ground and the
+    box's top."""
     from engine.scene_particles import box_for_3d
 
+    across, deep = tiles if isinstance(tiles, tuple) else (tiles, tiles)
     (x0, y0, z0), (w, d, h) = box_for_3d(camera.target, camera.pitch, area, 0.0)
-    x0, y0, w, d = x0 - (tiles - 1) / 2 * w, y0 - (tiles - 1) / 2 * d, w * tiles, d * tiles
-    origin, ray = camera.ray(nx, ny, ASPECT)
+    x0, y0, w, d = x0 - (across - 1) / 2 * w, y0 - (deep - 1) / 2 * d, w * across, d * deep
+    origin, ray = camera.ray(nx, ny, aspect)
     for i in range(41):
         z = z0 + h * i / 40
         t = (z - origin[2]) / ray[2]
@@ -257,6 +313,30 @@ def test_weather_fills_a_bigger_window(height: int) -> None:
     assert [box_tiles(s) for s in (1.0, 1.0 + 1e-9, 1.01, 2.0, 2.5, 3.0)] == [1, 1, 2, 2, 3, 3]
 
 
+@pytest.mark.parametrize(("size", "across"), [((5120, 1440), 4), ((3440, 1440), 3), ((2560, 1080), 2),
+                                               ((1920, 1080), 2), ((1080, 1920), 3)])
+def test_weather_fills_a_wider_window(size: tuple[int, int], across: int) -> None:
+    """Wider than 16:9 the picture shows more across than up (32:9 at 1440 lines: twice the authored view up, four
+    times across): the copies across follow view_spread(across=True), so its top corners have rain too (counted from
+    the height alone they were bare). Narrower (tall): as many across as deep. Fixed rooms and Studio: one box."""
+    from engine.scene_particles import PRESETS, box_tiles
+
+    aspect = size[0] / size[1]
+    stand_in = _stand_in("window", size[1], _aspect=aspect)
+    camera, up, wide = stand_in.camera, stand_in.view_spread(True), stand_in.view_spread(True, across=True)
+    tiles = (box_tiles(wide), box_tiles(up))
+    assert tiles == (across, box_tiles(up))
+    camera.target = (60.0, 60.0, 0.8)
+    area = PRESETS["rain"].area
+    grid = [(nx / 4, ny / 4) for nx in range(-4, 5) for ny in range(-4, 5)]
+    assert all(_rain_covers(camera, area, tiles, nx, ny, aspect) for nx, ny in grid)
+    if size == (5120, 1440):
+        assert not all(_rain_covers(camera, area, box_tiles(up), nx, ny, aspect) for nx, ny in grid), "square: bare"
+    for flat in (_stand_in("fixed", size[1], _aspect=aspect).view_spread(True, across=True),
+                 stand_in.view_spread(False, across=True)):
+        assert flat == 1.0
+
+
 def test_tiled_boxes_are_one_seamless_pattern() -> None:
     """ParticleLayer._draw draws an effect's box as tiles x tiles copies a box apart, centred on it; each fades only at
     the sides on the outside (where they meet, the copies continue one another's repeating pattern)."""
@@ -273,18 +353,19 @@ def test_tiled_boxes_are_one_seamless_pattern() -> None:
                             effects=[SimpleNamespace(count=7)], enabled=[True], geometries=[_Geometry()],
                             uniforms=[{}], shelter=True, draw_calls=0)
     box = ((10.0, 20.0, 0.0), (30.0, 40.0, 12.0))
-    for tiles in (1, 2, 3):
+    for across, deep in ((1, 1), (2, 2), (3, 3), (4, 2)):
         calls.clear()
         ParticleLayer._draw(layer, (0.0,) * 16, [box], (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (1.0, 1.0, 1.0), flat=False,
-                            tiles=tiles)
-        assert layer.draw_calls == len(calls) == tiles * tiles and all(c["n"] == 7 for c in calls)
+                            tiles=(across, deep))
+        assert layer.draw_calls == len(calls) == across * deep and all(c["n"] == 7 for c in calls)
         xs, ys = sorted({c["min"][0] for c in calls}), sorted({c["min"][1] for c in calls})
-        assert [x1 - x0 for x0, x1 in zip(xs, xs[1:])] == [30.0] * (tiles - 1)  # side by side
+        assert [x1 - x0 for x0, x1 in zip(xs, xs[1:])] == [30.0] * (across - 1)  # side by side
+        assert [y1 - y0 for y0, y1 in zip(ys, ys[1:])] == [40.0] * (deep - 1)
         assert (xs[0] + xs[-1] + 30.0) / 2 == pytest.approx(25.0) and (ys[0] + ys[-1] + 40.0) / 2 == pytest.approx(40.0)
         for c in calls:
             west, south = c["min"][0] == xs[0], c["min"][1] == ys[0]
             east, north = c["min"][0] == xs[-1], c["min"][1] == ys[-1]
-            assert c["fade"] == (float(west), float(south), float(east), float(north)), (tiles, c)
+            assert c["fade"] == (float(west), float(south), float(east), float(north)), (across, deep, c)
         assert calls[0]["min"][2] == 0.0
 
 
