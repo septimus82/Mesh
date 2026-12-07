@@ -81,6 +81,7 @@ def _measure(game: Any, name: str) -> dict[str, Any]:
         hd.camera.target = (x, y - 0.8, 0.8)
         hd._camera_ready = True
         img = Image.frombytes("RGB", SIZE, hd.draw(read=True)).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        game.window.ctx.gc()  # (the GL objects dropped since, as a frame's flip would: HiddenGame.draw, #484)
         return np.asarray(img).astype(int)
 
     def pair() -> tuple[Any, Any]:
@@ -159,3 +160,72 @@ def test_a_wading_character_is_mirrored_from_its_waterline_in_a_pond_and_a_strea
         assert abs((m1 - m0) - (b1 - b0)) <= 0.25 * (b1 - b0) + 3, (name, "black band stretched or cut", m)
         assert m["mirrored_top_px"] > 0.45 * m["top_band_px"], (name, "the top washed out", m)
         assert abs(m["sideways_px"]) <= 2.0, (name, "shifted sideways", m)
+
+
+MARCH_VS = """
+#version 330
+uniform int u_count;
+in vec2 in_case; out vec2 v_case;
+void main() {
+    v_case = in_case;
+    gl_Position = vec4((float(gl_VertexID) + 0.5) / float(u_count) * 2.0 - 1.0, 0.0, 0.0, 1.0);
+    gl_PointSize = 1.0;
+}
+"""
+
+
+def test_the_mirror_march_reaches_as_far_as_it_is_asked() -> None:
+    """mirror_hit itself (the shared GLSL, compiled as the water's shaders have it), one pixel a case: a ray straight
+    up (+z) from p0 = (0, 0, z0), a wall of depth 0.85 across the whole picture, u_vp mapping z to depth z / 10, so
+    the ray meets the wall 8.5 - z0 along it: met (at that distance) within its reach (9 m: Stage 19A's water; 4.5
+    m: Stage 19B's and the rivers'), not met beyond. Its last step is cut short at the reach, never stopped short of
+    it (with growing steps, 7.6 m was its last sample short of 9 m)."""
+    from array import array
+
+    from hidden_windows import no_activate
+
+    from engine.water import MIRROR_REACH_M, SHARED_GLSL
+
+    arcade = optional_arcade.arcade
+    fs = "#version 330\n" + SHARED_GLSL + """
+in vec2 v_case;  // (f_color: declared there)
+void main() { vec4 m = mirror_hit(vec3(0.0, 0.0, v_case.x), vec3(0.0, 0.0, 1.0), v_case.y); f_color = vec4(m.w, m.rgb); }
+"""
+    cases = [(8.0, 9.0), (8.9, 9.0), (9.4, 9.0), (1.0, 9.0), (4.4, MIRROR_REACH_M), (4.7, MIRROR_REACH_M),
+             (1.0, MIRROR_REACH_M)]  # (where the wall stands along the ray, m; reach, m)
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("MESH_AUTOMATION", "1")
+        no_activate()
+        win = arcade.Window(64, 64, "Mesh mirror march check", visible=False, vsync=False)
+        try:
+            ctx = win.ctx
+            prog = ctx.program(vertex_shader=MARCH_VS, fragment_shader=fs)
+            wall = ctx.texture((1, 1), components=1, dtype="f4", data=array("f", [0.85]).tobytes())
+            scene = ctx.texture((1, 1), components=4, data=bytes(4))
+            target = ctx.texture((len(cases), 1), components=4, dtype="f4")
+            fbo = ctx.framebuffer(color_attachments=[target])
+            buffer = ctx.buffer(data=array("f", [v for at, reach in cases for v in (8.5 - at, reach)]).tobytes())
+            points = ctx.geometry([arcade.gl.BufferDescription(buffer, "2f", ["in_case"])], mode=ctx.POINTS)
+            prog["u_vp"] = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.2, 0, 0, 0, -1, 1)  # (column-major: ndc z = z / 5 - 1)
+            prog["u_scene_depth"], prog["u_scene"], prog["u_count"] = 0, 1, len(cases)
+            prog["u_screen"], prog["u_sky"] = (64.0, 64.0), (0.5, 0.5, 0.5)
+            wall.use(0)
+            scene.use(1)
+            fbo.use()
+            fbo.clear(color=(0, 0, 0, 0))
+            with ctx.enabled_only():
+                points.render(prog)
+            raw = array("f")
+            raw.frombytes(fbo.read(components=4, dtype="f4"))
+            win.use()
+            for obj in (buffer, fbo, target, scene, wall):  # (the program and geometry go with the window)
+                obj.delete()
+            ctx.gc()
+        finally:
+            win.close()
+    met = [round(raw[i * 4], 3) for i in range(len(cases))]
+    for (at, reach), t in zip(cases, met):
+        if at <= reach:  # (to within a 32nd of its last step: 1.4 m out to 9 m, 0.3 m within 4.5 m)
+            assert 0.0 <= t - at <= 0.05, ("not met where it stands", at, reach, met)
+        else:
+            assert t == -1.0, ("met beyond its reach", at, reach, met)

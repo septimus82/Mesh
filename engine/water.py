@@ -520,13 +520,16 @@ vec2 depths_at(vec3 p, out vec2 uv) {
 // character standing in the water), that step is walked again in quarters. What it meets is narrowed down between the
 // last two samples, so a picture is mirrored from where it meets the water, not from higher up it
 const float MIRROR_STEP = """ + repr(MIRROR_STEP_M) + """, MIRROR_REACH = """ + repr(MIRROR_REACH_M) + """;
-const int MIRROR_STEPS = """ + str(round(MIRROR_REACH_M / MIRROR_STEP_M) + 4) + """;  // (then on to 9 m: 3 more)
+// (15 samples to 4.5 m, then 5.85, 7.605 and the last step cut short at 9 m: 18; one spare. Each step may be walked
+// again in quarters (3 more), but only where the ray crosses a silhouette's top: 63 depth fetches at worst to 4.5 m,
+// 75 to 9 m, with the 5 halvings and the colour; an open ray costs its samples, 15 or 18)
+const int MIRROR_STEPS = """ + str(round(MIRROR_REACH_M / MIRROR_STEP_M) + 4) + """;
 vec4 mirror_hit(vec3 p0, vec3 r, float reach) {
     float lo = 0.0, hi = -1.0, t = 0.0, seen = 2.0;  // seen: the depth on screen at the last sample
     vec2 uv, at;
     for (int s = 0; s < MIRROR_STEPS; s++) {
-        float next = t + (t < MIRROR_REACH ? MIRROR_STEP : 0.3 * t);
-        if (next > reach) break;
+        if (t >= reach) break;
+        float next = min(t + (t < MIRROR_REACH ? MIRROR_STEP : 0.3 * t), reach);  // (the last step: to reach, no further)
         vec2 d = depths_at(p0 + r * next, uv);
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
         if (d.x < d.y) { lo = t; hi = next; break; }
@@ -554,7 +557,7 @@ vec4 mirror_hit(vec3 p0, vec3 r, float reach) {
 // not a reflection): by how far along the ray it stands (t, m), unless it stands in the water itself (out_m: how far
 // outside the water's edge it stands, m), as a character wading there does, however tall
 float near_water(float t, float out_m) {
-    return max(1.0 - smoothstep(1.2, 3.5, t), 1.0 - smoothstep(0.25, 0.75, out_m));
+    return max(1.0 - smoothstep(1.2, 3.5, t), 1.0 - smoothstep(-0.1, 0.1, out_m));
 }
 """
 FS = """
