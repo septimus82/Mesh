@@ -1230,7 +1230,7 @@ Enemy attacks with a windup, a committed area, one impact and a recovery, on fix
 | leash_range | How far (px) from where it started it may go | float | 256.0 |
 | speed | Walking speed (px/s) | float | 36.0 |
 | rest | Seconds between one attack's end and choosing the next | float | 0.6 |
-| require_flag | Hostile only once this game flag is set (or once hurt); empty: always | string | - |
+| require_flag | Hostile only once this game flag is set (or once hurt, or alerted by its pack); empty: always | string | - |
 | hurt_clip | Animator clip stem played briefly when hurt (empty: none) | string | hurt |
 | pack | Pack name: when one member engages a target or is hurt by one, the others in the room with this pack engage it too (each within its own leash, level and sight); empty: alone | string | - |
 | patterns | Attack patterns (engine.combat_phases.AttackPattern.from_config), first ready one in range | array | [] |

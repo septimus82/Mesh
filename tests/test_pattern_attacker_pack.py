@@ -36,9 +36,11 @@ class Bus:
 
 
 def _sprite(name: str, x: float, y: float = 100.0, *, tag: str = "enemy", eid: str | None = None) -> SimpleNamespace:
-    return SimpleNamespace(center_x=x, center_y=y, width=32.0, height=32.0, mesh_name=name, mesh_id=eid or name,
-                           mesh_tag=tag, mesh_entity_data={}, sprite_lists=[ROOM], visible=True,
-                           mesh_behaviours_runtime=[])
+    sprite = SimpleNamespace(center_x=x, center_y=y, width=32.0, height=32.0, mesh_name=name, mesh_id=eid or name,
+                             mesh_tag=tag, mesh_entity_data={}, sprite_lists=[ROOM], visible=True,
+                             mesh_behaviours_runtime=[])
+    sprite.remove_from_sprite_lists = sprite.sprite_lists.clear  # (Health removes a beaten one from the room)
+    return sprite
 
 
 class Room:
@@ -46,7 +48,8 @@ class Room:
         self.bus = Bus()
         self.sprites: list[SimpleNamespace] = []
         controller = SimpleNamespace(all_sprites=self.sprites, solid_sprites=[],
-                                     move_entity_with_collision=self._move)
+                                     move_entity_with_collision=self._move,
+                                     _find_player_sprite=lambda: self.hero)
         self.window = SimpleNamespace(scene_controller=controller, hd2d_world=None, paused=False, game_over=False,
                                       gameplay_event_bus=self.bus)
         self.hero = self.add(_sprite("Hero", 0.0, tag="player", eid="p1"))
@@ -56,13 +59,14 @@ class Room:
         entity.center_x += dx
         entity.center_y += dy
 
-    def add(self, sprite: SimpleNamespace) -> SimpleNamespace:
+    def add(self, sprite: SimpleNamespace, hp: float = 100.0) -> SimpleNamespace:
         self.sprites.append(sprite)
-        sprite.mesh_behaviours_runtime.append(Health(sprite, self.window, max_hp=100.0, hp=100.0))
+        sprite.mesh_behaviours_runtime.append(Health(sprite, self.window, max_hp=hp, hp=hp))
         return sprite
 
-    def enemy(self, name: str, x: float, *, eid: str | None = None, **config: Any) -> PatternAttacker:
-        sprite = self.add(_sprite(name, x, eid=eid))
+    def enemy(self, name: str, x: float, *, eid: str | None = None, hp: float = 100.0,
+              **config: Any) -> PatternAttacker:
+        sprite = self.add(_sprite(name, x, eid=eid), hp)
         attacker = PatternAttacker(sprite, self.window, **{"speed": 0.0, **config})
         sprite.mesh_behaviours_runtime.append(attacker)
         return attacker
@@ -79,7 +83,7 @@ class Room:
         """The frame's events to each behaviour's on_event, as the scene controller delivers them."""
         events, self.bus.events = self.bus.events, []
         for event in events:
-            for sprite in self.sprites:
+            for sprite in [s for s in self.sprites if s.sprite_lists]:  # (not to one removed since: #638)
                 for b in sprite.mesh_behaviours_runtime:
                     interest = b.subscribed_event_types()
                     if interest is None or event.type in interest:
@@ -121,10 +125,10 @@ def test_another_pack_and_no_pack_are_unaffected() -> None:
     assert room.bus.engaged() == ["Near"]
 
 
-def _hit(room: Room, attacker: PatternAttacker, amount: float = 5.0) -> None:
+def _hit(room: Room, attacker: PatternAttacker, amount: float = 5.0, source: str = "Hero") -> None:
     """The hero hurts ``attacker`` through its Health (combat_hit), delivered as the scene controller does."""
     health = next(b for b in attacker.entity.mesh_behaviours_runtime if isinstance(b, Health))
-    health.apply_damage(amount, source_entity="Hero", source_behaviour="AutoAttack", attack_tags=("melee",))
+    health.apply_damage(amount, source_entity=source, source_behaviour="AutoAttack", attack_tags=("melee",))
     assert any(e.type == EVENT_COMBAT_HIT for e in room.bus.events)
     room.deliver()
 
@@ -235,3 +239,58 @@ def test_alerts_go_in_stable_entity_id_order_whatever_the_scene_order() -> None:
     shuffled, _ = _join_order(["b", "d", "a", "c"])
     assert first == again == shuffled == ["Near", "a", "b", "c", "d"]
     assert events1 == events2
+
+
+def test_an_alert_provokes_a_member_still_waiting_for_its_require_flag() -> None:
+    """A mixed pack: an ungated member engages; its packmate gated by ``require_flag`` (not set) joins and is hostile
+    (documented: hostile once the flag is set, once hurt, or once alerted by its pack)."""
+    room = Room()
+    room.window.get_flag = lambda name: False
+    room.enemy("Near", 100.0, pack="north")
+    gated = room.enemy("Gated", 174.0, pack="north", require_flag="alarm")
+    assert not gated.hostile()
+    room.update()
+    assert gated.target is room.hero and gated.hostile()
+
+
+def test_a_killing_blow_on_one_member_alerts_its_packmates() -> None:
+    """The beaten member is removed before events are delivered (it hears nothing): its packmates take up the
+    combat_death naming it."""
+    room = Room()
+    room.hero.center_x = -120.0  # (outside every aggro_range)
+    weak = room.enemy("Weak", 100.0, pack="north", hp=5.0)
+    mate = room.enemy("Mate", 174.0, pack="north", leash_range=400.0)
+    other = room.enemy("Other", 174.0, eid="other", leash_range=400.0, pack="south")
+    room.update()
+    _hit(room, weak, amount=10.0)
+    assert not weak.entity.sprite_lists
+    room.update()
+    assert mate.target is room.hero and other.target is None
+    assert room.bus.engaged() == ["Mate"]
+
+
+def test_a_hit_from_an_unnamed_player_is_the_rooms_player() -> None:
+    """AutoAttack names a player without a name "player": that is the room's player (scene_controller's)."""
+    room = Room()
+    room.hero.mesh_name = ""
+    room.hero.center_x = -120.0
+    hit = room.enemy("Hit", 100.0, pack="north")
+    mate = room.enemy("Mate", 174.0, pack="north", leash_range=400.0)
+    room.update()
+    _hit(room, hit, source="player")
+    room.update()
+    assert hit.target is room.hero and mate.target is room.hero
+
+
+def test_a_hit_taken_up_only_while_shown() -> None:
+    """Hurt, then hidden before its update: the hit is dropped, not acted on when it is shown again."""
+    room = Room()
+    room.hero.center_x = -120.0
+    hit = room.enemy("Hit", 100.0, pack="north")
+    room.update()
+    _hit(room, hit)
+    hit.entity.visible = False
+    room.update()
+    hit.entity.visible = True
+    room.update(3)
+    assert hit.target is None and room.bus.engaged() == []
