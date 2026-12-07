@@ -100,5 +100,7 @@ def test_a_door_never_touches_itself() -> None:
     fired: list[Any] = []
     behaviour = SceneTransition(door, StubWindow([door]), target_scene="scenes/any.json", trigger_on_touch=True)
     setattr(behaviour, "_trigger_transition", lambda **kw: fired.append(kw))  # noqa: B010
+    assert behaviour._touching_actor() is None  # (asked directly: a door's first look latches whoever it touches)
     behaviour.update(1 / 60)
-    assert fired == []
+    behaviour.update(1 / 60)
+    assert fired == [] and behaviour._requested is False  # (nothing in its doorway, not even itself)

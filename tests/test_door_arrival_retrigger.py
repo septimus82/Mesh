@@ -196,6 +196,25 @@ def test_the_interact_key_still_uses_a_door_the_player_arrived_in() -> None:
     window.request_scene_change.assert_called_once_with("other.json")
 
 
+def test_the_interaction_debugger_knows_a_player_who_arrived_in_the_doorway_isnt_taken_through() -> None:
+    from engine.runtime_diagnose import _touch
+
+    hero = _hero()
+    door, _window = _door("2d", hero)
+
+    def not_asked_yet() -> bool:
+        rules = _touch(door.entity, hero, door, lambda _name: False)["rules"]
+        return bool(next(r for r in rules if r["code"] == "not_asked_yet")["ok"])
+
+    assert not_asked_yet() is False, "before its first look: that look latches them, it doesn't take them through"
+    _frames(door)
+    assert not_asked_yet() is False, "arrived in it"
+    hero.center_y = OUT_Y
+    _frames(door, 1)
+    hero.center_y = ARRIVAL_Y
+    assert not_asked_yet() is True, "walked in: the next frame takes them through"
+
+
 class ConditionalActivator:
     """A "Show when" as the door asks it (by the behaviour's name)."""
 

@@ -236,14 +236,17 @@ def test_a_reloaded_room_entered_in_the_doorway_asks_only_after_a_step_out_and_b
     _fade(arena, out_s=0.4)
     _run(arena, 0.1)
     arena.controller.load_scene(str(arena.room))  # a load that really happens: the first change is stale...
-    _run(arena, 1.0)
+    _run(arena, 2 * DT)
     assert arena.controller.current_scene_path == str(arena.room)  # ...and the fresh door, entered in, doesn't ask
+    overlay = arena.window.transition_fade_overlay
     hero_sprite = arena.by_id("hero")
-    hero_sprite.center_x += 500  # out of the doorway, then back in: a crossing
+    hero_sprite.center_x += 500  # out of the doorway, then back in: a crossing, asked while the stale fade-out runs
     _run(arena, DT)
     hero_sprite.center_x -= 500
+    _run(arena, DT)  # (the door asks)
+    assert overlay.is_fading_out, "asked inside the stale fade-out"
     _run(arena, 1.0)
-    assert arena.controller.current_scene_path == str(door_target)
+    assert arena.controller.current_scene_path == str(door_target)  # the stale mark didn't swallow the fresh request
 
 
 def test_a_stale_mark_with_no_fade_running_never_swallows_a_request(arena: Arena) -> None:

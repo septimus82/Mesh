@@ -269,8 +269,9 @@ def _touch(sprite: Any, actor: Any, transition: Any, flag: Any) -> Doc:
     hidden = transition.hidden_by_show_when()
     from engine.scene_runtime.transitions import menu_fade_running  # noqa: PLC0415
 
-    # (it asked once for this crossing, or the player arrived in its doorway: not again until they step out)
-    asked = bool(transition._requested) and overlapping
+    # (it asked once for this crossing, or the player arrived in its doorway, also before its first look, which latches
+    # them: not again until they step out)
+    asked = (bool(transition._requested) or not transition._looked) and overlapping
     menu = menu_fade_running(getattr(transition.window, "scene_controller", None))
     return {"by_touch": True, "rules": [
         _cond("shown", not hidden, "Its \"Show when\" is met." if not hidden else
