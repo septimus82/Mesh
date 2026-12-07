@@ -55,6 +55,7 @@ from engine.ui_overlays.prefab_editor_overlay import PrefabEditorOverlay
 from engine.ui_overlays.problems_panel_overlay import ProblemsPanelOverlay
 from engine.ui_overlays.project_explorer_overlay import ProjectExplorerOverlay
 from engine.ui_overlays.proposal_inbox_overlay import ProposalInboxOverlay
+from engine.ui_overlays.room_name_card import RoomNameCard
 from engine.ui_overlays.scene_browser_overlay import SceneBrowserOverlay
 from engine.ui_overlays.scene_switcher_overlay import SceneSwitcherOverlay
 from engine.ui_overlays.transition_fade import TransitionFadeOverlay
@@ -105,8 +106,10 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
     game_ui_wiring._register_default_overlay(window, "damage_numbers_overlay", DamageNumbersOverlay(window), editor_chrome=False)
     game_ui_wiring._register_default_overlay(window, "hit_flash_overlay", HitFlashOverlay(window), editor_chrome=False)  # (draws nothing)
     elements = window.ui_controller.ui_elements  # (drawn in list order: under the pause menu, as PERSISTENT_UI_ATTRS keeps it)
-    elements.remove(window.damage_numbers_overlay)
-    elements.insert(elements.index(window.game_over_screen), window.damage_numbers_overlay)
+    game_ui_wiring._register_default_overlay(window, "room_name_card_overlay", RoomNameCard(window), editor_chrome=False)
+    for overlay in (window.damage_numbers_overlay, window.room_name_card_overlay):
+        elements.remove(overlay)
+        elements.insert(elements.index(window.game_over_screen), overlay)
 
     window.encounter_debug_overlay = EncounterDebugOverlay(window, provider=ui_providers.encounter_debug_provider)
     window.register_ui_element(window.encounter_debug_overlay)

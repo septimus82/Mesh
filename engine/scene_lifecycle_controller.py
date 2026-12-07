@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Any, cast
 
-from engine import optional_arcade
+from engine import optional_arcade, room_name_card
 from engine.background_layers import parse_background_layers, parse_foreground_layers
 from engine.depth_tint_model import parse_depth_tint_settings
 from engine.event_emit import emit_gameplay_event
@@ -13,6 +13,7 @@ from engine.fire import reset as reset_fires
 from engine.hd2d.runtime import configure_scene as configure_hd2d_scene
 from engine.logging_tools import get_logger
 from engine.parallax_model import parse_background_planes
+from engine.paths import resolve_path
 from engine.scene_lifecycle_model import SceneLoadInputs, build_scene_load_plan
 from engine.scene_particles import configure as configure_scene_particles
 from engine.scene_runtime import room_memory
@@ -266,6 +267,12 @@ def _player_health(controller: Any) -> Any:
     return next((b for b in getattr(player, "mesh_behaviours_runtime", None) or [] if type(b).__name__ == "Health"), None)
 
 
+def _same_room(a: str | None, b: str) -> bool:
+    if not a:
+        return False
+    return a == b or resolve_path(a).resolve() == resolve_path(b).resolve()
+
+
 def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
     """Load entities from a JSON scene file and build sprites for them."""
     print(f"[Mesh][Scene] Loading scene '{scene_path}'")
@@ -278,7 +285,8 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
             carried_hp = float(health.hp)
     # Every room change comes through here: note what was collected or defeated in the room being left.
     # Not when loading a save: its game state, room memory included, has just replaced this one.
-    if not room_memory.is_save_slot(controller.window, scene_path):
+    from_save = room_memory.is_save_slot(controller.window, scene_path)
+    if not from_save:
         room_memory.remember_removed(controller)
     controller._clear_scene_event_subscriptions()
     try:
@@ -291,6 +299,7 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
     from engine.scene_runtime.reload_check import take  # noqa: PLC0415
 
     checked = take(controller, scene_path)  # (a reload checked this scene before clearing anything: built from that)
+    left_room, left_session = getattr(controller, "room_path", None), getattr(controller, "_room_session", None)
     scene = checked if checked is not None else controller.window.scene_loader.load_scene(scene_path)
     # The room this is, also when it comes from a save slot (which records the room it was made in): after a load, the
     # room's path as a fresh entry gives it, never the save file's (E23 / #745).
@@ -302,6 +311,17 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
     # (B-09: the save's own id-less objects are told from its room's by this; None: not loaded from a save)
     controller._room_idless = None if checked is not None else getattr(controller.window.scene_loader, "last_room_idless", None)
     controller.room_path = room_memory.room_key(room)
+    # A real entry (``scene_loaded``'s ``entered``): a door into another room, or a new game (New Game, Studio's Play);
+    # never a save loading, a hot reload, the same room again (a reload, a respawn where the player fell).
+    # A new game wins: New Game from the menu into the room behind it is queued as a reload of that room.
+    # (engine.savegame's legacy Continue names its room just before asking for it: read once, by this very load; its
+    # player position, _mesh_pending_savegame_player_pos, is applied further down, as before)
+    legacy_continue = getattr(controller.window, "_mesh_pending_savegame_scene_path", None)
+    if legacy_continue is not None:
+        controller.window._mesh_pending_savegame_scene_path = None
+    controller.room_entered = not from_save and not (legacy_continue and _same_room(legacy_continue, scene_path)) and (
+        left_session is not room_memory.session(controller.window)
+        or (checked is None and not _same_room(left_room, controller.room_path)))
     controller._loaded_scene_data = scene
     controller.sensors_runtime.reset()
     # Keep a stable authored copy for debug authoring tools (avoid persisting runtime-only mutations).
@@ -451,7 +471,10 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
         frame_scene()
     controller.window.clear_input_locks()
     # The room is built, its player placed and its UI up: games and plugins hook room changes here (#806 E28).
-    emit_gameplay_event(controller.window, "scene_loaded", {"scene": controller.room_path})  # (the room, also after a save load)
+    # (noted now, before scene_loaded: a game saving on it saves this room as entered)
+    controller.room_first_visit = controller.room_entered and room_name_card.note_entry(controller.window, controller)
+    emit_gameplay_event(controller.window, "scene_loaded",  # (the room, also after a save load)
+                        {"scene": controller.room_path, "entered": controller.room_entered})
     return cast(dict[str, Any], scene)
 
 

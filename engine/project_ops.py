@@ -1037,6 +1037,42 @@ def set_wet_ground(scene: Doc, wet: bool) -> Doc:
     return _checked(scene, out)
 
 
+def set_room_name_card(scene: Doc, enabled: Any = None, text: Any = "") -> Doc:
+    """The room-name card on entering this room (``settings.room_name_card``): ``enabled`` true shows it here (with
+    ``text``, else the room's world label or file name), false never here, None (the default) as the project config
+    ``room_name_card`` says. Its other settings in the room (seconds_in, hold, seconds_out, first_visit_only) are kept
+    while it stays on."""
+    from engine.room_name_card import KEY, CardError, check  # noqa: PLC0415
+
+    if enabled is not None and not isinstance(enabled, bool):
+        raise OpError(f"enabled must be true, false or null (got {enabled!r})")
+    if not isinstance(text, str):
+        raise OpError(f"text must be a string (got {text!r})")
+    if text.strip() and enabled is not True:
+        raise OpError("A room's card text needs enabled true.")
+    out = copy.deepcopy(scene)
+    settings = out.get("settings")
+    if settings is not None and not isinstance(settings, dict):
+        raise OpError("This room's settings aren't readable.")
+    if enabled is None:
+        if settings:
+            settings.pop(KEY, None)
+        return _checked(scene, out)
+    card: Any = False
+    if enabled:
+        old = (settings or {}).get(KEY)
+        card = {k: v for k, v in (old if isinstance(old, dict) else {}).items() if k != "text"}
+        if text.strip():
+            card["text"] = text.strip()
+        card = card or True
+    try:
+        check(card, room=True)
+    except CardError as exc:
+        raise OpError(str(exc)) from exc
+    out.setdefault("settings", {})[KEY] = card
+    return _checked(scene, out)
+
+
 # --- water surfaces (Milestone 19A) -----------------------------------------------------------------------------
 
 def water_of(entity: Doc) -> Doc | None:
