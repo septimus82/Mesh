@@ -31,8 +31,8 @@ Studio's **Camera and sun...** panel edits the gameplay camera for the room you 
 - **Stay inside the room** and **Flat (no perspective)** toggles;
 - **See it** shows the game's view of the room at the player's start, and **Back to editing view** returns.
 
-It is stored in the room's settings (`settings.hd2d.camera`: pitch, fov, distance, `ortho` for a flat orthographic
-look, and `bounds`).
+It is stored in the room's settings (`settings.hd2d.camera`: pitch, fov, distance, height, follow, `ortho` for a flat
+orthographic look, and `bounds`).
 
 ## Models from Blender
 

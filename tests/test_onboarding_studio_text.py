@@ -26,3 +26,9 @@ def test_readme_and_hd2d_preview_do_not_send_studio_users_to_creator_mode() -> N
     preview = (ROOT / "docs" / "hd2d_preview.md").read_text(encoding="utf-8")
     assert "Studio has no controls for the gameplay camera" not in preview
     assert "Camera and sun..." in preview
+    assert "height, follow" in preview  # the stored camera keys include the two Studio's panel also sets
+
+
+def test_collision_paint_guide_says_it_is_the_legacy_editor() -> None:
+    guide = (ROOT / "docs" / "map_collision_paint.md").read_text(encoding="utf-8")
+    assert "Legacy editor" in guide and "MESH_LEGACY_EDITOR=1" in guide
