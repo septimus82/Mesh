@@ -23,7 +23,8 @@ from engine import optional_arcade
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.skipif(sys.platform != "win32", reason="DPI awareness is a Windows matter"),
+    pytest.mark.skipif(sys.platform != "win32",
+                       reason="DPI awareness is a Windows matter: the gpu lane runs this on Windows"),
     pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
                        reason="real-GPU render test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)"),
 ]

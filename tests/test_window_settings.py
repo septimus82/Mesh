@@ -408,18 +408,20 @@ class _BaseWindow:
 def headless_game_window(monkeypatch: pytest.MonkeyPatch):
     from unittest.mock import patch
 
-    import engine.game
     from engine import arcade_fallback
+    from engine.game import GameWindow
 
-    original_bases = engine.game.GameWindow.__bases__
-    engine.game.GameWindow.__bases__ = (_BaseWindow,)
+    # (the class the tests import: `from engine.game import ...` reads sys.modules, which a test that re-imports
+    # engine.game and puts the old module back leaves apart from the package's `engine.game` attribute)
+    original_bases = GameWindow.__bases__
+    GameWindow.__bases__ = (_BaseWindow,)
     monkeypatch.setattr(optional_arcade, "arcade", arcade_fallback)
     _BaseWindow.made = []
     try:
         with patch("engine.camera_controller.ArcadeCamera"):
             yield _BaseWindow.made
     finally:
-        engine.game.GameWindow.__bases__ = original_bases
+        GameWindow.__bases__ = original_bases
 
 
 def _config(launch_mode: str | None = None) -> Any:
