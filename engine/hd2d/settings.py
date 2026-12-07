@@ -64,12 +64,19 @@ class Structure:
 
     def shown(self, get_flag: Callable[[str, bool], bool] | None) -> bool:
         """Whether the flags (``window.get_flag``) leave it there: the entities' own test (engine.scene_entity_gating)."""
-        require, forbid = self.show_when
-        if not require and not forbid:
-            return True
-        from engine.scene_entity_gating import entity_passes_flag_gates  # noqa: PLC0415
+        return show_when_passes(self.show_when, get_flag)
 
-        return entity_passes_flag_gates({"require_flags": list(require), "forbid_flags": list(forbid)}, get_flag=get_flag)
+
+def show_when_passes(show_when: tuple[tuple[str, ...], tuple[str, ...]],
+                     get_flag: Callable[[str, bool], bool] | None) -> bool:
+    """Whether the flags (``window.get_flag``; None: as authored) meet a parsed ``show_when`` (``parse_show_when``):
+    the entities' own test (engine.scene_entity_gating). Structures and a room's particle effects ask it."""
+    require, forbid = show_when
+    if not require and not forbid:
+        return True
+    from engine.scene_entity_gating import entity_passes_flag_gates  # noqa: PLC0415
+
+    return entity_passes_flag_gates({"require_flags": list(require), "forbid_flags": list(forbid)}, get_flag=get_flag)
 
 
 @dataclass(frozen=True)
@@ -169,8 +176,9 @@ def _finite(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _show_when(raw: Any, where: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """A structure's ``show_when``: ``{"require_flags": [...], "forbid_flags": [...]}`` (either may be left out)."""
+def parse_show_when(raw: Any, where: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """A structure's (or a particle effect's: engine.scene_particles) ``show_when``: ``{"require_flags": [...],
+    "forbid_flags": [...]}`` (either may be left out)."""
     if raw is None:
         return (), ()
     if not isinstance(raw, dict):
@@ -259,7 +267,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
             # (playing or editing a room: only its footstep effects are set aside, never the room)
             surface_error = surface_error or f"{problem}: no footstep effects on its floors"
             surface = ""
-        show_when = _show_when(item.get("show_when"), f"{where}.show_when")
+        show_when = parse_show_when(item.get("show_when"), f"{where}.show_when")
         structures.append(Structure(model, _number(item, "x", where, 0.0), _number(item, "y", where, 0.0),
                                     _number(item, "elevation", where, 0.0), _number(item, "rotation", where, 0.0),
                                     _number(item, "scale", where, 1.0, 0.01, 100.0), sid, cutaway, surface,

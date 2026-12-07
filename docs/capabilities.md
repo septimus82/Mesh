@@ -97,6 +97,12 @@ without a line here.
 - **Wind** - speed, direction, gusts; moves rain, snow, leaves and decoration: `settings.wind`; room edit `set_wind`.
 - **Rain, snow, windborne leaves** - up to 4 effects per room, in 2D and HD-2D: `settings.particles`; room edits
   `set_weather` (light / steady / heavy), `set_rain`, `set_particles`.
+- **Weather by flags** - an effect's `show_when` (`{"require_flags": [...], "forbid_flags": [...]}`, as a structure's;
+  `show_when` on `set_rain` / `set_weather`, null or `{}` clears, or in `set_particles`) shows it only while the
+  game's flags allow, followed live and on load (rain that stops when `storm_over` is set, in the room); the rain's
+  weather sound stops with it (indoors, the rain heard from outside too), its ripples and wet prints too. Read from
+  the flags only (nothing saved); presentation only (nothing in the game reads it). Studio's editing view shows it
+  as authored; Studio has no control for it yet (room edit only).
 - **Indoor rooms** - no rain or snow inside: `settings.weather_exposure` "indoor"; room edit
   `set_weather_exposure`. The weather outside can still be heard (below).
 - **Wet ground** - while rain falls outdoors, `SurfaceFX` steps on stone, wood, earth, sand and snow leave wet prints

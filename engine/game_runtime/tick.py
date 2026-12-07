@@ -266,6 +266,7 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
         advance_light(hd2d, delta_time)  # a light set_hd2d_light is easing (E33): on the game clock, so not while paused
         refresh_structures(window)  # a flag changed (or a save loaded): structures with a show_when appear or go
         shake_hd2d_camera(window, hd2d, delta_time)
+    scene_particles.refresh(window)  # a flag changed (or a save loaded): its rain, snow or leaves with a show_when go or come
     scene_particles.update(window, delta_time)  # a 2D room's environmental particles (an HD-2D room's: its renderer)
     water.advance(window, delta_time)  # its puddles and ponds move
     surface_fx.advance(window, delta_time)  # its footprints and dust age (and fade)

@@ -50,6 +50,13 @@ are the same two keys, so walking in from a rainy room with the same sound the r
 eases up again on the way out. Quieter only: nothing is filtered. Without the setting an indoor room is as it was
 before Milestone 21C2; in an outdoor room the setting does nothing.
 
+**Rain shown by flags:** the rain sound belongs to the room's rain effects (``preset`` "rain" in its ``particles``):
+it is as loud as the rain of them shown, so a rain effect with a ``show_when`` (engine.scene_particles.refresh) takes
+its sound with it. When the flags leave no rain shown in such a room (``rain_gated``), the rain loop is stopped at
+once (``stop_loop``, a short fade, then the backend's stop), not eased out over seconds; it eases in again when the
+rain comes back. Indoors, the rain heard from outside is the rain the flags would show. A room whose rain has no
+``show_when`` is as before.
+
 **Loudness together:** when the ambience playing would add up past ``HEADROOM`` (about two full-strength
 sounds), every ambience level is scaled down together, smoothly, so a stream beside rain beside wind never piles up.
 
@@ -268,6 +275,8 @@ class Soundscape:
     wind: Any = None  # engine.wind.Wind (None: calm)
     indoor: bool = False  # the room is indoors (``weather_exposure``): no rain falls in it
     outside_rain: float = 0.0  # an indoor room: how hard its own rain setting falls (heard if it asks: ``indoors``)
+    rain_gated: bool = False  # a rain effect of the room's has a ``show_when``: its sound stops when no rain is shown
+    outside_effects: tuple[Any, ...] = ()  # an indoor room hearing rain with a show_when: its rain effects, by flags
     levels: dict[str, float] = field(default_factory=dict)  # "rain"/"wind": what they play at now
     sent: dict[str, tuple[float, str]] = field(default_factory=dict)  # "rain"/"wind": the volume and file last given
     headroom: float = 1.0  # the common scale (1: nothing scaled down)
@@ -332,11 +341,15 @@ def reset(window: Any, room: str = "", settings: Any = None) -> None:
         scape.wind = parse_wind(settings.get("wind"))
     except WindError:
         scape.wind = None  # (its particles say so already)
-    scape.indoor, scape.outside_rain = False, 0.0
+    scape.indoor, scape.outside_rain, scape.rain_gated, scape.outside_effects = False, 0.0, False, ()
     from engine.scene_particles import SceneParticlesError, parse_exposure, parse_particles  # noqa: PLC0415
 
     try:
         scape.indoor = parse_exposure(settings.get("weather_exposure")) == "indoor"
+        if scape.weather.rain and settings.get("particles") is not None:
+            rain = tuple(e for e in parse_particles(settings.get("particles"), scape.wind) if e.preset == "rain")
+            scape.rain_gated = any(e.show_when != ((), ()) for e in rain)
+            scape.outside_effects = rain if scape.indoor and scape.rain_gated else ()
         if scape.indoor and scape.weather.rain:
             # Milestone 21C2: no rain falls in here (engine.scene_particles.configure leaves it out), so the rain
             # heard from outside (if the room asks to hear it) is the rain it asks for, as written: not the
@@ -476,8 +489,17 @@ def update(window: Any, dt: float) -> None:
 
     weather = scape.weather
     outside = scape.indoor and weather.indoors  # (Milestone 21C2: an indoor room hearing the weather outside it)
-    rain_target = min(1.0, scape.outside_rain if outside else room_rain(window)) * weather.rain_volume \
-        if weather.rain else 0.0
+    # the rain shown (engine.scene_particles.refresh switches effects with a show_when), or indoors the rain outside
+    falling = scape.outside_rain if outside else room_rain(window)
+    if outside and scape.outside_effects:  # (the rain outside, as the flags would show it)
+        from engine.hd2d.runtime import flag_reader  # noqa: PLC0415
+        from engine.hd2d.settings import show_when_passes  # noqa: PLC0415
+        from engine.water import rain_rate  # noqa: PLC0415
+
+        get_flag = flag_reader(window)
+        falling = rain_rate(scape.outside_effects, [e.enabled and show_when_passes(e.show_when, get_flag)
+                                                    for e in scape.outside_effects])
+    rain_target = min(1.0, falling) * weather.rain_volume if weather.rain else 0.0
     wind_target = 0.0
     if weather.wind and scape.wind is not None and not scape.wind.calm:
         from engine.wind import speed_at  # noqa: PLC0415
@@ -515,6 +537,8 @@ def update(window: Any, dt: float) -> None:
     for name, path, target in (("rain", weather.rain, rain_target), ("wind", weather.wind, wind_target)):
         key = f"weather:{name}"
         level = _ease(scape.levels.get(name, 0.0), target, dt, WEATHER_EASE_S)
+        if name == "rain" and scape.rain_gated and target <= 0.0:
+            level = 0.0  # its rain switched off by flags: the sound stops with it (below), not eased out
         playing = key in audio.loops()
         volume = level * scape.headroom
         if path and level > SILENT:
