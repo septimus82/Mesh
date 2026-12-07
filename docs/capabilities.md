@@ -170,11 +170,17 @@ without a line here.
   `reach`, at most one approach step (no chasing); Heavy Strike (F) on a cooldown; Guard (Left Shift, held) cuts damage
   by `guard_share` and drops a swing still winding up. An enemy's `PatternAttacker`: attack patterns that wind up,
   commit, land once and recover; engages a target in sight on its level within `aggro_range`, never leaves
-  `leash_range` of home. A pattern with `telegraph` shows its area on an HD-2D floor while winding up. `Effect`: a
-  short frame strip (slash, spark, shield) that removes itself. Entity field `respawn: true`: back each time its room
-  is entered. Combat waits while a conversation shows or input is locked (a cutscene). Limits: prototype; single
-  player (`mesh_net` does not run them); telegraphs draw in HD-2D rooms only; a cutscene that locks input can't wait
-  for a combat event (nothing fights during it).
+  `leash_range` of home. Packs: give enemies the same `pack` name (`"pack": "north"`; empty: alone) and when one
+  engages a target or is hurt by one (a killing blow too), the others in the room engage it too, each only within its
+  own leash, level and sight (dead, hidden or frozen members don't join; one alert per engagement, in entity id order).
+  An alerted member is provoked, so it fights even before its `require_flag` is set. Hits that count are direct ones
+  whose source is the target itself (AutoAttack's melee); a `Projectile`, `Hitbox` or `DamageOnTouch` hit names itself
+  as the source, so it only provokes the member it hurts, as without a pack. A pattern with `telegraph` shows its area
+  on an HD-2D floor while winding up. `Effect`: a short frame strip (slash, spark, shield)
+  that removes itself. Entity field `respawn: true`: back each time its room is entered. Combat waits while a
+  conversation shows or input is locked (a cutscene). Limits: prototype; single player (`mesh_net` does not run them);
+  telegraphs draw in HD-2D rooms only; a cutscene that locks input can't wait for a combat event (nothing fights during
+  it).
 - **Coin drops** - a `DropTable` with `coins` (tiers `{"value": 100, "sprite": "assets/sprites/coin_gold.png"}`,
   optional `sound`, `scale`) drops its rolled gold as coins, biggest first (123: 1 x 100, 2 x 10, 3 x 1), scattered
   round where the enemy fell (clear of walls; `scatter`: [nearest, farthest] px, default [8, 22], wider for big enemies), popping out 0.07 s apart and bouncing; the player walks into one to
