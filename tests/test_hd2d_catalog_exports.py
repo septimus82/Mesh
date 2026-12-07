@@ -86,3 +86,14 @@ def test_a_link_into_an_export_is_caught(tmp_path: Path) -> None:
     except OSError:
         pytest.skip("symlinks need privileges on this machine")
     assert glb.in_export_folder(project.root, "assets/models/linked.glb")
+
+
+def test_a_path_outside_the_project_is_never_in_its_export_folder(tmp_path: Path) -> None:
+    outer = tmp_path / "outer"
+    (outer / "game").mkdir(parents=True)
+    (outer / "bundle_manifest.json").write_text("{}", encoding="utf-8")  # a marker in the project's parent
+    (outer / "x.glb").write_bytes(b"")
+    root = outer / "game"
+    assert not glb.in_export_folder(root, "../x.glb")
+    assert not glb.in_export_folder(root, str(outer / "x.glb"))
+    assert glb.export_model_warnings(root, {"settings": {"hd2d": {"structures": [{"model": "../x.glb"}]}}}, "S") == []

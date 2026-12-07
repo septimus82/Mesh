@@ -345,11 +345,10 @@ def in_export_folder(root: str | Path, rel: str) -> bool:
     from engine.repo_root import EXPORTED_GAME_MARKER  # noqa: PLC0415
 
     base = Path(root).resolve()
-    inside = rel.replace("\\", "/")
     try:  # a link into an in-project build is followed first
         inside = (base / rel).resolve().relative_to(base).as_posix()
-    except (ValueError, OSError):
-        pass
+    except (ValueError, OSError):  # outside the project: not in any of its export folders
+        return False
     folder = base
     for part in inside.split("/")[:-1]:
         folder = folder / part
