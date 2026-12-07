@@ -12,7 +12,6 @@ buffers (two ctx.gc() calls later). GL-gated: MESH_GL_SMOKE=1.
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -33,8 +32,8 @@ BACKGROUND = (0, 0, 0, 255)
 
 @pytest.fixture(scope="module")
 def window() -> Iterator[Any]:
-    sys.path.insert(0, str(REPO / "tooling"))
     with pytest.MonkeyPatch.context() as env:  # (no_activate marks the process as automation: for this module only)
+        env.syspath_prepend(str(REPO / "tooling"))
         env.setenv("MESH_AUTOMATION", "1")
         from hidden_windows import no_activate
 
@@ -64,13 +63,14 @@ def _cmd(texture: Any, x: float, y: float, *, alpha: float = 255, blend: str = "
                          rotation=0.0, layer=0, blend_mode=blend, color=color)
 
 
-def _frame(window: Any, batcher: Any, cmds: list[Any]) -> Any:
+def _frame(window: Any, batcher: Any, cmds: list[Any], *more_flushes: list[Any]) -> Any:
     from engine.render_queue import SpriteDrawList
 
     window.clear(color=BACKGROUND)
     window.default_camera.use()
     batcher.begin_frame()
-    batcher.draw(SpriteDrawList(commands=list(cmds)))
+    for flush in (cmds, *more_flushes):  # a frame draws through several flushes: the scene, then each particle system
+        batcher.draw(SpriteDrawList(commands=list(flush)))
     return optional_arcade.arcade.get_image(0, 0, SIZE, SIZE).convert("RGBA")
 
 
@@ -126,6 +126,27 @@ def test_each_frame_draws_exactly_what_a_fresh_batcher_draws(window: Any, textur
         if n % 6 == 4:  # within one batch, the later sprite is on top
             assert _pixel(got, 62, 30)[:3] == (0, 0, 255)
             assert _pixel(got, 58, 30)[:3] == (255, 0, 0)
+
+
+def test_keys_drawn_in_several_flushes_a_frame_draw_as_a_fresh_batcher_does(window: Any, textures: dict[str, Any]) -> None:
+    from engine.render_queue_arcade import ArcadeSpriteBatcher
+
+    r, g, b, w = textures["red"], textures["green"], textures["blue"], textures["white"]
+    frames = [  # (scene flush, particle flush): the same keys in both, in runs that change length and number
+        ([_cmd(r, 20, 20), _cmd(r, 26, 20), _cmd(g, 23, 23)], [_cmd(r, 40, 40), _cmd(w, 44, 44, blend="additive")]),
+        ([_cmd(r, 20, 20)], [_cmd(r, 40, 40), _cmd(r, 46, 40), _cmd(g, 43, 43, alpha=128), _cmd(r, 50, 40)]),
+        ([_cmd(g, 23, 23), _cmd(r, 20, 20), _cmd(g, 26, 26)], [_cmd(w, 44, 44, blend="additive"), _cmd(b, 60, 60)]),
+        ([], [_cmd(r, 40, 40), _cmd(r, 46, 40), _cmd(r, 52, 40)]),
+        ([_cmd(b, 60, 60), _cmd(r, 20, 20), _cmd(b, 64, 64)], [_cmd(b, 70, 70), _cmd(r, 40, 40), _cmd(b, 74, 74)]),
+    ]
+    kept = ArcadeSpriteBatcher(window)
+    for n, (scene, particles) in enumerate(frames * 2):
+        got = _frame(window, kept, scene, particles)
+        expected = _frame(window, ArcadeSpriteBatcher(window), scene, particles)
+        assert got.tobytes() == expected.tobytes(), f"frame {n}: a kept batcher drew differently from a fresh one"
+        if n % 5 == 1:  # in the particle flush, the half-transparent green over the red drawn before it
+            g_over_r = _pixel(got, 44, 41)
+            assert abs(g_over_r[0] - 127) <= 3 and abs(g_over_r[1] - 128) <= 3 and g_over_r[2] == 0, g_over_r
 
 
 def test_steady_state_frames_create_no_gl_buffers(window: Any, textures: dict[str, Any]) -> None:

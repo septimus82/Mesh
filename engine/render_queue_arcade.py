@@ -15,6 +15,8 @@ class ArcadeSpriteBatcher:
         # Per batch key, one persistent SpriteList for each time the key occurs in a single draw() (only neighbours
         # merge, so a key can make several batches). Lists and their sprites are updated in place every frame:
         # SpriteList.clear() rebuilds every GPU buffer of the list, which cost ~10 new buffers per batch per frame.
+        # A list's capacity never shrinks (arcade only grows its buffers), so GPU memory is bounded by the number of
+        # lists (the last frame's, plus its spares) times the most sprites each has held.
         self._sprite_lists: dict[BatchKey, list[Any]] = {}
         # A list isn't tied to a texture (arcade draws through its texture atlas), so a key needing a new list (an
         # animation's next frame) first takes a spare: a list begin_frame took from a key the last frame didn't draw
@@ -22,7 +24,8 @@ class ArcadeSpriteBatcher:
         # this one hasn't yet (when every sprite steps at once, the old keys are still kept this frame).
         self._spare_lists: list[Any] = []
         self._idle_keys: list[BatchKey] = []  # keys kept by begin_frame, to take lists from while undrawn
-        self._sprite_pool: dict[BatchKey, list[Any]] = {}  # sprites a key's lists shed, reused before making new ones
+        # Sprites a key's lists shed this frame, reused before making new ones; emptied every begin_frame.
+        self._sprite_pool: dict[BatchKey, list[Any]] = {}
         self._texture_cache: dict[Any, Any] = {}
         self._keys_used: dict[BatchKey, int] = {}  # key -> most lists one draw() used since begin_frame
         self._additive_warned = False
@@ -72,7 +75,9 @@ class ArcadeSpriteBatcher:
         Keys are per texture (often ``id(texture)``), so keeping them all would grow with every texture the session
         ever drew, across rooms, and the pooled sprites would keep those textures alive. A frame draws through several
         flushes (scene, then each particle system), so pruning happens here, once per frame, not after each draw.
-        Their lists become this frame's spares; the last frame's spares that no key took are freed.
+        Their lists become this frame's spares; the last frame's spares that no key took are freed. The pool is
+        emptied: lists keep their own sprites across frames, and a list taken from another key sheds that key's
+        sprites (and textures) into the taker's pool, which would otherwise grow for as long as the taker is drawn.
         """
         self._release(self._spare_lists)
         self._spare_lists = []
@@ -83,8 +88,7 @@ class ArcadeSpriteBatcher:
             if len(lists) > used:  # lists only an earlier frame needed
                 self._spare_lists.extend(lists[used:])
                 del lists[used:]
-        for key in self._sprite_pool.keys() - self._keys_used.keys():
-            del self._sprite_pool[key]
+        self._sprite_pool.clear()
         self._keys_used.clear()
         self._idle_keys = list(self._sprite_lists)
 
