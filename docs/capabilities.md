@@ -40,10 +40,15 @@ without a line here.
 - **Bigger window, more world** - `settings.hd2d.camera.view_scale`: `"fixed"` (default: every window shows the same
   view, scaled up) or `"window"` (per room: a window H pixels tall shows H / 720 times as much of the world, at the
   pixel density a 720-line window shows the authored camera: at the focus, sprites keep their 720-line size).
-  Picking, the follow and its bounds, the cutaway, haze and depth of field (its blur stays the same pixels) follow
-  it; a backdrop without a `span` widens to fill the window. Limits: a small room (an interior) reaches its bounds
-  sooner and shows the `sky` colour round it, so leave it `"fixed"` there; Studio's editing view and its camera
-  **See it** show the authored (720-line) view; bloom's glow keeps its share of the picture.
+  Height-driven: a wider screen also shows more across (3440x1440: 2x the 720 view up, 2.7x a 1280 one across).
+  Picking, the follow and its bounds, the cutaway, haze, depth of field and bloom (blur and glows keep their size in
+  the world), and weather (its box repeats to fill the window) follow it; a backdrop without a `span` widens to fill
+  the window. A perspective lens stops widening 1 degree short of the horizon (default `fov` 30 at `pitch` 32: about
+  1610 lines; the template's `fov` 12: about 3800); a taller window then scales that view up. Limits: a small room
+  (an interior) reaches its bounds sooner and shows the `sky` colour round it, so leave it `"fixed"` there; Studio's
+  editing view and its camera **See it** show the authored (720-line) view; the light budget is unchanged (the
+  room's first 8 lamps, then the campfires nearest the camera; the 16 nearest campfires smoke), so in a big window a
+  fire at the edge can show without its light or smoke.
 - **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
   `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
 - **Light changes while a room is shown** - game Python `engine.hd2d.runtime.set_hd2d_light(window, seconds=...,

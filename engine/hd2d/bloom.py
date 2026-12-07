@@ -31,6 +31,9 @@ renderer (Mesh's HUD, dialogue, menus) or after the picture is made (Studio's gr
 The composite (engine.hd2d.composite) adds ``strength`` x the result in linear light, after the depth of field and the
 haze and before the colour grade and vignette, then encodes for display. The chain's size is fixed in the picture's
 terms (``BASE_HEIGHT``, ``LEVELS``), so a glow is the same share of the picture at 720p, 1080p or in Studio's canvas.
+A room whose camera shows more of the world in a bigger window (``settings.hd2d.camera.view_scale`` "window") gets a
+taller chain instead (``BASE_HEIGHT`` x as many times the authored view as it shows), so its glows keep their size in
+the world, not on the screen: a lamp's glow covers the same metres at 1080 lines as at 720.
 
 **Cost.** Nothing at all while off: no attachment, target, program or pass, the world drawn exactly as before. On: the
 emission attachment (4 bytes a pixel: 3.7 MB at 1280x720, 8.3 MB at 1920x1080) and the chain (2.5 MB at 16:9),
@@ -115,15 +118,16 @@ def knee_weight(luminance: float, threshold: float) -> float:
     return max(soft, luminance - threshold) / max(luminance, 1e-5)
 
 
-def base_size(size: tuple[int, int]) -> tuple[int, int]:
-    """The chain's first level for a picture ``size``: ``BASE_HEIGHT`` tall, the picture's aspect."""
-    w, h = max(1, int(size[0])), max(1, int(size[1]))
-    return max(1, round(w * BASE_HEIGHT / h)), BASE_HEIGHT
+def base_size(size: tuple[int, int], base_height: int = BASE_HEIGHT) -> tuple[int, int]:
+    """The chain's first level for a picture ``size``: ``base_height`` tall (``BASE_HEIGHT``; more for a room whose
+    camera shows more of the world in a bigger window: settings.hd2d.camera.view_scale), the picture's aspect."""
+    w, h, b = max(1, int(size[0])), max(1, int(size[1])), max(1, int(base_height))
+    return max(1, round(w * b / h)), b
 
 
-def level_sizes(size: tuple[int, int]) -> list[tuple[int, int]]:
+def level_sizes(size: tuple[int, int], base_height: int = BASE_HEIGHT) -> list[tuple[int, int]]:
     """Every level's size, the first (``base_size``) to the smallest."""
-    w, h = base_size(size)
+    w, h = base_size(size, base_height)
     out = [(w, h)]
     for _ in range(LEVELS - 1):
         w, h = max(1, (w + 1) // 2), max(1, (h + 1) // 2)
@@ -272,7 +276,7 @@ class BloomPass:
         self.down["u_src"] = 0
         self.up["u_low"], self.up["u_here"] = 0, 1
         self._world: tuple[Any, Any, Any, Any] | None = None  # (framebuffer, emission, the world's colour, its depth)
-        self._chain: tuple[tuple[int, int], list[tuple[Any, Any]], list[tuple[Any, Any]]] | None = None
+        self._chain: tuple[tuple[int, int, int], list[tuple[Any, Any]], list[tuple[Any, Any]]] | None = None
         self.allocations = 0  # emission attachments and chains made (resizes make new ones)
         self.passes = 0  # passes run by the last ``render``
 
@@ -307,15 +311,17 @@ class BloomPass:
         return self._world[1] if self._world is not None else None
 
     # -- the chain
-    def _levels(self, size: tuple[int, int]) -> tuple[list[tuple[Any, Any]], list[tuple[Any, Any]]]:
-        if self._chain is not None and self._chain[0] == tuple(size):
+    def _levels(self, size: tuple[int, int], base_height: int = BASE_HEIGHT
+                ) -> tuple[list[tuple[Any, Any]], list[tuple[Any, Any]]]:
+        key = (int(size[0]), int(size[1]), int(base_height))
+        if self._chain is not None and self._chain[0] == key:
             return self._chain[1], self._chain[2]
         self._free_chain()
         ctx = self.ctx
         downs: list[tuple[Any, Any]] = []
         ups: list[tuple[Any, Any]] = []
         try:
-            sizes = level_sizes(size)
+            sizes = level_sizes(size, base_height)
             for i, s in enumerate(sizes):
                 for into in (downs, ups) if i < len(sizes) - 1 else (downs,):
                     tex = ctx.texture(s, components=3, dtype="f2", internal_format=EMISSION_FORMAT,
@@ -331,13 +337,13 @@ class BloomPass:
                 fbo.delete()
                 tex.delete()
             raise
-        self._chain = ((int(size[0]), int(size[1])), downs, ups)
+        self._chain = (key, downs, ups)
         self.allocations += 1
         return downs, ups
 
     def render(self, quad: Any, depth: Any, bloom: Bloom, haze: tuple[float, float, float] | None,
-               ortho: bool) -> Any:
-        """The frame's glow (a texture ``BASE_HEIGHT`` tall, linear light) from the emission the world just drew.
+               ortho: bool, base_height: int = BASE_HEIGHT) -> Any:
+        """The frame's glow (a texture ``base_height`` tall, linear light) from the emission the world just drew.
         ``haze``: (strength, onset, falloff) of the room's haze this frame, or None. Leaves the last level's framebuffer
         active: the caller makes the picture's own active again."""
         ctx = self.ctx
@@ -345,7 +351,7 @@ class BloomPass:
             raise RuntimeError("BloomPass.render before world_target: no emission to spread")
         emission = self._world[1]
         size = (int(emission.size[0]), int(emission.size[1]))
-        downs, ups = self._levels(size)
+        downs, ups = self._levels(size, base_height)
         v = bloom.values
         p = self.prefilter
         base = downs[0][1].size

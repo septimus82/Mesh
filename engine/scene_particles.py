@@ -228,6 +228,12 @@ def box_for_3d(target: tuple[float, float, float], pitch: float, area: tuple[flo
     return (target[0] - w / 2, target[1] - d / 2 - back, ground - below), (w, d + back, h + below)
 
 
+def box_tiles(spread: float) -> int:
+    """How many copies a side of an effect's box fill a picture showing ``spread`` times the authored view across
+    and up (ParticleLayer.draw_3d): 1 up to it (the box already covers it with a margin), then rounded up."""
+    return max(1, math.ceil(spread - 1e-6))
+
+
 def fall_of(effect: ParticleEffect) -> tuple[float, float, float] | None:
     """The direction (m/s) the effect's particles fall in, on average (no gusts, no sway); None for one that doesn't
     fall (windborne leaves, or a speed of 0)."""
@@ -255,6 +261,9 @@ def box_for_2d(centre: tuple[float, float], view: tuple[float, float], area: tup
 VS = """
 #version 330
 uniform mat4 u_vp; uniform float u_time; uniform vec3 u_box_min; uniform vec3 u_box_size;
+// per side of the box (west, south, east, north): 1 fades there, 0 not (a side shared with the next copy of the box:
+// the copies are one endless repeating pattern, so nothing pops where they meet)
+uniform vec4 u_fade;
 uniform int u_kind; uniform float u_fall; uniform vec2 u_wind; uniform float u_gust; uniform float u_life;
 uniform vec3 u_right; uniform vec3 u_up; uniform int u_flat; uniform vec4 u_variants[4]; uniform vec2 u_atlas;
 // Milestone 18B. Where it meets the world: u_shelter 1 when this effect has a precipitation map (HD-2D); impacts
@@ -408,8 +417,9 @@ void main() {
     }
     flip = landed ? 1.0 : flip;
     alpha = landed ? (u_kind == 1 ? 1.0 - smoothstep(0.4, 1.0, age / u_impact) : 1.0) : alpha;
-    vec2 edge = min(p.xy - u_box_min.xy, u_box_min.xy + u_box_size.xy - p.xy);
-    alpha *= clamp(min(edge.x, edge.y) / 1.5, 0.0, 1.0);  // fade at the box's sides: wrapping never pops in view
+    vec4 edge = vec4(p.xy - u_box_min.xy, u_box_min.xy + u_box_size.xy - p.xy) + (1.0 - u_fade) * 1e6;
+    alpha *= clamp(min(min(edge.x, edge.y), min(edge.z, edge.w)) / 1.5, 0.0, 1.0);  // fade at the box's sides:
+    // wrapping never pops in view
     if (u_kind == 2) {  // leaves keep 0.35 m clear of the floor and top, and bob within that
         p.z = u_box_min.z + 0.35 + (p.z - u_box_min.z) * (u_box_size.z - 0.7) / u_box_size.z + g_bob;
     } else if (!landed) {  // rain and snow fade in at the top (where a fallen one comes back)
@@ -655,7 +665,7 @@ class ParticleLayer:
     def _draw(self, vp: tuple[float, ...], boxes: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
               right: tuple[float, float, float], up: tuple[float, float, float], light: tuple[float, float, float],
               flat: bool, maps: list[Any] | None = None, toward_eye: tuple[float, float, float] = (0.0, 0.0, 0.0),
-              bounds: tuple[float, float, float, float] | None = None) -> None:
+              bounds: tuple[float, float, float, float] | None = None, tiles: int = 1) -> None:
         prog = self.program
         prog["u_vp"] = vp
         prog["u_time"] = self.time
@@ -682,15 +692,23 @@ class ParticleLayer:
                 shelter.depth.use(1)
                 prog["u_precip_vp"], prog["u_precip_depth_m"] = shelter.vp, shelter.depth_m
                 prog["u_precip_dir"] = shelter.direction
-            prog["u_box_min"], prog["u_box_size"] = box_min, box_size
-            geometry.render(prog, instances=effect.count)
-            self.draw_calls += 1
+            prog["u_box_size"] = box_size
+            for ix in range(tiles):  # (one box, or tiles x tiles of them centred on it)
+                for iy in range(tiles):
+                    k = ((ix - (tiles - 1) / 2) * box_size[0], (iy - (tiles - 1) / 2) * box_size[1])
+                    prog["u_box_min"] = (box_min[0] + k[0], box_min[1] + k[1], box_min[2])
+                    prog["u_fade"] = (float(ix == 0), float(iy == 0), float(ix == tiles - 1), float(iy == tiles - 1))
+                    geometry.render(prog, instances=effect.count)
+                    self.draw_calls += 1
 
     def draw_3d(self, vp: tuple[float, ...], camera: Any, ground: float, light: tuple[float, float, float],
-                fbo: Any, maps: list[Any] | None = None) -> None:
+                fbo: Any, maps: list[Any] | None = None, spread: float = 1.0) -> None:
         """Into an HD-2D frame already drawn (its depth kept): depth-tested, not writing depth, blended. ``maps``:
         per effect, its precipitation map (engine.hd2d.precipitation) or None: with one, it stops at surfaces and
-        under shelter, and shows where it landed; without, it falls as in Stage 18A."""
+        under shelter, and shows where it landed; without, it falls as in Stage 18A. ``spread``: how many times the
+        authored view the camera shows across and up (settings.hd2d.camera.view_scale "window"): each effect's box is
+        drawn as that many copies a side (rounded up), side by side round its own, so a bigger window is filled at the
+        same density (its particles repeat a box apart)."""
         self.draw_calls = 0
         if not self.visible():
             return
@@ -712,7 +730,7 @@ class ParticleLayer:
                 if not self.depth_test:
                     ctx.disable(ctx.DEPTH_TEST)
                 self._draw(vp, boxes, (s[0], s[1], 0.0), u, light, flat=False, maps=maps,
-                           toward_eye=(-f[0], -f[1], -f[2]), bounds=self.bounds)
+                           toward_eye=(-f[0], -f[1], -f[2]), bounds=self.bounds, tiles=box_tiles(spread))
         finally:
             ctx.enable(ctx.DEPTH_TEST)
             fbo.depth_mask = True

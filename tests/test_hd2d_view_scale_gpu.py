@@ -38,8 +38,12 @@ def project(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, s
     create_project(root, "Wide", template_id="hd2d_rpg")
     studio = Project.open(root, "packs/core_regions/worlds/main.json")
     assert studio is not None
-    keys = {scale: studio.add_hd2d_room(f"Field {scale}", 64, 48)[0] for scale in ("fixed", "window")}
-    studio.scenes[keys["window"]] = ops.set_hd2d_camera(studio.scenes[keys["window"]], view_scale="window")
+    keys = {scale: studio.add_hd2d_room(f"Field {scale}", 64, 48)[0] for scale in ("fixed", "window", "effects")}
+    for name in ("window", "effects"):
+        studio.scenes[keys[name]] = ops.set_hd2d_camera(studio.scenes[keys[name]], view_scale="window")
+    effects = ops.set_hd2d_bloom(ops.set_weather(studio.scenes[keys["effects"]], "rain", strength="steady"),
+                                 preset="warm")
+    studio.scenes[keys["effects"]] = effects
     studio.save()
     return root, {scale: studio.path(key) for scale, key in keys.items()}
 
@@ -115,3 +119,79 @@ def test_a_fixed_room_scales_the_same_view(project: tuple[Path, dict[str, str]])
     assert big["rows"] / small["rows"] == pytest.approx(1.5, rel=0.03), (small, big)
     for r in (small, big):
         assert r["picked_ndc"] == pytest.approx((0.5, -0.5), abs=1e-4), r
+
+
+def test_studios_camera_never_changes_the_game_cameras_lens(project: tuple[Path, dict[str, str]]) -> None:
+    """Studio's editing view draws the same renderer with its own camera, at its canvas's size: that leaves the game
+    camera's lens as the game's last frame set it (only a frame drawn with the game's camera sets it), and the camera
+    passed in as it was."""
+    from hd2d_demo import HiddenGame
+
+    from engine.hd2d.renderer import Camera, window_fov
+
+    root, scenes = project
+    game = HiddenGame(root, size=(1280, 720))
+    game.window.audio.set_muted(True)
+    try:
+        game.load(scenes["window"])
+        game.step(30)
+        hd, ctx = game.window.hd2d_renderer, game.window.ctx
+        authored = hd.settings.camera.fov
+        for (w, h), studio_size in (((1280, 720), (1920, 1080)), ((1920, 1080), (1280, 720))):
+            targets = []
+            for size in ((w, h), studio_size):
+                colour, depth = ctx.texture(size, components=4), ctx.depth_texture(size)
+                targets.append((ctx.framebuffer(color_attachments=[colour], depth_attachment=depth), colour, depth))
+            try:
+                targets[0][0].use()
+                hd.draw()
+                lens = hd.camera.fov
+                assert lens == pytest.approx(window_fov(authored, h, hd.settings.camera.pitch))
+                studio = Camera(40.0, 30.0, 22.0, False, 25.0)
+                studio.target = hd.camera.target
+                targets[1][0].use()
+                hd.draw(camera=studio)
+                assert hd.camera.fov == lens, "the game camera's lens is the game's frame's"
+                assert (studio.fov, studio.pitch, studio.distance) == (30.0, 40.0, 22.0)
+            finally:
+                game.window.use()
+                for obj in (o for t in targets for o in t):
+                    obj.delete()
+                ctx.gc()
+    finally:
+        game.close()
+
+
+def test_weather_and_bloom_follow_the_wider_view(project: tuple[Path, dict[str, str]]) -> None:
+    """A window room with rain and bloom: at 720 lines one rain box and the bloom chain BASE_HEIGHT tall, as a fixed
+    room; at 1440 lines (twice the authored view) the rain's box drawn 2 x 2 times and the chain twice as tall."""
+    from hd2d_demo import HiddenGame
+
+    from engine.hd2d.bloom import BASE_HEIGHT
+
+    root, scenes = project
+    game = HiddenGame(root, size=(1280, 720))
+    game.window.audio.set_muted(True)
+    try:
+        game.load(scenes["effects"])
+        game.step(30)
+        hd, ctx = game.window.hd2d_renderer, game.window.ctx
+        assert hd.particles is not None and hd.settings.bloom is not None
+        seen = {}
+        for w, h in ((1280, 720), (2560, 1440)):
+            colour, depth = ctx.texture((w, h), components=4), ctx.depth_texture((w, h))
+            fbo = ctx.framebuffer(color_attachments=[colour], depth_attachment=depth)
+            try:
+                fbo.use()
+                hd.draw()
+                seen[h] = (hd.particles.draw_calls, (hd.last_bloom or {}).get("base"))
+            finally:
+                game.window.use()
+                for obj in (fbo, colour, depth):
+                    obj.delete()
+                ctx.gc()
+        assert hd.bloom_unavailable is None
+        assert seen[720][1] == (1280 * BASE_HEIGHT // 720, BASE_HEIGHT) and seen[1440][1][1] == 2 * BASE_HEIGHT, seen
+        assert seen[720][0] == 1 and seen[1440][0] == 4, seen
+    finally:
+        game.close()

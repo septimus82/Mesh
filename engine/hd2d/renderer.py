@@ -26,6 +26,7 @@ from PIL import Image
 from engine import surface_fx
 from engine.hd2d.backdrop import BACKDROP_FS
 from engine.hd2d.backdrop import layout as backdrop_layout
+from engine.hd2d.bloom import BASE_HEIGHT as BLOOM_BASE_HEIGHT
 from engine.hd2d.bloom import OUTPUTS, BloomPass
 from engine.hd2d.composite import FinalComposite, final_stage, overlay_after
 from engine.hd2d.dof import DofPass, blur_radius, character_band, dof_unavailable_reason, taps_for, view_depth
@@ -433,15 +434,23 @@ def particle_point(particle: Any, stretch: float, ground: float, floor_px: Calla
 
 
 VIEW_SCALE_LINES = 720  # px: the window height that shows a view_scale "window" room's camera as authored
+HORIZON_MARGIN = 1.0  # degrees: a widened perspective lens's top edge stays at least this far below the horizon
 
 
-def window_fov(fov: float, height_px: float) -> float:
+def window_fov(fov: float, height_px: float, pitch: float | None = None) -> float:
     """The vertical field of view (degrees) that shows a picture ``height_px`` tall the world at the pixel density
     ``fov`` shows a VIEW_SCALE_LINES-tall one (settings.hd2d.camera.view_scale "window"): the tangent of its half
     scaled by the heights' ratio, so the picture's height at the camera's target scales by it, perspective or
-    orthographic (whose half-height is distance * tan(fov / 2))."""
-    s = max(1.0, float(height_px)) / VIEW_SCALE_LINES
-    return math.degrees(2.0 * math.atan(math.tan(math.radians(fov) / 2.0) * s))
+    orthographic (whose half-height is distance * tan(fov / 2)). ``pitch``: a perspective camera's (degrees down):
+    its lens widens only until its top edge is HORIZON_MARGIN below the horizon (past it the floor has no far edge
+    and the room's camera bounds can't hold; a taller window then shows that view scaled up), never narrower than
+    ``fov``. None (orthographic): no horizon, no limit."""
+    if height_px == VIEW_SCALE_LINES:
+        return fov
+    half = math.atan(math.tan(math.radians(fov) / 2.0) * max(1.0, float(height_px)) / VIEW_SCALE_LINES)
+    if pitch is not None:
+        half = min(half, max(math.radians(fov) / 2.0, math.radians(pitch - HORIZON_MARGIN)))
+    return math.degrees(2.0 * half)
 
 
 class Camera:
@@ -1803,8 +1812,10 @@ class Hd2dRenderer:
         previous = ctx.active_framebuffer
         size = (int(viewport[2]), int(viewport[3])) if viewport else (int(previous.size[0]), int(previous.size[1]))
         fbo = self._target_fbo(size)
-        if camera is None and self.settings.camera.view_scale == "window":  # (ray, the follow's probes, last_vp: all
-            self.camera.fov = window_fov(self.settings.camera.fov, size[1])  # read it from the camera)
+        authored = self.settings.camera
+        if camera is None and authored.view_scale == "window":  # the game camera's lens for this picture's height:
+            # ray(), the follow's probes and last_vp (picking, culling) all read it from the camera
+            self.camera.fov = window_fov(authored.fov, size[1], None if authored.ortho else authored.pitch)
         if camera is None and not self._camera_ready:
             self.update(0.0)
         cam = camera or self.camera
@@ -1921,7 +1932,7 @@ class Hd2dRenderer:
         if weather:  # the game's view (or Studio's, previewing): falling in its world, landing on it
             ground = self.settings.ground.elevation / PIXELS_PER_METRE if self.settings.ground is not None else 0.0
             light = self.sun_light()
-            self.particles.draw_3d(vp, cam, ground, light, world, maps)
+            self.particles.draw_3d(vp, cam, ground, light, world, maps, spread=self.view_spread(camera is None))
             self.draw_calls += self.particles.draw_calls
         elif self.particles is not None:
             self.particles.draw_calls = 0  # not drawn in this view (Studio, not previewing)
@@ -1948,7 +1959,7 @@ class Hd2dRenderer:
             overlay(vp)
         ctx.disable(ctx.DEPTH_TEST)
         pixels = fbo.read(components=3) if read else None
-        glow = self._bloom_render(bloom, cam) if bloom is not None else None  # (None: refused just now: none)
+        glow = self._bloom_render(bloom, cam, camera is None) if bloom is not None else None  # (None: refused now)
         if composite is not None:  # (its uniforms set only when the room's settings change)
             composite.configure(post if grading else None, self._haze_uniforms(haze) if hazing else None,
                                 self.settings.bloom.values.strength if glow is not None else 0.0)
@@ -2085,17 +2096,28 @@ class Hd2dRenderer:
             self._bloom_refused(exc)
             return None
 
-    def _bloom_render(self, bloom: tuple[BloomPass, Any], cam: Camera) -> Any:
-        """The frame's glow (engine.hd2d.bloom.BloomPass.render), dimmed by the room's haze; None if refused now."""
+    def _bloom_render(self, bloom: tuple[BloomPass, Any], cam: Camera, game: bool) -> Any:
+        """The frame's glow (engine.hd2d.bloom.BloomPass.render), dimmed by the room's haze; None if refused now. Its
+        chain is as many texels to the metre as the authored view's (view_scale "window": a glow covers the same
+        world in a bigger window)."""
         h = self.last_haze
         try:
             glow = bloom[0].render(self._blit, self._fbo_parts[1], self.settings.bloom,
-                                   (h["strength"], h["onset"], h["falloff"]) if h else None, cam.ortho)
+                                   (h["strength"], h["onset"], h["falloff"]) if h else None, cam.ortho,
+                                   base_height=round(BLOOM_BASE_HEIGHT * self.view_spread(game)))
         except _gpu_refused() + (ValueError,) as exc:
             self._bloom_refused(exc)
             return None
         self.last_bloom = {"passes": bloom[0].passes, "base": tuple(glow.size)}
         return glow
+
+    def view_spread(self, game: bool) -> float:
+        """How many times the authored view (across and up) the game camera shows this frame: view_scale "window"
+        widens its lens with the window's height (window_fov); 1 otherwise, and for Studio's camera (``game`` False)."""
+        authored = self.settings.camera
+        if not game or authored.view_scale != "window":
+            return 1.0
+        return math.tan(math.radians(self.camera.fov) / 2) / math.tan(math.radians(authored.fov) / 2)
 
     def _bloom_refused(self, exc: BaseException) -> None:
         self.bloom_unavailable = f"bloom is off on this computer: the graphics driver refused it ({exc})"
@@ -2146,8 +2168,8 @@ class Hd2dRenderer:
         dof = self.settings.depth_of_field
         if dof is None or not dof.active or (not game and not self.dof_preview) or self.dof_status()[0] != "on":
             return None
-        # (view_scale "window": the world's pixels are a VIEW_SCALE_LINES-tall picture's at any window height)
-        radius = blur_radius(dof, VIEW_SCALE_LINES if game and self.settings.camera.view_scale == "window" else size[1])
+        # (view_scale "window": in the world's pixels, as many as the authored view's picture shows it)
+        radius = blur_radius(dof, round(size[1] / self.view_spread(game)))
         if radius < 0.5:  # (too little to move a pixel)
             return None
         if self._dof_pass is None:

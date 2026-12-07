@@ -15,6 +15,7 @@ import pytest
 import engine.project_ops as ops
 from engine.hd2d.dof import DepthOfField, blur_radius
 from engine.hd2d.renderer import (
+    HORIZON_MARGIN,
     VIEW_SCALE_LINES,
     Camera,
     Hd2dRenderer,
@@ -48,7 +49,8 @@ def _ndc(camera: Camera, p: tuple[float, float, float]) -> tuple[float, float]:
 
 def test_at_the_reference_height_the_lens_is_the_authored_one() -> None:
     for fov in (5.0, 12.0, 30.0, 120.0):
-        assert window_fov(fov, VIEW_SCALE_LINES) == pytest.approx(fov, abs=1e-9)
+        assert window_fov(fov, VIEW_SCALE_LINES) == fov  # (exactly: a window room at 720 is the fixed one)
+        assert window_fov(fov, VIEW_SCALE_LINES, pitch=30.0) == fov
 
 
 @pytest.mark.parametrize("height", [360, 1080, 1440, 2160])
@@ -128,11 +130,22 @@ def test_the_room_edit_sets_it_and_presets_keep_it() -> None:
         ops.set_hd2d_camera(scene, view_scale="big")
 
 
+def _stand_in(view_scale: str, height: int, **more: Any) -> Any:
+    """What Hd2dRenderer.view_spread reads: the room's camera (the outdoor recipe) and the game camera after a frame
+    ``height`` lines tall (draw() sets its lens), plus ``more``."""
+    pitch, fov, distance = OUTDOOR
+    lens = window_fov(fov, height, pitch) if view_scale == "window" else fov
+    stand_in = SimpleNamespace(camera=Camera(pitch, lens, distance, False),
+                               settings=SimpleNamespace(camera=SimpleNamespace(view_scale=view_scale, fov=fov, pitch=pitch,
+                                                                               ortho=False)), **more)
+    stand_in.view_spread = lambda game: Hd2dRenderer.view_spread(stand_in, game)
+    return stand_in
+
+
 def _dof_stand_in(view_scale: str) -> Any:
-    dof = DepthOfField(enabled=True)
-    stand_in = SimpleNamespace(settings=SimpleNamespace(depth_of_field=dof, camera=SimpleNamespace(view_scale=view_scale)),
-                               dof_preview=False, dof_status=lambda: ("on", None), _dof_pass=object(),
-                               dof_focus=lambda cam, game: (10.0, 0.5), last_dof=None)
+    stand_in = _stand_in(view_scale, 1080, dof_preview=False, dof_status=lambda: ("on", None), _dof_pass=object(),
+                         dof_focus=lambda cam, game: (10.0, 0.5), last_dof=None)
+    stand_in.settings.depth_of_field = DepthOfField(enabled=True)
     return stand_in
 
 
@@ -170,3 +183,125 @@ def test_a_default_backdrop_fills_the_window_it_is_drawn_in() -> None:
     assert _backdrop_span("window", wide) == pytest.approx(default_span(30.0, wide))
     assert _backdrop_span("fixed", wide) == pytest.approx(default_span(30.0, 12.0))
     assert _backdrop_span("window", wide) > _backdrop_span("fixed", wide) * 1.4
+
+
+def test_the_depth_of_field_in_studios_view_is_the_authored_one() -> None:
+    """Studio's camera (game False): the blur scales with its canvas, as before, whatever the room's view_scale."""
+    stand_in = _dof_stand_in("window")
+    stand_in.dof_preview = True
+    frame = Hd2dRenderer._dof_frame(stand_in, Camera(*OUTDOOR, False), False, (1920, 1080))
+    assert frame is not None and frame["radius"] == pytest.approx(blur_radius(DepthOfField(enabled=True), 1080))
+
+
+def test_a_widened_perspective_lens_stops_short_of_the_horizon() -> None:
+    """Past the horizon the floor has no far edge (the top rays never meet it) and _fit_floor can't keep the room's
+    bounds: the lens widens until its top edge is HORIZON_MARGIN below the horizon, then stops. Orthographic: no
+    horizon, no limit. A lens already past it as authored is never narrowed."""
+    for height in (1800, 2160, 4320):
+        assert window_fov(30.0, height, pitch=32.0) == pytest.approx(2 * (32.0 - HORIZON_MARGIN))
+    assert window_fov(30.0, 1440, pitch=32.0) == pytest.approx(window_fov(30.0, 1440))  # (below the limit: as before)
+    assert window_fov(30.0, 2160) > 2 * 32.0  # orthographic
+    assert window_fov(30.0, 1080, pitch=10.0) == pytest.approx(30.0)  # (authored past the horizon: kept, not widened)
+
+
+@pytest.mark.parametrize("height", [720, 1440, 1800, 2160])
+def test_a_bounded_room_holds_at_every_window_height(height: int) -> None:
+    """Mesh's default lens (pitch 32, fov 30) in a 24 x 16 m bounded room, the player in its south-west corner: the
+    picture is wider than the room at every height here, so it is centred across the room (before the limit, at 1800
+    and 2160 lines the top rays passed the horizon and the bounds were dropped: the goal came back unchanged)."""
+    camera = Camera(32.0, window_fov(30.0, height, pitch=32.0), 15.0, False)
+    bounds, goal = (0.0, 0.0, 24.0, 16.0), (1.0, 1.0, 0.8)
+    fitted = fit_view(camera, goal, 0.0, bounds, ASPECT)
+    assert fitted != goal
+    assert fitted[0] == pytest.approx(12.0), "centred across the room"
+    camera.target = fitted
+    assert all(_floor_hit(camera, nx, ny)[2] == 0.0 for nx in (-1.0, 1.0) for ny in (-1.0, 1.0))
+    assert all(camera.ray(nx, 1.0, ASPECT)[1][2] < 0.0 for nx in (-1.0, 1.0)), "the top corners meet the floor"
+
+
+def _rain_covers(camera: Camera, area: tuple[float, float, float], tiles: int, nx: float, ny: float) -> bool:
+    """Whether the weather's box (box_for_3d about the camera's target, as ParticleLayer.draw_3d places it), drawn as
+    ``tiles`` x ``tiles`` copies, holds some of the ray through (nx, ny) between the ground and the box's top."""
+    from engine.scene_particles import box_for_3d
+
+    (x0, y0, z0), (w, d, h) = box_for_3d(camera.target, camera.pitch, area, 0.0)
+    x0, y0, w, d = x0 - (tiles - 1) / 2 * w, y0 - (tiles - 1) / 2 * d, w * tiles, d * tiles
+    origin, ray = camera.ray(nx, ny, ASPECT)
+    for i in range(41):
+        z = z0 + h * i / 40
+        t = (z - origin[2]) / ray[2]
+        x, y = origin[0] + ray[0] * t, origin[1] + ray[1] * t
+        if x0 + 1.5 <= x <= x0 + w - 1.5 and y0 + 1.5 <= y <= y0 + d - 1.5:  # (inside its faded 1.5 m edge)
+            return True
+    return False
+
+
+@pytest.mark.parametrize("height", [1080, 1440, 2160])
+def test_weather_fills_a_bigger_window(height: int) -> None:
+    """The outdoor recipe's camera in a window room, rain's 30 x 34 x 12 m box: drawn once it leaves the picture's top
+    corners bare from 1440 lines (the whole top row at 2160); drawn as box_tiles(view spread) copies a side, every
+    point of the picture has rain."""
+    from engine.scene_particles import PRESETS, box_tiles
+
+    stand_in = _stand_in("window", height)
+    camera, spread = stand_in.camera, stand_in.view_spread(True)
+    assert spread == pytest.approx(height / VIEW_SCALE_LINES)
+    camera.target = (40.0, 40.0, 0.8)
+    area = PRESETS["rain"].area
+    grid = [(nx / 4, ny / 4) for nx in range(-4, 5) for ny in range(-4, 5)]
+    assert all(_rain_covers(camera, area, box_tiles(spread), nx, ny) for nx, ny in grid)
+    if height >= 1440:
+        assert not all(_rain_covers(camera, area, 1, nx, ny) for nx, ny in grid), "one box falls short"
+    assert box_tiles(Hd2dRenderer.view_spread(_stand_in("fixed", height), True)) == 1, "fixed rooms: one box"
+    assert box_tiles(_stand_in("window", height).view_spread(False)) == 1, "Studio's camera: one box"
+    assert [box_tiles(s) for s in (1.0, 1.0 + 1e-9, 1.01, 2.0, 2.5, 3.0)] == [1, 1, 2, 2, 3, 3]
+
+
+def test_tiled_boxes_are_one_seamless_pattern() -> None:
+    """ParticleLayer._draw draws an effect's box as tiles x tiles copies a box apart, centred on it; each fades only at
+    the sides on the outside (where they meet, the copies continue one another's repeating pattern)."""
+    from engine.scene_particles import ParticleLayer
+
+    calls: list[dict[str, Any]] = []
+    prog: dict[str, Any] = {}
+
+    class _Geometry:
+        def render(self, program: Any, instances: int) -> None:
+            calls.append({"min": program["u_box_min"], "fade": program["u_fade"], "n": instances})
+
+    layer = SimpleNamespace(program=prog, time=0.0, texture=SimpleNamespace(use=lambda unit: None), probe=False,
+                            effects=[SimpleNamespace(count=7)], enabled=[True], geometries=[_Geometry()],
+                            uniforms=[{}], shelter=True, draw_calls=0)
+    box = ((10.0, 20.0, 0.0), (30.0, 40.0, 12.0))
+    for tiles in (1, 2, 3):
+        calls.clear()
+        ParticleLayer._draw(layer, (0.0,) * 16, [box], (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (1.0, 1.0, 1.0), flat=False,
+                            tiles=tiles)
+        assert layer.draw_calls == len(calls) == tiles * tiles and all(c["n"] == 7 for c in calls)
+        xs, ys = sorted({c["min"][0] for c in calls}), sorted({c["min"][1] for c in calls})
+        assert [x1 - x0 for x0, x1 in zip(xs, xs[1:])] == [30.0] * (tiles - 1)  # side by side
+        assert (xs[0] + xs[-1] + 30.0) / 2 == pytest.approx(25.0) and (ys[0] + ys[-1] + 40.0) / 2 == pytest.approx(40.0)
+        for c in calls:
+            west, south = c["min"][0] == xs[0], c["min"][1] == ys[0]
+            east, north = c["min"][0] == xs[-1], c["min"][1] == ys[-1]
+            assert c["fade"] == (float(west), float(south), float(east), float(north)), (tiles, c)
+        assert calls[0]["min"][2] == 0.0
+
+
+def test_bloom_glows_keep_their_size_in_the_world() -> None:
+    """The bloom chain is BASE_HEIGHT x the view spread tall in a window room (as many texels to the metre as the
+    authored view's at any height), BASE_HEIGHT in a fixed room or Studio's view (a share of the picture, as before)."""
+    from engine.hd2d.bloom import BASE_HEIGHT, LEVELS, level_sizes
+
+    seen: list[int] = []
+    bloom_pass = SimpleNamespace(render=lambda *a, base_height, **k: seen.append(base_height) or SimpleNamespace(size=(1, 1)),
+                                 passes=0)
+    for scale, game, expect in (("window", True, 540), ("fixed", True, BASE_HEIGHT), ("window", False, BASE_HEIGHT)):
+        stand_in = _stand_in(scale, 1080, last_haze=None, _blit=None, _fbo_parts=[None, None])
+        stand_in.settings.bloom = None
+        Hd2dRenderer._bloom_render(stand_in, (bloom_pass, None), stand_in.camera, game)
+        assert seen[-1] == expect, (scale, game)
+    wide, small = level_sizes((1920, 1080), 540), level_sizes((1280, 720))
+    assert len(wide) == len(small) == LEVELS
+    # every level: as many texels to the picture's pixel x the view spread, i.e. the same texels to the metre
+    assert [h * 1.5 for _w, h in small][:3] == [h for _w, h in wide][:3]
