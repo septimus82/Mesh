@@ -35,8 +35,30 @@ without a line here.
   2D, like `cutaway`).
 - **Room size** - grow a flat HD-2D room east and north up to 256 m: `expand_hd2d_room`.
 - **Gameplay camera** - long-lens follow camera clamped to the room: `settings.hd2d.camera` (pitch, fov, distance,
-  height, ortho, follow, bounds); Studio **Camera and sun...**; room edit `set_hd2d_camera` (presets outdoor, indoor,
-  close, wide; view, pitch, fov, height, bounded, ortho).
+  height, ortho, follow, bounds, view_scale); Studio **Camera and sun...**; room edit `set_hd2d_camera` (presets
+  outdoor, indoor, close, wide; view, pitch, fov, height, bounded, ortho, view_scale).
+- **Bigger window, more world** - `settings.hd2d.camera.view_scale`: `"fixed"` (default: every window shows the same
+  view, scaled up) or `"window"` (per room: a window H pixels tall shows H / 720 times as much of the world, at the
+  pixel density a 720-line window shows the authored camera: at the focus, sprites keep their 720-line size).
+  Height-driven: a wider screen also shows more across (3440x1440: 2x the 720 view up, 2.7x a 1280 one across).
+  Picking, the follow and its bounds, the cutaway, haze, depth of field and bloom (blur and glows keep their size in
+  the world), and weather (its box repeats across and deep to fill the window, wider than 16:9 more across) follow
+  it; a backdrop without a `span` widens to fill the window. A perspective lens stops widening 1 degree short of the
+  horizon (default `fov` 30 at `pitch` 32: about 1610 lines; the template's `fov` 12: about 3800); a taller window
+  then scales that view up. Once its top edge is within 12 degrees of the horizon (default lens: from about 980
+  lines; the template's: about 2230) the follow fits the room to that 12-degree lens instead of the real picture, whose
+  floor runs off hundreds of metres: big rooms are still followed, with sky past their far edge, and the player is
+  never held at the picture's top edge; a little of the area nearest the camera (south of the room) can show too
+  (default lens, player at the south edge: about 0.5 m at 1080 lines, 1.8 m at 1440; the template's: only above
+  about 2230). Cost, measured on one desktop GPU (RTX 4070): no measurable frame-time cost, but at 4K a window room's
+  bloom chain has about 9x the texels of a fixed room's and its rain is drawn up to 9 times, so on a lower-end or
+  integrated GPU prefer `"fixed"`. Limits: a small room (an interior) reaches its bounds sooner and shows the
+  `sky` colour round it, so leave it `"fixed"` there; a room smaller than the picture is centred in floor metres, not
+  on screen, and the far floor is foreshortened, so in a very tall or big picture a small room sits high with sky
+  below it; Studio's
+  editing view and its camera **See it** show the authored (720-line) view; the light budget is unchanged (the
+  room's first 8 lamps, then the campfires nearest the camera; the 16 nearest campfires smoke), so in a big window a
+  fire at the edge can show without its light or smoke.
 - **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
   `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
 - **Light changes while a room is shown** - game Python `engine.hd2d.runtime.set_hd2d_light(window, seconds=...,

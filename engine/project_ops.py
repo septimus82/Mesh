@@ -3521,8 +3521,8 @@ def make_hd2d_room(scene: Doc, scene_path: str, width_m: Any, depth_m: Any, *, o
 
 def hd2d_camera_of(scene: Doc) -> Doc:
     """The room's gameplay camera as Studio shows it: ``view`` (m of the world top to bottom at the player), ``pitch``
-    and ``fov`` (degrees), ``height`` (m above the player's feet), ``bounded`` (it never shows past the room) and
-    ``ortho`` (flat, no perspective)."""
+    and ``fov`` (degrees), ``height`` (m above the player's feet), ``bounded`` (it never shows past the room),
+    ``ortho`` (flat, no perspective) and ``view_scale`` (what a bigger window shows: "fixed" or "window")."""
     from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
 
     try:
@@ -3533,15 +3533,17 @@ def hd2d_camera_of(scene: Doc) -> Doc:
         c = CameraSettings()
     view = 2 * c.distance * math.tan(math.radians(c.fov / 2))
     return {"view": round(view, 2), "pitch": c.pitch, "fov": c.fov, "height": c.height, "bounded": c.bounds is not None,
-            "ortho": c.ortho, "distance": c.distance}
+            "ortho": c.ortho, "distance": c.distance, "view_scale": c.view_scale}
 
 
 def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pitch: Any = _UNSET, fov: Any = _UNSET,
-                    height: Any = _UNSET, bounded: Any = _UNSET, ortho: Any = _UNSET) -> Doc:
+                    height: Any = _UNSET, bounded: Any = _UNSET, ortho: Any = _UNSET, view_scale: Any = _UNSET) -> Doc:
     """The room's gameplay camera (``settings.hd2d.camera``): a ``preset`` ("outdoor", "indoor", "close", "wide"),
     then only what is given: ``view`` (m of the world top to bottom at the player, 2-200: its distance follows from
     it and the lens), ``pitch`` (5-89 degrees down), ``fov`` (5-120 degrees), ``height`` (m above the player's feet,
-    -10-50), ``bounded`` (it never shows past the room's ground) and ``ortho`` (flat). Who it follows is kept."""
+    -10-50), ``bounded`` (it never shows past the room's ground), ``ortho`` (flat) and ``view_scale`` ("fixed": every
+    window shows the same view, scaled; "window": a bigger window shows more of the world at the same pixel density;
+    presets leave it). Who it follows is kept."""
     out = copy.deepcopy(scene)
     if not isinstance((out.get("settings") or {}).get("hd2d"), dict):
         raise OpError("This room isn't an HD-2D room, so it has no 3D camera.")
@@ -3568,6 +3570,12 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
                   ortho=bool(now["ortho"]),
                   distance=round(now["view"] / 2 / math.tan(math.radians(max(1e-3, now["fov"]) / 2)), 3))
     camera.setdefault("follow", "player")
+    if view_scale is not _UNSET:
+        from engine.hd2d.settings import VIEW_SCALES  # noqa: PLC0415
+
+        if view_scale not in VIEW_SCALES:
+            raise OpError(f"The camera's view_scale must be fixed or window (got {view_scale!r}).")
+        camera["view_scale"] = view_scale
     ground = hd2d.get("ground") if isinstance(hd2d.get("ground"), dict) else None
     if now["bounded"]:
         if not camera.get("bounds"):

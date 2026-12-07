@@ -6,7 +6,7 @@ scene (x east, y north); 32 px is one metre in the 3D world.
                         "rotation": 0, "scale": 1.0}],
         "ground": {"texture": "assets/textures/grass.png", "from": [0, 0], "to": [768, 512], "elevation": 0},
         "camera": {"pitch": 32, "fov": 30, "distance": 15, "ortho": false, "follow": "player", "height": 0.8,
-                   "bounds": [0, 0, 768, 512]},
+                   "bounds": [0, 0, 768, 512], "view_scale": "fixed"},
         "sun": [-0.45, -0.55, 0.7], "ambient": 0.55,
         "shadows": true, "shadow_resolution": 2048, "sky": "#76a0d6", "water_reflections": "full"
     }}
@@ -22,6 +22,8 @@ half-size copy: a quarter of the memory, coarser mirror images) or ``"sky"`` (th
 (engine.hd2d.post; no key: off). ``haze`` is its atmospheric depth (engine.hd2d.haze; no key: off). ``bloom`` is
 its glow from what emits light (engine.hd2d.bloom; no key: off). ``backdrop`` is a distant panorama picture drawn
 behind everything in place of the ``sky`` colour (engine.hd2d.backdrop; no key: off).
+``camera.view_scale`` is what a bigger window shows: ``"fixed"`` (default) the same view, scaled up; ``"window"``
+more of the world, at the pixel density a 720-line window shows the authored view (engine.hd2d.renderer.window_fov).
 ``rivers`` are its streams (engine.hd2d.river: a list of ``{"id", "points": [[x, y, width, level], ...]}``, upstream
 to downstream).
 """
@@ -102,7 +104,12 @@ class CameraSettings:
     # px (x0, y0, x1, y1): the follow camera never shows past these edges of the room, and centres on them where
     # they are smaller than the picture (a small interior stays still). None: it simply follows.
     bounds: tuple[float, float, float, float] | None = None
+    # "fixed": every window shows the same view, scaled to fit. "window": a taller window shows more of the world at
+    # the pixel density a 720-line one shows the authored view (engine.hd2d.renderer.window_fov).
+    view_scale: str = "fixed"
 
+
+VIEW_SCALES = ("fixed", "window")
 
 Rgb = tuple[float, float, float]
 LAMP_HEIGHT_PX = 48.0  # a lamp without an elevation hangs 1.5 m up
@@ -314,7 +321,9 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
     camera = CameraSettings(_number(c, "pitch", where, 32.0, 5.0, 89.0), _number(c, "fov", where, 30.0, 5.0, 120.0),
                             _number(c, "distance", where, 15.0, 1.0, 500.0), bool(c.get("ortho", False)),
                             str(c.get("follow", "player")), _number(c, "height", where, 0.8, -10.0, 50.0),
-                            _bounds(c.get("bounds"), f"{where}.bounds"))
+                            _bounds(c.get("bounds"), f"{where}.bounds"), c.get("view_scale", "fixed"))
+    if camera.view_scale not in VIEW_SCALES:
+        raise Hd2dSettingsError(f"{where}.view_scale must be fixed or window (got {camera.view_scale!r})")
     sun_raw = raw.get("sun", [-0.45, -0.55, 0.70])
     sun_block = sun_raw if isinstance(sun_raw, dict) else {"direction": sun_raw}
     extra = set(sun_block) - {"direction", "color", "intensity"}

@@ -26,6 +26,7 @@ from PIL import Image
 from engine import surface_fx
 from engine.hd2d.backdrop import BACKDROP_FS
 from engine.hd2d.backdrop import layout as backdrop_layout
+from engine.hd2d.bloom import BASE_HEIGHT as BLOOM_BASE_HEIGHT
 from engine.hd2d.bloom import OUTPUTS, BloomPass
 from engine.hd2d.composite import FinalComposite, final_stage, overlay_after
 from engine.hd2d.dof import DofPass, blur_radius, character_band, dof_unavailable_reason, taps_for, view_depth
@@ -432,6 +433,40 @@ def particle_point(particle: Any, stretch: float, ground: float, floor_px: Calla
     return x, (particle.base_y + dy * ground) / PIXELS_PER_METRE - PARTICLE_NUDGE, floor + lift
 
 
+VIEW_SCALE_LINES = 720  # px: the window height that shows a view_scale "window" room's camera as authored
+VIEW_SCALE_ASPECT = 16 / 9  # the reference window's (1280 x 720) width / height
+HORIZON_MARGIN = 1.0  # degrees: a widened perspective lens's top edge stays at least this far below the horizon
+
+
+def window_fov(fov: float, height_px: float, pitch: float | None = None) -> float:
+    """The vertical field of view (degrees) that shows a picture ``height_px`` tall the world at the pixel density
+    ``fov`` shows a VIEW_SCALE_LINES-tall one (settings.hd2d.camera.view_scale "window"): the tangent of its half
+    scaled by the heights' ratio, so the picture's height at the camera's target scales by it, perspective or
+    orthographic (whose half-height is distance * tan(fov / 2)). ``pitch``: a perspective camera's (degrees down):
+    its lens widens only until its top edge is HORIZON_MARGIN below the horizon (past it the floor has no far edge
+    and the room's camera bounds can't hold; a taller window then shows that view scaled up), never narrower than
+    ``fov``. None (orthographic): no horizon, no limit."""
+    if height_px == VIEW_SCALE_LINES:
+        return fov
+    half = math.atan(math.tan(math.radians(fov) / 2.0) * max(1.0, float(height_px)) / VIEW_SCALE_LINES)
+    if pitch is not None:
+        half = min(half, max(math.radians(fov) / 2.0, math.radians(pitch - HORIZON_MARGIN)))
+    return math.degrees(2.0 * half)
+
+
+ROOM_FIT_MARGIN = 12.0  # degrees: a bounded room's follow fits its floor to a lens whose top edge is this far down
+
+
+def room_fit_fov(fov: float, lens: float, pitch: float) -> float:
+    """The lens (degrees) a bounded room's follow fits the picture of its floor to (fit_view's ``room_fov``) when its
+    view_scale "window" lens ``lens`` is widened from ``fov``: ``lens``, until its top edge comes within
+    ROOM_FIT_MARGIN of the horizon (never narrower than ``fov``). Nearer the horizon the floor's far edge runs off
+    hundreds of metres, so every room would read as smaller than the picture and be centred far up it, the followed
+    character held at the picture's top edge; fitted to this lens a room keeps to the picture's lower part and the
+    sky above it shows past the room's far edge."""
+    return min(lens, max(fov, 2.0 * (pitch - ROOM_FIT_MARGIN)))
+
+
 class Camera:
     """A camera looking down at a point (metres) from ``pitch`` degrees above the horizon. The game's looks north
     (yaw 0); Mesh Studio's editing camera can turn about the vertical axis (yaw, degrees clockwise from north)."""
@@ -439,6 +474,7 @@ class Camera:
     def __init__(self, pitch: float, fov: float, distance: float, ortho: bool, yaw: float = 0.0) -> None:
         self.pitch, self.fov, self.distance, self.ortho, self.yaw = pitch, fov, distance, ortho, yaw
         self.target = (0.0, 0.0, 0.0)
+        self.fit_fov: float | None = None  # the lens a bounded room's follow fits its floor to (fit_view); None: fov
         self.shake = (0.0, 0.0)  # camera shake this frame (m along the picture's right and up): the drawn view only
 
     def forward(self) -> tuple[float, float]:
@@ -525,15 +561,16 @@ def _shows(camera: Camera, target: tuple[float, float, float], points: list[tupl
 
 def fit_view(camera: Camera, goal: tuple[float, float, float], floor: float,
              bounds: tuple[float, float, float, float], aspect: float,
-             keep: Iterable[tuple[float, float, float]] = ()) -> tuple[float, float, float]:
+             keep: Iterable[tuple[float, float, float]] = (), room_fov: float | None = None) -> tuple[float, float, float]:
     """``goal`` (the follow camera's target, m) moved so the picture of the floor at height ``floor`` (m) stays inside
     ``bounds`` (m: x0, y0, x1, y1), and centred on them along an axis where they are narrower than the picture.
     Unchanged when the picture reaches the horizon (there is no edge of the floor to keep to).
     ``keep``: points (m; the followed character's corners, head and feet: body_corners) that must stay in the picture:
     the bounds give way to them, by the least move that shows them (keep_shown). The picture is a tilted trapezoid,
     narrower near the camera than far from it, and characters stand up from the floor, so a picture kept inside the
-    room can still leave a character at its edge out of it."""
-    return keep_shown(camera, _fit_floor(camera, goal, floor, bounds, aspect), goal, list(keep), aspect)
+    room can still leave a character at its edge out of it. ``room_fov``: the lens (degrees) whose picture of the
+    floor is kept to the room (room_fit_fov), when it isn't the camera's; ``keep`` is always shown by the camera's."""
+    return keep_shown(camera, _fit_floor(camera, goal, floor, bounds, aspect, room_fov), goal, list(keep), aspect)
 
 
 def keep_shown(camera: Camera, start: tuple[float, float, float], end: tuple[float, float, float],
@@ -573,9 +610,11 @@ def keep_shown(camera: Camera, start: tuple[float, float, float], end: tuple[flo
 
 
 def _fit_floor(camera: Camera, goal: tuple[float, float, float], floor: float,
-               bounds: tuple[float, float, float, float], aspect: float) -> tuple[float, float, float]:
-    """fit_view's room part: the picture of the floor kept inside ``bounds``."""
-    probe = Camera(camera.pitch, camera.fov, camera.distance, camera.ortho, camera.yaw)
+               bounds: tuple[float, float, float, float], aspect: float,
+               room_fov: float | None = None) -> tuple[float, float, float]:
+    """fit_view's room part: the picture of the floor (through ``room_fov``, else the camera's lens) kept inside
+    ``bounds``."""
+    probe = Camera(camera.pitch, camera.fov if room_fov is None else room_fov, camera.distance, camera.ortho, camera.yaw)
     probe.target = goal
     xs, ys = [], []
     for nx, ny in ((-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)):
@@ -1761,7 +1800,8 @@ class Hd2dRenderer:
             ground = self.settings.ground
             floor = ground.elevation / PIXELS_PER_METRE if ground is not None else goal[2] - cam.height
             x0, y0, x1, y1 = (v / PIXELS_PER_METRE for v in cam.bounds)
-            goal = fit_view(self.camera, goal, floor, (x0, y0, x1, y1), self._aspect, keep=body)
+            goal = fit_view(self.camera, goal, floor, (x0, y0, x1, y1), self._aspect, keep=body,
+                            room_fov=self.camera.fit_fov)
         if not self._camera_ready:
             self.camera.target, self._camera_ready = goal, True
             return
@@ -1791,6 +1831,8 @@ class Hd2dRenderer:
         previous = ctx.active_framebuffer
         size = (int(viewport[2]), int(viewport[3])) if viewport else (int(previous.size[0]), int(previous.size[1]))
         fbo = self._target_fbo(size)
+        if camera is None:
+            self._set_game_lens(size[1])
         if camera is None and not self._camera_ready:
             self.update(0.0)
         cam = camera or self.camera
@@ -1907,7 +1949,8 @@ class Hd2dRenderer:
         if weather:  # the game's view (or Studio's, previewing): falling in its world, landing on it
             ground = self.settings.ground.elevation / PIXELS_PER_METRE if self.settings.ground is not None else 0.0
             light = self.sun_light()
-            self.particles.draw_3d(vp, cam, ground, light, world, maps)
+            spread = (self.view_spread(camera is None, across=True), self.view_spread(camera is None))
+            self.particles.draw_3d(vp, cam, ground, light, world, maps, spread=spread)
             self.draw_calls += self.particles.draw_calls
         elif self.particles is not None:
             self.particles.draw_calls = 0  # not drawn in this view (Studio, not previewing)
@@ -1934,7 +1977,7 @@ class Hd2dRenderer:
             overlay(vp)
         ctx.disable(ctx.DEPTH_TEST)
         pixels = fbo.read(components=3) if read else None
-        glow = self._bloom_render(bloom, cam) if bloom is not None else None  # (None: refused just now: none)
+        glow = self._bloom_render(bloom, cam, camera is None) if bloom is not None else None  # (None: refused now)
         if composite is not None:  # (its uniforms set only when the room's settings change)
             composite.configure(post if grading else None, self._haze_uniforms(haze) if hazing else None,
                                 self.settings.bloom.values.strength if glow is not None else 0.0)
@@ -2012,7 +2055,9 @@ class Hd2dRenderer:
             return
         program, texture = made
         b, game = self.settings.backdrop, self.settings.camera  # (placed by the room's game camera as authored: fixed
-        span, horizon = backdrop_layout(b, (texture.width, texture.height), game.pitch, game.fov)  # to the world)
+        # to the world; view_scale "window": by its lens at this window's height, so a default span fills the window)
+        fov = self.camera.fov if game.view_scale == "window" else game.fov
+        span, horizon = backdrop_layout(b, (texture.width, texture.height), game.pitch, fov)
         half_h = math.tan(math.radians(cam.fov) / 2)
         f, s, u = cam.basis()
         program["u_f"], program["u_s"], program["u_u"] = tuple(f), tuple(s), tuple(u)
@@ -2069,17 +2114,43 @@ class Hd2dRenderer:
             self._bloom_refused(exc)
             return None
 
-    def _bloom_render(self, bloom: tuple[BloomPass, Any], cam: Camera) -> Any:
-        """The frame's glow (engine.hd2d.bloom.BloomPass.render), dimmed by the room's haze; None if refused now."""
+    def _bloom_render(self, bloom: tuple[BloomPass, Any], cam: Camera, game: bool) -> Any:
+        """The frame's glow (engine.hd2d.bloom.BloomPass.render), dimmed by the room's haze; None if refused now. Its
+        chain is as many texels to the metre as the authored view's (view_scale "window": a glow covers the same
+        world in a bigger window)."""
         h = self.last_haze
         try:
             glow = bloom[0].render(self._blit, self._fbo_parts[1], self.settings.bloom,
-                                   (h["strength"], h["onset"], h["falloff"]) if h else None, cam.ortho)
+                                   (h["strength"], h["onset"], h["falloff"]) if h else None, cam.ortho,
+                                   base_height=round(BLOOM_BASE_HEIGHT * self.view_spread(game)))
         except _gpu_refused() + (ValueError,) as exc:
             self._bloom_refused(exc)
             return None
         self.last_bloom = {"passes": bloom[0].passes, "base": tuple(glow.size)}
         return glow
+
+    def _set_game_lens(self, height: int) -> None:
+        """The game camera's lens for a picture ``height`` lines tall (view_scale "window": window_fov; ray(), the
+        follow's probes and last_vp, so picking and culling, all read it from the camera), and the lens its bounded
+        room's follow fits the floor to (room_fit_fov; None: its own)."""
+        authored = self.settings.camera
+        window = authored.view_scale == "window"
+        if window:
+            self.camera.fov = window_fov(authored.fov, height, None if authored.ortho else authored.pitch)
+        perspective = window and not authored.ortho
+        self.camera.fit_fov = room_fit_fov(authored.fov, self.camera.fov, authored.pitch) if perspective else None
+
+    def view_spread(self, game: bool, across: bool = False) -> float:
+        """How many times the authored view (up) the game camera shows this frame: view_scale "window" widens its lens
+        with the window's height (window_fov); 1 otherwise, and for Studio's camera (``game`` False). ``across``: how
+        many times the authored view across instead: a picture wider than VIEW_SCALE_ASPECT (1280 x 720's) shows its
+        aspect's share more again (32:9, twice)."""
+        authored = self.settings.camera
+        if not game or authored.view_scale != "window":
+            return 1.0
+        up = math.tan(math.radians(self.camera.fov) / 2) / math.tan(math.radians(authored.fov) / 2)
+        # (across: self._aspect is this frame's: draw() sets it for the game camera before anything asks)
+        return up * max(1.0, self._aspect / VIEW_SCALE_ASPECT) if across else up
 
     def _bloom_refused(self, exc: BaseException) -> None:
         self.bloom_unavailable = f"bloom is off on this computer: the graphics driver refused it ({exc})"
@@ -2130,7 +2201,8 @@ class Hd2dRenderer:
         dof = self.settings.depth_of_field
         if dof is None or not dof.active or (not game and not self.dof_preview) or self.dof_status()[0] != "on":
             return None
-        radius = blur_radius(dof, size[1])
+        # (view_scale "window": in the world's pixels, as many as the authored view's picture shows it)
+        radius = blur_radius(dof, round(size[1] / self.view_spread(game)))
         if radius < 0.5:  # (too little to move a pixel)
             return None
         if self._dof_pass is None:

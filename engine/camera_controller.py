@@ -587,6 +587,11 @@ class CameraController:
             return (0.0, 0.0, float(w), float(h))
         return None
 
+    def _half_view(self) -> tuple[float, float]:
+        """Half the world (px) the camera shows across and up: the window's, divided by the zoom (2: half as much)."""
+        zoom = max(1e-6, float(self.zoom_state.current))
+        return self.window.width / 2.0 / zoom, self.window.height / 2.0 / zoom
+
     def clamp_camera_to_world(
         self,
         target_x: float,
@@ -601,20 +606,9 @@ class CameraController:
         world_h = self.window.world_height
         if world_w is None or world_h is None:
             return (target_x, target_y)
-
-        half_w = self.window.width / 2.0
-        half_h = self.window.height / 2.0
-        padded_half_w = half_w + padding
-        padded_half_h = half_h + padding
-
-        min_x = padded_half_w
-        max_x = max(padded_half_w, world_w - padded_half_w)
-        min_y = padded_half_h
-        max_y = max(padded_half_h, world_h - padded_half_h)
-
-        clamped_x = min(max(target_x, min_x), max_x)
-        clamped_y = min(max(target_y, min_y), max_y)
-        return (clamped_x, clamped_y)
+        # (a world smaller than the view, zoomed out: centred, as a rect is)
+        return self.clamp_camera_to_rect(target_x, target_y, (0.0, 0.0, float(world_w), float(world_h)),
+                                         padding=padding)
 
     def clamp_camera_to_rect(
         self,
@@ -630,8 +624,7 @@ class CameraController:
         if top < bottom:
             bottom, top = top, bottom
 
-        half_w = self.window.width / 2.0
-        half_h = self.window.height / 2.0
+        half_w, half_h = self._half_view()
         padded_half_w = half_w + padding
         padded_half_h = half_h + padding
 
