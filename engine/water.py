@@ -59,6 +59,10 @@ from engine.hd2d.lighting import LIGHTING_GLSL
 
 PX_PER_M = 32.0
 LIFT_M = 0.035  # the surface stands this far above its level: over the ground and paths (2 cm tall), not z-fighting
+# the mirror's ray march (mirror_hit): its step (m), and how far it walks in such steps (m): far enough to meet a
+# character standing in the water along its whole height (1.5 m, drawn 1.73 m tall: 3.5 m along the ray at 30 degrees)
+MIRROR_STEP_M = 0.3
+MIRROR_REACH_M = 4.5
 MAX_STEPS = 8  # footstep ripples alive at once (the oldest gives way)
 MOUTH_BLEND_M = 1.5  # a river takes on the look of the pond it flows into over this (engine.hd2d.river.BLEND_M)
 MAX_MOUTHS = 8  # rivers flowing into ponds a room's shaders hold (engine.hd2d.river.MAX_MOUTHS)
@@ -501,30 +505,56 @@ void step_rings(vec2 q, float t, inout float rings, inout float splash) {
         if (age < 0.25 && length(off) < 0.12 + age * 0.4 && hash(floor(q * 32.0) + floor(t * 12.0)) > 0.86) splash += 1.0;
     }
 }
-// what the surface at p mirrors along r: what's on screen there (the copy of the frame), else the sky; ``fade``:
-// what stands far away fades to the sky (Stage 19B's material)
-vec3 mirror(vec3 p0, vec3 r, bool fade) {
-    vec3 refl = u_sky;
-    for (int s = 1; s <= 10; s++) {
-        vec3 p = p0 + r * (0.18 * float(s * s) * 0.5);
-        vec4 c = u_vp * vec4(p, 1.0);
-        vec3 ndc = c.xyz / c.w;
-        vec2 uv = ndc.xy * 0.5 + 0.5;
+// the depth on screen where the point p is (x) and p's own depth (y), as the depth buffer holds them (uv: where p is
+// in the picture)
+vec2 depths_at(vec3 p, out vec2 uv) {
+    vec4 c = u_vp * vec4(p, 1.0);
+    vec3 ndc = c.xyz / c.w;
+    uv = ndc.xy * 0.5 + 0.5;
+    return vec2(textureLod(u_scene_depth, uv, 0.0).r, ndc.z * 0.5 + 0.5 - 0.000002);
+}
+// what the surface at p0 mirrors along r (unit), out to reach m: (what's on screen there, the copy of the frame,
+// giving way to the sky towards the picture's edges where what's off screen can't be mirrored; how far along r it
+// stands), or (the sky, -1). The ray is walked MIRROR_STEP at a time out to MIRROR_REACH (then in growing steps); where
+// a step goes deeper than what the step before saw on screen (it may have passed over a thin upright picture's top, a
+// character standing in the water), that step is walked again in quarters. What it meets is narrowed down between the
+// last two samples, so a picture is mirrored from where it meets the water, not from higher up it
+const float MIRROR_STEP = """ + repr(MIRROR_STEP_M) + """, MIRROR_REACH = """ + repr(MIRROR_REACH_M) + """;
+const int MIRROR_STEPS = """ + str(round(MIRROR_REACH_M / MIRROR_STEP_M) + 4) + """;  // (then on to 9 m: 3 more)
+vec4 mirror_hit(vec3 p0, vec3 r, float reach) {
+    float lo = 0.0, hi = -1.0, t = 0.0, seen = 2.0;  // seen: the depth on screen at the last sample
+    vec2 uv, at;
+    for (int s = 0; s < MIRROR_STEPS; s++) {
+        float next = t + (t < MIRROR_REACH ? MIRROR_STEP : 0.3 * t);
+        if (next > reach) break;
+        vec2 d = depths_at(p0 + r * next, uv);
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
-        float scene_d = texture(u_scene_depth, uv).r;
-        // something on screen in front of the ray here, standing above the water (the ground beside it, met at a
-        // grazing angle, would mirror as dark blotches)
-        if (scene_d < ndc.z * 0.5 + 0.5 - 0.000002 && p.z - p0.z > 0.3) {
-            // towards the picture's edges it gives way to the sky (what's off screen can't be mirrored)
-            float edge = smoothstep(0.0, 0.14, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
-            // Stage 19B: what stands near the water is mirrored, what's far away fades to the sky (a few far
-            // hits read as noise, not a reflection)
-            float near = fade ? 1.0 - smoothstep(1.2, 3.5, 0.09 * float(s * s)) : 1.0;
-            refl = mix(u_sky, texture(u_scene, (floor(uv * u_screen) + 0.5) / u_screen).rgb, edge * near);
-            break;
+        if (d.x < d.y) { lo = t; hi = next; break; }
+        if (d.y > seen) {
+            for (int k = 1; k < 4; k++) {
+                float m = mix(t, next, float(k) * 0.25);
+                vec2 dm = depths_at(p0 + r * m, at);
+                if (dm.x < dm.y) { lo = mix(t, next, float(k - 1) * 0.25); hi = m; uv = at; break; }
+            }
+            if (hi >= 0.0) break;
         }
+        seen = d.x;
+        t = next;
     }
-    return refl;
+    if (hi < 0.0) return vec4(u_sky, -1.0);
+    for (int i = 0; i < 5; i++) {  // (to within a 32nd of the last step)
+        float m = 0.5 * (lo + hi);
+        vec2 dm = depths_at(p0 + r * m, at);
+        if (dm.x < dm.y) { hi = m; uv = at; } else lo = m;
+    }
+    float edge = smoothstep(0.0, 0.14, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+    return vec4(mix(u_sky, textureLod(u_scene, (floor(uv * u_screen) + 0.5) / u_screen, 0.0).rgb, edge), hi);
+}
+// Stage 19B: what stands near the water is mirrored, what's far away fades to the sky (a few far hits read as noise,
+// not a reflection): by how far along the ray it stands (t, m), unless it stands in the water itself (out_m: how far
+// outside the water's edge it stands, m), as a character wading there does, however tall
+float near_water(float t, float out_m) {
+    return max(1.0 - smoothstep(1.2, 3.5, t), 1.0 - smoothstep(0.25, 0.75, out_m));
 }
 """
 FS = """
@@ -714,7 +744,11 @@ void main() {
     // what it mirrors: the sky, or (HD-2D) what's on screen along the mirrored view ray
     // the mirror is calmer than the surface: a quarter of the waves' slope (the full slope scattered it to blotches)
     vec3 r = reflect(view, normalize(vec3(-slope * 0.25, 1.0)));
-    vec3 refl = u_reflect == 1 ? mirror(vec3(q, v_world.z), r, material) : u_sky;
+    vec3 refl = u_sky;
+    if (u_reflect == 1) {  // (Stage 19A's water mirrors whatever it meets, however far)
+        vec4 m = mirror_hit(vec3(q, v_world.z), r, material ? MIRROR_REACH : 9.0);
+        if (m.w >= 0.0) refl = material ? mix(u_sky, m.rgb, near_water(m.w, sd_at(to_local(q + r.xy * m.w)))) : m.rgb;
+    }
     float facing = clamp(-view.z, 0.0, 1.0);
     vec3 lit;
     if (material) {
@@ -856,7 +890,11 @@ void main() {
     vec3 col = mix(colour.rgb, deep_look.rgb, deep);
     float alpha_water = colour.a * mix(0.45, 1.0, deep);
     vec3 r = reflect(view, normalize(vec3(-slope * 0.25, 1.0)));
-    vec3 refl = u_reflect == 1 ? mirror(vec3(q, v_world.z), r, true) : u_sky;
+    vec3 refl = u_sky;
+    if (u_reflect == 1) {  // (how far outside its banks what it mirrors stands: across it as here, near enough)
+        vec4 m = mirror_hit(vec3(q, v_world.z), r, MIRROR_REACH);
+        if (m.w >= 0.0) refl = mix(u_sky, m.rgb, near_water(m.w, abs(across - dot(r.xy * m.w, left)) - half_w));
+    }
     vec3 hue = col / max(max(col.r, col.g), max(col.b, 0.05));
     refl = mix(refl, refl * hue, 0.35);
     float facing = clamp(-view.z, 0.0, 1.0);
