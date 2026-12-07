@@ -39,7 +39,6 @@ def _sprite(name: str, x: float, y: float = 100.0, *, tag: str = "enemy", eid: s
     sprite = SimpleNamespace(center_x=x, center_y=y, width=32.0, height=32.0, mesh_name=name, mesh_id=eid or name,
                              mesh_tag=tag, mesh_entity_data={}, sprite_lists=[ROOM], visible=True,
                              mesh_behaviours_runtime=[])
-    sprite.remove_from_sprite_lists = sprite.sprite_lists.clear  # (Health removes a beaten one from the room)
     return sprite
 
 
@@ -60,6 +59,11 @@ class Room:
         entity.center_y += dy
 
     def add(self, sprite: SimpleNamespace, hp: float = 100.0) -> SimpleNamespace:
+        def leave() -> None:  # (Health removes a beaten one from the room: gone from all_sprites, as in the game)
+            sprite.sprite_lists.clear()
+            self.sprites.remove(sprite)
+
+        sprite.remove_from_sprite_lists = leave
         self.sprites.append(sprite)
         sprite.mesh_behaviours_runtime.append(Health(sprite, self.window, max_hp=hp, hp=hp))
         return sprite
@@ -336,5 +340,25 @@ def test_one_death_is_one_alert_round(monkeypatch: pytest.MonkeyPatch) -> None:
     room.update()
     _hit(room, weak, amount=10.0)
     room.update(3)
-    assert joins == ["a", "b", "c", "Weak"]  # a takes it up (its own join), then one alert to b, c (and the beaten w)
+    assert joins == ["a", "b", "c"]  # a takes it up (its own join), then one alert to b and c
     assert room.bus.engaged() == []
+
+
+def test_its_own_hit_comes_before_a_packmates_death_in_one_delivery() -> None:
+    """In one delivery, the hero hurts Hit, then a second player kills Weak (its packmate): Hit answers its own hit
+    (it engages the hero), not the death (which would have it engage the second player)."""
+    room = Room()
+    room.hero.center_x = -80.0  # 180 px from Hit: outside its aggro_range
+    second = room.add(_sprite("Second", 300.0, tag="player", eid="p2"))  # 200 px from Hit
+    hit = room.enemy("Hit", 100.0, pack="north", leash_range=400.0)
+    weak = room.enemy("Weak", 400.0, pack="north", hp=5.0, aggro_range=8.0)
+    room.update()
+    assert hit.target is None and weak.target is None
+    for victim, source, amount in ((hit, "Hero", 5.0), (weak, "Second", 10.0)):
+        health = next(b for b in victim.entity.mesh_behaviours_runtime if isinstance(b, Health))
+        health.apply_damage(amount, source_entity=source, source_behaviour="AutoAttack", attack_tags=("melee",))
+    assert [e.type for e in room.bus.events if e.type in (EVENT_COMBAT_HIT, "combat_death")] == [
+        EVENT_COMBAT_HIT, EVENT_COMBAT_HIT, "combat_death"]
+    room.deliver()
+    room.update()
+    assert hit.target is room.hero and hit.target is not second
