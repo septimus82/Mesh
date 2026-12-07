@@ -240,7 +240,7 @@ without a line here.
   Continue) once each room is built, its player placed and its UI up; `window.player` is the room's player sprite
   (None in a room without one).
 - **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`.
-- **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes) built in.
+- **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes, fog, calmer flicker, window, text size) built in.
 
 ## Rooms and the world
 
@@ -301,6 +301,26 @@ without a line here.
   and names and `mesh export build` refuses them. Studio's own panels never use it.
   E.g. `{"font": ["Georgia"], "text": [250, 244, 226], "frames": {"thin": {"image": "assets/ui/panel_thin.png",
   "slice": [28, 28, 28, 28]}}, "toast": {"frame": "thin", "pad": [18, 10]}}`.
+
+## Window and screen
+
+- **Window size, fullscreen** - config `width`, `height`, `fullscreen`, `resizable`: the game's own window. A small 2D
+  room is framed in black; an HD-2D room renders at the window's size (a bigger window shows the same world, larger).
+- **Player's window settings** - the pause menu's and main menu's Settings, kept per player with the other settings
+  (`user_settings.json` `window_mode`: windowed, fullscreen or borderless; `window_size`: a preset that fits the
+  screen's work area with its title bar, or the game's own size). Applied when the game starts; windowed/fullscreen
+  and the size also at once; borderless (a borderless window at screen size) at the next start. Fullscreen covers the
+  screen at the desktop resolution (no display-mode change). Mesh Studio and its play-tests keep their own window
+  (no window rows there). Older settings files load and save unchanged. Limit: the primary monitor's work area.
+- **Text size** - Settings **Text Size** (75% to 200%): the player's `text_scale` for engine text. Pixel-sized boxes and
+  pictures don't scale.
+- **Native pixels (Windows, opt-in)** - config `native_pixels` true, or `MESH_NATIVE_PIXELS=1` (`0` forces it off),
+  read by the game's `main.py` (`set_game_dpi_mode()`) before the engine loads. Mesh is normally DPI-unaware, so on a
+  scaled display Windows stretches the game (125%: a 1920 x 1080 window is 2400 x 1350 on screen, soft, and with its
+  title bar it doesn't fit a 1440p screen). Native pixels draws in the screen's own pixels: crisp, the size it says;
+  UI drawn in pixels looks smaller (by the display's scale). Only `python main.py` (the game's own or Mesh's): not
+  `mesh play`, never Studio or the editor (they refuse to open in such a process). A project made before needs its
+  `main.py` to call `set_game_dpi_mode()` instead of `set_process_dpi_unaware()`.
 
 ## Making and checking games
 

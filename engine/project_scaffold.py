@@ -27,10 +27,11 @@ def main() -> None:
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
     # The engine is imported here, after the DPI mode is set: pyglet fixes it when it
-    # loads, and Mesh draws at a stable scale only when Windows doesn't rescale it.
-    from engine.dpi_bootstrap import set_process_dpi_unaware
+    # loads. Windows rescales the game on a scaled display unless config.json has
+    # "native_pixels": true (or MESH_NATIVE_PIXELS=1): then it draws in the screen's own pixels.
+    from engine.dpi_bootstrap import set_game_dpi_mode
 
-    set_process_dpi_unaware()
+    set_game_dpi_mode()
 
     from engine.config import load_config
     from engine.game import GameWindow

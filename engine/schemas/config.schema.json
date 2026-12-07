@@ -89,6 +89,9 @@
     "fullscreen": {
       "type": "boolean"
     },
+    "native_pixels": {
+      "type": "boolean"
+    },
     "height": {
       "type": "integer",
       "minimum": 1

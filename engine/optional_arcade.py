@@ -5,7 +5,7 @@ import os
 import sys
 from typing import Any
 
-from .dpi_bootstrap import set_process_dpi_unaware
+from .dpi_bootstrap import apply_pyglet_dpi_scaling, set_process_dpi_unaware
 
 # Must run before ``import arcade`` (pyglet sets per-monitor DPI awareness at import).
 set_process_dpi_unaware()
@@ -70,6 +70,9 @@ except Exception:  # noqa: BLE001  # REASON: arcade import failures should fall 
     HAS_ARCADE = False
 
 if HAS_ARCADE:
+    import pyglet
+
+    apply_pyglet_dpi_scaling(pyglet)  # (a native-pixels game: arcade's import has just set "stretch"; no window yet)
     try:
         import arcade.gl as _arcade_gl
     except ImportError:

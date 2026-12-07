@@ -13,7 +13,8 @@ import engine.optional_arcade as optional_arcade
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
-from ._settings_data import SETTINGS_ROWS, toast_settings_not_saved, toast_settings_saved
+from ._settings_data import SETTINGS_ROWS as SETTINGS_ROWS  # (re-exported: every row, as a game's menu shows them)
+from ._settings_data import choice_text, cycle_choice, settings_rows, toast_settings_not_saved, toast_settings_saved
 from .common import (
     UIElement,
     _draw_rectangle_filled,
@@ -62,6 +63,7 @@ class ProjectBrowserLayout:
     selected_card: ProjectBrowserRect | None
     footer_x: float
     footer_y: float
+    first: int = 0  # the row the first card shows (more rows than fit: the ones around the selection)
 
 
 def compute_menu_panel_layout(
@@ -82,6 +84,8 @@ def compute_menu_panel_layout(
         first_row, gap = 100.0, 6.0  # then close up: the cards just under the subtitle, the rows nearer
         pitch = (panel_height - first_row - 44.0 + gap) / rows
         row_height = max(48.0, min(row_height, pitch - gap))  # (48 px: a card's name and its value still fit)
+        rows = min(rows, max(1, int((panel_height - first_row - 44.0 + gap) / (row_height + gap) + 1e-6)))  # those that fit
+    first = min(max(0, selected_index - rows + 1), max(0, int(item_count) - rows))
     left = (float(width) - panel_width) / 2.0
     bottom = (float(height) - panel_height) / 2.0
     panel = ProjectBrowserRect(left=left, right=left + panel_width, bottom=bottom, top=bottom + panel_height)
@@ -100,7 +104,7 @@ def compute_menu_panel_layout(
             )
         )
 
-    selected_card = cards[selected_index] if 0 <= selected_index < len(cards) else None
+    selected_card = cards[selected_index - first] if 0 <= selected_index - first < len(cards) else None
     return ProjectBrowserLayout(
         panel=panel,
         title_x=panel.center_x,
@@ -111,6 +115,7 @@ def compute_menu_panel_layout(
         selected_card=selected_card,
         footer_x=panel.center_x,
         footer_y=panel.bottom + 28.0,
+        first=first,
     )
 
 
@@ -955,7 +960,7 @@ class MainMenuOverlay(UIElement):
         layout = compute_menu_panel_layout(self.window.width, self.window.height, len(rows), selected_index)
         self._draw_menu_panel(layout)
         self._draw_menu_title(layout, subtitle)
-        self._draw_menu_cards(layout, rows, selected_index)
+        self._draw_menu_cards(layout, rows[layout.first:], selected_index - layout.first)
         self._draw_menu_footer(layout, footer)
 
     def _draw_project_browser(self) -> None:
@@ -993,11 +998,13 @@ class MainMenuOverlay(UIElement):
                 return f"{int(round(float(getattr(settings, key, 1.0)) * 100.0))}%"
         if kind == "toggle":
             return "ON" if bool(getattr(settings, key, False)) else "OFF"
+        if kind == "choice":
+            return choice_text(self.window, settings, key)
         return ""
 
     def _draw_settings_cards(self) -> None:
         self._draw_card_menu(
-            rows=[(label, self._settings_value_text(key, kind)) for key, label, kind in SETTINGS_ROWS],
+            rows=[(label, self._settings_value_text(key, kind)) for key, label, kind in settings_rows(self.window)],
             selected_index=self._settings_index,
             subtitle="Settings",
             footer="Enter/A: Toggle   Left/Right: Adjust   Esc/B: Back",
@@ -1269,10 +1276,10 @@ class MainMenuOverlay(UIElement):
     def _handle_settings_action(self, action: str, *, large_step: bool = False) -> bool:
         action = str(action)
         if action == "up":
-            self._settings_index = (self._settings_index - 1) % len(SETTINGS_ROWS)
+            self._settings_index = (self._settings_index - 1) % len(settings_rows(self.window))
             return True
         if action == "down":
-            self._settings_index = (self._settings_index + 1) % len(SETTINGS_ROWS)
+            self._settings_index = (self._settings_index + 1) % len(settings_rows(self.window))
             return True
         if action in ("left", "right"):
             delta = 0.1 if large_step else 0.05
@@ -1288,8 +1295,12 @@ class MainMenuOverlay(UIElement):
         return False
 
     def _adjust_setting(self, delta: float) -> bool:
-        key, _label, kind = SETTINGS_ROWS[self._settings_index]
+        key, _label, kind = settings_rows(self.window)[self._settings_index]
         settings = self._runtime_settings()
+        if kind == "choice":
+            cycle_choice(self.window, settings, key, -1 if delta < 0 else 1)
+            self._apply_runtime_settings()
+            return True
         if kind != "slider":
             return False
         if key in ("music_volume", "sfx_volume", "ambience_volume"):
@@ -1300,8 +1311,12 @@ class MainMenuOverlay(UIElement):
         return True
 
     def _confirm_setting(self) -> bool:
-        key, _label, kind = SETTINGS_ROWS[self._settings_index]
+        key, _label, kind = settings_rows(self.window)[self._settings_index]
         settings = self._runtime_settings()
+        if kind == "choice":
+            cycle_choice(self.window, settings, key, 1)
+            self._apply_runtime_settings()
+            return True
         if kind == "toggle":
             current = bool(getattr(settings, key, False))
             setattr(settings, key, not current)

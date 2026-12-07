@@ -27,6 +27,23 @@ def _clamp_text_scale(value: Any, default: float = 1.0) -> float:
     return max(0.5, min(3.0, f))
 
 
+def _window_mode(value: Any, default: str) -> str:
+    from engine.window_settings import WINDOW_MODES  # noqa: PLC0415
+
+    return value if value in WINDOW_MODES or value == "" else default
+
+
+def _window_size(value: Any, default: tuple[int, int] | None) -> tuple[int, int] | None:
+    from engine.window_settings import MIN_SIZE  # noqa: PLC0415
+
+    if value is None:
+        return None
+    if (isinstance(value, (list, tuple)) and len(value) == 2 and all(type(v) is int for v in value)
+            and value[0] >= MIN_SIZE[0] and value[1] >= MIN_SIZE[1]):
+        return int(value[0]), int(value[1])
+    return default
+
+
 @dataclass(slots=True)
 class RuntimeSettings:
     """The player's settings (pause menu, main menu). "Soft Shadows" (``soft_shadows_enabled``) was removed after
@@ -40,9 +57,12 @@ class RuntimeSettings:
     fog_enabled: bool = False
     text_scale: float = 1.0
     reduced_flicker: bool = False  # calmer flickering lights: gentler, no faulty-lamp stutter (accessibility)
+    # The window (engine.window_settings): "" and None are the game's own, and are not written (older files unchanged)
+    window_mode: str = ""
+    window_size: tuple[int, int] | None = None
 
     def to_payload(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "music_volume": float(_clamp01(self.music_volume, 1.0)),
             "sfx_volume": float(_clamp01(self.sfx_volume, 1.0)),
             "ambience_volume": float(_clamp01(self.ambience_volume, 1.0)),
@@ -50,6 +70,12 @@ class RuntimeSettings:
             "text_scale": float(_clamp_text_scale(self.text_scale)),
             "reduced_flicker": bool(self.reduced_flicker),
         }
+        mode, size = _window_mode(self.window_mode, ""), _window_size(self.window_size, None)
+        if mode:
+            payload["window_mode"] = mode
+        if size is not None:
+            payload["window_size"] = list(size)
+        return payload
 
     @classmethod
     def from_config(cls, cfg: Any | None) -> "RuntimeSettings":
@@ -79,6 +105,8 @@ class RuntimeSettings:
                 fog_enabled=base.fog_enabled,
                 text_scale=base.text_scale,
                 reduced_flicker=base.reduced_flicker,
+                window_mode=base.window_mode,
+                window_size=base.window_size,
             )
         return cls(
             music_volume=_clamp01(payload.get("music_volume", base.music_volume), base.music_volume),
@@ -87,6 +115,8 @@ class RuntimeSettings:
             fog_enabled=bool(payload.get("fog_enabled", base.fog_enabled)),
             text_scale=_clamp_text_scale(payload.get("text_scale", base.text_scale)),
             reduced_flicker=bool(payload.get("reduced_flicker", base.reduced_flicker)),
+            window_mode=_window_mode(payload.get("window_mode", base.window_mode), base.window_mode),
+            window_size=_window_size(payload.get("window_size", base.window_size), base.window_size),
         )
 
     def apply(self, window: Any) -> None:
@@ -129,6 +159,10 @@ class RuntimeSettings:
             except Exception:  # noqa: BLE001  # REASON: runtime fallback isolation
                 _log_swallow("RUNT-003", "engine/runtime_settings.py pass-only blanket swallow")
                 pass
+
+        from engine.window_settings import apply_window_settings  # noqa: PLC0415
+
+        apply_window_settings(window, self)
 
         # Push text scale to the text drawing module
         try:

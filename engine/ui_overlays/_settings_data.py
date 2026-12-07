@@ -10,8 +10,68 @@ SETTINGS_ROWS: tuple[tuple[str, str, str], ...] = (
     ("ambience_volume", "Ambience Volume", "slider"),  # rain, wind, water, birds (Milestone 21B)
     ("fog_enabled", "Fog", "toggle"),
     ("reduced_flicker", "Calmer Flickering", "toggle"),  # gentler flicker, no stutter (accessibility)
+    ("window_mode", "Window", "choice"),  # engine.window_settings: games only, never Studio or the editor
+    ("window_size", "Window Size", "choice"),
+    ("text_scale", "Text Size", "choice"),
     ("back", "Back", "action"),
 )
+_WINDOW_ROWS = ("window_mode", "window_size")
+TEXT_SCALES = (0.75, 1.0, 1.25, 1.5, 2.0)
+
+
+def settings_rows(window: Any) -> tuple[tuple[str, str, str], ...]:
+    """The rows this window's menu shows: the window rows only in a game (Studio and the editor keep their window)."""
+    from ..window_settings import is_game_window  # noqa: PLC0415
+
+    if is_game_window(window):
+        return SETTINGS_ROWS
+    return tuple(row for row in SETTINGS_ROWS if row[0] not in _WINDOW_ROWS)
+
+
+def _choices(window: Any, key: str) -> list[tuple[Any, str]]:
+    from .. import window_settings as ws  # noqa: PLC0415
+
+    if key == "window_mode":
+        return [(mode, mode.capitalize()) for mode in ws.WINDOW_MODES]
+    if key == "window_size":
+        sizes = ws.size_choices(*ws.work_area_and_frame())
+        return [(None, "Game Default")] + [(size, f"{size[0]} x {size[1]}") for size in sizes]
+    if key == "text_scale":
+        return [(scale, f"{int(round(scale * 100))}%") for scale in TEXT_SCALES]
+    return []
+
+
+def _current(window: Any, settings: Any, key: str) -> Any:
+    value = getattr(settings, key, None)
+    if key == "window_mode" and not value:
+        return "fullscreen" if getattr(window, "fullscreen", False) else "windowed"
+    if key == "text_scale":
+        value = float(value if value is not None else 1.0)
+        return min(TEXT_SCALES, key=lambda scale: abs(scale - value))
+    return value
+
+
+def choice_text(window: Any, settings: Any, key: str) -> str:
+    """The choice row's value as shown (a mode that waits for the next start says so)."""
+    from ..window_settings import restart_needed  # noqa: PLC0415
+
+    current = _current(window, settings, key)
+    if key == "window_size":  # (a size kept from a bigger screen is shown as kept: it is shrunk to fit when applied)
+        return "Game Default" if current is None else f"{current[0]} x {current[1]}"
+    label = next((text for value, text in _choices(window, key) if value == current), "")
+    if key == "window_mode" and restart_needed(window, str(current)):
+        label += " (next start)"
+    return label
+
+
+def cycle_choice(window: Any, settings: Any, key: str, step: int) -> None:
+    """Move a choice row ``step`` options on (wrapping)."""
+    values = [value for value, _text in _choices(window, key)]
+    if not values:
+        return
+    current = _current(window, settings, key)
+    index = values.index(current) if current in values else -1 if step > 0 else 0
+    setattr(settings, key, values[(index + step) % len(values)])
 
 
 def toast_settings_saved(window: Any) -> None:

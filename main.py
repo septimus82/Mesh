@@ -1,12 +1,17 @@
 """Main entry point for the Mesh 2D game engine demo."""
 
-from engine.dpi_bootstrap import set_process_dpi_unaware
+import sys
 
-# Must precede pyglet (pyglet forces per-monitor DPI awareness at import time).
-set_process_dpi_unaware()
+from engine.dpi_bootstrap import set_game_dpi_mode, set_process_dpi_unaware
+
+# Must precede pyglet (pyglet forces per-monitor DPI awareness at import time). The editor is always DPI-unaware; the
+# game may opt in to native pixels (engine.dpi_bootstrap).
+if "--edit" in sys.argv[1:]:
+    set_process_dpi_unaware()
+else:
+    set_game_dpi_mode()
 
 import argparse  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
-import sys  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 import warnings  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 from collections import deque  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 from typing import Any, Dict  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import

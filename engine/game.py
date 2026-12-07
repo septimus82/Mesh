@@ -448,6 +448,11 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             if resizable is not None
             else (getattr(config, "resizable", True) if config is not None else True)
         )
+        style: str | None = None
+        if getattr(config, "_mesh_launch_mode", None) != "editor":  # (the player's window; never Studio's or the editor's)
+            from engine.window_settings import startup_window
+
+            width, height, fullscreen, style = startup_window(width, height, fullscreen)
         super().__init__(
             width=width,
             height=height,
@@ -455,7 +460,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             fullscreen=fullscreen,
             vsync=vsync,
             resizable=resolved_resizable,
+            **({"style": style} if style else {}),
         )
+        if style:
+            self.set_location(0, 0)  # (borderless at screen size: over the whole screen)
         if not getattr(self, "visible", True):  # a hidden window is a test or tool's, never a person's
             mark_automation()
         set_min = getattr(self, "set_minimum_size", None)

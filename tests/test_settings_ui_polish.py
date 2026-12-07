@@ -130,7 +130,7 @@ def test_every_settings_row_fits_its_panel_at_any_window_size(size: tuple[int, i
     menu.window.width, menu.window.height = size
     menu._invalidate_layout()
     layout = menu.layout_current_state()
-    panel = menu._panel_bounds(height_scale=0.66, min_height=400.0, max_height=520.0)
+    panel = menu._panel_bounds(height_scale=0.84, min_height=400.0, max_height=560.0)
     for target in layout.hit_targets:
         assert panel.bottom <= target.rect.bottom and target.rect.top <= panel.top, (size, target.action_id)
 
