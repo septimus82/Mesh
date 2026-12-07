@@ -15,7 +15,8 @@ the fixed camera's 2D view and half elsewhere on a 2560 x 1440 px map, the playe
 still at the map's centre. Textures: 20 single frames cropped from five of Mesh's starter sheets (static, moving), or
 4-frame walk clips over those sheets (animated: 80 distinct frames), so batches are mixed (``--textures N`` uses only
 the first N of the 20, e.g. 1 for a single-texture variant). ``moving``: the tool sets
-each entity's position from a seeded circle of the frame index before each update (outside the timed region).
+each entity's position from a seeded circle of the frame index before each update, OUTSIDE the timed region: no
+movement, physics or behaviour cost is measured, only what the moved sprites cost the engine's update and draw.
 Fixed dt (1/60 s) per update; no workload reads the wall clock. No audio (pyglet's silent driver), hidden windows only.
 
 The run starts with ``--spin-up`` seconds of discarded frames (spin_up: the first scenario ran slow without). A scenario
@@ -27,15 +28,25 @@ the timing), so the load's garbage is not collected inside measured frames. Thei
 the counting wrappers cost time. Free RAM is checked before each scenario; below ``--min-free-gb`` the run stops
 cleanly and writes what it has.
 
+Three different times, not to be confused:
+* serialized frame time (frame_ms): CPU update + CPU draw + waiting for the GPU to finish, every frame, one after
+  another. CPU and GPU never overlap, so 1000 / frame_ms is a pessimistic FPS.
+* GPU timing span (gpu_ms): the timer query around the draw. It includes the GPU idling while the CPU feeds it, so it
+  is not GPU busy time; it also moves with the GPU's clock state, which the tool does not control.
+* actual gameplay performance: not measured by this tool. In the running game the CPU's next frame overlaps the GPU's
+  last one, vsync is on, and game logic, behaviours and physics run; none of that is in these numbers.
+
 How each metric is measured (also in summary.json "methods"):
 * update_ms / draw_ms: the engine's own PerfStats samples (GameWindow.on_update / on_draw, CPU wall time).
-* frame_ms: wall time from before on_update to after the GPU finished (the timer query's result, ctx.finish()) and
-  arcade's ctx.gc() ran (what Window.flip() runs; the hidden window's buffers are never swapped). Mean FPS =
-  1000 / mean frame_ms.
+* frame_ms: serialized frame time: wall time from before on_update to after the GPU finished (the timer query's
+  result, ctx.finish()) and arcade's ctx.gc() ran (what Window.flip() runs; the hidden window's buffers are never
+  swapped). Mean FPS = 1000 / mean frame_ms: pessimistic, not gameplay FPS (CPU and GPU serialized, no vsync).
+  The "moving" repositioning runs before the timed region starts.
 * gpu_ms: a GL_TIME_ELAPSED query (arcade ctx.query) around on_draw; "not measurable" with the reason when the context
   has no timer queries. Software renderers (llvmpipe) are flagged untrusted. It is the span on the GPU's timeline from
   the frame's first command to its last, so it includes the GPU idling while a slow CPU feeds it: for a CPU-bound frame
-  it is an upper bound on GPU work, not GPU busy time.
+  it is an upper bound on GPU work, not GPU busy time. It also scales with the GPU's clock state (power management),
+  which the tool does not pin: an identical workload can read several times lower when the GPU happens to be clocked up.
 * gpu_tail_ms: wall time from on_draw returning to the GPU finishing (the query's result, ctx.finish()): GPU work not
   hidden behind the CPU's submission (a lower bound on GPU work).
 * draw_calls: GL draw calls counted by wrapping every binding, in the loaded pyglet and arcade modules, of each
@@ -54,6 +65,10 @@ How each metric is measured (also in summary.json "methods"):
 * process memory: Windows GetProcessMemoryInfo (working set = RSS, peak working set for the process so far, private).
 * VRAM: GL_NVX_gpu_memory_info (device-wide, all processes) or GL_ATI_meminfo (free pools), else "not measurable".
   Reported as the change over each pass (start to end) and as the device-wide absolute.
+* moving: the tool sets the sprites' positions before each frame's timed region starts; movement, physics and
+  behaviour cost is not included, only the update and draw cost of sprites that moved.
+* gameplay performance: not measured. frame_ms serializes CPU and GPU with no vsync; gpu_ms is a span that includes
+  GPU idle and follows the GPU's clock state. In the running game CPU and GPU overlap, vsync is on and game logic runs.
 """
 
 from __future__ import annotations
@@ -253,14 +268,16 @@ def summary_markdown(meta: dict[str, Any], scenarios: list[dict[str, Any]]) -> s
              f"- VRAM: {meta.get('vram_start', {}).get('source') or 'not measurable: ' + str(meta.get('vram_start', {}).get('reason'))}",
              f"- Textures: {_textures_line(meta.get('args', {}).get('textures'))}",
              "", "Reading the table (times in ms; every method is in summary.json \"methods\"):",
-             "- frame = update + draw + waiting for the GPU + ctx.gc(), one after another: CPU and GPU work serialized, so "
-             "mean FPS (1000 / mean frame) is pessimistic.",
-             "- GPU span: the timer query, including the GPU idling while the CPU submits (an upper bound when CPU-bound); "
-             "GPU tail: GPU work left after on_draw returned (a lower bound).",
+             "- frame = serialized frame time: update + draw + waiting for the GPU + ctx.gc(), one after another, CPU and "
+             "GPU never overlapping, so mean FPS (1000 / mean frame) is pessimistic.",
+             "- GPU span: the timer query around the draw, including the GPU idling while the CPU submits (an upper bound "
+             "when CPU-bound) and moving with the GPU's clock state, which is not pinned; GPU tail: GPU work left after "
+             "on_draw returned (a lower bound).",
+             "- Not measured: actual gameplay performance (CPU and GPU overlap, vsync on, game logic and physics run).",
              "- visible: 2D, sprites past the engine's camera cull (its render_sprites_submitted); HD-2D, billboards with a "
              "corner on screen (the HD-2D renderer culls nothing and draws every sprite).",
-             "- moving: the tool repositions the sprites each frame (no physics, no behaviours): the render cost of moved "
-             "sprites, not of game logic.",
+             "- moving: the tool repositions the sprites before each frame's timed region (no physics, no behaviours): "
+             "the update and render cost of moved sprites; movement and physics cost is not included.",
              f"- p-values are '-' (n/a) when too few samples lie above them; repeat spread = (highest - lowest) / lowest of "
              f"the repeats' frame p50s, **bold** above {SPREAD_FLAG:.0%}.",
              "- VRAM: device-wide used (every process) at the end, and its change over each pass (median).", "",

@@ -123,5 +123,6 @@ def test_summary_markdown_has_one_row_per_scenario_and_reports_an_abort() -> Non
 def test_every_metric_has_its_method_recorded() -> None:
     methods = rb.methods()
     for key in ("update_ms / draw_ms", "frame_ms", "gpu_ms", "gpu_tail_ms", "draw_calls", "visible", "GL objects",
-                "percentiles", "repeat spread", "gc_collections", "process memory", "VRAM"):
+                "percentiles", "repeat spread", "gc_collections", "process memory", "VRAM", "moving",
+                "gameplay performance"):
         assert methods.get(key), key
