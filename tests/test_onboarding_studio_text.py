@@ -1,0 +1,28 @@
+"""First-run guidance describes Mesh Studio (what `mesh edit` opens), not the legacy editor's Creator Mode."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from mesh_cli.blank_project import create_blank_project
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.integration
+def test_new_project_next_steps_describe_studio(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert create_blank_project("onb_game", tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "Mesh Studio" in out and "F4" in out
+    assert "Shift+F5" not in out and "Creator Mode" not in out
+
+
+def test_readme_and_hd2d_preview_do_not_send_studio_users_to_creator_mode() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    line = next(ln for ln in readme.splitlines() if ln.startswith("4. **Edit it:**"))
+    assert "Mesh Studio" in line and "Shift+F5" not in line and "Creator Mode" not in line
+    preview = (ROOT / "docs" / "hd2d_preview.md").read_text(encoding="utf-8")
+    assert "Studio has no controls for the gameplay camera" not in preview
+    assert "Camera and sun..." in preview
