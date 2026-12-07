@@ -120,10 +120,27 @@ def test_a_win32_call_that_rejects_its_argument_is_logged_not_raised(monkeypatch
     fake = SimpleNamespace(ArgumentError=ctypes.ArgumentError, c_void_p=lambda value: value,
                            windll=SimpleNamespace(user32=SimpleNamespace(SetProcessDpiAwarenessContext=refuse)))
     logged: list[str] = []
-    monkeypatch.setattr(dpi_bootstrap, "ctypes", fake)
+    monkeypatch.setitem(sys.modules, "ctypes", fake)  # (imported where it is used)
     monkeypatch.setattr(swallowed_exceptions, "_log_swallow", lambda tag, *_a, **_k: logged.append(tag))
     assert dpi_bootstrap._win32_set_awareness(-4, 2) is False
     assert logged == ["DPI-001"]
+
+
+@pytest.mark.integration
+def test_the_engine_imports_on_a_python_without_ctypes() -> None:
+    """dpi_bootstrap is on every engine import path (engine.optional_arcade), a web build's too (CPython-wasm may
+    have no ctypes): it imports, and its Win32 call just reports that nothing was set."""
+    import os
+    import subprocess
+    from pathlib import Path
+
+    probe = ("import sys; sys.modules['ctypes'] = None; from engine import dpi_bootstrap; "
+             "assert dpi_bootstrap._win32_set_awareness(-1, 0) is False; "
+             "dpi_bootstrap.set_process_dpi_unaware(); print('ok')")
+    repo = Path(__file__).resolve().parents[1]
+    out = subprocess.run([sys.executable, "-c", probe], cwd=repo, capture_output=True, text=True, timeout=60,
+                         env={**os.environ, "PYTHONPATH": str(repo)})
+    assert out.returncode == 0 and out.stdout.strip() == "ok", out.stderr
 
 
 @pytest.mark.fast
