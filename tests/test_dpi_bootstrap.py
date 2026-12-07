@@ -107,6 +107,26 @@ def test_native_pixels_is_reported_only_when_windows_took_it(tmp_path, monkeypat
 
 
 @pytest.mark.fast
+def test_a_win32_call_that_rejects_its_argument_is_logged_not_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every game runs this first, older main.py files too: a Windows that rejects the call never stops the game."""
+    import ctypes
+    from types import SimpleNamespace
+
+    from engine import dpi_bootstrap, swallowed_exceptions
+
+    def refuse(_value: object) -> int:
+        raise ctypes.ArgumentError("argument 1: wrong type")
+
+    fake = SimpleNamespace(ArgumentError=ctypes.ArgumentError, c_void_p=lambda value: value,
+                           windll=SimpleNamespace(user32=SimpleNamespace(SetProcessDpiAwarenessContext=refuse)))
+    logged: list[str] = []
+    monkeypatch.setattr(dpi_bootstrap, "ctypes", fake)
+    monkeypatch.setattr(swallowed_exceptions, "_log_swallow", lambda tag, *_a, **_k: logged.append(tag))
+    assert dpi_bootstrap._win32_set_awareness(-4, 2) is False
+    assert logged == ["DPI-001"]
+
+
+@pytest.mark.fast
 def test_native_pixels_never_comes_too_late_or_off_windows(
         tmp_path, monkeypatch: pytest.MonkeyPatch, fresh_bootstrap: list[tuple[int, int]]) -> None:
     from engine import dpi_bootstrap

@@ -23,6 +23,7 @@ the setting does nothing. Mesh Studio and the editor never call
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import sys
@@ -43,8 +44,6 @@ _native = False
 def _win32_set_awareness(context: int, process_awareness: int) -> bool:
     """Set the process's DPI awareness; whether Windows took it (it refuses once awareness is set)."""
     try:
-        import ctypes
-
         ctypes_module = cast(Any, ctypes)
         user32 = ctypes_module.windll.user32
         set_context = getattr(user32, "SetProcessDpiAwarenessContext", None)
@@ -54,7 +53,11 @@ def _win32_set_awareness(context: int, process_awareness: int) -> bool:
         shcore = ctypes_module.windll.shcore
         set_awareness = getattr(shcore, "SetProcessDpiAwareness", None)
         return set_awareness is not None and set_awareness(process_awareness) == 0
-    except (AttributeError, OSError):  # (no windll / no such API: an old or unusual Windows; the caller decides)
+    except (AttributeError, OSError, ctypes.ArgumentError):  # (no windll / no such API / a refused argument: an
+        # old or unusual Windows; the caller decides)
+        from engine.swallowed_exceptions import _log_swallow
+
+        _log_swallow("DPI-001", "engine.dpi_bootstrap: DPI awareness call unavailable")
         return False
 
 
