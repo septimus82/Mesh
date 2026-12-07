@@ -430,6 +430,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         resizable: bool | None = None,
         config: EngineConfig | None = None,
         config_path: str = "config.json",
+        player_window: bool = False,
     ) -> None:
         """Initialize the game window and all engine subsystems.
 
@@ -442,12 +443,26 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             resizable: Allow the OS window to be resized. None uses config/default.
             config: Pre-loaded EngineConfig, or None to use defaults.
             config_path: Path to config.json for runtime reference.
+            player_window: A game's own window (its main.py): made, and changed, as the player's window settings say
+                (engine.window_settings). Tools, ``mesh play`` and Studio leave it off: their window is the size asked.
         """
         resolved_resizable = (
             resizable
             if resizable is not None
             else (getattr(config, "resizable", True) if config is not None else True)
         )
+        style: str | None = None
+        # (never Studio's or the editor's window, whatever the caller says)
+        self.player_window = player_window and getattr(config, "_mesh_launch_mode", None) != "editor"
+        if self.player_window:
+            from engine.window_settings import startup_window
+
+            # (the player's settings are the launched project's: pin its root first, as below, or they'd be read
+            # from wherever the engine is)
+            launch_dir = getattr(config, "_config_base_dir", None)
+            if launch_dir and is_standalone_project_root(Path(str(launch_dir))):
+                pin_launched_project_root(Path(str(launch_dir)), config=config)
+            width, height, fullscreen, style = startup_window(width, height, fullscreen)
         super().__init__(
             width=width,
             height=height,
@@ -455,7 +470,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             fullscreen=fullscreen,
             vsync=vsync,
             resizable=resolved_resizable,
+            **({"style": style} if style else {}),
         )
+        if style:
+            self.set_location(0, 0)  # (borderless at screen size: over the whole screen)
         if not getattr(self, "visible", True):  # a hidden window is a test or tool's, never a person's
             mark_automation()
         set_min = getattr(self, "set_minimum_size", None)

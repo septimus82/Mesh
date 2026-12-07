@@ -34,6 +34,9 @@ class EngineConfig:
     fullscreen: bool = False
     vsync: bool = True
     resizable: bool = True
+    # Read raw by the game's main.py before the engine loads (engine.dpi_bootstrap.set_game_dpi_mode); kept here so
+    # the loader knows the key.
+    native_pixels: bool = False
 
     start_scene: str = "scenes/cellar.json"
     main_menu_scene: str | None = None

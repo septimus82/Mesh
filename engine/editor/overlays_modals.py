@@ -89,6 +89,11 @@ def toggle(self: Any) -> None:
 
 
 def _enable_editor_mode(self: Any) -> None:
+    from engine.dpi_bootstrap import native_pixels_active  # noqa: PLC0415
+
+    if native_pixels_active():  # (every way into the legacy editor ends here; it is laid out DPI-unaware only)
+        _EDITOR_LOGGER.warning("[Editor] Not opened: the legacy editor can't run in a native-pixels game process")
+        return
     self.active = True
     _EDITOR_LOGGER.info("[Editor] Mode ENABLED")
     self.window.paused = True

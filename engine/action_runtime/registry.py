@@ -10,6 +10,7 @@ from engine.constants import (
     EVENT_QUEST_LOG_CLOSED,
     EVENT_QUEST_LOG_OPENED,
 )
+from engine.dpi_bootstrap import native_pixels_active
 from engine.swallowed_exceptions import _log_swallow
 from engine.ui import maybe_enqueue_lighting_toggle_tip
 
@@ -21,7 +22,10 @@ def _noop(_window: object) -> None:
 def legacy_editor_allowed(window: object) -> bool:
     """Whether F4 may open the legacy editor in this window. Mesh Studio is the editor: a game launch (``mesh play``,
     a standalone game) doesn't drop into the legacy editor unless asked for with ``MESH_LEGACY_EDITOR=1``. An editor
-    launch (``mesh edit`` on a project without a world) keeps it, and an open editor can always be left."""
+    launch (``mesh edit`` on a project without a world) keeps it, and an open editor can always be left. Never in a
+    native-pixels game process (engine.dpi_bootstrap): the editor is laid out DPI-unaware only."""
+    if native_pixels_active():
+        return False
     editor = getattr(window, "editor_controller", None)
     if editor is not None and (bool(getattr(editor, "active", False))
                                or bool(getattr(getattr(editor, "play_session", None), "is_playing", False))):

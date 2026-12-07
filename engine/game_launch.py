@@ -32,6 +32,11 @@ def launch_editor(
 
     ``MESH_LEGACY_EDITOR=1`` forces the legacy editor.
     """
+    from engine.dpi_bootstrap import native_pixels_active  # noqa: PLC0415
+
+    if native_pixels_active():  # (a game's process: Studio and the editor are laid out DPI-unaware only)
+        print("[Mesh][CLI] Error: the editor can't open in a native-pixels game process; start it with `mesh edit`.")
+        return 1
     root = resolve_project_root(project_root)
     config_path = root / "config.json"
     if not config_path.is_file():

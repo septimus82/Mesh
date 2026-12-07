@@ -158,9 +158,14 @@ go to their own application-data folder, under the game's `game_id` (from `confi
   (`engine.user_dir_guard`). The policy is in `engine.save_runtime.storage`.
 
 **Where an exported game keeps its player's settings (H9.1).** The settings are music, effects and ambience
-volumes, fog and calmer flickering. They go in `user_settings.json`, beside `saves` in the same per-player game
-folder (`%APPDATA%\MeshMind Studios\<game id>\user_settings.json` and so on).
+volumes, fog, calmer flickering, the window (`window_mode`: windowed, fullscreen or borderless; `window_size`) and
+Text Size (`text_scale`). They go in `user_settings.json`, beside `saves` in the same per-player game folder
+(`%APPDATA%\MeshMind Studios\<game id>\user_settings.json` and so on).
 
+- **Window rows in older projects:** the window settings apply only to a window the game's `main.py` makes with
+  `GameWindow(..., player_window=True)`. New projects' `main.py` does; an older project adds `player_window=True` to
+  its `GameWindow(...)` call, or its players don't get the Window and Window Size rows (see
+  [capabilities](capabilities.md#window-and-screen)).
 - **Precedence:** a path given in code, then `MESH_RUNTIME_SETTINGS_PATH`, then this file. `MESH_SAVE_DIR` doesn't
   move it. A project keeps `user_settings.json` in its own folder, as before.
 - **Settings from older exports:** a `user_settings.json` an export made before H9.1 kept in its installation is

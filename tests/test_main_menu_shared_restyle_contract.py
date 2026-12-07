@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 
 import engine.ui_overlays.main_menu_overlay as main_menu_module
+from engine.ui_overlays._settings_data import settings_rows
 from engine.ui_overlays.main_menu_overlay import (
     MainMenuOverlay,
     compute_menu_panel_layout,
@@ -135,7 +136,7 @@ def test_settings_draws_cards_with_values_and_selected_highlight() -> None:
     assert ("text", "60%") in events
     assert ("text", "ON") in events
     assert ("text", "OFF") in events
-    assert _card_fill_count(events) == len(main_menu_module.SETTINGS_ROWS)
+    assert _card_fill_count(events) == len(settings_rows(overlay.window))  # (a card per row this window shows)
     assert next(call for call in text_calls if call["text"] == "Fog")["bold"] is True
 
 

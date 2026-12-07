@@ -1,12 +1,17 @@
 """Main entry point for the Mesh 2D game engine demo."""
 
-from engine.dpi_bootstrap import set_process_dpi_unaware
+import sys
 
-# Must precede pyglet (pyglet forces per-monitor DPI awareness at import time).
-set_process_dpi_unaware()
+from engine.dpi_bootstrap import set_game_dpi_mode, set_process_dpi_unaware
+
+# Must precede pyglet (pyglet forces per-monitor DPI awareness at import time). The editor is always DPI-unaware; the
+# game may opt in to native pixels (engine.dpi_bootstrap).
+if "--edit" in sys.argv[1:]:
+    set_process_dpi_unaware()
+else:
+    set_game_dpi_mode()
 
 import argparse  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
-import sys  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 import warnings  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 from collections import deque  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 from typing import Any, Dict  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
@@ -41,7 +46,7 @@ from engine.game_runtime.scene_flow import start_game  # noqa: E402 # REASON: DP
 
 def main() -> None:
     """Initialize Arcade, load the test scene, and start the game loop."""
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)  # (exactly --edit: as the DPI choice above)
     parser.add_argument(
         "--edit",
         action="store_true",
@@ -62,6 +67,7 @@ def main() -> None:
         vsync=config.vsync,
         config=config,
         config_path="config.json",
+        player_window=True,  # (the player's window settings: a game, not a tool)
     )
 
     # The main menu, else the world's start room and spawn, else config.start_scene (as mesh play does).

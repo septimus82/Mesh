@@ -11,7 +11,7 @@ from engine.logging_tools import get_logger
 from ..text_draw import TextCache, draw_text_cached
 from ..ui_theme import UiStyle
 from . import game_theme
-from ._settings_data import SETTINGS_ROWS, toast_settings_not_saved, toast_settings_saved
+from ._settings_data import SETTINGS_ROWS, choice_text, cycle_choice, settings_rows, toast_settings_not_saved, toast_settings_saved
 from .common import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from .widgets import Button, DrawInstruction, Label, Padding, Panel, Rect, ScrollList, Slider, Toggle, VStack
 
@@ -88,6 +88,8 @@ class PauseMenu(UIElement):
         self.save_slots: list[str] = []
         self.selected_save_index = 0
         self._settings_index = 0
+        self._SETTINGS_ROWS = settings_rows(window)  # (no window rows in tools or Studio's play-tests)
+        self._settings_first = 0  # the first settings row shown, when they don't all fit
         self._text_cache = TextCache()
         self._main_menu_buttons: list[Button] = []
         self._last_layout: PauseMenuLayout | None = None
@@ -104,6 +106,8 @@ class PauseMenu(UIElement):
             "ambience_volume": Slider(label="Ambience Volume", value=1.0, step=0.01, height=50.0, label_size=26.0),
             "fog_enabled": Toggle(label="Fog", value=False, height=30.0),
             "reduced_flicker": Toggle(label="Calmer Flickering", value=False, height=30.0),
+            **{key: Button(text=label, action_id=f"pause.settings.{key}", font_size=16, height=30.0)
+               for key, label, kind in SETTINGS_ROWS if kind == "choice"},  # "Window: Windowed": click or Left/Right
             "back": Button(text="Back", action_id="pause.settings.back", font_size=18, height=34.0),
         }
 
@@ -316,22 +320,24 @@ class PauseMenu(UIElement):
         )
 
     def _layout_settings(self) -> PauseMenuLayout:
-        panel_bounds = self._panel_bounds(height_scale=0.66, min_height=400.0, max_height=520.0)  # three sliders
+        panel_bounds = self._panel_bounds(height_scale=0.84, min_height=400.0, max_height=560.0)  # all rows at 600 px
         settings = self._runtime_settings()
         self._sync_settings_widgets(settings)
         title = Label(text="SETTINGS", font_size=28, color_token="white", height=44.0)
         rows: list[Any] = [title]
         hit_targets: list[PauseHitTarget] = []
-        for index, (key, _label, kind) in enumerate(self._SETTINGS_ROWS):
+        padding = self._padding(18.0, panel_bounds)
+        shown = self._shown_settings(panel_bounds.height - padding.top - padding.bottom - title.preferred_height())
+        for index, (key, _label, kind) in shown:
             widget = self._settings_widgets[key]
             if isinstance(widget, Button):
                 widget.text_color_token = "yellow" if index == self._settings_index else "gray"
                 widget.bg_style_token = "selected" if index == self._settings_index else "idle"
             rows.append(widget)
         stack = VStack(children=rows, spacing=10.0, align="stretch")
-        result = Panel(children=[stack], padding=self._padding(18.0, panel_bounds), bg_style_token="pause_panel").layout(panel_bounds)
+        result = Panel(children=[stack], padding=padding, bg_style_token="pause_panel").layout(panel_bounds)
         instructions = list(result.instructions)
-        for index, (key, _label, _kind) in enumerate(self._SETTINGS_ROWS):
+        for index, (key, _label, _kind) in shown:
             widget = self._settings_widgets[key]
             rect = getattr(widget, "last_rect", None)
             if isinstance(rect, Rect):
@@ -347,6 +353,23 @@ class PauseMenu(UIElement):
             instructions=instructions,
             hit_targets=hit_targets,
         )
+
+    def _shown_settings(self, room: float) -> list[tuple[int, tuple[str, str, str]]]:
+        """The settings rows that fit ``room`` (below the title): all of them when there's room, else a run of them
+        that holds the chosen one. The run stays put while the chosen row is in it (a click never moves the row under
+        the pointer) and moves only as far as needed when the choice leaves it."""
+        heights = [self._settings_widgets[key].preferred_height() + 10.0 for key, _label, _kind in self._SETTINGS_ROWS]
+        chosen = self._clamp_index(self._settings_index, len(heights))
+        first = min(self._settings_first, chosen)
+        while first < chosen and sum(heights[first:chosen + 1]) > room + 1e-6:
+            first += 1
+        while first > 0 and sum(heights[first - 1:]) <= room + 1e-6:  # (room for more: no gap left below the last)
+            first -= 1
+        last = chosen + 1
+        while last < len(heights) and sum(heights[first:last + 1]) <= room + 1e-6:
+            last += 1
+        self._settings_first = first
+        return list(enumerate(self._SETTINGS_ROWS))[first:last]
 
     def _decorate_settings_row(
         self,
@@ -399,6 +422,10 @@ class PauseMenu(UIElement):
         calm = self._settings_widgets["reduced_flicker"]
         if isinstance(calm, Toggle):
             calm.value = bool(getattr(settings, "reduced_flicker", False))
+        for key, label, kind in self._SETTINGS_ROWS:
+            widget = self._settings_widgets[key]
+            if kind == "choice" and isinstance(widget, Button):
+                widget.text = f"{label}: {choice_text(self.window, settings, key)}"
 
     def _save_action_id(self, row_index: int) -> str:
         if row_index < len(self.save_slots):
@@ -725,6 +752,10 @@ class PauseMenu(UIElement):
             setattr(settings, key, next_value)
             self._apply_runtime_settings()
             return True
+        if kind == "choice":
+            cycle_choice(self.window, settings, key, -1 if value is not None and float(value) < 0 else 1)
+            self._apply_runtime_settings()
+            return True
         return False
 
     def _new_save_slot_name(self) -> str:
@@ -759,6 +790,8 @@ class PauseMenu(UIElement):
 
     def _adjust_setting(self, delta: float) -> bool:
         key, _label, kind = self._SETTINGS_ROWS[self._settings_index]
+        if kind == "choice":  # (Left/Right: the previous/next option; the value is only its direction)
+            return self._activate_action(self._settings_action_id(key), value=-1.0 if delta < 0 else 1.0)
         if kind != "slider":
             return True
         settings = self._runtime_settings()
@@ -819,6 +852,13 @@ class PauseMenu(UIElement):
         if not self.visible:
             return False
         layout = self.layout_current_state()
+        if self.state == "settings" and scroll_y:
+            # (rows that don't all fit: the wheel walks through them, stopping at the first and last rather than
+            # wrapping as the arrow keys do: a wheel spun on past Back would jump to the top)
+            step = -1 if scroll_y > 0 else 1
+            if 0 <= self._settings_index + step < len(self._SETTINGS_ROWS):
+                return self._move_selection(step)
+            return True
         if self.state not in {"save", "load"}:
             return True
         viewport = layout.list_viewport
