@@ -92,6 +92,7 @@ class PatternAttacker(Behaviour):
         self.hurt_clip = str(c.get("hurt_clip", "hurt") or "")
         self.pack = str(c.get("pack", "") or "").strip()
         self._hit_by: str | None = None  # (pack only: the attacker's name from a combat_hit naming this entity)
+        self._hit_mate = ""  # (with _hit_by: the id of the beaten packmate it came from; empty: it was hit itself)
         self._mate_ids: frozenset[str] | None = None  # (pack only: its packmates' ids, read on its first update)
         self.patterns: list[AttackPattern] = []
         for raw in c.get("patterns") or []:
@@ -176,8 +177,9 @@ class PatternAttacker(Behaviour):
         self._emit("enemy_engaged", pack=self.pack)
         return True
 
-    def _alert_pack(self, target: Any) -> None:
-        """One alert to every other member of the pack in the room, in stable entity id order."""
+    def _alert_pack(self, target: Any, settles: str = "") -> None:
+        """One alert to every other member of the pack in the room, in stable entity id order. ``settles``: the beaten
+        packmate's id this alert answers, so no other member answers it again (one alert round per death)."""
         if not self.pack:
             return
         controller = getattr(self.window, "scene_controller", None)
@@ -188,6 +190,8 @@ class PatternAttacker(Behaviour):
                 mates.append(mate)
         for mate in sorted(mates, key=lambda b: (str(getattr(b.entity, "mesh_id", "") or ""),
                                                  str(getattr(b.entity, "mesh_name", "") or ""))):
+            if settles and mate._hit_mate == settles:
+                mate._hit_by, mate._hit_mate = None, ""
             mate.join(target)
 
     def _attacker_named(self, name: str) -> Any | None:
@@ -210,8 +214,9 @@ class PatternAttacker(Behaviour):
     def _read_mates(self) -> frozenset[str]:
         """Its packmates' ids, read once (on its first update, all built): a beaten one is gone from the room before its
         combat_death arrives."""
-        # ponytail: read once per room build; a packmate spawned later isn't known here (its killing blow then alerts
-        # no one; re-read on spawn if packs ever spawn in mid-room)
+        # ponytail: read once, on its first update; a packmate spawned later isn't known here, and a member whose update
+        # hasn't run yet (killed while paused before the room's first frame) knows none: that killing blow then alerts
+        # no one. Re-read on spawn (and read at build) if packs ever spawn mid-room.
         if self._mate_ids is None:
             controller = getattr(self.window, "scene_controller", None)
             ids = set()
@@ -233,9 +238,11 @@ class PatternAttacker(Behaviour):
         if not self.pack or not isinstance(payload, dict) or not alive(self.entity) or getattr(self.entity, "frozen", False):
             return
         kind, target_id = getattr(event, "type", None), str(payload.get("target_id") or "")
-        if (kind == EVENT_COMBAT_HIT and own_id and target_id == own_id) or (
-                kind == EVENT_COMBAT_DEATH and target_id and target_id in (self._mate_ids or ())):
-            self._hit_by = str(payload.get("attacker") or "")
+        if kind == EVENT_COMBAT_HIT and own_id and target_id == own_id:
+            self._hit_by, self._hit_mate = str(payload.get("attacker") or ""), ""
+        elif (kind == EVENT_COMBAT_DEATH and target_id and target_id in (self._mate_ids or ())
+              and self._hit_by is None):  # (its own hit, pending, comes first: that provokes it)
+            self._hit_by, self._hit_mate = str(payload.get("attacker") or ""), target_id
 
     # ------------------------------------------------------------------ per frame
     def blocked(self) -> bool:
@@ -253,7 +260,7 @@ class PatternAttacker(Behaviour):
         if not alive(self.entity):  # hidden or beaten: an attack under way is dropped, nothing left on the ground
             self.body.mesh_telegraph = None
             self.run = None
-            self._hit_by = None  # (a hit from before it was hidden isn't taken up when it is shown again)
+            self._hit_by, self._hit_mate = None, ""  # (a hit from before it was hidden isn't taken up when shown)
             return
         if self.pack:
             self._read_mates()
@@ -268,11 +275,13 @@ class PatternAttacker(Behaviour):
                 self._play(self.hurt_clip, ticks(0.25))
         self._hp = hp
         if self._hit_by is not None:  # (pack only) it or a beaten packmate was hurt by a target: the pack engages it
-            hitter, self._hit_by = self._attacker_named(self._hit_by), None
+            hitter, dead = self._attacker_named(self._hit_by), self._hit_mate
+            self._hit_by, self._hit_mate = None, ""
             if hitter is not None and self.target is None:  # (engaged already: its pack was alerted then)
-                self.provoked = True
+                if not dead:  # hurt itself: provoked; a packmate's death provokes it only if it joins
+                    self.provoked = True
                 self.join(hitter)
-                self._alert_pack(hitter)
+                self._alert_pack(hitter, settles=dead)
         self._acc = min(self._acc + max(0.0, dt), MAX_TICKS_PER_FRAME / TICK_HZ)
         while self._acc >= 1.0 / TICK_HZ:
             self._acc -= 1.0 / TICK_HZ

@@ -294,3 +294,47 @@ def test_a_hit_taken_up_only_while_shown() -> None:
     hit.entity.visible = True
     room.update(3)
     assert hit.target is None and room.bus.engaged() == []
+
+
+def test_a_packmates_death_never_provokes_a_member_that_cannot_join() -> None:
+    """A gated member behind a wall misses the killing blow: no engagement, no provocation; later, with its flag still
+    unset, the hero walks into its aggro_range and it still doesn't engage."""
+    room = Room()
+    room.window.get_flag = lambda name: False
+    room.hero.center_x = -120.0
+    weak = room.enemy("Weak", 100.0, pack="north", hp=5.0)
+    gated = room.enemy("Gated", 174.0, pack="north", require_flag="alarm", leash_range=400.0)
+    wall = _sprite("Wall", 150.0, tag="", eid="wall")
+    wall.width, wall.height = 8.0, 400.0
+    room.window.scene_controller.solid_sprites = [wall]
+    room.update()
+    _hit(room, weak, amount=10.0)
+    room.update()
+    assert gated.target is None and not gated.provoked and not gated.hostile()
+    room.window.scene_controller.solid_sprites = []
+    room.hero.center_x = 60.0  # 114 px off: inside its aggro_range, in sight
+    room.update(5)
+    assert gated.target is None and room.bus.engaged() == []
+
+
+def test_one_death_is_one_alert_round(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Three survivors none can join (the hero beyond their leash): the first to take the death up alerts the others
+    once, and they don't answer it again (no survivors x survivors joins)."""
+    joins: list[str] = []
+    real_join = PatternAttacker.join
+
+    def counted(self: PatternAttacker, target: Any) -> bool:
+        joins.append(self.entity.mesh_name)
+        return real_join(self, target)
+
+    monkeypatch.setattr(PatternAttacker, "join", counted)
+    room = Room()
+    room.hero.center_x = -120.0
+    weak = room.enemy("Weak", 100.0, pack="north", hp=5.0, eid="w")
+    for name in ("a", "b", "c"):
+        room.enemy(name, 174.0, pack="north", leash_range=64.0, eid=name)
+    room.update()
+    _hit(room, weak, amount=10.0)
+    room.update(3)
+    assert joins == ["a", "b", "c", "Weak"]  # a takes it up (its own join), then one alert to b, c (and the beaten w)
+    assert room.bus.engaged() == []
