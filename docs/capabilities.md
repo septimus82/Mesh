@@ -35,7 +35,7 @@ without a line here.
   2D, like `cutaway`).
 - **Model sources** - the model catalogue, Studio's model picker and `place_structure` use the project's own `.glb` files;
   any folder holding `bundle_manifest.json` (an exported build kept inside the project) is never a model source, and a
-  model there is refused.
+  model there is refused; `mesh doctor` warns for a room's structure that already points into one.
 - **Room size** - grow a flat HD-2D room east and north up to 256 m: `expand_hd2d_room`.
 - **Gameplay camera** - long-lens follow camera clamped to the room: `settings.hd2d.camera` (pitch, fov, distance,
   height, ortho, follow, bounds); Studio **Camera and sun...**; room edit `set_hd2d_camera` (presets outdoor, indoor,

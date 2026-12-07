@@ -344,12 +344,33 @@ def in_export_folder(root: str | Path, rel: str) -> bool:
     a build copy of the game is never a source of models, only the project's own files are."""
     from engine.repo_root import EXPORTED_GAME_MARKER  # noqa: PLC0415
 
-    folder = Path(root)
-    for part in rel.replace("\\", "/").split("/")[:-1]:
+    base = Path(root).resolve()
+    inside = rel.replace("\\", "/")
+    try:  # a link into an in-project build is followed first
+        inside = (base / rel).resolve().relative_to(base).as_posix()
+    except (ValueError, OSError):
+        pass
+    folder = base
+    for part in inside.split("/")[:-1]:
         folder = folder / part
         if (folder / EXPORTED_GAME_MARKER).is_file():
             return True
     return False
+
+
+def export_model_warnings(root: str | Path, scene_data: dict[str, Any], scene_label: str) -> list[str]:
+    """One warning per structure of the room whose model lies in an exported build kept inside the project: it loads
+    now, but deleting the build would silently drop the structure (scatter models are the engine's own kit)."""
+    hd2d = (scene_data.get("settings") or {}).get("hd2d")
+    items = hd2d.get("structures") if isinstance(hd2d, dict) else None
+    found = []
+    for i, item in enumerate(items if isinstance(items, list) else []):
+        model = item.get("model") if isinstance(item, dict) else None
+        if isinstance(model, str) and in_export_folder(root, model):
+            name = item.get("id") or f"#{i}"
+            found.append(f"{scene_label}: structure '{name}' uses '{model}', inside an exported build of the game; "
+                         "use the project's own copy of the model.")
+    return found
 
 
 def model_problem(root: str | Path, model: str) -> str | None:
