@@ -89,7 +89,7 @@ def _frames(t: dict[str, Any]) -> list[list[Any]]:
     frames = [
         first,
         # reordered, one batch fewer, and the red pair split: lists change length and content
-        [_cmd(g, 23, 23), _cmd(r, 20, 20), _cmd(b, 50, 50, alpha=200), _cmd(b, 54, 54), _cmd(r, 26, 20)],
+        [_cmd(g, 23, 23), _cmd(r, 20, 20), _cmd(b, 50, 50, color=(128, 128, 128, 200)), _cmd(b, 54, 54), _cmd(r, 26, 20)],
         # the same places with textures swapped, a tint, and additive batches between normal ones
         [_cmd(b, 20, 20), _cmd(w, 30, 30, blend="additive"), _cmd(g, 26, 20, color=(255, 128, 128, 255)),
          _cmd(w, 34, 34, blend="additive"), _cmd(r, 23, 23), _cmd(r, 70, 70, alpha=90)],
@@ -121,6 +121,8 @@ def test_each_frame_draws_exactly_what_a_fresh_batcher_draws(window: Any, textur
         if n % 6 == 1:  # reordered: red now drawn after the green, so it covers it
             assert _pixel(got, 21, 21)[:3] == (255, 0, 0)
             assert _pixel(got, 26, 26)[:3] == (0, 255, 0)
+        if n % 6 == 2:  # blue's first list held a grey-tinted sprite last frame; this blue is untinted
+            assert _pixel(got, 17, 17)[:3] == (0, 0, 255)
         if n % 6 == 4:  # within one batch, the later sprite is on top
             assert _pixel(got, 62, 30)[:3] == (0, 0, 255)
             assert _pixel(got, 58, 30)[:3] == (255, 0, 0)
