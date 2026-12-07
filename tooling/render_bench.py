@@ -615,8 +615,9 @@ def run_pass(game: Any, room: str, mode: str, count: int, items: list[dict[str, 
         out["hd2d_stats"] = hd.stats()
     if counter is not None:
         out["draw_entry_points_wrapped"] = counter.wrapped
-    if query is not None:
-        query.delete()
+    # (no query.delete(): arcade 3.3's Query.delete() doesn't clear its GL name, and in context_gc mode the dropped Query
+    # is queued and deleted again by the next ctx.gc(). The driver hands the freed name to the next pass's query, so that
+    # second delete kills a live query: mid-draw once the engine runs ctx.gc() inside on_draw (#864). Dropping it is enough.)
     return out
 
 
@@ -692,8 +693,7 @@ def _gpu_timing(window: Any) -> dict[str, Any]:
         query = ctx.query(samples=False, time=True, primitives=False)
         with query:
             window.dispatch_event("on_draw")
-        elapsed = query.time_elapsed
-        query.delete()
+        elapsed = query.time_elapsed  # (dropped, not deleted: see run_pass)
     except (GLException, NotImplementedError) as exc:  # (the driver refused, or arcade's backend has no queries)
         return {"measurable": False, "reason": f"timer query failed: {type(exc).__name__}: {exc}"}
     if elapsed <= 0:
