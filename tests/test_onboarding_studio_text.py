@@ -30,7 +30,7 @@ def test_readme_and_hd2d_preview_do_not_send_studio_users_to_creator_mode() -> N
 
 
 def test_collision_paint_guide_says_it_is_the_legacy_editor() -> None:
-    guide = (ROOT / "docs" / "map_collision_paint.md").read_text(encoding="utf-8")
+    guide = " ".join((ROOT / "docs" / "map_collision_paint.md").read_text(encoding="utf-8").replace("> ", "").split())
     assert "In Mesh Studio" in guide and "**Walls** layer" in guide  # Studio paints blocking tiles on Walls
     assert "legacy-editor workflow" in guide and "MESH_LEGACY_EDITOR=1" in guide
     assert "not Mesh Studio" not in guide
