@@ -10,7 +10,7 @@ from ..log_utils import get_logger
 from ..text_draw import TextCache, draw_text_cached, get_text_scale
 from . import game_theme
 from .combat_events import CombatEventOverlay
-from .hud import HUD_GAP, _below, _box, _faded
+from .hud import ELLIPSIS, HUD_GAP, _below, _box, _faded
 
 logger = get_logger(__name__)
 
@@ -18,8 +18,9 @@ logger = get_logger(__name__)
 class RoomNameCard(CombatEventOverlay):
     """The room's name on entering it (config ``room_name_card``, room ``settings.room_name_card``: engine.room_name_card):
     top centre, clear of the HUD's boxes, fading in, holding and fading out once. Its clock holds while the game is
-    paused and while the transition fade runs (so it begins once the room has faded in). Never blocks input; nothing
-    in a room without a player or while editing. A game reskins it by replacing ``RoomNameCard.draw_card``."""
+    paused, while the transition fade runs (so it begins once the room has faded in) and while the main menu shows.
+    Never blocks input; nothing in a room without a player or while editing. A long name is cut with an ellipsis. A
+    game reskins it by replacing ``RoomNameCard.draw_card``."""
 
     CONFIG_KEY = model.KEY
 
@@ -42,7 +43,8 @@ class RoomNameCard(CombatEventOverlay):
             self.card = None
             return
         fade = getattr(self.window, "transition_fade_overlay", None)
-        if getattr(self.window, "paused", False) or getattr(fade, "is_active", False):
+        menu = getattr(self.window, "main_menu_overlay", None)
+        if getattr(self.window, "paused", False) or getattr(fade, "is_active", False) or getattr(menu, "visible", False):
             return
         self.age += float(dt)
         if self.age >= self.card.total:
@@ -62,15 +64,15 @@ class RoomNameCard(CombatEventOverlay):
                 logger.warning("[Mesh][RoomNameCard] %s: no card", exc)
             return
         room = str(getattr(controller, "room_path", "") or "")
-        if card is None or card.first_visit_only and not model.first_visit(
-                getattr(self.window, "game_state_controller", None), room):
-            return
+        if card is None or card.first_visit_only and not getattr(controller, "room_first_visit", False):
+            return  # (rooms_entered was noted as the room loaded: model.note_entry)
         scene = getattr(controller, "_loaded_scene_data", None)
         name = scene.get("name") if isinstance(scene, dict) else None
         text = card.text or model.world_label(getattr(self.window, "world_controller", None), room) \
             or (name.strip() if isinstance(name, str) else "")
+        text = " ".join(tr(text).split()) if text else ""  # (one line: a label or translation's newlines too)
         if text:
-            self.card, self.text = card, tr(text)
+            self.card, self.text = card, text
 
     def draw(self) -> None:
         self.drawn = None
@@ -84,8 +86,15 @@ class RoomNameCard(CombatEventOverlay):
         """Draw the card: ``text`` (translated) at ``alpha`` (0..1). Replace it to give a game its own card."""
         window = self.window
         style = game_theme.style(window, "room_name")
-        text_width, line_height = game_theme.measure(window, text, style.font, style.font_size * get_text_scale())
+        size = style.font_size * get_text_scale()
+        text_width, line_height = game_theme.measure(window, text, style.font, size)
         pad_x, pad_y = style.pad
+        room = float(window.width) - 40.0 - 2 * pad_x  # (the widest text the box holds)
+        if text_width > room:  # (a long name: cut, ending in an ellipsis)
+            text = next((cut for n in range(len(text) - 1, 0, -1)
+                         if game_theme.measure(window, cut := text[:n].rstrip() + ELLIPSIS, style.font, size)[0] <= room),
+                        ELLIPSIS)
+            text_width = game_theme.measure(window, text, style.font, size)[0]
         width = min(float(math.ceil(text_width + 2 * pad_x)), float(window.width) - 40.0)
         height = float(math.ceil(line_height + 2 * pad_y))
         left = float(round((window.width - width) / 2.0))

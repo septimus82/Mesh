@@ -14,7 +14,7 @@ import engine.ui_overlays.room_name_card as overlay_module
 from engine import project_ops, ui_theme
 from engine.authoring_session import operations
 from engine.project_ops import OpError, set_room_name_card
-from engine.room_name_card import Card, CardError, first_visit, resolve
+from engine.room_name_card import Card, CardError, first_visit, note_entry, resolve
 from engine.scene_loader import environment_problems
 from engine.schema_validation import SchemaValidationError, validate
 from engine.text_draw import set_text_scale
@@ -103,6 +103,7 @@ def _enter(window: Any, card: RoomNameCard, *, entered: bool = True, room: str =
     c = window.scene_controller
     c._scene_index, c.room_entered, c.room_path = object(), entered, room
     c.scene_settings, c._loaded_scene_data = settings or {}, {"name": name}
+    c.room_first_visit = entered and note_entry(window, c)  # (as load_scene notes it)
     card.update(5.0)
 
 
@@ -133,7 +134,7 @@ def test_no_card_without_a_player_while_editing_or_when_off() -> None:
     assert card.card is None
 
 
-def test_the_clock_holds_while_paused_and_while_the_fade_runs() -> None:
+def test_the_clock_holds_while_paused_while_the_fade_runs_and_under_the_menu() -> None:
     window = _window()
     card = RoomNameCard(window)
     _enter(window, card)
@@ -142,7 +143,10 @@ def test_the_clock_holds_while_paused_and_while_the_fade_runs() -> None:
     window.transition_fade_overlay.is_active, window.paused = False, True
     card.update(1.0)
     assert card.age == 0.0
-    window.paused = False
+    window.paused, window.main_menu_overlay = False, SimpleNamespace(visible=True)  # (the menu over the room)
+    card.update(1.0)
+    assert card.age == 0.0
+    window.main_menu_overlay.visible = False
     card.update(0.5)
     assert card.age == 0.5
     card.update(2.2)
@@ -161,6 +165,8 @@ def test_the_text_room_text_then_world_label_then_name_translated(monkeypatch: p
     assert card.text == "The Mill"
     _enter(window, card, room="scenes/cellar.json", name="Cellar")
     assert card.text == "Cellar"
+    _enter(window, card, room="scenes/cellar.json", name="The Old\n  Cellar ")
+    assert card.text == "The Old Cellar"  # (one line)
     _enter(window, card, room="scenes/cellar.json", name="")
     assert card.card is None  # (no text: no card)
     monkeypatch.setattr(overlay_module, "tr", lambda key: {"ROOM_MILL": "Old Mill"}.get(key, key))
@@ -256,3 +262,16 @@ def test_the_room_edit_sets_validates_and_is_described() -> None:
     described = [op for op in operations()["operations"] if op["op"] == "set_room_name_card"]
     assert [p["name"] for p in described[0]["params"]] == ["room", "enabled", "text"]
     assert described[0]["scope"] == "room" and callable(project_ops.set_room_name_card)
+
+
+def test_a_long_name_is_cut_with_an_ellipsis_to_fit_the_box(fake: _FakeArcade) -> None:
+    window = _window()
+    window.width = 300
+    card = RoomNameCard(window)
+    _enter(window, card, name="The Very Long Name Of An Old Mill By The River")
+    card.update(1.0)
+    card.draw()
+    text = [c for c in fake.calls if c[0] == "text"][-1][1]
+    left, _bottom, right, _top = card.drawn or (0, 0, 0, 0)
+    assert text.endswith("\u2026") and text.startswith("The Very")
+    assert right - left <= 300 - 40 and round(0.6 * 22 * len(text)) <= right - left - 2 * 28  # (the text in its box)

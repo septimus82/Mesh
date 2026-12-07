@@ -237,8 +237,10 @@ without a line here.
   `IncrementCounterOnEvent`, `ConditionalActivator`, `EventLogger`, `Timer`.
 - **Scripted sequences** - `ActionListRunner`, `SequencePlayer`.
 - **Room loaded, the player** - event `scene_loaded` (payload `scene`: the room file, forward slashes, also after a
-  Continue; `entered`: true for a real entry, a door into another room or a new game (New Game, Studio's Play), false
-  for a save loading, a hot reload, a reload of the same room or a respawn into the room the player fell in) once each
+  Continue; `entered`: true for a real entry, a door into another room or a new game (New Game, Studio's Play; also
+  Studio's Stop and a room opened in the edit view, where no game UI runs), false for a save loading (an older
+  single-file save's Continue too), a hot reload, a reload of the same room or a respawn into the room the player fell
+  in) once each
   room is built, its player placed and its UI up; `window.player` is the room's player sprite (None in a room without
   one).
 - **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`.
@@ -254,9 +256,10 @@ without a line here.
   plus `text`, or `false` for none there; the room's wins. Room edit `set_room_name_card` (`enabled` true / false /
   null = as the config says, `text`). Text: the room's `text`, else its world label, else the room file's `name`
   (through the locale, so a locale key works). `first_visit_only` remembers rooms in the game-state variable
-  `rooms_entered` (saved; New Game clears it). Its clock holds while paused and during the transition fade; never in a
-  room without a player or in Studio's edit view. Look: `ui_theme.room_name`; a game draws its own by replacing
-  `RoomNameCard.draw_card(self, text, alpha)` (engine.ui_overlays.room_name_card). Limit: one line (80 characters).
+  `rooms_entered` (noted as the room loads, before `scene_loaded`; saved; New Game clears it). Its clock holds while
+  paused, during the transition fade and while the main menu shows; never in a room without a player or in Studio's
+  edit view. Look: `ui_theme.room_name`; a game draws its own by replacing
+  `RoomNameCard.draw_card(self, text, alpha)` (engine.ui_overlays.room_name_card). Limit: one line (80 characters; a name wider than the window is cut with an ellipsis).
 - **Transition fade** - config or room setting `scene_fade_enabled`, `scene_fade_out_s`, `scene_fade_in_s`. Off by
   default. Loads block the game; repeat visits are cached. [design/room-transitions.md](design/room-transitions.md)
 - **Camera shake** - 2D and HD-2D rooms: `GameWindow.start_camera_shake` or `add_camera_trauma` (not stable API),

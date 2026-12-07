@@ -86,7 +86,11 @@ def test_first_visit_only_survives_a_save_and_its_load_and_new_game_clears_it(ar
     window.engine_config.room_name_card = {"first_visit_only": True}
     yard = _room(arena.room, "Yard")
     mill = _room(arena.root / "mill.json", "Old Mill")
+    noted: list[Any] = []  # (what a game saving on scene_loaded would save)
+    window.event_bus.subscribe(
+        "scene_loaded", lambda _e: noted.append(list(window.game_state_controller.get_var("rooms_entered", []))))
     assert (_go(arena, yard), _go(arena, mill), _go(arena, yard)) == ("Yard", "Old Mill", None)
+    assert noted[0] == [yard.replace("\\", "/")]
     arena.save("slot1")
     window.game_state_controller.replace_state({})  # New Game: every room new again
     assert _go(arena, mill) == "Old Mill"
@@ -122,3 +126,73 @@ def test_the_card_is_drawn_at_mid_hold(arena: Arena) -> None:
     assert left - 2 <= min(xs) and max(xs) <= right + 2 and bottom - 2 <= min(ys) and max(ys) <= top + 2
     bright = [p for p in (shown.getpixel((x, y)) for x, y in changed) if min(p) > 200]
     assert bright, "its white text"
+
+
+def _run(arena: Arena, seconds: float) -> None:
+    for _ in range(max(1, round(seconds / DT))):
+        arena.window.on_update(DT)
+
+
+def _fade(arena: Arena, on: bool) -> None:
+    cfg = arena.window.engine_config
+    cfg.scene_fade_enabled, cfg.scene_fade_out_s, cfg.scene_fade_in_s = on, 0.2, 0.2
+
+
+@pytest.mark.parametrize("fade", [False, True])
+def test_new_game_from_the_main_menu_into_the_room_behind_it_shows_the_card(arena: Arena, fade: bool) -> None:
+    """Start Game from the menu over the start room asks for that same room: a reload, but a new game's entry."""
+    window = arena.window
+    window.engine_config.room_name_card = True
+    _fade(arena, fade)
+    yard = _room(arena.room, "Yard")
+    window.engine_config.start_scene = yard
+    entered: list[bool] = []
+    window.event_bus.subscribe("scene_loaded", lambda event: entered.append(event.payload["entered"]))
+    _go(arena, yard)  # launch: the start room behind the menu
+    menu, overlay = window.main_menu_overlay, window.room_name_card_overlay
+    menu.open()
+    menu._handle_start_game_impl()
+    if not fade:
+        assert handle_pending_scene_load(arena.controller)
+    _run(arena, 0.8)  # (the fade out, the load, the fade in, then the card's own time)
+    assert entered[-1] is True and not menu.visible
+    assert overlay.card is not None and overlay.text == "Yard" and 0.0 < overlay.age < overlay.card.total
+    window.on_draw()
+    assert overlay.drawn is not None  # (drawn, the menu closed)
+
+
+@pytest.mark.parametrize("fade", [False, True])
+def test_hot_reload_retry_and_respawn_are_no_entry_with_or_without_the_fade(arena: Arena, fade: bool) -> None:
+    from engine.game_runtime.defeat import retry
+
+    window = arena.window
+    cfg = window.engine_config
+    cfg.room_name_card, cfg.defeat_mode = True, "respawn"
+    _fade(arena, fade)
+    entered: list[bool] = []
+    window.event_bus.subscribe("scene_loaded", lambda event: entered.append(event.payload["entered"]))
+    _go(arena, _room(arena.room, "Camp", {**HERO, "behaviours": ["Health"],
+                                          "behaviour_config": {"Health": {"max_hp": 10, "hp": 10}}}))
+    assert arena.controller.reload_scene()  # F7
+    _run(arena, 0.1)
+    retry(window)  # the game-over screen's Retry
+    _run(arena, 0.8)
+    health = next(b for b in arena.by_id("hero").mesh_behaviours_runtime if type(b).__name__ == "Health")
+    health.apply_damage(100, source_entity="Goblin")  # a respawn where the player fell
+    _run(arena, 0.8)
+    assert entered == [True, False, False, False] and window.room_name_card_overlay.card is None
+
+
+def test_an_older_single_file_saves_continue_is_a_load_not_an_entry(arena: Arena) -> None:
+    from engine.savegame import apply_savegame, build_savegame
+
+    window = arena.window
+    window.engine_config.room_name_card = True
+    yard = _room(arena.room, "Yard")
+    mill = _room(arena.root / "mill.json", "Old Mill")
+    _go(arena, mill)
+    payload = build_savegame(window)
+    assert payload is not None and _go(arena, yard) == "Yard"
+    assert apply_savegame(window, payload)  # (asks for the room file itself, not a save slot)
+    assert handle_pending_scene_load(arena.controller) and arena.controller.room_path == mill.replace("\\", "/")
+    assert _card(arena) is None and arena.controller.room_entered is False

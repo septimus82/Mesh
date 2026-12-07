@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Any, cast
 
-from engine import optional_arcade
+from engine import optional_arcade, room_name_card
 from engine.background_layers import parse_background_layers, parse_foreground_layers
 from engine.depth_tint_model import parse_depth_tint_settings
 from engine.event_emit import emit_gameplay_event
@@ -313,9 +313,11 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
     controller.room_path = room_memory.room_key(room)
     # A real entry (``scene_loaded``'s ``entered``): a door into another room, or a new game (New Game, Studio's Play);
     # never a save loading, a hot reload, the same room again (a reload, a respawn where the player fell).
-    controller.room_entered = (not from_save and checked is None
-                               and (not _same_room(left_room, controller.room_path)
-                                    or left_session is not room_memory.session(controller.window)))
+    # A new game wins: New Game from the menu into the room behind it is queued as a reload of that room.
+    legacy_continue = getattr(controller.window, "_mesh_pending_savegame_scene_path", None)  # (engine.savegame's)
+    controller.room_entered = not from_save and not (legacy_continue and _same_room(legacy_continue, scene_path)) and (
+        left_session is not room_memory.session(controller.window)
+        or (checked is None and not _same_room(left_room, controller.room_path)))
     controller._loaded_scene_data = scene
     controller.sensors_runtime.reset()
     # Keep a stable authored copy for debug authoring tools (avoid persisting runtime-only mutations).
@@ -465,6 +467,8 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
         frame_scene()
     controller.window.clear_input_locks()
     # The room is built, its player placed and its UI up: games and plugins hook room changes here (#806 E28).
+    # (noted now, before scene_loaded: a game saving on it saves this room as entered)
+    controller.room_first_visit = controller.room_entered and room_name_card.note_entry(controller.window, controller)
     emit_gameplay_event(controller.window, "scene_loaded",  # (the room, also after a save load)
                         {"scene": controller.room_path, "entered": controller.room_entered})
     return cast(dict[str, Any], scene)

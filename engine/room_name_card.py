@@ -8,7 +8,8 @@ label in the world, the room file's ``name``; translated (``tr``).
 
 A real entry is a door into another room or New Game: ``scene_loaded``'s ``entered`` (never a save load, a reload or
 a respawn into the room the player was in). ``first_visit_only`` remembers the rooms entered in the game-state
-variable ``rooms_entered`` (saved with the game; New Game starts it empty). Pure: drawn by
+variable ``rooms_entered`` (noted as the room loads, before ``scene_loaded``; saved with the game; New Game starts it
+empty). Pure: drawn by
 engine.ui_overlays.room_name_card.
 """
 
@@ -108,7 +109,7 @@ def world_label(world: Any, room: str) -> str:
     room = room.replace("\\", "/")
     for key in meta().get("scene_keys") or ():
         path = str(world.get_scene_path(key) or "").replace("\\", "/").strip()
-        if path and (room == path or room.endswith("/" + path.lstrip("./"))):
+        if path and (room == path or room.endswith("/" + path.removeprefix("./"))):
             return str(world.get_scene_label(key) or "").strip()
     return ""
 
@@ -123,3 +124,16 @@ def first_visit(state: Any, room: str) -> bool:
         return False
     state.set_var(VISITED, sorted([*seen, room]))
     return True
+
+
+def note_entry(window: Any, controller: Any) -> bool:
+    """On a real entry into the room ``controller`` has just loaded: whether it is the room's first in this game, noted
+    in ``rooms_entered`` now (only for a card with ``first_visit_only``; True for any other: nothing to track)."""
+    try:
+        card = resolve(getattr(getattr(window, "engine_config", None), KEY, False),
+                       getattr(controller, "scene_settings", None))
+    except CardError:
+        return True  # (the overlay warns)
+    if card is None or not card.first_visit_only:
+        return True
+    return first_visit(getattr(window, "game_state_controller", None), str(getattr(controller, "room_path", "") or ""))
