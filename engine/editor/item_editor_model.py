@@ -187,6 +187,7 @@ def _normalize_item_dict(item: dict[str, Any]) -> dict[str, Any]:
     blocks = item.get("blocks")
     if slot:
         normalized["slot"] = slot
-    if isinstance(blocks, list) and blocks:
-        normalized["blocks"] = [str(b) for b in blocks if str(b).strip()]
+    blocks = [str(b) for b in blocks if str(b).strip()] if isinstance(blocks, list) else []
+    if blocks:
+        normalized["blocks"] = blocks
     return {key: normalized[key] for key in ITEM_FIELD_ORDER if key in normalized}

@@ -18,7 +18,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow
 
 
-# Panel layout (px): lines start 50 below the top; "Equipment:" sits 170 down, then a 20 px line per slot.
+# Panel layout (px): text starts 50 below the top; "Equipment:" is 150 below the first text line and the first slot
+# line 20 below that (170 in all), then a 20 px line per slot.
 _LINE = 20.0
 _SLOTS_OFFSET = 170.0
 _PANEL_BOTTOM_PAD = 36.0  # a slot line's height (16) + the close hint (14) + a little air, below the last slot line
@@ -26,6 +27,15 @@ _PANEL_BOTTOM_PAD = 36.0  # a slot line's height (16) + the close hint (14) + a 
 
 def panel_height(slot_count: int) -> float:
     return 50.0 + _SLOTS_OFFSET + _LINE * max(0, slot_count - 1) + _PANEL_BOTTOM_PAD
+
+
+def panel_rect(window_width: float, window_height: float, slot_count: int) -> tuple[float, float, float, float]:
+    """The panel's (left, right, bottom, top); a small window keeps its top on screen."""
+    width = min(420.0, max(280.0, window_width * 0.35))
+    height = panel_height(slot_count)
+    left = window_width - width - 24.0
+    bottom = max(8.0, min(72.0, window_height - height - 8.0))
+    return left, left + width, bottom, bottom + height
 
 
 class CharacterPanel(UIElement):
@@ -130,13 +140,10 @@ class CharacterPanel(UIElement):
         if not stats:
             return
 
-        width = min(420.0, max(280.0, self.window.width * 0.35))
         slots = stats.get("equipment_slots") or ["weapon", "armor", "accessory"]
-        height = panel_height(len(slots))
-        left = self.window.width - width - 24.0
-        right = left + width
-        bottom = 72.0
-        top = bottom + height
+        left, right, bottom, top = panel_rect(self.window.width, self.window.height, len(slots))
+        width = right - left
+        height = top - bottom
 
         _draw_rectangle_filled(
             center_x=(left + right) / 2.0,

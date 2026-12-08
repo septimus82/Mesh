@@ -18,9 +18,9 @@ SLOTS = ["weapon", "offhand", "head", "body", "cloak", "boots", "accessory_1", "
 
 
 def _item(item_id: str, tags: list[str], slot: str | None = None, blocks: list[str] | None = None,
-          effects: dict[str, float] | None = None) -> ItemDefinition:
+          effects: dict[str, float] | None = None, equipment: bool = True) -> ItemDefinition:
     return ItemDefinition(id=item_id, name=item_id.title(), description="", icon=None, stackable=False,
-                          max_stack=1, tags=["equipment", *tags], effects=effects or {}, slot=slot, blocks=blocks or [])
+                          max_stack=1, tags=[*(["equipment"] if equipment else []), *tags], effects=effects or {}, slot=slot, blocks=blocks or [])
 
 
 class _Window:
@@ -47,6 +47,7 @@ def _db():
         _item("bow", ["weapon"], effects={"damage": 4}),
         _item("visor", [], slot="head", blocks=["accessory_1"]),
         _item("greaves", [], slot="boots"),
+        _item("cap", [], slot="head", equipment=False),
         _item("giant", ["weapon"], blocks=["boots", "offhand"]),
     ]
     with patch("engine.inventory.ItemDatabase.load", return_value=ItemDatabase({i.id: i for i in items})):
@@ -197,3 +198,52 @@ def test_panel_labels_and_height_follow_slots() -> None:
         last_bottom = 220.0 + 20.0 * (n - 1) + 16.0
         assert last_bottom + 14.0 < panel_height(n)
     assert panel_height(8) - panel_height(3) == 100.0
+
+
+def test_panel_rect_fits_small_windows_and_draw_uses_it() -> None:
+    import inspect
+
+    from engine.ui_overlays.character_panel import CharacterPanel, panel_height, panel_rect
+
+    left, right, bottom, top = panel_rect(1280, 720, 8)
+    assert (bottom, top - bottom) == (72.0, panel_height(8))
+    _, _, bottom, top = panel_rect(480, 270, 8)
+    assert 0.0 < bottom <= 8.0 and top - bottom == panel_height(8)  # taller than the window: pinned to the bottom edge
+    _, _, bottom, top = panel_rect(480, 400, 3)
+    assert top <= 400.0 - 8.0
+    assert "panel_rect(" in inspect.getsource(CharacterPanel.draw)
+
+
+def test_inventory_e_key_accepts_a_slot_only_item_and_marks_only_configured_slots() -> None:
+    from types import SimpleNamespace
+
+    from engine.ui import InventoryOverlay
+
+    gs = _gs(SLOTS, "cap")
+    window = SimpleNamespace(game_state_controller=gs, player_hud=None)
+    InventoryOverlay._equip_selected_item(cast(Any, SimpleNamespace(window=window, selected_index=0)), [("cap", 1)])
+    assert gs.get_equipment()["head"] == "cap"  # no `equipment` tag, but it names its slot
+
+
+def test_save_only_slots_never_block() -> None:
+    gs = _gs(SLOTS, "giant", "shield")
+    gs.import_state({"equipment": {"tail": "giant"}, "values": gs.state.values})
+    result = gs.equip_item("shield")  # the inert "tail" giant blocks offhand on paper only
+    assert result["ok"] and result["unequipped"] == []
+    assert gs.get_equipment()["tail"] == "giant" and gs.get_equipment()["offhand"] == "shield"
+
+
+def test_combat_weapon_bonus_comes_from_weapon_kind_slot() -> None:
+    from types import SimpleNamespace
+
+    from engine.behaviours.combat import Combat
+
+    gs = _gs(["main", "weapon_1"], "bow")
+    gs.equip_item("bow")
+    assert gs.get_equipment()["weapon_1"] == "bow"
+    made: list[dict[str, Any]] = []
+    scene = SimpleNamespace(_create_sprite=lambda data: made.append(data), add_sprite_to_layer=lambda *a: None)
+    window = SimpleNamespace(game_state_controller=gs, scene_controller=scene)
+    player = SimpleNamespace(mesh_tag="player", mesh_name="P", center_x=0.0, center_y=0.0)
+    Combat(cast(Any, player), cast(Any, window), damage=2.0, range=10.0)._spawn_hitbox()
+    assert made[0]["behaviour_config"]["Hitbox"]["damage"] == 6.0  # 2 + the bow's 4

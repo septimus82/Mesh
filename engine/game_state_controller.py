@@ -134,10 +134,11 @@ class GameStateController:
     def _normalize_equipment(self) -> None:
         """Ensure equipment slots exist, each holding an item the inventory owns (#757).
 
-        Every filled slot needs its own owned copy, counted in slot order (weapon, armor, accessory, then any other
-        slot by name): a slot whose item has no copy left is cleared. So removing the last copy of an equipped item,
-        by any path (a Vendor sale, the console, using it, a save that lost it), unequips it, and while another copy
-        is owned the equipped one stays equipped. Loads repair an old save in memory, never on disk.
+        Every filled configured slot (config ``equipment_slots``) needs its own owned copy, counted in slot order: a
+        slot whose item has no copy left is cleared. Slots the config doesn't list are inert (kept, never counted).
+        So removing the last copy of an equipped item, by any path (a Vendor sale, the console, using it, a save
+        that lost it), unequips it, and while another copy is owned the equipped one stays equipped. Loads repair an
+        old save in memory, never on disk.
 
         It runs on effectively every controller call, through _ensure_game_state (counters, flags, update() every
         frame, export_state, import_state), not only on equipment reads. Hazard: code that empties the inventory and
@@ -329,7 +330,8 @@ class GameStateController:
             wanted = item_def.slot or next((slot_kind(s) for s in slots if slot_kind(s) in item_def.tags), "")
         # A slot name is that slot; a kind (accessory) is its first free slot not blocked by an equipped item, else
         # its first unblocked slot (replaced), else its first.
-        blocked = {b for held in state.equipment.values() if held and (d := db.get(held)) for b in d.blocks}
+        # Only items in configured slots block: a save-only slot is inert.
+        blocked = {b for s in slots if (held := state.equipment.get(s)) and (d := db.get(held)) for b in d.blocks}
         candidates = [wanted] if wanted in slots else [s for s in slots if slot_kind(s) == wanted]
         if not wanted or not candidates:
             result["reason"] = "invalid_slot"
@@ -349,8 +351,9 @@ class GameStateController:
 
         self._normalize_equipment()
         # What comes off: the slot's old item, what this item blocks, and whatever blocks this slot.
-        off = {slot_name} | set(item_def.blocks)
-        for other, held in state.equipment.items():
+        off = {slot_name} | (set(item_def.blocks) & set(slots))
+        for other in slots:
+            held = state.equipment.get(other)
             held_def = db.get(held) if held else None
             if held_def is not None and slot_name in held_def.blocks:
                 off.add(other)
