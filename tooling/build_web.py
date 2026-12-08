@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 from pathlib import Path
@@ -14,7 +15,8 @@ from engine.diagnostics import clear_diagnostics, diagnostics_to_json, get_diagn
 from engine.diagnostics import error as diag_error
 from engine.tooling.export_bundle import build_into, output_refusal, seal_bundle
 
-STAGE_DIR = Path("artifacts") / "_web_build_stage"
+# pygbag names the bundle after the folder it builds in (<name>.apk, <name>.tar.gz), so the stage keeps this name.
+STAGE_NAME = "_web_build_stage"
 WEB_CREATOR = "mesh build-web"
 
 
@@ -88,12 +90,17 @@ def _copy_stage_tree(*, repo_root: Path, stage_root: Path, entrypoint: str, conf
             shutil.copy2(source, target)
 
 
+def _make_stage_root(target_dir: Path) -> Path:
+    """Where pygbag builds: in a new folder beside the output (``.<name>~stage-*/_web_build_stage``), as
+    ``build_into``'s own working folders are, never in the project's artifacts/. Only that new folder is removed after."""
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=f".{target_dir.name}~stage-", dir=target_dir.parent)) / STAGE_NAME
+
+
 def _output_guard(repo_root: Path) -> dict[str, Any]:
-    """What the web output folder may never be (#749): the project or the build stage (or what holds them), nor a
-    folder inside the stage, which the next build empties."""
-    stage_root = repo_root / STAGE_DIR
-    return {"created_by": WEB_CREATOR, "protected": (repo_root, stage_root), "sources": (stage_root,),
-            "legacy": ("index.html", "_web_build_stage.apk")}
+    """What the web output folder may never be (#749): the project (or what holds it). (The build stage sits beside
+    the output, so the output can neither hold it nor lie inside it.)"""
+    return {"created_by": WEB_CREATOR, "protected": (repo_root,), "legacy": ("index.html", f"{STAGE_NAME}.apk")}
 
 
 def _copy_built_output(*, source_dir: Path, target_dir: Path, repo_root: Path) -> None:
@@ -211,9 +218,17 @@ def main(argv: list[str] | None = None) -> int:
     if refusal:
         print(f"[Mesh][Web] ERROR: {refusal}; nothing was changed. Choose an output folder of its own", file=sys.stderr)
         return 1
+    stage_root = _make_stage_root(target_dir)
+    try:
+        return _stage_build_publish(args, repo_root=repo_root, config=config, target_dir=target_dir,
+                                    stage_root=stage_root)
+    finally:  # (the stage is pygbag's copy of the project: nothing of it is kept, whatever happened)
+        shutil.rmtree(stage_root.parent, ignore_errors=True)
 
+
+def _stage_build_publish(args: argparse.Namespace, *, repo_root: Path, config: dict, target_dir: Path,
+                         stage_root: Path) -> int:
     entrypoint = str(args.entrypoint)
-    stage_root = repo_root / STAGE_DIR
     try:
         _copy_stage_tree(repo_root=repo_root, stage_root=stage_root, entrypoint=entrypoint, config=config)
     except OSError as exc:
@@ -263,11 +278,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    if stage_root.exists():
-        try:
-            shutil.rmtree(stage_root)
-        except OSError:
-            pass
     return 0
 
 

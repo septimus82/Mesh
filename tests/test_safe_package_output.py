@@ -285,6 +285,7 @@ def web(project: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     def fake_run(cmd: list[str], *, capture_output: bool, text: bool, cwd: str) -> _Result:
         state["runs"] += 1
+        state["cwd"] = cwd
         built = Path(cwd) / "build" / "web"
         built.mkdir(parents=True)
         (built / "index.html").write_text(state["page"], encoding="utf-8")
@@ -300,7 +301,7 @@ def _web(out: str | Path) -> int:
 
 
 @pytest.mark.parametrize("where", ["project", "dot", "ancestor", "unrelated", "home", "traversal to home",
-                                   "inside the stage", "link to its own output"])
+                                   "link to its own output"])
 def test_build_web_refuses_a_folder_it_did_not_make_and_touches_nothing(
         where: str, project: Path, web: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
@@ -314,12 +315,24 @@ def test_build_web_refuses_a_folder_it_did_not_make_and_touches_nothing(
         web["runs"] = 0
     else:
         out = {"project": project, "dot": ".", "ancestor": tmp_path / "work", "unrelated": _unrelated(tmp_path),
-               "home": home, "traversal to home": os.path.join("..", "..", "home"),
-               "inside the stage": project / "artifacts" / "_web_build_stage" / "site"}[where]
+               "home": home, "traversal to home": os.path.join("..", "..", "home")}[where]
     before = _tree(tmp_path)
     assert _web(out) == 1
     assert _tree(tmp_path) == before
     assert web["runs"] == 0
+
+
+def test_build_web_stages_beside_its_output_never_in_the_projects_artifacts(
+        project: Path, web: dict[str, Any], tmp_path: Path) -> None:
+    """pygbag builds in a new folder beside the output (so the output can neither hold nor lie inside it), under the
+    name it names the bundle by; the project's artifacts/ is never touched, and nothing of the stage is left."""
+    out = tmp_path / "out" / "site"
+    assert _web(out) == 0
+    stage = Path(web["cwd"])
+    assert stage.name == "_web_build_stage" and stage.parent.parent == out.parent, stage
+    assert stage.parent.name.startswith(".site~stage-"), stage
+    assert not (project / "artifacts").exists()
+    assert sorted(p.name for p in out.parent.iterdir()) == ["site"]
 
 
 def test_build_web_replaces_its_own_earlier_output(project: Path, web: dict[str, Any], tmp_path: Path) -> None:
