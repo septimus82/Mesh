@@ -32,7 +32,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from engine.hd2d.glb import COLLISION_KINDS, GlbError, Model, Report, contained, inspect_glb, load_glb, sharpen_textures
+from engine.hd2d.glb import (
+    COLLISION_KINDS,
+    GlbError,
+    Model,
+    Report,
+    contained,
+    in_export_folder,
+    inspect_glb,
+    load_glb,
+    sharpen_textures,
+)
 from engine.hd2d.settings import Hd2dSettingsError, asset_path
 
 MODELS_DIR = "assets/models"
@@ -118,13 +128,16 @@ SCATTER_KIT = "assets/hd2d_starter/scatter"  # (engine.hd2d.scatter.KIT)
 
 
 def glb_files(root: str | Path) -> list[str]:
-    """Every .glb in the project (project-relative), outside dot-folders and build output, and not the starter kit's
+    """Every .glb in the project (project-relative), outside dot-folders, build output and exported games (any folder
+    holding ``bundle_manifest.json``), and not the starter kit's
     scattered decoration (``assets/hd2d_starter/scatter``: Scatter's own, not structures)."""
     base = Path(root)
     found = []
     for path in sorted(base.rglob("*.glb")):
         rel = path.relative_to(base)
-        if not any(p.startswith(".") or p in _SKIP_DIRS for p in rel.parts) and                 not rel.as_posix().startswith(SCATTER_KIT + "/"):
+        if any(p.startswith(".") or p in _SKIP_DIRS for p in rel.parts):
+            continue
+        if not rel.as_posix().startswith(SCATTER_KIT + "/") and not in_export_folder(base, rel.as_posix()):
             found.append(rel.as_posix())
     return found
 
