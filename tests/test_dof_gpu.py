@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from engine import optional_arcade
+from tests._kept_report import keep_report
 
 pytestmark = [
     pytest.mark.integration,
@@ -42,9 +43,7 @@ def report(tmp_path_factory: pytest.TempPathFactory, record_testsuite_property) 
     dof = parse_dof({"enabled": True, "max_blur": 4.0, "near_falloff": 4.0, "far_falloff": 4.0})
     found = dof_study.run(project, out / "lab", size=SIZE, frames=6, walk=8, loops=20, dof=dof, allow_software=True,
                           resizes=((480, 270), (800, 450)))
-    keep = REPO / "artifacts" / "dof_phase_b"
-    keep.mkdir(parents=True, exist_ok=True)
-    (keep / f"report_{sys.platform}.json.log").write_text(json.dumps(found, indent=1, default=str), encoding="utf-8")
+    keep_report(tmp_path_factory, "dof_phase_b", "report", found)
     record_testsuite_property("measure.dof_phase_b", json.dumps({
         "gl": found["gl"], "size": found["size"], "software_renderer": found["software_renderer"],
         "timing": {k: v.get("timing") for k, v in found["views"].items()}}))

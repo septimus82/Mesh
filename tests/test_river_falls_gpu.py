@@ -15,7 +15,6 @@ measured by tooling/w1_waterfall_checks.py). GL-gated: MESH_GL_SMOKE=1.
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -23,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from engine import optional_arcade
+from tests._kept_report import keep_report
 
 pytestmark = [
     pytest.mark.integration,
@@ -37,18 +37,12 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tooling"))
 
 
-def _keep(name: str, found: dict) -> None:
-    keep = REPO / "artifacts" / "river_falls"
-    keep.mkdir(parents=True, exist_ok=True)
-    (keep / f"{name}_{sys.platform}.json.log").write_text(json.dumps(found, indent=1, default=str), encoding="utf-8")
-
-
 @pytest.fixture(scope="module")
 def frames(tmp_path_factory: pytest.TempPathFactory) -> dict:
     import w1_waterfall_checks
 
     found: dict = w1_waterfall_checks.frames(tmp_path_factory.mktemp("falls"))
-    _keep("frames", found)
+    keep_report(tmp_path_factory, "river_falls", "frames", found)
     return found
 
 
@@ -62,7 +56,7 @@ def studio(tmp_path_factory: pytest.TempPathFactory) -> dict:
         env.setenv("MESH_RUNTIME_SETTINGS_PATH", str(out / "user_settings.json"))
         env.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
         found: dict = w1_waterfall_checks.studio(out)
-    _keep("studio", found)
+    keep_report(tmp_path_factory, "river_falls", "studio", found)
     return found
 
 

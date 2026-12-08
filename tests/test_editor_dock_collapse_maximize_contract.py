@@ -6,6 +6,8 @@ transitions, and workspace persistence - all headless-safe.
 
 from __future__ import annotations
 
+import pytest
+
 # =============================================================================
 # resolve_effective_dock_widths Tests
 # =============================================================================
@@ -300,6 +302,7 @@ class TestTopBarControlsHitTesting:
 # =============================================================================
 
 
+@pytest.mark.usefixtures("editor_ui_state_in_tmp")  # (each toggle saves the editor's UI state: D-07)
 class TestControllerStateTransitions:
     """Tests for dock/maximize state transitions via EditorDockController."""
 

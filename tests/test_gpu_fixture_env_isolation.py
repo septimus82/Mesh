@@ -260,10 +260,8 @@ def _fixture_with_stand_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case
 
     for heavy, name in case.heavy:
         _replace(monkeypatch, heavy, name, stand_in)
-    if hasattr(mod, "_keep"):  # (a copy of the report under artifacts/)
-        monkeypatch.setattr(mod, "_keep", lambda name, found: None)
-    if case.module == "test_hd2d_composite_gpu":  # (it writes that copy itself, under REPO)
-        monkeypatch.setattr(mod, "REPO", tmp_path)
+    if hasattr(mod, "keep_report"):  # (the copy of its report a module keeps for the lane's artifact: not the stand-in's)
+        monkeypatch.setattr(mod, "keep_report", lambda *args: None)
     if case.module == "test_new_game_isolation_gpu":  # (it makes its project with `mesh_cli new` first: a folder will do)
         def made(argv: list[str], **kwargs: Any) -> Any:
             project = Path(argv[argv.index("--dest") + 1]) / "r1"

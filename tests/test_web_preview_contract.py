@@ -6,15 +6,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import engine.optional_arcade
+from engine.ui_overlays.menus import MainMenuOverlay
 from tests._typing import as_any
 
-# Ensure arcade fallback for headless runs.
-if not engine.optional_arcade.has_arcade():
-    from engine import arcade_fallback
-    engine.optional_arcade.arcade = arcade_fallback
-
-from engine.ui_overlays.menus import MainMenuOverlay
+# (No module-level arcade swap: without arcade, engine.optional_arcade.arcade is already engine.arcade_fallback, and the
+# assignment that was here outlived the module.)
+pytestmark = pytest.mark.fast
 
 
 def _patch_arcade(monkeypatch):
@@ -90,7 +87,6 @@ def test_web_preview_missing_build(monkeypatch, tmp_path):
     assert "Build web demo first" in call_args[0][0]
 
 
-@pytest.mark.fast
 def test_the_real_tooling_package_is_back_after_the_mocked_previews() -> None:
     # (last in the module: the tests above swap in a mocked `tooling`, which must not outlive them)
     assert isinstance(sys.modules.get("tooling"), ModuleType)

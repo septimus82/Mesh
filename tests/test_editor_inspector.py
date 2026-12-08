@@ -1,9 +1,12 @@
 from unittest.mock import MagicMock, patch
 
 import arcade
+import pytest
 
 from engine.config import EngineConfig
 from engine.editor_controller import EditorModeController
+
+pytestmark = pytest.mark.usefixtures("editor_ui_state_in_tmp")  # (its editors save UI state: D-07)
 
 
 class MockWindow:

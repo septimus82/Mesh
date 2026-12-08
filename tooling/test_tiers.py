@@ -30,8 +30,10 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from collections import Counter
 from collections.abc import Mapping
@@ -197,6 +199,9 @@ def runner_calibration() -> dict[str, Any]:
 MESA_ENV = ("GALLIUM_DRIVER", "LIBGL_ALWAYS_SOFTWARE", "LP_NUM_THREADS", "MESA_GL_VERSION_OVERRIDE",
             "MESA_GLSL_VERSION_OVERRIDE", "MESA_LOADER_DRIVER_OVERRIDE")
 UNAVAILABLE = "unavailable"
+# Where tests keep reports for the lane's artifact while pytest runs (tests/_kept_report.py): a folder outside the
+# checkout, copied into artifacts/ afterwards, so the session guard (tests/conftest.py) sees no test write there.
+KEEP_ENV = "MESH_TEST_KEEP_DIR"
 
 
 def runner_host(calibration: Mapping[str, Any], env: Mapping[str, str] | None = None) -> dict[str, Any]:
@@ -347,7 +352,12 @@ def main(argv: list[str] | None = None) -> int:
     gl_tier = dict(tier_cfg.env).get("MESH_GL_SMOKE") == "1"
     renderer = gl_renderer() if gl_tier else None
     runner = {"before": runner_calibration()} if tier_cfg.calibrate else None
-    rc = _run(pytest_cmd, cwd=repo_root, env=_tier_env(tier_cfg, renderer))
+    keep = Path(tempfile.mkdtemp(prefix="mesh-kept-"))
+    try:
+        rc = _run(pytest_cmd, cwd=repo_root, env={**_tier_env(tier_cfg, renderer), KEEP_ENV: str(keep)})
+    finally:
+        shutil.copytree(keep, repo_root / "artifacts", dirs_exist_ok=True)
+        shutil.rmtree(keep, ignore_errors=True)
     if runner is not None:
         runner["after"] = runner_calibration()
         runner["host"] = runner_host({**runner["after"], **runner["before"]})  # the GL strings either run got

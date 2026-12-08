@@ -44,3 +44,18 @@ def test_creating_either_folder_counts(tmp_path: Path) -> None:
     (tmp_path / "artifacts").mkdir()
     (tmp_path / ".mesh").mkdir()
     assert _changed_entries(before, _checkout_ignored_entries(tmp_path)) == [".mesh", "artifacts"]
+
+
+def test_the_sessions_own_basetemp_and_cache_are_not_test_writes(tmp_path: Path) -> None:
+    run = tmp_path / "artifacts" / "verify_demo_pytest" / "run1"  # where verify-demo puts its pytest's
+    basetemp, cache = run / "basetemp", run / "cache"
+    basetemp.mkdir(parents=True)
+    before = _checkout_ignored_entries(tmp_path, skip=(basetemp, cache))
+    (basetemp / "test_a0").mkdir()
+    (basetemp / "test_a0" / "out.json").write_text("{}", encoding="utf-8")
+    (cache / "v").mkdir(parents=True)
+    assert _changed_entries(before, _checkout_ignored_entries(tmp_path, skip=(basetemp, cache))) == []
+
+    (run / "report.json").write_text("{}", encoding="utf-8")  # beside them: a write like any other
+    assert _changed_entries(before, _checkout_ignored_entries(tmp_path, skip=(basetemp, cache))) == [
+        "artifacts/verify_demo_pytest/run1/report.json"]

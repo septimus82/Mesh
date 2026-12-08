@@ -5,7 +5,6 @@ the game's camera path agree. GL-gated: MESH_GL_SMOKE=1."""
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -13,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from engine import optional_arcade
+from tests._kept_report import keep_report
 
 pytestmark = [
     pytest.mark.integration,
@@ -38,9 +38,7 @@ def report(tmp_path_factory: pytest.TempPathFactory) -> dict:
         env.setenv("MESH_RUNTIME_SETTINGS_PATH", str(out / "user_settings.json"))
         env.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
         found: dict = hd2d_composite_study.study(out)
-    keep = REPO / "artifacts" / "hd2d_composite"
-    keep.mkdir(parents=True, exist_ok=True)
-    (keep / f"report_{sys.platform}.json.log").write_text(json.dumps(found, indent=1, default=str), encoding="utf-8")
+    keep_report(tmp_path_factory, "hd2d_composite", "report", found)
     return found
 
 
