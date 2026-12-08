@@ -7,10 +7,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-# The test process is DPI-unaware, as every Mesh entry point is (#304), before pyglet or arcade is imported: otherwise
-# the first test module that imports arcade made the whole process per-monitor DPI-aware, and on a scaled display
-# (125%) window sizes and mouse positions stopped matching what the tests compute, failing tests by collection order
-# (#861, the batcher GPU pair). It imports no arcade, so MESH_TEST_BLOCK_ARCADE is unaffected.
+# The test process is DPI-unaware, as Mesh's default entry points are (#304), before pyglet or arcade is imported:
+# otherwise, when the first test module collected imported arcade before any engine code, pyglet.display made the
+# whole process per-monitor DPI-aware, and on a scaled display (125%) window sizes and mouse positions stopped matching
+# what the tests compute, failing tests by collection order (#861, the batcher GPU pair). It imports no arcade, so
+# MESH_TEST_BLOCK_ARCADE is unaffected.
 from engine.dpi_bootstrap import set_process_dpi_unaware  # noqa: E402
 
 set_process_dpi_unaware()

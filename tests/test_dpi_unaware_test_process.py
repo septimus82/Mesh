@@ -4,7 +4,9 @@ import sys
 import pytest
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="DPI awareness is a Windows process setting")
+@pytest.mark.integration
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="DPI awareness is a Windows process setting: the Windows lane runs this on Windows")
 def test_the_test_process_is_dpi_unaware_after_importing_arcade() -> None:
     import ctypes
 
