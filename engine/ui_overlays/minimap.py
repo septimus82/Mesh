@@ -50,9 +50,12 @@ class MinimapOverlay(CombatEventOverlay):
     def _on(self) -> bool:
         settings = getattr(getattr(self.window, "scene_controller", None), "scene_settings", None)
         menu = getattr(self.window, "main_menu_overlay", None)
-        dialogue = getattr(getattr(self.window, "ui_controller", None), "dialogue_box", None)  # (its box covers the map)
+        ui = getattr(self.window, "ui_controller", None)
+        dialogue = getattr(ui, "dialogue_box", None)  # (its box covers the map)
+        panel = getattr(ui, "character_panel", None)  # (it opens at the bottom right too, under the map)
         return (self._enabled() and not (isinstance(settings, dict) and settings.get(model.KEY) is False)
                 and not getattr(menu, "visible", False) and not (dialogue is not None and dialogue.is_active())
+                and not getattr(panel, "visible", False)
                 and find_player(self.window) is not None)
 
     def update(self, dt: float) -> None:  # noqa: ARG002

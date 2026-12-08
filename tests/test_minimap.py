@@ -149,13 +149,17 @@ def test_a_door_whose_show_when_is_unmet_is_off_the_map() -> None:
     assert [kind for kind, *_ in overlay.marks()] == ["door", "player"]
 
 
-def test_it_is_not_drawn_while_the_dialogue_box_is_up() -> None:
+def test_it_is_not_drawn_while_the_dialogue_box_or_the_character_panel_is_up() -> None:
     window = _window()
     box = SimpleNamespace(active=False, is_active=lambda: box.active)
-    window.ui_controller = SimpleNamespace(dialogue_box=box)
+    panel = SimpleNamespace(visible=False)
+    window.ui_controller = SimpleNamespace(dialogue_box=box, character_panel=panel)
     overlay = MinimapOverlay(window)
     assert overlay._on()
     box.active = True
+    assert not overlay._on()
+    box.active = False
+    panel.visible = True  # (the panel opens at the bottom right too: the map would cover its last lines)
     assert not overlay._on()
 
 
