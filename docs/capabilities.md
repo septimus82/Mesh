@@ -225,7 +225,8 @@ without a line here.
   items stay in the bag. The melee weapon bonus comes from the first filled slot of kind `weapon` (`weapon`,
   `weapon_1`, ...). A save missing a slot loads it empty; slots a save holds that the config lacks are kept in the save
   but inert (no bonus, not shown; `unequip <slot>` clears them). Equipment is part of game state. Limits: no per-slot
-  item rules beyond tags, no stats system.
+  item rules beyond tags, no stats system; the character panel needs about 240 + 20 px per slot of window height, and
+  a shorter window cuts its bottom (the last slots and the close hint).
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
   `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.

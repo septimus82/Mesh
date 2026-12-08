@@ -200,18 +200,40 @@ def test_panel_labels_and_height_follow_slots() -> None:
     assert panel_height(8) - panel_height(3) == 100.0
 
 
-def test_panel_rect_fits_small_windows_and_draw_uses_it() -> None:
-    import inspect
+def test_panel_rect_keeps_the_top_on_screen_and_draw_uses_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
 
-    from engine.ui_overlays.character_panel import CharacterPanel, panel_height, panel_rect
+    import engine.ui_overlays.character_panel as cp
 
-    left, right, bottom, top = panel_rect(1280, 720, 8)
-    assert (bottom, top - bottom) == (72.0, panel_height(8))
-    _, _, bottom, top = panel_rect(480, 270, 8)
-    assert 0.0 < bottom <= 8.0 and top - bottom == panel_height(8)  # taller than the window: pinned to the bottom edge
-    _, _, bottom, top = panel_rect(480, 400, 3)
-    assert top <= 400.0 - 8.0
-    assert "panel_rect(" in inspect.getsource(CharacterPanel.draw)
+    assert cp.panel_rect(1280, 720, 8)[2:] == (72.0, 72.0 + cp.panel_height(8))
+    _, _, bottom, top = cp.panel_rect(480, 270, 8)
+    assert top == 270.0 - 8.0 and bottom < 0.0  # too short: the title and stats stay, the bottom is cut
+
+    gs = _gs(SLOTS, "sword")
+    gs.equip_item("sword")
+    rects: list[tuple[float, float]] = []
+    texts: dict[str, float] = {}
+    spied: list[tuple[float, float, float, float]] = []
+    real_rect = cp.panel_rect
+
+    def spy(*a: Any) -> tuple[float, float, float, float]:
+        spied.append(real_rect(*a))
+        return spied[-1]
+
+    monkeypatch.setattr(cp, "panel_rect", spy)
+    monkeypatch.setattr(cp, "_draw_rectangle_filled", lambda **k: rects.append((k["center_y"], k["height"])))
+    monkeypatch.setattr(cp, "_draw_tb_rectangle_outline", lambda *a: None)
+    monkeypatch.setattr(cp, "draw_text_cached", lambda text, x, y, **k: texts.setdefault(text, y))
+    drawn = SimpleNamespace(draw=lambda: None)
+    panel = cp.CharacterPanel(cast(Any, SimpleNamespace(width=1280, height=720, game_state_controller=gs, get_counter=lambda *a: 0)))
+    panel.visible = True
+    setattr(panel, "_title", drawn)
+    setattr(panel, "_hint", drawn)
+    panel.draw()
+    left, right, bottom, top = spied[0]
+    assert rects == [((top + bottom) / 2.0, top - bottom)]
+    assert [t for t in texts if t.endswith(": <empty>") or t.endswith("Sword")][:2] == ["Weapon: Sword", "Offhand: <empty>"]
+    assert min(texts.values()) > bottom + 14.0  # the last slot line sits above the close hint
 
 
 def test_inventory_e_key_accepts_a_slot_only_item_and_marks_only_configured_slots() -> None:
@@ -247,3 +269,27 @@ def test_combat_weapon_bonus_comes_from_weapon_kind_slot() -> None:
     player = SimpleNamespace(mesh_tag="player", mesh_name="P", center_x=0.0, center_y=0.0)
     Combat(cast(Any, player), cast(Any, window), damage=2.0, range=10.0)._spawn_hitbox()
     assert made[0]["behaviour_config"]["Hitbox"]["damage"] == 6.0  # 2 + the bow's 4
+
+
+def test_inventory_marker_only_for_items_in_configured_slots(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    import engine.ui as ui
+
+    gs = _gs(SLOTS, "sword", "belt")
+    gs.equip_item("sword")
+    gs.import_state({"equipment": {"weapon": "sword", "armor": "belt"}, "values": gs.state.values})  # belt: save-only
+    monkeypatch.setattr(ui, "_draw_rectangle_filled", lambda *a: None)
+    overlay = SimpleNamespace(visible=True, selected_index=0, _text=SimpleNamespace(
+        content_width=100, content_height=50, y=0, draw=lambda: None, text=""),
+        window=SimpleNamespace(game_state=gs.state, game_state_controller=gs, height=400))
+    ui.InventoryOverlay.draw(cast(Any, overlay))
+    lines = overlay._text.text.splitlines()
+    assert any("Sword" in line and "[E]" in line for line in lines)
+    assert not any("Belt" in line and "[E]" in line for line in lines)
+
+
+def test_inert_slot_blocker_does_not_steer_a_kind() -> None:
+    gs = _gs(SLOTS, "visor", "ring_a")
+    gs.import_state({"equipment": {"tail": "visor"}, "values": gs.state.values})  # visor blocks accessory_1, inert here
+    assert gs.equip_item("ring_a")["slot"] == "accessory_1"

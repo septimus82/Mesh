@@ -231,7 +231,6 @@ def _fighting(studio: _Studio, monkeypatch: pytest.MonkeyPatch, enemy_x: float) 
 
     controller._create_sprite = create
     window.audio = SimpleNamespace(play_world_sfx=lambda *a, **k: None)
-    window.game_state_controller.get_equipment = dict  # (no weapon)
     window.game_state_controller.equipped_in_kind = lambda _kind: None
     fake_update = window.update
 

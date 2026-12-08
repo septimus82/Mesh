@@ -30,11 +30,12 @@ def panel_height(slot_count: int) -> float:
 
 
 def panel_rect(window_width: float, window_height: float, slot_count: int) -> tuple[float, float, float, float]:
-    """The panel's (left, right, bottom, top); a small window keeps its top on screen."""
+    """The panel's (left, right, bottom, top). In a window too short for it (under about 240 + 20 px per slot) the top
+    stays 8 px inside the window, so the title and stats show, and the bottom (the last slots, the close hint) is cut."""
     width = min(420.0, max(280.0, window_width * 0.35))
     height = panel_height(slot_count)
     left = window_width - width - 24.0
-    bottom = max(8.0, min(72.0, window_height - height - 8.0))
+    bottom = min(72.0, window_height - height - 8.0)
     return left, left + width, bottom, bottom + height
 
 
@@ -140,7 +141,7 @@ class CharacterPanel(UIElement):
         if not stats:
             return
 
-        slots = stats.get("equipment_slots") or ["weapon", "armor", "accessory"]
+        slots = stats["equipment_slots"]
         left, right, bottom, top = panel_rect(self.window.width, self.window.height, len(slots))
         width = right - left
         height = top - bottom
