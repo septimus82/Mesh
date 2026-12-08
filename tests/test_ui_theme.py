@@ -511,7 +511,8 @@ def test_only_game_overlays_use_the_game_theme_never_studio_or_editor_chrome() -
     importers = sorted(path.relative_to(REPO).as_posix() for path in (REPO / "engine").rglob("*.py")
                        if imports.search(path.read_text(encoding="utf-8")))
     assert importers == ["engine/game_parts/ui_dispatcher.py", "engine/ui_overlays/dialogue_box.py",
-                         "engine/ui_overlays/hud.py", "engine/ui_overlays/pause_menu.py",
+                         "engine/ui_overlays/hud.py", "engine/ui_overlays/minimap.py",
+                         "engine/ui_overlays/pause_menu.py",
                          "engine/ui_overlays/room_name_card.py"], (
         "a new user of the game UI theme must be a game overlay (registered editor_chrome=False): add it here")
     readers = sorted(path.relative_to(REPO).as_posix() for path in (REPO / "engine").rglob("*.py")
