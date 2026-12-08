@@ -194,21 +194,38 @@ def test_a_missing_layer_sheet_warns_once_and_shows_no_layer(world: _World, monk
     assert [c.args[1] for c in warning.call_args_list] == [str(Path(world.body).parent / "missing.png")]
 
 
-def test_nothing_with_layers_equipped_allocates_nothing_per_frame(world: _World) -> None:
+def test_nothing_with_layers_equipped_allocates_nothing_per_frame(world: _World,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fast path: equipment unchanged and nothing layered. No byte counts (a 3.11 frame allocates and frees a
+    few bytes of its own that 3.13 doesn't): what it keeps is checked, and that it does no layer work."""
     world.gs.equip_item("plain")
     world.shown()
-    tracemalloc.start()
-    try:
-        world.anim._apply_frame()
-        frames = iter(range(200))  # (made before measuring: a range and its iterator are 80 bytes)
+    seen = world.anim._equipment_seen
+    for name in ("_equipped_layers", "_frames_of_layer"):
+        monkeypatch.setattr(world.anim, name, MagicMock(side_effect=AssertionError(f"{name} on the fast path")))
+    monkeypatch.setattr(A, "_composite", MagicMock(side_effect=AssertionError("_composite on the fast path")))
+
+    def run(frames: list[None]) -> tuple[int, int]:
+        """(memory kept, peak above the start) over ``frames`` frames."""
+        loop = iter(frames)  # (made before measuring; no ints counted either)
         base = tracemalloc.get_traced_memory()[0]
         tracemalloc.reset_peak()
-        for _ in frames:
+        for _ in loop:
             world.anim._apply_frame()
-        peak = tracemalloc.get_traced_memory()[1]
+        current, peak = tracemalloc.get_traced_memory()
+        return current - base, peak - base
+
+    short, long_ = [None] * 20, [None] * 2000
+    tracemalloc.start()
+    try:
+        run(short)  # (warm)
+        kept_short, peak_short = run(short)
+        kept_long, peak_long = run(long_)
     finally:
         tracemalloc.stop()
-    assert peak - base == 0
+    assert world.anim._equipment_seen is seen  # the last equipment isn't copied again while it is unchanged
+    assert kept_short == 0 and kept_long == 0  # nothing retained
+    assert peak_long <= peak_short  # whatever a frame borrows doesn't grow with the number of frames
     assert world.sprite.texture is world.body_frame()
 
 
