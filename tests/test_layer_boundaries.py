@@ -2,10 +2,14 @@
 
 Groups are module-name patterns (fnmatch), scanned statically in engine/, mesh_cli/ and mesh_net/ (no engine imports).
 Every rule enforces module-level imports; function-level (lazy) imports only where TD0 found the boundary clean.
-Imports under `if TYPE_CHECKING:` never run, so they don't count.
-Enforced elsewhere, not repeated here: non-tooling engine -> mesh_cli/engine.tooling (test_import_boundaries.py),
-the runtime dirs -> editor at every level (test_runtime_editor_import_boundary.py), mesh_net's import-time closure
-(test_mesh_net_scene.py).
+An edge counts as an `import`/`from` statement or an `importlib.import_module("literal")` call. Imports under
+`if TYPE_CHECKING:` never run, so they don't count.
+Known gap (kept so the numbers match TD0's): `import a.b.c` is one edge to a.b.c, not also to the packages a and a.b
+whose `__init__` it runs, so a cycle that only closes through a package `__init__` is not seen.
+Enforced elsewhere, not repeated here: non-tooling engine -> mesh_cli/engine.tooling (test_import_boundaries.py) and
+mesh_net's import-time closure (test_mesh_net_scene.py). core-no-editor does overlap test_runtime_editor_import_boundary.py
+(the runtime dirs -> editor, every level) at module level; it also covers game.py, game_parts, hd2d, the scene modules
+and command_palette*, so capture_focus_query -> editor_panels_query is allowlisted in both files.
 `python tests/test_layer_boundaries.py` lists the lazy edges the module-level-only rules report but don't enforce.
 """
 
@@ -54,16 +58,20 @@ RULES = (
     Rule("tooling-no-cli", "engine.tooling must not import mesh_cli", ENGINE_TOOLING, CLI, False),
     Rule("net-headless", "mesh_net must not import Studio, the editor, MCP, the CLI or engine.tooling", NET,
          STUDIO + LEGACY_EDITOR + MCP + CLI + ENGINE_TOOLING, True),
+    Rule("core-no-net", "runtime/core must not import mesh_net", ("engine", "engine.*"), NET, True, NOT_CORE),
+    Rule("core-no-mcp", "runtime/core must not import MCP", ("engine", "engine.*"), MCP, True, NOT_CORE),
 )
 
 # Today's violations: (rule, importer, imported) -> reason. Fix one, then delete its line here (a stale line fails).
+# ALLOWED_EDGES are module-level imports; ALLOWED_LAZY_EDGES (rules that enforce both levels) may only be lazy.
 _UI_DISPATCHER = "A-11: the GameWindow's UI dispatcher builds the legacy editor overlays"
 _UI = "A-11: engine.ui re-exports the legacy overlays"
 ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-studio", "engine.authoring", "engine.studio_project"): "A-21: the UI-free Project model (misnamed)",
     ("core-no-studio", "engine.authoring_session", "engine.studio_project"): "A-21: the UI-free Project model",
     ("core-no-studio", "engine.launcher", "engine.studio_ui"): "A-21: the launcher uses Studio's widget kit",
-    ("core-no-studio", "engine.game_launch", "engine.studio"): "A-21: the launcher opens Studio (lazy)",
+    ("core-no-mcp", "engine.authoring_session", "engine.mcp_server.live_session_client"):
+        "A-08: authoring reaches live Studio through the MCP live-session client",
     ("core-no-editor", "engine.ai_ops", "engine.editor_palette"): "A-11: AIOps reads the legacy palette",
     ("core-no-editor", "engine.authoring_session", "engine.editor.project_ownership"): "A-08: ownership lock lives in editor",
     ("core-no-editor", "engine.game", "engine.editor_controller"): "A-11: the GameWindow builds EditorModeController",
@@ -89,6 +97,9 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
         "A-08: the ownership lock lives in the editor package",
     **{("tooling-no-cli", f"engine.tooling.{m}", "mesh_cli.version_info"): "A-09: version reader belongs in engine"
        for m in ("build_demo_command", "dist_command", "generate_docs", "project_index")},
+}
+ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
+    ("core-no-studio", "engine.game_launch", "engine.studio"): "A-21: the launcher opens Studio, only when asked",
 }
 
 # Today's module-level import cycles (strongly connected components): members -> reason.
@@ -134,22 +145,48 @@ def _graph() -> tuple[Edges, Edges]:
     for mod, path in modules.items():
         rel = path.relative_to(REPO).as_posix()
         is_pkg = path.name == "__init__.py"
+        src = path.read_text(encoding="utf-8-sig")
+        dynamic = "import_module(" in src  # only these files pay for walking expressions
+
+        def add(target: str, in_function: bool, line: int) -> None:
+            if target and target != mod:
+                (lazy if in_function else top).setdefault((mod, target), f"{rel}:{line}")
 
         def visit(nodes: Iterable[ast.AST], in_function: bool) -> None:
-            # Imports are statements, so only statement blocks are walked (expressions can't hold one).
+            # Import statements live in statement blocks; expressions are walked only for import_module calls.
             for node in nodes:
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     for target in targets(mod, is_pkg, node):
-                        if target and target != mod:
-                            (lazy if in_function else top).setdefault((mod, target), f"{rel}:{node.lineno}")
-                elif isinstance(node, ast.If) and "TYPE_CHECKING" in ast.unparse(node.test):
+                        add(target, in_function, node.lineno)
+                elif isinstance(node, ast.If) and _is_type_checking(node.test):
                     visit(node.orelse, in_function)
                 elif isinstance(node, BLOCKS):
                     function = in_function or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                    visit((c for c in ast.iter_child_nodes(node) if isinstance(c, BLOCKS)), function)
+                    children = list(ast.iter_child_nodes(node))
+                    if dynamic:
+                        for call in (c for e in children if not isinstance(e, BLOCKS) for c in ast.walk(e)):
+                            if isinstance(call, ast.Call) and (name := _import_module_literal(call)):
+                                add(known(name), function, call.lineno)
+                    visit((c for c in children if isinstance(c, BLOCKS)), function)
 
-        visit(ast.parse(path.read_text(encoding="utf-8-sig"), filename=rel).body, False)
+        visit(ast.parse(src, filename=rel).body, False)
     return top, {edge: loc for edge, loc in lazy.items() if edge not in top}
+
+
+def _is_type_checking(test: ast.expr) -> bool:
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING")
+
+
+def _import_module_literal(node: ast.Call) -> str | None:
+    """"x.y" for `importlib.import_module("x.y")` / `import_module("x.y")`; relative names resolve to nothing."""
+    if not (node.args and isinstance(node.args[0], ast.Constant)):
+        return None
+    func = node.func
+    named = (isinstance(func, ast.Attribute) and func.attr == "import_module") or (
+        isinstance(func, ast.Name) and func.id == "import_module")
+    value = node.args[0].value
+    return value if named and isinstance(value, str) else None
 
 
 def _matches(mod: str, patterns: tuple[str, ...]) -> bool:
@@ -199,26 +236,33 @@ def _sccs(edges: Edges) -> list[frozenset[str]]:
     return comps
 
 
-def test_allowlist_names_only_real_rules() -> None:
+def test_allowlists_name_only_real_rules() -> None:
     assert {r for r, _, _ in ALLOWED_EDGES} <= {rule.name for rule in RULES}
+    assert {r for r, _, _ in ALLOWED_LAZY_EDGES} <= {rule.name for rule in RULES if rule.lazy}
+
+
+def _allowed(allowlist: dict[tuple[str, str, str], str], rule: Rule) -> set[tuple[str, str]]:
+    return {(a, b) for r, a, b in allowlist if r == rule.name}
 
 
 @pytest.mark.parametrize("rule", RULES, ids=lambda rule: rule.name)
 def test_layer_boundary(rule: Rule) -> None:
     top, lazy = _graph()
-    found = {**_rule_edges(rule, lazy), **_rule_edges(rule, top)} if rule.lazy else _rule_edges(rule, top)
-    allowed = {(a, b) for r, a, b in ALLOWED_EDGES if r == rule.name}
-    new = [f"  {loc}: {a} imports {b}" for (a, b), loc in sorted(found.items(), key=lambda e: e[1])
-           if (a, b) not in allowed]
-    stale = [f"  {a} -> {b}: remove it from the allowlist" for a, b in sorted(allowed - found.keys())]
+    # Each level is checked against its own allowlist: a lazy exception that moves to module level is a new edge.
+    levels = [("module-level", _rule_edges(rule, top), _allowed(ALLOWED_EDGES, rule), "ALLOWED_EDGES")]
+    if rule.lazy:
+        levels.append(("function-level", _rule_edges(rule, lazy), _allowed(ALLOWED_LAZY_EDGES, rule), "ALLOWED_LAZY_EDGES"))
     problems = []
-    if new:
-        level = "imports" if rule.lazy else "module-level imports"
-        problems.append(f"{rule.name}: {rule.what} (TD0 A-21). New {level} break it:\n" + "\n".join(new)
-                        + "\nMove the import or the shared code; don't add it to ALLOWED_EDGES without a reviewed reason.")
-    if stale:
-        problems.append(f"{rule.name}: allowlisted imports that no longer exist "
-                        "(ALLOWED_EDGES in tests/test_layer_boundaries.py):\n" + "\n".join(stale))
+    for level, found, allowed, name in levels:
+        new = [f"  {loc}: {a} imports {b}" for (a, b), loc in sorted(found.items(), key=lambda e: e[1])
+               if (a, b) not in allowed]
+        stale = [f"  {a} -> {b}: remove it from the allowlist" for a, b in sorted(allowed - found.keys())]
+        if new:
+            problems.append(f"{rule.name}: {rule.what} (TD0 A-21). New {level} imports break it:\n" + "\n".join(new)
+                            + f"\nMove the import or the shared code; don't add it to {name} without a reviewed reason.")
+        if stale:
+            problems.append(f"{rule.name}: allowlisted {level} imports that no longer exist "
+                            f"({name} in tests/test_layer_boundaries.py):\n" + "\n".join(stale))
     assert not problems, "\n\n".join(problems)
 
 
