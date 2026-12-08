@@ -539,12 +539,15 @@ class SpriteAnimatorBehaviour(Behaviour):
         from engine.inventory import load_item_database  # noqa: PLC0415
 
         equipment = controller.get_equipment()
+        held = [equipment[s] for s in controller.equipment_slots() if equipment.get(s)]
+        if not held:
+            return []  # (nothing equipped: the item database isn't read, so a broken one can't touch the Animator)
         try:
             db = load_item_database()
-        except (OSError, ValueError) as exc:  # (a broken items.json: equip_item refuses too)
+            defs = [db.get(item_id) for item_id in held]
+        except (OSError, ValueError, TypeError) as exc:  # (a broken items.json: equip_item refuses too)
             logger.warning("[Mesh][Animator] No equipment layers, the item database failed to load: %s", exc)
             return []
-        defs = [db.get(equipment[s]) for s in controller.equipment_slots() if equipment.get(s)]
         return [d.layers for d in defs if d is not None and d.layers]
 
     def _frames_of_layer(self, definition: dict, path: str) -> list[Any]:

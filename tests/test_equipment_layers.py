@@ -218,7 +218,9 @@ def test_the_2d_hit_flash_tints_the_layered_player(world: _World) -> None:
     flashed = _Flashed(world.sprite)
     flashed.apply((255, 255, 255), 0.5)
     world.anim.frame_index = 1
-    assert world.shown() is not composite and world.shown() is not world.body_frame()
+    assert world.shown() is not composite and world.shown() is not world.body_frame()  # (this PR: a composite)
+    # The colour lines below hold without this PR too (a texture change never touched ``color``): they only guard
+    # against a later change that resets the tint when a layered frame is applied.
     assert tuple(world.sprite.color)[:3] == (255, 255, 255)  # (white base: tint toward white stays white)
     world.sprite.color = (100, 100, 100, 255)
     flashed = _Flashed(world.sprite)
@@ -266,3 +268,66 @@ def test_items_json_layers_load_survive_an_item_editor_save_and_are_validated(tm
     target.write_text('{"items": [{"id": "odd", "layers": {"hero.png": "ok.png", "": "x.png", "b.png": 1}}]}',
                       encoding="utf-8")
     assert engine.inventory.ItemDatabase.load(tmp_path).items["odd"].layers == {"hero.png": "ok.png"}
+
+
+def test_another_entity_on_the_same_clips_keeps_its_own_frame(world: _World) -> None:
+    world.gs.equip_item("sword")
+    assert _px(world.shown(), (7, 0)) == RED
+    npc = Sprite()
+    npc.mesh_entity_data = {}  # type: ignore[attr-defined]  # (no tag: not the player)
+    anim = A.SpriteAnimatorBehaviour(npc, world.window, animations=world.clips(), animation_state="walk_right")
+    anim.late_update(0.0)
+    assert npc.texture is anim.animations["walk_right"][0]
+
+
+def _broken_items(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """items.json that the real loader fails on with a TypeError (``"tags": null``); returns the spied load."""
+    import engine.inventory
+
+    (tmp_path / "assets" / "data").mkdir(parents=True)
+    (tmp_path / "assets" / "data" / "items.json").write_text(
+        '{"items": [{"id": "sword", "tags": null}]}', encoding="utf-8")
+    real = engine.inventory.ItemDatabase.load.__func__  # type: ignore[attr-defined]
+    load = MagicMock(side_effect=lambda root=None: real(engine.inventory.ItemDatabase, tmp_path))
+    monkeypatch.setattr(engine.inventory.ItemDatabase, "load", load)
+    monkeypatch.setattr(engine.inventory, "_ITEM_DB_CACHE", None)
+    with pytest.raises(TypeError):
+        engine.inventory.load_item_database()
+    load.reset_mock()
+    return load
+
+
+def _registry_animator(world: _World) -> tuple[Sprite, Any]:
+    """The player's Animator as a room load makes it (the registry: a constructor TypeError there rebuilds it with
+    no config, i.e. no clips)."""
+    from engine.behaviours.registry import create_behaviour
+
+    sprite = Sprite()
+    sprite.mesh_tag = "player"  # type: ignore[attr-defined]
+    sprite.mesh_entity_data = {}  # type: ignore[attr-defined]
+    anim = create_behaviour("Animator", sprite, world.window, config={"animations": world.clips(),
+                                                                      "animation_state": "walk_right"})
+    return sprite, anim
+
+
+def test_a_broken_items_json_with_nothing_equipped_is_never_read_by_the_animator(
+        tmp_path: Path, world: _World, monkeypatch: pytest.MonkeyPatch) -> None:
+    load = _broken_items(tmp_path / "broken", monkeypatch)
+    sprite, anim = _registry_animator(world)
+    assert anim is not None and not anim._disabled and set(anim.animations) == {"walk_right", "walk_left", "attack"}
+    anim.update(0.2)
+    anim.late_update(0.0)
+    assert anim.frame_index == 1 and sprite.texture is anim.animations["walk_right"][1]  # (it animates)
+    assert load.call_count == 0
+
+
+def test_a_broken_items_json_with_an_item_equipped_shows_the_body_frame(
+        tmp_path: Path, world: _World, monkeypatch: pytest.MonkeyPatch) -> None:
+    load = _broken_items(tmp_path / "broken", monkeypatch)
+    world.gs.state.values["inventory"] = {"items": {"sword": 1}}  # (as a save holds it: no database involved)
+    world.gs.state.equipment["weapon"] = "sword"
+    sprite, anim = _registry_animator(world)
+    assert anim is not None and not anim._disabled and set(anim.animations) == {"walk_right", "walk_left", "attack"}
+    anim.late_update(0.0)
+    assert sprite.texture is anim.animations["walk_right"][0]
+    assert load.call_count >= 1  # (it was read, and failed)
