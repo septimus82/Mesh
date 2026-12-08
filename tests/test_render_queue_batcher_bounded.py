@@ -37,7 +37,7 @@ class _Ctx:
     @blend_func.setter
     def blend_func(self, value) -> None:  # noqa: ANN001
         self._blend = value
-        self._events.append(("blend", "additive" if value == arcade.gl.BLEND_ADDITIVE else "normal"))
+        self._events.append(("blend", "additive" if value == arcade.gl.BLEND_PREMULTIPLIED_ALPHA else "normal"))
 
 
 class _Window:
@@ -51,7 +51,7 @@ def events(monkeypatch: pytest.MonkeyPatch) -> list:
 
     def _draw(self, **kw) -> None:  # noqa: ANN001
         # the blend a draw uses is the blend_function it is given (arcade sets its own; the context's is ignored)
-        blend = "additive" if kw.get("blend_function") == arcade.gl.BLEND_ADDITIVE else "normal"
+        blend = "additive" if kw.get("blend_function") == arcade.gl.BLEND_PREMULTIPLIED_ALPHA else "normal"
         recorded.append(("draw", blend, [(s.texture, s.center_x, s.center_y, s.alpha) for s in self.sprite_list]))
 
     monkeypatch.setattr(arcade.SpriteList, "draw", _draw)

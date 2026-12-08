@@ -207,14 +207,8 @@ class ParticleManager:
         if len(self._draw_additive) == 0:
             self._set_particle_cull_counter(culled)
             return
-        if self._enable_additive_blend():
-            try:
-                # arcade's draw sets its own blend function, so it is passed in (ctx.blend_func alone is ignored)
-                self._draw_additive.draw(blend_function=optional_arcade.arcade.gl.BLEND_ADDITIVE)
-            finally:
-                self._restore_default_blend()
-        else:
-            self._draw_additive.draw()
+        # arcade's draw sets its own blend function (ignoring ctx.blend_func), so it is passed in
+        self._draw_additive.draw(blend_function=self._additive_blend())
         self._set_particle_cull_counter(culled)
 
     def emit_hit_effect(self, x: float, y: float, color: tuple = _DEFAULT_WHITE, *, anchor: Any = None) -> None:
@@ -372,39 +366,15 @@ class ParticleManager:
             else:
                 self._draw_normal.append(sprite)
 
-    def _enable_additive_blend(self) -> bool:
-        if optional_arcade.arcade is None:
-            return False
+    def _additive_blend(self) -> Any:
+        """dst + src * alpha, or None (normal blend, warned once) when the context can't blend that way. Arcade's own
+        BLEND_ADDITIVE is (ONE, ONE), which ignores sprite alpha, so fading additive particles would never dim."""
         gl = getattr(optional_arcade.arcade, "gl", None)
         ctx = getattr(self.window, "ctx", None)
         if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
             self._log_additive_unavailable_once()
-            return False
-        try:
-            ctx.enable(ctx.BLEND)
-        except Exception:
-            _log_swallow("PART-002", "engine/particles.py pass-only blanket swallow")
-            pass
-        try:
-            ctx.blend_func = gl.BLEND_ADDITIVE
-        except Exception:
-            _log_swallow("PART-002", "engine/particles.py blanket swallow", once=True)
-            self._log_additive_unavailable_once()
-            return False
-        return True
-
-    def _restore_default_blend(self) -> None:
-        if optional_arcade.arcade is None:
-            return
-        gl = getattr(optional_arcade.arcade, "gl", None)
-        ctx = getattr(self.window, "ctx", None)
-        if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
-            return
-        try:
-            ctx.blend_func = gl.BLEND_DEFAULT
-        except Exception:
-            _log_swallow("PART-003", "engine/particles.py blanket swallow", once=True)
-            return
+            return None
+        return gl.BLEND_PREMULTIPLIED_ALPHA  # (SRC_ALPHA, ONE)
 
     def _log_additive_unavailable_once(self) -> None:
         if self._additive_blend_warned:

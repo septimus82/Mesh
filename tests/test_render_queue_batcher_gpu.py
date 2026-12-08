@@ -266,10 +266,15 @@ def test_additive_batch_brightens_and_normal_after_it_replaces(window: Any, text
     from engine.render_queue_arcade import ArcadeSpriteBatcher
 
     batcher = ArcadeSpriteBatcher(window)
-    image = _frame(window, batcher, [_cmd(base, 20, 20), _cmd(add, 20, 20, blend="additive"),
-                                     _cmd(textures["blue"], 60, 60, alpha=255)])
-    assert _pixel(image, 20, 20) == (100, 100, 0, 255)  # added to the red under it (normal blend would give 0,100,0)
-    assert _pixel(image, 60, 60) == (0, 0, 255, 255)  # normal again after the additive batch
+    reds = [_cmd(base, x, x) for x in (20, 40, 60)]
+    image = _frame(window, batcher, reds + [_cmd(add, 20, 20, blend="additive"),
+                                            _cmd(add, 40, 40, alpha=128, blend="additive"),
+                                            _cmd(textures["blue"], 60, 60)])
+    assert _pixel(image, 20, 20) == (100, 100, 0, 255)  # alpha 255: a full add to the red under it
+    r, g, b, _a = _pixel(image, 40, 40)  # alpha 128: dst + src * alpha (arcade's own BLEND_ADDITIVE ignores alpha)
+    assert (r, b) == (100, 0) and abs(g - 50) <= 1
+    # normal again after the additive batches: blue replaces the red (still additive it would be (100, 0, 255))
+    assert _pixel(image, 60, 60) == (0, 0, 255, 255)
 
 
 def test_legacy_particle_draw_additive_brightens(window: Any) -> None:
@@ -285,11 +290,16 @@ def test_legacy_particle_draw_additive_brightens(window: Any) -> None:
     red = arcade.Texture(Image.new("RGBA", (8, 8), (100, 0, 0, 255)), hash="pm-red")
     green = arcade.Texture(Image.new("RGBA", (8, 8), (0, 100, 0, 255)), hash="pm-green")
     manager = ParticleManager(window)
-    manager.system.particles = [SimpleNamespace(additive=False), SimpleNamespace(additive=True)]
-    manager._sprites = [arcade.Sprite(red, center_x=20, center_y=20), arcade.Sprite(green, center_x=20, center_y=20)]
+    manager.system.particles = [SimpleNamespace(additive=False)] * 2 + [SimpleNamespace(additive=True)] * 2
+    faded = arcade.Sprite(green, center_x=40, center_y=40)
+    faded.alpha = 128
+    manager._sprites = [arcade.Sprite(red, center_x=20, center_y=20), arcade.Sprite(red, center_x=40, center_y=40),
+                        arcade.Sprite(green, center_x=20, center_y=20), faded]
     manager.particles.extend(manager._sprites)
     window.clear(color=BACKGROUND)
     window.default_camera.use()
     manager.draw()
     image = arcade.get_image(0, 0, SIZE, SIZE).convert("RGBA")
     assert _pixel(image, 20, 20) == (100, 100, 0, 255)
+    r, g, b, _a = _pixel(image, 40, 40)  # a fading particle adds less (dst + src * alpha)
+    assert (r, b) == (100, 0) and abs(g - 50) <= 1
