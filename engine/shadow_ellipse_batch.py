@@ -6,7 +6,8 @@ filled_unbuffered_vs.glsl) and its own segment rule (``draw_ellipse_filled``: 6 
 pixels are the ones Arcade draws. Instances draw in list order, so blending composes in the same order too. The blend
 state is Arcade's: BLEND on for the draw, off after, the blend function untouched.
 
-If the GPU refuses the program or the draw, it says so once and the caller draws the ellipses one by one as before.
+If the GPU refuses the program or the draw, it warns once (per GL context) and draws the ellipses one by one as before,
+for the rest of that context's life.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from array import array
 from typing import Any, Sequence
 
 import engine.optional_arcade as optional_arcade
+from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
 _VS = """
@@ -119,8 +121,13 @@ def draw_shadow_ellipses(ops: Sequence[Any]) -> None:
             if isinstance(batch, ShadowEllipseBatch):
                 batch.draw(ops)
                 return
-        except _gpu_refused() as exc:  # this context draws them one by one from now on
+        except _gpu_refused() as exc:
+            # Off for this context for good (no retry on the next room load: a driver that refused the program or the
+            # draw refuses it again); said once per context, as the state is set to None just below.
             _log_swallow("SHDB-001", f"engine/shadow_ellipse_batch.py: {exc}", once=True)
+            get_logger(__name__).warning("[Mesh][Shadows] batched 2D shadows are off: the GPU refused them (%s: %s); "
+                                         "each shadow ellipse is drawn on its own (1-3 draw calls per entity)",
+                                         type(exc).__name__, exc)
             ctx._mesh_shadow_ellipse_batch = None
     draw_ellipse_filled = getattr(arcade, "draw_ellipse_filled", None)
     if draw_ellipse_filled:

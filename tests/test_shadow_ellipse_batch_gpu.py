@@ -119,3 +119,40 @@ def test_shadow_ellipses_blend_whatever_the_state_before_and_leave_blend_off(win
 
     assert _frame(window, 1.0, draw) == expected
     assert not ctx.is_enabled(ctx.BLEND)
+
+
+def test_a_refused_batch_warns_once_and_draws_the_ellipses_one_by_one(window: Any, caplog: pytest.LogCaptureFixture,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    import logging
+
+    from render_bench import DrawCounter
+
+    import engine.shadow_ellipse_batch as batch_module
+
+    def refuse(_self: Any, _ctx: Any) -> None:
+        raise optional_arcade.arcade.gl.ShaderException("refused for the test")
+
+    ctx = window.ctx
+    saved = ctx.__dict__.pop("_mesh_shadow_ellipse_batch", None)
+    monkeypatch.setattr(batch_module.ShadowEllipseBatch, "__init__", refuse)
+    logger = logging.getLogger(batch_module.__name__)  # (engine loggers don't propagate: caplog's handler, attached)
+    logger.addHandler(caplog.handler)
+    ops = _ellipses(10, seed=3)
+    try:
+        expected = _frame(window, 1.0, lambda: _one_by_one(ops))
+        counter = DrawCounter()
+        counter.install()
+        try:
+            pictures = [_frame(window, 1.0, lambda: batch_module.draw_shadow_ellipses(ops)) for _ in range(2)]
+        finally:
+            counter.uninstall()
+    finally:
+        logger.removeHandler(caplog.handler)
+        if saved is None:
+            ctx.__dict__.pop("_mesh_shadow_ellipse_batch", None)
+        else:
+            ctx._mesh_shadow_ellipse_batch = saved
+    assert pictures == [expected, expected]
+    assert counter.count == 2 * len(ops)  # (one draw each, both frames)
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "batched 2D shadows are off" in r.getMessage()]
+    assert len(warnings) == 1 and "ShaderException" in warnings[0].getMessage()

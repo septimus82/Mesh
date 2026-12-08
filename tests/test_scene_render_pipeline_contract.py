@@ -267,9 +267,10 @@ def test_execute_scene_plan_uses_render_when_draw_missing(monkeypatch):
 
 
 
-def _edge_shadow_plan(camera_rect, *, ao: bool = True, contact: bool = True):
+def _edge_shadow_plan(camera_rect, *, ao: bool = True, contact: bool = True, **entity):
     sprite = MockSprite(x=0, y=0)
     sprite.mesh_ground_shadow = (40.0, 14.0)
+    sprite.mesh_entity_data.update(entity)
     ctx = build_render_context(
         sprites=[sprite], background_planes=[], camera_pos=(0, 0), viewport_size=(800, 600), zoom=1.0,
         sort_mode="y_sort", shadows_enabled=True, shadows_ao_enabled=ao, shadows_contact_enabled=contact,
@@ -283,26 +284,28 @@ def _box(op):
     return (op.cx - op.width / 2, op.cy - op.height / 2, op.cx + op.width / 2, op.cy + op.height / 2)
 
 
-@pytest.mark.parametrize("side", ["left", "bottom", "right", "top"])
-def test_shadow_cull_keeps_ao_reaching_past_the_base_at_each_camera_edge(side):
-    """R-P2 / F5: an entity is culled on the union of all its shadow ellipses, so an AO ellipse (wider than the base)
-    that still reaches into the view is drawn, with its base and contact, instead of popping in a frame late."""
-    full = _edge_shadow_plan(None)
-    base = _box(full[1])  # (AO under the base: drawn first)
-    union = [min(b[0] for b in map(_box, full)), min(b[1] for b in map(_box, full)),
-             max(b[2] for b in map(_box, full)), max(b[3] for b in map(_box, full))]
-    index = {"left": 0, "bottom": 1, "right": 2, "top": 3}[side]
-    outward = -1 if index < 2 else 1
-    gap = (union[index] - base[index]) * outward
-    if gap <= 0:
-        pytest.skip(f"the shadow ellipses reach no further than the base on the {side}")
-    edge = base[index] + outward * gap / 2  # past the base, inside the AO
-    view = [-500.0, -500.0, 500.0, 500.0]
-    view[index ^ 2] = edge  # the view lies on the far side of `edge`: its near border is `edge`
-    view[index] = edge + outward * 1000.0
-    view = (min(view[0], view[2]), min(view[1], view[3]), max(view[0], view[2]), max(view[1], view[3]))
-
-    assert _edge_shadow_plan(view) == full
+@pytest.mark.parametrize("ao, entity", [
+    (True, {}),  # AO (1.25x the base) reaches past it
+    (False, {"shadow_contact_scale": 2.0}),  # no AO; a contact shadow bigger than the base reaches past it
+    (True, {"shadow_contact_scale": 2.0}),  # a contact shadow bigger than the AO reaches past both
+], ids=["ao", "contact_no_ao", "contact_past_ao"])
+def test_shadow_cull_keeps_shadows_reaching_past_the_base_at_each_camera_edge(ao, entity):
+    """R-P2 / F5: an entity is culled on the union of all its shadow ellipses, so an AO or contact ellipse that still
+    reaches into the view past the others is drawn, with them, instead of popping in a frame late. At each of the four
+    camera edges the view's border sits halfway between the farthest-reaching ellipse and the next one in."""
+    full = _edge_shadow_plan(None, ao=ao, **entity)
+    boxes = [_box(op) for op in full]
+    for index, side in enumerate(("left", "bottom", "right", "top")):
+        outward = -1 if index < 2 else 1
+        reach = sorted((box[index] * outward for box in boxes), reverse=True)
+        gap = reach[0] - reach[1]
+        assert gap > 0, f"the scene must have one shadow ellipse reaching past the others on the {side}: {boxes}"
+        edge = (reach[0] - gap / 2) * outward  # inside the farthest ellipse, past every other one
+        view = [-500.0, -500.0, 500.0, 500.0]
+        view[index ^ 2] = edge  # the view lies on the far side of `edge`: its near border is `edge`
+        view[index] = edge + outward * 1000.0
+        view = (min(view[0], view[2]), min(view[1], view[3]), max(view[0], view[2]), max(view[1], view[3]))
+        assert _edge_shadow_plan(view, ao=ao, **entity) == full, side
 
 
 def test_shadow_cull_still_drops_an_entity_whose_shadows_all_lie_outside_the_view():
