@@ -41,19 +41,10 @@ class ArcadeSpriteBatcher:
         stats.draw_calls_estimate = stats.batches_drawn
         stats.sprites_drawn = sum(len(cmds) for _, cmds in batches)
 
-        current_blend = "normal"
         occurrences: dict[BatchKey, int] = {}
         for key, cmds in batches:
             if not cmds:
                 continue
-            blend = key.blend_mode
-            if blend != current_blend:
-                if blend == "additive":
-                    self._enable_additive_blend()
-                else:
-                    self._restore_default_blend()
-                current_blend = blend
-
             nth = occurrences.get(key, 0)
             occurrences[key] = nth + 1
             if nth >= self._keys_used.get(key, 0):
@@ -63,10 +54,9 @@ class ArcadeSpriteBatcher:
                 lists.append(self._take_list())
             sprite_list = lists[nth]
             self._fill(key, sprite_list, cmds)
-            sprite_list.draw()
+            # arcade's draw sets its own blend function (ignoring ctx.blend_func), so it is passed in per batch
+            sprite_list.draw(blend_function=self._additive_blend() if key.blend_mode == "additive" else None)
 
-        if current_blend != "normal":
-            self._restore_default_blend()
         return stats
 
     def begin_frame(self) -> None:
@@ -220,35 +210,15 @@ class ArcadeSpriteBatcher:
         self._texture_cache[key] = texture
         return texture
 
-    def _enable_additive_blend(self) -> None:
-        if optional_arcade.arcade is None:
-            return
+    def _additive_blend(self) -> Any:
+        """dst + src * alpha, or None (normal blend, warned once) when the context can't blend that way. Arcade's own
+        BLEND_ADDITIVE is (ONE, ONE), which ignores sprite alpha, so fading additive sprites would never dim."""
         gl = getattr(optional_arcade.arcade, "gl", None)
         ctx = getattr(self.window, "ctx", None)
         if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
             self._log_additive_unavailable_once()
-            return
-        try:
-            ctx.enable(ctx.BLEND)
-        except Exception:
-            _log_swallow("REND-003", "engine/render_queue_arcade.py pass-only blanket swallow")
-            pass
-        try:
-            ctx.blend_func = gl.BLEND_ADDITIVE
-        except Exception:
-            self._log_additive_unavailable_once()
-
-    def _restore_default_blend(self) -> None:
-        if optional_arcade.arcade is None:
-            return
-        gl = getattr(optional_arcade.arcade, "gl", None)
-        ctx = getattr(self.window, "ctx", None)
-        if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
-            return
-        try:
-            ctx.blend_func = gl.BLEND_DEFAULT
-        except Exception:
-            return
+            return None
+        return gl.SRC_ALPHA, gl.ONE  # textures are straight alpha: dst + src * alpha
 
     def _log_additive_unavailable_once(self) -> None:
         if self._additive_warned:
