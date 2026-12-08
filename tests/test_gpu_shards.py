@@ -346,6 +346,32 @@ def test_the_reports_tests_keep_reach_artifacts_only_after_pytest(tmp_path: Path
     assert kept and not kept[0].exists()
 
 
+def test_a_failed_copy_of_the_kept_reports_hides_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                         capsys: pytest.CaptureFixture[str]) -> None:
+    """The copy into artifacts/ failing neither replaces how pytest ended nor leaves the keep folder behind."""
+    monkeypatch.setattr(test_tiers, "__file__", str(tmp_path / "tooling" / "test_tiers.py"))
+    monkeypatch.setattr(test_tiers, "runner_calibration", lambda: {"cpu": "x", "complete": False, "error": "stub"})
+    monkeypatch.setattr(test_tiers, "gl_renderer", lambda: "llvmpipe (LLVM 22.1.1, 256 bits) | 4.5 Mesa 26.0.3")
+    kept: list[Path] = []
+
+    class _PytestBroke(Exception):
+        pass
+
+    def pytest_run(cmd: list[str], *, env: dict[str, str], **_k: Any) -> int:
+        kept.append(Path(env[test_tiers.KEEP_ENV]))
+        raise _PytestBroke
+
+    def no_copy(*_a: Any, **_k: Any) -> None:
+        raise OSError("disk full (injected)")
+
+    monkeypatch.setattr(test_tiers, "_run", pytest_run)
+    monkeypatch.setattr(test_tiers.shutil, "copytree", no_copy)
+    with pytest.raises(_PytestBroke):
+        test_tiers.main(["--shard", "1/2", "gpu"])
+    assert kept and not kept[0].exists()
+    assert "were not copied into artifacts/: disk full (injected)" in capsys.readouterr().out
+
+
 def test_a_gpu_shard_runs_the_plugin_by_the_gpu_plan_and_isnt_held_to_the_whole_floor(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     rc, cmd, summary = _tiers(tmp_path, monkeypatch, ["--shard", "2/2", "gpu"])

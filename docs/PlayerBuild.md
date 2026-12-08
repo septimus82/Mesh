@@ -24,7 +24,7 @@ The package is built beside the output folder (in `.player_pkg~new`) and swapped
 - a folder that is, or holds, the project or repository, your home folder, or a drive root (so `--out .` is refused)
 - a folder inside the packaged sources (`engine/`, `mesh_cli/`)
 
-A link or junction given as `--out` is refused, never followed, and a folder with a link anywhere inside it is never replaced. Each output names the command that made it, so one command never replaces another's output (or a `mesh export build` bundle). `mesh dist --out` and the web build (`tooling/build_web.py --out-dir`) follow the same rules; dist also refuses a folder that is, holds or lies inside `dist/demo_content`; the web build stages in a new folder beside its output (`.<name>~stage-*`), removed once it is done.
+A link or junction given as `--out` is refused, never followed, and a folder with a link anywhere inside it is never replaced. Each output names the command that made it, so one command never replaces another's output (or a `mesh export build` bundle). `mesh dist --out` and the web build (`tooling/build_web.py --out-dir`) follow the same rules; dist also refuses a folder that is, holds or lies inside `dist/demo_content`; the web build stages in a new folder of its own in the system temp folder (`mesh-web-stage-*`), removed once it is done.
 
 ### 2) Build + run packaged smoke (recommended)
 

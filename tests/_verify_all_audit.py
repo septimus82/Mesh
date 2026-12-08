@@ -26,12 +26,9 @@ def run_once(artifacts_dir: Path) -> Path:
     The working directory and the stand-ins last for the run only."""
     import engine.tooling.asset_doctor as asset_doctor
     import mesh_cli
-    from tooling import find_blanket_swallow
 
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(REPO_ROOT)
-        # (the swallow scan writes artifacts/swallow_scan.json under the working directory: the checkout's, D-07)
-        patch.setattr(find_blanket_swallow, "_CANONICAL_OUT", artifacts_dir / "swallow_scan.json")
         patch.setattr(mesh_cli.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
         patch.setattr(mesh_cli.replay_suite, "run_replay_suite",
                       lambda _folder: {"failed": 0, "passed": 1, "total": 1, "results": []})

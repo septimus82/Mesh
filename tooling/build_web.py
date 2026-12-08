@@ -90,16 +90,16 @@ def _copy_stage_tree(*, repo_root: Path, stage_root: Path, entrypoint: str, conf
             shutil.copy2(source, target)
 
 
-def _make_stage_root(target_dir: Path) -> Path:
-    """Where pygbag builds: in a new folder beside the output (``.<name>~stage-*/_web_build_stage``), as
-    ``build_into``'s own working folders are, never in the project's artifacts/. Only that new folder is removed after."""
-    target_dir.parent.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix=f".{target_dir.name}~stage-", dir=target_dir.parent)) / STAGE_NAME
+def _make_stage_root() -> Path:
+    """Where pygbag builds: a new folder in the system temp folder (``mesh-web-stage-*/_web_build_stage``), never in the
+    project (its artifacts/, or beside an output inside a folder the stage copies, which would copy itself).
+    ``build_into`` copies from it, so another volume is fine. Only that new folder is removed after."""
+    return Path(tempfile.mkdtemp(prefix="mesh-web-stage-")) / STAGE_NAME
 
 
 def _output_guard(repo_root: Path) -> dict[str, Any]:
-    """What the web output folder may never be (#749): the project (or what holds it). (The build stage sits beside
-    the output, so the output can neither hold it nor lie inside it.)"""
+    """What the web output folder may never be (#749): the project (or what holds it). (The build stage is a new
+    folder in the system temp folder, outside the project.)"""
     return {"created_by": WEB_CREATOR, "protected": (repo_root,), "legacy": ("index.html", f"{STAGE_NAME}.apk")}
 
 
@@ -218,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     if refusal:
         print(f"[Mesh][Web] ERROR: {refusal}; nothing was changed. Choose an output folder of its own", file=sys.stderr)
         return 1
-    stage_root = _make_stage_root(target_dir)
+    stage_root = _make_stage_root()
     try:
         return _stage_build_publish(args, repo_root=repo_root, config=config, target_dir=target_dir,
                                     stage_root=stage_root)

@@ -355,9 +355,13 @@ def main(argv: list[str] | None = None) -> int:
     keep = Path(tempfile.mkdtemp(prefix="mesh-kept-"))
     try:
         rc = _run(pytest_cmd, cwd=repo_root, env={**_tier_env(tier_cfg, renderer), KEEP_ENV: str(keep)})
-    finally:
-        shutil.copytree(keep, repo_root / "artifacts", dirs_exist_ok=True)
-        shutil.rmtree(keep, ignore_errors=True)
+    finally:  # (the reports are evidence only: a failed copy is reported, never hides how pytest ended)
+        try:
+            shutil.copytree(keep, repo_root / "artifacts", dirs_exist_ok=True)
+        except OSError as exc:
+            print(f"test-tiers: the tests' kept reports were not copied into artifacts/: {exc}")
+        finally:
+            shutil.rmtree(keep, ignore_errors=True)
     if runner is not None:
         runner["after"] = runner_calibration()
         runner["host"] = runner_host({**runner["after"], **runner["before"]})  # the GL strings either run got
