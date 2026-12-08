@@ -83,3 +83,11 @@ def filter_entities_by_flags(
         if entity_passes_flag_gates(ent, get_flag=get_flag):
             out.append(ent)
     return out
+
+
+def entity_hidden_by_show_when(entity: Any) -> bool:
+    """Whether a ConditionalActivator on ``entity`` keeps it hidden now. By the behaviour's name, as ``water.active``
+    does: a module imported again (the headless import sweep test) registers a new class, which ``isinstance``
+    against the old one misses. The door's rule (SceneTransition), and the minimap's."""
+    return any(type(b).__name__ == "ConditionalActivator" and not b._requirements_met()
+               for b in getattr(entity, "mesh_behaviours_runtime", None) or ())

@@ -5,12 +5,12 @@ from typing import Any
 import engine.optional_arcade as optional_arcade
 
 from .. import minimap as model
-from ..behaviours.scene_transition import entity_hidden_by_show_when
 from ..hd2d.world import World
 from ..hud_model import find_player
 from ..i18n import tr
 from ..pathfinding import build_nav_grid_from_tilemap_instance
 from ..room_name_card import world_label
+from ..scene_entity_gating import entity_hidden_by_show_when
 from ..text_draw import TextCache, draw_text_cached
 from . import game_theme
 from .combat_events import CombatEventOverlay

@@ -12,16 +12,9 @@ import engine.optional_arcade as optional_arcade
 from engine.hd2d.world import door_level, same_level
 
 from ..events import MeshEvent
+from ..scene_entity_gating import entity_hidden_by_show_when
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
-
-
-def entity_hidden_by_show_when(entity: Any) -> bool:
-    """Whether a ConditionalActivator on ``entity`` keeps it hidden now. By the behaviour's name, as ``water.active``
-    does: a module imported again (the headless import sweep test) registers a new class, which ``isinstance``
-    against the old one misses. The door's rule, and the minimap's."""
-    return any(type(b).__name__ == "ConditionalActivator" and not b._requirements_met()
-               for b in getattr(entity, "mesh_behaviours_runtime", None) or ())
 
 
 @register_behaviour(
