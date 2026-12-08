@@ -48,8 +48,10 @@ def test_verify_local_outputs_deterministic_subset_payload(
     monkeypatch.setattr(legacy_impl.validate_all, "main", lambda argv: 0)
     monkeypatch.setattr(mypy_island, "main", lambda argv: 0)
 
+    scans: list[list[str]] = []
+
     def _fake_swallow_scan(argv: list[str]) -> int:
-        _ = argv
+        scans.append(list(argv))
         (repo / "artifacts" / "swallow_scan.json").write_text(
             json.dumps(
                 {
@@ -117,6 +119,10 @@ def test_verify_local_outputs_deterministic_subset_payload(
     assert payload["steps"][-1]["error"] == ("skipped: running under pytest" if in_suite else "")
     assert payload["artifacts"]["written"]["swallow_scan"] == "artifacts/swallow_scan.json"
     assert payload["artifacts"]["written"]["exception_policy_scan"] == "artifacts/exception_policy_scan.json"
+    # (the scan writes its report into --artifacts, never the working directory's artifacts/: D-07)
+    (argv,) = scans
+    assert "--canonical-out" in argv, argv
+    assert Path(argv[argv.index("--canonical-out") + 1]).resolve() == (repo / "artifacts" / "swallow_scan.json").resolve()
 
 
 def test_verify_local_swallow_scan_bad_artifact_keeps_deterministic_error(

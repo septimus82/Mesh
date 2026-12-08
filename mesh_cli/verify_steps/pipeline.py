@@ -582,11 +582,9 @@ def run_verify_steps(state: VerifyStepContext) -> None:
             try:
                 from tooling import find_blanket_swallow
 
-                # (into the run's --artifacts folder, never the working directory's artifacts/ when one is given)
-                scan_path = (artifacts_dir if artifacts_dir is not None else repo_root / "artifacts") / "swallow_scan.json"
+                scan_path = (artifacts_dir if artifacts_dir is not None else repo_root / "artifacts") / "swallow_scan.json"  # (not the cwd's)
                 with suppress_stdout():
-                    code = int(find_blanket_swallow.main(["--roots", "engine", "mesh_cli",
-                                                          "--canonical-out", str(scan_path)]))
+                    code = int(find_blanket_swallow.main(["--roots", "engine", "mesh_cli", "--canonical-out", str(scan_path)]))
 
                 if scan_path.exists() and artifacts_dir is not None:  # an artifact only when asked for, as every step
                     artifact = _normalize_path_for_json(scan_path, repo_root=repo_root)
