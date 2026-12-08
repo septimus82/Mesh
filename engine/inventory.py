@@ -53,6 +53,16 @@ class ItemDefinition:
     # slots it occupies as well, e.g. a two-handed weapon blocks ["offhand"].
     slot: str | None = None
     blocks: list[str] = field(default_factory=list)
+    # Pictures drawn over the player while equipped: {body sheet path, as the Animator clip names it: layer sheet path}.
+    layers: dict[str, str] = field(default_factory=dict)
+
+
+def _layers(raw: Any) -> dict[str, str]:
+    """An item's ``layers`` mapping, its malformed entries left out (item_editor_model.validate_item names them)."""
+    if not isinstance(raw, dict):
+        return {}
+    return {k.strip(): v.strip() for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)
+            and k.strip() and v.strip()}
 
 
 class ItemDatabase:
@@ -93,6 +103,7 @@ class ItemDatabase:
                 slot=str(entry["slot"]).strip().lower() if str(entry.get("slot") or "").strip() else None,
                 blocks=[str(b).strip().lower() for b in entry.get("blocks", []) if str(b).strip()]
                 if isinstance(entry.get("blocks"), list) else [],
+                layers=_layers(entry.get("layers")),
             )
         return cls(items)
 

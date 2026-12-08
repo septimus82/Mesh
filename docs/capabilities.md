@@ -227,6 +227,18 @@ without a line here.
   but inert (no bonus, not shown; `unequip <slot>` clears them). Equipment is part of game state. Limits: no per-slot
   item rules beyond tags, no stats system; the character panel needs about 240 + 20 px per slot of window height, and
   a shorter window cuts its bottom (the last slots and the close hint).
+- **Equipment layers** - item field `layers` (`items.json`): `{"<body sheet>": "<layer sheet>"}`, keyed by the `sheet`
+  path exactly as the player's `Animator` clip names it. While equipped, the layer sheet's frame (same grid, read
+  with the clip's own `frame_width`/`frame_height`/`frames`/`start`/`flip_x`) is drawn over the player's frame:
+  same facing, position, scale, billboard, hit flash; the body frame keeps its hit box, shadow and depth sort. Layers
+  stack in `equipment_slots` order (the first slot lowest, the body under all); a clip whose sheet an item doesn't map
+  (combat clips from another sheet, say) shows no layer for that item. It changes on the next frame after an equip,
+  unequip or load, and follows room changes and a game swapping `animator.animations[clip]` (same grid). A missing
+  layer file warns once and shows nothing. 2D and HD-2D. Limits: the player only (tag `player`); `Animator` sheet
+  clips only (not picture-path clips, `engine/animation.py`, PictureByFlags); no per-item order; reordering
+  `equipment_slots` at runtime shows at the next equipment change; JSON only (Studio's item editor keeps the field
+  but can't edit it); HD-2D draws `flip_x` clips unmirrored (#881) while a layered frame is mirrored, so until that
+  is fixed a `flip_x` clip in HD-2D changes facing when a layered item is equipped or unequipped.
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
   `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.
