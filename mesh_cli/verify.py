@@ -1594,12 +1594,14 @@ def _evaluate_pytest_fast_duration_guard(metrics_path, baseline_path, *, wall_se
     return 0, "", metrics
 
 
-# engine/scene_controller.py left this list in TD1-S5: it is an 18-line sys.modules shim. Its code (now
-# engine/scene_controller_core.py and engine/scene_controller_parts/) is under the exact broad-catch count of
-# tooling/exception_policy_baseline.json, which scans all of engine/.
+# engine/scene_controller.py became an 18-line sys.modules shim; its code lives in scene_controller_core.py and every
+# module of scene_controller_parts/ (listed from the package, so a new part is budgeted too). TD1-S5.
+_SCENE_CONTROLLER_PARTS = Path(__file__).resolve().parents[1] / "engine" / "scene_controller_parts"
 _EXCEPTION_BUDGET_FILES: tuple[str, ...] = (
     "engine/game_runtime/tick.py",
     "engine/lighting/shadows.py",
+    "engine/scene_controller_core.py",
+    *sorted(f"engine/scene_controller_parts/{path.name}" for path in _SCENE_CONTROLLER_PARTS.glob("*.py")),
 )
 
 

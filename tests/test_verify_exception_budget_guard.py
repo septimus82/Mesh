@@ -70,7 +70,17 @@ def test_the_committed_exception_budget_equals_the_count() -> None:
         repo, repo / "tooling" / "metrics" / "exception_budget_count.txt"
     )
 
-    assert (code, error) == (0, "")
+    assert (code, error) == (0, ""), error
+
+
+def test_every_scene_controller_part_is_budgeted() -> None:
+    # engine/scene_controller.py is a sys.modules shim; the budget follows its code, new parts included.
+    repo = Path(verify_mod.__file__).resolve().parents[1]
+    parts = {f"engine/scene_controller_parts/{p.name}" for p in (repo / "engine" / "scene_controller_parts").glob("*.py")}
+
+    assert parts and parts <= set(verify_mod._EXCEPTION_BUDGET_FILES)
+    assert "engine/scene_controller_core.py" in verify_mod._EXCEPTION_BUDGET_FILES
+    assert "engine/scene_controller.py" not in verify_mod._EXCEPTION_BUDGET_FILES
 
 
 def test_exception_budget_guard_ignores_comments_and_strings(tmp_path: Path) -> None:

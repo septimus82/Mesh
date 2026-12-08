@@ -265,6 +265,31 @@ def test_broad_catch_growth_fails_the_exception_policy_scan(
         False, "broad catches grew: 1 -> 2")
 
 
+def test_a_file_that_does_not_parse_fails_the_exception_policy_scan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """TD1-S5 review: the scan used to count an unparseable file as having no catches at all."""
+    from tooling import scan_exception_policies
+
+    real_scan = scan_exception_policies.scan
+    repo = _synthetic_repo(monkeypatch, tmp_path)
+    monkeypatch.setattr(scan_exception_policies, "scan", real_scan)
+    allow_synthetic_repo_skips(monkeypatch)
+    (repo / "tooling").mkdir()
+    (repo / "tooling" / "exception_policy_baseline.json").write_text(json.dumps({
+        "ble001_count_total": 0, "broad_catch_count_total": 0, "silent_broad_catch_count_total": 0,
+        "silent_broad_catch_max": 0, "ble001_missing_reason_max": 0}), encoding="utf-8")
+    (repo / "engine").mkdir()
+    (repo / "engine" / "broken.py").write_text("try:\n    pass\nexcept Exception:\n    pass\ndef f(:\n", encoding="utf-8")
+
+    code, by_name, _payload = _run(capsys)
+
+    assert code != 0
+    step = by_name["exception-policy-scan"]
+    assert step["ok"] is False
+    assert step["error"].startswith("UnparseableSourceError: engine/broken.py: cannot parse")
+
+
 def test_a_count_below_its_baseline_fails_the_exception_policy_scan_until_lowered(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

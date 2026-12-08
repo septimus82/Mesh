@@ -3,9 +3,21 @@
 Scans Python source files and reports:
 - BLE001 suppression count  (``# noqa: BLE001  # REASON: documented example``)
 - Broad-catch count          (``except Exception`` / ``BaseException`` / bare ``except:``, alone or in a tuple)
-- Silent broad-catch count   (broad catches lacking SWALLOW logging or re-raise; a DEBUG-level log doesn't count)
+- Silent broad-catch count   (see "Silent" below)
 - Swallow-helper-only count  (broad catches observable only through ``_log_swallow``, which logs at DEBUG and
   counts; reported, not gated, see TD0 C-02/C-03)
+
+Silent: a broad catch whose body has no ``raise`` and no observable logging call. Observable means
+``_log_swallow(...)``, ``logger.exception(...)``, a ``logger.<level>(..., exc_info=True)`` call on one line, or an
+inline ``SWALLOW[`` tag, after every DEBUG-level log call has been cut out (``x.debug(...)``, ``debug(...)``,
+``level=logging.DEBUG``/``DEBUG``/``10``/``"DEBUG"``, ``logger.log(<DEBUG>, ...)``): at the default INFO level those
+reach no one. Other reporting does not count either: ``print`` to stderr, ``diag_add_exception``, appending to an
+issues/errors list, or a return code. So these sites count as silent although they report something, for example
+``engine/runtime_only/entry.py:90`` (``log_once`` at DEBUG), ``mesh_cli/stamps.py:150``, ``:176``, ``:328``
+(``logger.debug``), ``mesh_cli/new_game.py:207`` (stderr ``print`` and return 1) and ``mesh_cli/bundle_verify.py:300``
+(appends to the errors/warnings lists). Reclassifying such reporting is a semantics change for TD2 (C-02).
+
+A file that does not parse fails the scan (``UnparseableSourceError``): skipping it would hide its catches.
 
 Usage::
 
@@ -56,6 +68,10 @@ _SWALLOW_LOGGING_RE = re.compile(
     | logger\.exception\s*\(                    # logger.exception(...)
     """,
 )
+
+class UnparseableSourceError(ValueError):
+    """A scanned file does not parse, so its exception handlers can't be counted."""
+
 
 _RAISE_RE = re.compile(r"^\s*raise\b")
 _MISSING_BLE001_REASON_SITES_LIMIT = 25
@@ -117,17 +133,34 @@ def _body_lines(source_lines: list[str], handler: ast.ExceptHandler) -> str:
     return "\n".join(source_lines[start:end])  # start is already past the except line
 
 
+def _call_name(call: ast.Call) -> str | None:
+    if isinstance(call.func, ast.Attribute):
+        return call.func.attr
+    return call.func.id if isinstance(call.func, ast.Name) else None
+
+
+def _is_debug_level(expr: ast.expr) -> bool:
+    """``logging.DEBUG``, ``DEBUG`` (imported), ``10`` or ``"DEBUG"``."""
+    if isinstance(expr, ast.Attribute):
+        return expr.attr == "DEBUG"
+    if isinstance(expr, ast.Name):
+        return expr.id == "DEBUG"
+    return isinstance(expr, ast.Constant) and expr.value in (10, "DEBUG") and not isinstance(expr.value, bool)
+
+
 def _is_debug_log(node: ast.AST) -> bool:
-    """``x.debug(...)``, or a call given ``logging.DEBUG`` as its ``level`` (``log_once(..., level=logging.DEBUG)``,
-    ``logger.log(logging.DEBUG, ...)``). At the default INFO level it reaches no one."""
+    """``x.debug(...)`` or ``debug(...)``, or a call given a DEBUG level as ``level=`` (``log_once(...,
+    level=logging.DEBUG)``) or as ``log``'s first argument (``logger.log(10, ...)``). At the default INFO level it
+    reaches no one."""
     if not isinstance(node, ast.Call):
         return False
-    if isinstance(node.func, ast.Attribute) and node.func.attr == "debug":
+    name = _call_name(node)
+    if name == "debug":
         return True
     levels = [kw.value for kw in node.keywords if kw.arg == "level"]
-    if isinstance(node.func, ast.Attribute) and node.func.attr == "log" and node.args:
+    if name == "log" and node.args:
         levels.append(node.args[0])
-    return any(isinstance(lv, ast.Attribute) and lv.attr == "DEBUG" for lv in levels)
+    return any(_is_debug_level(level) for level in levels)
 
 
 def _observable_matches(handler: ast.ExceptHandler, source_lines: list[str]) -> list[str]:
@@ -201,17 +234,8 @@ def _scan_file(
 
     try:
         tree = ast.parse(raw, filename=str(filepath))
-    except SyntaxError:
-        return {
-            "file": rel,
-            "ble001": ble001_total,
-            "ble001_missing_reason": ble001_missing_reason,
-            "ble001_missing_reason_lines": ble001_missing_reason_lines,
-            "except_pass": except_pass_count,
-            "broad": 0,
-            "silent": [],
-            "swallow_helper_only": 0,
-        }
+    except SyntaxError as exc:  # its catches can't be counted: a skipped file would hide them (TD1-S5)
+        raise UnparseableSourceError(f"{rel}: cannot parse, so its exception handlers can't be counted: {exc}") from exc
 
     for node in _statements(tree):
         if not isinstance(node, ast.ExceptHandler):

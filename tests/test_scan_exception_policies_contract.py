@@ -140,6 +140,13 @@ def test_a_narrow_tuple_is_not_broad(tmp_path: Path) -> None:
     assert _scan_source(tmp_path, _handler("(KeyError, ValueError)", "pass"))["broad_catch_count_total"] == 0
 
 
+def test_a_file_that_does_not_parse_fails_the_scan(tmp_path: Path) -> None:
+    from tooling.scan_exception_policies import UnparseableSourceError
+
+    with pytest.raises(UnparseableSourceError, match=r"pkg/mod\.py: cannot parse"):
+        _scan_source(tmp_path, _handler("Exception", "pass") + "def broken(:\n")
+
+
 def test_a_byte_order_mark_does_not_hide_a_file(tmp_path: Path) -> None:
     assert _scan_source(tmp_path, "﻿" + _handler("Exception", "pass"))["broad_catch_count_total"] == 1
 
@@ -149,6 +156,11 @@ def test_a_byte_order_mark_does_not_hide_a_file(tmp_path: Path) -> None:
     'logger.debug(\n        "SWALLOW[%s] %s", "TAG-1", "lost",\n        exc_info=True,\n    )',
     'log_once("k", "SWALLOW[TAG-2] lost", logger=logger, level=logging.DEBUG)',
     'logger.log(logging.DEBUG, "lost", exc_info=True)',
+    # spellings no repository site uses today (review of #886)
+    'debug("SWALLOW[TAG-3] lost")',
+    'log_once("k", "SWALLOW[TAG-4] lost", logger=logger, level=DEBUG)',
+    'logger.log(10, "lost", exc_info=True)',
+    'log_once("k", "SWALLOW[TAG-5] lost", logger=logger, level="DEBUG")',
 ])
 def test_a_debug_only_log_is_silent(tmp_path: Path, log: str) -> None:
     assert _scan_source(tmp_path, _handler("Exception", log))["silent_broad_catch_count_total"] == 1
