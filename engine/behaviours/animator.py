@@ -521,9 +521,9 @@ class SpriteAnimatorBehaviour(Behaviour):
         if not self._item_layers:
             return body
         definition = self._clip_defs.get(self.current_state)
-        sheet = definition.get("sheet") if isinstance(definition, dict) else None
-        if not sheet:
+        if not isinstance(definition, dict) or not definition.get("sheet"):
             return body  # (a clip of picture paths: no layers)
+        sheet = definition["sheet"]
         layers = []
         for mapping in self._item_layers:
             path = mapping.get(sheet)
