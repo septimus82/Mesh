@@ -9,10 +9,6 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional, cast
 
-from engine.logging_tools import get_logger
-
-logger = get_logger(__name__)
-
 import engine.optional_arcade as optional_arcade
 from engine.culling import Rect, is_sprite_visible, sprite_bounds
 from engine.depth_tint_model import (
@@ -20,6 +16,7 @@ from engine.depth_tint_model import (
     apply_tint_to_sprite_color,
     compute_sprite_tint,
 )
+from engine.logging_tools import get_logger
 from engine.parallax_model import (
     BackgroundPlane,
     compute_parallax_offset_with_zoom,
@@ -27,12 +24,15 @@ from engine.parallax_model import (
 )
 from engine.render_queue import DrawSpriteCmd
 from engine.render_sort_model import compute_sprite_render_sort_key
+from engine.shadow_ellipse_batch import draw_shadow_ellipses
 from engine.sprite_outline_model import (
     OutlineSettings,
     compute_sprite_outline_draw_calls,
     should_draw_outline,
 )
 from engine.sprite_shadow_model import compute_sprite_multi_shadow
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -253,8 +253,13 @@ def _ground_shadow_size(sprite: Any) -> tuple[float, float] | None:
     return size
 
 
+# Margin (world units) around an entity's shadows for the camera cull: the union of its ellipses' boxes already holds every
+# pixel they draw (a fan sits inside its ellipse); the margin only absorbs float rounding at the edge.
+SHADOW_CULL_MARGIN = 1.0
+
+
 def _compute_shadow_ops(ctx: RenderContext, sorted_sprites: List[Any]) -> List[ShadowDrawOp]:
-    ops = []
+    ops: List[ShadowDrawOp] = []
     shadow_base_color = (20, 20, 20)
 
     for sprite in sorted_sprites:
@@ -268,47 +273,29 @@ def _compute_shadow_ops(ctx: RenderContext, sorted_sprites: List[Any]) -> List[S
         if multi_shadow is None:
             continue
 
-        # Culling check
+        # AO under the base, contact over it.
+        layers = []
+        if multi_shadow.ao_ellipse is not None and multi_shadow.ao_alpha > 0:
+            layers.append((multi_shadow.ao_ellipse, multi_shadow.ao_alpha))
+        layers.append((multi_shadow.base_ellipse, multi_shadow.base_alpha))
+        if multi_shadow.contact_ellipse is not None and multi_shadow.contact_alpha > 0:
+            layers.append((multi_shadow.contact_ellipse, multi_shadow.contact_alpha))
+
+        # Culled on the union of everything it draws (the AO ellipse is wider than the base: culling on the base alone
+        # dropped AO at the camera edge a frame early).
         if ctx.use_culling and ctx.camera_rect is not None:
-            shadow_rect = sprite_bounds(
-                multi_shadow.base_ellipse.cx,
-                multi_shadow.base_ellipse.cy,
-                multi_shadow.base_ellipse.width,
-                multi_shadow.base_ellipse.height,
-            )
-            if not is_sprite_visible(ctx.camera_rect, shadow_rect):
+            boxes = [sprite_bounds(e.cx, e.cy, e.width, e.height) for e, _alpha in layers]
+            union = (min(r[0] for r in boxes), min(r[1] for r in boxes), max(r[2] for r in boxes), max(r[3] for r in boxes))
+            if not is_sprite_visible(ctx.camera_rect, union, margin=SHADOW_CULL_MARGIN):
                 continue
 
-        # AO
-        if multi_shadow.ao_ellipse is not None and multi_shadow.ao_alpha > 0:
-            ao_alpha = int(multi_shadow.ao_alpha * 255)
+        for ellipse, alpha in layers:
             ops.append(ShadowDrawOp(
-                cx=multi_shadow.ao_ellipse.cx,
-                cy=multi_shadow.ao_ellipse.cy,
-                width=multi_shadow.ao_ellipse.width,
-                height=multi_shadow.ao_ellipse.height,
-                color=(*shadow_base_color, ao_alpha),
-            ))
-
-        # Base
-        base_alpha = int(multi_shadow.base_alpha * 255)
-        ops.append(ShadowDrawOp(
-            cx=multi_shadow.base_ellipse.cx,
-            cy=multi_shadow.base_ellipse.cy,
-            width=multi_shadow.base_ellipse.width,
-            height=multi_shadow.base_ellipse.height,
-            color=(*shadow_base_color, base_alpha),
-        ))
-
-        # Contact
-        if multi_shadow.contact_ellipse is not None and multi_shadow.contact_alpha > 0:
-            contact_alpha = int(multi_shadow.contact_alpha * 255)
-            ops.append(ShadowDrawOp(
-                cx=multi_shadow.contact_ellipse.cx,
-                cy=multi_shadow.contact_ellipse.cy,
-                width=multi_shadow.contact_ellipse.width,
-                height=multi_shadow.contact_ellipse.height,
-                color=(*shadow_base_color, contact_alpha),
+                cx=ellipse.cx,
+                cy=ellipse.cy,
+                width=ellipse.width,
+                height=ellipse.height,
+                color=(*shadow_base_color, int(alpha * 255)),
             ))
 
     return ops
@@ -499,14 +486,8 @@ def execute_scene_plan(
     if optional_arcade.arcade is None:
         return
 
-    draw_ellipse_filled = getattr(optional_arcade.arcade, "draw_ellipse_filled", None)
-
-    # Shadows
-    if draw_ellipse_filled:
-        for sh_op in plan.shadow_ops:
-             draw_ellipse_filled(
-                sh_op.cx, sh_op.cy, sh_op.width, sh_op.height, sh_op.color
-             )
+    # Shadows: all of them before any sprite, in one instanced draw (R-P2)
+    draw_shadow_ellipses(plan.shadow_ops)
 
     # Sprites
     for op in plan.sprite_ops:
