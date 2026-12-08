@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterator, Tuple, cast
 
@@ -49,6 +49,10 @@ class ItemDefinition:
     max_stack: int
     tags: list[str]
     effects: dict[str, Any]
+    # Equipment: the slot (or slot kind) it goes in, default the first slot whose kind is one of its tags; and the
+    # slots it occupies as well, e.g. a two-handed weapon blocks ["offhand"].
+    slot: str | None = None
+    blocks: list[str] = field(default_factory=list)
 
 
 class ItemDatabase:
@@ -86,6 +90,9 @@ class ItemDatabase:
                 max_stack=max(1, max_stack),
                 tags=[str(tag) for tag in entry.get("tags", []) if str(tag).strip()],
                 effects=dict(entry.get("effects", {})) if isinstance(entry.get("effects"), dict) else {},
+                slot=str(entry["slot"]).strip().lower() if str(entry.get("slot") or "").strip() else None,
+                blocks=[str(b).strip().lower() for b in entry.get("blocks", []) if str(b).strip()]
+                if isinstance(entry.get("blocks"), list) else [],
             )
         return cls(items)
 

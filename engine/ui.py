@@ -298,7 +298,7 @@ class InventoryOverlay(UIElement):
             return
 
         # Check if it's equippable (has "equipment" tag)
-        if "equipment" not in definition.tags:
+        if "equipment" not in definition.tags and not definition.slot:
             # Show toast that item can't be equipped
             hud = getattr(self.window, "player_hud", None)
             enqueue = getattr(hud, "enqueue_toast", None) if hud else None
@@ -338,7 +338,7 @@ class InventoryOverlay(UIElement):
         # Get equipped items to mark them
         gs = getattr(self.window, "game_state_controller", None)
         equipped = gs.get_equipment() if gs else {}
-        equipped_ids = set(v for v in equipped.values() if v)
+        equipped_ids = {equipped[s] for s in (gs.equipment_slots() if gs else []) if equipped.get(s)}
 
         items = list(inventory.list_items())
         lines = ["Inventory", "Enter: Use  E: Equip"]

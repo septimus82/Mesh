@@ -113,6 +113,9 @@ class EngineConfig:
     audit_policy: dict[str, Any] = field(default_factory=dict)
     # Plan Test Policy
     plan_test_policy: dict[str, Any] = field(default_factory=dict)
+    # Equipment slots, in the order the character panel lists them (engine.game_state_controller). `<kind>_<n>` slots
+    # share the kind `<kind>`; the default is the original three.
+    equipment_slots: list[str] = field(default_factory=lambda: ["weapon", "armor", "accessory"])
     player_stats_enabled: bool = True
     hud_show_xp_bar: bool = True
     hud_show_objective: bool = True
@@ -210,6 +213,12 @@ def _validate_config_value(key: str, value: Any) -> str | None:
             return "must be null or a non-empty string path"
         if not value.strip().endswith(".json"):
             return "must point to a .json file"
+        return None
+
+    if key == "equipment_slots":
+        if (not isinstance(value, list) or not value or any(not isinstance(item, str) or not item.strip() for item in value)
+                or len({item.strip().lower() for item in value}) != len(value)):
+            return "must be a non-empty list of distinct non-empty strings"
         return None
 
     if key == "content_roots":

@@ -167,8 +167,7 @@ class Combat(Behaviour):
         if getattr(self.entity, "mesh_tag", "") == "player":
             gs = getattr(self.window, "game_state_controller", None)
             if gs is not None:
-                equipment = gs.get_equipment()
-                weapon_id = equipment.get("weapon")
+                weapon_id = gs.equipped_in_kind("weapon")
                 if weapon_id:
                     try:
                         db = load_item_database()

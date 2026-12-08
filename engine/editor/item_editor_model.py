@@ -19,6 +19,8 @@ ITEM_FIELD_ORDER = (
     "max_stack",
     "tags",
     "effects",
+    "slot",
+    "blocks",
 )
 
 ITEM_SCALAR_FIELD_ORDER: tuple[str, ...] = ("id", "name", "description", "icon", "stackable", "max_stack")
@@ -180,4 +182,12 @@ def _normalize_item_dict(item: dict[str, Any]) -> dict[str, Any]:
         "tags": [str(tag) for tag in tags_raw if str(tag).strip()] if isinstance(tags_raw, list) else [],
         "effects": dict(effects_raw) if isinstance(effects_raw, dict) else {},
     }
-    return {key: normalized[key] for key in ITEM_FIELD_ORDER}
+    # Equipment fields are written only when set, so items without them keep their file shape.
+    slot = str(item.get("slot") or "").strip()
+    blocks = item.get("blocks")
+    if slot:
+        normalized["slot"] = slot
+    blocks = [str(b) for b in blocks if str(b).strip()] if isinstance(blocks, list) else []
+    if blocks:
+        normalized["blocks"] = blocks
+    return {key: normalized[key] for key in ITEM_FIELD_ORDER if key in normalized}
