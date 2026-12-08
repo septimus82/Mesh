@@ -25,8 +25,14 @@ starter art rather than finished game art.
   - it follows the player and never shows past the room's edges;
   - at 720 lines the art's 32 pixels per metre are drawn at exactly 2× outdoors and 3× indoors.
 
-Studio has no controls for the gameplay camera yet. It is part of each room's settings (`settings.hd2d.camera`: pitch,
-fov, distance, `ortho` for a flat orthographic look, and `bounds`).
+Studio's **Camera and sun...** panel edits the gameplay camera for the room you are in (each change is one undo step):
+- **Outdoor**, **Indoor**, **Close** and **Wide** presets;
+- numeric **View** (metres, top to bottom), **Pitch**, **Lens** and **Above the player** fields;
+- **Stay inside the room** and **Flat (no perspective)** toggles;
+- **See it** shows the game's view of the room at the player's start, and **Back to editing view** returns.
+
+It is stored in the room's settings (`settings.hd2d.camera`: pitch, fov, distance, height, follow, `ortho` for a flat
+orthographic look, and `bounds`).
 
 ## Models from Blender
 

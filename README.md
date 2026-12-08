@@ -22,7 +22,7 @@ Mesh is a 2D Arcade game engine with an embedded editor, data-driven content, an
    ```
 
    Walk with WASD and press E next to the Guide to talk.
-4. **Edit it:** run `mesh edit` in the same folder, then press **Shift+F5** for Creator Mode, a friendly, task-based view over the editor; it's an early preview that explains what's in your scene and offers a few guided changes, such as adding a door.
+4. **Edit it:** run `mesh edit` in the same folder to open Mesh Studio: click an object to edit it, right-click for actions, and press **F4** (or the Play button) to play-test the room you are editing, then F4 again to stop. Save with Ctrl+S.
 5. **Optional, connect an AI assistant:** `mesh mcp install` sets Mesh up in Claude Desktop (`mesh mcp config` prints a snippet for other MCP clients). Your assistant can then inspect, edit and validate your project's scenes for you.
 
 `mesh --help` lists the getting-started commands; `mesh --help-all` lists everything.
