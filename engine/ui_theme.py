@@ -33,7 +33,7 @@ logger = get_logger(__name__)
 RGBA = tuple[int, int, int, int]
 
 ELEMENTS: tuple[str, ...] = ("toast", "objective", "hud", "prompt", "quest_log", "dialogue", "pause_menu", "shop",
-                             "character", "game_over", "help", "room_name")
+                             "character", "game_over", "help", "room_name", "minimap")
 TOP_LEVEL_STYLE_KEYS: tuple[str, ...] = ("font", "text", "text_dim", "accent")  # (also read by every element)
 STYLE_KEYS: tuple[str, ...] = ("font", "font_size", "text", "text_dim", "accent", "fill", "outline", "outline_width",
                                "frame", "pad")
@@ -111,6 +111,9 @@ DEFAULTS: dict[str, UiStyle] = {
     # (the room-name card, top centre: engine.ui_overlays.room_name_card)
     "room_name": UiStyle(font_size=22.0, fill=(8, 12, 22, 170), outline=(255, 255, 255, 90), outline_width=1.0,
                          pad=(28.0, 10.0), top=40.0),
+    # (the minimap, bottom right: engine.ui_overlays.minimap; accent: the player's mark, text: the doors' and their labels)
+    "minimap": UiStyle(font_size=10.0, accent=(255, 220, 90, 255), fill=(8, 12, 22, 170),
+                       outline=(255, 255, 255, 90), outline_width=1.0, pad=(6.0, 6.0)),
 }
 
 _warned: set[str] = set()

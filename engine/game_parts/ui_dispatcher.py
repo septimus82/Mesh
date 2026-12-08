@@ -51,6 +51,7 @@ from engine.ui_overlays.hd2d_settings_panel_overlay import Hd2dSettingsPanelOver
 from engine.ui_overlays.hit_flash import HitFlashOverlay
 from engine.ui_overlays.item_editor_overlay import ItemEditorOverlay
 from engine.ui_overlays.light_occluder_editor import LightOccluderEditorOverlay
+from engine.ui_overlays.minimap import MinimapOverlay
 from engine.ui_overlays.prefab_editor_overlay import PrefabEditorOverlay
 from engine.ui_overlays.problems_panel_overlay import ProblemsPanelOverlay
 from engine.ui_overlays.project_explorer_overlay import ProjectExplorerOverlay
@@ -107,7 +108,8 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
     game_ui_wiring._register_default_overlay(window, "hit_flash_overlay", HitFlashOverlay(window), editor_chrome=False)  # (draws nothing)
     elements = window.ui_controller.ui_elements  # (drawn in list order: under the pause menu, as PERSISTENT_UI_ATTRS keeps it)
     game_ui_wiring._register_default_overlay(window, "room_name_card_overlay", RoomNameCard(window), editor_chrome=False)
-    for overlay in (window.damage_numbers_overlay, window.room_name_card_overlay):
+    game_ui_wiring._register_default_overlay(window, "minimap_overlay", MinimapOverlay(window), editor_chrome=False)
+    for overlay in (window.damage_numbers_overlay, window.room_name_card_overlay, window.minimap_overlay):
         elements.remove(overlay)
         elements.insert(elements.index(window.game_over_screen), overlay)
 

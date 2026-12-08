@@ -49,8 +49,8 @@ SHARDS = 2  # (the default split; a plan with another count says so in PLAN_SHAR
 # test removal lowers it on purpose, in the same PR; growth past 5% raises it there too.
 # 14,800 -> 15,000 with R-P0's render_bench tests: the default lane collects 15,582 here (db57ed9b + #862), and 14,800
 # had fallen just over 5% under it.
-# 15,000 -> 15,500 with the equipment-slots tests and #875's: the combined tree collects about 16,050, 15,000 had
-# fallen over 5% under it (the figures above describe the older floor).
+# 15,000 -> 15,300 with the minimap's tests (#875), then -> 15,500 with the equipment-slots tests (#876): the combined
+# tree collects about 16,050, and the figures above describe the older floor.
 DEFAULT_MIN_SELECTED = 15_500
 SCHEME = "f13c-2"  # (bump when the assignment rule changes: records of another scheme are refused; 2: S1 5.9's re-pin)
 RECORD_SCHEMA = 1

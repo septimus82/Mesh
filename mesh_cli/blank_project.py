@@ -182,7 +182,7 @@ def create_blank_project(name: str, dest: Path, *, template_id: str = "blank", f
     print("Next:")
     print(f"  cd {shown}")
     print("  mesh play     walk around (WASD, E to talk)")
-    print("  mesh edit     open it in the editor (Shift+F5 for Creator Mode)")
+    print("  mesh edit     open it in Mesh Studio (F4 plays the room you are editing)")
     return 0
 
 

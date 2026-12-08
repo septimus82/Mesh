@@ -270,6 +270,10 @@
         }
       ]
     },
+    "minimap": {
+      "type": "boolean",
+      "description": "A minimap of the room's collision at the bottom right of the game (engine/minimap.py); a room's settings.minimap: false hides it there."
+    },
     "scene_fade_enabled": {
       "type": "boolean"
     },
@@ -325,7 +329,8 @@
         "character": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
         "game_over": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
         "help": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false},
-        "room_name": {"$ref": "#/$defs/uiStyle", "properties": {"top": {"type": "number"}}, "unevaluatedProperties": false}
+        "room_name": {"$ref": "#/$defs/uiStyle", "properties": {"top": {"type": "number"}}, "unevaluatedProperties": false},
+        "minimap": {"$ref": "#/$defs/uiStyle", "unevaluatedProperties": false}
       },
       "additionalProperties": false
     },
