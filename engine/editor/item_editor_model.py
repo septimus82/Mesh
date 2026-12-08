@@ -21,6 +21,7 @@ ITEM_FIELD_ORDER = (
     "effects",
     "slot",
     "blocks",
+    "layers",
 )
 
 ITEM_SCALAR_FIELD_ORDER: tuple[str, ...] = ("id", "name", "description", "icon", "stackable", "max_stack")
@@ -135,6 +136,10 @@ def validate_item(item: dict[str, Any], all_items: list[dict[str, Any]]) -> list
             errors.append("max_stack must be a positive integer")
     except (TypeError, ValueError):
         errors.append("max_stack must be a positive integer")
+    layers = item.get("layers")
+    if layers is not None and not (isinstance(layers, dict) and all(
+            isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip() for k, v in layers.items())):
+        errors.append("layers must map body sheet paths to layer sheet paths")
     return errors
 
 
@@ -190,4 +195,6 @@ def _normalize_item_dict(item: dict[str, Any]) -> dict[str, Any]:
     blocks = [str(b) for b in blocks if str(b).strip()] if isinstance(blocks, list) else []
     if blocks:
         normalized["blocks"] = blocks
+    if item.get("layers"):  # (kept as given: validate_item names a malformed one)
+        normalized["layers"] = item["layers"]
     return {key: normalized[key] for key in ITEM_FIELD_ORDER if key in normalized}

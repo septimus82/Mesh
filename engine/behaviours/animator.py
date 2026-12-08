@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Dict, List
+from collections import OrderedDict
+from typing import TYPE_CHECKING, Any, Dict, List
 
+from ..logging_tools import get_logger
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+logger = get_logger(__name__)
 
 FACINGS_4 = ("up", "down", "left", "right")
 FACINGS_8 = ("right", "up_right", "up", "up_left", "left", "down_left", "down", "down_right")  # 45 deg sectors, CCW from east
@@ -25,6 +29,46 @@ def _directional_kind(clip: str) -> str | None:
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import arcade
+
+
+def _sheet_geometry(definition: dict) -> tuple[int, int, int, int]:
+    """A sheet clip's (frame_width, frame_height, frames, start)."""
+    return (definition.get("frame_width") or definition.get("width") or 32,
+            definition.get("frame_height") or definition.get("height") or 32,
+            definition.get("frames", 1), definition.get("start", 0))
+
+
+# Equipment layers: the player's frame with its equipped items' layer frames drawn over it, one Texture per
+# (body frame, mirrored, layer frames), shared by every Animator (a room change rebuilds the player's). 256 holds every
+# frame of a player's clips in one outfit (8 facings x idle and walk plus combat clips is ~100-200), so playing never
+# misses; an outfit change makes new ones and the least recently drawn go.
+COMPOSITE_LIMIT = 256
+_composites: OrderedDict[tuple, Any] = OrderedDict()
+_missing_layer_sheets: set[str] = set()
+
+
+def _composite(body: Any, layers: list[Any], mirror: bool) -> Any:
+    """``body`` with ``layers`` over it, bottom first, at the body frame's size. The body frame's hit box: a sword
+    reaching out must not move the hit box, the shadow or the depth sort. Pictures are composited unflipped (a
+    flipped arcade Texture flips only when drawn) and the result mirrored in its pixels for a ``flip_x`` clip."""
+    key = (body, mirror, *layers)
+    texture = _composites.get(key)
+    if texture is not None:
+        _composites.move_to_end(key)
+        return texture
+    from PIL import Image, ImageOps  # noqa: PLC0415
+
+    import engine.optional_arcade as optional_arcade  # noqa: PLC0415
+
+    image = body.image.convert("RGBA")
+    for layer in layers:
+        image = Image.alpha_composite(image, layer.image.convert("RGBA"))
+    if mirror:
+        image = ImageOps.mirror(image)
+    texture = _composites[key] = optional_arcade.arcade.Texture(image, hit_box_points=body.hit_box_points)
+    if len(_composites) > COMPOSITE_LIMIT:
+        _composites.popitem(last=False)
+    return texture
 
 
 @register_behaviour(
@@ -144,11 +188,7 @@ class SpriteAnimatorBehaviour(Behaviour):
                         # Wait, arcade.load_spritesheet arguments: file_name, sprite_width, sprite_height, sprite_count, columns, margin
                         # My asset manager wrapper: path, frame_width, frame_height, total_frames, start_frame
 
-                        fw = definition.get("frame_width") or definition.get("width") or 32
-                        fh = definition.get("frame_height") or definition.get("height") or 32
-                        count = definition.get("frames", 1)
-                        start = definition.get("start", 0)
-
+                        fw, fh, count, start = _sheet_geometry(definition)
                         textures = window.assets.load_sprite_sheet(sheet_path, fw, fh, count, start)
                     except Exception as e:
                         print(f"[Mesh][Animator] Failed to load sheet for '{name}': {e}")
@@ -214,6 +254,10 @@ class SpriteAnimatorBehaviour(Behaviour):
         self._outvoted: str | None = None  # overrode (repeated unchanged, that report doesn't undo the command)
         self._reported = False  # 8-way: a report arrived since the last update (only a per-frame reporter outvotes)
         self._last_pos: tuple[float, float] | None = None
+        self._clip_defs = raw_animations
+        self._equipment_seen: Any = None  # the equipment the layers below were found for
+        self._item_layers: list[dict[str, str]] = []  # the equipped items' layer mappings, lowest first
+        self._layer_frames: dict[tuple[str, str], list[Any]] = {}  # (clip, layer sheet) -> its frames
 
         self._apply_frame()
 
@@ -453,11 +497,69 @@ class SpriteAnimatorBehaviour(Behaviour):
             return
 
         idx = max(0, min(self.frame_index, len(textures) - 1))
-        if self.entity.texture is textures[idx]:
+        texture = textures[idx]
+        if getattr(self.entity, "mesh_tag", None) == "player":
+            texture = self._with_equipment_layers(texture, idx)
+        if self.entity.texture is texture:
             return
-        self.entity.texture = textures[idx]
+        self.entity.texture = texture
         # Arcade keeps the old hit box when the texture changes: a sprite made from the whole sheet kept the
         # sheet's, so its feet (shadow, depth sorting) sat far below the frame shown. As engine/animation.py.
         sync_hit_box = getattr(self.entity, "sync_hit_box_to_texture", None)
         if callable(sync_hit_box):
             sync_hit_box()
+
+    def _with_equipment_layers(self, body: Any, idx: int) -> Any:
+        """The player's frame with the layers of the items equipped in configured slots, in slot order, for this
+        clip's sheet; ``body`` itself when none maps it. An equipment change (equip, unequip, a save loaded) shows
+        on the next frame applied. Allocates nothing while the equipment is unchanged and has no layers."""
+        controller = getattr(self.window, "game_state_controller", None)
+        equipment = getattr(getattr(controller, "state", None), "equipment", None)
+        if equipment != self._equipment_seen:
+            self._item_layers = self._equipped_layers(controller)
+            self._equipment_seen = dict(equipment) if isinstance(equipment, dict) else equipment
+        if not self._item_layers:
+            return body
+        definition = self._clip_defs.get(self.current_state)
+        sheet = definition.get("sheet") if isinstance(definition, dict) else None
+        if not sheet:
+            return body  # (a clip of picture paths: no layers)
+        layers = []
+        for mapping in self._item_layers:
+            path = mapping.get(sheet)
+            frames = self._frames_of_layer(definition, path) if path else ()
+            if idx < len(frames) and frames[idx].image.size == body.image.size:
+                layers.append(frames[idx])
+        return _composite(body, layers, bool(definition.get("flip_x"))) if layers else body
+
+    def _equipped_layers(self, controller: Any) -> list[dict[str, str]]:
+        """The layer mappings of the items in the configured slots, first slot first (a save's inert slots never)."""
+        if controller is None or not callable(getattr(controller, "equipment_slots", None)):
+            return []
+        from engine.inventory import load_item_database  # noqa: PLC0415
+
+        equipment = controller.get_equipment()
+        try:
+            db = load_item_database()
+        except (OSError, ValueError) as exc:  # (a broken items.json: equip_item refuses too)
+            logger.warning("[Mesh][Animator] No equipment layers, the item database failed to load: %s", exc)
+            return []
+        defs = [db.get(equipment[s]) for s in controller.equipment_slots() if equipment.get(s)]
+        return [d.layers for d in defs if d is not None and d.layers]
+
+    def _frames_of_layer(self, definition: dict, path: str) -> list[Any]:
+        """A layer sheet's frames for the current clip, loaded with the clip's own grid (unflipped: see _composite)."""
+        key = (self.current_state, path)
+        frames = self._layer_frames.get(key)
+        if frames is None:
+            from engine.paths import resolve_path  # noqa: PLC0415
+
+            if resolve_path(path).is_file():
+                frames = list(self.window.assets.load_sprite_sheet(path, *_sheet_geometry(definition)))
+            else:
+                frames = []
+                if path not in _missing_layer_sheets:
+                    _missing_layer_sheets.add(path)
+                    logger.warning("[Mesh][Animator] Equipment layer sheet '%s' not found: that item shows no layer", path)
+            self._layer_frames[key] = frames
+        return frames
