@@ -90,6 +90,15 @@ class GameState:
         self.__post_init__()
 
 
+DEFAULT_EQUIPMENT_SLOTS = ("weapon", "armor", "accessory")
+
+
+def slot_kind(slot: str) -> str:
+    """A slot named ``<kind>_<n>`` (accessory_2) is of kind ``<kind>``; any other slot is its own kind."""
+    head, _, tail = slot.rpartition("_")
+    return head if head and tail.isdigit() else slot
+
+
 class GameStateController:
     def __init__(self, window: GameWindow) -> None:
         self.window = window
@@ -97,7 +106,19 @@ class GameStateController:
         self.quests = QuestManager()
         self.perk_manager = PerkManager()
         self.perk_manager.load_perks()
-        self._equipment_slots = ("weapon", "armor", "accessory")
+
+    @property
+    def _equipment_slots(self) -> tuple[str, ...]:
+        """The configured slots, in order (config ``equipment_slots``); weapon, armor, accessory by default."""
+        configured = getattr(getattr(self.window, "engine_config", None), "equipment_slots", None)
+        if isinstance(configured, (list, tuple)):
+            slots = tuple(dict.fromkeys(s.strip().lower() for s in configured if isinstance(s, str) and s.strip()))
+            if slots:
+                return slots
+        return DEFAULT_EQUIPMENT_SLOTS
+
+    def equipment_slots(self) -> list[str]:
+        return list(self._equipment_slots)
 
     def _ensure_game_state(self) -> GameState:
         if not isinstance(self.state, GameState):
@@ -293,18 +314,20 @@ class GameStateController:
             result["reason"] = "unknown_item"
             return result
 
-        slot_name = slot.lower() if slot else ""
-        if not slot_name:
-            if "weapon" in item_def.tags:
-                slot_name = "weapon"
-            elif "armor" in item_def.tags:
-                slot_name = "armor"
-            elif "accessory" in item_def.tags:
-                slot_name = "accessory"
-        if slot_name not in self._equipment_slots:
+        slots = self._equipment_slots
+        wanted = (slot or "").strip().lower()
+        if not wanted:
+            # The item's own `slot`, else the first configured slot whose name or kind is one of its tags.
+            wanted = item_def.slot or next((slot_kind(s) for s in slots if slot_kind(s) in item_def.tags), "")
+        # A slot name is that slot; a kind (accessory) is its first free slot, else its first.
+        candidates = [wanted] if wanted in slots else [s for s in slots if slot_kind(s) == wanted]
+        if not wanted or not candidates:
             result["reason"] = "invalid_slot"
             return result
-        if slot_name and slot_name not in item_def.tags and "equipment" not in item_def.tags:
+        slot_name = next((s for s in candidates if not state.equipment.get(s)), candidates[0])
+        if "equipment" not in item_def.tags and not (
+            {slot_name, slot_kind(slot_name)} & {*item_def.tags, item_def.slot}
+        ):
             result["reason"] = "not_equippable"
             return result
 
@@ -314,27 +337,42 @@ class GameStateController:
             return result
 
         self._normalize_equipment()
-        # Each slot needs its own copy (#757): the copies other slots hold aren't free to equip here.
-        if inv.get_count(item_id) <= sum(1 for s, v in state.equipment.items() if s != slot_name and v == item_id):
+        # What comes off: the slot's old item, what this item blocks, and whatever blocks this slot.
+        off = {slot_name} | set(item_def.blocks)
+        for other, held in state.equipment.items():
+            held_def = db.get(held) if held else None
+            if held_def is not None and slot_name in held_def.blocks:
+                off.add(other)
+        # Each slot needs its own copy (#757): the copies other slots keep aren't free to equip here.
+        if inv.get_count(item_id) <= sum(1 for s, v in state.equipment.items() if s not in off and v == item_id):
             result["reason"] = "no_spare_copy"
             return result
-        previous = state.equipment.get(slot_name)
+        unequipped = [{"slot": s, "item": state.equipment[s]} for s in sorted(off)
+                      if state.equipment.get(s) and not (s == slot_name and state.equipment[s] == item_id)]
+        old_item = state.equipment.get(slot_name)
+        for s in off:
+            if s in state.equipment:
+                state.equipment[s] = None
         state.equipment[slot_name] = item_id
-        result.update({"ok": True, "slot": slot_name, "item": item_id, "previous": previous})
+        # The bag owns every item, so what came off is back in it already.
+        previous = old_item
+        result.update({"ok": True, "slot": slot_name, "item": item_id, "previous": previous, "unequipped": unequipped})
         return result
 
     def unequip(self, slot: str) -> dict[str, Any]:
-        """Clear an equipment slot."""
+        """Clear an equipment slot (a configured slot, or one a save carries)."""
         result: dict[str, Any] = {"ok": False}
         slot_name = str(slot or "").lower()
-        if slot_name not in self._equipment_slots:
+        state = self._ensure_game_state()
+        if slot_name not in state.equipment:
             result["reason"] = "invalid_slot"
             return result
-        state = self._ensure_game_state()
-        self._normalize_equipment()
         previous = state.equipment.get(slot_name)
         state.equipment[slot_name] = None
-        result.update({"ok": True, "slot": slot_name, "previous": previous})
+        result.update({
+            "ok": True, "slot": slot_name, "previous": previous,
+            "unequipped": [{"slot": slot_name, "item": previous}] if previous else [],
+        })
         return result
 
     def _equipment_bonuses(self) -> dict[str, float]:

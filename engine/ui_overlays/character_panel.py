@@ -87,10 +87,11 @@ class CharacterPanel(UIElement):
             _log_swallow("ui_stats_gold", "Failed to get gold counter")
             stats["gold"] = 0
         equipment = stats.get("equipment", {}) or {}
-        stats["equipment_labels"] = self._resolve_equipment_labels(equipment)
+        stats["equipment_slots"] = list(gs.equipment_slots())
+        stats["equipment_labels"] = self._resolve_equipment_labels(equipment, stats["equipment_slots"])
         return stats
 
-    def _resolve_equipment_labels(self, equipment: dict[str, Any]) -> dict[str, str]:
+    def _resolve_equipment_labels(self, equipment: dict[str, Any], slots: list[str]) -> dict[str, str]:
         labels: dict[str, str] = {}
         try:
             from ..inventory import load_item_database
@@ -99,7 +100,7 @@ class CharacterPanel(UIElement):
         except Exception:
             _log_swallow("ui_inventory_db", "Failed to load item database")
             db = None
-        for slot in ("weapon", "armor", "accessory"):
+        for slot in slots:
             item_id = equipment.get(slot) if isinstance(equipment, dict) else None
             if not item_id:
                 labels[slot] = "<empty>"
@@ -120,7 +121,8 @@ class CharacterPanel(UIElement):
             return
 
         width = min(420.0, max(280.0, self.window.width * 0.35))
-        height = 240.0
+        slots = stats.get("equipment_slots") or ["weapon", "armor", "accessory"]
+        height = 240.0 + 20.0 * max(0, len(slots) - 3)  # a line per slot beyond the original three
         left = self.window.width - width - 24.0
         right = left + width
         bottom = 72.0
@@ -228,10 +230,10 @@ class CharacterPanel(UIElement):
         )
         content_y -= line_height
         labels = stats.get("equipment_labels", {}) or {}
-        for slot in ("weapon", "armor", "accessory"):
+        for slot in slots:
             label = labels.get(slot, "<empty>")
             draw_text_cached(
-                f"{slot.title()}: {label}",
+                f"{slot.replace('_', ' ').title()}: {label}",
                 left + padding + 8.0,
                 content_y,
                 color=optional_arcade.arcade.color.LIGHT_GRAY,

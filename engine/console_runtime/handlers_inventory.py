@@ -89,20 +89,21 @@ def handle_equip(controller: Any, args: list[str]) -> bool:
     slot = args[1] if len(args) > 1 else None
     result = gs.equip_item(item_id, slot=slot)
     if result.get("ok"):
-        controller.log(f"[Equip] Equipped {result.get('item')} to {result.get('slot')}")
+        off = ", ".join(f"{u['item']} ({u['slot']})" for u in result.get("unequipped", []))
+        controller.log(f"[Equip] Equipped {result.get('item')} to {result.get('slot')}" + (f"; took off {off}" if off else ""))
     else:
         controller.log(f"[Equip] Failed: {result.get('reason', 'unknown')}")
     return True
 
 
 def handle_unequip(controller: Any, args: list[str]) -> bool:
-    """``unequip <weapon|armor|accessory>``"""
+    """``unequip <slot>`` (any configured equipment slot)"""
     gs = getattr(controller.window, "game_state_controller", None)
     if gs is None:
         controller.log("[Unequip] No game state controller.")
         return True
     if not args:
-        controller.log("Usage: unequip <weapon|armor|accessory>")
+        controller.log("Usage: unequip <slot> (" + ", ".join(gs.equipment_slots()) + ")")
         return True
     slot = args[0]
     result = gs.unequip(slot)

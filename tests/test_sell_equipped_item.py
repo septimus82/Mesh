@@ -160,7 +160,7 @@ def test_one_copy_cant_be_equipped_in_two_slots(game) -> None:
     assert g.gs.equip_item("throwing_knife", slot="weapon")["ok"]
     assert g.gs.equip_item("throwing_knife", slot="accessory") == {"ok": False, "reason": "no_spare_copy"}
     assert g.gs.equip_item("throwing_knife", slot="weapon") == {"ok": True, "slot": "weapon", "item": "throwing_knife",
-                                                                 "previous": "throwing_knife"}  # (same slot: no-op)
+                                                                 "previous": "throwing_knife", "unequipped": []}  # (same slot: no-op)
     equipment = g.gs.get_equipment()
     assert (equipment["weapon"], equipment["accessory"]) == ("throwing_knife", None)
     assert g.gs.get_player_stats()["attack"] == 10

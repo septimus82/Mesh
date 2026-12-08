@@ -109,6 +109,11 @@
       "type": "boolean",
       "default": false
     },
+    "equipment_slots": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "uniqueItems": true
+    },
     "hit_flash": {
       "type": "boolean",
       "default": false
