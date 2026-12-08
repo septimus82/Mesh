@@ -298,7 +298,7 @@ class InventoryOverlay(UIElement):
             return
 
         # Check if it's equippable (has "equipment" tag)
-        if "equipment" not in definition.tags:
+        if "equipment" not in definition.tags and not definition.slot:
             # Show toast that item can't be equipped
             hud = getattr(self.window, "player_hud", None)
             enqueue = getattr(hud, "enqueue_toast", None) if hud else None

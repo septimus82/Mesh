@@ -18,6 +18,16 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow
 
 
+# Panel layout (px): lines start 50 below the top; "Equipment:" sits 170 down, then a 20 px line per slot.
+_LINE = 20.0
+_SLOTS_OFFSET = 170.0
+_PANEL_BOTTOM_PAD = 36.0  # a slot line's height (16) + the close hint (14) + a little air, below the last slot line
+
+
+def panel_height(slot_count: int) -> float:
+    return 50.0 + _SLOTS_OFFSET + _LINE * max(0, slot_count - 1) + _PANEL_BOTTOM_PAD
+
+
 class CharacterPanel(UIElement):
     """Overlay showing player level, XP, and derived stats."""
 
@@ -122,7 +132,7 @@ class CharacterPanel(UIElement):
 
         width = min(420.0, max(280.0, self.window.width * 0.35))
         slots = stats.get("equipment_slots") or ["weapon", "armor", "accessory"]
-        height = 240.0 + 20.0 * max(0, len(slots) - 3)  # a line per slot beyond the original three
+        height = panel_height(len(slots))
         left = self.window.width - width - 24.0
         right = left + width
         bottom = 72.0

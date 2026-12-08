@@ -17,9 +17,10 @@ pytestmark = [pytest.mark.fast]
 SLOTS = ["weapon", "offhand", "head", "body", "cloak", "boots", "accessory_1", "accessory_2"]
 
 
-def _item(item_id: str, tags: list[str], slot: str | None = None, blocks: list[str] | None = None) -> ItemDefinition:
+def _item(item_id: str, tags: list[str], slot: str | None = None, blocks: list[str] | None = None,
+          effects: dict[str, float] | None = None) -> ItemDefinition:
     return ItemDefinition(id=item_id, name=item_id.title(), description="", icon=None, stackable=False,
-                          max_stack=1, tags=["equipment", *tags], effects={}, slot=slot, blocks=blocks or [])
+                          max_stack=1, tags=["equipment", *tags], effects=effects or {}, slot=slot, blocks=blocks or [])
 
 
 class _Window:
@@ -42,7 +43,11 @@ def _db():
         _item("ring_b", ["accessory"]),
         _item("ring_c", ["accessory"]),
         _item("hood", [], slot="head"),
-        _item("belt", ["armor"]),
+        _item("belt", ["armor"], effects={"defense_bonus": 3}),
+        _item("bow", ["weapon"], effects={"damage": 4}),
+        _item("visor", [], slot="head", blocks=["accessory_1"]),
+        _item("greaves", [], slot="boots"),
+        _item("giant", ["weapon"], blocks=["boots", "offhand"]),
     ]
     with patch("engine.inventory.ItemDatabase.load", return_value=ItemDatabase({i.id: i for i in items})):
         yield
@@ -114,7 +119,7 @@ def test_save_missing_slots_empty_and_unknown_slots_kept() -> None:
     gs.import_state({"equipment": old, "values": gs.state.values})
     eq = gs.get_equipment()
     assert [eq[s] for s in SLOTS] == ["sword", None, None, None, None, None, None, None]
-    assert "tail" in eq and eq["armor"] == "belt"  # unknown slots survive
+    assert eq["armor"] == "belt"  # a slot the config lacks survives
     # an old save under the default slots loads unchanged
     plain = _gs(None, "sword")
     plain.import_state({"equipment": {"weapon": "sword", "armor": None, "accessory": None}, "values": plain.state.values})
@@ -129,3 +134,66 @@ def test_config_key(tmp_path) -> None:
     with pytest.raises(Exception):  # noqa: B017  # the schema refuses duplicates
         load_config(str(cfg))
     assert EngineConfig().equipment_slots == ["weapon", "armor", "accessory"]
+
+
+def test_slots_the_config_lacks_are_inert_but_kept() -> None:
+    gs = _gs(SLOTS, "belt")
+    base = gs.get_player_stats()["defense"]
+    gs.import_state({"equipment": {"armor": "belt"}, "values": gs.state.values})
+    assert gs.get_equipment()["armor"] == "belt" and "tail" not in gs.get_equipment()
+    assert gs.get_player_stats()["defense"] == base  # no bonus from a slot the config lacks
+    assert gs.equip_item("belt", slot="body")["ok"]  # its copy isn't counted against another slot
+    assert gs.get_player_stats()["defense"] == base + 3
+    assert gs.unequip("armor")["unequipped"] == [{"slot": "armor", "item": "belt"}]
+    assert "armor" not in gs.get_equipment()
+
+
+def test_one_copy_fills_one_slot() -> None:
+    gs = _gs(SLOTS, "ring_a")
+    assert gs.equip_item("ring_a", slot="accessory_1")["ok"]
+    assert gs.equip_item("ring_a", slot="accessory_2") == {"ok": False, "reason": "no_spare_copy"}
+
+
+def test_weapon_bonus_comes_from_first_weapon_kind_slot() -> None:
+    gs = _gs(["main", "weapon_1", "weapon_2"], "bow", "sword")
+    assert gs.equipped_in_kind("weapon") is None
+    gs.equip_item("sword", slot="weapon_2")
+    assert gs.equipped_in_kind("weapon") == "sword"
+    gs.equip_item("bow")  # first free weapon slot: weapon_1
+    assert gs.get_equipment()["weapon_1"] == "bow" and gs.equipped_in_kind("weapon") == "bow"
+
+
+def test_kind_skips_slots_a_blocker_holds() -> None:
+    gs = _gs(SLOTS, "visor", "ring_a")
+    gs.equip_item("visor")  # head, blocks accessory_1
+    result = gs.equip_item("ring_a")
+    assert (result["slot"], result["unequipped"]) == ("accessory_2", [])
+    assert gs.get_equipment()["head"] == "visor"
+
+
+def test_unequipped_follows_slot_order() -> None:
+    gs = _gs(SLOTS, "giant", "shield", "greaves")
+    gs.equip_item("greaves")
+    gs.equip_item("shield")
+    result = gs.equip_item("giant")
+    assert [u["slot"] for u in result["unequipped"]] == ["offhand", "boots"]  # config order, not alphabetical
+
+
+def test_config_validation() -> None:
+    from engine.config import _validate_config_value as check
+
+    assert check("equipment_slots", []) is not None
+    assert check("equipment_slots", ["Weapon", "weapon"]) is not None
+    assert check("equipment_slots", ["weapon", "armor"]) is None
+
+
+def test_panel_labels_and_height_follow_slots() -> None:
+    from engine.ui_overlays.character_panel import CharacterPanel, panel_height
+
+    labels = CharacterPanel._resolve_equipment_labels(cast(Any, None), {"weapon": "sword"}, SLOTS)
+    assert list(labels) == SLOTS and labels["weapon"] == "Sword" and labels["head"] == "<empty>"
+    # the last slot line (16 px high, first one 220 below the top) sits inside the panel, above the 14 px close hint
+    for n in (3, 8):
+        last_bottom = 220.0 + 20.0 * (n - 1) + 16.0
+        assert last_bottom + 14.0 < panel_height(n)
+    assert panel_height(8) - panel_height(3) == 100.0

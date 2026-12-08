@@ -215,9 +215,9 @@ def _validate_config_value(key: str, value: Any) -> str | None:
         return None
 
     if key == "equipment_slots":
-        if (not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value)
+        if (not isinstance(value, list) or not value or any(not isinstance(item, str) or not item.strip() for item in value)
                 or len({item.strip().lower() for item in value}) != len(value)):
-            return "must be a list of distinct non-empty strings"
+            return "must be a non-empty list of distinct non-empty strings"
         return None
 
     if key == "content_roots":

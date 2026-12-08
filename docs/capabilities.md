@@ -213,15 +213,19 @@ without a line here.
   `sound`. A sprite with a sidecar `.json` (`{"w", "h", "frames", "fps"}`, a horizontal strip) spins. 2D and HD-2D.
   Limits: coins are never saved (gone on a room change or a load); at most 40 per drop (the rest is paid at once);
   not in online rooms (`mesh_net` rolls its own loot and ignores `coins`).
-- **Equipment slots** - config `equipment_slots` (default `["weapon", "armor", "accessory"]`): the slots the character
-  panel lists, in that order (the panel grows a line per slot). A slot named `<kind>_<n>` (`accessory_2`) is of kind
-  `<kind>`; any other slot is its own kind. An item (`assets/data/items.json`) goes in the slot or kind named by its
-  `slot` field, else the first slot whose name or kind is one of its `tags`; equipping a kind takes its first free slot,
-  or replaces the first when all are full, and `equip <item> <slot>` / `equip_item(id, slot)` names one. `blocks`
-  (`["offhand"]`) makes an item occupy those slots too: equipping it takes their items off, and equipping into a
-  blocked slot takes the blocker off. `equip_item` / `unequip` report every item that came off in `unequipped`
-  (`[{slot, item}]`); items stay in the bag. A save missing a slot loads it empty; slots a save has but the config
-  lacks are kept. Equipment is part of game state. Limits: no per-slot item rules beyond tags, no stats system.
+- **Equipment slots** - config `equipment_slots` (default `["weapon", "armor", "accessory"]`; at least one): the slots
+  the character panel lists, in that order. A slot named `<kind>_<n>` (`accessory_2`) is of kind `<kind>`; any other
+  slot is its own kind (`main_hand` is a kind of its own; with both `accessory` and `accessory_2` configured,
+  `accessory` is an exact-name slot beside the kind's `accessory_2`). An item (`assets/data/items.json`) goes in the
+  slot or kind named by its `slot` field, else the first slot whose kind is one of its `tags` (tags match kinds, not
+  `_n` names); equipping a kind takes its first free slot (skipping slots another item blocks), or replaces the first
+  when all are full, and `equip <item> <slot>` / `equip_item(id, slot)` names one. `blocks` (`["offhand"]`) makes an
+  item occupy those slots too: equipping it takes their items off, and equipping into a blocked slot takes the blocker
+  off. `equip_item` / `unequip` report every item that came off in `unequipped` (`[{slot, item}]`, in slot order);
+  items stay in the bag. The melee weapon bonus comes from the first filled slot of kind `weapon` (`weapon`,
+  `weapon_1`, ...). A save missing a slot loads it empty; slots a save holds that the config lacks are kept in the save
+  but inert (no bonus, not shown; `unequip <slot>` clears them). Equipment is part of game state. Limits: no per-slot
+  item rules beyond tags, no stats system.
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
   `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.
