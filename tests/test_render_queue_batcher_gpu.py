@@ -270,3 +270,26 @@ def test_additive_batch_brightens_and_normal_after_it_replaces(window: Any, text
                                      _cmd(textures["blue"], 60, 60, alpha=255)])
     assert _pixel(image, 20, 20) == (100, 100, 0, 255)  # added to the red under it (normal blend would give 0,100,0)
     assert _pixel(image, 60, 60) == (0, 0, 255, 255)  # normal again after the additive batch
+
+
+def test_legacy_particle_draw_additive_brightens(window: Any) -> None:
+    """ParticleManager.draw without a render queue: its additive group adds to what is under it (same arcade
+    blend_function reset as the render queue)."""
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from engine.particles import ParticleManager
+
+    arcade = optional_arcade.arcade
+    red = arcade.Texture(Image.new("RGBA", (8, 8), (100, 0, 0, 255)), hash="pm-red")
+    green = arcade.Texture(Image.new("RGBA", (8, 8), (0, 100, 0, 255)), hash="pm-green")
+    manager = ParticleManager(window)
+    manager.system.particles = [SimpleNamespace(additive=False), SimpleNamespace(additive=True)]
+    manager._sprites = [arcade.Sprite(red, center_x=20, center_y=20), arcade.Sprite(green, center_x=20, center_y=20)]
+    manager.particles.extend(manager._sprites)
+    window.clear(color=BACKGROUND)
+    window.default_camera.use()
+    manager.draw()
+    image = arcade.get_image(0, 0, SIZE, SIZE).convert("RGBA")
+    assert _pixel(image, 20, 20) == (100, 100, 0, 255)

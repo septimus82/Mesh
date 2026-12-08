@@ -209,7 +209,8 @@ class ParticleManager:
             return
         if self._enable_additive_blend():
             try:
-                self._draw_additive.draw()
+                # arcade's draw sets its own blend function, so it is passed in (ctx.blend_func alone is ignored)
+                self._draw_additive.draw(blend_function=optional_arcade.arcade.gl.BLEND_ADDITIVE)
             finally:
                 self._restore_default_blend()
         else:
