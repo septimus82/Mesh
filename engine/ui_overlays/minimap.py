@@ -5,6 +5,7 @@ from typing import Any
 import engine.optional_arcade as optional_arcade
 
 from .. import minimap as model
+from ..behaviours.scene_transition import entity_hidden_by_show_when
 from ..hd2d.world import World
 from ..hud_model import find_player
 from ..i18n import tr
@@ -43,8 +44,10 @@ class MinimapOverlay(CombatEventOverlay):
     def _on(self) -> bool:
         settings = getattr(getattr(self.window, "scene_controller", None), "scene_settings", None)
         menu = getattr(self.window, "main_menu_overlay", None)
+        dialogue = getattr(getattr(self.window, "ui_controller", None), "dialogue_box", None)  # (its box covers the map)
         return (self._enabled() and not (isinstance(settings, dict) and settings.get(model.KEY) is False)
-                and not getattr(menu, "visible", False) and find_player(self.window) is not None)
+                and not getattr(menu, "visible", False) and not (dialogue is not None and dialogue.is_active())
+                and find_player(self.window) is not None)
 
     def update(self, dt: float) -> None:  # noqa: ARG002
         self._track(subscribe=False)
@@ -80,7 +83,8 @@ class MinimapOverlay(CombatEventOverlay):
         get_flag = getattr(self.window, "get_flag", None)
         out: list[Mark] = []
         for sprite, label in self._doors:
-            if callable(get_flag) and not runtime_entity_passes_flag_gates(sprite, get_flag=get_flag):
+            if entity_hidden_by_show_when(sprite) or (
+                    callable(get_flag) and not runtime_entity_passes_flag_gates(sprite, get_flag=get_flag)):
                 continue
             out.append(("door", *self.bake.to_image(float(sprite.center_x), float(sprite.center_y)), label))
         player = find_player(self.window)
@@ -143,7 +147,11 @@ class MinimapOverlay(CombatEventOverlay):
             half = 3.0 if kind == "player" else 2.0
             _draw_rectangle_filled(center_x=x, center_y=y, width=2 * half, height=2 * half,
                                    color=style.accent if kind == "player" else style.text)
-            if label:
-                draw_text_cached(label, x, y + half + 2, color=style.text, font_size=style.font_size, anchor_x="center",
-                                 anchor_y="bottom", font_name=style.font, cache=self._text_cache)
+            if label:  # (kept inside the box: its middle clamped by its measured width, below the mark at the top)
+                text_w, text_h = game_theme.measure(window, label, style.font, style.font_size)
+                lx = min(max(x, pic_left + text_w / 2), max(pic_left + text_w / 2, pic_left + pic_w - text_w / 2))
+                above = y + half + 2
+                ly = above if above + text_h <= pic_top else y - half - 2 - text_h
+                draw_text_cached(label, lx, max(ly, pic_top - pic_h), color=style.text, font_size=style.font_size,
+                                 anchor_x="center", anchor_y="bottom", font_name=style.font, cache=self._text_cache)
         self.drawn = box

@@ -44,7 +44,23 @@ def test_hd2d_bake_shows_floor_and_walls_and_a_hidden_structure_goes() -> None:
     assert again is not None and _at(again, 3, 2.5) == mm.FLOOR
 
 
-def test_hd2d_bake_shows_water_and_nothing_where_there_is_no_floor() -> None:
+def _walls_world(*boxes: tuple[float, float, float]) -> World:
+    """Ground -10..10 m and one wall per (x, z low, z high): 1 m wide, at y 0..1."""
+    walls = [Collider(f"w{i}", "wall", [], (x, 0.0, lo), (x + 1.0, 1.0, hi)) for i, (x, lo, hi) in enumerate(boxes)]
+    settings = parse_hd2d({"structures": [{"id": "s", "model": "m.glb", "x": 0, "y": 0}],
+                           "ground": {"from": [-320, -320], "to": [320, 320]}})
+    return World(settings, {"m.glb": Model(Path("m.glb"), [], walls)})
+
+
+def test_only_a_wall_in_a_characters_way_is_drawn_not_a_lintel_overhead_or_a_kerb() -> None:
+    bake = mm.bake_hd2d(_walls_world((-6.0, 0.0, 2.0), (-2.0, 2.5, 3.0), (2.0, 0.0, 0.2)))  # wall, lintel, kerb
+    assert bake is not None
+    assert _at(bake, -5.5, 0.5) == mm.WALL
+    assert _at(bake, -1.5, 0.5) == mm.FLOOR, "a lintel over head height"
+    assert _at(bake, 2.5, 0.5) == mm.FLOOR, "a kerb a character steps over"
+
+
+def test_hd2d_bake_shows_ponds_and_rivers_as_water_and_nothing_where_there_is_no_floor() -> None:
     floor = SimpleNamespace()
     world = SimpleNamespace(
         bounds=(0.0, 0.0, 8.0, 4.0), walls=[], ponds=[(None, (4.0, 0.0, 8.0, 4.0))], rivers=None,
@@ -52,15 +68,25 @@ def test_hd2d_bake_shows_water_and_nothing_where_there_is_no_floor() -> None:
     bake = mm.bake_hd2d(world)
     assert bake is not None
     assert _at(bake, 1, 1) == mm.FLOOR and _at(bake, 6, 1) == mm.WATER and _at(bake, 1, 3.8) == TRANSPARENT
+    level = {"high": 0.5, "low": -0.5}
+    world = SimpleNamespace(
+        bounds=(0.0, 0.0, 8.0, 4.0), walls=[], ponds=[], heights_at=lambda x, y: [(0.0, floor)],
+        rivers=SimpleNamespace(level_at=lambda x, y: (level["high" if x > 4 else "low"], "r")))
+    bake = mm.bake_hd2d(world)
+    assert bake is not None and _at(bake, 6, 2) == mm.WATER and _at(bake, 2, 2) == mm.FLOOR
     assert mm.bake_hd2d(SimpleNamespace(bounds=(0.0, 0.0, 0.0, 0.0))) is None
 
 
-def test_2d_bake_is_the_collision_layer_with_rows_counted_from_the_bottom() -> None:
+def test_2d_bake_is_the_collision_layer_rows_from_the_bottom_and_a_big_map_is_sampled_down() -> None:
     grid = NavGrid(width=4, height=3, tile_w=32, tile_h=32, blocked=frozenset({0, 6}))  # (0, 0) and (2, 1)
     bake = mm.bake_grid(grid)
     assert bake is not None and bake.image.size == (4, 3) and bake.bounds == (0.0, 0.0, 128.0, 96.0)
     assert bake.image.getpixel((0, 2)) == mm.WALL and bake.image.getpixel((2, 1)) == mm.WALL
     assert bake.image.getpixel((1, 1)) == mm.FLOOR
+    big = NavGrid(width=1500, height=1200, tile_w=32, tile_h=32, blocked=frozenset(range(0, 1500 * 1200, 2)))
+    bake = mm.bake_grid(big)
+    assert bake is not None and max(bake.image.size) == mm.MAX_GRID_PX and bake.bounds == (0.0, 0.0, 48000.0, 38400.0)
+    assert mm.WALL in {bake.image.getpixel((x, 0)) for x in range(8)}
     assert mm.bake_grid(None) is None
 
 
@@ -94,6 +120,36 @@ def test_marks_put_the_player_and_the_labelled_doors_on_the_picture() -> None:
     door, player = overlay.marks()
     assert door == ("door", pytest.approx(112 / 128), pytest.approx(1 - 80 / 96), "Old Mill")
     assert player == ("player", pytest.approx(48 / 128), pytest.approx(1 - 48 / 96), "")
+
+
+def test_a_door_whose_show_when_is_unmet_is_off_the_map() -> None:
+    window = _window()
+    window.get_flag = lambda name, default=False: False
+
+    class ConditionalActivator:  # (Studio's "Show when": checked by the behaviour's name, as doors do)
+        def __init__(self, met: bool) -> None:
+            self.met = met
+
+        def _requirements_met(self) -> bool:
+            return self.met
+
+    door = window.scene_controller.all_sprites[1]
+    overlay = MinimapOverlay(window)
+    overlay.update(0.0)
+    door.mesh_behaviours_runtime = [ConditionalActivator(False)]
+    assert [kind for kind, *_ in overlay.marks()] == ["player"]
+    door.mesh_behaviours_runtime = [ConditionalActivator(True)]
+    assert [kind for kind, *_ in overlay.marks()] == ["door", "player"]
+
+
+def test_it_is_not_drawn_while_the_dialogue_box_is_up() -> None:
+    window = _window()
+    box = SimpleNamespace(active=False, is_active=lambda: box.active)
+    window.ui_controller = SimpleNamespace(dialogue_box=box)
+    overlay = MinimapOverlay(window)
+    assert overlay._on()
+    box.active = True
+    assert not overlay._on()
 
 
 def test_a_gated_door_is_off_the_map() -> None:

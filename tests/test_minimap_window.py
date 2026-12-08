@@ -43,11 +43,11 @@ def test_it_is_a_game_overlay_that_follows_config_and_the_rooms_setting(arena: A
     window.main_menu_overlay.visible = False  # (the main menu hides it: this window starts on it)
     arena.controller.load_scene(_room(arena.room, {}))
     assert overlay._on()
-    arena.controller.load_scene(_room(arena.root / "other.json", {"minimap": False}))
-    assert not overlay._on()
     overlay.update(1 / 60)
     overlay.draw()  # (a room without a tile map or HD-2D: nothing to draw, and nothing breaks)
     assert overlay.bake is None and overlay.drawn is None
+    arena.controller.load_scene(_room(arena.root / "other.json", {"minimap": False}))
+    assert not overlay._on()
 
 
 def test_a_room_setting_that_is_not_true_or_false_is_reported() -> None:

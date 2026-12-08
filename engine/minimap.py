@@ -18,6 +18,7 @@ from engine.hd2d.world import BODY, STEP
 
 KEY = "minimap"
 MAX_PX = 96  # an HD-2D bake's longest side, in image pixels
+MAX_GRID_PX = 256  # a 2D bake's longest side (a bigger map is sampled)
 MIN_CELL = 0.5  # m: the smallest an HD-2D cell is (a small room is a small image)
 FLOOR, WALL, WATER = (150, 160, 140, 255), (30, 30, 40, 255), (70, 120, 200, 255)  # (anything else: transparent)
 
@@ -69,11 +70,18 @@ def bake_hd2d(world: Any) -> Bake | None:
 
 
 def bake_grid(grid: Any) -> Bake | None:
-    """A 2D room's collision layer (a ``NavGrid``: blocked tiles) as walls over floor, one pixel a tile (None: no tiles)."""
+    """A 2D room's collision layer (a ``NavGrid``: blocked tiles) as walls over floor, one pixel a tile, sampled down to
+    ``MAX_GRID_PX`` on its long side (None: no tiles)."""
     if grid is None or grid.width <= 0 or grid.height <= 0:
         return None
-    image = Image.new("RGBA", (grid.width, grid.height), FLOOR)
+    w, h = grid.width, grid.height
+    mask = bytearray(w * h)
     for index in grid.blocked:
-        y, x = divmod(index, grid.width)  # (tile rows count up from the bottom: the image's top row is the last)
-        image.putpixel((x, grid.height - 1 - y), WALL)
-    return Bake(image, (0.0, 0.0, float(grid.width * grid.tile_w), float(grid.height * grid.tile_h)))
+        y, x = divmod(index, w)  # (tile rows count up from the bottom: the image's top row is the last)
+        mask[(h - 1 - y) * w + x] = 255
+    layer = Image.frombytes("L", (w, h), bytes(mask))
+    if max(w, h) > MAX_GRID_PX:
+        k = MAX_GRID_PX / max(w, h)
+        layer = layer.resize((max(1, round(w * k)), max(1, round(h * k))), Image.Resampling.NEAREST)
+    image = Image.composite(Image.new("RGBA", layer.size, WALL), Image.new("RGBA", layer.size, FLOOR), layer)
+    return Bake(image, (0.0, 0.0, float(w * grid.tile_w), float(h * grid.tile_h)))
