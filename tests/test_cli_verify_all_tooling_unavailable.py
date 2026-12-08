@@ -265,6 +265,30 @@ def test_broad_catch_growth_fails_the_exception_policy_scan(
         False, "broad catches grew: 1 -> 2")
 
 
+def test_a_count_below_its_baseline_fails_the_exception_policy_scan_until_lowered(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """TD1-S5: a cleanup's slack stayed in the baseline for the next broad catch to spend unreviewed."""
+    from tooling import scan_exception_policies
+
+    repo = _synthetic_repo(monkeypatch, tmp_path)
+    allow_synthetic_repo_skips(monkeypatch)
+    (repo / "tooling").mkdir()
+    (repo / "tooling" / "exception_policy_baseline.json").write_text(json.dumps({
+        "ble001_count_total": 0, "broad_catch_count_total": 3, "silent_broad_catch_count_total": 0,
+        "silent_broad_catch_max": 0, "ble001_missing_reason_max": 0}), encoding="utf-8")
+    monkeypatch.setattr(scan_exception_policies, "scan", lambda _roots, *, repo_root: {
+        "ble001_count_total": 0, "broad_catch_count_total": 2, "silent_broad_catch_count_total": 0,
+        "missing_ble001_reason_total": 0})
+
+    code, by_name, _payload = _run(capsys)
+
+    assert code != 0
+    assert (by_name["exception-policy-scan"]["ok"], by_name["exception-policy-scan"]["error"]) == (
+        False, "broad_catch_count_total is 2, below its baseline 3: lower the baseline to 2 in "
+               "tooling/exception_policy_baseline.json")
+
+
 def test_the_budget_artifact_is_not_ok_when_its_baseline_is_missing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

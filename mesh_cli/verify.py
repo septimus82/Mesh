@@ -1594,9 +1594,11 @@ def _evaluate_pytest_fast_duration_guard(metrics_path, baseline_path, *, wall_se
     return 0, "", metrics
 
 
+# engine/scene_controller.py left this list in TD1-S5: it is an 18-line sys.modules shim. Its code (now
+# engine/scene_controller_core.py and engine/scene_controller_parts/) is under the exact broad-catch count of
+# tooling/exception_policy_baseline.json, which scans all of engine/.
 _EXCEPTION_BUDGET_FILES: tuple[str, ...] = (
     "engine/game_runtime/tick.py",
-    "engine/scene_controller.py",
     "engine/lighting/shadows.py",
 )
 
@@ -1698,6 +1700,17 @@ def _evaluate_exception_budget_guard(repo_root: Path, baseline_path: Path) -> tu
             2,
             (
                 f"exception budget grew: baseline_count={baseline} current_count={current}. "
+                f"update baseline with: {_exception_budget_update_command()}"
+            ),
+            current,
+            baseline,
+            per_file,
+        )
+    if current < baseline:  # a cleanup's slack would be spent again by the next catch: the baseline follows it down
+        return (
+            2,
+            (
+                f"exception budget shrank: lower the baseline to {current} (baseline_count={baseline}). "
                 f"update baseline with: {_exception_budget_update_command()}"
             ),
             current,

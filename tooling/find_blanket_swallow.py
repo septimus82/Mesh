@@ -10,7 +10,7 @@ _CANONICAL_OUT = Path("artifacts/swallow_scan.json")
 
 
 def _is_exception_name(expr: ast.expr | None) -> bool:
-    return isinstance(expr, ast.Name) and expr.id == "Exception"
+    return isinstance(expr, ast.Name) and expr.id in ("Exception", "BaseException")
 
 
 def _is_exception_tuple(expr: ast.expr | None) -> bool:
