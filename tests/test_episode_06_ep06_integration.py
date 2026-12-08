@@ -38,7 +38,7 @@ def _base_script() -> dict:
     }
 
 
-def test_episode_06_fight_path_happy() -> None:
+def test_episode_06_fight_path_happy(tmp_path: Path) -> None:
     script = _base_script()
     script["actions"] = [
         {"t": 0, "type": "emit", "event": "ep06_entered"},
@@ -51,7 +51,7 @@ def test_episode_06_fight_path_happy() -> None:
         {"t": 10, "type": "assert_flag", "flag": "ep06.complete", "value": True},
     ]
 
-    out_dir = Path("artifacts/tests/ep06_fight")
+    out_dir = tmp_path / "ep06_fight"
     out_dir.mkdir(parents=True, exist_ok=True)
     _write_script(out_dir / "script.json", script)
     report = _run_replay(out_dir / "script.json", out_dir)
@@ -60,7 +60,7 @@ def test_episode_06_fight_path_happy() -> None:
     assert report["determinism"]["digests_match"] is True
 
 
-def test_episode_06_puzzle_path_happy() -> None:
+def test_episode_06_puzzle_path_happy(tmp_path: Path) -> None:
     script = _base_script()
     script["actions"] = [
         {"t": 0, "type": "emit", "event": "ep06_entered"},
@@ -74,14 +74,14 @@ def test_episode_06_puzzle_path_happy() -> None:
         {"t": 11, "type": "assert_flag", "flag": "ep06.complete", "value": True},
     ]
 
-    out_dir = Path("artifacts/tests/ep06_puzzle")
+    out_dir = tmp_path / "ep06_puzzle"
     out_dir.mkdir(parents=True, exist_ok=True)
     _write_script(out_dir / "script.json", script)
     report = _run_replay(out_dir / "script.json", out_dir)
     assert report["ok"] is True
 
 
-def test_episode_06_save_restore_mid_cutscene() -> None:
+def test_episode_06_save_restore_mid_cutscene(tmp_path: Path) -> None:
     script = _base_script()
     script["actions"] = [
         {"t": 0, "type": "emit", "event": "ep06_entered"},
@@ -96,7 +96,7 @@ def test_episode_06_save_restore_mid_cutscene() -> None:
         {"t": 12, "type": "assert_flag", "flag": "ep06.complete", "value": True},
     ]
 
-    out_dir = Path("artifacts/tests/ep06_mid_cutscene")
+    out_dir = tmp_path / "ep06_mid_cutscene"
     out_dir.mkdir(parents=True, exist_ok=True)
     _write_script(out_dir / "script.json", script)
     report = _run_replay(out_dir / "script.json", out_dir)
@@ -105,7 +105,7 @@ def test_episode_06_save_restore_mid_cutscene() -> None:
     assert report["run_1"]["restore_actions"] >= 1
 
 
-def test_episode_06_save_restore_mid_combat() -> None:
+def test_episode_06_save_restore_mid_combat(tmp_path: Path) -> None:
     script = _base_script()
     script["actions"] = [
         {"t": 0, "type": "emit", "event": "ep06_entered"},
@@ -121,14 +121,14 @@ def test_episode_06_save_restore_mid_combat() -> None:
         {"t": 13, "type": "assert_flag", "flag": "ep06.complete", "value": True},
     ]
 
-    out_dir = Path("artifacts/tests/ep06_mid_combat")
+    out_dir = tmp_path / "ep06_mid_combat"
     out_dir.mkdir(parents=True, exist_ok=True)
     _write_script(out_dir / "script.json", script)
     report = _run_replay(out_dir / "script.json", out_dir)
     assert report["ok"] is True
 
 
-def test_episode_06_save_restore_mid_puzzle_reset_window() -> None:
+def test_episode_06_save_restore_mid_puzzle_reset_window(tmp_path: Path) -> None:
     script = {
         "dt_schedule": [0.1] * 22,
         "actions": [
@@ -147,14 +147,14 @@ def test_episode_06_save_restore_mid_puzzle_reset_window() -> None:
         "steps": [{"dump_state": True}],
     }
 
-    out_dir = Path("artifacts/tests/ep06_mid_reset")
+    out_dir = tmp_path / "ep06_mid_reset"
     out_dir.mkdir(parents=True, exist_ok=True)
     _write_script(out_dir / "script.json", script)
     report = _run_replay(out_dir / "script.json", out_dir)
     assert report["ok"] is True
 
 
-def test_episode_06_determinism_digest_and_event_sequences() -> None:
+def test_episode_06_determinism_digest_and_event_sequences(tmp_path: Path) -> None:
     script = _base_script()
     script["actions"] = [
         {"t": 0, "type": "emit", "event": "ep06_entered"},
@@ -170,8 +170,8 @@ def test_episode_06_determinism_digest_and_event_sequences() -> None:
         {"t": 13, "type": "assert_flag", "flag": "ep06.complete", "value": True},
     ]
 
-    out_a = Path("artifacts/tests/ep06_det_a")
-    out_b = Path("artifacts/tests/ep06_det_b")
+    out_a = tmp_path / "ep06_det_a"
+    out_b = tmp_path / "ep06_det_b"
     out_a.mkdir(parents=True, exist_ok=True)
     out_b.mkdir(parents=True, exist_ok=True)
     _write_script(out_a / "script.json", script)

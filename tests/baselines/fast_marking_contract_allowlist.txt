@@ -279,6 +279,5 @@ tests/test_variant_g_reward_toast_invariants.py
 tests/test_variant_h_content_invariants.py
 tests/test_variant_h_reward_toast_invariants.py
 tests/test_version_consistency_contract.py
-tests/test_web_preview_contract.py
 tests/test_workspace_autosave_controller_contract.py
 tests/test_workspace_persistence_contract.py

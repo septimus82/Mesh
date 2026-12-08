@@ -56,6 +56,8 @@ def test_doctor_assets_prefab_paths(tmp_path, monkeypatch, capsys) -> None:
         return tmp_path / path
 
     monkeypatch.setattr("engine.repo_root.get_repo_root", lambda start=None, strict=True: tmp_path)
+    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))  # (mesh_cli.assets has its own get_repo_root: else the checkout,
+    # whose .mesh/cache/ the image-size cache went to, D-07)
     monkeypatch.setattr("engine.prefabs.resolve_path", fake_resolve_path)
     monkeypatch.setattr("engine.prefabs.get_content_roots", lambda: [tmp_path])
     monkeypatch.setattr("engine.paths.resolve_path", fake_resolve_path)

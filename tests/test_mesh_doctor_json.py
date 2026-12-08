@@ -1,12 +1,22 @@
 import json
+import tempfile
 import unittest
 from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 
 import mesh_cli
 
 
 class TestMeshDoctorJson(unittest.TestCase):
+    def setUp(self):
+        # doctor and explain write their last failure under the current folder's .mesh/: the checkout's (D-07)
+        reports = tempfile.TemporaryDirectory()
+        self.addCleanup(reports.cleanup)
+        redirect = patch("engine.tooling.explain._DEFAULT_LAST_FAILURE_PATH", Path(reports.name) / "doctor_last_failure.json")
+        redirect.start()
+        self.addCleanup(redirect.stop)
+
     def test_doctor_json_output(self):
         """Test that mesh doctor --json produces the expected JSON structure."""
         with patch("sys.stdout", new=StringIO()) as fake_out:

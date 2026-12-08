@@ -20,6 +20,7 @@ def test_editor_viewport_drag_moves_entity_through_input_capture() -> None:
         start_scene="scenes/showcase_hub.json",
         main_menu_scene=None,
         world_file=None,
+        cocreative_live_bridge_enabled=False,  # (else the editor locks the checkout and serves a port: D-07)
     )
     window = GameWindow(width=1280, height=720, title=cfg.title, vsync=False, config=cfg)
     try:
@@ -89,6 +90,7 @@ def test_ai_chat_overlay_does_not_consume_viewport_clicks_when_inactive_tab() ->
         start_scene="scenes/showcase_hub.json",
         main_menu_scene=None,
         world_file=None,
+        cocreative_live_bridge_enabled=False,
     )
     window = GameWindow(width=1280, height=720, title=cfg.title, vsync=False, config=cfg)
     try:

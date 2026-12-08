@@ -821,8 +821,6 @@ tests/test_editor_dock_collapse_maximize_contract.py: F841 Local variable `norma
 tests/test_editor_duplicate_along_path.py: F841 Local variable `result_a` is assigned to but never used
 tests/test_editor_duplicate_along_path.py: F841 Local variable `result_b` is assigned to but never used
 tests/test_editor_hover_highlight_integration_contract.py: F841 Local variable `layout` is assigned to but never used
-tests/test_editor_keybinds_controller.py: E402 Module level import not at top of file
-tests/test_editor_keybinds_controller.py: E402 Module level import not at top of file
 tests/test_editor_tooltip_overlay_smoke.py: W293 Blank line contains whitespace
 tests/test_editor_tooltips_model_contract.py: F841 Local variable `result` is assigned to but never used
 tests/test_editor_ui_flow_controller_contract.py: E402 Module level import not at top of file

@@ -1,5 +1,7 @@
 import argparse
 import json
+import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -9,6 +11,11 @@ from engine.tooling import triage_command
 
 class TestMeshTriageArtifacts(unittest.TestCase):
     def setUp(self):
+        # In a temporary folder: triage writes artifacts/ under the current folder, which was the checkout (D-07).
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(work.name)
         self.tmp_dir = Path("tests/temp_triage_artifacts")
         self.tmp_dir.mkdir(parents=True, exist_ok=True)
         self.artifacts_dir = Path("artifacts")

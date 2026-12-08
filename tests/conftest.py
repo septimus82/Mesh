@@ -137,6 +137,20 @@ def _undo_launched_project_root_pin():
         os.environ["MESH_REPO_ROOT"] = before
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _undo_launched_project_root_pin_per_module():
+    # The same for a module's own fixtures: a module-scoped fixture that opens a GameWindow pins the root before any
+    # test's "before" above is taken, so each test put the pin back, and every later module ran on that dead project
+    # (#680). Set up before the module's fixtures, so undone after them.
+    before = os.environ.get("MESH_REPO_ROOT")
+    yield
+    from engine.repo_root import clear_launched_project_root
+
+    clear_launched_project_root()
+    if before is not None:
+        os.environ["MESH_REPO_ROOT"] = before
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _no_ambient_step_budget_enforcement():
     # CI's verify-all step sets MESH_VERIFY_BUDGET_ENFORCE=1 and the fast tier it runs inherits it. Since #422 F13 an
@@ -178,10 +192,43 @@ def _repo_projects_json_untouched():
     root = Path(__file__).resolve().parent.parent
     paths = [root / "projects.json", root / "user_settings.json"]
     before = [path.read_bytes() if path.exists() else None for path in paths]
+    ignored_before = _checkout_ignored_entries(root)
     yield
     for path, was in zip(paths, before):
         if (path.read_bytes() if path.exists() else None) != was:
             pytest.fail(f"test session modified {path}; write to tmp_path instead", pytrace=False)
+    written = _changed_entries(ignored_before, _checkout_ignored_entries(root))
+    if written:
+        pytest.fail(f"test session wrote into the checkout's git-ignored {' and '.join(_CHECKOUT_IGNORED)} "
+                    f"({len(written)}: {', '.join(written[:10])}); write to tmp_path instead", pytrace=False)
+
+
+# Git-ignored, so git status never shows a test's writes there, but the checkout's own (D-07, #794/#795): its project
+# lock and live-session record (.mesh/, which a person's Mesh Studio uses) and its reports (artifacts/). A .mesh/ file
+# counts when added, removed or rewritten; an artifacts/ entry when added or removed only, since the runner itself
+# streams its log into a file there while the session runs (tooling/pytest_fast.py, tooling/test_tiers.py).
+_CHECKOUT_IGNORED = (".mesh", "artifacts")
+
+
+def _checkout_ignored_entries(root) -> dict:
+    entries: dict = {}
+    for top in _CHECKOUT_IGNORED:
+        for folder, dirs, files in os.walk(root / top):  # (os.walk skips folders it can't list)
+            rel = os.path.relpath(folder, root).replace("\\", "/")
+            entries[rel] = None
+            entries.update((f"{rel}/{name}", None) for name in dirs)
+            for name in files:
+                try:
+                    stat = os.stat(os.path.join(folder, name)) if top == ".mesh" else None
+                except FileNotFoundError:  # removed while listed: absent
+                    continue
+                entries[f"{rel}/{name}"] = stat and (stat.st_size, stat.st_mtime_ns)
+    return entries
+
+
+def _changed_entries(before: dict, after: dict) -> list[str]:
+    missing = object()
+    return sorted(key for key in before.keys() | after.keys() if before.get(key, missing) != after.get(key, missing))
 
 
 @pytest.fixture(scope="session", autouse=True)

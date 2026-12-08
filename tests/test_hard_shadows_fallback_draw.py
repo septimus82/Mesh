@@ -8,13 +8,15 @@ import pytest
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
+_FALLBACK_DRAW_AT_IMPORT = os.environ.get("MESH_SHADOWS_FALLBACK_DRAW")
+
 
 def test_hard_shadows_overlay_draws_shadow_polygons(monkeypatch) -> None:
     import arcade
 
     from engine.lighting import LightManager
 
-    os.environ["MESH_SHADOWS_FALLBACK_DRAW"] = "1"
+    monkeypatch.setenv("MESH_SHADOWS_FALLBACK_DRAW", "1")  # (for this test only: os.environ kept it on for the run)
 
     calls: list[int] = []
 
@@ -58,3 +60,7 @@ def test_hard_shadows_overlay_draws_shadow_polygons(monkeypatch) -> None:
 
     assert calls
     assert manager.get_lighting_stats().get("fallback_drawn") is True
+
+
+def test_the_fallback_draw_variable_ends_with_the_test_above() -> None:
+    assert os.environ.get("MESH_SHADOWS_FALLBACK_DRAW") == _FALLBACK_DRAW_AT_IMPORT
