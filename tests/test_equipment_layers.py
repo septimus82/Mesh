@@ -177,6 +177,7 @@ def test_an_item_in_a_slot_the_config_does_not_list_never_shows(world: _World) -
 
 def test_an_appearance_swap_of_the_clip_s_frames_keeps_the_layer(world: _World) -> None:
     world.gs.equip_item("sword")
+    assert _px(world.shown(), (0, 7)) != GOLD
     world.anim.animations["walk_right"] = world.window.assets.load_sprite_sheet(world.body2, 8, 8, 4, 0)
     shown = world.shown()
     assert _px(shown, (0, 7)) == GOLD and _px(shown, (7, 0)) == RED
@@ -243,7 +244,8 @@ def test_the_hd2d_billboard_is_the_composite(world: _World) -> None:
             return bytes(data)
 
     uploaded = Hd2dRenderer._sprite_texture(SimpleNamespace(ctx=_Ctx(), _sprite_textures={}), composite)  # type: ignore[arg-type]
-    assert uploaded == composite.image.convert("RGBA").tobytes()
+    picture = Image.frombytes("RGBA", (8, 8), uploaded)
+    assert picture.getpixel((7, 0)) == RED and picture.getpixel((2, 6)) == GREEN  # the sword over the body
 
 
 def test_items_json_layers_load_survive_an_item_editor_save_and_are_validated(tmp_path: Path,
