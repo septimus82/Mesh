@@ -23,6 +23,12 @@ DOORS = ("SceneTransition", "SceneExit")
 Mark = tuple[str, float, float, str]  # (kind "player" or "door", 0..1 across the picture, 0..1 down it, label)
 
 
+def label_x(x: float, text_w: float, left: float, right: float) -> float:
+    """The middle of a ``text_w`` wide label wanted at ``x``, kept inside ``left``..``right``; one wider than that
+    overflows to the left (onto the screen: the map is at the window's right)."""
+    return max(min(x, right - text_w / 2), min(left + text_w / 2, right - text_w / 2))
+
+
 class MinimapOverlay(CombatEventOverlay):
     """The room's minimap (config ``minimap``, room ``settings.minimap: false``: engine.minimap): its collision picture
     at the bottom right, the player and the doors on it, kept clear of the boxes the HUD drew (``player_hud.drawn``) and
@@ -149,7 +155,7 @@ class MinimapOverlay(CombatEventOverlay):
                                    color=style.accent if kind == "player" else style.text)
             if label:  # (kept inside the box: its middle clamped by its measured width, below the mark at the top)
                 text_w, text_h = game_theme.measure(window, label, style.font, style.font_size)
-                lx = min(max(x, pic_left + text_w / 2), max(pic_left + text_w / 2, pic_left + pic_w - text_w / 2))
+                lx = label_x(x, text_w, pic_left, pic_left + pic_w)
                 above = y + half + 2
                 ly = above if above + text_h <= pic_top else y - half - 2 - text_h
                 draw_text_cached(label, lx, max(ly, pic_top - pic_h), color=style.text, font_size=style.font_size,

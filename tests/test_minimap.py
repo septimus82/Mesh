@@ -87,6 +87,13 @@ def test_2d_bake_is_the_collision_layer_rows_from_the_bottom_and_a_big_map_is_sa
     bake = mm.bake_grid(big)
     assert bake is not None and max(bake.image.size) == mm.MAX_GRID_PX and bake.bounds == (0.0, 0.0, 48000.0, 38400.0)
     assert mm.WALL in {bake.image.getpixel((x, 0)) for x in range(8)}
+    ring = frozenset(i for i in range(1000 * 600) if i < 1000 or i >= 1000 * 599
+                     or i % 1000 in (0, 999))  # (a 1-tile border ring)
+    pooled = mm.bake_grid(NavGrid(width=1000, height=600, tile_w=32, tile_h=32, blocked=ring))
+    assert pooled is not None and pooled.image.size[0] == mm.MAX_GRID_PX
+    w, h = pooled.image.size
+    assert all(pooled.image.getpixel(p) == mm.WALL for p in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (w // 2, 0),
+                                                              (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)])
     assert mm.bake_grid(None) is None
 
 
@@ -173,6 +180,13 @@ def test_it_bakes_again_when_a_show_when_changes_the_hidden_structures() -> None
     world.set_hidden(frozenset({"s"}))
     overlay.update(0.0)
     assert overlay.bake is not first and overlay.bake is not None and _at(overlay.bake, 3, 2.5) == mm.FLOOR
+
+
+def test_a_label_stays_in_the_picture_and_one_too_wide_overflows_left() -> None:
+    from engine.ui_overlays.minimap import label_x
+
+    assert label_x(50, 20, 0, 100) == 50 and label_x(95, 20, 0, 100) == 90 and label_x(2, 20, 0, 100) == 10
+    assert label_x(95, 140, 0, 100) == 30, "wider than the picture: its right edge on the picture's"
 
 
 def test_it_keeps_clear_of_the_boxes_the_hud_drew() -> None:

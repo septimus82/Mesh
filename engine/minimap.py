@@ -70,8 +70,8 @@ def bake_hd2d(world: Any) -> Bake | None:
 
 
 def bake_grid(grid: Any) -> Bake | None:
-    """A 2D room's collision layer (a ``NavGrid``: blocked tiles) as walls over floor, one pixel a tile, sampled down to
-    ``MAX_GRID_PX`` on its long side (None: no tiles)."""
+    """A 2D room's collision layer (a ``NavGrid``: blocked tiles) as walls over floor, one pixel a tile, pooled down to
+    ``MAX_GRID_PX`` on its long side (a cell with any wall is wall) (None: no tiles)."""
     if grid is None or grid.width <= 0 or grid.height <= 0:
         return None
     w, h = grid.width, grid.height
@@ -82,6 +82,7 @@ def bake_grid(grid: Any) -> Bake | None:
     layer = Image.frombytes("L", (w, h), bytes(mask))
     if max(w, h) > MAX_GRID_PX:
         k = MAX_GRID_PX / max(w, h)
-        layer = layer.resize((max(1, round(w * k)), max(1, round(h * k))), Image.Resampling.NEAREST)
+        layer = layer.resize((max(1, round(w * k)), max(1, round(h * k))), Image.Resampling.BOX).point(
+            lambda v: 255 if v else 0)  # (a max-pool: any wall in a cell keeps it, a 1-tile wall too)
     image = Image.composite(Image.new("RGBA", layer.size, WALL), Image.new("RGBA", layer.size, FLOOR), layer)
     return Bake(image, (0.0, 0.0, float(w * grid.tile_w), float(h * grid.tile_h)))
