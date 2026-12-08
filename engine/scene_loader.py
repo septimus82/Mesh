@@ -1284,6 +1284,8 @@ def environment_problems(scene: Dict[str, Any]) -> list[str]:
         room_name_card.check(settings.get("room_name_card"), room=True)
     except room_name_card.CardError as exc:
         problems.append(str(exc))
+    if not isinstance(settings.get("minimap", True), bool):
+        problems.append(f"settings.minimap must be true or false (got {settings.get('minimap')!r})")
     if settings.get("hd2d") is not None:
         w, h = settings.get("world_width"), settings.get("world_height")
         size = (float(w), float(h)) if isinstance(w, (int, float)) and isinstance(h, (int, float)) else None
