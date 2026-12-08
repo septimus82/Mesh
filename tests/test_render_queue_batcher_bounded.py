@@ -49,8 +49,10 @@ class _Window:
 def events(monkeypatch: pytest.MonkeyPatch) -> list:
     recorded: list = []
 
-    def _draw(self, **_kw) -> None:  # noqa: ANN001
-        recorded.append(("draw", [(s.texture, s.center_x, s.center_y, s.alpha) for s in self.sprite_list]))
+    def _draw(self, **kw) -> None:  # noqa: ANN001
+        # the blend a draw uses is the blend_function it is given (arcade sets its own; the context's is ignored)
+        blend = "additive" if kw.get("blend_function") == arcade.gl.BLEND_ADDITIVE else "normal"
+        recorded.append(("draw", blend, [(s.texture, s.center_x, s.center_y, s.alpha) for s in self.sprite_list]))
 
     monkeypatch.setattr(arcade.SpriteList, "draw", _draw)
     return recorded
@@ -114,18 +116,16 @@ def test_frame_draw_order_and_contents_unchanged_and_steady_state_reuses_lists(e
         return list(events)
 
     expected_scene = [
-        ("draw", [(a, 1.0, 2.0, 255), (a, 2.0, 3.0, 255)]),
-        ("draw", [(b, 3.0, 4.0, 255)]),
-        ("draw", [(a, 4.0, 5.0, 100)]),
+        ("draw", "normal", [(a, 1.0, 2.0, 255), (a, 2.0, 3.0, 255)]),
+        ("draw", "normal", [(b, 3.0, 4.0, 255)]),
+        ("draw", "normal", [(a, 4.0, 5.0, 100)]),
     ]
     expected_particles = [
-        ("draw", [(spark, 6.0, 7.0, 255)]),
-        ("blend", "additive"),
-        ("draw", [(spark, 7.0, 8.0, 255)]),
-        ("blend", "normal"),
-        ("draw", [(spark, 8.0, 9.0, 255)]),
+        ("draw", "normal", [(spark, 6.0, 7.0, 255)]),
+        ("draw", "additive", [(spark, 7.0, 8.0, 255)]),
+        ("draw", "normal", [(spark, 8.0, 9.0, 255)]),
     ]
-    with_c = expected_scene + [("draw", [(c, 5.0, 6.0, 255)])] + expected_particles
+    with_c = expected_scene + [("draw", "normal", [(c, 5.0, 6.0, 255)])] + expected_particles
 
     assert frame(include_c=True) == with_c
     lists_before = dict(batcher._sprite_lists)

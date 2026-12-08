@@ -253,3 +253,20 @@ def test_a_lone_dropped_list_frees_its_buffers_there_and_then(window: Any) -> No
     batcher.begin_frame()  # nobody took it: freed
     assert batcher._spare_lists == []
     assert _raw_live_buffers(ctx) == baseline, "a lone dropped list frees its buffers there and then"
+
+
+def test_additive_batch_brightens_and_normal_after_it_replaces(window: Any, textures: dict[str, Any]) -> None:
+    """An additive batch adds dst + src*alpha (arcade's SpriteList.draw sets its own blend function, so the context
+    state alone is not enough); a normal batch drawn after it blends normally again."""
+    from PIL import Image
+
+    arcade = optional_arcade.arcade
+    base = arcade.Texture(Image.new("RGBA", (8, 8), (100, 0, 0, 255)), hash="add-base")
+    add = arcade.Texture(Image.new("RGBA", (8, 8), (0, 100, 0, 255)), hash="add-src")
+    from engine.render_queue_arcade import ArcadeSpriteBatcher
+
+    batcher = ArcadeSpriteBatcher(window)
+    image = _frame(window, batcher, [_cmd(base, 20, 20), _cmd(add, 20, 20, blend="additive"),
+                                     _cmd(textures["blue"], 60, 60, alpha=255)])
+    assert _pixel(image, 20, 20) == (100, 100, 0, 255)  # added to the red under it (normal blend would give 0,100,0)
+    assert _pixel(image, 60, 60) == (0, 0, 255, 255)  # normal again after the additive batch

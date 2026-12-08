@@ -29,6 +29,8 @@ class ArcadeSpriteBatcher:
         self._texture_cache: dict[Any, Any] = {}
         self._keys_used: dict[BatchKey, int] = {}  # key -> most lists one draw() used since begin_frame
         self._additive_warned = False
+        # Passed to SpriteList.draw: arcade sets its own blend function per draw, so ctx.blend_func alone is ignored.
+        self._blend_function: Any = None
 
     def draw(self, draw_list: SpriteDrawList) -> RenderQueueStats:
         stats = RenderQueueStats()
@@ -63,7 +65,7 @@ class ArcadeSpriteBatcher:
                 lists.append(self._take_list())
             sprite_list = lists[nth]
             self._fill(key, sprite_list, cmds)
-            sprite_list.draw()
+            sprite_list.draw(blend_function=self._blend_function)
 
         if current_blend != "normal":
             self._restore_default_blend()
@@ -233,22 +235,10 @@ class ArcadeSpriteBatcher:
         except Exception:
             _log_swallow("REND-003", "engine/render_queue_arcade.py pass-only blanket swallow")
             pass
-        try:
-            ctx.blend_func = gl.BLEND_ADDITIVE
-        except Exception:
-            self._log_additive_unavailable_once()
+        self._blend_function = gl.BLEND_ADDITIVE
 
     def _restore_default_blend(self) -> None:
-        if optional_arcade.arcade is None:
-            return
-        gl = getattr(optional_arcade.arcade, "gl", None)
-        ctx = getattr(self.window, "ctx", None)
-        if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
-            return
-        try:
-            ctx.blend_func = gl.BLEND_DEFAULT
-        except Exception:
-            return
+        self._blend_function = None
 
     def _log_additive_unavailable_once(self) -> None:
         if self._additive_warned:
