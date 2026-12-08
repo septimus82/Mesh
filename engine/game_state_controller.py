@@ -352,6 +352,8 @@ class GameStateController:
         self._normalize_equipment()
         # What comes off: the slot's old item, what this item blocks, and whatever blocks this slot.
         off = {slot_name} | (set(item_def.blocks) & set(slots))
+        # The same item left in a slot the config doesn't list (an old save) comes out of it too.
+        off |= {s for s, v in state.equipment.items() if v == item_id and s not in slots}
         for other in slots:
             held = state.equipment.get(other)
             held_def = db.get(held) if held else None

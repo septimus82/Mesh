@@ -143,10 +143,18 @@ def test_slots_the_config_lacks_are_inert_but_kept() -> None:
     gs.import_state({"equipment": {"armor": "belt"}, "values": gs.state.values})
     assert gs.get_equipment()["armor"] == "belt" and "tail" not in gs.get_equipment()
     assert gs.get_player_stats()["defense"] == base  # no bonus from a slot the config lacks
-    assert gs.equip_item("belt", slot="body")["ok"]  # its copy isn't counted against another slot
-    assert gs.get_player_stats()["defense"] == base + 3
-    assert gs.unequip("armor")["unequipped"] == [{"slot": "armor", "item": "belt"}]
-    assert "armor" not in gs.get_equipment()
+    result = gs.equip_item("belt", slot="body")  # its copy isn't counted against another slot
+    assert result["ok"] and gs.get_player_stats()["defense"] == base + 3
+    # ...and the leftover in the inert slot comes out, reported like any other removal
+    assert result["unequipped"] == [{"slot": "armor", "item": "belt"}]
+    assert "armor" not in gs.get_equipment() and gs.get_equipment()["body"] == "belt"
+
+
+def test_unequip_clears_a_save_only_slot() -> None:
+    gs = _gs(SLOTS, "ring_a")
+    gs.import_state({"equipment": {"tail": "ring_a"}, "values": gs.state.values})
+    assert gs.unequip("tail")["unequipped"] == [{"slot": "tail", "item": "ring_a"}]
+    assert "tail" not in gs.get_equipment()
 
 
 def test_one_copy_fills_one_slot() -> None:
