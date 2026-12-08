@@ -37,7 +37,7 @@ class _Ctx:
     @blend_func.setter
     def blend_func(self, value) -> None:  # noqa: ANN001
         self._blend = value
-        self._events.append(("blend", "additive" if value == arcade.gl.BLEND_PREMULTIPLIED_ALPHA else "normal"))
+        self._events.append(("blend", "additive" if value == (arcade.gl.SRC_ALPHA, arcade.gl.ONE) else "normal"))
 
 
 class _Window:
@@ -51,7 +51,7 @@ def events(monkeypatch: pytest.MonkeyPatch) -> list:
 
     def _draw(self, **kw) -> None:  # noqa: ANN001
         # the blend a draw uses is the blend_function it is given (arcade sets its own; the context's is ignored)
-        blend = "additive" if kw.get("blend_function") == arcade.gl.BLEND_PREMULTIPLIED_ALPHA else "normal"
+        blend = "additive" if kw.get("blend_function") == (arcade.gl.SRC_ALPHA, arcade.gl.ONE) else "normal"
         recorded.append(("draw", blend, [(s.texture, s.center_x, s.center_y, s.alpha) for s in self.sprite_list]))
 
     monkeypatch.setattr(arcade.SpriteList, "draw", _draw)
@@ -219,3 +219,27 @@ def test_studio_play_mode_does_not_start_a_second_render_frame(events: list) -> 
     for _ in range(3):
         assert Studio.on_draw(studio) is True  # play mode draws through type(window).on_draw, which begins the frame
     assert window.begin_frames == 3
+
+
+@pytest.mark.parametrize("window", [SimpleNamespace(ctx=SimpleNamespace()), SimpleNamespace()], ids=["no-blend_func", "no-ctx"])
+def test_additive_unavailable_draws_normal_and_warns_once(window: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+                                                          capsys: pytest.CaptureFixture[str]) -> None:
+    from engine.particles import ParticleManager
+
+    blends: list = []
+    monkeypatch.setattr(arcade.SpriteList, "draw", lambda self, **kw: blends.append(kw.get("blend_function", "missing")))
+    tex = _texture((1, 2, 3))
+    queue = SpriteRenderQueue(ArcadeSpriteBatcher(window))
+    manager = ParticleManager(window)
+    manager.system.particles = [SimpleNamespace(additive=True)]
+    manager._sprites = [arcade.Sprite(tex)]
+    manager.particles.extend(manager._sprites)
+    for _ in range(3):
+        queue.begin_frame()
+        queue.submit(_cmd(tex, 1, blend="additive"))
+        queue.flush()
+        manager.draw()
+    assert blends == [None] * 6  # three frames: the queue's additive batch, then the particles' additive group
+    out = capsys.readouterr().out
+    assert out.count("[Mesh][RenderQueue] WARNING: additive blend unavailable") == 1
+    assert out.count("[Mesh][Particles] WARNING: additive blend unavailable") == 1

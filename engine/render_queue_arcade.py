@@ -218,7 +218,7 @@ class ArcadeSpriteBatcher:
         if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
             self._log_additive_unavailable_once()
             return None
-        return gl.BLEND_PREMULTIPLIED_ALPHA  # (SRC_ALPHA, ONE)
+        return gl.SRC_ALPHA, gl.ONE  # textures are straight alpha: dst + src * alpha
 
     def _log_additive_unavailable_once(self) -> None:
         if self._additive_warned:
