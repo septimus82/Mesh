@@ -305,8 +305,8 @@ without a line here.
   the tile map's `collision_layer_id` layer. It keeps clear of the boxes the HUD drew and of the room-name card;
   nothing in Studio's edit view, in a room without a player or without collision data. Look: `ui_theme.minimap`
   (`accent` the player's mark, `text` the doors'); a game draws its own by replacing
-  `MinimapOverlay.draw_minimap(self, bake, marks)` (engine.ui_overlays.minimap). Hidden while a dialogue box or the
-  character panel is up.
+  `MinimapOverlay.draw_minimap(self, bake, marks)` (engine.ui_overlays.minimap). Hidden while a dialogue box, the
+  character panel or the quest log is up.
   Limits: it is the collision, not the art (floor, wall or blocked, water; a wall over head height or a step-high
   kerb isn't a wall), ponds are their bounding box, a 2D map over 256 tiles is pooled down (a cell with any wall is
   wall, so thin walls stay), a 2D room without a tile map has none, the doors are those there when the room loaded
