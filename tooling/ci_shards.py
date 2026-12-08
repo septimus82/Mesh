@@ -49,7 +49,7 @@ SHARDS = 2  # (the default split; a plan with another count says so in PLAN_SHAR
 # test removal lowers it on purpose, in the same PR; growth past 5% raises it there too.
 # 14,800 -> 15,000 with R-P0's render_bench tests: the default lane collects 15,582 here (db57ed9b + #862), and 14,800
 # had fallen just over 5% under it.
-DEFAULT_MIN_SELECTED = 15_000
+DEFAULT_MIN_SELECTED = 15_500
 SCHEME = "f13c-2"  # (bump when the assignment rule changes: records of another scheme are refused; 2: S1 5.9's re-pin)
 RECORD_SCHEMA = 1
 OK_OUTCOMES = ("passed", "skipped", "xfailed", "xpassed")  # (what lets an unsharded run pass too)
