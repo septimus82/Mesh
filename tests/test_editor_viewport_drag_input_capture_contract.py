@@ -10,10 +10,9 @@ from engine.game import GameWindow
 from engine.input_runtime import capture as input_capture
 from tests._game_window_live import dispose_game_window
 
-# Real windows: the gpu lane runs these, where a missing GL context fails instead of skipping (TD0 D-05). `fast` stays
-# because tests/test_fast_marking_policy_contract.py requires it of *_contract modules; the gate skips them in the fast tier.
+# (real windows: the gpu lane runs them, where a missing GL context fails instead of skipping; TD0 D-05)
 pytestmark = [
-    pytest.mark.fast,
+    pytest.mark.integration,
     pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
                        reason="real-GPU render test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)"),
 ]

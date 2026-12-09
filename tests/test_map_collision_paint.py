@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import engine.game_launch as game_launch
 from engine.assets import AssetManager
 from engine.game_launch import launch_editor, resolve_project_root
 from engine.paths import get_content_roots, reset_path_caches
@@ -236,23 +237,28 @@ def test_launch_editor_pins_project_without_using_last_root(
 
     run_called = {"value": False}
     windows: list[Any] = []
+    build_window = game_launch.GameWindow.__init__
+
+    def _capture_window(self: Any, *args: Any, **kwargs: Any) -> None:
+        build_window(self, *args, **kwargs)
+        windows.append(self)
 
     def _fake_run(self: Any) -> None:
         run_called["value"] = True
-        windows.append(self)
 
     def _fake_load_scene(self: Any, scene_id: str) -> dict[str, Any]:
         return {"tilemap": {"collision_layer_id": "blocked", "tile_layers": [{"id": "blocked"}]}}
 
     with (
+        patch("engine.game_launch.GameWindow.__init__", _capture_window),
         patch("engine.game_launch.GameWindow.run", _fake_run),
         patch("engine.game_launch.GameWindow.load_scene", _fake_load_scene),
     ):
         try:
             rc = launch_editor(project_root=project, open_tile_paint=False)
         finally:
-            # (launch_editor builds a real, hidden GameWindow: close it, or it stays arcade's active window for every
-            # later test, e.g. test_post_processing, whose quad then binds to it)
+            # (launch_editor builds a real, hidden GameWindow: close it on every path, also when launch_editor returns
+            # early without run(), or it stays arcade's active window for every later test, e.g. test_post_processing)
             for window in windows:
                 dispose_game_window(window)
     assert rc == 0
