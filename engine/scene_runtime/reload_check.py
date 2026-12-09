@@ -14,6 +14,11 @@ hot-reload error the game and editor show) and for an AI (the editor's live read
 A scene that passes the check can still fail while it is built (a behaviour, a texture, the GPU): that is stage
 ``construction``, after the running scene was cleared, so ``previous_scene_preserved`` is false then. Reload again
 once it is fixed.
+
+D3 (TD2-S1): every room entry reads its room this same way before anything is taken down (``read``). A room that
+can't be read or isn't valid is refused, the room that was running untouched; one that fails while it is built is
+undone (``engine.scene_lifecycle_controller``). Either way the load raises ``RoomEntryError``, and the routes that
+run in a game (doors, New Game, Continue, Retry, respawn) ``report`` it instead of letting it end the game.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ import json
 from pathlib import PurePath
 from typing import Any
 
+from engine.diagnostics import error as diag_error
 from engine.scene_loader import SceneValidationFailed
 from engine.schema_validation import SchemaValidationError
 from engine.swallowed_exceptions import _log_swallow
@@ -39,18 +45,21 @@ def result(*, ok: bool, scene_path: str, route: str, reason: str | None = None, 
             "errors_total": len(errors)}
 
 
-def check(controller: Any, scene_path: str, route: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """``(scene, None)``: the scene as a reload would load it; ``(None, refusal)``: why it can't be, nothing changed.
-    ``(None, None)``: no scene loader to check with (a stand-in window), the reload goes ahead as before."""
+def read(controller: Any, scene_path: str, *, strict: bool = True,
+         ) -> tuple[dict[str, Any] | None, tuple[str, str, list[str]] | None]:
+    """Load ``scene_path`` the way the scene loader does, before anything is torn down: ``(scene, None)``, or
+    ``(None, (reason, detail, errors))`` when it can't be (``detail`` names the file). ``strict``: a scene that fails
+    validation is refused, not replaced by the loader's empty fallback. ``(None, None)``: no scene loader to read with
+    (a stand-in window)."""
     load = getattr(getattr(getattr(controller, "window", None), "scene_loader", None), "load_scene", None)
     if not callable(load):
         return None, None
     name = PurePath(scene_path).name or scene_path
     errors: list[str] = []
     try:
-        scene = load(scene_path, strict=True)
+        scene = load(scene_path, strict=strict)
     except FileNotFoundError as err:
-        reason, detail = "scene_missing", f"{name} doesn't exist" if str(err).startswith("Scene file not found") else str(err)
+        reason, detail = "scene_missing", f"{name} doesn't exist ({err})"  # (the loader's own words: its path)
     except SceneValidationFailed as err:
         reason, detail, errors = "scene_invalid", f"{name} isn't a valid scene: {err.errors[0]}", err.errors
     except SchemaValidationError as err:
@@ -62,15 +71,25 @@ def check(controller: Any, scene_path: str, route: str) -> tuple[dict[str, Any] 
         reason, detail = "scene_unreadable", f"{name} isn't UTF-8 text ({err.reason})"
     except OSError as err:
         reason, detail = "scene_unreadable", f"{name} can't be read ({err.strerror or err})"
-    except Exception as err:  # noqa: BLE001  # REASON: the loader's other errors (a migration, a root that isn't an object) refuse the reload too
-        _log_swallow("RELOAD-001", f"hot reload refused: {scene_path} can't be loaded")
+    except Exception as err:  # noqa: BLE001  # REASON: the loader's other errors (a migration, a root that isn't an object) refuse the load too
+        _log_swallow("RELOAD-001", f"scene refused: {scene_path} can't be loaded")
         reason, detail = "scene_invalid", f"{name} can't be loaded ({type(err).__name__}: {err})"
     else:
         return (scene if isinstance(scene, dict) else None), None
+    return None, (reason, detail, errors or [detail])
+
+
+def check(controller: Any, scene_path: str, route: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """``(scene, None)``: the scene as a reload would load it; ``(None, refusal)``: why it can't be, nothing changed.
+    ``(None, None)``: no scene loader to check with (a stand-in window), the reload goes ahead as before."""
+    scene, problem = read(controller, scene_path)
+    if problem is None:
+        return scene, None
+    reason, detail, errors = problem
     message = (f"Scene not reloaded: {detail}. The scene that was running is still running, unchanged; fix it and "
                "reload again.")
     return None, result(ok=False, scene_path=scene_path, route=route, reason=reason, stage="preflight",
-                        message=message, preserved=True, errors=errors or [detail])
+                        message=message, preserved=True, errors=errors)
 
 
 def hand_over(controller: Any, scene_path: str, scene: dict[str, Any] | None) -> None:
@@ -101,3 +120,39 @@ def publish(controller: Any, outcome: dict[str, Any]) -> None:
     show = getattr(window, "set_hot_reload_error", None)
     if callable(show):
         show(outcome["message"], outcome["scene_path"])
+
+
+class RoomEntryError(RuntimeError):
+    """A room that wasn't entered (D3). ``stage``: "preflight" (it couldn't be read or isn't valid: nothing was torn
+    down) or "construction" (it failed while it was built: undone). ``recovered``: the room that was running before is
+    running again (untouched after a preflight refusal, entered again after a construction failure); False: the game
+    is in the safe state, an empty room with nothing queued (no room before it, or that room failed too)."""
+
+    def __init__(self, scene_path: str, message: str, *, stage: str, reason: str, recovered: bool,
+                 errors: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.scene_path, self.stage, self.reason, self.recovered = scene_path, stage, reason, recovered
+        self.errors = list(errors or [message])
+
+
+def report(controller: Any, err: RoomEntryError) -> None:
+    """A game's room entry failed (a door, New Game, Continue, Retry, a respawn): say so on screen, in the log and in
+    the diagnostics an AI reads, naming the room. Left in the safe state with no player (nothing to play), the main
+    menu opens, unless the game-over screen is about to (a respawn or Retry finishes there) or this is a Studio
+    play-test (Stop goes back to editing)."""
+    window = getattr(controller, "window", None)
+    print(f"[Mesh][Scene] {err}")
+    diag_error("scene.room_entry_refused" if err.stage == "preflight" else "scene.room_entry_failed", str(err),
+               "engine.scene_runtime.reload_check", location=err.scene_path,
+               context={"reason": err.reason, "stage": err.stage, "recovered": err.recovered,
+                        "errors": err.errors[:MAX_ERRORS]})
+    hud = getattr(window, "player_hud", None)
+    if hud is not None:
+        hud.enqueue_toast(str(err), seconds=8.0)
+    from engine.game_runtime import defeat  # noqa: PLC0415  # (it imports this package: not at module level)
+
+    menu = getattr(window, "main_menu_overlay", None)
+    finishing = any(getattr(window, attr, None) is not None for attr in (defeat.PENDING, defeat.RETRY))
+    if (menu is not None and controller._find_player_sprite() is None and not getattr(window, "game_over", False)
+            and not finishing and getattr(window, "studio", None) is None):
+        menu.open()

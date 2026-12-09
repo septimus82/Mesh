@@ -8,9 +8,9 @@ from engine.pathfinding import NavGrid
 from engine.scene_lifecycle_controller import load_scene as _load_scene_runtime
 
 
-def load_scene(self, scene_path: str) -> Dict[str, Any]:
-    """Load entities from a JSON scene file and build sprites for them."""
-    return _scene_switch.load_scene(self, scene_path, load_scene_runtime=_load_scene_runtime)
+def load_scene(self, scene_path: str, *, strict: bool = True) -> Dict[str, Any]:
+    """Load entities from a JSON scene file and build sprites for them (``engine.scene_lifecycle_controller``)."""
+    return _scene_switch.load_scene(self, scene_path, load_scene_runtime=_load_scene_runtime, strict=strict)
 
 
 def get_nav_grid(self) -> NavGrid | None:

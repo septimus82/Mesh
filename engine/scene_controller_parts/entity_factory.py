@@ -214,7 +214,13 @@ def _rebuild_behaviours_for_sprite(self, sprite: Any) -> None:
     bus = getattr(self.window, "event_bus", None)
     record = getattr(bus, "record_subscriptions", None)
     with record() if callable(record) else nullcontext([]) as made:
-        runtime_instances = _create_behaviour_instances(self, sprite, names, config_root)
+        built = False
+        try:
+            runtime_instances = _create_behaviour_instances(self, sprite, names, config_root)
+            built = True
+        finally:  # (D3: a build that fails leaves no listener behind, tracked by nothing, for ever)
+            for unsubscribe in made if not built else ():
+                unsubscribe()
     cast(Any, sprite).mesh_behaviour_unsubscribes = list(made)
     for unsubscribe in made:
         self.track_scene_subscription(unsubscribe)
