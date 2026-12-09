@@ -50,7 +50,11 @@ def _write_prefab_scene(tmp_path: Path) -> Path:
 
 
 def test_cli_prefab_reset_field_and_all(tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(tmp_path)  # (a writing command owns the project its paths are in: this folder's, never the checkout's)
+    # An empty working folder, not the checkout (the write guard would lock it) and not the content root: the scene
+    # is found only through the content root, so a lookup relative to the working folder fails this test.
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
     original_roots = get_content_roots()
     set_content_roots([tmp_path])
     try:
