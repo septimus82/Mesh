@@ -238,6 +238,18 @@ def test_an_error_caught_at_a_swallow_site_shows_its_type_and_message(studio: _S
     assert (item["count"], item["type"], item["message"]) == (2, "KeyError", "'newest'")
 
 
+def test_a_caught_errors_message_names_no_folder_outside_the_project(studio: _Studio) -> None:
+    """A caught error's message (a file not found in the person's profile) is path-scrubbed like any text."""
+    studio.begin()
+    try:
+        raise FileNotFoundError(2, "No such file or directory", "C:/Users/ann/Documents/secret/save.json")
+    except FileNotFoundError:
+        swallowed_exceptions._log_swallow("D1-test-path", "reading a save")
+    item = next(i for i in _snap(studio)["diagnostics"]["items"] if i["site"] == "D1-test-path")
+    assert item["type"] == "FileNotFoundError" and "<path>/save.json" in item["message"]
+    assert "ann" not in item["message"] and "Users" not in item["message"]
+
+
 def test_what_the_engine_reported_since_the_play_test_began_is_listed(studio: _Studio) -> None:
     from engine.studio import Studio  # noqa: PLC0415
 
@@ -251,6 +263,15 @@ def test_what_the_engine_reported_since_the_play_test_began_is_listed(studio: _S
     assert [r["code"] for r in out["reported"]] == ["test.during_2", "test.during"] and out["reported_total"] == 2
     assert out["reported"][1] == {"code": "test.during", "level": "warning", "severity": "warning", "source": "tests",
                                   "message": "a room at <path>/x.json looked odd", "context": {"n": 1}}
+
+
+def test_only_the_newest_reports_are_listed_and_all_are_counted(studio: _Studio) -> None:
+    studio.begin()
+    for i in range(runtime_debug.DIAGNOSTICS_MAX + 5):
+        diagnostics.info(f"test.many_{i}", "one of many", "tests")
+    out = _snap(studio)["diagnostics"]
+    assert out["reported_total"] == runtime_debug.DIAGNOSTICS_MAX + 5
+    assert [r["code"] for r in out["reported"]] == [f"test.many_{i}" for i in range(runtime_debug.DIAGNOSTICS_MAX + 4, 4, -1)]
 
 
 @pytest.mark.parametrize("error_type", [RuntimeError, TypeError])  # (TypeError: after the no-config retry fails too)

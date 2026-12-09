@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import threading
 import time
+import traceback
 from dataclasses import dataclass
 
 from engine.logging_tools import get_logger
@@ -50,7 +51,13 @@ def _log_swallow(tag: str, context: str, *, once: bool = True) -> None:
 
 
 def _message(exc: BaseException) -> str:
-    text = " ".join(str(exc).split())  # (one line)
+    """``exc``'s message, one line. Never ``str(exc)``: an exception whose ``__str__`` raises (a KeyError of a key whose
+    ``repr`` raises) would escape the except block swallowing it; traceback writes "<exception str() failed>"."""
+    lines = traceback.format_exception_only(exc)
+    kind, module = type(exc).__qualname__, type(exc).__module__
+    kind = kind if module in ("__main__", "builtins") else f"{module}.{kind}"  # (as traceback names it)
+    line = next((ln for ln in lines if ln.startswith(kind)), lines[-1])
+    text = " ".join(line.removeprefix(kind).removeprefix(":").split())  # (one line)
     return text if len(text) <= MESSAGE_MAX else text[: MESSAGE_MAX - 3] + "..."
 
 

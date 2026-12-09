@@ -8,6 +8,7 @@ log output.
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import pytest
 
@@ -145,3 +146,50 @@ def test_a_call_outside_an_except_warns_once_with_its_context(capsys: pytest.Cap
         swallowed_exceptions.reset()
     lines = [line for line in capsys.readouterr().err.splitlines() if "BRIDGE-008" in line]
     assert lines == ["WARNING:engine.swallowed_exceptions:SWALLOW[BRIDGE-008] a fallback, no exception"]
+
+
+class _BrokenStr(Exception):
+    def __str__(self) -> str:
+        raise RuntimeError("__str__ broke")
+
+
+class _BadRepr:
+    def __repr__(self) -> str:
+        raise RuntimeError("__repr__ broke")
+
+
+def _raise_broken_str() -> None:
+    raise _BrokenStr()
+
+
+def _raise_key_error_of_bad_repr() -> None:
+    {}[_BadRepr()]  # (KeyError's str() is its key's repr)
+
+
+@pytest.mark.parametrize("level", [logging.INFO, logging.DEBUG])  # (the WARNING line; and the traceback at DEBUG)
+@pytest.mark.parametrize(("fault", "kind"), [(_raise_broken_str, "_BrokenStr"), (_raise_key_error_of_bad_repr, "KeyError")])
+def test_an_exception_whose_str_raises_is_still_swallowed(
+    fault: Any, kind: str, level: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review of #893: the message is never ``str(exc)``, which raised out of the except block swallowing it."""
+    swallowed_exceptions.reset()
+    logger = logging.getLogger("engine.swallowed_exceptions")
+    before = logger.level
+    logger.setLevel(level)
+    try:
+        for _ in range(2):
+            try:
+                fault()
+            except Exception:  # noqa: BLE001  # REASON: the test stands in for a swallow site
+                _log_swallow("BRIDGE-009", "unprintable", once=False)
+        stats = swallowed_exceptions.read_sites()["BRIDGE-009"]
+    finally:
+        logger.setLevel(before)
+        swallowed_exceptions.reset()
+    assert (stats.count, stats.last_type, stats.last_message) == (2, kind, "<exception str() failed>")
+    err = capsys.readouterr().err
+    warnings = [line for line in err.splitlines() if line.startswith("WARNING:") and "BRIDGE-009" in line]
+    assert warnings == [f"WARNING:engine.swallowed_exceptions:SWALLOW[BRIDGE-009] unprintable: {kind}: <exception str() failed>"]
+    if level == logging.DEBUG:
+        assert err.count("DEBUG:engine.swallowed_exceptions:SWALLOW[BRIDGE-009] unprintable") == 2
+        assert err.count("<exception str() failed>") == 3  # (the WARNING, and each traceback's last line)

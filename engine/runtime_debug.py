@@ -288,9 +288,9 @@ def _diagnostics(playtest: Doc) -> Doc:
                          "message": plain(stats.last_message)})
     rows.sort(key=lambda row: (-row["last_seen"], row["site"]))
     since = diagnostics.get_sink().since(int(playtest.get("diagnostics_before") or 0))
-    reported = [plain(item.to_dict()) for item in reversed(since)]  # (newest first)
+    reported = [plain(item.to_dict()) for item in since[::-1][:DIAGNOSTICS_MAX]]  # (the newest, newest first)
     return {"available": True, "items": rows[:DIAGNOSTICS_MAX], "sites": len(rows),
-            "reported": reported[:DIAGNOSTICS_MAX], "reported_total": len(reported),
+            "reported": reported, "reported_total": len(since),
             "note": "items: errors the engine caught and carried on from since the play-test started, by the place "
                     "that caught them, with the newest one's type and message. reported: what the engine reported "
                     "since then (level, code, message, source), newest first."}
