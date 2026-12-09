@@ -161,6 +161,7 @@ class MainMenuOverlay(UIElement):
         self._template_index: int = 0
         self._open_path: str = ""
         self._open_error: str = ""
+        self._start_error: str = ""  # (a new game refused: on the title screen, MAIN-001)
         self._title = optional_arcade.arcade.Text(
             text="MAIN MENU",
             x=0,
@@ -183,6 +184,7 @@ class MainMenuOverlay(UIElement):
         self._project_index = 0
         self.state = "main" if _is_web_runtime() or not self._should_show_project_browser() else "project_browser"
         self._settings_index = 0
+        self._start_error = ""
         self._cache_valid = False
         setattr(self.window, "paused", True)
 
@@ -541,6 +543,9 @@ class MainMenuOverlay(UIElement):
             prefix = ">" if idx == self._selection_index else " "
             lines.append(f"{prefix} {label}")
         lines.append("")
+        if self._start_error:
+            lines.append(f"Error: {self._start_error}")
+            lines.append("")
 
         input_source = "keyboard_mouse"
         manager = getattr(getattr(self.window, "input_controller", None), "manager", None)
@@ -731,7 +736,7 @@ class MainMenuOverlay(UIElement):
 
     def _handle_start_game_impl(self) -> None:
         if not self._reset_session():
-            return  # (the menu stays open; the failure is in the toast, the log and the diagnostics)
+            return  # (the menu stays open, the refusal on its title screen; the log and the diagnostics have it too)
         if self._request_start_scene():
             self.close()
 
@@ -760,17 +765,18 @@ class MainMenuOverlay(UIElement):
 
         try:
             reset_session(self.window)
-        except Exception as exc:
+        except Exception as exc:  # (any failure refuses the new game: shown on the menu, logged, reported)
             logger.exception("[Mesh][MainMenu] New game refused: the game state could not be reset")
             from ..diagnostics import error as diag_error  # noqa: PLC0415
 
             diag_error("main_menu.new_game_refused",
                        f"New Game refused: the last game's state could not be cleared ({type(exc).__name__}: {exc})",
                        "engine.ui_overlays.main_menu_overlay")
-            enqueue = getattr(getattr(self.window, "player_hud", None), "enqueue_toast", None)
-            if callable(enqueue):
-                enqueue("Couldn't start a new game: the last game could not be cleared (see the log)", seconds=6.0)
+            # (on the menu itself: it is drawn over the HUD, so a toast would be hidden)
+            self._start_error = "Couldn't start a new game: the last game could not be cleared (see the log)"
+            self.state, self._cache_valid = "main", False
             return False
+        self._start_error = ""
         return True
 
     def _rebuild_text_cache(self, left: float, top: float) -> None:
@@ -979,7 +985,7 @@ class MainMenuOverlay(UIElement):
             rows=[(label, "") for label, _action in self._items()],
             selected_index=self._selection_index,
             subtitle="Title Screen",
-            footer=self._input_legend(),
+            footer=f"Error: {self._start_error}" if self._start_error else self._input_legend(),
         )
 
     def _draw_template_menu(self) -> None:

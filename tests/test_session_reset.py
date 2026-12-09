@@ -33,6 +33,10 @@ START = "scenes/start.json"
 class _Window(SimpleNamespace):
     """The parts of a game window a session touches."""
 
+    @property
+    def game_state(self) -> Any:  # (as GameWindow's: what the quest manager reads)
+        return self.game_state_controller.state
+
     def get_flag(self, name: str, default: bool = False) -> bool:
         return self.game_state_controller.get_flag(name, default)
 
@@ -64,6 +68,22 @@ def _menu(window: Any) -> Any:
     return menu
 
 
+def _title_screen(menu: Any, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """What the menu draws (its draw(): the title screen's card menu, rows and footer), over the HUD and its toasts
+    with an opaque backdrop, so the player sees only this."""
+    import engine.ui_overlays.main_menu_overlay as overlay
+
+    cards: list[dict[str, Any]] = []
+    monkeypatch.setattr(overlay, "_draw_rectangle_filled", lambda **_k: None)
+    monkeypatch.setattr(menu, "_draw_card_menu", lambda **kwargs: cards.append(kwargs))
+    menu.draw()
+    assert menu.state == "main" and len(cards) == 1
+    return [*(label for label, _ in cards[0]["rows"]), cards[0]["footer"]]
+
+
+REFUSED = "Couldn't start a new game"
+
+
 def _demo_hint(window: Any) -> bool:
     window.set_flag("demo.objective_started", True)
     return hud.maybe_enqueue_demo_interior_hint(window, dt=10.0, seconds=1.0)
@@ -89,6 +109,35 @@ def test_a_fade_left_running_no_longer_blocks_input_or_loads_its_room() -> None:
     assert not overlay.blocks_input and overlay.alpha == 0.0  # (frame 1 of the next session takes input)
     overlay.update(1.0)
     assert loads == [] and not overlay.blocks_input
+
+
+def test_every_session_attribute_is_reset() -> None:
+    names = ("_mesh_auto_opened_quest_log", "_mesh_hint_shown_quest_log", "_mesh_hint_shown_controls",
+             "_mesh_boss_toast_seen", "_mesh_boss_toast_scene_id", "_mesh_boss_reward_pending",
+             "_mesh_demo_complete_endcap_seen", "_mesh_demo_interior_hint_shown",
+             "_mesh_demo_interior_hint_start_time", "_mesh_demo_interior_hint_remaining",
+             "_mesh_demo_interior_hint_started")
+    window = _window()
+    for name in names:
+        setattr(window, name, "from the last session")
+    gsc.reset_session(window)
+    assert [name for name in names if hasattr(window, name)] == []
+
+
+def test_the_old_rooms_events_dont_reach_the_new_game_but_its_quests_start_events_do() -> None:
+    from engine.quests import QuestManager
+
+    window = _window()
+    window._mesh_event_queue = [("old_room_event", {})]
+    window.emit_signal = lambda event_type, **payload: window._mesh_event_queue.append((event_type, payload))
+    quests = QuestManager(window)
+    quest = quests._normalize_quest({"id": "q", "title": "Q", "auto_start": True, "stages": [{"id": "s", "title": "S"}]})
+    assert quest is not None
+    quests._definitions = {"q": quest}
+    quests._rebuild_stage_lookup()
+    window.game_state_controller.quests = quests
+    gsc.reset_session(window)
+    assert [event_type for event_type, _ in window._mesh_event_queue] == ["quest_stage_started"]
 
 
 def test_keys_held_at_the_end_are_not_held_in_the_next_session() -> None:
@@ -151,7 +200,29 @@ def test_new_game_is_refused_with_a_message_when_the_old_state_cant_be_cleared(
     assert window.scene_changes == [] and menu.visible  # (no "new" game with the old flags)
     assert window.get_flag("old_game_flag") is True
     assert reported == ["main_menu.new_game_refused"]
-    assert any("start a new game" in toast for toast in window.toasts)
+    shown = _title_screen(menu, monkeypatch)
+    assert any(REFUSED in line for line in shown), shown
+    assert any(REFUSED in line for line in menu.get_lines())  # (and in its text form)
+
+
+def test_a_replace_that_fails_part_way_leaves_the_game_it_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The quests can't be re-synced: the clean state was already swapped in. The game found stays, refused."""
+    from engine import diagnostics
+
+    window = _window()
+    window.set_flag("old_game_flag", True)
+    window._mesh_event_queue = ["the old room's event"]
+
+    def broken() -> None:
+        raise OSError("quest definitions unreadable")
+
+    window.game_state_controller.quests = SimpleNamespace(reload_from_state=broken)
+    monkeypatch.setattr(diagnostics, "error", lambda *_a, **_k: None)
+    menu = _menu(window)
+    menu._handle_start_game_impl()
+    assert window.scene_changes == [] and window.get_flag("old_game_flag") is True
+    assert window._mesh_event_queue == ["the old room's event"]
+    assert any(REFUSED in line for line in _title_screen(menu, monkeypatch))
 
 
 def test_the_behaviour_main_menu_refuses_too(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -165,6 +236,12 @@ def test_the_behaviour_main_menu_refuses_too(monkeypatch: pytest.MonkeyPatch) ->
     behaviour = MainMenuBehaviour(SimpleNamespace(), as_any(window))
     behaviour._start_new_game_impl()
     assert window.scene_changes == [] and reported == ["main_menu.new_game_refused"]
+    from engine.behaviours.main_menu import MainMenuUI
+
+    drawn: list[str] = []
+    monkeypatch.setattr(optional_arcade.arcade, "draw_text", lambda text, *_a, **_k: drawn.append(str(text)))
+    MainMenuUI(as_any(window), behaviour).draw()
+    assert "New Game" in drawn and any(REFUSED in text for text in drawn), drawn
 
 
 # ------------------------------------------------------------- every session start calls the seam, once
@@ -207,11 +284,14 @@ def test_a_project_switch_resets_the_session_once(calls: list[Any], tmp_path: Pa
     if not cleared:
         monkeypatch.setattr(window.game_state_controller, "replace_state",
                             lambda _d: (_ for _ in ()).throw(OSError("x")))
+    menu = _menu(window)
+    menu.state = "project_browser"  # (where a project is chosen)
     try:
-        _menu(window)._apply_project_root(str(b))
+        menu._apply_project_root(str(b))
     finally:
         monkeypatch.undo()
         reset_path_caches()
     assert calls == [window] and switched == ["switched"]
     assert bool(window.scene_changes) is cleared, window.scene_changes
-    assert any("start a new game" in toast for toast in window.toasts) is not cleared
+    if not cleared:
+        assert any(REFUSED in line for line in _title_screen(menu, monkeypatch))

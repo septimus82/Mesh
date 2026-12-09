@@ -29,6 +29,7 @@ class MainMenuBehaviour(Behaviour):
         self.options = ["New Game", "Load Game", "Settings", "Credits", "Quit"]
         self.selected_index = 0
         self.state = "main"  # main, load_game, settings, credits
+        self.message = ""  # (shown under the options: a new game refused, MAIN-001)
         self.save_slots: list[str] = []
         self.selected_save_index = 0
 
@@ -181,14 +182,16 @@ class MainMenuBehaviour(Behaviour):
 
         try:  # (a clean game state and none of the last session's window state: C-06)
             reset_session(self.window)
-        except Exception as exc:  # the old game must not go on as a "new" one (MAIN-001): refused, reported
+        except Exception as exc:  # the old game must not go on as a "new" one (MAIN-001): refused, shown, reported
             from ..diagnostics import error as diag_error  # noqa: PLC0415
 
             logger.exception("[Mesh][MainMenu] New game refused: the last game could not be cleared")
             diag_error("main_menu.new_game_refused",
                        f"New Game refused: the last game's state could not be cleared ({type(exc).__name__}: {exc})",
                        "engine.behaviours.main_menu")
+            self.state, self.message = "main", "Couldn't start a new game: the last game could not be cleared"
             return
+        self.message = ""
         # Load start scene
         start_scene = self.window.engine_config.start_scene
         self.window.request_scene_change(start_scene)
@@ -243,6 +246,10 @@ class MainMenuUI(UIElement):
                 20,
                 anchor_x="center"
             )
+        if self.behaviour.message:
+            optional_arcade.arcade.draw_text(self.behaviour.message, self.window.width / 2,
+                                             start_y - len(self.behaviour.options) * 40 - 10,
+                                             optional_arcade.arcade.color.ORANGE, 16, anchor_x="center")
 
     def _draw_load_menu(self) -> None:
 

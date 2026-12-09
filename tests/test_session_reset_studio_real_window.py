@@ -110,3 +110,22 @@ def test_play_and_stop_each_reset_the_session_once(studio: Any, monkeypatch: pyt
     assert seen == [studio.window]
     studio.stop()
     assert seen == [studio.window, studio.window]
+
+
+def test_the_last_play_tests_events_dont_reach_the_next_but_its_quests_start_events_do(studio: Any) -> None:
+    """S4-D2: the seam drops the events the last session queued before the new game's quests start (and queue theirs);
+    Play no longer clears the queue after the reset, which dropped those too."""
+    from engine.events import MeshEvent
+
+    quests = studio.window.quest_manager
+    quest = quests._normalize_quest({"id": "q", "title": "Q", "auto_start": True, "stages": [{"id": "s", "title": "S"}]})
+    assert quest is not None
+    quests._definitions = {**quests._definitions, "q": quest}
+    quests._rebuild_stage_lookup()
+    studio.play()
+    studio.window._mesh_event_queue.append(MeshEvent(type="from_the_last_play_test", payload={}))
+    studio.stop()
+    studio.play()
+    queued = [event.type for event in studio.window._mesh_event_queue]
+    assert "from_the_last_play_test" not in queued and "quest_stage_started" in queued, queued
+    studio.stop()
