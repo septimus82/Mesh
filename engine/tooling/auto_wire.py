@@ -8,14 +8,20 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, cast
 
 from engine import json_io
 from engine.paths import resolve_path
+from engine.tooling.world_scenes import world_project_roots, world_scene_files
 
 
 class AutoWireController:
     """Analyzes and fixes missing scene transitions."""
 
-    def __init__(self, world_path: str, writer: Optional[Callable[[Path, str], None]] = None) -> None:
+    def __init__(self, world_path: str, writer: Optional[Callable[[Path, str], None]] = None, *,
+                 in_world_project: bool = False) -> None:
+        """``in_world_project`` (``mesh auto-wire-transitions``): the world's scenes are found in the world's own
+        project, or ``load`` refuses (``world_scenes``); otherwise in the current content roots, as plans do."""
         self.world_path = resolve_path(world_path)
         self._writer = writer
+        self._in_world_project = in_world_project
+        self._roots: Optional[List[Path]] = None  # (the world project's content roots, with in_world_project)
         # Back-compat: some callers access `controller.writer` directly.
         self.writer = writer
         self.world_data: Dict[str, Any] = {}
@@ -32,6 +38,13 @@ class AutoWireController:
         with open(self.world_path, "r", encoding="utf-8") as f:
             self.world_data = json.load(f)
 
+        if self._in_world_project:
+            self._roots = world_project_roots(self.world_path)[1]
+            for scene_id, path in world_scene_files(self.world_path, self.world_data).items():
+                self.scene_paths[scene_id] = path
+                with open(path, "r", encoding="utf-8") as f:
+                    self.scenes[scene_id] = json.load(f)
+            return
         scenes_map = self.world_data.get("scenes", {})
         for scene_id, entry in scenes_map.items():
             path_str = entry.get("path")
@@ -233,7 +246,7 @@ class AutoWireController:
         to_path_obj = self.scene_paths[to_id]
         try:
             # Ensure we compare absolute paths
-            root = resolve_path(".").resolve()
+            root = resolve_path(".", roots=self._roots).resolve()
             to_path = str(to_path_obj.resolve().relative_to(root))
         except ValueError:
             to_path = str(to_path_obj)
