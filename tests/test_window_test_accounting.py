@@ -19,6 +19,9 @@ pytestmark = [pytest.mark.fast]
 TESTS = Path(__file__).resolve().parent
 WINDOW = re.compile(r"\b(?:GameWindow|HiddenGame)\(|\barcade\.Window\(|\bpyglet\.window\.Window\(")
 GATE = re.compile(r"MESH_GL_SMOKE|pytest\.mark\.gl\b")
+# (module-level: a test function whose own source names the variable reads, to conftest, as a GL gate made another way)
+_HOW_TO_GATE = "Gate the window tests with a skipif naming MESH_GL_SMOKE (they then run in the gpu lane); "
+_GATED_SAMPLE = 'reason="set MESH_GL_SMOKE=1"'
 
 _REAL = "D-05: opens a real (hidden) window in the default lane, no gl gate"
 _STAND_IN = ("D-05: GameWindow over a stand-in base or a patched Window.__init__ (no real window); the text scan "
@@ -73,8 +76,7 @@ def test_window_modules_are_gl_gated_or_allowlisted() -> None:
     problems = []
     if new:
         problems.append("Test modules construct a window with no gl gate (TD0 D-05):\n" + "\n".join(f"  {m}" for m in new)
-                        + "\nGate the window tests with a skipif naming MESH_GL_SMOKE (they then run in the gpu lane); "
-                        "don't add them to ALLOWED_UNGATED.")
+                        + "\n" + _HOW_TO_GATE + "don't add them to ALLOWED_UNGATED.")
     if stale:
         problems.append("Allowlisted modules that are gated or make no window any more: remove them from ALLOWED_UNGATED "
                         "in tests/test_window_test_accounting.py:\n" + "\n".join(f"  {m}" for m in stale))
@@ -86,4 +88,4 @@ def test_the_scan_sees_each_window_kind_and_the_gate() -> None:
         assert WINDOW.search(f"    window = {call}800, 600)"), call
     for fake in ("FakeGameWindow(", "_GameWindow(", "MockGameWindow()", "class W(GameWindow):"):
         assert not WINDOW.search(fake), fake
-    assert GATE.search('reason="set MESH_GL_SMOKE=1"') and GATE.search("@pytest.mark.gl\n")
+    assert GATE.search(_GATED_SAMPLE) and GATE.search("@pytest.mark.gl\n")
