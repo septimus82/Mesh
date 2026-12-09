@@ -250,7 +250,7 @@ DEFAULT_COMMAND_DEFS: tuple[_CommandDef, ...] = (
         "is_enabled": "enabled_always",
         "prompt": None,
         "action": "action_toggle_palette_mode",
-        "hotkey_hint": "F3",
+        "hotkey_hint": "Ctrl+F3",
     },
     {
         "id": "mode.capture.toggle",

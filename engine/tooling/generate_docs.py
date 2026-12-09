@@ -179,7 +179,8 @@ def _write_input_doc(path: Path, bindings: dict[str, dict[str, Any]]) -> None:
     lines.extend(
         [
             "",
-            "Note: debug/authoring hotkeys (for example `F3` debug, `F4` editor, `F5/F6` quick save/load) are "
+            "Note: debug/authoring hotkeys (for example `F3` debug HUD, `Shift+F3` debug mode, `F4` editor, `F5/F6` "
+            "quick save/load) are "
             "handled directly in `engine/input_runtime/capture_runtime.py` and are not part of the action bindings "
             "table above.",
             "",

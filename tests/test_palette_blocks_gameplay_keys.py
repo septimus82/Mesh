@@ -39,8 +39,8 @@ def test_palette_blocks_gameplay_keys():
         # Space should be blocked
         assert handle_key_press(controller, arcade.key.SPACE, 0) is True
 
-        # F3 should be handled (return True)
-        assert handle_key_press(controller, arcade.key.F3, 0) is True
+        # Shift+F3 (debug mode) should be handled (return True)
+        assert handle_key_press(controller, arcade.key.F3, arcade.key.MOD_SHIFT) is True
 
         # WASD should NOT be blocked (return False)
         # Assuming they are not mapped to palette keys

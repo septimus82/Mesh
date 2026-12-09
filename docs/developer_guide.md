@@ -434,7 +434,8 @@ Edit `assets/data/quests.json` to add new quests.
 
 ## Debugging
 
--   Press `F3` in-game to see the debug overlay.
+-   Press `F3` in-game to see the debug HUD, and `Shift+F3` for debug mode (the editor debug overlay and authoring
+    tools; developer launches only).
 -   Use the console (`` ` ``) to execute commands or check logs.
 -   Check `mesh_dump.json` for a dump of the current scene state (if generated).
 
@@ -442,7 +443,7 @@ Edit `assets/data/quests.json` to add new quests.
 
 The engine includes a lightweight in-game editor for tweaking scenes.
 
-**Note:** Editor Mode is only available when Debug Mode is enabled (toggle with `F3` or set `debug_on_start: true` in `config.json`).
+**Note:** Editor Mode is only available when Debug Mode is enabled (toggle with `Shift+F3` or set `debug_on_start: true` in `config.json`).
 
 ### Controls
 
@@ -601,7 +602,7 @@ Toxic horror fog (scene settings):
 - When a target tagged `target_tag` enters `detection_radius`, the enemy chases; within `attack_radius` it attacks (emits `attack_event` and/or calls Combat/Shooter behaviours). If health falls below `flee_below_health` (fraction of max), it flees until clear.
 
 ### Workflow
-1.  Enable Debug Mode (`F3`).
+1.  Enable Debug Mode (`Shift+F3`).
 2.  Enter Editor Mode (`F4`). Game logic will pause.
 3.  **Selection**: Click an entity to select it. Move with Arrow Keys.
 4.  **Inspector**: Press `TAB` to view/edit properties. Use Arrows to navigate/edit.

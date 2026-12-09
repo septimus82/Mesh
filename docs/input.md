@@ -27,7 +27,7 @@ Engine fallback defaults are bound via `InputManager.bind_default_actions(arcade
 | `toggle_help` | `H` |
 | `toggle_inspector` | `I` |
 
-Note: debug/authoring hotkeys (for example `F3` debug, `F4` editor, `F5/F6` quick save/load) are handled directly in `engine/input_runtime/capture_runtime.py` and are not part of the action bindings table above.
+Note: debug/authoring hotkeys (for example `F3` debug HUD, `Shift+F3` debug mode, `F4` editor, `F5/F6` quick save/load) are handled directly in `engine/input_runtime/capture_runtime.py` and are not part of the action bindings table above.
 
 ---
 
