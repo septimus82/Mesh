@@ -414,10 +414,10 @@ Edit scene properties
 | Flag | Name | Type | Required | Default | Help |
 |---|---|---|---|---|---|
 | `` | `path` | `str` | Yes | - | Path to scene file |
-| `--budget` | `budget` | `float` | No | - | Set encounter budget |
-| `--elite-cap` | `elite_cap` | `int` | No | - | Set elite cap |
-| `--allow-elites` | `allow_elites` | `str` | No | - | Set allow elites |
-| `--boss-reserve` | `boss_reserve` | `float` | No | - | Set boss budget reserve |
+| `--budget` | `budget` | `float` | No | - | Encounter budget (not supported: refused, nothing is changed) |
+| `--elite-cap` | `elite_cap` | `int` | No | - | Elite cap (not supported: refused, nothing is changed) |
+| `--allow-elites` | `allow_elites` | `str` | No | - | Allow elites (not supported: refused, nothing is changed) |
+| `--boss-reserve` | `boss_reserve` | `float` | No | - | Boss budget reserve (not supported: refused, nothing is changed) |
 | `--add-transition` | `add_transition` | `str` | No | - | Target scene for new transition |
 | `--at` | `at` | `str` | No | - | Coordinates x,y |
 | `--spawn-id` | `spawn_id` | `str` | No | - | Spawn ID in target scene |
@@ -809,7 +809,7 @@ Polish content
 |---|---|---|---|---|---|
 | `` | `path` | `str` | Yes | - | Path to content |
 | `--compact-scenes` | `compact_scenes` | `bool` | No | `False` | Compact scene files |
-| `--export-graph` | `export_graph` | `bool` | No | `False` | Export world graph |
+| `--export-graph` | `export_graph` | `str` | No | - | Export world graph (DOT) to PATH; to the output when no PATH is given |
 | `--update-lock-audit` | `update_lock_audit` | `bool` | No | `False` | Update lock audit |
 
 ## `mesh prefab`
