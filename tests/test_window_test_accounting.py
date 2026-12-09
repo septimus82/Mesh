@@ -30,7 +30,6 @@ ALLOWED_UNGATED: dict[str, str] = {
     "test_cwd_leftovers_real_window.py": _REAL,
     "test_door_arrival_real_window.py": _REAL,
     "test_editor_launch_no_menu.py": _STAND_IN,
-    "test_editor_viewport_drag_input_capture_contract.py": _REAL,
     "test_encounter_overlay_hud_integration.py": _STAND_IN,
     "test_entity_facts.py": _REAL,
     "test_game_loop.py": _STAND_IN,

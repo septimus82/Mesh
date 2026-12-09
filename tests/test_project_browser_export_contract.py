@@ -4,8 +4,6 @@ import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import pytest
-
 import engine.optional_arcade
 from tests._typing import as_any
 
@@ -16,12 +14,6 @@ if not engine.optional_arcade.has_arcade():
 
 from engine.ui_overlays.menus import MainMenuOverlay
 
-
-@pytest.fixture(autouse=True)
-def clean_tooling_modules():
-    yield
-    sys.modules.pop("tooling", None)
-    sys.modules.pop("tooling.release_web_demo", None)
 
 def _patch_arcade(monkeypatch):
     import engine.optional_arcade as optional_arcade
@@ -61,8 +53,9 @@ def test_export_web_demo_success(monkeypatch, tmp_path):
     # Mock release_web_demo inside tooling
     mock_release = MagicMock()
     mock_tooling.release_web_demo = mock_release
-    sys.modules["tooling"] = mock_tooling
-    sys.modules["tooling.release_web_demo"] = mock_release
+    # (put back after the test: the old teardown popped them, removing the real `tooling` package conftest imports)
+    monkeypatch.setitem(sys.modules, "tooling", mock_tooling)
+    monkeypatch.setitem(sys.modules, "tooling.release_web_demo", mock_release)
 
     mock_build = MagicMock(return_value=tmp_path / "dist" / "web_demo.zip")
     mock_release.build_and_zip_web_demo = mock_build
@@ -89,8 +82,8 @@ def test_export_web_demo_failure(monkeypatch, tmp_path):
     mock_tooling = MagicMock()
     mock_release = MagicMock()
     mock_tooling.release_web_demo = mock_release
-    sys.modules["tooling"] = mock_tooling
-    sys.modules["tooling.release_web_demo"] = mock_release
+    monkeypatch.setitem(sys.modules, "tooling", mock_tooling)
+    monkeypatch.setitem(sys.modules, "tooling.release_web_demo", mock_release)
 
     mock_build = MagicMock(side_effect=Exception("Web build missing"))
     mock_release.build_and_zip_web_demo = mock_build
