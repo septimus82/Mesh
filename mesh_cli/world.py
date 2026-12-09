@@ -12,6 +12,7 @@ from engine.scene_loader import SceneLoader
 from engine.scene_serializer import compact_scene_payload
 from engine.tooling import graph, validate_all
 from engine.tooling.auto_wire import AutoWireController
+from engine.tooling.world_scenes import WorldSceneError, world_scene_resolver
 
 
 def _handle_validate_world(args: argparse.Namespace) -> int:
@@ -271,9 +272,10 @@ def _handle_world_link_scenes(args: argparse.Namespace) -> int:
     loader = SceneLoader()
 
     def load_scene(scene_path: str) -> tuple[Path, dict] | None:
-        resolved_scene = resolve_path(scene_path)
-        if not resolved_scene.exists():
-            print(f"[Mesh][CLI] Error: scene not found: {normalize_scene_path(scene_path)}")
+        try:  # (in the world's own project, never the current folder's: S9b)
+            resolved_scene = world_scene_resolver(resolved_world)(scene_path)
+        except WorldSceneError as exc:
+            print(f"[Mesh][CLI] Error: {exc}")
             return None
         try:
             raw_scene = json.loads(resolved_scene.read_text(encoding="utf-8"))
@@ -374,7 +376,7 @@ def _handle_world_graph(args: argparse.Namespace) -> int:
 
 def _handle_auto_wire_transitions(args: argparse.Namespace) -> int:
     """Run the auto-wire transitions tool."""
-    controller = AutoWireController(args.world_path)
+    controller = AutoWireController(args.world_path, in_world_project=True)
     try:
         controller.load()
         changes = controller.process(dry_run=not args.apply)
