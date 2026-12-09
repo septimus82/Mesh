@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
 import types
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
+import engine.optional_arcade as optional_arcade
 from engine.monster.battle_controller import MoveAction
 from engine.monster.battle_mode import MonsterBattleMode, _battle_combatant_layout
 from engine.monster.battle_model import BattleSprite, BattleSpriteClip, BattleStats, MonsterInstance, Move, Species
@@ -335,9 +337,11 @@ def test_parse_species_reads_optional_battle_sprite(tmp_path: Path) -> None:
     assert catalog.species["sproutling"].battle_sprite is not None
 
 
+# (a real window: the gpu lane runs it, where a missing GL context fails instead of skipping; TD0 D-05)
+@pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                    reason="real-GPU render test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)")
 def test_shelltide_opponent_battle_sprite_renders_visible_pixel() -> None:
     """Live probe: Shelltide draws a non-panel pixel in the opponent battle slot."""
-    import engine.optional_arcade as optional_arcade
     from engine.config import EngineConfig
     from engine.game import GameWindow
     from engine.game_runtime import tick
@@ -358,7 +362,7 @@ def test_shelltide_opponent_battle_sprite_renders_visible_pixel() -> None:
         window = GameWindow(width=1280, height=720, title=cfg.title, vsync=False, config=cfg)
     except TypeError as exc:
         if "OpenGLArcadeContext" in str(exc):
-            pytest.skip("OpenGL context unavailable in this test runner session")
+            pytest.skip("OpenGL context unavailable in this test runner session (MESH_GL_SMOKE=1 needs one)")
         raise
     try:
         catalog, result = load_monster_catalog()

@@ -13,9 +13,8 @@ def test_game_py_facade_guard():
     - Assert "provider" functions are not defined in game.py anymore.
     - Assert undo/persist/event handler helpers are not defined in game.py anymore.
     """
-    game_py = Path("engine/game.py")
-    if not game_py.exists():
-        pytest.skip("engine/game.py not found")
+    game_py = Path(__file__).resolve().parents[1] / "engine" / "game.py"
+    assert game_py.is_file(), f"{game_py} is missing"
 
     content = game_py.read_text(encoding="utf-8")
     lines = content.splitlines()

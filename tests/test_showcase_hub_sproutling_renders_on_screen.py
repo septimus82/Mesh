@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 
 import engine.optional_arcade as optional_arcade
@@ -7,7 +9,12 @@ from engine.config import EngineConfig
 from engine.game import GameWindow
 from tests._game_window_live import dispose_game_window
 
-pytestmark = [pytest.mark.fast]
+# (a real window: the gpu lane runs it, where a missing GL context fails instead of skipping; TD0 D-05)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                       reason="real-GPU render test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)"),
+]
 
 
 def test_showcase_hub_sproutling_renders_visible_pixel() -> None:
@@ -26,7 +33,7 @@ def test_showcase_hub_sproutling_renders_visible_pixel() -> None:
         window = GameWindow(width=1280, height=720, title=cfg.title, vsync=False, config=cfg)
     except TypeError as exc:
         if "OpenGLArcadeContext" in str(exc):
-            pytest.skip("OpenGL context unavailable in this test runner session")
+            pytest.skip("OpenGL context unavailable in this test runner session (MESH_GL_SMOKE=1 needs one)")
         raise
     try:
         window.render_batching_enabled = False
