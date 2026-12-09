@@ -61,7 +61,7 @@ def dispatch(
     parser: argparse.ArgumentParser | None = None,
     impl_module: ModuleType | None = None,
 ) -> int:
-    """Run the command; one that writes a project's files in place owns the project first (#462 A-04)."""
+    """Run the command; one that writes a project's files in place owns their projects first (#462 A-04, #887)."""
     from ..write_guard import own_for_write
 
     proceed, held = own_for_write(args)
@@ -70,8 +70,8 @@ def dispatch(
     try:
         return _dispatch(args, parser=parser, impl_module=impl_module)
     finally:
-        if held is not None:
-            held.release()
+        for owner in held:
+            owner.release()
 
 
 def _dispatch(
