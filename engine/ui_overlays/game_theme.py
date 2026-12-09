@@ -10,6 +10,7 @@ from typing import Any
 
 import engine.optional_arcade as optional_arcade
 from engine.log_utils import get_logger
+from engine.paths import on_project_changed
 from engine.text_draw import _DEFAULT_FONT_NAME
 from engine.ui_theme import ELEMENTS, Frame, UiStyle, parse_fonts, resolve
 
@@ -19,6 +20,12 @@ FRAME_CACHE_SIZE = 48  # baked frame textures kept (a toast per width, the count
 
 _warned: set[str] = set()
 _registered_fonts: set[str] = set()  # (font files given to pyglet, this process)
+
+
+@on_project_changed
+def clear_warnings() -> None:
+    """Another project's same mistake is warned of again (TD0 B-12)."""
+    _warned.clear()
 
 
 def _warn(message: str) -> None:

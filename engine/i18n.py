@@ -6,10 +6,16 @@ import json
 from pathlib import Path
 from typing import Any, Dict
 
-from .paths import resolve_path
+from .paths import on_project_changed, resolve_path
 
 _ACTIVE_LOCALE: str = "en"
 _LOCALE_CACHE: Dict[str, Dict[str, str]] = {}
+
+
+@on_project_changed
+def clear_locale_cache() -> None:
+    """Another project has its own ``locales/`` (#719)."""
+    _LOCALE_CACHE.clear()
 
 
 def set_locale(locale_code: str) -> None:

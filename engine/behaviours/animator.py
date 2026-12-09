@@ -7,6 +7,7 @@ from collections import OrderedDict
 from typing import TYPE_CHECKING, Any, Dict, List
 
 from ..logging_tools import get_logger
+from ..paths import on_project_changed
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -45,6 +46,12 @@ def _sheet_geometry(definition: dict) -> tuple[int, int, int, int]:
 COMPOSITE_LIMIT = 256
 _composites: OrderedDict[tuple, Any] = OrderedDict()
 _missing_layer_sheets: set[str] = set()
+
+
+@on_project_changed
+def clear_missing_layer_sheets() -> None:
+    """Another project's missing sheet of the same path is warned of again (TD0 B-12)."""
+    _missing_layer_sheets.clear()
 
 
 def _composite(body: Any, layers: list[Any], mirror: bool) -> Any:

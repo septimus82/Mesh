@@ -282,6 +282,10 @@ class MainMenuOverlay(UIElement):
             self._reset_session()
             # (#721: until a room of this project loads, the previous one's room is still built: no save or load)
             setattr(self.window, "switch_room_pending", True)
+            # (#719: the window's effect presets, perks, lighting, day/night and mods are this project's)
+            switched = getattr(self.window, "on_project_switched", None)
+            if callable(switched):
+                switched()
             self._request_start_scene()
             editor = getattr(self.window, "editor_controller", None)
             enqueue = getattr(getattr(self.window, "player_hud", None), "enqueue_toast", None)

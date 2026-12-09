@@ -114,6 +114,7 @@ from .monster.battle_mode import MonsterBattleMode
 from .particles import ParticleManager
 from .paths import pin_config, resolve_path
 from .perf import PerfStats
+from .perks import PerkManager
 from .quests import QuestManager
 from .render_queue import SpriteRenderQueue
 from .render_queue_arcade import ArcadeSpriteBatcher
@@ -130,7 +131,7 @@ from .services import (
     build_persistence_service,
     build_replay_service,
 )
-from .swallowed_exceptions import _log_swallow
+from .swallowed_exceptions import _log_swallow, record_swallowed
 from .tilemap import TilemapManager
 from .ui import (
     DevBrowserOverlay,
@@ -162,6 +163,38 @@ def _debug_cheats_allowed(window: Any) -> bool:
         return True
     window.console_log("[Debug] Debug battles and breeding need a developer launch (mesh play)")
     return False
+
+
+def _project_lighting(config: Any) -> dict[str, Any]:
+    """The project's lighting settings (config.json), as LightManager takes them."""
+    ambient = list(getattr(config, "lighting_ambient_color", [10, 10, 10, 255]))
+    ambient_alpha = getattr(config, "ambient_darkness_alpha", None)
+    if ambient_alpha is not None and len(ambient) >= 4:
+        try:
+            ambient[3] = int(ambient_alpha)
+        except Exception:  # noqa: BLE001  # REASON: runtime fallback isolation
+            _log_swallow("GAME-004", "engine/game.py pass-only blanket swallow")
+            pass
+    return {
+        "enabled": getattr(config, "lighting_enabled", True),
+        "ambient_color": tuple(ambient),
+        "max_static_lights": getattr(config, "lighting_max_static_lights", 128),
+        "max_dynamic_lights": getattr(config, "lighting_max_dynamic_lights", 64),
+        "shadows_mode": getattr(config, "lighting_shadows_mode", "hard"),
+        "debug_shadows": getattr(config, "lighting_debug_shadows", False),
+    }
+
+
+def _apply_project_ambient(lighting: LightManager, config: Any) -> None:
+    """The project's ambient light: its colour (the base day/night and the rooms go back to), tint and darkness."""
+    lighting.base_ambient_color = getattr(lighting, "ambient_color", None)  # the project's; day/night changes ambient_color
+    ambient_tint = getattr(config, "ambient_light_rgba", None)
+    lighting.set_ambient_tint((255, 255, 255, 255) if ambient_tint is None else ambient_tint)
+    ambient_alpha = getattr(config, "ambient_darkness_alpha", None)
+    if ambient_alpha is None:
+        lighting.ambient_darkness_alpha = None
+    else:
+        lighting.set_ambient_darkness_alpha(ambient_alpha)
 
 
 class GameWindow(engine.optional_arcade.arcade.Window):
@@ -637,29 +670,8 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             detail = f"at {exc.json_pointer or '/'}: {exc.message}" if isinstance(exc, SchemaValidationError) else str(exc)
             self.cutscenes_error = f"cutscenes.json is set aside, so no cutscene plays: {detail}"
             logger.error("[Mesh][Cutscene] %s", self.cutscenes_error)
-        ambient = list(getattr(self.engine_config, "lighting_ambient_color", [10, 10, 10, 255]))
-        ambient_alpha = getattr(self.engine_config, "ambient_darkness_alpha", None)
-        if ambient_alpha is not None and len(ambient) >= 4:
-            try:
-                ambient[3] = int(ambient_alpha)
-            except Exception:  # noqa: BLE001  # REASON: runtime fallback isolation
-                _log_swallow("GAME-004", "engine/game.py pass-only blanket swallow")
-                pass
-        self.lighting = LightManager(
-            self,
-            enabled=getattr(self.engine_config, "lighting_enabled", True),
-            ambient_color=tuple(ambient),
-            max_static_lights=getattr(self.engine_config, "lighting_max_static_lights", 128),
-            max_dynamic_lights=getattr(self.engine_config, "lighting_max_dynamic_lights", 64),
-            shadows_mode=getattr(self.engine_config, "lighting_shadows_mode", "hard"),
-            debug_shadows=getattr(self.engine_config, "lighting_debug_shadows", False),
-        )
-        self.lighting.base_ambient_color = getattr(self.lighting, "ambient_color", None)  # the project's; day/night changes ambient_color
-        ambient_tint = getattr(self.engine_config, "ambient_light_rgba", None)
-        if ambient_tint is not None:
-            self.lighting.set_ambient_tint(ambient_tint)
-        if ambient_alpha is not None:
-            self.lighting.set_ambient_darkness_alpha(ambient_alpha)
+        self.lighting = LightManager(self, **_project_lighting(self.engine_config))
+        _apply_project_ambient(self.lighting, self.engine_config)
         self.day_night = DayNightCycle(
             self.lighting,
             enabled=self.engine_config.day_night_enabled,
@@ -725,16 +737,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         # Plugin / mod system
         from .plugin_system import PluginManager
         self.plugin_manager = PluginManager()
-        try:
-            from .repo_root import find_repo_root
-            _repo = find_repo_root()
-            _mods_dir = (_repo / "mods") if _repo else None
-            if _mods_dir and _mods_dir.is_dir():
-                self.plugin_manager.load_all(self, _mods_dir)
-                self.plugin_manager.enable_all()
-        except Exception as _exc:  # noqa: BLE001  # REASON: runtime fallback isolation
-            _log_swallow("GAME-004", "engine/game.py blanket swallow", once=True)
-            logger.warning("[Mesh][Plugins] Plugin loading failed: %s", _exc)
+        self._load_mods()
 
         logger.info("[Mesh][GameWindow] Initialized %sx%s window", width, height)
 
@@ -1032,6 +1035,56 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             f"[Breeding] Egg {egg_id} created ({offspring.species.id}); hatches in {DEFAULT_EGG_HATCH_STEPS} steps."
         )
         return True
+
+    def _load_mods(self) -> None:
+        """Load and enable the project's mods (``mods/``): at window start, and after a project switch."""
+        try:
+            from .repo_root import find_repo_root
+            _repo = find_repo_root()
+            _mods_dir = (_repo / "mods") if _repo else None
+            if _mods_dir and _mods_dir.is_dir():
+                self.plugin_manager.load_all(self, _mods_dir)
+                self.plugin_manager.enable_all()
+        except Exception as _exc:  # noqa: BLE001  # REASON: runtime fallback isolation
+            _log_swallow("GAME-004", "engine/game.py blanket swallow", once=True)
+            logger.warning("[Mesh][Plugins] Plugin loading failed: %s", _exc)
+
+    def on_project_switched(self) -> None:
+        """Another project is open (the main menu's project switch, MainMenuOverlay._apply_project_root): what this
+        window built from the last project is built from this one (#719, TD2-S2), as at window start: its effect
+        presets, perks, lighting and day/night settings, and mods (the last project's are disabled and unloaded
+        first). The lighting is set again, not rebuilt, so the room on screen keeps its lights until the new
+        project's start room replaces it; the day/night clock's on/off and hour are the new room's, as it is
+        entered. The module-level caches clear themselves (engine.paths._project_changed).
+
+        One that can't be built from the new project's files (a malformed pack manifest) keeps the last project's
+        and is reported (its code, a WARNING, engine.swallowed_exceptions): it never stops the switch (#890)."""
+
+        def fx_presets() -> None:
+            self.fx_presets = build_fx_preset_registry()
+
+        def perks() -> None:
+            manager = PerkManager()
+            manager.load_perks()
+            self.game_state_controller.perk_manager = manager
+
+        def lighting() -> None:
+            self.lighting.apply_project_settings(**_project_lighting(self.engine_config))
+            _apply_project_ambient(self.lighting, self.engine_config)
+            self.day_night.set_cycle_length_seconds(float(self.engine_config.day_night_cycle_length_seconds))
+
+        def mods() -> None:
+            self.plugin_manager.unload_all()
+            self._load_mods()
+
+        for code, what, rebuild in (("GAME-007", "effect presets", fx_presets), ("GAME-008", "perks", perks),
+                                    ("GAME-009", "lighting and day/night settings", lighting), ("GAME-010", "mods", mods)):
+            try:
+                rebuild()
+            except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:  # REASON: malformed project files
+                record_swallowed(code, exc)
+                logger.warning("[Mesh][Project] %s: the new project's %s could not be loaded, the last project's are "
+                               "kept: %s", code, what, exc, exc_info=(type(exc), exc, exc.__traceback__))
 
     def _stop_asset_hot_reload_watcher(self) -> None:
         from engine.asset_hot_reload_watcher import stop_hot_reload_watcher  # noqa: PLC0415
