@@ -232,3 +232,28 @@ def test_the_guard_releases_taken_locks_when_a_later_project_fails(
     else:
         assert write_guard.own_for_write(args) == (False, [])
     assert released == [b.resolve()]
+
+
+@pytest.mark.parametrize("entry", ["world link-scenes", "legacy_impl handler"])
+def test_link_scenes_never_resolves_from_the_current_folder(
+        in_a: tuple[Path, Path], capsys: pytest.CaptureFixture[str], entry: str) -> None:
+    """Only room scaffold resolves its link through the current content roots (S9b-D4): the command, and the legacy
+    handler it shares, refuse a scene of B's world that only A has."""
+    from mesh_cli import legacy_impl
+
+    a, b = in_a
+    only_a = f"{SCENES}/only_a.json"
+    (a / only_a).write_text((a / SCENES / "annex.json").read_text(encoding="utf-8"), encoding="utf-8")
+    world = json.loads((b / WORLD).read_text(encoding="utf-8"))
+    world["scenes"]["annex"]["path"] = only_a
+    (b / WORLD).write_text(json.dumps(world), encoding="utf-8")
+    argv = COMMANDS["link-scenes"](b / WORLD)
+    argv[argv.index("--to-scene") + 1] = only_a
+    before_a, before_b = _files(a), _files(b)
+    if entry == "world link-scenes":
+        rc = mesh_cli.main(argv)
+    else:
+        rc = legacy_impl._handle_world_link_scenes(build_parser().parse_args(argv))
+    out = capsys.readouterr().out
+    assert rc != 0 and repr(only_a) in out and "which isn't in its project" in out, out[-1500:]
+    assert _changed(before_a, a) == set() and _changed(before_b, b) == set()
