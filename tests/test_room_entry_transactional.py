@@ -11,12 +11,14 @@ defined safe state: an empty, consistent room with the error reported. Mesh Stud
 over such a fault go back to editing through the normal Stop, with the error in the status line and the unsaved work
 untouched; before this they ended the Studio process.
 
-Real hidden GameWindows (tests/_b01_arena.make_window), real scene files and the production SaveManager throughout.
+Real hidden GameWindows (tests/_b01_arena.make_window), real scene files and the production SaveManager throughout;
+GL-gated (MESH_GL_SMOKE=1, the gpu lane).
 """
 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -28,8 +30,9 @@ from engine.scene_lifecycle_controller import handle_pending_scene_change, handl
 from engine.scene_runtime.reload_check import RoomEntryError
 from tests._b01_arena import PIC, close_window, make_window
 
-pytestmark = [pytest.mark.integration,
-              pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
+pytestmark = [pytest.mark.integration,  # (real hidden windows: the gpu lane runs this, TD0 D-05)
+              pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                                 reason="opens real hidden windows: the gpu lane runs this on MESH_GL_SMOKE=1")]
 
 HERO = {"id": "hero", "name": "Hero", "tag": "player", "x": 100, "y": 100, "sprite": PIC,
         "behaviours": ["Health"], "behaviour_config": {"Health": {"max_hp": 10, "hp": 10}}}
