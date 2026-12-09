@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 import os
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from engine import optional_arcade, room_name_card
 from engine.background_layers import parse_background_layers, parse_foreground_layers
@@ -564,7 +564,7 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     controller.room_first_visit = controller.room_entered and room_name_card.note_entry(controller.window, controller)
     emit_gameplay_event(controller.window, "scene_loaded",  # (the room, also after a save load)
                         {"scene": controller.room_path, "entered": controller.room_entered})
-    return cast(dict[str, Any], scene)
+    return scene
 
 
 def apply_shadow_look(lighting: Any, settings_block: dict[str, Any], default_softness: str = "sharp") -> None:
