@@ -9,7 +9,7 @@ import tooling.pytest_full as pytest_full
 pytestmark = pytest.mark.fast
 
 
-def test_tier2_runs_full_suite_flag(monkeypatch) -> None:
+def test_tier2_runs_full_suite_flag(monkeypatch, tmp_path) -> None:
     captured: dict[str, list[str]] = {}
 
     def fake_run(cmd, **_kwargs):  # noqa: ANN001
@@ -18,7 +18,7 @@ def test_tier2_runs_full_suite_flag(monkeypatch) -> None:
 
     monkeypatch.setattr(pytest_full.subprocess, "run", fake_run)
 
-    rc = pytest_full.main([])
+    rc = pytest_full.main(["--repo-root", str(tmp_path)])  # (its log goes to <repo root>/artifacts/: not the checkout's)
     assert rc == 0
     cmd = captured["cmd"]
     pytest_idx = cmd.index("pytest")

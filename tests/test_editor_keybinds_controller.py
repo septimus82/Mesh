@@ -1,32 +1,14 @@
 
 import json
-import sys
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
-# Mock engine.optional_arcade locally for test to avoid dependency issues if it's missing or complex
-mock_arcade = Mock()
-mock_arcade.arcade.key.ESCAPE = 65307
-mock_arcade.arcade.key.UP = 65362
-mock_arcade.arcade.key.DOWN = 65364
-mock_arcade.arcade.key.ENTER = 65293
-mock_arcade.arcade.key.BACKSPACE = 65288
-mock_arcade.arcade.key.DELETE = 65535
-mock_arcade.arcade.key.S = 115
-mock_arcade.arcade.key.MOD_CTRL = 2
-# Only while this file's imports run: left in place, every module imported after this file was collected
-# got the mock instead of the real engine.optional_arcade.
-_real_optional_arcade = sys.modules.get('engine.optional_arcade')
-sys.modules['engine.optional_arcade'] = mock_arcade
-
-from engine.editor.editor_keybinds_controller import EditorKeybindsController  # noqa: E402
-from engine.editor.keybinds_ui_model import KeybindsState  # noqa: E402
-
-if _real_optional_arcade is not None:
-    sys.modules['engine.optional_arcade'] = _real_optional_arcade
-else:
-    del sys.modules['engine.optional_arcade']
+# (No mocked engine.optional_arcade here: swapped in while these imports ran, it stayed in every engine module they
+# imported first, such as engine.ui_overlays.inspector, for the rest of the run. The controller reads the real one
+# lazily, and none of these tests reaches it.)
+from engine.editor.editor_keybinds_controller import EditorKeybindsController
+from engine.editor.keybinds_ui_model import KeybindsState
 
 
 class MockEditor:

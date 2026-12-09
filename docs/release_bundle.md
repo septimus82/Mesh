@@ -77,7 +77,8 @@ and debug bundle always run. `release/verify_all_reuse.json` records which happe
 `artifacts/`), with the same deterministic normalisation. Not copied, because a release check's own verify-all
 doesn't leave them in `release/`: CI's extras (`index.json`, `verify_report.json`, `overlay_perf.json`,
 `release_notes.*`), and the files verify-all writes to the repository's `artifacts/` whatever `--artifacts` says
-(`pytest_fast.log`, `pytest_full.log`, `swallow_scan.json`). The policy is in `mesh_cli/verify_reuse.py`.
+(`pytest_fast.log`, `pytest_full.log`). Also not copied: `swallow_scan.json`, which a fresh release check's verify-all
+does write into `release/` (its `--artifacts`) but a reused bundle leaves out. The policy is in `mesh_cli/verify_reuse.py`.
 
 ## Exit Codes
 

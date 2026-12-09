@@ -41,11 +41,13 @@ from engine.persistence_io import write_json_atomic
 EVIDENCE = "verify_all_evidence.json"
 RECORD = "verify_all_reuse.json"
 SCHEMA = 2  # (2: "files" are only the files the run produced; 1 listed every file in its folder, so it is refused)
-# Not part of what the release check's own verify-all leaves in release/, so not copied into the bundle:
+# Not copied into the bundle:
 # - written only for CI's options (--ci-bundle: index, report, overlay perf; --release-notes-artifact: the notes);
-# - written to the repository's artifacts/ whatever --artifacts says (tooling/pytest_fast.py, tooling/pytest_full.py,
-#   the swallow scan): CI's --artifacts is that folder, a release check's is release/ (CI run 41215383144's bundle had
-#   them, its earlier bundles didn't).
+# - written to the repository's artifacts/ whatever --artifacts says (tooling/pytest_fast.py, tooling/pytest_full.py):
+#   CI's --artifacts is that folder, a release check's is release/ (CI run 41215383144's bundle had them, its earlier
+#   bundles didn't);
+# - the swallow scan's report: a fresh release check's verify-all writes it into release/ (its --artifacts, since #885),
+#   but a reused bundle leaves it out, as it always has.
 NOT_COPIED = frozenset({"index.json", "verify_report.json", "overlay_perf.json", "release_notes.json", "release_notes.md",
                         "pytest_fast.log", "pytest_full.log", "swallow_scan.json"})
 # What a fresh release check's verify-all leaves in release/, every one required: the same in every F13-A bundle on Linux

@@ -6,7 +6,6 @@ undo/redo, an AI proposal (accepted, undone, refused on a conflict), play, save,
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -14,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from engine import optional_arcade
+from tests._kept_report import keep_report
 
 pytestmark = [
     pytest.mark.integration,
@@ -29,18 +29,12 @@ ROOMS = ("village", "lakeside", "fixtures", "cottage", "emissive")
 PRESETS = ("natural", "golden_hour", "moonlight", "interior_warm")
 
 
-def _keep(name: str, found: dict) -> None:
-    keep = REPO / "artifacts" / "hd2d_post"
-    keep.mkdir(parents=True, exist_ok=True)
-    (keep / f"{name}_{sys.platform}.json.log").write_text(json.dumps(found, indent=1, default=str), encoding="utf-8")
-
-
 @pytest.fixture(scope="module")
 def frames(tmp_path_factory: pytest.TempPathFactory) -> dict:
     import hd2d_post_study
 
     found: dict = hd2d_post_study.study(tmp_path_factory.mktemp("post"))
-    _keep("frames", found)
+    keep_report(tmp_path_factory, "hd2d_post", "frames", found)
     return found
 
 
@@ -54,7 +48,7 @@ def studio(tmp_path_factory: pytest.TempPathFactory) -> dict:
         env.setenv("MESH_RUNTIME_SETTINGS_PATH", str(out / "user_settings.json"))
         env.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
         found: dict = hd2d_post_studio.studio(out, export=True)
-    _keep("studio", found)
+    keep_report(tmp_path_factory, "hd2d_post", "studio", found)
     return found
 
 

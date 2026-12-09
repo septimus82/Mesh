@@ -1911,7 +1911,6 @@ def _handle_verify_all(args: argparse.Namespace) -> int:
 def _handle_verify_local(args: argparse.Namespace) -> int:
     import contextlib
     import io
-    import shutil
     import subprocess
     import sys
 
@@ -1998,17 +1997,14 @@ def _handle_verify_local(args: argparse.Namespace) -> int:
             try:
                 from tooling import find_blanket_swallow
 
+                # (into the run's --artifacts folder, never the working directory's artifacts/ when one is given)
+                scan_path = (artifacts_dir if artifacts_dir is not None else repo_root / "artifacts") / "swallow_scan.json"
                 with suppress_stdout():
-                    code = int(find_blanket_swallow.main(["--roots", "engine", "mesh_cli"]))
-                scan_path = repo_root / "artifacts" / "swallow_scan.json"
+                    code = int(find_blanket_swallow.main(["--roots", "engine", "mesh_cli",
+                                                          "--canonical-out", str(scan_path)]))
                 artifact = None
                 if scan_path.exists():
-                    target_path = scan_path
-                    if artifacts_dir is not None:
-                        target_path = artifacts_dir / "swallow_scan.json"
-                        if target_path != scan_path:
-                            shutil.copyfile(scan_path, target_path)
-                    artifact = _normalize_path_for_json(target_path, repo_root=repo_root)
+                    artifact = _normalize_path_for_json(scan_path, repo_root=repo_root)
                     artifacts_written["swallow_scan"] = artifact
                 _add_step(
                     "swallow-scan-gate",

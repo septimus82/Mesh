@@ -25,7 +25,7 @@ from engine.editor.creator_mode.creator_proposal_status import (
 from engine.editor.editor_dock_controller import EditorDockController
 from tests._shared_python import run_python
 
-pytestmark = pytest.mark.fast
+pytestmark = [pytest.mark.fast, pytest.mark.usefixtures("editor_ui_state_in_tmp")]  # (its editors save UI state: D-07)
 
 _DEFAULT_DOCK = object()
 

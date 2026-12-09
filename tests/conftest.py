@@ -101,6 +101,13 @@ def private_server_temp(monkeypatch):
 
 
 @pytest.fixture
+def editor_ui_state_in_tmp(monkeypatch, tmp_path):
+    """For a test whose editor has no project of its own: the editor saves its UI state (docks, open panels) under its
+    repo root's .mesh/, which is then the checkout's (D-07)."""
+    monkeypatch.setenv("MESH_EDITOR_UI_STATE_PATH", str(tmp_path / "editor_ui_state.json"))
+
+
+@pytest.fixture
 def builtin_behaviours_loaded():
     """Explicitly load builtin behaviours for tests that need the registry."""
     load_builtin_behaviours()
@@ -128,6 +135,20 @@ def _undo_launched_project_root_pin():
     # game_launch / GameWindow / main menu pin the launch root and write
     # os.environ["MESH_REPO_ROOT"] directly; without this, later tests resolve
     # config.json from a dead tmp project.
+    before = os.environ.get("MESH_REPO_ROOT")
+    yield
+    from engine.repo_root import clear_launched_project_root
+
+    clear_launched_project_root()
+    if before is not None:
+        os.environ["MESH_REPO_ROOT"] = before
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _undo_launched_project_root_pin_per_module():
+    # The same for a module's own fixtures: a module-scoped fixture that opens a GameWindow pins the root before any
+    # test's "before" above is taken, so each test put the pin back, and every later module ran on that dead project
+    # (#680). Set up before the module's fixtures, so undone after them.
     before = os.environ.get("MESH_REPO_ROOT")
     yield
     from engine.repo_root import clear_launched_project_root
@@ -170,7 +191,7 @@ def _private_recent_projects(tmp_path_factory):
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _repo_projects_json_untouched():
+def _repo_projects_json_untouched(tmp_path_factory, pytestconfig):
     # Tests have leaked last_root into the tracked projects.json three times, and settings into the tracked
     # user_settings.json; fail loudly instead of shipping either.
     from pathlib import Path
@@ -178,10 +199,52 @@ def _repo_projects_json_untouched():
     root = Path(__file__).resolve().parent.parent
     paths = [root / "projects.json", root / "user_settings.json"]
     before = [path.read_bytes() if path.exists() else None for path in paths]
+    # The session's own pytest folders are not the tests' writes, wherever they are: verify-demo runs pytest with
+    # --basetemp and cache_dir under artifacts/ (engine/tooling_runtime/verify_demo.py).
+    own = [tmp_path_factory.getbasetemp()]
+    if pytestconfig.pluginmanager.has_plugin("cacheprovider"):  # (cache_dir is unknown under -p no:cacheprovider)
+        own.append(pytestconfig.rootpath / pytestconfig.getini("cache_dir"))
+    ignored_before = _checkout_ignored_entries(root, skip=own)
     yield
     for path, was in zip(paths, before):
         if (path.read_bytes() if path.exists() else None) != was:
             pytest.fail(f"test session modified {path}; write to tmp_path instead", pytrace=False)
+    written = _changed_entries(ignored_before, _checkout_ignored_entries(root, skip=own))
+    if written:
+        pytest.fail(f"Session guard (tests/conftest.py), not the test this error is reported on: some test in this "
+                    f"session wrote into the checkout's git-ignored .mesh/ or artifacts/ ({len(written)} paths). Write "
+                    "to tmp_path instead.\n  " + "\n  ".join(written[:30]), pytrace=False)
+
+
+# Git-ignored, so git status never shows a test's writes there, but the checkout's own (D-07, #794/#795): its project
+# lock and live-session record (.mesh/, which a person's Mesh Studio uses) and its reports (artifacts/). A .mesh/ file
+# counts when added, removed or rewritten; an artifacts/ entry when added or removed only, since the runner itself
+# streams its log into a file there while the session runs (tooling/pytest_fast.py, tooling/test_tiers.py).
+_CHECKOUT_IGNORED = (".mesh", "artifacts")
+
+
+def _checkout_ignored_entries(root, skip=()) -> dict:
+    """The entries under the checkout's .mesh/ and artifacts/, leaving out the folders in ``skip``."""
+    skipped = {os.path.normcase(os.path.abspath(path)) for path in skip}
+    entries: dict = {}
+    for top in _CHECKOUT_IGNORED:
+        for folder, dirs, files in os.walk(root / top):  # (os.walk skips folders it can't list)
+            dirs[:] = [name for name in dirs if os.path.normcase(os.path.abspath(os.path.join(folder, name))) not in skipped]
+            rel = os.path.relpath(folder, root).replace("\\", "/")
+            entries[rel] = None
+            entries.update((f"{rel}/{name}", None) for name in dirs)
+            for name in files:
+                try:
+                    stat = os.stat(os.path.join(folder, name)) if top == ".mesh" else None
+                except FileNotFoundError:  # removed while listed: absent
+                    continue
+                entries[f"{rel}/{name}"] = stat and (stat.st_size, stat.st_mtime_ns)
+    return entries
+
+
+def _changed_entries(before: dict, after: dict) -> list[str]:
+    missing = object()
+    return sorted(key for key in before.keys() | after.keys() if before.get(key, missing) != after.get(key, missing))
 
 
 @pytest.fixture(scope="session", autouse=True)
