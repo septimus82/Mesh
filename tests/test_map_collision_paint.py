@@ -21,6 +21,7 @@ from engine.scene_controller_parts.gameplay_runtime import move_entity_with_coll
 from engine.scene_controller_parts.tilemap_state import set_tile
 from engine.scene_runtime.scene_load_apply import load_tilemap_layers
 from engine.tilemap import TilemapManager
+from tests._game_window_live import dispose_game_window
 
 pytestmark = pytest.mark.fast
 
@@ -234,9 +235,11 @@ def test_launch_editor_pins_project_without_using_last_root(
     reset_path_caches()
 
     run_called = {"value": False}
+    windows: list[Any] = []
 
     def _fake_run(self: Any) -> None:
         run_called["value"] = True
+        windows.append(self)
 
     def _fake_load_scene(self: Any, scene_id: str) -> dict[str, Any]:
         return {"tilemap": {"collision_layer_id": "blocked", "tile_layers": [{"id": "blocked"}]}}
@@ -245,7 +248,13 @@ def test_launch_editor_pins_project_without_using_last_root(
         patch("engine.game_launch.GameWindow.run", _fake_run),
         patch("engine.game_launch.GameWindow.load_scene", _fake_load_scene),
     ):
-        rc = launch_editor(project_root=project, open_tile_paint=False)
+        try:
+            rc = launch_editor(project_root=project, open_tile_paint=False)
+        finally:
+            # (launch_editor builds a real, hidden GameWindow: close it, or it stays arcade's active window for every
+            # later test, e.g. test_post_processing, whose quad then binds to it)
+            for window in windows:
+                dispose_game_window(window)
     assert rc == 0
     assert run_called["value"] is True
     assert get_launched_project_root() == project.resolve()
