@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -67,14 +68,14 @@ def test_editor_launch_constructs_no_main_menu_overlay(
     def _fake_run(self: GameWindow) -> None:
         windows.append(self)
 
-    def _fake_load_scene(self: GameWindow, scene_path: str):
+    def _fake_load_scene(self: Any, scene_path: str, **_kwargs: Any):  # (the room the launch enters)
         loaded.append(scene_path)
-        self.scene_controller.current_scene_path = scene_path
+        self.current_scene_path = scene_path
         return {}
 
     with (
         patch("engine.game_launch.GameWindow.run", _fake_run),
-        patch("engine.game_launch.GameWindow.load_scene", _fake_load_scene),
+        patch("engine.scene_controller_core.SceneController.load_scene", _fake_load_scene),
     ):
         assert launch_editor(project_root=tmp_path, open_tile_paint=False) == 0
 
@@ -97,13 +98,13 @@ def test_editor_scene_override_sticks_after_enter_dispatch(
     def _fake_run(self: GameWindow) -> None:
         windows.append(self)
 
-    def _fake_load_scene(self: GameWindow, scene: str):
-        self.scene_controller.current_scene_path = scene
+    def _fake_load_scene(self: Any, scene: str, **_kwargs: Any):
+        self.current_scene_path = scene
         return {}
 
     with (
         patch("engine.game_launch.GameWindow.run", _fake_run),
-        patch("engine.game_launch.GameWindow.load_scene", _fake_load_scene),
+        patch("engine.scene_controller_core.SceneController.load_scene", _fake_load_scene),
     ):
         assert launch_editor(project_root=tmp_path, scene_path=scene_path, open_tile_paint=False) == 0
 
@@ -130,13 +131,13 @@ def test_editor_launch_keeps_f4_for_the_legacy_editor(
     reset_path_caches()
     windows: list[GameWindow] = []
 
-    def _fake_load_scene(self: GameWindow, scene: str):
-        self.scene_controller.current_scene_path = scene
+    def _fake_load_scene(self: Any, scene: str, **_kwargs: Any):
+        self.current_scene_path = scene
         return {}
 
     with (
         patch("engine.game_launch.GameWindow.run", lambda self: windows.append(self)),
-        patch("engine.game_launch.GameWindow.load_scene", _fake_load_scene),
+        patch("engine.scene_controller_core.SceneController.load_scene", _fake_load_scene),
     ):
         assert launch_editor(project_root=tmp_path, open_tile_paint=False) == 0
 

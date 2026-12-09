@@ -1098,7 +1098,8 @@ def debug_start_playtest(root: str = ".", request_id: str = "") -> dict[str, Any
 
     Refused with ``playtest_control_off`` until the person turns it on (Studio: AI panel), and with
     ``studio_busy`` while they are typing, dragging or answering a question. Never saves or changes the
-    project. Already playing: ``status: "already_playing"``.
+    project. Already playing: ``status: "already_playing"``. A room that can't be entered (it isn't valid, or fails
+    while it is built): ``play_failed``, with Studio's ``message`` naming the error; Studio is back to editing.
     ``request_id`` (optional; 1-64 letters, digits, ``-``, ``_``): send the same one again to retry safely, e.g. after
     ``outcome_unknown``: it is done at most once (#462 S3).
     """

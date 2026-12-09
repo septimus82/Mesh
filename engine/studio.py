@@ -30,6 +30,7 @@ from engine.hd2d import settings as hd2d_settings
 from engine.prefabs import get_prefab_manager
 from engine.route_check import route_problems
 from engine.scene_loader import document_key
+from engine.scene_runtime.reload_check import RoomEntryError
 from engine.studio_ai import Proposal, StudioAIHost
 from engine.studio_hd2d import Hd2dView
 from engine.studio_inspector import InspectorMixin, LazyRow, Rows, row_height
@@ -390,7 +391,8 @@ class Studio(InspectorMixin, SoundMixin):
     def _reload(self, recenter: bool = False) -> None:
         """Rebuild the map from the current room's document."""
         self._install_documents()
-        self.window.load_scene(self.project.path(self.project.current))
+        # (editing opens a room that fails validation, empty, so it can be fixed: not the strict entry a game makes)
+        self.window.scene_controller.load_scene(self.project.path(self.project.current), strict=False)
         self.window.paused = True
         self.tilesets = self.project.room_tilesets()
         self.sheet = min(self.sheet, max(0, len(self.tilesets) - 1))
@@ -1164,13 +1166,30 @@ class Studio(InspectorMixin, SoundMixin):
         if state is not None:
             state.replace_state({})  # every play-test is a new game: no flags left from the last one or a loaded save
         self.window._mesh_event_queue = []  # nor events queued by the edit-time reloads (each says scene_loaded)
-        self.window.load_scene(self.project.path(self.project.current))
+        try:
+            self.window.load_scene(self.project.path(self.project.current))
+        except RoomEntryError as err:  # (D3: the room couldn't be entered; it was refused or undone)
+            self._play_failed(err)
+            return
         self.window.paused = False
         self._fade_overhead()
         self._build_play_ui()
         self.play_ui.enable()
         started = " - started by an AI" if by == "ai" else ""
         self.window.set_caption(f"Mesh Studio - playing {self.project.label(self.project.current)} (F4 to stop){started}")
+
+    def _play_failed(self, err: RoomEntryError) -> None:
+        """The play-test's room couldn't be entered: back to editing through Stop, as the person left it (the rooms
+        and their unsaved changes untouched), with the error in the status line."""
+        cause = err.__cause__ or err
+        said = f"The play-test couldn't start: {type(cause).__name__}: {cause}"
+        try:
+            self.stop()
+        except RoomEntryError as again:  # (the room can't be shown for editing either: Studio still stays open)
+            self.window.paused = True
+            self._rebuild()
+            said += f" The room couldn't be shown for editing either ({again})."
+        self._say(said, ok=False)
 
     def _note_playtest(self, by: str) -> None:
         """This play-test, for ``engine.runtime_debug``: which one it is, who started it, and where the game's
@@ -1196,6 +1215,8 @@ class Studio(InspectorMixin, SoundMixin):
             return {"ok": False, "reason": "studio_busy", "message": busy + " Nothing was started; try again once "
                                                                           "the person has finished."}
         self.play(by="ai")
+        if self.mode != "play":  # (its room couldn't be entered: Studio is back to editing, the reason on screen)
+            return {"ok": False, "reason": "play_failed", "message": self.message}
         return {"ok": True, "status": "playing", "playtest": runtime_debug.playtest_view(self.playtest),
                 "room": self.project.current}
 

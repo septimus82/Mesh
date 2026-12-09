@@ -213,13 +213,15 @@ def test_a_scene_that_fails_while_it_is_built_says_so_and_can_be_reloaded_again(
     monkeypatch.setattr(lifecycle, "configure_scene_lighting", lighting_fails)
     if route == "immediate":
         assert window.reload_scene() is False
-    else:
-        with pytest.raises(RuntimeError, match="injected"):  # (as before: a queued load that fails raises)
-            _reload(window, route)
+    else:  # (D3, TD2-S1: handled, not raised out of the frame; it used to end the game)
+        assert _reload(window, route) is True
     result = window.scene_controller.last_reload_result
     assert (result["ok"], result["reason"], result["stage"]) == (False, "construction_failed", "construction")
     assert result["previous_scene_preserved"] is False and result["can_retry"] is True
     assert "while it was being built" in result["message"]
+    # The error the build raised is named (not D3's RoomEntryError that wraps it), on both routes.
+    assert result["message"].startswith("Scene reload failed while it was being built (RuntimeError: injected")
+    assert result["errors"] == ["RuntimeError: injected: the lighting couldn't be set up"]
     monkeypatch.setattr(lifecycle, "configure_scene_lighting", real)
     assert window.reload_scene() is True and _ids(window) == ["bell", "crate", "hero"]
 

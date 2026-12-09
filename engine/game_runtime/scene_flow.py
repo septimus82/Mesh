@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+import sys
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from engine.logging_tools import get_logger
 from engine.paths import is_path_under_content_roots, resolve_path
@@ -62,7 +63,24 @@ def _world_start_scene(world_controller: Any | None) -> str | None:
 def start_game(window: "GameWindow", config: Any) -> dict[str, Any]:
     """Load the room a game opens on, as every launcher does (``main.py``, a project's ``main.py``, ``mesh play``):
     its main menu room if it has one, else its world's start room at the world's start spawn, else
-    ``config.start_scene``. (``mesh play`` used to load ``config.start_scene`` whatever the world said, #806 E1.)"""
+    ``config.start_scene``. (``mesh play`` used to load ``config.start_scene`` whatever the world said, #806 E1.)
+    A start room that can't be entered ends the game (``first_room_failed``)."""
+    from engine.scene_runtime.reload_check import RoomEntryError  # noqa: PLC0415
+
+    try:
+        return _enter_start_room(window, config)
+    except RoomEntryError as err:
+        first_room_failed(err)
+
+
+def first_room_failed(err: Exception) -> NoReturn:
+    """The first room a game enters couldn't be entered (D3: no room before it to go back to, so the safe state is a
+    clean exit): one line naming the room and why, in the loader's own words, and exit status 1 (no traceback)."""
+    print(f"[Mesh] The game couldn't start: {err}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def _enter_start_room(window: "GameWindow", config: Any) -> dict[str, Any]:
     if getattr(config, "main_menu_scene", None):
         return window.load_scene(config.main_menu_scene)
     wc = getattr(window, "world_controller", None)
