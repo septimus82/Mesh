@@ -563,6 +563,50 @@ def test_a_failed_rooms_state_block_is_undone(game: Game, monkeypatch: pytest.Mo
     assert gsc.export_state() == before, (gsc.export_state(), before)
 
 
+def _quest_view(quests: Any, quest_ids: list[str]) -> dict[str, tuple[str, Any]]:
+    """Each quest's status and current stage, through the QuestManager's public API."""
+    status = {view.id: view.state for view in quests.get_all_quests()}
+    return {qid: (status.get(qid), (quests.get_current_stage(qid) or {}).get("id")) for qid in quest_ids}
+
+
+def test_a_failed_rooms_state_block_puts_the_quests_back(game: Game, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A room's ``state`` block can carry ``quests`` (import_state hands them to the QuestManager): one quest the
+    player has started, completed by the block; another, never started, started by it. The room fails: both are back as
+    they were before the door, as the QuestManager itself reports them."""
+    quests = game.window.game_state_controller.quests
+    staged = [qid for qid, quest in quests._definitions.items() if len(quest.get("stages", [])) >= 2]
+    status = {view.id: view.state for view in quests.get_all_quests()}
+    untouched = next(qid for qid in staged if status.get(qid) == "inactive")
+    started = next(qid for qid in staged if qid != untouched)
+    if status.get(started) != "active":
+        assert quests.request_progress(started, "start")
+    before = _quest_view(quests, [started, untouched])
+    assert before[started][0] == "active" and before[started][1] and before[untouched][0] != "active", before
+    first = quests._definitions[untouched]["stages"][0]["id"]
+    _fields(game, state={"quests": {
+        started: {"status": "completed", "current_stage": None, "completed_stages": [
+            s["id"] for s in quests._definitions[started]["stages"]]},
+        untouched: {"status": "active", "current_stage": first, "completed_stages": []}}})
+    during: dict[str, Any] = {}
+    cls, calls = type(game.controller), {"n": 0}
+    real = cls._create_sprite
+
+    def faulty(self: Any, entity: dict[str, Any]) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 3:
+            during.update(_quest_view(quests, [started, untouched]))  # (the block was applied by now)
+            raise RuntimeError("injected: _create_sprite failed")
+        return real(self, entity)
+
+    monkeypatch.setattr(cls, "_create_sprite", faulty)
+
+    game.door("field")
+
+    assert during == {started: ("completed", None), untouched: ("active", first)}, during
+    assert game.ids() == ["crate", "hero", "yard_pinger"]
+    assert _quest_view(quests, [started, untouched]) == before
+
+
 def _fake_music(monkeypatch: pytest.MonkeyPatch) -> None:
     """``arcade.Sound`` stand-in: every track plays (silently)."""
     from types import SimpleNamespace
