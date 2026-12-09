@@ -81,29 +81,44 @@ def _found(value: object) -> list[Path]:
     return [resolve_path(value.strip())]
 
 
-def _world_scene_paths(world_file: Path, *, links: bool = False) -> list[str]:
-    """The scene paths a world file lists (``scenes.<key>.path``), as written; [] if it isn't one (with ``links``: a
-    world as ``polish`` tells one, with ``links`` too) or can't be read (the command then fails before writing)."""
+def _in_world(world_file: Path, refs: list[object] | None = None) -> list[Path]:
+    """Scenes of a world, found as the world commands find them (``engine.tooling.world_scenes``, S9b): ``refs``, or
+    every scene it lists. If the command will refuse them (a world in no project or unreadable, a scene not in the
+    world's project), the world's own path: the command writes nothing then."""
+    from engine.tooling import world_scenes  # noqa: PLC0415
+
     try:
-        data = json.loads(world_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    scenes = data.get("scenes") if isinstance(data, dict) and (not links or "links" in data) else None
-    entries = scenes.values() if isinstance(scenes, dict) else ()
-    return [e["path"] for e in entries if isinstance(e, dict) and isinstance(e.get("path"), str) and e["path"]]
+        if refs is None:
+            return list(world_scenes.world_scene_files(world_file).values())
+        resolve = world_scenes.world_scene_resolver(world_file)
+        return [resolve(ref.strip()) for ref in refs if isinstance(ref, str) and ref.strip()]
+    except (OSError, ValueError):  # (WorldSceneError is a ValueError, and so is unreadable JSON)
+        return [world_file]
 
 
 def _polish(a: argparse.Namespace) -> list[Path]:
-    # a scene: itself; a world: its scenes with --compact-scenes (opened as written, from the current folder);
+    # a scene: itself; a world (scenes + links): its scenes with --compact-scenes, found in the world's project;
     # --update-lock-audit: content.lock.json here. (--export-graph is a flag: the graph goes to no file, see S9 defects)
-    scenes = [Path(p) for p in _world_scene_paths(Path(a.path), links=True)] if a.compact_scenes else []
+    scenes: list[Path] = []
+    if a.compact_scenes:
+        try:
+            data = json.loads(Path(a.path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        if isinstance(data, dict) and "scenes" in data and "links" in data:
+            scenes = _in_world(Path(a.path))
     return [*_given(a.path), *scenes, *([HERE] if a.update_lock_audit else [])]
 
 
 def _auto_wire(a: argparse.Namespace) -> list[Path]:
-    # the scenes the world lists, each looked up in the content roots (the world itself isn't written)
+    # the scenes the world lists, found in the world's project (the world itself isn't written)
     world = _found(a.world_path)
-    return [path for scene in (_world_scene_paths(world[0]) if world else []) for path in _found(scene)] or world
+    return _in_world(world[0]) if world else []
+
+
+def _link_scenes(a: argparse.Namespace) -> list[Path]:
+    world = _found(a.world_path)
+    return _in_world(world[0], [a.from_scene, a.to_scene]) if world else []
 
 
 def _schema_fix_ids(a: argparse.Namespace) -> list[Path]:
@@ -145,7 +160,7 @@ DESTINATIONS: dict[str, Callable[[argparse.Namespace], list[Path]]] = {
     "lock-packs": lambda a: _given(a.out or "content.lock.json"),
     "init-content-pack": _new_pack,
     "world add-scene": lambda a: _found(a.world_path),
-    "world link-scenes": lambda a: [*_found(a.from_scene), *_found(a.to_scene)],
+    "world link-scenes": _link_scenes,
     "room scaffold": lambda a: [*_found(a.world), *_found(a.from_scene), *_found(a.to_scene)],
     "sprite import-sheet": lambda a: _given(a.out),
     "sprite import-aseprite": lambda a: _given(a.out),

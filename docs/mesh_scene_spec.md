@@ -477,6 +477,9 @@ Tooling helpers:
 - Flood-fill a region safely: `python -m mesh_cli scene tilemap flood-fill ...`
 - Add a scene to a world file: `python -m mesh_cli world add-scene worlds/main_world.json --key my_scene --path scenes/my_scene.json`
 - Link two scenes via deterministic `SceneTransition` entities: `python -m mesh_cli world link-scenes worlds/main_world.json --from-key a --to-key b --from-scene scenes/a.json --to-scene scenes/b.json ...`
+  - `world link-scenes`, `auto-wire-transitions --apply` and `polish --compact-scenes` find the world's scenes in the
+    world's own project (the folder with its `config.json`, through its `content_roots`), wherever you run them from.
+    A world outside a project, or a scene not in its project, is refused and nothing is written.
 
 Example workflow (blank grid then stamp a room):
 
