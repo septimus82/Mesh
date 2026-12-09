@@ -8,6 +8,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Type, TypeVar
 
+from ..diagnostics import error as diag_error
 from .base import AUTHORED_PARAMS, Behaviour, ParamDef
 
 _B = TypeVar("_B", bound=Behaviour)
@@ -243,10 +244,10 @@ def create_behaviour(
         try:
             instance = cls(entity, window)
         except Exception as inner_exc:  # noqa: BLE001  # REASON: legacy no-config fallback should report constructor failures without breaking scene load
-            print(f"[Mesh][Behaviour] ERROR: Failed to instantiate '{canonical}': {inner_exc}")
+            _report_construction_failure(canonical, entity, inner_exc)
             return None
     except Exception as exc:  # noqa: BLE001  # REASON: behaviour constructor failures should be reported without breaking scene load
-        print(f"[Mesh][Behaviour] ERROR: Failed to instantiate '{canonical}': {exc}")
+        _report_construction_failure(canonical, entity, exc)
         return None
     finally:
         AUTHORED_PARAMS.reset(authored)
@@ -254,6 +255,18 @@ def create_behaviour(
     if instance is not None:
         setattr(instance, "config", dict(normalized_config))
     return instance
+
+
+def _report_construction_failure(name: str, entity: Any, exc: Exception) -> None:
+    """A behaviour that failed to start, in the engine's diagnostics (Studio's runtime debugger and MCP read them)."""
+    label = str(getattr(entity, "mesh_name", None) or getattr(entity, "mesh_id", None) or type(entity).__name__)
+    diag_error(
+        "behaviours.construction_failed",
+        f"Behaviour '{name}' on '{label}' failed to start: {type(exc).__name__}: {exc}",
+        "engine.behaviours.registry",
+        context={"behaviour": name, "entity": label, "exception": type(exc).__name__},
+    )
+
 
 def reset_behaviour_registry() -> None:
     """Clear all registry metadata prior to a full reload."""

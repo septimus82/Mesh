@@ -7,6 +7,8 @@ log output.
 """
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from engine import swallowed_exceptions
@@ -85,3 +87,61 @@ def test_log_swallow_once_false_logs_every_call(monkeypatch):
 
     bridge_debug_calls = [c for c in debug_calls if "BRIDGE-005" in c]
     assert len(bridge_debug_calls) == 3
+
+
+def _fire(tag: str, times: int, *, once: bool) -> None:
+    for i in range(times):
+        try:
+            raise KeyError(f"missing {i}")
+        except KeyError:
+            _log_swallow(tag, "while testing", once=once)
+
+
+@pytest.mark.parametrize("once", [True, False])
+def test_first_occurrence_logs_one_warning_line_at_the_default_level(
+    once: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """C-02: a caught error is visible without DEBUG: its first occurrence per tag, once, with type and message."""
+    swallowed_exceptions.reset()
+    logger = logging.getLogger("engine.swallowed_exceptions")
+    level = logger.level
+    logger.setLevel(logging.INFO)  # (the default)
+    try:
+        _fire("BRIDGE-006", 3, once=once)
+    finally:
+        logger.setLevel(level)
+        swallowed_exceptions.reset()
+    lines = [line for line in capsys.readouterr().err.splitlines() if "BRIDGE-006" in line]
+    assert lines == ["WARNING:engine.swallowed_exceptions:SWALLOW[BRIDGE-006] while testing: KeyError: 'missing 0'"]
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_the_traceback_stays_at_debug(capsys: pytest.CaptureFixture[str]) -> None:
+    swallowed_exceptions.reset()
+    logger = logging.getLogger("engine.swallowed_exceptions")
+    level = logger.level
+    logger.setLevel(logging.DEBUG)
+    try:
+        _fire("BRIDGE-007", 2, once=True)
+    finally:
+        logger.setLevel(level)
+        swallowed_exceptions.reset()
+    err = capsys.readouterr().err
+    warning, debug = err.split("DEBUG:engine.swallowed_exceptions:SWALLOW[BRIDGE-007] while testing\n")
+    assert warning == "WARNING:engine.swallowed_exceptions:SWALLOW[BRIDGE-007] while testing: KeyError: 'missing 0'\n"
+    assert debug.startswith("Traceback") and "KeyError: 'missing 0'" in debug and "BRIDGE-007" not in debug
+
+
+def test_a_call_outside_an_except_warns_once_with_its_context(capsys: pytest.CaptureFixture[str]) -> None:
+    swallowed_exceptions.reset()
+    logger = logging.getLogger("engine.swallowed_exceptions")
+    level = logger.level
+    logger.setLevel(logging.INFO)  # (the default; other tests leave it at DEBUG)
+    try:
+        _log_swallow("BRIDGE-008", "a fallback, no exception", once=False)
+        _log_swallow("BRIDGE-008", "a fallback, no exception", once=False)
+    finally:
+        logger.setLevel(level)
+        swallowed_exceptions.reset()
+    lines = [line for line in capsys.readouterr().err.splitlines() if "BRIDGE-008" in line]
+    assert lines == ["WARNING:engine.swallowed_exceptions:SWALLOW[BRIDGE-008] a fallback, no exception"]

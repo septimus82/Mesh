@@ -1061,7 +1061,10 @@ def debug_runtime_snapshot(events: int = 20, root: str = ".") -> dict[str, Any]:
     ``scene`` (the room running), ``player`` (its position, pixels), ``game_state`` (flags, counters
     and the game's other values: its variables), ``quests`` (each quest's status and stages), ``events`` (the play-test's
     events in order: ``seq``, ``type``, ``entity``, ``payload``; the last ``events``, at most 50) and
-    ``diagnostics`` (errors the engine caught since the play-test started). ``studio`` is what the
+    ``diagnostics``: ``items`` are the errors the engine caught since the play-test started, by catch ``site``
+    (``count``, ``last_seen``, and the newest one's exception ``type`` and ``message``); ``reported`` is what the
+    engine reported since then, newest first (``level``, ``code``, ``message``, ``source``, e.g. a behaviour that
+    failed to start: ``behaviours.construction_failed``). ``studio`` is what the
     person has open in the editor, which play-testing never changes. A part the game doesn't have reads
     ``{"available": false, "reason": ...}``. Reading changes nothing. Compare ``events.last_seq`` and
     ``sequence`` between calls to see what happened in between.

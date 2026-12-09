@@ -28,10 +28,21 @@ def test_record_swallowed_increments() -> None:
     sites = read_sites()
     assert sites["test.site"].count == 2
     assert sites["test.site"].first_seen_ts <= sites["test.site"].last_seen_ts
+    assert (sites["test.site"].last_type, sites["test.site"].last_message) == ("RuntimeError", "boom2")  # the newest
     summary = format_swallowed_summary(limit=10)
     assert "swallowed_exceptions summary:" in summary
     assert "test.site: count=2" in summary
     reset()
+
+
+def test_record_swallowed_keeps_a_long_message_to_200_characters_on_one_line() -> None:
+    reset()
+    record_swallowed("test.long", ValueError("line one\nline two " + "x" * 500))
+    stats = read_sites()["test.long"]
+    reset()
+    assert stats.last_type == "ValueError"
+    assert len(stats.last_message) == 200 and stats.last_message.startswith("line one line two x")
+    assert stats.last_message.endswith("...")
 
 
 def test_should_log_samples_per_site(monkeypatch: pytest.MonkeyPatch) -> None:
