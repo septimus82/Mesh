@@ -1594,10 +1594,14 @@ def _evaluate_pytest_fast_duration_guard(metrics_path, baseline_path, *, wall_se
     return 0, "", metrics
 
 
+# engine/scene_controller.py became an 18-line sys.modules shim; its code lives in scene_controller_core.py and every
+# module of scene_controller_parts/ (listed from the package, so a new part is budgeted too). TD1-S5.
+_SCENE_CONTROLLER_PARTS = Path(__file__).resolve().parents[1] / "engine" / "scene_controller_parts"
 _EXCEPTION_BUDGET_FILES: tuple[str, ...] = (
     "engine/game_runtime/tick.py",
-    "engine/scene_controller.py",
     "engine/lighting/shadows.py",
+    "engine/scene_controller_core.py",
+    *sorted(f"engine/scene_controller_parts/{path.name}" for path in _SCENE_CONTROLLER_PARTS.glob("*.py")),
 )
 
 
@@ -1698,6 +1702,17 @@ def _evaluate_exception_budget_guard(repo_root: Path, baseline_path: Path) -> tu
             2,
             (
                 f"exception budget grew: baseline_count={baseline} current_count={current}. "
+                f"update baseline with: {_exception_budget_update_command()}"
+            ),
+            current,
+            baseline,
+            per_file,
+        )
+    if current < baseline:  # a cleanup's slack would be spent again by the next catch: the baseline follows it down
+        return (
+            2,
+            (
+                f"exception budget shrank: lower the baseline to {current} (baseline_count={baseline}). "
                 f"update baseline with: {_exception_budget_update_command()}"
             ),
             current,

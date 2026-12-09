@@ -3,7 +3,8 @@
 Verifies:
 1. Artifact schema shape   – all expected keys present with correct types.
 2. Determinism             – two scans produce identical output.
-3. Baseline ratchet fidelity – the baseline file matches the running totals.
+3. Baseline ratchet fidelity – the baseline file equals the running totals (exact: no slack, TD1-S5).
+4. What counts       – tuple catches are broad; a DEBUG-only log is silent; ``_log_swallow`` alone is reported.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ _EXPECTED_KEYS = {
     "except_pass_count_total",
     "broad_catch_count_total",
     "silent_broad_catch_count_total",
+    "swallow_helper_only_count_total",
     "top_offenders",
     "silent_broad_catches",
     "files_scanned",
@@ -101,16 +103,84 @@ def test_baseline_matches_scan(exception_policy_scan: dict) -> None:
         "silent_broad_catch_max must be >= silent_broad_catch_count_total"
     )
 
-    # Current scan must be <= baseline (ratchet invariant)
-    assert result["ble001_count_total"] <= baseline["ble001_count_total"], (
-        f"BLE001 count {result['ble001_count_total']} exceeds baseline {baseline['ble001_count_total']}"
-    )
-    assert result["silent_broad_catch_count_total"] <= baseline["silent_broad_catch_count_total"], (
-        f"Silent broad catches {result['silent_broad_catch_count_total']} exceeds baseline {baseline['silent_broad_catch_count_total']}"
-    )
-    assert result["silent_broad_catch_count_total"] <= baseline["silent_broad_catch_max"], (
-        f"Silent broad catches {result['silent_broad_catch_count_total']} exceeds max {baseline['silent_broad_catch_max']}"
-    )
+    # Current scan must equal the baseline: above it is growth, below it is slack the next catch would spend.
+    for key, current in (
+        ("ble001_count_total", result["ble001_count_total"]),
+        ("broad_catch_count_total", result["broad_catch_count_total"]),
+        ("silent_broad_catch_count_total", result["silent_broad_catch_count_total"]),
+        ("silent_broad_catch_max", result["silent_broad_catch_count_total"]),
+    ):
+        assert current <= baseline[key], f"{key}: {current} exceeds baseline {baseline[key]}"
+        assert current == baseline[key], (
+            f"{key}: {current} is below baseline {baseline[key]}: lower the baseline to {current} in "
+            "tooling/exception_policy_baseline.json"
+        )
+
+
+def _scan_source(tmp_path: Path, source: str) -> dict:
+    from tooling.scan_exception_policies import scan
+
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "mod.py").write_text(source, encoding="utf-8")
+    return scan(["pkg"], repo_root=tmp_path)
+
+
+def _handler(clause: str, body: str) -> str:
+    return "try:\n    pass\nexcept " + clause + ":\n    " + body + "\n"
+
+
+@pytest.mark.parametrize("clause", ["(Exception, KeyError)", "(KeyError, BaseException)", "builtins.Exception"])
+def test_a_tuple_or_qualified_broad_catch_counts_as_broad_and_silent(tmp_path: Path, clause: str) -> None:
+    result = _scan_source(tmp_path, _handler(clause, "pass"))
+
+    assert (result["broad_catch_count_total"], result["silent_broad_catch_count_total"]) == (1, 1)
+
+
+def test_a_narrow_tuple_is_not_broad(tmp_path: Path) -> None:
+    assert _scan_source(tmp_path, _handler("(KeyError, ValueError)", "pass"))["broad_catch_count_total"] == 0
+
+
+def test_a_file_that_does_not_parse_fails_the_scan(tmp_path: Path) -> None:
+    from tooling.scan_exception_policies import UnparseableSourceError
+
+    with pytest.raises(UnparseableSourceError, match=r"pkg/mod\.py: cannot parse"):
+        _scan_source(tmp_path, _handler("Exception", "pass") + "def broken(:\n")
+
+
+def test_a_byte_order_mark_does_not_hide_a_file(tmp_path: Path) -> None:
+    assert _scan_source(tmp_path, "﻿" + _handler("Exception", "pass"))["broad_catch_count_total"] == 1
+
+
+@pytest.mark.parametrize("log", [
+    'logger.debug("lost", exc_info=True)',
+    'logger.debug(\n        "SWALLOW[%s] %s", "TAG-1", "lost",\n        exc_info=True,\n    )',
+    'log_once("k", "SWALLOW[TAG-2] lost", logger=logger, level=logging.DEBUG)',
+    'logger.log(logging.DEBUG, "lost", exc_info=True)',
+    # spellings no repository site uses today (review of #886)
+    'debug("SWALLOW[TAG-3] lost")',
+    'log_once("k", "SWALLOW[TAG-4] lost", logger=logger, level=DEBUG)',
+    'logger.log(10, "lost", exc_info=True)',
+    'log_once("k", "SWALLOW[TAG-5] lost", logger=logger, level="DEBUG")',
+])
+def test_a_debug_only_log_is_silent(tmp_path: Path, log: str) -> None:
+    assert _scan_source(tmp_path, _handler("Exception", log))["silent_broad_catch_count_total"] == 1
+
+
+@pytest.mark.parametrize("log", [
+    'logger.warning("seen", exc_info=True)',
+    'logger.exception("seen")',
+    'logger.debug("detail", exc_info=True)\n    logger.error("seen", exc_info=True)',
+])
+def test_a_log_above_debug_is_observable(tmp_path: Path, log: str) -> None:
+    result = _scan_source(tmp_path, _handler("Exception", log))
+
+    assert (result["silent_broad_catch_count_total"], result["swallow_helper_only_count_total"]) == (0, 0)
+
+
+def test_log_swallow_alone_is_not_silent_but_is_counted_apart(tmp_path: Path) -> None:
+    result = _scan_source(tmp_path, _handler("Exception", '_log_swallow("T-1", "x")\n    pass'))
+
+    assert (result["silent_broad_catch_count_total"], result["swallow_helper_only_count_total"]) == (0, 1)
 
 
 def test_statement_walk_finds_every_handler_in_ast_walk_order() -> None:

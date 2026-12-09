@@ -535,7 +535,7 @@ def run_verify_steps(state: VerifyStepContext) -> None:
                 failure_seen = True
                 exit_code = 1 if code != 2 else 2
 
-        # Step 7: exception-budget-guard (growth-only broad exception budget)
+        # Step 7: exception-budget-guard (exact broad exception budget: fails on growth and on unclaimed shrinkage)
         if failure_seen:
             _skipped_step("exception-budget-guard")
         else:
@@ -724,6 +724,19 @@ def run_verify_steps(state: VerifyStepContext) -> None:
                                 violations.append(
                                     f"BLE001 missing REASON annotations ({cur_ble001_missing_reason}) exceed max ({baseline_missing_reason_max})"
                                 )
+                            # Exact, not a cap: slack left by a cleanup would let the next broad catch in unreviewed.
+                            for key, baseline_value, current_value in (
+                                ("ble001_count_total", baseline_ble001, cur_ble001),
+                                ("broad_catch_count_total", cast(int, bl_broad), cur_broad),
+                                ("silent_broad_catch_count_total", cast(int, bl_silent), cur_silent),
+                                ("silent_broad_catch_max", baseline_silent_max, cur_silent),
+                                ("ble001_missing_reason_max", baseline_missing_reason_max, cur_ble001_missing_reason),
+                            ):
+                                if key in bl and current_value < baseline_value:
+                                    violations.append(
+                                        f"{key} is {current_value}, below its baseline {baseline_value}: lower the "
+                                        f"baseline to {current_value} in tooling/exception_policy_baseline.json"
+                                    )
                             if cur_ble001_missing_reason > 0:
                                 get_logger(__name__).info(scan_exception_policies._format_missing_ble001_reason_log(ep_result, limit=5))
                             if violations:
