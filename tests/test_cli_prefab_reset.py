@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 import mesh_cli
 from engine.paths import get_content_roots, set_content_roots
 
@@ -47,7 +49,8 @@ def _write_prefab_scene(tmp_path: Path) -> Path:
     return scene_path
 
 
-def test_cli_prefab_reset_field_and_all(tmp_path: Path, capsys) -> None:
+def test_cli_prefab_reset_field_and_all(tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)  # (a writing command owns the project its paths are in: this folder's, never the checkout's)
     original_roots = get_content_roots()
     set_content_roots([tmp_path])
     try:

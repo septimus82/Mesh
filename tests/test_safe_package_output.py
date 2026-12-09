@@ -12,7 +12,6 @@ import argparse
 import hashlib
 import os
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -323,22 +322,23 @@ def test_build_web_refuses_a_folder_it_did_not_make_and_touches_nothing(
     assert web["runs"] == 0
 
 
-def test_build_web_stages_in_a_temp_folder_never_in_the_project(
+def test_build_web_stages_beside_its_output_never_in_the_project(
         project: Path, web: dict[str, Any], tmp_path: Path) -> None:
-    """pygbag builds in a new temp folder, under the name it names the bundle by; the project's artifacts/ is never
-    touched, nothing is made beside the output, and nothing of the stage is left."""
+    """pygbag builds in a new folder beside the output, under the name it names the bundle by; the project's
+    artifacts/ is never touched, and nothing of the stage is left."""
     out = tmp_path / "out" / "site"
     assert _web(out) == 0
     stage = Path(web["cwd"])
-    assert stage.name == "_web_build_stage" and stage.parent.name.startswith("mesh-web-stage-"), stage
-    assert stage.parent.parent == Path(tempfile.gettempdir()) and not stage.parent.exists(), stage
+    assert stage.name == "_web_build_stage" and stage.parent.name.startswith(".site~stage-"), stage
+    assert stage.parent.parent == out.parent and not stage.parent.exists(), stage
     assert not (project / "artifacts").exists()
     assert sorted(p.name for p in out.parent.iterdir()) == ["site"]
 
 
 def test_build_web_publishes_into_a_folder_the_stage_copies(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An output inside a folder the stage copies (``--out-dir assets/web``) builds and is published: the stage is
-    never inside what it copies (beside such an output it copied itself until the path was too long)."""
+    """An output inside a folder the stage copies (``--out-dir assets/web``) builds and is published: its stage, beside
+    it in assets/, is skipped when assets/ is copied into the stage (copied, it copied itself until the path was too
+    long)."""
     (project / "pygbag.toml").write_text('[pygbag]\ninclude = ["assets/**"]\n', encoding="utf-8")
     (project / "assets").mkdir()
     (project / "assets" / "logo.txt").write_text("logo", encoding="utf-8")
@@ -350,7 +350,7 @@ def test_build_web_publishes_into_a_folder_the_stage_copies(project: Path, monke
         stderr = ""
 
     def fake_pygbag(cmd: list[str], *, capture_output: bool, text: bool, cwd: str) -> _Result:
-        seen.append((Path(cwd), (Path(cwd) / "assets" / "logo.txt").is_file()))
+        seen.append((Path(cwd), sorted(p.name for p in (Path(cwd) / "assets").iterdir())))
         built = Path(cwd) / "build" / "web"
         built.mkdir(parents=True)
         (built / "index.html").write_text("page", encoding="utf-8")
@@ -360,7 +360,8 @@ def test_build_web_publishes_into_a_folder_the_stage_copies(project: Path, monke
     assert build_web.main(["web_main.py", "--out-dir", "assets/web"]) == 0
     assert (project / "assets" / "web" / "index.html").read_text(encoding="utf-8") == "page"
     (stage, copied_assets), = seen
-    assert copied_assets and not stage.parent.exists(), stage
+    assert stage.parent.parent == project / "assets" and stage.parent.name.startswith(".web~stage-"), stage
+    assert copied_assets == ["logo.txt"] and not stage.parent.exists(), (stage, copied_assets)
     assert sorted(p.name for p in (project / "assets").iterdir()) == ["logo.txt", "web"]
     assert not (project / "artifacts").exists()
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -145,9 +144,9 @@ def test_build_web_wrapper_enables_disable_sound_format_error_by_default(monkeyp
     command = captured["cmd"]
     assert isinstance(command, list)
     assert "--disable-sound-format-error" in command
-    stage = Path(str(captured["cwd"]))  # (a new temp folder, under the name pygbag names the bundle by)
-    assert stage.name == "_web_build_stage" and stage.parent.name.startswith("mesh-web-stage-"), stage
-    assert stage.parent.parent == Path(tempfile.gettempdir()) and not stage.parent.exists(), stage
+    stage = Path(str(captured["cwd"]))  # (a new folder beside the output, under the name pygbag names the bundle by)
+    assert stage.name == "_web_build_stage" and stage.parent.name.startswith(".web~stage-"), stage
+    assert stage.parent.parent == tmp_path / "build" and not stage.parent.exists(), stage
     assert not (tmp_path / "artifacts").exists()
 
 
