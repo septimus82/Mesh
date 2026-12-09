@@ -51,6 +51,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
 
     from . import legacy_impl as legacy_mod
     from . import scene as scene_commands
+    from . import world as world_commands
 
     def parse_pair(spec: str, *, sep: str, label: str) -> tuple[int, int] | None:
         text = str(spec or "").strip().lower()
@@ -366,7 +367,8 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
         to_spawn=to_spawn_id,
         bidirectional=True,
     )
-    rc = legacy_mod._handle_world_link_scenes(link_ns)
+    # ponytail: the current content roots, like steps 1-4, so one project is written; S9b-D4 (owner decision pending)
+    rc = world_commands._handle_world_link_scenes(link_ns, resolve_from_cwd_roots=True)
     if rc != 0:
         return rc
     _note_changes()

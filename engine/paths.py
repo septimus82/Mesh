@@ -143,6 +143,15 @@ def get_content_roots() -> List[Path]:
         _PLAIN_ROOTS = (config, *written, _CONTENT_ROOTS) if _CONFIG_PINNED and written == sig and all(sig) else None
         return _CONTENT_ROOTS
 
+    resolved = _content_roots_of(config, cwd_base_dir)
+    _CONTENT_ROOTS = resolved
+    _CONTENT_ROOTS_SIG = sig
+    return resolved
+
+
+def _content_roots_of(config: EngineConfig, base: Path) -> List[Path]:
+    """A project's content roots from its config: ``content_roots``, each relative to the config's folder (else to
+    ``base``); missing or empty means ``base`` itself."""
     loaded_keys: object = getattr(config, "_loaded_keys", set())
     explicit_in_config = isinstance(loaded_keys, set) and ("content_roots" in loaded_keys)
 
@@ -150,29 +159,25 @@ def get_content_roots() -> List[Path]:
     if not isinstance(cfg_roots, list):
         cfg_roots = [str(cfg_roots)]
 
-    # (cwd_base_dir computed above)
-    config_base_dir_str = getattr(config, "_config_base_dir", None)
-    config_base_dir = Path(config_base_dir_str) if config_base_dir_str else None
-
-    resolved: list[Path]
     if (not explicit_in_config) or (len(cfg_roots) == 0):
-        # "Missing/empty" means: use the discovered repo root for the *current* cwd,
-        # falling back to cwd when no repo markers are present.
-        resolved = [cwd_base_dir.resolve()]
-    else:
-        # Explicit roots are resolved relative to the config file directory (when available),
-        # else relative to the discovered repo root for the current cwd.
-        base_dir = config_base_dir or cwd_base_dir
-        resolved = []
-        for r in cfg_roots:
-            rp = Path(str(r))
-            if not rp.is_absolute():
-                rp = base_dir / rp
-            resolved.append(rp.resolve())
-
-    _CONTENT_ROOTS = resolved
-    _CONTENT_ROOTS_SIG = sig
+        return [base.resolve()]
+    config_base_dir_str = getattr(config, "_config_base_dir", None)
+    base_dir = Path(config_base_dir_str) if config_base_dir_str else base
+    resolved = []
+    for r in cfg_roots:
+        rp = Path(str(r))
+        if not rp.is_absolute():
+            rp = base_dir / rp
+        resolved.append(rp.resolve())
     return resolved
+
+
+def project_content_roots(root: Path) -> List[Path]:
+    """The content roots of the project at ``root`` (the folder holding its config.json), worked out as
+    ``get_content_roots`` works them out when that project is the one open. Reads no global state and changes none:
+    not the current folder, ``MESH_REPO_ROOT``, a pinned config or roots set with ``set_content_roots``."""
+    root = Path(root).resolve()
+    return _content_roots_of(load_config(str(root / "config.json")), root)
 
 def set_content_roots(roots: List[Path]) -> None:
     global _CONTENT_ROOTS, _CONTENT_ROOTS_SIG, _CONTENT_INDEX, _CONTENT_INDEX_ROOTS
@@ -206,8 +211,9 @@ def get_content_index(refresh: bool = False) -> ContentIndex:
 
     return _CONTENT_INDEX
 
-def resolve_path(path_str: str) -> Path:
-    """Resolve a content path against configured content roots."""
+def resolve_path(path_str: str, roots: Optional[List[Path]] = None) -> Path:
+    """Resolve a content path against configured content roots, or against ``roots`` when given (a project's own,
+    ``project_content_roots``: then no global state is read)."""
     path_str = str(path_str).replace("\\", "/")
     # If absolute, return as is
     p = Path(path_str)
@@ -215,8 +221,8 @@ def resolve_path(path_str: str) -> Path:
         return p
 
     # If index is built and matches current roots, use it for fast lookup
-    current_roots = tuple(get_content_roots())
-    if _CONTENT_INDEX and _CONTENT_INDEX._built and _CONTENT_INDEX_ROOTS == current_roots:
+    current_roots = tuple(get_content_roots()) if roots is None else tuple(roots)
+    if roots is None and _CONTENT_INDEX and _CONTENT_INDEX._built and _CONTENT_INDEX_ROOTS == current_roots:
         # Normalize path separators for index lookup
         key = str(p).replace("\\", "/")
         entry = _CONTENT_INDEX.get_entry(key)
