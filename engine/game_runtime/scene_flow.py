@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING, Any
 
 from engine.logging_tools import get_logger
@@ -59,10 +60,38 @@ def _world_start_scene(world_controller: Any | None) -> str | None:
     return world_scene
 
 
-def start_game(window: "GameWindow", config: Any) -> dict[str, Any]:
+def start_game(window: "GameWindow", config: Any, *, menu_on_failure: bool = True) -> dict[str, Any]:
     """Load the room a game opens on, as every launcher does (``main.py``, a project's ``main.py``, ``mesh play``):
     its main menu room if it has one, else its world's start room at the world's start spawn, else
-    ``config.start_scene``. (``mesh play`` used to load ``config.start_scene`` whatever the world said, #806 E1.)"""
+    ``config.start_scene``. (``mesh play`` used to load ``config.start_scene`` whatever the world said, #806 E1.)
+
+    A start room that can't be entered (D3: it isn't valid, or fails while it is built) opens the main menu with the
+    error on screen (``first_room_failed``); ``menu_on_failure=False`` raises its ``RoomEntryError`` instead (``mesh
+    play`` reports it and exits with status 1)."""
+    from engine.scene_runtime.reload_check import RoomEntryError  # noqa: PLC0415
+
+    try:
+        return _enter_start_room(window, config)
+    except RoomEntryError as err:
+        if not menu_on_failure:
+            raise
+        return first_room_failed(window, err)
+
+
+def first_room_failed(window: "GameWindow", err: Exception) -> dict[str, Any]:
+    """The first room a game enters couldn't be entered (D3): reported (on screen, in the log and the diagnostics) and
+    the main menu opened, the game empty. No main menu to open: one line naming the room, and the game exits with
+    status 1 (no traceback)."""
+    from engine.scene_runtime import reload_check  # noqa: PLC0415
+
+    if getattr(window, "main_menu_overlay", None) is None or not isinstance(err, reload_check.RoomEntryError):
+        print(f"[Mesh] The game couldn't start: {err}", file=sys.stderr)
+        raise SystemExit(1)
+    reload_check.report(window.scene_controller, err)
+    return {}
+
+
+def _enter_start_room(window: "GameWindow", config: Any) -> dict[str, Any]:
     if getattr(config, "main_menu_scene", None):
         return window.load_scene(config.main_menu_scene)
     wc = getattr(window, "world_controller", None)

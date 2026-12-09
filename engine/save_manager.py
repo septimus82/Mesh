@@ -194,6 +194,13 @@ class SaveManager:
         a save that fails still says so."""
         if self.waiting_for_switched_room("Saved"):
             return False
+        scene = getattr(self.window, "scene_controller", None)
+        if scene is not None and getattr(scene, "current_scene_path", "") is None and not getattr(scene, "room_path", ""):
+            # No room (none entered yet, or D3's safe state after a New Game or Load whose room couldn't be entered):
+            # a save would record no room, or this game's state in another game's room.
+            print(f"[Mesh][Save] Save to '{slot_name}' refused: no room is loaded")
+            self._toast("Not saved: no room is loaded. Start or load a game first")
+            return False
         path = self.get_save_path(slot_name)
         try:
             serialize_diags: list[Diagnostic] = []

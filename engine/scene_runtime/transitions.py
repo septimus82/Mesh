@@ -238,13 +238,14 @@ def reload_scene(controller: SceneController, new_path: str | None = None) -> bo
         reload_check.hand_over(controller, scene_path, scene)
         controller.load_scene(scene_path)
     except Exception as exc:
+        cause = exc.__cause__ or exc  # (D3's RoomEntryError wraps the error the build raised: that one is named)
         _log(f"Scene reload failed: {exc}")
         logger.exception("Scene reload failed for path: %s", scene_path)
         reload_check.publish(controller, reload_check.result(
             ok=False, scene_path=scene_path, route="immediate", reason="construction_failed", stage="construction",
-            message=(f"Scene reload failed while it was being built ({type(exc).__name__}: {exc}); the scene that "
-                     "was running had already been cleared. Fix it and reload again."),
-            preserved=False, errors=[f"{type(exc).__name__}: {exc}"]))
+            message=(f"Scene reload failed while it was being built ({type(cause).__name__}: {cause}); the scene "
+                     "that was running had already been cleared. Fix it and reload again."),
+            preserved=False, errors=[f"{type(cause).__name__}: {cause}"]))
         return False
     finally:
         reload_check.take(controller, scene_path)  # (not taken by a stand-in loader: dropped)

@@ -414,6 +414,7 @@ def _invalid_room(studio: Any) -> None:
     studio._reload()
 
 
+@pytest.mark.filterwarnings("ignore:UIInputText is now a UIStyledWidget:DeprecationWarning")  # (the inspector's fields)
 @pytest.mark.parametrize("fault", ["construction", "invalid_room"])
 @pytest.mark.parametrize("by", ["person", "ai"])
 def test_studio_play_over_a_room_that_cant_be_entered_goes_back_to_editing(studio: Any, monkeypatch: pytest.MonkeyPatch,
@@ -432,7 +433,10 @@ def test_studio_play_over_a_room_that_cant_be_entered_goes_back_to_editing(studi
         monkeypatch.setattr(cls, "_create_sprite", faulty)
     else:
         _invalid_room(studio)
+    studio.select("crate")
+    assert studio.selected == "crate"
     before = _studio_state(studio)
+    history = (len(studio.project._undo), len(studio.project._redo), studio.selected)
 
     if by == "ai":
         answer = studio.ai_start_playtest()
@@ -442,6 +446,8 @@ def test_studio_play_over_a_room_that_cant_be_entered_goes_back_to_editing(studi
 
     assert studio.mode == "edit" and studio.playtest is None and studio.ui._enabled
     assert _studio_state(studio) == before, "the rooms and their unsaved changes are untouched"
+    assert (len(studio.project._undo), len(studio.project._redo), studio.selected) == history, \
+        "the undo history and the selection too"
     expected = "RuntimeError: injected: _create_sprite failed" if fault == "construction" else "isn't a valid scene"
     assert studio.message_ok is False and expected in studio.message, studio.message
     assert not studio.window.is_input_locked() and not studio.window.ui_controller.input_blocked
@@ -463,3 +469,235 @@ def test_a_failed_build_that_isnt_retried_still_names_the_room_that_was_left(gam
     assert not raised.value.recovered and game.count() == 0
     assert Path(game.controller.current_scene_path).name == Path(game.controller.room_path).name == "yard.json"
     assert Path(game.controller.loaded_scene_file).name == "yard.json" and game.saved_room() == "yard.json"
+
+
+# ----------------------------------------------------------------- round 2: another game's state, the room's own state
+def _fields(game: Game, **top: Any) -> None:
+    """The field with more of its own: a ``state`` block, settings, backgrounds."""
+    game.rooms["field"].write_text(json.dumps({**FIELD, **top}), encoding="utf-8")
+
+
+def _safe_state_names_no_room(game: Game) -> None:
+    """Another game's room entry failed: nothing built, no room named, nothing a save could record, the main menu
+    open with the error on screen."""
+    assert game.count() == 0 and game.pings() == 0 and not game.controller.entities._pending_ops
+    assert game.controller.current_scene_path is None and game.controller.room_path is None
+    assert game.window.main_menu_overlay.visible, "the main menu is open (there is no player to play)"
+    assert any("field.json" in t or "slot1.json" in t for t in game.toasts()), game.toasts()
+    assert not game.manager.save_game("slot2", quiet=True), "no save can record a room with another game's state"
+    assert not (game.root / "saves" / "slot2.json").exists()
+
+
+@pytest.mark.parametrize("failure", ["construction", "refused"])
+def test_a_loaded_save_whose_room_fails_is_never_mixed_with_the_room_left(game: Game, monkeypatch: pytest.MonkeyPatch,
+                                                                         failure: str) -> None:
+    """Load: the save's game state has replaced this game's before its room is built. Entering the room that was left
+    again would put the save's state in it, and the next save would record that mix (the yard with the field's
+    progress). The safe state names no room instead; loading again, once the room can be built, works. (A save whose
+    room has been broken since is refused by SaveManager before any of it is applied: the yard runs on, as it was.)"""
+    gsc = game.window.game_state_controller
+    game.door("field")
+    gsc.set_flag("saved_progress", True)
+    assert game.manager.save_game("slot1", quiet=True)
+    saved = (game.root / "saves" / "slot1.json").read_bytes()
+    game.door("yard")
+    gsc.set_flag("saved_progress", False)
+    field = game.rooms["field"].read_bytes()
+    if failure == "construction":
+        _fail_create_sprite(game, monkeypatch)
+    else:
+        _break_field(game, "invalid_json")
+        assert not game.manager.load_game("slot1")
+        assert handle_pending_scene_load(game.controller) is False, "nothing asked for"
+        assert game.ids() == ["crate", "hero", "yard_pinger"] and not gsc.get_flag("saved_progress")
+        assert game.saved_room() == "yard.json"
+        return
+
+    assert game.manager.load_game("slot1")
+    assert handle_pending_scene_load(game.controller) is True
+
+    _safe_state_names_no_room(game)
+    assert (game.root / "saves" / "slot1.json").read_bytes() == saved, "the save itself is untouched"
+    monkeypatch.undo()
+    game.rooms["field"].write_bytes(field)
+    game.window.main_menu_overlay.close()
+    assert game.manager.load_game("slot1")
+    assert handle_pending_scene_load(game.controller) is True
+    assert game.ids() == ["field_pinger", "hero", "rock1", "rock2", "rock3"] and gsc.get_flag("saved_progress")
+
+
+@pytest.mark.parametrize("failure", ["construction", "refused"])
+def test_a_new_game_whose_start_room_fails_is_never_mixed_with_the_room_left(game: Game, monkeypatch: pytest.MonkeyPatch,
+                                                                            failure: str) -> None:
+    """New Game (the main menu's own handler): the game state is new before its start room is built; the room the old
+    game was in must not come back with it, nor run on with it when the start room is refused."""
+    gsc = game.window.game_state_controller
+    gsc.set_flag("old_game", True)
+    monkeypatch.setattr(game.window, "world_controller", None)
+    monkeypatch.setattr(game.window.engine_config, "start_scene", game.path("field"))
+    if failure == "construction":
+        _fail_create_sprite(game, monkeypatch)
+    else:
+        _break_field(game, "invalid_scene")
+
+    game.window.main_menu_overlay._handle_start_game_impl()
+    assert handle_pending_scene_load(game.controller) is True
+
+    _safe_state_names_no_room(game)
+    assert not gsc.get_flag("old_game"), "the new game's state, untouched by the old room"
+
+
+def test_a_failed_rooms_state_block_is_undone(game: Game, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A room's top-level ``state`` replaces the flags and counters as it is built: a room that then fails leaves them
+    as they were before the door."""
+    gsc = game.window.game_state_controller
+    gsc.set_flag("yard_flag", True)
+    gsc.set_counter("coins", 7)
+    before = gsc.export_state()
+    _fields(game, state={"flags": {"from_field": True}, "counters": {"coins": 0}})
+    _fail_create_sprite(game, monkeypatch)
+
+    game.door("field")
+
+    assert game.ids() == ["crate", "hero", "yard_pinger"]
+    assert gsc.export_state() == before, (gsc.export_state(), before)
+
+
+def _fake_music(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``arcade.Sound`` stand-in: every track plays (silently)."""
+    from types import SimpleNamespace
+
+    import engine.audio as audio_mod
+
+    player = SimpleNamespace(volume=0.0, loop=False, pause=lambda: None)
+    monkeypatch.setattr(audio_mod.optional_arcade.arcade, "Sound",
+                        lambda path, streaming=False: SimpleNamespace(play=lambda volume=1.0, loop=False: player))
+    monkeypatch.setattr(audio_mod.optional_arcade.arcade, "stop_sound", lambda _player: None)
+    monkeypatch.setattr(audio_mod, "resolve_path", lambda p: p)
+
+
+def test_the_room_left_gets_its_music_back_and_the_safe_state_is_silent(game: Game,
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    """The yard has no music of its own (the track from before plays on); the failed field had started its own."""
+    _fake_music(monkeypatch)
+    audio = game.window.audio
+    audio.transition_music("music/yard_theme.ogg", fade_out_s=0.0, fade_in_s=0.0)
+    _fields(game, settings={"music": "music/field_theme.ogg"})
+    _fail_create_sprite(game, monkeypatch)
+    game.door("field")
+    assert game.ids() == ["crate", "hero", "yard_pinger"] and audio.music_path == "music/yard_theme.ogg"
+
+    def always(self: Any, entity: dict[str, Any]) -> Any:
+        raise RuntimeError("injected: every object fails")
+
+    monkeypatch.setattr(type(game.controller), "_create_sprite", always)
+    game.door("field")
+    assert game.count() == 0 and audio.music_path is None, "the safe state plays no room's music"
+
+
+def test_the_safe_state_keeps_none_of_the_failed_rooms_settings_or_backgrounds(game: Game,
+                                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    layer = {"path": PIC, "z": 0}
+    _fields(game, settings={"world_width": 640, "shadows_enabled": False},
+            background_layers=[{"id": "sky", **layer}], foreground_layers=[{"id": "canopy", **layer}])
+    _fail_ui(game, monkeypatch)  # (the whole field built, then it fails)
+    with pytest.raises(RoomEntryError):
+        game.controller.load_scene(game.path("field"), strict=False)  # (not entered again: the safe state stays)
+    controller = game.controller
+    assert controller.scene_settings == {}
+    assert controller._background_layers == [] and controller._foreground_layers == []
+
+
+def _emit_then_fail(game: Game, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The field's first object queues an event as it is made (a behaviour's on-spawn event), then its third fails."""
+    cls, calls = type(game.controller), {"n": 0}
+    real = cls._create_sprite
+
+    def faulty(self: Any, entity: dict[str, Any]) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            game.window.event_bus.emit("field_built")
+        if calls["n"] == 3:
+            raise RuntimeError("injected: _create_sprite failed")
+        return real(self, entity)
+
+    monkeypatch.setattr(cls, "_create_sprite", faulty)
+
+
+def _queued(game: Game) -> list[str]:
+    return [str(e.type) for e in game.window._mesh_event_queue]
+
+
+def test_events_the_failed_room_queued_are_dropped(game: Game, monkeypatch: pytest.MonkeyPatch) -> None:
+    game.window._mesh_event_queue = []
+    game.window.event_bus.emit("yard_tick")
+    _emit_then_fail(game, monkeypatch)
+    game.door("field")
+    assert game.ids() == ["crate", "hero", "yard_pinger"]
+    assert "field_built" not in _queued(game) and "yard_tick" in _queued(game), _queued(game)
+
+
+def test_a_refused_room_keeps_the_running_rooms_queued_events(game: Game) -> None:
+    """C-05a: a room asked for (New Game, Continue, a menu, a respawn) that is refused leaves the room that runs on
+    its waiting events; they used to be dropped before the room was even read."""
+    game.window._mesh_event_queue = []
+    game.window.event_bus.emit("yard_tick")
+    _break_field(game, "invalid_json")
+    game.request("field")
+    assert "yard_tick" in _queued(game), _queued(game)
+
+
+def test_a_game_whose_start_room_cant_be_entered_opens_the_main_menu_with_the_error(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """main.py and a project's main.py (scene_flow.start_game): the main menu, the error on screen, not a traceback.
+    No main menu to open: one line naming the room, exit status 1. (``mesh play`` asks for the error itself.)"""
+    from types import SimpleNamespace
+
+    from engine.game_runtime.scene_flow import start_game
+
+    window = make_window()
+    try:
+        window.main_menu_overlay.close()
+        monkeypatch.setattr(window, "world_controller", None)
+        broken = tmp_path / "start.json"
+        broken.write_text("{", encoding="utf-8")
+        config = SimpleNamespace(main_menu_scene=None, start_scene=str(broken))
+
+        assert start_game(window, config) == {}
+        assert window.main_menu_overlay.visible
+        assert any("start.json" in t for t in window.player_hud.active_toasts())
+        with pytest.raises(RoomEntryError, match="start.json"):
+            start_game(window, config, menu_on_failure=False)
+
+        monkeypatch.setattr(window, "main_menu_overlay", None)
+        capsys.readouterr()
+        with pytest.raises(SystemExit) as exited:
+            start_game(window, config)
+        assert exited.value.code == 1
+        said = capsys.readouterr().err
+        ours = [line for line in said.splitlines() if line.startswith("[Mesh] The game couldn't start:")]
+        assert len(ours) == 1 and "start.json" in ours[0] and "Traceback" not in said, said
+    finally:
+        close_window(window)
+
+
+@pytest.mark.parametrize("failure", ["construction", "refused"])
+def test_the_legacy_continue_whose_room_fails_is_never_mixed_with_the_room_left(game: Game, monkeypatch: pytest.MonkeyPatch,
+                                                                               failure: str) -> None:
+    """engine.savegame's older Continue applies its save's flags to this game, names its room, then asks for it: a
+    save too, though its room is a real room path. Nothing of it is left for a later room either (refused, its room
+    and position are never read by the build that would have consumed them)."""
+    game.window.game_state_controller.set_flag("saved_progress", True)  # (as savegame.load applies its flags)
+    game.window._mesh_pending_savegame_scene_path = game.path("field")
+    game.window._mesh_pending_savegame_player_pos = (40.0, 40.0)
+    if failure == "construction":
+        _fail_create_sprite(game, monkeypatch)
+    else:
+        _break_field(game, "invalid_scene")
+
+    game.request("field")
+
+    assert game.count() == 0 and game.controller.current_scene_path is None
+    assert game.window._mesh_pending_savegame_scene_path is None
+    assert game.window._mesh_pending_savegame_player_pos is None
+    assert not game.manager.save_game("slot2", quiet=True)

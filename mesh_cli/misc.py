@@ -264,7 +264,7 @@ def _handle_play(args: argparse.Namespace) -> int:
         if args.scene_path:
             window.load_scene(args.scene_path)
         else:
-            start_game(window, config)
+            start_game(window, config, menu_on_failure=False)  # (refused: reported, status 1)
     except Exception as exc:  # noqa: BLE001  # REASON: misc CLI should collapse unexpected scene-load failures into a deterministic startup error
         print(f"[Mesh][CLI] Failed to load the start scene: {exc}")
         return 1

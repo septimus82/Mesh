@@ -67,7 +67,13 @@ def run_game(
             config=config,
             config_path=str(config_path),
         )
-        window.load_scene(scene_value)
+        from engine.game_runtime.scene_flow import first_room_failed  # noqa: PLC0415
+        from engine.scene_runtime.reload_check import RoomEntryError  # noqa: PLC0415
+
+        try:
+            window.load_scene(scene_value)
+        except RoomEntryError as err:  # (D3: the main menu, the error on screen)
+            first_room_failed(window, err)
         window.run()
 
 
