@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from engine.scene_runtime import room_memory
+from engine.scene_runtime.reload_check import RoomEntryError
 
 pytestmark = [pytest.mark.fast]
 
@@ -95,6 +96,8 @@ def test_load_scene_leaves_out_remembered_objects_and_applies_a_loaded_saves_obj
     applied: list[Any] = []
 
     class Entities:
+        _pending_ops: list[Any] = []
+
         def enqueue_spawn(self, sprite, **_k) -> None: ...
         def apply_pending_ops(self, *_a, **_k) -> None: ...
         def invalidate(self, *_a) -> None: ...
@@ -107,17 +110,20 @@ def test_load_scene_leaves_out_remembered_objects_and_applies_a_loaded_saves_obj
         return SimpleNamespace()
 
     controller = SimpleNamespace(
-        window=SimpleNamespace(scene_loader=SimpleNamespace(load_scene=lambda _p: scene, last_saved_from=saved_from),
-                               game_state_controller=state, get_flag=lambda *_a, **_k: False,
+        window=SimpleNamespace(scene_loader=SimpleNamespace(load_scene=lambda _p, **_k: scene, last_saved_from=saved_from),
+                               game_state_controller=state, clear_input_locks=lambda: None, get_flag=lambda *_a, **_k: False,
                                save_manager=SimpleNamespace(save_dir="saves")),
         layers={"entities": []}, entities=Entities(), _create_sprite=create, all_sprites=[],
         _pending_saved_entities=[{"entity_id": "Npc", "x": 1.0, "y": 2.0}],
         sensors_runtime=SimpleNamespace(reset=lambda: None), _clear_scene_event_subscriptions=lambda: None,
-        _apply_theme_runtime=lambda _s: None,
+        _apply_theme_runtime=lambda _s: None, _find_player_sprite=lambda: None, _rebuild_ui_for_scene=lambda: None,
     )
     monkeypatch.setattr("engine.save_runtime.entity_state.apply_entities", lambda c, e: applied.append(e))
 
-    def stop(*_a, **_k):
+    seen: dict[str, Any] = {}
+
+    def stop(*_a, **_k):  # (recorded as the build left it: the failed build is then undone, D3)
+        seen.update(vars(controller))
         raise Stop
 
     # Everything between reading the scene and spawning is unrelated set-up: let it no-op, stop after the restore.
@@ -130,11 +136,12 @@ def test_load_scene_leaves_out_remembered_objects_and_applies_a_loaded_saves_obj
         setattr(controller, attr, lambda *_a, **_k: None)
     controller._default_collision_rules = {}
     controller._background_plane_texture_cache = {}
-    with pytest.raises(Stop):
+    with pytest.raises(RoomEntryError) as raised:
         lifecycle.load_scene(controller, path)
-    assert controller.current_scene_path == controller.room_path == "packs/rooms/hall.json"
-    assert controller.loaded_scene_file == path  # (the file read: the save slot after a load)
+    assert isinstance(raised.value.__cause__, Stop)
+    assert seen["current_scene_path"] == seen["room_path"] == "packs/rooms/hall.json"
+    assert seen["loaded_scene_file"] == path  # (the file read: the save slot after a load)
     assert created == ["npc"]
-    assert controller._room_spawned_ids == {"npc"}
+    assert seen["_room_spawned_ids"] == {"npc"}
     assert applied == [[{"entity_id": "Npc", "x": 1.0, "y": 2.0}]]
-    assert controller._pending_saved_entities is None
+    assert seen["_pending_saved_entities"] is None

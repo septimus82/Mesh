@@ -154,8 +154,13 @@ def perform_scene_change(controller: SceneController, scene_path: str, spawn_id:
     """Load a new scene immediately and apply the requested spawn."""
     if not str(scene_path or "").strip():
         return
+    from .reload_check import RoomEntryError, report
 
-    controller.load_scene(scene_path)
+    try:
+        controller.load_scene(scene_path)
+    except RoomEntryError as err:  # (D3: refused, or undone and the room that was left entered again: told why)
+        report(controller, err)
+        return
 
     wc = getattr(controller.window, "world_controller", None)
     gs = getattr(controller.window, "game_state_controller", None)

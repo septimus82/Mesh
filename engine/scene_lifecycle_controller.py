@@ -18,6 +18,7 @@ from engine.scene_lifecycle_model import SceneLoadInputs, build_scene_load_plan
 from engine.scene_particles import configure as configure_scene_particles
 from engine.scene_runtime import room_memory
 from engine.scene_runtime.index_build import build_scene_index_from_sprites
+from engine.scene_runtime.persistence import restore_player_state, snapshot_player_state
 from engine.sound_emitters import reset as reset_sounds
 from engine.sprite_outline_model import parse_outline_settings
 from engine.surface_fx import reset as reset_surface_fx
@@ -187,14 +188,16 @@ def handle_pending_scene_load(controller: Any) -> bool:
     try:
         reload_check.hand_over(controller, path, scene)
         controller.load_scene(path)
-    except Exception as exc:
-        if plan.is_reload:
+    except reload_check.RoomEntryError as err:  # (D3: refused or undone; the game runs on, told why)
+        cause = err.__cause__ or err
+        if plan.is_reload and err.stage == "construction":
             reload_check.publish(controller, reload_check.result(
                 ok=False, scene_path=path, route="queued", reason="construction_failed", stage="construction",
-                message=(f"Scene reload failed while it was being built ({type(exc).__name__}: {exc}); the scene that "
-                         "was running had already been cleared. Fix it and reload again."),
-                preserved=False, errors=[f"{type(exc).__name__}: {exc}"]))
-        raise
+                message=(f"Scene reload failed while it was being built ({type(cause).__name__}: {cause}); the scene "
+                         "that was running had already been cleared. Fix it and reload again."),
+                preserved=False, errors=[f"{type(cause).__name__}: {cause}"]))
+        reload_check.report(controller, err)
+        return True
     finally:
         reload_check.take(controller, path)
 
@@ -273,10 +276,100 @@ def _same_room(a: str | None, b: str) -> bool:
     return a == b or resolve_path(a).resolve() == resolve_path(b).resolve()
 
 
-def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
-    """Load entities from a JSON scene file and build sprites for them."""
+# What a room entry changes on the controller before its objects are built: put back as it was when the build fails.
+_ROOM_STATE = ("current_scene_path", "loaded_scene_file", "room_path", "_room_session", "_room_idless",
+               "_loaded_scene_data", "_loaded_scene_source_data")
+
+
+def load_scene(controller: Any, scene_path: str, *, strict: bool = True) -> dict[str, Any]:
+    """Enter a room: load its JSON scene file and build sprites for it (D3: transactionally).
+
+    The room is read, and validated strictly, before anything of the room being left is taken down: one that can't be
+    read or isn't valid raises ``RoomEntryError`` (stage "preflight") and the room that was running is untouched.
+    ``strict=False`` (Mesh Studio's editor, which must open an invalid room to fix it) keeps the loader's empty
+    fallback for a room that fails validation. A room that fails while it is built is undone (``_undo_entry``), the
+    room that was left entered again where there is one, and ``RoomEntryError`` (stage "construction") raised."""
+    from engine.scene_runtime import reload_check  # noqa: PLC0415
+
     print(f"[Mesh][Scene] Loading scene '{scene_path}'")
     controller._fade_target = None  # a faded change still waiting is stale now: this load is the room change (E31)
+    checked = reload_check.take(controller, scene_path)  # (a reload checked this scene before clearing anything)
+    scene = checked
+    if scene is None:
+        scene, problem = reload_check.read(controller, scene_path, strict=strict)
+        if problem is not None:
+            reason, detail, errors = problem
+            _drop_entry_requests(controller)
+            running = "The room that was running is still running, unchanged." if controller.current_scene_path else ""
+            raise reload_check.RoomEntryError(scene_path, f"Room not entered: {detail}. {running}".strip(),
+                                              stage="preflight", reason=reason, recovered=True, errors=errors)
+        if scene is None:  # (a stand-in loader: no strict read to check with)
+            scene = controller.window.scene_loader.load_scene(scene_path)
+    left = {name: getattr(controller, name, None) for name in _ROOM_STATE}
+    health = _player_health(controller)
+    left_player = (snapshot_player_state(controller), float(health.hp) if health is not None else None)
+    try:
+        return _build_room(controller, scene_path, scene, checked)
+    except Exception as exc:  # D3: any failure while the room is built is undone, then raised as RoomEntryError
+        raise _undo_entry(controller, scene_path, left, left_player, exc, strict) from exc
+
+
+def _drop_entry_requests(controller: Any) -> None:
+    """What was queued for the room that wasn't entered must not reach the next room: its spawn point, a loaded save's
+    object states and player position."""
+    window = controller.window
+    set_spawn = getattr(window, "set_next_spawn_point", None)
+    if callable(set_spawn):
+        set_spawn(None)
+    controller._pending_saved_entities = None
+    if getattr(window, "_mesh_pending_savegame_player_pos", None) is not None:
+        window._mesh_pending_savegame_player_pos = None
+
+
+def _undo_entry(controller: Any, scene_path: str, left: dict[str, Any], left_player: tuple[Any, float | None],
+                exc: Exception, strict: bool) -> Exception:
+    """A room failed while it was built: leave nothing of it behind, then enter the room that was left again where
+    that is possible (a game's room entry, from a room that isn't the one that failed); else stay in the safe state,
+    an empty room named as the room that was left. Returns the RoomEntryError to raise."""
+    from engine.scene_runtime import reload_check  # noqa: PLC0415
+
+    logger.error("[Mesh][Scene] '%s' failed while it was being built", scene_path, exc_info=exc)
+    controller.entities._pending_ops.clear()  # its objects queued so far: never added to a later room (#791)
+    controller._clear_scene_event_subscriptions()  # the subscriptions its behaviours made
+    controller._clear_layers()  # its objects already built
+    for name, value in left.items():  # the room paths name the room that was left again: a save names it, not this one
+        setattr(controller, name, value)
+    # Room memory: nothing of this room's (leaving the empty room must not note its objects as collected); the room
+    # that was left was noted as it was left.
+    controller._room_spawned_ids, controller._room_respawn_ids = set(), set()
+    controller._room_player_ids, controller._room_fact_ids = set(), set()
+    _drop_entry_requests(controller)
+    controller._rebuild_ui_for_scene()  # the UI and the fade overlay, which _clear_layers took down
+    controller.window.clear_input_locks()
+    back = left["current_scene_path"]
+    recovered = False
+    if strict and back and not _same_room(back, scene_path):
+        try:
+            load_scene(controller, back)
+        except reload_check.RoomEntryError as again:
+            logger.error("[Mesh][Scene] the room that was left, '%s', couldn't be entered again either: %s", back, again)
+        else:
+            recovered = True
+            position, hp = left_player
+            restore_player_state(controller, position)
+            health = _player_health(controller)
+            if health is not None and hp is not None:
+                health.hp = min(hp, float(health.max_hp))
+    outcome = (f"back in {Path(back).name}" if recovered else
+               f"the game is left empty{f' in {Path(back).name}' if back else ''}")
+    return reload_check.RoomEntryError(
+        scene_path, f"Room not entered: {Path(scene_path).name} failed while it was being built "
+                    f"({type(exc).__name__}: {exc}); {outcome}.",
+        stage="construction", reason="construction_failed", recovered=recovered, errors=[f"{type(exc).__name__}: {exc}"])
+
+
+def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked: dict[str, Any] | None,
+                ) -> dict[str, Any]:
     carried_hp: float | None = None
     if getattr(controller, "_carry_player_hp", False):
         controller._carry_player_hp = False
@@ -296,11 +389,7 @@ def load_scene(controller: Any, scene_path: str) -> dict[str, Any]:
     except Exception:  # noqa: BLE001  # REASON: scene lifecycle controller fallback isolation
         _log_swallow("SCEN-001", "engine/scene_lifecycle_controller.py pass-only blanket swallow")
         pass
-    from engine.scene_runtime.reload_check import take  # noqa: PLC0415
-
-    checked = take(controller, scene_path)  # (a reload checked this scene before clearing anything: built from that)
     left_room, left_session = getattr(controller, "room_path", None), getattr(controller, "_room_session", None)
-    scene = checked if checked is not None else controller.window.scene_loader.load_scene(scene_path)
     # The room this is, also when it comes from a save slot (which records the room it was made in): after a load, the
     # room's path as a fresh entry gives it, never the save file's (E23 / #745).
     room = getattr(controller.window.scene_loader, "last_saved_from", None) or scene_path

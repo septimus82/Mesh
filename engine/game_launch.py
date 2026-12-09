@@ -103,7 +103,8 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
     )
 
     try:
-        scene_data: dict[str, Any] = window.load_scene(initial_scene)
+        # (an editor opens a room that fails validation, empty, so it can be fixed: not a game's strict room entry)
+        scene_data: dict[str, Any] = window.scene_controller.load_scene(initial_scene, strict=False)
         window.scene_controller._pending_scene_path = None
         window.scene_controller._pending_scene_change = None
     except Exception as exc:  # noqa: BLE001  # REASON: editor launch should report scene load failures before opening the window loop
