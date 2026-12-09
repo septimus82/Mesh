@@ -13,7 +13,7 @@ from engine.fire import reset as reset_fires
 from engine.hd2d.runtime import configure_scene as configure_hd2d_scene
 from engine.logging_tools import get_logger
 from engine.parallax_model import parse_background_planes
-from engine.paths import resolve_path
+from engine.paths import on_project_changed, resolve_path
 from engine.scene_lifecycle_model import SceneLoadInputs, build_scene_load_plan
 from engine.scene_particles import configure as configure_scene_particles
 from engine.scene_runtime import room_memory
@@ -218,6 +218,12 @@ def handle_pending_scene_change(controller: Any) -> bool:
 
 
 _MUSIC_WARNED: set[str] = set()
+
+
+@on_project_changed
+def clear_music_warnings() -> None:
+    """Another project's same mistake is warned of again (TD0 B-12)."""
+    _MUSIC_WARNED.clear()
 
 
 def _warn_once(message: str) -> None:

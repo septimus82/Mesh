@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Iterable
 
+from engine.paths import on_project_changed
+
 _GAMEPAD_HINTS: dict[str, str] = {
     "interact": "A",
     "interact_next": "RB",
@@ -23,6 +25,12 @@ _DEFAULT_KEYBOARD_HINTS: dict[str, str] = {
 }
 
 _KEYBOARD_HINTS: dict[str, str] = {}
+
+
+@on_project_changed
+def clear_keyboard_hints() -> None:
+    """Another project binds its own keys (an action it leaves unbound showed the last project's key: #719)."""
+    _KEYBOARD_HINTS.clear()
 
 
 def _format_key_label(label: str) -> str:

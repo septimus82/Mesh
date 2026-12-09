@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from engine.log_utils import get_logger
+from engine.paths import on_project_changed
 
 logger = get_logger(__name__)
 
@@ -117,6 +118,12 @@ DEFAULTS: dict[str, UiStyle] = {
 }
 
 _warned: set[str] = set()
+
+
+@on_project_changed
+def clear_warnings() -> None:
+    """Another project's same mistake is warned of again (TD0 B-12)."""
+    _warned.clear()
 
 
 def _warn(message: str) -> None:

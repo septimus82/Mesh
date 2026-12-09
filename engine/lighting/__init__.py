@@ -215,6 +215,10 @@ class LightManager:
     """
 
     base_ambient_color: tuple[int, int, int, int] | None = None  # the project's; day/night changes ambient_color
+    # (set by apply_project_settings, from __init__ and after a project switch)
+    enabled: bool
+    ambient_color: tuple[int, int, int, int]
+    shadowcast_debug_enabled: bool
 
     def __init__(
         self,
@@ -240,10 +244,9 @@ class LightManager:
         """
         self.window = window
         self.available: bool = bool(_Light is not None and _LightLayer is not None)
-        self.enabled: bool = bool(enabled) and self.available
-        self.ambient_color = (ambient_color[0], ambient_color[1], ambient_color[2], ambient_color[3])
-        self._max_static_lights = None if max_static_lights is None or int(max_static_lights) <= 0 else int(max_static_lights)
-        self._max_dynamic_lights = None if max_dynamic_lights is None or int(max_dynamic_lights) <= 0 else int(max_dynamic_lights)
+        self.apply_project_settings(enabled=enabled, ambient_color=ambient_color, max_static_lights=max_static_lights,
+                                    max_dynamic_lights=max_dynamic_lights, shadows_mode=shadows_mode,
+                                    debug_shadows=debug_shadows)
 
         self._width = getattr(window, "width", 0)
         self._height = getattr(window, "height", 0)
@@ -264,14 +267,7 @@ class LightManager:
 
         # Runtime toggles (seeded from env)
         self.shadowmask_enabled: bool = os.environ.get("MESH_SHADOWCAST_MASK") == "1"
-        self.shadowcast_debug_enabled: bool = os.environ.get("MESH_SHADOWCAST_DEBUG") == "1" or debug_shadows
         self.debug_geometry_enabled: bool = os.environ.get("MESH_LIGHTING_DEBUG_GEOMETRY") == "1"
-
-        env_shadows = os.environ.get("MESH_SHADOWS_MODE")
-        if env_shadows:
-            self.shadows_mode = str(env_shadows).strip().lower()
-        else:
-            self.shadows_mode = str(shadows_mode).strip().lower()
 
         self._shadowmask_overridden: bool = False
         self._shadowcast_debug_overridden: bool = False
@@ -1065,6 +1061,27 @@ class LightManager:
 
     def get_lighting_stats(self) -> dict[str, Any]:
         return _lighting_stats.build_lighting_stats(self)
+
+    def apply_project_settings(
+        self,
+        *,
+        enabled: bool = True,
+        ambient_color: tuple[int, int, int, int] = (10, 10, 10, 255),
+        max_static_lights: int | None = None,
+        max_dynamic_lights: int | None = None,
+        shadows_mode: str = "none",
+        debug_shadows: bool = False,
+    ) -> None:
+        """The project's lighting settings (the arguments ``__init__`` takes): at start, and again after a project
+        switch (GameWindow.on_project_switched), when the lights of the room on screen stay. The environment's
+        ``MESH_SHADOWS_MODE`` and ``MESH_SHADOWCAST_DEBUG`` still win."""
+        self.enabled = bool(enabled) and self.available
+        self.ambient_color = (ambient_color[0], ambient_color[1], ambient_color[2], ambient_color[3])
+        self.set_max_static_lights(max_static_lights)
+        self.set_max_dynamic_lights(max_dynamic_lights)
+        self.shadowcast_debug_enabled = os.environ.get("MESH_SHADOWCAST_DEBUG") == "1" or debug_shadows
+        env_shadows = os.environ.get("MESH_SHADOWS_MODE")
+        self.shadows_mode = str(env_shadows or shadows_mode).strip().lower()
 
     def set_max_static_lights(self, value: int | None) -> None:
         if value is None or int(value) <= 0:

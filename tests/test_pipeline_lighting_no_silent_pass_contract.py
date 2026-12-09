@@ -14,7 +14,7 @@ _TARGETS = (
 _APPROVED_LOG_HELPERS = {"_log_swallow", "_log_once_debug", "_log_once_error"}
 _BASELINE_SILENT_PASSES = {
     "mesh_cli/verify_steps/pipeline.py": (),
-    "engine/lighting/__init__.py": (408,),
+    "engine/lighting/__init__.py": (404,),
     "engine/ui_overlays/hud.py": (),
 }
 _BASELINE_EXCEPTION_ENVELOPES = {
@@ -24,10 +24,10 @@ _BASELINE_EXCEPTION_ENVELOPES = {
         2124, 2157, 2189, 2223, 2246, 2272, 2308, 2365, 2430, 2484,
         2520,
     ),
-    "engine/lighting/__init__.py": (  # the same handlers; Milestones 12, 12.1, 13 and the post-M16 health check
-        480, 488, 497, 505, 514, 533, 542, 552, 796, 936,   # (one line: the old light layer's release) moved them
-        965, 1003,
-    ),
+    "engine/lighting/__init__.py": (  # the same handlers; Milestones 12, 12.1, 13, the post-M16 health check (one
+        476, 484, 493, 501, 510, 529, 538, 548, 792, 932,   # line: the old light layer's release) and TD2-S2 (-4: the
+        961, 999,                                           # project settings, LightManager.apply_project_settings)
+    ),                                                      # moved them
     "engine/ui_overlays/hud.py": (62, 156),
 }
 

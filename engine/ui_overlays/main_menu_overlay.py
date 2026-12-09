@@ -280,6 +280,10 @@ class MainMenuOverlay(UIElement):
         # this one's saves. Choosing the project already open keeps the game going.)
         if Path(root_text).expanduser().resolve() != previous_project:
             self._reset_session()
+            # (#719: the window's effect presets, perks, lighting, day/night and mods are this project's)
+            switched = getattr(self.window, "on_project_switched", None)
+            if callable(switched):
+                switched()
             # (#721: until a room of this project loads, the previous one's room is still built: no save or load)
             setattr(self.window, "switch_room_pending", True)
             self._request_start_scene()
