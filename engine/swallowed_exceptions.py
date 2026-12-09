@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import threading
 import time
+import traceback
 from dataclasses import dataclass
 
 from engine.logging_tools import get_logger
@@ -15,43 +16,64 @@ class SwallowedSiteStats:
     count: int
     first_seen_ts: float
     last_seen_ts: float
+    last_type: str = ""  # the newest exception's class name
+    last_message: str = ""  # and its message, at most MESSAGE_MAX characters
 
 
 _SITES: dict[str, SwallowedSiteStats] = {}
 _LAST_LOG_TS: dict[str, float] = {}
 _LOG_SAMPLE_SECONDS = 60.0
-_SWALLOW_ONCE_TAGS: set[str] = set()
+_SWALLOW_ONCE_TAGS: set[str] = set()  # the tags already logged (their first occurrence went out at WARNING)
+MESSAGE_MAX = 200
 _LOGGER = get_logger(__name__)
 
 
 def _log_swallow(tag: str, context: str, *, once: bool = True) -> None:
+    """A caught error at ``tag``: counted (``record_swallowed``), its first occurrence per tag logged at WARNING in
+    one line (tag, context, exception type and message), its traceback at DEBUG (every time with ``once=False``)."""
     # Bridge: record every call inside an active except into the telemetry
     # counter. This runs before the once-gate so count tracking is not
     # suppressed by log-once behavior.
     exc = sys.exc_info()[1]
     if exc is not None:
         record_swallowed(tag, exc)
-    if once:
-        with _LOCK:
-            if tag in _SWALLOW_ONCE_TAGS:
-                return
-            _SWALLOW_ONCE_TAGS.add(tag)
+    with _LOCK:
+        first = tag not in _SWALLOW_ONCE_TAGS
+        _SWALLOW_ONCE_TAGS.add(tag)
+    if first:
+        if exc is None:
+            _LOGGER.warning("SWALLOW[%s] %s", tag, context)
+        else:
+            _LOGGER.warning("SWALLOW[%s] %s: %s: %s", tag, context, type(exc).__name__, _message(exc))
+    elif once:
+        return
     _LOGGER.debug("SWALLOW[%s] %s", tag, context, exc_info=True)
 
 
-def record_swallowed(site: str, exc: Exception) -> None:
-    """Record a swallowed exception site for diagnostics/guard rails."""
+def _message(exc: BaseException) -> str:
+    """``exc``'s message, one line. Never ``str(exc)``: an exception whose ``__str__`` raises (a KeyError of a key whose
+    ``repr`` raises) would escape the except block swallowing it; traceback writes "<exception str() failed>"."""
+    lines = traceback.format_exception_only(exc)
+    kind, module = type(exc).__qualname__, type(exc).__module__
+    kind = kind if module in ("__main__", "builtins") else f"{module}.{kind}"  # (as traceback names it)
+    line = next((ln for ln in lines if ln.startswith(kind)), lines[-1])
+    text = " ".join(line.removeprefix(kind).removeprefix(":").split())  # (one line)
+    return text if len(text) <= MESSAGE_MAX else text[: MESSAGE_MAX - 3] + "..."
+
+
+def record_swallowed(site: str, exc: BaseException) -> None:
+    """Record a swallowed exception site for diagnostics/guard rails: its count, when, and the newest exception."""
     key = str(site or "<unknown>")
     now = time.time()
+    kind, message = type(exc).__name__, _message(exc)
     with _LOCK:
         previous = _SITES.get(key)
-        if previous is None:
-            _SITES[key] = SwallowedSiteStats(count=1, first_seen_ts=now, last_seen_ts=now)
-            return
         _SITES[key] = SwallowedSiteStats(
-            count=previous.count + 1,
-            first_seen_ts=previous.first_seen_ts,
+            count=1 if previous is None else previous.count + 1,
+            first_seen_ts=now if previous is None else previous.first_seen_ts,
             last_seen_ts=now,
+            last_type=kind,
+            last_message=message,
         )
 
 

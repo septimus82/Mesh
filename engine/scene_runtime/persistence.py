@@ -110,7 +110,12 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
         # Update core transform properties
         current_data["x"] = _coerce_scene_float(getattr(sprite, "center_x", 0.0))
         current_data["y"] = _coerce_scene_float(getattr(sprite, "center_y", 0.0))
-        current_data["scale"] = _coerce_scene_float(getattr(sprite, "scale", 1.0), 1.0)
+        scale = getattr(sprite, "scale", 1.0)
+        if isinstance(scale, tuple):  # (arcade 3: (x, y), as editor_runtime/state.py reads it)
+            # ponytail: the schema holds one number, so y is dropped for a non-uniform sprite; a per-axis
+            # scale field in the schema would be the upgrade.
+            scale = scale[0] if scale else 1.0
+        current_data["scale"] = _coerce_scene_float(scale, 1.0)
         current_data["rotation"] = _coerce_scene_float(getattr(sprite, "angle", 0.0))
 
         # Update layer if changed
