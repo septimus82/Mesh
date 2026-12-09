@@ -588,10 +588,14 @@ class TestDrawPlanIntegration:
 
         render_plan = build_render_plan_from_draw_plan(draw_plan)
 
-        # Should have shadow calls
+        # AO ellipse + base ellipse (contact is off), under the sprite and in a layer below it
         by_type = render_plan.by_type()
-        if DrawCallType.SHADOW in by_type:
-            assert len(by_type[DrawCallType.SHADOW]) > 0
+        shadows = by_type.get(DrawCallType.SHADOW, [])
+        assert [c.entity_id for c in shadows] == ["shadow_0", "shadow_1"]
+        (sprite_call,) = by_type[DrawCallType.SPRITE]
+        for shadow in shadows:
+            assert shadow.transform.x == sprite_call.transform.x
+            assert shadow.layer < sprite_call.layer
 
 
 # =============================================================================

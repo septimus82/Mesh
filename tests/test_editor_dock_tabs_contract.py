@@ -84,9 +84,10 @@ class TestDockTabRects:
         tab_rects = compute_dock_tab_rects(layout)
 
         # Check left tabs don't overlap
-        left_rects = list(tab_rects.left_tab_rects.values())
-        if len(left_rects) >= 2:
-            r1, r2 = left_rects[0], left_rects[1]
+        left_rects = sorted(tab_rects.left_tab_rects.values(), key=lambda r: r.left)
+        assert len(left_rects) >= 3  # Project, Scene, Outliner
+        for i in range(len(left_rects) - 1):
+            r1, r2 = left_rects[i], left_rects[i + 1]
             assert r1.right <= r2.left or r2.right <= r1.left
 
         # Check right tabs don't overlap
