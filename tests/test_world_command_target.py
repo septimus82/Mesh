@@ -171,6 +171,25 @@ def test_a_scene_that_cant_be_placed_in_the_world_project_is_refused_and_named(
     assert _changed(before_a, a) == set() and _changed(before_b, b) == set()
 
 
+@pytest.mark.parametrize("name", ["polish", "auto-wire"])
+def test_a_bad_reference_listed_last_still_refuses_before_any_scene_is_written(
+        in_a: tuple[Path, Path], capsys: pytest.CaptureFixture[str], name: str) -> None:
+    """Every reference is placed before the first write: start and annex (both writable) come first, the scene B
+    doesn't have comes last, so a command that wrote scene by scene would already have changed B ("nothing was
+    changed" must stay true)."""
+    a, b = in_a
+    ghost = f"{SCENES}/ghost.json"
+    (a / ghost).write_text((a / SCENES / "annex.json").read_text(encoding="utf-8"), encoding="utf-8")
+    world = json.loads((b / WORLD).read_text(encoding="utf-8"))
+    world["scenes"]["zz_ghost"] = {"path": ghost}
+    (b / WORLD).write_text(json.dumps(world), encoding="utf-8")
+    before_a, before_b = _files(a), _files(b)
+    rc = mesh_cli.main(COMMANDS[name](b / WORLD))
+    out = capsys.readouterr().out
+    assert rc != 0 and repr(ghost) in out, out[-1500:]
+    assert _changed(before_a, a) == set() and _changed(before_b, b) == set()
+
+
 # ------------------------------------------------------------- one resolution, shared by the guard (#892)
 def test_the_world_project_resolves_through_its_own_content_roots(in_a: tuple[Path, Path]) -> None:
     """B's content roots from B's config.json: not the current folder's, not roots set globally."""
