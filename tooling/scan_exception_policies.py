@@ -4,8 +4,8 @@ Scans Python source files and reports:
 - BLE001 suppression count  (``# noqa: BLE001  # REASON: documented example``)
 - Broad-catch count          (``except Exception`` / ``BaseException`` / bare ``except:``, alone or in a tuple)
 - Silent broad-catch count   (see "Silent" below)
-- Swallow-helper-only count  (broad catches observable only through ``_log_swallow``, which logs at DEBUG and
-  counts; reported, not gated, see TD0 C-02/C-03)
+- Swallow-helper-only count  (broad catches observable only through ``_log_swallow``, which counts every catch, logs
+  a tag's first one at WARNING in one line and its traceback at DEBUG; reported, not gated, see TD0 C-02/C-03)
 
 Silent: a broad catch whose body has no ``raise`` and no observable logging call. Observable means
 ``_log_swallow(...)``, ``logger.exception(...)``, a ``logger.<level>(..., exc_info=True)`` call on one line, or an

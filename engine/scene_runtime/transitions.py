@@ -154,8 +154,13 @@ def perform_scene_change(controller: SceneController, scene_path: str, spawn_id:
     """Load a new scene immediately and apply the requested spawn."""
     if not str(scene_path or "").strip():
         return
+    from .reload_check import RoomEntryError, report
 
-    controller.load_scene(scene_path)
+    try:
+        controller.load_scene(scene_path)
+    except RoomEntryError as err:  # (D3: refused, or undone and the room that was left entered again: told why)
+        report(controller, err)
+        return
 
     wc = getattr(controller.window, "world_controller", None)
     gs = getattr(controller.window, "game_state_controller", None)
@@ -233,13 +238,14 @@ def reload_scene(controller: SceneController, new_path: str | None = None) -> bo
         reload_check.hand_over(controller, scene_path, scene)
         controller.load_scene(scene_path)
     except Exception as exc:
+        cause = exc.__cause__ or exc  # (D3's RoomEntryError wraps the error the build raised: that one is named)
         _log(f"Scene reload failed: {exc}")
         logger.exception("Scene reload failed for path: %s", scene_path)
         reload_check.publish(controller, reload_check.result(
             ok=False, scene_path=scene_path, route="immediate", reason="construction_failed", stage="construction",
-            message=(f"Scene reload failed while it was being built ({type(exc).__name__}: {exc}); the scene that "
-                     "was running had already been cleared. Fix it and reload again."),
-            preserved=False, errors=[f"{type(exc).__name__}: {exc}"]))
+            message=(f"Scene reload failed while it was being built ({type(cause).__name__}: {cause}); the scene "
+                     "that was running had already been cleared. Fix it and reload again."),
+            preserved=False, errors=[f"{type(cause).__name__}: {cause}"]))
         return False
     finally:
         reload_check.take(controller, scene_path)  # (not taken by a stand-in loader: dropped)

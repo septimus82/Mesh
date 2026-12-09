@@ -21,7 +21,9 @@ from urllib import error, request
 
 import pytest
 
-from engine import authoring, runtime_debug, swallowed_exceptions
+from engine import authoring, diagnostics, runtime_debug, swallowed_exceptions
+from engine.behaviours import registry as behaviour_registry
+from engine.behaviours.base import Behaviour
 from engine.editor.live_session_bridge import EditorLiveSessionBridge, _count, read_live_session_file, session_file_path
 from engine.events import MeshEventBus
 from engine.game_state_controller import GameState
@@ -68,7 +70,8 @@ class _Studio:
         self.mode = "play"
         self.playtest = {"id": "abc", "number": 1, "started_at": time.time() - 1, "started_by": "person",
                          "events_before": self.window.event_bus.emitted,
-                         "caught_before": swallowed_exceptions.read_counts()}
+                         "caught_before": swallowed_exceptions.read_counts(),
+                         "diagnostics_before": diagnostics.get_sink().seq}
 
     def ai_start_playtest(self) -> dict[str, Any]:
         self.calls.append("start")
@@ -221,6 +224,75 @@ def test_errors_the_engine_caught_during_the_play_test_are_listed(studio: _Studi
     during = [i for i in items if i["site"] == "D1-test-during"]
     assert during and during[0]["count"] == 2 and during[0]["kind"] == "caught_exception"
     assert not [i for i in items if i["site"] == "D1-test-before"]
+
+
+def test_an_error_caught_at_a_swallow_site_shows_its_type_and_message(studio: _Studio) -> None:
+    """C-02: an exception caught at a ``_log_swallow`` site during the play-test is listed with what it was."""
+    studio.begin()
+    for value in ("first", "newest"):
+        try:
+            raise KeyError(value)
+        except KeyError:
+            swallowed_exceptions._log_swallow("D1-test-swallow", "a fault injected during the play-test")
+    item = next(i for i in _snap(studio)["diagnostics"]["items"] if i["site"] == "D1-test-swallow")
+    assert (item["count"], item["type"], item["message"]) == (2, "KeyError", "'newest'")
+
+
+def test_a_caught_errors_message_names_no_folder_outside_the_project(studio: _Studio) -> None:
+    """A caught error's message (a file not found in the person's profile) is path-scrubbed like any text."""
+    studio.begin()
+    try:
+        raise FileNotFoundError(2, "No such file or directory", "C:/Users/ann/Documents/secret/save.json")
+    except FileNotFoundError:
+        swallowed_exceptions._log_swallow("D1-test-path", "reading a save")
+    item = next(i for i in _snap(studio)["diagnostics"]["items"] if i["site"] == "D1-test-path")
+    assert item["type"] == "FileNotFoundError" and "<path>/save.json" in item["message"]
+    assert "ann" not in item["message"] and "Users" not in item["message"]
+
+
+def test_what_the_engine_reported_since_the_play_test_began_is_listed(studio: _Studio) -> None:
+    from engine.studio import Studio  # noqa: PLC0415
+
+    diagnostics.error("test.before", "reported before the play-test", "tests")
+    studio.playtests_run = 0  # type: ignore[attr-defined]
+    Studio._note_playtest(studio, "person")  # type: ignore[arg-type]  # (the record Studio.play makes, from Studio's own code)
+    studio.mode = "play"
+    diagnostics.warn("test.during", "a room at C:/Users/ann/game/x.json looked odd", "tests", context={"n": 1})
+    diagnostics.error("test.during_2", "reported second", "tests")
+    out = _snap(studio)["diagnostics"]
+    assert [r["code"] for r in out["reported"]] == ["test.during_2", "test.during"] and out["reported_total"] == 2
+    assert out["reported"][1] == {"code": "test.during", "level": "warning", "severity": "warning", "source": "tests",
+                                  "message": "a room at <path>/x.json looked odd", "context": {"n": 1}}
+
+
+def test_only_the_newest_reports_are_listed_and_all_are_counted(studio: _Studio) -> None:
+    studio.begin()
+    for i in range(runtime_debug.DIAGNOSTICS_MAX + 5):
+        diagnostics.info(f"test.many_{i}", "one of many", "tests")
+    out = _snap(studio)["diagnostics"]
+    assert out["reported_total"] == runtime_debug.DIAGNOSTICS_MAX + 5
+    assert [r["code"] for r in out["reported"]] == [f"test.many_{i}" for i in range(runtime_debug.DIAGNOSTICS_MAX + 4, 4, -1)]
+
+
+@pytest.mark.parametrize("error_type", [RuntimeError, TypeError])  # (TypeError: after the no-config retry fails too)
+def test_a_behaviour_that_fails_to_start_is_in_the_snapshot(
+    studio: _Studio, monkeypatch: pytest.MonkeyPatch, error_type: type[Exception]
+) -> None:
+    """C-02: a behaviour raising in ``__init__`` is reported (diag_error), not only printed."""
+
+    class _Broken(Behaviour):
+        def __init__(self, entity: Any, window: Any, **_: Any) -> None:
+            raise error_type("no target to follow")
+
+    monkeypatch.setitem(behaviour_registry.BEHAVIOUR_REGISTRY, "D1TestBroken", _Broken)  # (this test's only)
+    monkeypatch.setitem(behaviour_registry._NAME_ALIASES, "d1testbroken", "D1TestBroken")
+    studio.begin()
+    assert behaviour_registry.create_behaviour("D1TestBroken", _Sprite("Guard", 0.0, 0.0), studio.window) is None
+    reported = _snap(studio)["diagnostics"]["reported"]
+    assert reported and reported[0]["code"] == "behaviours.construction_failed"
+    kind = error_type.__name__
+    assert reported[0]["message"] == f"Behaviour 'D1TestBroken' on 'Guard' failed to start: {kind}: no target to follow"
+    assert reported[0]["context"] == {"behaviour": "D1TestBroken", "entity": "Guard", "exception": kind}
 
 
 def test_values_are_bounded_plain_json(studio: _Studio) -> None:

@@ -273,8 +273,9 @@ def _rounded(value: Any) -> Any:
 
 def _diagnostics(playtest: Doc) -> Doc:
     """Errors the engine caught and carried on from during this play-test (``engine.swallowed_exceptions``: each
-    place that catches one counts it), newest first."""
-    from engine import swallowed_exceptions  # noqa: PLC0415
+    place that catches one counts it and keeps its newest exception), newest first; and what the engine reported
+    (``engine.diagnostics``: a behaviour that failed to start, a room that failed validation) since it began."""
+    from engine import diagnostics, swallowed_exceptions  # noqa: PLC0415
 
     before = playtest.get("caught_before") or {}
     started = float(playtest.get("started_at") or 0.0)
@@ -283,11 +284,16 @@ def _diagnostics(playtest: Doc) -> Doc:
         count = stats.count - int(before.get(site, 0))
         if count > 0 and stats.last_seen_ts >= started:
             rows.append({"kind": "caught_exception", "site": plain(site), "count": count,
-                         "last_seen": round(stats.last_seen_ts, 3)})
+                         "last_seen": round(stats.last_seen_ts, 3), "type": plain(stats.last_type),
+                         "message": plain(stats.last_message)})
     rows.sort(key=lambda row: (-row["last_seen"], row["site"]))
+    since = diagnostics.get_sink().since(int(playtest.get("diagnostics_before") or 0))
+    reported = [plain(item.to_dict()) for item in since[::-1][:DIAGNOSTICS_MAX]]  # (the newest, newest first)
     return {"available": True, "items": rows[:DIAGNOSTICS_MAX], "sites": len(rows),
-            "note": "Errors the engine caught and carried on from (each place that catches one counts it), since the "
-                    "play-test started; the log has their details."}
+            "reported": reported, "reported_total": len(since),
+            "note": "items: errors the engine caught and carried on from since the play-test started, by the place "
+                    "that caught them, with the newest one's type and message. reported: what the engine reported "
+                    "since then (level, code, message, source), newest first."}
 
 
 def snapshot(studio: Any, *, sequence: int, events: int = EVENTS_DEFAULT) -> Doc:
@@ -382,6 +388,7 @@ def _fit(out: Doc) -> Doc:
 
     steps = [("events.items[].payload", payloads), ("game_state.values", part(state, "values")),
              ("quests.quests[].completed_stages", stages), ("diagnostics.items", part(diagnostics, "items", "sites")),
+             ("diagnostics.reported", part(diagnostics, "reported", "reported_total")),
              (f"events.items (oldest first, to the newest {EVENTS_KEPT})", oldest_events(EVENTS_KEPT)),
              ("quests.quests", part(quests, "quests", "defined")), ("game_state.flags", part(state, "flags")),
              ("game_state.counters", part(state, "counters")), ("events.items (oldest first)", oldest_events(0))]
