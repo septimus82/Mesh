@@ -29,6 +29,7 @@ from engine.action_runtime.registry import dispatch_action
 from engine.hd2d import settings as hd2d_settings
 from engine.prefabs import get_prefab_manager
 from engine.route_check import route_problems
+from engine.scene_lifecycle_controller import leave_room
 from engine.scene_loader import document_key
 from engine.scene_runtime.reload_check import RoomEntryError
 from engine.studio_ai import Proposal, StudioAIHost
@@ -284,6 +285,7 @@ class Studio(InspectorMixin, SoundMixin):
         self.playtest: dict[str, Any] | None = None  # the play-test running (D1: engine.runtime_debug), and the last
         self.last_playtest: dict[str, Any] | None = None
         self.playtests_run = 0
+        self.room_error: str | None = None  # the room being edited can't be shown, and why (D3): said until it can
         self._init_inspector()
         self.hd2d = Hd2dView(self)  # the 3D view, used only while the open room is HD-2D
         self.ai = StudioAIHost(self)  # outside tools (AI over MCP, scripts) propose; the person decides
@@ -388,11 +390,21 @@ class Studio(InspectorMixin, SoundMixin):
             get_prefab_manager().put(player)
         self.window.world_controller = WorldController(copy.deepcopy(self.project.world))
 
-    def _reload(self, recenter: bool = False) -> None:
-        """Rebuild the map from the current room's document."""
+    def _reload(self, recenter: bool = False) -> bool:
+        """Rebuild the map from the current room's document. One that can't be shown (D3: refused when it is read, or
+        failed while it was built, undone) leaves the map empty, naming no room, and the documents, their history and
+        the selection untouched; ``room_error`` says which room and why, in every message until it can be: False."""
         self._install_documents()
-        # (editing opens a room that fails validation, empty, so it can be fixed: not the strict entry a game makes)
-        self.window.scene_controller.load_scene(self.project.path(self.project.current), strict=False)
+        controller = self.window.scene_controller
+        label = self.project.label(self.project.current)
+        try:
+            # (editing opens a room that fails validation, empty, so it can be fixed: not the strict entry a game makes)
+            controller.load_scene(self.project.path(self.project.current), strict=False)
+            self.room_error = None
+        except RoomEntryError as err:
+            leave_room(controller)  # (refused, the map would still show what it did: another room, a play-test's)
+            self.room_error = (f"{label} can't be shown ({'; '.join(err.errors[:3])}); your rooms and unsaved changes "
+                               "are kept.")
         self.window.paused = True
         self.tilesets = self.project.room_tilesets()
         self.sheet = min(self.sheet, max(0, len(self.tilesets) - 1))
@@ -406,7 +418,10 @@ class Studio(InspectorMixin, SoundMixin):
             self._center_on_room()
         self.hd2d.room_loaded(recenter)
         self._weather_message()
-        self.window.set_caption(f"Mesh Studio - {self.project.label(self.project.current)}")
+        self.window.set_caption(f"Mesh Studio - {label}" + (" (can't be shown)" if self.room_error else ""))
+        if self.room_error:
+            self._say("")  # (said as an error, not as a refusal: what led here, an edit or a field, was taken)
+        return self.room_error is None
 
     def _weather_message(self, again: bool = False) -> None:
         """Milestone 18B: what's wrong with this room's weather (settings that can't be used, a precipitation map
@@ -608,8 +623,10 @@ class Studio(InspectorMixin, SoundMixin):
 
     # ==================================================================== actions
     def _say(self, text: str, ok: bool = True) -> None:
+        self._refusals += not ok  # (only what this message refuses: a field commit that was taken is never held)
+        if self.room_error and self.room_error not in text:  # (the room being edited still can't be shown)
+            text, ok = f"{text} {self.room_error}".strip(), False
         self.message, self.message_ok, self.message_at = text, ok, time.perf_counter()
-        self._refusals += not ok
         self._rebuild_status()
 
     def select(self, entity_id: str | None) -> None:
@@ -672,12 +689,21 @@ class Studio(InspectorMixin, SoundMixin):
     def switch_room(self, key: str) -> None:
         if not self._settle_fields():
             return
+        left = self.project.current
+        kept = (self.selected, self.place_prefab, self.stroke, self.light, self.panel, self.tool, list(self.cam),
+                self.zoom)
         self.project.current = key
         self.selected, self.place_prefab, self.stroke, self.light = None, None, None, None
         self.panel = "lighting" if self.panel == "lighting" else "inspect"
         if self.tool == "light":
             self.tool = "select"
-        self._reload(recenter=True)
+        if not self._reload(recenter=True) and key != left:  # (D3: back to the room being edited, as it was)
+            failed, self.project.current = self.room_error, left
+            self.selected, self.place_prefab, self.stroke, self.light, self.panel, self.tool, self.cam, self.zoom = kept
+            self._reload()
+            self._rebuild()
+            self._say(f"{failed} Still editing {self.project.label(left)}.", ok=False)
+            return
         self._rebuild()
         self._say(f"Editing {self.project.label(key)}.")
         self._weather_message(again=True)
@@ -1182,14 +1208,8 @@ class Studio(InspectorMixin, SoundMixin):
         """The play-test's room couldn't be entered: back to editing through Stop, as the person left it (the rooms
         and their unsaved changes untouched), with the error in the status line."""
         cause = err.__cause__ or err
-        said = f"The play-test couldn't start: {type(cause).__name__}: {cause}"
-        try:
-            self.stop()
-        except RoomEntryError as again:  # (the room can't be shown for editing either: Studio still stays open)
-            self.window.paused = True
-            self._rebuild()
-            said += f" The room couldn't be shown for editing either ({again})."
-        self._say(said, ok=False)
+        self.stop()  # (a room that can't be shown for editing either: Studio stays open, and says so with this)
+        self._say(f"The play-test couldn't start: {type(cause).__name__}: {cause}", ok=False)
 
     def _note_playtest(self, by: str) -> None:
         """This play-test, for ``engine.runtime_debug``: which one it is, who started it, and where the game's
