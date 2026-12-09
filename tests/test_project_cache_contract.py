@@ -12,6 +12,11 @@ an lru_cache: calls its ``cache_clear``). Every other one is in ``PROJECT_SAFE``
 last project's data (TD0 B-03 "checked and fine", process-wide registries, diagnostics). The list only shrinks: an
 entry whose cache is gone or registered fails, and so does a longer list. A new module-level cache of project data
 registers its clear function instead (the switch test: tests/test_project_switch_caches.py).
+
+What the scan does not see (TD2-S2 leaves it as TD0 defined it): a container changed only by augmented assignment
+(``_CACHE |= ...``) or through another name bound to it; a cache kept as a class attribute; ``lru_cache(...)(fn)``
+written as a call rather than a decorator; an object built at import (``_instance = PrefabManager()``). And
+"registered" means only that a function decorated with ``on_project_changed`` names the cache, not that it clears it.
 """
 
 from __future__ import annotations
@@ -207,7 +212,7 @@ def test_the_project_safe_list_only_shrinks() -> None:
     stale = sorted(key for key in PROJECT_SAFE if key not in found or found[key])
     assert not stale, "Gone, or registered now: delete these from PROJECT_SAFE (and lower PROJECT_SAFE_MAX):\n" + \
         "\n".join(stale)
-    assert len(PROJECT_SAFE) <= PROJECT_SAFE_MAX
+    assert len(PROJECT_SAFE) == PROJECT_SAFE_MAX, "PROJECT_SAFE_MAX is the list's length: lower both together"
 
 
 def test_the_scan_finds_a_cache_and_its_registration() -> None:

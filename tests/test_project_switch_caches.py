@@ -300,10 +300,32 @@ def test_mods(projects: tuple[Path, Path]) -> None:
 
 
 def test_choosing_the_open_project_keeps_the_window_s_objects(projects: tuple[Path, Path]) -> None:
-    """Choosing the project already open keeps the game going: its mods aren't restarted, nor its clock reset."""
+    """Choosing the project already open keeps the game going: nothing is rebuilt or set again, its mods aren't
+    restarted. (Lighting and day/night are set in place on a switch, so they are watched for the call.)"""
     a, _b = projects
     window = _window(a)
-    objects = (window.fx_presets, window.game_state_controller.perk_manager, window.lighting, window.day_night)
+    objects = (window.fx_presets, window.game_state_controller.perk_manager)
+    set_again: list[str] = []
+    window.lighting.apply_project_settings = lambda **_settings: set_again.append("lighting")
+    window.day_night.set_cycle_length_seconds = lambda _seconds: set_again.append("day/night")
     _switch(window, a)
-    assert (window.fx_presets, window.game_state_controller.perk_manager, window.lighting, window.day_night) == objects
-    assert window.mods_log == ["enable a"]
+    kept = (window.fx_presets, window.game_state_controller.perk_manager) == objects
+    assert (set_again, window.mods_log, kept) == ([], ["enable a"], True)
+
+
+def test_a_project_file_that_cannot_be_read_does_not_stop_the_switch(projects: tuple[Path, Path]) -> None:
+    """#890 review: B's pack manifest is a JSON list, so its effect presets can't be built. The switch still ends:
+    B's room is asked for, the rest is B's, and the failure is reported under its code (GAME-007)."""
+    from engine.swallowed_exceptions import read_counts
+
+    a, b = projects
+    _write(b / "packs" / "broken" / "manifest.json", [])
+    window = _window(a)
+    requested: list[str] = []
+    window.request_scene_change = requested.append
+    before = read_counts().get("GAME-007", 0)
+    _switch(window, b)
+    assert (window.switch_room_pending, requested) == (True, ["scenes/start.json"])
+    assert read_counts().get("GAME-007", 0) == before + 1
+    assert window.game_state_controller.perk_manager.get_perk("perk_b") is not None
+    assert (window.plugin_manager.loaded_ids, window.lighting.base_ambient_color) == (["mod_b"], (91, 92, 93, 255))

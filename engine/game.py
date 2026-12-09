@@ -131,7 +131,7 @@ from .services import (
     build_persistence_service,
     build_replay_service,
 )
-from .swallowed_exceptions import _log_swallow
+from .swallowed_exceptions import _log_swallow, record_swallowed
 from .tilemap import TilemapManager
 from .ui import (
     DevBrowserOverlay,
@@ -1055,16 +1055,36 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         presets, perks, lighting and day/night settings, and mods (the last project's are disabled and unloaded
         first). The lighting is set again, not rebuilt, so the room on screen keeps its lights until the new
         project's start room replaces it; the day/night clock's on/off and hour are the new room's, as it is
-        entered. The module-level caches clear themselves (engine.paths._project_changed)."""
-        self.fx_presets = build_fx_preset_registry()
-        perks = PerkManager()
-        perks.load_perks()
-        self.game_state_controller.perk_manager = perks
-        self.lighting.apply_project_settings(**_project_lighting(self.engine_config))
-        _apply_project_ambient(self.lighting, self.engine_config)
-        self.day_night.set_cycle_length_seconds(float(self.engine_config.day_night_cycle_length_seconds))
-        self.plugin_manager.unload_all()
-        self._load_mods()
+        entered. The module-level caches clear themselves (engine.paths._project_changed).
+
+        One that can't be built from the new project's files (a malformed pack manifest) keeps the last project's
+        and is reported (its code, a WARNING, engine.swallowed_exceptions): it never stops the switch (#890)."""
+
+        def fx_presets() -> None:
+            self.fx_presets = build_fx_preset_registry()
+
+        def perks() -> None:
+            manager = PerkManager()
+            manager.load_perks()
+            self.game_state_controller.perk_manager = manager
+
+        def lighting() -> None:
+            self.lighting.apply_project_settings(**_project_lighting(self.engine_config))
+            _apply_project_ambient(self.lighting, self.engine_config)
+            self.day_night.set_cycle_length_seconds(float(self.engine_config.day_night_cycle_length_seconds))
+
+        def mods() -> None:
+            self.plugin_manager.unload_all()
+            self._load_mods()
+
+        for code, what, rebuild in (("GAME-007", "effect presets", fx_presets), ("GAME-008", "perks", perks),
+                                    ("GAME-009", "lighting and day/night settings", lighting), ("GAME-010", "mods", mods)):
+            try:
+                rebuild()
+            except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:  # REASON: malformed project files
+                record_swallowed(code, exc)
+                logger.warning("[Mesh][Project] %s: the new project's %s could not be loaded, the last project's are "
+                               "kept: %s", code, what, exc, exc_info=(type(exc), exc, exc.__traceback__))
 
     def _stop_asset_hot_reload_watcher(self) -> None:
         from engine.asset_hot_reload_watcher import stop_hot_reload_watcher  # noqa: PLC0415
