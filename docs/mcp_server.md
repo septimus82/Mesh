@@ -63,6 +63,7 @@ same for any MCP client.
 - **A Studio that is running but can't be confirmed** (frozen, or its record damaged) still owns the project. The answer says so, and says not to delete its record.
 - **A Studio with its live session turned off** (`MESH_STUDIO_NO_AI_BRIDGE`), or one still starting, owns the project with no record: `problem: "owned_without_session"`. Nothing is written or read as current.
 - **A direct write owns the project** from before it reads the files until they are saved. A Studio opened meanwhile waits a moment for it and then opens on the files as written. If a Studio got there first, the write is refused (`studio_open`); if another tool is writing, `project_busy`.
+- **The `mesh` commands that write a project's files** (`place-npc`, `scene ...`, `world add-scene` and the others in `mesh_cli/write_guard.py`) own the project of every file they write, found the way the command finds it: the path as given, or looked up in the content roots. That holds from any current folder: a command run inside one project that writes another owns the other, and is refused if it is open (#887). A command that writes two projects (`place-npc` also keeps its plan backup in the current folder's `.mesh`) owns both, or is refused.
 
 **When another editor (not Mesh Studio) has the project open:** the file-writing tools (`apply_changes`, `apply_ops`, `create_scene`) and `read_project` refuse with `reason: "other_editor_open"`. That editor's unsaved edits aren't in the files, and it takes no proposals. To go on, close it, or open the project in Mesh Studio.
 
