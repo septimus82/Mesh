@@ -78,7 +78,7 @@ def test_debug_undo_routes_when_editor_inactive() -> None:
     assert called["editor_undo"] == 0
 
 
-def test_ctrl_f3_routes_palette_when_editor_active(monkeypatch) -> None:
+def test_f3_routes_palette_when_editor_active(monkeypatch) -> None:
     controller = _make_controller(editor_active=True, show_debug=True)
     called = {"palette": 0, "debug": 0}
 
@@ -105,7 +105,7 @@ def test_ctrl_f3_routes_palette_when_editor_active(monkeypatch) -> None:
     assert called["debug"] == 0
 
 
-def test_shift_f3_routes_debug_when_editor_inactive(monkeypatch) -> None:
+def test_f3_routes_debug_when_editor_inactive(monkeypatch) -> None:
     controller = _make_controller(editor_active=False, show_debug=False)
     called = {"palette": 0, "debug": 0}
 
