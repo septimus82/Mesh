@@ -691,10 +691,12 @@ def test_a_refused_room_keeps_the_running_rooms_queued_events(game: Game) -> Non
     assert "yard_tick" in _queued(game), _queued(game)
 
 
-def test_a_game_whose_start_room_cant_be_entered_opens_the_main_menu_with_the_error(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """main.py and a project's main.py (scene_flow.start_game): the main menu, the error on screen, not a traceback.
-    No main menu to open: one line naming the room, exit status 1. (``mesh play`` asks for the error itself.)"""
+@pytest.mark.parametrize("failure", ["missing", "invalid_json", "construction"])
+def test_a_game_whose_start_room_cant_be_entered_stops_with_one_clear_line(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], failure: str) -> None:
+    """main.py and a project's main.py (scene_flow.start_game), during the first load: there is no room before it to
+    go back to, so the game stops (the installed product's contract, tests/test_wheel_bundles_engine_data.py): one
+    line naming the room and why in the loader's own words, exit status 1, no traceback after it, no main menu, nothing built."""
     from types import SimpleNamespace
 
     from engine.game_runtime.scene_flow import start_game
@@ -703,24 +705,33 @@ def test_a_game_whose_start_room_cant_be_entered_opens_the_main_menu_with_the_er
     try:
         window.main_menu_overlay.close()
         monkeypatch.setattr(window, "world_controller", None)
-        broken = tmp_path / "start.json"
-        broken.write_text("{", encoding="utf-8")
-        config = SimpleNamespace(main_menu_scene=None, start_scene=str(broken))
+        room = tmp_path / "start.json"
+        if failure == "invalid_json":
+            room.write_text("{", encoding="utf-8")
+            expected = "isn't valid JSON"
+        elif failure == "construction":
+            room.write_text(json.dumps(YARD), encoding="utf-8")
+            expected = "RuntimeError: injected: every object fails"
 
-        assert start_game(window, config) == {}
-        assert window.main_menu_overlay.visible
-        assert any("start.json" in t for t in window.player_hud.active_toasts())
-        with pytest.raises(RoomEntryError, match="start.json"):
-            start_game(window, config, menu_on_failure=False)
+            def always(self: Any, entity: dict[str, Any]) -> Any:
+                raise RuntimeError("injected: every object fails")
 
-        monkeypatch.setattr(window, "main_menu_overlay", None)
+            monkeypatch.setattr(type(window.scene_controller), "_create_sprite", always)
+        else:
+            expected = f"Scene file not found: {room}"  # (as the loader names it)
         capsys.readouterr()
+
         with pytest.raises(SystemExit) as exited:
-            start_game(window, config)
+            start_game(window, SimpleNamespace(main_menu_scene=None, start_scene=str(room)))
+
         assert exited.value.code == 1
         said = capsys.readouterr().err
         ours = [line for line in said.splitlines() if line.startswith("[Mesh] The game couldn't start:")]
-        assert len(ours) == 1 and "start.json" in ours[0] and "Traceback" not in said, said
+        assert len(ours) == 1 and "start.json" in ours[0] and expected in ours[0], said
+        assert said.rstrip().splitlines()[-1] == ours[0], said  # (no exception escapes: nothing printed after it)
+        # A refusal has no traceback at all; a build failure's cause keeps its traceback in the engine log, as in mesh play
+        assert failure == "construction" or "Traceback" not in said, said
+        assert not window.main_menu_overlay.visible and sum(1 for _ in window.scene_controller.all_sprites) == 0
     finally:
         close_window(window)
 

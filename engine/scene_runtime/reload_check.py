@@ -59,7 +59,7 @@ def read(controller: Any, scene_path: str, *, strict: bool = True,
     try:
         scene = load(scene_path, strict=strict)
     except FileNotFoundError as err:
-        reason, detail = "scene_missing", f"{name} doesn't exist" if str(err).startswith("Scene file not found") else str(err)
+        reason, detail = "scene_missing", f"{name} doesn't exist ({err})"  # (the loader's own words: its path)
     except SceneValidationFailed as err:
         reason, detail, errors = "scene_invalid", f"{name} isn't a valid scene: {err.errors[0]}", err.errors
     except SchemaValidationError as err:

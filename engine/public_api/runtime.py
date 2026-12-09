@@ -72,8 +72,8 @@ def run_game(
 
         try:
             window.load_scene(scene_value)
-        except RoomEntryError as err:  # (D3: the main menu, the error on screen)
-            first_room_failed(window, err)
+        except RoomEntryError as err:  # (D3: one line, exit status 1)
+            first_room_failed(err)
         window.run()
 
 

@@ -318,7 +318,7 @@ without a line here.
   empty: the game says which room and why (a toast, the log, diagnostics `scene.room_entry_refused` / `_failed`) and
   stays in, or goes back to, the room it was in; with no room to go back to, an empty room and the main menu. A New
   Game or a loaded save whose room fails never goes back (that room with the other game's state could be saved): no
-  room, saving refused, the main menu. A game whose start room fails opens the main menu with the error. Studio's
+  room, saving refused, the main menu. A game whose start room fails stops with one line naming it (exit 1). Studio's
   Play goes back to editing with the error in the status line.
 - **Room-name card** - config `room_name_card` (off by default): on a real entry into a room (`scene_loaded`'s
   `entered`) its name fades in, holds and fades out at the top centre, clear of the HUD: `true` or `{"seconds_in":
