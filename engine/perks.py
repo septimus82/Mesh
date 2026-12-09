@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .logging_tools import get_logger
-from .paths import resolve_path
+from .paths import project_root, resolve_path
 
 logger = get_logger(__name__)
 
@@ -38,10 +38,9 @@ class PerkManager:
         if global_path.exists():
             self._load_from_file(global_path)
 
-        # 2. Load from packs
-        # We assume packs are in 'packs/' directory relative to CWD for now
+        # 2. Load from the project's packs (its own ``packs/``, not the current folder's: #675)
         # In a real engine this would use the ContentPack system to resolve active packs
-        packs_dir = Path("packs")
+        packs_dir = project_root() / "packs"
         if packs_dir.exists():
             for pack_dir in packs_dir.iterdir():
                 if pack_dir.is_dir():

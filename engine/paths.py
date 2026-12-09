@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from engine.swallowed_exceptions import _log_swallow
 
@@ -66,11 +66,28 @@ def pin_config(config: EngineConfig) -> None:
     _project_changed()
 
 
+def on_project_changed(clear: Callable[[], None]) -> Callable[[], None]:
+    """Register ``clear`` (a decorator) to run whenever the project may be another (``_project_changed``). A module
+    that keeps project data in a module-level cache registers its clear function as it is imported (#719, TD2-S2;
+    tests/test_project_cache_contract.py fails on an unregistered one). A module imported again (tests do) adds its
+    second copy's: both run, so the copy in use is cleared whichever it is."""
+    if clear not in _PROJECT_CACHE_CLEARS:
+        _PROJECT_CACHE_CLEARS.append(clear)
+    return clear
+
+
+_PROJECT_CACHE_CLEARS: list[Callable[[], None]] = []
+
+
 def _project_changed() -> None:
-    """The project may be another now: what was read from the last one is read again (#623: the item database)."""
+    """The project may be another now: what was read from the last one is read again (#623: the item database;
+    #719: every cache registered with ``on_project_changed``). The objects a game window builds from its project
+    are rebuilt by ``GameWindow.on_project_switched``."""
     from engine.inventory import clear_item_database_cache  # noqa: PLC0415
 
     clear_item_database_cache()
+    for clear in list(_PROJECT_CACHE_CLEARS):
+        clear()
 
 
 def _config_signature(config: EngineConfig) -> tuple[str, str]:

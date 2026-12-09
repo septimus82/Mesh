@@ -11,10 +11,17 @@ from .behaviour_event_router_model import (
     compute_dispatch_targets,
     should_fallback_to_primary,
 )
+from .paths import on_project_changed
 
 logger = logging.getLogger(__name__)
 _UNRESOLVED_WARNED: Set[Tuple[str, str]] = set()
 _UNRESOLVED_WARNED_LIMIT = 1024
+
+
+@on_project_changed
+def clear_unresolved_warnings() -> None:
+    """Another project's same unresolved event is warned of again (TD0 B-12)."""
+    _UNRESOLVED_WARNED.clear()
 
 def _get_methods_from_entity(entity: Any) -> Tuple[str, ...]:
     """Return all handler-like methods available on an entity's behaviours."""
