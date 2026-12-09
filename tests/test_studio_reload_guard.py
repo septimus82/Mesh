@@ -24,7 +24,7 @@ from typing import Any
 
 import pytest
 
-from engine import optional_arcade
+from engine import diagnostics, optional_arcade
 from engine.schema_validation import SchemaValidationError
 from tests import test_room_entry_transactional as s1
 from tests.test_room_entry_transactional import _studio_state, _thing
@@ -81,6 +81,13 @@ def _shows_the_error(studio: Any, fault: str, room: str = "Start") -> None:
     assert studio.message_ok is False and EXPECTED[fault] in studio.message and room in studio.message, studio.message
 
 
+def _reported(since: int, fault: str) -> list[str]:
+    """What was reported since diagnostic number ``since`` about a room that couldn't be entered (the diagnostics an
+    AI reads: engine.runtime_debug's ``reported``, the MCP diagnostics)."""
+    code = "scene.room_entry_failed" if fault == "construction" else "scene.room_entry_refused"
+    return [item.message for item in diagnostics.get_sink().since(since) if item.code == code]
+
+
 def _usable(studio: Any) -> None:
     """Studio carries on: editing mode, its UI and input working, the loop running, panels and the AI answering."""
     window = studio.window
@@ -103,7 +110,7 @@ def _empty(studio: Any) -> None:
 def test_an_edit_whose_room_cant_be_shown_keeps_the_edit_and_studio(studio: Any, monkeypatch: pytest.MonkeyPatch,
                                                                      fault: str) -> None:
     studio.select("crate")
-    undo_steps, refusals = len(studio.project._undo), studio._refusals
+    undo_steps, refusals, seq = len(studio.project._undo), studio._refusals, diagnostics.get_sink().seq
     _arm(studio, monkeypatch, fault)
 
     assert studio._edit(lambda doc: {**doc, "entities": [*doc["entities"], _thing("barrel", 300)]}, "Added a barrel.")
@@ -112,6 +119,7 @@ def test_an_edit_whose_room_cant_be_shown_keeps_the_edit_and_studio(studio: Any,
     assert "barrel" in {e["id"] for e in studio.project.scene()["entities"]}, "the edit is kept"
     assert studio.project.is_dirty and len(studio.project._undo) == undo_steps + 1 and studio.selected == "crate"
     _shows_the_error(studio, fault)
+    assert _reported(seq, fault) == [studio.room_error]
     _empty(studio)
     _usable(studio)
     studio.select("crate")  # (the inspector over a room that isn't shown)
@@ -233,6 +241,21 @@ def test_stop_whose_room_cant_be_shown_leaves_nothing_of_the_play_test(studio: A
     monkeypatch.undo()
     studio._reload()
     assert "crate" in _sprites(studio) and studio.message_ok is False  # (the last message stays until the next)
+
+
+@pytest.mark.parametrize("fault", FAULTS)
+def test_a_play_test_that_cant_start_is_reported(studio: Any, monkeypatch: pytest.MonkeyPatch, fault: str) -> None:
+    """Play (F4) over a room that can't be entered goes back to editing (S1); why is in the diagnostics too (#893's
+    review: before, only the status line said it)."""
+    seq = diagnostics.get_sink().seq
+    _arm(studio, monkeypatch, fault)
+
+    studio.play()
+
+    assert studio.mode == "edit" and studio.message.startswith("The play-test couldn't start:")
+    said = _reported(seq, fault)
+    assert len(said) == 1 and said[0].startswith("The play-test couldn't start: Room not entered: start.json"), said
+    assert EXPECTED[fault].split(": ")[-1] in said[0]
 
 
 @pytest.mark.parametrize("fault", FAULTS)

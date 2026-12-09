@@ -26,6 +26,7 @@ import engine.optional_arcade as optional_arcade
 from engine import behaviour_guide, runtime_debug
 from engine import project_ops as ops
 from engine.action_runtime.registry import dispatch_action
+from engine.diagnostics import error as diag_error
 from engine.hd2d import settings as hd2d_settings
 from engine.prefabs import get_prefab_manager
 from engine.route_check import route_problems
@@ -405,6 +406,7 @@ class Studio(InspectorMixin, SoundMixin):
             leave_room(controller)  # (refused, the map would still show what it did: another room, a play-test's)
             self.room_error = (f"{label} can't be shown ({'; '.join(err.errors[:3])}); your rooms and unsaved changes "
                                "are kept.")
+            self._report_room(err, self.room_error)
         self.window.paused = True
         self.tilesets = self.project.room_tilesets()
         self.sheet = min(self.sheet, max(0, len(self.tilesets) - 1))
@@ -422,6 +424,13 @@ class Studio(InspectorMixin, SoundMixin):
         if self.room_error:
             self._say("")  # (said as an error, not as a refusal: what led here, an edit or a field, was taken)
         return self.room_error is None
+
+    @staticmethod
+    def _report_room(err: RoomEntryError, message: str) -> None:
+        """A room that couldn't be entered, in the diagnostics an AI reads, as a game's is (``reload_check.report``)."""
+        diag_error("scene.room_entry_refused" if err.stage == "preflight" else "scene.room_entry_failed", message,
+                   "engine.studio", location=err.scene_path,
+                   context={"reason": err.reason, "stage": err.stage, "errors": err.errors[:10]})
 
     def _weather_message(self, again: bool = False) -> None:
         """Milestone 18B: what's wrong with this room's weather (settings that can't be used, a precipitation map
@@ -1208,6 +1217,7 @@ class Studio(InspectorMixin, SoundMixin):
         """The play-test's room couldn't be entered: back to editing through Stop, as the person left it (the rooms
         and their unsaved changes untouched), with the error in the status line."""
         cause = err.__cause__ or err
+        self._report_room(err, f"The play-test couldn't start: {err}")
         self.stop()  # (a room that can't be shown for editing either: Studio stays open, and says so with this)
         self._say(f"The play-test couldn't start: {type(cause).__name__}: {cause}", ok=False)
 
