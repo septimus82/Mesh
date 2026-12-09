@@ -122,10 +122,12 @@ def _scene_file(a: argparse.Namespace) -> list[Path]:
     return _found(a.scene_path)
 
 
-def _content_root(_a: argparse.Namespace) -> list[Path]:
+def _new_pack(a: argparse.Namespace) -> list[Path]:
+    # the pack folder in the first content root, as pack_commands makes it: ``roots[0] / pack_id`` (so an absolute id,
+    # or one with "..", is wherever it names)
     from engine.paths import get_content_roots  # noqa: PLC0415
 
-    return get_content_roots()[:1]
+    return [root / str(a.pack_id) for root in get_content_roots()[:1]]
 
 
 # The PlanExecutor writers (place-npc, add-puzzle, edit-scene) also write the plan's backup and history in HERE/.mesh.
@@ -141,7 +143,7 @@ DESTINATIONS: dict[str, Callable[[argparse.Namespace], list[Path]]] = {
     "place-prefab": lambda a: _given(a.into),
     "polish": _polish,
     "lock-packs": lambda a: _given(a.out or "content.lock.json"),
-    "init-content-pack": _content_root,
+    "init-content-pack": _new_pack,
     "world add-scene": lambda a: _found(a.world_path),
     "world link-scenes": lambda a: [*_found(a.from_scene), *_found(a.to_scene)],
     "room scaffold": lambda a: [*_found(a.world), *_found(a.from_scene), *_found(a.to_scene)],
@@ -161,9 +163,9 @@ DESTINATIONS: dict[str, Callable[[argparse.Namespace], list[Path]]] = {
 }  # every other scene handler: its scene_path, looked up in the content roots
 
 
-def destinations(args: argparse.Namespace) -> list[Path]:
-    """The files (or folders) a writing command writes, found as the command finds them; the current folder if it
-    names none (so a command that is refused for lack of its target is still refused where it runs)."""
+def destination_rule(args: argparse.Namespace) -> Callable[[argparse.Namespace], list[Path]]:
+    """The ``DESTINATIONS`` rule of a writing command. A writer with none raises ``KeyError`` here, before anything is
+    written (``tests/test_cli_write_guard.py`` checks every writer the parser has)."""
     command, func = args.command, getattr(getattr(args, "func", None), "__name__", "")
     find = (DESTINATIONS.get(func) or DESTINATIONS.get(f"{command} {getattr(args, f'{command}_command', None)}")
             or DESTINATIONS.get(command))
@@ -171,7 +173,13 @@ def destinations(args: argparse.Namespace) -> list[Path]:
         if func not in WRITE_SCENE_HANDLERS:
             raise KeyError(f"mesh_cli.write_guard: no DESTINATIONS rule for the writer {command!r} ({func or '-'})")
         find = _scene_file
-    return find(args) or [HERE]
+    return find
+
+
+def destinations(args: argparse.Namespace) -> list[Path]:
+    """The files (or folders) a writing command writes, found as the command finds them; the current folder if it
+    names none (so a command that is refused for lack of its target is still refused where it runs)."""
+    return destination_rule(args)(args) or [HERE]
 
 
 def own_for_write(args: argparse.Namespace) -> tuple[bool, list[Any]]:
@@ -188,8 +196,9 @@ def own_for_write(args: argparse.Namespace) -> tuple[bool, list[Any]]:
         for root in roots:  # (in DESTINATIONS order: the current folder's project last)
             held.append(po.acquire(root, po.AUTHORING, wait=0.5))
     except (po.OwnedElsewhere, po.OwnershipUnavailable) as exc:
-        for owner in held:
-            owner.release()
         print("[Mesh][CLI] " + po.refused_write(str(args.command), exc))
-        return False, []
-    return True, held
+    finally:
+        if len(held) < len(roots):  # (refused, or interrupted while taking them: none is kept)
+            for owner in held:
+                owner.release()
+    return (True, held) if len(held) == len(roots) else (False, [])
