@@ -4396,12 +4396,11 @@ def set_scatter(scene: Doc, scatter: Any) -> Doc:
 
     if not isinstance((scene.get("settings") or {}).get("hd2d"), dict):
         raise OpError("This room isn't an HD-2D room, so it has nothing to scatter on.")
-    old = scene["settings"]["hd2d"].pop("scatter", None)  # (not copied only to be replaced: thousands of rows)
-    try:
-        out = copy.deepcopy(scene)
-    finally:
-        if old is not None:
-            scene["settings"]["hd2d"]["scatter"] = old
+    # The old scatter is not copied only to be replaced (thousands of rows), and the caller's scene is left as it was:
+    # its key order too (A-20a), so the copy is taken of a shallow view without it.
+    settings = scene["settings"]
+    view = {**scene, "settings": {**settings, "hd2d": {k: v for k, v in settings["hd2d"].items() if k != "scatter"}}}
+    out = copy.deepcopy(view)
     hd2d = _hd2d_block(out)
     try:
         result = stored(parse_scatter(scatter))
