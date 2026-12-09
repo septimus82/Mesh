@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import engine.optional_arcade as optional_arcade
 
 from ..input_bindings import known_actions, snapshot_bindings
+from ..logging_tools import get_logger
 from ..ui import UIElement
 from .base import Behaviour
 from .registry import register_behaviour
@@ -13,6 +14,9 @@ if TYPE_CHECKING:
     from arcade import Sprite
 
     from ..game import GameWindow
+
+logger = get_logger(__name__)
+
 
 @register_behaviour("MainMenuBehaviour", description="Handles the main menu logic and rendering.")
 class MainMenuBehaviour(Behaviour):
@@ -173,8 +177,18 @@ class MainMenuBehaviour(Behaviour):
 
     def _start_new_game_impl(self) -> None:
         print("[Mesh][MainMenu] Starting new game...")
-        # Reset state
-        self.window.game_state_controller.replace_state({})
+        from ..game_state_controller import reset_session  # noqa: PLC0415
+
+        try:  # (a clean game state and none of the last session's window state: C-06)
+            reset_session(self.window)
+        except Exception as exc:  # the old game must not go on as a "new" one (MAIN-001): refused, reported
+            from ..diagnostics import error as diag_error  # noqa: PLC0415
+
+            logger.exception("[Mesh][MainMenu] New game refused: the last game could not be cleared")
+            diag_error("main_menu.new_game_refused",
+                       f"New Game refused: the last game's state could not be cleared ({type(exc).__name__}: {exc})",
+                       "engine.behaviours.main_menu")
+            return
         # Load start scene
         start_scene = self.window.engine_config.start_scene
         self.window.request_scene_change(start_scene)
