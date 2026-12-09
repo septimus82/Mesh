@@ -1206,6 +1206,7 @@ class Studio(InspectorMixin, SoundMixin):
         except RoomEntryError as err:  # (D3: the room couldn't be entered; it was refused or undone)
             self._play_failed(err)
             return
+        self.room_error = None  # (its room was entered: no edit-time failure said over the play-test)
         self.window.paused = False
         self._fade_overhead()
         self._build_play_ui()

@@ -318,3 +318,122 @@ def test_studio_opens_on_a_room_that_cant_be_shown(tmp_path: Path, monkeypatch: 
             opened.release_project()
         dispose_game_window(window)
         clear_launched_project_root()
+
+
+@pytest.mark.parametrize("fault", FAULTS)
+def test_a_play_test_that_enters_its_room_doesnt_carry_an_edit_time_error(studio: Any, monkeypatch: pytest.MonkeyPatch,
+                                                                          fault: str) -> None:
+    """An edit-time failure that has passed (Play enters the room): the play-test's messages don't repeat it."""
+    _arm(studio, monkeypatch, fault)
+    studio._edit(lambda doc: {**doc, "entities": [*doc["entities"], _thing("barrel", 300)]}, "Added a barrel.")
+    assert studio.room_error
+
+    studio.play()
+
+    assert studio.mode == "play" and studio.room_error is None
+    studio._say("Saved the flags.")
+    assert studio.message == "Saved the flags." and studio.message_ok
+    studio.stop()
+    assert studio.mode == "edit" and studio.room_error is None and "barrel" in _sprites(studio)
+
+
+@pytest.mark.parametrize("fault", ["format", "construction"])
+def test_mesh_edit_opens_studio_on_a_start_room_that_cant_be_shown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                   fault: str) -> None:
+    """``mesh edit`` (engine.game_launch.launch_editor) loads the start room before Studio opens. A room saved broken
+    (the scene format refuses it; nothing checks rooms on save) or one whose build fails used to stop the launch there
+    ("Failed to load scene", exit 1): Studio never opened, so the room couldn't be fixed in it."""
+    from engine import game_launch
+    from engine.project_scaffold import create_project
+    from engine.repo_root import clear_launched_project_root
+    from engine.scene_controller_core import SceneController
+    from tests._game_window_live import dispose_game_window
+
+    root = tmp_path / "game"
+    create_project(root, "Game", template_id="blank")
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("MESH_SAVE_DIR", str(tmp_path / "saves"))
+    monkeypatch.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
+    monkeypatch.setenv("MESH_STUDIO_WINDOWED", "1")
+    monkeypatch.delenv("MESH_LEGACY_EDITOR", raising=False)
+    start = root / "packs" / "core_regions" / "scenes" / "start.json"
+    room = json.loads(start.read_text(encoding="utf-8"))
+    room["entities"] = [*room["entities"], _thing("crate", 200)]
+    broken = {"on": True}
+    if fault == "format":
+        room["name"] = 5  # (the scene format wants text)
+    else:
+        real_create = SceneController._create_sprite
+
+        def create(self: Any, entity: dict[str, Any]) -> Any:
+            if broken["on"]:
+                raise RuntimeError("injected: _create_sprite failed")
+            return real_create(self, entity)
+
+        monkeypatch.setattr(SceneController, "_create_sprite", create)
+    start.write_text(json.dumps(room), encoding="utf-8")
+    windows: list[Any] = []
+    seen: dict[str, Any] = {}
+    build_window = game_launch.GameWindow.__init__
+
+    def capture(self: Any, *args: Any, **kwargs: Any) -> None:
+        build_window(self, *args, **kwargs)
+        self.audio.set_muted(True)
+        windows.append(self)
+
+    def run(self: Any) -> None:  # (the loop, never entered: what the person would find, then a fix and Ctrl+S)
+        studio = self.studio
+        seen.update(error=studio.room_error, sprites=_sprites(studio), mode=studio.mode)
+        broken["on"] = False
+        studio._edit(lambda doc: {**doc, "name": "Start"}, "Renamed the room.")
+        seen.update(fixed=_sprites(studio), after=studio.room_error, saved=studio.save())
+        seen["on_disk"] = json.loads(start.read_text(encoding="utf-8"))
+
+    monkeypatch.setattr(game_launch.GameWindow, "__init__", capture)
+    monkeypatch.setattr(game_launch.GameWindow, "run", run)
+    try:
+        assert game_launch.launch_editor(project_root=root, open_tile_paint=False) == 0
+    finally:
+        for window in windows:
+            dispose_game_window(window)
+        clear_launched_project_root()
+
+    expected = "/name: " if fault == "format" else "RuntimeError: injected: _create_sprite failed"
+    assert seen["mode"] == "edit" and seen["sprites"] == [] and expected in seen["error"], seen
+    assert "crate" in seen["fixed"] and seen["after"] is None, "fixed in Studio: the room is shown"
+    assert seen["saved"] is True and seen["on_disk"]["name"] == "Start" and "crate" in {
+        e["id"] for e in seen["on_disk"]["entities"]}
+
+
+def test_the_legacy_editor_still_refuses_a_start_room_that_cant_be_entered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                           capsys: pytest.CaptureFixture[str]) -> None:
+    """``MESH_LEGACY_EDITOR=1``: unchanged, the launch reports the room and exits with status 1."""
+    from engine import game_launch
+    from engine.project_scaffold import create_project
+    from engine.repo_root import clear_launched_project_root
+    from tests._game_window_live import dispose_game_window
+
+    root = tmp_path / "game"
+    create_project(root, "Game", template_id="blank")
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("MESH_SAVE_DIR", str(tmp_path / "saves"))
+    monkeypatch.setenv("MESH_LEGACY_EDITOR", "1")
+    start = root / "packs" / "core_regions" / "scenes" / "start.json"
+    start.write_text(json.dumps({**json.loads(start.read_text(encoding="utf-8")), "name": 5}), encoding="utf-8")
+    windows: list[Any] = []
+    build_window = game_launch.GameWindow.__init__
+
+    def capture(self: Any, *args: Any, **kwargs: Any) -> None:
+        build_window(self, *args, **kwargs)
+        self.audio.set_muted(True)
+        windows.append(self)
+
+    monkeypatch.setattr(game_launch.GameWindow, "__init__", capture)
+    monkeypatch.setattr(game_launch.GameWindow, "run", lambda self: pytest.fail("the legacy editor opened"))
+    try:
+        assert game_launch.launch_editor(project_root=root, open_tile_paint=False) == 1
+    finally:
+        for window in windows:
+            dispose_game_window(window)
+        clear_launched_project_root()
+    assert "[Mesh][CLI] Failed to load scene 'packs/core_regions/scenes/start.json': Room not entered:" in capsys.readouterr().out
