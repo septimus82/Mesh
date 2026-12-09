@@ -50,7 +50,7 @@ When there is no Studio to ask, the tools refuse the same way the other Studio t
 | `game_state` | `flags`, `counters`, `values` (the game's variables; `GameState` keeps `values` and `variables` as one mapping), `chapter` and `playtime_seconds`. |
 | `quests` | Each defined quest (`defined`; the first 100 are `listed`): `status`, `current_stage`, `awaiting_stage`, `completed_stages` (the first 50) with `completed_stages_total` (all of them), `total_stages`, `auto_start` and `touched` (which quest was progressed last: the active quest with the highest is the one the HUD pins; 0 if never). These come from the quest records the game keeps. A quest the game hasn't touched reads `inactive`, which is what the quest manager would create. Reading never creates the record. |
 | `events` | This play-test's events, oldest first: `seq`, `type`, `entity`, `scene`, `time` and `payload`. `seq` numbers every event the game has emitted, in order. `made_this_playtest`, `no_longer_kept` (the game keeps its last 50) and `last_seq` let you see what happened between two snapshots. `events` (0–50) caps how many are listed. |
-| `diagnostics` | Errors the engine caught and carried on from since the play-test started, newest first: `site`, `count` and `last_seen`. They come from `engine/swallowed_exceptions`, which every catch site counts. The log has the details. |
+| `diagnostics` | `items`: errors the engine caught and carried on from since the play-test started, newest first (at most 20; `sites` counts them all): `site`, `count`, `last_seen`, and the newest one's exception `type` and `message` (200 characters at most). They come from `engine/swallowed_exceptions`, which every catch site counts. `reported`: what the engine reported to `engine/diagnostics` since the play-test started, newest first (at most 20; `reported_total` counts them all): `level`, `code`, `message`, `source` and any `location` and `context`, for example a behaviour that failed to start (`behaviours.construction_failed`, naming the behaviour, the entity and the exception). |
 | `studio` | What Studio has open, not what the game is doing: `mode` (`editing` or `playing`), `edited_room`, `unsaved_changes`, `revision`, and the person's permissions: `ai_playtest_control` (start and stop) and `ai_gameplay_control` (play, D2). Play-testing never changes it. |
 | `playtest` | `id`, `number`, `started_at`, `started_by` (`person` or `ai`) and `stopped_at`. |
 | `sequence`, `time` | The snapshot's own number (each read is counted) and when it was taken. |
@@ -65,7 +65,7 @@ When there is no Studio to ask, the tools refuse the same way the other Studio t
     1. event payloads;
     2. `game_state.values`;
     3. quests' completed stages;
-    4. diagnostics;
+    4. diagnostics' `items`, then their `reported`;
     5. the oldest events, down to the newest 10;
     6. the quest list;
     7. flags;
@@ -224,7 +224,9 @@ belongs to Studio's document, not to the game.
  "diagnostics": {
   "available": true,
   "items": [],
-  "note": "Errors the engine caught and carried on from (each place that catches one counts it), since the play-test started; the log has their details.",
+  "note": "items: errors the engine caught and carried on from since the play-test started, by the place that caught them, with the newest one's type and message. reported: what the engine reported since then (level, code, message, source), newest first.",
+  "reported": [],
+  "reported_total": 0,
   "sites": 0
  },
  "dialogue": {
@@ -379,7 +381,9 @@ talk, Down and E to choose "I'll light it." The next snapshot shows the flag and
  "diagnostics": {
   "available": true,
   "items": [],
-  "note": "Errors the engine caught and carried on from (each place that catches one counts it), since the play-test started; the log has their details.",
+  "note": "items: errors the engine caught and carried on from since the play-test started, by the place that caught them, with the newest one's type and message. reported: what the engine reported since then (level, code, message, source), newest first.",
+  "reported": [],
+  "reported_total": 0,
   "sites": 0
  },
  "dialogue": {
@@ -661,7 +665,9 @@ is the `scene_transition` that took it there, and `studio.edited_room` is still 
  "diagnostics": {
   "available": true,
   "items": [],
-  "note": "Errors the engine caught and carried on from (each place that catches one counts it), since the play-test started; the log has their details.",
+  "note": "items: errors the engine caught and carried on from since the play-test started, by the place that caught them, with the newest one's type and message. reported: what the engine reported since then (level, code, message, source), newest first.",
+  "reported": [],
+  "reported_total": 0,
   "sites": 0
  },
  "dialogue": {
@@ -1014,9 +1020,9 @@ That report was accurate. It was a real engine bug:
   - `GameplayEventBus` (`engine/gameplay_event_bus.py`) isn't attached to the game window, so there is nothing of
     its to read.
   - An event's `scene` is whatever its payload names, often `null`.
-- **Errors are counts, not messages:** diagnostics count the errors the engine caught, by catch site. The messages
-  and tracebacks are in the log, which D1 doesn't read. Errors that end the game aren't caught, so they aren't
-  listed.
+- **Errors are counted by catch site, with the newest one only:** each site shows its count and its newest exception's
+  type and message. Earlier messages and the tracebacks are in the log: a site's first error is logged at WARNING in
+  one line, its traceback only at DEBUG. Errors that end the game aren't caught, so they aren't listed.
 - **Pixels, not metres:** the player's position is the sprite's centre in pixels. An HD-2D room reports the same 2D
   ground position.
 - **Watching means polling:** a snapshot is one moment. To follow a change, compare `events.last_seq` and

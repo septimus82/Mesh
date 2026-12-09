@@ -1213,14 +1213,16 @@ class Studio(InspectorMixin, SoundMixin):
 
     def _note_playtest(self, by: str) -> None:
         """This play-test, for ``engine.runtime_debug``: which one it is, who started it, and where the game's
-        event count and the engine's caught-error counts stood (what the play-test makes is what comes after)."""
-        from engine import swallowed_exceptions  # noqa: PLC0415
+        event count, the engine's caught-error counts and its diagnostics stood (what the play-test makes is what
+        comes after)."""
+        from engine import diagnostics, swallowed_exceptions  # noqa: PLC0415
 
         bus = getattr(self.window, "event_bus", None)
         self.playtests_run += 1
         self.playtest = {"id": uuid.uuid4().hex[:12], "number": self.playtests_run, "started_at": round(time.time(), 3),
                          "started_by": by, "events_before": getattr(bus, "emitted", None),
-                         "caught_before": swallowed_exceptions.read_counts()}
+                         "caught_before": swallowed_exceptions.read_counts(),
+                         "diagnostics_before": diagnostics.get_sink().seq}
 
     def ai_start_playtest(self) -> dict[str, Any]:
         """D1: an AI asks to play-test (``StudioAIHost`` has checked the person allowed it). As Play (F4), from
