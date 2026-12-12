@@ -7,6 +7,8 @@ import mesh_cli
 def test_cli_room_scaffold_creates_scene_init_tilemap_applies_stamp_and_links_world(tmp_path: Path, capsys) -> None:
     # tmp_path is the world's project (room scaffold finds its files there and refuses a world in none: S9c)
     (tmp_path / "config.json").write_text("{}\n", encoding="utf-8")
+    (tmp_path / "assets").mkdir()  # (and its prefab list, which the stamp's prefabs are checked against: #900 F2)
+    (tmp_path / "assets" / "prefabs.json").write_text("[]\n", encoding="utf-8")
     world_path = tmp_path / "world.json"
     from_scene = tmp_path / "from.json"
     to_scene = tmp_path / "to_room.json"
