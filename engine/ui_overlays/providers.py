@@ -5,6 +5,7 @@ from typing import Any, Dict, Sequence, cast
 import engine.optional_arcade as optional_arcade
 from engine.asset_hot_reload_watcher import is_hot_reload_enabled
 from engine.logging_tools import get_logger
+from engine.player_identity import is_player_payload
 from engine.swallowed_exceptions import _log_swallow
 
 _OVERLAY_PERF_LOCK = Lock()
@@ -1020,7 +1021,7 @@ def command_palette_provider(window: Any) -> dict[str, Any]:
                         ents = authored.get("entities")
                         if isinstance(ents, list):
                             for e in ents:
-                                if isinstance(e, dict) and str(e.get("prefab_id") or "") == "player":
+                                if is_player_payload(e):  # (engine.player_identity: tag, tags, the shared player or a PlayerController)
                                     try:
                                         player_pos = (float(e.get("x", 0.0)), float(e.get("y", 0.0)))
                                     except _PROVIDER_FALLBACK_EXCEPTIONS:
