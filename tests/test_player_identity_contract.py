@@ -1,33 +1,36 @@
-"""Who is the player, by every rule the engine has (TD2-S5, B-01 / C-10, owner decision D1): the variant matrix.
+"""Who is the player: one rule, every layer (TD2-S5; B-01, C-10; owner decision D1). The contract test.
 
-Phase A records what each existing rule says today about each variant, so the disagreement is on file before any rule
-changes; Phase B turns ``TODAY`` into the contract every layer must meet. A rule written inline at its sites is
-evaluated here as the expression those sites hold, and the test first checks each site still holds that exact text
-(``_pinned``), so a site that changes its rule fails here instead of drifting from the matrix silently.
+The rule (engine/player_identity.py): ``player`` in any case as the tag or in the tags list; kept for compatibility, a
+Studio room's thin ``prefab_id: "player"`` reference (authored data) and a PlayerController (lowest priority); never a
+multiplayer peer's avatar. Phase A (d557b14d) recorded that the 12 rules this replaced disagreed on every variant.
+
+Each layer is asked as its code asks: the helpers' real callers where they can run here, and for each site that
+decides inline, that it still calls the helper (``SITES``); B-01's grep finds no rule of its own anywhere.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable
 
 import pytest
 
+from engine import project_ops as ops
 from engine.entity_paint_mode import is_player_entity
-from engine.project_ops import legacy_player
+from engine.player_identity import REMOTE_AVATAR, find_player_sprite, is_player, is_player_payload
 from engine.scene_entity_gating import is_player_entity_payload
 from engine.scene_entity_store_controller import SceneEntityStoreController
 from engine.tooling.health_defaults import _is_player as health_defaults_is_player
 from engine.tooling_runtime.macro_apply_report import _find_player_pos
-from engine.validators.spawn_placeholder_safety_validator import _non_empty_str
+from mesh_net.scene_room import ignored
 
 pytestmark = pytest.mark.fast
 
 REPO = Path(__file__).resolve().parents[1]
 
 # --- the variants -----------------------------------------------------------------------------------------------
-# One authored entity each (an ``id`` that doesn't contain "player", so no id-based rule fires by accident).
-ONE = {
+ONE = {  # one authored entity each; an id without "player" in it, so no id-based fallback fires by accident
     "tag player": {"id": "hero", "x": 5.0, "y": 7.0, "tag": "player"},
     "tag Player": {"id": "hero", "x": 5.0, "y": 7.0, "tag": "Player"},
     "tags [player]": {"id": "hero", "x": 5.0, "y": 7.0, "tags": ["player"]},
@@ -35,195 +38,186 @@ ONE = {
     "prefab_id player only": {"id": "hero", "x": 5.0, "y": 7.0, "prefab_id": "player"},
     "PlayerController only": {"id": "hero", "x": 5.0, "y": 7.0, "behaviours": ["PlayerController"]},
 }
-# Two authored players: which one a rule takes (finders take the first; a predicate accepts both).
 TWO = [{"id": "hero_a", "x": 1.0, "y": 1.0, "tag": "player"}, {"id": "hero_b", "x": 2.0, "y": 2.0, "tag": "player"}]
-# A mesh_net client's room: every avatar is spawned from the room's player template (mesh_net/scene_client.py
-# SceneView._spawn), so each carries tag "player". The peer's was spawned first; the local avatar is net_player_1.
-LOCAL, PEER = "net_player_1", "net_player_2"
+# Every scanned project's shared player prefab (project_ops.player_prefab_entry): what a thin reference resolves to.
+SHARED_PLAYER = {"tag": "player", "behaviours": ["PlayerController", "CameraFollow"]}
 
 
-class PlayerController:  # (find_primary_player_sprite matches the runtime behaviour by class name)
+class PlayerController:  # (the runtime rule matches the running behaviour by class name)
     pass
 
 
+def resolved(entity: dict[str, Any]) -> dict[str, Any]:
+    """As engine.prefabs.PrefabManager.resolve: the prefab's entity, then the room's own fields over it."""
+    return {**SHARED_PLAYER, **entity} if entity.get("prefab_id") == "player" else dict(entity)
+
+
 def sprite_of(entity: dict[str, Any]) -> SimpleNamespace:
-    """The runtime attributes the identity rules read, as entity_factory._create_sprite sets them (pinned below). A
-    ``prefab_id`` entity is shown unresolved: what the reference alone contributes (every scanned project's shared
-    ``player`` prefab carries ``tag: "player"`` and PlayerController, so resolved it is the "tag player" row)."""
-    tags = [t for t in entity.get("tags") or [] if isinstance(t, str) and t]
-    if isinstance(entity.get("tag"), str) and entity["tag"] and entity["tag"] not in tags:
-        tags.insert(0, entity["tag"])
-    behaviours = [PlayerController() for b in entity.get("behaviours") or [] if b == "PlayerController"]
-    return SimpleNamespace(mesh_id=entity.get("id"), mesh_tag=entity.get("tag"), mesh_tags=tags,
-                           mesh_entity_data=entity, mesh_behaviours_runtime=behaviours)
+    """The attributes the runtime rule reads, as entity_factory._create_sprite sets them from the resolved entity."""
+    data = resolved(entity)
+    tags = [t for t in data.get("tags") or [] if isinstance(t, str) and t]
+    if isinstance(data.get("tag"), str) and data["tag"] and data["tag"] not in tags:
+        tags.insert(0, data["tag"])
+    return SimpleNamespace(mesh_id=data.get("id"), mesh_tag=data.get("tag"), mesh_tags=tags, mesh_entity_data=data,
+                           mesh_behaviours=[b for b in data.get("behaviours") or [] if isinstance(b, str)],
+                           mesh_behaviours_runtime=[PlayerController() for b in data.get("behaviours") or []
+                                                    if b == "PlayerController"])
 
 
-def _pinned(path: str, *texts: str) -> None:
-    source = (REPO / path).read_text(encoding="utf-8")
-    for text in texts:
-        assert text in source, f"{path} no longer holds the rule this matrix evaluates: {text!r}"
+def room(*sprites: Any) -> SimpleNamespace:
+    """A scene controller as the finder sees it, with its real entity store."""
+    controller = SimpleNamespace(all_sprites=list(sprites))
+    controller.entities = SceneEntityStoreController(controller)
+    controller._find_player_sprite = lambda: controller.entities.find_primary_player_sprite(controller)
+    return controller
 
 
-# --- the rules, as they are today ---------------------------------------------------------------------------------
-# name -> (layer, where, predicate over one authored entity or one runtime sprite)
-Payload = Callable[[dict[str, Any]], bool]
-Runtime = Callable[[Any], bool]
-
-EXACT_TAG_SITES = [  # payload: e.get("tag") == "player", case-sensitive, tags and prefab_id ignored
-    ("engine/studio.py", 'if entity.get("tag") == "player":'),
-    ("engine/studio.py", 'player = next((e for e in ops.entities(target_scene) if e.get("tag") == "player"), None)'),
-    ("engine/studio_inspector.py", 'elif entity.get("tag") == "player" and self.project.player is None:'),
-    ("engine/studio_project.py", 'if entity.get("tag") == "player":'),
-    ("engine/project_ops.py", 'if entity.get("tag") == "player":'),
-    ("engine/project_ops.py", 'next((e for e in entities(scene) if e.get("tag") == "player"), None)'),
-    ("engine/hd2d/starter_village.py", 'if e.get("tag") == "player")'),
-    ("engine/project_templates.py", 'if e.get("tag") == "player")'),
-    ("engine/mcp_server/tools.py", 'players = [e for e in resolved if str(e.get("tag") or "") == "player"]'),
-    ("mesh_net/scene_room.py", 'templates = [e for e in scene["entities"] if e.get("tag") == "player"]'),
-    ("mesh_net/scene_room.py", 'players = [e for e in entities if e.get("tag") == "player"]'),
-]
-TAG_OR_PREFAB_SITES = [  # payload: exact tag, or the shared player's prefab_id
-    ("engine/project_ops.py", 'if entity.get("tag") == "player" or entity.get("prefab_id") == PLAYER_PREFAB:'),
-    ("engine/project_ops.py", 'elif e.get("prefab_id") == "player" or e.get("tag") == "player":'),
-    ("engine/studio_hd2d.py", 'player = next((e for e in ops.entities(scene) if e.get("tag") == "player"'),
-]
-PREFAB_OR_TAGS_SITES = [  # payload: prefab_id, or exact "player" in tags; the tag field ignored
-    ("mesh_cli/verify_steps/pipeline.py", 'if pid == "player" or (isinstance(tags, list) and "player" in tags):'),
-    ("engine/tooling_runtime/macro_apply_report.py",
-     'if pid == "player" or (isinstance(tags, list) and "player" in tags):'),
-]
-EXACT_MESH_TAG_SITES = [  # runtime: sprite.mesh_tag == "player", case-sensitive, mesh_tags ignored
-    ("engine/behaviours/health.py", 'if self._use_player_stats and getattr(entity, "mesh_tag", "") == "player":'),
-    ("engine/behaviours/health.py", 'if self._use_player_stats and getattr(self.entity, "mesh_tag", "") == "player":'),
-    ("engine/behaviours/combat.py", 'and getattr(entity, "mesh_tag", "") == "player":'),
-    ("engine/behaviours/combat.py", 'if getattr(self.entity, "mesh_tag", "") == "player":'),
-    ("engine/behaviours/animator.py", 'if getattr(self.entity, "mesh_tag", None) == "player":'),
-    ("engine/hd2d/runtime.py", 'if getattr(sprite, "mesh_tag", None) == "player" or hasattr(sprite, "mesh_hd2d_floor"):'),
-    ("mesh_net/scene_client.py", 'template = next(s for s in sprites if getattr(s, "mesh_tag", None) == "player")'),
-]
-ENTITY_DATA_TAG_SITES = [  # runtime: the sprite's authored data's exact tag
-    ("engine/studio.py", 'if (getattr(s, "mesh_entity_data", None) or {}).get("tag") == "player"), None)'),
-    ("tooling/scene_snapshot.py", 'if (getattr(sprite, "mesh_entity_data", None) or {}).get("tag") == "player":'),
-]
-EPISODE_SITE = ("mesh_cli/episode.py",
-                'if not player_entity_id and ("player" in entity.mesh_tags or "player" in entity_id.lower()):')
-SHARED_PLAYER_PREFAB_TAGS = ["player"]  # project_ops.player_prefab_entry: the shared player's prefab-level tags
+def _pasting_refused(entity: dict[str, Any]) -> bool:
+    try:
+        ops.paste_entity({"entities": []}, "room", entity, 0.0, 0.0)
+    except ops.OpError:
+        return True
+    return False
 
 
-def _episode(entity: dict[str, Any]) -> bool:
-    # mesh_cli/episode.py builds mesh_tags from the *prefab's* tags only (the entity's tag and tags are ignored), then
-    # falls back to an id containing "player".
-    prefab_tags = SHARED_PLAYER_PREFAB_TAGS if entity.get("prefab_id") == "player" else []
-    return "player" in prefab_tags or "player" in str(entity.get("id")).lower()
+def _runs_as_template(entity: dict[str, Any]) -> bool:
+    """mesh_net: a room's server runs the player template's CameraFollow; anyone else's is ignored."""
+    probe = {**entity, "behaviours": [*(entity.get("behaviours") or []), "CameraFollow"]}
+    return "CameraFollow" not in ignored({"entities": [probe]})
 
 
-def _finder(sprites: list[Any]) -> Any:
-    return SceneEntityStoreController(SimpleNamespace(all_sprites=sprites)).find_primary_player_sprite(None)
-
-
-PAYLOAD_RULES: dict[str, tuple[str, Payload]] = {
-    "R2 is_player_entity_payload": ("scene_entity_gating (flags, room memory, saved world, #750)",
-                                    is_player_entity_payload),
-    "R3 is_player_entity": ("entity_paint_mode (palette, scene_runtime authoring: 91 refs)", is_player_entity),
-    "R4 exact tag": ("Studio, project_ops, starter, templates, MCP lint, mesh_net templates (R7)",
-                     lambda e: e.get("tag") == "player"),
-    "R4b exact tag or prefab_id": ("project_ops HD-2D/arrivals, studio_hd2d",
-                                   lambda e: e.get("tag") == "player" or e.get("prefab_id") == "player"),
-    "R4c legacy_player": ("project_ops.legacy_player (exact tag, no prefab_id)",
-                          lambda e: legacy_player({"entities": [e]}) is e),
-    "R5 prefab_id or tags": ("macro_apply_report, verify pipeline", lambda e: _find_player_pos({"entities": [e]})
-                             == (5.0, 7.0)),
-    "R6 health_defaults": ("tooling.health_defaults (exact tag or prefab_id)", health_defaults_is_player),
-    "spawn validator": ("validators.spawn_placeholder_safety (stripped exact tag)",
-                        lambda e: _non_empty_str(e.get("tag")) == "player"),
-    "R8 episode": ("mesh_cli.episode (prefab-level tags, or id)", _episode),
+# layer -> its question, over one authored entity
+PAYLOAD: dict[str, Callable[[dict[str, Any]], bool]] = {
+    "the payload rule (is_player_payload)": is_player_payload,
+    "flags, room memory, saved world (scene_entity_gating)": is_player_entity_payload,
+    "palette and scene authoring (entity_paint_mode)": is_player_entity,
+    "Studio and AI room edits (project_ops.paste_entity)": _pasting_refused,
+    "health migration (tooling.health_defaults)": health_defaults_is_player,
+    "macro reports and verify (macro_apply_report)": lambda e: _find_player_pos({"entities": [e]}) == (5.0, 7.0),
+    "mesh_net server template (scene_room.ignored)": _runs_as_template,
 }
-RUNTIME_RULES: dict[str, tuple[str, Runtime]] = {
-    "R1 find_primary_player_sprite": ("scene finder: HUD, death, AI targets, saves... (34 refs)",
-                                      lambda s: _finder([s]) is s),
-    "R9 exact mesh_tag": ("Health, Combat, Animator equipment, HD-2D reseat, mesh_net client template",
-                          lambda s: getattr(s, "mesh_tag", None) == "player"),
-    "entity data tag": ("Studio play-mode dialogue box, tooling.scene_snapshot",
-                        lambda s: (getattr(s, "mesh_entity_data", None) or {}).get("tag") == "player"),
+# layer -> its question, over the room's running sprites (the entity, resolved)
+RUNTIME: dict[str, Callable[[Any], bool]] = {
+    "the scene finder (HUD, death, AI targets, saves)": lambda s: room(s)._find_player_sprite() is s,
+    "Health, Combat, Animator (is_player)": lambda s: is_player(s, room(s)),
+    "HD-2D reseat (find_player_sprite)": lambda s: find_player_sprite(room(s)) is s,
 }
 
-# What each rule says today: Y the player, n not. Columns follow ONE.
-TODAY = {
-    #                                 tag   Tag   tags  Tags  prefab PC
-    "R2 is_player_entity_payload":   "Y     Y     Y     Y     Y      Y",
-    "R3 is_player_entity":           "Y     Y     Y     Y     Y      n",
-    "R4 exact tag":                  "Y     n     n     n     n      n",
-    "R4b exact tag or prefab_id":    "Y     n     n     n     Y      n",
-    "R4c legacy_player":             "Y     n     n     n     n      n",
-    "R5 prefab_id or tags":          "n     n     Y     n     Y      n",
-    "R6 health_defaults":            "Y     n     n     n     Y      n",
-    "spawn validator":               "Y     n     n     n     n      n",
-    "R8 episode":                    "n     n     n     n     Y      n",
-    "R1 find_primary_player_sprite": "Y     Y     n     n     n      Y",
-    "R9 exact mesh_tag":             "Y     n     n     n     n      n",
-    "entity data tag":               "Y     n     n     n     n      n",
-}
-# Scene-level variants: which entity each finder takes. Two authored players: every payload finder takes the first,
-# except mesh_net's SceneRoom, which refuses (exactly one template); every per-entity rule accepts both. A mesh_net
-# client: R1 takes whichever avatar is first in all_sprites, today the peer's (#685).
-TODAY_TWO_PLAYERS = {"R1 find_primary_player_sprite": "hero_a", "R4 exact tag (next(...) sites)": "hero_a",
-                     "mesh_net SceneRoom": "refused: needs exactly one player template"}
-TODAY_REMOTE_AVATAR = {"R1 find_primary_player_sprite": PEER, "R9 exact mesh_tag": f"{PEER}, {LOCAL}"}
+# Each site that decides inline, and the helper call it must hold (a site going back to its own rule fails here).
+SITES = [
+    ("engine/behaviours/health.py", 'if self._use_player_stats and is_player(entity, getattr(window, "scene_controller", None)):'),
+    ("engine/behaviours/health.py", "if self._use_player_stats and is_player(self.entity, getattr(self.window, \"scene_controller\", None)):"),
+    ("engine/behaviours/combat.py", 'and is_player(entity, getattr(window, "scene_controller", None)):'),
+    ("engine/behaviours/combat.py", 'if is_player(self.entity, getattr(self.window, "scene_controller", None)):'),
+    ("engine/behaviours/animator.py", 'and is_player(self.entity, getattr(self.window, "scene_controller", None))):'),
+    ("engine/hd2d/runtime.py", "if sprite is player or hasattr(sprite, \"mesh_hd2d_floor\"):"),
+    ("engine/scene_entity_store_controller.py", "return None if ctrl is None else find_player_sprite(ctrl)"),
+    ("engine/studio.py", "if is_player_payload(entity):\n"),
+    ("engine/studio.py", "player = next((e for e in ops.entities(target_scene) if is_player_payload(e)), None)"),
+    ("engine/studio.py", "player = find_player_sprite(self.window.scene_controller)"),
+    ("engine/studio_inspector.py", "elif is_player_payload(entity) and self.project.player is None:"),
+    ("engine/studio_project.py", "if is_player_payload(entity):\n"),
+    ("engine/studio_hd2d.py", "player = next((e for e in ops.entities(scene) if is_player_payload(e)), None)"),
+    ("engine/project_ops.py", "next((e for e in entities(scene) if is_player_payload(e)), None)"),
+    ("engine/project_ops.py", 'return next((e for e in entities(scene) if is_player_payload(e) and not e.get("prefab_id")), None)'),
+    ("engine/project_ops.py", "if is_player_payload(entity):  # picture by the edge)"),
+    ("engine/project_ops.py", "elif is_player_payload(e):  # (stored, or as editors see it)"),
+    ("engine/hd2d/starter_village.py", "if is_player_payload(e))"),
+    ("engine/hd2d/starter_village.py", "if is_player_payload(e):\n"),
+    ("engine/project_templates.py", 'player = next(e for e in village["entities"] if is_player_payload(e))'),
+    ("engine/mcp_server/tools.py", "players = [e for e in resolved if is_player_payload(e)]"),
+    ("engine/validators/spawn_placeholder_safety_validator.py", "if is_player_payload(entity):"),
+    ("mesh_cli/verify_steps/pipeline.py", "if is_player_payload(e):"),
+    ("mesh_cli/episode.py", "if not player_entity_id and (player_tagged(None, entity.mesh_tags) or is_player_payload(raw)"),
+    ("tooling/scene_snapshot.py", "hero = find_player_sprite(window.scene_controller) if player is not None else None"),
+    ("mesh_net/scene_room.py", 'templates = [e for e in scene["entities"] if is_player_payload(e)]'),
+    ("mesh_net/scene_room.py", "if is_player_payload(e):\n            runs.update(RUN_BY_TEMPLATE)"),
+    ("mesh_net/scene_room.py", "players = [e for e in entities if is_player_payload(e)]"),
+    ("mesh_net/scene_client.py", 'template = next(s for s in sprites if is_player_payload(getattr(s, "mesh_entity_data", None)))'),
+    ("mesh_net/scene_client.py", "setattr(sprite, REMOTE_AVATAR, True)"),
+]
+# B-01's acceptance grep, and the forms it misses (a lowered tag, a tags list, the prefab id) outside the helpers.
+AD_HOC = re.compile(r'(tag|mesh_tag)\W*(==|in)\W*"player"|\.lower\(\) == "player"|"player" in (tags|\w+\.mesh_tags)'
+                    r'|"mesh_tag", (""|None)\) == "player"')
+HOME = {"engine/player_identity.py"}
 
 
-def _row(text: str) -> list[bool]:
-    return [cell == "Y" for cell in text.split()]
+@pytest.mark.parametrize("layer", sorted(PAYLOAD))
+@pytest.mark.parametrize("variant", sorted(ONE))
+def test_every_payload_layer_says_every_variant_is_the_player(layer: str, variant: str) -> None:
+    assert PAYLOAD[layer](dict(ONE[variant])) is True
 
 
-def test_every_inline_rule_is_still_where_the_matrix_says() -> None:
-    for path, text in (EXACT_TAG_SITES + TAG_OR_PREFAB_SITES + PREFAB_OR_TAGS_SITES + EXACT_MESH_TAG_SITES
-                       + ENTITY_DATA_TAG_SITES + [EPISODE_SITE]):
-        _pinned(path, text)
-    _pinned("engine/scene_controller_parts/entity_factory.py", 'sprite_any.mesh_tag = entity_data.get("tag")',
-            'if isinstance(entity_data.get("tag"), str) and entity_data["tag"] and entity_data["tag"] not in tags:')
-    _pinned("mesh_cli/episode.py", 'tags = prefab.get("tags", []) if isinstance(prefab, dict) else []')
+@pytest.mark.parametrize("layer", sorted(RUNTIME))
+@pytest.mark.parametrize("variant", sorted(ONE))
+def test_every_runtime_layer_says_every_variant_is_the_player(layer: str, variant: str) -> None:
+    assert RUNTIME[layer](sprite_of(dict(ONE[variant]))) is True
 
 
-@pytest.mark.parametrize("rule", sorted(PAYLOAD_RULES))
-def test_what_each_payload_rule_says_today(rule: str) -> None:
-    said = [bool(PAYLOAD_RULES[rule][1](dict(entity))) for entity in ONE.values()]
-    assert said == _row(TODAY[rule]), dict(zip(ONE, said))
+def test_a_non_player_is_the_player_by_no_layer() -> None:
+    npc = {"id": "sam", "x": 5.0, "y": 7.0, "tag": "npc", "tags": ["villager", "players_friend"],
+           "behaviours": ["Wander"]}
+    assert [name for name, rule in PAYLOAD.items() if rule(dict(npc))] == []
+    assert [name for name, rule in RUNTIME.items() if rule(sprite_of(dict(npc)))] == []
 
 
-@pytest.mark.parametrize("rule", sorted(RUNTIME_RULES))
-def test_what_each_runtime_rule_says_today(rule: str) -> None:
-    said = [bool(RUNTIME_RULES[rule][1](sprite_of(dict(entity)))) for entity in ONE.values()]
-    assert said == _row(TODAY[rule]), dict(zip(ONE, said))
+def test_two_tagged_players_only_the_first_is_the_player() -> None:
+    """C-10's risk, decided: Health, Combat and the Animator gave both player stats and equipment; now only the one
+    the finder takes. Authored data still calls both the player (a room with two can't be shared: mesh_net)."""
+    a, b = (sprite_of(dict(e)) for e in TWO)
+    controller = room(a, b)
+    assert controller._find_player_sprite() is a and find_player_sprite(controller) is a
+    assert (is_player(a, controller), is_player(b, controller)) == (True, False)
+    assert [is_player_payload(dict(e)) for e in TWO] == [True, True]
 
 
-def test_two_tagged_players_today() -> None:
-    sprites = [sprite_of(dict(e)) for e in TWO]
-    assert _finder(sprites).mesh_id == TODAY_TWO_PLAYERS["R1 find_primary_player_sprite"]
-    assert next(e for e in TWO if e.get("tag") == "player")["id"] == TODAY_TWO_PLAYERS["R4 exact tag (next(...) sites)"]
-    for name, (_where, rule) in PAYLOAD_RULES.items():  # every per-entity rule agrees with itself on both
-        assert rule(dict(TWO[0])) == rule(dict(TWO[1])), name
+def test_a_tagged_player_wins_over_an_earlier_player_controller() -> None:
+    escort, hero = sprite_of({"id": "escort", "behaviours": ["PlayerController"]}), sprite_of({"id": "hero", "tag": "Player"})
+    controller = room(escort, hero)
+    assert controller._find_player_sprite() is hero
+    assert (is_player(escort, controller), is_player(hero, controller)) == (False, True)
 
 
-def test_a_remote_avatar_tagged_player_today() -> None:
-    template = {"tag": "player", "behaviours": ["Animator"]}  # (mesh_net SceneView._spawn: {**template, "id": ...})
-    peer, local = sprite_of({**template, "id": PEER}), sprite_of({**template, "id": LOCAL})
-    sprites = [peer, local]
-    assert _finder(sprites).mesh_id == TODAY_REMOTE_AVATAR["R1 find_primary_player_sprite"]  # #685: not the local one
-    assert ", ".join(s.mesh_id for s in sprites if RUNTIME_RULES["R9 exact mesh_tag"][1](s)) == (
-        TODAY_REMOTE_AVATAR["R9 exact mesh_tag"])  # both avatars' Animators take the player's equipment path
+def test_a_sprite_being_built_is_judged_as_the_finder_will_judge_it() -> None:
+    """Health and Combat take the player's stats in their constructors, inside _create_sprite, before the room's sprites
+    join all_sprites: then the sprites queued to spawn decide, in the order the finder will see them."""
+    a, b = (sprite_of(dict(e)) for e in TWO)
+    controller = room()  # (loading: only tiles in all_sprites)
+    assert is_player(a, controller) is True  # (the first player built)
+    controller.entities.enqueue_spawn(a, layer_name="entities", is_solid=False)
+    assert is_player(b, controller) is False  # (another is queued first)
+    building = sprite_of({"id": "hero", "behaviours": ["PlayerController"]})
+    building.mesh_behaviours_runtime = []  # (its PlayerController isn't made yet: its names say it will be)
+    assert is_player(building, room()) is True
 
 
-def test_the_matrix_today_disagrees(capsys: pytest.CaptureFixture[str]) -> None:
-    """The whole matrix, printed (``-s``) for the Phase A report; and the finding itself: no variant but "tag player"
-    is the player by every rule, and even that one isn't by R5 and R8."""
-    rules = {**{k: v[1] for k, v in PAYLOAD_RULES.items()}, **{k: v[1] for k, v in RUNTIME_RULES.items()}}
-    unanimous = []
-    with capsys.disabled():
-        print("\n" + " | ".join(["rule".ljust(31), *ONE]))
-        for name, rule in rules.items():
-            cells = [bool(rule(dict(e) if name in PAYLOAD_RULES else sprite_of(dict(e)))) for e in ONE.values()]
-            print(" | ".join([name.ljust(31), *("Y" if c else "n" for c in cells)]))
-        for i, variant in enumerate(ONE):
-            if all(_row(TODAY[name])[i] for name in rules):
-                unanimous.append(variant)
-    assert unanimous == []
+def test_a_peers_avatar_is_the_player_by_no_runtime_layer() -> None:
+    """S5-1: every client avatar carries the template's tag, and every avatar's Animator took the local player's
+    equipment. An avatar mesh_net marks (REMOTE_AVATAR) is never the player (#685's own test:
+    tests/test_mesh_net_own_avatar.py)."""
+    own, peer = sprite_of({"id": "net_player_1", "tag": "player"}), sprite_of({"id": "net_player_2", "tag": "player"})
+    setattr(peer, REMOTE_AVATAR, True)
+    controller = room(peer, own)
+    assert (controller._find_player_sprite(), find_player_sprite(controller)) == (own, own)
+    assert (is_player(peer, controller), is_player(own, controller)) == (False, True)
+    assert is_player(peer, room(peer)) is False  # (even alone: before its own avatar arrives)
+
+
+def test_every_site_that_decides_inline_calls_the_helpers() -> None:
+    for path, text in SITES:
+        assert text in (REPO / path).read_text(encoding="utf-8"), f"{path} no longer asks the player rule: {text!r}"
+
+
+def test_no_layer_keeps_a_player_rule_of_its_own() -> None:
+    """B-01's acceptance: its grep over engine, mesh_cli and mesh_net, plus the forms it misses, finds nothing outside
+    engine/player_identity.py."""
+    found = []
+    for top in ("engine", "mesh_cli", "mesh_net"):
+        for path in sorted((REPO / top).rglob("*.py")):
+            rel = path.relative_to(REPO).as_posix()
+            if rel in HOME:
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if AD_HOC.search(line):
+                    found.append(f"{rel}:{number}: {line.strip()}")
+    assert found == []
