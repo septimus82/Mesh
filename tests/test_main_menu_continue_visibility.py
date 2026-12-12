@@ -8,6 +8,7 @@ import pytest
 from engine.save_manager import SaveManager
 from engine.savegame import SaveGameV1, save_savegame
 from engine.ui import MainMenuOverlay
+from tests._save_store_worker import menu_project
 from tests._typing import as_any
 
 pytestmark = pytest.mark.fast
@@ -18,7 +19,7 @@ def test_main_menu_continue_visibility(tmp_path: Path, monkeypatch) -> None:
     save_1.json); not before."""
     save_path = tmp_path / "savegame.json"
     monkeypatch.setenv("MESH_SAVEGAME_PATH", str(save_path))
-    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
+    menu_project(tmp_path, monkeypatch)  # (the chosen project is tmp_path, its saves too: never the checkout's, S6b)
 
     window = types.SimpleNamespace(width=800, height=600, paused=False)
     window.save_manager = SaveManager(as_any(window), save_dir=tmp_path / "saves")

@@ -45,7 +45,9 @@ def test_title_menu_continue_visibility(tmp_path: Path, monkeypatch) -> None:
 
     save_path = tmp_path / "save_1.json"
     monkeypatch.setenv("MESH_SAVEGAME_PATH", str(save_path))
-    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
+    from tests._save_store_worker import menu_project
+
+    menu_project(tmp_path, monkeypatch)  # (the chosen project is tmp_path, its saves too: never the checkout's, S6b)
 
     from engine.save_manager import SaveManager
 
@@ -74,6 +76,7 @@ def test_title_menu_continue_visibility(tmp_path: Path, monkeypatch) -> None:
     import shutil
 
     saves = window.save_manager.save_dir  # (where the chosen project keeps them: the selection relocates it)
+    assert saves.resolve() == (tmp_path / "saves").resolve()  # (the chosen project's, never the checkout's)
     saves.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(Path(__file__).resolve().parent / "fixtures" / "saved_world" / "pre390_2d.json",
                     saves / "slot1.json")
