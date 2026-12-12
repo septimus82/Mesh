@@ -160,6 +160,19 @@ def test_only_what_blocks_blocks_and_it_stands_on_the_ground_as_it_is_now() -> N
     assert _rows(raised) == _rows(room), "sculpting moves no instance"
 
 
+def test_set_scatter_leaves_the_callers_room_as_it_was() -> None:
+    """A-20a: set_scatter popped the old scatter off the caller's room and put it back last, reordering its keys."""
+    room = ops.set_scatter(_room(), {"boulder": [[512, 384, 0, 100]]})
+    room["settings"]["hd2d"]["sky"] = "dusk"  # (a key after scatter, which the pop and put back moved before it)
+    hd2d, rows = room["settings"]["hd2d"], room["settings"]["hd2d"]["scatter"]
+    before, order = json.dumps(room), list(hd2d)
+    out = ops.set_scatter(room, {"grass_tuft": [[300, 310, 0, 100]]})
+    assert json.dumps(room) == before and list(room["settings"]["hd2d"]) == order == ["ground", "scatter", "sky"]
+    assert room["settings"]["hd2d"] is hd2d and hd2d["scatter"] is rows
+    assert out["settings"]["hd2d"]["scatter"] == {"grass_tuft": [[300, 310, 0, 100]]} and out["settings"] is not \
+        room["settings"]
+
+
 def test_what_stands_in_the_way_and_what_breaks_its_own_rules_is_said() -> None:
     room = _room()
     room["entities"] = [{"id": "door", "name": "Cellar door", "x": 300, "y": 300, "behaviours": ["SceneTransition"]},

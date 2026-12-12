@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable
 
+from engine.player_identity import is_player_payload
+
 
 def _normalize_flag_list(value: Any) -> list[str]:
     if value is None:
@@ -14,27 +16,10 @@ def _normalize_flag_list(value: Any) -> list[str]:
 
 
 def is_player_entity_payload(entity: Any) -> bool:
-    """Whether a room's object (its authored payload) is the player: tagged ``player`` (any case, as the game finds
-    its player), the shared player's prefab (a Studio room's thin ``{"id", "x", "y", "prefab_id": "player"}``), or a
-    PlayerController. Flags never gate it, and room memory never remembers it as removed (#750)."""
-    if not isinstance(entity, dict):
-        return False
-    tag = entity.get("tag")
-    if isinstance(tag, str) and tag.strip().lower() == "player":
-        return True
-    tags = entity.get("tags")
-    if isinstance(tags, list) and any(isinstance(t, str) and t.strip().lower() == "player" for t in tags):
-        return True
-    if entity.get("prefab_id") == "player":
-        return True
-    behaviours = entity.get("behaviours")
-    if isinstance(behaviours, list):
-        for b in behaviours:
-            if isinstance(b, str) and b.strip() == "PlayerController":
-                return True
-            if isinstance(b, dict) and str(b.get("type") or "").strip() == "PlayerController":
-                return True
-    return False
+    """Whether a room's object (its authored payload) is the player: engine.player_identity.is_player_payload (tag
+    or tags, any case; the shared player's prefab; a PlayerController). Flags never gate it, and room memory never
+    remembers it as removed (#750)."""
+    return is_player_payload(entity)
 
 
 def entity_passes_flag_gates(entity: Any, *, get_flag: Callable[[str, bool], bool] | None) -> bool:

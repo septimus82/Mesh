@@ -31,7 +31,7 @@ def test_verify_all_writes_macro_audit_artifact(verify_all_audit_artifacts: Path
 
     assert int(match["will_create"]) == 1
     assert int(match["will_update"]) == 0
-    assert match["create_ids_first"] == ["door_field_macro_transition_upper_hall_0_0_0_0"]
+    assert match["create_ids_first"] == ["door_field_macro_transition_upper_hall_368_216_0_0"]
     assert match["update_ids_first"] == []
 
 

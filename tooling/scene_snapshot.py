@@ -42,6 +42,7 @@ def snapshot(project: Path, scene_path: str, out: Path, *, player: tuple[float, 
     os.chdir(project)
     from engine.config import load_config
     from engine.game import GameWindow
+    from engine.player_identity import find_player_sprite
 
     config = load_config(str(project / "config.json"))
     window = GameWindow(width=size[0], height=size[1], title="Mesh snapshot", vsync=False, config=config,
@@ -60,11 +61,9 @@ def snapshot(project: Path, scene_path: str, out: Path, *, player: tuple[float, 
                     if tab:
                         editor.tab = tab
                     editor._rebuild()
-        sprites = list(window.scene_controller.all_sprites)
-        if player is not None:
-            for sprite in sprites:
-                if (getattr(sprite, "mesh_entity_data", None) or {}).get("tag") == "player":
-                    sprite.center_x, sprite.center_y = player
+        hero = find_player_sprite(window.scene_controller)
+        if player is not None and hero is not None:
+            hero.center_x, hero.center_y = player
         # Through the event stack (the Studio, when open, handles them first), run now: pyglet otherwise queues
         # events for its own loop, which never runs here.
         window._allow_dispatch_event = True

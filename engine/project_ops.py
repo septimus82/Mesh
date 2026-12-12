@@ -30,6 +30,7 @@ from engine.log_utils import get_logger
 from engine.pathfinding.nav_grid import NavGrid, build_nav_grid_from_scene_payload
 from engine.physics_model import Aabb
 from engine.physics_runtime import footprint
+from engine.player_identity import is_player_payload
 from engine.scene_loader import SceneLoader
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
@@ -264,7 +265,7 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
 
 def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float) -> tuple[Doc, str]:
     """A copy of ``entity`` (from this or another room) at ``(x, y)``, with a fresh id and name."""
-    if entity.get("tag") == "player":
+    if is_player_payload(entity):
         raise OpError("A room has one player; the player can't be copied.")
     if entity.get("spawn_id") or entity.get("tag") == "spawn_point":
         raise OpError("Arrival spots belong to their door; copy the door instead.")
@@ -682,7 +683,7 @@ def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> 
         return x + ARRIVAL_OFFSET[0], y + ARRIVAL_OFFSET[1]
     w, h = info["width"] * info["tilewidth"], info["height"] * info["tileheight"]
     margin = max(info["tilewidth"], info["tileheight"])  # keep clear of the border walls
-    box = player_box(player or next((e for e in entities(scene) if e.get("tag") == "player"), None))
+    box = player_box(player or next((e for e in entities(scene) if is_player_payload(e)), None))
     grid = build_nav_grid_from_scene_payload(scene)  # (once: up to 24 spots are tried)
     first: tuple[float, float] | None = None
     for ring in range(6):
@@ -3034,7 +3035,7 @@ def split_players(scene: Doc, ids: Iterable[str], shared: Doc | None = None) -> 
 
 def legacy_player(scene: Doc) -> Doc | None:
     """A room's own full player entity (the pre-sharing layout), or None."""
-    return next((e for e in entities(scene) if e.get("tag") == "player" and not e.get("prefab_id")), None)
+    return next((e for e in entities(scene) if is_player_payload(e) and not e.get("prefab_id")), None)
 
 
 _FIELD_LABELS = {"sprite": "picture", "scale": "size", "flip_x": "mirroring", "components": "collision",
@@ -3514,7 +3515,7 @@ def make_hd2d_room(scene: Doc, scene_path: str, width_m: Any, depth_m: Any, *, o
     settings["hd2d"] = hd2d
     settings["world_width"], settings["world_height"] = w * 32.0, d * 32.0
     for entity in entities(out):  # the player starts in the middle (a 2D room's corner start: squeezed into the
-        if entity.get("tag") == "player" or entity.get("prefab_id") == PLAYER_PREFAB:  # picture by the edge)
+        if is_player_payload(entity):  # picture by the edge)
             entity["x"], entity["y"] = w * 16.0, d * 16.0
     return _checked_structures(_checked(scene, out)), map_path, skeleton
 
@@ -4211,7 +4212,7 @@ def scatter_context(scene: Doc, models: Any = None) -> tuple[Any, list[tuple[str
             spots.append((f"the door '{name}'", at))
         elif e.get("tag") == "spawn_point":
             spots.append((f"the arrival '{name}'", at))
-        elif e.get("prefab_id") == "player" or e.get("tag") == "player":  # (stored, or as editors see it)
+        elif is_player_payload(e):  # (stored, or as editors see it)
             spots.append(("the player's start", at))
         for config in (e.get("behaviour_config") or {}).values():
             for value in (config or {}).values() if isinstance(config, dict) else ():
@@ -4396,12 +4397,11 @@ def set_scatter(scene: Doc, scatter: Any) -> Doc:
 
     if not isinstance((scene.get("settings") or {}).get("hd2d"), dict):
         raise OpError("This room isn't an HD-2D room, so it has nothing to scatter on.")
-    old = scene["settings"]["hd2d"].pop("scatter", None)  # (not copied only to be replaced: thousands of rows)
-    try:
-        out = copy.deepcopy(scene)
-    finally:
-        if old is not None:
-            scene["settings"]["hd2d"]["scatter"] = old
+    # The old scatter is not copied only to be replaced (thousands of rows), and the caller's scene is left as it was:
+    # its key order too (A-20a), so the copy is taken of a shallow view without it.
+    settings = scene["settings"]
+    view = {**scene, "settings": {**settings, "hd2d": {k: v for k, v in settings["hd2d"].items() if k != "scatter"}}}
+    out = copy.deepcopy(view)
     hd2d = _hd2d_block(out)
     try:
         result = stored(parse_scatter(scatter))

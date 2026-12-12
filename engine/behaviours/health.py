@@ -19,6 +19,7 @@ from engine.combat_constants import (
 )
 from engine.combat_model import AttackSpec, TargetState, resolve_attack
 from engine.event_emit import _explicit_attr, emit_gameplay_event
+from engine.player_identity import is_player
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -75,7 +76,7 @@ class Health(Behaviour):
 
         stats = None
         try:
-            if self._use_player_stats and getattr(entity, "mesh_tag", "") == "player":
+            if self._use_player_stats and is_player(entity, getattr(window, "scene_controller", None)):
                 gs = getattr(window, "game_state_controller", None)
                 if gs is not None:
                     stats = gs.get_player_stats()
@@ -134,7 +135,7 @@ class Health(Behaviour):
         if self.invulnerable or self._dead:
             return
         incoming = float(amount)
-        if self._use_player_stats and getattr(self.entity, "mesh_tag", "") == "player":
+        if self._use_player_stats and is_player(self.entity, getattr(self.window, "scene_controller", None)):
             try:
                 gs = getattr(self.window, "game_state_controller", None)
                 defense = float(gs.get_player_stats().get("defense", 0)) if gs is not None else 0.0

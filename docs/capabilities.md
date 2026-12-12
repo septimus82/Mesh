@@ -177,7 +177,9 @@ without a line here.
 - **Pictures by flags, showing by flags** - `PictureByFlags`; room edits `set_picture_rules`, `set_show_when`.
 - **Footstep effects (SurfaceFX)** - dust, footprints and wet prints by ground type: `SurfaceFX` behaviour. Cosmetic;
   at most 160 prints and 128 puffs per room. [hd2d_preview.md](hd2d_preview.md)
-- **Player** - `PlayerController`, `CameraFollow`; one shared player across rooms.
+- **Player** - `PlayerController`, `CameraFollow`; one shared player across rooms. The player is the entity tagged
+  `player` (any case, tag or tags), else the one with a `PlayerController`; in a multiplayer client, only this window's
+  own avatar (`engine/player_identity.py`).
 - **Movement AI** - `Wander`, `Patrol`, `PatrolPath`, `FollowPath`, `FollowTarget`, `ChaseTarget`, `FleeFromTarget`,
   `PatrolChase`, `NpcSchedule`, `FloorRoute` (routes over HD-2D floors). In an HD-2D room with floors (a World:
   structures with colliders, sculpted ground or rivers) `Patrol` and `PatrolPath` walk as the player does: up and down
@@ -234,7 +236,7 @@ without a line here.
   stack in `equipment_slots` order (the first slot lowest, the body under all); a clip whose sheet an item doesn't map
   (combat clips from another sheet, say) shows no layer for that item. It changes on the next frame after an equip,
   unequip or load, and follows room changes and a game swapping `animator.animations[clip]` (same grid). A missing
-  layer file warns once and shows nothing. 2D and HD-2D. Limits: the player only (tag `player`); `Animator` sheet
+  layer file warns once and shows nothing. 2D and HD-2D. Limits: the player only (the one the game finds, `engine/player_identity.py`); `Animator` sheet
   clips only (not picture-path clips, `engine/animation.py`, PictureByFlags); no per-item order; reordering
   `equipment_slots` at runtime shows at the next equipment change; JSON only (Studio's item editor keeps the field
   but can't edit it); HD-2D draws `flip_x` clips unmirrored (#881) while a layered frame is mirrored, so until that

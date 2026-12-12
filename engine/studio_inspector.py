@@ -23,6 +23,7 @@ from engine import behaviour_guide
 from engine import project_ops as ops
 from engine.behaviours.dialogue import choice_items_missing, counters_missing, parse_counter_amounts
 from engine.inventory import parse_item_specs
+from engine.player_identity import is_player_payload
 from engine.studio_ui import C_ERROR, C_FIELD, C_MUTED, C_OK, C_TEXT, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, ask_path, gui
 
 if TYPE_CHECKING:
@@ -251,7 +252,7 @@ class InspectorMixin:
         if self.project.is_shared_player(target):
             rows.add(self._label("The game's player: picture, size, collision and behaviours are the same in every "
                                  "room. Only where it starts belongs to this room.", color=C_OK, size=9, width=width))
-        elif entity.get("tag") == "player" and self.project.player is None:
+        elif is_player_payload(entity) and self.project.player is None:
             rows.add(self._label("This room has its own player: changes here don't reach other rooms.",
                                  color=C_WARN, size=9, width=width))
             rows.add(self._button("Use one player in every room...", self._open_players, width=width))

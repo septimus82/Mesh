@@ -7,6 +7,7 @@ from typing import Any, TypedDict, cast
 
 from engine.macro_specs import get_builtin_macro_spec
 from engine.path_norm import normalize_scene_path
+from engine.player_identity import is_player_payload
 from engine.scene_controller import SceneController
 from engine.tooling_runtime.macro_assets import load_macro_asset, parse_macro_asset, validate_macro_asset
 
@@ -36,9 +37,7 @@ def _find_player_pos(scene_payload: dict[str, Any]) -> tuple[float, float]:
         for ent in entities:
             if not isinstance(ent, dict):
                 continue
-            pid = ent.get("prefab_id")
-            tags = ent.get("tags")
-            if pid == "player" or (isinstance(tags, list) and "player" in tags):
+            if is_player_payload(ent):
                 try:
                     return float(ent.get("x", 0.0)), float(ent.get("y", 0.0))
                 except (TypeError, ValueError):
