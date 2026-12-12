@@ -30,7 +30,11 @@ _MAIN_ACTIONS: tuple[tuple[str, str], ...] = (
 
 
 def slot_label(slot: str) -> str:
-    """A save slot as a player reads it: the quick save, a dated save, or its name."""
+    """A save slot as a player reads it: the quick save, a dated save, an older save (D2), or its name."""
+    from ..save_manager import OLDER_SAVES  # noqa: PLC0415
+
+    if slot in OLDER_SAVES:
+        return OLDER_SAVES[slot]
     if slot == "quicksave":
         return "Quick save (F5)"
     if slot.startswith("save_"):
@@ -694,7 +698,8 @@ class PauseMenu(UIElement):
             self._save_scroll.scroll_offset = 0.0
         elif action_id == "pause.main.load":
             self.state = "load"
-            self.save_slots = list(self.window.save_manager.list_saves())
+            manager = self.window.save_manager
+            self.save_slots = [*manager.list_saves(), *manager.older_saves()]  # (older saves: load only, D2)
             self.selected_save_index = 0
             self._load_scroll.scroll_offset = 0.0
         elif action_id == "pause.main.quit":

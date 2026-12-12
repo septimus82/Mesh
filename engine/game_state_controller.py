@@ -735,8 +735,10 @@ class GameStateController:
 
 # What one game session leaves on the window, outside the game state (C-06): the HUD's shown-once hints and toasts
 # (the hints' first store is a game-state flag, this their fallback) and the demo's hints. Read where they are set,
-# engine/ui_overlays/hud.py and demo_complete_overlay.py.
+# engine/ui_overlays/hud.py and demo_complete_overlay.py. And an older save's load still waiting for its room (S4-D1:
+# engine/savegame.py apply_savegame_to_window): a New Game must not land in that room, at that spot.
 _SESSION_ATTRS = (
+    "_mesh_pending_savegame_scene_path", "_mesh_pending_savegame_player_pos",
     "_mesh_auto_opened_quest_log", "_mesh_hint_shown_quest_log", "_mesh_hint_shown_controls",
     "_mesh_boss_toast_seen", "_mesh_boss_toast_scene_id", "_mesh_boss_reward_pending",
     "_mesh_demo_complete_endcap_seen", "_mesh_demo_interior_hint_shown", "_mesh_demo_interior_hint_start_time",

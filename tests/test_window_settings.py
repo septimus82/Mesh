@@ -240,7 +240,7 @@ def _pause_menu(window: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 
     monkeypatch.setattr(optional_arcade, "arcade", arcade_fallback)
     window.paused, window.audio = True, None
-    window.save_manager = SimpleNamespace(list_saves=lambda: [])
+    window.save_manager = SimpleNamespace(list_saves=lambda: [], older_saves=lambda: {})
     menu = PauseMenu(as_any(window))
     menu._save_runtime_settings = lambda: None  # type: ignore[method-assign]
     menu.visible, menu.state = True, "settings"

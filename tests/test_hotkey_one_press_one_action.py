@@ -111,3 +111,79 @@ def test_ctrl_shift_f9_changes_nothing_outside_a_debug_dev_launch(dev: bool, deb
     window = _window(dev=dev, debug_mode=debug_mode)
     _press(window, KEY.F9, KEY.MOD_CTRL | KEY.MOD_SHIFT)
     assert _batching(window) == (True, True, True)
+
+
+# TD2-S6 (D2 Q4; S8-DEF-1): the save/load bindings (layer 3, the input bindings, after the frame's update) ignore a
+# press with a modifier held, in every launch. Before, Shift/Ctrl/Alt+F10 ran quickload_last_save there, and
+# modifier+F9 the quick load, on top of what the router did with the press.
+_LAUNCHES = {
+    "game launch": {"dev": False, "debug_mode": False},
+    "game launch, debug_mode set": {"dev": False, "debug_mode": True},
+    "developer launch": {"dev": True, "debug_mode": True},
+    "legacy editor launch": {"dev": True, "debug_mode": True, "mode": "editor"},
+    "legacy editor open": {"dev": True, "debug_mode": True, "mode": "editor", "editor_active": True},
+}
+_SAVE_AND_LOAD = {"quick_save", "quick_load", "quickload_last_save", "save_game"}
+
+
+def _launch(name: str) -> Any:
+    spec = dict(_LAUNCHES[name])
+    mode = spec.pop("mode", None)
+    window = _window(**spec)
+    if mode is not None:
+        setattr(window.engine_config, "_mesh_launch_mode", mode)
+    return window
+
+
+def _press_and_update(window: Any, key: int, mods: int = 0) -> list[str]:
+    """One press through every key system (layer 1, the router, the input bindings), the frame's update, the release
+    and the next update: every action it ran, by either dispatch path."""
+    ran: list[str] = []
+    record = lambda _w, action: ran.append(str(action)) or True  # noqa: E731
+    with patch("engine.actions.dispatch_action", side_effect=record), \
+            patch("engine.input_controller.dispatch_action", side_effect=record):
+        _press(window, key, mods)
+        window.input_controller.update(1 / 60)
+        window.input_controller.on_key_release(key, mods)
+        window.input_controller.update(1 / 60)
+    return ran
+
+
+_MODS = {"Shift": KEY.MOD_SHIFT, "Ctrl": KEY.MOD_CTRL, "Alt": KEY.MOD_ALT, "Ctrl+Shift": KEY.MOD_CTRL | KEY.MOD_SHIFT}
+
+
+@pytest.mark.parametrize("launch", list(_LAUNCHES))
+@pytest.mark.parametrize("key", ["F9", "F10"])
+@pytest.mark.parametrize("mod", list(_MODS))
+def test_modifier_f9_and_f10_load_nothing_in_any_launch(launch: str, key: str, mod: str) -> None:
+    window = _launch(launch)
+    ran = _press_and_update(window, getattr(KEY, key), _MODS[mod])
+    assert _SAVE_AND_LOAD.isdisjoint(ran), ran
+    window.save_manager.load_game.assert_not_called()
+    window.save_manager.save_game.assert_not_called()
+
+
+@pytest.mark.parametrize("launch", list(_LAUNCHES))
+def test_ctrl_f7_loads_the_last_save_once_in_every_launch(launch: str) -> None:
+    window = _launch(launch)
+    ran = _press_and_update(window, KEY.F7, KEY.MOD_CTRL)
+    assert ran == ["quickload_last_save"]
+    window.start_debug_trainer_monster_battle.assert_not_called()
+
+
+@pytest.mark.parametrize("launch", list(_LAUNCHES))
+def test_ctrl_shift_f9_toggles_batching_only_in_a_debug_dev_launch_and_never_loads(launch: str) -> None:
+    window = _launch(launch)
+    ran = _press_and_update(window, KEY.F9, KEY.MOD_CTRL | KEY.MOD_SHIFT)
+    toggled = _LAUNCHES[launch]["dev"] and _LAUNCHES[launch]["debug_mode"]
+    assert _batching(window) == ((False, False, False) if toggled else (True, True, True))
+    assert _SAVE_AND_LOAD.isdisjoint(ran), ran
+    window.save_manager.load_game.assert_not_called()
+
+
+@pytest.mark.parametrize("launch", list(_LAUNCHES))
+def test_plain_f9_and_f10_still_load_once(launch: str) -> None:
+    window = _launch(launch)
+    _press_and_update(window, KEY.F9)
+    window.save_manager.load_game.assert_called_once_with("quicksave")
+    assert _press_and_update(window, KEY.F10).count("quickload_last_save") == 1

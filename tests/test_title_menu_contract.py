@@ -47,7 +47,10 @@ def test_title_menu_continue_visibility(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("MESH_SAVEGAME_PATH", str(save_path))
     monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
 
+    from engine.save_manager import SaveManager
+
     window = _Window()
+    window.save_manager = SaveManager(as_any(window), save_dir=tmp_path / "saves")  # (D2: Continue is its newest save)
     menu = MainMenuOverlay(as_any(window))
     menu.open()
     if getattr(menu, "state", "") == "project_browser":
@@ -65,6 +68,19 @@ def test_title_menu_continue_visibility(tmp_path: Path, monkeypatch) -> None:
         menu2._activate_project_selection()
     assert menu2.get_lines()[0] == "TITLE SCREEN"
     assert any(line.strip().endswith("Continue") for line in menu2.get_lines())
+
+    # D2: a save slot alone (no save_1.json) gives Continue too
+    save_path.unlink()
+    import shutil
+
+    saves = window.save_manager.save_dir  # (where the chosen project keeps them: the selection relocates it)
+    saves.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(Path(__file__).resolve().parent / "fixtures" / "saved_world" / "pre390_2d.json",
+                    saves / "slot1.json")
+    menu3 = MainMenuOverlay(as_any(window))
+    menu3.open()
+    menu3.state = "main"
+    assert any(line.strip().endswith("Continue") for line in menu3.get_lines())
 
 
 def test_title_menu_selection_clamps_and_start_game(tmp_path: Path, monkeypatch) -> None:
