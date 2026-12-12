@@ -4,9 +4,9 @@ import shutil
 import types
 from pathlib import Path
 
-import engine.optional_arcade as optional_arcade
 import pytest
 
+import engine.optional_arcade as optional_arcade
 from engine.save_manager import SaveManager
 from engine.savegame import SaveGameV1, save_savegame
 from engine.ui import MainMenuOverlay
