@@ -34,10 +34,12 @@ from engine.ui import (
     TilePaintOverlay,
     UIElement,
 )
+from engine.ui_overlays import game_theme
 from engine.ui_overlays import providers as ui_providers
 from engine.ui_overlays.ai_chat_overlay import AIChatOverlay
 from engine.ui_overlays.asset_browser_overlay import AssetBrowserOverlay
 from engine.ui_overlays.component_inspector_overlay import ComponentInspectorOverlay
+from engine.ui_overlays.damage_numbers import DamageNumbersOverlay
 from engine.ui_overlays.debug_panels_overlay import DebugPanelsOverlay
 from engine.ui_overlays.dialogue_editor_overlay import DialogueEditorOverlay
 from engine.ui_overlays.editor_shell_overlay import EditorShellOverlay
@@ -46,12 +48,15 @@ from engine.ui_overlays.entity_panels_overlay import EntityPanelsOverlay
 from engine.ui_overlays.find_everything_overlay import FindEverythingOverlay
 from engine.ui_overlays.fog_overlay import FogOverlay
 from engine.ui_overlays.hd2d_settings_panel_overlay import Hd2dSettingsPanelOverlay
+from engine.ui_overlays.hit_flash import HitFlashOverlay
 from engine.ui_overlays.item_editor_overlay import ItemEditorOverlay
 from engine.ui_overlays.light_occluder_editor import LightOccluderEditorOverlay
+from engine.ui_overlays.minimap import MinimapOverlay
 from engine.ui_overlays.prefab_editor_overlay import PrefabEditorOverlay
 from engine.ui_overlays.problems_panel_overlay import ProblemsPanelOverlay
 from engine.ui_overlays.project_explorer_overlay import ProjectExplorerOverlay
 from engine.ui_overlays.proposal_inbox_overlay import ProposalInboxOverlay
+from engine.ui_overlays.room_name_card import RoomNameCard
 from engine.ui_overlays.scene_browser_overlay import SceneBrowserOverlay
 from engine.ui_overlays.scene_switcher_overlay import SceneSwitcherOverlay
 from engine.ui_overlays.transition_fade import TransitionFadeOverlay
@@ -86,6 +91,7 @@ def _should_construct_main_menu_overlay(window: "GameWindow") -> bool:
 
 
 def init_ui_dispatcher(window: "GameWindow") -> None:
+    game_theme.register_fonts(window)  # (the project's ui_theme fonts, before overlays that fix their font as made)
     game_ui_wiring.init_default_overlays(
         window,
         PlayerHUD=PlayerHUD,
@@ -97,6 +103,15 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
         GoldenSliceDemoHUDStripOverlay=GoldenSliceDemoHUDStripOverlay,
         DevBrowserOverlay=DevBrowserOverlay,
     )
+
+    game_ui_wiring._register_default_overlay(window, "damage_numbers_overlay", DamageNumbersOverlay(window), editor_chrome=False)
+    game_ui_wiring._register_default_overlay(window, "hit_flash_overlay", HitFlashOverlay(window), editor_chrome=False)  # (draws nothing)
+    elements = window.ui_controller.ui_elements  # (drawn in list order: under the pause menu, as PERSISTENT_UI_ATTRS keeps it)
+    game_ui_wiring._register_default_overlay(window, "room_name_card_overlay", RoomNameCard(window), editor_chrome=False)
+    game_ui_wiring._register_default_overlay(window, "minimap_overlay", MinimapOverlay(window), editor_chrome=False)
+    for overlay in (window.damage_numbers_overlay, window.room_name_card_overlay, window.minimap_overlay):
+        elements.remove(overlay)
+        elements.insert(elements.index(window.game_over_screen), overlay)
 
     window.encounter_debug_overlay = EncounterDebugOverlay(window, provider=ui_providers.encounter_debug_provider)
     window.register_ui_element(window.encounter_debug_overlay)

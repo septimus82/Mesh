@@ -2,7 +2,9 @@ import mesh_cli
 from engine.tooling.tool_result import ToolResult
 
 
-def test_explain_groups_by_scene(monkeypatch, capsys):
+def test_explain_groups_by_scene(monkeypatch, capsys, tmp_path):
+    # (doctor and explain write their last failure under the current folder's .mesh/: the checkout's, D-07)
+    monkeypatch.setattr("engine.tooling.explain._DEFAULT_LAST_FAILURE_PATH", tmp_path / "doctor_last_failure.json")
     report = {
         "version": 1,
         "target": "worlds/main_world.json",

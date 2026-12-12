@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias, cast
 import engine.optional_arcade as optional_arcade
 
 from .culling import is_sprite_visible, sprite_bounds
-from .particles_core import ParticleData, ParticleSystem, appearance_key
+from .particles_core import ParticleData, ParticleSystem, anchor_of, appearance_key, stamp_anchor
 from .paths import resolve_path
 from .render_queue import DrawSpriteCmd
 from .swallowed_exceptions import _log_swallow
@@ -125,6 +125,11 @@ class ParticleManager:
         if self._arcade_available:
             self._sync_sprites()
 
+    def live(self) -> list[tuple[ParticleData, "Sprite"]]:
+        """This frame's particles with the sprites a 2D room draws them as (texture, size, alpha), for a renderer
+        that draws them itself (an HD-2D room's: engine.hd2d.renderer)."""
+        return list(zip(self.system.particles, self._sprites))
+
     def draw(self) -> None:
         if self.particles is None:
             return
@@ -202,16 +207,11 @@ class ParticleManager:
         if len(self._draw_additive) == 0:
             self._set_particle_cull_counter(culled)
             return
-        if self._enable_additive_blend():
-            try:
-                self._draw_additive.draw()
-            finally:
-                self._restore_default_blend()
-        else:
-            self._draw_additive.draw()
+        # arcade's draw sets its own blend function (ignoring ctx.blend_func), so it is passed in
+        self._draw_additive.draw(blend_function=self._additive_blend())
         self._set_particle_cull_counter(culled)
 
-    def emit_hit_effect(self, x: float, y: float, color: tuple = _DEFAULT_WHITE) -> None:
+    def emit_hit_effect(self, x: float, y: float, color: tuple = _DEFAULT_WHITE, *, anchor: Any = None) -> None:
         """Emit a burst of particles for a hit effect."""
         rng = self._effect_rng or random
         particles = []
@@ -238,9 +238,10 @@ class ParticleManager:
                     size=4.0,
                 )
             )
+        stamp_anchor(particles, anchor_of(anchor))
         self.system.spawn(particles)
 
-    def emit_collect_effect(self, x: float, y: float) -> None:
+    def emit_collect_effect(self, x: float, y: float, *, anchor: Any = None) -> None:
         """Emit a burst of particles for a collection effect."""
         rng = self._effect_rng or random
         particles = []
@@ -267,9 +268,10 @@ class ParticleManager:
                     size=5.0,
                 )
             )
+        stamp_anchor(particles, anchor_of(anchor))
         self.system.spawn(particles)
 
-    def emit_death_effect(self, x: float, y: float, color: tuple = _DEFAULT_RED) -> None:
+    def emit_death_effect(self, x: float, y: float, color: tuple = _DEFAULT_RED, *, anchor: Any = None) -> None:
         """Emit a larger burst for death."""
         rng = self._effect_rng or random
         particles = []
@@ -296,6 +298,7 @@ class ParticleManager:
                     size=6.0,
                 )
             )
+        stamp_anchor(particles, anchor_of(anchor))
         self.system.spawn(particles)
 
     def clear(self) -> None:
@@ -363,39 +366,15 @@ class ParticleManager:
             else:
                 self._draw_normal.append(sprite)
 
-    def _enable_additive_blend(self) -> bool:
-        if optional_arcade.arcade is None:
-            return False
+    def _additive_blend(self) -> Any:
+        """dst + src * alpha, or None (normal blend, warned once) when the context can't blend that way. Arcade's own
+        BLEND_ADDITIVE is (ONE, ONE), which ignores sprite alpha, so fading additive particles would never dim."""
         gl = getattr(optional_arcade.arcade, "gl", None)
         ctx = getattr(self.window, "ctx", None)
         if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
             self._log_additive_unavailable_once()
-            return False
-        try:
-            ctx.enable(ctx.BLEND)
-        except Exception:
-            _log_swallow("PART-002", "engine/particles.py pass-only blanket swallow")
-            pass
-        try:
-            ctx.blend_func = gl.BLEND_ADDITIVE
-        except Exception:
-            _log_swallow("PART-002", "engine/particles.py blanket swallow", once=True)
-            self._log_additive_unavailable_once()
-            return False
-        return True
-
-    def _restore_default_blend(self) -> None:
-        if optional_arcade.arcade is None:
-            return
-        gl = getattr(optional_arcade.arcade, "gl", None)
-        ctx = getattr(self.window, "ctx", None)
-        if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
-            return
-        try:
-            ctx.blend_func = gl.BLEND_DEFAULT
-        except Exception:
-            _log_swallow("PART-003", "engine/particles.py blanket swallow", once=True)
-            return
+            return None
+        return gl.SRC_ALPHA, gl.ONE  # textures are straight alpha: dst + src * alpha
 
     def _log_additive_unavailable_once(self) -> None:
         if self._additive_blend_warned:

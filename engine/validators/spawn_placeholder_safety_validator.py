@@ -7,6 +7,7 @@ from typing import Any, Iterable, TypeGuard
 
 from engine.path_norm import normalize_scene_path
 from engine.paths import resolve_path
+from engine.player_identity import is_player_payload
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,7 @@ def validate_spawn_placeholder_safety(
         for entity in entities:
             if not isinstance(entity, dict):
                 continue
-            if _non_empty_str(entity.get("tag")) == "player":
+            if is_player_payload(entity):
                 x = entity.get("x")
                 y = entity.get("y")
                 if _is_number(x) and _is_number(y):

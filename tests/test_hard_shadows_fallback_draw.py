@@ -8,19 +8,23 @@ import pytest
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
+_FALLBACK_DRAW_AT_IMPORT = os.environ.get("MESH_SHADOWS_FALLBACK_DRAW")
+
 
 def test_hard_shadows_overlay_draws_shadow_polygons(monkeypatch) -> None:
     import arcade
 
     from engine.lighting import LightManager
 
-    os.environ["MESH_SHADOWS_FALLBACK_DRAW"] = "1"
+    monkeypatch.setenv("MESH_SHADOWS_FALLBACK_DRAW", "1")  # (for this test only: os.environ kept it on for the run)
 
     calls: list[int] = []
 
     def _draw_polygon_filled(points, _color):  # noqa: ANN001
         calls.append(len(points))
 
+    # The pre-Milestone-12 overlay, kept selectable for comparison: these tests pin that code path.
+    monkeypatch.setenv("MESH_SHADOWS_RENDERER", "legacy")
     monkeypatch.setattr(arcade, "draw_polygon_filled", _draw_polygon_filled, raising=False)
     # Ensure shadows module sees the patch - Access via the shadows module to be sure as global state might be polluted
     import engine.lighting.shadows
@@ -56,3 +60,7 @@ def test_hard_shadows_overlay_draws_shadow_polygons(monkeypatch) -> None:
 
     assert calls
     assert manager.get_lighting_stats().get("fallback_drawn") is True
+
+
+def test_the_fallback_draw_variable_ends_with_the_test_above() -> None:
+    assert os.environ.get("MESH_SHADOWS_FALLBACK_DRAW") == _FALLBACK_DRAW_AT_IMPORT

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from engine.player_identity import find_player_sprite
 from engine.scene_entity_ops_model import EntityOp, build_drain_plan, stable_entity_order
 from engine.swallowed_exceptions import _log_swallow
 
@@ -122,20 +123,10 @@ class SceneEntityStoreController:
         return None
 
     def find_primary_player_sprite(self, controller: Any | None) -> Any | None:
+        """The running room's player (engine.player_identity.find_player_sprite): tag or tags in any case, else a
+        PlayerController; never a multiplayer peer's avatar."""
         ctrl = self._get_controller(controller)
-        if ctrl is None:
-            return None
-        sprites = list(ctrl.all_sprites)
-        for sprite in sprites:
-            tag = getattr(sprite, "mesh_tag", None)
-            if isinstance(tag, str) and tag.strip().lower() == "player":
-                return sprite
-        for sprite in sprites:
-            behaviours = getattr(sprite, "mesh_behaviours_runtime", [])
-            for behaviour in behaviours:
-                if behaviour.__class__.__name__ == "PlayerController":
-                    return sprite
-        return None
+        return None if ctrl is None else find_player_sprite(ctrl)
 
     def _primary_entity_id(self, controller: Any | None) -> str | None:
         sprite = self.find_primary_player_sprite(controller)
@@ -177,6 +168,8 @@ class SceneEntityStoreController:
         self._pending_ops.append(op)
 
     def apply_pending_ops(self, controller: Any, *, stage: str | None = None) -> None:
+        from engine.scene_controller_parts.entity_factory import _end_behaviours  # noqa: PLC0415
+
         if not self._pending_ops:
             return
         plan = build_drain_plan(self._pending_ops)
@@ -213,6 +206,7 @@ class SceneEntityStoreController:
                 except Exception:
                     _log_swallow("SCEN-002", "engine/scene_entity_store_controller.py pass-only blanket swallow")
                     pass
+                _end_behaviours(sprite)
                 continue
             if op.kind == "mutate" and isinstance(payload, dict):
                 sprite = payload.get("sprite")

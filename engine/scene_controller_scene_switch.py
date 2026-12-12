@@ -8,9 +8,10 @@ def load_scene(
     controller: Any,
     scene_path: str,
     *,
-    load_scene_runtime: Callable[[Any, str], dict[str, Any]],
+    load_scene_runtime: Callable[..., dict[str, Any]],
+    strict: bool = True,
 ) -> dict[str, Any]:
-    return load_scene_runtime(controller, scene_path)
+    return load_scene_runtime(controller, scene_path, strict=strict)
 
 
 def request_scene_reload(

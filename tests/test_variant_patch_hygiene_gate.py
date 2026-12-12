@@ -1,7 +1,5 @@
 import json
 
-import pytest
-
 from engine.paths import resolve_path
 
 
@@ -14,8 +12,7 @@ def test_variant_patch_hygiene():
     """
     # Locate the file - assuming core_regions for now as it's the main one
     path = resolve_path("packs/core_regions/data/variant_patches.json")
-    if not path.exists():
-        pytest.skip("core_regions variant_patches.json not found")
+    assert path.is_file(), f"core_regions variant_patches.json is missing ({path})"
 
     with open(path, "r") as f:
         patches = json.load(f)

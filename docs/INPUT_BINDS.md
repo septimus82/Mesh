@@ -16,6 +16,7 @@ Source of truth:
 
 ### Interact / Attack
 - `interact`: `E`
+- `interact_next`: `R` (gamepad RB): E's target moves to the next thing in reach
 - `attack`: `SPACE`
 
 ### UI overlays

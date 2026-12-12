@@ -75,10 +75,13 @@ ALLOWED_VIOLATIONS: dict[tuple[str, str], str] = {
     ("engine/input_runtime/capture_runtime.py", "engine.editor_runtime.input"): "Editor runtime input integration",
     ("engine/input_runtime/capture_runtime.py", "engine.editor_runtime.hover_detection"): "Editor runtime hover detection",
     ("engine/input_runtime/capture_runtime.py", "engine.editor.editor_cursor_apply"): "Editor cursor application",
+    # #462 R4: ai_job writes project files, so it owns the project first (R2's OS lock; no editor UI, imported lazily)
+    ("engine/console_runtime/handlers_ai.py", "engine.editor"): "Project ownership lock (engine.editor.project_ownership)",
 }
 
-# Ratchet file for tracking violation count over time
-RATCHET_FILE = REPO_ROOT / "artifacts" / "runtime_editor_import_ratchet.txt"
+# Ratchet file for tracking violation count over time: in the session's temporary folder, never the checkout's
+# git-ignored artifacts/ (D-07)
+RATCHET_FILE_NAME = "runtime_editor_import_ratchet.txt"
 
 
 @dataclass(frozen=True)
@@ -148,12 +151,12 @@ def _filter_allowed(violations: list[ImportViolation]) -> list[ImportViolation]:
     return [v for v in violations if v.as_key() not in ALLOWED_VIOLATIONS]
 
 
-def _read_ratchet_count() -> int | None:
+def _read_ratchet_count(ratchet_file: Path) -> int | None:
     """Read the current ratchet count from file."""
-    if not RATCHET_FILE.exists():
+    if not ratchet_file.exists():
         return None
     try:
-        text = RATCHET_FILE.read_text(encoding="utf-8").strip()
+        text = ratchet_file.read_text(encoding="utf-8").strip()
         return int(text)
     except (ValueError, OSError):
         return None
@@ -213,16 +216,14 @@ def test_runtime_modules_do_not_import_editor() -> None:
     raise AssertionError("\n".join(lines))
 
 
-def test_runtime_editor_import_ratchet() -> None:
+def test_runtime_editor_import_ratchet(tmp_path_factory) -> None:
     """
     Ratchet test: violation count must not increase.
     
     This allows existing violations to remain while preventing new ones.
-    The ratchet count is stored in artifacts/runtime_editor_import_ratchet.txt.
-    
-    To update the ratchet after fixing violations:
-        echo NEW_COUNT > artifacts/runtime_editor_import_ratchet.txt
+    The ratchet count is stored in the session's temporary folder.
     """
+    ratchet_file = tmp_path_factory.getbasetemp() / RATCHET_FILE_NAME
     # Count current violations
     all_violations: list[ImportViolation] = []
 
@@ -241,12 +242,11 @@ def test_runtime_editor_import_ratchet() -> None:
     current_count = len(actual_violations)
 
     # Read ratchet
-    ratchet_count = _read_ratchet_count()
+    ratchet_count = _read_ratchet_count(ratchet_file)
 
     if ratchet_count is None:
         # No ratchet file - this is initial run, create it
-        RATCHET_FILE.parent.mkdir(parents=True, exist_ok=True)
-        RATCHET_FILE.write_text(str(current_count) + "\n", encoding="utf-8")
+        ratchet_file.write_text(str(current_count) + "\n", encoding="utf-8")
         return
 
     if current_count > ratchet_count:
@@ -257,9 +257,9 @@ def test_runtime_editor_import_ratchet() -> None:
             f"  New violations: {current_count - ratchet_count}\n"
             f"\n"
             f"Fix the new violations or, if intentional, update the ratchet:\n"
-            f"  echo {current_count} > {RATCHET_FILE.relative_to(REPO_ROOT)}"
+            f"  echo {current_count} > {ratchet_file}"
         )
 
     if current_count < ratchet_count:
         # Count decreased - update ratchet automatically
-        RATCHET_FILE.write_text(str(current_count) + "\n", encoding="utf-8")
+        ratchet_file.write_text(str(current_count) + "\n", encoding="utf-8")

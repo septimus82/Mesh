@@ -27,10 +27,16 @@ class EngineConfig:
     width: int = 1280
     height: int = 720
     title: str = "Mesh Engine - Demo"
+    # The game's stable id (engine.save_runtime.storage): an exported game keeps its players' saves under it. New
+    # projects get one; an older project without it gets one derived from its title, start room and world file.
+    game_id: str | None = None
 
     fullscreen: bool = False
     vsync: bool = True
     resizable: bool = True
+    # Read raw by the game's main.py before the engine loads (engine.dpi_bootstrap.set_game_dpi_mode); kept here so
+    # the loader knows the key.
+    native_pixels: bool = False
 
     start_scene: str = "scenes/cellar.json"
     main_menu_scene: str | None = None
@@ -39,6 +45,7 @@ class EngineConfig:
     master_volume: float = 1.0
     sfx_volume: float = 1.0
     music_volume: float = 1.0
+    ambience_volume: float = 1.0
 
     profile: str = "release"
 
@@ -58,7 +65,7 @@ class EngineConfig:
     music_crossfade_enabled: bool = False
     music_crossfade_out_s: float = 0.25
     music_crossfade_in_s: float = 0.25
-    soft_shadows_enabled: bool = False
+    soft_shadows_enabled: bool = False  # legacy: ignored since the per-light shadows (M12); kept so old configs load
     soft_shadows_expand_px: float = 6.0
     soft_shadows_alpha_scale: float = 0.35
     ambient_light_rgba: tuple[int, int, int, int] = (255, 255, 255, 255)
@@ -74,12 +81,14 @@ class EngineConfig:
     lighting_max_static_lights: int = 128
     lighting_max_dynamic_lights: int = 64
     lighting_shadows_mode: str = "hard"
+    lighting_shadow_softness: str = "sharp"  # shadow edges: sharp, soft or softer (rooms may set their own)
     lighting_debug_shadows: bool = False
 
     # Day/night cycle
     day_night_enabled: bool = False
     day_night_start_hour: float = 21.0
     day_night_cycle_length_seconds: float = 600.0
+    day_night_world_clock: bool = False  # one clock for the whole game: a room's time_of_day_hour only seeds a new game
     input_bindings: dict[str, list[str]] = field(default_factory=dict)
     input: dict[str, Any] = field(default_factory=lambda: {
         "rumble_enabled": False,
@@ -104,9 +113,28 @@ class EngineConfig:
     audit_policy: dict[str, Any] = field(default_factory=dict)
     # Plan Test Policy
     plan_test_policy: dict[str, Any] = field(default_factory=dict)
+    # Equipment slots, in the order the character panel lists them (engine.game_state_controller). `<kind>_<n>` slots
+    # share the kind `<kind>`; the default is the original three.
+    equipment_slots: list[str] = field(default_factory=lambda: ["weapon", "armor", "accessory"])
     player_stats_enabled: bool = True
     hud_show_xp_bar: bool = True
     hud_show_objective: bool = True
+    # One counter on the HUD (engine.ui_overlays.hud): None is off; {"counter": "gold", "icon": path, "show": "always"|"on_change"}
+    hud_counter: dict[str, Any] | None = None
+    # The game UI's look (engine.ui_theme): fonts, colours and 9-slice frames per overlay; {} is the engine's own look
+    ui_theme: dict[str, Any] = field(default_factory=dict)
+    damage_numbers: bool = False  # floating damage numbers over whoever is hit (engine.ui_overlays.damage_numbers)
+    damage_number_colors: dict[str, Any] = field(default_factory=dict)  # normal / crit / taken: [r, g, b]
+    hit_flash: bool = False  # whoever is hit flashes (engine.ui_overlays.hit_flash); 2D and HD-2D
+    hit_flash_color: list[int] = field(default_factory=lambda: [255, 80, 64])  # [r, g, b]
+    # The room's name shown on entering it (engine.room_name_card): true or {seconds_in, hold, seconds_out, first_visit_only}
+    room_name_card: bool | dict[str, Any] = False
+    minimap: bool = False  # the room's collision as a minimap at the bottom right (engine.minimap); a room's settings.minimap false hides it
+    # What a defeat does (engine.game_runtime.defeat): "game_over" (the screen) or "respawn"
+    defeat_mode: str = "game_over"
+    respawn_room: str | None = None  # a room file or world room key; None: the room the player was defeated in
+    respawn_spawn: str | None = None  # a spawn point, as a door's spawn_id; None: where the room puts its player
+    respawn_message: str | None = None  # a toast on respawning (a locale key or text); None: none
 
     player_base_max_hp: int = 30
     player_base_attack: int = 5
@@ -185,6 +213,12 @@ def _validate_config_value(key: str, value: Any) -> str | None:
             return "must be null or a non-empty string path"
         if not value.strip().endswith(".json"):
             return "must point to a .json file"
+        return None
+
+    if key == "equipment_slots":
+        if (not isinstance(value, list) or not value or any(not isinstance(item, str) or not item.strip() for item in value)
+                or len({item.strip().lower() for item in value}) != len(value)):
+            return "must be a non-empty list of distinct non-empty strings"
         return None
 
     if key == "content_roots":

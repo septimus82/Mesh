@@ -36,6 +36,7 @@ def _resolve_scene_path(controller: Any, scene_path: str) -> str:
 
 def request_scene_reload(controller: Any, *, clear_assets: bool = False) -> None:
     """Request that the currently loaded scene reload on the next frame."""
+    controller._carry_player_hp = False  # only a door carries HP (N1): never a stale mark into a reload
     if controller.current_scene_path:
         controller._pending_scene_path = controller.current_scene_path
         controller._clear_assets_on_next_load = clear_assets
@@ -55,6 +56,7 @@ def request_scene_reload(controller: Any, *, clear_assets: bool = False) -> None
 
 def request_scene_change(controller: Any, scene_path: str) -> None:
     """Request that a different scene load on the next frame."""
+    controller._carry_player_hp = False  # New Game, Continue, menus, editor: not a door (a door marks it after this)
     scene_path = _resolve_scene_path(controller, scene_path)
     if not scene_path:
         return
@@ -65,11 +67,27 @@ def request_scene_change(controller: Any, scene_path: str) -> None:
     print(f"[Mesh][Scene] Queued scene change to '{scene_path}'")
 
 
+def fade_target(controller: Any) -> list[Any] | None:
+    """[scene_path, spawn_id] a fade-out that is running will load, else None (a mark left with no fade running is none)."""
+    overlay = getattr(getattr(controller, "window", None), "transition_fade_overlay", None)
+    target = getattr(controller, "_fade_target", None)
+    return target if target is not None and getattr(overlay, "is_fading_out", False) else None
+
+
+def menu_fade_running(controller: Any) -> bool:
+    """A fade-out is running whose request left the HP carry mark clear: New Game, Continue, a menu or a load, not a
+    door or a scene exit (those set the mark). A door or exit does not take such a change over."""
+    return fade_target(controller) is not None and not getattr(controller, "_carry_player_hp", False)
+
+
 def queue_scene_change(controller: Any, scene_path: str, *, spawn_id: str | None = None) -> None:
     """Request that the game switches to another scene at the end of the frame."""
     scene_path = _resolve_scene_path(controller, scene_path)
     if not scene_path:
         return
+    if menu_fade_running(controller):
+        return  # (a scene exit doesn't take over a menu / load / New Game change that is fading out: E31)
+    controller._carry_player_hp = True  # a gameplay room change: the player's HP goes with them (N1)
     if _try_fade_scene_change(controller, scene_path, spawn_id=spawn_id):
         return
     controller._pending_scene_change = {
@@ -87,10 +105,20 @@ def _try_fade_scene_change(controller: Any, scene_path: str, spawn_id: str | Non
     if not _fade_enabled(controller):
         return False
     fade_out_s, fade_in_s = _fade_durations(controller)
+    pending = fade_target(controller)
+    if pending is not None:  # a fade-out is running: the newest request sets where it ends, it doesn't restart it (E31)
+        pending[:] = [scene_path, spawn_id]
+        return True
+    controller._fade_target = target = [scene_path, spawn_id]
 
     def _complete() -> None:
-        perform_scene_change(controller, scene_path, spawn_id=spawn_id)
-        overlay.start_fade_in(fade_in_s)
+        try:
+            if controller._fade_target is target:  # (a load since made this change stale: only the fade-in remains)
+                controller._fade_target = None
+                perform_scene_change(controller, str(target[0]), spawn_id=target[1])
+        finally:  # (also when the load raised: the screen comes back; and not over a change asked for during the load)
+            if not overlay.is_fading_out:
+                overlay.start_fade_in(fade_in_s, after_load=True)
 
     overlay.start_fade_out(fade_out_s, on_complete=_complete)
     return True
@@ -126,8 +154,13 @@ def perform_scene_change(controller: SceneController, scene_path: str, spawn_id:
     """Load a new scene immediately and apply the requested spawn."""
     if not str(scene_path or "").strip():
         return
+    from .reload_check import RoomEntryError, report
 
-    controller.load_scene(scene_path)
+    try:
+        controller.load_scene(scene_path)
+    except RoomEntryError as err:  # (D3: refused, or undone and the room that was left entered again: told why)
+        report(controller, err)
+        return
 
     wc = getattr(controller.window, "world_controller", None)
     gs = getattr(controller.window, "game_state_controller", None)
@@ -153,7 +186,10 @@ def perform_scene_change(controller: SceneController, scene_path: str, spawn_id:
 
 
 def reload_scene(controller: SceneController, new_path: str | None = None) -> bool:
-    """Hot reload the current (or provided) scene immediately."""
+    """Hot reload the current (or provided) scene immediately. The scene is checked first (F7,
+    ``reload_check``): one that can't be loaded is refused and the running scene is left exactly as it was.
+    ``controller.last_reload_result`` says what happened either way."""
+    from . import reload_check
     from .persistence import (
         restore_camera_state,
         restore_player_state,
@@ -162,30 +198,25 @@ def reload_scene(controller: SceneController, new_path: str | None = None) -> bo
     )
 
     scene_path = str(new_path or controller.current_scene_path or "").strip()
+    controller._carry_player_hp = False
 
     def _log(msg: str) -> None:
         controller.window.console_log(f"[HotReload] {msg}")
 
-    def _set_error(msg: str) -> None:
-        controller._last_hot_reload_error_message = str(msg or "").strip()
-        controller._last_hot_reload_error_scene = scene_path
-        setter = getattr(controller.window, "set_hot_reload_error", None)
-        if callable(setter):
-            setter(controller._last_hot_reload_error_message, scene_path)
-
-    def _clear_error() -> None:
-        controller._last_hot_reload_error_message = ""
-        controller._last_hot_reload_error_scene = ""
-        clearer = getattr(controller.window, "clear_hot_reload_error", None)
-        if callable(clearer):
-            clearer()
-
     if not scene_path:
         _log("No active scene to reload")
-        _set_error("No active scene to reload")
+        reload_check.publish(controller, reload_check.result(
+            ok=False, scene_path="", route="immediate", reason="no_scene", stage="preflight",
+            message="No active scene to reload", preserved=True))
         return False
 
     controller._pending_scene_path = None
+
+    scene, refusal = reload_check.check(controller, scene_path, "immediate")
+    if refusal is not None:
+        _log(refusal["message"])
+        reload_check.publish(controller, refusal)
+        return False
 
     gs_controller = getattr(controller.window, "game_state_controller", None)
     state_snapshot = gs_controller.export_state() if gs_controller is not None else None
@@ -197,19 +228,27 @@ def reload_scene(controller: SceneController, new_path: str | None = None) -> bo
     _log(f"Reloading scene: {scene_path}")
     _log(f"Clearing {entity_count} entities...")
 
-    controller._clear_layers()
-    controller._clear_scene_event_subscriptions()
+    # load_scene clears the layers and the scene's subscriptions itself, after noting what the player removed from
+    # the room. Clearing them here first made every object look removed, so a reload came back empty (F7).
     if hasattr(controller.window, "_mesh_event_queue"):
         controller.window._mesh_event_queue = []
 
     _log("Rebuilding layers...")
     try:
+        reload_check.hand_over(controller, scene_path, scene)
         controller.load_scene(scene_path)
     except Exception as exc:
+        cause = exc.__cause__ or exc  # (D3's RoomEntryError wraps the error the build raised: that one is named)
         _log(f"Scene reload failed: {exc}")
         logger.exception("Scene reload failed for path: %s", scene_path)
-        _set_error(f"{type(exc).__name__}: {exc}")
+        reload_check.publish(controller, reload_check.result(
+            ok=False, scene_path=scene_path, route="immediate", reason="construction_failed", stage="construction",
+            message=(f"Scene reload failed while it was being built ({type(cause).__name__}: {cause}); the scene "
+                     "that was running had already been cleared. Fix it and reload again."),
+            preserved=False, errors=[f"{type(cause).__name__}: {cause}"]))
         return False
+    finally:
+        reload_check.take(controller, scene_path)  # (not taken by a stand-in loader: dropped)
 
     if gs_controller is not None and state_snapshot is not None:
         gs_controller.import_state(state_snapshot)
@@ -226,5 +265,6 @@ def reload_scene(controller: SceneController, new_path: str | None = None) -> bo
         _log("  <no behaviours>")
 
     _log("Scene reload complete.")
-    _clear_error()
+    reload_check.publish(controller, reload_check.result(ok=True, scene_path=scene_path, route="immediate",
+                                                         message="Scene reloaded."))
     return True

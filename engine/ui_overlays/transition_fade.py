@@ -21,10 +21,15 @@ class TransitionFadeOverlay(UIElement):
         self._duration: float = 0.0
         self._alpha: float = 0.0
         self._on_complete: Optional[Callable[[], None]] = None
+        self._skip_dt: bool = False
 
     @property
     def is_active(self) -> bool:
         return self._state != "idle"
+
+    @property
+    def is_fading_out(self) -> bool:
+        return self._state == "fading_out"
 
     @property
     def blocks_input(self) -> bool:
@@ -42,15 +47,12 @@ class TransitionFadeOverlay(UIElement):
         self._duration = max(0.0, float(duration_s))
         self._timer = 0.0
         self._on_complete = on_complete
-        if self._duration <= 0.0:
-            self._alpha = 255.0
-            self._state = "hold"
-            self._invoke_on_complete()
-            return
-        self._state = "fading_out"
+        self._skip_dt = False
+        self._state = "fading_out"  # (a zero duration completes on the next update, never inside the caller)
         self._alpha = 0.0
 
-    def start_fade_in(self, duration_s: float) -> None:
+    def start_fade_in(self, duration_s: float, after_load: bool = False) -> None:
+        """``after_load``: the next update counts one frame at most (its dt holds the time the room took to load)."""
         self._duration = max(0.0, float(duration_s))
         self._timer = 0.0
         self._on_complete = None
@@ -60,6 +62,16 @@ class TransitionFadeOverlay(UIElement):
             return
         self._state = "fading_in"
         self._alpha = 255.0
+        self._skip_dt = after_load
+
+    def reset(self) -> None:
+        """No fade: idle and clear, its callback dropped (a session ends or starts: #790, Studio's Stop mid-fade)."""
+        self._state = "idle"
+        self._timer = 0.0
+        self._duration = 0.0
+        self._alpha = 0.0
+        self._on_complete = None
+        self._skip_dt = False
 
     def _invoke_on_complete(self) -> None:
         callback = self._on_complete
@@ -99,6 +111,9 @@ class TransitionFadeOverlay(UIElement):
         if self._state == "idle":
             return
         dt = max(0.0, float(dt))
+        if self._skip_dt:
+            self._skip_dt = False
+            dt = min(dt, 1 / 30)
         if self._state == "fading_out":
             self._timer += dt
             progress = min(1.0, self._timer / max(self._duration, 1e-6))

@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from engine.editor.editor_dock_controller import EditorDockController
+
+pytestmark = pytest.mark.usefixtures("editor_ui_state_in_tmp")  # (its editors save UI state: D-07)
 
 
 class SessionStub:

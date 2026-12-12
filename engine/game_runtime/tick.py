@@ -4,6 +4,8 @@ import os
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
+from engine import scene_particles, sound_emitters, surface_fx, water
+from engine.game_runtime import defeat
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow, record_swallowed
 from engine.ui import maybe_auto_open_quest_log, maybe_enqueue_demo_interior_hint, maybe_enqueue_quest_progress_toast
@@ -141,11 +143,16 @@ def on_draw(window: "GameWindow") -> None:
 
     try:
         lighting = getattr(window, "lighting", None)
-        if lighting is not None and lighting.enabled:
+        hd2d = getattr(window, "hd2d_renderer", None)
+        if hd2d is not None:  # an HD-2D scene: its 3D world replaces the 2D world drawing (engine.hd2d)
+            if not menu_visible:
+                hd2d.draw()
+        elif lighting is not None and lighting.enabled:
             with lighting.begin():
                 if not menu_visible:
                     window.scene_controller.draw()
                     window.particle_manager.draw()
+                    scene_particles.draw_2d(window)
                     window.editor_controller.draw_world()
             # LightLayer draws/composites in screen space; ensure we are on the GUI camera
             # before calling lighting.end() so the lighting output isn't transformed by the
@@ -155,6 +162,7 @@ def on_draw(window: "GameWindow") -> None:
         elif not menu_visible:
             window.scene_controller.draw()
             window.particle_manager.draw()
+            scene_particles.draw_2d(window)
             window.editor_controller.draw_world()
     finally:
         # Always restore ghosted sprites even if an exception occurs
@@ -197,6 +205,17 @@ def on_draw(window: "GameWindow") -> None:
         window._draw_shadowcast_debug()
 
 
+def shake_hd2d_camera(window: Any, hd2d: Any, delta_time: float) -> None:
+    """Camera shake and trauma move an HD-2D room's camera too: the 2D offset (world px), in metres."""
+    camera_controller = getattr(window, "camera_controller", None)
+    if camera_controller is None:
+        return
+    from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415  # REASON: HD-2D rooms only
+
+    sx, sy = camera_controller.shake_offset_for_frame(delta_time)
+    hd2d.camera.shake = (sx / PIXELS_PER_METRE, sy / PIXELS_PER_METRE)
+
+
 def on_update(window: "GameWindow", delta_time: float) -> None:
     # Always update input to ensure we catch menu actions
     window.input_controller.update(delta_time)
@@ -208,6 +227,7 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
     if audio is not None:
         try:
             audio.update(delta_time)
+            sound_emitters.update(window, delta_time)  # the room's emitters and weather, from where the player is
         except Exception as exc:  # noqa: BLE001  # REASON: audio update failures should log once without aborting the runtime tick
             _log_swallow("GTCK-003", "engine/game_runtime/tick.py blanket swallow", once=True)
             if not getattr(window, "_mesh_audio_update_error_logged", False):
@@ -215,12 +235,16 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
                 setattr(window, "_mesh_audio_update_error_logged", True)
 
     if window.game_over:
-        # Check for restart (SPACE or Attack)
-        if window.input.was_action_pressed("attack") or window.input.is_key_down(optional_arcade.arcade.key.SPACE):
+        # Check for restart (SPACE or Attack). SPACE counts when pressed on this screen: a SPACE held since before
+        # (the death, or the last retry) retries once it is released and pressed again, not every few frames.
+        space_down = window.input.is_key_down(optional_arcade.arcade.key.SPACE)
+        space_pressed = space_down and getattr(window.game_over_screen, "space_was_down", None) is False
+        window.game_over_screen.space_was_down = space_down
+        if window.input.was_action_pressed("attack") or space_pressed:
             window.game_over = False
             window.game_over_screen.visible = False
             window.paused = False
-            window.request_scene_reload()
+            defeat.retry(window)
         return
 
     if window.paused:
@@ -230,7 +254,22 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
     if getattr(window, "cutscene_controller", None) is not None:
         window.cutscene_controller.update(delta_time)
 
+    defeat.settle(window)  # a respawn whose room has loaded (and its player been placed) is finished
     window.scene_controller.update(delta_time)
+    if getattr(window, "cutscene_controller", None) is not None:
+        window.cutscene_controller.handle_dialogue_input()
+    hd2d = getattr(window, "hd2d_renderer", None)
+    if hd2d is not None:
+        hd2d.update(delta_time)
+        from engine.hd2d.runtime import advance_light, refresh_structures  # noqa: PLC0415  # (loaded: this room has a renderer)
+
+        advance_light(hd2d, delta_time)  # a light set_hd2d_light is easing (E33): on the game clock, so not while paused
+        refresh_structures(window)  # a flag changed (or a save loaded): structures with a show_when appear or go
+        shake_hd2d_camera(window, hd2d, delta_time)
+    scene_particles.refresh(window)  # a flag changed (or a save loaded): its rain, snow or leaves with a show_when go or come
+    scene_particles.update(window, delta_time)  # a 2D room's environmental particles (an HD-2D room's: its renderer)
+    water.advance(window, delta_time)  # its puddles and ponds move
+    surface_fx.advance(window, delta_time)  # its footprints and dust age (and fade)
     window.particle_manager.update()
     lighting = getattr(window, "lighting", None)
     if lighting is not None:

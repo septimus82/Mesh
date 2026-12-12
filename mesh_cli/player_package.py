@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import shutil
 import subprocess
 import sys
@@ -12,6 +14,7 @@ from engine.swallowed_exceptions import _log_swallow
 
 DEFAULT_RUNTIME_ENTRY = "python -m mesh_cli play-runtime --headless-smoke"
 _PACKAGE_SOURCE_ROOTS: tuple[str, ...] = ("engine", "mesh_cli")
+_MANIFEST_CREATED_BY = "mesh_cli package-player"
 _NON_RUNTIME_FILE_SUFFIXES: tuple[str, ...] = (".pyc", ".pyo")
 
 
@@ -79,7 +82,7 @@ def build_manifest_payload(
     forbidden_sorted = sorted(_normalize_relpath(path) for path in forbidden_hits)
     return {
         "schema_version": 1,
-        "created_by": "mesh_cli package-player",
+        "created_by": _MANIFEST_CREATED_BY,
         "package_root": _normalize_relpath(package_root),
         "included_files": included_sorted,
         "excluded_prefixes": excluded_sorted,
@@ -119,6 +122,98 @@ def _run_packaged_runtime_smoke(
     return int(result.returncode) == 0, int(result.returncode)
 
 
+def _inside(path: Path, out_root: Path, stage: Path) -> Path:
+    """``path``, moved from the output folder into the build folder when it points into the output (the earlier
+    package stays untouched while the new one is built)."""
+    full = Path(os.path.abspath(path))
+    return stage / full.relative_to(out_root) if full.is_relative_to(out_root) else path
+
+
+def _package_root(out_root: Path, repo_root: Path) -> str:
+    return _normalize_relpath(out_root.relative_to(repo_root) if out_root.is_relative_to(repo_root) else out_root)
+
+
+def _manifest_target(manifest_path: str | None, out_root: Path, repo_root: Path) -> Path:
+    target = Path(manifest_path) if manifest_path else (out_root / "manifest.json")
+    target = target if target.is_absolute() else repo_root / target
+    real, real_out = Path(os.path.realpath(target)), Path(os.path.realpath(out_root))
+    # (reached through a junction or symlink, a path into the output is still inside it)
+    return out_root / real.relative_to(real_out) if real.is_relative_to(real_out) else target
+
+
+_MANIFEST_KEYS = {"schema_version", "created_by", "package_root", "included_files", "excluded_prefixes",
+                  "runtime_entry", "content_roots_included", "checks"}
+_CHECK_KEYS = {"file_count", "total_bytes", "forbidden_hits"}
+_MAX_MANIFEST_BYTES = 4 * 1024 * 1024
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _str_list(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _is_own_previous_manifest(data: object, package_root: str) -> str | None:
+    """Why ``data`` is not an earlier manifest of THIS package, exactly as ``build_manifest_payload`` writes one
+    (None when it is)."""
+    if not isinstance(data, dict) or set(data) != _MANIFEST_KEYS:
+        return "does not have exactly the keys of a package-player manifest"
+    checks = data["checks"]
+    if not isinstance(checks, dict) or set(checks) != _CHECK_KEYS:
+        return "does not have exactly the checks of a package-player manifest"
+    if not (_is_int(data["schema_version"]) and data["schema_version"] == 1) or data["created_by"] != _MANIFEST_CREATED_BY:
+        return "is not a version 1 package-player manifest"
+    if not (isinstance(data["package_root"], str) and isinstance(data["runtime_entry"], str)
+            and _str_list(data["included_files"]) and _str_list(data["excluded_prefixes"])
+            and _str_list(data["content_roots_included"]) and _str_list(checks["forbidden_hits"])
+            and _is_int(checks["file_count"]) and _is_int(checks["total_bytes"])
+            and checks["file_count"] >= 0 and checks["total_bytes"] >= 0):
+        return "has fields of the wrong type"
+    if checks["file_count"] != len(data["included_files"]):
+        return "has a file_count that does not match its included_files"
+    if data["package_root"] != package_root:
+        return f"is the manifest of another package ({data['package_root']})"
+    return None
+
+
+def _replaceable_manifest(target: Path, package_root: str, out_root: Path) -> str | None:
+    """Why the package manifest may not be written to ``target`` outside the output (None when it may)."""
+    ancestor = target.parent
+    while not os.path.lexists(ancestor) and ancestor != ancestor.parent:
+        ancestor = ancestor.parent
+    if not ancestor.is_dir():
+        return f"{target} cannot be created: {ancestor} is not a folder"
+    from engine.tooling.export_bundle import _journal_path, _staging_paths
+
+    real = Path(os.path.realpath(target))
+    work = [Path(os.path.realpath(folder)) for folder in _staging_paths(out_root)]
+    journal = Path(os.path.realpath(_journal_path(out_root)))
+    if any(real.is_relative_to(folder) for folder in work) or real in (journal, journal.with_name(journal.name + ".tmp")):
+        return f"{target} is inside this export's own working files"
+    for folder in real.parents:  # (real is resolved, so a link into a package is seen; folders not made yet are walked too)
+        if (folder / "bundle_manifest.json").is_file():
+            return f"{target} would be added to the sealed package in {folder}"
+    if not os.path.lexists(target):
+        return None
+    if target.is_symlink():
+        return f"{target} already exists and is a link"
+    if not target.is_file():
+        return f"{target} already exists and is not a file"
+    try:
+        if target.stat().st_size > _MAX_MANIFEST_BYTES:
+            return f"{target} already exists and is too large to be a package-player manifest"
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except OSError as exc:
+        return f"{target} already exists and cannot be read ({exc})"
+    except (ValueError, RecursionError):
+        return f"{target} already exists and is not JSON that can be parsed"
+    if reason := _is_own_previous_manifest(data, package_root):
+        return f"{target} already exists and {reason}; it is not an earlier manifest of this package"
+    return None
+
+
 def package_player_bundle(
     *,
     out_dir: str,
@@ -126,18 +221,63 @@ def package_player_bundle(
     smoke: bool = False,
     smoke_diagnostics_artifact: str | None = None,
 ) -> int:
+    """Build the player package into ``out_dir``: built beside it, then swapped in only when complete and its checks
+    pass (#749). An existing ``out_dir`` is replaced only when empty or an earlier package exactly as built; a folder
+    that is, or holds, the project, the repository, the home folder or a drive root, or lies inside the packaged
+    sources, is refused before anything is touched."""
+    from engine.tooling.export_bundle import ExportError, build_into, seal_bundle
+
     cwd = Path.cwd()
     repo_root = _resolve_repo_root(cwd)
+    out_root = Path(os.path.abspath(repo_root / out_dir))  # (not resolved: a link given as --out is refused, never followed)
 
-    out_root = Path(out_dir)
-    if not out_root.is_absolute():
-        out_root = repo_root / out_root
-    out_root = out_root.resolve()
+    manifest_target = _manifest_target(manifest_path, out_root, repo_root)
+    package_root = _package_root(out_root, repo_root)
+    external = not Path(os.path.abspath(manifest_target)).is_relative_to(out_root)  # (_manifest_target resolves links)
+    print(f"[Mesh][PackagePlayer] out: {out_root}")
+    print(f"[Mesh][PackagePlayer] manifest: {manifest_target}")
+    if external and (problem := _replaceable_manifest(manifest_target, package_root, out_root)):
+        print(f"[Mesh][PackagePlayer] ERROR: {problem}; nothing was changed")
+        return 1
+    pending: dict[str, Any] = {}
 
-    if out_root.exists():
-        shutil.rmtree(out_root)
-    out_root.mkdir(parents=True, exist_ok=True)
+    def build(stage: Path) -> int:
+        if _build_package(stage, out_root, repo_root, manifest_path=manifest_path, smoke=smoke,
+                          smoke_diagnostics_artifact=smoke_diagnostics_artifact,
+                          pending_manifest=pending if external else None) != 0:
+            raise ExportError("the player package was not built (see above)")
+        seal_bundle(stage, "mesh package-player")
+        return 0
 
+    result = build_into(out_root, build, tag="[Mesh][PackagePlayer]", created_by="mesh package-player",
+                        protected=(repo_root, cwd), legacy=("manifest.json", "package_check.json", "engine", "mesh_cli"),
+                        sources=[repo_root / name for name in _PACKAGE_SOURCE_ROOTS])
+    if result != 0:
+        return 1
+    if external:  # only after the package is published; re-checked, as the file may have changed during the build
+        late = f"the package was built in {out_root} but the manifest was not written"
+        if problem := _replaceable_manifest(manifest_target, package_root, out_root):
+            print(f"[Mesh][PackagePlayer] ERROR: {problem}; {late}")
+            return 1
+        try:
+            write_json_atomic(manifest_target, pending["payload"], indent=2, sort_keys=True, trailing_newline=True)
+        except OSError as exc:
+            print(f"[Mesh][PackagePlayer] ERROR: {exc}; {late}")
+            return 1
+    return 0
+
+
+def _build_package(
+    stage: Path,
+    out_root: Path,
+    repo_root: Path,
+    *,
+    manifest_path: str | None,
+    smoke: bool,
+    smoke_diagnostics_artifact: str | None,
+    pending_manifest: dict[str, Any] | None = None,
+) -> int:
+    """Write the package into ``stage`` (reported as ``out_root``, where it will be); 0 when its checks pass."""
     included_files: list[str] = []
     excluded_prefixes = sorted(set(FORBIDDEN_EDITOR_PREFIXES))
 
@@ -145,15 +285,16 @@ def package_player_bundle(
         rel = _normalize_relpath(source_path.relative_to(repo_root))
         if _is_forbidden_editor_relpath(rel, forbidden_prefixes=FORBIDDEN_EDITOR_PREFIXES):
             continue
-        target = out_root / rel
+        target = stage / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source_path, target)
         included_files.append(rel)
 
     smoke_scene_source = repo_root / DEFAULT_SMOKE_SCENE
     if not smoke_scene_source.exists() or not smoke_scene_source.is_file():
+        print(f"[Mesh][PackagePlayer] ERROR: {DEFAULT_SMOKE_SCENE} is missing")
         return 1
-    smoke_scene_target = out_root / DEFAULT_SMOKE_SCENE
+    smoke_scene_target = stage / DEFAULT_SMOKE_SCENE
     smoke_scene_target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(smoke_scene_source, smoke_scene_target)
     included_files.append(_normalize_relpath(DEFAULT_SMOKE_SCENE))
@@ -169,7 +310,7 @@ def package_player_bundle(
         "world_file": None,
     }
     write_json_atomic(
-        out_root / "config.json",
+        stage / "config.json",
         minimal_config,
         indent=2,
         sort_keys=True,
@@ -184,11 +325,11 @@ def package_player_bundle(
         if _is_forbidden_editor_relpath(rel, forbidden_prefixes=FORBIDDEN_EDITOR_PREFIXES)
     ]
     total_bytes = int(
-        sum(int((out_root / rel).stat().st_size) for rel in included_files if (out_root / rel).exists())
+        sum(int((stage / rel).stat().st_size) for rel in included_files if (stage / rel).exists())
     )
 
     content_roots_included = sorted({"scenes"} if any(path.startswith("scenes/") for path in included_files) else set())
-    package_root = _normalize_relpath(out_root.relative_to(repo_root) if out_root.is_relative_to(repo_root) else out_root)
+    package_root = _package_root(out_root, repo_root)
     manifest_payload = build_manifest_payload(
         package_root=package_root,
         included_files=included_files,
@@ -198,23 +339,28 @@ def package_player_bundle(
         forbidden_hits=forbidden_hits,
     )
 
-    manifest_target = Path(manifest_path) if manifest_path else (out_root / "manifest.json")
-    if not manifest_target.is_absolute():
-        manifest_target = repo_root / manifest_target
-    write_json_atomic(
-        manifest_target,
-        manifest_payload,
-        indent=2,
-        sort_keys=True,
-        trailing_newline=True,
-    )
+    manifest_target = _manifest_target(manifest_path, out_root, repo_root)
+    manifest_written = _inside(manifest_target, out_root, stage)
+    if pending_manifest is None:
+        write_json_atomic(
+            manifest_written,
+            manifest_payload,
+            indent=2,
+            sort_keys=True,
+            trailing_newline=True,
+        )
+    else:  # outside the output: written by the caller after the package is published
+        pending_manifest["payload"] = manifest_payload
 
     smoke_ok = True
     smoke_rc = 0
     if smoke:
+        diagnostics = smoke_diagnostics_artifact
+        if diagnostics and Path(diagnostics).is_absolute():
+            diagnostics = str(_inside(Path(diagnostics), out_root, stage))
         smoke_ok, smoke_rc = _run_packaged_runtime_smoke(
-            out_root,
-            diagnostics_artifact=smoke_diagnostics_artifact,
+            stage,
+            diagnostics_artifact=diagnostics,
         )
 
     manifest_sorted = bool(manifest_payload["included_files"] == sorted(manifest_payload["included_files"]))
@@ -224,9 +370,9 @@ def package_player_bundle(
         sort_keys=True,
         trailing_newline=True,
     )
-    manifest_canonical_json = False
-    if manifest_target.exists():
-        manifest_canonical_json = manifest_target.read_text(encoding="utf-8") == expected_manifest_text
+    manifest_canonical_json = pending_manifest is not None  # (written later by the same deterministic writer)
+    if pending_manifest is None and manifest_written.exists():
+        manifest_canonical_json = manifest_written.read_text(encoding="utf-8") == expected_manifest_text
     check_payload = {
         "ok": bool(len(forbidden_hits) == 0 and smoke_ok and manifest_sorted and manifest_canonical_json),
         "package_root": package_root,
@@ -241,12 +387,14 @@ def package_player_bundle(
         "smoke_returncode": int(smoke_rc),
     }
     write_json_atomic(
-        out_root / "package_check.json",
+        stage / "package_check.json",
         check_payload,
         indent=2,
         sort_keys=True,
         trailing_newline=True,
     )
+    if not check_payload["ok"]:
+        print(dumps_json_deterministic(check_payload, indent=2, sort_keys=True, trailing_newline=True), end="")
 
     return 0 if check_payload["ok"] else 1
 

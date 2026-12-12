@@ -14,9 +14,13 @@ DEFAULT_PREFAB_PATH = os.path.join("assets", "prefabs.json")
 
 
 def _resolve_path(path: str) -> str:
+    """The project's file (engine.paths.project_root), not the current folder's (#623; a project switch keeps the
+    current folder: #719)."""
     if os.path.isabs(path):
         return path
-    return os.path.join(os.getcwd(), path)
+    from .paths import project_root  # noqa: PLC0415
+
+    return os.path.join(str(project_root()), path)
 
 
 def _normalize_behaviours(entity: Dict[str, Any]) -> None:
@@ -82,6 +86,8 @@ def load_prefab_palette(path: str = DEFAULT_PREFAB_PATH, *, strict: bool = False
             _LOG.warning("%s", message)
             return []
 
+        if isinstance(entry.get("metadata"), dict) and entry["metadata"].get("shared_player"):
+            continue  # the game's one player (every room has it): not something to place
         normalized_entity = dict(entity)
         _normalize_behaviours(normalized_entity)
 

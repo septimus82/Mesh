@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 import engine.optional_arcade as optional_arcade
 from engine.editor.editor_file_ops_controller import EditorFileOpsController
 from engine.logging_tools import get_logger
+from engine.paths import on_project_changed
 from engine.repo_root import get_repo_root
 
 from .behaviours import get_behaviour_param_defs as _get_behaviour_param_defs
@@ -137,6 +138,15 @@ time = _time
 
 
 PREFAB_PALETTE: list[dict[str, Any]] | None = None
+
+
+@on_project_changed
+def clear_prefab_palette() -> None:
+    """Another project has its own prefabs (#719)."""
+    global PREFAB_PALETTE
+    PREFAB_PALETTE = None
+
+
 WORKSPACE_AUTOSAVE_DELAY_NS = 500_000_000
 
 # This module is intentionally resilient to being removed from sys.modules and
@@ -230,6 +240,7 @@ def _coerce_prefab_palette_rows(value: object) -> list[dict[str, Any]] | None:
     return rows
 
 class EditorModeController:
+    tile_layer_index: int  # set by editor_controller_bootstrap
     _file_ops_ctl: EditorFileOpsController
     _ui_flow_ctl: EditorUIFlowController
     _selection_ctl: EditorSelectionController
@@ -931,6 +942,7 @@ class EditorModeController:
             "current_scene_path": str(getattr(scene_controller, "current_scene_path", "") or ""),
             "dirty": bool(self.scene_dirty),
             "revision": int(getattr(self, "content_revision", 0)),
+            "last_reload": getattr(scene_controller, "last_reload_result", None),  # (F7: a refused hot reload, why)
             "selected_entity_ids": selected_entity_ids(self),
         }
 

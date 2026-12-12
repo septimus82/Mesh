@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import engine.game_launch as game_launch
 from engine.assets import AssetManager
 from engine.game_launch import launch_editor, resolve_project_root
 from engine.paths import get_content_roots, reset_path_caches
@@ -21,6 +22,7 @@ from engine.scene_controller_parts.gameplay_runtime import move_entity_with_coll
 from engine.scene_controller_parts.tilemap_state import set_tile
 from engine.scene_runtime.scene_load_apply import load_tilemap_layers
 from engine.tilemap import TilemapManager
+from tests._game_window_live import dispose_game_window
 
 pytestmark = pytest.mark.fast
 
@@ -234,6 +236,12 @@ def test_launch_editor_pins_project_without_using_last_root(
     reset_path_caches()
 
     run_called = {"value": False}
+    windows: list[Any] = []
+    build_window = game_launch.GameWindow.__init__
+
+    def _capture_window(self: Any, *args: Any, **kwargs: Any) -> None:
+        build_window(self, *args, **kwargs)
+        windows.append(self)
 
     def _fake_run(self: Any) -> None:
         run_called["value"] = True
@@ -242,10 +250,17 @@ def test_launch_editor_pins_project_without_using_last_root(
         return {"tilemap": {"collision_layer_id": "blocked", "tile_layers": [{"id": "blocked"}]}}
 
     with (
+        patch("engine.game_launch.GameWindow.__init__", _capture_window),
         patch("engine.game_launch.GameWindow.run", _fake_run),
         patch("engine.game_launch.GameWindow.load_scene", _fake_load_scene),
     ):
-        rc = launch_editor(project_root=project, open_tile_paint=False)
+        try:
+            rc = launch_editor(project_root=project, open_tile_paint=False)
+        finally:
+            # (launch_editor builds a real, hidden GameWindow: close it on every path, also when launch_editor returns
+            # early without run(), or it stays arcade's active window for every later test, e.g. test_post_processing)
+            for window in windows:
+                dispose_game_window(window)
     assert rc == 0
     assert run_called["value"] is True
     assert get_launched_project_root() == project.resolve()

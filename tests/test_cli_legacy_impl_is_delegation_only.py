@@ -24,9 +24,8 @@ TARGET_FUNCTIONS = {
 }
 
 def test_legacy_impl_is_delegation_only():
-    file_path = Path("mesh_cli/legacy_impl.py")
-    if not file_path.exists():
-        pytest.skip("mesh_cli/legacy_impl.py not found")
+    file_path = Path(__file__).resolve().parents[1] / "mesh_cli" / "legacy_impl.py"
+    assert file_path.is_file(), f"{file_path} is missing"
 
     tree = ast.parse(file_path.read_text(encoding="utf-8"))
 

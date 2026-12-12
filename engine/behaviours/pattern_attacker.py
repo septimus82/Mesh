@@ -1,0 +1,434 @@
+"""PatternAttacker behaviour: an enemy whose attacks wind up, commit, land and recover on fixed ticks (prototype C1).
+
+Each attack is an engine.combat_phases.AttackPattern (``patterns``: a list, first ready one in range wins; times in
+seconds, turned into TICK_HZ ticks once). The enemy:
+
+- **is hostile** once ``require_flag`` is set (empty: always), or once something hurts it, or once its pack alerts it;
+- **engages** a ``target_tag`` entity within ``aggro_range`` that is on its level and in sight, and never leaves
+  ``leash_range`` of where it started: a target beyond that is let go and it walks home (no chasing across the room);
+- **approaches** at ``speed`` until a pattern's ``start_range`` reaches the target, through the room's collision (in an
+  HD-2D room on its floors, as the player moves: World.move);
+- **attacks**: the windup tells (its clip, and its area on the ground when the pattern has ``telegraph``: the entity's
+  ``mesh_telegraph``, which the HD-2D renderer draws), aims at the target until the pattern's lock, then commits
+  (facing 4-way: the clip shown and the area always agree); the impact tick deals the pattern's damage once, to each
+  target the committed area covers that is on its level (Health.apply_damage: Guard mitigates); then it recovers (the
+  opening), and rests ``rest`` seconds before choosing again;
+- **flinches** (its ``hurt`` clip) when hurt between attacks;
+- **fights as a pack** (``pack``, a name; empty: alone): when a member engages a target, or is hurt by one (a
+  ``combat_hit`` naming it, whose attacker is a ``target_tag`` entity of that name: a direct hit such as AutoAttack's;
+  a projectile or hitbox names itself, so its hit only provokes), every other PatternAttacker in the room with the same
+  ``pack`` is alerted once, in stable entity id order, and engages that target if it is free, shown, not frozen, and
+  the target is on its level, in its sight and within its own leash (it never chases beyond that, and lets go by its
+  usual rules). A killing blow counts too: the beaten member is gone before events reach it, so its packmates take up
+  the ``combat_death`` naming it. An alerted member is provoked (hostile even before its ``require_flag``) and alerts
+  no one in turn (no cascade);
+- **drops** an attack under way, silently (no ``enemy_attack_done``, no cooldown or rest), when it is hidden or
+  beaten: shown again, it may begin a fresh windup straight away.
+
+Clips are Animator clips ``<stem>_<facing>`` (stems from each pattern's ``clips``, and ``hurt_clip``). Events:
+``enemy_attack_windup``, ``enemy_attack_commit``, ``enemy_attack_impact`` (``hits``, the names hit), ``enemy_attack_
+recovery``, ``enemy_attack_done``, ``enemy_engaged``, ``enemy_disengaged``, ``enemy_hurt``.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, Any
+
+from engine.combat_constants import EVENT_COMBAT_DEATH, EVENT_COMBAT_HIT
+from engine.combat_phases import FACING_VECTORS, TICK_HZ, AttackPattern, AttackRun, Cooldown, cardinal, in_reach, ticks
+from engine.event_emit import emit_gameplay_event
+from engine.hd2d.world import World, elevation_of, same_level
+from engine.hud_model import find_player
+from engine.swallowed_exceptions import _log_swallow
+
+from .auto_attack import PX, alive, behaviour_named, centre_m, line_clear, pad_m
+from .base import Behaviour, ParamDef
+from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from arcade import Sprite
+
+    from engine.game import GameWindow
+
+MAX_TICKS_PER_FRAME = 5
+IMPACT_FLASH_TICKS = 3  # the telegraph stays this long after the impact, marked as landed
+
+_FIELDS = [
+    ("target_tag", "string", "player", "Tag of the entity it attacks"),
+    ("aggro_range", "float", 160.0, "How near (px) a target must come before it engages"),
+    ("leash_range", "float", 256.0, "How far (px) from where it started it may go"),
+    ("speed", "float", 36.0, "Walking speed (px/s)"),
+    ("rest", "float", 0.6, "Seconds between one attack's end and choosing the next"),
+    ("require_flag", "string", "", "Hostile only once this game flag is set (or once hurt, or alerted by its pack); empty: always"),
+    ("hurt_clip", "string", "hurt", "Animator clip stem played briefly when hurt (empty: none)"),
+    ("pack", "string", "", "Pack name: when one member engages a target or is hurt by one, the others in the room with "
+                           "this pack engage it too (each within its own leash, level and sight); empty: alone"),
+]
+
+
+@register_behaviour(
+    "PatternAttacker",
+    description="Enemy attacks with a windup, a committed area, one impact and a recovery, on fixed ticks.",
+    config_fields=[{"name": n, "type": t, "default": d, "description": desc} for n, t, d, desc in _FIELDS]
+    + [{"name": "patterns", "type": "array", "default": [],
+        "description": "Attack patterns (engine.combat_phases.AttackPattern.from_config), first ready one in range"}],
+)
+class PatternAttacker(Behaviour):
+    """An enemy's telegraphed attacks (see the module docstring)."""
+
+    PARAM_DEFS = {**{n: ParamDef({"string": str, "float": float}[t], default=d, description=desc)
+                     for n, t, d, desc in _FIELDS},
+                  "patterns": ParamDef(list, default=[], description="Attack patterns, first ready one in range")}
+
+    def __init__(self, entity: "Sprite", window: "GameWindow", **config: Any) -> None:
+        super().__init__(entity, window, **config)
+        c = self.config
+        self.target_tag = str(c.get("target_tag", "player"))
+        self.aggro_range, self.leash_range = float(c.get("aggro_range", 160.0)) / PX, float(c.get("leash_range", 256.0)) / PX
+        self.speed = float(c.get("speed", 36.0))
+        self.rest = ticks(float(c.get("rest", 0.6)))
+        self.require_flag = str(c.get("require_flag", "") or "")
+        self.hurt_clip = str(c.get("hurt_clip", "hurt") or "")
+        self.pack = str(c.get("pack", "") or "").strip()
+        self._hit_by: str | None = None  # (pack only: the attacker's name from a combat_hit naming this entity)
+        self._hit_mate = ""  # (with _hit_by: the id of the beaten packmate it came from; empty: it was hit itself)
+        self._mate_ids: frozenset[str] | None = None  # (pack only: its packmates' ids, read on its first update)
+        self.patterns: list[AttackPattern] = []
+        for raw in c.get("patterns") or []:
+            try:
+                self.patterns.append(AttackPattern.from_config(raw))
+            except (TypeError, ValueError) as exc:
+                _log_swallow("PATK-001", f"PatternAttacker: a pattern was refused: {exc}", once=True)
+        self.cooldowns = {p.name: Cooldown() for p in self.patterns}
+        self.resting = Cooldown()
+        self.home = centre_m(entity)
+        self.target: Any | None = None
+        self.run: AttackRun | None = None
+        self.provoked = False
+        self.facing = "down"
+        self.tick_count = 0
+        self._acc = 0.0
+        self._flash = 0
+        self._hp: float | None = None  # (read on the first update: a loaded save may restore a lower one first)
+        body: Any = entity  # (the entity, for its runtime attributes: mesh_telegraph, mesh_velocity_*)
+        self.body = body
+        body.mesh_telegraph = None
+
+    # ------------------------------------------------------------------ helpers
+    def _health_hp(self) -> float | None:
+        health = behaviour_named(self.entity, "Health")
+        return float(getattr(health, "hp", 0.0)) if health is not None else None
+
+    def _animator(self) -> Any | None:
+        return behaviour_named(self.entity, "SpriteAnimatorBehaviour")  # (the Animator's class)
+
+    def _play(self, stem: str | None, ticks_long: int) -> None:
+        animator = self._animator()
+        if animator is None or not stem:
+            return
+        clip = f"{stem}_{self.facing}"
+        if clip in getattr(animator, "animations", {}):
+            animator.request_state_override(clip, clip, max(1, ticks_long) / TICK_HZ)
+
+    def _face(self, facing: str) -> None:
+        self.facing = facing
+        animator = self._animator()
+        if animator is not None and callable(getattr(animator, "set_facing", None)):
+            animator.set_facing(facing)
+
+    def hostile(self) -> bool:
+        if self.provoked or not self.require_flag:
+            return True
+        get_flag = getattr(self.window, "get_flag", None)
+        return bool(get_flag(self.require_flag)) if callable(get_flag) else False
+
+    def _valid(self, target: Any) -> bool:
+        if target is None or not alive(target):
+            return False
+        world = getattr(self.window, "hd2d_world", None)
+        return same_level(world, self.entity, target) and line_clear(self.window, self.entity, target)
+
+    def _find_target(self) -> Any | None:
+        controller = getattr(self.window, "scene_controller", None)
+        me, best = centre_m(self.entity), None
+        for s in getattr(controller, "all_sprites", None) or ():
+            if s is self.entity or getattr(s, "mesh_tag", None) != self.target_tag:
+                continue
+            c = centre_m(s)
+            d = math.hypot(c[0] - me[0], c[1] - me[1])
+            if d <= self.aggro_range and self._within_leash(c) and self._valid(s) and (best is None or d < best[0]):
+                best = (d, s)
+        return best[1] if best else None
+
+    def _within_leash(self, point: tuple[float, float]) -> bool:
+        return math.hypot(point[0] - self.home[0], point[1] - self.home[1]) <= self.leash_range
+
+    # ------------------------------------------------------------------ the pack
+    def join(self, target: Any) -> bool:
+        """A packmate's alert: engage ``target`` if free, shown and not frozen, and the target is on its level, in sight
+        and within its leash. Idempotent: an engaged member keeps its own target."""
+        if self.target is not None or not alive(self.entity) or getattr(self.entity, "frozen", False):
+            return False
+        if not (self._valid(target) and self._within_leash(centre_m(target))):
+            return False
+        self.provoked = True
+        self.target = target
+        self._emit("enemy_engaged", pack=self.pack)
+        return True
+
+    def _alert_pack(self, target: Any, settles: str = "") -> None:
+        """One alert to every other member of the pack in the room, in stable entity id order. ``settles``: the beaten
+        packmate's id this alert answers, so no other member answers it again (one alert round per death)."""
+        if not self.pack:
+            return
+        controller = getattr(self.window, "scene_controller", None)
+        mates = []
+        for s in getattr(controller, "all_sprites", None) or ():
+            mate = behaviour_named(s, "PatternAttacker") if s is not self.entity else None
+            if mate is not None and getattr(mate, "pack", "") == self.pack:
+                mates.append(mate)
+        for mate in sorted(mates, key=lambda b: (str(getattr(b.entity, "mesh_id", "") or ""),
+                                                 str(getattr(b.entity, "mesh_name", "") or ""))):
+            if settles and mate._hit_mate == settles:
+                mate._hit_by, mate._hit_mate = None, ""
+            mate.join(target)
+
+    def _attacker_named(self, name: str) -> Any | None:
+        """The ``target_tag`` entity called ``name`` that hurt it (several: the nearest, then the lowest id)."""
+        controller = getattr(self.window, "scene_controller", None)
+        me, found = centre_m(self.entity), []
+        for s in getattr(controller, "all_sprites", None) or ():
+            if (s is not self.entity and getattr(s, "mesh_tag", None) == self.target_tag
+                    and str(getattr(s, "mesh_name", "") or "") == name and alive(s)):
+                c = centre_m(s)
+                found.append((math.hypot(c[0] - me[0], c[1] - me[1]), str(getattr(s, "mesh_id", "") or ""), s))
+        if found:
+            return min(found, key=lambda f: (f[0], f[1]))[2]
+        if name == "player":  # (AutoAttack's name for a player without one: the room's player)
+            player = find_player(self.window)
+            if player is not None and getattr(player, "mesh_tag", None) == self.target_tag and alive(player):
+                return player
+        return None
+
+    def _read_mates(self) -> frozenset[str]:
+        """Its packmates' ids, read once (on its first update, all built): a beaten one is gone from the room before its
+        combat_death arrives."""
+        # ponytail: read once, on its first update; a packmate spawned later isn't known here, and a member whose update
+        # hasn't run yet (killed while paused before the room's first frame) knows none: that killing blow then alerts
+        # no one. Re-read on spawn (and read at build) if packs ever spawn mid-room.
+        if self._mate_ids is None:
+            controller = getattr(self.window, "scene_controller", None)
+            ids = set()
+            for s in getattr(controller, "all_sprites", None) or ():
+                mate = behaviour_named(s, "PatternAttacker") if s is not self.entity else None
+                if mate is not None and getattr(mate, "pack", "") == self.pack and getattr(s, "mesh_id", ""):
+                    ids.add(str(s.mesh_id))
+            self._mate_ids = frozenset(ids)
+        return self._mate_ids
+
+    def subscribed_event_types(self) -> frozenset[str] | None:
+        return frozenset({EVENT_COMBAT_HIT, EVENT_COMBAT_DEATH}) if self.pack else frozenset()
+
+    def on_event(self, event: Any) -> None:
+        """In a pack, a ``combat_hit`` naming this entity, or a ``combat_death`` naming a packmate (a killing blow: the
+        beaten one hears nothing): its attacker is taken up at the next update. Not while hidden, beaten or frozen."""
+        payload = getattr(event, "payload", None)
+        own_id = str(getattr(self.entity, "mesh_id", "") or "")
+        if not self.pack or not isinstance(payload, dict) or not alive(self.entity) or getattr(self.entity, "frozen", False):
+            return
+        kind, target_id = getattr(event, "type", None), str(payload.get("target_id") or "")
+        if kind == EVENT_COMBAT_HIT and own_id and target_id == own_id:
+            self._hit_by, self._hit_mate = str(payload.get("attacker") or ""), ""
+        elif (kind == EVENT_COMBAT_DEATH and target_id and target_id in (self._mate_ids or ())
+              and self._hit_by is None):  # (its own hit, pending, comes first: that provokes it)
+            self._hit_by, self._hit_mate = str(payload.get("attacker") or ""), target_id
+
+    # ------------------------------------------------------------------ per frame
+    def blocked(self) -> bool:
+        """Paused, game over, a conversation showing or input locked (a cutscene): it waits (as the player's AutoAttack does)."""
+        window = self.window
+        if getattr(window, "paused", False) or getattr(window, "game_over", False):
+            return True
+        is_dialogue = getattr(window, "is_dialogue_active", None)
+        if callable(is_dialogue) and is_dialogue():
+            return True
+        locked = getattr(window, "is_input_locked", None)  # a cutscene (SequencePlayer locks input by default)
+        return bool(callable(locked) and locked() is True)
+
+    def update(self, dt: float) -> None:
+        if not alive(self.entity):  # hidden or beaten: an attack under way is dropped, nothing left on the ground
+            self.body.mesh_telegraph = None
+            self.run = None
+            self._hit_by, self._hit_mate = None, ""  # (a hit from before it was hidden isn't taken up when shown)
+            return
+        if self.pack:
+            self._read_mates()
+        if self.blocked():
+            self.body.mesh_velocity_x = self.body.mesh_velocity_y = 0.0
+            return
+        hp = self._health_hp()
+        if hp is not None and self._hp is not None and hp < self._hp:
+            self.provoked = True
+            self._emit("enemy_hurt", amount=self._hp - hp)
+            if self.run is None:
+                self._play(self.hurt_clip, ticks(0.25))
+        self._hp = hp
+        if self._hit_by is not None:  # (pack only) it or a beaten packmate was hurt by a target: the pack engages it
+            hitter, dead = self._attacker_named(self._hit_by), self._hit_mate
+            self._hit_by, self._hit_mate = None, ""
+            if hitter is not None and self.target is None:  # (engaged already: its pack was alerted then)
+                if not dead:  # hurt itself: provoked; a packmate's death provokes it only if it joins
+                    self.provoked = True
+                self.join(hitter)
+                self._alert_pack(hitter, settles=dead)
+        self._acc = min(self._acc + max(0.0, dt), MAX_TICKS_PER_FRAME / TICK_HZ)
+        while self._acc >= 1.0 / TICK_HZ:
+            self._acc -= 1.0 / TICK_HZ
+            self.step()
+        self._walk(dt)
+
+    def _walk(self, dt: float) -> None:
+        """Between attacks: towards the engaged target until a pattern reaches it, or home when there is none."""
+        vx = vy = 0.0
+        if self.run is None and self.resting.ready:
+            me = centre_m(self.entity)
+            goal, short = None, 0.0
+            if self.target is not None:
+                there = centre_m(self.target)
+                stop = min((p.start_range for p in self.patterns), default=1.0) * 0.8 + pad_m(self.target)
+                if math.hypot(there[0] - me[0], there[1] - me[1]) > stop:
+                    goal, short = there, stop  # (it stops ``stop`` short of the target, not on top of it)
+            elif math.hypot(self.home[0] - me[0], self.home[1] - me[1]) > 0.1:
+                goal = self.home
+            if goal is not None:
+                d = math.hypot(goal[0] - me[0], goal[1] - me[1])
+                step = min(d - short, self.speed / PX * dt)
+                nx, ny = me[0] + (goal[0] - me[0]) / d * step, me[1] + (goal[1] - me[1]) / d * step
+                if self.target is None or self._within_leash((nx, ny)):
+                    vx, vy = (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed
+                    # the step the leash check passed, capped at the goal: a long frame never carries it past
+                    # its leash or beyond home
+                    self._move((nx - me[0]) * PX, (ny - me[1]) * PX)
+        self.body.mesh_velocity_x, self.body.mesh_velocity_y = vx, vy
+        if vx or vy:
+            self.facing = cardinal(vx, vy)
+
+    def _move(self, dx: float, dy: float) -> None:
+        controller = getattr(self.window, "scene_controller", None)
+        solids = getattr(controller, "solid_sprites", None)
+        world = getattr(self.window, "hd2d_world", None)
+        if isinstance(world, World):
+            world.move(self.entity, (dx, dy), solids)
+        elif controller is not None and callable(getattr(controller, "move_entity_with_collision", None)):
+            controller.move_entity_with_collision(self.entity, dx, dy)
+
+    # ------------------------------------------------------------------ the fixed tick
+    def step(self) -> None:
+        self.tick_count += 1
+        for cd in self.cooldowns.values():
+            cd.tick()
+        self.resting.tick()
+        if self._flash > 0:
+            self._flash -= 1
+            if self._flash == 0:  # the landed flash is over (a windup under way draws its own again this tick)
+                self.body.mesh_telegraph = None
+        if self.run is not None:
+            self._advance()
+            return
+        if not self.hostile():
+            return
+        if self.target is not None and not (self._valid(self.target) and self._within_leash(centre_m(self.target))):
+            self._emit("enemy_disengaged")
+            self.target = None
+        if self.target is None:
+            self.target = self._find_target()
+            if self.target is not None:
+                self._emit("enemy_engaged")
+                self._alert_pack(self.target)
+        if self.target is None or not self.resting.ready:
+            return
+        me, there = centre_m(self.entity), centre_m(self.target)
+        for p in self.patterns:
+            if self.cooldowns[p.name].ready and in_reach(me, there, p.start_range, pad_m(self.target)):
+                self._face(cardinal(there[0] - me[0], there[1] - me[1]))
+                self.run = AttackRun(p, origin=me, facing=FACING_VECTORS[self.facing])
+                self._advance()
+                return
+
+    def _aim(self) -> tuple[float, float]:
+        """Towards the target, snapped 4-way (what the clips show)."""
+        if self.target is None or not alive(self.target):
+            return FACING_VECTORS[self.facing]
+        me, there = centre_m(self.entity), centre_m(self.target)
+        return FACING_VECTORS[cardinal(there[0] - me[0], there[1] - me[1])]
+
+    def _advance(self) -> None:
+        run = self.run
+        assert run is not None
+        p = run.pattern
+        events = run.step(centre_m(self.entity), self._aim())
+        new_facing = cardinal(*run.facing)
+        if new_facing != self.facing:
+            self._face(new_facing)
+            if run.phase == "windup":
+                self._play(p.clip("windup"), p.windup - run.tick)
+        if "windup" in events:
+            self._play(p.clip("windup"), p.windup)
+            self._emit("enemy_attack_windup", pattern=p.name)
+        if "commit" in events:
+            self._emit("enemy_attack_commit", pattern=p.name)
+        if p.telegraph and run.phase == "windup":
+            self._telegraph(run, landed=False)
+        if "impact" in events:
+            self._play(p.clip("active"), p.active)
+            hits = self._impact(run)
+            if p.telegraph:
+                self._telegraph(run, landed=True)
+                self._flash = IMPACT_FLASH_TICKS
+            self._emit("enemy_attack_impact", pattern=p.name, hits=hits, x=self.entity.center_x,
+                       y=getattr(self.entity, "bottom", self.entity.center_y),
+                       elevation=(getattr(self.entity, "mesh_entity_data", None) or {}).get("elevation", 0.0),
+                       facing=self.facing)
+        if "recovery" in events:
+            self._play(p.clip("recovery"), p.recovery)
+            self._emit("enemy_attack_recovery", pattern=p.name)
+        if "done" in events:
+            self.run = None
+            self.cooldowns[p.name].start(p.cooldown)
+            self.resting.start(self.rest)
+            if self._flash == 0:
+                self.body.mesh_telegraph = None
+            self._emit("enemy_attack_done", pattern=p.name)
+
+    def _impact(self, run: AttackRun) -> list[str]:
+        controller = getattr(self.window, "scene_controller", None)
+        world = getattr(self.window, "hd2d_world", None)
+        hits = []
+        for s in list(getattr(controller, "all_sprites", None) or ()):
+            if s is self.entity or getattr(s, "mesh_tag", None) != self.target_tag or not alive(s):
+                continue
+            if not run.hits(centre_m(s), pad_m(s)) or not same_level(world, self.entity, s):
+                continue
+            if not line_clear(self.window, self.entity, s):  # (behind a wall in the area: sheltered)
+                continue
+            health = behaviour_named(s, "Health")
+            if health is not None:
+                health.apply_damage(run.pattern.damage, source_entity=str(getattr(self.entity, "mesh_name", "") or ""),
+                                    source_behaviour="PatternAttacker", attack_tags=(run.pattern.name,))
+            hits.append(str(getattr(s, "mesh_name", "") or ""))
+        return hits
+
+    def _telegraph(self, run: AttackRun, *, landed: bool) -> None:
+        a = run.pattern.area
+        self.body.mesh_telegraph = {"shape": a.shape, "x": run.origin[0], "y": run.origin[1], "fx": run.facing[0],
+                                      "fy": run.facing[1], "reach": a.reach, "radius": a.radius,
+                                      "z": elevation_of(self.entity), "progress": run.progress,
+                                      "locked": run.locked, "landed": landed}
+
+    def _emit(self, event: str, **extra: Any) -> None:
+        payload = {"attacker": str(getattr(self.entity, "mesh_name", "") or ""),
+                   "target": str(getattr(self.target, "mesh_name", "") or "") if self.target is not None else "",
+                   **extra}
+        emit_gameplay_event(self.window, event, payload, source_entity_id=str(getattr(self.entity, "mesh_id", "") or ""),
+                            source_behaviour="PatternAttacker")

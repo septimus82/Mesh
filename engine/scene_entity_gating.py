@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable
 
+from engine.player_identity import is_player_payload
+
 
 def _normalize_flag_list(value: Any) -> list[str]:
     if value is None:
@@ -14,23 +16,10 @@ def _normalize_flag_list(value: Any) -> list[str]:
 
 
 def is_player_entity_payload(entity: Any) -> bool:
-    if not isinstance(entity, dict):
-        return False
-    if entity.get("tag") == "player":
-        return True
-    tags = entity.get("tags")
-    if isinstance(tags, list) and any(isinstance(t, str) and t.strip() == "player" for t in tags):
-        return True
-    if entity.get("prefab_id") == "player":
-        return True
-    behaviours = entity.get("behaviours")
-    if isinstance(behaviours, list):
-        for b in behaviours:
-            if isinstance(b, str) and b.strip() == "PlayerController":
-                return True
-            if isinstance(b, dict) and str(b.get("type") or "").strip() == "PlayerController":
-                return True
-    return False
+    """Whether a room's object (its authored payload) is the player: engine.player_identity.is_player_payload (tag
+    or tags, any case; the shared player's prefab; a PlayerController). Flags never gate it, and room memory never
+    remembers it as removed (#750)."""
+    return is_player_payload(entity)
 
 
 def entity_passes_flag_gates(entity: Any, *, get_flag: Callable[[str, bool], bool] | None) -> bool:
@@ -79,3 +68,11 @@ def filter_entities_by_flags(
         if entity_passes_flag_gates(ent, get_flag=get_flag):
             out.append(ent)
     return out
+
+
+def entity_hidden_by_show_when(entity: Any) -> bool:
+    """Whether a ConditionalActivator on ``entity`` keeps it hidden now. By the behaviour's name, as ``water.active``
+    does: a module imported again (the headless import sweep test) registers a new class, which ``isinstance``
+    against the old one misses. The door's rule (SceneTransition), and the minimap's."""
+    return any(type(b).__name__ == "ConditionalActivator" and not b._requirements_met()
+               for b in getattr(entity, "mesh_behaviours_runtime", None) or ())

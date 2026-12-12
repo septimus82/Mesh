@@ -646,6 +646,9 @@ def build_route_table() -> tuple[RouteSpec, ...]:
             action_id="capture.project_explorer.rename",
             when=_when_always,
         ),
+        # Del never acts here: the editor's own router runs first and sends it to the safe delete
+        # (editor.project_explorer.refactor_delete_selected). This route only keeps Del, unhandled, from reaching
+        # entity_select.delete while the Project panel has focus (#670).
         RouteSpec(
             scope=SCOPE_PROJECT_EXPLORER,
             combo=KeyCombo(key=key.DELETE, mods=0),
@@ -1234,17 +1237,17 @@ def build_route_table() -> tuple[RouteSpec, ...]:
             action_id="capture.debug.redo",
             when=_when_debug_undo,
         ),
-        # Palette mode toggle (F3)
+        # Palette mode toggle (Ctrl+F3; plain F3 is layer 1's debug HUD)
         RouteSpec(
             scope=SCOPE_GLOBAL,
-            combo=KeyCombo(key=key.F3, mods=0),
+            combo=KeyCombo(key=key.F3, mods=key.MOD_CTRL),
             action_id="capture.palette.toggle",
             when=_when_editor_active,
         ),
-        # Debug toggle
+        # Debug mode toggle (Shift+F3)
         RouteSpec(
             scope=SCOPE_GLOBAL,
-            combo=KeyCombo(key=key.F3, mods=0),
+            combo=KeyCombo(key=key.F3, mods=key.MOD_SHIFT),
             action_id="capture.debug.toggle",
             when=_when_not_editor_active,
         ),
@@ -1332,11 +1335,11 @@ def build_route_table() -> tuple[RouteSpec, ...]:
             action_id="capture.overlay.encounter_debug.toggle",
             when=_when_not_debug,
         ),
-        # F9 - Copy coords (debug/inspector) or pause (normal path)
+        # F9 - Quick load (copies coords instead while debugging/inspecting)
         RouteSpec(
             scope=SCOPE_GLOBAL,
             combo=KeyCombo(key=key.F9, mods=0),
-            action_id="capture.debug.copy_coords_or_pause",
+            action_id="capture.savegame.quickload_or_copy_coords",
             when=_when_always,
         ),
         RouteSpec(
@@ -1350,6 +1353,13 @@ def build_route_table() -> tuple[RouteSpec, ...]:
             combo=KeyCombo(key=key.F9, mods=key.MOD_CTRL),
             action_id="capture.debug.copy_hover_coords",
             when=_when_ctrl,
+        ),
+        # Ctrl+Shift+F9 - render batching toggle (its handler declines outside a debug developer launch)
+        RouteSpec(
+            scope=SCOPE_GLOBAL,
+            combo=KeyCombo(key=key.F9, mods=key.MOD_CTRL | key.MOD_SHIFT),
+            action_id="capture.debug.batching.toggle",
+            when=_when_always,
         ),
         # F10 - Scene inspector overlay toggle (falls through if overlay unavailable)
         RouteSpec(
@@ -1377,10 +1387,10 @@ def build_route_table() -> tuple[RouteSpec, ...]:
             action_id="capture.action.quickload_last_save",
             when=_when_always,
         ),
-        # F12 - Toggle selection lock
+        # Ctrl+F12 - Toggle selection lock (plain F12 is layer 1's debug battle)
         RouteSpec(
             scope=SCOPE_GLOBAL,
-            combo=KeyCombo(key=key.F12, mods=0),
+            combo=KeyCombo(key=key.F12, mods=key.MOD_CTRL),
             action_id="capture.debug.toggle_selection_lock",
             when=_when_debug,
         ),

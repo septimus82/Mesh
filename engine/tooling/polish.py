@@ -9,6 +9,7 @@ from engine.scene_loader import SceneLoader
 from engine.scene_serializer import compact_scene_payload
 from engine.tooling import graph
 from engine.tooling.validate_all import UnifiedValidator
+from engine.tooling.world_scenes import world_scene_files
 
 
 def generate_polished_scene_data(path: Path) -> dict:
@@ -62,22 +63,15 @@ def polish_world(path: Path, compact_scenes: bool = False, export_graph_path: Op
             validator.print_report()
             return False
 
-        # 2. Compact Scenes if requested
+        # 2. Compact Scenes if requested: each found in the world's own project, all of them before any is written
         if compact_scenes:
-            scenes = world_data.get("scenes", {})
-            for key, scene_def in scenes.items():
-                scene_path_str = scene_def.get("path")
-                if scene_path_str:
-                    scene_path = Path(scene_path_str)
-                    if scene_path.exists():
-                        if not polish_scene(scene_path):
-                            print(f"[Mesh][Polish] WARNING: Failed to polish referenced scene '{key}'")
-                    else:
-                        print(f"[Mesh][Polish] WARNING: Referenced scene '{key}' not found at {scene_path}")
+            for key, scene_path in world_scene_files(path, world_data).items():
+                if not polish_scene(scene_path):
+                    print(f"[Mesh][Polish] WARNING: Failed to polish referenced scene '{key}'")
 
         # 3. Export Graph if requested
-        if export_graph_path:
-            graph.export_graph(str(path), export_graph_path)
+        if export_graph_path:  # ("-": printed, as `polish --export-graph` with no PATH asks)
+            graph.export_graph(str(path), None if export_graph_path == "-" else export_graph_path)
 
         print(f"[Mesh][Polish] Successfully polished world {path}")
         return True

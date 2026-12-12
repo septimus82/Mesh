@@ -41,9 +41,16 @@ class QuestManager:
 
     def __init__(self, window, data_path: str = "assets/data/quests.json") -> None:
         self.window = window
+        self._data_rel = data_path
         self.data_path = resolve_path(data_path)
         self._definitions: dict[str, dict[str, Any]] = {}
         self._stage_lookup: dict[str, dict[str, Any]] = {}
+        self.load_definitions()
+
+    def relocate(self) -> None:
+        """Read the quest definitions again, from the window's project (it changed: the main menu's project switch,
+        #675), so the previous project's quests no longer drive the quest state the new project's saves keep."""
+        self.data_path = resolve_path(self._data_rel)
         self.load_definitions()
 
     # ------------------------------------------------------------------
@@ -64,7 +71,15 @@ class QuestManager:
                 entries = [(None, entry) for entry in root]
             else:
                 entries = []
-            for _, raw in entries:
+            for key, raw in entries:
+                if key is not None and isinstance(raw, dict):
+                    inner = str(raw.get("id", "")).strip()
+                    if not inner:
+                        # Dict form: the key is the id when the entry has none (normalize a copy).
+                        raw = {**raw, "id": key}
+                    elif inner != str(key).strip():
+                        # The inner id wins (as before); never drop silently.
+                        print(f"[Mesh][Quests] Quest key '{key}' differs from its id '{inner}'; using '{inner}'")
                 quest = self._normalize_quest(raw)
                 if quest is None:
                     continue
@@ -152,6 +167,8 @@ class QuestManager:
                 "awaiting_stage": awaiting if isinstance(awaiting, str) else None,
                 "completed_stages": [str(s) for s in completed if isinstance(s, str)],
             }
+            if quest_progress.stamp_of(entry):
+                root[key]["touched"] = quest_progress.stamp_of(entry)
         self.reload_from_state()
 
     def update_quest_states(self, controller: Any = None) -> None:
@@ -297,6 +314,7 @@ class QuestManager:
                     "awaiting_stage": state.get("awaiting_stage"),
                     "completed_stages": completed,
                     "total_stages": len(quest.get("stages", [])),
+                    "touched": quest_progress.stamp_of(state),  # higher: progressed more recently (0: unknown)
                 },
             )
         return entries
@@ -444,6 +462,8 @@ class QuestManager:
             state["current_stage"] = None
         if not isinstance(state.get("awaiting_stage"), str):
             state["awaiting_stage"] = None
+        if "touched" in state and not quest_progress.stamp_of(state):
+            state.pop("touched")
 
     def _copy_state(self, state: dict[str, Any]) -> dict[str, Any]:
         return {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from engine.player_identity import is_player
 from engine.swallowed_exceptions import _log_swallow
 
 from .base import Behaviour, ParamDef
@@ -97,7 +98,7 @@ class Combat(Behaviour):
         self.hitbox_size = float(self.config.get("hitbox_size", 32.0))
         self.target_tag = str(self.config.get("target_tag", "enemy"))
         self.attack_anim = str(self.config.get("attack_anim", "attack"))
-        if self._use_player_stats and "damage" not in self._explicit_params and getattr(entity, "mesh_tag", "") == "player":
+        if self._use_player_stats and "damage" not in self._explicit_params and is_player(entity, getattr(window, "scene_controller", None)):
             try:
                 gs = getattr(window, "game_state_controller", None)
                 if gs is not None:
@@ -123,8 +124,9 @@ class Combat(Behaviour):
                     return name
         return "<unnamed>"
 
-    def attack(self) -> bool:
-        """Attempt to perform an attack. Returns True if successful."""
+    def attack(self, toward: tuple[float, float] | None = None) -> bool:
+        """Attempt to perform an attack. Returns True if successful. ``toward``: the way to swing (EnemyAI's: at its
+        target); without it, the way the attacker faces."""
         if self._cooldown_timer > 0:
             return False
 
@@ -137,7 +139,7 @@ class Combat(Behaviour):
             request_animation_state(self.entity, self.attack_anim, priority=10, ttl=0.5)
 
         # Spawn hitbox
-        self._spawn_hitbox()
+        self._spawn_hitbox(toward)
 
         # Play sound
         if hasattr(self.window, "audio"):
@@ -153,20 +155,20 @@ class Combat(Behaviour):
 
         return True
 
-    def _spawn_hitbox(self) -> None:
+    def _spawn_hitbox(self, toward: tuple[float, float] | None = None) -> None:
         import math
 
+        from ..interaction import _facing_vector
         from ..inventory import load_item_database
 
         # Calculate damage - start with base damage
         current_damage = self.damage
 
         # Check for equipped weapon bonus if player
-        if getattr(self.entity, "mesh_tag", "") == "player":
+        if is_player(self.entity, getattr(self.window, "scene_controller", None)):
             gs = getattr(self.window, "game_state_controller", None)
             if gs is not None:
-                equipment = gs.get_equipment()
-                weapon_id = equipment.get("weapon")
+                weapon_id = gs.equipped_in_kind("weapon")
                 if weapon_id:
                     try:
                         db = load_item_database()
@@ -180,17 +182,19 @@ class Combat(Behaviour):
                         _log_swallow("COMB-001", "engine/behaviours/combat.py pass-only blanket swallow")
                         pass
 
-        # Calculate position based on facing direction
-        # Assuming entity has 'angle' or we use last movement direction
-        # For now, let's use the entity's angle if it exists, or default to right
-        angle_rad = math.radians(getattr(self.entity, "angle", 0.0))
-
-        # Better: Check if we have a velocity to determine direction
-        dx = getattr(self.entity, "change_x", 0.0)
-        dy = getattr(self.entity, "change_y", 0.0)
-
-        if abs(dx) > 0.1 or abs(dy) > 0.1:
-            angle_rad = math.atan2(dy, dx)
+        # The swing goes ``toward`` (an enemy's: at its target), else the way the attacker faces (up/down/left/right,
+        # or a diagonal from an 8-way Animator when nothing else keeps a facing; kept by PlayerController / Animator /
+        # EnemyAI and read as interaction and the net authority read it), else
+        # its movement or angle (an entity that keeps no facing), else east. (#751: the player could only hit east.)
+        aim = toward if toward is not None and (toward[0] or toward[1]) else _facing_vector(self.entity)
+        if aim is not None:
+            angle_rad = math.atan2(aim[1], aim[0])
+        else:
+            angle_rad = math.radians(getattr(self.entity, "angle", 0.0))
+            dx = getattr(self.entity, "change_x", 0.0)
+            dy = getattr(self.entity, "change_y", 0.0)
+            if abs(dx) > 0.1 or abs(dy) > 0.1:
+                angle_rad = math.atan2(dy, dx)
 
         offset_x = math.cos(angle_rad) * self.range
         offset_y = math.sin(angle_rad) * self.range
@@ -234,5 +238,6 @@ class Combat(Behaviour):
         sprite = scene_controller._create_sprite(hitbox_data)
         if sprite:
             sprite.alpha = 0 # Invisible
+            sprite.mesh_attacker = self.entity  # who it hits for: in an HD-2D room only what is on its level (Hitbox)
             # Add to scene
             scene_controller.add_sprite_to_layer(sprite, "entities")

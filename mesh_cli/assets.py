@@ -159,7 +159,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     polish_parser = subparsers.add_parser("polish", help="Polish content", description="Polish content")
     polish_parser.add_argument("path", help="Path to content")
     polish_parser.add_argument("--compact-scenes", action="store_true", help="Compact scene files")
-    polish_parser.add_argument("--export-graph", action="store_true", help="Export world graph")
+    polish_parser.add_argument("--export-graph", nargs="?", const="-", default=None, metavar="PATH",
+                               help="Export world graph (DOT) to PATH; to the output when no PATH is given")
     polish_parser.add_argument("--update-lock-audit", action="store_true", help="Update lock audit")
 
     # Migrate
@@ -495,7 +496,7 @@ def _handle_assets_build_manifest(args: argparse.Namespace) -> int:
     if not out_path.is_absolute():
         out_path = repo_root / out_path
 
-    from tooling.asset_manifest import build_manifest
+    from engine.tooling.asset_manifest import build_manifest
 
     manifest = build_manifest(repo_root)
 
@@ -517,7 +518,7 @@ def _handle_assets_audit_deps(args: argparse.Namespace) -> int:
         out_path = repo_root / out_path
     strict = bool(getattr(args, "strict", False))
 
-    from tooling.asset_manifest import audit_dependencies, build_manifest
+    from engine.tooling.asset_manifest import audit_dependencies, build_manifest
 
     manifest = build_manifest(repo_root)
     report = audit_dependencies(repo_root, manifest=manifest)

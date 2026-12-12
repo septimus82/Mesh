@@ -8,8 +8,9 @@ import pytest
 pytestmark = [pytest.mark.fast]
 
 
-def test_synthetic_builder_exact_counts_without_arcade_import() -> None:
-    sys.modules.pop("arcade", None)
+def test_synthetic_builder_exact_counts_without_arcade_import(monkeypatch: pytest.MonkeyPatch) -> None:
+    # (put back after the test: a bare pop left later `patch("arcade....")` targets on a second arcade module, #742)
+    monkeypatch.delitem(sys.modules, "arcade", raising=False)
     from engine.tooling.frame_stage_benchmark import build_synthetic_scene
 
     for sprite_count in (500, 2000):

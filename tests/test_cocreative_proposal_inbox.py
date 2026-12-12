@@ -19,6 +19,8 @@ from engine.ui_overlays.proposal_inbox_overlay import ProposalInboxOverlay
 from tests.test_cocreative_live_bridge import _stage_with_drain
 from tests.test_cocreative_live_ops import _entity_by_name, _entity_names, _FakeSprite, _guard_add_op, _make_controller
 
+pytestmark = pytest.mark.usefixtures("editor_ui_state_in_tmp")  # (its editors save UI state: D-07)
+
 
 def _guard_patrol_ops(name: str) -> list[dict[str, Any]]:
     return [

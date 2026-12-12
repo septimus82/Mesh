@@ -1,0 +1,463 @@
+# What Mesh can do
+
+One line per feature: what it does, how a game turns it on, its main limit, and where the full help is. Read this
+before building a feature in a game's own code, or before saying the engine can't do something. If a feature is here,
+use it; if it is missing or too limited, report the gap to the engine instead of rebuilding it in the game.
+
+How to turn things on:
+
+- **Studio:** Mesh Studio (`mesh edit`), the editor. Panels named below.
+- **Room edit:** a checked edit an AI or a script makes with `mesh author apply` (JSON in and out; `mesh author ops`
+  lists every edit and its settings) or the MCP tool `apply_changes` (`propose_changes` to propose)
+  ([mcp_server.md](mcp_server.md)); `apply_ops` is an older tool with its own operation types.
+  Studio makes the same edits. Writing room JSON by hand skips the checks.
+- **Behaviour:** add it to an object (Studio's **+ Add behaviour**, or the room edits `add_behaviour`,
+  `set_behaviour_param`, `remove_behaviour`). Every behaviour's settings are in [behaviours.md](behaviours.md).
+- **Room setting:** a key in the room file's `settings` (HD-2D ones under `settings.hd2d`), normally set by a room edit.
+
+tests/test_capabilities_catalogue.py fails when a behaviour, an HD-2D room key, or a room or project edit is added
+without a line here.
+
+## HD-2D rooms (3D world, pixel-art characters)
+
+- **HD-2D room** - a 3D room of Blender models with sprite characters; `mesh new X --template hd2d_rpg`. Room setting
+  `settings.hd2d`. Limit: models are static (no animated 3D characters). [hd2d_preview.md](hd2d_preview.md)
+- **Structures** - placed `.glb` models with their collision and walkable floors: `settings.hd2d.structures`; room
+  edits `place_structure`, `set_structure`, `remove_structure`. `cutaway` hides the part between camera and player
+  (only the player is revealed). `surface` gives its floors a footstep ground type. `show_when` (set by `place_structure` / `set_structure`, null or `{}` clears: `{"require_flags": [...], "forbid_flags": [...]}`, as
+  an entity's Show when) draws it, and collides with it, only while the flags allow, and follows them live and on load
+  (a portcullis that rises, a village that burns: one structure each way); Studio shows it as authored. A
+  character a change leaves unable to stand (a structure appears over it, its floor goes) is moved: a floor that goes
+  drops it to the floor below, a structure that appears puts it on the nearest free spot at the same height (not
+  necessarily the same connected floor), else at any height. That spot may be on the other side of a wall. It is the
+  player and whoever has moved on the room's floors. Limits: not run online (a shared room with `show_when` is
+  refused); lamps and fixtures attached to a structure ignore it; a malformed `show_when` fails the room's 3D (played in
+  2D, like `cutaway`).
+- **Model sources** - the model catalogue, Studio's model picker and `place_structure` use the project's own `.glb` files;
+  any folder holding `bundle_manifest.json` (an exported build kept inside the project) is never a model source, and a
+  model there is refused; `mesh doctor` warns for a room's structure that already points into one.
+- **Room size** - grow a flat HD-2D room east and north up to 256 m: `expand_hd2d_room`.
+- **Gameplay camera** - long-lens follow camera clamped to the room: `settings.hd2d.camera` (pitch, fov, distance,
+  height, ortho, follow, bounds, view_scale); Studio **Camera and sun...**; room edit `set_hd2d_camera` (presets
+  outdoor, indoor, close, wide; view, pitch, fov, height, bounded, ortho, view_scale).
+- **Bigger window, more world** - `settings.hd2d.camera.view_scale`: `"fixed"` (default: every window shows the same
+  view, scaled up) or `"window"` (per room: a window H pixels tall shows H / 720 times as much of the world, at the
+  pixel density a 720-line window shows the authored camera: at the focus, sprites keep their 720-line size).
+  Height-driven: a wider screen also shows more across (3440x1440: 2x the 720 view up, 2.7x a 1280 one across).
+  Picking, the follow and its bounds, the cutaway, haze, depth of field and bloom (blur and glows keep their size in
+  the world), and weather (its box repeats across and deep to fill the window, wider than 16:9 more across) follow
+  it; a backdrop without a `span` widens to fill the window. A perspective lens stops widening 1 degree short of the
+  horizon (default `fov` 30 at `pitch` 32: about 1610 lines; the template's `fov` 12: about 3800); a taller window
+  then scales that view up. Once its top edge is within 12 degrees of the horizon (default lens: from about 980
+  lines; the template's: about 2230) the follow fits the room to that 12-degree lens instead of the real picture, whose
+  floor runs off hundreds of metres: big rooms are still followed, with sky past their far edge, and the player is
+  never held at the picture's top edge; a little of the area nearest the camera (south of the room) can show too
+  (default lens, player at the south edge: about 0.5 m at 1080 lines, 1.8 m at 1440; the template's: only above
+  about 2230). Cost, measured on one desktop GPU (RTX 4070): no measurable frame-time cost, but at 4K a window room's
+  bloom chain has about 9x the texels of a fixed room's and its rain is drawn up to 9 times, so on a lower-end or
+  integrated GPU prefer `"fixed"`. Limits: a small room (an interior) reaches its bounds sooner and shows the
+  `sky` colour round it, so leave it `"fixed"` there; a room smaller than the picture is centred in floor metres, not
+  on screen, and the far floor is foreshortened, so in a very tall or big picture a small room sits high with sky
+  below it; Studio's
+  editing view and its camera **See it** show the authored (720-line) view; the light budget is unchanged (the
+  room's first 8 lamps, then the campfires nearest the camera; the 16 nearest campfires smoke), so in a big window a
+  fire at the edge can show without its light or smoke.
+- **Sun, ambient, sky** - `settings.hd2d.sun`, `settings.hd2d.ambient`, `settings.hd2d.sky`; room edit
+  `set_hd2d_sun` (presets morning, noon, evening, overcast, night).
+- **Light changes while a room is shown** - game Python `engine.hd2d.runtime.set_hd2d_light(window, seconds=...,
+  sun=, sun_color=, sun_intensity=, ambient=, ambient_color=, sky=, lamps=, post=, haze=, reset=)` eases the shown
+  HD-2D room's light there on the game clock (stops while paused; values as `settings.hd2d` writes them; `lamps`
+  scales the room's lamps; `reset=True` goes back to the room's own light, named keys excepted); `post` and `haze`
+  switch at once. Runtime only: not saved, the next room or a load shows its own light. Lamp heads keep their glow.
+  No room edit, cutscene or dialogue action.
+- **Distant backdrop** - a panorama picture behind everything, in place of the sky colour, as if infinitely far and
+  fixed to the world: turning the camera scrolls it, tilting it moves it up or down, moving it never shifts it; hard
+  pixels, square on screen. `settings.hd2d.backdrop`: `image`; `span` (degrees round the camera its width covers,
+  repeating; default the room's game camera's view across a 16:9 screen); `horizon` (optional: the picture's row on the
+  world's horizon, 0 top, 1 bottom, beyond allowed; default its middle row at the game camera's view centre); `tint`.
+  Room edit `set_hd2d_backdrop` (`image` None: off). With the defaults a 16:9 picture's width fills the game's screen
+  and its height all but slivers at the top corners and bottom edge (1-4% of the screen at the presets): draw it
+  3:2 to cover the screen; make
+  it about as wide in pixels as the game's screen for 1:1 pixels. Its middle faces north (the game's camera). A camera
+  tilted up at run time (a reveal) sees it lower on screen, the sky colour above it: draw it taller than 16:9 (it
+  grows up and down from its middle row) or use `horizon` for that. The sky colour
+  shows above, below and through it. Not hazed (blurred by depth of field as the farthest thing), graded; unlit, never
+  glows. One layer. Shared (online) rooms draw it too. Not in Studio's panels (room edit only).
+  [engine/hd2d/backdrop.py](../engine/hd2d/backdrop.py)
+- **Shadows** - sun and lamp shadows: `settings.hd2d.shadows` (on by default), `settings.hd2d.shadow_resolution`
+  (1024/2048/4096); room edit `set_hd2d_shadows`.
+- **Ground: sculpt, paint, edges** - `settings.hd2d.ground`; Studio **Sculpt** / **Paint**; room edits
+  `sculpt_terrain`, `sculpt_terrain_stroke`, `flatten_all_terrain`, `paint_terrain_stroke`, `set_terrain_paint`,
+  `clear_terrain_paint`, `set_terrain_edges`, `settle_on_ground`. Materials: grass, earth, stone, mud, sand. Paint
+  never changes where anyone can walk. Ground raised or lowered at the room's edge is closed by an earth skirt down
+  (or up) to the ground's level; under a pond's or river's water it stops at the water's surface.
+- **Scatter** - grass, flowers, bushes, reeds, rocks, branches, torches, banners, small trees, glowcaps, dripping rock,
+  by brush and rules: `settings.hd2d.scatter`; Studio **Scatter**; room edits `scatter_stroke`, `set_scatter`,
+  `clear_scatter`, `clear_scatter_in_rivers`. A torch's flame lights nothing: add a lamp. Off structures means off
+  where they stand on the ground: their colliders that reach it (not a deck or beam overhead), or, for a model without
+  colliders (a path, lanes), what it draws; not their whole box.
+- **Wind and moving decoration** - plants sway, gusts roll, torches flicker, banners stream: `settings.hd2d.motion`;
+  Studio **Wind and motion**; room edit `set_motion`. The wind itself is `settings.wind` (below).
+- **Effect particles in 3D** - hit, pickup and death bursts and `ParticleEmitter` particles drawn on their character's
+  floor. Not shown in Studio's editing view. [design/hd2d-particles.md](design/hd2d-particles.md)
+- **Billboard feet** - an HD-2D picture (and its water wading and particle anchors) stands on its lowest non-transparent pixel; an object with `"feet": "frame"`
+  (`set_entity_fields`) stands on its whole frame's bottom edge instead (embers, hovering effects, frames that differ).
+
+## Water
+
+- **Ponds and puddles** - `WaterSurface` behaviour; room edits `set_water`, `remove_water`. Presets muddy_puddle,
+  natural_pond, stone_pool, puddle, pond; shore, depth colour, waves, reflection, rain ripples, footstep ripples,
+  step sound; `passable` auto / wade (up to a depth) / block. Ripples only for its target tags (player by default).
+- **Reflections** - puddles and ponds mirror the scene: `settings.hd2d.water_reflections` (full, half, sky);
+  room edit `set_water_reflections`.
+- **Rivers and streams** - flowing ribbons of water with banks, mouths and ends: `settings.hd2d.rivers`; Studio
+  **River**; room edits `add_river`, `set_river`, `remove_river`, `carve_river_bed`. Wading by depth or blocked.
+  Limits: HD-2D rooms only; rivers don't join; no swimming, no wading slowdown or wading sound.
+  [hd2d_preview.md](hd2d_preview.md)
+- **Waterfalls** - a river stretch that drops at least 0.5 m becomes a waterfall with foam and spray: Studio
+  **River** panel; room edits `set_waterfall`, `remove_waterfall`. Nothing is relevelled for it: sculpt the ledge first.
+
+## Weather, wind, fire, light
+
+- **Wind** - speed, direction, gusts; moves rain, snow, leaves and decoration: `settings.wind`; room edit `set_wind`.
+- **Rain, snow, windborne leaves** - up to 4 effects per room, in 2D and HD-2D: `settings.particles`; room edits
+  `set_weather` (light / steady / heavy), `set_rain`, `set_particles`.
+- **Weather by flags** - an effect's `show_when` (`{"require_flags": [...], "forbid_flags": [...]}`, as a structure's;
+  `show_when` on `set_rain` / `set_weather`, null or `{}` clears, or in `set_particles`) shows it only while the
+  game's flags allow, followed live and on load (rain that stops when `storm_over` is set, in the room); the rain's
+  weather sound stops with it (indoors, the rain heard from outside too), its ripples and wet prints too. Read from
+  the flags only (nothing saved); presentation only (nothing in the game reads it). Studio's editing view shows it
+  as authored; Studio has no control for it yet (room edit only).
+- **Indoor rooms** - no rain or snow inside: `settings.weather_exposure` "indoor"; room edit
+  `set_weather_exposure`. The weather outside can still be heard (below).
+- **Wet ground** - while rain falls outdoors, `SurfaceFX` steps on stone, wood, earth, sand and snow leave wet prints
+  (and raise no dust); `settings.wet_ground` true keeps the ground wet without rain (after the rain); room edit
+  `set_wet_ground`. 2D and HD-2D. Prints only: no puddles or sheen. In HD-2D only a structure's floor over the head (a
+  deck, an upper storey: a collider) keeps the ground under it dry; a roof without a collider doesn't.
+- **Campfire** - logs, flames, embers, smoke, light and crackle, lit or cold: `Campfire` behaviour; room edit
+  `set_campfire`. HD-2D rooms draw it. No smoke without the fire. `flame: false` hides the logs and flames and
+  keeps the embers, smoke and light (smoke or glow with no fire to see); `logs: false` hides only the logs (a fire in a
+  brazier's bowl).
+- **Aimed particles** - `ParticleEmitter` keys `angle_deg` (90 = up; unset = every way), `spread_deg` (cone width),
+  `gravity` (px/frame/frame, negative rises: embers; positive falls: ash), `wind` (0-1, how far an HD-2D room's
+  `settings.wind` carries them, read at birth; only its east-west part is shown) and `glow` (HD-2D only: drawn
+  unlit and emitting, so it shows at night and blooms; in 2D use `additive`). An aimed particle moving down lands
+  on its emitter's feet line (one born below it rises as it goes).
+- **Lamps and lights** - point lights with colour, radius, flicker, wall shadows: room edits `add_light`, `set_light`,
+  `duplicate_light`, `remove_light`; `LightSource` and `ToggleSceneLights` behaviours. Room lighting settings:
+  `set_room_lighting`. Character shading is in their art: lamps don't side-light them.
+- **Day and night** - a 24 h cycle tints the ambient light: config `day_night_enabled`,
+  `day_night_cycle_length_seconds`, `day_night_start_hour`; per room `settings.day_night_enabled`,
+  `settings.time_of_day_hour` (resets the clock on every entry); `TimeOfDayGate` and `NpcSchedule` behaviours (also in
+  HD-2D rooms). Saves keep the hour (game-state var `time_of_day_hours`): a load brings it back; a new game starts at
+  its first room's hour, else `day_night_start_hour`. Config `day_night_world_clock: true`: one clock for the whole
+  game: a room's hour only seeds a new game, and the clock runs in every room (a room's `day_night_enabled` only
+  says whether it is tinted). Hold it for story lighting: `window.day_night.held = True` (it stops, so no jump on
+  release; runtime only, a load or a new game lets go). Tint: 2D rooms only: an HD-2D room keeps its own
+  `settings.hd2d.sun` and ambient.
+  [developer_guide.md](developer_guide.md)
+
+## Picture (HD-2D post-processing, off until chosen)
+
+- **Colour grade and vignette** - `settings.hd2d.post`; room edit `set_hd2d_post` (natural, golden_hour, moonlight,
+  interior_warm).
+- **Haze** - distant scenery fades into lit haze: `settings.hd2d.haze`; room edit `set_hd2d_haze` (daytime, evening).
+- **Bloom** - glow around light emitters only (lamps, flames, glowing plants): `settings.hd2d.bloom`; room edit
+  `set_hd2d_bloom` (subtle, warm).
+- **Depth of field** - sharp around the player, softer near and far: `settings.hd2d.depth_of_field`; room edit
+  `set_depth_of_field` (subtle).
+
+## Characters and objects
+
+- **Objects and prefabs** - `place_prefab`, `place_blank`, `paste_entity`, `move_entity`, `rename_entity`,
+  `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`.
+- **Sprite animation** - named clips, auto walk/idle by movement, animation events: `Animator`,
+  `AutoAnimationByMovement`; room edits `set_animation`, `set_clip`, `reset_animation`, `animation_use_picture`.
+  [mesh_scene_spec.md](mesh_scene_spec.md)
+- **Pictures by flags, showing by flags** - `PictureByFlags`; room edits `set_picture_rules`, `set_show_when`.
+- **Footstep effects (SurfaceFX)** - dust, footprints and wet prints by ground type: `SurfaceFX` behaviour. Cosmetic;
+  at most 160 prints and 128 puffs per room. [hd2d_preview.md](hd2d_preview.md)
+- **Player** - `PlayerController`, `CameraFollow`; one shared player across rooms. The player is the entity tagged
+  `player` (any case, tag or tags), else the one with a `PlayerController`; in a multiplayer client, only this window's
+  own avatar (`engine/player_identity.py`).
+- **Movement AI** - `Wander`, `Patrol`, `PatrolPath`, `FollowPath`, `FollowTarget`, `ChaseTarget`, `FleeFromTarget`,
+  `PatrolChase`, `NpcSchedule`, `FloorRoute` (routes over HD-2D floors). In an HD-2D room with floors (a World:
+  structures with colliders, sculpted ground or rivers) `Patrol` and `PatrolPath` walk as the player does: up and down
+  steps and slopes, stopped by walls, ledges, deep water and the solids on their level. Limits there: straight lines
+  between points (no way found round a wall or over stairs elsewhere: `FloorRoute` does that), so a point it can't
+  reach holds it against what is in the way. One authored or saved off its floor (its elevation not within a step
+  of one) is first put on the nearest floor (as a `show_when` change does), once, on its first walk in the room. The other movers (`Wander`, `EnemyAI`, `FollowTarget`...) still move 2D there.
+
+## Combat and progression
+
+- **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
+  `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
+- **Telegraphed melee (prototype C1)** - on fixed 20 Hz combat ticks (engine.combat_phases). The player's `AutoAttack`:
+  Space engages the nearest enemy in front (pressed again: cancels), swings every `swing_interval` while it is in
+  `reach`, at most one approach step (no chasing); Heavy Strike (F) on a cooldown; Guard (Left Shift, held) cuts damage
+  by `guard_share` and drops a swing still winding up. An enemy's `PatternAttacker`: attack patterns that wind up,
+  commit, land once and recover; engages a target in sight on its level within `aggro_range`, never leaves
+  `leash_range` of home. Packs: give enemies the same `pack` name (`"pack": "north"`; empty: alone) and when one
+  engages a target or is hurt by one (a killing blow too), the others in the room engage it too, each only within its
+  own leash, level and sight (dead, hidden or frozen members don't join; one alert per engagement, in entity id order).
+  An alerted member is provoked, so it fights even before its `require_flag` is set. Hits that count are direct ones
+  whose source is the target itself (AutoAttack's melee); a `Projectile`, `Hitbox` or `DamageOnTouch` hit names itself
+  as the source, so it only provokes the member it hurts, as without a pack. A pattern with `telegraph` shows its area
+  on an HD-2D floor while winding up. `Effect`: a short frame strip (slash, spark, shield)
+  that removes itself. Entity field `respawn: true`: back each time its room is entered. Combat waits while a
+  conversation shows or input is locked (a cutscene). Limits: prototype; single player (`mesh_net` does not run them);
+  telegraphs draw in HD-2D rooms only; a cutscene that locks input can't wait for a combat event (nothing fights during
+  it).
+- **Coin drops** - a `DropTable` with `coins` (tiers `{"value": 100, "sprite": "assets/sprites/coin_gold.png"}`,
+  optional `sound`, `scale`) drops its rolled gold as coins, biggest first (123: 1 x 100, 2 x 10, 3 x 1), scattered
+  round where the enemy fell (clear of walls; `scatter`: [nearest, farthest] px, default [8, 22], wider for big enemies), popping out 0.07 s apart and bouncing; the player walks into one to
+  collect it (`CoinPickup`): its value goes to the counter `currency` (default "gold") with a floating "+N" and its
+  `sound`. A sprite with a sidecar `.json` (`{"w", "h", "frames", "fps"}`, a horizontal strip) spins. 2D and HD-2D.
+  Limits: coins are never saved (gone on a room change or a load); at most 40 per drop (the rest is paid at once);
+  not in online rooms (`mesh_net` rolls its own loot and ignores `coins`).
+- **Equipment slots** - config `equipment_slots` (default `["weapon", "armor", "accessory"]`; at least one): the slots
+  the character panel lists, in that order. A slot named `<kind>_<n>` (`accessory_2`) is of kind `<kind>`; any other
+  slot is its own kind (`main_hand` is a kind of its own; with both `accessory` and `accessory_2` configured,
+  `accessory` is an exact-name slot beside the kind's `accessory_2`). An item (`assets/data/items.json`) goes in the
+  slot or kind named by its `slot` field, else the first slot whose kind is one of its `tags` (tags match kinds, not
+  `_n` names); equipping a kind takes its first free slot (skipping slots another item blocks), or replaces the first
+  when all are full, and `equip <item> <slot>` / `equip_item(id, slot)` names one. `blocks` (`["offhand"]`) makes an
+  item occupy those slots too: equipping it takes their items off, and equipping into a blocked slot takes the blocker
+  off. `equip_item` / `unequip` report every item that came off in `unequipped` (`[{slot, item}]`, in slot order);
+  items stay in the bag. The melee weapon bonus comes from the first filled slot of kind `weapon` (`weapon`,
+  `weapon_1`, ...). A save missing a slot loads it empty; slots a save holds that the config lacks are kept in the save
+  but inert (no bonus, not shown; `unequip <slot>` clears them). Equipment is part of game state. Limits: no per-slot
+  item rules beyond tags, no stats system; the character panel needs about 240 + 20 px per slot of window height, and
+  a shorter window cuts its bottom (the last slots and the close hint).
+- **Equipment layers** - item field `layers` (`items.json`): `{"<body sheet>": "<layer sheet>"}`, keyed by the `sheet`
+  path exactly as the player's `Animator` clip names it. While equipped, the layer sheet's frame (same grid, read
+  with the clip's own `frame_width`/`frame_height`/`frames`/`start`/`flip_x`) is drawn over the player's frame:
+  same facing, position, scale, billboard, hit flash; the body frame keeps its hit box, shadow and depth sort. Layers
+  stack in `equipment_slots` order (the first slot lowest, the body under all); a clip whose sheet an item doesn't map
+  (combat clips from another sheet, say) shows no layer for that item. It changes on the next frame after an equip,
+  unequip or load, and follows room changes and a game swapping `animator.animations[clip]` (same grid). A missing
+  layer file warns once and shows nothing. 2D and HD-2D. Limits: the player only (the one the game finds, `engine/player_identity.py`); `Animator` sheet
+  clips only (not picture-path clips, `engine/animation.py`, PictureByFlags); no per-item order; reordering
+  `equipment_slots` at runtime shows at the next equipment change; JSON only (Studio's item editor keeps the field
+  but can't edit it); HD-2D draws `flip_x` clips unmirrored (#881) while a layered frame is mirrored, so until that
+  is fixed a `flip_x` clip in HD-2D changes facing when a layered item is equipped or unequipped.
+- **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
+  bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
+  `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.
+- **Hit flash** - config `hit_flash` (off by default): whoever is hit flashes for about 0.14 s (holds, then fades), in 2D
+  (the sprite's colour tints toward it) and HD-2D (the billboard's pixels mix toward it). Colour: `hit_flash_color`
+  (`[r, g, b]`, default red). Freezes while paused; cleared on room change; in HD-2D a game can set a sprite's
+  `mesh_flash` (`(r, g, b, amount)`) itself for other flashes (only the HD-2D renderer reads it). Hit and death particle bursts need no setting (both kinds of room).
+- **Defeat and respawn** - config `defeat_mode`: "game_over" (default: the game-over screen) or "respawn": the player
+  comes back in `respawn_room` (a room file or world room key; default: the room they were defeated in) at
+  `respawn_spawn` (a spawn point, as a door's `spawn_id`; default: where that room puts its player) through the ordinary
+  room load (the transition fade if on; what they defeated stays defeated), 2D and HD-2D, and is then given full health
+  (whatever HP that room's player has). `respawn_message`: a toast then (a locale key such as `UI_DEFEAT_RESPAWNED`, or
+  text). Events `player_defeated` (payload `scene`, `mode`; either mode) and `player_respawned` (`scene`, `spawn`; after
+  the room change, player placed). A Continue or New Game during the fade is not a respawn. Limits: single player
+  (online rooms never defeat the player); no invulnerability after respawning; a `respawn_room` that isn't there gives
+  the game-over screen.
+- **Monster battles** - `MonsterEncounterZone`, `BreedingShrineZone`; battle engine in `engine/monster`.
+  [design/monster_battle_core.md](design/monster_battle_core.md)
+- **Items** - `Collectible`, `PickupCollectible`, `InventoryHolder`, `Vendor`, `RewardChest`; inventory and character
+  screens built in.
+- **Gold and other counters** - money is the game-state counter `gold` (saved; `DropTable` and `Vendor` pay and charge
+  it, a dialogue choice's `inc_counters` changes it). HUD counter: config `hud_counter` (off by default), e.g.
+  `{"counter": "gold", "icon": "assets/ui/coin.png", "show": "on_change"}` (`{}` shows gold always): one number at the
+  top right, below the objective, in the toasts' box and font; `on_change` shows it for 2 s after the value changes,
+  then fades. 2D and HD-2D rooms; only in a room with a player, not in Studio's edit view or while the Quest Log is
+  open. A missing icon draws the placeholder picture.
+- **Quests** - quest data, stages, rewards and a journal: `QuestGiver`, `QuestHook`, `QuestProgressOnEvent`.
+  [quests.md](quests.md)
+
+## Story, logic and events
+
+- **Dialogue** - conversations with lines, choices, flags and start rules: `Dialogue`, `DialogueRunner`; room edits
+  `set_dialogue_text`, `add_line`, `set_line`, `remove_line`, `add_choice`, `set_choice`, `remove_choice`,
+  `set_conversation`, `set_start_rules`. Shown in the engine's dialogue box (no speech bubbles). A choice can deal
+  with items without game code: `give_item` and `take_item` (an item id, `{"id": "rope", "count": 2}` (count
+  defaults to 1) or a list of these) and `require_items` (greyed out, like `require_flags`, until every item is
+  held). A `take_item` needs what it takes, so it is greyed out unless the player holds that much and never goes
+  below 0. The whole choice is refused, with nothing spent or applied, and the conversation closes (talk again once there is room), when the bag can't take its gives (the
+  player sees "Can't carry any more ..."; an unknown item id is only logged). Each give and take shows a
+  "Received: Rope" / "Handed over: Rope" toast. These keys go in the scene's `Dialogue` config; the scene
+  validator warns about malformed ones (the game ignores them), and Studio's conversation tester follows the
+  greying rule with pretend items (not the full-bag refusal). `require_counters` (`{"gold": 50}`) greys a choice out
+  the same way while any counter is below its amount; a fee is `require_counters: {"gold": 50}` with
+  `inc_counters: {"gold": -50}` (a negative `inc_counters` alone needs nothing: counters can go below 0). Studio's
+  tester starts its pretend counters at 0 (only earlier `inc_counters` in the same test raise them). The
+  `set_choice` room edit sets all four (`require_counters`, `give_item`, `take_item`, `require_items`; empty removes
+  one), refusing a malformed value with the validator's reason, so `mesh author apply`, MCP and AI plans can author
+  them; Studio's inspector has no fields for them yet.
+- **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
+  [interaction_debugger.md](interaction_debugger.md). Two things in reach at once (a bed and the chest at its foot):
+  action `interact_next` (R, gamepad RB, rebindable in `input_bindings`) moves E to the next one, best first, round
+  again after the last; the choice holds while the same things stay in reach and resets when that set changes. The
+  engine's prompt adds "· R next" then; a game's own prompt reads `others` (how many more are in reach) on the
+  provider's `InteractionCandidate` (`engine.interaction.resolve_interaction_candidate`, what E uses). Facing is
+  still 4-way: the next one is reached by R, not by turning.
+- **Zones and triggers** - `TriggerZone`, `TriggerVolume`, `MessageOnZoneEnter`, `CutsceneTrigger`; room edits
+  `set_trigger_zone`, `remove_trigger_zone`.
+- **Events, flags, counters** - `ListenForEvent`, `EmitEventOnEvent`, `SetGameStateOnEvent`,
+  `IncrementCounterOnEvent`, `ConditionalActivator`, `EventLogger`, `Timer`.
+- **Scripted sequences** - `ActionListRunner`, `SequencePlayer`.
+- **Room loaded, the player** - event `scene_loaded` (payload `scene`: the room file, forward slashes, also after a
+  Continue; `entered`: true for a real entry, a door into another room or a new game (New Game, Studio's Play; also
+  Studio's Stop and a room opened in the edit view, where no game UI runs), false for a save loading (an older
+  single-file save's Continue too), a hot reload, a reload of the same room or a respawn into the room the player fell
+  in) once each
+  room is built, its player placed and its UI up; `window.player` is the room's player sprite (None in a room without
+  one).
+- **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`.
+- **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes, fog, calmer flicker, window, text size) built in.
+
+## Rooms and the world
+
+- **Doors and room changes** - `SceneTransition`, `SceneExit`; room edits `set_door` (door, passage or map art;
+  touch or interact), `link_rooms`. Arrival spots keep elevation and facing. A touch door the player is already in when
+  the room loads (arrival, Continue, respawn) or its touch comes on doesn't fire until they step out and back in.
+  A room that can't be entered (missing, not JSON, failing validation, or failing while it is built) is never loaded
+  empty: the game says which room and why (a toast, the log, diagnostics `scene.room_entry_refused` / `_failed`) and
+  stays in, or goes back to, the room it was in; with no room to go back to, an empty room and the main menu. A New
+  Game or a loaded save whose room fails never goes back (that room with the other game's state could be saved): no
+  room, saving refused, the main menu. A game whose start room fails stops with one line naming it (exit 1). Studio's
+  Play goes back to editing with the error in the status line. In Studio's editing (opening, an edit, undo/redo, a
+  map, Stop) such a room leaves the map empty, the status line naming it and why until it shows again (undo or fix
+  it); rooms, unsaved changes, history and selection are kept. Switching to one stays in the room being edited.
+- **Room-name card** - config `room_name_card` (off by default): on a real entry into a room (`scene_loaded`'s
+  `entered`) its name fades in, holds and fades out at the top centre, clear of the HUD: `true` or `{"seconds_in":
+  0.4, "hold": 1.6, "seconds_out": 0.6, "first_visit_only": false}`. Room setting `settings.room_name_card`: the same
+  plus `text`, or `false` for none there; the room's wins. Room edit `set_room_name_card` (`enabled` true / false /
+  null = as the config says, `text`). Text: the room's `text`, else its world label, else the room file's `name`
+  (through the locale, so a locale key works). `first_visit_only` remembers rooms in the game-state variable
+  `rooms_entered` (noted as the room loads, before `scene_loaded`; saved; New Game clears it). Its clock holds while
+  paused, during the transition fade and while the main menu shows; never in a room without a player or in Studio's
+  edit view. Look: `ui_theme.room_name`; a game draws its own by replacing
+  `RoomNameCard.draw_card(self, text, alpha)` (engine.ui_overlays.room_name_card). Limit: one line (80 characters; a name wider than the window is cut with an ellipsis).
+- **Minimap** - config `minimap` (off by default): the room's collision as a small map at the bottom right of the
+  game, with the player and the doors (`SceneTransition` / `SceneExit`, labelled with the target room's world label)
+  on it. Room setting `settings.minimap: false` hides it there. HD-2D rooms show floors, walls, ponds and rivers from
+  the collision World (baked as the room loads and again when a `show_when` hides or shows structures); 2D rooms show
+  the tile map's `collision_layer_id` layer. It keeps clear of the boxes the HUD drew and of the room-name card;
+  nothing in Studio's edit view, in a room without a player or without collision data. Look: `ui_theme.minimap`
+  (`accent` the player's mark, `text` the doors'); a game draws its own by replacing
+  `MinimapOverlay.draw_minimap(self, bake, marks)` (engine.ui_overlays.minimap). Hidden while a dialogue box, the
+  character panel or the quest log is up.
+  Limits: it is the collision, not the art (floor, wall or blocked, water; a wall over head height or a step-high
+  kerb isn't a wall), ponds are their bounding box, a 2D map over 256 tiles is pooled down (a cell with any wall is
+  wall, so thin walls stay), a 2D room without a tile map has none, the doors are those there when the room loaded
+  (a hidden one drops off by its flags), and a door's label is kept inside the map.
+- **Transition fade** - config or room setting `scene_fade_enabled`, `scene_fade_out_s`, `scene_fade_in_s`. Off by
+  default. Loads block the game; repeat visits are cached. [design/room-transitions.md](design/room-transitions.md)
+- **Camera shake** - 2D and HD-2D rooms: `GameWindow.start_camera_shake` or `add_camera_trauma` (not stable API),
+  console `camera shake`. In an HD-2D room the amplitude is in the room's pixels (32 to a metre).
+- **Rooms and start room** - Studio Rooms > **Set as starting room** (not a room edit). New rooms and 2D maps: project
+  edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
+- **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.
+  [mesh_scene_spec.md](mesh_scene_spec.md)
+- **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can
+  skip the "Game saved" toast: `window.save_manager.save_game(slot, quiet=True)` (a failed save still says so).
+  [save_roundtrip.md](save_roundtrip.md)
+
+## Sound
+
+- **Buses and volumes** - music, ambience and SFX buses under master, player sliders in Settings.
+  [audio.md](audio.md)
+- **Room music** - track, continue or silence on entry, with crossfades: room edit `set_room_music`.
+- **Sounds in the world** - positional loops (a stream, birds) with radius, distance, pan: `SoundEmitter`
+  behaviour; room edit `set_sound_emitter`. `occlusion` makes them quieter behind walls (no real filtering).
+  From game code: `window.audio.play_loop(key, path, volume=, pan=, pitch=)` (`pitch` 1.0 as recorded, 2.0 an
+  octave up and twice as fast; asked again it changes) and `stop_loop(key)`. [audio.md](audio.md)
+- **Weather sounds** - rain as loud as it falls, wind as hard as it blows: `settings.weather_sounds`; room edit
+  `set_weather_sounds`; `indoors` hears the weather outside in an indoor room (quieter, not muffled).
+- **Limits** - no reverb or filters (a one-shot behind a wall plays its `*_muffled` file if the game has one); music
+  and ambience loop without a gap (WAV everywhere, MP3 and OGG on Windows), but an MP3 holds about 40 ms of silence
+  of its own: use WAV or OGG for loops. OGG on Windows needs Microsoft's codec extension. Sound plays on through
+  room loads (about 2 s queued ahead; a single stall longer than that still breaks up).
+
+## Game UI look
+
+- **UI theme** - config `ui_theme` (off by default: the engine's own look): `fonts` (project .ttf/.otf files to
+  register), `font` (a family or a list, the first installed wins), `text` / `text_dim` / `accent` colours
+  (`[r, g, b]` or `[r, g, b, a]`), and `frames`: named 9-slice pictures (`{"image": path, "slice": [left, right, top,
+  bottom]}`; corners kept, edges and middle tiled, drawn pixelated; a frame drawn smaller than its borders shrinks
+  them in proportion, keeping their outer pixels). Then per element `font`, `font_size`, `text`,
+  `text_dim`, `accent`, `fill`, `outline`, `outline_width`, `frame` (a frame's name) and `pad` (`[x, y]`); an element's
+  value wins over the top level's, which wins over the engine default. Themed now: `toast` (also the HUD counter; `top`:
+  the first toast's distance from the window top), `objective` (the pinned objective; a box only when given a frame,
+  fill or outline), `hud` (HP/XP bars: `bar_frame` around both, `hp_fill`, `xp_fill`; `fill` is the plain bars'
+  background), `prompt` (the interaction prompt; `anchor` "default" or "bottom_center", `keycap` true draws its key
+  as a keycap sized to its `font_size`, its letter in the prompt's `fill` colour), `quest_log` (`selected_fill`, `selected_outline` behind
+  the chosen quest; `text_dim` also greys done quests), `dialogue` (the dialogue box: `font_size` the text's,
+  `speaker` / `speaker_font_size` the name's, `speaker_frame` a plaque behind the name, `choice_font_size`, the chosen
+  choice in `accent` on `selected_fill`, the others in `text_dim`, `disabled` ones in that colour; `pad` and the sizes
+  lay the box out, the line heights following the sizes; the text wraps by an estimate of the font's width, not
+  measured) and `pause_menu` (`backdrop` over the game, the panel's `frame` / `fill` / `outline`, `selected_fill` /
+  `selected_outline` on the chosen button or save row, `row_fill` behind the other save rows, `slider_track` / `slider_fill` /
+  `slider_knob`; texts in `text`, gray ones in `text_dim`, the chosen in `accent`; `font_size` is the buttons' (20 by
+  default) and scales the other texts with it, not the rows; `pad` replaces each page's own padding) and
+  `room_name` (the room-name card; `top`: its distance from the window top, 40 by default), `minimap` (the minimap). `shop`,
+  `character`, `game_over` and `help` are accepted but not drawn themed yet. A value of the wrong kind or out of range, or a misspelt key, makes the config invalid (refused, as any
+  config.json error). An unknown frame name, an uninstalled font family or a missing or unreadable font or frame file
+  warns once while the game runs and falls back (the default font, the plain box); `mesh check` reports those files
+  and names and `mesh export build` refuses them. Studio's own panels never use it.
+  E.g. `{"font": ["Georgia"], "text": [250, 244, 226], "frames": {"thin": {"image": "assets/ui/panel_thin.png",
+  "slice": [28, 28, 28, 28]}}, "toast": {"frame": "thin", "pad": [18, 10]}}`.
+
+## Window and screen
+
+- **Window size, fullscreen** - config `width`, `height`, `fullscreen`, `resizable`: the game's own window. A small 2D
+  room is framed in black; an HD-2D room renders at the window's size (a bigger window shows the same world, larger).
+- **Player's window settings** - the pause menu's and main menu's Settings, kept per player with the other settings
+  (`user_settings.json` `window_mode`: windowed, fullscreen or borderless; `window_size`: a preset that fits the
+  screen's work area with its title bar, or the game's own size). Applied when the game starts; windowed/fullscreen
+  and the size also at once; borderless (a borderless window at screen size) at the next start. Fullscreen covers the
+  screen at the desktop resolution (no display-mode change). Only a game's own window: its `main.py` makes it with
+  `GameWindow(..., player_window=True)` (new projects' and Mesh's do; an older project adds it). Tools (`mesh perf`,
+  `mesh trace`, the public runtime API), `mesh play`, Mesh Studio and its play-tests keep the window they ask for (no
+  window rows there). Older settings files load and save unchanged. Limit: the primary monitor's work area.
+- **Text size** - Settings **Text Size** (75% to 200%): the player's `text_scale` for engine text (not in Studio's
+  play-tests). Pixel-sized boxes and pictures don't scale.
+- **Native pixels (Windows, opt-in)** - config `native_pixels` true, or `MESH_NATIVE_PIXELS=1` (`0` forces it off),
+  read by the game's `main.py` (`set_game_dpi_mode()`) before the engine loads. Mesh is normally DPI-unaware, so on a
+  scaled display Windows stretches the game (125%: a 1920 x 1080 window is 2400 x 1350 on screen, soft, and with its
+  title bar it doesn't fit a 1440p screen). Native pixels draws in the screen's own pixels: crisp, the size it says;
+  UI drawn in pixels looks smaller (by the display's scale). Only `python main.py` (the game's own or Mesh's): not
+  `mesh play`, never Studio or the editor (Studio, `mesh edit`'s editor and the legacy editor's F4 all refuse such a
+  process). A project made before needs its `main.py` to call `set_game_dpi_mode()` instead of
+  `set_process_dpi_unaware()`. Native only when Windows accepts the awareness; else the game runs as always.
+
+## Making and checking games
+
+- **Mesh Studio** - the editor: rooms, objects, behaviours, dialogue, lighting, sound, HD-2D tools, undo, save.
+- **AI authoring** - checked room edits from an AI, with previews and undo: `mesh author`, MCP server.
+  [mcp_server.md](mcp_server.md), [ai_authoring.md](ai_authoring.md)
+- **Runtime debugger** - an AI reads a running play-test's state. [runtime_debugger.md](runtime_debugger.md)
+- **AI playtesting** - an AI plays a running play-test. [ai_playtesting.md](ai_playtesting.md)
+- **Dev console** - in-game commands. [console.md](console.md)
+- **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9;
+  `interact_next` R (a config without it gets R unless another action already has R).
+  [input.md](input.md)
+- **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
+- **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
+- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
+- **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
+  A project's own room: `python -m mesh_net.server --project DIR --scene ROOM` and
+  `python -m mesh_net.scene_client --project DIR --scene ROOM` (loopback only). A room it can't run is refused,
+  naming every reason; what it shows but doesn't run online (dialogue, quests, shops, wandering NPCs...) is printed
+  by the server and each window. `--strip-unsupported` is a DEGRADED diagnostic, never real play nor a
+  compatibility mode: it shows how much of a refused room the server could run, printing each thing left out as
+  DEGRADED and marking each window's title. `python -m mesh_net.audit --project DIR` lists every room it can't
+  host and why. Limits: one room per server (no doors), no game flags or time of day (gated objects refused), no
+  rivers or ponds, no solid or enemy movers but FloorRoute, no game's own behaviours, no links out of the project
+  (links, junctions and hard links are not copied); a trusted, operator-supplied project on a stable filesystem
+  only: not a sandbox for an untrusted project, nor safe while the project is being changed. Not an online or MMO
+  service.
+  [networking/README.md](networking/README.md), [n6_scene_integration.md](networking/n6_scene_integration.md)
+- **Game Python** - a game's own `main.py`; only `engine.public_api` is a stable API. No plugin system.
+  [public_api.md](public_api.md)
+
+## Not in the engine (a game builds these, or asks for them)
+
+Speech bubbles, hit stop, screen flash, minimap, swimming, animated 3D models,
+rivers in 2D rooms, standalone executables, online multiplayer.

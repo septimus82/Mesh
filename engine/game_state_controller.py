@@ -90,6 +90,15 @@ class GameState:
         self.__post_init__()
 
 
+DEFAULT_EQUIPMENT_SLOTS = ("weapon", "armor", "accessory")
+
+
+def slot_kind(slot: str) -> str:
+    """A slot named ``<kind>_<n>`` (accessory_2) is of kind ``<kind>``; any other slot is its own kind."""
+    head, _, tail = slot.rpartition("_")
+    return head if head and tail.isdigit() else slot
+
+
 class GameStateController:
     def __init__(self, window: GameWindow) -> None:
         self.window = window
@@ -97,7 +106,24 @@ class GameStateController:
         self.quests = QuestManager()
         self.perk_manager = PerkManager()
         self.perk_manager.load_perks()
-        self._equipment_slots = ("weapon", "armor", "accessory")
+
+    @property
+    def _equipment_slots(self) -> tuple[str, ...]:
+        """The configured slots, in order (config ``equipment_slots``); weapon, armor, accessory by default."""
+        configured = getattr(getattr(self.window, "engine_config", None), "equipment_slots", None)
+        if isinstance(configured, (list, tuple)):
+            slots = tuple(dict.fromkeys(s.strip().lower() for s in configured if isinstance(s, str) and s.strip()))
+            if slots:
+                return slots
+        return DEFAULT_EQUIPMENT_SLOTS
+
+    def equipment_slots(self) -> list[str]:
+        return list(self._equipment_slots)
+
+    def equipped_in_kind(self, kind: str) -> str | None:
+        """The item in the first filled configured slot of ``kind``, in config order (weapon: weapon_1, weapon_2)."""
+        eq = self.get_equipment()
+        return next((eq[s] for s in self._equipment_slots if slot_kind(s) == kind and eq.get(s)), None)
 
     def _ensure_game_state(self) -> GameState:
         if not isinstance(self.state, GameState):
@@ -106,12 +132,45 @@ class GameStateController:
         return self.state
 
     def _normalize_equipment(self) -> None:
-        """Ensure equipment slots exist."""
+        """Ensure equipment slots exist, each holding an item the inventory owns (#757).
+
+        Every filled configured slot (config ``equipment_slots``) needs its own owned copy, counted in slot order: a
+        slot whose item has no copy left is cleared. Slots the config doesn't list are inert (kept, never counted).
+        So removing the last copy of an equipped item, by any path (a Vendor sale, the console, using it, a save
+        that lost it), unequips it, and while another copy is owned the equipped one stays equipped. Loads repair an
+        old save in memory, never on disk.
+
+        It runs on effectively every controller call, through _ensure_game_state (counters, flags, update() every
+        frame, export_state, import_state), not only on equipment reads. Hazard: code that empties the inventory and
+        then refills it (a swap, a rebuild) must not touch the controller in between, or the item is unequipped."""
         if not isinstance(self.state.equipment, dict):
             self.state.equipment = {}
+        equipment = self.state.equipment
         for slot in self._equipment_slots:
-            if slot not in self.state.equipment:
-                self.state.equipment[slot] = None
+            if slot not in equipment:
+                equipment[slot] = None
+        # Slots the config doesn't list: kept while they hold something (so no save loses an item) but inert (no
+        # bonuses, no owned copy counted, not shown); the empty ones (GameState's default three) go.
+        for slot in [s for s, v in equipment.items() if s not in self._equipment_slots and not v]:
+            del equipment[slot]
+        if not any(equipment.values()):
+            return
+        values = self.state.values if isinstance(self.state.values, dict) else {}
+        bucket = values.get("inventory")
+        items = bucket.get("items") if isinstance(bucket, dict) else None
+        owned = dict(items) if isinstance(items, dict) else {}
+        for slot in self._equipment_slots:
+            item_id = equipment[slot]
+            if not item_id:
+                continue
+            try:
+                left = int(owned.get(item_id, 0))
+            except (TypeError, ValueError):
+                left = 0
+            if left <= 0:
+                equipment[slot] = None
+            else:
+                owned[item_id] = left - 1
 
     def add_perk(self, perk_id: str) -> bool:
         """Add a perk to the player's active perks."""
@@ -264,18 +323,24 @@ class GameStateController:
             result["reason"] = "unknown_item"
             return result
 
-        slot_name = slot.lower() if slot else ""
-        if not slot_name:
-            if "weapon" in item_def.tags:
-                slot_name = "weapon"
-            elif "armor" in item_def.tags:
-                slot_name = "armor"
-            elif "accessory" in item_def.tags:
-                slot_name = "accessory"
-        if slot_name not in self._equipment_slots:
+        slots = self._equipment_slots
+        wanted = (slot or "").strip().lower()
+        if not wanted:
+            # The item's own `slot`, else the first configured slot whose name or kind is one of its tags.
+            wanted = item_def.slot or next((slot_kind(s) for s in slots if slot_kind(s) in item_def.tags), "")
+        # A slot name is that slot; a kind (accessory) is its first free slot not blocked by an equipped item, else
+        # its first unblocked slot (replaced), else its first.
+        # Only items in configured slots block: a save-only slot is inert.
+        blocked = {b for s in slots if (held := state.equipment.get(s)) and (d := db.get(held)) for b in d.blocks}
+        candidates = [wanted] if wanted in slots else [s for s in slots if slot_kind(s) == wanted]
+        if not wanted or not candidates:
             result["reason"] = "invalid_slot"
             return result
-        if slot_name and slot_name not in item_def.tags and "equipment" not in item_def.tags:
+        open_ = [s for s in candidates if s not in blocked] or candidates
+        slot_name = next((s for s in open_ if not state.equipment.get(s)), open_[0])
+        if "equipment" not in item_def.tags and not (
+            {slot_name, slot_kind(slot_name)} & {*item_def.tags, item_def.slot}
+        ):
             result["reason"] = "not_equippable"
             return result
 
@@ -285,23 +350,45 @@ class GameStateController:
             return result
 
         self._normalize_equipment()
-        previous = state.equipment.get(slot_name)
+        # What comes off: the slot's old item, what this item blocks, and whatever blocks this slot.
+        off = {slot_name} | (set(item_def.blocks) & set(slots))
+        # The same item left in a slot the config doesn't list (an old save) comes out of it too.
+        off |= {s for s, v in state.equipment.items() if v == item_id and s not in slots}
+        for other in slots:
+            held = state.equipment.get(other)
+            held_def = db.get(held) if held else None
+            if held_def is not None and slot_name in held_def.blocks:
+                off.add(other)
+        # Each slot needs its own copy (#757): the copies other slots keep aren't free to equip here.
+        if inv.get_count(item_id) <= sum(1 for s in slots if s not in off and state.equipment.get(s) == item_id):
+            result["reason"] = "no_spare_copy"
+            return result
+        unequipped = [{"slot": s, "item": state.equipment[s]} for s in dict.fromkeys((*slots, *state.equipment))
+                      if s in off and state.equipment.get(s) and not (s == slot_name and state.equipment[s] == item_id)]
+        old_item = state.equipment.get(slot_name)
+        for s in off:
+            if s in state.equipment:
+                state.equipment[s] = None
         state.equipment[slot_name] = item_id
-        result.update({"ok": True, "slot": slot_name, "item": item_id, "previous": previous})
+        # The bag owns every item, so what came off is back in it already.
+        previous = old_item
+        result.update({"ok": True, "slot": slot_name, "item": item_id, "previous": previous, "unequipped": unequipped})
         return result
 
     def unequip(self, slot: str) -> dict[str, Any]:
-        """Clear an equipment slot."""
+        """Clear an equipment slot (a configured slot, or one a save carries)."""
         result: dict[str, Any] = {"ok": False}
         slot_name = str(slot or "").lower()
-        if slot_name not in self._equipment_slots:
+        state = self._ensure_game_state()
+        if slot_name not in state.equipment:
             result["reason"] = "invalid_slot"
             return result
-        state = self._ensure_game_state()
-        self._normalize_equipment()
         previous = state.equipment.get(slot_name)
         state.equipment[slot_name] = None
-        result.update({"ok": True, "slot": slot_name, "previous": previous})
+        result.update({
+            "ok": True, "slot": slot_name, "previous": previous,
+            "unequipped": [{"slot": slot_name, "item": previous}] if previous else [],
+        })
         return result
 
     def _equipment_bonuses(self) -> dict[str, float]:
@@ -318,7 +405,7 @@ class GameStateController:
             return bonuses
 
         for slot, item_id in eq.items():
-            if not item_id:
+            if not item_id or slot not in self._equipment_slots:
                 continue
             item_def = db.get(item_id)
             if item_def is None:
@@ -593,9 +680,30 @@ class GameStateController:
             self.quests.load_from_dict(quests_data)
 
     def replace_state(self, state_data: dict[str, Any]) -> None:
-        """Completely replace the current game state with the provided data."""
+        """Completely replace the current game state with the provided data. A replacement that fails part-way
+        (the quests can't be re-synced, say) raises with the state it found put back, never a blank one half-made."""
+        old, replaced = self.state, False
         self.state = GameState()  # Reset to clean state
-        self.import_state(state_data)
+        try:
+            self.import_state(state_data)
+            # Quests begin as in a fresh game: auto_start quests start, pending stages sync with the new flags.
+            # (The full manager GameWindow installs has this; the windowless lightweight one does not.)
+            resync = getattr(self.quests, "reload_from_state", None)
+            if callable(resync):
+                resync()
+            replaced = True
+        finally:
+            if not replaced:
+                self.state = old
+        # ... and isn't over: a game that ended (the player died) ends with it, as the restart key ends it: its screen
+        # gone, unpaused. (It stayed set through New Game and Studio's Play and Stop: every later play-test began over.)
+        window = getattr(self, "window", None)
+        if window is not None and getattr(window, "game_over", False):
+            window.game_over = False
+            screen = getattr(window, "game_over_screen", None)
+            if screen is not None:
+                screen.visible = False
+            window.paused = False
 
     def handle_event(self, event: Any) -> None:
         """Centralized event handler for game state updates."""
@@ -623,3 +731,49 @@ class GameStateController:
 
         # 3. Future: Update global stats/counters based on event type?
         # e.g. if event.type == "died", self.inc_counter("total_kills")
+
+
+# What one game session leaves on the window, outside the game state (C-06): the HUD's shown-once hints and toasts
+# (the hints' first store is a game-state flag, this their fallback) and the demo's hints. Read where they are set,
+# engine/ui_overlays/hud.py and demo_complete_overlay.py.
+_SESSION_ATTRS = (
+    "_mesh_auto_opened_quest_log", "_mesh_hint_shown_quest_log", "_mesh_hint_shown_controls",
+    "_mesh_boss_toast_seen", "_mesh_boss_toast_scene_id", "_mesh_boss_reward_pending",
+    "_mesh_demo_complete_endcap_seen", "_mesh_demo_interior_hint_shown", "_mesh_demo_interior_hint_start_time",
+    "_mesh_demo_interior_hint_remaining", "_mesh_demo_interior_hint_started",
+)
+
+
+def reset_session(window: Any) -> None:
+    """A new game session: New Game (both main menus), another project, Studio's Play and Stop. A clean game state
+    (``replace_state({})``: flags, counters, values, quests restarted, not over) and none of the last session's
+    window state: its shown-once hints and toasts, the events its room queued, a running cutscene, a scene fade, keys
+    held down. (The new game's own events, its quests starting, are queued by ``replace_state`` and kept.)
+
+    Continue and loading a save don't come here, by design: they load into the same session (``import_state``).
+    Raises if the game state can't be replaced, with the game it found left as it was (its state and queued events);
+    the caller refuses to start the session then (MAIN-001)."""
+    if window is None:
+        return
+    queued = getattr(window, "_mesh_event_queue", None)
+    if isinstance(queued, list):
+        window._mesh_event_queue = []
+    replaced = False
+    try:
+        controller: Any = getattr(window, "game_state_controller", None)
+        if callable(getattr(controller, "replace_state", None)):
+            controller.replace_state({})
+        elif hasattr(getattr(controller, "state", None), "flags"):  # (a state holder without the controller's API)
+            controller.state.flags = {}
+        replaced = True
+    finally:
+        if not replaced and isinstance(queued, list):
+            window._mesh_event_queue = queued
+    attrs = getattr(window, "__dict__", {})
+    for name in _SESSION_ATTRS:
+        attrs.pop(name, None)
+    for owner, method in (("cutscene_controller", "stop"), ("transition_fade_overlay", "reset"),
+                          ("input", "release_all")):
+        call = getattr(getattr(window, owner, None), method, None)
+        if callable(call):
+            call()

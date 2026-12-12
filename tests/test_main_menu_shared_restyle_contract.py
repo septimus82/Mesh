@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 
 import engine.ui_overlays.main_menu_overlay as main_menu_module
+from engine.ui_overlays._settings_data import settings_rows
 from engine.ui_overlays.main_menu_overlay import (
     MainMenuOverlay,
     compute_menu_panel_layout,
@@ -118,10 +119,11 @@ def test_create_project_template_draws_template_cards_with_descriptions() -> Non
 
 def test_settings_draws_cards_with_values_and_selected_highlight() -> None:
     overlay = _overlay("settings")
-    overlay._settings_index = 2
+    overlay._settings_index = 3  # Fog (after Music, SFX and Ambience)
     overlay._runtime_settings = lambda: SimpleNamespace(
         music_volume=1.0,
         sfx_volume=0.35,
+        ambience_volume=0.6,
         fog_enabled=True,
         soft_shadows_enabled=False,
     )
@@ -131,9 +133,10 @@ def test_settings_draws_cards_with_values_and_selected_highlight() -> None:
     assert ("text", "Settings") in events
     assert ("text", "100%") in events
     assert ("text", "35%") in events
+    assert ("text", "60%") in events
     assert ("text", "ON") in events
     assert ("text", "OFF") in events
-    assert _card_fill_count(events) == len(main_menu_module.SETTINGS_ROWS)
+    assert _card_fill_count(events) == len(settings_rows(overlay.window))  # (a card per row this window shows)
     assert next(call for call in text_calls if call["text"] == "Fog")["bold"] is True
 
 

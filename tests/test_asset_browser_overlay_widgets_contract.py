@@ -12,7 +12,7 @@ from engine.ui_overlays.asset_browser_overlay import AssetBrowserOverlay
 from engine.ui_overlays.widgets import Rect
 from tests._typing import as_any
 
-pytestmark = [pytest.mark.fast]
+pytestmark = [pytest.mark.fast, pytest.mark.usefixtures("editor_ui_state_in_tmp")]  # (its editors save UI state: D-07)
 
 
 class _DockStub:

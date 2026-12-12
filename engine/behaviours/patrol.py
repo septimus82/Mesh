@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import List, Tuple
 
+from engine.hd2d.world import walk
+
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -86,21 +88,23 @@ class PatrolBehaviour(Behaviour):
 
         norm_x = dx / dist
         norm_y = dy / dist
-        move_speed = self.speed
-        if step > dist and dt > 0:
-            move_speed = min(self.speed, dist / dt)
+        step = min(step, dist)  # this frame's distance, never past the point
 
         mover = getattr(self.window, "move_entity_with_collision", None)
-        if callable(mover):
-            mover(self.entity, norm_x * move_speed, norm_y * move_speed, dt)
+        if walk(self.window, self.entity, norm_x * step, norm_y * step):  # an HD-2D room: over its floors
+            pass  # (else its 2D move, below, as ever)
+        elif callable(mover):
+            mover(self.entity, norm_x * step, norm_y * step)  # it moves by exactly what it's given
         else:  # Fallback if window lacks helper.
-            self.entity.center_x += norm_x * min(step, dist)
-            self.entity.center_y += norm_y * min(step, dist)
+            self.entity.center_x += norm_x * step
+            self.entity.center_y += norm_y * step
 
         remaining = math.hypot(target[0] - self.entity.center_x, target[1] - self.entity.center_y)
-        if remaining <= max(1.0, move_speed * dt * 0.25):
-            self.entity.center_x = target[0]
-            self.entity.center_y = target[1]
+        if remaining <= max(1.0, step * 0.25):
+            # (the last bit onto the point: over the floors too in HD-2D, never set through a wall or off a floor)
+            if not walk(self.window, self.entity, target[0] - self.entity.center_x, target[1] - self.entity.center_y):
+                self.entity.center_x = target[0]
+                self.entity.center_y = target[1]
             self._advance()
 
     def _advance(self) -> None:

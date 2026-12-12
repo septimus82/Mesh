@@ -7,6 +7,7 @@ from engine.input_runtime import capture_key_router_handlers_entity_paint as ent
 from engine.input_runtime import capture_key_router_handlers_global as global_handlers
 from engine.input_runtime import capture_key_router_handlers_tile_paint as tile_paint_handlers
 from engine.input_runtime import capture_key_router_handlers_ui as ui_handlers
+from engine.input_runtime import capture_runtime
 from engine.input_runtime.capture_focus_query import get_capture_focus_snapshot
 
 
@@ -92,11 +93,12 @@ def test_f3_routes_palette_when_editor_active(monkeypatch) -> None:
     monkeypatch.setattr(global_handlers, "_handle_palette_toggle", _palette_toggle)
     monkeypatch.setattr(global_handlers, "_handle_debug_toggle", _debug_toggle)
 
-    snapshot = get_capture_focus_snapshot(controller, 0)
+    ctrl = router.optional_arcade.arcade.key.MOD_CTRL
+    snapshot = get_capture_focus_snapshot(controller, ctrl)
     assert router.route_and_dispatch(
         controller,
         router.optional_arcade.arcade.key.F3,
-        0,
+        ctrl,
         snapshot,
     )
     assert called["palette"] == 1
@@ -118,11 +120,12 @@ def test_f3_routes_debug_when_editor_inactive(monkeypatch) -> None:
     monkeypatch.setattr(global_handlers, "_handle_palette_toggle", _palette_toggle)
     monkeypatch.setattr(global_handlers, "_handle_debug_toggle", _debug_toggle)
 
-    snapshot = get_capture_focus_snapshot(controller, 0)
+    shift = router.optional_arcade.arcade.key.MOD_SHIFT
+    snapshot = get_capture_focus_snapshot(controller, shift)
     assert router.route_and_dispatch(
         controller,
         router.optional_arcade.arcade.key.F3,
-        0,
+        shift,
         snapshot,
     )
     assert called["palette"] == 0
@@ -324,6 +327,8 @@ def test_inline_rename_beats_global(monkeypatch) -> None:
         is_inline_rename_active=lambda: True,
     )
     controller.window.editor_controller.panels = panels
+    # (the focus snapshot reads inline rename from the project explorer, not from the panels)
+    controller.window.editor_controller.project_explorer = SimpleNamespace(inline_rename_active=True)
 
     recorded: dict[str, str] = {}
 
@@ -341,11 +346,10 @@ def test_inline_rename_beats_global(monkeypatch) -> None:
         snapshot,
     )
     # If rename is active, ENTER should confirm rename
-    if result:
-        assert recorded.get("action", "").startswith("capture.inline_rename") or \
-               recorded.get("action") == "capture.confirm_modal.confirm", (
-            f"Expected inline_rename to handle ENTER but got {recorded.get('action')}"
-        )
+    assert result is True
+    assert recorded.get("action") == "capture.inline_rename.confirm", (
+        f"Expected inline_rename to handle ENTER but got {recorded.get('action')}"
+    )
 
 
 def test_console_beats_global_when_active(monkeypatch) -> None:
@@ -371,8 +375,12 @@ def test_console_beats_global_when_active(monkeypatch) -> None:
         0,
         snapshot,
     )
-    # Console should handle UP for history navigation
-    if result:
-        assert "console" in recorded.get("action", "").lower() or result, (
-            f"Expected console to handle UP but got {recorded.get('action')}"
-        )
+    # The router routes nothing for UP (no global action fires): the key is left to the console's own process_key,
+    # which the capture runtime hands it to next, for history navigation.
+    assert result is False
+    assert recorded == {}, f"Expected no routed action for UP but got {recorded.get('action')}"
+    seen: list[int] = []
+    controller.window.console_controller.process_key = lambda k, m: seen.append(k) or True
+    controller.window.ui_controller.on_key_press = lambda k, m: False  # (the next stop, should the console miss it)
+    assert capture_runtime.handle_key_press(controller, router.optional_arcade.arcade.key.UP, 0) is True
+    assert seen == [router.optional_arcade.arcade.key.UP]

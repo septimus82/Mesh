@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import engine.optional_arcade as optional_arcade
 from engine.animation import SpriteSheetCache, SpriteSheetSpec
 from engine.logging_tools import get_logger
+from engine.paths import on_project_changed
 
 from .battle_model import BattleSprite, BattleSpriteClip, Species
 
@@ -231,7 +232,7 @@ def _battle_sprite_frames_ready(
 def _sheet_cache(window: GameWindow) -> SpriteSheetCache | None:
     factory = getattr(window, "animation_factory", None)
     if factory is not None:
-        sheets = getattr(factory, "sheets", None)
+        sheets: SpriteSheetCache | None = getattr(factory, "sheets", None)
         if sheets is not None:
             return sheets
     assets = getattr(window, "assets", None)
@@ -310,6 +311,8 @@ def _load_battle_sprite_texture_pools(
     return pools
 
 
+@on_project_changed
 def clear_clip_sheet_texture_cache() -> None:
-    """Reset cached per-clip sheet textures (for tests and hot reload)."""
+    """Reset cached per-clip sheet textures (for tests and hot reload; another project's sheet of the same path is
+    another picture: #719)."""
     _CLIP_SHEET_TEXTURE_CACHE.clear()

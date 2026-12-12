@@ -49,7 +49,7 @@ Any additional top-level keys are ignored but reported as warnings by the valida
 
 | Field | Type | Default | Notes |
 | ----- | ---- | ------- | ----- |
-| `background_color` | string | `dark_blue_gray` | Must match a name from `arcade.color`. |
+| `background_color` | string | `black` | Must match a name from `arcade.color`. Shown around a room smaller than the window. |
 | `world_width` | number | unset | Optional virtual bounds for the world. When omitted and a tilemap is present, the loader derives it from `tilemap.width * tilemap.tilewidth`. |
 | `world_height` | number | unset | Optional virtual bounds for the world. When omitted and a tilemap is present, the loader derives it from `tilemap.height * tilemap.tileheight`. |
 | `render_sort_mode` | string | `"y_sort"` | Controls entity draw ordering: `"y_sort"` (default) or `"explicit_z"`. See _HD-2D Render Sorting_ below. |
@@ -89,7 +89,7 @@ Candidate-level `variant_id` entries inside the encounter set take precedence ov
 | ----- | ---- | ------- | ----- |
 | `lerp_factor` | number | 5.0 | Base smoothing speed when following targets. |
 | `padding` | number | 0.0 | Extra inset applied before clamping to bounds. |
-| `bounds.left/right/top/bottom` | numbers | unset | Explicit world-space rectangle that constrains the camera center. |
+| `bounds.left/right/top/bottom` | numbers | unset | The room's world-space rectangle: the camera keeps its visible area inside it, and in a 2D room every mover (the player, enemies, patrols, followers, cutscene moves) stops flush at its edges as at walls. Unset: the tilemap's size, else `settings.world_width`/`world_height`; a room with none of these has no edge. (HD-2D rooms are bounded by their floors.) |
 | `zoom.initial` | number | 1.0 | Starting zoom value when the scene loads. |
 | `zoom.target` | number | matches `initial` | Default zoom target before behaviours override it. |
 | `zoom.speed` | number | 5.0 | How quickly zoom eases toward the target. |
@@ -477,6 +477,15 @@ Tooling helpers:
 - Flood-fill a region safely: `python -m mesh_cli scene tilemap flood-fill ...`
 - Add a scene to a world file: `python -m mesh_cli world add-scene worlds/main_world.json --key my_scene --path scenes/my_scene.json`
 - Link two scenes via deterministic `SceneTransition` entities: `python -m mesh_cli world link-scenes worlds/main_world.json --from-key a --to-key b --from-scene scenes/a.json --to-scene scenes/b.json ...`
+  - `world link-scenes`, `auto-wire-transitions --apply` and `polish --compact-scenes` find the world's scenes in the
+    world's own project (the folder with its `config.json`, through its `content_roots`), wherever you run them from.
+    A world outside a project, or a scene not in its project, is refused and nothing is written.
+  - `room scaffold` does the same for every file it uses: `--from-scene`, `--to-scene`, `--to-stamp` and `--door-macro`
+    are found through the `--world` file's project (the new room is made there). The from-scene and the new room are
+    written, so they must be inside that project. The stamp and door macro are only read: they may be outside it (an
+    absolute path, or a content root such as `../shared`). The stamp's prefab ids are checked against that project's
+    `assets/prefabs.json`. A world outside a project, a reference the project can't find, a scene outside it, or a
+    prefab it doesn't have is refused by name before anything is written.
 
 Example workflow (blank grid then stamp a room):
 

@@ -262,13 +262,16 @@ def test_exception_policy_missing_reason_logging_does_not_fail_verify_step(
     tooling_dir = repo / "tooling"
     tooling_dir.mkdir()
     (tooling_dir / "mypy_baseline.txt").write_text("", encoding="utf-8")
+    (tooling_dir / "metrics").mkdir()
+    (tooling_dir / "metrics" / "exception_budget_count.txt").write_text("0", encoding="utf-8")  # the step before
     (tooling_dir / "exception_policy_baseline.json").write_text(
         json.dumps(
             {
-                "ble001_count_total": 10,
+                # equal to the stubbed scan below: the ratchet is exact (TD1-S5), so a cap would fail as slack
+                "ble001_count_total": 1,
                 "silent_broad_catch_count_total": 0,
-                "silent_broad_catch_max": 10,
-                "ble001_missing_reason_max": 10,
+                "silent_broad_catch_max": 0,
+                "ble001_missing_reason_max": 1,
             }
         ),
         encoding="utf-8",

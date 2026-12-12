@@ -8,7 +8,7 @@ from typing import Dict, List, Optional
 
 from .encounter_presets import load_encounter_presets
 from .logging_tools import get_logger
-from .paths import resolve_path
+from .paths import on_project_changed, resolve_path
 
 _LOG = get_logger("engine.encounter_sets")
 
@@ -145,3 +145,10 @@ def get_theme_manager() -> ThemeManager:
     if _THEME_MANAGER is None:
         _THEME_MANAGER = ThemeManager()
     return _THEME_MANAGER
+
+
+@on_project_changed
+def clear_theme_manager() -> None:
+    """Another project has its own themes and encounter sets (#719)."""
+    global _THEME_MANAGER
+    _THEME_MANAGER = None

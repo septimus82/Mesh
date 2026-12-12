@@ -10,7 +10,7 @@ _CANONICAL_OUT = Path("artifacts/swallow_scan.json")
 
 
 def _is_exception_name(expr: ast.expr | None) -> bool:
-    return isinstance(expr, ast.Name) and expr.id == "Exception"
+    return isinstance(expr, ast.Name) and expr.id in ("Exception", "BaseException")
 
 
 def _is_exception_tuple(expr: ast.expr | None) -> bool:
@@ -98,6 +98,11 @@ def _build_report(roots: list[Path]) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Find blanket swallow pass patterns.")
     parser.add_argument(
+        "--canonical-out",
+        default=str(_CANONICAL_OUT),
+        help="The report's JSON path (default: artifacts/swallow_scan.json under the current folder)",
+    )
+    parser.add_argument(
         "--out",
         default=None,
         help="Optional additional output JSON path",
@@ -123,8 +128,9 @@ def main(argv: list[str] | None = None) -> int:
     payload["top_offenders"] = payload["top_offenders"][:top_n]
 
     encoded = json.dumps(payload, indent=2, sort_keys=True) + "\n"
-    _CANONICAL_OUT.parent.mkdir(parents=True, exist_ok=True)
-    _CANONICAL_OUT.write_text(
+    canonical_out = Path(args.canonical_out)
+    canonical_out.parent.mkdir(parents=True, exist_ok=True)
+    canonical_out.write_text(
         encoded,
         encoding="utf-8",
     )
