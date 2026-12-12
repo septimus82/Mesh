@@ -5,7 +5,7 @@
 (F9, Ctrl+Shift+F9 since TD2-S8). An export's config.json can set ``debug_mode`` too. Owner decision D4: players keep
 read-only diagnostics (the F3 HUD, the perf, encounter and scene inspector overlays); debug battles, breeding
 shortcuts, warps and other state-changing debug actions need a developer launch (``mesh play``, ``mesh edit``,
-MESH_LEGACY_EDITOR=1).
+MESH_LEGACY_EDITOR=1). The F10 breeding shortcut has since been removed (owner, TD2-S8).
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from typing import Any
 import pytest
 
 import engine.optional_arcade as optional_arcade
-from engine.monster.egg_lifecycle import MONSTER_EGGS_KEY
 from tests.test_dev_tools_gate_real_window import _launch
 from tests.test_legacy_editor_gate_real_window import _close
 from tests.test_monster_egg_lifecycle import _seed_two_party_monsters
@@ -25,7 +24,7 @@ from tests.test_monster_egg_lifecycle import _seed_two_party_monsters
 pytestmark = [pytest.mark.integration,
               pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
 
-DEBUG_KEYS = ["F12", "F7", "F8", "F10", "Ctrl+Shift+F9"]  # debug battle, trainer, companion battle, breed, batching
+DEBUG_KEYS = ["F12", "F7", "F8", "Ctrl+Shift+F9"]  # debug battle, trainer, companion battle, batching
 BINDINGS = {"toggle_dev_browser": ["B"], "toggle_variant_picker": ["V"]}
 DEV_LAUNCHES = pytest.mark.parametrize("mode,env", [("play", False), ("editor", False), (None, True)],
                                        ids=["mesh play", "mesh edit", "MESH_LEGACY_EDITOR=1"])
@@ -59,7 +58,7 @@ def _seeded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str | None, *
             **config: Any) -> Any:
     # (B and V are bound as in a new project's config.json: the engine's own defaults leave them unbound)
     window = _launch(tmp_path, monkeypatch, mode, env=env, input_bindings=BINDINGS, **config)
-    _seed_two_party_monsters(window.game_state_controller.state.values)  # (F10 breeds the first two)
+    _seed_two_party_monsters(window.game_state_controller.state.values)  # (the companion battle's party)
     window.on_update(1 / 60)  # (the first frame sets the time of day in the game state)
     return window
 
@@ -80,14 +79,13 @@ def test_debug_keys_change_nothing_in_a_game_launch(tmp_path: Path, monkeypatch:
         before = _game(window)
         _press(window, *_combo(name))
         assert _game(window) == before
-        assert window.game_state_controller.state.values.get(MONSTER_EGGS_KEY, []) == []
     finally:
         _close(window)
 
 
 def test_players_keep_the_read_only_overlays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """F3's HUD and the perf (P), encounter (F2) and scene inspector (F10) overlays still toggle in a game launch;
-    with the HUD on, F10 opens the inspector as it does without it, instead of breeding."""
+    with the HUD on, F10 opens the inspector as it does without it."""
     key = optional_arcade.arcade.key
     window = _seeded(tmp_path, monkeypatch, None)
     try:
@@ -119,7 +117,7 @@ def test_the_scene_browser_and_variant_picker_never_open_in_a_game_launch(
         _close(window)
 
 
-def test_any_route_to_a_debug_battle_or_breeding_is_refused_in_a_game_launch(
+def test_any_route_to_a_debug_battle_is_refused_in_a_game_launch(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The gate is in the debug actions themselves, so a route other than F3's keys (the key router's
     ``capture.debug.monster_battle.start`` handler, a future one) gets nothing either."""
@@ -129,7 +127,6 @@ def test_any_route_to_a_debug_battle_or_breeding_is_refused_in_a_game_launch(
         assert window.start_debug_monster_battle() is None
         assert window.start_debug_trainer_monster_battle() is None
         assert window.start_debug_companion_monster_battle() is None
-        assert window.debug_breed_first_party_pair() is False
         assert _game(window) == before
     finally:
         _close(window)
@@ -149,9 +146,7 @@ def test_dev_launches_keep_the_debug_keys(tmp_path: Path, monkeypatch: pytest.Mo
         before = _game(window)
         _press(window, *_combo(name))
         after = _game(window)
-        if name == "F10":
-            assert len(window.game_state_controller.state.values[MONSTER_EGGS_KEY]) == 1
-        elif name == "Ctrl+Shift+F9":
+        if name == "Ctrl+Shift+F9":
             assert after["batching"] == tuple(not v for v in before["batching"])
         else:
             assert after["battle"] is True and before["battle"] is False

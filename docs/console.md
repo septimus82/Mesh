@@ -140,7 +140,6 @@ Command reference generated from GameWindow help sections.
 - **F8** -- Start debug companion monster battle (debug)
 - **F9** -- Quick load (copies the player position in debug mode)
 - **Ctrl+Shift+F9** -- Toggle render batching (debug HUD, developer launches)
-- **F10** -- Breed first two party monsters into an egg (debug mode)
 - **F11** -- Toggle tile paint mode (debug)
 - **F12** -- Start debug wild monster battle (debug)
 - **Ctrl+F12** -- Toggle selection lock (debug mode)

@@ -62,8 +62,6 @@ _ESC = ("B-02 (found in TD1-S4): layer 1's four Esc branches (stop play session,
         "pause menu) run before the router")
 # ident -> (layer-1 branches involved, 1 for "l3" and "dead"; reason with the TD0 ID); may only shrink.
 _ALLOWED: dict[_Ident, tuple[int, str]] = {
-    **_rows("l1", "B-02: in a debug dev launch layer 1 F10 (debug breeding) wins", ("F10",
-            "capture.overlay.scene_inspector.toggle")),
     **_rows("l1", "B-02 (found in TD1-S4): layer 1 plain F4 always toggles the editor, so these F4 routes never fire",
             ("F4", "capture.capture_mode.toggle_persist_armed"), ("F4", "capture.entity_paint.toggle_persist_armed")),
     **_rows("l1", "B-02 (found in TD1-S4): layer 1 plain F4 always toggles the editor first; the route is dead twice, "
@@ -103,8 +101,6 @@ _ALLOWED: dict[_Ident, tuple[int, str]] = {
     **_rows("l3-l1", f"B-02 (found in TD1-S4): layer 1 plain F4 always returns first: {_UI}", ("F4", "toggle_editor")),
     **_rows("l3-l1", f"{_ESC}; the pause-menu branch returns whenever the pause menu exists: {_UI}",
             ("ESCAPE", "pause_menu"), branches=4),
-    **_rows("l3-l1", f"B-02: in a debug dev launch layer 1 F10 (debug breeding) returns first: {_UI}",
-            ("F10", "quickload_last_save")),
     **_rows("l3-l1", f"B-02 (found in TD1-S4): in the editor layer 1 F6 (play from here) returns first: {_UI}",
             ("F6", "toggle_shadowmask")),
 }
