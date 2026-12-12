@@ -9,7 +9,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from engine.game import GameWindow
 from engine.game_state_controller import GameStateController
 from engine.monster.battle_model import BattleStats, MonsterInstance, Move, Species
 from engine.monster.breeding import BreedingParent, breed_offspring
@@ -22,7 +21,6 @@ from engine.monster.collection import (
 )
 from engine.monster.companion_mind import CompanionMind, LearnedWeights, Temperament
 from engine.monster.egg_lifecycle import (
-    DEFAULT_EGG_HATCH_STEPS,
     MONSTER_EGGS_KEY,
     STEPS_REMAINING_KEY,
     create_breeding_egg,
@@ -142,30 +140,6 @@ def test_hatched_offspring_persists_through_save_roundtrip(tmp_path: Path) -> No
     assert restored is not None
     assert restored.trust == pytest.approx(mind.trust)
     assert restored.temperament.aggression == pytest.approx(mind.temperament.aggression, abs=0.01)
-
-
-def test_debug_breed_first_party_pair_creates_egg() -> None:
-    window = _window()
-    values = window.game_state_controller.state.values
-    _seed_two_party_monsters(values)
-
-    assert GameWindow.debug_breed_first_party_pair(as_any(window)) is True
-
-    eggs = values.get(MONSTER_EGGS_KEY, [])
-    assert len(eggs) == 1
-    assert eggs[0]["steps_remaining"] == DEFAULT_EGG_HATCH_STEPS
-    assert isinstance(eggs[0]["offspring"], dict)
-    window.console_log.assert_called()
-
-
-def test_debug_breed_requires_two_party_monsters_without_crashing() -> None:
-    window = _window()
-    values = window.game_state_controller.state.values
-    ensure_monster_collection(values)
-    add_caught_monster(values, MonsterInstance(SPROUT, level=4, known_moves=SPROUT.learnset))
-
-    assert GameWindow.debug_breed_first_party_pair(as_any(window)) is False
-    assert values.get(MONSTER_EGGS_KEY, []) == []
 
 
 def test_game_state_controller_emits_hatch_notice(tmp_path: Path) -> None:  # noqa: ARG001

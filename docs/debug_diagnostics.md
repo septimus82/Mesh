@@ -128,7 +128,8 @@ Only run it after intentionally adding tests without a tier marker.
 
 ### Enabling debug mode
 
-1. Press **F3** in-game, or set `"debug_on_start": true` in `config.json`.
+1. Press **Shift+F3** in-game (a developer launch), or set `"debug_on_start": true` in `config.json`. (Plain
+   **F3** is the separate read-only debug HUD.)
 2. The debug overlay appears with engine state, tool mode, and diagnostics
    panels.
 3. Optional dev-only asset watcher: set `MESH_HOT_RELOAD=1` to enable
@@ -209,4 +210,4 @@ All overlay data refreshes are throttled to **0.5 s** intervals:
 | Verify Health Snapshot blank | Artifacts directory not configured in the overlay controller. | Call `overlay.set_verify_artifacts_dir(path)` or run the CLI report instead. |
 | Stale data in overlay | Throttle window hasn't elapsed yet. | Wait 0.5 s or trigger a force-refresh. |
 | Corrupt JSON → `?` | An artifact file contains invalid JSON. | Re-run `verify-all` to regenerate. |
-| Debug sections missing | Debug mode not enabled. | Press **F3** or set `debug_on_start: true`. |
+| Debug sections missing | Debug mode not enabled. | Press **Shift+F3** or set `debug_on_start: true`. |
