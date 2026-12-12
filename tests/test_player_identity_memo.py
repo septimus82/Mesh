@@ -290,3 +290,37 @@ def test_an_entity_added_by_the_palette_or_paint_is_seen_in_the_same_tick() -> N
     assert find_player_sprite(room) is escort
     assert debug_add_entity_payload(room, {"id": "hero", "prefab_id": "player"})  # type: ignore[arg-type]
     assert find_player_sprite(room) is hero
+
+
+# TD2-S5c (S5-3): a tagged sprite being built beside a player with only a PlayerController is the player (D1: tagged
+# outranks PlayerController-only), in any case; never beside a tagged player, never once ended, never untagged.
+
+@pytest.mark.parametrize("tag", ["player", "Player"])
+@pytest.mark.parametrize("tick", [1, None], ids=["ticked", "unticked"])
+def test_a_tagged_newcomer_outranks_a_playercontroller_only_player(tag: str, tick: int | None) -> None:
+    escort, hero = actor("escort", controlled=True), actor("hero", tag)
+    room = Room(escort, tick=tick)
+    assert find_player_sprite(room) is escort
+    assert is_player(hero, room) and is_player(hero, room)  # (the first walk, then the memo)
+    assert is_player(escort, room)  # (until the hero joins the room)
+
+
+def test_a_tagged_newcomer_doesnt_outrank_a_tagged_player() -> None:
+    first, second = actor("first", "player"), actor("second", "Player")
+    room = Room(first)
+    assert not is_player(second, room) and not is_player(second, room)
+
+
+def test_an_untagged_newcomer_doesnt_outrank_a_playercontroller_only_player() -> None:
+    escort, other = actor("escort", controlled=True), actor("other", controlled=True)
+    room = Room(escort)
+    assert not is_player(other, room) and not is_player(other, room)
+
+
+def test_a_despawned_tagged_sprite_isnt_a_newcomer() -> None:
+    from engine.scene_controller_parts.entity_factory import _end_behaviours
+
+    escort, hero = actor("escort", controlled=True), actor("hero", "player")
+    room = Room(escort)
+    _end_behaviours(hero)  # (gone from the room: its behaviours ended)
+    assert not is_player(hero, room) and not is_player(hero, room)

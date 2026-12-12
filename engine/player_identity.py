@@ -76,6 +76,16 @@ def _controlled(sprite: Any, building: bool = False) -> bool:
     return building and _names_controller(getattr(sprite, "mesh_behaviours", None))
 
 
+def _sprite_tagged(sprite: Any) -> bool:
+    return player_tagged(getattr(sprite, "mesh_tag", None), getattr(sprite, "mesh_tags", None))
+
+
+def _tagged_newcomer(sprite: Any) -> bool:
+    """Tagged, and not ended (a despawned sprite's behaviours are): asked about while the finder passed it over, it
+    isn't in the room yet but being built, and once it joins it outranks a player with only a PlayerController (D1)."""
+    return _sprite_tagged(sprite) and getattr(sprite, "_mesh_behaviours_ended", False) is not True
+
+
 def _candidate(sprite: Any, building: bool = False) -> bool:
     """Tagged, or with a PlayerController (or, ``building``, about to get one), and not a peer's avatar. Every frame for
     every animated sprite (the Animator): inline, the cheap tests first."""
@@ -138,7 +148,7 @@ def find_player_sprite(controller: Any) -> Any | None:
             return memo[2]
     found = primary_player(getattr(controller, "all_sprites", None) or ())  # (a generator is listed there)
     if tick is not None:
-        controller.mesh_player_memo = (tick, _changes, found)
+        controller.mesh_player_memo = (tick, _changes, found, found is not None and _sprite_tagged(found))
     return found
 
 
@@ -151,12 +161,14 @@ def is_player(sprite: Any, controller: Any) -> bool:
     unticked one is walked only for a candidate (tagged, or with a PlayerController)."""
     memo = getattr(controller, "mesh_player_memo", None)
     if memo is not None and memo[1] == _changes and memo[2] is not None and memo[0] == controller.mesh_tick:
-        return memo[2] is sprite  # (the finder's answer this tick: find_player_sprite, inline)
+        if memo[2] is sprite or memo[3] or not _tagged_newcomer(sprite):  # (memo[3]: the found player is tagged)
+            return memo[2] is sprite  # (the finder's answer this tick: find_player_sprite, inline)
     if getattr(controller, "mesh_tick", None) is None and not _candidate(sprite, building=True):
         return False
     found = find_player_sprite(controller)
-    if found is not None:
+    if found is not None and (found is sprite or not _tagged_newcomer(sprite) or _sprite_tagged(found)):
         return found is sprite
+    # (no player found; or a tagged newcomer while the one found has only a PlayerController: TD2-S5c, S5-3)
     if not _candidate(sprite, building=True):
         return False
     ops = getattr(getattr(controller, "entities", None), "_pending_ops", None)
