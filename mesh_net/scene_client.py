@@ -18,6 +18,7 @@ from typing import Any
 from engine.animation_state import request_animation_state
 from engine.behaviours.combat import _try_rumble
 from engine.interaction import DEFAULT_INTERACT_MAX_DIST
+from engine.player_identity import REMOTE_AVATAR, is_player_payload
 
 from . import protocol as wire
 from .demo import Arena, open_arena
@@ -90,7 +91,7 @@ class SceneView:
             raise RuntimeError(f"the loaded room's objects differ from its scene file's: missing "
                                f"{sorted(set(room.ids) - set(loaded))}, extra {sorted(set(loaded) - set(room.ids))}")
         self.sprites = {s.mesh_id: s for s in sprites}
-        template = next(s for s in sprites if getattr(s, "mesh_tag", None) == "player")
+        template = next(s for s in sprites if is_player_payload(getattr(s, "mesh_entity_data", None)))  # (as the server)
         self.template = dict(template.mesh_entity_data)
         sc.entities.enqueue_despawn(template)  # every player is an avatar the server reports, this one included
         del self.sprites[template.mesh_id]
@@ -208,6 +209,7 @@ class SceneView:
         self._keep(sprite, KEEP + ((FOLLOW,) if own else ()))
         if not own:
             sprite.color = PEER_TINT
+            setattr(sprite, REMOTE_AVATAR, True)  # another player's: never this window's player (#685, S5-1)
         self.scene.entities.enqueue_spawn(sprite, layer_name=data.get("layer") or "entities", is_solid=False)
         return sprite
 
