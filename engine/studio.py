@@ -1197,10 +1197,11 @@ class Studio(InspectorMixin, SoundMixin):
             audio.scene_music = True  # the play-test's rooms set its music, as in the game
         self.ui.disable()
         self.window.camera.zoom = 1.0
-        state = getattr(self.window, "game_state_controller", None)
-        if state is not None:
-            state.replace_state({})  # every play-test is a new game: no flags left from the last one or a loaded save
-        self.window._mesh_event_queue = []  # nor events queued by the edit-time reloads (each says scene_loaded)
+        from .game_state_controller import reset_session  # noqa: PLC0415
+
+        # every play-test is a new game: no flags left from the last one or a loaded save, nor its cutscene, fade or
+        # keys, nor events queued by the edit-time reloads (each says scene_loaded); its quests' own start events stay
+        reset_session(self.window)
         try:
             self.window.load_scene(self.project.path(self.project.current))
         except RoomEntryError as err:  # (D3: the room couldn't be entered; it was refused or undone)
@@ -1309,9 +1310,9 @@ class Studio(InspectorMixin, SoundMixin):
         self._editor_audio(True)
         self.keys.clear()
         self.ui.enable()
-        state = getattr(self.window, "game_state_controller", None)
-        if state is not None:
-            state.replace_state({})  # editing shows rooms as authored: nothing collected, no flags from play
+        from .game_state_controller import reset_session  # noqa: PLC0415
+
+        reset_session(self.window)  # editing shows rooms as authored: nothing collected, no flags, cutscene or fade from play
         self._reload()  # the edited document, untouched by whatever happened in play
         self._rebuild()
         self._say("Back to editing. Nothing that happened while playing was saved into your rooms.")
