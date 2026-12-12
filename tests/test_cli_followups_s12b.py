@@ -7,6 +7,8 @@
 - A stamp with no entities needed ``assets/prefabs.json`` (#900 round-2 P3): it places no prefab, so the list isn't read.
 - build-demo compacts its world's scenes (``polish --compact-scenes``) without the write guard (#894 review): behind an
   open Studio. It owns the project now, as polish does, or is refused with nothing written.
+- A plan command (edit-scene, place-npc, add-puzzle, new-scene) run from project A on a file of project B changed B and
+  kept its undo backup and history in A (S9-D4). It is refused now, with nothing written in either.
 - polish validated a world through the current folder's content roots (S9b-D1): run from project A on B's world, a
   scene only B has was "not found" and one only A has passed. It validates in the world's own project now.
 
@@ -200,3 +202,21 @@ def test_the_roots_scope_puts_back_what_was_there(game: Path, tmp_path: Path, mo
         raise RuntimeError
     assert paths.get_content_roots() == before and paths.resolve_path("x.json") == before[0] / "x.json"
     paths.reset_path_caches()
+
+
+# ------------------------------------------------- a plan's undo record stays with the project it changes (S9-D4)
+def test_edit_scene_from_a_on_bs_scene_is_refused_with_nothing_written(tmp_path: Path) -> None:
+    a, b = _project(tmp_path / "a", "A"), _project(tmp_path / "b", "B")
+    before_a, before_b = _snapshot(a), _snapshot(b)
+    result = _mesh(a, "edit-scene", str(b / START), "--add-transition", f"{SCENES}/annex.json", "--at", "5,6")
+    assert result.returncode == 1, result.stdout[-1500:]
+    assert f"is in the project {b.resolve()}" in result.stdout and "run it from that project" in result.stdout
+    assert _snapshot(a) == before_a and _snapshot(b) == before_b  # (no change in B, no backup or history in A)
+
+
+def test_edit_scene_in_its_own_project_still_keeps_its_undo_record_there(game: Path) -> None:
+    result = _mesh(game, "edit-scene", START, "--add-transition", f"{SCENES}/annex.json", "--at", "5,6")
+    assert result.returncode == 0 and "Successfully updated" in result.stdout, result.stdout[-1500:]
+    assert any((game / ".mesh" / "plan_backups").iterdir()) and any((game / ".mesh" / "plan_history").iterdir())
+    undo = _mesh(game, "undo-last-plan")
+    assert undo.returncode == 0, undo.stdout[-1500:]
