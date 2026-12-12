@@ -773,7 +773,7 @@ def reset_session(window: Any) -> None:
     for name in _SESSION_ATTRS:
         attrs.pop(name, None)
     for owner, method in (("cutscene_controller", "stop"), ("transition_fade_overlay", "reset"),
-                          ("input", "release_all")):
+                          ("input", "release_all"), ("player_hud", "clear_toasts")):  # (S4-D3: the last game's toasts)
         call = getattr(getattr(window, owner, None), method, None)
         if callable(call):
             call()
