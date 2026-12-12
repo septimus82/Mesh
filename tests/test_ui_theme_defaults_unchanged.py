@@ -255,7 +255,7 @@ def _pause(state: str, *, slots: list[str] | None = None, index: int = 0) -> Any
     from engine.ui_overlays.pause_menu import PauseMenu
 
     window = _window(width=1024, height=640)
-    window.save_manager = SimpleNamespace(list_saves=lambda: list(slots or []))
+    window.save_manager = SimpleNamespace(list_saves=lambda: list(slots or []), older_saves=lambda: {})
     menu = PauseMenu(window)
     menu.toggle()
     if state != "main":

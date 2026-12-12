@@ -4,7 +4,7 @@ import shutil
 import types
 from pathlib import Path
 
-import arcade
+import engine.optional_arcade as optional_arcade
 import pytest
 
 from engine.save_manager import SaveManager
@@ -56,7 +56,7 @@ def test_main_menu_continue_loads_save(tmp_path: Path, monkeypatch) -> None:
     assert menu.visible is True
 
     # Continue is first when present.
-    menu.on_key_press(arcade.key.ENTER, 0)
+    menu.on_key_press(optional_arcade.arcade.key.ENTER, 0)
 
     assert window.scene_changes == ["scenes/door_field.json"]
     assert window.paused is False
@@ -79,6 +79,6 @@ def test_main_menu_continue_loads_the_newest_slot_before_save_1(tmp_path: Path, 
     menu = MainMenuOverlay(as_any(window))
     menu.open()
     menu.state = "main"
-    menu.on_key_press(arcade.key.ENTER, 0)  # (Continue, first)
+    menu.on_key_press(optional_arcade.arcade.key.ENTER, 0)  # (Continue, first)
     assert window.scene_changes == [str(tmp_path / "saves" / "slot1.json")]
     assert menu.visible is False
