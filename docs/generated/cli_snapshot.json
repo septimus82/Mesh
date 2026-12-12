@@ -3085,7 +3085,7 @@
           ],
           "default": "None",
           "dest": "allow_elites",
-          "help": "Set allow elites",
+          "help": "Allow elites (not supported: refused, nothing is changed)",
           "nargs": null,
           "option_strings": [
             "--allow-elites"
@@ -3109,7 +3109,7 @@
           "choices": null,
           "default": "None",
           "dest": "boss_reserve",
-          "help": "Set boss budget reserve",
+          "help": "Boss budget reserve (not supported: refused, nothing is changed)",
           "nargs": null,
           "option_strings": [
             "--boss-reserve"
@@ -3121,7 +3121,7 @@
           "choices": null,
           "default": "None",
           "dest": "budget",
-          "help": "Set encounter budget",
+          "help": "Encounter budget (not supported: refused, nothing is changed)",
           "nargs": null,
           "option_strings": [
             "--budget"
@@ -3133,7 +3133,7 @@
           "choices": null,
           "default": "None",
           "dest": "elite_cap",
-          "help": "Set elite cap",
+          "help": "Elite cap (not supported: refused, nothing is changed)",
           "nargs": null,
           "option_strings": [
             "--elite-cap"
@@ -5672,10 +5672,10 @@
         },
         {
           "choices": null,
-          "default": "False",
+          "default": "None",
           "dest": "export_graph",
-          "help": "Export world graph",
-          "nargs": null,
+          "help": "Export world graph (DOT) to PATH; to the output when no PATH is given",
+          "nargs": "?",
           "option_strings": [
             "--export-graph"
           ],
@@ -5707,7 +5707,7 @@
       ],
       "description": "Polish content",
       "subcommands": {},
-      "usage": "usage: __main__.py polish [-h] [--compact-scenes] [--export-graph] [--update-lock-audit] path"
+      "usage": "usage: __main__.py polish [-h] [--compact-scenes] [--export-graph [PATH]] [--update-lock-audit] path"
     },
     "prefab": {
       "arguments": [

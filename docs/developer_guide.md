@@ -256,8 +256,7 @@ Modify scenes directly from the CLI using the Plan system (supports undo/history
 # Add a transition trigger
 python mesh_cli.py edit-scene scenes/town.json --add-transition scenes/dungeon.json --at 100,200 --spawn-id entry
 
-# Update encounter settings
-python mesh_cli.py edit-scene scenes/dungeon.json --budget 500 --elite-cap 2
+# (--budget, --elite-cap, --allow-elites and --boss-reserve are not supported: edit-scene refuses them, changing nothing)
 
 # Place an NPC
 python mesh_cli.py place-npc --role merchant --into scenes/town.json --x 300 --y 400
