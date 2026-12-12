@@ -144,6 +144,10 @@ class SceneValidationFailed(ValueError):
         self.errors = list(errors)
 
 
+class SavedRoomMissing(FileNotFoundError):
+    """A save file that exists, made in a room this game no longer has: the save can't be loaded (it isn't missing)."""
+
+
 def document_key(path: Path | str) -> str:
     """Normalised key for an open scene document (case- and separator-insensitive on Windows)."""
     return str(Path(path).resolve()).replace("\\", "/").lower()
@@ -207,7 +211,7 @@ class SceneLoader:
                 from engine.scene_runtime.saved_world import needs_its_room  # noqa: PLC0415
 
                 if needs_its_room(raw_scene):  # (no copy of its room: refused, never loaded half-built)
-                    raise FileNotFoundError(f"The room '{saved_from}' this save was made in is missing; "
+                    raise SavedRoomMissing(f"The room '{saved_from}' this save was made in is missing; "
                                             "the save was not loaded")
             if room is not None:  # (#390: the room as it is now, with what play changed: engine.scene_runtime.saved_world)
                 from engine.scene_runtime.saved_world import compose, room_idless  # noqa: PLC0415

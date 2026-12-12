@@ -127,13 +127,13 @@ def test_hatched_offspring_persists_through_save_roundtrip(tmp_path: Path) -> No
     source_window.game_state_controller.state.values = values
     tick_monster_eggs(source_window.game_state_controller.state.values, species_by_id=SPECIES)
 
-    save_path = tmp_path / "breeding_save.json"
-    manager = SaveManager(as_any(source_window))
-    manager.save_game(str(save_path))
+    manager = SaveManager(as_any(source_window), save_dir=tmp_path)  # (in the test's folder, not the checkout's saves/)
+    manager.save_game("breeding_save")
+    assert (tmp_path / "breeding_save.json").is_file()
 
     fresh = _window_for_save()
     fresh.game_state_controller.state.values = {}
-    SaveManager(as_any(fresh)).load_game(str(save_path))
+    SaveManager(as_any(fresh), save_dir=tmp_path).load_game("breeding_save")
     party_ids = fresh.game_state_controller.state.values.get(MONSTER_PARTY_KEY, [])
     assert party_ids
     restored = load_companion_mind_for_instance(fresh.game_state_controller.state.values, party_ids[0])
@@ -170,13 +170,13 @@ def test_pending_egg_survives_save_roundtrip_mid_incubation(tmp_path: Path) -> N
     source_window = _window_for_save()
     source_window.game_state_controller.state.values = values
 
-    save_path = tmp_path / "egg_mid_incubation.json"
-    manager = SaveManager(as_any(source_window))
-    manager.save_game(str(save_path))
+    manager = SaveManager(as_any(source_window), save_dir=tmp_path)  # (in the test's folder, not the checkout's saves/)
+    manager.save_game("egg_mid_incubation")
+    assert (tmp_path / "egg_mid_incubation.json").is_file()
 
     fresh = _window_for_save()
     fresh.game_state_controller.state.values = {}
-    SaveManager(as_any(fresh)).load_game(str(save_path))
+    SaveManager(as_any(fresh), save_dir=tmp_path).load_game("egg_mid_incubation")
     loaded_values = fresh.game_state_controller.state.values
     eggs = loaded_values.get(MONSTER_EGGS_KEY, [])
     assert len(eggs) == 1

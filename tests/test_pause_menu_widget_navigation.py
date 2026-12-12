@@ -41,6 +41,9 @@ class _StubSaveManager:
     def list_saves(self) -> list[str]:
         return list(self.slots)
 
+    def older_saves(self) -> dict[str, object]:  # (the Load list's older-save rows, D2: none here)
+        return {}
+
     def save_game(self, slot: str) -> bool:
         self.saved.append(str(slot))
         if slot not in self.slots:

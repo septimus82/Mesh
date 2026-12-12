@@ -18,7 +18,7 @@ def test_palette_blocks_gameplay_keys():
     )
     manager = SimpleNamespace(
         is_key_bound_to_action=lambda action, key: False,
-        press=lambda key: None,
+        press=lambda key, modifiers=0: None,
         release=lambda key: None,
     )
     controller = SimpleNamespace(

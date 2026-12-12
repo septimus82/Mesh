@@ -5,6 +5,11 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, Iterable, List, Set
 
+# S8-DEF-1: the save and load actions run on their key alone. A combination with Shift, Ctrl, Alt or Command (pyglet's
+# MOD_SHIFT | MOD_CTRL | MOD_ALT | MOD_COMMAND) is another key's (Ctrl+F5 is the router's), never a second save or load.
+PLAIN_KEY_ACTIONS = frozenset({"quick_save", "quick_load", "quickload_last_save", "save_game"})
+_CHORD_MODIFIERS = 1 | 2 | 4 | 64
+
 
 class InputManager:
     """
@@ -19,6 +24,7 @@ class InputManager:
         # Keys pressed (down from up) since the last update: a tap whose press and release both land between two
         # updates (a quick tap at a low frame rate, a hitch, scripted or remote input) still counts as pressed.
         self._keys_tapped: Set[int] = set()
+        self._keys_chorded: Set[int] = set()  # (pressed with a chord modifier, while held: PLAIN_KEY_ACTIONS)
         self._actions: Dict[str, Set[int]] = {}
         self._capturing_text: bool = False
         self._text_buffer: str = ""
@@ -167,10 +173,14 @@ class InputManager:
             return
 
     # --- raw key tracking -------------------------------------------------
-    def press(self, key: int) -> None:
-        """Record that the provided key is currently held down."""
+    def press(self, key: int, modifiers: int = 0) -> None:
+        """Record that the provided key is currently held down (``modifiers``: the press's, for PLAIN_KEY_ACTIONS)."""
         if key not in self._keys_down:
             self._keys_tapped.add(key)
+            if modifiers & _CHORD_MODIFIERS:
+                self._keys_chorded.add(key)
+            else:
+                self._keys_chorded.discard(key)
         self._keys_down.add(key)
         self.note_keyboard_mouse_activity()
 
@@ -182,6 +192,7 @@ class InputManager:
         """Forget every held key; it counts as held again only once pressed again."""
         self._keys_down.clear()
         self._keys_tapped.clear()
+        self._keys_chorded.clear()
 
     def is_key_down(self, key: int) -> bool:
         """Return True when the provided key is currently pressed."""
@@ -279,6 +290,11 @@ class InputManager:
             return 1.0
         return 0.0
 
+    def _chorded_only(self, action: str) -> bool:
+        """Whether every key now pressing ``action`` was pressed with a chord modifier (a gamepad press: no key)."""
+        keys = {k for k in self._actions.get(action, ()) if k in self._keys_down or k in self._keys_tapped}
+        return bool(keys) and keys <= self._keys_chorded
+
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
         """Refresh action edge-detection state each frame."""
         active_actions = set(self._actions.keys())
@@ -287,7 +303,8 @@ class InputManager:
         for action in active_actions:
             down = self.is_action_down(action)
             previous = self._action_state.get(action, False)
-            if (down and not previous) or not self._keys_tapped.isdisjoint(self._actions.get(action, ())):
+            if ((down and not previous) or not self._keys_tapped.isdisjoint(self._actions.get(action, ()))) and (
+                    action not in PLAIN_KEY_ACTIONS or not self._chorded_only(action)):
                 pressed.add(action)
             self._action_state[action] = down
         # Drop state for actions that were removed since the last frame.
@@ -296,6 +313,7 @@ class InputManager:
                 self._action_state.pop(action, None)
         self._actions_pressed = pressed
         self._keys_tapped.clear()
+        self._keys_chorded &= self._keys_down  # (a tap released before this update counted with its modifiers)
 
     # --- convenience defaults --------------------------------------------
     def bind_default_movement(self, arcade_module) -> None:

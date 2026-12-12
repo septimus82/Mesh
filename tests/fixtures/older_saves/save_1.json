@@ -1,0 +1,16 @@
+{
+  "flags": {
+    "legacy.save1_flag": true
+  },
+  "player": {
+    "x": 64.0,
+    "y": 96.0
+  },
+  "player_x": 64.0,
+  "player_y": 96.0,
+  "quests": {},
+  "save_format_version": 1,
+  "scene_id": "scenes/legacy_room.json",
+  "scene_path": "scenes/legacy_room.json",
+  "version": 1
+}

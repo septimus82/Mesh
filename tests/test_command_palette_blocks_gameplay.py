@@ -14,7 +14,7 @@ def test_command_palette_blocks_gameplay() -> None:
         pressed: list[int] = []
 
         class _Mgr:
-            def press(self, key: int) -> None:
+            def press(self, key: int, modifiers: int = 0) -> None:  # noqa: ARG002  # (InputManager.press: Q4 modifiers)
                 pressed.append(int(key))
 
         class _Window:

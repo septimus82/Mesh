@@ -170,7 +170,7 @@ def _pause(raw: dict[str, Any] | None, state: str = "main") -> Any:
     from engine.ui_overlays.pause_menu import PauseMenu
 
     window = _themed(raw, width=1024, height=640) if raw is not None else _window(width=1024, height=640)
-    window.save_manager = SimpleNamespace(list_saves=lambda: ["quicksave"])
+    window.save_manager = SimpleNamespace(list_saves=lambda: ["quicksave"], older_saves=lambda: {})
     menu = PauseMenu(window)
     menu.toggle()
     if state != "main":
