@@ -6,6 +6,7 @@ import engine.optional_arcade as optional_arcade
 
 from ..input_bindings import known_actions, snapshot_bindings
 from ..logging_tools import get_logger
+from ..save_manager import OLDER_SAVES
 from ..ui import UIElement
 from .base import Behaviour
 from .registry import register_behaviour
@@ -197,7 +198,8 @@ class MainMenuBehaviour(Behaviour):
         self.window.request_scene_change(start_scene)
 
     def open_load_menu(self) -> None:
-        self.save_slots = self.window.save_manager.list_saves()
+        manager = self.window.save_manager
+        self.save_slots = [*manager.list_saves(), *manager.older_saves()]  # (older saves: load only, D2)
         if not self.save_slots:
             print("[Mesh][MainMenu] No saves found")
             # Could show a message, but for now just stay in main or show empty list
@@ -274,7 +276,7 @@ class MainMenuUI(UIElement):
         for i, slot in enumerate(visible_slots):
             color = optional_arcade.arcade.color.YELLOW if i == self.behaviour.selected_save_index else optional_arcade.arcade.color.WHITE
             optional_arcade.arcade.draw_text(
-                slot,
+                OLDER_SAVES.get(slot, slot),
                 self.window.width / 2,
                 start_y - i * 30,
                 color,

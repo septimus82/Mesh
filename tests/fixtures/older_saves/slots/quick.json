@@ -1,0 +1,56 @@
+{
+  "entities": [],
+  "game_state": {
+    "chapter": 1,
+    "counters": {
+      "gold": 11
+    },
+    "equipment": {
+      "accessory": null,
+      "armor": null,
+      "weapon": null
+    },
+    "flags": {
+      "saved_with_gold": true
+    },
+    "level": 1,
+    "main_quest_id": null,
+    "perks": [],
+    "playtime_seconds": 0.0,
+    "quests": {
+      "quests": {},
+      "schema_version": 1
+    },
+    "values": {},
+    "variables": {},
+    "xp": 0
+  },
+  "meta": {
+    "room_entity_ids": [],
+    "scene_path": "scenes/room.json",
+    "slot": "quick",
+    "timestamp": "2026-12-12T11:09:54.806537",
+    "version": 2
+  },
+  "save_format_version": 1,
+  "save_schema_version": 3,
+  "saved_entities": {
+    "counters": {
+      "id": 0,
+      "name": 0
+    },
+    "entities": [],
+    "scene_path": "scenes/room.json",
+    "schema_version": 2,
+    "unresolved": []
+  },
+  "saved_flags": {},
+  "saved_quests": {
+    "quests": {},
+    "schema_version": 1
+  },
+  "saved_runners": {},
+  "saved_time": {},
+  "settings": {},
+  "spawn_zone_id": null
+}

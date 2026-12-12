@@ -1,0 +1,48 @@
+{
+  "flags": [
+    "legacy.quick_flag"
+  ],
+  "game_state": {
+    "chapter": 1,
+    "counters": {
+      "gold": 42
+    },
+    "equipment": {
+      "accessory": null,
+      "armor": null,
+      "weapon": null
+    },
+    "flags": {
+      "legacy.quick_flag": true
+    },
+    "level": 1,
+    "main_quest_id": null,
+    "perks": [],
+    "playtime_seconds": 0.0,
+    "quests": {
+      "quests": {},
+      "schema_version": 1
+    },
+    "values": {},
+    "variables": {},
+    "xp": 0
+  },
+  "gold": 42,
+  "save_format_version": 1,
+  "saved_entities": {
+    "entities": [],
+    "schema_version": 1
+  },
+  "saved_flags": {},
+  "saved_quests": {
+    "quests": {},
+    "schema_version": 1
+  },
+  "saved_runners": {},
+  "saved_time": {},
+  "scene_id": "scenes/legacy_room.json",
+  "spawn_zone_id": null,
+  "version": 1,
+  "world_file": "worlds/legacy_world.json",
+  "world_id": "legacy_world"
+}

@@ -95,7 +95,7 @@ def handle_key_press(controller: "InputController", key: int, modifiers: int) ->
     manager = getattr(controller, "manager", None)
     press = getattr(manager, "press", None) if manager is not None else None
     if callable(press):
-        press(key)
+        press(key, modifiers)  # (a combination never saves or loads: S8-DEF-1, InputManager.PLAIN_KEY_ACTIONS)
     keys = getattr(controller, "_keys", None)
     if isinstance(keys, set):
         keys.add(key)

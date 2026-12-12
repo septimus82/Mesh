@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 
-from engine import savegame
 from engine.action_runtime.constants import ActionHandler
 from engine.constants import (
     EVENT_INVENTORY_OVERLAY_CLOSED,
@@ -198,41 +197,6 @@ def _quickload_action(window: object) -> None:
             hud.enqueue_toast("No Save Found")
 
 
-def _waiting_for_switched_room(window: object, action: str) -> bool:
-    """SaveManager's #721 refusal for the snapshot actions too (#723): they write and read quick.json themselves."""
-    if getattr(window, "switch_room_pending", False) is not True:
-        return False
-    refuse = getattr(getattr(window, "save_manager", None), "waiting_for_switched_room", None)
-    if callable(refuse):
-        refuse(action)  # (it says why, as a save or load does)
-    return True
-
-
-def _quick_save_snapshot_action(window: object) -> None:
-    if _waiting_for_switched_room(window, "Saved"):
-        return
-    hud = getattr(window, "player_hud", None)
-
-    ok = savegame.save_quick_snapshot(window)
-    if not ok and hud and hasattr(hud, "enqueue_toast"):
-        hud.enqueue_toast("Snapshot Save Failed")
-
-
-def _quick_load_snapshot_action(window: object) -> None:
-    if _waiting_for_switched_room(window, "Loaded"):
-        return
-    hud = getattr(window, "player_hud", None)
-
-    ok = savegame.load_quick_snapshot(window)
-    if not ok:
-        if hud and hasattr(hud, "enqueue_toast"):
-            hud.enqueue_toast("No Snapshot Found")
-        return
-
-    if hud and hasattr(hud, "enqueue_toast"):
-        hud.enqueue_toast("Loaded snapshot")
-
-
 def build_actions() -> dict[str, ActionHandler]:
     return {
         # Movement/combat actions are queried continuously by gameplay code; keep as no-ops here.
@@ -263,8 +227,9 @@ def build_actions() -> dict[str, ActionHandler]:
         # Save/Load
         "save_game": lambda w: _save_game_action(w),
         "quickload_last_save": lambda w: _quickload_action(w),
-        "quick_save": lambda w: _quick_save_snapshot_action(w),
-        "quick_load": lambda w: _quick_load_snapshot_action(w),
+        # (D2: the quicksave slot, as F5 and F9 save and load it; quick.json is an older save, read only)
+        "quick_save": lambda w: _save_game_action(w),
+        "quick_load": lambda w: _quickload_action(w),
     }
 
 
