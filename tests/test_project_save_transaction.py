@@ -300,6 +300,26 @@ def test_without_hard_links_a_failed_save_is_still_put_back_to_the_byte_and_time
     _no_save_files(root)
 
 
+def test_without_hard_links_a_copy_whose_time_cant_be_kept_is_deleted_and_the_save_refused(
+        root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """C-15: the ``.original`` copy was left behind when ``copystat`` failed after the copy was made."""
+    _without_hard_links(monkeypatch)
+    project = _open(root)
+    _edit_everything(project)
+    disk, memory = _tree(root), _memory(project)
+
+    def no_copystat(src: Any, dst: Any, **_kw: Any) -> None:
+        raise OSError(13, "injected: copystat failed", str(dst))
+
+    monkeypatch.setattr(project_save.shutil, "copystat", no_copystat)
+    with pytest.raises(SaveError, match="injected: copystat failed") as caught:
+        project.save()
+    assert (caught.value.report["stage"], caught.value.report["reason"]) == ("stage", "stage_failed")
+    assert not caught.value.report["committed"]
+    _no_save_files(root)
+    assert _tree(root) == disk and _memory(project) == memory
+
+
 def test_the_working_file_names_are_unpredictable(root: Path) -> None:
     names: list[str] = []
     real = project_save._write_new
