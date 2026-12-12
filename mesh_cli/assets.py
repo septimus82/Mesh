@@ -159,7 +159,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     polish_parser = subparsers.add_parser("polish", help="Polish content", description="Polish content")
     polish_parser.add_argument("path", help="Path to content")
     polish_parser.add_argument("--compact-scenes", action="store_true", help="Compact scene files")
-    polish_parser.add_argument("--export-graph", action="store_true", help="Export world graph")
+    polish_parser.add_argument("--export-graph", nargs="?", const="-", default=None, metavar="PATH",
+                               help="Export world graph (DOT) to PATH; to the output when no PATH is given")
     polish_parser.add_argument("--update-lock-audit", action="store_true", help="Update lock audit")
 
     # Migrate
