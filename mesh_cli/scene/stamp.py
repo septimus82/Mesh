@@ -374,7 +374,16 @@ def _handle_scene_stamp_report_legacy(args: argparse.Namespace) -> int:
 
 def stamp_prefab_error(stamp: dict[str, Any], roots: list[Path] | None = None) -> str | None:
     """Why the stamp's entities can't be placed, or None: a prefab id not in ``assets/prefabs.json`` (found through
-    ``roots``, a project's content roots; None: the current ones), an unreadable prefab list, a malformed entity."""
+    ``roots``, a project's content roots; None: the current ones), an unreadable prefab list, a malformed entity. A stamp
+    with no entities places no prefab: the list isn't read."""
+    stamp_entities_value = stamp.get("entities", [])
+    if stamp_entities_value is None:
+        stamp_entities_value = []
+    if not isinstance(stamp_entities_value, list):
+        return "stamp.entities must be an array when provided"
+    if not stamp_entities_value:
+        return None
+
     prefabs_path = resolve_path("assets/prefabs.json", roots=roots)
     try:
         prefabs_payload = json.loads(prefabs_path.read_text(encoding="utf-8"))
@@ -388,12 +397,6 @@ def stamp_prefab_error(stamp: dict[str, Any], roots: list[Path] | None = None) -
         for entry in prefabs_payload
         if isinstance(entry, dict) and isinstance(entry.get("id"), str)
     }
-
-    stamp_entities_value = stamp.get("entities", [])
-    if stamp_entities_value is None:
-        stamp_entities_value = []
-    if not isinstance(stamp_entities_value, list):
-        return "stamp.entities must be an array when provided"
 
     for idx, entry in enumerate(stamp_entities_value):
         if not isinstance(entry, dict):

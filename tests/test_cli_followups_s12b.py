@@ -4,6 +4,7 @@
   no file. A graph it can't write now fails the command (exit 1) after the polish result is reported; build-demo makes
   ``dist/`` before it asks for ``dist/demo_world.dot``, so its flow is unchanged.
 - ``polish <scene> --export-graph x.dot`` ignored the option silently: graphs are only made for worlds. It says so.
+- A stamp with no entities needed ``assets/prefabs.json`` (#900 round-2 P3): it places no prefab, so the list isn't read.
 
 Real ``mesh`` subprocesses on scaffolded projects, as ``tests/test_cli_bounded_fixes.py``.
 """
@@ -17,7 +18,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from engine.tooling import build_demo_command
+from mesh_cli.scene.stamp import stamp_prefab_error
 from tests.test_cli_bounded_fixes import START, _mesh, _snapshot
+from tests.test_room_scaffold_target import STAMP, _argv, _scaffold_project
 from tests.test_world_command_target import WORLD, _project
 from tests.utils.args_factory import make_build_demo_args
 
@@ -84,3 +87,26 @@ def test_polish_of_a_scene_without_the_option_says_nothing_of_graphs(game: Path)
     result = _mesh(game, "polish", START)
     assert result.returncode == 0 and "graph" not in result.stdout, result.stdout
     assert set(_snapshot(game)) == set(before)
+
+
+# ------------------------------------------------------------------- a stamp with no entities (#900 round-2 P3)
+@pytest.mark.parametrize("stamp", [{"tiles": []}, {"entities": []}, {"entities": None}])
+def test_a_stamp_with_no_entities_doesnt_read_the_prefab_list(tmp_path: Path, stamp: dict[str, Any]) -> None:
+    assert stamp_prefab_error(stamp, [tmp_path]) is None  # (no assets/prefabs.json there)
+
+
+def test_a_stamp_with_entities_still_needs_the_prefab_list(tmp_path: Path) -> None:
+    error = stamp_prefab_error({"entities": [{"prefab_id": "crate"}]}, [tmp_path])
+    assert error is not None and error.startswith("failed to read prefabs")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "prefabs.json").write_text("[]", encoding="utf-8")
+    assert stamp_prefab_error({"entities": [{"prefab_id": "crate"}]}, [tmp_path]) == (
+        "stamp.entities[0] prefab_id not found: crate")
+
+
+def test_room_scaffold_with_a_tiles_only_stamp_needs_no_prefab_list(tmp_path: Path) -> None:
+    game = _scaffold_project(tmp_path / "game", "Game")
+    assert STAMP["entities"] == []
+    (game / "assets" / "prefabs.json").unlink(missing_ok=True)
+    result = _mesh(game, *_argv(game / WORLD))
+    assert result.returncode == 0 and "ROOM_SCAFFOLD ok" in result.stdout, result.stdout[-1500:]
