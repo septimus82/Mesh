@@ -256,8 +256,8 @@ def test_the_guard_releases_taken_locks_when_a_later_project_fails(
 @pytest.mark.parametrize("entry", ["world link-scenes", "legacy_impl handler"])
 def test_link_scenes_never_resolves_from_the_current_folder(
         in_a: tuple[Path, Path], capsys: pytest.CaptureFixture[str], entry: str) -> None:
-    """Only room scaffold resolves its link through the current content roots (S9b-D4): the command, and the legacy
-    handler it shares, refuse a scene of B's world that only A has."""
+    """The command, and the legacy handler it shares with room scaffold (S9c), refuse a scene of B's world that only
+    A has: no caller resolves it through the current content roots."""
     from mesh_cli import legacy_impl
 
     a, b = in_a
