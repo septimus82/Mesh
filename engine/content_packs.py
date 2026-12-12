@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .swallowed_exceptions import record_swallowed
+
 
 @dataclass
 class PackDependency:
@@ -49,7 +51,12 @@ def load_pack(root_path: Path) -> Pack:
 
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):  # (a list or a string: read as unreadable, never crashing the window's start)
+            raise ValueError(f"the manifest isn't a JSON object (it's a {type(data).__name__})")
     except Exception as e:
+        unreadable = ValueError(f"pack '{root_path.name}': {manifest_path} can't be read ({type(e).__name__}: {e}); "
+                                "its folder is used as the pack")
+        record_swallowed("engine.content_packs.load_pack", unreadable)  # (shown by Studio and the debug snapshot)
         print(f"[Mesh][Packs] Error parsing manifest at {manifest_path}: {e}")
         # Fallback to implicit
         return Pack(

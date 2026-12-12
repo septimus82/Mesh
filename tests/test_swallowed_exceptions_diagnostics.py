@@ -45,6 +45,31 @@ def test_record_swallowed_keeps_a_long_message_to_200_characters_on_one_line() -
     assert stats.last_message.endswith("...")
 
 
+def test_record_swallowed_keeps_the_message_not_a_note_added_to_it() -> None:
+    """(#893 review) ``traceback`` puts ``add_note`` notes after the message line: the message is the line naming the
+    exception, not the last one."""
+    reset()
+    exc = ValueError("the real message")
+    exc.add_note("a note added on the way up")
+    record_swallowed("test.note", exc)
+    stats = read_sites()["test.note"]
+    reset()
+    assert stats.last_message == "the real message"
+
+
+def test_record_swallowed_keeps_a_syntax_errors_file_and_line() -> None:
+    """(#893 review) As ``str()`` says it: ``traceback`` puts the file and line on lines of their own."""
+    reset()
+    try:
+        compile("x = (", "rooms/broken.py", "exec")
+    except SyntaxError as exc:
+        record_swallowed("test.syntax", exc)
+    stats = read_sites()["test.syntax"]
+    reset()
+    assert stats.last_type == "SyntaxError"
+    assert stats.last_message == "'(' was never closed (rooms/broken.py, line 1)"
+
+
 def test_should_log_samples_per_site(monkeypatch: pytest.MonkeyPatch) -> None:
     reset()
     now = {"value": 100.0}

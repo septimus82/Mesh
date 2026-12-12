@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -110,6 +111,9 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
         # (an editor opens a room that fails validation, empty, so it can be fixed: not a game's strict room entry)
         scene_data = window.scene_controller.load_scene(initial_scene, strict=False)
     except RoomEntryError as exc:  # (refused, or failed while it was built: undone)
+        if scene_path and exc.reason == "scene_missing":  # (a mistyped --scene: no room to fix in Studio)
+            print(f"[Mesh][CLI] Failed to load scene '{initial_scene}': {exc}")
+            return 1
         # D3: Mesh Studio still opens, on nothing of it, its own reload saying which room and why (Studio.room_error),
         # so a room saved broken can still be fixed in Studio
         refused = exc
@@ -127,9 +131,16 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
         try:
             studio = open_studio(window, root, getattr(config, "world_file", None), scene_path)
         except Exception as exc:  # noqa: BLE001  # REASON: a Studio start-up failure must be reported plainly, not crash the CLI with a traceback
+            if refused is not None:  # (the room it failed on, by name: open_studio reads it again)
+                print(f"[Mesh][CLI] Failed to load scene '{initial_scene}': {refused}", file=sys.stderr)
             print(f"[Mesh][CLI] Mesh Studio failed to start: {type(exc).__name__}: {exc}")
             print("[Mesh][CLI] Set MESH_LEGACY_EDITOR=1 to use the legacy editor meanwhile.")
             return 1
+        if studio is not None and refused is not None:  # (said at launch and in Studio, with the room it opened)
+            opened = studio.project.label(studio.project.current)
+            said = f"Couldn't open {initial_scene}: {refused}. Mesh Studio opened {opened}."
+            print(f"[Mesh][CLI] {said}", file=sys.stderr)
+            studio._say(said, ok=False)
         # Mesh Studio uses the whole screen (Milestone 23A), still an ordinary window to resize or restore;
         # MESH_STUDIO_WINDOWED=1 keeps the project's own window size.
         # Only a window on screen, on the first frame of its own loop: maximising a hidden window shows it (Windows),

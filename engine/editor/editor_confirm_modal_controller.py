@@ -84,11 +84,11 @@ class EditorConfirmModalController:
             self.scroll_y += 1
             self._clamp_scroll()
             return True
-        elif key == optional_arcade.arcade.key.PAGE_UP:
+        elif key == optional_arcade.arcade.key.PAGEUP:
             self.scroll_y -= self.visible_rows_count
             self._clamp_scroll()
             return True
-        elif key == optional_arcade.arcade.key.PAGE_DOWN:
+        elif key == optional_arcade.arcade.key.PAGEDOWN:
             self.scroll_y += self.visible_rows_count
             self._clamp_scroll()
             return True

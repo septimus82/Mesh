@@ -144,3 +144,87 @@ def test_a_behaviours_config_is_what_it_was_built_with(monkeypatch: pytest.Monke
 
     assert got == [{"speed": 3.0}]
     assert made.config == {"speed": 3.0}, "the coerced value it was built with, not the authored '3' (nor 'type')"
+
+
+# ---------------------------------------------------------------- S12: the signature is read only after a TypeError
+
+def test_a_behaviour_that_builds_never_has_its_signature_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """S12 (S7 follow-up): the signature check left the normal path (~32 µs a behaviour, on every room load)."""
+
+    class Mover(Behaviour):
+        def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+            super().__init__(entity, window, **config)
+
+    name = _register(monkeypatch, Mover, SPEED)
+    monkeypatch.setattr(registry.inspect, "signature", lambda *_a, **_k: pytest.fail("signature read"))
+    assert isinstance(registry.create_behaviour(name, GUARD, None, config={"speed": 3}), Mover)
+
+
+def _takes_config(init: Any) -> Any:
+    """A decorator whose wrapper takes the config itself (``functools.wraps``: the signature says ``init``'s)."""
+    import functools
+
+    @functools.wraps(init)
+    def wrapper(self: Any, entity: Any, window: Any, **config: Any) -> None:
+        self.speed = config.get("speed")
+        init(self, entity, window)
+
+    return wrapper
+
+
+def test_a_decorated_init_whose_signature_says_less_than_it_takes_is_built(monkeypatch: pytest.MonkeyPatch) -> None:
+    """S7's pre-check read ``(entity, window)`` from ``__wrapped__`` and refused it, never calling it."""
+
+    class Decorated:
+        @_takes_config
+        def __init__(self, entity: Any, window: Any) -> None:
+            self.entity = entity
+
+    class Lying:
+        __signature__ = __import__("inspect").Signature()  # (says it takes nothing)
+
+        def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+            self.speed = config["speed"]
+
+    for cls in (Decorated, Lying):
+        name = _register(monkeypatch, cls, SPEED)
+        seq = diagnostics.get_sink().seq
+        made = registry.create_behaviour(name, GUARD, None, config={"speed": 3})
+        assert isinstance(made, cls) and made.speed == 3.0 and _reports(seq) == [], cls.__name__
+
+
+@pytest.mark.parametrize("key", ["entity", "window"])
+def test_a_config_key_named_like_an_argument_gets_the_real_error(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
+    """Not the ``**config`` hint: the class does take config; the key clashes with the argument."""
+
+    class Mover(Behaviour):
+        def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+            super().__init__(entity, window, **config)
+
+    class Legacy:
+        def __init__(self, entity: Any, window: Any) -> None:
+            pass
+
+    for cls in (Mover, Legacy):
+        name = _register(monkeypatch, cls, [{"name": key, "type": "string", "default": "x"}])
+        seq = diagnostics.get_sink().seq
+        assert registry.create_behaviour(name, GUARD, None, config={key: "x"}) is None
+        [report] = _reports(seq)
+        assert f"got multiple values for argument '{key}'" in report.message and not report.hint, cls.__name__
+
+
+def test_a_class_that_doesnt_take_entity_and_window_is_reported_without_the_config_hint(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """(S7 review, mutant C) Its own TypeError is said, once: adding ``**config`` wouldn't fix it."""
+    called: list[bool] = []
+
+    class Wrong:
+        def __init__(self, entity: Any) -> None:
+            called.append(True)
+
+    name = _register(monkeypatch, Wrong, SPEED)
+    seq = diagnostics.get_sink().seq
+    assert registry.create_behaviour(name, GUARD, None, config={"speed": 3}) is None
+    [report] = _reports(seq)
+    assert called == [] and "TypeError: " in report.message and not report.hint
+    assert "add `**config`" not in report.message

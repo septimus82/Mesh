@@ -85,8 +85,8 @@ def handle_pre_routed_keys(controller: EditorController, key: int, modifiers: in
         if key in (
             optional_arcade.arcade.key.UP,
             optional_arcade.arcade.key.DOWN,
-            optional_arcade.arcade.key.PAGE_UP,
-            optional_arcade.arcade.key.PAGE_DOWN,
+            optional_arcade.arcade.key.PAGEUP,
+            optional_arcade.arcade.key.PAGEDOWN,
         ):
             panel = search.get_search_focus()
             handler = None

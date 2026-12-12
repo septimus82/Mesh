@@ -295,3 +295,44 @@ def test_a_project_switch_resets_the_session_once(calls: list[Any], tmp_path: Pa
     assert bool(window.scene_changes) is cleared, window.scene_changes
     if not cleared:
         assert any(REFUSED in line for line in _title_screen(menu, monkeypatch))
+
+
+class _Hud:
+    """The HUD's toast queue: ``enqueue_toast`` and ``clear_toasts`` (``engine.ui_overlays.hud.PlayerHUD``)."""
+
+    def __init__(self) -> None:
+        self.toasts: list[str] = []
+
+    def enqueue_toast(self, message: str, seconds: float = 4.0) -> None:
+        self.toasts.append(str(message))
+
+    def clear_toasts(self) -> None:
+        self.toasts.clear()
+
+
+def test_the_last_games_toasts_are_not_shown_in_the_new_game() -> None:
+    """S4-D3 (S12): the HUD's toast queue was left across New Game."""
+    window = _window()
+    window.player_hud = hud = _Hud()
+    hud.enqueue_toast("Picked up the old key")
+    _menu(window)._handle_start_game_impl()
+    assert window.scene_changes == [START] and hud.toasts == []
+    hud.enqueue_toast("Room not entered: start.json")  # (said after the reset, about the new game: kept)
+    assert hud.toasts == ["Room not entered: start.json"]
+
+
+def test_a_refused_new_game_keeps_the_toasts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The game found goes on (MAIN-001): its toasts, and one saying why the New Game was refused, stay."""
+    from engine import diagnostics
+
+    window = _window()
+    window.player_hud = hud = _Hud()
+    hud.enqueue_toast("Picked up the old key")
+
+    def broken(_data: dict[str, Any]) -> None:
+        raise OSError("quests unreadable")
+
+    monkeypatch.setattr(window.game_state_controller, "replace_state", broken)
+    monkeypatch.setattr(diagnostics, "error", lambda *_a, **_k: None)
+    _menu(window)._handle_start_game_impl()
+    assert window.scene_changes == [] and hud.toasts == ["Picked up the old key"]

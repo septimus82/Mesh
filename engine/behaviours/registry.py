@@ -231,11 +231,6 @@ def create_behaviour(
         config or {},
         fill_defaults=fill_defaults,
     )
-    refused = _refused_config(cls, entity, window, normalized_config)
-    if refused is not None:  # (C-04: never built without its config, the authored values lost)
-        _report_construction_failure(canonical, entity, refused, hint="add `**config` to its `__init__`: "
-                                     "def __init__(self, entity, window, **config)")
-        return None
     # Built from every default (the values behaviours have always had), but only what the author wrote counts as
     # explicit: Behaviour.__init__ reads this (#651).
     authored = AUTHORED_PARAMS.set(frozenset(k for k in (config or {}) if k != "type"))
@@ -243,7 +238,10 @@ def create_behaviour(
     try:
         instance = cls(entity, window, **normalized_config)
     except Exception as exc:  # noqa: BLE001  # REASON: behaviour constructor failures should be reported without breaking scene load
-        _report_construction_failure(canonical, entity, exc)
+        # (C-04: reported once, never built again without its config, the authored values lost)
+        hint = ("add `**config` to its `__init__`: def __init__(self, entity, window, **config)"
+                if isinstance(exc, TypeError) and _refuses_config(cls, entity, window, normalized_config) else None)
+        _report_construction_failure(canonical, entity, exc, hint=hint)
         return None
     finally:
         AUTHORED_PARAMS.reset(authored)
@@ -253,20 +251,20 @@ def create_behaviour(
     return instance
 
 
-def _refused_config(cls: Any, entity: Any, window: Any, config: dict[str, Any]) -> TypeError | None:
-    """The TypeError calling ``cls(entity, window, **config)`` would raise because its signature doesn't take the
-    config (it takes ``(entity, window)``, without ``**config``), found from the signature before it is called; None if
-    it takes it, or doesn't take even ``(entity, window)`` (calling it says why), or has no signature to read."""
+def _refuses_config(cls: Any, entity: Any, window: Any, config: dict[str, Any]) -> bool:
+    """After ``cls(entity, window, **config)`` raised a TypeError: its signature takes ``(entity, window)`` but not
+    this config (no ``**config``). Read only then (a signature costs ~32 µs, and a decorated ``__init__`` may not tell
+    the truth). A config key named ``entity`` or ``window`` clashes with the arguments: the call's own error says so."""
     try:
         signature = inspect.signature(cls)
         signature.bind(entity, window)
     except (TypeError, ValueError):
-        return None
+        return False
     try:
-        signature.bind(entity, window, **config)
-    except TypeError as exc:
-        return exc
-    return None
+        signature.bind(entity, window, **{k: v for k, v in config.items() if k not in ("entity", "window")})
+    except TypeError:
+        return True
+    return False
 
 
 def _report_construction_failure(name: str, entity: Any, exc: Exception, *, hint: str | None = None) -> None:

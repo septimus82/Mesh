@@ -67,8 +67,8 @@ def _build_keycode_map() -> dict[int, str]:
         ("ESCAPE", "Esc"),
         ("BACKSPACE", "Backspace"),
         ("DELETE", "Del"),
-        ("PAGE_UP", "PageUp"),
-        ("PAGE_DOWN", "PageDown"),
+        ("PAGEUP", "PageUp"),  # (arcade 3's names)
+        ("PAGEDOWN", "PageDown"),
         ("UP", "Up"),
         ("DOWN", "Down"),
         ("LEFT", "Left"),
