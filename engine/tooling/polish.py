@@ -103,6 +103,8 @@ def main(path_str: str, compact_scenes: bool = False, export_graph_path: Optiona
         success = polish_world(path, compact_scenes, export_graph_path)
     else:
         # Assume it's a scene
+        if export_graph_path:
+            print(f"[Mesh][Polish] WARNING: --export-graph is for worlds; {path} is a scene, so no graph is made")
         success = polish_scene(path)
 
     if success and update_lock_audit:

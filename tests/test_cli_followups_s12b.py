@@ -66,3 +66,18 @@ def test_build_demo_makes_dist_before_polish_writes_its_graph(tmp_path: Path, mo
             patch("engine.tooling.build_demo_command.json_io.write_json_atomic"):
         assert build_demo_command.handle_build_demo(make_build_demo_args(strict_audit=False, diff_from=None)) == 0
     assert seen == {"compact_scenes": True, "export_graph_path": "dist/demo_world.dot", "dist": True}
+
+
+# ------------------------------------------------------------------------------- polish <scene> --export-graph (nit)
+def test_polish_says_a_scene_gets_no_graph(game: Path) -> None:
+    result = _mesh(game, "polish", START, "--export-graph", "x.dot")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "--export-graph is for worlds" in result.stdout and "no graph is made" in result.stdout, result.stdout
+    assert not (game / "x.dot").exists()
+
+
+def test_polish_of_a_scene_without_the_option_says_nothing_of_graphs(game: Path) -> None:
+    before = _snapshot(game)
+    result = _mesh(game, "polish", START)
+    assert result.returncode == 0 and "graph" not in result.stdout, result.stdout
+    assert set(_snapshot(game)) == set(before)
