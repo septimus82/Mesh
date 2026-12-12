@@ -276,3 +276,17 @@ def test_the_window_moves_the_tick_on_every_frame_even_paused(state: str) -> Non
     hero.mesh_tag, hero.mesh_tags = "npc", ["npc"]  # (an edit made while paused, unreported)
     on_update(window, 1 / 60)  # type: ignore[arg-type]
     assert find_player_sprite(room) is None
+
+
+def test_an_entity_added_by_the_palette_or_paint_is_seen_in_the_same_tick() -> None:
+    """#908 F1: debug_add_entity_payload (entity paint, the palette, undo of a delete) appends to the layer directly,
+    after the sprite's behaviours were made."""
+    from engine.scene_runtime.authoring.entity_ops_parts.selection_ops import debug_add_entity_payload
+
+    escort, hero = actor("escort", controlled=True), actor("hero", "player")
+    room = Room(escort)
+    room._loaded_scene_data = {"entities": []}  # type: ignore[attr-defined]
+    room._create_sprite = lambda entity: hero  # type: ignore[attr-defined]  # (made: its build reported before it joined)
+    assert find_player_sprite(room) is escort
+    assert debug_add_entity_payload(room, {"id": "hero", "prefab_id": "player"})  # type: ignore[arg-type]
+    assert find_player_sprite(room) is hero
