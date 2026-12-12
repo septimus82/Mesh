@@ -79,7 +79,7 @@ build a party → eventually breed them.
 | MON-0i | **menu toolkit + party view** — runtime menu stack (top-only input) + focus model (Up/Down/Enter/Esc) + selectable list + detail panel + confirm modal, from `ui/widgets.py`, routed through the real input path. First consumer: a **party view** opened with **Ctrl+M** that lists caught monsters + shows stats. | `engine/ui/menu_toolkit.py`, `engine/monster/party_menu.py` |
 
 > **Launch-key lesson (MON-0f):** debug hotkeys belong as explicit branches in
-> `engine/game_runtime/input_dispatch.py` (like F6/F9), gated on `engine_config.debug_mode` — NOT in the
+> `engine/game_runtime/input_dispatch.py` (like F6/F7), gated on `engine_config.debug_mode` — NOT in the
 > capture key-router (its debug gating reads a *different* flag `window.show_debug`, plus scope/modifier
 > predicates, and shadowed three attempts). A unit test on `input_controller.on_key_press` will not catch
 > this — test through `input_dispatch.on_key_press` with the real bindings, and **dogfood the live key**.
@@ -138,7 +138,8 @@ battle models on one substrate.** The command-battler (Phases 0–1) stays as th
   AI authoring + the user's own art.
 - **Cross-cutting:** UI/menu polish; reconcile the two `QuestManager` modules (`engine.quests` is canonical).
 
-**Debug battle keys (current):** `F3` debug → `F12` wild · `F7` trainer · `F8` companion · `Ctrl+M` party menu.
+**Debug battle keys (current):** `F3` debug HUD → `F12` wild · `F7` trainer · `F8` companion · `Ctrl+M` party menu
+(a developer launch; `Ctrl+F12` is the selection lock and `Ctrl+F7` quickloads the last save, TD2-S8).
 
 ## Key references
 

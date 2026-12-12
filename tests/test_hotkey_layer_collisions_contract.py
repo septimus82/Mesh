@@ -62,18 +62,6 @@ _ESC = ("B-02 (found in TD1-S4): layer 1's four Esc branches (stop play session,
         "pause menu) run before the router")
 # ident -> (layer-1 branches involved, 1 for "l3" and "dead"; reason with the TD0 ID); may only shrink.
 _ALLOWED: dict[_Ident, tuple[int, str]] = {
-    **_rows("l1", "B-02: layer 1 F12 (debug battle) returns for any modifier, so the route never fires",
-            ("F12", "capture.debug.toggle_selection_lock")),
-    **_rows("l1", "B-02: in a debug dev launch layer 1 F7 (trainer battle) has no modifier guard and wins",
-            ("Ctrl+F7", "capture.action.quickload_last_save")),
-    **_rows("l1", "B-02: in a debug dev launch layer 1 F10 (debug breeding) wins", ("F10",
-            "capture.overlay.scene_inspector.toggle")),
-    **_rows("l1", "B-02: F3 toggles window.show_debug (or palette mode in the editor) in layer 2, then layer 1 "
-            "toggles engine_config.debug_mode: two different flags",
-            ("F3", "capture.debug.toggle"), ("F3", "capture.palette.toggle")),
-    **_rows("l1", "B-02 (found in TD1-S4): in a debug dev launch F9 runs the layer-2 route and then layer 1's "
-            "batching toggle", ("F9", "capture.savegame.quickload_or_copy_coords"),
-            ("Shift+F9", "capture.debug.copy_hover_coords"), ("Ctrl+F9", "capture.debug.copy_hover_coords")),
     **_rows("l1", "B-02 (found in TD1-S4): layer 1 plain F4 always toggles the editor, so these F4 routes never fire",
             ("F4", "capture.capture_mode.toggle_persist_armed"), ("F4", "capture.entity_paint.toggle_persist_armed")),
     **_rows("l1", "B-02 (found in TD1-S4): layer 1 plain F4 always toggles the editor first; the route is dead twice, "
@@ -113,12 +101,8 @@ _ALLOWED: dict[_Ident, tuple[int, str]] = {
     **_rows("l3-l1", f"B-02 (found in TD1-S4): layer 1 plain F4 always returns first: {_UI}", ("F4", "toggle_editor")),
     **_rows("l3-l1", f"{_ESC}; the pause-menu branch returns whenever the pause menu exists: {_UI}",
             ("ESCAPE", "pause_menu"), branches=4),
-    **_rows("l3-l1", f"B-02: in a debug dev launch layer 1 F10 (debug breeding) returns first: {_UI}",
-            ("F10", "quickload_last_save")),
     **_rows("l3-l1", f"B-02 (found in TD1-S4): in the editor layer 1 F6 (play from here) returns first: {_UI}",
             ("F6", "toggle_shadowmask")),
-    **_rows("dead", "B-02: handler with no route, dead code",
-            ("-", "capture.debug.monster_battle.start"), ("-", "capture.debug.ai_toggle_or_stop")),
 }
 # Global `_when_always` routes whose handler declines the key on purpose, so layer 3 still gets it.
 _PASS_THROUGH = {

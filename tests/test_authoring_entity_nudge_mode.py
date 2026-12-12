@@ -82,7 +82,8 @@ def test_entity_nudge_selection_and_steps(capsys) -> None:
         },
     )()
 
-    assert input_capture.handle_key_press(controller, optional_arcade.arcade.key.F12, 0) is True
+    assert input_capture.handle_key_press(controller, optional_arcade.arcade.key.F12,
+                                          optional_arcade.arcade.key.MOD_CTRL) is True  # (Ctrl+F12: selection lock)
     assert window.authoring_selected_entity_id == "e1"
 
     assert input_capture.handle_key_press(controller, optional_arcade.arcade.key.RIGHT, 0) is True

@@ -93,11 +93,12 @@ def test_f3_routes_palette_when_editor_active(monkeypatch) -> None:
     monkeypatch.setattr(global_handlers, "_handle_palette_toggle", _palette_toggle)
     monkeypatch.setattr(global_handlers, "_handle_debug_toggle", _debug_toggle)
 
-    snapshot = get_capture_focus_snapshot(controller, 0)
+    ctrl = router.optional_arcade.arcade.key.MOD_CTRL
+    snapshot = get_capture_focus_snapshot(controller, ctrl)
     assert router.route_and_dispatch(
         controller,
         router.optional_arcade.arcade.key.F3,
-        0,
+        ctrl,
         snapshot,
     )
     assert called["palette"] == 1
@@ -119,11 +120,12 @@ def test_f3_routes_debug_when_editor_inactive(monkeypatch) -> None:
     monkeypatch.setattr(global_handlers, "_handle_palette_toggle", _palette_toggle)
     monkeypatch.setattr(global_handlers, "_handle_debug_toggle", _debug_toggle)
 
-    snapshot = get_capture_focus_snapshot(controller, 0)
+    shift = router.optional_arcade.arcade.key.MOD_SHIFT
+    snapshot = get_capture_focus_snapshot(controller, shift)
     assert router.route_and_dispatch(
         controller,
         router.optional_arcade.arcade.key.F3,
-        0,
+        shift,
         snapshot,
     )
     assert called["palette"] == 0
