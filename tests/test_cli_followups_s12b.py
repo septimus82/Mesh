@@ -7,18 +7,22 @@
 - A stamp with no entities needed ``assets/prefabs.json`` (#900 round-2 P3): it places no prefab, so the list isn't read.
 - build-demo compacts its world's scenes (``polish --compact-scenes``) without the write guard (#894 review): behind an
   open Studio. It owns the project now, as polish does, or is refused with nothing written.
+- polish validated a world through the current folder's content roots (S9b-D1): run from project A on B's world, a
+  scene only B has was "not found" and one only A has passed. It validates in the world's own project now.
 
 Real ``mesh`` subprocesses on scaffolded projects, as ``tests/test_cli_bounded_fixes.py``.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from engine import paths
 from engine.tooling import build_demo_command
 from mesh_cli import write_guard
 from mesh_cli.legacy.dispatch import build_parser
@@ -148,3 +152,51 @@ def test_build_demo_owns_the_scenes_it_compacts_and_its_output(tmp_path: Path, m
     found = {p.resolve() for p in write_guard.destinations(args)}
     assert {(game / SCENES / "start.json").resolve(), (game / SCENES / "annex.json").resolve()} <= found
     assert Path(".").resolve() in found  # (dist/ here)
+
+
+# --------------------------------------------------------------- polish validates in the world's own project (S9b-D1)
+def _with_scene_only_in(world_project: Path, holder: Path, name: str) -> str:
+    """The world of ``world_project`` lists a scene that only ``holder`` has."""
+    ref = f"{SCENES}/{name}.json"
+    (holder / ref).write_text((holder / SCENES / "annex.json").read_text(encoding="utf-8"), encoding="utf-8")
+    world = json.loads((world_project / WORLD).read_text(encoding="utf-8"))
+    world["scenes"][name] = {"path": ref}
+    (world_project / WORLD).write_text(json.dumps(world, indent=2), encoding="utf-8")
+    return ref
+
+
+def test_polish_from_a_finds_a_scene_only_the_worlds_project_has(tmp_path: Path) -> None:
+    a, b = _project(tmp_path / "a", "A"), _project(tmp_path / "b", "B")
+    _with_scene_only_in(b, b, "only_b")
+    result = _mesh(a, "polish", str(b / WORLD))
+    assert result.returncode == 0, result.stdout[-2000:]
+    assert "path not found" not in result.stdout
+
+
+def test_polish_from_a_doesnt_take_a_scene_only_the_current_project_has(tmp_path: Path) -> None:
+    a, b = _project(tmp_path / "a", "A"), _project(tmp_path / "b", "B")
+    _with_scene_only_in(b, a, "only_a")
+    result = _mesh(a, "polish", str(b / WORLD))
+    assert result.returncode == 1, result.stdout[-2000:]
+    assert "Scene 'only_a' path not found" in result.stdout and "World validation FAILED" in result.stdout
+
+
+def test_polish_in_the_worlds_own_project_is_unchanged(game: Path) -> None:
+    ref = _with_scene_only_in(game, game, "extra")
+    assert _mesh(game, "polish", WORLD).returncode == 0
+    (game / ref).unlink()
+    result = _mesh(game, "polish", WORLD)
+    assert result.returncode == 1 and "Scene 'extra' path not found" in result.stdout, result.stdout[-2000:]
+
+
+def test_the_roots_scope_puts_back_what_was_there(game: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(game)
+    monkeypatch.delenv("MESH_REPO_ROOT", raising=False)
+    paths.reset_path_caches()
+    before = paths.get_content_roots()
+    other = tmp_path / "other"
+    with pytest.raises(RuntimeError), paths.using_content_roots([other]):
+        assert paths.get_content_roots() == [other] and paths.resolve_path("x.json") == other / "x.json"
+        raise RuntimeError
+    assert paths.get_content_roots() == before and paths.resolve_path("x.json") == before[0] / "x.json"
+    paths.reset_path_caches()

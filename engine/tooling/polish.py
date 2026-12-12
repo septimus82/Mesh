@@ -1,15 +1,17 @@
 import json
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import Optional
 
 from engine import json_io
 from engine.content_audit import audit_world
 from engine.content_lock import read_lock, write_lock
+from engine.paths import using_content_roots
 from engine.scene_loader import SceneLoader
 from engine.scene_serializer import compact_scene_payload
 from engine.tooling import graph
 from engine.tooling.validate_all import UnifiedValidator
-from engine.tooling.world_scenes import world_scene_files
+from engine.tooling.world_scenes import WorldSceneError, world_project_roots, world_scene_files
 
 
 def generate_polished_scene_data(path: Path) -> dict:
@@ -23,7 +25,7 @@ def generate_polished_scene_data(path: Path) -> dict:
     return compacted
 
 
-def polish_scene(path: Path, strict_compact: bool = True) -> bool:
+def polish_scene(path: Path, strict_compact: bool = True, root: Path = Path(".")) -> bool:
     """Load, compact, save, and validate a scene."""
     print(f"[Mesh][Polish] Polishing scene: {path}")
 
@@ -35,7 +37,7 @@ def polish_scene(path: Path, strict_compact: bool = True) -> bool:
         json_io.write_json_atomic(path, compacted)
 
         # 3. Validate
-        validator = UnifiedValidator(Path("."))
+        validator = UnifiedValidator(root)
         if not validator.validate_scene(path):
             print(f"[Mesh][Polish] Validation FAILED for {path}")
             validator.print_report()
@@ -56,18 +58,25 @@ def polish_world(path: Path, compact_scenes: bool = False, export_graph_path: Op
         with path.open("r", encoding="utf-8") as f:
             world_data = json.load(f)
 
-        # 1. Validate World
-        validator = UnifiedValidator(Path("."))
-        if not validator.validate_world(path, world_data):
-            print("[Mesh][Polish] World validation FAILED")
-            validator.print_report()
-            return False
+        # 1. Validate World, in the world's own project as the engine reads it when that project is open (S9b-D1);
+        # a world in no project, as before, through the current folder's
+        try:
+            root, roots = world_project_roots(path)
+            scope: AbstractContextManager[None] = using_content_roots(roots)
+        except WorldSceneError:
+            root, scope = Path("."), nullcontext()
+        with scope:
+            validator = UnifiedValidator(root)
+            if not validator.validate_world(path, world_data):
+                print("[Mesh][Polish] World validation FAILED")
+                validator.print_report()
+                return False
 
-        # 2. Compact Scenes if requested: each found in the world's own project, all of them before any is written
-        if compact_scenes:
-            for key, scene_path in world_scene_files(path, world_data).items():
-                if not polish_scene(scene_path):
-                    print(f"[Mesh][Polish] WARNING: Failed to polish referenced scene '{key}'")
+            # 2. Compact Scenes if requested: each found in the world's own project, all of them before any is written
+            if compact_scenes:
+                for key, scene_path in world_scene_files(path, world_data).items():
+                    if not polish_scene(scene_path, root=root):
+                        print(f"[Mesh][Polish] WARNING: Failed to polish referenced scene '{key}'")
 
         # 3. Export Graph if requested
         graph_ok = True
