@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 import pkgutil
 import sys
 from dataclasses import dataclass, field
@@ -230,22 +231,17 @@ def create_behaviour(
         config or {},
         fill_defaults=fill_defaults,
     )
+    refused = _refused_config(cls, entity, window, normalized_config)
+    if refused is not None:  # (C-04: never built without its config, the authored values lost)
+        _report_construction_failure(canonical, entity, refused, hint="add `**config` to its `__init__`: "
+                                     "def __init__(self, entity, window, **config)")
+        return None
     # Built from every default (the values behaviours have always had), but only what the author wrote counts as
     # explicit: Behaviour.__init__ reads this (#651).
     authored = AUTHORED_PARAMS.set(frozenset(k for k in (config or {}) if k != "type"))
 
     try:
         instance = cls(entity, window, **normalized_config)
-    except TypeError as exc:
-        print(
-            f"[Mesh][Behaviour] INFO: '{canonical}' does not accept config kwargs,"
-            f" falling back without them ({exc})",
-        )
-        try:
-            instance = cls(entity, window)
-        except Exception as inner_exc:  # noqa: BLE001  # REASON: legacy no-config fallback should report constructor failures without breaking scene load
-            _report_construction_failure(canonical, entity, inner_exc)
-            return None
     except Exception as exc:  # noqa: BLE001  # REASON: behaviour constructor failures should be reported without breaking scene load
         _report_construction_failure(canonical, entity, exc)
         return None
@@ -257,14 +253,31 @@ def create_behaviour(
     return instance
 
 
-def _report_construction_failure(name: str, entity: Any, exc: Exception) -> None:
+def _refused_config(cls: Any, entity: Any, window: Any, config: dict[str, Any]) -> TypeError | None:
+    """The TypeError calling ``cls(entity, window, **config)`` would raise because its signature doesn't take the
+    config (it takes ``(entity, window)``, without ``**config``), found from the signature before it is called; None if
+    it takes it, or doesn't take even ``(entity, window)`` (calling it says why), or has no signature to read."""
+    try:
+        signature = inspect.signature(cls)
+        signature.bind(entity, window)
+    except (TypeError, ValueError):
+        return None
+    try:
+        signature.bind(entity, window, **config)
+    except TypeError as exc:
+        return exc
+    return None
+
+
+def _report_construction_failure(name: str, entity: Any, exc: Exception, *, hint: str | None = None) -> None:
     """A behaviour that failed to start, in the engine's diagnostics (Studio's runtime debugger and MCP read them)."""
     label = str(getattr(entity, "mesh_name", None) or getattr(entity, "mesh_id", None) or type(entity).__name__)
     diag_error(
         "behaviours.construction_failed",
-        f"Behaviour '{name}' on '{label}' failed to start: {type(exc).__name__}: {exc}",
+        f"Behaviour '{name}' on '{label}' failed to start: {type(exc).__name__}: {exc}" + (f"; {hint}" if hint else ""),
         "engine.behaviours.registry",
         context={"behaviour": name, "entity": label, "exception": type(exc).__name__},
+        hint=hint,
     )
 
 
