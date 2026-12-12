@@ -918,7 +918,7 @@ class PaletteOverlay(UIElement):
             f"hover=({tx},{ty}) layer={layer_id}",
             (f"last_saved={state.last_saved_display}" if getattr(state, "last_saved_display", "") else "last_saved=<none>"),
             "Enter=apply Tab=switch Up/Down=select",
-            "P=preview F3=close"
+            "P=preview Ctrl+F3=close"
         ]
 
         if state.last_warnings:
