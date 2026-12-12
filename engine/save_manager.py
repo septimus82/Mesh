@@ -123,6 +123,19 @@ def _older_reads(name: str, path: Path) -> bool:
     return isinstance(raw, dict) and SaveGameV1.from_payload(raw) is not None
 
 
+def _slot_file(path: Path) -> bool:
+    """Whether a file under an older save's name is a save slot all the same (D2: a slot is a slot, #903 F1): a slot
+    written as ``save_1`` or ``quick`` before D2 is that same file. A slot payload carries its ``meta``; the first save
+    format and the quick snapshot have none."""
+    from .persistence_io import read_json  # noqa: PLC0415
+
+    try:
+        raw = read_json(path)
+    except (OSError, ValueError):  # (unreadable, not JSON, not UTF-8: not a slot)
+        return False
+    return isinstance(raw, dict) and isinstance(raw.get("meta"), dict)
+
+
 class SaveManager:
     """Manages saving and loading game state to disk."""
 
@@ -225,7 +238,7 @@ class SaveManager:
         path = self.get_save_path(slot_name)
         if path.stem.lower() in _OLDER_STEMS:  # (D2: that file is an older save, kept as it is; any case on Windows)
             print(f"[Mesh][Save] Save to '{slot_name}' refused: '{path.name}' is an older save, kept as it is")
-            self._toast(f"Not saved: '{path.stem}' is the name of an older save. Save to another slot")
+            self._toast(f"Not saved: '{path.stem}' is kept as it is (an older save's name). Save to another slot")
             return False
         try:
             serialize_diags: list[Diagnostic] = []
@@ -628,17 +641,18 @@ class SaveManager:
         folders = [d for d in (self.save_dir, self.legacy_dir) if d is not None and d.is_dir()]
         # get_save_path keeps only alphanumerics, "_" and "-": a slot's stem never holds a ".", so
         # "<slot>.json.diagnostics.json" sidecars are not slots (backups/temp files don't end in .json). Nor are the
-        # older saves (OLDER_SAVES: their own rows, from older_saves).
+        # older saves (OLDER_SAVES: their own rows, from older_saves), unless the file under that name is a slot.
         return sorted({f.stem for d in folders for f in d.glob("*.json")
-                       if "." not in f.stem and f.stem.lower() not in _OLDER_STEMS})
+                       if "." not in f.stem and (f.stem.lower() not in _OLDER_STEMS or _slot_file(f))})
 
     def older_saves(self) -> dict[str, Path]:
-        """The older saves there are (``OLDER_SAVES``' names), each where its own loader reads it."""
+        """The older saves there are (``OLDER_SAVES``' names), each where its own loader reads it. A slot under that
+        name is a slot (``list_saves``), not an older save."""
         from .savegame import quick_snapshot_path, resolve_savegame_path  # noqa: PLC0415
 
         found = {"older:save_1": resolve_savegame_path(reading=True),
                  "older:quick": quick_snapshot_path(self, reading=True)}
-        return {name: path for name, path in found.items() if path.is_file()}
+        return {name: path for name, path in found.items() if path.is_file() and not _slot_file(path)}
 
     def continue_save(self) -> str | None:
         """What Continue loads (D2): the newest slot that loads, newest by the time saved inside it, then by the file's

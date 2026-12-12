@@ -359,7 +359,8 @@ without a line here.
   menu's Continue loads the newest slot that loads (by the time saved in it, then the file's), passing over damaged,
   newer-version or room-missing ones. Older `saves/save_1.json` and `quick.json` saves still load, as their own rows
   in the Load lists ("Older save (save_1)", "Older quick save"; Continue's only when no slot loads); they are never
-  written, and `save_1`/`quick` can't be slot names. Limit: the title menu shows only where it opens (the engine
+  written, and new saves can't use the names `save_1`/`quick` (a slot saved under them before is still a slot, read
+  only). Limit: the title menu shows only where it opens (the engine
   checkout, the web, a `main_menu_scene` project).
   [save_roundtrip.md](save_roundtrip.md)
 

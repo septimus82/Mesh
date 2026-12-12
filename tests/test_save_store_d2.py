@@ -202,7 +202,7 @@ def test_older_save_files_stay_byte_identical(saves: Path) -> None:
     assert _digests(save_1, quick) == before
     assert sorted(p.name for p in saves.iterdir()) == ["quick.json", "quicksave.json", "save_1.json"]
     toasts = [c.args[0] for c in window.player_hud.enqueue_toast.call_args_list]
-    assert sum("is the name of an older save" in t for t in toasts) == 2, toasts
+    assert sum("is kept as it is (an older save's name)" in t for t in toasts) == 2, toasts
 
 
 def test_continue_takes_an_older_save_only_when_no_slot_loads(saves: Path) -> None:
@@ -217,6 +217,59 @@ def test_continue_takes_an_older_save_only_when_no_slot_loads(saves: Path) -> No
     assert Window(saves).save_manager.continue_save() == "slot_a"
     _damaged(slot)
     assert Window(saves).save_manager.continue_save() == "older:save_1"
+
+
+# ------------------------------------------------- a slot saved as save_1 or quick before D2 is a slot (#903 F1)
+SLOTS_AT_BASE = OLDER / "slots"  # (written at 7499a19d by SaveManager.save_game("save_1") / ("quick"): gold 12 / 11)
+BASE_GOLD = {"save_1": 12, "quick": 11}
+
+
+@pytest.mark.parametrize("name", ["save_1", "quick"])
+def test_a_slot_saved_under_an_older_name_loads_as_a_slot_from_its_load_row(saves: Path, name: str) -> None:
+    slot = saves / f"{name}.json"
+    shutil.copyfile(SLOTS_AT_BASE / f"{name}.json", slot)
+    before = _digests(slot)
+    window = Window(saves)
+    manager = window.save_manager
+    assert [*manager.list_saves(), *manager.older_saves()] == [name]  # (the Load rows: one, the slot's)
+    assert manager.load_game(name) is True
+    assert window.game_state_controller.state.counters["gold"] == BASE_GOLD[name]
+    assert window.scene_changes == [str(slot)]
+    assert manager.save_game(name) is False  # (still kept as it is)
+    assert _digests(slot) == before
+
+
+@pytest.mark.parametrize("name", ["save_1", "quick"])
+def test_continue_loads_a_slot_saved_under_an_older_name(saves: Path, name: str) -> None:
+    slot = saves / f"{name}.json"
+    shutil.copyfile(SLOTS_AT_BASE / f"{name}.json", slot)
+    before = _digests(slot)
+    window = Window(saves)
+    assert window.save_manager.continue_save() == name
+    menu = _menu(window)
+    items = [action for _label, action in menu._items()]
+    assert items[0] == "continue"
+    menu._selection_index = 0
+    menu._activate_current()
+    assert window.game_state_controller.state.counters["gold"] == BASE_GOLD[name]
+    assert menu.visible is False and window.scene_changes == [str(slot)]
+    assert _digests(slot) == before
+
+
+def test_a_slot_under_an_older_name_takes_part_in_continue_like_any_slot(saves: Path) -> None:
+    shutil.copyfile(SLOTS_AT_BASE / "save_1.json", saves / "save_1.json")  # (saved 2026-12-12T11:09:53)
+    _save(saves, "slot_a", 5, when="2026-12-12T12:00:00")
+    assert Window(saves).save_manager.continue_save() == "slot_a"  # (newer)
+    _save(saves, "slot_a", 5, when="2026-12-12T10:00:00")
+    assert Window(saves).save_manager.continue_save() == "save_1"  # (older than save_1: the slot save_1 wins)
+
+
+def test_saving_under_an_older_name_is_refused_in_any_case(saves: Path) -> None:
+    """On Windows QUICK.json and Save_1.json are quick.json and save_1.json."""
+    window = Window(saves)
+    for name in ("QUICK", "Save_1", "quick", "SAVE_1"):
+        assert window.save_manager.save_game(name) is False, name
+    assert list(saves.iterdir()) == []
 
 
 # ------------------------------------------------------------------------------------------- quick_save / quick_load
