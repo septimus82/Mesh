@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, List, Optional
 
@@ -186,6 +188,21 @@ def set_content_roots(roots: List[Path]) -> None:
     # Invalidate index if roots change
     _CONTENT_INDEX = None
     _CONTENT_INDEX_ROOTS = None
+
+@contextmanager
+def using_content_roots(roots: List[Path]) -> Iterator[None]:
+    """Content paths resolve through ``roots`` inside the block (a project's own, ``project_content_roots``), then as
+    before: for a command that reads another project's content, as the engine reads it when that project is open
+    (S12b: polish validates a world in its own project, not the current folder's)."""
+    global _CONTENT_ROOTS, _CONTENT_ROOTS_SIG, _PLAIN_ROOTS, _CONTENT_INDEX, _CONTENT_INDEX_ROOTS
+    saved = (_CONTENT_ROOTS, _CONTENT_ROOTS_SIG, _PLAIN_ROOTS, _CONTENT_INDEX, _CONTENT_INDEX_ROOTS)
+    set_content_roots(roots)
+    _PLAIN_ROOTS = None
+    try:
+        yield
+    finally:
+        _CONTENT_ROOTS, _CONTENT_ROOTS_SIG, _PLAIN_ROOTS, _CONTENT_INDEX, _CONTENT_INDEX_ROOTS = saved
+
 
 def reset_path_caches() -> None:
     global _CACHED_CONFIG, _CONFIG_PINNED, _CONTENT_ROOTS, _CONTENT_ROOTS_SIG, _CONTENT_INDEX, _CONTENT_INDEX_ROOTS

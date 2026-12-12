@@ -21,7 +21,7 @@ from typing import Any
 # commands (``args.command``) that write project files, whatever their options
 WRITE_COMMANDS = frozenset({"new-npc", "place-npc", "new-quest", "new-behaviour", "add-puzzle", "new-prefab",
                             "place-prefab", "polish", "lock-packs",
-                            "init-content-pack"})
+                            "init-content-pack", "build-demo"})
 # (command, subcommand) pairs, the subcommand read from ``<command>_command``
 WRITE_SUBCOMMANDS = frozenset({("world", "add-scene"), ("world", "link-scenes"), ("room", "scaffold"),
                                  ("sprite", "import-sheet"), ("sprite", "import-aseprite"),
@@ -111,6 +111,12 @@ def _polish(a: argparse.Namespace) -> list[Path]:
     return [*_given(a.path), *scenes, *graph, *([HERE] if a.update_lock_audit else [])]
 
 
+def _build_demo(_a: argparse.Namespace) -> list[Path]:
+    # the scenes of worlds/main_world.json it compacts (polish --compact-scenes on that world, found in the world's
+    # project, as _polish finds them) and dist/ here
+    return [*_in_world(Path("worlds/main_world.json")), HERE]
+
+
 def _auto_wire(a: argparse.Namespace) -> list[Path]:
     # the scenes the world lists, found in the world's project (the world itself isn't written)
     world = _found(a.world_path)
@@ -164,6 +170,7 @@ DESTINATIONS: dict[str, Callable[[argparse.Namespace], list[Path]]] = {
     "new-prefab": lambda a: [*(_given(a.from_scene) if a.remove_source else []), HERE],
     "place-prefab": lambda a: _given(a.into),
     "polish": _polish,
+    "build-demo": _build_demo,
     "lock-packs": lambda a: _given(a.out or "content.lock.json"),
     "init-content-pack": _new_pack,
     "world add-scene": lambda a: _found(a.world_path),
