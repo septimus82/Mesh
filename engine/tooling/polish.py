@@ -70,11 +70,14 @@ def polish_world(path: Path, compact_scenes: bool = False, export_graph_path: Op
                     print(f"[Mesh][Polish] WARNING: Failed to polish referenced scene '{key}'")
 
         # 3. Export Graph if requested
+        graph_ok = True
         if export_graph_path:  # ("-": printed, as `polish --export-graph` with no PATH asks)
-            graph.export_graph(str(path), None if export_graph_path == "-" else export_graph_path)
+            graph_ok = graph.export_graph(str(path), None if export_graph_path == "-" else export_graph_path)
 
         print(f"[Mesh][Polish] Successfully polished world {path}")
-        return True
+        if not graph_ok:  # (the world is polished; the graph asked for isn't written: the command failed, S11-F1)
+            print(f"[Mesh][Polish] ERROR: the graph wasn't written to {export_graph_path} (see above)")
+        return graph_ok
 
     except Exception as e:
         print(f"[Mesh][Polish] ERROR processing world {path}: {e}")
