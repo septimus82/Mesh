@@ -12,6 +12,7 @@ import random
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, Iterator, Sequence
 
 import engine.optional_arcade as optional_arcade
+from engine.player_identity import sprites_changed
 from engine.swallowed_exceptions import _log_swallow, record_swallowed
 
 from . import scene_controller_save_load as _save_load_proxy
@@ -455,6 +456,7 @@ class SceneController:
     def _clear_layers(self) -> None:
         for sprite_list in self.layers.values():
             sprite_list.clear()
+        sprites_changed()
         try:
             self.solid_sprites.clear()
         except RuntimeError:

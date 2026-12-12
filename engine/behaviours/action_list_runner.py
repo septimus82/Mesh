@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from ..event_emit import emit_gameplay_event
 from ..gameplay_event_bus import EventConfigError, validate_event_type
+from ..player_identity import sprites_changed
 from ..state_runtime import flags as state_flags
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -384,6 +385,7 @@ class ActionListRunnerBehaviour(Behaviour):
         if target is None:
             return False
 
+        sprites_changed()  # (a tag added or removed: who is the player may change)
         # Get or create tags list
         tags = getattr(target, "mesh_tags", None)
         if tags is None:

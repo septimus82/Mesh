@@ -11,6 +11,7 @@ from engine.console_runtime.utils import (
     normalize_tag_value,
     parse_float,
 )
+from engine.player_identity import sprites_changed
 
 if TYPE_CHECKING:
     import arcade
@@ -166,6 +167,7 @@ def handle_spawn(controller: Any, args: list[str]) -> bool:
     sprite = controller.window.scene_controller._create_sprite(entity)
     if sprite:
         controller.window.scene_controller.layers["entities"].append(sprite)
+        sprites_changed()  # (it joined after its behaviours were made: who is the player may change)
         controller.log(f"Spawned {entity['name']} at ({x}, {y})")
     return True
 
@@ -199,6 +201,7 @@ def handle_spawn_like(controller: Any, args: list[str]) -> bool:
             controller.window.scene_controller.layers[layer_name].append(new_sprite)
         else:
             controller.window.scene_controller.layers["entities"].append(new_sprite)
+        sprites_changed()  # (it joined after its behaviours were made: who is the player may change)
         controller.log(f"Spawned clone at ({x}, {y})")
     return True
 

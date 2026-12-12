@@ -314,6 +314,26 @@ def test_another_entity_on_the_same_clips_keeps_its_own_frame(world: _World) -> 
     assert npc.texture is anim.animations["walk_right"][0]
 
 
+
+def test_of_two_tagged_players_both_wearing_layers_only_the_primary_shows_them(world: _World) -> None:
+    """TD2-S5b item 4 (TD2-S5's condition 3, by behaviour): the equipment is the player's, and of two tagged players
+    in the room only the one the game finds (the first) wears it; the other shows its own body frame."""
+    from engine.player_identity import REMOTE_AVATAR
+
+    second, second_anim = world.spawn()
+    world.window.scene_controller = SimpleNamespace(all_sprites=[world.sprite, second], entities=None)
+    world.gs.equip_item("sword")
+    world.gs.equip_item("mail")
+    assert _px(world.shown(), (7, 0)) == RED and _px(world.sprite.texture, (4, 4)) == BLUE
+    second_anim.late_update(0.0)
+    assert second.texture is second_anim.animations["walk_right"][second_anim.frame_index]
+    setattr(world.sprite, REMOTE_AVATAR, True)  # (the first is a peer's avatar: the second is this window's player)
+    second_anim.late_update(0.0)
+    assert _px(second.texture, (7, 0)) == RED
+    world.anim.late_update(0.0)
+    assert world.sprite.texture is world.anim.animations["walk_right"][world.anim.frame_index]
+
+
 def _broken_items(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """items.json that the real loader fails on with a TypeError (``"tags": null``); returns the spied load."""
     import engine.inventory

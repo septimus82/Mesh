@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Dict, List
 
 from ..logging_tools import get_logger
 from ..paths import on_project_changed
-from ..player_identity import could_be_player, is_player
+from ..player_identity import is_player
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -507,9 +507,8 @@ class SpriteAnimatorBehaviour(Behaviour):
         idx = max(0, min(self.frame_index, len(textures) - 1))
         texture = textures[idx]
         # (every frame, every animated sprite: with no layered item worn, nothing more is asked and nothing allocated;
-        # only then, whether this sprite is the player)
-        if (self._worn_layers() and could_be_player(self.entity)
-                and is_player(self.entity, getattr(self.window, "scene_controller", None))):
+        # only then, whether this sprite is the player: the finder's per-tick memo)
+        if self._worn_layers() and is_player(self.entity, getattr(self.window, "scene_controller", None)):
             texture = self._with_equipment_layers(texture, idx)
         if self.entity.texture is texture:
             return
