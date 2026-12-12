@@ -3,7 +3,9 @@
 Every file it reads or writes (the from-scene, the new room, the stamp, the door macro) is found in the project that
 owns the ``--world`` file, through that project's content roots, as ``world link-scenes`` finds its scenes (S9b):
 run from inside project A against project B's world, with the same names in both, it writes B and leaves A alone.
-What can't be placed there is refused, named, before anything is written; the write guard owns the same project.
+The scenes it writes must be inside B; the stamp and door macro, only read, may be outside it (#900 F1); the stamp's
+prefabs are B's (#900 F2). What can't be placed is refused, named, before anything is written; the write guard owns
+the same project.
 """
 
 from __future__ import annotations
@@ -107,7 +109,7 @@ def test_a_reference_missing_from_the_world_project_is_refused_before_any_write(
     assert _changed(before_a, a) == set() and _changed(before_b, b) == set()
 
 
-@pytest.mark.parametrize("ref", ["from-scene", "to-scene", "to-stamp"])
+@pytest.mark.parametrize("ref", ["from-scene", "to-scene"])
 def test_a_reference_outside_the_world_project_is_refused_before_any_write(
         in_a: tuple[Path, Path], capsys: pytest.CaptureFixture[str], ref: str) -> None:
     a, b = in_a
@@ -117,6 +119,86 @@ def test_a_reference_outside_the_world_project_is_refused_before_any_write(
     out = capsys.readouterr().out
     assert rc != 0 and repr(outside) in out and "which resolves outside its project" in out, out[-1500:]
     assert _changed(before_a, a) == set() and _changed(before_b, b) == set()
+
+
+@pytest.mark.parametrize("to_scene", ["../b_outside/room.json", "sub/room.json"], ids=["sibling", "nested project"])
+def test_a_new_room_that_would_land_outside_the_project_is_refused(
+        in_a: tuple[Path, Path], capsys: pytest.CaptureFixture[str], to_scene: str) -> None:
+    """Relative, through B's own root: a sibling folder whose name starts with B's, and a folder of B holding its own
+    config.json (another project). Neither is B: a prefix comparison of the paths would take both (#900 F3)."""
+    a, b = in_a
+    (b / "sub").mkdir()
+    (b / "sub" / "config.json").write_text("{}\n", encoding="utf-8")
+    (a.parent / "b_outside").mkdir()
+    before_a, before_b, before_out = _files(a), _files(b), _files(a.parent / "b_outside")
+    rc = mesh_cli.main(_argv(b / WORLD, to_scene=to_scene))
+    out = capsys.readouterr().out
+    assert rc != 0 and repr(to_scene) in out and "which resolves outside its project" in out, out[-1500:]
+    assert _changed(before_a, a) == set() and _changed(before_b, b) == set()
+    assert _changed(before_out, a.parent / "b_outside") == set()
+
+
+# ------------------------------------------------------------- the stamp and door macro are only read (#900 F1)
+@pytest.mark.parametrize("ref", ["to-stamp", "door-macro"])
+def test_a_stamp_or_door_macro_given_by_an_absolute_path_outside_the_project_is_used(
+        in_a: tuple[Path, Path], ref: str) -> None:
+    """A shared library file (here A's) by absolute path: read, never written; B alone is written."""
+    a, b = in_a
+    (b / REFS[ref]).unlink()  # (B has none of its own)
+    before_a, before_b = _files(a), _files(b)
+    assert mesh_cli.main(_argv(b / WORLD, **{ref: str(a / REFS[ref])})) == 0
+    assert _changed(before_a, a) == set() and _changed(before_b, b) == WRITTEN
+
+
+def test_a_stamp_and_door_macro_in_an_external_content_root_are_used(in_a: tuple[Path, Path], tmp_path: Path) -> None:
+    """B's ``content_roots: [".", "../shared"]``: B's own references resolve there, as the engine resolves them."""
+    a, b = in_a
+    shared = tmp_path / "shared"
+    for rel in (REFS["to-stamp"], REFS["door-macro"]):
+        (shared / rel).parent.mkdir(parents=True, exist_ok=True)
+        (b / rel).replace(shared / rel)
+    config = json.loads((b / "config.json").read_text(encoding="utf-8"))
+    (b / "config.json").write_text(json.dumps({**config, "content_roots": [".", "../shared"]}, indent=2),
+                                   encoding="utf-8")
+    before_a, before_b, before_shared = _files(a), _files(b), _files(shared)
+    assert mesh_cli.main(_argv(b / WORLD)) == 0
+    assert _changed(before_a, a) == set() and _changed(before_b, b) == WRITTEN
+    assert _changed(before_shared, shared) == set()
+
+
+# ------------------------------------------------------------- the stamp's prefabs are the world's project's (#900 F2)
+def _stamp_with_prefab(root: Path, prefab: str) -> None:
+    stamp = {**STAMP, "entities": [{"prefab_id": prefab, "id_suffix": "p", "x": 0, "y": 0}]}
+    (root / REFS["to-stamp"]).write_text(json.dumps(stamp), encoding="utf-8")
+
+
+def _give_prefab(root: Path, prefab: str) -> None:
+    (root / "assets" / "prefabs.json").write_text(json.dumps([{"id": prefab, "name": prefab}]), encoding="utf-8")
+
+
+def test_a_prefab_only_the_world_project_has_is_placed(in_a: tuple[Path, Path]) -> None:
+    a, b = in_a
+    _stamp_with_prefab(b, "b_only")
+    _give_prefab(b, "b_only")
+    before_a, before_b = _files(a), _files(b)
+    assert mesh_cli.main(_argv(b / WORLD)) == 0
+    assert _changed(before_a, a) == set() and _changed(before_b, b) == WRITTEN
+    room = json.loads((b / REFS["to-scene"]).read_text(encoding="utf-8"))
+    assert [e.get("prefab_id") for e in room["entities"] if e.get("prefab_id")] == ["b_only"]
+
+
+def test_a_prefab_only_the_current_folder_has_is_refused_before_any_write(
+        in_a: tuple[Path, Path], capsys: pytest.CaptureFixture[str]) -> None:
+    """A (where it runs) has it, B doesn't: refused before the new room is made (it used to be made, then refused)."""
+    a, b = in_a
+    _stamp_with_prefab(b, "a_only")
+    _give_prefab(a, "a_only")
+    before_a, before_b = _files(a), _files(b)
+    rc = mesh_cli.main(_argv(b / WORLD))
+    out = capsys.readouterr().out
+    assert rc != 0 and "prefab_id not found: a_only" in out and "nothing was changed" in out, out[-1500:]
+    assert _changed(before_a, a) == set() and _changed(before_b, b) == set()
+    assert not (b / REFS["to-scene"]).exists()
 
 
 def test_a_world_in_no_project_is_refused_before_any_write(

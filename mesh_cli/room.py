@@ -47,12 +47,13 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
     from engine.persistence_io import write_json_atomic
     from engine.scene_loader import SceneLoader
     from engine.scene_serializer import compact_scene_payload
-    from engine.tooling.world_scenes import WorldSceneError, world_scene_resolver
+    from engine.tooling.world_scenes import WorldSceneError, world_project_roots, world_scene_resolver
     from engine.tooling_runtime.macro_assets import load_macro_asset, parse_macro_asset, validate_macro_asset
 
     from . import legacy_impl as legacy_mod
     from . import scene as scene_commands
     from . import world as world_commands
+    from .scene.stamp import stamp_prefab_error
 
     def parse_pair(spec: str, *, sep: str, label: str) -> tuple[int, int] | None:
         text = str(spec or "").strip().lower()
@@ -161,15 +162,29 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
         print(f"[Mesh][CLI] Error: world.scenes must be an object: {normalize_scene_path(world_path)}")
         return 1
 
-    # Every file it reads or writes, found in the world's own project (S9c, owner decision 2026-12-09): the from-scene,
-    # stamp and door macro must be there, the new room is made there. Placed before anything is written; what can't be
-    # (a world in no project, a reference missing from it or outside it) is refused, named, with nothing changed.
+    # Every file it reads or writes, found in the world's own project (S9c, owner decision 2026-12-09): the from-scene
+    # it changes must be in it, the new room is made in it. The stamp and door macro are only read: found through the
+    # project's content roots too, but they may be outside it (an absolute path, a shared root: #900 F1). And the
+    # stamp's prefabs are the project's (#900 F2). Checked before anything is written; what can't be (a world in no
+    # project, a reference it can't find, a scene outside it, a prefab it lacks) is refused, named, nothing changed.
     try:
-        existing = world_scene_resolver(resolved_world)
-        from_file, stamp_file, macro_file = existing(from_scene), existing(stamp_path), existing(door_macro)
+        project_roots = world_project_roots(resolved_world)[1]
+        from_file = world_scene_resolver(resolved_world)(from_scene)
+        readable = world_scene_resolver(resolved_world, read_only=True)
+        stamp_file, macro_file = readable(stamp_path), readable(door_macro)
         to_file = world_scene_resolver(resolved_world, missing_ok=True)(to_scene)
     except WorldSceneError as exc:
         print(f"[Mesh][CLI] Error: {exc}")
+        return 1
+    try:
+        stamp_payload = json.loads(stamp_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"[Mesh][CLI] Error: failed to parse stamp JSON: {stamp_path}: {exc}")
+        return 1
+    prefab_error = (stamp_prefab_error(stamp_payload, project_roots) if isinstance(stamp_payload, dict)
+                    else f"stamp JSON root must be an object: {stamp_path}")
+    if prefab_error:
+        print(f"[Mesh][CLI] Error: {prefab_error}; nothing was changed")
         return 1
 
     def _world_key_for_path(scene_path: str) -> str:
@@ -339,6 +354,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
     stamp_ns = argparse.Namespace(
         scene_path=str(to_file),
         stamp=str(stamp_file),
+        content_roots=project_roots,  # (its prefabs: the world's project's, #900 F2)
         x=int(origin_x),
         y=int(origin_y),
         id_prefix=id_prefix,

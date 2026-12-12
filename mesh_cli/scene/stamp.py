@@ -372,6 +372,40 @@ def _handle_scene_stamp_report_legacy(args: argparse.Namespace) -> int:
     return 0
 
 
+def stamp_prefab_error(stamp: dict[str, Any], roots: list[Path] | None = None) -> str | None:
+    """Why the stamp's entities can't be placed, or None: a prefab id not in ``assets/prefabs.json`` (found through
+    ``roots``, a project's content roots; None: the current ones), an unreadable prefab list, a malformed entity."""
+    prefabs_path = resolve_path("assets/prefabs.json", roots=roots)
+    try:
+        prefabs_payload = json.loads(prefabs_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:  # noqa: BLE001  # REASON: scene stamp command isolation
+        _log_swallow("STMP-018", "prefabs JSON parse", once=True)
+        return f"failed to read prefabs: {prefabs_path}: {exc}"
+    if not isinstance(prefabs_payload, list):
+        return f"prefabs payload must be a list: {prefabs_path}"
+    known_prefabs: set[str] = {
+        str(entry.get("id"))
+        for entry in prefabs_payload
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    }
+
+    stamp_entities_value = stamp.get("entities", [])
+    if stamp_entities_value is None:
+        stamp_entities_value = []
+    if not isinstance(stamp_entities_value, list):
+        return "stamp.entities must be an array when provided"
+
+    for idx, entry in enumerate(stamp_entities_value):
+        if not isinstance(entry, dict):
+            return f"stamp.entities[{idx}] must be an object"
+        prefab_id = entry.get("prefab_id")
+        if not isinstance(prefab_id, str) or not prefab_id.strip():
+            return f"stamp.entities[{idx}].prefab_id must be a non-empty string"
+        if prefab_id.strip() not in known_prefabs:
+            return f"stamp.entities[{idx}] prefab_id not found: {prefab_id}"
+    return None
+
+
 def _handle_scene_stamp(args: argparse.Namespace) -> int:
     """Apply a stamp JSON: tile edits + optional prefab entity placements (idempotent)."""
     scene_path_display = str(getattr(args, "scene_path", "") or "").strip()
@@ -472,41 +506,13 @@ def _handle_scene_stamp(args: argparse.Namespace) -> int:
         print(f"[Mesh][CLI] Error: tilemap.tile_layers must be a list: {scene_path_display}")
         return 1
 
-    # Prefab existence: load once and check all entity prefabs before mutating.
-    prefabs_path = resolve_path("assets/prefabs.json")
-    try:
-        prefabs_payload = json.loads(prefabs_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:  # noqa: BLE001  # REASON: scene stamp command isolation
-        _log_swallow("STMP-018", "prefabs JSON parse", once=True)
-        print(f"[Mesh][CLI] Error: failed to read prefabs: {prefabs_path}: {exc}")
+    # Prefab existence: load once and check all entity prefabs before mutating. ``content_roots``: a project's own
+    # (room scaffold: the world's project, #900 F2); else the current content roots.
+    prefab_error = stamp_prefab_error(stamp, getattr(args, "content_roots", None))
+    if prefab_error:
+        print(f"[Mesh][CLI] Error: {prefab_error}")
         return 1
-    if not isinstance(prefabs_payload, list):
-        print(f"[Mesh][CLI] Error: prefabs payload must be a list: {prefabs_path}")
-        return 1
-    known_prefabs: set[str] = {
-        str(entry.get("id"))
-        for entry in prefabs_payload
-        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
-    }
-
-    stamp_entities_value = stamp.get("entities", [])
-    if stamp_entities_value is None:
-        stamp_entities_value = []
-    if not isinstance(stamp_entities_value, list):
-        print("[Mesh][CLI] Error: stamp.entities must be an array when provided")
-        return 1
-
-    for idx, entry in enumerate(stamp_entities_value):
-        if not isinstance(entry, dict):
-            print(f"[Mesh][CLI] Error: stamp.entities[{idx}] must be an object")
-            return 1
-        prefab_id = entry.get("prefab_id")
-        if not isinstance(prefab_id, str) or not prefab_id.strip():
-            print(f"[Mesh][CLI] Error: stamp.entities[{idx}].prefab_id must be a non-empty string")
-            return 1
-        if prefab_id.strip() not in known_prefabs:
-            print(f"[Mesh][CLI] Error: stamp.entities[{idx}] prefab_id not found: {prefab_id}")
-            return 1
+    stamp_entities_value = stamp.get("entities") or []
 
     tile_size = _tilemap_try_resolve_tile_size_for_stamp(scene_path=resolved_scene, tilemap=tilemap)
 
