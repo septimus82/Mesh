@@ -7,7 +7,7 @@ from typing import Any, TypedDict, cast
 
 from engine.macro_specs import get_builtin_macro_spec
 from engine.path_norm import normalize_scene_path
-from engine.player_identity import is_player_payload
+from engine.player_identity import primary_player_payload
 from engine.scene_controller import SceneController
 from engine.tooling_runtime.macro_assets import load_macro_asset, parse_macro_asset, validate_macro_asset
 
@@ -32,16 +32,14 @@ class MacroReportPayload(TypedDict):
 
 
 def _find_player_pos(scene_payload: dict[str, Any]) -> tuple[float, float]:
+    """Where the room's player starts (engine.player_identity, the runtime finder's order), else the origin."""
     entities = scene_payload.get("entities")
-    if isinstance(entities, list):
-        for ent in entities:
-            if not isinstance(ent, dict):
-                continue
-            if is_player_payload(ent):
-                try:
-                    return float(ent.get("x", 0.0)), float(ent.get("y", 0.0))
-                except (TypeError, ValueError):
-                    return 0.0, 0.0
+    player = primary_player_payload(entities) if isinstance(entities, list) else None
+    if player is not None:
+        try:
+            return float(player.get("x", 0.0)), float(player.get("y", 0.0))
+        except (TypeError, ValueError):
+            return 0.0, 0.0
     return 0.0, 0.0
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 from typing import Any, cast
 
+from engine.player_identity import sprites_changed
 from engine.scene_runtime import room_memory
 from engine.swallowed_exceptions import _log_swallow
 
@@ -52,6 +53,7 @@ def _end_behaviours(sprite: Any) -> None:
     made (#637: several release theirs only in ``destroy()``/``dispose()``, which nothing calls)."""
     import engine.scene_controller_core as scene_controller_module
 
+    sprites_changed()  # (every removal of an entity ends its behaviours here: who is the player may change)
     if getattr(sprite, "_mesh_behaviours_ended", False):
         return
     sprite._mesh_behaviours_ended = True
@@ -199,6 +201,9 @@ def _create_sprite(self, entity: dict[str, Any]) -> Any | None:
 def _rebuild_behaviours_for_sprite(self, sprite: Any) -> None:
     import engine.scene_controller_core as scene_controller_module
 
+    # (every sprite's behaviours are made here, _create_sprite's and add_sprite_to_layer's: before they are, as they
+    # may ask who the player is, and a sprite made or given a PlayerController may change it)
+    sprites_changed()
     names = [
         str(name)
         for name in getattr(sprite, "mesh_behaviours", [])

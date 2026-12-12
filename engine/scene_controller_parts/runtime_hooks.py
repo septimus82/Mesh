@@ -5,6 +5,7 @@ from typing import Iterable, Sequence
 
 
 def update(self, delta_time: float) -> None:
+    self.mesh_tick = getattr(self, "mesh_tick", 0) + 1  # (one tick a frame: the player finder's memo, player_identity)
     self.updater.handle_update(delta_time, self)
 
 

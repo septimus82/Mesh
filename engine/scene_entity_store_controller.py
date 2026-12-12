@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from engine.player_identity import find_player_sprite
+from engine.player_identity import find_player_sprite, sprites_changed
 from engine.scene_entity_ops_model import EntityOp, build_drain_plan, stable_entity_order
 from engine.swallowed_exceptions import _log_swallow
 
@@ -174,6 +174,7 @@ class SceneEntityStoreController:
             return
         plan = build_drain_plan(self._pending_ops)
         self._pending_ops.clear()
+        sprites_changed()  # (spawns, despawns, tags: before the despawned's behaviours end, which may ask for the player)
         for op in plan.ordered_ops:
             payload = op.payload
             if op.kind == "spawn" and isinstance(payload, dict):
@@ -223,6 +224,7 @@ class SceneEntityStoreController:
         if plan.ordered_ops:
             self._revision += 1
             self._index_revision = -1
+            sprites_changed()  # (and after: a finder asked during the drain saw it half done)
 
     def drain_pending(self, controller: Any) -> None:
         self.apply_pending_ops(controller, stage="drain")
@@ -253,6 +255,7 @@ class SceneEntityStoreController:
             sprite.scale = float(scale)
         if tag is not None:
             sprite.mesh_tag = tag
+            sprites_changed()
 
         entity_data = self.ensure_entity_data_dict(sprite)
         if x is not None:

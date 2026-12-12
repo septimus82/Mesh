@@ -8,6 +8,7 @@ import sys
 from typing import TYPE_CHECKING, Any, Callable, Dict
 
 import engine.optional_arcade as optional_arcade
+from engine.player_identity import sprites_changed
 from engine.swallowed_exceptions import _log_swallow
 
 from ....background_layers import parse_background_layers
@@ -213,6 +214,7 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
                 controller.solid_sprites.append(sprite)
     finally:
         controller._suppress_spawn_toasts = prev_suppress
+        sprites_changed()  # (cleared and refilled: each sprite joined its layer after its behaviours were made)
 
     controller._scene_index = build_scene_index_from_sprites(controller.all_sprites)
     return True
