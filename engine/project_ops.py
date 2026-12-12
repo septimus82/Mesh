@@ -30,7 +30,7 @@ from engine.log_utils import get_logger
 from engine.pathfinding.nav_grid import NavGrid, build_nav_grid_from_scene_payload
 from engine.physics_model import Aabb
 from engine.physics_runtime import footprint
-from engine.player_identity import is_player_payload
+from engine.player_identity import is_player_payload, primary_player_payload
 from engine.scene_loader import SceneLoader
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
@@ -683,7 +683,7 @@ def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> 
         return x + ARRIVAL_OFFSET[0], y + ARRIVAL_OFFSET[1]
     w, h = info["width"] * info["tilewidth"], info["height"] * info["tileheight"]
     margin = max(info["tilewidth"], info["tileheight"])  # keep clear of the border walls
-    box = player_box(player or next((e for e in entities(scene) if is_player_payload(e)), None))
+    box = player_box(player or primary_player_payload(entities(scene)))
     grid = build_nav_grid_from_scene_payload(scene)  # (once: up to 24 spots are tried)
     first: tuple[float, float] | None = None
     for ring in range(6):
@@ -3034,8 +3034,10 @@ def split_players(scene: Doc, ids: Iterable[str], shared: Doc | None = None) -> 
 
 
 def legacy_player(scene: Doc) -> Doc | None:
-    """A room's own full player entity (the pre-sharing layout), or None."""
-    return next((e for e in entities(scene) if is_player_payload(e) and not e.get("prefab_id")), None)
+    """A room's own full player entity (the pre-sharing layout), or None: the room's player (in the runtime finder's
+    order), unless that is the shared player's thin reference."""
+    player = primary_player_payload(entities(scene))
+    return None if player is None or player.get("prefab_id") else player
 
 
 _FIELD_LABELS = {"sprite": "picture", "scale": "size", "flip_x": "mirroring", "components": "collision",

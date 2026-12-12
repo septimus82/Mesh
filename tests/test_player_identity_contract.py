@@ -18,7 +18,7 @@ import pytest
 
 from engine import project_ops as ops
 from engine.entity_paint_mode import is_player_entity
-from engine.player_identity import REMOTE_AVATAR, find_player_sprite, is_player, is_player_payload
+from engine.player_identity import REMOTE_AVATAR, find_player_sprite, is_player, is_player_payload, primary_player_payload
 from engine.scene_entity_gating import is_player_entity_payload
 from engine.scene_entity_store_controller import SceneEntityStoreController
 from engine.tooling.health_defaults import _is_player as health_defaults_is_player
@@ -113,13 +113,13 @@ SITES = [
     ("engine/hd2d/runtime.py", "if sprite is player or hasattr(sprite, \"mesh_hd2d_floor\"):"),
     ("engine/scene_entity_store_controller.py", "return None if ctrl is None else find_player_sprite(ctrl)"),
     ("engine/studio.py", "if is_player_payload(entity):\n"),
-    ("engine/studio.py", "player = next((e for e in ops.entities(target_scene) if is_player_payload(e)), None)"),
+    ("engine/studio.py", "player = primary_player_payload(ops.entities(target_scene))"),
     ("engine/studio.py", "player = find_player_sprite(self.window.scene_controller)"),
     ("engine/studio_inspector.py", "elif is_player_payload(entity) and self.project.player is None:"),
-    ("engine/studio_project.py", "if is_player_payload(entity):\n"),
-    ("engine/studio_hd2d.py", "player = next((e for e in ops.entities(scene) if is_player_payload(e)), None)"),
-    ("engine/project_ops.py", "next((e for e in entities(scene) if is_player_payload(e)), None)"),
-    ("engine/project_ops.py", 'return next((e for e in entities(scene) if is_player_payload(e) and not e.get("prefab_id")), None)'),
+    ("engine/studio_project.py", "entity = primary_player_payload(ops.entities(self._room(self.start_key())))"),
+    ("engine/studio_hd2d.py", "player = primary_player_payload(ops.entities(scene))"),
+    ("engine/project_ops.py", "box = player_box(player or primary_player_payload(entities(scene)))"),
+    ("engine/project_ops.py", 'return None if player is None or player.get("prefab_id") else player'),
     ("engine/project_ops.py", "if is_player_payload(entity):  # picture by the edge)"),
     ("engine/project_ops.py", "elif is_player_payload(e):  # (stored, or as editors see it)"),
     ("engine/hd2d/starter_village.py", "if is_player_payload(e))"),
@@ -127,7 +127,10 @@ SITES = [
     ("engine/project_templates.py", 'player = next(e for e in village["entities"] if is_player_payload(e))'),
     ("engine/mcp_server/tools.py", "players = [e for e in resolved if is_player_payload(e)]"),
     ("engine/validators/spawn_placeholder_safety_validator.py", "if is_player_payload(entity):"),
-    ("mesh_cli/verify_steps/pipeline.py", "if is_player_payload(e):"),
+    ("mesh_cli/verify_steps/pipeline.py", "player = primary_player_payload(entities) if isinstance(entities, list) else None"),
+    ("engine/tooling_runtime/macro_apply_report.py", "player = primary_player_payload(entities) if isinstance(entities, list) else None"),
+    ("engine/ui_overlays/providers.py", "e = primary_player_payload(ents) if isinstance(ents, list) else None"),
+    ("engine/hd2d/renderer.py", "player = find_player_sprite(getattr(self.window, \"scene_controller\", None))"),
     ("mesh_cli/episode.py", "if not player_entity_id and (player_tagged(None, entity.mesh_tags) or is_player_payload(raw)"),
     ("tooling/scene_snapshot.py", "hero = find_player_sprite(window.scene_controller)\n"),
     ("mesh_net/scene_room.py", 'templates = [e for e in scene["entities"] if is_player_payload(e)]'),
@@ -176,6 +179,25 @@ def test_a_tagged_player_wins_over_an_earlier_player_controller() -> None:
     controller = room(escort, hero)
     assert controller._find_player_sprite() is hero
     assert (is_player(escort, controller), is_player(hero, controller)) == (False, True)
+
+
+def test_a_rooms_player_is_picked_in_the_runtime_finders_order() -> None:
+    """TD2-S5b item 3: the payload side picks the player as the runtime finder does (a tagged one first, a
+    PlayerController-only one last), so Studio's pickers, the macro report and the palette preview agree with the game
+    about which of a room's entities is its player. Before, the first of either kind won."""
+    escort = {"id": "escort", "x": 1.0, "y": 2.0, "behaviours": ["PlayerController"]}
+    for hero in ONE.values():
+        if "behaviours" in hero:
+            continue
+        entities = [dict(escort), dict(hero)]
+        assert primary_player_payload(entities) is entities[1], hero
+        # (a room sharing the player has no player of its own: its PlayerController escort isn't one)
+        assert ops.legacy_player({"entities": entities}) is (None if hero.get("prefab_id") else entities[1]), hero
+        assert _find_player_pos({"entities": entities}) == (5.0, 7.0), hero
+        assert room(*(sprite_of(e) for e in entities))._find_player_sprite().mesh_id == "hero", hero  # (the game's)
+    assert primary_player_payload([dict(escort)])["id"] == "escort"  # (alone, a PlayerController is the player)
+    assert primary_player_payload([{"id": "npc", "tag": "npc"}]) is None
+    assert primary_player_payload(dict(e) for e in TWO)["id"] == "hero_a"  # (any iterable; the first of two)
 
 
 def test_a_sprite_being_built_is_judged_as_the_finder_will_judge_it() -> None:

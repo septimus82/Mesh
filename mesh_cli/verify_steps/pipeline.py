@@ -1694,22 +1694,22 @@ def run_verify_steps(state: VerifyStepContext) -> None:
                     )
                 )
 
-                from engine.player_identity import is_player_payload  # noqa: PLC0415
+                from engine.player_identity import primary_player_payload  # noqa: PLC0415
 
                 def _find_player_pos(scene_payload: dict[str, Any], *, scene_path: str) -> tuple[float, float]:
+                    """Where the room's player starts, else the origin. The player: engine.player_identity's
+                    primary_player_payload, in the runtime finder's order (a tagged player first, one with only a
+                    PlayerController last)."""
                     entities = scene_payload.get("entities")
-                    if isinstance(entities, list):
-                        for e in entities:
-                            if not isinstance(e, dict):
-                                continue
-                            if is_player_payload(e):
-                                return _coerce_xy_pair(
-                                    e,
-                                    default=(0.0, 0.0),
-                                    tag="VSTP-027",
-                                    path=scene_path,
-                                    purpose="macro-audit player position coercion fallback entity=player",
-                                )
+                    player = primary_player_payload(entities) if isinstance(entities, list) else None
+                    if player is not None:
+                        return _coerce_xy_pair(
+                            player,
+                            default=(0.0, 0.0),
+                            tag="VSTP-027",
+                            path=scene_path,
+                            purpose="macro-audit player position coercion fallback entity=player",
+                        )
                     return 0.0, 0.0
 
                 macro_out_cases: list[dict[str, Any]] = []

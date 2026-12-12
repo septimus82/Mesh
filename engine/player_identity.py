@@ -7,7 +7,8 @@
   - a PlayerController with no player tag, lowest priority (a tagged player always wins).
 
 Roles:
-- (a) an authored player entity: ``is_player_payload(entity_dict)``;
+- (a) an authored player entity: ``is_player_payload(entity_dict)``; a room's player, in the finder's order:
+  ``primary_player_payload(entities)``;
 - (b) this window's player at run time: ``find_player_sprite`` (the scene finder) and ``is_player(sprite, controller)``;
 - (c) a multiplayer peer's avatar is never (b). mesh_net marks one with the plain attribute ``REMOTE_AVATAR`` (it knows
   which avatar is its own), and the engine never imports mesh_net;
@@ -49,6 +50,20 @@ def is_player_payload(entity: Any) -> bool:
         return False
     return (player_tagged(entity.get("tag"), entity.get("tags")) or entity.get("prefab_id") == PLAYER_PREFAB
             or _names_controller(entity.get("behaviours")))
+
+
+def primary_player_payload(entities: Iterable[Any]) -> dict[str, Any] | None:
+    """(a) The player among a room's authored entities, in the runtime finder's order: the first tagged one (or the
+    shared player's thin reference, which runs as the tagged shared player), else the first with a PlayerController."""
+    entities = entities if isinstance(entities, (list, tuple)) else list(entities)
+    for entity in entities:
+        if isinstance(entity, dict) and (player_tagged(entity.get("tag"), entity.get("tags"))
+                                         or entity.get("prefab_id") == PLAYER_PREFAB):
+            return entity
+    for entity in entities:
+        if isinstance(entity, dict) and _names_controller(entity.get("behaviours")):
+            return entity
+    return None
 
 
 def _controlled(sprite: Any, building: bool = False) -> bool:

@@ -15,15 +15,16 @@ pytestmark = pytest.mark.fast
 ZONE = {"anchor": "player", "zone_id": "Gate", "set_flag": "demo.gate", "radius": 24}
 
 
-def preview_centre(hero: dict[str, Any]) -> tuple[float, float]:
-    """Where the objective-zone macro's preview is centred, in a room holding a crate and ``hero``."""
+def preview_centre(hero: dict[str, Any], *before: dict[str, Any]) -> tuple[float, float]:
+    """Where the objective-zone macro's preview is centred, in a room holding a crate, ``before`` and ``hero``."""
     centres: list[tuple[float, float]] = []
 
     def preview(**kwargs: Any) -> dict[str, Any]:
         centres.append((kwargs["center_x"], kwargs["center_y"]))
         return {"will_create": 0, "will_update": 0, "create_ids": [], "update_ids": []}
 
-    room = {"entities": [{"id": "crate", "x": 9.0, "y": 9.0, "tag": "crate"}, {"id": "hero", "x": 40.0, "y": 60.0, **hero}]}
+    room = {"entities": [{"id": "crate", "x": 9.0, "y": 9.0, "tag": "crate"}, *before,
+                         {"id": "hero", "x": 40.0, "y": 60.0, **hero}]}
     window = SimpleNamespace(
         show_debug=True, command_palette_enabled=True, command_palette_query="objective zone", command_palette_index=0,
         command_palette_prompt_active=False, last_macro_args={"macro.objective_zone": dict(ZONE)},
@@ -45,3 +46,9 @@ def test_the_player_anchor_previews_at_the_rooms_player(hero: dict[str, Any]) ->
 
 def test_a_room_without_a_player_previews_at_the_origin() -> None:
     assert preview_centre({"tag": "npc"}) == (0.0, 0.0)
+
+
+def test_a_tagged_hero_wins_over_an_earlier_player_controller_escort() -> None:
+    """TD2-S5b item 3: in the runtime finder's order (a tagged player first), as the game picks."""
+    escort = {"id": "escort", "x": 1.0, "y": 2.0, "behaviours": ["PlayerController"]}
+    assert preview_centre({"tag": "Player"}, escort) == (40.0, 60.0)

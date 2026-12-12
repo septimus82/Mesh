@@ -5,7 +5,7 @@ from typing import Any, Dict, Sequence, cast
 import engine.optional_arcade as optional_arcade
 from engine.asset_hot_reload_watcher import is_hot_reload_enabled
 from engine.logging_tools import get_logger
-from engine.player_identity import is_player_payload
+from engine.player_identity import primary_player_payload
 from engine.swallowed_exceptions import _log_swallow
 
 _OVERLAY_PERF_LOCK = Lock()
@@ -1019,15 +1019,14 @@ def command_palette_provider(window: Any) -> dict[str, Any]:
                     player_pos = None
                     if isinstance(authored, dict):
                         ents = authored.get("entities")
-                        if isinstance(ents, list):
-                            for e in ents:
-                                if is_player_payload(e):  # (engine.player_identity: tag, tags, the shared player or a PlayerController)
-                                    try:
-                                        player_pos = (float(e.get("x", 0.0)), float(e.get("y", 0.0)))
-                                    except _PROVIDER_FALLBACK_EXCEPTIONS:
-                                        _log_swallow("UOVP-018", "engine.ui_overlays.providers blanket exception fallback")
-                                        player_pos = (0.0, 0.0)
-                                    break
+                        # (engine.player_identity, in the runtime finder's order: a tagged player first)
+                        e = primary_player_payload(ents) if isinstance(ents, list) else None
+                        if e is not None:
+                            try:
+                                player_pos = (float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+                            except _PROVIDER_FALLBACK_EXCEPTIONS:
+                                _log_swallow("UOVP-018", "engine.ui_overlays.providers blanket exception fallback")
+                                player_pos = (0.0, 0.0)
                     pos = player_pos or (0.0, 0.0)
 
                 if not preview_line:
