@@ -129,7 +129,14 @@ def _preserve(src: Path, dst: Path) -> None:
         pass
     with src.open("rb") as source:
         _create(dst, lambda handle: shutil.copyfileobj(source, handle, 1 << 20))
-    shutil.copystat(src, dst)
+    kept = False
+    try:
+        shutil.copystat(src, dst)
+        kept = True
+    finally:
+        if not kept:  # (the copy is this call's and the caller doesn't know of it yet, so it is deleted here: C-15)
+            with contextlib.suppress(OSError):
+                dst.unlink()
 
 
 def _replace(src: Path, dst: Path) -> None:

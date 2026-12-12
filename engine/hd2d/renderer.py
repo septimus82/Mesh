@@ -2469,4 +2469,4 @@ class Hd2dRenderer:
                 "scatter_instances": self.scatter.count() if self.scatter is not None else 0,
                 "scatter_bytes": self.scatter.memory_bytes() if self.scatter is not None else 0,
                 "scatter_sprite_draws": self.scatter.draw_calls if self.scatter is not None else 0,
-                "water_error": self.water_error}
+                "water_error": self.water_error, "shadow_maps_error": self.lighting.maps_error}
