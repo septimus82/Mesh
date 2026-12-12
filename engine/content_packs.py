@@ -49,6 +49,8 @@ def load_pack(root_path: Path) -> Pack:
 
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):  # (a list or a string: read as unreadable, never crashing the window's start)
+            raise ValueError(f"the manifest isn't a JSON object (it's a {type(data).__name__})")
     except Exception as e:
         print(f"[Mesh][Packs] Error parsing manifest at {manifest_path}: {e}")
         # Fallback to implicit
