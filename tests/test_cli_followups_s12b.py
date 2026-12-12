@@ -53,6 +53,9 @@ def test_build_demo_makes_dist_before_polish_writes_its_graph(tmp_path: Path, mo
         seen.update(kwargs, dist=Path("dist").is_dir())
         return 0
 
+    # (built before the stand-ins: building the parser imports every command module, and a module first imported
+    # under a patch keeps the stand-in for good: `from engine.config import load_config` and the like)
+    args = make_build_demo_args(strict_audit=False, diff_from=None)
     stats = {"unused_assets_count": 0, "unused_prefabs_count": 0, "unused_items_count": 0, "unused_quests_count": 0}
     policy = {"ignore": [], "allow_packs": [], **{k.replace("_count", "").replace("unused", "max_unused"): 0
                                                    for k in stats}}
@@ -64,7 +67,7 @@ def test_build_demo_makes_dist_before_polish_writes_its_graph(tmp_path: Path, mo
             patch("engine.content_lock.write_lock"), patch("engine.tooling.polish.main", side_effect=polish), \
             patch("shutil.copytree"), patch("shutil.copy"), \
             patch("engine.tooling.build_demo_command.json_io.write_json_atomic"):
-        assert build_demo_command.handle_build_demo(make_build_demo_args(strict_audit=False, diff_from=None)) == 0
+        assert build_demo_command.handle_build_demo(args) == 0
     assert seen == {"compact_scenes": True, "export_graph_path": "dist/demo_world.dot", "dist": True}
 
 
