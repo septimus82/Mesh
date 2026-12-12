@@ -212,30 +212,36 @@ def _repo_projects_json_untouched(tmp_path_factory, pytestconfig):
     written = _changed_entries(ignored_before, _checkout_ignored_entries(root, skip=own))
     if written:
         pytest.fail(f"Session guard (tests/conftest.py), not the test this error is reported on: some test in this "
-                    f"session wrote into the checkout's git-ignored .mesh/ or artifacts/ ({len(written)} paths). Write "
+                    f"session wrote into the checkout's git-ignored .mesh/, saves/ or artifacts/ ({len(written)} "
+                    "paths). Write "
                     "to tmp_path instead.\n  " + "\n  ".join(written[:30]), pytrace=False)
 
 
 # Git-ignored, so git status never shows a test's writes there, but the checkout's own (D-07, #794/#795): its project
-# lock and live-session record (.mesh/, which a person's Mesh Studio uses) and its reports (artifacts/). A .mesh/ file
-# counts when added, removed or rewritten; an artifacts/ entry when added or removed only, since the runner itself
-# streams its log into a file there while the session runs (tooling/pytest_fast.py, tooling/test_tiers.py).
-_CHECKOUT_IGNORED = (".mesh", "artifacts")
+# lock and live-session record (.mesh/, which a person's Mesh Studio uses), the game's saves when it runs from the
+# checkout (saves/: a test's save there made the title menu offer Continue to the next run, S6b) and its reports
+# (artifacts/). A .mesh/ or saves/ file counts when added, removed or rewritten; an artifacts/ entry when added or
+# removed only, since the runner itself streams its log into a file there while the session runs
+# (tooling/pytest_fast.py, tooling/test_tiers.py). In saves/ only files count: a game window with no project folder
+# makes an empty saves/ where it runs (engine.save_runtime.storage), which offers no Continue.
+_CHECKOUT_IGNORED = (".mesh", "saves", "artifacts")
 
 
 def _checkout_ignored_entries(root, skip=()) -> dict:
-    """The entries under the checkout's .mesh/ and artifacts/, leaving out the folders in ``skip``."""
+    """The entries under the checkout's .mesh/, saves/ (its files) and artifacts/, leaving out the folders in
+    ``skip``."""
     skipped = {os.path.normcase(os.path.abspath(path)) for path in skip}
     entries: dict = {}
     for top in _CHECKOUT_IGNORED:
         for folder, dirs, files in os.walk(root / top):  # (os.walk skips folders it can't list)
             dirs[:] = [name for name in dirs if os.path.normcase(os.path.abspath(os.path.join(folder, name))) not in skipped]
             rel = os.path.relpath(folder, root).replace("\\", "/")
-            entries[rel] = None
-            entries.update((f"{rel}/{name}", None) for name in dirs)
+            if top != "saves":
+                entries[rel] = None
+                entries.update((f"{rel}/{name}", None) for name in dirs)
             for name in files:
                 try:
-                    stat = os.stat(os.path.join(folder, name)) if top == ".mesh" else None
+                    stat = os.stat(os.path.join(folder, name)) if top != "artifacts" else None
                 except FileNotFoundError:  # removed while listed: absent
                     continue
                 entries[f"{rel}/{name}"] = stat and (stat.st_size, stat.st_mtime_ns)

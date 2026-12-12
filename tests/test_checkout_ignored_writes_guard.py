@@ -1,5 +1,5 @@
-"""The session guard on the checkout's git-ignored .mesh/ and artifacts/ (tests/conftest.py, D-07): what counts as a
-test's write there, checked on a stand-in checkout."""
+"""The session guard on the checkout's git-ignored .mesh/, saves/ and artifacts/ (tests/conftest.py, D-07, S6b): what
+counts as a test's write there, checked on a stand-in checkout."""
 
 from __future__ import annotations
 
@@ -44,6 +44,26 @@ def test_creating_either_folder_counts(tmp_path: Path) -> None:
     (tmp_path / "artifacts").mkdir()
     (tmp_path / ".mesh").mkdir()
     assert _changed_entries(before, _checkout_ignored_entries(tmp_path)) == [".mesh", "artifacts"]
+
+
+def test_a_save_in_the_checkouts_saves_folder_counts(tmp_path: Path) -> None:
+    """S6b: a test's save in the checkout's saves/ made the title menu offer Continue to the next run there."""
+    (tmp_path / "saves").mkdir()
+    (tmp_path / "saves" / "slot2.json").write_text("{}", encoding="utf-8")  # one a person made playing from it
+    before = _checkout_ignored_entries(tmp_path)
+    (tmp_path / "saves" / "slot1.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "saves" / "slot2.json").write_text('{"meta": {}}', encoding="utf-8")
+    os.utime(tmp_path / "saves" / "slot2.json", ns=(1, 1))
+    assert _changed_entries(before, _checkout_ignored_entries(tmp_path)) == ["saves/slot1.json", "saves/slot2.json"]
+
+
+def test_an_empty_saves_folder_doesnt_count(tmp_path: Path) -> None:
+    """A game window of no project folder makes an empty saves/ where it runs: no save, no Continue offered."""
+    before = _checkout_ignored_entries(tmp_path)
+    (tmp_path / "saves" / "older").mkdir(parents=True)
+    assert _changed_entries(before, _checkout_ignored_entries(tmp_path)) == []
+    (tmp_path / "saves" / "older" / "save_1.json").write_text("{}", encoding="utf-8")
+    assert _changed_entries(before, _checkout_ignored_entries(tmp_path)) == ["saves/older/save_1.json"]
 
 
 def test_the_sessions_own_basetemp_and_cache_are_not_test_writes(tmp_path: Path) -> None:

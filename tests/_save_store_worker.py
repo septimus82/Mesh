@@ -22,6 +22,17 @@ from unittest.mock import MagicMock
 ROOM = "scenes/room.json"
 
 
+def menu_project(tmp_path: Path, monkeypatch: Any) -> None:
+    """The title menu's "Use current repo" is ``tmp_path``, a project of its own, whose saves are ``tmp_path/saves``
+    (S6b). Without its config.json the menu's project switch loaded the config, and so the saves folder, of the folder
+    pytest runs in: the checkout, where a test's save then offered Continue to the next run. Its recent projects are
+    its own too: the menu lists the session's earlier ones first."""
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
+    monkeypatch.delenv("MESH_SAVE_DIR", raising=False)  # (the chosen project's own saves folder, not an override)
+    monkeypatch.setenv("MESH_PROJECTS_PATH", str(tmp_path / "recent_projects.json"))
+
+
 class Window:
     """What SaveManager and the title menu use of a game window; the room is ROOM, built from its file."""
 

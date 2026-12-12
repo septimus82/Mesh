@@ -10,6 +10,7 @@ import engine.optional_arcade as optional_arcade
 from engine.save_manager import SaveManager
 from engine.savegame import SaveGameV1, save_savegame
 from engine.ui import MainMenuOverlay
+from tests._save_store_worker import menu_project
 from tests._typing import as_any
 
 pytestmark = pytest.mark.fast
@@ -35,7 +36,7 @@ class _Window:
 def test_main_menu_continue_loads_save(tmp_path: Path, monkeypatch) -> None:
     save_path = tmp_path / "savegame.json"
     monkeypatch.setenv("MESH_SAVEGAME_PATH", str(save_path))
-    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
+    menu_project(tmp_path, monkeypatch)  # (the chosen project is tmp_path, its saves too: never the checkout's, S6b)
 
     save = SaveGameV1(
         scene_path="scenes/door_field.json",
@@ -67,7 +68,7 @@ def test_main_menu_continue_loads_save(tmp_path: Path, monkeypatch) -> None:
 def test_main_menu_continue_loads_the_newest_slot_before_save_1(tmp_path: Path, monkeypatch) -> None:
     """D2: a slot is the canonical save; save_1.json is Continue's only when no slot loads."""
     monkeypatch.setenv("MESH_SAVEGAME_PATH", str(tmp_path / "save_1.json"))
-    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
+    menu_project(tmp_path, monkeypatch)  # (the chosen project is tmp_path, its saves too: never the checkout's, S6b)
     save_savegame(tmp_path / "save_1.json", SaveGameV1(scene_path="scenes/door_field.json", player_x=1.0,
                                                        player_y=2.0, flags={}))
     (tmp_path / "saves").mkdir()
