@@ -11,6 +11,8 @@ from engine.game import GameWindow
 from engine.game_runtime.scene_flow import resolve_game_start_scene
 from engine.paths import pin_config, reset_path_caches
 from engine.repo_root import is_standalone_project_root, pin_launched_project_root
+from engine.scene_lifecycle_controller import leave_room
+from engine.scene_runtime.reload_check import RoomEntryError
 
 
 def resolve_project_root(project_path: str | Path | None) -> Path:
@@ -102,14 +104,21 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
         or config.start_scene
     )
 
+    scene_data: dict[str, Any] = {}
+    refused: RoomEntryError | None = None
     try:
         # (an editor opens a room that fails validation, empty, so it can be fixed: not a game's strict room entry)
-        scene_data: dict[str, Any] = window.scene_controller.load_scene(initial_scene, strict=False)
-        window.scene_controller._pending_scene_path = None
-        window.scene_controller._pending_scene_change = None
+        scene_data = window.scene_controller.load_scene(initial_scene, strict=False)
+    except RoomEntryError as exc:  # (refused, or failed while it was built: undone)
+        # D3: Mesh Studio still opens, on nothing of it, its own reload saying which room and why (Studio.room_error),
+        # so a room saved broken can still be fixed in Studio
+        refused = exc
+        leave_room(window.scene_controller)
     except Exception as exc:  # noqa: BLE001  # REASON: editor launch should report scene load failures before opening the window loop
         print(f"[Mesh][CLI] Failed to load scene '{initial_scene}': {exc}")
         return 1
+    window.scene_controller._pending_scene_path = None
+    window.scene_controller._pending_scene_change = None
 
     studio = None
     if os.environ.get("MESH_LEGACY_EDITOR") != "1":
@@ -137,6 +146,9 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
                 and getattr(window, "resizable", True):
             schedule(_maximize, 0.0)
 
+    if studio is None and refused is not None:  # (the legacy editor, as before: no room to open)
+        print(f"[Mesh][CLI] Failed to load scene '{initial_scene}': {refused}")
+        return 1
     editor = window.editor_controller
     if studio is None:
         editor._enable_editor_mode()

@@ -471,6 +471,13 @@ def _leave_nothing(controller: Any, room: dict[str, Any]) -> None:
     window.clear_input_locks()
 
 
+def leave_room(controller: Any) -> None:
+    """No room at all: the safe state, naming no room, its music stopped (Mesh Studio, when the room it edits can't be
+    shown: nothing of an earlier room, a play-test's or a half-built one, stays on the map)."""
+    _leave_nothing(controller, {name: None for name in _ROOM_STATE})
+    _stop_music(controller.window)
+
+
 def _stop_music(window: Any) -> None:
     stop = getattr(getattr(window, "audio", None), "stop_music", None)
     if callable(stop):
