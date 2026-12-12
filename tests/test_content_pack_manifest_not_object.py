@@ -31,3 +31,19 @@ def test_a_manifest_that_isnt_an_object_is_reported_and_the_folder_is_the_pack(
     assert "isn't a JSON object" in out
 
     assert {p.id for p in discover_packs([tmp_path])} == {tmp_path.name, "broken", "good"}
+
+
+@pytest.mark.parametrize("text", ["[]", "{not json"])
+def test_an_unreadable_manifest_is_recorded_for_studio_and_the_debug_snapshot(tmp_path: Path, text: str) -> None:
+    """#904 review: the console line alone was the only report. Now it is a caught error at its site, naming the
+    pack and its manifest (Studio's play-test counts and the debug snapshot read these)."""
+    from engine.swallowed_exceptions import read_sites
+
+    pack = tmp_path / "broken"
+    pack.mkdir()
+    (pack / "manifest.json").write_text(text, encoding="utf-8")
+    before = read_sites().get("engine.content_packs.load_pack")
+    assert load_pack(pack).is_implicit
+    site = read_sites()["engine.content_packs.load_pack"]
+    assert site.count == (before.count if before else 0) + 1
+    assert "pack 'broken'" in site.last_message and str(pack / "manifest.json") in site.last_message
