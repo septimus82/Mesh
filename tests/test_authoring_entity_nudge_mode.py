@@ -7,7 +7,7 @@ class _Manager:
     def __init__(self) -> None:
         self.pressed: list[int] = []
 
-    def press(self, key: int) -> None:
+    def press(self, key: int, modifiers: int = 0) -> None:  # noqa: ARG002  # (InputManager.press: Q4 modifiers)
         self.pressed.append(int(key))
 
     def release(self, key: int) -> None:  # pragma: no cover

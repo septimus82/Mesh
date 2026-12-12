@@ -39,7 +39,7 @@ class _DummyManager:
     def __init__(self) -> None:
         self.pressed: list[int] = []
 
-    def press(self, key: int) -> None:
+    def press(self, key: int, modifiers: int = 0) -> None:  # noqa: ARG002  # (InputManager.press: Q4 modifiers)
         self.pressed.append(int(key))
 
     def is_key_bound_to_action(self, action: str, key: int) -> bool:  # noqa: ARG002
