@@ -210,7 +210,7 @@ def test_edit_scene_from_a_on_bs_scene_is_refused_with_nothing_written(tmp_path:
     before_a, before_b = _snapshot(a), _snapshot(b)
     result = _mesh(a, "edit-scene", str(b / START), "--add-transition", f"{SCENES}/annex.json", "--at", "5,6")
     assert result.returncode == 1, result.stdout[-1500:]
-    assert f"is in the project {b.resolve()}" in result.stdout and "run it from that project" in result.stdout
+    assert f"is in the project {b.resolve()}" in result.stdout and f"run it from {b.resolve()}" in result.stdout
     assert _snapshot(a) == before_a and _snapshot(b) == before_b  # (no change in B, no backup or history in A)
 
 
@@ -220,3 +220,30 @@ def test_edit_scene_in_its_own_project_still_keeps_its_undo_record_there(game: P
     assert any((game / ".mesh" / "plan_backups").iterdir()) and any((game / ".mesh" / "plan_history").iterdir())
     undo = _mesh(game, "undo-last-plan")
     assert undo.returncode == 0, undo.stdout[-1500:]
+
+
+def test_edit_scene_from_a_folder_in_no_project_on_bs_scene_is_refused(tmp_path: Path) -> None:
+    b, loose = _project(tmp_path / "b", "B"), tmp_path / "loose"
+    loose.mkdir()
+    before_b = _snapshot(b)
+    result = _mesh(loose, "edit-scene", str(b / START), "--add-transition", f"{SCENES}/annex.json", "--at", "5,6")
+    assert result.returncode == 1, result.stdout[-1500:]
+    assert "the current folder, which is in no project" in result.stdout, result.stdout[-1500:]
+    assert _snapshot(b) == before_b and not any(loose.iterdir())  # (B as it was; no backup or history anywhere)
+
+
+# ----------------------------------------- polish's validator reads the world's project, not the current folder's
+@pytest.mark.parametrize("missing_in", ["a", "b"])
+def test_polish_from_a_checks_the_events_of_the_worlds_project(tmp_path: Path, missing_in: str) -> None:
+    """The world's events catalogue is read in its own project (the validator's root): one only B lacks refuses, one
+    only A lacks doesn't."""
+    a, b = _project(tmp_path / "a", "A"), _project(tmp_path / "b", "B")
+    lacking = a if missing_in == "a" else b
+    (lacking / "assets/data/events.json").unlink()
+    result = _mesh(a, "polish", str(b / WORLD))
+    if missing_in == "a":
+        assert result.returncode == 0 and "Events catalog not found" not in result.stdout, result.stdout[-2000:]
+    else:
+        assert result.returncode == 1, result.stdout[-2000:]
+        missing = json.dumps(f"Events catalog not found at {b.resolve() / 'assets/data/events.json'}")[1:-1]
+        assert missing in result.stdout, result.stdout[-2000:]  # (in the report's JSON lines)

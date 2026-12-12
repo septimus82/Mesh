@@ -490,11 +490,11 @@ class PlanExecutor:
         record in this one: run the command from that project."""
         from engine.editor.project_ownership import project_root  # noqa: PLC0415  # (heavy package: only when writing)
 
-        there = project_root(path)
-        if there is not None and there != project_root(Path.cwd()):
+        there, here = project_root(path), project_root(Path.cwd())
+        if there is not None and there != here:
+            kept = f"the current folder's project ({here})" if here else "the current folder, which is in no project"
             raise PermissionError(f"'{path}' is in the project {there}, but this command keeps its undo backup and "
-                                  "history in the current folder's project: run it from that project; nothing of "
-                                  "it is written")
+                                  f"history in {kept}: run it from {there}; nothing of it is written")
 
     def _track_file(self, path: Path):
         self._check_owned(path)
