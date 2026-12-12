@@ -321,7 +321,9 @@ without a line here.
   stays in, or goes back to, the room it was in; with no room to go back to, an empty room and the main menu. A New
   Game or a loaded save whose room fails never goes back (that room with the other game's state could be saved): no
   room, saving refused, the main menu. A game whose start room fails stops with one line naming it (exit 1). Studio's
-  Play goes back to editing with the error in the status line.
+  Play goes back to editing with the error in the status line. In Studio's editing (opening, an edit, undo/redo, a
+  map, Stop) such a room leaves the map empty, the status line naming it and why until it shows again (undo or fix
+  it); rooms, unsaved changes, history and selection are kept. Switching to one stays in the room being edited.
 - **Room-name card** - config `room_name_card` (off by default): on a real entry into a room (`scene_loaded`'s
   `entered`) its name fades in, holds and fades out at the top centre, clear of the HUD: `true` or `{"seconds_in":
   0.4, "hold": 1.6, "seconds_out": 0.6, "first_visit_only": false}`. Room setting `settings.room_name_card`: the same
