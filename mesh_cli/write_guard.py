@@ -98,7 +98,7 @@ def _in_world(world_file: Path, refs: list[object] | None = None) -> list[Path]:
 
 def _polish(a: argparse.Namespace) -> list[Path]:
     # a scene: itself; a world (scenes + links): its scenes with --compact-scenes, found in the world's project;
-    # --update-lock-audit: content.lock.json here. (--export-graph is a flag: the graph goes to no file, see S9 defects)
+    # --update-lock-audit: content.lock.json here; --export-graph PATH: that file (with no PATH it is only printed)
     scenes: list[Path] = []
     if a.compact_scenes:
         try:
@@ -107,7 +107,8 @@ def _polish(a: argparse.Namespace) -> list[Path]:
             data = None
         if isinstance(data, dict) and "scenes" in data and "links" in data:
             scenes = _in_world(Path(a.path))
-    return [*_given(a.path), *scenes, *([HERE] if a.update_lock_audit else [])]
+    graph = [] if a.export_graph in (None, "-") else _given(a.export_graph)
+    return [*_given(a.path), *scenes, *graph, *([HERE] if a.update_lock_audit else [])]
 
 
 def _auto_wire(a: argparse.Namespace) -> list[Path]:

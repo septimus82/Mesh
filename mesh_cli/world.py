@@ -399,7 +399,7 @@ def _handle_auto_wire_transitions(args: argparse.Namespace) -> int:
             print(f"[AutoWire] Applied {len(changes)} changes.")
         else:
             print(f"[AutoWire] Found {len(changes)} changes (dry-run). Use --apply to save.")
-        return 1
+        return 0  # (a dry run too: 1 only when it fails, S9-D5)
     except Exception as e:
         print(f"[AutoWire] Error: {e}")
         return 1
