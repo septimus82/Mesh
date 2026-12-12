@@ -66,6 +66,8 @@ def polish_world(path: Path, compact_scenes: bool = False, export_graph_path: Op
         except WorldSceneError:
             root, scope = Path("."), nullcontext()
         with scope:
+            # (its scenes found first: one it can't place in the world's project is refused by name, nothing written)
+            scene_files = world_scene_files(path, world_data) if compact_scenes else {}
             validator = UnifiedValidator(root)
             if not validator.validate_world(path, world_data):
                 print("[Mesh][Polish] World validation FAILED")
@@ -74,7 +76,7 @@ def polish_world(path: Path, compact_scenes: bool = False, export_graph_path: Op
 
             # 2. Compact Scenes if requested: each found in the world's own project, all of them before any is written
             if compact_scenes:
-                for key, scene_path in world_scene_files(path, world_data).items():
+                for key, scene_path in scene_files.items():
                     if not polish_scene(scene_path, root=root):
                         print(f"[Mesh][Polish] WARNING: Failed to polish referenced scene '{key}'")
 
