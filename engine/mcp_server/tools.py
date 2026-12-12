@@ -802,6 +802,7 @@ def playability_check(scene_path: str, root: str = ".") -> dict[str, Any]:
     raw_entities = scene.get("entities")
     entities = [e for e in (raw_entities or []) if isinstance(e, dict)]
 
+    from engine.player_identity import is_player_payload
     from engine.prefabs import get_prefab_manager
 
     manager = get_prefab_manager()
@@ -814,7 +815,7 @@ def playability_check(scene_path: str, root: str = ".") -> dict[str, Any]:
         resolved.append(merged if isinstance(merged, dict) else entity)
 
     # --- player ---
-    players = [e for e in resolved if str(e.get("tag") or "") == "player"]
+    players = [e for e in resolved if is_player_payload(e)]
     has_player = bool(players)
     player_has_camera = any("CameraFollow" in _behaviour_names(e) for e in players)
     player_tags = {str(e.get("tag")) for e in players if e.get("tag")} or {"player"}

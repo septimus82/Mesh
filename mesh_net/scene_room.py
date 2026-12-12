@@ -74,6 +74,7 @@ from engine.physics_model import (
     solid_box,
     sweep_axis_separate,
 )
+from engine.player_identity import is_player_payload
 
 from . import protocol as wire
 from .playback import between
@@ -627,14 +628,14 @@ IGNORED_NOTES = {"SceneTransition": "a door only for the world server (N7)"}
 def ignored(scene: dict[str, Any], world: bool = False) -> dict[str, list[str]]:
     """{behaviour: entity ids} of what the server runs nothing of in a loaded scene (RUN_BY_*): one room's server
     (``--project``, ``--coop``), else (``world``) a room of the world server, which runs its doors."""
-    templates = [e for e in scene["entities"] if e.get("tag") == "player"]
+    templates = [e for e in scene["entities"] if is_player_payload(e)]
     target = str({**COMBAT, **(config(templates[0], "Combat") or {})}["target_tag"]) if templates else COMBAT["target_tag"]
     hd2d = (scene.get("settings") or {}).get("hd2d") is not None
     found: dict[str, list[str]] = {}
     for e in scene["entities"]:
         names = behaviour_types(e)
         runs = {*RUN_BY_ALL, *(RUN_BY_WORLD if world else ())}
-        if e.get("tag") == "player":
+        if is_player_payload(e):
             runs.update(RUN_BY_TEMPLATE)
         if e.get("tag") == target and "Health" in names:
             runs.update(n for n in RUN_BY_ENEMY if n != "FloorRoute" or hd2d)
@@ -907,7 +908,7 @@ class SceneRoom:
         ids = [e.get("id") for e in entities]
         if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
             raise Unsupported("every entity needs its own id (Studio gives each one)")
-        players = [e for e in entities if e.get("tag") == "player"]
+        players = [e for e in entities if is_player_payload(e)]
         if len(players) != 1:
             raise Unsupported(f"the scene needs exactly one player template, found {len(players)}")
         template = players[0]

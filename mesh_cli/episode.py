@@ -29,6 +29,7 @@ from engine.persistence_io import (
     write_json_atomic,
     write_text_atomic,
 )
+from engine.player_identity import is_player_payload, player_tagged
 from engine.provenance import get_provenance, provenance_to_dict
 from engine.quest_runtime.runner import QuestRunner
 from engine.save_runtime.digest import compute_world_digest
@@ -759,7 +760,8 @@ def _build_context(spec: RuntimeSpec, *, start_quest: bool) -> ReplayContext:
 
         entities[entity_id] = entity
         behaviours[entity_id] = per_entity
-        if not player_entity_id and ("player" in entity.mesh_tags or "player" in entity_id.lower()):
+        if not player_entity_id and (player_tagged(None, entity.mesh_tags) or is_player_payload(raw)
+                                     or "player" in entity_id.lower()):  # (the id: this runner's own last resort)
             player_entity_id = entity_id
 
     if not player_entity_id:

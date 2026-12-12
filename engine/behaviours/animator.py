@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Dict, List
 
 from ..logging_tools import get_logger
 from ..paths import on_project_changed
+from ..player_identity import could_be_player, is_player
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -505,7 +506,9 @@ class SpriteAnimatorBehaviour(Behaviour):
 
         idx = max(0, min(self.frame_index, len(textures) - 1))
         texture = textures[idx]
-        if getattr(self.entity, "mesh_tag", None) == "player":
+        # (every frame: only a sprite that could be the player, wearing layered items, looks the player up)
+        if (could_be_player(self.entity) and self._worn_layers()
+                and is_player(self.entity, getattr(self.window, "scene_controller", None))):
             texture = self._with_equipment_layers(texture, idx)
         if self.entity.texture is texture:
             return
@@ -520,12 +523,7 @@ class SpriteAnimatorBehaviour(Behaviour):
         """The player's frame with the layers of the items equipped in configured slots, in slot order, for this
         clip's sheet; ``body`` itself when none maps it. An equipment change (equip, unequip, a save loaded) shows
         on the next frame applied. Allocates nothing while the equipment is unchanged and has no layers."""
-        controller = getattr(self.window, "game_state_controller", None)
-        equipment = getattr(getattr(controller, "state", None), "equipment", None)
-        if equipment != self._equipment_seen:
-            self._item_layers = self._equipped_layers(controller)
-            self._equipment_seen = dict(equipment) if isinstance(equipment, dict) else equipment
-        if not self._item_layers:
+        if not self._worn_layers():
             return body
         definition = self._clip_defs.get(self.current_state)
         if not isinstance(definition, dict) or not definition.get("sheet"):
@@ -538,6 +536,15 @@ class SpriteAnimatorBehaviour(Behaviour):
             if idx < len(frames) and frames[idx].image.size == body.image.size:
                 layers.append(frames[idx])
         return _composite(body, layers, bool(definition.get("flip_x"))) if layers else body
+
+    def _worn_layers(self) -> list[dict[str, str]]:
+        """The equipped items' layer mappings, found again when the equipment changes (equip, unequip, a save loaded)."""
+        controller = getattr(self.window, "game_state_controller", None)
+        equipment = getattr(getattr(controller, "state", None), "equipment", None)
+        if equipment != self._equipment_seen:
+            self._item_layers = self._equipped_layers(controller)
+            self._equipment_seen = dict(equipment) if isinstance(equipment, dict) else equipment
+        return self._item_layers
 
     def _equipped_layers(self, controller: Any) -> list[dict[str, str]]:
         """The layer mappings of the items in the configured slots, first slot first (a save's inert slots never)."""
