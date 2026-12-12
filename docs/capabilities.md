@@ -353,6 +353,12 @@ without a line here.
   [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can
   skip the "Game saved" toast: `window.save_manager.save_game(slot, quiet=True)` (a failed save still says so).
+  One save store: save slots (F5/F9 and the `quick_save`/`quick_load` actions use the `quicksave` slot). The title
+  menu's Continue loads the newest slot that loads (by the time saved in it, then the file's), passing over damaged,
+  newer-version or room-missing ones. Older `saves/save_1.json` and `quick.json` saves still load, as their own rows
+  in the Load lists ("Older save (save_1)", "Older quick save"; Continue's only when no slot loads); they are never
+  written, and `save_1`/`quick` can't be slot names. Limit: the title menu shows only where it opens (the engine
+  checkout, the web, a `main_menu_scene` project).
   [save_roundtrip.md](save_roundtrip.md)
 
 ## Sound

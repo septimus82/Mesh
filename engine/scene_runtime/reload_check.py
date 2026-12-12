@@ -28,7 +28,7 @@ from pathlib import PurePath
 from typing import Any
 
 from engine.diagnostics import error as diag_error
-from engine.scene_loader import SceneValidationFailed
+from engine.scene_loader import SavedRoomMissing, SceneValidationFailed
 from engine.schema_validation import SchemaValidationError
 from engine.swallowed_exceptions import _log_swallow
 
@@ -58,6 +58,8 @@ def read(controller: Any, scene_path: str, *, strict: bool = True,
     errors: list[str] = []
     try:
         scene = load(scene_path, strict=strict)
+    except SavedRoomMissing as err:  # (the save is there; its room isn't: #891 P3)
+        reason, detail = "scene_missing", f"{name} can't be loaded ({err})"
     except FileNotFoundError as err:
         reason, detail = "scene_missing", f"{name} doesn't exist ({err})"  # (the loader's own words: its path)
     except SceneValidationFailed as err:

@@ -139,3 +139,42 @@ def test_companion_training_survives_quick_snapshot_reload(tmp_path: Path, monke
     assert baseline_mode.companion_mind is not None
     assert baseline_mode.companion_mind.bond == pytest.approx(40.0)
     assert baseline_mode.companion_mind.trust == pytest.approx(60.0)
+
+
+def _with_save_manager(window: SimpleNamespace, saves: Path) -> SimpleNamespace:
+    """The same session saving to slots, as F5 and the quick_save action do since D2 (TD2-S6)."""
+    from engine.save_manager import SaveManager
+
+    room = window.scene_controller.current_scene_path
+    window.scene_controller = MagicMock(current_scene_path=room)
+    window.scene_controller.build_scene_snapshot.return_value = {"entities": [], "settings": {}}
+    window.scene_loader = MagicMock()
+    window.scene_loader.saved_room.side_effect = lambda path, **_kw: {"entities": []} if path == room else None
+    window.request_scene_change = MagicMock()
+    window.player_hud = MagicMock()
+    window.save_manager = SaveManager(cast(Any, window), save_dir=saves)
+    return window
+
+
+def test_companion_training_survives_the_quicksave_slot(tmp_path: Path) -> None:
+    """D2: quick_save / quick_load are the quicksave slot now; the companion's mind (a game-state value) comes back."""
+    from engine.actions import dispatch_action
+
+    session_a = _with_save_manager(_window(), tmp_path / "saves")
+    values = session_a.game_state_controller.state.values
+    instance_id = add_caught_monster(values, MonsterInstance(SPROUT, level=8, known_moves=("tackle",))).instance_id
+    for battle_index in range(3):
+        _finish_companion_battle(_start_companion_battle(session_a, instance_id=instance_id,
+                                                         rng=random.Random(battle_index + 1)))
+    trained = load_companion_mind_for_instance(values, instance_id)
+    assert trained is not None
+    assert dispatch_action(cast(Any, session_a), "quick_save")
+    assert (tmp_path / "saves" / "quicksave.json").is_file() and not (tmp_path / "saves" / "quick.json").exists()
+
+    session_b = _with_save_manager(_window(), tmp_path / "saves")
+    assert dispatch_action(cast(Any, session_b), "quick_load")
+    reloaded = load_companion_mind_for_instance(session_b.game_state_controller.state.values, instance_id)
+    assert reloaded is not None
+    assert reloaded.bond == pytest.approx(trained.bond)
+    assert float(getattr(reloaded.learned, "ATTACK")) == pytest.approx(float(getattr(trained.learned, "ATTACK")))
+    assert reloaded.trust == pytest.approx(trained.trust)

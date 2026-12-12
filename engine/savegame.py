@@ -640,10 +640,14 @@ def read_snapshot_file(path: Path, *, sidecars: bool = True) -> dict[str, Any] |
 
 
 def _quick_snapshot_path(window: object, *, reading: bool = False) -> Path:
-    """quick.json in the game's save folder (H9: an exported game's is per player, never its installation). Reading,
-    as for save slots: the player's copy when it is a valid snapshot, else an older export's copy in its installation
-    when that one is valid, else whichever exists (so the failure names it). Chosen before anything is applied."""
-    manager = getattr(window, "save_manager", None)
+    return quick_snapshot_path(getattr(window, "save_manager", None), reading=reading)
+
+
+def quick_snapshot_path(manager: object, *, reading: bool = False) -> Path:
+    """quick.json in the save folder of ``manager`` (a SaveManager; H9: an exported game's is per player, never its
+    installation). Reading, as for save slots: the player's copy when it is a valid snapshot, else an older export's
+    copy in its installation when that one is valid, else whichever exists (so the failure names it). Chosen before
+    anything is applied."""
     save_dir = getattr(manager, "save_dir", None)
     if save_dir is None:
         return QUICK_SNAPSHOT_PATH

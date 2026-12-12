@@ -132,7 +132,7 @@ Report: [`docs/reviews/milestone8_runtime_reliability.md`](docs/reviews/mileston
 | QuestHook also listens on the live event path when no gameplay bus exists | It subscribed only to a bus the game never creates | **Consolidation:** the live bus is the one path in play. The gameplay bus stays for the episode harness; events go to one or the other, never both. |
 | F6 in play loads the SaveManager quick save | It loaded `save_1.json`, which F5 writes only without a SaveManager | **Consolidation:** `SaveGameV1` remains only as the no-SaveManager fallback of F5 and F6 |
 | **Deferred:** `background_planes` → `background_layers` | Different coordinate models; layers have no alpha or offset; no content uses planes | The lab reports it as KNOWN |
-| **Deferred:** quick snapshot (`quick.json`, Ctrl+F6) into slots | The monster companion's persistence is built on it | Needs a migration of that state |
+| **Deferred:** quick snapshot (`quick.json`, Ctrl+F6) into slots | The monster companion's persistence is built on it | Needs a migration of that state. **Done in TD2-S6 (D2):** `quick_save`/`quick_load` use the `quicksave` slot (the companion's mind is a game-state value, saved in slots too); `quick.json` and `save_1.json` are read-only older saves |
 
 ## Milestone 9: test trustworthiness and repository health
 

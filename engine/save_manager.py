@@ -16,7 +16,7 @@ from .save_runtime import io as save_io
 from .save_runtime import payloads as save_payloads
 from .save_runtime import storage as save_storage
 from .save_runtime.entity_state import IDENTITY_DIAGNOSTIC_CODES, PendingSavedEntities, saved_entities_context
-from .save_runtime.restore_policy import SLOT_POLICY
+from .save_runtime.restore_policy import SLOT_POLICY, SNAPSHOT_POLICY
 from .save_runtime.save_diagnostics import SaveDiagnosticsAggregator
 from .save_runtime.ux_codes import (
     LOAD_APPLY_FAILED,
@@ -38,6 +38,13 @@ if TYPE_CHECKING:
 
 
 _DIAG_SOURCE = "engine.save_manager"
+
+# D2: the save formats from before slots, saves/save_1.json (engine.savegame.SaveGameV1) and quick.json (the quick
+# snapshot). Nothing writes them now: a Load list shows each one found as a row of its own (these names, never a slot's:
+# a slot name holds no ":"), loaded by its own loader. Their files are never written, moved or deleted, and their names
+# are never slots.
+OLDER_SAVES = {"older:save_1": "Older save (save_1)", "older:quick": "Older quick save"}
+_OLDER_STEMS = frozenset({"save_1", "quick"})
 
 
 def _classify_save_exception(exc: Exception) -> tuple[str, str]:
@@ -100,6 +107,20 @@ def _game_root(window: Any) -> Path | None:
 def _config_values(window: Any) -> dict[str, Any]:
     config = getattr(window, "engine_config", None)
     return {key: getattr(config, key, None) for key in ("game_id", "title", "start_scene", "world_file")}
+
+
+def _older_reads(name: str, path: Path) -> bool:
+    """Whether an older save reads with its own loader (read only: nothing recorded, nothing written)."""
+    if name == "older:quick":
+        return save_io.is_valid_payload_file(path, policy=SNAPSHOT_POLICY)
+    from .persistence_io import read_json  # noqa: PLC0415
+    from .savegame import SaveGameV1  # noqa: PLC0415
+
+    try:
+        raw = read_json(path)
+    except (OSError, ValueError):  # (unreadable, not JSON, not UTF-8: it doesn't read)
+        return False
+    return isinstance(raw, dict) and SaveGameV1.from_payload(raw) is not None
 
 
 class SaveManager:
@@ -202,6 +223,10 @@ class SaveManager:
             self._toast("Not saved: no room is loaded. Start or load a game first")
             return False
         path = self.get_save_path(slot_name)
+        if path.stem.lower() in _OLDER_STEMS:  # (D2: that file is an older save, kept as it is; any case on Windows)
+            print(f"[Mesh][Save] Save to '{slot_name}' refused: '{path.name}' is an older save, kept as it is")
+            self._toast(f"Not saved: '{path.stem}' is the name of an older save. Save to another slot")
+            return False
         try:
             serialize_diags: list[Diagnostic] = []
             snapshot, content_hash = save_payloads.build_slot_payload(
@@ -315,6 +340,8 @@ class SaveManager:
         return self._load_game_impl(slot_name)
 
     def _load_game_impl(self, slot_name: str) -> bool:
+        if slot_name in OLDER_SAVES:
+            return self._load_older(slot_name)
         path = self._load_path(slot_name)
         legacy = self._is_legacy(path)  # (an older export's save: nothing is ever written next to it)
         if not path.exists():
@@ -600,8 +627,55 @@ class SaveManager:
         """Return a list of available save slots (an older export's ones in its installation included)."""
         folders = [d for d in (self.save_dir, self.legacy_dir) if d is not None and d.is_dir()]
         # get_save_path keeps only alphanumerics, "_" and "-": a slot's stem never holds a ".", so
-        # "<slot>.json.diagnostics.json" sidecars are not slots (backups/temp files don't end in .json).
-        return sorted({f.stem for d in folders for f in d.glob("*.json") if "." not in f.stem})
+        # "<slot>.json.diagnostics.json" sidecars are not slots (backups/temp files don't end in .json). Nor are the
+        # older saves (OLDER_SAVES: their own rows, from older_saves).
+        return sorted({f.stem for d in folders for f in d.glob("*.json")
+                       if "." not in f.stem and f.stem.lower() not in _OLDER_STEMS})
+
+    def older_saves(self) -> dict[str, Path]:
+        """The older saves there are (``OLDER_SAVES``' names), each where its own loader reads it."""
+        from .savegame import quick_snapshot_path, resolve_savegame_path  # noqa: PLC0415
+
+        found = {"older:save_1": resolve_savegame_path(reading=True),
+                 "older:quick": quick_snapshot_path(self, reading=True)}
+        return {name: path for name, path in found.items() if path.is_file()}
+
+    def continue_save(self) -> str | None:
+        """What Continue loads (D2): the newest slot that loads, newest by the time saved inside it, then by the file's
+        time. A slot that doesn't (unreadable, from a newer version, its room gone) is passed over, never removed. With
+        no such slot, the newest older save that reads (``OLDER_SAVES``)."""
+        best: tuple[tuple[str, int], str] | None = None
+        for slot in self.list_saves():
+            path = self._load_path(slot)
+            ok, data, _diags = save_io.load_and_validate_payload(
+                path, source=str(path), strict_schema=SLOT_POLICY.strict_schema,
+                aggregator=SaveDiagnosticsAggregator(), policy=SLOT_POLICY)
+            if not ok or not isinstance(data, dict) or self._missing_room(data) is not None:
+                continue
+            meta = data.get("meta")
+            key = (str(meta.get("timestamp") or "") if isinstance(meta, dict) else "", path.stat().st_mtime_ns)
+            if best is None or key > best[0]:
+                best = (key, slot)
+        if best is not None:
+            return best[1]
+        older = [(path.stat().st_mtime_ns, name) for name, path in self.older_saves().items() if _older_reads(name, path)]
+        return max(older)[1] if older else None
+
+    def _load_older(self, name: str) -> bool:
+        """An older save, by its own loader (``OLDER_SAVES``): read, never written."""
+        from . import savegame  # noqa: PLC0415
+
+        path = self.older_saves().get(name)
+        if path is None:
+            sys.stderr.write(f"[Mesh][Save] Load refused: the {OLDER_SAVES[name].lower()} is no longer there\n")
+            loaded = False
+        elif name == "older:quick":
+            loaded = savegame.load_quick_snapshot(self.window, path)
+        else:
+            save = savegame.load_savegame(path)
+            loaded = save is not None and savegame.apply_savegame(self.window, save.to_payload())
+        self._toast("Game loaded" if loaded else f"Couldn't load the {OLDER_SAVES[name].lower()}: see the log")
+        return loaded
 
     def _get_timestamp(self) -> str:
         import datetime

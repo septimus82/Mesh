@@ -162,6 +162,8 @@ class MainMenuOverlay(UIElement):
         self._open_path: str = ""
         self._open_error: str = ""
         self._start_error: str = ""  # (a new game refused: on the title screen, MAIN-001)
+        self._continue_slot: str | None = None  # (what Continue loads: looked for once per open, D2)
+        self._continue_found = False
         self._title = optional_arcade.arcade.Text(
             text="MAIN MENU",
             x=0,
@@ -185,6 +187,7 @@ class MainMenuOverlay(UIElement):
         self.state = "main" if _is_web_runtime() or not self._should_show_project_browser() else "project_browser"
         self._settings_index = 0
         self._start_error = ""
+        self._continue_found = False
         self._cache_valid = False
         setattr(self.window, "paused", True)
 
@@ -272,6 +275,7 @@ class MainMenuOverlay(UIElement):
         relocate = getattr(getattr(self.window, "save_manager", None), "relocate", None)
         if callable(relocate):
             relocate()
+        self._continue_found = False  # (the other project's saves)
         reload_cutscenes = getattr(getattr(self.window, "cutscene_controller", None), "load_project_cutscenes", None)
         if callable(reload_cutscenes):
             reload_cutscenes()
@@ -420,17 +424,28 @@ class MainMenuOverlay(UIElement):
         self._open_error = ""
 
     def _has_continue(self) -> bool:
-        try:
-            from ..savegame import load_savegame, resolve_savegame_path  # noqa: PLC0415
+        """Whether there's a save for Continue: SaveManager.continue_save, the newest slot that loads (D2). Looked for
+        once per open (the menu asks every frame)."""
+        if not self._continue_found:
+            self._continue_found = True
+            self._continue_slot = None
+            manager = getattr(self.window, "save_manager", None)
+            if manager is not None and not _is_web_runtime():
+                try:
+                    self._continue_slot = manager.continue_save()
+                except Exception as exc:  # (no Continue, said: D-8)
+                    logger.exception("[Mesh][MainMenu] %s", "Couldn't look for a saved game")
+                    self._continue_failed("Couldn't look for a saved game", exc)
+        return self._continue_slot is not None
 
-            if _is_web_runtime():
-                return False
-            if os.environ.get("PYTEST_CURRENT_TEST"):
-                if not (os.environ.get("MESH_SAVEGAME_PATH") or os.environ.get("MESH_SAVE_PATH")):
-                    return False
-            return load_savegame(resolve_savegame_path(reading=True)) is not None
-        except Exception:
-            return False
+    def _continue_failed(self, what: str, exc: BaseException) -> None:
+        """D-8: a Continue that fails says so (logged by the caller, reported, a line on the menu), never silently."""
+        from ..diagnostics import error as diag_error  # noqa: PLC0415
+
+        diag_error("main_menu.continue_failed", f"{what} ({type(exc).__name__}: {exc})",
+                   "engine.ui_overlays.main_menu_overlay")
+        self._start_error = f"{what} (see the log)"
+        self._cache_valid = False
 
     def _items(self) -> list[tuple[str, str]]:
         items: list[tuple[str, str]] = []
@@ -706,18 +721,22 @@ class MainMenuOverlay(UIElement):
             self._project_index = max(0, min(self._project_index, len(new_items) - 1))
 
     def _handle_continue(self) -> None:
-        try:
-            from ..savegame import apply_savegame, load_savegame, resolve_savegame_path  # noqa: PLC0415
-
-            save = load_savegame(resolve_savegame_path(reading=True))
-            if save is None:
-                return
-            if self._confirm_unsaved_action("Load Game", lambda: apply_savegame(self.window, save.to_payload())):
-                return
-            apply_savegame(self.window, save.to_payload())
-            self.close()
-        except Exception:
+        manager, slot = getattr(self.window, "save_manager", None), self._continue_slot
+        if manager is None or slot is None:
             return
+        try:
+            if self._confirm_unsaved_action("Load Game", lambda: manager.load_game(slot)):
+                return
+            loaded = manager.load_game(slot)
+        except Exception as exc:
+            logger.exception("[Mesh][MainMenu] %s", "Couldn't continue")
+            self._continue_failed("Couldn't continue", exc)
+            return
+        if loaded:
+            self.close()
+            return
+        self._start_error = "Couldn't continue: the save didn't load (see the log)"
+        self._continue_found, self._cache_valid = False, False
 
     def _handle_start_game(self) -> None:
         if self._confirm_unsaved_action("Start Game", self._handle_start_game_impl):
