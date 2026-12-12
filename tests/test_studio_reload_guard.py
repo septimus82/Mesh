@@ -437,3 +437,81 @@ def test_the_legacy_editor_still_refuses_a_start_room_that_cant_be_entered(tmp_p
             dispose_game_window(window)
         clear_launched_project_root()
     assert "[Mesh][CLI] Failed to load scene 'packs/core_regions/scenes/start.json': Room not entered:" in capsys.readouterr().out
+
+
+def _launch_editor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene_path: str | None, start_text: str | None,
+                   run: Any) -> int:
+    """``mesh edit`` through launch_editor, Mesh Studio, on a fresh blank project (``start_text``: the start room's
+    file, as written), the loop replaced by ``run(window)``."""
+    from engine import game_launch
+    from engine.project_scaffold import create_project
+    from engine.repo_root import clear_launched_project_root
+    from tests._game_window_live import dispose_game_window
+
+    root = tmp_path / "game"
+    create_project(root, "Game", template_id="blank")
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("MESH_SAVE_DIR", str(tmp_path / "saves"))
+    monkeypatch.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
+    monkeypatch.setenv("MESH_STUDIO_WINDOWED", "1")
+    monkeypatch.delenv("MESH_LEGACY_EDITOR", raising=False)
+    if start_text is not None:
+        (root / "packs" / "core_regions" / "scenes" / "start.json").write_text(start_text, encoding="utf-8")
+    windows: list[Any] = []
+    build_window = game_launch.GameWindow.__init__
+
+    def capture(self: Any, *args: Any, **kwargs: Any) -> None:
+        build_window(self, *args, **kwargs)
+        self.audio.set_muted(True)
+        windows.append(self)
+
+    monkeypatch.setattr(game_launch.GameWindow, "__init__", capture)
+    monkeypatch.setattr(game_launch.GameWindow, "run", run)
+    try:
+        return game_launch.launch_editor(project_root=root, scene_path=scene_path, open_tile_paint=False)
+    finally:
+        for window in windows:
+            dispose_game_window(window)
+        clear_launched_project_root()
+
+
+def test_mesh_edit_with_a_mistyped_scene_fails_and_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                           capsys: pytest.CaptureFixture[str]) -> None:
+    """#895 follow-up (S12): a ``--scene`` that doesn't exist exits 1 naming it, as before TD2; Studio doesn't open
+    silently on the start room instead (there is no room to fix)."""
+    status = _launch_editor(tmp_path, monkeypatch, "packs/core_regions/scenes/strat.json", None,
+                            lambda self: pytest.fail("Mesh Studio opened"))
+    out = capsys.readouterr().out
+    assert status == 1
+    assert "[Mesh][CLI] Failed to load scene 'packs/core_regions/scenes/strat.json'" in out and "doesn't exist" in out
+
+
+def test_mesh_edit_names_a_start_room_that_isnt_valid_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                           capsys: pytest.CaptureFixture[str]) -> None:
+    """#895 follow-up (S12): Studio can't open on a start room that isn't JSON, and the launch said only the parser's
+    words ("Expecting value: line 1 ..."); it now names the room and why, before Studio's own failure."""
+    status = _launch_editor(tmp_path, monkeypatch, None, "{not json", lambda self: pytest.fail("Mesh Studio opened"))
+    captured = capsys.readouterr()
+    assert status == 1 and "[Mesh][CLI] Mesh Studio failed to start" in captured.out
+    assert "start.json isn't valid JSON (line 1" in captured.err, captured
+
+
+def test_mesh_edit_on_a_start_room_that_cant_be_shown_says_so_and_which_room_it_opened(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """#895 follow-up (S12): the RoomEntryError caught at launch is said on stderr and in Studio's status line, with
+    the room Studio opened."""
+    from engine.project_scaffold import create_project
+
+    template = tmp_path / "template"
+    create_project(template, "Game", template_id="blank")
+    room = json.loads((template / "packs" / "core_regions" / "scenes" / "start.json").read_text(encoding="utf-8"))
+    seen: dict[str, Any] = {}
+
+    def run(self: Any) -> None:
+        seen.update(message=self.studio.message, ok=self.studio.message_ok)
+
+    status = _launch_editor(tmp_path, monkeypatch, None, json.dumps({**room, "name": 5}), run)
+    err = capsys.readouterr().err
+    assert status == 0
+    assert "Couldn't open packs/core_regions/scenes/start.json: Room not entered:" in err and "Mesh Studio opened" in err
+    assert "Couldn't open packs/core_regions/scenes/start.json" in seen["message"] and seen["ok"] is False, seen
