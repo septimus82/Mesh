@@ -30,6 +30,7 @@ from typing import Any, Callable
 
 from engine import json_io
 from engine import project_ops as ops
+from engine.player_identity import is_player_payload
 
 PX = 32.0  # px per metre
 KIT = "assets/hd2d_starter"
@@ -197,7 +198,7 @@ def build(root: Path, bundled: Callable[[str], Path | None], person: dict[str, A
     village["lights"] = [{"id": "sky", "type": "ambient", "color": "#9aa6d0", "mode": "soft"}]
     for x in (13.5, 18.5):
         village = _lamp(village, x, 5.0, 2.5, "#ffb060", 224)
-    index, player = next((i, e) for i, e in enumerate(village["entities"]) if e.get("tag") == "player")
+    index, player = next((i, e) for i, e in enumerate(village["entities"]) if is_player_payload(e))
     player = village["entities"][index] = {**walking(player, HD_HERO), "id": player["id"]}
     player["x"], player["y"] = _at(16.0, 1.5)
     player["y"] += FEET_48
@@ -229,7 +230,7 @@ def build(root: Path, bundled: Callable[[str], Path | None], person: dict[str, A
     inside["entities"].append(tomas)
     # Inside, the player starts and arrives at INSIDE_ARRIVAL: in view and clear of the exit door.
     for e in inside["entities"]:
-        if e.get("tag") == "player":
+        if is_player_payload(e):
             e["x"], e["y"], e["elevation"] = INSIDE_ARRIVAL[0] * PX, INSIDE_ARRIVAL[1] * PX + FEET_48, 0.1 * PX
     # A door in each doorway: the cottage's (its arrival 3 m south, outside) and the inside's south one.
     village, inside = ops.link_rooms(village, "start", "Village", _at(*COTTAGE_DOOR), inside, inside_key, "Cottage",

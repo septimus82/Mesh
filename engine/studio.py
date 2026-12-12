@@ -28,6 +28,7 @@ from engine import project_ops as ops
 from engine.action_runtime.registry import dispatch_action
 from engine.diagnostics import error as diag_error
 from engine.hd2d import settings as hd2d_settings
+from engine.player_identity import find_player_sprite, is_player_payload
 from engine.prefabs import get_prefab_manager
 from engine.route_check import route_problems
 from engine.scene_lifecycle_controller import leave_room
@@ -1021,7 +1022,7 @@ class Studio(InspectorMixin, SoundMixin):
         if entity is None:
             self._say("Select an object to copy.", ok=False)
             return
-        if entity.get("tag") == "player":
+        if is_player_payload(entity):
             self._say("A room has one player; the player can't be copied.", ok=False)
             return
         self.clipboard = copy.deepcopy(entity)
@@ -1173,7 +1174,7 @@ class Studio(InspectorMixin, SoundMixin):
 
     def add_door_to(self, key: str, at: tuple[float, float]) -> None:
         target_scene = self.project.scene(key)
-        player = next((e for e in ops.entities(target_scene) if e.get("tag") == "player"), None)
+        player = next((e for e in ops.entities(target_scene) if is_player_payload(e)), None)
         # The far door goes above-right of that room's player, so its arrival spot (below the
         # door) lands at the player's height rather than off the map or in a wall.
         far = (float(player["x"]) + 128.0, float(player["y"]) + 96.0) if player else (256.0, 224.0)
@@ -2850,8 +2851,7 @@ class Studio(InspectorMixin, SoundMixin):
                             "light": handle.get("light")})
         play = None
         if self.mode == "play":
-            player = next((s for s in self.window.scene_controller.all_sprites
-                           if (getattr(s, "mesh_entity_data", None) or {}).get("tag") == "player"), None)
+            player = find_player_sprite(self.window.scene_controller)
             box = getattr(self.window.ui_controller, "dialogue_box", None)
             active = getattr(box, "is_active", False)
             active = active() if callable(active) else active

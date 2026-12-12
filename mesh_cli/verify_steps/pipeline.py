@@ -1694,15 +1694,15 @@ def run_verify_steps(state: VerifyStepContext) -> None:
                     )
                 )
 
+                from engine.player_identity import is_player_payload  # noqa: PLC0415
+
                 def _find_player_pos(scene_payload: dict[str, Any], *, scene_path: str) -> tuple[float, float]:
                     entities = scene_payload.get("entities")
                     if isinstance(entities, list):
                         for e in entities:
                             if not isinstance(e, dict):
                                 continue
-                            pid = e.get("prefab_id")
-                            tags = e.get("tags")
-                            if pid == "player" or (isinstance(tags, list) and "player" in tags):
+                            if is_player_payload(e):
                                 return _coerce_xy_pair(
                                     e,
                                     default=(0.0, 0.0),

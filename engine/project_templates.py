@@ -9,6 +9,7 @@ from typing import Any
 
 from . import json_io
 from .logging_tools import get_logger
+from .player_identity import is_player_payload
 
 _LOG = get_logger("engine.project_templates")
 
@@ -230,7 +231,7 @@ def _apply_adventure(root: Path) -> None:
 
     world = json.loads((root / "packs/core_regions/worlds/main.json").read_text(encoding="utf-8"))
     world["scenes"]["start"]["label"] = "Village"
-    player = next(e for e in village["entities"] if e.get("tag") == "player")
+    player = next(e for e in village["entities"] if is_player_payload(e))
     world, house, house_key, house_path = ops.new_room(world, "House", "packs/core_regions/scenes", player)
     house, house_map, house_skeleton = ops.add_map(house, house_path, width=14, height=10, ground=wood, border=wood_wall)
     _write_json(root / house_map, house_skeleton)
