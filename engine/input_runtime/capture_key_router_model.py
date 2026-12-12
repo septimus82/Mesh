@@ -1368,7 +1368,7 @@ def build_route_table() -> tuple[RouteSpec, ...]:
             action_id="capture.overlay.scene_inspector.toggle",
             when=_when_always,
         ),
-        # Gameplay save/load actions that remain reachable even with routed F9/F10 debug keys.
+        # Gameplay save/load actions that remain reachable even with the routed F9 debug key.
         RouteSpec(
             scope=SCOPE_GLOBAL,
             combo=KeyCombo(key=key.F5, mods=key.MOD_CTRL),

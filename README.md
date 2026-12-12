@@ -158,7 +158,8 @@ The engine supports HD-2D style rendering with:
 - **Faux sprite outlines** (rim light) for readability when enabled.
 - **Two sort modes**: `y_sort` (classic top-down) and `explicit_z` (manual depth control).
 
-Press `F3` in-game to toggle the HD-2D debug overlay showing entity render order.
+Press `F3` in-game to toggle the debug HUD (the room, the player's position, recent events). `Shift+F3` toggles debug
+mode, with its FPS/camera overlay; `Ctrl+F3` toggles the editor's palette mode.
 
 ### Layers
 
@@ -185,7 +186,7 @@ python .\main.py
 
 On boot, the engine loads `main_menu_scene` if it is set in `config.json`; otherwise it loads `start_scene`. The current config starts in `packs/core_regions/scenes/Ridge Outpost_hub.json`.
 
-The window should display the configured start scene, the player sprite can be moved with WASD, and the camera follows the player (clamped to the scene's world bounds when defined). Press `F3` to toggle debug mode and the FPS/camera overlay.
+The window should display the configured start scene, the player sprite can be moved with WASD, and the camera follows the player (clamped to the scene's world bounds when defined). Press `F3` to toggle the debug HUD, and `Shift+F3` to toggle debug mode and its FPS/camera overlay.
 
 ## Save & Load System
 
