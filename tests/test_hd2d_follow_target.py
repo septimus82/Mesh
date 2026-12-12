@@ -139,7 +139,8 @@ def hidden_view(files: dict[str, bytes], body: Any) -> None:
 @pytest.mark.parametrize("own", [1, 2])
 def test_a_client_window_follows_its_own_avatar(own: int) -> None:
     """Two player-tagged avatars far apart in one HD-2D room: the window of the client that is ``own`` looks at its
-    own, whichever is first (and a client with no avatar of its own yet gets the tag's, as single-player does)."""
+    own, whichever is first. A client with no avatar of its own follows nobody: the default follow is the game's
+    player, never a peer's avatar (TD2-S5b item 1; it followed the first tagged avatar, a peer's)."""
     pytest.importorskip("arcade")
     positions = {1: (160.0, 300.0, 0.0, "ground"), 2: (700.0, 300.0, 0.0, "ground")}  # (x, y, elevation, floor)
 
@@ -149,7 +150,7 @@ def test_a_client_window_follows_its_own_avatar(own: int) -> None:
         view.sync(None, positions, None, 0.1)
         view.scene.entities.apply_pending_ops(view.scene)  # (what the client's draw does next)
         assert renderer.camera_target is None
-        assert renderer.followed() is view.avatars[1], "no explicit target: the first tagged avatar"
+        assert renderer.followed() is None, "no explicit target and no avatar of its own: never a peer's"
         view.sync(None, positions, own, 0.1)
         mine, other = view.avatars[own], view.avatars[3 - own]
         mine_x, other_x = mine.center_x / PIXELS_PER_METRE, other.center_x / PIXELS_PER_METRE
@@ -165,11 +166,11 @@ def test_a_client_window_follows_its_own_avatar(own: int) -> None:
             view.draw(0.1)
         assert abs(renderer.camera.target[0] - mine_x) > 5
         assert renderer.camera.target[0] == pytest.approx(450.0 / PIXELS_PER_METRE, abs=0.05)
-        view.scene.entities.enqueue_despawn(mine)  # (destroyed under the renderer, still set: the tag's, no stale sprite)
+        view.scene.entities.enqueue_despawn(mine)  # (destroyed under the renderer, still set: no stale sprite, no peer)
         view.scene.entities.apply_pending_ops(view.scene)
-        assert renderer.camera_target is mine and renderer.followed() is other
+        assert renderer.camera_target is mine and renderer.followed() is None
         view.sync(None, {3 - own: positions[3 - own]}, own, 0.1)  # (and the client drops it: unset)
-        assert renderer.camera_target is None and renderer.followed() is other
+        assert renderer.camera_target is None and renderer.followed() is None
 
     hidden_view(crossing_files(), check)
 
