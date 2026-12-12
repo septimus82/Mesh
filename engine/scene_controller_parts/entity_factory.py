@@ -244,11 +244,6 @@ def _create_behaviour_instances(self, sprite: Any, names: list[str], config_root
             continue
         setattr(behaviour, "mesh_behaviour_type", behaviour_name)
         setattr(behaviour, "mesh_behaviour_index", index)
-        current_config = getattr(behaviour, "config", None)
-        if isinstance(current_config, dict):
-            current_config.update(config_for_behaviour)
-        else:
-            setattr(behaviour, "config", dict(config_for_behaviour))
         room_memory.bind_facts(self, sprite, behaviour)  # (what already happened to it here, before its first update)
         runtime_instances.append(behaviour)
     return runtime_instances

@@ -37,8 +37,6 @@ def dispatch_global_action(
         return _handle_debug_undo(window)
     if action_id == "capture.debug.redo":
         return _handle_debug_redo(window)
-    if action_id == "capture.debug.monster_battle.start":
-        return _handle_debug_monster_battle_start(window)
     if action_id == "capture.palette.toggle":
         return _handle_palette_toggle(window)
     if action_id == "capture.scene.reload":
@@ -55,8 +53,6 @@ def dispatch_global_action(
         return _handle_savegame_save(window)
     if action_id == "capture.savegame.load_or_play":
         return _handle_savegame_load_or_play(window)
-    if action_id == "capture.debug.ai_toggle_or_stop":
-        return _handle_ai_toggle_or_stop(window, controller)
     if action_id == "capture.overlay.encounter_debug.toggle":
         return _handle_encounter_debug_toggle(window)
     if action_id == "capture.overlay.scene_inspector.toggle":
@@ -67,6 +63,8 @@ def dispatch_global_action(
         return _handle_copy_hover_coords(window)
     if action_id == "capture.debug.toggle_selection_lock":
         return _handle_toggle_selection_lock(window)
+    if action_id == "capture.debug.batching.toggle":
+        return _handle_batching_toggle(window)
     if action_id == "capture.settings.toggle":
         return _handle_settings_toggle(window)
     if action_id == "capture.action.save_game":
@@ -145,7 +143,7 @@ def _handle_profiler_toggle(window: Any) -> bool:
 def _handle_debug_toggle(window: Any, controller: Any) -> bool:
     from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
 
-    # F3 debug mode unlocks every scene-writing tool (save, save as, create, tile/entity paint, capture): never in a
+    # Shift+F3 debug mode unlocks every scene-writing tool (save, save as, create, tile/entity paint, capture): never in a
     # game launch (#664). It can always be turned off.
     if not window.show_debug and not dev_tools_allowed(window):
         controller._log_debug("[Mesh][Debug] debug mode ignored: developer tools are off in a game launch")
@@ -167,14 +165,6 @@ def _handle_debug_redo(window: Any) -> bool:
     redoer = getattr(window, "redo", None)
     if callable(redoer):
         redoer()
-        return True
-    return False
-
-
-def _handle_debug_monster_battle_start(window: Any) -> bool:
-    starter = getattr(window, "start_debug_monster_battle", None)
-    if callable(starter):
-        starter()
         return True
     return False
 
@@ -307,19 +297,6 @@ def _handle_savegame_load_or_play(window: Any) -> bool:
     return True
 
 
-def _handle_ai_toggle_or_stop(window: Any, controller: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
-    session = getattr(editor, "play_session", None) if editor is not None else None
-    if session is not None and getattr(session, "is_playing", False):
-        stopper = getattr(editor, "stop_playing", None)
-        if callable(stopper):
-            stopper()
-        return True
-    window.ai_debug_overlay_enabled = not window.ai_debug_overlay_enabled
-    controller._log_debug(f"[Mesh][Debug] AI Overlay = {window.ai_debug_overlay_enabled}")
-    return True
-
-
 def _handle_encounter_debug_toggle(window: Any) -> bool:
     overlay = getattr(window, "encounter_debug_overlay", None)
     toggle = getattr(overlay, "toggle", None)
@@ -394,6 +371,21 @@ def _handle_toggle_selection_lock(window: Any) -> bool:
             logger("[Authoring] Selection cleared")
         else:
             logger(f"[Authoring] Selection locked: {selected}")
+    return True
+
+
+def _handle_batching_toggle(window: Any) -> bool:
+    """Ctrl+Shift+F9: render batching, a state-changing debug key (S1 D4). Outside a debug developer launch the key
+    passes on, as it did before it had a route."""
+    from engine.game_runtime.input_dispatch import _debug_keys_on  # noqa: PLC0415
+
+    if not _debug_keys_on(window):
+        return False
+    enabled = not bool(getattr(window, "render_batching_enabled", False))
+    window.render_batching_enabled = enabled
+    window.render_culling_enabled = enabled
+    window.tilemap_batching_enabled = enabled
+    window.console_log(f"Sprite batching {'enabled' if enabled else 'disabled'}")
     return True
 
 

@@ -1,8 +1,8 @@
 """#664: a game launch has no developer tools, through the real keys of a real (hidden) GameWindow.
 
-In an exported game the console's ``dumpstate <path>`` overwrote any file the player could write, and F3 debug mode
-(then Ctrl+Shift+S, Ctrl+S, or tile/entity paint, or the Ctrl+F1 palette) saved the room over the shipped one so the
-game no longer started. The console and debug mode now open only where ``dev_tools_allowed``: ``mesh play`` (launch
+In an exported game the console's ``dumpstate <path>`` overwrote any file the player could write, and debug mode
+(Shift+F3, plain F3 until TD2-S8; then Ctrl+Shift+S, Ctrl+S, or tile/entity paint, or the Ctrl+F1 palette) saved the
+room over the shipped one so the game no longer started. The console and debug mode now open only where ``dev_tools_allowed``: ``mesh play`` (launch
 mode "play"), ``mesh edit`` (launch mode "editor"), MESH_LEGACY_EDITOR=1. A game as players run it has neither.
 """
 
@@ -60,7 +60,7 @@ def _persist(window: Any) -> None:
 
 def _paint_then_persist(window: Any, toggle: int) -> None:
     key = optional_arcade.arcade.key
-    _press(window, key.F3)
+    _press(window, key.F3, key.MOD_SHIFT)  # (Shift+F3: debug mode)
     _press(window, toggle)
     for x, y in ((160, 100), (100, 80), (220, 120)):
         window.dispatch_event("on_mouse_press", x, y, optional_arcade.arcade.MOUSE_BUTTON_LEFT, 0)
@@ -99,14 +99,14 @@ def test_f3_debug_never_turns_on_in_a_game_launch_so_the_room_is_never_saved(
     key = optional_arcade.arcade.key
     try:
         if route == "persist":
-            _press(window, key.F3)
+            _press(window, key.F3, key.MOD_SHIFT)  # (Shift+F3: debug mode)
             _persist(window)
         elif route == "tile_paint":
             _paint_then_persist(window, key.F11)
         elif route == "entity_paint":
             _paint_then_persist(window, key.HOME)
         else:  # Ctrl+F1 command palette: arm, then save
-            _press(window, key.F3)
+            _press(window, key.F3, key.MOD_SHIFT)  # (Shift+F3: debug mode)
             for query in ("scene.persist_arm", "scene.persist"):
                 _press(window, key.F1, key.MOD_CTRL)
                 _type(window, query)
@@ -141,7 +141,7 @@ def test_dev_launches_keep_the_console_and_debug_mode(tmp_path: Path, monkeypatc
         _press(window, key.GRAVE)
         assert window.console_controller.active is True
         _press(window, key.GRAVE)
-        _press(window, key.F3)
+        _press(window, key.F3, key.MOD_SHIFT)  # (Shift+F3: debug mode)
         assert window.show_debug is True
     finally:
         _close(window)

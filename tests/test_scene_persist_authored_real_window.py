@@ -1,4 +1,4 @@
-"""#665: a developer launch's F3 room save (Ctrl+Shift+S, Ctrl+S), also after F11 tile paint or HOME entity paint,
+"""#665: a developer launch's debug-mode room save (Ctrl+Shift+S, Ctrl+S), also after F11 tile paint or HOME entity paint,
 wrote the loader's runtime tilemap fields (a machine-absolute ``tilemap.resolved_path``, an empty ``tilemap.layers``
 beside inline ``tile_layers``) back into the room, so the next load failed ``scene.schema.json`` and the developer's
 room no longer started. The save now keeps only authored fields and checks the result against the schema the loader
@@ -77,7 +77,7 @@ def test_a_dev_launch_room_save_writes_a_room_that_still_loads(
     key = optional_arcade.arcade.key
     try:
         if route == "persist":
-            _press(window, key.F3)
+            _press(window, key.F3, key.MOD_SHIFT)  # (Shift+F3: debug mode)
             window.scene_controller._loaded_scene_source_data["entities"][0]["x"] = 96.0  # (an edit worth saving)
             _persist(window)
         else:
@@ -107,7 +107,7 @@ def test_a_payload_the_loader_would_reject_is_refused_and_the_room_is_untouched(
     before = room.read_bytes()
     key = optional_arcade.arcade.key
     try:
-        _press(window, key.F3)
+        _press(window, key.F3, key.MOD_SHIFT)  # (Shift+F3: debug mode)
         window.scene_controller._loaded_scene_source_data["tilemap"]["tile_size"] = 16  # (not a tilemap field)
         _persist(window)
         out = capsys.readouterr().out

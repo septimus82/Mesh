@@ -274,7 +274,7 @@ def test_only_the_newest_reports_are_listed_and_all_are_counted(studio: _Studio)
     assert [r["code"] for r in out["reported"]] == [f"test.many_{i}" for i in range(runtime_debug.DIAGNOSTICS_MAX + 4, 4, -1)]
 
 
-@pytest.mark.parametrize("error_type", [RuntimeError, TypeError])  # (TypeError: after the no-config retry fails too)
+@pytest.mark.parametrize("error_type", [RuntimeError, TypeError])  # (TypeError: never retried without config, C-04)
 def test_a_behaviour_that_fails_to_start_is_in_the_snapshot(
     studio: _Studio, monkeypatch: pytest.MonkeyPatch, error_type: type[Exception]
 ) -> None:
