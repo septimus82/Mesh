@@ -232,12 +232,8 @@ class EditorKeybindsController:
                 toggle_focus()
                 return True
             return True
-        page_up_key = getattr(optional_arcade.arcade.key, "PAGE_UP", None)
-        if page_up_key is None:
-            page_up_key = getattr(optional_arcade.arcade.key, "PAGEUP", None)
-        page_down_key = getattr(optional_arcade.arcade.key, "PAGE_DOWN", None)
-        if page_down_key is None:
-            page_down_key = getattr(optional_arcade.arcade.key, "PAGEDOWN", None)
+        page_up_key = getattr(optional_arcade.arcade.key, "PAGEUP", None)  # (arcade 3\'s name)
+        page_down_key = getattr(optional_arcade.arcade.key, "PAGEDOWN", None)  # (arcade 3\'s name)
         return_key = getattr(optional_arcade.arcade.key, "RETURN", optional_arcade.arcade.key.ENTER)
         ctrl_n_key = getattr(optional_arcade.arcade.key, "N", None)
         ctrl_p_key = getattr(optional_arcade.arcade.key, "P", None)
