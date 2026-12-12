@@ -47,6 +47,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
     from engine.persistence_io import write_json_atomic
     from engine.scene_loader import SceneLoader
     from engine.scene_serializer import compact_scene_payload
+    from engine.tooling.world_scenes import WorldSceneError, world_scene_resolver
     from engine.tooling_runtime.macro_assets import load_macro_asset, parse_macro_asset, validate_macro_asset
 
     from . import legacy_impl as legacy_mod
@@ -160,6 +161,17 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
         print(f"[Mesh][CLI] Error: world.scenes must be an object: {normalize_scene_path(world_path)}")
         return 1
 
+    # Every file it reads or writes, found in the world's own project (S9c, owner decision 2026-12-09): the from-scene,
+    # stamp and door macro must be there, the new room is made there. Placed before anything is written; what can't be
+    # (a world in no project, a reference missing from it or outside it) is refused, named, with nothing changed.
+    try:
+        existing = world_scene_resolver(resolved_world)
+        from_file, stamp_file, macro_file = existing(from_scene), existing(stamp_path), existing(door_macro)
+        to_file = world_scene_resolver(resolved_world, missing_ok=True)(to_scene)
+    except WorldSceneError as exc:
+        print(f"[Mesh][CLI] Error: {exc}")
+        return 1
+
     def _world_key_for_path(scene_path: str) -> str:
         wanted = normalize_scene_path(scene_path)
         for k, v in scenes_map.items():
@@ -199,11 +211,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
                 out[sid.strip()] = (0.0, 0.0)
         return out
 
-    def _read_scene_payload(scene_path: str) -> dict[str, Any] | None:
-        resolved = resolve_path(scene_path)
-        if not resolved.exists():
-            print(f"[Mesh][CLI] Error: scene not found: {normalize_scene_path(scene_path)}")
-            return None
+    def _read_scene_payload(scene_path: str, resolved: Path) -> dict[str, Any] | None:
         try:
             payload = json.loads(resolved.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -215,7 +223,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
             return None
         return payload
 
-    from_scene_payload = _read_scene_payload(from_scene)
+    from_scene_payload = _read_scene_payload(from_scene, from_file)
     if from_scene_payload is None:
         return 1
     from_spawns = _spawn_points(from_scene_payload)
@@ -233,7 +241,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
 
     # Load door macro spec for strict arg handling.
     try:
-        macro_payload = load_macro_asset(door_macro)
+        macro_payload = load_macro_asset(str(macro_file))
         issues = validate_macro_asset(macro_payload, rel_path=normalize_scene_path(door_macro))
         if issues:
             first = issues[0]
@@ -276,8 +284,8 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
     # Track writes (unique files whose contents changed at least once).
     tracked_paths: dict[str, Path] = {
         "world": resolved_world,
-        "from_scene": resolve_path(from_scene),
-        "to_scene": resolve_path(to_scene),
+        "from_scene": from_file,
+        "to_scene": to_file,
     }
     snapshots: dict[str, bytes | None] = {k: (p.read_bytes() if p.exists() else None) for k, p in tracked_paths.items()}
     wrote_files: set[str] = set()
@@ -296,7 +304,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
     if not tracked_paths["to_scene"].exists():
         created_scene = True
         create_ns = argparse.Namespace(
-            scene_path=to_scene,
+            scene_path=str(to_file),
             width=grid_w,
             height=grid_h,
             tile_w=tile_w,
@@ -313,7 +321,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
 
     # 2) Ensure tilemap dims/layers.
     init_ns = argparse.Namespace(
-        scene_path=to_scene,
+        scene_path=str(to_file),
         width=grid_w,
         height=grid_h,
         tile_w=tile_w,
@@ -329,8 +337,8 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
 
     # 3) Apply stamp into to-scene.
     stamp_ns = argparse.Namespace(
-        scene_path=to_scene,
-        stamp=stamp_path,
+        scene_path=str(to_file),
+        stamp=str(stamp_file),
         x=int(origin_x),
         y=int(origin_y),
         id_prefix=id_prefix,
@@ -341,12 +349,12 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
     _note_changes()
 
     # 4) Add both scenes into the world (idempotent).
-    add_from_ns = argparse.Namespace(world_path=world_path, key=from_key, path=from_scene)
+    add_from_ns = argparse.Namespace(world_path=str(resolved_world), key=from_key, path=from_scene)
     rc = legacy_mod._handle_world_add_scene(add_from_ns)
     if rc != 0:
         return rc
     _note_changes()
-    add_to_ns = argparse.Namespace(world_path=world_path, key=to_key, path=to_scene)
+    add_to_ns = argparse.Namespace(world_path=str(resolved_world), key=to_key, path=to_scene)
     rc = legacy_mod._handle_world_add_scene(add_to_ns)
     if rc != 0:
         return rc
@@ -354,7 +362,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
 
     # 5) Link scenes (bidirectional) via SceneTransition entities.
     link_ns = argparse.Namespace(
-        world_path=world_path,
+        world_path=str(resolved_world),
         from_key=from_key,
         to_key=to_key,
         from_scene=from_scene,
@@ -367,8 +375,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
         to_spawn=to_spawn_id,
         bidirectional=True,
     )
-    # ponytail: the current content roots, like steps 1-4, so one project is written; S9b-D4 (owner decision pending)
-    rc = world_commands._handle_world_link_scenes(link_ns, resolve_from_cwd_roots=True)
+    rc = world_commands._handle_world_link_scenes(link_ns)  # (it finds both scenes in the world's project, as above)
     if rc != 0:
         return rc
     _note_changes()
@@ -396,7 +403,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
 
         primary_entity_id = scene_commands._default_transition_entity_id(from_scene, to_key, float(from_x), float(from_y))
 
-    resolved_from = resolve_path(from_scene)
+    resolved_from = from_file
     before_payload = json.loads(resolved_from.read_text(encoding="utf-8"))
     if not isinstance(before_payload, dict):
         print(f"[Mesh][CLI] Error: scene JSON root must be an object: {normalize_scene_path(from_scene)}")
@@ -406,7 +413,7 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
         after_payload, report_payload = scene_commands._compute_scene_macro_apply(
             scene_payload=before_payload,
             scene_path=from_scene,
-            macro_path=door_macro,
+            macro_path=str(macro_file),
             raw_args=raw_args,
             anchor_override=anchor_override,
             primary_entity_id=primary_entity_id,

@@ -1,8 +1,9 @@
 """Where a world's scene references point, for the commands that write those scenes (S9b, owner decision 2026-12-09).
 
 ``polish --compact-scenes``, ``auto-wire-transitions --apply`` and ``world link-scenes`` are given a world file and
-write the scenes it lists. A relative reference resolves in the world's own project: the project that owns the world
-file (``project_ownership.project_root``, the lookup the write guard uses), through that project's content roots
+write the scenes it lists; ``room scaffold`` (S9c) also finds its new room, stamp and door macro there. A relative
+reference resolves in the world's own project: the project that owns the world file
+(``project_ownership.project_root``, the lookup the write guard uses), through that project's content roots
 (``engine.paths.project_content_roots``), as the engine resolves it when that project is open. Never through the
 current folder, ``MESH_REPO_ROOT`` or the content roots of the project the command runs in.
 
@@ -39,8 +40,9 @@ def world_project_roots(world_file: str | Path) -> tuple[Path, list[Path]]:
     return project, project_content_roots(project)
 
 
-def world_scene_resolver(world_file: str | Path) -> Callable[[str], Path]:
-    """A function resolving one scene reference of ``world_file`` in the world's project (or raising)."""
+def world_scene_resolver(world_file: str | Path, *, missing_ok: bool = False) -> Callable[[str], Path]:
+    """A function resolving one scene reference of ``world_file`` in the world's project (or raising). ``missing_ok``:
+    a reference with no file yet (a scene to create) resolves where it would be made, still inside the project."""
     from engine.editor.project_ownership import project_root  # noqa: PLC0415
 
     world = Path(world_file).resolve()
@@ -48,11 +50,11 @@ def world_scene_resolver(world_file: str | Path) -> Callable[[str], Path]:
 
     def resolve(ref: str) -> Path:
         path = resolve_path(ref, roots=roots)
-        if not path.is_file():
-            raise WorldSceneError(f"the world {world} lists the scene {ref!r}, which isn't in its project {project} "
+        if not (path.is_file() or (missing_ok and not path.exists())):
+            raise WorldSceneError(f"the world {world} refers to {ref!r}, which isn't in its project {project} "
                                   f"(no file at {path}); nothing was changed")
         if project_root(path) != project:
-            raise WorldSceneError(f"the world {world} lists the scene {ref!r}, which resolves outside its project "
+            raise WorldSceneError(f"the world {world} refers to {ref!r}, which resolves outside its project "
                                   f"{project} (to {path}); nothing was changed")
         return path
 

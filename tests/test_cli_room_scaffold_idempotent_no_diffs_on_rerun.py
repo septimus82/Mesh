@@ -5,6 +5,8 @@ import mesh_cli
 
 
 def test_cli_room_scaffold_idempotent_no_diffs_on_rerun(tmp_path: Path, capsys) -> None:
+    # tmp_path is the world's project (room scaffold finds its files there and refuses a world in none: S9c)
+    (tmp_path / "config.json").write_text("{}\n", encoding="utf-8")
     world_path = tmp_path / "world.json"
     from_scene = tmp_path / "from.json"
     to_scene = tmp_path / "to_room.json"

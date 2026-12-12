@@ -81,16 +81,16 @@ def _found(value: object) -> list[Path]:
     return [resolve_path(value.strip())]
 
 
-def _in_world(world_file: Path, refs: list[object] | None = None) -> list[Path]:
-    """Scenes of a world, found as the world commands find them (``engine.tooling.world_scenes``, S9b): ``refs``, or
-    every scene it lists. If the command will refuse them (a world in no project or unreadable, a scene not in the
-    world's project), the world's own path: the command writes nothing then."""
+def _in_world(world_file: Path, refs: list[object] | None = None, *, missing_ok: bool = False) -> list[Path]:
+    """Scenes of a world, found as the world commands find them (``engine.tooling.world_scenes``, S9b): ``refs``
+    (``missing_ok``: ones the command may create), or every scene it lists. If the command will refuse them (a world
+    in no project or unreadable, a scene not in the world's project), the world's own path: it writes nothing then."""
     from engine.tooling import world_scenes  # noqa: PLC0415
 
     try:
         if refs is None:
             return list(world_scenes.world_scene_files(world_file).values())
-        resolve = world_scenes.world_scene_resolver(world_file)
+        resolve = world_scenes.world_scene_resolver(world_file, missing_ok=missing_ok)
         return [resolve(ref.strip()) for ref in refs if isinstance(ref, str) and ref.strip()]
     except (OSError, ValueError):  # (WorldSceneError is a ValueError, and so is unreadable JSON)
         return [world_file]
@@ -120,6 +120,12 @@ def _auto_wire(a: argparse.Namespace) -> list[Path]:
 def _link_scenes(a: argparse.Namespace) -> list[Path]:
     world = _found(a.world_path)
     return _in_world(world[0], [a.from_scene, a.to_scene]) if world else []
+
+
+def _room_scaffold(a: argparse.Namespace) -> list[Path]:
+    # the world, its from-scene and the new room, found in the world's project as room scaffold finds them (S9c)
+    world = _found(a.world)
+    return [*world, *_in_world(world[0], [a.from_scene, a.to_scene], missing_ok=True)] if world else []
 
 
 def _schema_fix_ids(a: argparse.Namespace) -> list[Path]:
@@ -162,7 +168,7 @@ DESTINATIONS: dict[str, Callable[[argparse.Namespace], list[Path]]] = {
     "init-content-pack": _new_pack,
     "world add-scene": lambda a: _found(a.world_path),
     "world link-scenes": _link_scenes,
-    "room scaffold": lambda a: [*_found(a.world), *_found(a.from_scene), *_found(a.to_scene)],
+    "room scaffold": _room_scaffold,
     "sprite import-sheet": lambda a: _given(a.out),
     "sprite import-aseprite": lambda a: _given(a.out),
     "assets fix-missing": _fix_missing,

@@ -480,6 +480,9 @@ Tooling helpers:
   - `world link-scenes`, `auto-wire-transitions --apply` and `polish --compact-scenes` find the world's scenes in the
     world's own project (the folder with its `config.json`, through its `content_roots`), wherever you run them from.
     A world outside a project, or a scene not in its project, is refused and nothing is written.
+  - `room scaffold` does the same for every file it uses: `--from-scene`, `--to-scene`, `--to-stamp` and `--door-macro`
+    are found in the `--world` file's project (the new room is made there). A world outside a project, or any of them
+    missing from that project or outside it, is refused by name before anything is written.
 
 Example workflow (blank grid then stamp a room):
 
