@@ -134,8 +134,8 @@ class EditorAssetBrowserController:
 
     def handle_asset_browser_input(self, key: int, modifiers: int) -> bool:
         tab_key = getattr(optional_arcade.arcade.key, "TAB", None)
-        page_up_key = getattr(optional_arcade.arcade.key, "PAGEUP", None)  # (arcade 3\'s name)
-        page_down_key = getattr(optional_arcade.arcade.key, "PAGEDOWN", None)  # (arcade 3\'s name)
+        page_up_key = getattr(optional_arcade.arcade.key, "PAGEUP", None)  # (arcade 3's name)
+        page_down_key = getattr(optional_arcade.arcade.key, "PAGEDOWN", None)  # (arcade 3's name)
         home_key = getattr(optional_arcade.arcade.key, "HOME", None)
         end_key = getattr(optional_arcade.arcade.key, "END", None)
         return_key = getattr(optional_arcade.arcade.key, "RETURN", optional_arcade.arcade.key.ENTER)

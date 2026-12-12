@@ -42,3 +42,12 @@ def test_a_page_key_in_a_focused_search_goes_to_its_panel(name: str) -> None:
     page = getattr(optional_arcade.arcade.key, name)
     assert handle_pre_routed_keys(controller, page, 0) is True
     assert sent == [page]
+
+
+def test_page_keys_name_their_shortcuts() -> None:
+    """A keymap override "PageUp" / "Ctrl+PageDown" matches the key (the resolver named them by PAGE_UP: "")."""
+    from engine.editor.shortcut_resolver_model import normalize_shortcut_event
+
+    key = optional_arcade.arcade.key
+    assert normalize_shortcut_event(key.PAGEUP, 0) == "PageUp"
+    assert normalize_shortcut_event(key.PAGEDOWN, key.MOD_CTRL) == "Ctrl+PageDown"

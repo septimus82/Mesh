@@ -256,8 +256,8 @@ class EditorSceneBrowseController:
             return False
 
         overlay = self._get_scene_browser_overlay()
-        page_up_key = getattr(optional_arcade.arcade.key, "PAGEUP", None)  # (arcade 3\'s name)
-        page_down_key = getattr(optional_arcade.arcade.key, "PAGEDOWN", None)  # (arcade 3\'s name)
+        page_up_key = getattr(optional_arcade.arcade.key, "PAGEUP", None)  # (arcade 3's name)
+        page_down_key = getattr(optional_arcade.arcade.key, "PAGEDOWN", None)  # (arcade 3's name)
         ctrl_n_key = getattr(optional_arcade.arcade.key, "N", None)
         ctrl_p_key = getattr(optional_arcade.arcade.key, "P", None)
         if modifiers & optional_arcade.arcade.key.MOD_CTRL:
