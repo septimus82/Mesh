@@ -143,7 +143,9 @@ def test_a_room_rebuilt_in_one_frame_gives_its_new_hero_the_players_stats(arena:
 
     from engine.player_identity import find_player_sprite
 
-    _enter(arena, "tag player")
+    tag, behaviours = HEROES["tag player"]  # (the goblin made first: the hero is the last to join its layer)
+    arena.write_room(_entity("goblin", 90, "enemy", ["Health", "Combat"]), _entity("hero", 50, tag, behaviours))
+    arena.enter()
     ctrl = arena.controller
     ctrl.mesh_tick = getattr(ctrl, "mesh_tick", 0) + 1  # (a frame: the HUD's walk finds the hero)
     old = arena.by_id("hero")
