@@ -13,6 +13,7 @@ See docs/networking/n8_persistent_characters.md.
 Local administration (the server's owner, on the server's machine)::
 
     python -m mesh_net.characters new-store STORE
+    python -m mesh_net.characters new-store STORE --disposable   # test values only: the only kind a LAN server serves
     python -m mesh_net.characters create STORE "Ada" --key-file ada.json   # the key is written there, never printed
     python -m mesh_net.characters list STORE
     python -m mesh_net.characters backup STORE COPY
@@ -122,8 +123,11 @@ def _hash(key: str) -> bytes:
 class CharacterStore:
     """One server's characters. Used from one thread (sqlite3 enforces it); every write is a single transaction."""
 
-    def __init__(self, path: str | Path, *, create: bool = False) -> None:
+    def __init__(self, path: str | Path, *, create: bool = False, disposable: bool = False) -> None:
+        """``disposable`` (with ``create``): mark the new store as holding test characters only (a ``disposable`` row
+        in its meta table, read back as ``self.disposable``), the only kind ``mesh_net.server --lan`` serves."""
         self.path = Path(path)
+        self.disposable = False
         self.stack_limits: Mapping[str, int] = {}  # item id -> most one character may hold (the world sets it)
         self.unlock_keys: frozenset[str] = frozenset()  # the progression keys the world's rules define
         self.fault: Callable[[str], None] | None = None  # tests: called at "before_commit" and "after_commit"
@@ -143,7 +147,7 @@ class CharacterStore:
         except sqlite3.Error as exc:
             raise StoreUnavailable(f"cannot open {self.path}: {exc}") from exc
         try:
-            self._prepare(create)
+            self._prepare(create, disposable)
         except StoreUnavailable:
             self.conn.close()
             raise
@@ -153,7 +157,7 @@ class CharacterStore:
                 raise StoreUnavailable(f"{self.path} is in use by another server") from exc
             raise StoreUnavailable(f"{self.path} is not a usable character store: {exc}") from exc
 
-    def _prepare(self, create: bool) -> None:
+    def _prepare(self, create: bool, disposable: bool = False) -> None:
         c = self.conn
         # One server per store: the first write takes an exclusive lock that lasts until close(), so another process
         # (a second server, a stale one) cannot read or write the store meanwhile. That is what keeps "one session
@@ -181,6 +185,8 @@ class CharacterStore:
                 for statement in filter(str.strip, _SCHEMA.split(";")):
                     c.execute(statement)
                 c.execute("INSERT INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+                if disposable:
+                    c.execute("INSERT INTO meta VALUES ('disposable', '1')")
             else:
                 c.execute("UPDATE meta SET value = value WHERE key = 'schema_version'")
             c.execute("COMMIT")
@@ -190,6 +196,7 @@ class CharacterStore:
             if "locked" in str(exc):
                 raise StoreUnavailable(f"{self.path} is in use by another server") from exc
             raise StoreUnavailable(f"{self.path} cannot be written: {exc}") from exc
+        self.disposable = c.execute("SELECT 1 FROM meta WHERE key = 'disposable' AND value = '1'").fetchone() is not None
 
     def close(self) -> None:
         self.conn.close()
@@ -355,7 +362,10 @@ class CharacterStore:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m mesh_net.characters", description="Local character store administration")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("new-store").add_argument("store")
+    p = sub.add_parser("new-store")
+    p.add_argument("store")
+    p.add_argument("--disposable", action="store_true", help="test characters only (keys that may cross a LAN "
+                   "unencrypted): the only kind of store mesh_net.server --lan serves")
     p = sub.add_parser("create")
     p.add_argument("store")
     p.add_argument("name")
@@ -376,8 +386,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(entries)} owed in {journal_path(args.store)}; a server opening the store records them")
             return 0
         if args.command == "new-store":
-            CharacterStore(args.store, create=True).close()
-            print(f"created {args.store}")
+            CharacterStore(args.store, create=True, disposable=args.disposable).close()
+            print(f"created {args.store}{' (disposable: test characters only)' if args.disposable else ''}")
             return 0
         store = CharacterStore(args.store)
         try:

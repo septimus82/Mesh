@@ -437,9 +437,14 @@ without a line here.
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
 - **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
-- **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
+- **Multiplayer (experimental)** - co-op server, shared rooms, parties, persistent characters; loopback (127.0.0.1)
+  by default. `--lan ADDRESS` on the server (and `--server ADDRESS --join-secret FILE` on each client) is a test on a
+  trusted private network: this machine's own private IPv4 address only, peers from its subnet only, a per-run join
+  secret (an admission gate, not secure authentication), disposable characters only, UNENCRYPTED (observable on the
+  network); `--metrics FILE` measures a run, `tooling/net_lan_check.py` runs the two-computer test.
+  [networking/lan_testing.md](networking/lan_testing.md)
   A project's own room: `python -m mesh_net.server --project DIR --scene ROOM` and
-  `python -m mesh_net.scene_client --project DIR --scene ROOM` (loopback only). A room it can't run is refused,
+  `python -m mesh_net.scene_client --project DIR --scene ROOM`. A room it can't run is refused,
   naming every reason; what it shows but doesn't run online (dialogue, quests, shops, wandering NPCs...) is printed
   by the server and each window. `--strip-unsupported` is a DEGRADED diagnostic, never real play nor a
   compatibility mode: it shows how much of a refused room the server could run, printing each thing left out as
