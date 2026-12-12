@@ -46,6 +46,7 @@ from engine.hd2d.renderer import Camera, body_corners, fit_view
 from engine.hd2d.settings import PIXELS_PER_METRE, STRUCTURE_SURFACES, parse_hd2d
 from engine.logging_tools import get_logger
 from engine.physics_model import feet_y
+from engine.player_identity import is_player_payload
 from engine.prefabs import get_prefab_manager
 from engine.studio_inspector import LazyRow
 from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, gui
@@ -105,8 +106,7 @@ def game_view(scene: dict[str, Any], aspect: float) -> Camera:
     where the player would otherwise leave the picture."""
     settings = parse_hd2d((scene.get("settings") or {}).get("hd2d") or {}, lenient=True)
     cam = settings.camera
-    player = next((e for e in ops.entities(scene) if e.get("tag") == "player"
-                   or e.get("prefab_id") == ops.PLAYER_PREFAB), None)
+    player = next((e for e in ops.entities(scene) if is_player_payload(e)), None)
     ground = settings.ground
     if player is not None:
         x, y = float(player.get("x", 0)) / PIXELS_PER_METRE, float(player.get("y", 0)) / PIXELS_PER_METRE

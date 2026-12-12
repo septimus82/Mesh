@@ -28,6 +28,7 @@ from typing import Any, Callable, Iterable, Iterator
 from engine import project_ops as ops
 from engine.json_io import json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
+from engine.player_identity import is_player_payload
 from engine.project_save import SaveError, refused, save_documents
 from engine.project_scaffold import ensure_starter_files
 
@@ -241,7 +242,7 @@ class Project:
         for entity in ops.entities(self._room(self.start_key())):
             if entity.get("prefab_id") == ops.PLAYER_PREFAB:
                 return ops.thin_player(entity)
-            if entity.get("tag") == "player":
+            if is_player_payload(entity):
                 return entity
         return None
 
