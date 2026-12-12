@@ -64,6 +64,15 @@ class TransitionFadeOverlay(UIElement):
         self._alpha = 255.0
         self._skip_dt = after_load
 
+    def reset(self) -> None:
+        """No fade: idle and clear, its callback dropped (a session ends or starts: #790, Studio's Stop mid-fade)."""
+        self._state = "idle"
+        self._timer = 0.0
+        self._duration = 0.0
+        self._alpha = 0.0
+        self._on_complete = None
+        self._skip_dt = False
+
     def _invoke_on_complete(self) -> None:
         callback = self._on_complete
         self._on_complete = None

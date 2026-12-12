@@ -161,6 +161,7 @@ class MainMenuOverlay(UIElement):
         self._template_index: int = 0
         self._open_path: str = ""
         self._open_error: str = ""
+        self._start_error: str = ""  # (a new game refused: on the title screen, MAIN-001)
         self._title = optional_arcade.arcade.Text(
             text="MAIN MENU",
             x=0,
@@ -183,6 +184,7 @@ class MainMenuOverlay(UIElement):
         self._project_index = 0
         self.state = "main" if _is_web_runtime() or not self._should_show_project_browser() else "project_browser"
         self._settings_index = 0
+        self._start_error = ""
         self._cache_valid = False
         setattr(self.window, "paused", True)
 
@@ -279,14 +281,15 @@ class MainMenuOverlay(UIElement):
         # (#675: another project starts as New Game does: none of the previous one's progress, nor its room, goes into
         # this one's saves. Choosing the project already open keeps the game going.)
         if Path(root_text).expanduser().resolve() != previous_project:
-            self._reset_session()
+            fresh = self._reset_session()  # (on_project_switched doesn't reset the session again)
             # (#721: until a room of this project loads, the previous one's room is still built: no save or load)
             setattr(self.window, "switch_room_pending", True)
             # (#719: the window's effect presets, perks, lighting, day/night and mods are this project's)
             switched = getattr(self.window, "on_project_switched", None)
             if callable(switched):
                 switched()
-            self._request_start_scene()
+            if fresh:  # (else the last project's game must not reach this one's room or saves: it waits, reported)
+                self._request_start_scene()
             editor = getattr(self.window, "editor_controller", None)
             enqueue = getattr(getattr(self.window, "player_hud", None), "enqueue_toast", None)
             if editor is not None and getattr(editor, "active", False) is True and callable(enqueue):
@@ -540,6 +543,9 @@ class MainMenuOverlay(UIElement):
             prefix = ">" if idx == self._selection_index else " "
             lines.append(f"{prefix} {label}")
         lines.append("")
+        if self._start_error:
+            lines.append(f"Error: {self._start_error}")
+            lines.append("")
 
         input_source = "keyboard_mouse"
         manager = getattr(getattr(self.window, "input_controller", None), "manager", None)
@@ -729,7 +735,8 @@ class MainMenuOverlay(UIElement):
         return False
 
     def _handle_start_game_impl(self) -> None:
-        self._reset_session()
+        if not self._reset_session():
+            return  # (the menu stays open, the refusal on its title screen; the log and the diagnostics have it too)
         if self._request_start_scene():
             self.close()
 
@@ -748,31 +755,29 @@ class MainMenuOverlay(UIElement):
             return True
         return False
 
-    def _reset_session(self) -> None:
-        """What a new game starts with: a clean game state (flags, counters, values: inventory, room memory, quest
-        progress; quests restart as in a fresh game) and none of the demo hints shown. New Game, and a project switch
-        (#675: the previous project's progress was saved into the new project's saves)."""
-        controller = getattr(self.window, "game_state_controller", None)
-        if controller is not None:  # a new game starts clean: flags, counters, values and quests (Watchfire R1)
-            try:
-                if callable(getattr(controller, "replace_state", None)):
-                    controller.replace_state({})  # (which also starts quests as in a fresh game)
-                elif hasattr(getattr(controller, "state", None), "flags"):  # (a state holder without the controller's API)
-                    controller.state.flags = {}
-            except Exception:
-                _log_swallow("MAIN-001", "engine/ui_overlays/main_menu_overlay.py pass-only blanket swallow")
-                pass
-        for key in (
-            "_mesh_demo_complete_endcap_seen",
-            "_mesh_demo_interior_hint_shown",
-            "_mesh_demo_interior_hint_start_time",
-        ):
-            if hasattr(self.window, key):
-                try:
-                    delattr(self.window, key)
-                except Exception:
-                    _log_swallow("MAIN-002", "engine/ui_overlays/main_menu_overlay.py pass-only blanket swallow")
-                    pass
+    def _reset_session(self) -> bool:
+        """What a new game starts with (``game_state_controller.reset_session``): a clean game state (flags, counters,
+        values: inventory, room memory, quest progress; quests restart as in a fresh game) and none of the last
+        session's hints, toasts, cutscene, fade or held keys. New Game, and a project switch (#675: the previous
+        project's progress was saved into the new project's saves). False, reported, when the game state can't be
+        replaced: the old game must not go on as a "new" one (MAIN-001)."""
+        from ..game_state_controller import reset_session  # noqa: PLC0415
+
+        try:
+            reset_session(self.window)
+        except Exception as exc:  # (any failure refuses the new game: shown on the menu, logged, reported)
+            logger.exception("[Mesh][MainMenu] New game refused: the game state could not be reset")
+            from ..diagnostics import error as diag_error  # noqa: PLC0415
+
+            diag_error("main_menu.new_game_refused",
+                       f"New Game refused: the last game's state could not be cleared ({type(exc).__name__}: {exc})",
+                       "engine.ui_overlays.main_menu_overlay")
+            # (on the menu itself: it is drawn over the HUD, so a toast would be hidden)
+            self._start_error = "Couldn't start a new game: the last game could not be cleared (see the log)"
+            self.state, self._cache_valid = "main", False
+            return False
+        self._start_error = ""
+        return True
 
     def _rebuild_text_cache(self, left: float, top: float) -> None:
         self._text_lines.clear()
@@ -980,7 +985,7 @@ class MainMenuOverlay(UIElement):
             rows=[(label, "") for label, _action in self._items()],
             selected_index=self._selection_index,
             subtitle="Title Screen",
-            footer=self._input_legend(),
+            footer=f"Error: {self._start_error}" if self._start_error else self._input_legend(),
         )
 
     def _draw_template_menu(self) -> None:
