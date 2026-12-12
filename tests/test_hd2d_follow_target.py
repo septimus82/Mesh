@@ -58,6 +58,40 @@ def test_a_removed_target_falls_back_to_the_tag() -> None:
     assert Hd2dRenderer.followed(renderer([], gone)) is None
 
 
+
+def follower(sprites: list[Any], follow: str) -> Any:
+    shown = renderer(sprites)
+    shown.settings.camera.follow = follow
+    return shown
+
+
+@pytest.mark.fast
+def test_the_default_follow_is_the_games_player_by_the_one_rule() -> None:
+    """TD2-S5b: the default "player" follow asks engine.player_identity's finder, so a "Player"-tagged or tags-only hero
+    is followed (an exact mesh_tag match missed both) and a multiplayer peer's avatar never is."""
+    from engine.player_identity import REMOTE_AVATAR
+
+    capital = sprite("Player")
+    assert Hd2dRenderer.followed(renderer([sprite(None), capital])) is capital
+    tags_only = sprite(None)
+    tags_only.mesh_tags = ["hero", "player"]
+    assert Hd2dRenderer.followed(renderer([sprite("npc"), tags_only])) is tags_only
+    peer, own = sprite("player"), sprite("player")
+    setattr(peer, REMOTE_AVATAR, True)
+    assert Hd2dRenderer.followed(renderer([peer, own])) is own
+    assert Hd2dRenderer.followed(renderer([peer])) is None
+    hidden = sprite("Player")
+    hidden.visible = False  # (the player not drawn: not followed, as any tag's sprite)
+    assert Hd2dRenderer.followed(renderer([hidden])) is None
+
+
+@pytest.mark.fast
+def test_an_explicit_other_follow_tag_keeps_its_exact_match() -> None:
+    boat, other = sprite("Boat"), sprite("boat")
+    assert Hd2dRenderer.followed(follower([boat, other], "boat")) is other
+    assert Hd2dRenderer.followed(follower([sprite("player")], "boat")) is None
+
+
 GL = pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
                         reason="real-GPU render test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)")
 

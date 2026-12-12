@@ -40,6 +40,7 @@ from engine.hd2d.settings import MAX_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
 from engine.hd2d.telegraph import TelegraphPass, ring_of
 from engine.logging_tools import get_logger
 from engine.physics_model import feet_y
+from engine.player_identity import find_player_sprite, player_tagged
 
 logger = get_logger(__name__)
 
@@ -1749,6 +1750,9 @@ class Hd2dRenderer:
             if any(s is target for s in getattr(scene, "all_sprites", None) or ()):  # (gone from the scene: the tag's)
                 return target
         tag = self.settings.camera.follow
+        if player_tagged(tag):  # (the default "player": the game's player, never a peer's avatar; drawn, as any tag's)
+            player = find_player_sprite(getattr(self.window, "scene_controller", None))
+            return player if player is not None and any(s is player for s in self._sprites()) else None
         for sprite in self._sprites():
             if getattr(sprite, "mesh_tag", None) == tag:
                 return sprite
