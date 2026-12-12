@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
+from engine.paths import on_project_changed
+
 PLAYER = "player"  # (6 letters: a stripped tag of another length is rejected before it is lowered, every frame)
 PLAYER_PREFAB = "player"  # (project_ops.PLAYER_PREFAB: the shared player's prefab id)
 CONTROLLER = "PlayerController"
@@ -114,6 +116,7 @@ def primary_player(sprites: Iterable[Any], building: Any = None) -> Any | None:
 _changes = 0  # spawns, despawns and tag changes so far (``sprites_changed``): with the scene's tick, the memo's key
 
 
+@on_project_changed  # (another project's rooms: the memo no longer holds either; #719)
 def sprites_changed() -> None:
     """A sprite joined or left a room's layers, or its tags changed: the finder's memo no longer holds. Called where
     the engine makes those changes (the scene's layers and entity store, an entity sprite's removal, a save's tags)."""
