@@ -67,7 +67,8 @@ def handle_build_demo(args: argparse.Namespace) -> int:
     # 2. Polish World
     world_path = "worlds/main_world.json" # Default for now
     print(f"[Mesh][Build] Polishing world: {world_path}")
-    # polish.main returns 0 on success
+    # polish.main returns 0 on success, and 1 if it can't write the graph: dist/ must be there first
+    Path("dist").mkdir(parents=True, exist_ok=True)
     if polish.main(world_path, compact_scenes=True, export_graph_path="dist/demo_world.dot") != 0:
         print("[Mesh][Build] Polish failed. Aborting.")
         return 1

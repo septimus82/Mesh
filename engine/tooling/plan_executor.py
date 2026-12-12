@@ -332,6 +332,9 @@ class PlanExecutor:
                 raise ValueError(f"AI-safe apply requires plan.meta.touches to include all action targets. Missing: {missing}")
 
         if not self.dry_run and not capture_mode:
+            for target in sorted(self._collect_action_targets(plan)):  # (before its backup is begun, in _track_file's
+                self._check_owned(Path(target))                       #  order; each write checks again, for what
+                self._check_records_here(Path(target))                #  this doesn't list)
             # Generate a plan ID hash
             plan_id = hashlib.md5(json_io.dumps_stable(asdict(plan)).encode()).hexdigest()[:8]
             self.backup_mgr.start_backup(plan_id)
@@ -481,11 +484,24 @@ class PlanExecutor:
             raise PermissionError(f"'{path}' isn't in the project being changed ({self.owner.root}): nothing of it is "
                                   "written, since only that project is held against other writers.")
 
+    def _check_records_here(self, path: Path) -> None:
+        """S9-D4: a plan's backup and history are kept in the current folder (``.mesh``), where ``undo-last-plan`` and
+        ``plan-history`` run there find them. A file of another Mesh project is refused, never changed with its undo
+        record in this one: run the command from that project."""
+        from engine.editor.project_ownership import project_root  # noqa: PLC0415  # (heavy package: only when writing)
+
+        there = project_root(path)
+        if there is not None and there != project_root(Path.cwd()):
+            raise PermissionError(f"'{path}' is in the project {there}, but this command keeps its undo backup and "
+                                  "history in the current folder's project: run it from that project; nothing of "
+                                  "it is written")
+
     def _track_file(self, path: Path):
         self._check_owned(path)
         self._check_safety(path)
         if not self.dry_run:
             if self._writer is None:
+                self._check_records_here(path)
                 self.backup_mgr.backup_file(path)
             if path.exists():
                 if str(path) not in self.summary["files_modified"]:
