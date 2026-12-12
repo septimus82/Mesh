@@ -5,6 +5,8 @@
   ``dist/`` before it asks for ``dist/demo_world.dot``, so its flow is unchanged.
 - ``polish <scene> --export-graph x.dot`` ignored the option silently: graphs are only made for worlds. It says so.
 - A stamp with no entities needed ``assets/prefabs.json`` (#900 round-2 P3): it places no prefab, so the list isn't read.
+- build-demo compacts its world's scenes (``polish --compact-scenes``) without the write guard (#894 review): behind an
+  open Studio. It owns the project now, as polish does, or is refused with nothing written.
 
 Real ``mesh`` subprocesses on scaffolded projects, as ``tests/test_cli_bounded_fixes.py``.
 """
@@ -18,10 +20,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from engine.tooling import build_demo_command
+from mesh_cli import write_guard
+from mesh_cli.legacy.dispatch import build_parser
 from mesh_cli.scene.stamp import stamp_prefab_error
 from tests.test_cli_bounded_fixes import START, _mesh, _snapshot
-from tests.test_room_scaffold_target import STAMP, _argv, _scaffold_project
-from tests.test_world_command_target import WORLD, _project
+from tests.test_room_scaffold_target import STAMP, _argv, _held, _let_go, _scaffold_project
+from tests.test_world_command_target import SCENES, WORLD, _files, _project
 from tests.utils.args_factory import make_build_demo_args
 
 pytestmark = pytest.mark.integration  # (subprocesses)
@@ -110,3 +114,37 @@ def test_room_scaffold_with_a_tiles_only_stamp_needs_no_prefab_list(tmp_path: Pa
     (game / "assets" / "prefabs.json").unlink(missing_ok=True)
     result = _mesh(game, *_argv(game / WORLD))
     assert result.returncode == 0 and "ROOM_SCAFFOLD ok" in result.stdout, result.stdout[-1500:]
+
+
+# ---------------------------------------------------------------------- build-demo and the write guard (#894 review)
+DEMO_WORLD = "worlds/main_world.json"  # (the world build-demo polishes)
+
+
+def _demo_project(root: Path) -> Path:
+    _project(root, "Demo")
+    (root / DEMO_WORLD).parent.mkdir(parents=True, exist_ok=True)
+    (root / DEMO_WORLD).write_text((root / WORLD).read_text(encoding="utf-8"), encoding="utf-8")
+    return root
+
+
+def test_build_demo_is_refused_while_studio_has_the_project(tmp_path: Path) -> None:
+    game = _demo_project(tmp_path / "game")
+    before = _files(game)
+    holder = _held(game)
+    try:
+        result = _mesh(game, "build-demo")
+    finally:
+        _let_go(holder)
+    assert result.returncode == 1, result.stdout[-1500:]
+    assert "build-demo: nothing was changed. Mesh Studio has this project open" in result.stdout, result.stdout[-1500:]
+    assert _files(game) == before
+
+
+def test_build_demo_owns_the_scenes_it_compacts_and_its_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    game = _demo_project(tmp_path / "game")
+    monkeypatch.chdir(game)
+    args = build_parser().parse_args(["build-demo"])
+    assert write_guard.writes_project(args)
+    found = {p.resolve() for p in write_guard.destinations(args)}
+    assert {(game / SCENES / "start.json").resolve(), (game / SCENES / "annex.json").resolve()} <= found
+    assert Path(".").resolve() in found  # (dist/ here)
