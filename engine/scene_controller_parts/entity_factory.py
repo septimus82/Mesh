@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 from typing import Any, cast
 
+from engine.player_identity import sprites_changed
 from engine.scene_runtime import room_memory
 from engine.swallowed_exceptions import _log_swallow
 
@@ -81,6 +82,7 @@ def _entity_sprite_class(base: type) -> type:
         class MeshEntitySprite(base):
             def remove_from_sprite_lists(self) -> None:
                 super().remove_from_sprite_lists()
+                sprites_changed()
                 _end_behaviours(self)
 
         cls = _ENTITY_SPRITE_CLASSES[base] = MeshEntitySprite
@@ -319,6 +321,7 @@ def add_sprite_to_layer(self, sprite: Any, layer_name: str = "entities") -> None
     if layer_name not in self.layers:
         self.layers[layer_name] = scene_controller_module.optional_arcade.arcade.SpriteList()
     self.layers[layer_name].append(sprite)
+    sprites_changed()  # (before its behaviours are made: they may ask who the player is)
     self._rebuild_behaviours_for_sprite(sprite)
 
 

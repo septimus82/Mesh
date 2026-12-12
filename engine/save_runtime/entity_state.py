@@ -27,6 +27,7 @@ from typing import Any, Callable
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel
 from engine.log_utils import normalize_path
+from engine.player_identity import sprites_changed
 
 
 class SaveSerializationError(Exception):
@@ -554,6 +555,7 @@ def apply_entity_state(
             # Set all tags
             if hasattr(sprite, "mesh_tags"):
                 sprite.mesh_tags = list(state.tags)
+            sprites_changed()  # (who is the player may change with them)
 
         # Apply animation state
         if state.animation_state:

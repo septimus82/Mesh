@@ -101,7 +101,15 @@ RUNTIME: dict[str, Callable[[Any], bool]] = {
     "the scene finder (HUD, death, AI targets, saves)": lambda s: room(s)._find_player_sprite() is s,
     "Health, Combat, Animator (is_player)": lambda s: is_player(s, room(s)),
     "HD-2D reseat (find_player_sprite)": lambda s: find_player_sprite(room(s)) is s,
+    "a ticked room, asked twice (the per-tick memo)": lambda s: _ticked_twice(s),
 }
+
+
+def _ticked_twice(sprite: Any) -> bool:
+    """The finder and is_player in a room the scene's update has ticked: the second answers come from the memo."""
+    controller = room(sprite)
+    controller.mesh_tick = 1
+    return all(find_player_sprite(controller) is sprite and is_player(sprite, controller) for _ in range(2))
 
 # Each site that decides inline, and the helper call it must hold (a site going back to its own rule fails here).
 SITES = [
@@ -109,7 +117,7 @@ SITES = [
     ("engine/behaviours/health.py", "if self._use_player_stats and is_player(self.entity, getattr(self.window, \"scene_controller\", None)):"),
     ("engine/behaviours/combat.py", 'and is_player(entity, getattr(window, "scene_controller", None)):'),
     ("engine/behaviours/combat.py", 'if is_player(self.entity, getattr(self.window, "scene_controller", None)):'),
-    ("engine/behaviours/animator.py", 'and is_player(self.entity, getattr(self.window, "scene_controller", None))):'),
+    ("engine/behaviours/animator.py", 'if self._worn_layers() and is_player(self.entity, getattr(self.window, "scene_controller", None)):'),
     ("engine/hd2d/runtime.py", "if sprite is player or hasattr(sprite, \"mesh_hd2d_floor\"):"),
     ("engine/scene_entity_store_controller.py", "return None if ctrl is None else find_player_sprite(ctrl)"),
     ("engine/studio.py", "if is_player_payload(entity):\n"),
