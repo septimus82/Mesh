@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
 
+from engine.player_identity import is_player_payload
+
 HEALTH_KEYS = frozenset({"max_hp", "hp", "invulnerable"})
 COMBAT_KEYS = frozenset({"damage", "cooldown", "range", "hitbox_size", "target_tag", "attack_anim", "attack_sound"})
 PREFABS = "assets/prefabs.json"
@@ -49,7 +51,7 @@ def _num(value: Any) -> float | None:
 
 
 def _is_player(entity: dict[str, Any]) -> bool:
-    return entity.get("tag") == "player" or entity.get("prefab_id") == "player"  # (project_ops.PLAYER_PREFAB)
+    return is_player_payload(entity)
 
 
 def _drops(entity: dict[str, Any]) -> Iterator[tuple[str, tuple[str, ...], str]]:
