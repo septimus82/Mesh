@@ -229,6 +229,23 @@ def test_nothing_with_layers_equipped_allocates_nothing_per_frame(world: _World,
     assert world.sprite.texture is world.body_frame()
 
 
+
+def test_with_nothing_layered_worn_the_animator_never_asks_who_the_player_is(world: _World,
+                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    """TD2-S5b item 0: every animated sprite runs this every frame. With no layered item worn it stops at the worn
+    layers: the player check (which lowered the tag, a new string each frame: the allocation test's window grew 3x
+    under tracemalloc and pyglet's XInput thread landed in it far more often) isn't reached."""
+    world.gs.equip_item("plain")
+    world.shown()
+    for name in ("could_be_player", "is_player"):
+        monkeypatch.setattr(A, name, MagicMock(side_effect=AssertionError(f"{name} with nothing layered worn")),
+                            raising=False)
+    for _ in range(3):
+        world.anim.update(0.2)
+        world.anim.late_update(0.0)
+    assert world.sprite.texture is world.body_frame()
+
+
 def test_the_2d_hit_flash_tints_the_layered_player(world: _World) -> None:
     world.gs.equip_item("sword")
     composite = world.shown()
