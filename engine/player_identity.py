@@ -127,9 +127,10 @@ def sprites_changed() -> None:
 def find_player_sprite(controller: Any) -> Any | None:
     """(b) The running room's player: ``primary_player`` over the controller's sprites.
 
-    Walked once per scene tick (``controller.mesh_tick``, advanced by the scene's update) and kept until the tick moves
-    on or the sprites change (``sprites_changed``): the HUD, every Animator and the camera share one walk a frame. A
-    controller that is never updated has no tick and is walked on every call."""
+    Walked once per tick (``controller.mesh_tick``, advanced by the window's every frame, paused or not, and by the
+    scene's update) and kept until the tick moves on or the sprites change (``sprites_changed``: every behaviour build,
+    every entity's ending, a layer cleared or appended to directly): the HUD, every Animator and the camera share one
+    walk a frame. A controller that is never updated has no tick and is walked on every call."""
     tick = getattr(controller, "mesh_tick", None)
     if tick is not None:
         memo = getattr(controller, "mesh_player_memo", None)

@@ -53,6 +53,7 @@ def _end_behaviours(sprite: Any) -> None:
     made (#637: several release theirs only in ``destroy()``/``dispose()``, which nothing calls)."""
     import engine.scene_controller_core as scene_controller_module
 
+    sprites_changed()  # (every removal of an entity ends its behaviours here: who is the player may change)
     if getattr(sprite, "_mesh_behaviours_ended", False):
         return
     sprite._mesh_behaviours_ended = True
@@ -82,7 +83,6 @@ def _entity_sprite_class(base: type) -> type:
         class MeshEntitySprite(base):
             def remove_from_sprite_lists(self) -> None:
                 super().remove_from_sprite_lists()
-                sprites_changed()
                 _end_behaviours(self)
 
         cls = _ENTITY_SPRITE_CLASSES[base] = MeshEntitySprite
@@ -201,6 +201,9 @@ def _create_sprite(self, entity: dict[str, Any]) -> Any | None:
 def _rebuild_behaviours_for_sprite(self, sprite: Any) -> None:
     import engine.scene_controller_core as scene_controller_module
 
+    # (every sprite's behaviours are made here, _create_sprite's and add_sprite_to_layer's: before they are, as they
+    # may ask who the player is, and a sprite made or given a PlayerController may change it)
+    sprites_changed()
     names = [
         str(name)
         for name in getattr(sprite, "mesh_behaviours", [])
@@ -321,7 +324,6 @@ def add_sprite_to_layer(self, sprite: Any, layer_name: str = "entities") -> None
     if layer_name not in self.layers:
         self.layers[layer_name] = scene_controller_module.optional_arcade.arcade.SpriteList()
     self.layers[layer_name].append(sprite)
-    sprites_changed()  # (before its behaviours are made: they may ask who the player is)
     self._rebuild_behaviours_for_sprite(sprite)
 
 

@@ -133,3 +133,38 @@ def test_of_two_tagged_players_only_the_one_the_game_finds_gets_the_players_stat
         health.hp = health.max_hp = 20.0
         health.apply_damage(10, source_entity="goblin")
         assert health.hp == after, eid
+
+
+def test_a_room_rebuilt_in_one_frame_gives_its_new_hero_the_players_stats(arena: Arena) -> None:
+    """#908 review F1: in-game undo/redo, the command palette and entity paint rebuild the room in place
+    (debug_apply_authored_scene_payload: its layers cleared, every sprite made again). The finder's walk from before
+    the rebuild must not judge the new hero: its Health and Combat take the player's stats, and it is the one found."""
+    import copy
+
+    from engine.player_identity import find_player_sprite
+
+    _enter(arena, "tag player")
+    ctrl = arena.controller
+    ctrl.mesh_tick = getattr(ctrl, "mesh_tick", 0) + 1  # (a frame: the HUD's walk finds the hero)
+    old = arena.by_id("hero")
+    assert find_player_sprite(ctrl) is old
+    assert ctrl.debug_apply_authored_scene_payload(copy.deepcopy(ctrl._loaded_scene_source_data))
+    hero = arena.by_id("hero")
+    assert hero is not old and find_player_sprite(ctrl) is hero
+    health, combat = _behaviour(arena, "hero", "Health"), _behaviour(arena, "hero", "Combat")
+    assert (health.max_hp, health.hp, combat.damage) == (MAX_HP, MAX_HP, ATTACK)
+    assert _behaviour(arena, "goblin", "Health").max_hp == 1.0
+
+
+def test_a_hero_deleted_in_one_frame_is_no_longer_found(arena: Arena) -> None:
+    """#908 review F1: a debug delete (_debug_remove_sprite: the list's own remove, then the behaviours' ending)."""
+    from engine.player_identity import find_player_sprite
+    from engine.scene_runtime.authoring.entity_ops_parts._shared import _debug_remove_sprite
+
+    _enter(arena, "tag player")
+    ctrl = arena.controller
+    ctrl.mesh_tick = getattr(ctrl, "mesh_tick", 0) + 1
+    hero = arena.by_id("hero")
+    assert find_player_sprite(ctrl) is hero
+    _debug_remove_sprite(ctrl, hero)
+    assert find_player_sprite(ctrl) is None and not ctrl._find_player_sprite()

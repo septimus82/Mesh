@@ -217,6 +217,11 @@ def shake_hd2d_camera(window: Any, hd2d: Any, delta_time: float) -> None:
 
 
 def on_update(window: "GameWindow", delta_time: float) -> None:
+    # The player finder's memo lasts one frame, paused or over too (the scene's own update, which also ticks, is
+    # skipped then: an editor edit, Studio's edit mode, the pause menu, game over). player_identity.find_player_sprite.
+    scene = getattr(window, "scene_controller", None)
+    if scene is not None:
+        scene.mesh_tick = getattr(scene, "mesh_tick", 0) + 1
     # Always update input to ensure we catch menu actions
     window.input_controller.update(delta_time)
     watcher = getattr(window, "asset_hot_reload_watcher", None)

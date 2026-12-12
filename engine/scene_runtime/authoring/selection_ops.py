@@ -4,6 +4,7 @@ import copy
 from typing import TYPE_CHECKING, Any, Dict
 
 import engine.optional_arcade as optional_arcade
+from engine.player_identity import sprites_changed
 from engine.swallowed_exceptions import _log_swallow
 
 from ..index_build import build_scene_index_from_sprites
@@ -225,6 +226,7 @@ def debug_paste_entities_from_clipboard(
                 if layer_name not in controller.layers:
                     controller.layers[layer_name] = optional_arcade.arcade.SpriteList()
                 controller.layers[layer_name].append(sprite)
+                sprites_changed()  # (it joined after its behaviours were made: who is the player may change)
     finally:
         controller._suppress_spawn_toasts = prev_suppress
 

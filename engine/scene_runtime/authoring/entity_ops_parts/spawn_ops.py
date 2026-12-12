@@ -8,6 +8,7 @@ import random
 from typing import TYPE_CHECKING, Any, Dict
 
 import engine.optional_arcade as optional_arcade
+from engine.player_identity import sprites_changed
 
 from ...index_build import build_scene_index_from_sprites
 from ._shared import (
@@ -124,6 +125,7 @@ def debug_duplicate_entities_by_ids(controller: "SceneController", ids: list[str
             if layer_name not in controller.layers:
                 controller.layers[layer_name] = optional_arcade.arcade.SpriteList()
             controller.layers[layer_name].append(sprite)
+            sprites_changed()  # (it joined after its behaviours were made: who is the player may change)
 
     if created_any:
         controller._scene_index = build_scene_index_from_sprites(controller.all_sprites)
