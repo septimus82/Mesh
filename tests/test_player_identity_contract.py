@@ -129,7 +129,7 @@ SITES = [
     ("engine/validators/spawn_placeholder_safety_validator.py", "if is_player_payload(entity):"),
     ("mesh_cli/verify_steps/pipeline.py", "if is_player_payload(e):"),
     ("mesh_cli/episode.py", "if not player_entity_id and (player_tagged(None, entity.mesh_tags) or is_player_payload(raw)"),
-    ("tooling/scene_snapshot.py", "hero = find_player_sprite(window.scene_controller) if player is not None else None"),
+    ("tooling/scene_snapshot.py", "hero = find_player_sprite(window.scene_controller)\n"),
     ("mesh_net/scene_room.py", 'templates = [e for e in scene["entities"] if is_player_payload(e)]'),
     ("mesh_net/scene_room.py", "if is_player_payload(e):\n            runs.update(RUN_BY_TEMPLATE)"),
     ("mesh_net/scene_room.py", "players = [e for e in entities if is_player_payload(e)]"),

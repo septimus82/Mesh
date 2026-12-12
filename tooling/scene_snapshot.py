@@ -61,8 +61,8 @@ def snapshot(project: Path, scene_path: str, out: Path, *, player: tuple[float, 
                     if tab:
                         editor.tab = tab
                     editor._rebuild()
-        hero = find_player_sprite(window.scene_controller) if player is not None else None
-        if hero is not None:
+        hero = find_player_sprite(window.scene_controller)
+        if player is not None and hero is not None:
             hero.center_x, hero.center_y = player
         # Through the event stack (the Studio, when open, handles them first), run now: pyglet otherwise queues
         # events for its own loop, which never runs here.
