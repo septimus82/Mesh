@@ -769,6 +769,8 @@ def reset_session(window: Any) -> None:
     finally:
         if not replaced and isinstance(queued, list):
             window._mesh_event_queue = queued
+    if isinstance(queued, list):  # (the new game's own events: its room's load keeps them, S4-D4)
+        window._mesh_session_events = list(window._mesh_event_queue)
     attrs = getattr(window, "__dict__", {})
     for name in _SESSION_ATTRS:
         attrs.pop(name, None)
