@@ -51,7 +51,7 @@ class CaptureFocusSnapshot:
     is_tile_paint_enabled: bool
     is_entity_paint_enabled: bool
     is_entity_select_active: bool
-    is_authoring_selected: bool  # F12 selection active
+    is_authoring_selected: bool  # Ctrl+F12 selection active
 
     # Global states
     show_debug: bool
