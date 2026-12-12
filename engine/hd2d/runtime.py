@@ -15,6 +15,7 @@ from functools import partial
 from typing import Any
 
 from engine.logging_tools import get_logger
+from engine.player_identity import find_player_sprite
 
 logger = get_logger(__name__)
 
@@ -90,8 +91,9 @@ def refresh_structures(window: Any) -> None:
     if world is not None and hidden != world.hidden:
         world.set_hidden(hidden)
         controller = getattr(window, "scene_controller", None)
+        player = find_player_sprite(controller)
         for sprite in list(getattr(controller, "all_sprites", None) or ()):
-            if getattr(sprite, "mesh_tag", None) == "player" or hasattr(sprite, "mesh_hd2d_floor"):
+            if sprite is player or hasattr(sprite, "mesh_hd2d_floor"):
                 world.reseat(sprite)
 
 

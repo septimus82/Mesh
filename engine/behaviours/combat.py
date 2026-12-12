@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from engine.player_identity import is_player
 from engine.swallowed_exceptions import _log_swallow
 
 from .base import Behaviour, ParamDef
@@ -97,7 +98,7 @@ class Combat(Behaviour):
         self.hitbox_size = float(self.config.get("hitbox_size", 32.0))
         self.target_tag = str(self.config.get("target_tag", "enemy"))
         self.attack_anim = str(self.config.get("attack_anim", "attack"))
-        if self._use_player_stats and "damage" not in self._explicit_params and getattr(entity, "mesh_tag", "") == "player":
+        if self._use_player_stats and "damage" not in self._explicit_params and is_player(entity, getattr(window, "scene_controller", None)):
             try:
                 gs = getattr(window, "game_state_controller", None)
                 if gs is not None:
@@ -164,7 +165,7 @@ class Combat(Behaviour):
         current_damage = self.damage
 
         # Check for equipped weapon bonus if player
-        if getattr(self.entity, "mesh_tag", "") == "player":
+        if is_player(self.entity, getattr(self.window, "scene_controller", None)):
             gs = getattr(self.window, "game_state_controller", None)
             if gs is not None:
                 weapon_id = gs.equipped_in_kind("weapon")
