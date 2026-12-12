@@ -773,15 +773,6 @@ class LightManager:
         for entry in self._flicker_lights:
             apply_flicker(entry, self._flicker_time, bool(getattr(self, "reduced_flicker", False)))
 
-    def release(self) -> None:
-        """Free this manager's GPU objects while the window's context still exists (GameWindow.close, C-12): the light
-        layer and the per-light shadow compositor. A second call does nothing."""
-        _release_light_layer(self._layer)
-        self._layer = None
-        if isinstance(self._compositor, _light_compositor.LightCompositor):
-            self._compositor.release()
-        self._compositor = None
-
     def resize(self, width: int, height: int) -> None:
         self._width = int(width)
         self._height = int(height)
@@ -1019,6 +1010,15 @@ class LightManager:
 
         _occluder_layer_builder.rebuild_occluder_layer(self)
         _static_light_builder.rebuild_static_and_dynamic_lights(self)
+
+    def release(self) -> None:
+        """Free this manager's GPU objects while the window's context still exists (GameWindow.close, C-12): the light
+        layer and the per-light shadow compositor. A second call does nothing."""
+        _release_light_layer(self._layer)
+        self._layer = None
+        if isinstance(self._compositor, _light_compositor.LightCompositor):
+            self._compositor.release()
+        self._compositor = None
 
     def clear_dynamic_lights(self) -> None:
         """Forget the lights objects carry (on a scene change: the new scene's objects register their own)."""
