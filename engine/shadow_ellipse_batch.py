@@ -83,6 +83,11 @@ class ShadowEllipseBatch:
         self.geometry = ctx.geometry([gl.BufferDescription(self.instances, "4f 4f 1f",
                                                            ["in_shape", "in_color", "in_segments"], instanced=True)])
 
+    def release(self) -> None:
+        self.geometry.flush()
+        self.instances.delete()
+        self.program.delete()
+
     def draw(self, ops: Sequence[Any]) -> None:
         """Draw ``ops`` (cx, cy, width, height, 0-255 RGBA colour) under the current camera, in order."""
         data = array("f")
@@ -102,6 +107,14 @@ class ShadowEllipseBatch:
         # its spare triangles on all the others. Split the call by segment count if that ever shows up.
         self.geometry.render(self.program, mode=ctx.TRIANGLES, vertices=most * 3, instances=len(ops))
         ctx.disable(ctx.BLEND)
+
+
+def release(ctx: Any) -> None:
+    """Free the context's batch while the context still exists (GameWindow.close, C-12); it is made again if drawn."""
+    batch = getattr(ctx, "_mesh_shadow_ellipse_batch", None)
+    if isinstance(batch, ShadowEllipseBatch):
+        batch.release()
+        ctx._mesh_shadow_ellipse_batch = False
 
 
 def draw_shadow_ellipses(ops: Sequence[Any]) -> None:

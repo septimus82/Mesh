@@ -1134,6 +1134,18 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             from engine.surface_fx import release as release_surface_fx  # noqa: PLC0415
 
             release_surface_fx(self)
+        # 2D lighting, post-processing and the shadow-ellipse batch: likewise (C-12)
+        lighting = getattr(self, "lighting", None)
+        if lighting is not None:
+            lighting.release()
+        pipeline = getattr(self, "post_process_pipeline", None)
+        if pipeline is not None:
+            pipeline.release(self)
+        ctx = getattr(self, "ctx", None)
+        if ctx is not None:
+            from engine.shadow_ellipse_batch import release as release_shadow_ellipses  # noqa: PLC0415
+
+            release_shadow_ellipses(ctx)
         arcade = engine.optional_arcade.arcade
         # arcade's own record of the active window: arcade.get_window may be patched by a test (a stand-in) while
         # pyglet collects a leftover window, and arcade.Window.close sets the active window to None either way

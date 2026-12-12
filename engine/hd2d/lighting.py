@@ -365,6 +365,7 @@ class Lighting:
         self.sun_fbo: Any = None
         self.point_map: Any = None
         self.point_fbo: Any = None
+        self.maps_error: str | None = None  # why the shadow maps aren't there, after a failed attempt (F12)
         self.caster = ctx.program(vertex_shader=CASTER_VS, fragment_shader=CASTER_FS)
         self.lamp_caster = ctx.program(vertex_shader=CASTER_VS, fragment_shader=LAMP_CASTER_FS)
         self.sprite_caster = ctx.program(vertex_shader=SPRITE_CASTER_VS, fragment_shader=SPRITE_CASTER_FS)
@@ -378,23 +379,40 @@ class Lighting:
     def _lamp_pos(lamp: Any) -> tuple[float, float, float]:
         return (lamp.x / PIXELS_PER_METRE, lamp.y / PIXELS_PER_METRE, lamp.elevation / PIXELS_PER_METRE)
 
-    def _depth_target(self, size: tuple[int, int]) -> tuple[Any, Any]:
+    def _depth_target(self, size: tuple[int, int], made: list[Any]) -> tuple[Any, Any]:
+        """A depth map and its framebuffer; each GL object is added to ``made`` as soon as it exists."""
         ctx = self.ctx
         depth = ctx.depth_texture(size)
+        made.append(depth)
         depth.compare_func = None  # read as depth, compared in the shader
         depth.filter = (ctx.NEAREST, ctx.NEAREST)
         # arcade's framebuffers need a colour attachment: the smallest there is (1 byte a texel, never written)
         colour = ctx.texture(size, components=1, dtype="u1")
+        made.append(colour)
         fbo = ctx.framebuffer(color_attachments=[colour], depth_attachment=depth)
-        self._targets += [fbo, depth, colour]
+        made.append(fbo)
         return depth, fbo
 
     def _maps(self) -> None:
-        if self.sun_map is None:
+        """The sun's and the lamps' maps, made together: if one can't be (F12), what was made is deleted and both stay
+        None, so the next frame tries both again, and ``maps_error`` says so."""
+        if self.sun_map is not None:
+            return
+        made: list[Any] = []
+        self.maps_error = "the GPU couldn't make the shadow maps"
+        try:
             size = self.settings.shadow_resolution
-            self.sun_map, self.sun_fbo = self._depth_target((size, size))
+            sun_map, sun_fbo = self._depth_target((size, size), made)
+            point_map = point_fbo = None
             if self.point_rows:
-                self.point_map, self.point_fbo = self._depth_target((6 * POINT_FACE, self.point_rows * POINT_FACE))
+                point_map, point_fbo = self._depth_target((6 * POINT_FACE, self.point_rows * POINT_FACE), made)
+            self.maps_error = None
+        finally:
+            if self.maps_error is not None:
+                for obj in reversed(made):
+                    obj.delete()
+        self._targets += made
+        self.sun_map, self.sun_fbo, self.point_map, self.point_fbo = sun_map, sun_fbo, point_map, point_fbo
 
     def invalidate(self) -> None:
         """Draw the lamps' shadow maps again before the next frame (after structures or lamps change)."""
