@@ -51,7 +51,7 @@ SHARDS = 2  # (the default split; a plan with another count says so in PLAN_SHAR
 # had fallen just over 5% under it.
 # 15,000 -> 15,300 with the minimap's tests (#875), then -> 15,500 with the equipment-slots tests (#876): the combined
 # tree collects about 16,050, and the figures above describe the older floor.
-DEFAULT_MIN_SELECTED = 15_500
+DEFAULT_MIN_SELECTED = 15_600
 SCHEME = "f13c-2"  # (bump when the assignment rule changes: records of another scheme are refused; 2: S1 5.9's re-pin)
 RECORD_SCHEMA = 1
 OK_OUTCOMES = ("passed", "skipped", "xfailed", "xpassed")  # (what lets an unsharded run pass too)
