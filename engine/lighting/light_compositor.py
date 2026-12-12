@@ -172,9 +172,10 @@ class LightCompositor:
         self.occluder_program = ctx.program(vertex_shader=_OCCLUDER_VS, fragment_shader=_OCCLUDER_FS)
         self.combine_program = ctx.program(vertex_shader=_COMBINE_VS, fragment_shader=_COMBINE_FS)
         quad = array("f", [-1.0, 1.0, 0.0, 1.0, -1.0, -1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, -1.0, 1.0, 0.0])
+        self.quad = ctx.buffer(data=quad)  # (arcade's quad_2d_fs, held here so release() can delete it)
         self.instances = ctx.buffer(reserve=_STRIDE * 64)
         self.light_vao = ctx.geometry([
-            gl.BufferDescription(ctx.buffer(data=quad), "2f 2f", ["in_vert", "in_uv"]),
+            gl.BufferDescription(self.quad, "2f 2f", ["in_vert", "in_uv"]),
             gl.BufferDescription(self.instances, "2f 1f 1f 3f", ["in_instance_position", "in_instance_radius",
                                                                   "in_instance_attenuation", "in_instance_color"],
                                  instanced=True),
@@ -182,13 +183,36 @@ class LightCompositor:
         self.triangles = ctx.buffer(reserve=56 * 1024)  # 14 floats a vertex
         self.occluder_vao = ctx.geometry([gl.BufferDescription(self.triangles, "3f 2f 1f 4f 4f",
                                                                ["in_pos", "in_uv", "in_amount", "in_body", "in_body_uv"])])
-        self.fullscreen = gl.geometry.quad_2d_fs()
+        self.fullscreen = ctx.geometry([gl.BufferDescription(self.quad, "2f 2f", ["in_vert", "in_uv"])],
+                                       mode=ctx.TRIANGLE_STRIP)
         self.accum: Any = None
         self.occlusion: Any = None
+
+    def _free_targets(self) -> None:
+        """Delete the light and occlusion targets and their textures (C-12: every resize made new ones)."""
+        for fbo in (self.accum, self.occlusion):
+            if fbo is not None:
+                for obj in (fbo, *fbo.color_attachments, fbo.depth_attachment):
+                    if obj is not None:
+                        obj.delete()
+        self.accum = self.occlusion = None
+        self.size = (0, 0)
+
+    def release(self) -> None:
+        """Free every GPU object this compositor made; a second call does nothing."""
+        self._free_targets()
+        if self.light_program.glo == 0:  # (released already: arcade counts a second delete as another free)
+            return
+        for geometry in (self.light_vao, self.occluder_vao, self.fullscreen):
+            geometry.flush()
+        for obj in (self.quad, self.instances, self.triangles, self.light_program, self.occluder_program,
+                    self.combine_program):
+            obj.delete()
 
     def ensure(self, size: tuple[int, int]) -> None:
         if size == self.size and self.accum is not None:
             return
+        self._free_targets()
         # 8-bit RGB like Arcade's own light buffer: the same saturation, so unshadowed rooms look the same.
         self.accum = self.ctx.framebuffer(color_attachments=[self.ctx.texture(size, components=3)])
         self.occlusion = self.ctx.framebuffer(color_attachments=[self.ctx.texture(size, components=1, dtype="f2")],
