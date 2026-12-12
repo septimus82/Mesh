@@ -680,14 +680,21 @@ class GameStateController:
             self.quests.load_from_dict(quests_data)
 
     def replace_state(self, state_data: dict[str, Any]) -> None:
-        """Completely replace the current game state with the provided data."""
+        """Completely replace the current game state with the provided data. A replacement that fails part-way
+        (the quests can't be re-synced, say) raises with the state it found put back, never a blank one half-made."""
+        old, replaced = self.state, False
         self.state = GameState()  # Reset to clean state
-        self.import_state(state_data)
-        # Quests begin as in a fresh game: auto_start quests start, pending stages sync with the new flags.
-        # (The full manager GameWindow installs has this; the windowless lightweight one does not.)
-        resync = getattr(self.quests, "reload_from_state", None)
-        if callable(resync):
-            resync()
+        try:
+            self.import_state(state_data)
+            # Quests begin as in a fresh game: auto_start quests start, pending stages sync with the new flags.
+            # (The full manager GameWindow installs has this; the windowless lightweight one does not.)
+            resync = getattr(self.quests, "reload_from_state", None)
+            if callable(resync):
+                resync()
+            replaced = True
+        finally:
+            if not replaced:
+                self.state = old
         # ... and isn't over: a game that ended (the player died) ends with it, as the restart key ends it: its screen
         # gone, unpaused. (It stayed set through New Game and Studio's Play and Stop: every later play-test began over.)
         window = getattr(self, "window", None)
@@ -724,3 +731,49 @@ class GameStateController:
 
         # 3. Future: Update global stats/counters based on event type?
         # e.g. if event.type == "died", self.inc_counter("total_kills")
+
+
+# What one game session leaves on the window, outside the game state (C-06): the HUD's shown-once hints and toasts
+# (the hints' first store is a game-state flag, this their fallback) and the demo's hints. Read where they are set,
+# engine/ui_overlays/hud.py and demo_complete_overlay.py.
+_SESSION_ATTRS = (
+    "_mesh_auto_opened_quest_log", "_mesh_hint_shown_quest_log", "_mesh_hint_shown_controls",
+    "_mesh_boss_toast_seen", "_mesh_boss_toast_scene_id", "_mesh_boss_reward_pending",
+    "_mesh_demo_complete_endcap_seen", "_mesh_demo_interior_hint_shown", "_mesh_demo_interior_hint_start_time",
+    "_mesh_demo_interior_hint_remaining", "_mesh_demo_interior_hint_started",
+)
+
+
+def reset_session(window: Any) -> None:
+    """A new game session: New Game (both main menus), another project, Studio's Play and Stop. A clean game state
+    (``replace_state({})``: flags, counters, values, quests restarted, not over) and none of the last session's
+    window state: its shown-once hints and toasts, the events its room queued, a running cutscene, a scene fade, keys
+    held down. (The new game's own events, its quests starting, are queued by ``replace_state`` and kept.)
+
+    Continue and loading a save don't come here, by design: they load into the same session (``import_state``).
+    Raises if the game state can't be replaced, with the game it found left as it was (its state and queued events);
+    the caller refuses to start the session then (MAIN-001)."""
+    if window is None:
+        return
+    queued = getattr(window, "_mesh_event_queue", None)
+    if isinstance(queued, list):
+        window._mesh_event_queue = []
+    replaced = False
+    try:
+        controller: Any = getattr(window, "game_state_controller", None)
+        if callable(getattr(controller, "replace_state", None)):
+            controller.replace_state({})
+        elif hasattr(getattr(controller, "state", None), "flags"):  # (a state holder without the controller's API)
+            controller.state.flags = {}
+        replaced = True
+    finally:
+        if not replaced and isinstance(queued, list):
+            window._mesh_event_queue = queued
+    attrs = getattr(window, "__dict__", {})
+    for name in _SESSION_ATTRS:
+        attrs.pop(name, None)
+    for owner, method in (("cutscene_controller", "stop"), ("transition_fade_overlay", "reset"),
+                          ("input", "release_all")):
+        call = getattr(getattr(window, owner, None), method, None)
+        if callable(call):
+            call()
