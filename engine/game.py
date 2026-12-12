@@ -987,7 +987,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         project's start room replaces it; the day/night clock's on/off and hour are the new room's, as it is
         entered. The module-level caches clear themselves (engine.paths._project_changed).
 
-        One that can't be built from the new project's files (a malformed pack manifest) keeps the last project's
+        One that can't be built from the new project's files (a file it can't read) keeps the last project's
         and is reported (its code, a WARNING, engine.swallowed_exceptions): it never stops the switch (#890)."""
 
         def fx_presets() -> None:
