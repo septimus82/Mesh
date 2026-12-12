@@ -292,6 +292,35 @@ def test_an_entity_added_by_the_palette_or_paint_is_seen_in_the_same_tick() -> N
     assert find_player_sprite(room) is hero
 
 
+def test_a_pasted_entity_is_seen_in_the_same_tick() -> None:
+    """#908 review P4: debug_paste_entities_from_clipboard appends to the layer directly. Paste skips player payloads,
+    but a prefab can resolve into a tagged player (here _create_sprite stands for that resolution)."""
+    from engine.scene_runtime.authoring.selection_ops import debug_paste_entities_from_clipboard
+
+    escort, hero = actor("escort", controlled=True), actor("hero", "player")
+    room = Room(escort)
+    room._loaded_scene_source_data = {"entities": []}  # type: ignore[attr-defined]
+    room._create_sprite = lambda entity: hero  # type: ignore[attr-defined]
+    assert find_player_sprite(room) is escort
+    clipboard = {"entities": [{"orig_id": "a", "prefab_id": "knight"}], "rel_offsets": {"a": {"dx": 0, "dy": 0}},
+                 "primary_id": "a"}
+    pasted, _ = debug_paste_entities_from_clipboard(room, clipboard, anchor_x=0, anchor_y=0)  # type: ignore[arg-type]
+    assert pasted and find_player_sprite(room) is hero
+
+
+def test_a_console_spawn_is_seen_in_the_same_tick() -> None:
+    """#908 review P4: the console's spawn appends to the layer directly."""
+    from engine.console_runtime.handlers_entity import handle_spawn
+
+    escort, hero = actor("escort", controlled=True), actor("hero", "player")
+    room = Room(escort)
+    room._create_sprite = lambda entity: hero  # type: ignore[attr-defined]
+    console = SimpleNamespace(window=SimpleNamespace(scene_controller=room, all_sprites=[escort]), log=lambda text: None)
+    assert find_player_sprite(room) is escort
+    assert handle_spawn(console, ["hero.png", "1", "2"])
+    assert find_player_sprite(room) is hero
+
+
 # TD2-S5c (S5-3): a tagged sprite being built beside a player with only a PlayerController is the player (D1: tagged
 # outranks PlayerController-only), in any case; never beside a tagged player, never once ended, never untagged.
 
