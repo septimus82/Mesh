@@ -58,6 +58,7 @@ def _message(exc: BaseException) -> str:
     kind = kind if module in ("__main__", "builtins") else f"{module}.{kind}"  # (as traceback names it)
     line = next((ln for ln in lines if ln.startswith(kind)), lines[-1])
     text = " ".join(line.removeprefix(kind).removeprefix(":").split())  # (one line)
+    text += f" ({exc.filename}, line {exc.lineno})" if isinstance(exc, SyntaxError) and exc.filename else ""  # (as str)
     return text if len(text) <= MESSAGE_MAX else text[: MESSAGE_MAX - 3] + "..."
 
 

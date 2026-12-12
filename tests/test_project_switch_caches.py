@@ -313,14 +313,20 @@ def test_choosing_the_open_project_keeps_the_window_s_objects(projects: tuple[Pa
     assert (set_again, window.mods_log, kept) == ([], ["enable a"], True)
 
 
-def test_a_project_file_that_cannot_be_read_does_not_stop_the_switch(projects: tuple[Path, Path]) -> None:
-    """#890 review: B's pack manifest is a JSON list, so its effect presets can't be built. The switch still ends:
-    B's room is asked for, the rest is B's, and the failure is reported under its code (GAME-007)."""
+def test_a_project_file_that_cannot_be_read_does_not_stop_the_switch(projects: tuple[Path, Path],
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """#890 review: B's effect presets can't be built (#890 used a pack manifest that is a JSON list; load_pack reads
+    that as unreadable since S12, so the build fails here directly). The switch still ends: B's room is asked for, the
+    rest is B's, and the failure is reported under its code (GAME-007)."""
     from engine.swallowed_exceptions import read_counts
 
+    def unreadable() -> None:
+        raise OSError("effect presets unreadable")
+
     a, b = projects
-    _write(b / "packs" / "broken" / "manifest.json", [])
     window = _window(a)
+    # (the globals the switch's code reads: a test that reimports engine.game leaves ``engine.game`` another module)
+    monkeypatch.setitem(window.on_project_switched.__func__.__globals__, "build_fx_preset_registry", unreadable)
     requested: list[str] = []
     window.request_scene_change = requested.append
     before = read_counts().get("GAME-007", 0)

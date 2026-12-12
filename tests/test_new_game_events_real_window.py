@@ -1,0 +1,100 @@
+"""S4-D4 (S12 item 7): a New Game from the main menu changes room through the queued room change (or a fade, when the
+project fades between rooms). The room load emptied the event queue, the new game's own events with the old room's,
+so its quests' ``quest_stage_started`` notifications never reached the game (Studio's Play, loading directly, kept
+them). The events the session reset queues reach the new room; the old room's don't.
+
+The fade path doesn't empty the queue at the load: the old room runs on through the fade-out and the frames consume
+the events then (the new game's included: they reach the game, in the old room). Its behaviours get the new game's
+events, and the new game the old room's (S12-D2, recorded, not changed here).
+
+A real hidden GameWindow; GL-gated (MESH_GL_SMOKE=1, the gpu lane). Frames are ``window.on_update``: pyglet queues a
+hidden window's ``dispatch_event`` outside its own loop."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any, Iterator
+
+import pytest
+
+from engine import optional_arcade
+
+pytestmark = [pytest.mark.integration,  # (real hidden windows: the gpu lane runs this, TD0 D-05)
+              pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                                 reason="opens real hidden windows: the gpu lane runs this on MESH_GL_SMOKE=1")]
+
+START = "packs/core_regions/scenes/start.json"
+
+
+@pytest.fixture
+def window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    from engine.config import load_config
+    from engine.game import GameWindow
+    from engine.project_scaffold import create_project
+    from engine.repo_root import clear_launched_project_root
+    from tests._game_window_live import dispose_game_window
+
+    root = tmp_path / "game"
+    create_project(root, "Game", template_id="blank")
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("MESH_SAVE_DIR", str(tmp_path / "saves"))
+    config = load_config(str(root / "config.json"))
+    config.tour_completed = True
+    win = GameWindow(width=800, height=600, title=config.title, vsync=False, config=config)
+    try:
+        win.audio.set_muted(True)
+        win.scene_controller.load_scene(START)
+        yield win
+    finally:
+        dispose_game_window(win)
+        clear_launched_project_root()
+
+
+def _new_game(window: Any, monkeypatch: pytest.MonkeyPatch, *, fade: bool) -> list[tuple[str, str]]:
+    """New Game from the main menu, with an event the reset queues (as a quest that auto-starts: its stage started)
+    and one the old room queued before and after. The events delivered, with the room each was delivered in."""
+    from engine.events import MeshEvent
+    from engine.ui_overlays.main_menu_overlay import MainMenuOverlay
+
+    window.engine_config.scene_fade_enabled = fade
+    controller = window.game_state_controller
+    replace = controller.replace_state
+
+    def replace_state(data: dict[str, Any]) -> None:
+        replace(data)
+        window.emit_event(MeshEvent(type="s12_new_game_event", payload={}))
+
+    monkeypatch.setattr(controller, "replace_state", replace_state)
+    delivered: list[tuple[str, str]] = []
+    deliver = window.scene_controller._deliver_events_to_behaviours
+
+    def record(events: list[Any]) -> None:
+        delivered.extend((event.type, str(window.scene_controller.current_scene_path)) for event in events)
+        deliver(events)
+
+    monkeypatch.setattr(window.scene_controller, "_deliver_events_to_behaviours", record)
+    window.emit_event(MeshEvent(type="s12_old_room_event", payload={}))  # (the room being left's, not yet consumed)
+    window.scene_controller.current_scene_path = "the old room"  # (to tell where each event was delivered)
+    menu = MainMenuOverlay(window)
+    menu.visible, menu.state = True, "main"
+    menu._handle_start_game_impl()
+    window.emit_event(MeshEvent(type="s12_old_room_event", payload={}))  # (the old room, after the reset)
+    for _ in range(90):  # (1.5 s: a fade's out and in)
+        window.on_update(1 / 60)
+    assert window.scene_controller.current_scene_path.replace("\\", "/").endswith(START)
+    return delivered
+
+
+def test_a_menu_new_games_own_events_reach_its_room_and_the_old_rooms_dont(
+        window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    delivered = _new_game(window, monkeypatch, fade=False)
+    assert "s12_old_room_event" not in [t for t, _ in delivered], delivered
+    assert [d for d in delivered if d[0] == "s12_new_game_event"] == [
+        ("s12_new_game_event", window.scene_controller.current_scene_path)], delivered
+
+
+def test_a_menu_new_game_through_a_fade_still_gets_its_own_events(
+        window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    delivered = _new_game(window, monkeypatch, fade=True)
+    assert [t for t, _ in delivered].count("s12_new_game_event") == 1, delivered

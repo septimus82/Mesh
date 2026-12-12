@@ -176,7 +176,9 @@ def handle_pending_scene_load(controller: Any) -> bool:
 
     waiting = getattr(controller.window, "_mesh_event_queue", None)  # (the room being left's events)
     if hasattr(controller.window, "_mesh_event_queue"):
-        controller.window._mesh_event_queue = []
+        kept = getattr(controller.window, "_mesh_session_events", None) or []  # (a new game's own: S4-D4)
+        controller.window._mesh_session_events = None
+        controller.window._mesh_event_queue = [event for event in waiting or [] if any(event is k for k in kept)]
 
     if plan.should_clear_assets:
         print("[Mesh][Assets] Clearing texture cache before reload")
