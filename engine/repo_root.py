@@ -134,6 +134,13 @@ def is_project_root(path: str | Path) -> bool:
     return (folder / PROJECT_CONFIG).is_file() or (folder / PROJECT_PACKS).is_dir()
 
 
+def project_of(path: str | Path) -> Path | None:
+    """The project ``path`` (resolved) is in: the nearest folder, ``path`` itself or one above it, that
+    ``is_project_root`` accepts; None if there is none. Never the current folder's project (#910)."""
+    target = Path(path).expanduser().resolve()
+    return next((folder for folder in (target, *target.parents) if is_project_root(folder)), None)
+
+
 def _is_root(path: Path) -> bool:
     return is_project_root(path) or (path / TOOLING_MARKER).is_file()
 

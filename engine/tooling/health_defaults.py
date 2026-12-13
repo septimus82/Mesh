@@ -79,13 +79,13 @@ def _entities(doc: Any) -> list[dict[str, Any]]:
 
 
 def project_files(world: str | Path) -> tuple[Path, list[Path]]:
-    """The project ``world`` is in (the nearest folder above it that is a project, ``repo_root.is_project_root``:
-    never the current folder's, #910) and the files to scan: the world's rooms and the prefabs file, those that exist.
-    Raises ValueError, naming it, when no project holds ``world``."""
-    from engine.repo_root import is_project_root  # noqa: PLC0415
+    """The project ``world`` is in (``world_scenes.project_owning``, as the world commands find it: never the
+    current folder's, #910) and the files to scan: the world's rooms and the prefabs file, those that exist. Raises
+    ValueError, naming it, when no project holds ``world``."""
+    from engine.tooling.world_scenes import project_owning  # noqa: PLC0415
 
     world_path = Path(world).resolve()
-    root = next((d for d in world_path.parents if is_project_root(d)), None)
+    root = project_owning(world_path.parent)
     if root is None:
         raise ValueError(f"{world_path} is in no Mesh project (no folder above it has a config.json or packs/)")
     try:

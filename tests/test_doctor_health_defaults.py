@@ -183,3 +183,17 @@ def test_the_fix_refuses_a_world_in_no_project_and_writes_nothing(
         health_defaults.fix(world)
     assert health_defaults.find(world) == []
     assert _tree(project) == p_before and _tree(loose) == loose_before
+
+
+def test_a_room_of_a_project_nested_in_the_world_s_is_never_fixed(project: Path, tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    """Q's world names a room of R, a config.json project inside Q: R has its own owner, so the fix leaves it."""
+    import shutil
+
+    q = _packs_only_copy(project, tmp_path / "q")
+    shutil.copytree(project, q / "inner", ignore=shutil.ignore_patterns(".mesh"))
+    (q / "worlds" / "w.json").write_text(json.dumps({"scenes": {"start": {"path": f"inner/{ROOM}"}}}), encoding="utf-8")
+    r_before = _tree(q / "inner")
+    code, out = _doctor(project, monkeypatch, "--fix-health-defaults", "--world", str(q / "worlds" / "w.json"))
+    assert code == 0 and "inner/" not in out, out
+    assert _tree(q / "inner") == r_before
