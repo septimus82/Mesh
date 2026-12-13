@@ -144,9 +144,9 @@ def growth(path: str, kind: str, base: str, head: str | None) -> list[str]:
         rows = sorted(added.elements())
         return [f"+ {row}" for row in rows[:20]] + ([f"... and {len(rows) - 20} more"] if len(rows) > 20 else [])
     if kind == "members":  # a new member is growth, and so is a larger number
-        added = sorted((_members(head, path) - _members(base, path)).elements())
-        return growth(path, "counts", base, head) + [f"+ {row}" for row in added[:20]] + (
-            [f"... and {len(added) - 20} more"] if len(added) > 20 else [])
+        joined = sorted((_members(head, path) - _members(base, path)).elements())
+        return growth(path, "counts", base, head) + [f"+ {row}" for row in joined[:20]] + (
+            [f"... and {len(joined) - 20} more"] if len(joined) > 20 else [])
     if kind == "counts":
         old, new = _counts(base, path), _counts(head, path)
         grew = [f"{key}: {old[key]} -> {new[key] if key in new else 'removed'}"
