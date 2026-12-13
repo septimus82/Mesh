@@ -2,15 +2,17 @@
 
 Groups are module-name patterns (fnmatch), scanned statically in engine/, mesh_cli/ and mesh_net/ (no engine imports).
 Every rule enforces module-level imports; function-level (lazy) imports too where `Rule.lazy` says so (TD3-T0b: every
-rule but tooling-no-cli). An edge counts as an `import`/`from` statement or an `importlib.import_module("literal")` /
-`__import__("literal")` call; a computed name (`import_module(name)`) hides its edge, so new ones fail
-(ALLOWED_COMPUTED_IMPORTS). Imports under `if TYPE_CHECKING:` never run, so they don't count.
+rule but tooling-no-cli). An edge counts as an `import`/`from` statement or an `import_module`/`__import__` call
+found in the AST with a literal name (a relative one resolved against a literal package, `__name__` or `__package__`);
+a computed name (`import_module(name)`) hides its edge, so new ones fail (ALLOWED_COMPUTED_IMPORTS). Imports under
+`if TYPE_CHECKING:` never run, so they don't count; EXCLUDED_EDGES are left out, each with its reason.
 Known gap (kept so the numbers match TD0's): `import a.b.c` is one edge to a.b.c, not also to the packages a and a.b
 whose `__init__` it runs, so a cycle that only closes through a package `__init__` is not seen. Reach (below) does
 count those packages: it is what importing the entry loads.
 TD3-T0b ratchets on the same graph, counting lazy imports (baseline tooling/dependency_baseline.json, may only fall):
 the import cycles (strongly connected components) and the largest one's size, and the forbidden modules (legacy editor,
-launcher, Studio UI) the MCP server and the CLI load (`ENTRIES`); their total reach is reported, not ratcheted.
+launcher, Studio UI; for MCP also the legacy overlays and the command palette) the MCP server and the CLI load
+(FORBIDDEN_REACH); their total reach is reported, not ratcheted.
 A-21's boundaries: runtime/core -> legacy editor and -> mesh_cli (core-no-editor, core-no-cli: the runtime modules,
 game.py, game_parts, game_runtime, hd2d and scene_*, are core), mesh_cli and MCP -> legacy editor (cli-no-editor,
 mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to its
@@ -163,10 +165,24 @@ ALLOWED_COMPUTED_IMPORTS: dict[tuple[str, str], str] = {
 # What each entry loads (lazy imports included). Ratcheted: the FORBIDDEN modules among them, by name (the legacy
 # editor, the launcher, Studio's UI; studio_project is the UI-free Project model). Reported only: the total. Extracting
 # code into a new module legitimately adds a module the CLI loads, so coupling is measured by forbidden reach and by
-# cycles, not by total size (coordinator ruling on #920).
-ENTRIES = ("engine.mcp_server.server", "mesh_cli.main")
-FORBIDDEN_REACH = ("engine.editor*", "engine.launcher", "engine.studio*")
+# cycles, not by total size (coordinator ruling on #920). The MCP server has no reason to load any UI, so its set also
+# holds the legacy overlays and the command palette (T3f's A-12 cut shrinks it); the CLI runs the game, so not its set.
+_EDITOR_LAUNCHER_STUDIO = ("engine.editor*", "engine.launcher", "engine.studio*")
+FORBIDDEN_REACH: dict[str, tuple[str, ...]] = {
+    "engine.mcp_server.server": _EDITOR_LAUNCHER_STUDIO + ("engine.ui_overlays*", "engine.command_palette*"),
+    "mesh_cli.main": _EDITOR_LAUNCHER_STUDIO,
+}
+ENTRIES = tuple(FORBIDDEN_REACH)
 NOT_FORBIDDEN_REACH = ("engine.studio_project",)
+
+# Lazy edges the graph leaves out on purpose, (importer, imported) -> reason; one that no longer exists fails.
+# Counted, every module that loads the `engine` package would reach the GameWindow: the MCP server's reach would go
+# from 480 to 1023 modules (forbidden set 163 -> 387), a number that says nothing about MCP's own coupling.
+_GAME_FACING = "a game-facing package attribute (PEP 562 __getattr__); nothing in engine/, mesh_cli/ or mesh_net/ uses it"
+EXCLUDED_EDGES: dict[tuple[str, str], str] = {
+    ("engine", "engine.game"): f"engine.GameWindow: {_GAME_FACING}",
+    ("engine", "engine.scene_loader"): f"engine.SceneLoader: {_GAME_FACING}",
+}
 BASELINE = REPO / "tooling" / "dependency_baseline.json"
 SUBSYSTEMS = REPO / "tooling" / "subsystems.json"
 
@@ -191,14 +207,15 @@ def _modules() -> dict[str, Path]:
 
 @functools.cache
 def _graph() -> tuple[Edges, Edges]:
-    """(module-level edges, function-level edges not also imported at module level), between scanned modules."""
-    top, lazy, _ = _scan()
+    """(module-level edges, function-level edges not also imported at module level), between scanned modules;
+    EXCLUDED_EDGES left out."""
+    top, lazy, _, _ = _scan()
     return top, lazy
 
 
 @functools.cache
-def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str]]:
-    """_graph's edges, and the computed-name imports: (module, name expression) -> "file:line"."""
+def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges]:
+    """_graph's edges; the computed-name imports, (module, name expression) -> "file:line"; the EXCLUDED_EDGES found."""
     modules = _modules()
     computed: dict[tuple[str, str], str] = {}
 
@@ -222,14 +239,13 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str]]:
         rel = path.relative_to(REPO).as_posix()
         is_pkg = path.name == "__init__.py"
         src = path.read_text(encoding="utf-8-sig")
-        dynamic = "import_module(" in src or "__import__(" in src  # only these files pay for walking expressions
 
         def add(target: str, in_function: bool, line: int) -> None:
             if target and target != mod:
                 (lazy if in_function else top).setdefault((mod, target), f"{rel}:{line}")
 
         def visit(nodes: Iterable[ast.AST], in_function: bool) -> None:
-            # Import statements live in statement blocks; expressions are walked only for import_module calls.
+            # Import statements live in statement blocks; expressions are walked for import_module/__import__ calls.
             for node in nodes:
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     for target in targets(mod, is_pkg, node):
@@ -239,19 +255,20 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str]]:
                 elif isinstance(node, BLOCKS):
                     function = in_function or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                     children = list(ast.iter_child_nodes(node))
-                    if dynamic:
-                        for call in (c for e in children if not isinstance(e, BLOCKS) for c in ast.walk(e)):
-                            if not (isinstance(call, ast.Call) and _is_import_call(call)):
-                                continue
-                            if name := _import_module_literal(call):
-                                add(known(name), function, call.lineno)
-                            else:
-                                expr = ast.unparse(call.args[0]) if call.args else "?"
-                                computed.setdefault((mod, expr), f"{rel}:{call.lineno}")
+                    for call in (c for e in children if not isinstance(e, BLOCKS) for c in ast.walk(e)):
+                        if not (isinstance(call, ast.Call) and _is_import_call(call)):
+                            continue
+                        if name := _import_call_target(call, mod, is_pkg):
+                            add(known(name), function, call.lineno)
+                        else:
+                            expr = ast.unparse(call.args[0]) if call.args else "?"
+                            computed.setdefault((mod, expr), f"{rel}:{call.lineno}")
                     visit((c for c in children if isinstance(c, BLOCKS)), function)
 
         visit(ast.parse(src, filename=rel).body, False)
-    return top, {edge: loc for edge, loc in lazy.items() if edge not in top}, computed
+    lazy = {edge: loc for edge, loc in lazy.items() if edge not in top}
+    excluded = {edge: lazy.pop(edge) for edge in EXCLUDED_EDGES if edge in lazy}
+    return top, lazy, computed, excluded
 
 
 def _is_type_checking(test: ast.expr) -> bool:
@@ -268,13 +285,32 @@ def _is_import_call(node: ast.Call) -> bool:
         isinstance(func, ast.Name) and func.id in IMPORT_CALLS)
 
 
-def _import_module_literal(node: ast.Call) -> str | None:
-    """"x.y" for `importlib.import_module("x.y")` / `import_module("x.y")` / `__import__("x.y")`; relative names
-    resolve to nothing."""
-    if not (node.args and isinstance(node.args[0], ast.Constant)):
+def _import_call_target(node: ast.Call, mod: str, is_pkg: bool) -> str | None:
+    """The absolute module an import call names: `import_module("x.y")` / `__import__("x.y")`, or a relative
+    `import_module(".y", package)` with `package` a literal, `__name__` or `__package__`. None: a name the scan can't
+    know (computed)."""
+    first = node.args[0] if node.args else None
+    if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
         return None
-    value = node.args[0].value
-    return value if _is_import_call(node) and isinstance(value, str) else None
+    name: str = first.value
+    if not name.startswith("."):
+        return name
+    func = node.func
+    if (func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")) != "import_module":
+        return None  # (a relative __import__ takes its package from globals: not resolved)
+    package = node.args[1] if len(node.args) > 1 else next((k.value for k in node.keywords if k.arg == "package"), None)
+    if isinstance(package, ast.Constant) and isinstance(package.value, str):
+        anchor = package.value
+    elif isinstance(package, ast.Name) and package.id in ("__name__", "__package__"):
+        anchor = mod if package.id == "__name__" or is_pkg else mod.rpartition(".")[0]
+    else:
+        return None
+    level = len(name) - len(name.lstrip("."))
+    parts = anchor.split(".")
+    if level > len(parts):
+        return None
+    base = ".".join(parts[: len(parts) - level + 1])
+    return f"{base}.{name[level:]}" if name[level:] else base
 
 
 def _matches(mod: str, patterns: tuple[str, ...]) -> bool:
@@ -371,8 +407,14 @@ def test_no_new_module_level_import_cycle() -> None:
     assert not problems, "\n\n".join(problems)
 
 
+def test_excluded_edges_still_exist() -> None:
+    _, _, _, excluded = _scan()
+    stale = [f"  {a} -> {b}" for a, b in EXCLUDED_EDGES if (a, b) not in excluded]
+    assert not stale, "EXCLUDED_EDGES that no longer exist as lazy imports (remove them):\n" + "\n".join(stale)
+
+
 def test_no_new_computed_name_import() -> None:
-    _, _, computed = _scan()
+    _, _, computed, _ = _scan()
     new = [f"  {loc}: {mod} imports the module named by `{expr}`" for (mod, expr), loc in sorted(computed.items())
            if (mod, expr) not in ALLOWED_COMPUTED_IMPORTS]
     stale = [f"  {mod}: `{expr}`" for mod, expr in sorted(ALLOWED_COMPUTED_IMPORTS.keys() - computed.keys())]
@@ -385,15 +427,15 @@ def test_no_new_computed_name_import() -> None:
 # ---- TD3-T0b: cycles and forbidden reach, lazy imports included; tooling/dependency_baseline.json may only fall
 
 
-def _forbidden(modules: Iterable[str]) -> list[str]:
-    return sorted(m for m in modules if _matches(m, FORBIDDEN_REACH) and not _matches(m, NOT_FORBIDDEN_REACH))
+def _forbidden(entry: str, modules: Iterable[str]) -> list[str]:
+    return sorted(m for m in modules if _matches(m, FORBIDDEN_REACH[entry]) and not _matches(m, NOT_FORBIDDEN_REACH))
 
 
 def _measure() -> dict[str, Any]:
     top, lazy = _graph()
     cycles = sorted((sorted(c) for c in _sccs({**top, **lazy})), key=lambda c: (-len(c), c))
     return {"largest_lazy_import_cycle": len(cycles[0]), "lazy_import_cycles": cycles,
-            "forbidden_reach": {entry: _forbidden(_reach(entry)) for entry in ENTRIES}}
+            "forbidden_reach": {entry: _forbidden(entry, _reach(entry)) for entry in ENTRIES}}
 
 
 def _baseline() -> dict[str, Any]:
@@ -441,9 +483,9 @@ def _cycle_problems(cycles: list[list[str]], base: list[list[str]]) -> list[str]
 
 
 def _reach_problems(entry: str, reached: dict[str, str], base: list[str]) -> list[str]:
-    new = [f"    {m}: {reached[m]}" for m in _forbidden(reached) if m not in base]
-    return [f"  {entry} now loads forbidden modules the baseline doesn't list (the legacy editor, the launcher, "
-            "Studio's UI), with the import that brings each in:\n" + "\n".join(new)] if new else []
+    new = [f"    {m}: {reached[m]}" for m in _forbidden(entry, reached) if m not in base]
+    return [f"  {entry} now loads forbidden modules the baseline doesn't list ({', '.join(FORBIDDEN_REACH[entry])}), "
+            "with the import that brings each in:\n" + "\n".join(new)] if new else []
 
 
 def test_lazy_import_cycles_only_shrink() -> None:
@@ -465,8 +507,7 @@ def test_entry_forbidden_reach_only_shrinks(entry: str) -> None:
     print(f"{entry} loads {len(reached)} modules (reported, not ratcheted)")
     base = _baseline()["forbidden_reach"][entry]
     growth = _reach_problems(entry, reached, base)
-    assert not growth, ("What an entry loads of the legacy editor, the launcher and Studio's UI may only shrink "
-                        "(TD3-T0b):\n" + "\n".join(growth)
+    assert not growth, ("What an entry loads of its FORBIDDEN_REACH may only shrink (TD3-T0b):\n" + "\n".join(growth)
                         + "\nImport the narrower module, or move the import to where it is used by this entry only.")
     gone = [m for m in base if m not in reached]
     assert not gone, (f"{entry} no longer loads {gone}: lower the baseline with "

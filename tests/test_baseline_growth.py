@@ -184,6 +184,8 @@ def test_shrinking_or_rewording_passes(repo: Path, rel: str, text: str) -> None:
      "+ forbidden_reach.mcp: engine.launcher"),
     (DEPS, _json_with(_DEPS, lambda d: d["lazy_import_cycles"][1].append("f")), "+ lazy_import_cycles: f"),
     (DEPS, _json_with(_DEPS, lambda d: d.update(largest_lazy_import_cycle=4)), "largest_lazy_import_cycle: 3 -> 4"),
+    (DEPS, _json_with(_DEPS, lambda d: d.update(lazy_import_cycles=[["a", "b", "c", "d", "e"]])),  # two cycles merged
+     "lazy_import_cycles: ['a', 'b', 'c', 'd', 'e'] is in no single base group"),
     (BUDGET, None, "deleted"),
 ])
 def test_every_kind_of_baseline_growth_fails(repo: Path, rel: str, text: str | None, row: str) -> None:

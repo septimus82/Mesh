@@ -122,6 +122,22 @@ def _members(text: str, path: str) -> Counter[str]:
     return out
 
 
+def _groups(text: str) -> dict[str, list[set[str]]]:
+    """The JSON's lists of string lists (an import cycle each, say), by key path."""
+    out: dict[str, list[set[str]]] = {}
+
+    def walk(value: object, prefix: str) -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key != "_doc":
+                    walk(item, f"{prefix}.{key}" if prefix else str(key))
+        elif isinstance(value, list) and value and all(isinstance(item, list) for item in value):
+            out[prefix] = [{str(member) for member in item} for item in value]
+
+    walk(json.loads(text), "")
+    return out
+
+
 def _number(text: str, path: str, kind: str) -> int:
     if kind == "number":
         found = text.strip()
@@ -143,10 +159,13 @@ def growth(path: str, kind: str, base: str, head: str | None) -> list[str]:
         added = _entries(head) - _entries(base)
         rows = sorted(added.elements())
         return [f"+ {row}" for row in rows[:20]] + ([f"... and {len(rows) - 20} more"] if len(rows) > 20 else [])
-    if kind == "members":  # a new member is growth, and so is a larger number
+    if kind == "members":  # a new member is growth, and so is a larger number, and so is a group not inside a base one
         joined = sorted((_members(head, path) - _members(base, path)).elements())
+        old_groups = _groups(base)
+        merged = [f"{key}: {sorted(group)} is in no single base group" for key, groups in _groups(head).items()
+                  for group in groups if not any(group <= old for old in old_groups.get(key, []))]
         return growth(path, "counts", base, head) + [f"+ {row}" for row in joined[:20]] + (
-            [f"... and {len(joined) - 20} more"] if len(joined) > 20 else [])
+            [f"... and {len(joined) - 20} more"] if len(joined) > 20 else []) + merged[:20]
     if kind == "counts":
         old, new = _counts(base, path), _counts(head, path)
         grew = [f"{key}: {old[key]} -> {new[key] if key in new else 'removed'}"
