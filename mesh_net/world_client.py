@@ -23,6 +23,7 @@ from engine.scene_runtime.room_memory import VAR as ROOM_MEMORY
 
 from . import protocol as wire
 from .demo import Arena, open_arena, reason
+from .lan import LOOPBACK, add_client_arguments, client_target
 from .playback import Playback
 from .scene_client import JoinRefused, SceneView
 from .scene_room import Feedback, Prediction, check_progress, check_state
@@ -208,12 +209,17 @@ class WorldArena(Arena):
     async def session(self, port: int) -> None:
         port = self.port or port
         loop = asyncio.get_running_loop()
+        # (the server's address and a LAN server's join secret, mesh_net.lan: Arena's, read so that a stand-in window
+        # without them plays loopback as before)
+        server, secret = getattr(self, "server", LOOPBACK), getattr(self, "secret", None)
         try:
-            reader, writer = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port, limit=wire.MAX_BYTES), 3)
+            reader, writer = await asyncio.wait_for(asyncio.open_connection(server, port, limit=wire.MAX_BYTES), 3)
             try:
                 join = {"v": wire.VERSION, "type": "join", "resume": self.token}
                 if self.character is not None and self.token is None:
                     join["character"] = self.character
+                if secret is not None:
+                    join["secret"] = secret
                 writer.write(wire.encode(join))
                 hello = await wire.read(reader)
                 if hello.get("type") == "refused":  # the server said why it would not take this character
@@ -349,10 +355,12 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=46870)
     parser.add_argument("--character", help="the key file of the character to play (N8: python -m "
                                             "mesh_net.characters create STORE NAME --key-file FILE)")
+    add_client_arguments(parser)
     args = parser.parse_args()
+    server, secret = client_target(parser, args)
     character = read_character(args.character) if args.character else None
     with open_arena(expedition_files(), SIZE, WorldArena) as arena:
-        arena.character = character
+        arena.character, arena.server, arena.secret = character, server, secret
         asyncio.run(arena.run(args.port))
 
 

@@ -10,6 +10,7 @@ from importlib.resources import files
 
 from . import protocol as wire
 from .client import Client, connect
+from .lan import LOOPBACK, add_client_arguments, client_target
 from .playback import Playback
 from .scene_room import PENDING, Feedback, Prediction, disposable_project
 
@@ -68,6 +69,7 @@ class Arena:
         self.riders: int | None = None
         self.running = True
         self.request: str | None = "resume"
+        self.server, self.secret = LOOPBACK, None  # the server's address and a LAN server's join secret (mesh_net.lan)
         self.client: Client | None = None
         self.token: str | None = None
         self.checks: dict = {}  # connect()'s validators; mesh_net.scene_client passes the scene room's
@@ -160,7 +162,7 @@ class Arena:
 
     async def session(self, port: int) -> None:
         try:
-            async with connect(port, self.token, **self.checks) as client:
+            async with connect(port, self.token, **self.checks, host=self.server, secret=self.secret) as client:
                 self.client, self.token = client, client.resume
                 self.playback = Playback(client.check)
                 loop = asyncio.get_running_loop()
@@ -271,8 +273,11 @@ class Arena:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=46870)
+    add_client_arguments(parser)
     args = parser.parse_args()
+    server, secret = client_target(parser, args)
     with open_arena() as arena:
+        arena.server, arena.secret = server, secret
         asyncio.run(arena.run(args.port))
 
 
