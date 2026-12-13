@@ -353,3 +353,20 @@ def test_a_despawned_tagged_sprite_isnt_a_newcomer() -> None:
     room = Room(escort)
     _end_behaviours(hero)  # (gone from the room: its behaviours ended)
     assert not is_player(hero, room) and not is_player(hero, room)
+
+
+@pytest.mark.parametrize("tick", [1, None], ids=["ticked", "unticked"])
+def test_a_peers_tagged_avatar_doesnt_outrank_a_playercontroller_only_player(tick: int | None) -> None:
+    """#911 review P3: a newcomer outranks a PlayerController-only player only as a candidate; a multiplayer peer's
+    avatar (REMOTE_AVATAR) never is one, before or after it joins the room."""
+    from engine.player_identity import REMOTE_AVATAR
+
+    escort, peer = actor("escort", controlled=True), actor("net_player_2", "player")
+    setattr(peer, REMOTE_AVATAR, True)
+    room = Room(escort, tick=tick)
+    assert find_player_sprite(room) is escort
+    assert not is_player(peer, room) and not is_player(peer, room)  # (the first walk, then the memo)
+    room.layers["entities"].append(peer)
+    sprites_changed()
+    assert not is_player(peer, room) and not is_player(peer, room)
+    assert find_player_sprite(room) is escort and is_player(escort, room)
