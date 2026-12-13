@@ -148,14 +148,11 @@ def _walk_up_for_markers(start: Path) -> Optional[Path]:
         current = parent
 
 
-_WARNED: set[str] = set()
-
-
 def _selection(*, strict: bool = False) -> Optional[Path]:
     """The selected project, ``MESH_REPO_ROOT`` (a main-menu switch or a pinned launch sets it), or None when nothing
     is selected. Honoured as given, and never walked up from (#910: the folder above a wrong selection is another
     project's). One that is missing or not a project (nor a tooling repo) is an error: strict raises, else it is logged
-    once and still the answer, a folder holding no project (its config is the defaults, based there)."""
+    and still the answer, a folder holding no project (its config is the defaults, based there)."""
     raw = (os.environ.get("MESH_REPO_ROOT") or "").strip()
     if not raw:
         return None
@@ -169,9 +166,7 @@ def _selection(*, strict: bool = False) -> Optional[Path]:
                f"{folder.as_posix()}")
     if strict:
         raise ValueError(msg)
-    if msg not in _WARNED:
-        _WARNED.add(msg)
-        _LOG.warning("%s", msg)
+    _LOG.warning("%s", msg)
     return folder
 
 
