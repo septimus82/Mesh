@@ -24,16 +24,11 @@ import re
 import sys
 from pathlib import Path
 from types import TracebackType
-from typing import TextIO
 
 from .user_dir_guard import is_automation
 
 NO_DIALOG = "MESH_NO_ERROR_DIALOG"
 REASON_MAX = 300
-
-_log: TextIO | None = None
-_log_path: Path | None = None
-_loop_started = False
 
 
 def no_console() -> bool:
@@ -43,45 +38,49 @@ def no_console() -> bool:
 
 def install_no_console_reporting() -> None:
     """Without a console: the game's log, and the box for a failure before the game loop starts. Idempotent; does
-    nothing with a console (every console, test and CI run)."""
-    global _log, _log_path
-    if _log is not None or not no_console():
+    nothing with a console (every console, test and CI run), and once installed there is one: the log. Its state is
+    what it sets: ``sys.stdout`` and ``sys.stderr`` (the log) and ``sys.excepthook``."""
+    if not no_console():
         return
     from engine import projects  # noqa: PLC0415
     from engine.launcher import fresh_log  # noqa: PLC0415
 
     name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(sys.argv[0] or "game").resolve().parent.name) or "game"
-    _log_path = fresh_log(projects.user_data_dir() / "logs" / f"game-{name}.log")
-    _log = open(_log_path, "w", encoding="utf-8", buffering=1)  # noqa: SIM115  # (the game's output, until it exits)
-    sys.stdout = sys.stderr = _log
+    log_path = fresh_log(projects.user_data_dir() / "logs" / f"game-{name}.log")
+    sys.stdout = sys.stderr = open(log_path, "w", encoding="utf-8", buffering=1)  # noqa: SIM115  # (until it exits)
     sys.excepthook = _uncaught
 
 
 def game_loop_started() -> None:
-    """The game is running (``GameWindow.run``): from now on an error is not a startup failure, and shows no box."""
-    global _loop_started
-    _loop_started = True
+    """The game is running (``GameWindow.run``): from now on an error is not a startup failure, and shows no box (the
+    default excepthook again; the log stays)."""
+    if _installed():
+        sys.excepthook = sys.__excepthook__
 
 
 def report_startup_failure(reason: str) -> None:
     """The game can't start, for ``reason`` (one line, already written to the log): the box, when it is allowed."""
-    if _log_path is None or not _box_allowed():
+    if not _installed() or not _box_allowed():
         return
     from engine.launcher import show_crash  # noqa: PLC0415
 
     text = " ".join(str(reason).split())
-    show_crash("The game", _log_path, reason=text if len(text) <= REASON_MAX else text[: REASON_MAX - 3] + "...")
+    show_crash("The game", getattr(sys.stderr, "name", ""), reason=text if len(text) <= REASON_MAX else text[: REASON_MAX - 3] + "...")
 
 
 def _uncaught(kind: type[BaseException], value: BaseException, tb: TracebackType | None) -> None:
     sys.__excepthook__(kind, value, tb)  # the traceback, into the log
-    if _log is not None:
-        _log.flush()
+    if sys.stderr is not None:
+        sys.stderr.flush()
     report_startup_failure(f"The game couldn't start: {kind.__name__}: {value}")
 
 
+def _installed() -> bool:
+    return sys.excepthook is _uncaught
+
+
 def _box_allowed() -> bool:
-    return not (_loop_started or os.environ.get(NO_DIALOG, "").strip() == "1" or is_automation() or _headless()
+    return not (os.environ.get(NO_DIALOG, "").strip() == "1" or is_automation() or _headless()
                 or _net_launch())
 
 

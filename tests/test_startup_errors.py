@@ -48,14 +48,19 @@ def game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleName
     monkeypatch.setenv("MESH_USER_DIR", str(tmp_path / "user"))
     monkeypatch.setattr(sys, "argv", [str(tmp_path / "My Game" / "main.py")])
     monkeypatch.setattr(sys, "excepthook", sys.excepthook)
-    for name, value in (("_log", None), ("_log_path", None), ("_loop_started", False)):
-        monkeypatch.setattr(se, name, value)
     monkeypatch.setattr(se, "is_automation", lambda: False)  # (pytest is an automated run: no box, by default)
     monkeypatch.setattr(se, "_headless", lambda: False)  # (a CI display may be headless)
     log = tmp_path / "user" / "logs" / "game-My_Game.log"
     yield SimpleNamespace(shown=shown, log=log, root=tmp_path, detach=lambda: _no_console(monkeypatch))
-    if se._log is not None:
-        se._log.close()
+
+
+def _take_log(log: Path) -> str:
+    """The game's log, as written (installing pointed ``sys.stderr`` at it), then closed. In the test's body: pytest's
+    capture replaces ``sys.stderr`` again before teardown."""
+    written = sys.stderr
+    assert written is not None and getattr(written, "name", "") == str(log)
+    written.close()
+    return log.read_text(encoding="utf-8")
 
 
 def _no_console(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,9 +98,8 @@ def test_a_start_room_that_cant_be_entered_says_so_in_a_box_and_the_game_exits_1
     assert title == "Mesh"
     assert text == ("The game couldn't start: Room not entered: scenes/start.json doesn't exist\n\n"
                     f"The details are in:\n{game.log}\n\nThe game will now close.")
-    se._log.flush()
     assert ("[Mesh] The game couldn't start: Room not entered: scenes/start.json doesn't exist"
-            in game.log.read_text(encoding="utf-8"))
+            in _take_log(game.log))
 
 
 def test_a_config_that_cant_be_read_says_so_in_a_box_with_the_traceback_in_the_log(game: SimpleNamespace) -> None:
@@ -109,21 +113,20 @@ def test_a_config_that_cant_be_read_says_so_in_a_box_with_the_traceback_in_the_l
     [(text, _title)] = game.shown
     assert text.startswith("The game couldn't start: JSONDecodeError: Expecting property name")
     assert f"The details are in:\n{game.log}" in text and text.endswith("The game will now close.")
-    se._log.flush()
-    logged = game.log.read_text(encoding="utf-8")
+    logged = _take_log(game.log)
     assert "Traceback (most recent call last)" in logged and "json.decoder.JSONDecodeError" in logged
 
 
 def test_installing_is_idempotent(game: SimpleNamespace) -> None:
     game.detach()
     se.install_no_console_reporting()
-    log, hook = se._log, sys.excepthook
+    log, hook = sys.stderr, sys.excepthook
     se.install_no_console_reporting()
-    assert (se._log, sys.excepthook) == (log, hook)
+    assert (sys.stdout, sys.stderr, sys.excepthook) == (log, log, hook)
+    _take_log(game.log)
 
 
-@pytest.mark.parametrize("case", ["MESH_NO_ERROR_DIALOG=1", "headless", "server", "net client", "automated run",
-                                  "after the game loop starts"])
+@pytest.mark.parametrize("case", ["MESH_NO_ERROR_DIALOG=1", "headless", "server", "net client", "automated run"])
 def test_no_box_but_the_same_exit_and_log(game: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, case: str) -> None:
     if case == "MESH_NO_ERROR_DIALOG=1":
         monkeypatch.setenv(se.NO_DIALOG, "1")
@@ -133,16 +136,28 @@ def test_no_box_but_the_same_exit_and_log(game: SimpleNamespace, monkeypatch: py
     elif case in ("server", "net client"):
         name = "mesh_net.server" if case == "server" else "mesh_net.scene_client"
         monkeypatch.setitem(sys.modules, "__main__", SimpleNamespace(__spec__=SimpleNamespace(name=name)))
-    elif case == "automated run":
-        monkeypatch.setattr(se, "is_automation", lambda: True)
     else:
-        se.game_loop_started()  # (a gameplay error after it starts: the loop's own handling, no box)
+        monkeypatch.setattr(se, "is_automation", lambda: True)
     game.detach()
     with pytest.raises(SystemExit) as exit_:
         _old_main(_project(game.root / "My Game"))
     assert exit_.value.code == 1 and game.shown == []
-    se._log.flush()
-    assert "[Mesh] The game couldn't start:" in game.log.read_text(encoding="utf-8")
+    assert "[Mesh] The game couldn't start:" in _take_log(game.log)
+
+
+def test_an_error_after_the_game_loop_starts_shows_no_box(game: SimpleNamespace) -> None:
+    """A gameplay error once the game runs (GameWindow.run has started its loop): the default excepthook, into the log."""
+    from engine.config import load_config
+
+    game.detach()
+    load_config(str(_project(game.root / "My Game")))
+    se.game_loop_started()
+    try:
+        raise RuntimeError("a behaviour broke mid-game")
+    except RuntimeError:
+        sys.excepthook(*sys.exc_info())  # type: ignore[arg-type]
+    assert game.shown == [] and sys.excepthook is sys.__excepthook__
+    assert "RuntimeError: a behaviour broke mid-game" in _take_log(game.log)
 
 
 def test_the_default_in_tests_is_no_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -150,28 +165,22 @@ def test_the_default_in_tests_is_no_box(tmp_path: Path, monkeypatch: pytest.Monk
     shown = _fake_message_box(monkeypatch)
     monkeypatch.setenv("MESH_USER_DIR", str(tmp_path / "user"))
     monkeypatch.setattr(sys, "excepthook", sys.excepthook)
+    monkeypatch.setattr(sys, "argv", [str(tmp_path / "game" / "main.py")])
     _no_console(monkeypatch)
-    for name, value in (("_log", None), ("_log_path", None), ("_loop_started", False)):
-        monkeypatch.setattr(se, name, value)
-    try:
-        with pytest.raises(SystemExit):
-            _old_main(_project(tmp_path / "game"))
-    finally:
-        if se._log is not None:
-            se._log.close()
+    with pytest.raises(SystemExit):
+        _old_main(_project(tmp_path / "game"))
     assert shown == []
+    _take_log(tmp_path / "user" / "logs" / "game-game.log")
 
 
 def test_with_a_console_nothing_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                         capsys: pytest.CaptureFixture[str]) -> None:
     shown = _fake_message_box(monkeypatch)
     monkeypatch.setattr(se, "is_automation", lambda: False)
-    monkeypatch.setattr(se, "_log", None)
-    monkeypatch.setattr(se, "_log_path", None)
     hook = sys.excepthook
     with pytest.raises(SystemExit) as exit_:
         _old_main(_project(tmp_path / "game"))
-    assert exit_.value.code == 1 and shown == [] and sys.excepthook is hook and se._log is None
+    assert exit_.value.code == 1 and shown == [] and sys.excepthook is hook
     assert "[Mesh] The game couldn't start: Room not entered" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         first_room_failed(RuntimeError("x"))
