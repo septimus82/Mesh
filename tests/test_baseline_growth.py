@@ -22,12 +22,15 @@ NEVER_RUNS = "tests/baselines/never_runs.txt"
 MARKER_CAP = "tests/test_todo_audit_ratchet_contract.py"
 STEP_BUDGET = "tooling/metrics/verify_step_budget.json"
 PERF = "tooling/perf_baselines/baselines.json"
+DEPS = "tooling/dependency_baseline.json"
 _STEP_BUDGET = {"schema_version": 2, "tolerance_ms": 50, "budgets_ms": {"verify-demo": 100},
                 "platforms": {"linux": {"budgets_ms": {"verify-demo": 80}, "ratio_limits": {"verify-demo": 1.25}}},
                 "report_only_note": "text is not a limit"}
 _PERF = {"schema_version": 1, "ticks": 120, "metric_names": ["a"],
          "scenes": [{"id": "hall", "path": "h.json", "counters": {"a": 5}},
                     {"id": "field", "path": "f.json", "counters": {"a": 7}}]}
+_DEPS = {"_doc": ["text"], "largest_lazy_import_cycle": 3, "lazy_import_cycles": [["a", "b", "c"], ["d", "e"]],
+         "forbidden_reach": {"mcp": ["engine.editor.x"], "cli": ["engine.editor.x", "engine.launcher"]}}
 
 
 def _json_with(base: dict, change) -> str:  # noqa: ANN001
@@ -45,6 +48,7 @@ BASE_FILES = {
     MARKER_CAP: "BASELINE_TOTAL = 35\n",
     STEP_BUDGET: json.dumps(_STEP_BUDGET),
     PERF: json.dumps(_PERF),
+    DEPS: json.dumps(_DEPS),
 }
 
 
@@ -145,6 +149,9 @@ def test_a_marker_on_the_base_branch_does_not_count(repo: Path) -> None:
     (STEP_BUDGET, _json_with(_STEP_BUDGET, lambda d: d["budgets_ms"].update({"web-smoke": 10}))),  # a new limit
     (PERF, _json_with(_PERF, lambda d: d["scenes"].reverse())),  # records by id: reordering isn't growth
     (PERF, _json_with(_PERF, lambda d: d["scenes"][0]["counters"].update(a=4))),
+    (DEPS, _json_with(_DEPS, lambda d: d.update(largest_lazy_import_cycle=2, lazy_import_cycles=[["a", "b"], ["d", "e"]]))),
+    (DEPS, _json_with(_DEPS, lambda d: d["forbidden_reach"]["cli"].reverse())),  # reordering isn't growth
+    (DEPS, _json_with(_DEPS, lambda d: d.update(_doc=["reworded"]))),
 ])
 def test_shrinking_or_rewording_passes(repo: Path, rel: str, text: str) -> None:
     _change(repo, rel, text)
@@ -173,6 +180,10 @@ def test_shrinking_or_rewording_passes(repo: Path, rel: str, text: str) -> None:
         report_only_ceiling_ratios={"verify-demo": 1.65})), "platforms.linux.report_only_ceiling_ratios.verify-demo: new 1.65"),
     (PERF, _json_with(_PERF, lambda d: d["scenes"][1]["counters"].update(a=8)), "scenes[field].counters.a: 7 -> 8"),
     (PERF, _json_with(_PERF, lambda d: d["scenes"].pop(0)), "scenes[hall].counters.a: 5 -> removed"),
+    (DEPS, _json_with(_DEPS, lambda d: d["forbidden_reach"]["mcp"].append("engine.launcher")),
+     "+ forbidden_reach.mcp: engine.launcher"),
+    (DEPS, _json_with(_DEPS, lambda d: d["lazy_import_cycles"][1].append("f")), "+ lazy_import_cycles: f"),
+    (DEPS, _json_with(_DEPS, lambda d: d.update(largest_lazy_import_cycle=4)), "largest_lazy_import_cycle: 3 -> 4"),
     (BUDGET, None, "deleted"),
 ])
 def test_every_kind_of_baseline_growth_fails(repo: Path, rel: str, text: str | None, row: str) -> None:

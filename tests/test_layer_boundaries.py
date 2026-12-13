@@ -9,10 +9,11 @@ Known gap (kept so the numbers match TD0's): `import a.b.c` is one edge to a.b.c
 whose `__init__` it runs, so a cycle that only closes through a package `__init__` is not seen. Reach (below) does
 count those packages: it is what importing the entry loads.
 TD3-T0b ratchets on the same graph, counting lazy imports (baseline tooling/dependency_baseline.json, may only fall):
-the import cycles (strongly connected components), and what the MCP server and the CLI load (`ENTRIES`), with the
-legacy-editor modules among them. A-21's boundaries: runtime/core -> legacy editor and -> mesh_cli (core-no-editor,
-core-no-cli: the runtime modules, game.py, game_parts, game_runtime, hd2d and scene_*, are core), mesh_cli and MCP ->
-legacy editor (cli-no-editor, mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to its
+the import cycles (strongly connected components) and the largest one's size, and the forbidden modules (legacy editor,
+launcher, Studio UI) the MCP server and the CLI load (`ENTRIES`); their total reach is reported, not ratcheted.
+A-21's boundaries: runtime/core -> legacy editor and -> mesh_cli (core-no-editor, core-no-cli: the runtime modules,
+game.py, game_parts, game_runtime, hd2d and scene_*, are core), mesh_cli and MCP -> legacy editor (cli-no-editor,
+mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to its
 subsystem (TD3 subsystem map; checked here, the subsystem index builds on it).
 Enforced elsewhere, not repeated here: non-tooling engine -> engine.tooling (test_import_boundaries.py, which also
 forbids -> mesh_cli statements; core-no-cli adds import_module) and mesh_net's import-time closure
@@ -159,9 +160,13 @@ ALLOWED_COMPUTED_IMPORTS: dict[tuple[str, str], str] = {
     ("mesh_cli.scene", "f'{__name__}.{module_suffix}'"): "mesh_cli.scene's old names, resolved on demand",
 }
 
-# The entries whose reach (every module importing them loads, lazy imports included) may only shrink.
+# What each entry loads (lazy imports included). Ratcheted: the FORBIDDEN modules among them, by name (the legacy
+# editor, the launcher, Studio's UI; studio_project is the UI-free Project model). Reported only: the total. Extracting
+# code into a new module legitimately adds a module the CLI loads, so coupling is measured by forbidden reach and by
+# cycles, not by total size (coordinator ruling on #920).
 ENTRIES = ("engine.mcp_server.server", "mesh_cli.main")
-LEGACY_EDITOR_CODE = ("engine.editor*",)  # the legacy editor in the reach counts (A_remeasure's "legacy")
+FORBIDDEN_REACH = ("engine.editor*", "engine.launcher", "engine.studio*")
+NOT_FORBIDDEN_REACH = ("engine.studio_project",)
 BASELINE = REPO / "tooling" / "dependency_baseline.json"
 SUBSYSTEMS = REPO / "tooling" / "subsystems.json"
 
@@ -377,13 +382,18 @@ def test_no_new_computed_name_import() -> None:
         stale)
 
 
-# ---- TD3-T0b: cycles and reach, lazy imports included; tooling/dependency_baseline.json may only fall
+# ---- TD3-T0b: cycles and forbidden reach, lazy imports included; tooling/dependency_baseline.json may only fall
+
+
+def _forbidden(modules: Iterable[str]) -> list[str]:
+    return sorted(m for m in modules if _matches(m, FORBIDDEN_REACH) and not _matches(m, NOT_FORBIDDEN_REACH))
 
 
 def _measure() -> dict[str, Any]:
     top, lazy = _graph()
     cycles = sorted((sorted(c) for c in _sccs({**top, **lazy})), key=lambda c: (-len(c), c))
-    return {"lazy_import_cycles": cycles, "entry_reach": {entry: sorted(_reach(entry)) for entry in ENTRIES}}
+    return {"largest_lazy_import_cycle": len(cycles[0]), "lazy_import_cycles": cycles,
+            "forbidden_reach": {entry: _forbidden(_reach(entry)) for entry in ENTRIES}}
 
 
 def _baseline() -> dict[str, Any]:
@@ -414,8 +424,8 @@ def _reach(entry: str) -> dict[str, str]:
     return via
 
 
-def _cycle_problems(cycles: list[list[str]], base: list[list[str]]) -> tuple[list[str], bool]:
-    """(growth: a new cycle, or one that grew or merged, with the edges that made it; changed at all)."""
+def _cycle_problems(cycles: list[list[str]], base: list[list[str]]) -> list[str]:
+    """A new cycle, or one that grew or merged, with the imports that made it."""
     top, lazy = _graph()
     edges = {**top, **lazy}
     home = {m: i for i, comp in enumerate(base) for m in comp}
@@ -427,41 +437,40 @@ def _cycle_problems(cycles: list[list[str]], base: list[list[str]]) -> tuple[lis
                if a in comp and b in comp and (a not in home or home[a] != home.get(b))]
         growth.append(f"  a cycle of {len(comp)} modules (lazy imports included) the baseline doesn't have; the imports "
                       "in it that join modules not already in one baseline cycle:\n" + "\n".join(new))
-    return growth, sorted(map(sorted, cycles)) != sorted(map(sorted, base))
+    return growth
 
 
-def _reach_problems(entry: str, reached: dict[str, str], base: list[str]) -> tuple[list[str], bool]:
-    legacy = {m for m in reached if _matches(m, LEGACY_EDITOR_CODE)}
-    legacy_base = {m for m in base if _matches(m, LEGACY_EDITOR_CODE)}
-    growth = []
-    if len(reached) > len(base) or legacy - legacy_base:
-        new = [f"    {m}: {reached[m]}" for m in sorted(reached.keys() - set(base))]
-        growth.append(f"  {entry} now loads {len(reached)} modules, {len(legacy)} of them legacy editor (baseline "
-                      f"{len(base)}, {len(legacy_base)}). Not in the baseline, with the import that brings each in:\n"
-                      + "\n".join(new))
-    return growth, sorted(reached) != base
+def _reach_problems(entry: str, reached: dict[str, str], base: list[str]) -> list[str]:
+    new = [f"    {m}: {reached[m]}" for m in _forbidden(reached) if m not in base]
+    return [f"  {entry} now loads forbidden modules the baseline doesn't list (the legacy editor, the launcher, "
+            "Studio's UI), with the import that brings each in:\n" + "\n".join(new)] if new else []
 
 
 def test_lazy_import_cycles_only_shrink() -> None:
-    cycles = _measure()["lazy_import_cycles"]
-    base = _baseline()["lazy_import_cycles"]
-    growth, changed = _cycle_problems(cycles, base)
-    assert not growth, ("Import cycles may only shrink (TD3-T0b; largest baseline cycle " + str(len(base[0])) + "). "
-                        "Remove an import that closes it: move the shared code, or import a narrower module:\n"
-                        + "\n".join(growth))
-    assert not changed, ("The import cycles shrank (largest now " + str(len(cycles[0])) + ", baseline "
-                         + str(len(base[0])) + "): record it with `python tests/test_layer_boundaries.py "
+    now, base = _measure(), _baseline()
+    growth = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"])
+    assert not growth, ("Import cycles may only shrink (TD3-T0b; largest baseline cycle "
+                        f"{base['largest_lazy_import_cycle']}). Remove an import that closes it: move the shared code, "
+                        "or import a narrower module:\n" + "\n".join(growth))
+    changed = (now["largest_lazy_import_cycle"] != base["largest_lazy_import_cycle"]
+               or now["lazy_import_cycles"] != base["lazy_import_cycles"])
+    assert not changed, (f"The import cycles shrank (largest now {now['largest_lazy_import_cycle']}, baseline "
+                         f"{base['largest_lazy_import_cycle']}): record it with `python tests/test_layer_boundaries.py "
                          "--update-baseline`.")
 
 
 @pytest.mark.parametrize("entry", ENTRIES)
-def test_entry_reach_only_shrinks(entry: str) -> None:
+def test_entry_forbidden_reach_only_shrinks(entry: str) -> None:
     reached = _reach(entry)
-    growth, changed = _reach_problems(entry, reached, _baseline()["entry_reach"][entry])
-    assert not growth, ("What an entry loads may only shrink (TD3-T0b):\n" + "\n".join(growth)
+    print(f"{entry} loads {len(reached)} modules (reported, not ratcheted)")
+    base = _baseline()["forbidden_reach"][entry]
+    growth = _reach_problems(entry, reached, base)
+    assert not growth, ("What an entry loads of the legacy editor, the launcher and Studio's UI may only shrink "
+                        "(TD3-T0b):\n" + "\n".join(growth)
                         + "\nImport the narrower module, or move the import to where it is used by this entry only.")
-    assert not changed, (f"{entry} loads fewer or different modules than the baseline: record it with "
-                         "`python tests/test_layer_boundaries.py --update-baseline`.")
+    gone = [m for m in base if m not in reached]
+    assert not gone, (f"{entry} no longer loads {gone}: lower the baseline with "
+                      "`python tests/test_layer_boundaries.py --update-baseline`.")
 
 
 def _subsystem_of() -> dict[str, str | None]:
@@ -481,21 +490,29 @@ def test_every_module_has_a_subsystem() -> None:
 
 def _update_baseline() -> int:
     now, base = _measure(), _baseline()
-    growth, _ = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"])
+    growth = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"])
     for entry in ENTRIES:
-        growth += _reach_problems(entry, _reach(entry), base["entry_reach"][entry])[0]
+        growth += _reach_problems(entry, _reach(entry), base["forbidden_reach"][entry])
     if growth:
         print("Not written: the baseline may only fall.\n" + "\n".join(growth))
         return 1
     BASELINE.write_text(json.dumps({"_doc": base["_doc"], **now}, indent=1) + "\n", encoding="utf-8")
-    print(f"{BASELINE}: largest cycle {len(now['lazy_import_cycles'][0])}, "
-          + ", ".join(f"{e} {len(r)}" for e, r in now["entry_reach"].items()))
+    print(f"{BASELINE} written.")
     return 0
+
+
+def _summary() -> None:
+    now = _measure()
+    print(f"largest lazy import cycle: {now['largest_lazy_import_cycle']} (ratcheted)")
+    for entry in ENTRIES:
+        print(f"{entry}: loads {len(_reach(entry))} modules (reported); forbidden {len(now['forbidden_reach'][entry])}"
+              " (ratcheted)")
 
 
 if __name__ == "__main__":
     if "--update-baseline" in sys.argv:
         raise SystemExit(_update_baseline())
+    _summary()
     _top, _lazy = _graph()
     for _rule in RULES:
         if not _rule.lazy:

@@ -42,6 +42,8 @@ BASELINES: dict[str, str] = {
     "tooling/metrics/verify_step_budget.json": "counts",
     "tooling/metrics/authoring_trace_budget.json": "counts",
     "tooling/perf_baselines/baselines.json": "counts",
+    # The TD3-T0b dependency ratchet: a module new in a cycle or in an entry's forbidden reach, or a larger cycle size.
+    "tooling/dependency_baseline.json": "members",
 }
 # path -> sections of a "counts" file in which a new key is growth too (it turns a limit off, not just up)
 LOOSENING_SECTIONS: dict[str, tuple[str, ...]] = {
@@ -100,6 +102,26 @@ def _counts(text: str, path: str) -> dict[str, float]:
     return out
 
 
+def _members(text: str, path: str) -> Counter[str]:
+    """Every string in the JSON's lists, as ``key.path: value`` (list positions ignored, so reordering isn't growth)."""
+    out: Counter[str] = Counter()
+
+    def walk(value: object, prefix: str) -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key != "_doc":
+                    walk(item, f"{prefix}.{key}" if prefix else str(key))
+        elif isinstance(value, list):
+            for item in value:
+                walk(item, prefix)
+        elif isinstance(value, str):
+            out[f"{prefix}: {value}"] += 1
+
+    _counts(text, path)  # (the same parse errors)
+    walk(json.loads(text), "")
+    return out
+
+
 def _number(text: str, path: str, kind: str) -> int:
     if kind == "number":
         found = text.strip()
@@ -121,6 +143,10 @@ def growth(path: str, kind: str, base: str, head: str | None) -> list[str]:
         added = _entries(head) - _entries(base)
         rows = sorted(added.elements())
         return [f"+ {row}" for row in rows[:20]] + ([f"... and {len(rows) - 20} more"] if len(rows) > 20 else [])
+    if kind == "members":  # a new member is growth, and so is a larger number
+        added = sorted((_members(head, path) - _members(base, path)).elements())
+        return growth(path, "counts", base, head) + [f"+ {row}" for row in added[:20]] + (
+            [f"... and {len(added) - 20} more"] if len(added) > 20 else [])
     if kind == "counts":
         old, new = _counts(base, path), _counts(head, path)
         grew = [f"{key}: {old[key]} -> {new[key] if key in new else 'removed'}"
