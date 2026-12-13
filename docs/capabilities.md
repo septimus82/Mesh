@@ -448,6 +448,13 @@ without a line here.
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
 - **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
+- **A game that can't start, with no console** - a game started with `pythonw` (or a shortcut or file association to
+  it, or a frozen `--windowed` build: Windows, no `sys.stderr`) that fails before its loop runs (its config, its window,
+  its first room) shows one message box: the reason, its log (`<Mesh's user folder>\logs\game-<game folder>.log`, with
+  the details) and "The game will now close"; after OK it exits with status 1. Every `main.py` gets it, old ones too
+  (`load_config` installs it: `engine/startup_errors.py`). Never with a console, nor in an automated run (pytest, a
+  hidden window), a headless run, a `mesh_net` server, host or client, nor for an error after the game is running.
+  `MESH_NO_ERROR_DIALOG=1` turns the box off (for automated pythonw launches); the log stays.
 - **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
   A project's own room: `python -m mesh_net.server --project DIR --scene ROOM` and
   `python -m mesh_net.scene_client --project DIR --scene ROOM` (loopback only). A room it can't run is refused,

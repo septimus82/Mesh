@@ -77,6 +77,9 @@ def first_room_failed(err: Exception) -> NoReturn:
     """The first room a game enters couldn't be entered (D3: no room before it to go back to, so the safe state is a
     clean exit): one line naming the room and why, in the loader's own words, and exit status 1 (no traceback)."""
     print(f"[Mesh] The game couldn't start: {err}", file=sys.stderr)
+    from engine.startup_errors import report_startup_failure  # noqa: PLC0415
+
+    report_startup_failure(f"The game couldn't start: {err}")  # (without a console: the box, engine.startup_errors)
     raise SystemExit(1)
 
 

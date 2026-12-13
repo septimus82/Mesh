@@ -15,6 +15,7 @@ from .diagnostics import warn as diag_warn
 from .logging_tools import get_logger
 from .repo_root import find_repo_root
 from .schema_validation import validate
+from .startup_errors import install_no_console_reporting
 from .swallowed_exceptions import record_swallowed, should_log
 
 _log = get_logger(__name__)
@@ -308,6 +309,7 @@ def load_config(path: str | None = None) -> EngineConfig:
     discovered by walking upward from the current working directory looking for
     pyproject.toml or config.json).
     """
+    install_no_console_reporting()  # (a game with no console that can't start says so: engine.startup_errors)
     cfg = EngineConfig()
     if path is None:
         repo_root = find_repo_root()
