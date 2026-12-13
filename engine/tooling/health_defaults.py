@@ -79,10 +79,15 @@ def _entities(doc: Any) -> list[dict[str, Any]]:
 
 
 def project_files(world: str | Path) -> tuple[Path, list[Path]]:
-    """The project root (the folder above ``world`` holding config.json, else the current folder) and the files to
-    scan: the world's rooms and the prefabs file, those that exist."""
+    """The project ``world`` is in (the nearest folder above it that is a project, ``repo_root.is_project_root``:
+    never the current folder's, #910) and the files to scan: the world's rooms and the prefabs file, those that exist.
+    Raises ValueError, naming it, when no project holds ``world``."""
+    from engine.repo_root import is_project_root  # noqa: PLC0415
+
     world_path = Path(world).resolve()
-    root = next((d for d in world_path.parents if (d / "config.json").is_file()), Path.cwd().resolve())
+    root = next((d for d in world_path.parents if is_project_root(d)), None)
+    if root is None:
+        raise ValueError(f"{world_path} is in no Mesh project (no folder above it has a config.json or packs/)")
     try:
         scenes = json.loads(world_path.read_text(encoding="utf-8")).get("scenes")
     except (OSError, ValueError, AttributeError):
@@ -111,21 +116,27 @@ def _scan(root: Path, files: list[Path]) -> Iterator[tuple[Path, Any, list[Findi
 
 
 def find(world: str | Path) -> list[Finding]:
-    """What ``mesh doctor`` warns about. Reads only."""
-    root, files = project_files(world)
+    """What ``mesh doctor`` warns about (nothing for a world in no project). Reads only."""
+    try:
+        root, files = project_files(world)
+    except ValueError:  # (no project's files to read: doctor's other checks report the world itself)
+        return []
     return [f for _path, _doc, found in _scan(root, files) for f in found]
 
 
 def fix(world: str | Path) -> list[Finding]:
     """Drop the settings ``find`` reports, owning the project as ``mesh author`` does (raises
-    project_ownership.OwnedElsewhere / OwnershipUnavailable if it can't: nothing changed). Each changed file is copied
+    project_ownership.OwnedElsewhere / OwnershipUnavailable if it can't, ValueError for a world in no project: nothing
+    changed). Each changed file is copied
     to ``.mesh/backups/health-defaults-<time>/`` first."""
     from engine import json_io
     from engine.editor import project_ownership  # noqa: PLC0415  # (heavy: only when writing)
 
     root, _ = project_files(world)
     fixed: list[Finding] = []
-    with project_ownership.acquire(root, project_ownership.AUTHORING, wait=0.5) as held:
+    # (the lock of whoever owns ``root``: a packs-only project inside a config.json one is that one's, by ownership)
+    lock = project_ownership.ownership_root(root)
+    with project_ownership.acquire(lock, project_ownership.AUTHORING, wait=0.5) as held:
         backup = root / ".mesh" / "backups" / f"health-defaults-{time.strftime('%Y%m%d-%H%M%S')}"
         for path, doc, found in _scan(root, project_files(world)[1]):
             if not held.owns(path):

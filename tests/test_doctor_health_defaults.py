@@ -109,3 +109,77 @@ def test_the_fix_writes_nothing_while_studio_has_the_project(project: Path, monk
         code, out = _doctor(project, monkeypatch, "--fix-health-defaults")
     assert code == 1 and "nothing was changed" in out, out
     assert _files(project) == before
+
+
+# --------------------------------------------------- #910 (S13b): the world's own project, never the current folder's
+def _tree(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def _packs_only_copy(project: Path, dest: Path) -> Path:
+    """``project``'s files without its config.json (a packs-only project), with a world listing the room."""
+    import shutil
+
+    shutil.copytree(project, dest, ignore=shutil.ignore_patterns(".mesh"))
+    (dest / "config.json").unlink()
+    (dest / "worlds").mkdir(exist_ok=True)
+    (dest / "worlds" / "w.json").write_text(json.dumps({"scenes": {"start": {"path": ROOM}}}), encoding="utf-8")
+    return dest
+
+
+def _health(root: Path, eid: str) -> dict:
+    room = json.loads((root / ROOM).read_text(encoding="utf-8"))
+    return next(e for e in room["entities"] if e["id"] == eid)["behaviour_config"]["Health"]
+
+
+def test_the_fix_changes_the_worlds_own_packs_only_project_not_the_current_folders(
+        project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The reproduction: run from P (config.json), --world in a packs-only Q. Q's room is fixed; P stays byte-identical
+    (it used to be P's room that was rewritten, Q's untouched)."""
+    q = _packs_only_copy(project, tmp_path / "q")
+    p_before = _tree(project)
+    code, out = _doctor(project, monkeypatch, "--fix-health-defaults", "--world", str(q / "worlds" / "w.json"))
+    assert code == 0 and "3 setting(s) fixed" in out, out  # (Q's room and Q's prefabs)
+    assert _health(q, "tool_wolf") == {"max_hp": 50.0, "invulnerable": False}
+    assert len(list((q / ".mesh" / "backups").glob("health-defaults-*"))) == 1
+    assert _tree(project) == p_before, "the current folder's project is never written"
+
+
+def test_a_packs_only_project_inside_another_is_fixed_under_that_ones_lock(
+        project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A packs-only Q inside P is P's by ownership (config.json only): the fix takes P's lock (refused while Studio has
+    P), and changes Q's room, never P's."""
+    from engine.editor import project_ownership
+
+    q = _packs_only_copy(project, project / "sub" / "q")
+    world = str(q / "worlds" / "w.json")
+    with project_ownership.acquire(project, project_ownership.STUDIO):
+        before = _tree(project)
+        code, out = _doctor(project, monkeypatch, "--fix-health-defaults", "--world", world)
+        assert _tree(project) == before
+    assert code == 1 and "nothing was changed" in out, out
+    p_room = (project / ROOM).read_bytes()
+    code, out = _doctor(project, monkeypatch, "--fix-health-defaults", "--world", world)
+    assert code == 0 and "3 setting(s) fixed" in out, out
+    assert _health(q, "tool_wolf") == {"max_hp": 50.0, "invulnerable": False}
+    assert (project / ROOM).read_bytes() == p_room
+
+
+def test_the_fix_refuses_a_world_in_no_project_and_writes_nothing(
+        project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.repo_root import is_project_root
+    from engine.tooling import health_defaults
+
+    loose = _packs_only_copy(project, tmp_path / "loose")
+    (loose / "packs").rename(loose / "content")  # (no config.json, no packs/: in no project; the room stays)
+    (loose / "worlds" / "w.json").write_text(json.dumps({"scenes": {"start": {"path": "content/" + ROOM[6:]}}}),
+                                             encoding="utf-8")
+    world = loose / "worlds" / "w.json"
+    assert not any(is_project_root(d) for d in world.resolve().parents), "the test needs a world in no project"
+    p_before, loose_before = _tree(project), _tree(loose)
+    code, out = _doctor(project, monkeypatch, "--fix-health-defaults", "--world", str(world))
+    assert code == 1 and "nothing was changed" in out and "is in no Mesh project" in out, out
+    with pytest.raises(ValueError, match="is in no Mesh project"):
+        health_defaults.fix(world)
+    assert health_defaults.find(world) == []
+    assert _tree(project) == p_before and _tree(loose) == loose_before
