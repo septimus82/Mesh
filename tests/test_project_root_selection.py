@@ -515,3 +515,36 @@ def test_an_older_save_keeps_its_name_or_is_skipped(launch: Path, tmp_path: Path
     assert "skipped save_1.json: the project already has its own save_1.json" in out
     assert sorted(p.name for p in (q / "saves").iterdir()) == ["save_1.json"]
     assert (q / "saves" / "save_1.json").read_bytes() == (first / "save_1.json").read_bytes()
+
+
+def test_saves_beside_a_packs_only_child_project_are_never_offered(launch: Path, tmp_path: Path,
+                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    """S13b (R5): the current folder is no project but holds a packs/-only project X, whose game run from here saved
+    here. Those saves are X's as much as anyone's: never offered to Q (the same as a config.json child, #675)."""
+    from engine.save_runtime.storage import cwd_legacy_saves
+
+    here = tmp_path / "parent_of_x"
+    _slot(here / "saves" / "slot1.json", gold=7)  # (X's game, run from here, saved here)
+    monkeypatch.chdir(here)
+    q = _chosen(tmp_path, "config")
+    assert cwd_legacy_saves(q) == (here / "saves").resolve(), "with no project in it, the folder's saves are offered"
+    (here / "x" / "packs" / "core").mkdir(parents=True)
+    assert cwd_legacy_saves(q) is None
+    window = _game(SimpleNamespace(_config_base_dir=str(q), game_id=None, title="", start_scene="", world_file=None))
+    assert window.save_manager.legacy_dir is None and window.save_manager.list_saves() == []
+
+
+def test_the_same_save_twice_in_one_import_is_copied_once(misplaced: tuple[Path, Path], tmp_path: Path,
+                                                          capsys: pytest.CaptureFixture[str]) -> None:
+    """S13b (R9): two files of one run with the same bytes (a save and its copy under another name): one copy."""
+    from mesh_cli.saves import import_saves
+
+    q, _lost = misplaced
+    twins = tmp_path / "twins"
+    _slot(twins / "a_slot.json", gold=21)
+    (twins / "b_slot.json").write_bytes((twins / "a_slot.json").read_bytes())
+    before = _files(q / "saves")
+    assert import_saves(twins, q) == 0
+    out = [line for line in capsys.readouterr().out.splitlines() if not line.startswith("[Mesh][Config]")]
+    assert sorted(set(_files(q / "saves")) - set(before)) == ["a_slot.json"], out
+    assert "skipped b_slot.json: already imported (the project's a_slot.json is the same file)" in out, out
