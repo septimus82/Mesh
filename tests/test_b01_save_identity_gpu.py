@@ -31,6 +31,13 @@ IDENTITY_CODES = ("entity_id_ambiguous", "entity_legacy_ambiguous", "entity_name
                   "entities_unresolved")
 
 
+@pytest.fixture(autouse=True)
+def _saves_in_the_project(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These make and read the project's own saves/ (the committed fixtures are copied there): not the session's
+    private MESH_SAVE_DIR (tests/conftest.py)."""
+    monkeypatch.delenv("MESH_SAVE_DIR", raising=False)
+
+
 def _load(project: Path, slot: str = "slot1") -> Any:
     import saved_world_fixtures as fx
     from hd2d_demo import HiddenGame

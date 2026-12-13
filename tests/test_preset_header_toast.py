@@ -12,6 +12,9 @@ pytestmark = [pytest.mark.builtin_behaviours, pytest.mark.integration, pytest.ma
 
 class TestPresetHeaderToast(unittest.TestCase):
     def setUp(self):
+        env_patch = patch.dict(os.environ)  # the tests below set MESH_* variables: put the caller's back
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         self.mock_config = MagicMock()
         self.mock_config.presets = {}
         self.patcher_config = patch("engine.tooling.preset_commands.load_config", return_value=self.mock_config)
@@ -82,6 +85,9 @@ class TestPresetHeaderToast(unittest.TestCase):
 
 class TestGameWindowToast(unittest.TestCase):
     def setUp(self):
+        env_patch = patch.dict(os.environ)  # the tests below set MESH_* variables: put the caller's back
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         # We need to mock a LOT of things to instantiate GameWindow without side effects
         self.patchers = []
 

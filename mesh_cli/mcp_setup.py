@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from engine.user_dir_guard import RealUserDataError, is_automation
+
 MESH_SERVER_NAME = "mesh"
 MCP_INSTALL_NOTE = "Run: pip install -e .[mcp]"
 
@@ -91,6 +93,11 @@ def _backup_existing(path: Path) -> Path | None:
 def _resolve_client_config_path(client: str) -> Path:
     if client != "claude-desktop":
         raise ValueError(f"Unsupported MCP client: {client}")
+    if is_automation():  # the real client config of whoever runs this: an automated run names its own file
+        raise RealUserDataError(
+            "mesh mcp install would write the real Claude desktop config in an automated run (pytest, a hidden window "
+            "or MESH_AUTOMATION) with no --config-path. Pass --config-path to a file in a temporary folder."
+        )
     return claude_desktop_config_path(sys.platform, os.environ)
 
 

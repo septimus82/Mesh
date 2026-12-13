@@ -77,11 +77,11 @@ def test_preset_env_cleanup_on_failure(mock_config, mock_mesh_cli_module):
         assert "ANOTHER_VAR" not in os.environ
         assert "MESH_ACTIVE_PRESET" not in os.environ
 
-def test_preset_overwrites_and_restores(mock_config, mock_mesh_cli_module):
+def test_preset_overwrites_and_restores(mock_config, mock_mesh_cli_module, monkeypatch):
     with patch("engine.tooling.preset_commands.load_config", return_value=mock_config):
 
         # Set an existing env var
-        os.environ["TEST_VAR"] = "original"
+        monkeypatch.setenv("TEST_VAR", "original")
 
         def check_env(args):
             assert os.environ.get("TEST_VAR") == "123"

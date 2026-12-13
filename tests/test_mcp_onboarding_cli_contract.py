@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
+
+from engine.user_dir_guard import RealUserDataError
 from mesh_cli import main
 from mesh_cli.mcp_setup import (
     build_mesh_server_entry,
@@ -103,3 +107,20 @@ def test_mesh_mcp_install_writes_merged_config_and_backup(tmp_path: Path, monkey
     _, _, installed_again, _ = install_mcp_config(config_path=config_path, project_root=project_root)
     assert installed_again == installed
     assert json.loads(config_path.read_text(encoding="utf-8")) == installed
+
+
+@pytest.mark.integration
+def test_install_without_config_path_refuses_in_an_automated_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """TD3-T0a F6: no --config-path means the real Claude desktop config, which an automated run never writes."""
+    monkeypatch.setenv("APPDATA", str(tmp_path))  # (where the real one would be, were this a person's run)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    with pytest.raises(RealUserDataError, match="--config-path"):
+        main(["mcp", "install"])
+    assert list(tmp_path.iterdir()) == []
+
+    import subprocess
+
+    done = subprocess.run([sys.executable, "-m", "mesh_cli", "mcp", "install"], capture_output=True, text=True,
+                          env={**os.environ, "MESH_AUTOMATION": "1"}, timeout=120, check=False)
+    assert done.returncode != 0 and "RealUserDataError" in done.stderr, done.stderr
+    assert list(tmp_path.iterdir()) == []

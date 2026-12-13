@@ -169,17 +169,52 @@ def _no_ambient_step_budget_enforcement():
         os.environ["MESH_VERIFY_BUDGET_ENFORCE"] = saved
 
 
+# The variables that say where a run reads and writes a person's projects, settings, saves and project root. An
+# inherited one that points outside a temp folder would make the whole suite write there (the guard below watches the
+# checkout, not that place), so the session replaces it (TD3-T0a).
+_PRIVATE_ENV = ("MESH_PROJECTS_PATH", "MESH_USER_DIR", "MESH_PROJECTS_DIR", "MESH_USER_DATA_HOME",
+                "MESH_RUNTIME_SETTINGS_PATH", "MESH_SAVE_DIR", "MESH_REPO_ROOT")
+
+
+def _foreign_env_names(environ, safe_roots) -> list[str]:
+    """The ``_PRIVATE_ENV`` variables set in ``environ`` to a path that is in none of ``safe_roots``."""
+    safe = [os.path.normcase(os.path.realpath(root)) for root in safe_roots]
+    names = []
+    for key in _PRIVATE_ENV:
+        value = (environ.get(key) or "").strip()
+        path = os.path.normcase(os.path.realpath(value)) if value else ""
+        if path and not any(path == root or path.startswith(root + os.sep) for root in safe):
+            names.append(key)
+    return names
+
+
 @pytest.fixture(scope="session", autouse=True)
-def _private_recent_projects(tmp_path_factory):
+def _private_recent_projects(tmp_path_factory, pytestconfig):
     # The recent-projects list lives in the user's profile; tests must never touch the real one.
     import os
+    import tempfile
 
     user = tmp_path_factory.mktemp("mesh_user")
+    # An inherited variable pointing outside a temp folder is replaced by the private value below (MESH_REPO_ROOT:
+    # by none, which is how a clean shell runs the suite). One line each, and the session goes on.
+    replaced = {key: os.environ.pop(key)
+                for key in _foreign_env_names(os.environ, (tempfile.gettempdir(), tmp_path_factory.getbasetemp()))}
+    capture = pytestconfig.pluginmanager.get_plugin("capturemanager")
+    for key, value in replaced.items():
+        line = f"[tests/conftest.py] ignoring inherited {key}={value} (outside a temp folder); the session uses its own."
+        if capture is None:
+            print(line)
+        else:
+            with capture.global_and_fixture_disabled():
+                print(line)
     added = {key: value for key, value in (("MESH_PROJECTS_PATH", str(user / "projects.json")),
                                            ("MESH_USER_DIR", str(user)),
                                            ("MESH_PROJECTS_DIR", str(user / "Mesh Projects")),
                                            # an exported game's per-player saves and settings
                                            ("MESH_USER_DATA_HOME", str(user / "data")),
+                                           # a game window or stub with no project folder saves to <cwd>/saves
+                                           # otherwise: a test's save, or at least an empty folder, in the checkout
+                                           ("MESH_SAVE_DIR", str(user / "saves")),
                                            # the game's settings (volume, fog, flicker...) save to the repo's
                                            # tracked user_settings.json otherwise
                                            ("MESH_RUNTIME_SETTINGS_PATH", str(user / "user_settings.json")))
@@ -188,6 +223,7 @@ def _private_recent_projects(tmp_path_factory):
     yield
     for key in added:
         os.environ.pop(key, None)
+    os.environ.update(replaced)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -204,17 +240,17 @@ def _repo_projects_json_untouched(tmp_path_factory, pytestconfig):
     own = [tmp_path_factory.getbasetemp()]
     if pytestconfig.pluginmanager.has_plugin("cacheprovider"):  # (cache_dir is unknown under -p no:cacheprovider)
         own.append(pytestconfig.rootpath / pytestconfig.getini("cache_dir"))
-    ignored_before = _checkout_ignored_entries(root, skip=own)
+    cwd = Path.cwd()  # (a run from tests/ writes tests/saves, which git ignores too)
+    ignored_before = _watched_entries(root, cwd, own)
     yield
     for path, was in zip(paths, before):
         if (path.read_bytes() if path.exists() else None) != was:
             pytest.fail(f"test session modified {path}; write to tmp_path instead", pytrace=False)
-    written = _changed_entries(ignored_before, _checkout_ignored_entries(root, skip=own))
+    written = _changed_entries(ignored_before, _watched_entries(root, cwd, own))
     if written:
         pytest.fail(f"Session guard (tests/conftest.py), not the test this error is reported on: some test in this "
-                    f"session wrote into the checkout's git-ignored .mesh/, saves/ or artifacts/ ({len(written)} "
-                    "paths). Write "
-                    "to tmp_path instead.\n  " + "\n  ".join(written[:30]), pytrace=False)
+                    "session wrote into the git-ignored .mesh/, saves/ or artifacts/ of the checkout or the run's folder "
+                    f"({len(written)} paths). Write to tmp_path instead.\n  " + "\n  ".join(written[:30]), pytrace=False)
 
 
 # Git-ignored, so git status never shows a test's writes there, but the checkout's own (D-07, #794/#795): its project
@@ -222,29 +258,42 @@ def _repo_projects_json_untouched(tmp_path_factory, pytestconfig):
 # checkout (saves/: a test's save there made the title menu offer Continue to the next run, S6b) and its reports
 # (artifacts/). A .mesh/ or saves/ file counts when added, removed or rewritten; an artifacts/ entry when added or
 # removed only, since the runner itself streams its log into a file there while the session runs
-# (tooling/pytest_fast.py, tooling/test_tiers.py). In saves/ only files count: a game window with no project folder
-# makes an empty saves/ where it runs (engine.save_runtime.storage), which offers no Continue.
+# (tooling/pytest_fast.py, tooling/test_tiers.py). A new folder counts too, an empty saves/ included: a game window
+# with no project folder makes one where it runs (engine.save_runtime.storage), and the session's MESH_SAVE_DIR
+# (_private_recent_projects) is what keeps that out of the checkout, so one that appears means a test got round it
+# (TD3-T0a; before, it didn't count as it offers no Continue). The run's own folder is watched as well as the
+# checkout (they differ when pytest runs from tests/).
 _CHECKOUT_IGNORED = (".mesh", "saves", "artifacts")
 
 
-def _checkout_ignored_entries(root, skip=()) -> dict:
-    """The entries under the checkout's .mesh/, saves/ (its files) and artifacts/, leaving out the folders in
-    ``skip``."""
+def _checkout_ignored_entries(root, skip=(), where=None) -> dict:
+    """The entries under .mesh/, saves/ and artifacts/ of ``where`` (default: the checkout ``root``), leaving out the
+    folders in ``skip``. Named relative to ``root``, or in full when ``where`` is not under it."""
     skipped = {os.path.normcase(os.path.abspath(path)) for path in skip}
+    where = root if where is None else where
     entries: dict = {}
     for top in _CHECKOUT_IGNORED:
-        for folder, dirs, files in os.walk(root / top):  # (os.walk skips folders it can't list)
+        for folder, dirs, files in os.walk(where / top):  # (os.walk skips folders it can't list)
             dirs[:] = [name for name in dirs if os.path.normcase(os.path.abspath(os.path.join(folder, name))) not in skipped]
             rel = os.path.relpath(folder, root).replace("\\", "/")
-            if top != "saves":
-                entries[rel] = None
-                entries.update((f"{rel}/{name}", None) for name in dirs)
+            if rel.startswith(".."):
+                rel = os.path.abspath(folder).replace("\\", "/")
+            entries[rel] = None
+            entries.update((f"{rel}/{name}", None) for name in dirs)
             for name in files:
                 try:
                     stat = os.stat(os.path.join(folder, name)) if top != "artifacts" else None
                 except FileNotFoundError:  # removed while listed: absent
                     continue
                 entries[f"{rel}/{name}"] = stat and (stat.st_size, stat.st_mtime_ns)
+    return entries
+
+
+def _watched_entries(root, cwd, skip=()) -> dict:
+    """``_checkout_ignored_entries`` of the checkout and, when it is another folder, of the run's ``cwd``."""
+    entries = _checkout_ignored_entries(root, skip)
+    if os.path.normcase(os.path.realpath(cwd)) != os.path.normcase(os.path.realpath(root)):
+        entries.update(_checkout_ignored_entries(root, skip, where=cwd))
     return entries
 
 
