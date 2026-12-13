@@ -37,6 +37,7 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> dict:
     with pytest.MonkeyPatch.context() as env:
         env.setenv("MESH_RUNTIME_SETTINGS_PATH", str(out / "user_settings.json"))
         env.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
+        env.delenv("MESH_SAVE_DIR", raising=False)  # (the project's own saves/, not the session's private one)
         return {"out": out, **{name: study.PHASES[name](out) for name in ("creator", "game", "saves")}}
 
 
@@ -114,6 +115,7 @@ def test_an_older_projects_absent_and_null_music_and_missing_start_room_are_kept
     with pytest.MonkeyPatch.context() as env:
         env.setenv("MESH_RUNTIME_SETTINGS_PATH", str(out / "user_settings.json"))
         env.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
+        env.delenv("MESH_SAVE_DIR", raising=False)  # (the project's own saves/, not the session's private one)
         report = study.older(out)
     assert report["before"]["start_scene"] == "(none)" and report["dirty_on_open"] is False
     assert any(line.startswith("This world names no starting room") and "Start" in line for line in report["rows"])

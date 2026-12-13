@@ -112,7 +112,10 @@ def test_a_real_v2_save_loads_is_backed_up_byte_for_byte_and_reloads_in_a_fresh_
 
 
 @pytest.mark.parametrize("kind", ["2d", "hd2d"])
-def test_a_pre390_save_loads_is_backed_up_byte_for_byte_and_reloads_in_a_fresh_process(tmp_path: Path, kind: str) -> None:
+def test_a_pre390_save_loads_is_backed_up_byte_for_byte_and_reloads_in_a_fresh_process(
+        tmp_path: Path, kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # (the fixture is copied into the project's own saves/, not the session's private MESH_SAVE_DIR: tests/conftest.py)
+    monkeypatch.delenv("MESH_SAVE_DIR", raising=False)
     import saved_world_fixtures as fx
 
     project = fx.build_project(tmp_path / kind, kind)
