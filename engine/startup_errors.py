@@ -11,14 +11,16 @@ project's ``main.py`` makes, old ones too) does nothing when there is a console.
   the log with its traceback, and the box shows its one-line reason and the log;
 - lets ``report_startup_failure`` show the same box for a start room that can't be entered (``first_room_failed``).
 
-The box (``engine.launcher.show_crash``) is shown only for a failure before the game loop starts, and never when:
-``MESH_NO_ERROR_DIALOG=1``; an automated run (pytest, a hidden window: ``user_dir_guard.is_automation``); a headless
-run; a server, net-host or client launch (``python -m mesh_net...``). After the player clicks OK the game exits with
-status 1. Errors after the game loop starts, and recoverable gameplay errors (caught where they happen), never show
-it."""
+The box (``show_crash``, the launcher's and Studio's crash box too; here so that this module, which ``engine.config``
+imports, never imports the launcher and its UI kit) is shown only for a failure before the game loop starts, and never
+when: ``MESH_NO_ERROR_DIALOG=1``; an automated run (pytest, a hidden window: ``user_dir_guard.is_automation``); a
+headless run; a server, net-host or client launch (``python -m mesh_net...``). After the player clicks OK the game
+exits with status 1. Errors after the game loop starts, and recoverable gameplay errors (caught where they happen),
+never show it."""
 
 from __future__ import annotations
 
+import ctypes
 import functools
 import os
 import re
@@ -48,7 +50,6 @@ def install_no_console_reporting() -> None:
     if not no_console():
         return
     from engine import projects  # noqa: PLC0415
-    from engine.launcher import fresh_log  # noqa: PLC0415
 
     name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(sys.argv[0] or "game").resolve().parent.name) or "game"
     try:
@@ -72,10 +73,35 @@ def report_startup_failure(reason: str) -> None:
     """The game can't start, for ``reason`` (one line, already written to the log): the box, when it is allowed."""
     if not _installed() or not _box_allowed():
         return
-    from engine.launcher import show_crash  # noqa: PLC0415
-
     text = " ".join(str(reason).split())
     show_crash("The game", getattr(sys.stderr, "name", ""), reason=text if len(text) <= REASON_MAX else text[: REASON_MAX - 3] + "...")
+
+
+def fresh_log(path: Path) -> Path:
+    """Make way for a new log at ``path``, keeping the last run's as ``<name>.previous.log``.
+
+    A crash's log must survive the next launch, which is usually the first thing people try.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.replace(path.with_suffix(".previous.log"))
+    except OSError:
+        pass  # no earlier log (or it's still open somewhere): start fresh
+    return path
+
+
+def show_crash(what: str, log_path: Path | str, *, reason: str | None = None) -> None:
+    """Tell the person, in a message box, that ``what`` stopped and where the details are.
+
+    Without a console (pythonw) a crash otherwise just makes the window vanish. With ``reason`` (a game that couldn't
+    start, engine.startup_errors) the box says why and that the game closes.
+    """
+    if sys.platform == "win32":
+        if reason is None:
+            text, title = f"{what} stopped because of an error.\n\nThe details are in:\n{log_path}", "Mesh Studio"
+        else:
+            text, title = f"{reason}\n\nThe details are in:\n{log_path}\n\nThe game will now close.", "Mesh"
+        ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)  # MB_ICONERROR
 
 
 def _uncaught(previous: Any, kind: type[BaseException], value: BaseException, tb: TracebackType | None) -> None:

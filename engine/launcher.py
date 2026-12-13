@@ -26,6 +26,7 @@ import engine.optional_arcade as optional_arcade
 from engine import projects
 from engine.project_templates import Template, list_templates
 from engine.repo_root import bundled_file
+from engine.startup_errors import fresh_log, show_crash
 from engine.studio_ui import (
     C_ACCENT,
     C_BG,
@@ -489,33 +490,6 @@ class Launcher:
             os.replace(f"{path}.tmp", path)
         except OSError:
             pass  # a test is reading it; the next dump will land
-
-
-def fresh_log(path: Path) -> Path:
-    """Make way for a new log at ``path``, keeping the last run's as ``<name>.previous.log``.
-
-    A crash's log must survive the next launch, which is usually the first thing people try.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        path.replace(path.with_suffix(".previous.log"))
-    except OSError:
-        pass  # no earlier log (or it's still open somewhere): start fresh
-    return path
-
-
-def show_crash(what: str, log_path: Path | str, *, reason: str | None = None) -> None:
-    """Tell the person, in a message box, that ``what`` stopped and where the details are.
-
-    Without a console (pythonw) a crash otherwise just makes the window vanish. With ``reason`` (a game that couldn't
-    start, engine.startup_errors) the box says why and that the game closes.
-    """
-    if sys.platform == "win32":
-        if reason is None:
-            text, title = f"{what} stopped because of an error.\n\nThe details are in:\n{log_path}", "Mesh Studio"
-        else:
-            text, title = f"{reason}\n\nThe details are in:\n{log_path}\n\nThe game will now close.", "Mesh"
-        ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)  # MB_ICONERROR
 
 
 def main() -> int:
