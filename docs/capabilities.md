@@ -368,7 +368,7 @@ without a line here.
   folder) never saves into, or loads from, the folder Mesh started in; a recent project that is no longer one is
   refused, named. Saves that landed elsewhere (before #910) are copied in with
   `mesh saves import <folder> [--project DIR]`: copy only, the originals kept as they are, never over an existing
-  save (`<name>_2`...), one line per file; files that don't load are skipped, named.
+  save (`<name>_2`...), one line per file; files that don't load, or are already there byte for byte (a second run), are skipped, named.
   [save_roundtrip.md](save_roundtrip.md)
 
 ## Sound

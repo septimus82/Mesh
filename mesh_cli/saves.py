@@ -5,7 +5,8 @@ missed) saved into the launch folder's project or ``./saves``. Those saves are n
 at a time, into the save folder the game itself uses for the project (``engine.save_runtime.storage.resolve``:
 ``MESH_SAVE_DIR`` first, an exported game's per-player folder, else ``<project>/saves``). Copy only: the originals
 are never changed, and nothing in the project is overwritten (a name already taken gets the next free one,
-``<name>_2``...). Each file is checked as the game reads it (a save slot by its restore policy; an older ``save_1`` /
+``<name>_2``...); a file the save folder already holds, byte for byte, is skipped as already imported (a second run
+copies nothing). Each file is checked as the game reads it (a save slot by its restore policy; an older ``save_1`` /
 ``quick`` save by its own loader); one that doesn't read is skipped, named. The project is owned while it copies
 (``engine.editor.project_ownership``: refused while Mesh Studio or a tool has it).
 """
@@ -13,6 +14,7 @@ are never changed, and nothing in the project is overwritten (a name already tak
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 from typing import Any
@@ -31,7 +33,8 @@ def register(subparsers: Any) -> None:
         description=(
             "Copy every save in FOLDER that loads into the project's save folder, one line per file. Copy only: "
             "FOLDER is left as it is, and a name the project already has gets the next free one (<name>_2...). "
-            "Files that are not saves, or don't load, are skipped and named."
+            "Files that are not saves, don't load, or are already in the project (the same bytes) are skipped and "
+            "named."
         ),
     )
     imp.add_argument("folder", help="The folder holding the saves (e.g. another project's saves folder)")
@@ -85,14 +88,23 @@ def _free_name(stem: str, taken: set[str], *, keep: bool) -> str | None:
     return next((name for name in candidates if f"{name}.json".lower() not in taken), None)
 
 
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def import_saves(folder: Path, project: Path) -> int:
     from engine.editor import project_ownership as po  # noqa: PLC0415
+    from engine.schema_validation import SchemaValidationError  # noqa: PLC0415
 
     source = folder.expanduser().resolve()
     if not source.is_dir():
         print(f"[Mesh][Saves] Nothing imported: {source} is not a folder")
         return 1
-    target = _save_dir(project).resolve()
+    try:
+        target = _save_dir(project).resolve()
+    except (OSError, ValueError, SchemaValidationError) as exc:  # (its config.json says where an export's saves go)
+        print(f"[Mesh][Saves] Nothing imported: {project}'s config.json can't be read ({exc})")
+        return 1
     if source == target:
         print(f"[Mesh][Saves] Nothing imported: {source} is the project's own save folder")
         return 1
@@ -106,6 +118,7 @@ def import_saves(folder: Path, project: Path) -> int:
         try:
             target.mkdir(parents=True, exist_ok=True)
             taken = {p.name.lower() for p in target.iterdir()}
+            have = {_digest(p): p.name for p in target.glob("*.json") if p.is_file()}  # (what is in it already)
         except OSError as exc:
             print(f"[Mesh][Saves] Nothing imported: the save folder {target} can't be used ({exc})")
             return 1
@@ -115,6 +128,15 @@ def import_saves(folder: Path, project: Path) -> int:
             kind, why = _reads(path)
             if kind is None:
                 print(f"skipped {path.name}: {why}")
+                continue
+            try:
+                digest = _digest(path)
+            except OSError as exc:
+                failed += 1
+                print(f"failed {path.name}: {exc}")
+                continue
+            if digest in have:  # (a second run, or a copy made before: never a pile of duplicates)
+                print(f"skipped {path.name}: already imported (the project's {have[digest]} is the same file)")
                 continue
             name = _free_name(path.stem, taken, keep=kind != "slot")
             if name is None:
@@ -137,6 +159,7 @@ def import_saves(folder: Path, project: Path) -> int:
                         print(f"failed {path.name}: its partial copy {dest} couldn't be removed ({gone})")
                 continue
             taken.add(dest.name.lower())
+            have[digest] = dest.name
             print(f"imported {path.name} -> {dest}")
     return 1 if failed else 0
 

@@ -251,6 +251,7 @@ class MainMenuOverlay(UIElement):
                 "[MainMenu] Ignoring project-root switch to '%s' during standalone launch",
                 root_text,
             )
+            self._project_error = f"{root_text} can't be opened: this game was started for its own project"
             return False
         if not is_project_root(Path(root_text)):
             self._project_error = f"{root_text} isn't a Mesh project any more (no config.json or packs/)"
@@ -426,7 +427,9 @@ class MainMenuOverlay(UIElement):
 
         try:
             create_project(path, self._create_name, template_id=self._create_template_id)
-            self._apply_project_root(str(path))
+            if not self._apply_project_root(str(path)):  # (refused: said here, where the creator is looking)
+                self._create_error = self._project_error or f"{path} couldn't be opened (see the log)"
+                return
             self._create_error = ""
             self._handle_start_game_impl()
         except Exception as e:
@@ -440,7 +443,9 @@ class MainMenuOverlay(UIElement):
             self._open_error = "Invalid project directory (missing config.json or packs/)"
             return
 
-        self._apply_project_root(str(path))
+        if not self._apply_project_root(str(path)):  # (refused: said here, where the creator is looking)
+            self._open_error = self._project_error or f"{path} couldn't be opened (see the log)"
+            return
         self.state = "main"
         self._open_error = ""
 

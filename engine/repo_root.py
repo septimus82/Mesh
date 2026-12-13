@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import sysconfig
 from pathlib import Path
@@ -152,7 +153,8 @@ def _selection(*, strict: bool = False) -> Optional[Path]:
     """The selected project, ``MESH_REPO_ROOT`` (a main-menu switch or a pinned launch sets it), or None when nothing
     is selected. Honoured as given, and never walked up from (#910: the folder above a wrong selection is another
     project's). One that is missing or not a project (nor a tooling repo) is an error: strict raises, else it is logged
-    and still the answer, a folder holding no project (its config is the defaults, based there)."""
+    once per value (``log_utils.log_once``: the project browser resolves it every frame) and still the answer, a
+    folder holding no project (its config is the defaults, based there)."""
     raw = (os.environ.get("MESH_REPO_ROOT") or "").strip()
     if not raw:
         return None
@@ -166,7 +168,9 @@ def _selection(*, strict: bool = False) -> Optional[Path]:
                f"{folder.as_posix()}")
     if strict:
         raise ValueError(msg)
-    _LOG.warning("%s", msg)
+    from engine.log_utils import log_once  # noqa: PLC0415  # (only for this error: the registry it keeps is process state)
+
+    log_once(f"repo_root.selection:{msg}", msg, logger=_LOG, level=logging.WARNING)
     return folder
 
 

@@ -353,3 +353,165 @@ def test_import_is_refused_while_studio_has_the_project_and_for_no_project(mispl
     assert handle(as_any(args)) == 1
     assert "is not a Mesh project (no config.json or packs/)" in capsys.readouterr().out
     assert not (nowhere / "saves").exists()
+
+
+# ----------------------------------------------------------------------------------------------- #913 review round 1
+@pytest.mark.parametrize("broken", ["invalid json", "a folder"])
+def test_open_existing_shows_the_refusal_and_stays_in_p(started_in_p: Window, launch: Path, tmp_path: Path,
+                                                        broken: str) -> None:
+    """F1: the refusal is shown where the creator is looking, and nothing of P changes (Continue: still P's)."""
+    q = _chosen(tmp_path, "packs")
+    if broken == "invalid json":
+        (q / "config.json").write_text("{ not json", encoding="utf-8")
+    else:
+        (q / "config.json").mkdir()
+    window = started_in_p
+    before = (os.environ.get("MESH_REPO_ROOT"), window.engine_config, window.save_manager.save_dir)
+    menu = _menu(window)
+    menu.state, menu._open_path = "open_project_path", str(q)
+    menu._attempt_open_project()
+    assert menu.state == "open_project_path", "the creator was sent on, to P's menu"
+    assert "config.json can't be read" in menu._open_error and str(q) in menu._open_error
+    assert any(line.startswith("Error: ") and "config.json can't be read" in line for line in menu.get_lines())
+    assert (os.environ.get("MESH_REPO_ROOT"), window.engine_config, window.save_manager.save_dir) == before
+    assert window.save_manager.save_dir == launch / "saves"
+
+
+def test_create_project_shows_the_refusal_and_starts_no_game(started_in_p: Window, launch: Path, tmp_path: Path,
+                                                             monkeypatch: pytest.MonkeyPatch) -> None:
+    """F1: a new project that can't be opened (here its template wrote a config.json that doesn't read) is named on
+    the create screen; no new game starts, in P or anywhere."""
+    import engine.project_scaffold as scaffold
+
+    def broken_template(path: Path, _name: str, **_kw: Any) -> Path:
+        (path / "packs").mkdir(parents=True)
+        (path / "config.json").write_text("{ not json", encoding="utf-8")
+        return path
+
+    monkeypatch.setattr(scaffold, "create_project", broken_template)
+    window = started_in_p
+    before = (os.environ.get("MESH_REPO_ROOT"), window.engine_config, window.save_manager.save_dir)
+    menu = _menu(window)
+    menu.state, menu._create_name, menu._create_path = "create_project_name", "Q", str(tmp_path / "new_q")
+    menu._attempt_create_project()
+    assert "config.json can't be read" in menu._create_error and str(tmp_path / "new_q") in menu._create_error
+    assert window.scene_changes == [], "a new game started"
+    assert (os.environ.get("MESH_REPO_ROOT"), window.engine_config, window.save_manager.save_dir) == before
+
+
+def test_a_packs_only_launch_folder_s_saves_are_never_offered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F2: Mesh started in P, a packs/-only project with its own save: Q's Load list and Continue are Q's alone."""
+    from engine.config import load_config
+    from engine.paths import pin_config, reset_path_caches
+
+    p = tmp_path / "launch_packs_p"
+    (p / "packs" / "core").mkdir(parents=True)
+    _slot(p / "saves" / "p_slot.json", gold=5)
+    monkeypatch.chdir(p)
+    monkeypatch.delenv("MESH_REPO_ROOT", raising=False)
+    monkeypatch.delenv("MESH_SAVE_DIR", raising=False)
+    monkeypatch.setenv("MESH_PROJECTS_PATH", str(tmp_path / "recent_projects.json"))
+    repo_root.clear_launched_project_root()
+    reset_path_caches()
+    config = load_config(str(p.resolve() / "config.json"))
+    pin_config(config)
+    window = _game(config)
+    q = _chosen(tmp_path, "config")
+    assert _menu(window)._apply_project_root(str(q)) is True
+    assert window.save_manager.save_dir == q / "saves" and window.save_manager.legacy_dir is None
+    assert window.save_manager.list_saves() == [] and window.save_manager.continue_save() is None
+
+
+def test_a_bad_selection_is_warned_once_per_value(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import logging
+
+    class _Seen(logging.Handler):  # (the engine's loggers don't propagate to pytest's caplog)
+        def emit(self, record: logging.LogRecord) -> None:
+            warned.append(record.getMessage())
+
+    first, second = tmp_path / "not_a_project", tmp_path / "nor_this"
+    first.mkdir(), second.mkdir()
+    warned: list[str] = []
+    seen, logger = _Seen(level=logging.WARNING), logging.getLogger("engine.repo_root")
+    logger.addHandler(seen)
+    try:
+        for folder in (first, first, first, second, second):  # (the project browser asks every frame)
+            monkeypatch.setenv("MESH_REPO_ROOT", str(folder))
+            repo_root.get_repo_root()
+            repo_root.find_repo_root()
+    finally:
+        logger.removeHandler(seen)
+    assert len(warned) == 2 and first.as_posix() in warned[0] and second.as_posix() in warned[1], warned
+
+
+def test_import_into_a_project_whose_config_doesn_t_read_writes_nothing(misplaced: tuple[Path, Path],
+                                                                        capsys: pytest.CaptureFixture[str]) -> None:
+    from mesh_cli.saves import handle
+
+    q, lost = misplaced
+    (q / "config.json").write_text("{ not json", encoding="utf-8")
+    before, originals = _files(q), _digests(lost)
+    assert handle(as_any(SimpleNamespace(saves_command="import", folder=str(lost), project=str(q)))) == 1
+    out = capsys.readouterr().out
+    assert "Nothing imported" in out and "config.json can't be read" in out and "Traceback" not in out
+    assert _files(q) == before and _digests(lost) == originals
+
+
+def test_a_second_import_copies_nothing(misplaced: tuple[Path, Path], capsys: pytest.CaptureFixture[str]) -> None:
+    from mesh_cli.saves import import_saves
+
+    q, lost = misplaced
+    assert import_saves(lost, q) == 0
+    after_first = _files(q)
+    capsys.readouterr()
+    assert import_saves(lost, q) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert _files(q) == after_first, "the second run copied again"
+    assert not [line for line in out if line.startswith("imported ")], out
+    again = [line for line in out if "already imported" in line]
+    assert {line.split(":")[0] for line in again} == {
+        "skipped slot1.json", "skipped slot1_2.json", "skipped quicksave.json", "skipped p_slot.json"}, out
+
+
+def test_a_name_taken_between_the_check_and_the_copy_is_never_written_over(misplaced: tuple[Path, Path],
+                                                                         monkeypatch: pytest.MonkeyPatch,
+                                                                         capsys: pytest.CaptureFixture[str]) -> None:
+    import mesh_cli.saves as saves
+
+    q, lost = misplaced
+    chosen = saves._free_name
+
+    def and_then_another_writer(stem: str, taken: set[str], *, keep: bool) -> str | None:
+        name = chosen(stem, taken, keep=keep)
+        if name is not None:  # (the game, or another tool, saves under that name just now)
+            (q / "saves" / f"{name}.json").write_bytes(b"another writer's save")
+        return name
+
+    monkeypatch.setattr(saves, "_free_name", and_then_another_writer)
+    assert saves.import_saves(lost, q) == 1
+    out = capsys.readouterr().out.splitlines()
+    raced = sorted(p.name for p in (q / "saves").iterdir() if p.read_bytes() == b"another writer's save")
+    assert raced == ["p_slot.json", "quicksave.json", "slot1_2.json"], raced  # (slot1_2 raced twice)
+    assert len([line for line in out if line.startswith("failed ")]) == 4 and not any(
+        line.startswith("imported ") for line in out), out
+
+
+def test_an_older_save_keeps_its_name_or_is_skipped(launch: Path, tmp_path: Path,
+                                                    capsys: pytest.CaptureFixture[str]) -> None:
+    """An older ``save_1`` is found by its name: imported as ``save_1`` when the project has none, else skipped,
+    never renamed (``save_1_2`` would be a slot that doesn't load) and never over the project's own."""
+    from engine.savegame import SaveGameV1, save_savegame
+    from mesh_cli.saves import import_saves
+
+    q = _chosen(tmp_path, "packs")
+    first, second = tmp_path / "lost_a", tmp_path / "lost_b"
+    save_savegame(first / "save_1.json", SaveGameV1(scene_path=ROOM, player_x=1.0, player_y=2.0, flags={"a": True}))
+    save_savegame(second / "save_1.json", SaveGameV1(scene_path=ROOM, player_x=3.0, player_y=4.0, flags={"b": True}))
+    assert import_saves(first, q) == 0
+    assert (q / "saves" / "save_1.json").read_bytes() == (first / "save_1.json").read_bytes()
+    capsys.readouterr()
+    assert import_saves(second, q) == 0
+    out = capsys.readouterr().out
+    assert "skipped save_1.json: the project already has its own save_1.json" in out
+    assert sorted(p.name for p in (q / "saves").iterdir()) == ["save_1.json"]
+    assert (q / "saves" / "save_1.json").read_bytes() == (first / "save_1.json").read_bytes()
