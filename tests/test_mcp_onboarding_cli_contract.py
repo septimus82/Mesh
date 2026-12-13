@@ -109,6 +109,7 @@ def test_mesh_mcp_install_writes_merged_config_and_backup(tmp_path: Path, monkey
     assert json.loads(config_path.read_text(encoding="utf-8")) == installed
 
 
+@pytest.mark.integration
 def test_install_without_config_path_refuses_in_an_automated_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """TD3-T0a F6: no --config-path means the real Claude desktop config, which an automated run never writes."""
     monkeypatch.setenv("APPDATA", str(tmp_path))  # (where the real one would be, were this a person's run)
