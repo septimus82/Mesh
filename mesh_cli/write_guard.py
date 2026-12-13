@@ -4,7 +4,7 @@ Studio, ``author apply``, ``apply-plan`` and the AI/MCP paths own a project whil
 (``engine.editor.project_ownership``). The older commands listed here did not, so they could write behind an open Mesh
 Studio. ``dispatch`` asks ``own_for_write`` once, before any handler runs: the command either owns the project of
 every file it writes for its whole run or is refused (non-zero, nothing written). ``apply-plan`` / ``undo-last-plan``
-take ownership themselves.
+and ``saves import`` take ownership themselves.
 
 The set is a table, and so is where each one writes (``DESTINATIONS``, #887): a new in-place writer must be added to
 both (``tests/test_cli_write_guard.py`` holds the cases).

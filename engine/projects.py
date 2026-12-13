@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from . import json_io
+from .repo_root import is_project_root
 from .user_dir_guard import override, require_override
 
 MAX_RECENTS = 8
@@ -92,15 +93,8 @@ def _write_payload(path: Path, payload: dict[str, Any]) -> None:
 
 
 def is_valid_project_root(path: Path) -> bool:
-    """Check if the path looks like a valid Mesh project root."""
-    if not path.exists() or not path.is_dir():
-        return False
-    # Must have config.json OR packs/ directory
-    if (path / "config.json").exists():
-        return True
-    if (path / "packs").exists() and (path / "packs").is_dir():
-        return True
-    return False
+    """Whether ``path`` is a Mesh project's root (``repo_root.is_project_root``: a ``config.json`` or ``packs/``)."""
+    return is_project_root(path)
 
 
 def remove_recent_project(root: str) -> None:

@@ -37,6 +37,7 @@ def _launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tilemap: dict[str, 
     project, launch = tmp_path / "project", tmp_path / "launch"
     (project / "maps").mkdir(parents=True)
     launch.mkdir()
+    (project / "config.json").write_text("{}", encoding="utf-8")  # (a project: a selection that isn't one is an error since #910)
     (project / "maps" / "room_map.json").write_text(
         json.dumps({"width": 20, "height": 12, "tilewidth": 16, "tileheight": 16, "layers": []}), encoding="utf-8")
     room = project / "room.json"

@@ -161,6 +161,7 @@ class MainMenuOverlay(UIElement):
         self._template_index: int = 0
         self._open_path: str = ""
         self._open_error: str = ""
+        self._project_error: str = ""  # (a project in the browser refused: not a Mesh project any more, #910)
         self._start_error: str = ""  # (a new game refused: on the title screen, MAIN-001)
         self._continue_slot: str | None = None  # (what Continue loads: looked for once per open, D2)
         self._continue_found = False
@@ -212,7 +213,7 @@ class MainMenuOverlay(UIElement):
         setattr(self.window, "paused", False)
 
     def _project_items(self) -> list[dict[str, str]]:
-        from ..repo_root import get_repo_root  # noqa: PLC0415
+        from ..repo_root import get_repo_root, is_project_root  # noqa: PLC0415
 
         items: list[dict[str, str]] = []
         editor = getattr(self.window, "editor", None)
@@ -224,6 +225,8 @@ class MainMenuOverlay(UIElement):
             roots = get_recent_projects()
         for root in roots:
             label = Path(root).name or root
+            if not is_project_root(Path(root)):  # (kept in the list; choosing it says why it won't open, #910)
+                label += " (not a project any more)"
             items.append({"root": root, "label": label, "kind": "recent"})
 
         current_root = str(get_repo_root())
@@ -234,19 +237,36 @@ class MainMenuOverlay(UIElement):
             items.append({"root": "", "label": "Open Existing Project...", "kind": "open"})
         return items
 
-    def _apply_project_root(self, root: str) -> None:
+    def _apply_project_root(self, root: str) -> bool:
+        """Switch to the project at ``root``; False (nothing changed) if refused. A folder that isn't a Mesh project
+        (a recent one moved, emptied or deleted since) is refused with a message, never opened as another (#910)."""
         from ..paths import reset_path_caches  # noqa: PLC0415
-        from ..repo_root import is_standalone_project_root, launched_project_root_blocks_switch, pin_launched_project_root  # noqa: PLC0415
+        from ..repo_root import is_project_root, is_standalone_project_root, launched_project_root_blocks_switch, pin_launched_project_root  # noqa: PLC0415
 
         root_text = str(root or "").strip()
         if not root_text:
-            return
+            return False
         if launched_project_root_blocks_switch(root_text) and not self._editor_allows_project_switch():
             logger.info(
                 "[MainMenu] Ignoring project-root switch to '%s' during standalone launch",
                 root_text,
             )
-            return
+            self._project_error = f"{root_text} can't be opened: this game was started for its own project"
+            return False
+        if not is_project_root(Path(root_text)):
+            self._project_error = f"{root_text} isn't a Mesh project any more (no config.json or packs/)"
+            logger.warning("[MainMenu] %s", self._project_error)
+            return False
+        from ..config import load_config  # noqa: PLC0415
+        from ..schema_validation import SchemaValidationError  # noqa: PLC0415
+
+        try:  # (its own config.json, or the engine defaults based there when it has none: read before anything changes)
+            new_config = load_config(str(Path(root_text).expanduser().resolve() / "config.json"))
+        except (OSError, ValueError, SchemaValidationError) as exc:
+            self._project_error = f"{root_text} can't be opened: its config.json can't be read ({exc})"
+            logger.warning("[MainMenu] %s", self._project_error)
+            return False
+        self._project_error = ""
         editor = getattr(self.window, "editor_controller", None)
         flusher = getattr(editor, "_flush_workspace_autosave", None) if editor is not None else None
         if callable(flusher):
@@ -266,7 +286,7 @@ class MainMenuOverlay(UIElement):
             set_last_project(root_text)
 
         # Reload config and world from the new project root
-        self._reload_project_config()
+        self._reload_project_config(new_config)
         if is_standalone_project_root(Path(root_text)):
             pin_launched_project_root(Path(root_text), config=self.window.engine_config)
             setattr(self.window, "standalone_launch", True)
@@ -303,17 +323,18 @@ class MainMenuOverlay(UIElement):
         # Reload workspace settings if editor is present
         if hasattr(self.window, "editor") and callable(getattr(self.window.editor, "load_workspace", None)):
             self.window.editor.load_workspace()
+        return True
 
-    def _reload_project_config(self) -> None:
-        """Reload the engine config and world controller from the current project root."""
+    def _reload_project_config(self, new_config: Any) -> None:
+        """Take the chosen project's config (``_apply_project_root``: its own ``config.json``, or the engine defaults
+        based in its folder when it has none, a ``packs/``-only project; never a project found elsewhere, #910) and
+        reload its world."""
         import json
 
-        from ..config import load_config  # noqa: PLC0415
         from ..migrations import migrate_payload  # noqa: PLC0415
         from ..paths import resolve_path  # noqa: PLC0415
         from ..world_controller import WorldController  # noqa: PLC0415
 
-        new_config = load_config()
         self.window.engine_config = new_config
 
         world_file = getattr(new_config, "world_file", None)
@@ -362,7 +383,8 @@ class MainMenuOverlay(UIElement):
             self._open_error = ""
             return
 
-        self._apply_project_root(selected["root"])
+        if not self._apply_project_root(selected["root"]):
+            return  # (refused: the browser shows why)
         self.state = "main"
         self._selection_index = 0
 
@@ -405,7 +427,9 @@ class MainMenuOverlay(UIElement):
 
         try:
             create_project(path, self._create_name, template_id=self._create_template_id)
-            self._apply_project_root(str(path))
+            if not self._apply_project_root(str(path)):  # (refused: said here, where the creator is looking)
+                self._create_error = self._project_error or f"{path} couldn't be opened (see the log)"
+                return
             self._create_error = ""
             self._handle_start_game_impl()
         except Exception as e:
@@ -419,7 +443,9 @@ class MainMenuOverlay(UIElement):
             self._open_error = "Invalid project directory (missing config.json or packs/)"
             return
 
-        self._apply_project_root(str(path))
+        if not self._apply_project_root(str(path)):  # (refused: said here, where the creator is looking)
+            self._open_error = self._project_error or f"{path} couldn't be opened (see the log)"
+            return
         self.state = "main"
         self._open_error = ""
 
@@ -480,6 +506,8 @@ class MainMenuOverlay(UIElement):
                     root = item["root"]
                     lines.append(f"{prefix} {label} ({root})")
             lines.append("")
+            if self._project_error:
+                lines.append(f"Error: {self._project_error}")
 
             input_source = "keyboard_mouse"
             manager = getattr(getattr(self.window, "input_controller", None), "manager", None)
@@ -996,7 +1024,7 @@ class MainMenuOverlay(UIElement):
             rows=rows,
             selected_index=self._project_index,
             subtitle="Project Browser",
-            footer=self._input_legend(),
+            footer=f"Error: {self._project_error}" if self._project_error else self._input_legend(),
         )
 
     def _draw_title_screen(self) -> None:

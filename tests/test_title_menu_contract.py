@@ -91,6 +91,10 @@ def test_title_menu_selection_clamps_and_start_game(tmp_path: Path, monkeypatch)
     import engine.optional_arcade as optional_arcade
     from engine.ui import MainMenuOverlay
 
+    # (the selected project holds the world's start room: before #910 it was found in the checkout above the cwd)
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "scenes").mkdir()
+    (tmp_path / "scenes" / "door_field.json").write_text("{}", encoding="utf-8")
     monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
     window = _Window()
     menu = MainMenuOverlay(as_any(window))

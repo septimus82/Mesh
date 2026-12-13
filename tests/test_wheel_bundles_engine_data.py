@@ -516,6 +516,7 @@ def test_a_broken_export_fails_clearly(built: tuple[Path, Path, Path], exported:
     found = ipc.game_problems(game, run, start=start, hd2d=hd2d)
     assert any(expected in line for line in found), found
     if defect == "missing config":
-        assert "No config file at 'config.json'" in run["stdout"], "the game says why"
+        # (#910: the export's folder is its project, packs/ and all: the file it names is the game's own)
+        assert f"No config file at '{(game / 'config.json').resolve()}'" in run["stdout"], "the game says why"
     if defect != "missing picture":
         assert run["code"] != 0, "the game stops: it doesn't carry on half-loaded"

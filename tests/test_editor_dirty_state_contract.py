@@ -80,6 +80,7 @@ def test_edit_operation_sets_dirty(monkeypatch) -> None:
 
 def test_save_clears_dirty_and_writes_json(tmp_path: Path, monkeypatch) -> None:
     repo_root = tmp_path
+    (repo_root / "config.json").write_text("{}", encoding="utf-8")  # (a project: a selection that isn't one is an error since #910)
     monkeypatch.setenv("MESH_REPO_ROOT", str(repo_root))
     monkeypatch.chdir(repo_root)
 

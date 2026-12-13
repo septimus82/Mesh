@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..repo_root import is_project_root
 from ..user_dir_guard import override, require_override
 from .constants import DEFAULT_SAVE_DIR
 
@@ -114,8 +115,9 @@ def cwd_legacy_saves(game_root: Path) -> Path | None:
     """#623 (owner decision D5): ``saves`` in the current folder, where a project started from another folder saved
     before saves followed its root. Offered for loading only, never written (``SaveLocation.legacy_dir``). None when
     it is the project's own folder, or missing, or ambiguous, where loading one into this game would be a guess:
-    - the current folder is another project, or inside one (a ``config.json`` in it or a folder above it, e.g. Mesh's
-      checkout under its project browser): its saves are that project's;
+    - the current folder is another project, or inside one (``repo_root.is_project_root``: a ``config.json`` or a
+      ``packs/`` in it or a folder above it, e.g. Mesh's checkout under its project browser): its saves are that
+      project's (#910);
     - it holds another project's folder (a parent of several projects, #675): those projects, run from here, all saved
       here, and their saves can't be told apart.
     Never written either way (owner decision D5)."""
@@ -125,11 +127,11 @@ def cwd_legacy_saves(game_root: Path) -> Path | None:
     try:
         if cwd == game or not legacy.is_dir():
             return None
-        enclosing = next((folder for folder in (cwd, *cwd.parents) if (folder / "config.json").is_file()), None)
+        enclosing = next((folder for folder in (cwd, *cwd.parents) if is_project_root(folder)), None)
         if enclosing not in (None, game):
             return None
         # ponytail: direct subfolders only; deeper project trees under the current folder are not looked for
-        if any((child / "config.json").is_file() and child.resolve() != game
+        if any(is_project_root(child) and child.resolve() != game
                for child in cwd.iterdir() if child.is_dir()):
             return None
     except OSError:  # (e.g. PermissionError from an unreadable child: can't tell whose saves these are, so refused)

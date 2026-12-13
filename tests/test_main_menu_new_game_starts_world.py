@@ -36,6 +36,10 @@ class _Window:
 def test_main_menu_new_game_starts_world_and_clears_flags(tmp_path: Path, monkeypatch) -> None:
     save_path = tmp_path / "missing_savegame.json"
     monkeypatch.setenv("MESH_SAVEGAME_PATH", str(save_path))
+    # (the selected project holds the world's start room: before #910 it was found in the checkout above the cwd)
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "scenes").mkdir()
+    (tmp_path / "scenes" / "door_field.json").write_text("{}", encoding="utf-8")
     monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
 
     window = _Window()

@@ -46,6 +46,7 @@ def test_export_web_demo_hidden_web(monkeypatch):
 def test_export_web_demo_success(monkeypatch, tmp_path):
     _patch_arcade(monkeypatch)
     monkeypatch.setenv("PYGBAG", "0")
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")  # (a project: a selection that isn't one is an error since #910)
     monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
 
     # Mock tooling

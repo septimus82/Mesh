@@ -364,6 +364,10 @@ def _dispatch(
         from .. import campaign as campaign_commands
 
         return int(campaign_commands.handle(args))
+    if args.command == "saves":
+        from .. import saves as saves_commands
+
+        return int(saves_commands.handle(args))
     if args.command == "new-game":
         from .. import new_game as new_game_commands
 

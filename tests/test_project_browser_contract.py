@@ -55,6 +55,7 @@ def test_project_selection_sets_repo_root_for_scene_index(tmp_path: Path, monkey
 
     other_root = tmp_path / "other"
     other_root.mkdir()
+    (other_root / "config.json").write_text("{}", encoding="utf-8")  # (a project: a selection that isn't one is an error since #910)
 
     monkeypatch.setenv("MESH_REPO_ROOT", str(other_root))
     monkeypatch.setenv("MESH_PROJECTS_PATH", str(tmp_path / "projects.json"))
