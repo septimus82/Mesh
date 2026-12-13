@@ -3,13 +3,12 @@ from __future__ import annotations
 import os
 import sysconfig
 from pathlib import Path
-from typing import Iterable, Optional, cast
+from typing import Optional, cast
 
 from engine.swallowed_exceptions import _log_swallow
 
 from .logging_tools import get_logger
 
-_MARKERS: tuple[str, ...] = ("pyproject.toml", "config.json")
 _LOG = get_logger("engine.repo_root")
 
 _LAUNCHED_PROJECT_ROOT: Path | None = None
@@ -122,22 +121,58 @@ def is_standalone_project_root(root: Path) -> bool:
         return True
 
 
-def _has_any_marker(path: Path, markers: Iterable[str]) -> bool:
-    for name in markers:
-        if (path / name).exists():
-            return True
-    return False
+# A Mesh project's root: what the project browser opens (#910: the one rule every resolver below follows).
+PROJECT_CONFIG = "config.json"
+PROJECT_PACKS = "packs"
+TOOLING_MARKER = "pyproject.toml"  # a tooling repo (Mesh's checkout, the CLI tests' temporary repos): a root, not a game
+
+
+def is_project_root(path: str | Path) -> bool:
+    """Whether ``path`` is a Mesh project's root: a folder with a ``config.json`` or a ``packs/`` folder."""
+    folder = Path(path).expanduser()
+    return (folder / PROJECT_CONFIG).is_file() or (folder / PROJECT_PACKS).is_dir()
+
+
+def _is_root(path: Path) -> bool:
+    return is_project_root(path) or (path / TOOLING_MARKER).is_file()
 
 
 def _walk_up_for_markers(start: Path) -> Optional[Path]:
     current = start.resolve()
     while True:
-        if _has_any_marker(current, _MARKERS):
+        if _is_root(current):
             return current
         parent = current.parent
         if parent == current:
             return None
         current = parent
+
+
+_WARNED: set[str] = set()
+
+
+def _selection(*, strict: bool = False) -> Optional[Path]:
+    """The selected project, ``MESH_REPO_ROOT`` (a main-menu switch or a pinned launch sets it), or None when nothing
+    is selected. Honoured as given, and never walked up from (#910: the folder above a wrong selection is another
+    project's). One that is missing or not a project (nor a tooling repo) is an error: strict raises, else it is logged
+    once and still the answer, a folder holding no project (its config is the defaults, based there)."""
+    raw = (os.environ.get("MESH_REPO_ROOT") or "").strip()
+    if not raw:
+        return None
+    folder = Path(raw).expanduser().absolute()
+    if folder.is_dir() and _is_root(folder):
+        return folder.resolve()
+    if not folder.is_dir():
+        msg = f"MESH_REPO_ROOT is set but is not a directory: {folder.as_posix()}"
+    else:
+        msg = (f"MESH_REPO_ROOT is set but is not a Mesh project (no {PROJECT_CONFIG} or {PROJECT_PACKS}/): "
+               f"{folder.as_posix()}")
+    if strict:
+        raise ValueError(msg)
+    if msg not in _WARNED:
+        _WARNED.add(msg)
+        _LOG.warning("%s", msg)
+    return folder
 
 
 def get_repo_root(
@@ -146,13 +181,17 @@ def get_repo_root(
     override: Optional[Path] = None,
     strict: bool = False,
 ) -> Path:
-    """Resolve the repo root with strict precedence.
+    """The root of the project (or tooling repo) being worked on.
 
     Priority:
       1) `override` if provided (must be a directory)
-      2) `MESH_REPO_ROOT` env var (must be a directory; strict mode raises on invalid)
-      3) upward-walk from `start` or this module's `__file__` for repo markers
+      2) the selection, `MESH_REPO_ROOT`, as given (``_selection``: one that is not a project nor a tooling repo is
+         an error, strict raises; never a folder above it, #910)
+      3) upward-walk from `start` for a project or tooling repo; with no `start`, from the current folder (#910: the
+         project worked in, as ``load_config`` reads it), and when that is in none, from this module (Mesh's own
+         folder, as before: a checkout's ``user_settings.json``)
       4) fallback to `Path.cwd()`
+    Mesh's own bundled files are never found here: ``engine_source_root`` / ``bundled_file``.
     """
     if override is not None:
         candidate = Path(override).expanduser()
@@ -160,19 +199,14 @@ def get_repo_root(
             raise ValueError(f"override repo root is not a directory: {candidate.as_posix()}")
         return candidate.resolve()
 
-    env_root = (os.environ.get("MESH_REPO_ROOT") or "").strip()
-    if env_root:
-        candidate = Path(env_root).expanduser()
-        if not candidate.exists() or not candidate.is_dir():
-            msg = f"MESH_REPO_ROOT is set but is not a directory: {candidate.as_posix()}"
-            if strict:
-                raise ValueError(msg)
-            _LOG.warning("%s", msg)
-        else:
-            return candidate.resolve()
+    selected = _selection(strict=strict)
+    if selected is not None:
+        return selected
 
-    probe = start or Path(__file__).resolve()
-    found = _walk_up_for_markers(probe if probe.is_dir() else probe.parent)
+    if start is None:
+        found = _walk_up_for_markers(Path.cwd()) or _walk_up_for_markers(Path(__file__).resolve().parent)
+    else:
+        found = _walk_up_for_markers(start if start.is_dir() else start.parent)
     if found is not None:
         return found
 
@@ -180,22 +214,15 @@ def get_repo_root(
 
 
 def find_repo_root(start: Optional[Path] = None) -> Optional[Path]:
-    """Return the nearest ancestor containing repo markers, else None.
+    """The root of the project (or tooling repo) being worked on, else None: the selection (``MESH_REPO_ROOT``, as
+    given: ``_selection``), else the nearest one at or above ``start`` (default: the current folder).
 
     This is a discovery helper (may return None); use `get_repo_root()` if you
     need a non-optional root with precedence and fallbacks.
     """
-    env_root = (os.environ.get("MESH_REPO_ROOT") or "").strip()
-    if env_root:
-        try:
-            candidate = Path(env_root).expanduser().resolve()
-            if not candidate.exists() or not candidate.is_dir():
-                _LOG.warning("MESH_REPO_ROOT is set but is not a directory: %s", candidate.as_posix())
-            elif _has_any_marker(candidate, _MARKERS):
-                return candidate
-        except Exception:
-            _log_swallow("REPO-001", "engine/repo_root.py pass-only blanket swallow")
-            pass
+    selected = _selection()
+    if selected is not None:
+        return selected
 
     probe = start or Path.cwd()
     return _walk_up_for_markers(probe if probe.is_dir() else probe.parent)

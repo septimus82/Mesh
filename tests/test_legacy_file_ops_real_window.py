@@ -35,6 +35,7 @@ VILLAIN = "assets/sprites/villain.png"
 
 def _seed(root: Path, tag: str) -> None:
     (root / "assets" / "sprites").mkdir(parents=True)
+    (root / "config.json").write_text("{}", encoding="utf-8")  # (a project: a selection that isn't one is an error since #910)
     (root / "assets" / "other").mkdir()
     (root / HERO).write_bytes(f"{tag}-HERO".encode())
     (root / VILLAIN).write_bytes(f"{tag}-VILLAIN".encode())

@@ -363,7 +363,12 @@ without a line here.
   in the Load lists ("Older save (save_1)", "Older quick save"; Continue's only when no slot loads); they are never
   written, and new saves can't use the names `save_1`/`quick` (a slot saved under them before is still a slot, read
   only). Limit: the title menu shows only where it opens (the engine
-  checkout, the web, a `main_menu_scene` project).
+  checkout, the web, a `main_menu_scene` project). A project's saves are always its own: one chosen in the project
+  browser (a `config.json` or a `packs/` folder; one with no `config.json` runs on the engine defaults, based in its
+  folder) never saves into, or loads from, the folder Mesh started in; a recent project that is no longer one is
+  refused, named. Saves that landed elsewhere (before #910) are copied in with
+  `mesh saves import <folder> [--project DIR]`: copy only, the originals kept as they are, never over an existing
+  save (`<name>_2`...), one line per file; files that don't load are skipped, named.
   [save_roundtrip.md](save_roundtrip.md)
 
 ## Sound
