@@ -205,11 +205,12 @@ class SceneView:
 
     def _spawn(self, eid: int, own: bool) -> Any:
         data = {**self.template, "id": f"net_player_{eid}", "name": f"Player {eid}"}
+        if not own:  # another player's: never this window's player, from its construction on (#685, S5-1, TD2-S5d)
+            data[REMOTE_AVATAR] = True
         sprite = self.scene._create_sprite(data)
         self._keep(sprite, KEEP + ((FOLLOW,) if own else ()))
         if not own:
             sprite.color = PEER_TINT
-            setattr(sprite, REMOTE_AVATAR, True)  # another player's: never this window's player (#685, S5-1)
         self.scene.entities.enqueue_spawn(sprite, layer_name=data.get("layer") or "entities", is_solid=False)
         return sprite
 

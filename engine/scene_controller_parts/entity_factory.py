@@ -4,7 +4,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 from typing import Any, cast
 
-from engine.player_identity import sprites_changed
+from engine.player_identity import REMOTE_AVATAR, sprites_changed
 from engine.scene_runtime import room_memory
 from engine.swallowed_exceptions import _log_swallow
 
@@ -164,6 +164,8 @@ def _create_sprite(self, entity: dict[str, Any]) -> Any | None:
             tags.insert(0, entity_data["tag"])
         sprite_any.mesh_tags = tags
         sprite_any.mesh_id = entity_data.get("id")
+        if entity_data.get(REMOTE_AVATAR) is True:  # (a multiplayer peer's avatar, mesh_net's: never the player, its
+            setattr(sprite, REMOTE_AVATAR, True)  # behaviours' build below included; TD2-S5d)
 
         self._apply_collision_poly(sprite, entity_data.get("collision_poly"))
         self._attach_animator(sprite, entity_data)

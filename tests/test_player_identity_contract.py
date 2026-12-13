@@ -145,7 +145,8 @@ SITES = [
     ("mesh_net/scene_room.py", "if is_player_payload(e):\n            runs.update(RUN_BY_TEMPLATE)"),
     ("mesh_net/scene_room.py", "players = [e for e in entities if is_player_payload(e)]"),
     ("mesh_net/scene_client.py", 'template = next(s for s in sprites if is_player_payload(getattr(s, "mesh_entity_data", None)))'),
-    ("mesh_net/scene_client.py", "setattr(sprite, REMOTE_AVATAR, True)"),
+    ("mesh_net/scene_client.py", "data[REMOTE_AVATAR] = True"),
+    ("engine/scene_controller_parts/entity_factory.py", "if entity_data.get(REMOTE_AVATAR) is True:"),
 ]
 # B-01's acceptance grep, and the forms it misses (a lowered tag, a tags list, the prefab id) outside the helpers.
 AD_HOC = re.compile(r'(tag|mesh_tag)\W*(==|in)\W*"player"|\.lower\(\) == "player"|"player" in (tags|\w+\.mesh_tags)'
