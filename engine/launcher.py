@@ -504,14 +504,18 @@ def fresh_log(path: Path) -> Path:
     return path
 
 
-def show_crash(what: str, log_path: Path | str) -> None:
+def show_crash(what: str, log_path: Path | str, *, reason: str | None = None) -> None:
     """Tell the person, in a message box, that ``what`` stopped and where the details are.
 
-    Without a console (pythonw) a crash otherwise just makes the window vanish.
+    Without a console (pythonw) a crash otherwise just makes the window vanish. With ``reason`` (a game that couldn't
+    start, engine.startup_errors) the box says why and that the game closes.
     """
     if sys.platform == "win32":
-        text = f"{what} stopped because of an error.\n\nThe details are in:\n{log_path}"
-        ctypes.windll.user32.MessageBoxW(None, text, "Mesh Studio", 0x10)  # MB_ICONERROR
+        if reason is None:
+            text, title = f"{what} stopped because of an error.\n\nThe details are in:\n{log_path}", "Mesh Studio"
+        else:
+            text, title = f"{reason}\n\nThe details are in:\n{log_path}\n\nThe game will now close.", "Mesh"
+        ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)  # MB_ICONERROR
 
 
 def main() -> int:

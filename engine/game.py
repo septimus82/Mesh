@@ -774,6 +774,9 @@ class GameWindow(engine.optional_arcade.arcade.Window):
     def run(self) -> None:
         """Start Arcade's main loop."""
         logger.info("[Mesh][GameWindow] Starting Arcade loop...")
+        from engine.startup_errors import game_loop_started  # noqa: PLC0415
+
+        game_loop_started()  # (an error from now on is no startup failure: no box)
         try:
             engine.optional_arcade.arcade.run()
         except Exception:
