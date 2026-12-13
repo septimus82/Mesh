@@ -33,19 +33,19 @@ def test_a_client_finds_its_own_avatar_when_a_peers_spawned_first() -> None:
     assert found is own, f"found {found.mesh_id}, not this window's own avatar (peer {peer.mesh_id})"
 
 
-def test_a_peers_avatar_is_never_the_player_while_it_is_built() -> None:
+def test_a_peers_avatar_is_never_the_player_while_it_is_built(monkeypatch: pytest.MonkeyPatch) -> None:
     """TD2-S5d (#911 review P4): SceneView._spawn marks a peer's avatar REMOTE_AVATAR through its data, so the real
     _create_sprite sets it before the avatar's behaviours are built (Health's and Combat's stats, the Animator's
     equipment ask who the player is there), not after."""
-    import arcade
-    import PIL.Image
-
+    import engine.scene_controller_core as core
     from engine.player_identity import REMOTE_AVATAR, is_player
     from engine.scene_controller_parts import entity_factory
 
+    monkeypatch.setattr(core, "optional_arcade", SimpleNamespace(arcade=SimpleNamespace(Sprite=SimpleNamespace)))
+    monkeypatch.setattr(entity_factory, "_entity_sprite_class", lambda base: base)  # (a plain sprite: no arcade here)
     asked: list[tuple[str, bool]] = []
     window = SimpleNamespace(scene_loader=SimpleNamespace(validate_entity=lambda _e: True),
-                             assets=SimpleNamespace(get_texture=lambda _p: arcade.Texture(PIL.Image.new("RGBA", (1, 1)))))
+                             assets=SimpleNamespace(get_texture=lambda _p: object()))
     scene = SimpleNamespace(window=window, layers={"entities": []}, solid_sprites=[], all_sprites=[],
                             _suppress_spawn_toasts=True, current_scene_path=None,
                             _apply_collision_poly=lambda *_a: None, _attach_animator=lambda *_a: None)
