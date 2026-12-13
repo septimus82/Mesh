@@ -218,8 +218,11 @@ def own_for_write(args: argparse.Namespace) -> tuple[bool, list[Any]]:
     if not writes_project(args):
         return True, []
     from engine.editor import project_ownership as po  # noqa: PLC0415  # (heavy package: only when writing)
+    from engine.repo_root import project_of  # noqa: PLC0415
 
-    roots = dict.fromkeys(root for path in destinations(args) if (root := po.project_root(path)) is not None)
+    # the lock of whoever owns each file's project (#910: a packs/-only one too; inside a config.json one, that one's)
+    roots = dict.fromkeys(po.ownership_root(project) for path in destinations(args)
+                          if (project := project_of(path)) is not None)
     held: list[Any] = []
     try:
         for root in roots:  # (in DESTINATIONS order: the current folder's project last)

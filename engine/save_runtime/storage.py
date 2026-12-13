@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..repo_root import is_project_root
+from ..repo_root import is_project_root, project_of
 from ..user_dir_guard import override, require_override
 from .constants import DEFAULT_SAVE_DIR
 
@@ -115,7 +115,7 @@ def cwd_legacy_saves(game_root: Path) -> Path | None:
     """#623 (owner decision D5): ``saves`` in the current folder, where a project started from another folder saved
     before saves followed its root. Offered for loading only, never written (``SaveLocation.legacy_dir``). None when
     it is the project's own folder, or missing, or ambiguous, where loading one into this game would be a guess:
-    - the current folder is another project, or inside one (``repo_root.is_project_root``: a ``config.json`` or a
+    - the current folder is another project, or inside one (``repo_root.project_of``: a ``config.json`` or a
       ``packs/`` in it or a folder above it, e.g. Mesh's checkout under its project browser): its saves are that
       project's (#910);
     - it holds another project's folder (a parent of several projects, #675): those projects, run from here, all saved
@@ -127,7 +127,7 @@ def cwd_legacy_saves(game_root: Path) -> Path | None:
     try:
         if cwd == game or not legacy.is_dir():
             return None
-        enclosing = next((folder for folder in (cwd, *cwd.parents) if is_project_root(folder)), None)
+        enclosing = project_of(cwd)
         if enclosing not in (None, game):
             return None
         # ponytail: direct subfolders only; deeper project trees under the current folder are not looked for
