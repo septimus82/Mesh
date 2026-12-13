@@ -8,6 +8,8 @@
   "ten modules it left unassigned are placed (encounter_*, elite_labeling, companion_diagnostics: behaviours_events;",
   "ai_debug_overlay: ui; test_reports: cli_verify; the engine package: infra).",
   "tests/test_layer_boundaries.py fails on a module no pattern matches and on a pattern that matches nothing.",
+  "Open for T0c: engine.ui_overlays* is ui here (B's map) but legacy editor in the boundary rules (core-no-editor,",
+  "cli-no-editor, MCP's forbidden reach); and 59 modules match more than one subsystem (first match decides).",
   "Input to the subsystem index (docs/architecture/subsystems.md, TD3-T0c)."
  ],
  "subsystems": [
