@@ -79,23 +79,27 @@ def _entities(doc: Any) -> list[dict[str, Any]]:
 
 
 def project_files(world: str | Path) -> tuple[Path, list[Path]]:
-    """The project ``world`` is in (``world_scenes.project_owning``, as the world commands find it: never the
-    current folder's, #910) and the files to scan: the world's rooms and the prefabs file, those that exist. Raises
-    ValueError, naming it, when no project holds ``world``."""
-    from engine.tooling.world_scenes import project_owning  # noqa: PLC0415
+    """The project ``world`` is in and the files to scan: the world's rooms and the prefabs file, found as the world
+    commands find them (``world_scenes``: in the world's own project, through its content roots, as the game reads
+    them; never the current folder's, #910). One that isn't a file of that project is left out. Raises
+    ``WorldSceneError`` (a ValueError), naming it, when no project holds ``world``."""
+    from engine.tooling.world_scenes import WorldSceneError, world_project_roots, world_scene_resolver  # noqa: PLC0415
 
     world_path = Path(world).resolve()
-    root = project_owning(world_path.parent)
-    if root is None:
-        raise ValueError(f"{world_path} is in no Mesh project (no folder above it has a config.json or packs/)")
+    root = world_project_roots(world_path)[0]
     try:
         scenes = json.loads(world_path.read_text(encoding="utf-8")).get("scenes")
     except (OSError, ValueError, AttributeError):
         scenes = None
     entries = scenes.values() if isinstance(scenes, dict) else scenes if isinstance(scenes, list) else []
     rels = [e.get("path") if isinstance(e, dict) else e for e in entries]
-    files = dict.fromkeys(root / r for r in [*rels, PREFABS] if isinstance(r, str) and r)
-    return root, [f for f in files if f.is_file()]
+    resolve, files = world_scene_resolver(world_path), dict[Path, None]()
+    for rel in (r for r in [*rels, PREFABS] if isinstance(r, str) and r):
+        try:
+            files[resolve(rel)] = None
+        except WorldSceneError:  # (no such file in the project, or another project's: not this fix's to change)
+            continue
+    return root, list(files)
 
 
 def _scan(root: Path, files: list[Path]) -> Iterator[tuple[Path, Any, list[Finding]]]:

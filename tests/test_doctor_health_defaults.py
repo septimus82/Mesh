@@ -7,7 +7,9 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -178,8 +180,8 @@ def test_the_fix_refuses_a_world_in_no_project_and_writes_nothing(
     assert not any(is_project_root(d) for d in world.resolve().parents), "the test needs a world in no project"
     p_before, loose_before = _tree(project), _tree(loose)
     code, out = _doctor(project, monkeypatch, "--fix-health-defaults", "--world", str(world))
-    assert code == 1 and "nothing was changed" in out and "is in no Mesh project" in out, out
-    with pytest.raises(ValueError, match="is in no Mesh project"):
+    assert code == 1 and "nothing was changed" in out and "isn't inside a Mesh project" in out, out
+    with pytest.raises(ValueError, match="isn't inside a Mesh project"):
         health_defaults.fix(world)
     assert health_defaults.find(world) == []
     assert _tree(project) == p_before and _tree(loose) == loose_before
@@ -197,3 +199,43 @@ def test_a_room_of_a_project_nested_in_the_world_s_is_never_fixed(project: Path,
     code, out = _doctor(project, monkeypatch, "--fix-health-defaults", "--world", str(q / "worlds" / "w.json"))
     assert code == 0 and "inner/" not in out, out
     assert _tree(q / "inner") == r_before
+
+
+def test_a_world_in_a_content_root_has_the_room_the_game_reads_fixed(project: Path,
+                                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    """#916 review P2: config.json lists ``content`` as its content root; the world there names the room the game
+    reads, ``content/<ROOM>``, not the same path at the project's top (which the game never reads, left alone)."""
+    import shutil
+
+    shutil.copytree(project / "packs", project / "content" / "packs")
+    config = json.loads((project / "config.json").read_text(encoding="utf-8"))
+    (project / "config.json").write_text(json.dumps({**config, "content_roots": ["content"]}), encoding="utf-8")
+    world = project / "content" / "packs" / "core_regions" / "worlds" / "w.json"
+    world.parent.mkdir(parents=True, exist_ok=True)
+    world.write_text(json.dumps({"scenes": {"start": {"path": ROOM}}}), encoding="utf-8")
+    top = (project / ROOM).read_bytes()
+    code, out = _doctor(project, monkeypatch, "--fix-health-defaults", "--world", str(world))
+    assert code == 0 and f"Fixed content/{ROOM}" in out, out
+    assert _health(project / "content", "tool_wolf") == {"max_hp": 50.0, "invulnerable": False}
+    assert (project / ROOM).read_bytes() == top
+
+
+def test_a_room_whose_folder_became_a_project_during_the_fix_is_left_alone(
+        project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lock covers the project as it was when taken (``Ownership.owns``): a room whose folder became a project of
+    its own meanwhile is that one's, with its own owner, and isn't written."""
+    from engine.tooling import health_defaults
+
+    q = _packs_only_copy(project, tmp_path / "q")
+    pack = q / "packs" / "core_regions"
+    scan = health_defaults._scan
+
+    def and_meanwhile(root: Path, files: list[Path]) -> Iterator[Any]:  # (after the files are found, before each is written)
+        for found in scan(root, files):
+            (pack / "config.json").write_text("{}", encoding="utf-8")
+            yield found
+
+    monkeypatch.setattr(health_defaults, "_scan", and_meanwhile)
+    room = (q / ROOM).read_bytes()
+    fixed = health_defaults.fix(q / "worlds" / "w.json")
+    assert (q / ROOM).read_bytes() == room and not any(f.file == ROOM for f in fixed), fixed

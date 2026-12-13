@@ -9,6 +9,7 @@ Q's own lock. Run from P or from Q, the same.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -34,8 +35,15 @@ def _packs_only(src: Path, dest: Path) -> Path:
     return dest
 
 
+def _all(root: Path) -> dict[str, str]:
+    """Every file, the lock file too (``_files`` leaves it out)."""
+    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(root.rglob("*")) if p.is_file()}
+
+
 def _but(before: dict[str, str], root: Path, skip: str) -> set[str]:
-    return {k for k in _changed(before, root) if not k.startswith(skip)}
+    after = _all(root)
+    return {k for k in set(before) | set(after) if before.get(k) != after.get(k) and not k.startswith(skip)}
 
 
 def _ran(cwd: Path, name: str, q: Path) -> subprocess.CompletedProcess[str]:
@@ -58,9 +66,9 @@ def test_a_packs_only_project_inside_another_has_its_own_rooms_written(tmp_path:
     """The reviewer's reproduction: P (config.json) and Q (packs/ only, inside P) have rooms at the same paths."""
     p = _scaffold_project(tmp_path / "p", "P")
     q = _packs_only(tmp_path / "q_src", p / "sub" / "q")
-    before_p, before_q = _files(p), _files(q)
+    before_p, before_q = _all(p), _files(q)
     _ran(p if where == "p" else q, name, q)
-    assert _but(before_p, p, "sub/") == set(), "P's own files are never written for Q's world"
+    assert _but(before_p, p, "sub/") == {".mesh/owner.lock"}, "P's own files are never written for Q's world (only P's lock: Q is P's)"
     _q_changed(before_q, q, name)
     assert po.owned(p) is None and not po.lock_path(q).exists()  # (Q is P's by ownership: P's lock, let go)
 
@@ -69,9 +77,9 @@ def test_a_packs_only_project_inside_another_has_its_own_rooms_written(tmp_path:
 def test_a_packs_only_project_on_its_own_is_written_not_refused(tmp_path: Path, name: str) -> None:
     p = _scaffold_project(tmp_path / "p", "P")
     q = _packs_only(tmp_path / "q_src", tmp_path / "q")
-    before_p, before_q = _files(p), _files(q)
+    before_p, before_q = _all(p), _files(q)
     _ran(p, name, q)
-    assert _changed(before_p, p) == set()
+    assert _but(before_p, p, "") == set()
     _q_changed(before_q, q, name)
     assert po.lock_path(q).exists() and po.owned(q) is None and not po.lock_path(p).exists()  # (Q's own lock)
 

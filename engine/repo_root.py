@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sysconfig
@@ -122,7 +123,9 @@ def is_standalone_project_root(root: Path) -> bool:
         return True
 
 
-# A Mesh project's root: what the project browser opens (#910: the one rule every resolver below follows).
+# A Mesh project's root: what the project browser opens (#910: the one rule every resolver below follows). With
+# nothing selected, a packs/ folder that the config.json project above it lists in its ``content_roots`` is that
+# project's content, not a project of its own (``_owner``); a selection is honoured as given.
 PROJECT_CONFIG = "config.json"
 PROJECT_PACKS = "packs"
 TOOLING_MARKER = "pyproject.toml"  # a tooling repo (Mesh's checkout, the CLI tests' temporary repos): a root, not a game
@@ -134,11 +137,30 @@ def is_project_root(path: str | Path) -> bool:
     return (folder / PROJECT_CONFIG).is_file() or (folder / PROJECT_PACKS).is_dir()
 
 
+def _owner(root: Path) -> Path:
+    """``root`` (a project or tooling root), or, for a packs/-only folder that the nearest config.json project above
+    it lists in its ``content_roots``, that project: its content, as the engine reads it when that one is open."""
+    if (root / PROJECT_CONFIG).is_file() or not (root / PROJECT_PACKS).is_dir():
+        return root
+    above = next((folder for folder in root.parents if (folder / PROJECT_CONFIG).is_file()), None)
+    if above is None:
+        return root
+    try:
+        config = json.loads((above / PROJECT_CONFIG).read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # (unreadable: it lists none here; its own loader says why when it is opened)
+        return root
+    roots = config.get("content_roots") if isinstance(config, dict) else None
+    listed = roots if isinstance(roots, list) else [roots] if roots else []
+    return above if any((above / str(entry)).resolve() == root for entry in listed) else root
+
+
 def project_of(path: str | Path) -> Path | None:
     """The project ``path`` (resolved) is in: the nearest folder, ``path`` itself or one above it, that
-    ``is_project_root`` accepts; None if there is none. Never the current folder's project (#910)."""
+    ``is_project_root`` accepts (a listed content root: its project, ``_owner``); None if there is none. Never the
+    current folder's project (#910)."""
     target = Path(path).expanduser().resolve()
-    return next((folder for folder in (target, *target.parents) if is_project_root(folder)), None)
+    found = next((folder for folder in (target, *target.parents) if is_project_root(folder)), None)
+    return _owner(found) if found is not None else None
 
 
 def _is_root(path: Path) -> bool:
@@ -149,7 +171,7 @@ def _walk_up_for_markers(start: Path) -> Optional[Path]:
     current = start.resolve()
     while True:
         if _is_root(current):
-            return current
+            return _owner(current)
         parent = current.parent
         if parent == current:
             return None

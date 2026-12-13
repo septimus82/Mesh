@@ -548,3 +548,42 @@ def test_the_same_save_twice_in_one_import_is_copied_once(misplaced: tuple[Path,
     out = [line for line in capsys.readouterr().out.splitlines() if not line.startswith("[Mesh][Config]")]
     assert sorted(set(_files(q / "saves")) - set(before)) == ["a_slot.json"], out
     assert "skipped b_slot.json: already imported (the project's a_slot.json is the same file)" in out, out
+
+
+@pytest.fixture()
+def with_content_root(tmp_path: Path) -> Path:
+    """P (config.json) listing ``content`` (a packs/ folder) as its content root, and an unlisted packs/ folder."""
+    p = tmp_path / "p_content"
+    _write(p / "config.json", {"title": "P", "content_roots": ["content"]})
+    (p / "content" / "packs" / "core" / "scenes").mkdir(parents=True)
+    (p / "other" / "packs" / "core").mkdir(parents=True)
+    return p.resolve()
+
+
+@pytest.mark.fast
+def test_with_no_selection_a_listed_content_root_is_its_projects(with_content_root: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    """#916 review P3: one rule for every resolver. From inside P's content root: P; an unlisted packs/ folder inside
+    P is still a project of its own."""
+    p = with_content_root
+    monkeypatch.delenv("MESH_REPO_ROOT", raising=False)
+    monkeypatch.chdir(p / "content" / "packs" / "core" / "scenes")
+    assert repo_root.get_repo_root() == p and repo_root.find_repo_root() == p
+    assert repo_root.project_of(p / "content" / "packs" / "core" / "scenes" / "a.json") == p
+    assert repo_root.project_of(p / "other" / "packs") == p / "other"
+    monkeypatch.chdir(p / "other")
+    assert repo_root.get_repo_root() == p / "other"
+
+
+@pytest.mark.fast
+def test_a_selected_content_root_is_honoured_as_given(with_content_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    content = with_content_root / "content"
+    monkeypatch.setenv("MESH_REPO_ROOT", str(content))
+    monkeypatch.chdir(with_content_root)
+    assert repo_root.get_repo_root() == content and repo_root.find_repo_root() == content
+
+
+def test_the_menu_opens_a_content_root_as_given(started_in_p: Window, with_content_root: Path) -> None:
+    content = with_content_root / "content"
+    assert _menu(started_in_p)._apply_project_root(str(content)) is True
+    assert started_in_p.save_manager.save_dir == content / "saves"
