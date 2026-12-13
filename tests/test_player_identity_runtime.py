@@ -170,3 +170,24 @@ def test_a_hero_deleted_in_one_frame_is_no_longer_found(arena: Arena) -> None:
     assert find_player_sprite(ctrl) is hero
     _debug_remove_sprite(ctrl, hero)
     assert find_player_sprite(ctrl) is None and not ctrl._find_player_sprite()
+
+
+@pytest.mark.parametrize("tag", ["player", "Player"])
+def test_a_tagged_hero_added_beside_a_playercontroller_escort_gets_the_players_stats(arena: Arena, tag: str) -> None:
+    """TD2-S5c (S5-3, a #902 regression): the room's only player so far is an escort with just a PlayerController; a
+    hero tagged player (any case, D1) is added while the game runs, made by _create_sprite and appended to its layer as
+    paint, the palette and the console do. While its behaviours are made it isn't in the room yet, so the finder finds
+    the escort; once it joins it outranks the escort (tagged before PlayerController-only), so its Health and Combat
+    take the player's stats. Before S5 "player" got them (37/4) and "Player" didn't; after S5 neither did (1/1)."""
+    arena.write_room(_entity("escort", 50, None, ["Health", "Combat", "PlayerController"]),
+                     _entity("goblin", 90, "enemy", ["Health", "Combat"]))
+    arena.enter()
+    ctrl = arena.controller
+    ctrl.mesh_tick = getattr(ctrl, "mesh_tick", 0) + 1  # (a frame: the HUD's walk finds the escort)
+    assert ctrl._find_player_sprite() is arena.by_id("escort")
+    hero = ctrl._create_sprite(_entity("hero", 70, tag, ["Health", "Combat"]))
+    ctrl.layers["entities"].append(hero)
+    ctrl.mesh_tick += 1  # (the next frame)
+    assert ctrl._find_player_sprite() is hero
+    health, combat = _behaviour(arena, "hero", "Health"), _behaviour(arena, "hero", "Combat")
+    assert (health.max_hp, health.hp, combat.damage) == (MAX_HP, MAX_HP, ATTACK)
