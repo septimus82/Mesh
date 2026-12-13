@@ -18,6 +18,9 @@ def _fix_health_defaults(world: str | None) -> int:
     except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
         print("[DOCTOR] " + project_ownership.refused_write(f"mesh doctor {health_defaults.FIX_FLAG}", exc))
         return 1
+    except ValueError as exc:  # (a world in no project: whose files to fix can't be told)
+        print(f"[DOCTOR] mesh doctor {health_defaults.FIX_FLAG}: nothing was changed. {exc}")
+        return 1
     for finding in fixed:
         print(f"[DOCTOR] Fixed {finding.file}: {finding.entity}'s {finding.behaviour} (dropped {', '.join(finding.drop)})")
     print(f"[DOCTOR] {len(fixed)} setting(s) fixed" + (" (originals under .mesh/backups/)" if fixed else ""))
