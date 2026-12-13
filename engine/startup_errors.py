@@ -63,8 +63,9 @@ def install_no_console_reporting() -> None:
 def game_loop_started() -> None:
     """The game is running (``GameWindow.run``): from now on an error is not a startup failure, and shows no box (the
     excepthook it replaced again; the log stays)."""
-    if _installed():
-        sys.excepthook = sys.excepthook.args[0]  # type: ignore[attr-defined]
+    hook = sys.excepthook
+    if isinstance(hook, functools.partial) and hook.func is _uncaught:
+        sys.excepthook = hook.args[0]
 
 
 def report_startup_failure(reason: str) -> None:
