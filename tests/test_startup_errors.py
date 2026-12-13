@@ -23,6 +23,7 @@ from engine.scene_runtime.reload_check import RoomEntryError
 pytestmark = pytest.mark.fast
 
 REPO = Path(__file__).resolve().parents[1]
+_HEADLESS = se._headless
 
 
 def _fake_message_box(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
@@ -43,7 +44,7 @@ def game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleName
     """A game started without a console (pythonw: no stdout, no stderr) on Windows, by a person (not an automated
     run, not headless), with MessageBoxW faked."""
     shown = _fake_message_box(monkeypatch)
-    for name in (se.NO_DIALOG, "PYGLET_HEADLESS", "ARCADE_HEADLESS"):
+    for name in (se.NO_DIALOG, *se._HEADLESS_VARS):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("MESH_USER_DIR", str(tmp_path / "user"))
     monkeypatch.setattr(sys, "argv", [str(tmp_path / "My Game" / "main.py")])
@@ -126,13 +127,14 @@ def test_installing_is_idempotent(game: SimpleNamespace) -> None:
     _take_log(game.log)
 
 
-@pytest.mark.parametrize("case", ["MESH_NO_ERROR_DIALOG=1", "headless", "server", "net client", "automated run"])
+@pytest.mark.parametrize("case", ["MESH_NO_ERROR_DIALOG=1", "MESH_HEADLESS=1", "PYGLET_HEADLESS=1",
+                                  "ARCADE_HEADLESS=1", "server", "net client", "automated run"])
 def test_no_box_but_the_same_exit_and_log(game: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, case: str) -> None:
     if case == "MESH_NO_ERROR_DIALOG=1":
         monkeypatch.setenv(se.NO_DIALOG, "1")
-    elif case == "headless":
-        monkeypatch.setattr(se, "_headless", lambda: bool(os.environ.get("PYGLET_HEADLESS")))
-        monkeypatch.setenv("PYGLET_HEADLESS", "1")
+    elif case.endswith("HEADLESS=1"):
+        monkeypatch.setattr(se, "_headless", _HEADLESS)
+        monkeypatch.setenv(case.split("=")[0], "1")
     elif case in ("server", "net client"):
         name = "mesh_net.server" if case == "server" else "mesh_net.scene_client"
         monkeypatch.setitem(sys.modules, "__main__", SimpleNamespace(__spec__=SimpleNamespace(name=name)))
@@ -146,18 +148,61 @@ def test_no_box_but_the_same_exit_and_log(game: SimpleNamespace, monkeypatch: py
 
 
 def test_an_error_after_the_game_loop_starts_shows_no_box(game: SimpleNamespace) -> None:
-    """A gameplay error once the game runs (GameWindow.run has started its loop): the default excepthook, into the log."""
+    """A gameplay error once the game runs (GameWindow.run has started its loop): the hook from before, into the log."""
     from engine.config import load_config
 
     game.detach()
+    before = sys.excepthook
     load_config(str(_project(game.root / "My Game")))
     se.game_loop_started()
     try:
         raise RuntimeError("a behaviour broke mid-game")
     except RuntimeError:
         sys.excepthook(*sys.exc_info())  # type: ignore[arg-type]
-    assert game.shown == [] and sys.excepthook is sys.__excepthook__
+    assert game.shown == [] and sys.excepthook is before
     assert "RuntimeError: a behaviour broke mid-game" in _take_log(game.log)
+
+
+def test_a_projects_own_excepthook_runs_after_the_box_and_is_put_back_when_the_loop_starts(
+        game: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A main.py that sets its own sys.excepthook before load_config: it still runs (after the log and the box), and
+    it is the hook again once the game loop starts."""
+    from engine.config import load_config
+
+    game.detach()
+    calls: list[str] = []
+
+    def own_hook(kind: type[BaseException], value: BaseException, _tb: Any) -> None:
+        calls.append(f"{kind.__name__}: boxes so far {len(game.shown)}")
+
+    monkeypatch.setattr(sys, "excepthook", own_hook)
+    try:
+        load_config(str(_project(game.root / "My Game", "{not json")))
+    except Exception:  # (the interpreter's part, as above)
+        sys.excepthook(*sys.exc_info())  # type: ignore[arg-type]
+    assert len(game.shown) == 1 and calls == ["JSONDecodeError: boxes so far 1"]
+    se.game_loop_started()
+    assert sys.excepthook is own_hook
+    assert "Traceback (most recent call last)" in _take_log(game.log)
+
+
+@pytest.mark.parametrize("case", ["MESH_USER_DIR is a file", "automated, no MESH_USER_DIR"])
+def test_with_no_place_for_the_log_the_game_runs_as_before(game: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+                                                           case: str) -> None:
+    """The log can't be made (#914 review P2): load_config still loads the config, nothing is installed, no box."""
+    from engine.config import load_config
+
+    if case == "MESH_USER_DIR is a file":
+        (game.root / "not_a_folder").write_text("", encoding="utf-8")
+        monkeypatch.setenv("MESH_USER_DIR", str(game.root / "not_a_folder"))
+    else:  # (user_data_dir refuses the real per-user folder in an automated run: RealUserDataError)
+        monkeypatch.delenv("MESH_USER_DIR")
+        monkeypatch.setenv("MESH_AUTOMATION", "1")
+    game.detach()
+    hook = sys.excepthook
+    config = load_config(str(_project(game.root / "My Game")))
+    assert config.start_scene == "scenes/start.json"
+    assert (sys.stdout, sys.stderr, sys.excepthook) == (None, None, hook) and game.shown == []
 
 
 def test_the_default_in_tests_is_no_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -209,7 +254,7 @@ def test_a_real_pythonw_game_whose_config_cant_be_read(tmp_path: Path) -> None:
         "sys.argv = [sys.argv[0]]\n"
         "runpy.run_path('main.py', run_name='__main__')\n", encoding="utf-8")
     env = {k: v for k, v in os.environ.items()
-           if not (k.startswith("PYTEST_") or k in ("MESH_AUTOMATION", se.NO_DIALOG, "PYGLET_HEADLESS"))}
+           if not (k.startswith("PYTEST_") or k in ("MESH_AUTOMATION", se.NO_DIALOG, *se._HEADLESS_VARS))}
     env.update(PYTHONPATH=str(REPO), MESH_USER_DIR=str(tmp_path / "user"))
     proc = subprocess.run([str(PYTHONW), "run_hidden.py"], cwd=game, env=env, timeout=120)
     log = tmp_path / "user" / "logs" / "game-My_Game.log"

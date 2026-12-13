@@ -453,8 +453,12 @@ without a line here.
   its first room) shows one message box: the reason, its log (`<Mesh's user folder>\logs\game-<game folder>.log`, with
   the details) and "The game will now close"; after OK it exits with status 1. Every `main.py` gets it, old ones too
   (`load_config` installs it: `engine/startup_errors.py`). Never with a console, nor in an automated run (pytest, a
-  hidden window), a headless run, a `mesh_net` server, host or client, nor for an error after the game is running.
-  `MESH_NO_ERROR_DIALOG=1` turns the box off (for automated pythonw launches); the log stays.
+  hidden window), a headless run (`MESH_HEADLESS`, `PYGLET_HEADLESS`, `ARCADE_HEADLESS`), a `mesh_net` server, host or
+  client, nor for an error after the game is running. `MESH_NO_ERROR_DIALOG=1` turns the box off (for automated pythonw
+  launches); the log stays. A project's own `sys.excepthook` still runs, after the box. With no place for the log (the
+  user folder can't be made) the game runs as before, with no log and no box. Limits: a failure before `load_config`
+  (an engine or arcade import error, DPI setup) still exits silently; a `mesh_net` server started by its script path
+  instead of `-m` isn't recognised as a net launch (harmless: a server isn't run under pythonw).
 - **Multiplayer (experimental)** - local loopback co-op server, shared rooms, parties, persistent characters.
   A project's own room: `python -m mesh_net.server --project DIR --scene ROOM` and
   `python -m mesh_net.scene_client --project DIR --scene ROOM` (loopback only). A room it can't run is refused,
