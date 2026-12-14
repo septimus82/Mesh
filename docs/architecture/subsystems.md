@@ -1,0 +1,359 @@
+# Where things are owned: the subsystem index
+
+Use this to find the subsystem a change belongs to and where to start, without reading half the repository. What Mesh
+can already do, and how to turn it on, is in [docs/capabilities.md](../capabilities.md); this file says where that code
+lives and who owns each decision.
+
+- **The module lists live only in [tooling/subsystems.json](../../tooling/subsystems.json):** every module in `engine/`,
+  `mesh_cli/` and `mesh_net/` belongs to exactly one subsystem there. This file names owner modules and entry points,
+  never every file. `tests/test_layer_boundaries.py` fails on a module in no subsystem or in two;
+  `tests/test_subsystem_index.py` fails when a section and the JSON disagree, or a name below no longer exists.
+- **Layers** (TD3-T0b, the target; `tests/test_layer_boundaries.py` enforces some of it today): a subsystem may import
+  a lower layer, never a higher one or one in its own layer. `export_build` and `cli_verify` may import each other.
+  "Upward today" lists the imports that break this (lazy ones included; counted at TD3-T0c) and the slice that
+  removes them.
+
+| Layer | Subsystems |
+|---|---|
+| 16 | `cli_verify`, `studio`, `legacy_editor` (the front-ends) |
+| 15 | `mcp` |
+| 14 | `net`, `export_build` |
+| 13 | `public_api` |
+| 12 | `authoring` |
+| 11 | `runtime` |
+| 10 | `console` |
+| 9 | `ui` |
+| 8 | `monster`, `input` |
+| 7 | `behaviours_events` |
+| 6 | `state_save` |
+| 5 | `hd2d` |
+| 4 | `audio`, `render2d`, `environment` |
+| 3 | `entities` |
+| 2 | `ownership`, `mods` |
+| 1 | `project_content` |
+| 0 | `infra` |
+
+- **Everywhere:** the `GameWindow` is the service locator. About 1,900 `getattr(window, "<name>")` sites reach 283
+  attribute names, and 17 of those names are read but never defined (T2b). An attribute you add is invisible to
+  imports and to mypy, so grep the string before you rename one.
+
+## Project & content (`project_content`)
+
+- **Owns:** which project is open and where its files are: the root rule, config, content roots, the content index,
+  bundled engine files, recents.
+- **Start here:** `engine.paths`, `engine.repo_root`, `engine.config`. Called from outside: `engine.paths.resolve_path`,
+  `engine.paths.get_content_roots`, `engine.paths.on_project_changed`, `engine.repo_root.get_repo_root`,
+  `engine.repo_root.project_of`, `engine.config.load_config`.
+- **Depends on:** `infra`. Upward today: behaviours_events 4, legacy_editor 1 (T3f, the `engine.singletons` reset hub);
+  state_save 3, runtime 1 (T2a); entities 2, authoring 1, hd2d 1 (T2c, T3f); environment 1 (T3b); monster 1 (TD4).
+- **Known split ownership:**
+  - Which project a path belongs to: 5 resolvers (`engine.paths.project_root`, `engine.repo_root.get_repo_root` /
+    `engine.repo_root.find_repo_root` / `engine.repo_root.project_of`, `engine.editor.project_ownership.project_root`,
+    `engine.game_launch.resolve_project_root`, MCP's `engine.mcp_server.tools._root_path`). T1b, then T2a.
+  - The current selection is in 5 places: `MESH_REPO_ROOT`, the launched root, the config pin, a `project_ops`
+    ContextVar and the cwd (T2a).
+  - Atomic JSON writes: `engine.json_io`, its wrapper `engine.persistence_io`, and `engine.editor.persistence_utils`.
+- **Do not:** switch projects by setting `MESH_REPO_ROOT` yourself. The switch is
+  `engine.ui_overlays.main_menu_overlay.MainMenuOverlay._apply_project_root` plus
+  `engine.game.GameWindow.on_project_switched` (T2a moves it); state cached per project registers with
+  `engine.paths.on_project_changed`.
+
+## Project ownership & write guards (`ownership`)
+
+- **Owns:** one writer per project across processes (an OS lock), and which files a CLI command writes.
+- **Start here:** `engine.editor.project_ownership`, `mesh_cli.write_guard`. Called from outside:
+  `engine.editor.project_ownership.acquire`, `engine.editor.project_ownership.ownership_root`,
+  `engine.editor.project_ownership.Ownership.owns`, `mesh_cli.write_guard.own_for_write`.
+- **Depends on:** `project_content`, `infra`. Upward today: cli_verify 2 (TD4: `write_guard` uses `engine.tooling`).
+- **Known split ownership:** the owner of a path is `engine.editor.project_ownership.project_root` (nearest
+  `config.json`), a different rule from `engine.repo_root.project_of` (#917; T1b makes one `owner_of`). Acquirers pass
+  the root as given (Studio, `mesh edit`, `engine.authoring_session`) or `ownership_root(...)` (MCP, console AI,
+  `mesh ai`).
+- **Do not:**
+  - write creator files without the lock: the runtime's room writers (`engine.tooling_runtime.entity_persist`,
+    `engine.tooling_runtime.capture_persist`, the console's scene save) don't check it (T1c);
+  - import the lock at module level outside `engine/editor`: the package is heavy, so callers import it lazily until
+    T1a moves it out.
+
+## Authoring operations (`authoring`)
+
+- **Owns:** named, validated edits to project documents, with undo, and applying them as one transaction for Studio,
+  MCP and the CLI.
+- **Start here:** `engine.authoring`, `engine.authoring_session`, `engine.studio_project`, `engine.project_ops`. Called
+  from outside: `engine.authoring.apply`, `engine.authoring.operations`, `engine.authoring_session.open_project`,
+  `engine.authoring_session.apply`, `engine.studio_project.Project`.
+- **Depends on:** `runtime` and below. Upward today: cli_verify 13 (T2c: the plan executor runs `engine.tooling`
+  commands; TD4; T3f), legacy_editor 12 (TD4), mcp 1 (T1a).
+- **Known split ownership:**
+  - Eight edit catalogues (A-07, T2c): Studio's `_edit` calls into `engine.project_ops`, `engine.ai_ops`, the plan
+    executor (`engine.tooling.plan_executor`), the CLI scene writers, legacy editor commands, Creator Mode door ops, and
+    the live-sprite edits in `engine.scene_runtime.authoring` (persisted by `engine.tooling_runtime.entity_persist`).
+  - Room music is read twice: `engine.project_ops.room_music` and the runtime's
+    `engine.scene_lifecycle_controller.apply_scene_music`. Scene validation happens in 4 places, undo in 4 models.
+- **Do not:** believe the docstring of `engine.authoring` that every surface edits through it (T2c corrects it). A new
+  room or project edit needs its line in docs/capabilities.md (`tests/test_capabilities_catalogue.py`).
+
+## Mesh Studio (`studio`)
+
+- **Owns:** the visual editor: a handler layer pushed onto the `GameWindow`, editing a `Project`, and its panels
+  (HD-2D, inspector, river, sound, AI proposals).
+- **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`. Called from outside:
+  `engine.studio.open_studio`, `engine.studio.Studio`.
+- **Depends on:** everything below layer 16. Upward today: cli_verify 3 (TD4: `engine.route_check`,
+  `engine.runtime_probe`, `engine.runtime_diagnose`).
+- **Known split ownership:** HD-2D placement maths (`engine.studio_hd2d` repeats the renderer's billboard stretch, T3b);
+  key handling of its own (`engine.studio.Studio.on_key_press`, outside the binding tables, see `input`); an ad-hoc
+  player check (TD2-S5 residual).
+- **Do not:**
+  - read `window.paused` as "the player paused": Studio sets it while editing, and 12 files in 7 subsystems write it
+    (T2b gives it one setter);
+  - import Studio from the runtime (core-no-studio): the runtime checks `window.studio` by attribute only;
+  - show a room any other way than Studio does: it puts the documents into `window.scene_loader.documents` and loads
+    them through the runtime's `SceneController`.
+
+## Legacy editor (`legacy_editor`)
+
+- **Owns:** the old in-game editor (#347, off the normal path): the command palette, capture modes (tile paint, entity
+  paint and select), Creator Mode, the editor's docked panels and overlays.
+- **Start here:** `engine.editor_controller`, `engine.command_palette`. Called from outside:
+  `engine.editor_controller.EditorModeController`.
+- **Depends on:** everything below layer 16. Upward today: cli_verify 10 (TD4: mostly `engine.tooling_runtime`).
+- **Known split ownership:** it hosts two services that aren't the editor, the ownership lock and the live-session
+  bridge (T1a). The runtime, input, authoring, the CLI, UI and the public API import it 95 times (TD4, A-11).
+- **Do not:** add features here; the editor is Studio, and legacy features are Studio's migration backlog. Don't add an
+  import of it from the runtime, MCP or the CLI: `tests/test_layer_boundaries.py` refuses new ones.
+
+## Runtime GameWindow & room lifecycle (`runtime`)
+
+- **Owns:** the arcade window and frame loop, constructing every manager, room entry (transactional), the scene
+  controller, launch.
+- **Start here:** `engine.game`, `engine.scene_lifecycle_controller`, `engine.game_launch`. Called from outside:
+  `engine.game.GameWindow`, `engine.scene_lifecycle_controller.load_scene`, `engine.scene_loader.SceneLoader`,
+  `engine.game_runtime.scene_flow.resolve_game_start_scene`, `engine.game_launch.launch_editor`.
+- **Depends on:** `console` and below. Upward today: legacy_editor 42 (TD4), authoring 4 (T2c), studio 1, public_api 1
+  (T2a), cli_verify 1 (T1c).
+- **Known split ownership (ownership unclear: T2a, T3a):**
+  - launch composition is decided in 7+ places, each building a window with its own mode, root pin and start room;
+    the start room has 9 copies (T2a);
+  - "launch mode / dev / editing" has 7 signals and no owner; the policy is in `engine.action_runtime.registry`;
+  - one `window.load_scene` is 7 hops through 6 files, and `GameWindow` / `SceneController` get 109 + 13 parts bound
+    on at import time (T3a).
+- **Do not:** call `scene_controller` private members (`_ensure_entity_data_dict`, `_apply_entity_mutation`, ...; T3a
+  publishes them), or expect mypy to check `scene_controller_parts` (they are `# mypy: ignore-errors`).
+
+## Game state, session reset & save/load (`state_save`)
+
+- **Owns:** flags, counters, XP, equipment and quest progress; save slots (one store since TD2-S6); room memory;
+  the session boundary.
+- **Start here:** `engine.game_state_controller`, `engine.save_manager`, `engine.save_runtime.storage`. Called from
+  outside: `engine.game_state_controller.GameStateController`, `engine.game_state_controller.reset_session`,
+  `engine.save_manager.SaveManager`.
+- **Depends on:** `hd2d` and below. Upward today: runtime 5 (T2a), monster 3 (TD4).
+- **Known split ownership:** the session is partly window attributes: 13 `_mesh_*` names cleared by
+  `reset_session`, 63 in all (T2a, one `SessionState`). Flags have 4 access paths. "Persistence" also names the
+  runtime's room writes (`engine.services.persistence_service`, runtime) and room memory.
+- **Do not:** add a `_mesh_*` window flag without adding it to `engine.game_state_controller._SESSION_ATTRS`, or a new
+  game won't clear it. Don't read save internals (`mesh_cli.saves` does; TD4).
+
+## Player identity & entities (`entities`)
+
+- **Owns:** who the player is, sprites and their `mesh_*` data, prefabs, animation, physics, interaction, pathfinding.
+- **Start here:** `engine.player_identity`, `engine.prefabs`, `engine.physics_runtime`. Called from outside:
+  `engine.player_identity.is_player`, `engine.player_identity.primary_player`,
+  `engine.player_identity.find_player_sprite`.
+- **Depends on:** `ownership`, `mods` and below. Upward today: input 2 (T3f), environment 1, hd2d 1 (T3b), runtime 1
+  (T2a).
+- **Known split ownership:** entity-id builders x5, `_try_rumble` x3, target lookup x3 (B-09, TD4).
+- **Do not:** test `tag == "player"`; ask `engine.player_identity`.
+
+## Behaviours & events (`behaviours_events`)
+
+- **Owns:** the behaviour registry and instances, event delivery, quests, cutscenes, actions, encounters.
+- **Start here:** `engine.behaviours`, `engine.event_emit`, `engine.events`. Called from outside:
+  `engine.behaviours.registry.register_behaviour`, `engine.behaviours.load_builtin_behaviours`,
+  `engine.event_emit.emit_gameplay_event`, `engine.events.MeshEventBus`.
+- **Depends on:** `state_save` and below. Upward today: ui 6, runtime 4, input 1 (T2a), monster 6 (TD4).
+- **Known split ownership:** three event channels: `window.event_bus`, the frame queue `window._mesh_event_queue`,
+  and `GameplayEventBus`, which only replays and episodes install (O3, T3g). Behaviours re-decide the bus in 4 places.
+  A second New Game lives in `engine.behaviours.main_menu` (T2a).
+- **Do not:** pick a bus in a behaviour; call `engine.event_emit.emit_gameplay_event`. A new behaviour needs its line in
+  docs/capabilities.md.
+
+## Input & hotkeys (`input`)
+
+- **Owns:** keyboard and mouse routing from the window to actions, capture-mode routing, binding tables.
+- **Start here:** `engine.game_runtime.input_dispatch`, `engine.input_controller`, `engine.input_runtime`. Called from
+  outside: `engine.input_controller.InputController`, `engine.input.InputManager`.
+- **Depends on:** `behaviours_events` and below. Upward today: legacy_editor 21 (TD4), cli_verify 8 (TD4, T1c), runtime
+  1 (T2a).
+- **Known split ownership:** 5 binding tables plus direct `key ==` branches in `engine.game_runtime.input_dispatch`,
+  and Studio's own keys (B-02, not merged). The capture dev-tools live inside the input package.
+- **Do not:** bind a key after checking one system only: the dispatcher's branches and the router's tables shadow each
+  other (`tests/test_hotkey_layer_collisions_contract.py`).
+
+## HD-2D renderer (`hd2d`)
+
+- **Owns:** the HD-2D GL renderer and its GL-free maths (camera, placement, cutaway, picking), terrain, scatter, rivers.
+- **Start here:** `engine.hd2d.runtime`, `engine.hd2d.renderer`, `engine.hd2d.settings`. Called from outside:
+  `engine.hd2d.runtime.configure_scene`, `engine.hd2d.renderer.Hd2dRenderer`, `engine.hd2d.settings.parse_hd2d`.
+- **Depends on:** layer 4 and below. Upward today: authoring 2 (T2c), behaviours_events 1 (T3b).
+- **Known split ownership:** placement maths in 5 places and the billboard stretch in 5 (A-05, T3b). Studio, mesh_net
+  and tooling read its 6 `window.hd2d_*` status strings by name.
+- **Do not:** add a `settings.hd2d` key without its line in docs/capabilities.md.
+
+## 2D rendering, lighting & post (`render2d`)
+
+- **Owns:** 2D lights and shadows, the render queue, tilemaps, the camera, particles, post-processing.
+- **Start here:** `engine.lighting`, `engine.render_queue`, `engine.camera_controller`. Called from outside:
+  `engine.lighting.LightManager`, `engine.camera_controller.CameraController`.
+- **Depends on:** `entities` and below. Upward today: hd2d 3 (T3b), runtime 1 (T2a).
+- **Known split ownership:** `LightManager`'s flicker clock is one of the 7 environment clocks (T3b).
+
+## Environment (`environment`)
+
+- **Owns:** water, wind, fire, scene particles, surface marks, day/night: the 2D half.
+- **Start here:** `engine.water`, `engine.scene_particles`, `engine.surface_fx`. Called from outside:
+  `engine.water.add_step`.
+- **Depends on:** `entities` and below. Upward today: hd2d 10, render2d 3, behaviours_events 1 (T3b).
+- **Ownership unclear: see slice T3b.** Features are split by renderer, not by feature: these modules, the HD-2D half
+  in `hd2d` (`engine.hd2d.river`, `engine.hd2d.precipitation`, `engine.hd2d.motion`), and the authoring in
+  `engine.project_ops` sections (T3c). Per-room state sits on window attributes, and there are 7 clocks.
+
+## Audio (`audio`)
+
+- **Owns:** `AudioManager` (buses, sounds, music transitions, loops) and positional sound emitters.
+- **Start here:** `engine.audio`, `engine.sound_emitters`. Called from outside: `engine.audio.AudioManager`.
+- **Depends on:** `entities` and below. Upward today: environment 3, hd2d 2 (T3b), ui 2 (T2a).
+- **Known split ownership:** room music is decided by the runtime
+  (`engine.scene_lifecycle_controller.apply_scene_music`) and read again by authoring (`engine.project_ops.room_music`).
+  Studio turns `audio.scene_music` off while editing.
+
+## UI, menus & HUD (`ui`)
+
+- **Owns:** the game's UI: HUD, menus, pause, dialogue, title screen, theme, player settings, dev overlays (perf,
+  inspector, dev browser).
+- **Start here:** `engine.ui_overlays.hud`, `engine.ui_overlays.pause_menu`, `engine.ui.menu_toolkit`. Called from
+  outside: `engine.ui_overlays.main_menu_overlay.MainMenuOverlay`, `engine.ui.menu_toolkit.MenuStackOverlay`.
+- **Depends on:** layer 8 and below. Upward today: legacy_editor 8 (TD4), runtime 6, studio 1 (T2a),
+  cli_verify 2 (TD4).
+- **Known split ownership:** game flow lives in `MainMenuOverlay`: the project switch, New Game, Continue and the
+  session reset (T2a). `engine.ui_overlays` mixes game and legacy-editor overlays; the editor ones belong to
+  `legacy_editor` (see the mapping notes), but the CI boundary rules still treat the whole package as the legacy editor.
+- **Do not:** miss the hidden imports: `engine/ui.py` sets `__path__` so `engine/ui/` is its subpackage, and
+  `engine.ui_overlays.widgets` loads `engine/ui/widgets.py` by file path.
+
+## Monster game (`monster`)
+
+- **Owns:** the monster-battle game, content inside the engine. It is an engine tester; the content is throwaway.
+- **Start here:** `engine.monster`, `engine.monster.battle_mode`. Battle wording:
+  `engine.monster.battle_terms.BattleTerms`.
+- **Depends on:** `behaviours_events` and below. Upward today: ui 3 (TD4).
+- **Known split ownership:** monster code also sits in `engine.game` and `engine.game_state_controller` (TD4, O5).
+
+## Developer console (`console`)
+
+- **Owns:** the in-game developer console and its commands.
+- **Start here:** `engine.console_controller`, `engine.console_runtime.commands`. Called from outside:
+  `engine.console_controller.ConsoleController`.
+- **Depends on:** `ui` and below. Upward today: cli_verify 5 (TD4), authoring 1 (T2c).
+- **Do not:** add a console command that writes creator files without the lock (T1c covers `scene save`, `saveconfig`,
+  `bind`).
+
+## Export & build (`export_build`)
+
+- **Owns:** the export plan, staging journal and manifest; player packages; releases and shipping checks.
+- **Start here:** `engine.tooling.export_bundle`, `mesh_cli.export`, `mesh_cli.player_package`. Called from outside:
+  `engine.tooling.export_bundle.compute_export_plan`, `engine.tooling.export_bundle.build_bundle`.
+- **Depends on:** `public_api` and below, and `cli_verify`.
+- **Known split ownership:** the export checks `config.json`'s `start_scene`, the game starts at the world's start room
+  first (B-14, T2a). Exports ship the whole engine, legacy editor included (A-11).
+- **Do not:** reach the journal's private helpers (`mesh_cli.player_package` does, TD4).
+
+## mesh CLI & verify (`cli_verify`)
+
+- **Owns:** the `mesh` commands, the write guard's dispatch, `verify`, and their implementation layer `engine.tooling`.
+- **Start here:** `mesh_cli.main`, `mesh_cli.legacy.dispatch`, `mesh_cli.verify_steps.pipeline`. Called from outside:
+  `mesh_cli.main.main`, `mesh_cli.verify_steps.pipeline.run_verify_steps`.
+- **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 11 (TD4).
+- **Known split ownership:** `engine.tooling` and `mesh_cli` import each other (A-09, T3f). `run_verify_steps` is one
+  function (T3e). The CLI's project is the cwd plus `MESH_REPO_ROOT`.
+- **Do not:** treat `engine.tooling_runtime` as a neutral layer. It is this subsystem's code that the runtime may import
+  (`tests/test_import_boundaries.py`): several modules only forward to `engine.tooling`, so a new core import of it is
+  still a core import of the CLI's tooling (TD4).
+
+## Networking (`net`)
+
+- **Owns:** the headless server authority: rooms, world, persistence, the client.
+- **Start here:** `mesh_net.server`, `mesh_net.scene_room`. Called from outside: `mesh_net.scene_room.SceneRoom`.
+- **Depends on:** `public_api` and below.
+- **Known split ownership:** the room-load pipeline is re-assembled in `mesh_net.scene_room` (a loader change must be
+  mirrored there); its own persistence and start room.
+- **Do not:** import arcade, Studio, the editor, MCP, the CLI or `engine.tooling` (net-headless,
+  `tests/test_mesh_net_scene.py`). No networking features in TD3.
+
+## MCP server & live-session bridge (`mcp`)
+
+- **Owns:** the MCP tools (read, `apply_changes` / `propose_changes`, legacy `apply_ops`, `live_*`, play-test), the
+  live-session client, and the bridge that Studio and the legacy editor serve.
+- **Start here:** `engine.mcp_server.tools`, `engine.mcp_server.live_session_client`,
+  `engine.editor.live_session_bridge`. Called from outside: `engine.mcp_server.server.main` (`mesh mcp`),
+  `engine.mcp_server.live_session_client.session_state` (authoring's route to a live Studio),
+  `engine.editor.live_session_bridge.EditorLiveSessionBridge`.
+- **Depends on:** everything below layer 15. Upward today: cli_verify 2 (TD4).
+- **Known split ownership:** three root rules inside MCP: `_root_path` (no walk-up), discovery through
+  `engine.repo_root.find_repo_root`, and the lock through `ownership_root` (T1b). Two live protocols share one
+  transport.
+- **Do not:** let the server load UI: its forbidden reach is ratcheted (`tooling/dependency_baseline.json`).
+
+## Public API for games (`public_api`)
+
+- **Owns:** the stable API a game's own Python uses.
+- **Start here:** `engine.public_api`, `engine.public_api.runtime`. Called from outside:
+  `engine.public_api.runtime.run_game`.
+- **Depends on:** `authoring` and below. Upward today: legacy_editor 1 (TD4).
+- **Known split ownership:** `run_game` is one of the 7+ launch paths (T2a).
+
+## Infrastructure (`infra`)
+
+- **Owns:** logging, swallowed-exception records, arcade shims, diagnostics, the engine version.
+- **Start here:** `engine.logging_tools`, `engine.swallowed_exceptions`, `engine.optional_arcade`. Called from outside:
+  `engine.logging_tools.get_logger`, `engine.swallowed_exceptions._log_swallow`.
+- **Depends on:** nothing. Upward today: project_content 1 (T3f: `engine.log_utils` imports `engine.singletons`,
+  closing the largest import cycle), runtime 1 (T2a).
+- **Do not:** add a silent broad `except`: the exception-policy and swallow scans count them.
+
+## Mods & content packs (`mods`)
+
+- **Owns:** loading a project's `mods/` Python (the only way its own code runs in Studio and `mesh play`).
+- **Start here:** `engine.plugin_system`. Called from outside: `engine.plugin_system.PluginManager`.
+- **Depends on:** `project_content`, `infra`.
+- **Known split ownership:** the only caller is `GameWindow._load_mods`; content packs belong to `project_content`
+  (`engine.content_packs`). docs/capabilities.md says there is no plugin system (O4, TD4 corrects it).
+
+## Mapping notes
+
+The non-obvious placements in tooling/subsystems.json (TD3-T0c), one line each. "Two owners" names the current owner
+and the slice that splits it.
+
+- `engine.ui_overlays`: split by what each module draws. The legacy editor's chrome and docked panels (they import
+  `engine.editor*` or only the editor imports them: the inspectors, database editors, project explorer, problems,
+  undo history, menu bar, command palette, `providers`, ...) are `legacy_editor`; the game's HUD, menus, dialogue,
+  theme, widgets and dev overlays are `ui`. The CI rules still forbid the whole package to core (stricter; TD4 A-11).
+- `engine.tooling_runtime`: `cli_verify`. Seven modules only forward to `engine.tooling`, `run` drives validate-all over
+  `engine.validators`, the rest serve CLI commands and the in-game dev tools. Its core callers are TD4's.
+- Two owners, kept in `authoring`: `engine.scene_runtime.authoring` (its edits; it is bound into the runtime's
+  `SceneController`: T2c classifies it, T3a unbinds it) and `engine.tooling.plan_*` (the AI plan family; T2c).
+- `engine.studio_project`: `authoring`. It is the UI-free `Project` model, misnamed.
+- `engine.editor.project_ownership`: `ownership`; `engine.editor.live_session_bridge`: `mcp`. T1a moves both out of
+  the editor package.
+- `engine.game_parts.input_router`, `engine.game_runtime.input_dispatch`, `engine.services.input_service`: `input`
+  (bound onto the window, but they route input). `engine.game_parts.audio_coordinator`: `audio`.
+- `engine.services.persistence_service`: `runtime`, not `state_save`: it loads rooms, writes authored rooms and keeps
+  undo frames; no game saves.
+- `engine.tooling.build_demo_command`, `engine.tooling.dist_command`, the `mesh_cli` export, release, ship and bundle
+  modules: `export_build`. `mesh_cli.build` is `cli_verify` (it registers a dozen tooling commands).
+- `mesh_cli.mcp_setup`: `mcp` (it writes MCP client config). `mesh_cli.write_guard`: `ownership`.
+- `engine.content_lock`: `cli_verify`. It is the content lockfile and fingerprint the tooling builds, not a write lock.
+- `engine.version`: `infra` (one constant). `engine.settings`: `ui` (the player's settings file, read by the settings
+  overlay only). `engine.quest_manager`: `state_save` (quest progress, owned by `GameStateController`).
+  `engine.player_actions`: `behaviours_events` (only the player-controller behaviour uses it, and it emits events).
