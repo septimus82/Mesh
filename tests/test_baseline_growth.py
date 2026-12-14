@@ -23,6 +23,7 @@ MARKER_CAP = "tests/test_todo_audit_ratchet_contract.py"
 STEP_BUDGET = "tooling/metrics/verify_step_budget.json"
 PERF = "tooling/perf_baselines/baselines.json"
 DEPS = "tooling/dependency_baseline.json"
+SPEED_MODEL = "tooling/metrics/verify_step_speed_model.json"
 _STEP_BUDGET = {"schema_version": 2, "tolerance_ms": 50, "budgets_ms": {"verify-demo": 100},
                 "platforms": {"linux": {"budgets_ms": {"verify-demo": 80}, "ratio_limits": {"verify-demo": 1.25}}},
                 "report_only_note": "text is not a limit"}
@@ -31,6 +32,11 @@ _PERF = {"schema_version": 1, "ticks": 120, "metric_names": ["a"],
                     {"id": "field", "path": "f.json", "counters": {"a": 7}}]}
 _DEPS = {"_doc": ["text"], "largest_lazy_import_cycle": 3, "lazy_import_cycles": [["a", "b", "c"], ["d", "e"]],
          "forbidden_reach": {"mcp": ["engine.editor.x"], "cli": ["engine.editor.x", "engine.launcher"]}}
+
+
+_SPEED_MODEL = {"schema_version": 1, "description": "text", "k": 4.0, "min_reference_steps": 3,
+                "platforms": {"linux": {"speed_reference_ms": {"pytest-full": 62492, "web-smoke": 3564, "verify-demo": 8726},
+                                        "steps": {"web-smoke": {"allowance": 1.15, "base_ms": 3516}}}}}
 
 
 def _json_with(base: dict, change) -> str:  # noqa: ANN001
@@ -49,6 +55,7 @@ BASE_FILES = {
     STEP_BUDGET: json.dumps(_STEP_BUDGET),
     PERF: json.dumps(_PERF),
     DEPS: json.dumps(_DEPS),
+    SPEED_MODEL: json.dumps(_SPEED_MODEL),
 }
 
 
@@ -152,6 +159,10 @@ def test_a_marker_on_the_base_branch_does_not_count(repo: Path) -> None:
     (DEPS, _json_with(_DEPS, lambda d: d.update(largest_lazy_import_cycle=2, lazy_import_cycles=[["a", "b"], ["d", "e"]]))),
     (DEPS, _json_with(_DEPS, lambda d: d["forbidden_reach"]["cli"].reverse())),  # reordering isn't growth
     (DEPS, _json_with(_DEPS, lambda d: d.update(_doc=["reworded"]))),
+    # a higher speed reference lowers the speed estimated for the other steps: their ceilings tighten
+    (SPEED_MODEL, _json_with(_SPEED_MODEL, lambda d: d["platforms"]["linux"]["speed_reference_ms"].update({"web-smoke": 4000}))),
+    (SPEED_MODEL, _json_with(_SPEED_MODEL, lambda d: d.update(description="reworded", k=5.0))),  # the advisory's own
+    (STEP_BUDGET, _json_with(_STEP_BUDGET, lambda d: d.update(ceiling_speed_caps={}))),  # no platform normalised
 ])
 def test_shrinking_or_rewording_passes(repo: Path, rel: str, text: str) -> None:
     _change(repo, rel, text)
@@ -187,6 +198,17 @@ def test_shrinking_or_rewording_passes(repo: Path, rel: str, text: str) -> None:
     (DEPS, _json_with(_DEPS, lambda d: d.update(lazy_import_cycles=[["a", "b", "c", "d", "e"]])),  # two cycles merged
      "lazy_import_cycles: ['a', 'b', 'c', 'd', 'e'] is in no single base group"),
     (BUDGET, None, "deleted"),
+    # the speed model sets speed-normalised hard ceilings (#924): a lower, removed or added reference moves the speed
+    (SPEED_MODEL, _json_with(_SPEED_MODEL, lambda d: d["platforms"]["linux"]["speed_reference_ms"].update({"web-smoke": 3000})),
+     "platforms.linux.speed_reference_ms.web-smoke: 3564 -> 3000"),
+    (SPEED_MODEL, _json_with(_SPEED_MODEL, lambda d: d["platforms"]["linux"]["speed_reference_ms"].pop("verify-demo")),
+     "platforms.linux.speed_reference_ms.verify-demo: 8726 -> removed"),
+    (SPEED_MODEL, _json_with(_SPEED_MODEL, lambda d: d["platforms"]["linux"]["speed_reference_ms"].update({"ruff-gate": 400})),
+     "platforms.linux.speed_reference_ms.ruff-gate: new 400"),
+    (SPEED_MODEL, None, "deleted"),
+    # a platform newly speed-normalised, or a higher cap, stretches its hard ceilings
+    (STEP_BUDGET, _json_with(_STEP_BUDGET, lambda d: d.update(ceiling_speed_caps={"windows": 1.4})),
+     "ceiling_speed_caps.windows: new 1.4"),
 ])
 def test_every_kind_of_baseline_growth_fails(repo: Path, rel: str, text: str | None, row: str) -> None:
     _change(repo, rel, text)

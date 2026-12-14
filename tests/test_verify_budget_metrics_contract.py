@@ -90,6 +90,8 @@ def test_budget_check_schema_shape() -> None:
 
     assert list(baseline.keys()) == [
         "budgets_ms",
+        "ceiling_speed_caps",  # #924: the platforms whose hard ceilings are speed-normalised
+        "ceiling_speed_note",
         "platforms",
         "ratio_limits",
         "report_only_ceiling_ratios",
@@ -253,6 +255,7 @@ def test_budget_baseline_shape_matches_budget_check_artifact(tmp_path: Path) -> 
     assert set(pytest_fast_row) == {
         "budget_ms",
         "ceiling_ms",
+        "ceiling_speed",
         "current_ms",
         "delta_ms",
         "effective_ms",

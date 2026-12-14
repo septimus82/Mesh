@@ -42,12 +42,15 @@ BASELINES: dict[str, str] = {
     "tooling/metrics/verify_step_budget.json": "counts",
     "tooling/metrics/authoring_trace_budget.json": "counts",
     "tooling/perf_baselines/baselines.json": "counts",
+    # The runner-speed model sets the speed-normalised hard ceilings (#924): a lower speed reference raises the speed
+    # estimated for the other steps and so stretches their ceilings; a reference added or removed moves it either way.
+    "tooling/metrics/verify_step_speed_model.json": "speed_reference",
     # The TD3-T0b dependency ratchet: a module new in a cycle or in an entry's forbidden reach, or a larger cycle size.
     "tooling/dependency_baseline.json": "members",
 }
 # path -> sections of a "counts" file in which a new key is growth too (it turns a limit off, not just up)
 LOOSENING_SECTIONS: dict[str, tuple[str, ...]] = {
-    "tooling/metrics/verify_step_budget.json": ("report_only_ceiling_ratios",),
+    "tooling/metrics/verify_step_budget.json": ("report_only_ceiling_ratios", "ceiling_speed_caps"),
 }
 MYPY_BASELINE = "tooling/mypy_baseline.txt"
 _MARKER_RE = re.compile(r"^[ \t]*baseline-growth:[ \t]*(?P<path>[^\s:]+)[ \t]*:[ \t]*(?P<reason>[^\s\x00].*?)[ \t]*$",
@@ -173,6 +176,11 @@ def growth(path: str, kind: str, base: str, head: str | None) -> list[str]:
         # A new key here makes a hard limit report-only, so adding one loosens a gate too (#697).
         return grew + [f"{key}: new {new[key]}" for key in sorted(new) if key not in old
                        and any(f".{part}." in f".{key}" for part in LOOSENING_SECTIONS.get(path, ()))]
+    if kind == "speed_reference":  # loosening is a reference lowered, removed or added
+        old, new = ({k: v for k, v in _counts(text, path).items() if ".speed_reference_ms." in f".{k}"}
+                    for text in (base, head))
+        return [f"{key}: {old[key]} -> {new[key] if key in new else 'removed'}" for key in sorted(old)
+                if key not in new or new[key] < old[key]] + [f"{key}: new {new[key]}" for key in sorted(new) if key not in old]
     old_n, new_n = _number(base, path, kind), _number(head, path, kind)
     return [f"{old_n} -> {new_n}"] if new_n > old_n else []
 
