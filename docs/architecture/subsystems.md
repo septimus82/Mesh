@@ -120,7 +120,7 @@ lives and who owns each decision.
   `engine.editor_controller.EditorModeController`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 10 (TD4: mostly `engine.tooling_runtime`).
 - **Known split ownership:** it hosts two services that aren't the editor, the ownership lock and the live-session
-  bridge (T1a). The runtime, input, authoring, the CLI, UI and the public API import it 92 times (TD4, A-11).
+  bridge (T1a). The runtime, input, authoring, the CLI, UI and the public API import it 95 times (TD4, A-11).
 - **Do not:** add features here; the editor is Studio, and legacy features are Studio's migration backlog. Don't add an
   import of it from the runtime, MCP or the CLI: `tests/test_layer_boundaries.py` refuses new ones.
 
@@ -236,10 +236,10 @@ lives and who owns each decision.
 ## UI, menus & HUD (`ui`)
 
 - **Owns:** the game's UI: HUD, menus, pause, dialogue, title screen, theme, player settings, dev overlays (perf,
-  profiler, inspector, dev browser).
+  profiler, inspector, dev browser, the debug overlays).
 - **Start here:** `engine.ui_overlays.hud`, `engine.ui_overlays.pause_menu`, `engine.ui.menu_toolkit`. Called from
   outside: `engine.ui_overlays.main_menu_overlay.MainMenuOverlay`, `engine.ui.menu_toolkit.MenuStackOverlay`.
-- **Depends on:** layer 8 and below. Upward today: legacy_editor 5 (TD4), runtime 6, studio 1 (T2a),
+- **Depends on:** layer 8 and below. Upward today: legacy_editor 8 (TD4), runtime 6, studio 1 (T2a),
   cli_verify 2 (TD4).
 - **Known split ownership:** game flow lives in `MainMenuOverlay`: the project switch, New Game, Continue and the
   session reset (T2a). `engine.ui_overlays` mixes game and legacy-editor overlays; the editor ones belong to
@@ -345,14 +345,20 @@ The non-obvious placements in tooling/subsystems.json (TD3-T0c), one line each, 
 (`tests/test_subsystem_index.py` checks every such claim against the JSON). "Two owners" names the current owner and
 the slice that splits it.
 
-- `engine.ui_overlays` is split by what each module draws, by one rule: a module that imports the legacy editor
-  (`engine.editor*`, the paint and palette modes, brushes, stamps, the command palette) or that only the editor
-  imports is the editor's. `engine.ui_overlays.providers`, `engine.ui_overlays.command_palette`,
-  `engine.ui_overlays.debug`, `engine.ui_overlays.editors`, `engine.ui_overlays.problems_panel_overlay`:
+- `engine.ui_overlays` is split by what each module draws. A module whose main job is the legacy editor's UI (it
+  imports `engine.editor*`, the paint and palette modes, brushes, stamps or the command palette to draw editor
+  chrome or panels, or only the editor imports it) is the editor's. A game module that borrows an editor helper
+  stays `ui` and is listed here as split ownership. `engine.ui_overlays.providers`,
+  `engine.ui_overlays.command_palette`, `engine.ui_overlays.editors`, `engine.ui_overlays.problems_panel_overlay`:
   `legacy_editor` (and the other docked panels). `engine.ui_overlays.hud`, `engine.ui_overlays.pause_menu`,
   `engine.ui_overlays.main_menu_overlay`, `engine.ui_overlays.common`, `engine.ui_overlays.theme`,
   `engine.ui_overlays.widgets`, `engine.ui_overlays.inspector`, `engine.ui_overlays.dev_browser`: `ui` (the game's UI,
   and what both use). The CI rules still forbid the whole package to core (stricter; TD4 A-11).
+- `engine.ui_overlays.debug`: `ui`. Two owners: most of it is the running game's dev overlays (encounter, scene
+  inspector, scene dirty, physics broadphase, hot reload, entity inspector, animation state, dev console), built by
+  the runtime and UI; its `PaletteOverlay` and `HD2DPreviewIndicatorOverlay` are the legacy editor's and import it.
+  TD4 (A-11, the ui_overlays split) moves those two out.
+- `engine.ui_overlays.dialogue_box`: `ui`. It borrows text helpers from the editor's `ai_chat_overlay` (TD4, A-11).
 - `engine.tooling_runtime`, `engine.tooling_runtime.*`: `cli_verify`. Seven modules only forward to `engine.tooling`,
   `run` drives validate-all over `engine.validators`, the rest serve CLI commands and the in-game dev tools; its core
   callers are TD4's. Ownership unclear for its two room writers (see `cli_verify`: T1c / TD4).
@@ -368,7 +374,8 @@ the slice that splits it.
   undo frames; no game saves.
 - `engine.tooling.build_demo_command`, `engine.tooling.dist_command`, `engine.tooling.export_bundle`, `mesh_cli.export`,
   `mesh_cli.release`, `mesh_cli.ship_check`, `mesh_cli.bundle_verify`, `mesh_cli.player_package`: `export_build`.
-- `mesh_cli.build`: `cli_verify` (it registers 8 tooling commands, of which only `dist` and `release` export).
+- `mesh_cli.build`: `cli_verify`. It registers 8 tooling commands: `build-demo` and `dist` come from export_build's
+  modules, `release-check` from `engine.tooling.release_command` (`cli_verify`), the other five are CLI tooling.
 - `mesh_cli.mcp_setup`: `mcp` (it writes MCP client config). `mesh_cli.write_guard`: `ownership`.
 - `engine.content_lock`: `cli_verify`. It is the content lockfile and fingerprint the tooling builds, not a write lock.
 - `engine.version`: `infra` (one constant).
