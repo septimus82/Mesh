@@ -33,6 +33,7 @@ class _VerifyStepBudgetCheckRow(TypedDict):
     ok: bool
     policy: str
     ceiling_ms: int | None
+    ceiling_speed: dict[str, Any] | None  # _judge_ceiling's record; None: no ceiling, or the fixed ceiling decided
     gate_ok: bool
 
 
@@ -1149,13 +1150,55 @@ def _collect_recent_step_durations(
     return payloads, sorted(candidates_used)
 
 
+def _judge_ceiling(step_durations_payload: dict[str, object], speed_model: dict[str, Any] | None, platform: str,
+                   step: str, effective_ms: int, cap: float | None) -> dict[str, Any] | None:
+    """On a platform verify_step_budget.json's ceiling_speed_caps lists (``cap``, owner decision on #923: Linux), a
+    report-only step's hard ceiling is judged on speed-normalised time, so 130 s keeps meaning 130 s on a median (speed
+    1.0) runner: normalised = effective / speed, both ways, so a slower runner gets more time (up to ``cap``) and a
+    faster one less. The speed leaves the step out (a regression in it can't raise its own allowance). None: the
+    platform isn't listed (Windows: its ceilings were set on raw time, slow runners included) or there is no speed
+    estimate, so the fixed ceiling decides as before."""
+    from mesh_cli.verify_speed_advisory import ceiling_speed
+
+    if cap is None:
+        return None
+    speed = ceiling_speed(step_durations_payload, speed_model, platform, step, cap)
+    return None if speed is None else {**speed, "normalised_ms": round(effective_ms / float(speed["used"]))}
+
+
+def _ceiling_speed_model(repo_root: Path) -> dict[str, Any] | None:
+    """The committed runner-speed model for _judge_ceiling; None (the fixed ceilings decide) if it is missing or unreadable."""
+    from mesh_cli.verify_speed_advisory import MODEL_RELATIVE_PATH, load_speed_model
+
+    try:
+        return load_speed_model(repo_root / MODEL_RELATIVE_PATH)
+    except (OSError, ValueError) as exc:
+        print(f"[Mesh][Verify] runner-speed model unreadable, hard ceilings fixed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return None
+
+
+def _ceiling_text(row: Any) -> str:
+    """How a report-only step's hard ceiling was judged, with the arithmetic."""
+    speed = row.get("ceiling_speed")
+    if not speed:
+        return f"{int(row['effective_ms'])} ms against the fixed ceiling {int(row['ceiling_ms'])} ms (no runner-speed estimate)"
+    capped = f", capped from {speed['measured']}" if speed["used"] != speed["measured"] else ""
+    return (f"{int(row['effective_ms'])} ms / speed {speed['used']}{capped} (leave-one-out from {', '.join(speed['steps'])};"
+            f" cap {speed['cap']}) = {speed['normalised_ms']} ms normalised against the ceiling {int(row['ceiling_ms'])} ms"
+            " (1.0 = median runner: a slower runner gets more time, a faster one less)")
+
+
 def _evaluate_verify_step_budget_guard(
     *,
     step_durations_payload: dict[str, object],
     baseline_path: Path,
     update_command: str,
     artifacts_dir: Path | None,
+    speed_model: dict[str, Any] | None = None,
 ) -> tuple[int, str, dict[str, object]]:
+    """``speed_model`` (verify_step_speed_model.json): on the platforms the budget file's ``ceiling_speed_caps`` lists, a
+    report-only step's hard ceiling is judged on its time divided by this runner's leave-one-out speed (_judge_ceiling).
+    Elsewhere, without the model, or without enough steps measured to estimate the speed, the fixed ceiling decides."""
     use_history = os.getenv("MESH_VERIFY_STEP_BUDGET_NO_HISTORY", "0") != "1"
     current_step_ms = _extract_step_duration_ms(step_durations_payload)
     history_step_maps: list[dict[str, int]] = []
@@ -1231,6 +1274,11 @@ def _evaluate_verify_step_budget_guard(
         budgets_raw = {**budgets_raw, **(platform_budgets if isinstance(platform_budgets, dict) else {})}
         ratio_limits_map = {**ratio_limits_map, **(platform_ratios if isinstance(platform_ratios, dict) else {})}
         report_only_map = {**report_only_map, **(platform_report_only if isinstance(platform_report_only, dict) else {})}
+    # The platform switch for speed-normalised hard ceilings (#924): listed with its speed cap, or fixed raw ceilings.
+    caps_raw = baseline_raw.get("ceiling_speed_caps")
+    cap_raw = caps_raw.get(platform) if isinstance(caps_raw, dict) else None
+    speed_cap = float(cap_raw) if isinstance(cap_raw, (int, float)) and not isinstance(cap_raw, bool) and cap_raw >= 1.0 \
+        else None
 
     checked_steps: list[_VerifyStepBudgetCheckRow] = []
     for step_name in sorted(str(name) for name in budgets_raw):
@@ -1274,7 +1322,11 @@ def _evaluate_verify_step_budget_guard(
             if isinstance(ceiling_raw, (int, float)) and float(ceiling_raw) >= 1.0
             else None
         )
-        gate_ok = step_ok if ceiling_ms is None else effective_ms <= ceiling_ms
+        ceiling_speed = None
+        if ceiling_ms is not None:
+            ceiling_speed = _judge_ceiling(step_durations_payload, speed_model, platform, step_name, effective_ms, speed_cap)
+        gate_ok = step_ok if ceiling_ms is None else (
+            ceiling_speed["normalised_ms"] if ceiling_speed else effective_ms) <= ceiling_ms
         checked_steps.append(
             {
                 "name": step_name,
@@ -1289,6 +1341,7 @@ def _evaluate_verify_step_budget_guard(
                 "ok": bool(step_ok),
                 "policy": "enforced" if ceiling_ms is None else "report-only",
                 "ceiling_ms": ceiling_ms,
+                "ceiling_speed": ceiling_speed,
                 "gate_ok": bool(gate_ok),
             }
         )
@@ -1311,7 +1364,8 @@ def _evaluate_verify_step_budget_guard(
         (
             f"{row['name']}: budget_ms={row['budget_ms']} tolerance_ms={row['tolerance_ms']} "
             f"ratio_limit={row['ratio_limit']:.2f} threshold_ms={row['threshold_ms']} "
-            + (f"ceiling_ms={row['ceiling_ms']} (report-only step over its hard ceiling) " if row["ceiling_ms"] else "")
+            + (f"ceiling_ms={row['ceiling_ms']} (report-only step over its hard ceiling: {_ceiling_text(row)}) "
+               if row["ceiling_ms"] else "")
             + f"current_ms={row['current_ms']} median_ms={row['median_ms'] if row['median_ms'] is not None else 'n/a'} "
             f"effective_ms={row['effective_ms']} delta_ms={row['delta_ms']}"
         )
@@ -1381,6 +1435,7 @@ def _report_only_timing_lines(budget_payload: dict[str, object]) -> list[str]:
             lines.append(
                 f"{row['name']} took {int(row['effective_ms']) / 1000:.2f} s, over its {int(row['threshold_ms']) / 1000:.2f} s "
                 f"threshold: reported, not failed (report-only, #422 F13); it fails over {int(row['ceiling_ms']) / 1000:.2f} s"
+                + (f" at speed 1.0: {_ceiling_text(row)}" if row.get("ceiling_speed") else "")
             )
         except (KeyError, TypeError, ValueError):
             continue
@@ -1429,7 +1484,8 @@ def _apply_rule_f(
     raw_offenders = budget_payload.get("offenders")
     offender_rows = [o for o in raw_offenders if isinstance(o, dict)] if isinstance(raw_offenders, list) else []
     offenders = [str(o.get("name")) for o in offender_rows]
-    # A report-only step over its hard ceiling (#422 F13) is never excused: the ceiling is set beyond any runner.
+    # A report-only step over its hard ceiling (#422 F13) is never excused: the ceiling already allows for the runner
+    # (beyond every logged runner on raw time, or on speed-normalised time where ceiling_speed_caps lists the platform).
     over_ceiling = {str(o.get("name")) for o in offender_rows if o.get("over_ceiling")}
     raw_steps = advisory.get("steps") if isinstance(advisory, dict) else None
     verdicts = {str(r.get("name")): str(r.get("advisory_verdict")) for r in raw_steps if isinstance(r, dict)} \
@@ -2315,6 +2371,7 @@ def _build_verify_all_payload(args: argparse.Namespace):
                 baseline_path=verify_step_budget_baseline,
                 update_command=update_command,
                 artifacts_dir=artifacts_dir,
+                speed_model=_ceiling_speed_model(repo_root),
             )
         except Exception as exc:
             _log_swallow("VFYC-017", "blanket exception fallback", once=False)

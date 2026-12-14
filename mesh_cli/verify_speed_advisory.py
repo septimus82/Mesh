@@ -12,6 +12,9 @@ runner predicts (leave-one-out calibration, rule "B" of ``docs/reviews/milestone
 The parameters come from ``tooling/metrics/verify_step_speed_model.json``, which ``tooling/ci_timing_analysis.py
 --write-model`` fits from CI samples. With fewer than ``min_reference_steps`` reference steps left for a step, the step
 gets no estimate and only the enforced verdict is reported. See ``docs/reviews/ci_timing_advisory_proposal.md``.
+
+``ceiling_speed`` is the one part verify gates on: on the platforms verify_step_budget.json's ``ceiling_speed_caps``
+lists, a report-only step's hard ceiling is judged at the leave-one-out speed it gives (``mesh_cli.verify._judge_ceiling``).
 """
 
 from __future__ import annotations
@@ -56,6 +59,28 @@ def runner_speed(current_ms: dict[str, int], reference_ms: dict[str, float], *, 
     if not logs:
         return None
     return math.exp(statistics.median(logs)), len(logs)
+
+
+def ceiling_speed(step_durations_payload: dict[str, Any], model: dict[str, Any] | None, platform: str, step: str,
+                  cap: float) -> dict[str, Any] | None:
+    """The runner speed a report-only step's hard ceiling is judged at (verify's _judge_ceiling, on the platforms
+    verify_step_budget.json's ceiling_speed_caps lists): leave-one-out, without ``step``, so a slow step can't raise its
+    own allowance; capped at ``cap``. Stricter than the advisory: every reference step but one must have been measured
+    (a five-of-seven estimate read 1.39-1.40 where the full one read 1.25-1.31). None (the fixed ceiling decides)
+    without a model for ``platform``, with a reference time that isn't a positive number, or with too few steps."""
+    platforms = model.get("platforms") if isinstance(model, dict) else None
+    platform_model = platforms.get(platform) if isinstance(platforms, dict) else None
+    raw = platform_model.get("speed_reference_ms") if isinstance(platform_model, dict) else None
+    if not isinstance(raw, dict) or not all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in raw.values()):
+        return None
+    reference = {str(k): float(v) for k, v in raw.items()}
+    current = _current_ms(step_durations_payload)
+    estimate = runner_speed(current, reference, exclude=step)
+    if estimate is None or estimate[1] < len(reference) - 1:
+        return None
+    return {"measured": round(estimate[0], 4), "used": round(min(estimate[0], cap), 4), "cap": cap,
+            "steps": sorted(k for k in reference if k != step and k in current)}
 
 
 def _enforced_rows(budget_payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
