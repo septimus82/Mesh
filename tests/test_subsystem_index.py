@@ -64,6 +64,8 @@ def _resolve(dotted: str) -> tuple[str | None, str]:
             break
     else:
         return None, "no such module"
+    # _symbols_of comes from test_layer_boundaries' import scan, which parses every module: run alone, this file pays
+    # that whole scan (~7-8 s on CI); in the fast tier the scan is cached and shared with test_layer_boundaries.
     symbols = _symbols_of()[module]
     for attr in parts[cut:]:
         if attr not in symbols:

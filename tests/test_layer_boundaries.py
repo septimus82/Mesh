@@ -33,7 +33,8 @@ import collections
 import functools
 import json
 import sys
-from collections.abc import Iterable
+import types
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -553,11 +554,12 @@ def _subsystems() -> list[dict[str, Any]]:
 
 
 @functools.cache  # three tests read it; matching ~1,140 modules against every pattern once is enough
-def _subsystems_of() -> dict[str, list[str]]:
-    """module -> every subsystem it belongs to: one of its `modules` patterns matches and none of its `except` ones."""
+def _subsystems_of() -> Mapping[str, tuple[str, ...]]:
+    """module -> every subsystem it belongs to: one of its `modules` patterns matches and none of its `except` ones.
+    Cached and shared, so read-only."""
     listed = _subsystems()
-    return {mod: [s["name"] for s in listed if _matches(mod, tuple(s["modules"]))
-                  and not _matches(mod, tuple(s.get("except", ())))] for mod in _modules()}
+    return types.MappingProxyType({mod: tuple(s["name"] for s in listed if _matches(mod, tuple(s["modules"]))
+                                              and not _matches(mod, tuple(s.get("except", ())))) for mod in _modules()})
 
 
 def _subsystem_of() -> dict[str, str | None]:
