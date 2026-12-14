@@ -35,7 +35,7 @@ _DEPS = {"_doc": ["text"], "largest_lazy_import_cycle": 3, "lazy_import_cycles":
 
 
 _SPEED_MODEL = {"schema_version": 1, "description": "text", "k": 4.0, "min_reference_steps": 3,
-                "platforms": {"linux": {"speed_reference_ms": {"pytest-fast": 62492, "web-smoke": 3564, "verify-demo": 8726},
+                "platforms": {"linux": {"speed_reference_ms": {"pytest-full": 62492, "web-smoke": 3564, "verify-demo": 8726},
                                         "steps": {"web-smoke": {"allowance": 1.15, "base_ms": 3516}}}}}
 
 
