@@ -3,6 +3,7 @@
 - Every subsystem in the JSON has a `## Title (`name`)` section, and every `##` section names one (except NOT_SUBSYSTEMS).
 - Each section's "Start here" line names owner modules and entry points that exist and belong to that subsystem.
 - Every dotted `engine.` / `mesh_cli.` / `mesh_net.` name anywhere in the index exists.
+- Every "`module`: `subsystem`" claim in the Mapping notes matches the JSON.
 - No top-level package or module sits outside the map: the repo root's packages are the mapped ones or named below.
 Module lists live only in the JSON (tests/test_layer_boundaries.py checks every module is in exactly one subsystem).
 Static: modules are parsed, never imported."""
@@ -12,10 +13,12 @@ from __future__ import annotations
 import ast
 import functools
 import re
+from fnmatch import fnmatchcase
 
 import pytest
 
-from tests.test_layer_boundaries import PACKAGES, REPO, _modules, _subsystem_of, _subsystems
+from tests import test_layer_boundaries
+from tests.test_layer_boundaries import PACKAGES, REPO, _subsystem_of, _subsystems
 
 pytestmark = [pytest.mark.fast]
 
@@ -33,6 +36,9 @@ OUTSIDE_THE_MAP = {
 }
 HEADING = re.compile(r"^## (.+?)\s*$", re.M)
 SECTION_NAME = re.compile(r"\(`([a-z_0-9]+)`\)$")
+# "`a`, `b`: `subsystem`" in the Mapping notes (names may be fnmatch patterns).
+CLAIM = re.compile(r"((?:`(?:engine|mesh_cli|mesh_net)[\w.*]*`(?:,\s+)?)+):\s+`([a-z_0-9]+)`")
+_modules = functools.cache(test_layer_boundaries._modules)  # the tree is walked once, not per name
 DOTTED = re.compile(r"`((?:engine|mesh_cli|mesh_net)(?:\.[A-Za-z_][A-Za-z_0-9]*)*)`")
 
 
@@ -149,3 +155,19 @@ def test_no_top_level_package_or_module_outside_the_map() -> None:
                          "tests/test_layer_boundaries.py and map its modules in tooling/subsystems.json, or name it in "
                          "OUTSIDE_THE_MAP with a reason:\n  " + "\n  ".join(unknown))
     assert not gone, f"OUTSIDE_THE_MAP names files that no longer exist (remove them): {gone}"
+
+
+def test_mapping_notes_match_the_json() -> None:
+    owner = _subsystem_of()
+    notes = _sections(INDEX.read_text(encoding="utf-8"))["Mapping notes"]
+    claims = [(name, sub) for names, sub in CLAIM.findall(notes) for name in re.findall(r"`([\w.*]+)`", names)]
+    assert len(claims) >= 20, f"Mapping notes: expected the '`module`: `subsystem`' claims, parsed only {claims}"
+    wrong = []
+    for name, sub in claims:
+        hits = {m: owner[m] for m in owner if fnmatchcase(m, name)}
+        if not hits:
+            wrong.append(f"  `{name}`: no such module")
+        wrong += [f"  `{m}`: the note says {sub}, tooling/subsystems.json says {actual}"
+                  for m, actual in sorted(hits.items()) if actual != sub]
+    assert not wrong, "Mapping notes that disagree with tooling/subsystems.json (fix the note or the map):\n" + "\n".join(
+        wrong)
