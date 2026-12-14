@@ -1,16 +1,29 @@
 """Layer boundaries and import cycles (TD0 A-21): a ratchet whose allowlists may only shrink.
 
 Groups are module-name patterns (fnmatch), scanned statically in engine/, mesh_cli/ and mesh_net/ (no engine imports).
-Every rule enforces module-level imports; function-level (lazy) imports only where TD0 found the boundary clean.
-An edge counts as an `import`/`from` statement or an `importlib.import_module("literal")` call. Imports under
-`if TYPE_CHECKING:` never run, so they don't count.
+Every rule enforces module-level imports; function-level (lazy) imports too where `Rule.lazy` says so (TD3-T0b: every
+rule but tooling-no-cli). An edge counts as an `import`/`from` statement or an `import_module`/`__import__` call
+found in the AST with a literal name (a relative one resolved against a literal package, `__name__` or `__package__`);
+a computed name (`import_module(name)`) hides its edge, so new ones fail (ALLOWED_COMPUTED_IMPORTS). Imports under
+`if TYPE_CHECKING:` never run, so they don't count; EXCLUDED_EDGES are left out, each with its reason.
 Known gap (kept so the numbers match TD0's): `import a.b.c` is one edge to a.b.c, not also to the packages a and a.b
-whose `__init__` it runs, so a cycle that only closes through a package `__init__` is not seen.
-Enforced elsewhere, not repeated here: non-tooling engine -> mesh_cli/engine.tooling (test_import_boundaries.py) and
-mesh_net's import-time closure (test_mesh_net_scene.py). core-no-editor does overlap test_runtime_editor_import_boundary.py
-(the runtime dirs -> editor, every level) at module level; it also covers game.py, game_parts, hd2d, the scene modules
-and command_palette*, so capture_focus_query -> editor_panels_query is allowlisted in both files.
-`python tests/test_layer_boundaries.py` lists the lazy edges the module-level-only rules report but don't enforce.
+whose `__init__` it runs, so a cycle that only closes through a package `__init__` is not seen. Reach (below) does
+count those packages: it is what importing the entry loads.
+TD3-T0b ratchets on the same graph, counting lazy imports (baseline tooling/dependency_baseline.json, may only fall):
+the import cycles (strongly connected components) and the largest one's size, and the forbidden modules (legacy editor,
+launcher, Studio UI; for MCP also the legacy overlays and the command palette) the MCP server and the CLI load
+(FORBIDDEN_REACH); their total reach is reported, not ratcheted.
+A-21's boundaries: runtime/core -> legacy editor and -> mesh_cli (core-no-editor, core-no-cli: the runtime modules,
+game.py, game_parts, game_runtime, hd2d and scene_*, are core), mesh_cli and MCP -> legacy editor (cli-no-editor,
+mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to its
+subsystem (TD3 subsystem map; checked here, the subsystem index builds on it).
+Enforced elsewhere, not repeated here: non-tooling engine -> engine.tooling (test_import_boundaries.py, which also
+forbids -> mesh_cli statements; core-no-cli adds import_module) and mesh_net's import-time closure
+(test_mesh_net_scene.py). core-no-editor overlaps test_runtime_editor_import_boundary.py (the runtime dirs -> editor,
+every level); it also covers game.py, game_parts, hd2d, the scene modules and command_palette*, so
+capture_focus_query -> editor_panels_query is allowlisted in both files.
+`python tests/test_layer_boundaries.py` lists tooling-no-cli's lazy edges (reported, not enforced);
+`--update-baseline` rewrites the baseline after a cut, and refuses one that grows.
 """
 
 from __future__ import annotations
@@ -18,10 +31,13 @@ from __future__ import annotations
 import ast
 import collections
 import functools
+import json
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -53,8 +69,10 @@ class Rule:
 RULES = (
     Rule("core-no-studio", "runtime/core must not import Studio", ("engine", "engine.*"), STUDIO, True, NOT_CORE),
     Rule("core-no-editor", "runtime/core must not import the legacy editor", ("engine", "engine.*"), LEGACY_EDITOR,
-         False, NOT_CORE),
-    Rule("mcp-no-editor", "MCP must not import the legacy editor", MCP, LEGACY_EDITOR, False),
+         True, NOT_CORE),
+    Rule("core-no-cli", "runtime/core must not import mesh_cli", ("engine", "engine.*"), CLI, True, NOT_CORE),
+    Rule("mcp-no-editor", "MCP must not import the legacy editor", MCP, LEGACY_EDITOR, True),
+    Rule("cli-no-editor", "mesh_cli must not import the legacy editor", CLI, LEGACY_EDITOR, True),
     Rule("tooling-no-cli", "engine.tooling must not import mesh_cli", ENGINE_TOOLING, CLI, False),
     Rule("net-headless", "mesh_net must not import Studio, the editor, MCP, the CLI or engine.tooling", NET,
          STUDIO + LEGACY_EDITOR + MCP + CLI + ENGINE_TOOLING, True),
@@ -98,9 +116,75 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
     **{("tooling-no-cli", f"engine.tooling.{m}", "mesh_cli.version_info"): "A-09: version reader belongs in engine"
        for m in ("build_demo_command", "dist_command", "generate_docs", "project_index")},
 }
+_OWNERSHIP = "A-08: the ownership lock lives in the editor package"
+_INPUT = "A-11: the capture router reaches the legacy editor's input"
 ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-studio", "engine.game_launch", "engine.studio"): "A-21: the launcher opens Studio, only when asked",
+    **{("core-no-editor", f"engine.{m}", "engine.editor.project_ownership"): _OWNERSHIP
+       for m in ("console_runtime.handlers_ai", "game_launch", "launcher")},
+    **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.{m}"): _UI_DISPATCHER for m in (
+        "ui_overlays.context_menu_overlay", "ui_overlays.menu_bar_overlay", "ui_overlays.editor_feedback_overlay",
+        "editor.editor_item_editor_controller", "editor.editor_prefab_editor_controller",
+        "editor.editor_quest_editor_controller", "ui_overlays.quest_editor_overlay",
+        "editor.editor_dialogue_editor_controller", "ui_overlays.perf", "ui_overlays.profiler_overlay",
+        "editor.editor_cursor_hint_overlay", "editor.editor_gizmo_overlay", "editor.marquee_select_overlay",
+        "editor.selection_outline_overlay", "editor_hover_highlight_overlay", "editor_tooltip_overlay")},
+    ("core-no-editor", "engine.game_runtime.tick", "engine.editor.editor_sprite_ghosting"):
+        "A-11: the frame tick draws the editor's sprite ghosting",
+    **{("core-no-editor", "engine.input_runtime.capture_runtime", f"engine.{m}"): _INPUT for m in (
+        "command_palette_controller", "editor_runtime.hover_detection", "editor_runtime.input",
+        "editor.editor_cursor_apply")},
+    ("core-no-editor", "engine.public_api.editor", "engine.editor_controller"):
+        "A-21: the public editor API opens the legacy editor",
+    ("core-no-editor", "engine.scene_index", "engine.command_palette"): "A-11: the scene index feeds the palette",
+    ("core-no-editor", "engine.services.replay_service", "engine.editor.debug_bundle"):
+        "A-11: replays read the editor's debug bundle",
+    ("core-no-editor", "engine.singletons", "engine.editor_runtime.input"): "A-12: the singleton reset hub",
+    ("core-no-cli", "engine.content_audit", "mesh_cli.content_integrity"):
+        "TD3-T3f: the content audit runs the CLI's integrity check (import_module)",
+    ("mcp-no-editor", "engine.mcp_server.tools", "engine.editor.project_ownership"): _OWNERSHIP,
+    **{("cli-no-editor", f"mesh_cli.{m}", "engine.editor.project_ownership"): _OWNERSHIP
+       for m in ("ai", "blank_project", "saves", "write_guard")},
+    ("cli-no-editor", "mesh_cli.debug", "engine.editor.debug_bundle_diff_model"):
+        "A-11: `mesh debug` diffs bundles with the editor's model",
+    ("cli-no-editor", "mesh_cli.verify", "engine.ui_overlays.providers"):
+        "A-11: verify lists the command palette's providers",
 }
+
+# `import_module(<not a string literal>)` / `__import__(...)` sites: (module, the name expression) -> reason. The graph
+# can't see what they load. Don't add one to dodge a rule; a stale line fails.
+ALLOWED_COMPUTED_IMPORTS: dict[tuple[str, str], str] = {
+    ("engine.behaviours", "module_name"): "built-in behaviour modules load by name",
+    ("engine.behaviours.registry", "module_name"): "a behaviour's module loads by name, on first use",
+    ("engine.mcp_server.server", "_module"): "the optional mcp SDK, under one of its two import paths",
+    ("mesh_cli", "f'{__name__}.{name}'"): "the old single-file CLI's names, resolved from mesh_cli.* on demand",
+    ("mesh_cli", "f'{__name__}.{module_suffix}'"): "the old single-file CLI's names, resolved from mesh_cli.* on demand",
+    ("mesh_cli.scene", "f'{__name__}.{module_suffix}'"): "mesh_cli.scene's old names, resolved on demand",
+}
+
+# What each entry loads (lazy imports included). Ratcheted: the FORBIDDEN modules among them, by name (the legacy
+# editor, the launcher, Studio's UI; studio_project is the UI-free Project model). Reported only: the total. Extracting
+# code into a new module legitimately adds a module the CLI loads, so coupling is measured by forbidden reach and by
+# cycles, not by total size (coordinator ruling on #920). The MCP server has no reason to load any UI, so its set also
+# holds the legacy overlays and the command palette (T3f's A-12 cut shrinks it); the CLI runs the game, so not its set.
+_EDITOR_LAUNCHER_STUDIO = ("engine.editor*", "engine.launcher", "engine.studio*")
+FORBIDDEN_REACH: dict[str, tuple[str, ...]] = {
+    "engine.mcp_server.server": _EDITOR_LAUNCHER_STUDIO + ("engine.ui_overlays*", "engine.command_palette*"),
+    "mesh_cli.main": _EDITOR_LAUNCHER_STUDIO,
+}
+ENTRIES = tuple(FORBIDDEN_REACH)
+NOT_FORBIDDEN_REACH = ("engine.studio_project",)
+
+# Lazy edges the graph leaves out on purpose, (importer, imported) -> reason; one that no longer exists fails.
+# Counted, every module that loads the `engine` package would reach the GameWindow: the MCP server's reach would go
+# from 480 to 1023 modules (forbidden set 163 -> 387), a number that says nothing about MCP's own coupling.
+_GAME_FACING = "a game-facing package attribute (PEP 562 __getattr__); nothing in engine/, mesh_cli/ or mesh_net/ uses it"
+EXCLUDED_EDGES: dict[tuple[str, str], str] = {
+    ("engine", "engine.game"): f"engine.GameWindow: {_GAME_FACING}",
+    ("engine", "engine.scene_loader"): f"engine.SceneLoader: {_GAME_FACING}",
+}
+BASELINE = REPO / "tooling" / "dependency_baseline.json"
+SUBSYSTEMS = REPO / "tooling" / "subsystems.json"
 
 # Today's module-level import cycles (strongly connected components): members -> reason.
 ALLOWED_CYCLES: dict[frozenset[str], str] = {
@@ -123,8 +207,17 @@ def _modules() -> dict[str, Path]:
 
 @functools.cache
 def _graph() -> tuple[Edges, Edges]:
-    """(module-level edges, function-level edges not also imported at module level), between scanned modules."""
+    """(module-level edges, function-level edges not also imported at module level), between scanned modules;
+    EXCLUDED_EDGES left out."""
+    top, lazy, _, _ = _scan()
+    return top, lazy
+
+
+@functools.cache
+def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges]:
+    """_graph's edges; the computed-name imports, (module, name expression) -> "file:line"; the EXCLUDED_EDGES found."""
     modules = _modules()
+    computed: dict[tuple[str, str], str] = {}
 
     def known(name: str) -> str:
         while name and name not in modules:
@@ -146,14 +239,13 @@ def _graph() -> tuple[Edges, Edges]:
         rel = path.relative_to(REPO).as_posix()
         is_pkg = path.name == "__init__.py"
         src = path.read_text(encoding="utf-8-sig")
-        dynamic = "import_module(" in src  # only these files pay for walking expressions
 
         def add(target: str, in_function: bool, line: int) -> None:
             if target and target != mod:
                 (lazy if in_function else top).setdefault((mod, target), f"{rel}:{line}")
 
         def visit(nodes: Iterable[ast.AST], in_function: bool) -> None:
-            # Import statements live in statement blocks; expressions are walked only for import_module calls.
+            # Import statements live in statement blocks; expressions are walked for import_module/__import__ calls.
             for node in nodes:
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     for target in targets(mod, is_pkg, node):
@@ -163,14 +255,20 @@ def _graph() -> tuple[Edges, Edges]:
                 elif isinstance(node, BLOCKS):
                     function = in_function or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                     children = list(ast.iter_child_nodes(node))
-                    if dynamic:
-                        for call in (c for e in children if not isinstance(e, BLOCKS) for c in ast.walk(e)):
-                            if isinstance(call, ast.Call) and (name := _import_module_literal(call)):
-                                add(known(name), function, call.lineno)
+                    for call in (c for e in children if not isinstance(e, BLOCKS) for c in ast.walk(e)):
+                        if not (isinstance(call, ast.Call) and _is_import_call(call)):
+                            continue
+                        if name := _import_call_target(call, mod, is_pkg):
+                            add(known(name), function, call.lineno)
+                        else:
+                            expr = ast.unparse(call.args[0]) if call.args else "?"
+                            computed.setdefault((mod, expr), f"{rel}:{call.lineno}")
                     visit((c for c in children if isinstance(c, BLOCKS)), function)
 
         visit(ast.parse(src, filename=rel).body, False)
-    return top, {edge: loc for edge, loc in lazy.items() if edge not in top}
+    lazy = {edge: loc for edge, loc in lazy.items() if edge not in top}
+    excluded = {edge: lazy.pop(edge) for edge in EXCLUDED_EDGES if edge in lazy}
+    return top, lazy, computed, excluded
 
 
 def _is_type_checking(test: ast.expr) -> bool:
@@ -178,15 +276,41 @@ def _is_type_checking(test: ast.expr) -> bool:
         isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING")
 
 
-def _import_module_literal(node: ast.Call) -> str | None:
-    """"x.y" for `importlib.import_module("x.y")` / `import_module("x.y")`; relative names resolve to nothing."""
-    if not (node.args and isinstance(node.args[0], ast.Constant)):
-        return None
+IMPORT_CALLS = ("import_module", "__import__")
+
+
+def _is_import_call(node: ast.Call) -> bool:
     func = node.func
-    named = (isinstance(func, ast.Attribute) and func.attr == "import_module") or (
-        isinstance(func, ast.Name) and func.id == "import_module")
-    value = node.args[0].value
-    return value if named and isinstance(value, str) else None
+    return (isinstance(func, ast.Attribute) and func.attr in IMPORT_CALLS) or (
+        isinstance(func, ast.Name) and func.id in IMPORT_CALLS)
+
+
+def _import_call_target(node: ast.Call, mod: str, is_pkg: bool) -> str | None:
+    """The absolute module an import call names: `import_module("x.y")` / `__import__("x.y")`, or a relative
+    `import_module(".y", package)` with `package` a literal, `__name__` or `__package__`. None: a name the scan can't
+    know (computed)."""
+    first = node.args[0] if node.args else None
+    if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
+        return None
+    name: str = first.value
+    if not name.startswith("."):
+        return name
+    func = node.func
+    if (func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")) != "import_module":
+        return None  # (a relative __import__ takes its package from globals: not resolved)
+    package = node.args[1] if len(node.args) > 1 else next((k.value for k in node.keywords if k.arg == "package"), None)
+    if isinstance(package, ast.Constant) and isinstance(package.value, str):
+        anchor = package.value
+    elif isinstance(package, ast.Name) and package.id in ("__name__", "__package__"):
+        anchor = mod if package.id == "__name__" or is_pkg else mod.rpartition(".")[0]
+    else:
+        return None
+    level = len(name) - len(name.lstrip("."))
+    parts = anchor.split(".")
+    if level > len(parts):
+        return None
+    base = ".".join(parts[: len(parts) - level + 1])
+    return f"{base}.{name[level:]}" if name[level:] else base
 
 
 def _matches(mod: str, patterns: tuple[str, ...]) -> bool:
@@ -283,7 +407,153 @@ def test_no_new_module_level_import_cycle() -> None:
     assert not problems, "\n\n".join(problems)
 
 
+def test_excluded_edges_still_exist() -> None:
+    _, _, _, excluded = _scan()
+    stale = [f"  {a} -> {b}" for a, b in EXCLUDED_EDGES if (a, b) not in excluded]
+    assert not stale, "EXCLUDED_EDGES that no longer exist as lazy imports (remove them):\n" + "\n".join(stale)
+
+
+def test_no_new_computed_name_import() -> None:
+    _, _, computed, _ = _scan()
+    new = [f"  {loc}: {mod} imports the module named by `{expr}`" for (mod, expr), loc in sorted(computed.items())
+           if (mod, expr) not in ALLOWED_COMPUTED_IMPORTS]
+    stale = [f"  {mod}: `{expr}`" for mod, expr in sorted(ALLOWED_COMPUTED_IMPORTS.keys() - computed.keys())]
+    assert not new, ("New import by computed name: the import graph can't see what it loads, so the layer and cycle "
+                     "ratchets can't either. Import it by name (a string literal is fine):\n" + "\n".join(new))
+    assert not stale, "Allowlisted computed-name imports that no longer exist (ALLOWED_COMPUTED_IMPORTS):\n" + "\n".join(
+        stale)
+
+
+# ---- TD3-T0b: cycles and forbidden reach, lazy imports included; tooling/dependency_baseline.json may only fall
+
+
+def _forbidden(entry: str, modules: Iterable[str]) -> list[str]:
+    return sorted(m for m in modules if _matches(m, FORBIDDEN_REACH[entry]) and not _matches(m, NOT_FORBIDDEN_REACH))
+
+
+def _measure() -> dict[str, Any]:
+    top, lazy = _graph()
+    cycles = sorted((sorted(c) for c in _sccs({**top, **lazy})), key=lambda c: (-len(c), c))
+    return {"largest_lazy_import_cycle": len(cycles[0]), "lazy_import_cycles": cycles,
+            "forbidden_reach": {entry: _forbidden(entry, _reach(entry)) for entry in ENTRIES}}
+
+
+def _baseline() -> dict[str, Any]:
+    return json.loads(BASELINE.read_text(encoding="utf-8"))
+
+
+def _reach(entry: str) -> dict[str, str]:
+    """Every module importing ``entry`` loads, lazy imports and the packages' ``__init__`` included: module -> the
+    import that first brings it in (breadth-first, so the chain from the entry is shortest)."""
+    modules = _modules()
+    top, lazy = _graph()
+    out = collections.defaultdict(list)
+    for (a, b), loc in sorted({**top, **lazy}.items()):
+        out[a].append((b, f"{loc}: {a} imports {b}"))
+
+    def packages(mod: str) -> list[str]:
+        parts = mod.split(".")
+        return [p for p in (".".join(parts[:i]) for i in range(1, len(parts))) if p in modules]
+
+    via = {p: f"{entry} is inside package {p}" for p in packages(entry)}
+    todo = collections.deque([entry, *via])
+    while todo:
+        for target, how in out[todo.popleft()]:
+            for mod, why in [(target, how)] + [(p, f"{how} (package {p})") for p in packages(target)]:
+                if mod not in via and mod != entry:
+                    via[mod] = why
+                    todo.append(mod)
+    return via
+
+
+def _cycle_problems(cycles: list[list[str]], base: list[list[str]]) -> list[str]:
+    """A new cycle, or one that grew or merged, with the imports that made it."""
+    top, lazy = _graph()
+    edges = {**top, **lazy}
+    home = {m: i for i, comp in enumerate(base) for m in comp}
+    growth = []
+    for comp in map(set, cycles):
+        if any(comp <= set(b) for b in base):
+            continue
+        new = [f"    {loc}: {a} imports {b}" for (a, b), loc in sorted(edges.items(), key=lambda e: e[1])
+               if a in comp and b in comp and (a not in home or home[a] != home.get(b))]
+        growth.append(f"  a cycle of {len(comp)} modules (lazy imports included) the baseline doesn't have; the imports "
+                      "in it that join modules not already in one baseline cycle:\n" + "\n".join(new))
+    return growth
+
+
+def _reach_problems(entry: str, reached: dict[str, str], base: list[str]) -> list[str]:
+    new = [f"    {m}: {reached[m]}" for m in _forbidden(entry, reached) if m not in base]
+    return [f"  {entry} now loads forbidden modules the baseline doesn't list ({', '.join(FORBIDDEN_REACH[entry])}), "
+            "with the import that brings each in:\n" + "\n".join(new)] if new else []
+
+
+def test_lazy_import_cycles_only_shrink() -> None:
+    now, base = _measure(), _baseline()
+    growth = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"])
+    assert not growth, ("Import cycles may only shrink (TD3-T0b; largest baseline cycle "
+                        f"{base['largest_lazy_import_cycle']}). Remove an import that closes it: move the shared code, "
+                        "or import a narrower module:\n" + "\n".join(growth))
+    changed = (now["largest_lazy_import_cycle"] != base["largest_lazy_import_cycle"]
+               or now["lazy_import_cycles"] != base["lazy_import_cycles"])
+    assert not changed, (f"The import cycles shrank (largest now {now['largest_lazy_import_cycle']}, baseline "
+                         f"{base['largest_lazy_import_cycle']}): record it with `python tests/test_layer_boundaries.py "
+                         "--update-baseline`.")
+
+
+@pytest.mark.parametrize("entry", ENTRIES)
+def test_entry_forbidden_reach_only_shrinks(entry: str) -> None:
+    reached = _reach(entry)
+    print(f"{entry} loads {len(reached)} modules (reported, not ratcheted)")
+    base = _baseline()["forbidden_reach"][entry]
+    growth = _reach_problems(entry, reached, base)
+    assert not growth, ("What an entry loads of its FORBIDDEN_REACH may only shrink (TD3-T0b):\n" + "\n".join(growth)
+                        + "\nImport the narrower module, or move the import to where it is used by this entry only.")
+    gone = [m for m in base if m not in reached]
+    assert not gone, (f"{entry} no longer loads {gone}: lower the baseline with "
+                      "`python tests/test_layer_boundaries.py --update-baseline`.")
+
+
+def _subsystem_of() -> dict[str, str | None]:
+    listed = json.loads(SUBSYSTEMS.read_text(encoding="utf-8"))["subsystems"]
+    return {mod: next((s["name"] for s in listed if _matches(mod, tuple(s["modules"]))), None) for mod in _modules()}
+
+
+def test_every_module_has_a_subsystem() -> None:
+    owner = _subsystem_of()
+    listed = json.loads(SUBSYSTEMS.read_text(encoding="utf-8"))["subsystems"]
+    unmapped = sorted(mod for mod, name in owner.items() if name is None)
+    unused = [f"  {s['name']}: {p}" for s in listed for p in s["modules"] if not any(fnmatchcase(m, p) for m in owner)]
+    assert not unmapped, "Modules no subsystem lists (add each to tooling/subsystems.json):\n  " + "\n  ".join(unmapped)
+    assert not unused, "tooling/subsystems.json patterns that match no module (remove them):\n" + "\n".join(unused)
+    assert len({s["name"] for s in listed}) == len(listed)
+
+
+def _update_baseline() -> int:
+    now, base = _measure(), _baseline()
+    growth = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"])
+    for entry in ENTRIES:
+        growth += _reach_problems(entry, _reach(entry), base["forbidden_reach"][entry])
+    if growth:
+        print("Not written: the baseline may only fall.\n" + "\n".join(growth))
+        return 1
+    BASELINE.write_text(json.dumps({"_doc": base["_doc"], **now}, indent=1) + "\n", encoding="utf-8")
+    print(f"{BASELINE} written.")
+    return 0
+
+
+def _summary() -> None:
+    now = _measure()
+    print(f"largest lazy import cycle: {now['largest_lazy_import_cycle']} (ratcheted)")
+    for entry in ENTRIES:
+        print(f"{entry}: loads {len(_reach(entry))} modules (reported); forbidden {len(now['forbidden_reach'][entry])}"
+              " (ratcheted)")
+
+
 if __name__ == "__main__":
+    if "--update-baseline" in sys.argv:
+        raise SystemExit(_update_baseline())
+    _summary()
     _top, _lazy = _graph()
     for _rule in RULES:
         if not _rule.lazy:
