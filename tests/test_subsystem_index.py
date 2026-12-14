@@ -10,7 +10,6 @@ Static: modules are parsed, never imported."""
 
 from __future__ import annotations
 
-import ast
 import functools
 import re
 from fnmatch import fnmatchcase
@@ -18,7 +17,7 @@ from fnmatch import fnmatchcase
 import pytest
 
 from tests import test_layer_boundaries
-from tests.test_layer_boundaries import PACKAGES, REPO, _subsystem_of, _subsystems
+from tests.test_layer_boundaries import PACKAGES, REPO, _subsystem_of, _subsystems, _symbols_of
 
 pytestmark = [pytest.mark.fast]
 
@@ -55,31 +54,6 @@ def _start_here(body: str) -> list[str]:
     return DOTTED.findall(found.group(1)) if found else []
 
 
-@functools.cache
-def _tree(module: str) -> ast.Module:
-    return ast.parse(_modules()[module].read_text(encoding="utf-8-sig"))
-
-
-def _defined(body: list[ast.stmt], name: str) -> ast.stmt | None:
-    """The statement in `body` (or in its top-level if/try blocks) that binds `name`: a def, class, assignment or import."""
-    for node in body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name:
-            return node
-        if isinstance(node, (ast.Assign, ast.AnnAssign)):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            if any(isinstance(n, ast.Name) and n.id == name for t in targets for n in ast.walk(t)):
-                return node
-        if isinstance(node, (ast.Import, ast.ImportFrom)) and any(
-                (a.asname or a.name.split(".")[0]) == name for a in node.names):
-            return node
-        if isinstance(node, (ast.If, ast.Try)):
-            for block in (node.body, node.orelse, getattr(node, "finalbody", []),
-                          *(h.body for h in getattr(node, "handlers", []))):
-                if (hit := _defined(block, name)) is not None:
-                    return hit
-    return None
-
-
 def _resolve(dotted: str) -> tuple[str | None, str]:
     """(the module a dotted name lives in, or None; why it doesn't resolve, or "")."""
     modules = _modules()
@@ -90,12 +64,11 @@ def _resolve(dotted: str) -> tuple[str | None, str]:
             break
     else:
         return None, "no such module"
-    body: list[ast.stmt] = _tree(module).body
+    symbols = _symbols_of()[module]
     for attr in parts[cut:]:
-        node = _defined(body, attr)
-        if node is None:
+        if attr not in symbols:
             return None, f"{module} defines no {attr!r} at that level"
-        body = node.body if isinstance(node, ast.ClassDef) else []
+        symbols = symbols[attr]
     return module, ""
 
 

@@ -205,19 +205,51 @@ def _modules() -> dict[str, Path]:
     return found
 
 
+Symbols = dict[str, "Symbols"]  # a name a module (or class) binds -> its members if it is a class, else {}
+
+
+def _symbols(body: list[ast.stmt]) -> Symbols:
+    """The names `body` binds (in its top-level if/try blocks too): a def, class, assignment or import; first one wins."""
+    found: Symbols = {}
+    for node in body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            found.setdefault(node.name, _symbols(node.body) if isinstance(node, ast.ClassDef) else {})
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                for n in ast.walk(target):
+                    if isinstance(n, ast.Name):
+                        found.setdefault(n.id, {})
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for a in node.names:
+                found.setdefault(a.asname or a.name.split(".")[0], {})
+        elif isinstance(node, (ast.If, ast.Try)):
+            for block in (node.body, node.orelse, getattr(node, "finalbody", []),
+                          *(h.body for h in getattr(node, "handlers", []))):
+                for name, members in _symbols(block).items():
+                    found.setdefault(name, members)
+    return found
+
+
+def _symbols_of() -> dict[str, Symbols]:
+    """module -> the names it binds at top level (a class -> its members)."""
+    return _scan()[4]
+
+
 @functools.cache
 def _graph() -> tuple[Edges, Edges]:
     """(module-level edges, function-level edges not also imported at module level), between scanned modules;
     EXCLUDED_EDGES left out."""
-    top, lazy, _, _ = _scan()
+    top, lazy, _, _, _ = _scan()
     return top, lazy
 
 
 @functools.cache
-def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges]:
-    """_graph's edges; the computed-name imports, (module, name expression) -> "file:line"; the EXCLUDED_EDGES found."""
+def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, Symbols]]:
+    """_graph's edges; the computed-name imports, (module, name expression) -> "file:line"; the EXCLUDED_EDGES found;
+    each module's names (_symbols; the index test reads them, so every module is parsed once per session)."""
     modules = _modules()
     computed: dict[tuple[str, str], str] = {}
+    symbols: dict[str, Symbols] = {}
 
     def known(name: str) -> str:
         while name and name not in modules:
@@ -265,10 +297,12 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges]:
                             computed.setdefault((mod, expr), f"{rel}:{call.lineno}")
                     visit((c for c in children if isinstance(c, BLOCKS)), function)
 
-        visit(ast.parse(src, filename=rel).body, False)
+        tree = ast.parse(src, filename=rel)
+        symbols[mod] = _symbols(tree.body)
+        visit(tree.body, False)
     lazy = {edge: loc for edge, loc in lazy.items() if edge not in top}
     excluded = {edge: lazy.pop(edge) for edge in EXCLUDED_EDGES if edge in lazy}
-    return top, lazy, computed, excluded
+    return top, lazy, computed, excluded, symbols
 
 
 def _is_type_checking(test: ast.expr) -> bool:
@@ -408,13 +442,13 @@ def test_no_new_module_level_import_cycle() -> None:
 
 
 def test_excluded_edges_still_exist() -> None:
-    _, _, _, excluded = _scan()
+    _, _, _, excluded, _ = _scan()
     stale = [f"  {a} -> {b}" for a, b in EXCLUDED_EDGES if (a, b) not in excluded]
     assert not stale, "EXCLUDED_EDGES that no longer exist as lazy imports (remove them):\n" + "\n".join(stale)
 
 
 def test_no_new_computed_name_import() -> None:
-    _, _, computed, _ = _scan()
+    _, _, computed, _, _ = _scan()
     new = [f"  {loc}: {mod} imports the module named by `{expr}`" for (mod, expr), loc in sorted(computed.items())
            if (mod, expr) not in ALLOWED_COMPUTED_IMPORTS]
     stale = [f"  {mod}: `{expr}`" for mod, expr in sorted(ALLOWED_COMPUTED_IMPORTS.keys() - computed.keys())]
@@ -518,6 +552,7 @@ def _subsystems() -> list[dict[str, Any]]:
     return list(json.loads(SUBSYSTEMS.read_text(encoding="utf-8"))["subsystems"])
 
 
+@functools.cache  # three tests read it; matching ~1,140 modules against every pattern once is enough
 def _subsystems_of() -> dict[str, list[str]]:
     """module -> every subsystem it belongs to: one of its `modules` patterns matches and none of its `except` ones."""
     listed = _subsystems()
