@@ -12,6 +12,9 @@ runner predicts (leave-one-out calibration, rule "B" of ``docs/reviews/milestone
 The parameters come from ``tooling/metrics/verify_step_speed_model.json``, which ``tooling/ci_timing_analysis.py
 --write-model`` fits from CI samples. With fewer than ``min_reference_steps`` reference steps left for a step, the step
 gets no estimate and only the enforced verdict is reported. See ``docs/reviews/ci_timing_advisory_proposal.md``.
+
+``ceiling_speed`` is the one part verify gates on: a report-only step's hard ceiling is judged at the leave-one-out
+speed it gives, capped at CEILING_SPEED_CAP (``mesh_cli.verify._judge_ceiling``).
 """
 
 from __future__ import annotations
@@ -56,6 +59,32 @@ def runner_speed(current_ms: dict[str, int], reference_ms: dict[str, float], *, 
     if not logs:
         return None
     return math.exp(statistics.median(logs)), len(logs)
+
+
+# The most a report-only step's hard ceiling may stretch for a slow runner (owner decision on #923: the ceiling is
+# judged on speed-normalised time). In H4's 443 logged CI jobs (docs/reviews/h4_ci_timing_evidence, 2026-10-25..30)
+# the run speed never passed 1.24 on Linux (222 jobs); on Windows 99% stayed at or under 1.46 and one job reached 1.61.
+# 1.5 covers every Linux runner seen, today's 1.23-1.35 ones included, and 99% of Windows; a slower runner is an
+# anomaly and gets no more than 1.5x the ceiling.
+CEILING_SPEED_CAP = 1.5
+
+
+def ceiling_speed(step_durations_payload: dict[str, Any], model: dict[str, Any] | None, platform: str,
+                  step: str) -> dict[str, Any] | None:
+    """The runner speed a report-only step's hard ceiling is judged at: leave-one-out (without ``step``, so a slow step
+    can't raise its own allowance), capped at CEILING_SPEED_CAP. None (the fixed ceiling decides) without a model for
+    ``platform`` or with fewer than the model's min_reference_steps other steps measured."""
+    platform_model = model.get("platforms", {}).get(platform) if model else None
+    if not isinstance(platform_model, dict):
+        return None
+    reference = {str(k): float(v) for k, v in dict(platform_model.get("speed_reference_ms", {})).items()}
+    current = _current_ms(step_durations_payload)
+    estimate = runner_speed(current, reference, exclude=step)
+    min_refs = int(model.get("min_reference_steps", DEFAULT_MIN_REFERENCE_STEPS)) if model else DEFAULT_MIN_REFERENCE_STEPS
+    if estimate is None or estimate[1] < min_refs:
+        return None
+    return {"measured": round(estimate[0], 4), "used": round(min(estimate[0], CEILING_SPEED_CAP), 4),
+            "cap": CEILING_SPEED_CAP, "steps": sorted(k for k, v in reference.items() if k != step and k in current and v > 0.0)}
 
 
 def _enforced_rows(budget_payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
