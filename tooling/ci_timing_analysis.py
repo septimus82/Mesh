@@ -816,8 +816,10 @@ def build_model(runs: Sequence[Run], budget_path: Path, k: float) -> dict[str, A
         "schema_version": 1,
         "advisory_only": True,
         "description": (
-            "Runner-speed model for verify-all's ADVISORY slow-step check (mesh_cli/verify_speed_advisory.py). It never "
-            "fails a run; the enforced budgets are verify_step_budget.json. Expected = base_ms * speed**slope, advisory "
+            "Runner-speed model for verify-all's ADVISORY slow-step check (mesh_cli/verify_speed_advisory.py). It fails "
+            "a run only through verify's speed-normalised hard ceilings (verify_step_budget.json ceiling_speed_caps), "
+            "whose runner speed it estimates; the enforced budgets are verify_step_budget.json. Expected = base_ms * "
+            "speed**slope, advisory "
             "threshold = expected * allowance (allowance = exp(k*sigma)); speed = median over the speed_reference_ms steps "
             "other than the judged one of current/reference. Refit with tooling/ci_timing_analysis.py --write-model."
         ),

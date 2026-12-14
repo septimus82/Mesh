@@ -1,7 +1,8 @@
-"""A report-only step's hard ceiling is judged on speed-normalised time (owner decision on #923): 130 s means 130 s on a
-median (speed 1.0) runner. The speed is the leave-one-out estimate without the judged step, capped at
-CEILING_SPEED_CAP; without an estimate the fixed ceiling decides as before. Enforced steps and the thresholds are
-untouched (tests/test_verify_timing_policy.py)."""
+"""On the platforms verify_step_budget.json's ceiling_speed_caps lists (Linux), a report-only step's hard ceiling is
+judged on speed-normalised time (owner decision on #923): 130 s means 130 s on a median (speed 1.0) runner. The speed
+is the leave-one-out estimate without the judged step, from all but one of the reference steps, capped at the platform's
+value; elsewhere (Windows: tests/test_verify_windows_fast_tier_policy.py) or without an estimate the fixed ceiling
+decides as before. Enforced steps and the thresholds are untouched (tests/test_verify_timing_policy.py)."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from typing import Any
 import pytest
 
 import mesh_cli.verify as verify_mod
-from mesh_cli.verify_speed_advisory import CEILING_SPEED_CAP, MODEL_RELATIVE_PATH, load_speed_model
+from mesh_cli.verify_speed_advisory import MODEL_RELATIVE_PATH, load_speed_model
 
 pytestmark = [pytest.mark.fast]
 
@@ -20,23 +21,25 @@ _REPO = Path(__file__).resolve().parents[1]
 REFS = ("ref-a", "ref-b", "ref-c", "ref-d", "ref-e", "ref-f")
 # pytest-fast: threshold max(63237 + 50, 63237 x 1.25) = 79046 ms, hard ceiling 79046 x 1.65 = 130425 ms.
 CEILING_MS = 130425
+CAP = 1.4
 MODEL = {"min_reference_steps": 3, "platforms": {"linux": {"speed_reference_ms": {**{r: 1000 for r in REFS},
                                                                                   "pytest-fast": 60000}}}}
 
 
-def _budget(tmp_path: Path) -> Path:
+def _budget(tmp_path: Path, caps: dict[str, float] | None = None) -> Path:
     path = tmp_path / "verify_step_budget.json"
     path.write_text(json.dumps({"schema_version": 2, "tolerance_ms": 50,
                                 "budgets_ms": {"pytest-fast": 63237, "verify-demo": 10000},
                                 "ratio_limits": {"pytest-fast": 1.25, "verify-demo": 1.25},
-                                "report_only_ceiling_ratios": {"pytest-fast": 1.65}}), encoding="utf-8")
+                                "report_only_ceiling_ratios": {"pytest-fast": 1.65},
+                                "ceiling_speed_caps": {"linux": CAP} if caps is None else caps}), encoding="utf-8")
     return path
 
 
 def _guard(monkeypatch: pytest.MonkeyPatch, budget: Path, ms: dict[str, int],
-           model: dict[str, Any] | None = MODEL) -> tuple[int, str, dict[str, Any]]:
+           model: dict[str, Any] | None = MODEL, platform: str = "linux") -> tuple[int, str, dict[str, Any]]:
     monkeypatch.setenv("MESH_VERIFY_STEP_BUDGET_NO_HISTORY", "1")
-    monkeypatch.setattr(verify_mod, "_verify_step_budget_platform", lambda: "linux")
+    monkeypatch.setattr(verify_mod, "_verify_step_budget_platform", lambda: platform)
     durations = {"schema_version": 1, "steps": [{"name": n, "ok": True, "ms": v} for n, v in ms.items()]}
     return verify_mod._evaluate_verify_step_budget_guard(step_durations_payload=durations, baseline_path=budget,
                                                          update_command="noop", artifacts_dir=None, speed_model=model)
@@ -60,13 +63,13 @@ def test_a_slow_runner_whose_other_steps_are_as_slow_passes_on_normalised_time(
     row = _row(payload)
     assert (code, error, payload["offenders"]) == (0, "", [])
     assert (row["ok"], row["gate_ok"], row["effective_ms"], row["ceiling_ms"]) == (False, True, 139100, CEILING_MS)
-    assert row["ceiling_speed"] == {"measured": 1.3, "used": 1.3, "cap": CEILING_SPEED_CAP, "steps": list(REFS),
+    assert row["ceiling_speed"] == {"measured": 1.3, "used": 1.3, "cap": CAP, "steps": list(REFS),
                                     "normalised_ms": 107000}
     assert [o["name"] for o in payload["report_only_over"]] == ["pytest-fast"]
     assert verify_mod._report_only_timing_lines(payload) == [
         "pytest-fast took 139.10 s, over its 79.05 s threshold: reported, not failed (report-only, #422 F13); it fails "
         "over 130.43 s at speed 1.0: 139100 ms / speed 1.3 (leave-one-out from ref-a, ref-b, ref-c, ref-d, ref-e, "
-        "ref-f; cap 1.5) = 107000 ms normalised against the ceiling 130425 ms (1.0 = median runner: a slower runner "
+        "ref-f; cap 1.4) = 107000 ms normalised against the ceiling 130425 ms (1.0 = median runner: a slower runner "
         "gets more time, a faster one less)"]
 
 
@@ -84,34 +87,45 @@ def test_a_fast_tier_regression_on_a_normal_runner_fails_and_cannot_raise_its_ow
     assert payload["offenders"] == [{"name": "pytest-fast", "delta_ms": 140000 - 79046, "effective_ms": 140000,
                                      "over_ceiling": True}]
     assert ("ceiling_ms=130425 (report-only step over its hard ceiling: 140000 ms / speed 1.0488 (leave-one-out from "
-            "ref-a, ref-b, ref-c, ref-d, ref-e, ref-f; cap 1.5) = 133486 ms normalised against the ceiling 130425 ms")\
+            "ref-a, ref-b, ref-c, ref-d, ref-e, ref-f; cap 1.4) = 133486 ms normalised against the ceiling 130425 ms")\
         in error
 
 
 def test_a_runner_slower_than_the_cap_gets_no_more_than_the_cap(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    # Every step twice as slow: uncapped, 214 s would normalise to 107 s; capped at 1.5 it is 142.7 s, over the ceiling.
+    # Every step twice as slow: uncapped, 214 s would normalise to 107 s; capped at 1.4 it is 152.9 s, over the ceiling.
     code, error, payload = _guard(monkeypatch, _budget(tmp_path), _run((2.0,) * 6, 214000))
 
     row = _row(payload)
     assert (code, row["gate_ok"]) == (2, False)
-    assert row["ceiling_speed"] == {"measured": 2.0, "used": CEILING_SPEED_CAP, "cap": CEILING_SPEED_CAP,
-                                    "steps": list(REFS), "normalised_ms": 142667}
-    assert "214000 ms / speed 1.5, capped from 2.0 (leave-one-out" in error
-    # Under the cap's allowance it passes: 195 s / 1.5 = 130 s.
-    assert _guard(monkeypatch, _budget(tmp_path), _run((2.0,) * 6, 195000))[0] == 0
+    assert row["ceiling_speed"] == {"measured": 2.0, "used": CAP, "cap": CAP, "steps": list(REFS), "normalised_ms": 152857}
+    assert "214000 ms / speed 1.4, capped from 2.0 (leave-one-out" in error
+    # Within the cap's allowance it passes: 182 s / 1.4 = 130 s.
+    assert _guard(monkeypatch, _budget(tmp_path), _run((2.0,) * 6, 182000))[0] == 0
 
 
-@pytest.mark.parametrize("model, speeds", [
-    (None, (1.3,) * 6),  # no model
-    ({"platforms": {"windows": MODEL["platforms"]["linux"]}}, (1.3,) * 6),  # no model for this platform
-    (MODEL, (1.3, 1.3)),  # two other steps measured, under the model's three
+_LINUX = MODEL["platforms"]["linux"]
+
+
+@pytest.mark.parametrize("model, speeds, caps", [
+    (None, (1.3,) * 6, None),  # no model
+    ({"platforms": {"windows": _LINUX}}, (1.3,) * 6, None),  # no model for this platform
+    (MODEL, (1.3,) * 5, None),  # five of the six other reference steps measured: all but one of the seven are needed
+    (MODEL, (1.3,) * 6, {}),  # the platform isn't in ceiling_speed_caps
+    (MODEL, (1.3,) * 6, {"windows": 1.4}),
+    (MODEL, (1.3,) * 6, {"linux": 0.9}),  # not a cap (under 1.0)
+    # a malformed but parseable model: a reference time that isn't a positive number, platforms that aren't an object
+    ({"platforms": {"linux": {"speed_reference_ms": {**_LINUX["speed_reference_ms"], "ref-a": "fast"}}}}, (1.3,) * 6, None),
+    ({"platforms": {"linux": {"speed_reference_ms": {**_LINUX["speed_reference_ms"], "ref-a": 0}}}}, (1.3,) * 6, None),
+    ({"platforms": {"linux": {"speed_reference_ms": ["ref-a"]}}}, (1.3,) * 6, None),
+    ({"platforms": ["linux"]}, (1.3,) * 6, None),
 ])
 def test_without_a_speed_estimate_the_fixed_ceiling_decides_as_before(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, model: dict[str, Any] | None, speeds: tuple[float, ...]
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, model: dict[str, Any] | None, speeds: tuple[float, ...],
+    caps: dict[str, float] | None,
 ) -> None:
     for pytest_fast_ms, expected_code in ((130425, 0), (130426, 2)):
         ms = {**{r: round(1000 * s) for r, s in zip(REFS, speeds)}, "pytest-fast": pytest_fast_ms, "verify-demo": 9000}
-        code, error, payload = _guard(monkeypatch, _budget(tmp_path), ms, model)
+        code, error, payload = _guard(monkeypatch, _budget(tmp_path, caps), ms, model)
         assert (code, _row(payload)["ceiling_speed"]) == (expected_code, None)
     assert "130426 ms against the fixed ceiling 130425 ms (no runner-speed estimate)" in error
 
@@ -156,8 +170,9 @@ FULL_RUNS = {
                                           "pytest-fast": 132676, "swallow-scan-gate": 4138, "verify-demo": 12211,
                                           "verify-strict": 586, "web-smoke": 4321}, 1.23),
 }
-# Jobs known only from their logs: the advisory table's six steps (not encounter-audit or verify-strict, so the gate
-# estimates from five reference steps here, not seven) and the seven-step speed the log printed.
+# Jobs known only from their logs: the advisory table's six steps (not encounter-audit or verify-strict: five of the
+# seven other reference steps, which read 1.31-1.40 where the job's own seven-step speed read 1.25-1.31) and the speed
+# the log printed. The gate needs all but one, so it gives these no estimate and the fixed ceiling decides.
 LOGGED_RUNS = {
     "49248109163 attempt 1 (5673c507)": ({"exception-policy-scan": 4690, "player-package-gate": 1310, "pytest-fast": 136550,
                                           "swallow-scan-gate": 4470, "verify-demo": 12640, "web-smoke": 4280}, 1.25),
@@ -179,11 +194,23 @@ def test_the_runs_with_every_step_pass_at_about_107_s(monkeypatch: pytest.Monkey
 
 
 @pytest.mark.parametrize("run", LOGGED_RUNS)
-def test_the_runs_known_from_their_logs_pass(monkeypatch: pytest.MonkeyPatch, run: str) -> None:
+def test_a_partial_step_set_gets_the_fixed_ceiling(monkeypatch: pytest.MonkeyPatch, run: str) -> None:
     ms, logged_speed = LOGGED_RUNS[run]
-    code, _, payload = _guard(monkeypatch, _BUDGET, ms, load_speed_model(_MODEL))
-    assert code == 0 and _row(payload)["gate_ok"], payload["offenders"]
-    assert 105000 <= ms["pytest-fast"] / logged_speed <= 110000  # with the seven-step speed the job printed
+    code, error, payload = _guard(monkeypatch, _BUDGET, ms, load_speed_model(_MODEL))
+    assert (code, _row(payload)["ceiling_speed"]) == (2, None)
+    assert "against the fixed ceiling 130425 ms (no runner-speed estimate)" in error
+    # With every step (as the job had), the job's own seven-step speed puts it at about 107 s.
+    assert 105000 <= ms["pytest-fast"] / logged_speed <= 110000
+
+
+def test_windows_ceilings_stay_on_raw_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The committed policy lists only Linux; a Windows run with every reference step still gets the fixed ceiling.
+    model = load_speed_model(_MODEL)
+    assert model is not None
+    ms = {name: round(int(v) * 1.3) for name, v in model["platforms"]["windows"]["speed_reference_ms"].items()}
+    code, _, payload = _guard(monkeypatch, _BUDGET, {**ms, "pytest-fast": 190000}, model, platform="windows")
+    assert (code, _row(payload)["ceiling_speed"], _row(payload)["gate_ok"]) == (0, None, True)
+    assert json.loads(_BUDGET.read_text(encoding="utf-8"))["ceiling_speed_caps"] == {"linux": 1.4}
 
 
 def test_a_25_percent_fast_tier_regression_on_a_median_runner_fails(monkeypatch: pytest.MonkeyPatch) -> None:

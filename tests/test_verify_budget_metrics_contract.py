@@ -90,6 +90,8 @@ def test_budget_check_schema_shape() -> None:
 
     assert list(baseline.keys()) == [
         "budgets_ms",
+        "ceiling_speed_caps",  # #924: the platforms whose hard ceilings are speed-normalised
+        "ceiling_speed_note",
         "platforms",
         "ratio_limits",
         "report_only_ceiling_ratios",

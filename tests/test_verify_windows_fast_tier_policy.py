@@ -44,12 +44,14 @@ def _run(speed: float, **steps_ms: int) -> dict[str, Any]:
 
 
 def _gate(monkeypatch: pytest.MonkeyPatch, run: dict[str, Any]) -> tuple[int, dict[str, Any], dict[str, Any]]:
-    """The step-budget gate with the committed budgets, rule f applied with the committed advisory: (code, payload,
-    advisory)."""
+    """The step-budget gate as verify-all runs it (the committed budgets and speed model), rule f applied with the
+    committed advisory: (code, payload, advisory). With the model passed, a Windows ceiling normalised for runner speed
+    (#924 keeps Windows on raw time) would show here: 43367798102 would pass."""
     monkeypatch.setenv("MESH_VERIFY_STEP_BUDGET_NO_HISTORY", "1")
     monkeypatch.setattr(verify_mod, "_verify_step_budget_platform", lambda: "windows")
     code, _error, payload = verify_mod._evaluate_verify_step_budget_guard(
-        step_durations_payload=run, baseline_path=_BUDGET, update_command="noop", artifacts_dir=None)
+        step_durations_payload=run, baseline_path=_BUDGET, update_command="noop", artifacts_dir=None,
+        speed_model=verify_mod._ceiling_speed_model(_REPO))
     advisory = build_speed_advisory(step_durations_payload=run, budget_payload=payload, model=_MODEL,
                                     platform="windows", enforcement_active=True)
     code, _record = verify_mod._apply_rule_f(code, payload, advisory)
@@ -79,6 +81,7 @@ def test_the_failed_post_merge_run_fails_as_it_did_and_the_pr_run_passes_as_it_d
     code, payload, _advisory = _gate(monkeypatch, _run(1.28, pytest_fast=213_973))
     assert code != 0 and payload["offenders"][0]["name"] == "pytest-fast" and payload["offenders"][0]["over_ceiling"]
     assert _row(payload, "pytest-fast")["ceiling_ms"] == 201_003
+    assert _row(payload, "pytest-fast")["ceiling_speed"] is None  # raw time: Windows isn't speed-normalised
     code, payload, _advisory = _gate(monkeypatch, _run(1.27, pytest_fast=181_341))
     assert code == 0 and _row(payload, "pytest-fast")["gate_ok"]
 
