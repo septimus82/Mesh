@@ -15,8 +15,8 @@ launcher, Studio UI; for MCP also the legacy overlays and the command palette) t
 (FORBIDDEN_REACH); their total reach is reported, not ratcheted.
 A-21's boundaries: runtime/core -> legacy editor and -> mesh_cli (core-no-editor, core-no-cli: the runtime modules,
 game.py, game_parts, game_runtime, hd2d and scene_*, are core), mesh_cli and MCP -> legacy editor (cli-no-editor,
-mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to its
-subsystem (TD3 subsystem map; checked here, the subsystem index builds on it).
+mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to exactly one
+subsystem (TD3-T0c; checked here, docs/architecture/subsystems.md builds on it).
 Enforced elsewhere, not repeated here: non-tooling engine -> engine.tooling (test_import_boundaries.py, which also
 forbids -> mesh_cli statements; core-no-cli adds import_module) and mesh_net's import-time closure
 (test_mesh_net_scene.py). core-no-editor overlaps test_runtime_editor_import_boundary.py (the runtime dirs -> editor,
@@ -514,17 +514,36 @@ def test_entry_forbidden_reach_only_shrinks(entry: str) -> None:
                       "`python tests/test_layer_boundaries.py --update-baseline`.")
 
 
+def _subsystems() -> list[dict[str, Any]]:
+    return list(json.loads(SUBSYSTEMS.read_text(encoding="utf-8"))["subsystems"])
+
+
+def _subsystems_of() -> dict[str, list[str]]:
+    """module -> every subsystem it belongs to: one of its `modules` patterns matches and none of its `except` ones."""
+    listed = _subsystems()
+    return {mod: [s["name"] for s in listed if _matches(mod, tuple(s["modules"]))
+                  and not _matches(mod, tuple(s.get("except", ())))] for mod in _modules()}
+
+
 def _subsystem_of() -> dict[str, str | None]:
-    listed = json.loads(SUBSYSTEMS.read_text(encoding="utf-8"))["subsystems"]
-    return {mod: next((s["name"] for s in listed if _matches(mod, tuple(s["modules"]))), None) for mod in _modules()}
+    """module -> its subsystem; None for a module in no subsystem or in more than one (test_every_module_has_a_subsystem
+    fails on both)."""
+    return {mod: names[0] if len(names) == 1 else None for mod, names in _subsystems_of().items()}
 
 
 def test_every_module_has_a_subsystem() -> None:
-    owner = _subsystem_of()
-    listed = json.loads(SUBSYSTEMS.read_text(encoding="utf-8"))["subsystems"]
-    unmapped = sorted(mod for mod, name in owner.items() if name is None)
-    unused = [f"  {s['name']}: {p}" for s in listed for p in s["modules"] if not any(fnmatchcase(m, p) for m in owner)]
-    assert not unmapped, "Modules no subsystem lists (add each to tooling/subsystems.json):\n  " + "\n  ".join(unmapped)
+    """Exactly one: no module unmapped, none in two subsystems (TD3-T0c)."""
+    owners = _subsystems_of()
+    listed = _subsystems()
+    unmapped = sorted(mod for mod, names in owners.items() if not names)
+    double = [f"  {mod}: {', '.join(names)}" for mod, names in sorted(owners.items()) if len(names) > 1]
+    unused = [f"  {s['name']} {key}: {p}" for s in listed for key in ("modules", "except") for p in s.get(key, ())
+              if not any(fnmatchcase(m, p) for m in owners)]
+    assert not unmapped, ("Modules no subsystem lists (add each to tooling/subsystems.json, and to the owner's section of "
+                          "docs/architecture/subsystems.md if it is an owner module):\n  " + "\n  ".join(unmapped))
+    assert not double, ("Modules more than one subsystem claims: decide the owner by what the code does, narrow the other "
+                        "with an `except` pattern, and note the choice in docs/architecture/subsystems.md:\n"
+                        + "\n".join(double))
     assert not unused, "tooling/subsystems.json patterns that match no module (remove them):\n" + "\n".join(unused)
     assert len({s["name"] for s in listed}) == len(listed)
 

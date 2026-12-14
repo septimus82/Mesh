@@ -2,7 +2,8 @@
 
 One line per feature: what it does, how a game turns it on, its main limit, and where the full help is. Read this
 before building a feature in a game's own code, or before saying the engine can't do something. If a feature is here,
-use it; if it is missing or too limited, report the gap to the engine instead of rebuilding it in the game.
+use it; if it is missing or too limited, report the gap to the engine instead of rebuilding it in the game. Where
+each feature's code lives, and who owns it: [architecture/subsystems.md](architecture/subsystems.md).
 
 How to turn things on:
 
