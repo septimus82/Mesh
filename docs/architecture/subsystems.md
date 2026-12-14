@@ -10,8 +10,9 @@ lives and who owns each decision.
   `tests/test_subsystem_index.py` fails when a section and the JSON disagree, or a name below no longer exists.
 - **Layers** (TD3-T0b, the target; `tests/test_layer_boundaries.py` enforces some of it today): a subsystem may import
   a lower layer, never a higher one or one in its own layer. `export_build` and `cli_verify` may import each other.
-  "Upward today" lists the imports that break this (lazy ones included; counted at TD3-T0c) and the slice that
-  removes them.
+  "Upward today" lists the imports that break this (lazy ones included) and the slice that removes them.
+- **Counts** in this file ("Upward today", sites, names, copies) are a snapshot measured at 3dda7524 with this map;
+  nothing keeps them current. The rules and the names are checked, the numbers are not.
 
 | Layer | Subsystems |
 |---|---|
@@ -33,9 +34,9 @@ lives and who owns each decision.
 | 1 | `project_content` |
 | 0 | `infra` |
 
-- **Everywhere:** the `GameWindow` is the service locator. About 1,900 `getattr(window, "<name>")` sites reach 283
-  attribute names, and 17 of those names are read but never defined (T2b). An attribute you add is invisible to
-  imports and to mypy, so grep the string before you rename one.
+- **Everywhere:** the `GameWindow` is the service locator. At 3dda7524, about 1,900 `getattr(window, "<name>")` sites
+  reach 283 attribute names, and 17 of those names are read but never defined (T2b). An attribute you add is invisible
+  to imports and to mypy, so grep the string before you rename one.
 
 ## Project & content (`project_content`)
 
@@ -119,7 +120,7 @@ lives and who owns each decision.
   `engine.editor_controller.EditorModeController`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 10 (TD4: mostly `engine.tooling_runtime`).
 - **Known split ownership:** it hosts two services that aren't the editor, the ownership lock and the live-session
-  bridge (T1a). The runtime, input, authoring, the CLI, UI and the public API import it 95 times (TD4, A-11).
+  bridge (T1a). The runtime, input, authoring, the CLI, UI and the public API import it 92 times (TD4, A-11).
 - **Do not:** add features here; the editor is Studio, and legacy features are Studio's migration backlog. Don't add an
   import of it from the runtime, MCP or the CLI: `tests/test_layer_boundaries.py` refuses new ones.
 
@@ -143,8 +144,8 @@ lives and who owns each decision.
 
 ## Game state, session reset & save/load (`state_save`)
 
-- **Owns:** flags, counters, XP, equipment and quest progress; save slots (one store since TD2-S6); room memory;
-  the session boundary.
+- **Owns:** flags, counters, XP and equipment; save slots (one store since TD2-S6); room memory; the session
+  boundary. Quest progress belongs to `behaviours_events` (`engine.quests.QuestManager`).
 - **Start here:** `engine.game_state_controller`, `engine.save_manager`, `engine.save_runtime.storage`. Called from
   outside: `engine.game_state_controller.GameStateController`, `engine.game_state_controller.reset_session`,
   `engine.save_manager.SaveManager`.
@@ -176,14 +177,18 @@ lives and who owns each decision.
 - **Known split ownership:** three event channels: `window.event_bus`, the frame queue `window._mesh_event_queue`,
   and `GameplayEventBus`, which only replays and episodes install (O3, T3g). Behaviours re-decide the bus in 4 places.
   A second New Game lives in `engine.behaviours.main_menu` (T2a).
+  - Two `QuestManager` classes: `engine.quests.QuestManager` is canonical (the window's; `engine.game.GameWindow` puts
+    it into `game_state_controller.quests`), `engine.quest_manager.QuestManager` is the controller's windowless
+    fallback, to be retired. Change quests in `engine.quests`.
 - **Do not:** pick a bus in a behaviour; call `engine.event_emit.emit_gameplay_event`. A new behaviour needs its line in
   docs/capabilities.md.
 
 ## Input & hotkeys (`input`)
 
 - **Owns:** keyboard and mouse routing from the window to actions, capture-mode routing, binding tables.
-- **Start here:** `engine.game_runtime.input_dispatch`, `engine.input_controller`, `engine.input_runtime`. Called from
-  outside: `engine.input_controller.InputController`, `engine.input.InputManager`.
+- **Start here:** `engine.game_runtime.input_dispatch`, `engine.input_controller`, `engine.input_runtime.bindings`,
+  `engine.input_runtime.capture_key_router_model`. Called from outside: `engine.input_controller.InputController`,
+  `engine.input.InputManager`.
 - **Depends on:** `behaviours_events` and below. Upward today: legacy_editor 21 (TD4), cli_verify 8 (TD4, T1c), runtime
   1 (T2a).
 - **Known split ownership:** 5 binding tables plus direct `key ==` branches in `engine.game_runtime.input_dispatch`,
@@ -231,10 +236,10 @@ lives and who owns each decision.
 ## UI, menus & HUD (`ui`)
 
 - **Owns:** the game's UI: HUD, menus, pause, dialogue, title screen, theme, player settings, dev overlays (perf,
-  inspector, dev browser).
+  profiler, inspector, dev browser).
 - **Start here:** `engine.ui_overlays.hud`, `engine.ui_overlays.pause_menu`, `engine.ui.menu_toolkit`. Called from
   outside: `engine.ui_overlays.main_menu_overlay.MainMenuOverlay`, `engine.ui.menu_toolkit.MenuStackOverlay`.
-- **Depends on:** layer 8 and below. Upward today: legacy_editor 8 (TD4), runtime 6, studio 1 (T2a),
+- **Depends on:** layer 8 and below. Upward today: legacy_editor 5 (TD4), runtime 6, studio 1 (T2a),
   cli_verify 2 (TD4).
 - **Known split ownership:** game flow lives in `MainMenuOverlay`: the project switch, New Game, Continue and the
   session reset (T2a). `engine.ui_overlays` mixes game and legacy-editor overlays; the editor ones belong to
@@ -272,11 +277,15 @@ lives and who owns each decision.
 ## mesh CLI & verify (`cli_verify`)
 
 - **Owns:** the `mesh` commands, the write guard's dispatch, `verify`, and their implementation layer `engine.tooling`.
-- **Start here:** `mesh_cli.main`, `mesh_cli.legacy.dispatch`, `mesh_cli.verify_steps.pipeline`. Called from outside:
-  `mesh_cli.main.main`, `mesh_cli.verify_steps.pipeline.run_verify_steps`.
+- **Start here:** `mesh_cli.legacy.registry` (the command registry), `mesh_cli.legacy.dispatch`,
+  `mesh_cli.verify_steps.pipeline`. Called from outside: `mesh_cli.main.main`,
+  `mesh_cli.legacy.registry.register_commands`, `mesh_cli.verify_steps.pipeline.run_verify_steps`.
 - **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 11 (TD4).
 - **Known split ownership:** `engine.tooling` and `mesh_cli` import each other (A-09, T3f). `run_verify_steps` is one
   function (T3e). The CLI's project is the cwd plus `MESH_REPO_ROOT`.
+  - Ownership unclear: T1c / TD4. `engine.tooling_runtime.entity_persist` and `engine.tooling_runtime.capture_persist`
+    are the runtime's room writers (the game, the console and capture modes save rooms through them), mapped here only
+    because their package is; T1c guards them, TD4 decides their home.
 - **Do not:** treat `engine.tooling_runtime` as a neutral layer. It is this subsystem's code that the runtime may import
   (`tests/test_import_boundaries.py`): several modules only forward to `engine.tooling`, so a new core import of it is
   still a core import of the CLI's tooling (TD4).
@@ -332,28 +341,38 @@ lives and who owns each decision.
 
 ## Mapping notes
 
-The non-obvious placements in tooling/subsystems.json (TD3-T0c), one line each. "Two owners" names the current owner
-and the slice that splits it.
+The non-obvious placements in tooling/subsystems.json (TD3-T0c), one line each, written "`module`: `subsystem`"
+(`tests/test_subsystem_index.py` checks every such claim against the JSON). "Two owners" names the current owner and
+the slice that splits it.
 
-- `engine.ui_overlays`: split by what each module draws. The legacy editor's chrome and docked panels (they import
-  `engine.editor*` or only the editor imports them: the inspectors, database editors, project explorer, problems,
-  undo history, menu bar, command palette, `providers`, ...) are `legacy_editor`; the game's HUD, menus, dialogue,
-  theme, widgets and dev overlays are `ui`. The CI rules still forbid the whole package to core (stricter; TD4 A-11).
-- `engine.tooling_runtime`: `cli_verify`. Seven modules only forward to `engine.tooling`, `run` drives validate-all over
-  `engine.validators`, the rest serve CLI commands and the in-game dev tools. Its core callers are TD4's.
-- Two owners, kept in `authoring`: `engine.scene_runtime.authoring` (its edits; it is bound into the runtime's
-  `SceneController`: T2c classifies it, T3a unbinds it) and `engine.tooling.plan_*` (the AI plan family; T2c).
+- `engine.ui_overlays` is split by what each module draws, by one rule: a module that imports the legacy editor
+  (`engine.editor*`, the paint and palette modes, brushes, stamps, the command palette) or that only the editor
+  imports is the editor's. `engine.ui_overlays.providers`, `engine.ui_overlays.command_palette`,
+  `engine.ui_overlays.debug`, `engine.ui_overlays.editors`, `engine.ui_overlays.problems_panel_overlay`:
+  `legacy_editor` (and the other docked panels). `engine.ui_overlays.hud`, `engine.ui_overlays.pause_menu`,
+  `engine.ui_overlays.main_menu_overlay`, `engine.ui_overlays.common`, `engine.ui_overlays.theme`,
+  `engine.ui_overlays.widgets`, `engine.ui_overlays.inspector`, `engine.ui_overlays.dev_browser`: `ui` (the game's UI,
+  and what both use). The CI rules still forbid the whole package to core (stricter; TD4 A-11).
+- `engine.tooling_runtime`, `engine.tooling_runtime.*`: `cli_verify`. Seven modules only forward to `engine.tooling`,
+  `run` drives validate-all over `engine.validators`, the rest serve CLI commands and the in-game dev tools; its core
+  callers are TD4's. Ownership unclear for its two room writers (see `cli_verify`: T1c / TD4).
+- `engine.scene_runtime.authoring`, `engine.scene_runtime.authoring.*`, `engine.tooling.plan_*`: `authoring`. Two
+  owners: the live-sprite edits are bound into the runtime's `SceneController` (T2c classifies them, T3a unbinds
+  them); the plan family is the AI-plan catalogue the CLI calls (T2c).
 - `engine.studio_project`: `authoring`. It is the UI-free `Project` model, misnamed.
-- `engine.editor.project_ownership`: `ownership`; `engine.editor.live_session_bridge`: `mcp`. T1a moves both out of
+- `engine.editor.project_ownership`: `ownership`. `engine.editor.live_session_bridge`: `mcp`. T1a moves both out of
   the editor package.
 - `engine.game_parts.input_router`, `engine.game_runtime.input_dispatch`, `engine.services.input_service`: `input`
   (bound onto the window, but they route input). `engine.game_parts.audio_coordinator`: `audio`.
-- `engine.services.persistence_service`: `runtime`, not `state_save`: it loads rooms, writes authored rooms and keeps
+- `engine.services.persistence_service`: `runtime`, not state_save: it loads rooms, writes authored rooms and keeps
   undo frames; no game saves.
-- `engine.tooling.build_demo_command`, `engine.tooling.dist_command`, the `mesh_cli` export, release, ship and bundle
-  modules: `export_build`. `mesh_cli.build` is `cli_verify` (it registers a dozen tooling commands).
+- `engine.tooling.build_demo_command`, `engine.tooling.dist_command`, `engine.tooling.export_bundle`, `mesh_cli.export`,
+  `mesh_cli.release`, `mesh_cli.ship_check`, `mesh_cli.bundle_verify`, `mesh_cli.player_package`: `export_build`.
+- `mesh_cli.build`: `cli_verify` (it registers 8 tooling commands, of which only `dist` and `release` export).
 - `mesh_cli.mcp_setup`: `mcp` (it writes MCP client config). `mesh_cli.write_guard`: `ownership`.
 - `engine.content_lock`: `cli_verify`. It is the content lockfile and fingerprint the tooling builds, not a write lock.
-- `engine.version`: `infra` (one constant). `engine.settings`: `ui` (the player's settings file, read by the settings
-  overlay only). `engine.quest_manager`: `state_save` (quest progress, owned by `GameStateController`).
-  `engine.player_actions`: `behaviours_events` (only the player-controller behaviour uses it, and it emits events).
+- `engine.version`: `infra` (one constant).
+- `engine.settings`: `ui` (the player's settings file, read by the settings overlay only).
+- `engine.quest_manager`: `state_save`. It is the `GameStateController`'s windowless fallback `QuestManager`, slated for
+  retirement; the game's quests are `engine.quests` (`behaviours_events`, see its split-ownership line).
+- `engine.player_actions`: `behaviours_events` (only the player-controller behaviour uses it, and it emits events).
