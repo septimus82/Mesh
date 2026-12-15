@@ -93,14 +93,9 @@ def _root_ok(root: ast.AST | None, scope: ast.AST) -> bool:
     return bool(values) and all(_is_own_call(v) for v in values)
 
 
-@functools.cache
-def _tree(source: str) -> ast.Module:
-    return ast.parse(source)  # (read-only: every test of a source shares the one parse)
-
-
 def violations(source: str, rel: str) -> tuple[list[str], set[tuple[str, str]]]:
     """The ``acquire(`` calls in ``source`` whose root isn't an owner call, and the named callers it used."""
-    tree = _tree(source)
+    tree = ast.parse(source)
     parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
     modules, functions = _aliases(tree)
     bad, used = [], set()
@@ -147,7 +142,7 @@ def test_every_acquire_passes_the_one_owner() -> None:
 def test_the_scan_sees_the_acquirers() -> None:
     seen = set()
     for rel, source in _acquirer_files():
-        tree = _tree(source)
+        tree = ast.parse(source)
         modules, functions = _aliases(tree)
         if any(isinstance(n, ast.Call) and ((isinstance(n.func, ast.Attribute) and n.func.attr == "acquire"
                                              and _dotted(n.func.value) in modules) or

@@ -73,9 +73,15 @@ lives and who owns each decision.
   `mesh new --force`, MCP, `mesh ai`, console AI, the write guard, doctor) passes `ownership_root(...)`, and
   `Ownership.owns` asks `owner_of`: `tests/test_ownership_acquire_contract.py` and `tests/test_ownership_matrix.py`
   hold that. A lock never moves content or saves: `saves import --project Q` still writes Q's saves. Live-session lookups
-  (`engine.mcp_server.live_session_client`) use `owner_of(explicit root)`, so an editor on a nested Q1 is P's session, and
-  `MESH_REPO_ROOT` applies only when no root is given (an explicit `"."` counts as not given).
+  (`engine.mcp_server.live_session_client`) look for an explicit root's session record at its own project
+  (`engine.repo_root.nearest_project_root`: an unlisted packs/-only Q1 in P is its own, so P's Studio is never Q1's
+  session) and ask `owned()` about `owner_of(root)`, so Q1 with P open is refused as owned, not proposed into P.
+  `MESH_REPO_ROOT` applies only when no root is given.
 - **Known split ownership (what #917 still has):**
+  - "No root given" is the string `"."` (`live_session_client._resolve_discovery_root`): `"./"` or an absolute cwd counts
+    as given, `"."` and `Path(".")` do not. So with the MCP server's cwd A, `MESH_REPO_ROOT=B` and B open in Studio, a
+    default-root `apply_changes` is proposed into B's Studio while its files and lock follow cwd. Older than T1b; left
+    for T2a (project context).
   - `engine.project_ownership.project_root` (config.json only) is not an ownership answer: it stays for content
     checks (`engine.tooling.plan_executor` records, the base folder in `engine.console_runtime.handlers_ai`, the
     main-menu nesting check).
