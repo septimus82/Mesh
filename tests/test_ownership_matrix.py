@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -67,8 +68,8 @@ def _env() -> dict[str, str]:
     return {**env, "PYTHONPATH": str(REPO)}
 
 
-def _run(surface: str, base: Path, starts: list[str]) -> dict[str, dict[str, object]]:
-    done = subprocess.run([sys.executable, str(PROBE), surface, str(base), *starts], capture_output=True, text=True,
+def _run(surface: str, base: Path, starts: list[str], *, held: bool = False) -> dict[str, dict[str, object]]:
+    done = subprocess.run([sys.executable, str(PROBE), *(["--held"] if held else []), surface, str(base), *starts], capture_output=True, text=True,
                           timeout=600, env=_env(), cwd=base)
     rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
     assert len(rows) == len(starts), f"{surface}: {done.stdout}\n{done.stderr[-2000:]}"
@@ -80,21 +81,36 @@ def _files(base: Path) -> dict[str, str]:
             for p in sorted(base.rglob("*")) if p.is_file() and p.name != "owner.lock"}
 
 
+# The cost is the processes, so the whole matrix is ``slow`` (Extended runs it) except a slice that still fails if the fix
+# is reverted: MCP (started in R/sub it took R/sub) and ``saves import`` (given a nested folder it took that folder).
+SLICE = {"mcp", "saves_import"}
+ALL = [s if s in SLICE else pytest.param(s, marks=pytest.mark.slow) for s in SURFACES]
+Free = Callable[[str, str], list[object]]
+
+
 @pytest.fixture(scope="module")
-def free(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, dict[str, object]]]:
-    """Every surface, started from every folder, with nothing else holding anything: its lock folders."""
-    out = {}
-    for surface in SURFACES:
-        base = build_layout(tmp_path_factory.mktemp(surface))
-        starts = [s for s in EXPECTED if (surface, s) not in CANT]
-        out[surface] = _run(surface, base, starts)
-    return out
+def free(tmp_path_factory: pytest.TempPathFactory) -> Free:
+    """``free(surface, start)``: the lock folders ``surface`` took working from ``start``, with nothing else holding
+    anything. A surface runs once (in its own process, over every start) the first time it is asked about."""
+    cache: dict[str, dict[str, dict[str, object]]] = {}
+
+    def locks(surface: str, start: str) -> list[object]:
+        if surface not in cache:
+            base = build_layout(tmp_path_factory.mktemp(surface))
+            cache[surface] = _run(surface, base, [s for s in EXPECTED if (surface, s) not in CANT])
+        row = cache[surface][start]
+        assert "error" not in row, f"{surface} from {start}: {row}"
+        locks = row["locks"]
+        assert isinstance(locks, list)
+        return locks
+
+    return locks
 
 
-@pytest.mark.parametrize("surface", SURFACES)
-def test_every_surface_locks_the_one_owner(surface: str, free: dict[str, dict[str, dict[str, object]]]) -> None:
-    got = {start: (row.get("locks"), row.get("error")) for start, row in free[surface].items()}
-    want = {start: ([EXPECTED[start]], None) for start in got}
+@pytest.mark.parametrize("surface", ALL)
+def test_every_surface_locks_the_one_owner(surface: str, free: Free) -> None:
+    got = {start: free(surface, start) for start in EXPECTED if (surface, start) not in CANT}
+    want = {start: [EXPECTED[start]] for start in got}
     assert got == want, f"{surface} takes another lock than the one owner of the folder it starts in"
 
 
@@ -126,26 +142,33 @@ def test_studio_lock_owns_the_files_of_its_project(tmp_path: Path) -> None:
             assert not held.owns(base / "shared/scenes/a.json")  # (S is its own: T1c decides whether P's Studio covers it)
 
 
-@pytest.mark.parametrize("surface", SURFACES)
-def test_refused_while_another_process_holds_the_project(surface: str, tmp_path: Path) -> None:
-    """D2: a Studio-style hold in another process refuses every surface starting inside that project, and changes no
-    file: the layout is byte-identical afterwards."""
-    base = build_layout(tmp_path)
-    starts = [s for s in EXPECTED if (surface, s) not in CANT]
+@pytest.fixture(scope="module")
+def held_layout(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """A layout whose every project is held by one other process (a Studio-style hold), until the tests are done."""
+    base = build_layout(tmp_path_factory.mktemp("held"))
     holder = subprocess.Popen([sys.executable, str(PROBE), "holder", str(base), *sorted(set(EXPECTED.values()))],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=_env(), cwd=base)
     try:
         assert holder.stdout is not None and holder.stdout.readline().strip() == "held"
-        before = _files(base)
-        rows = _run(surface, base, starts)
-        assert {s: rows[s].get("refused") for s in starts} == {s: True for s in starts}, (surface, rows)
-        assert _files(base) == before
+        yield base
     finally:
         assert holder.stdin is not None
         holder.stdin.close()
         holder.wait(timeout=30)
         assert holder.stdout is not None
         holder.stdout.close()
+
+
+@pytest.mark.parametrize("surface", ALL)
+def test_refused_while_another_process_holds_the_project(surface: str, held_layout: Path) -> None:
+    """D2: a Studio-style hold in another process refuses every surface starting inside that project, and changes no
+    file: the layout is byte-identical afterwards. (Lock files are never deleted while the holder lives: on POSIX a
+    deleted one is replaced by a new file its ``flock`` doesn't cover, and nothing would be refused.)"""
+    starts = [s for s in EXPECTED if (surface, s) not in CANT]
+    before = _files(held_layout)
+    rows = _run(surface, held_layout, starts, held=True)
+    assert {s: rows[s].get("refused") for s in starts} == {s: True for s in starts}, (surface, rows)
+    assert _files(held_layout) == before
 
 
 # ------------------------------------------------------------------ config.json projects keep their owner (D1)
@@ -209,14 +232,13 @@ def test_author_apply_into_a_nested_folder_opens_that_folder_not_the_project(tmp
 
 
 # ------------------------------------------------------------------ the audit's scenarios D1-D4 (C_ownership_writers.md §0.5)
-def _locks(free: dict[str, dict[str, dict[str, object]]], surface: str, start: str) -> list[object]:
-    locks = free[surface][start]["locks"]
-    assert isinstance(locks, list)
-    return locks
+def _locks(free: Free, surface: str, start: str) -> list[object]:
+    return free(surface, start)
 
 
+@pytest.mark.slow
 def test_d1_a_standalone_packs_project_has_one_owner_wherever_a_writer_starts(
-        free: dict[str, dict[str, dict[str, object]]], tmp_path: Path) -> None:
+        free: Free, tmp_path: Path) -> None:
     """Failed at the base: the guard locked R, while MCP started in R/sub locked R/sub (and apply-plan R/sub/deeper)."""
     assert _locks(free, "guard", "R") == _locks(free, "mcp", "R/sub/deeper") == _locks(free, "apply_plan", "R/sub/deeper") == ["R"]
     base = build_layout(tmp_path)
@@ -224,7 +246,8 @@ def test_d1_a_standalone_packs_project_has_one_owner_wherever_a_writer_starts(
         assert held.owns(base / "R/sub/deeper/room.json")
 
 
-def test_d2_packs_inside_packs_the_nearest_folder_owns(free: dict[str, dict[str, dict[str, object]]], tmp_path: Path) -> None:
+@pytest.mark.slow
+def test_d2_packs_inside_packs_the_nearest_folder_owns(free: Free, tmp_path: Path) -> None:
     """Failed at the base: a lock on RR also owned RQ's files, while the guard locked RQ for them."""
     assert _locks(free, "guard", "RR/RQ/x") == _locks(free, "mcp", "RR/RQ/x") == ["RR/RQ"]
     assert _locks(free, "mcp", "RR") == ["RR"]
@@ -234,16 +257,18 @@ def test_d2_packs_inside_packs_the_nearest_folder_owns(free: dict[str, dict[str,
         assert inner.owns(base / "RR/RQ/x/room.json") and not inner.owns(base / "RR/room.json")
 
 
+@pytest.mark.slow
 def test_d3_asked_to_lock_a_nested_folder_every_surface_locks_its_project(
-        free: dict[str, dict[str, dict[str, object]]]) -> None:
+        free: Free) -> None:
     """Failed at the base: saves import, author apply/recover, the live bridge and open_studio locked Q1 itself, which
     neither the guard nor MCP (P) was refused by, and whose own saves a Studio-style lock refused."""
     for surface in ("saves_import", "author_apply", "author_recover", "live_bridge", "studio_open", "guard", "mcp"):
         assert _locks(free, surface, "P/sub/q1") == ["P"], surface
 
 
+@pytest.mark.slow
 def test_d4_a_shared_folder_outside_the_project_keeps_its_own_lock(
-        free: dict[str, dict[str, dict[str, object]]], tmp_path: Path) -> None:
+        free: Free, tmp_path: Path) -> None:
     """Unchanged by T1b (the master's decision: shared roots outside a project own themselves; whether Studio on P should
     also cover them is T1c). Every surface agrees on S, and P's lock does not own S's files."""
     for surface in SURFACES:

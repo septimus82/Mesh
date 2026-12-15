@@ -50,7 +50,8 @@ lives and who owns each decision.
 - **Known split ownership:**
   - Which project a path belongs to: 5 resolvers (`engine.paths.project_root`, `engine.repo_root.get_repo_root` /
     `engine.repo_root.find_repo_root` / `engine.repo_root.project_of`, `engine.project_ownership.project_root`,
-    `engine.game_launch.resolve_project_root`, MCP's `engine.mcp_server.tools._root_path`). T1b, then T2a.
+    `engine.game_launch.resolve_project_root`, MCP's `engine.mcp_server.tools._root_path`). T1b, then T2a. For
+    ownership (which lock a path takes), `engine.project_ownership.owner_of` is the answer; `project_root` is no longer it.
   - The current selection is in 5 places: `MESH_REPO_ROOT`, the launched root, the config pin, a `project_ops`
     ContextVar and the cwd (T2a).
   - Atomic JSON writes: `engine.json_io`, its wrapper `engine.persistence_io`, and `engine.editor.persistence_utils`.
@@ -63,7 +64,7 @@ lives and who owns each decision.
 
 - **Owns:** one writer per project across processes (an OS lock), and which files a CLI command writes.
 - **Start here:** `engine.project_ownership`, `mesh_cli.write_guard`. Called from outside:
-  `engine.project_ownership.acquire`, `engine.project_ownership.ownership_root`,
+  `engine.project_ownership.acquire`, `engine.project_ownership.owner_of`, `engine.project_ownership.ownership_root`,
   `engine.project_ownership.Ownership.owns`, `mesh_cli.write_guard.own_for_write`.
 - **Depends on:** `project_content`, `infra`. Upward today: cli_verify 2 (TD4: `write_guard` uses `engine.tooling`).
 - **One owner function:** whose lock a path takes is `engine.project_ownership.owner_of` (the nearest `config.json`
@@ -74,12 +75,15 @@ lives and who owns each decision.
   hold that. A lock never moves content or saves: `saves import --project Q` still writes Q's saves.
 - **Known split ownership (what #917 still has):**
   - Live-session discovery (`engine.mcp_server.live_session_client`) follows `MESH_REPO_ROOT` before an explicit root
-    (T1b-2).
+    (T1b-2). It also asks `owned()` about the raw root (`session_state` / `_owner(roots)`), not `owner_of(root)`: with an
+    editor open on a packs/-only Q1 inside P (holding P's lock), `session_state(Q1)` says "none". Writers are still
+    refused by the lock, so no write is lost; T1b-2 makes the lookup use `owner_of`.
   - `engine.project_ownership.project_root` (config.json only) is not an ownership answer: it stays for content
     checks (`engine.tooling.plan_executor` records, the base folder in `engine.console_runtime.handlers_ai`, the
     main-menu nesting check).
   - A packs/-only folder outside a project (a shared content root) owns itself, a folder in no project gets no guard
-    lock, and many writers take no lock (T1c).
+    lock, and many writers take no lock (T1c). In a folder in no project, writers started at `F` and at `F/sub` take
+    different locks (`F` and `F/sub`), and both own `F/sub/x` (older than T1b; T1c).
 - **Do not:**
   - write creator files without the lock: the runtime's room writers (`engine.tooling_runtime.entity_persist`,
     `engine.tooling_runtime.capture_persist`, the console's scene save) don't check it (T1c);

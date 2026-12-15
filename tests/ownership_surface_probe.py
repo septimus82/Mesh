@@ -1,14 +1,14 @@
 """One writing surface, run for real in its own process by ``tests/test_ownership_matrix.py`` (TD3-T1b, #917).
 
-``python tests/ownership_surface_probe.py <surface> <layout_root> <start>...`` calls the surface's real entry (the one the
+``python tests/ownership_surface_probe.py [--held] <surface> <layout_root> <start>...`` calls the surface's real entry (the one the
 CLI, MCP or Studio calls) from each ``start`` folder, in turn, and prints one JSON line per start::
 
     {"start": ..., "refused": bool, "locks": [the folders whose ``.mesh/owner.lock`` it made]}
 
 Nothing is mocked: the lock is the real operating-system lock. ``locks`` are the lock files the call left behind (they are
 never deleted by the engine), which is how the test learns which folder's lock the surface took; the probe removes them
-after each start, so the next one is told apart. The ``holder`` mode instead holds the given folders' locks, as Studio does,
-until its stdin closes.
+after each start, so the next one is told apart (never with ``--held``: see ``main``). The ``holder`` mode instead
+holds the given folders' locks, as Studio does, until its stdin closes.
 """
 
 from __future__ import annotations
@@ -151,21 +151,28 @@ def _holder(layout: Path, roots: list[str]) -> None:
 
 
 def main(argv: list[str]) -> int:
+    """``--held`` (first argument): another process holds locks, so no lock file is ever deleted here (on POSIX that would
+    give the next ``acquire`` a new file the holder's ``flock`` doesn't cover, and nothing would be refused); ``locks`` is
+    then not reported. Without it nothing holds anything, and each start's lock files are removed so the next is told apart."""
+    held_mode = argv[0] == "--held"
+    if held_mode:
+        argv = argv[1:]
     surface, layout = argv[0], Path(argv[1])
     if surface == "holder":
         _holder(layout, argv[2:])
         return 0
     for rel in argv[2:]:
         start = layout / rel
-        for stale in layout.rglob("owner.lock"):
-            with contextlib.suppress(PermissionError):  # (one the holder has locked stays: only the free runs read locks)
+        if not held_mode:
+            for stale in layout.rglob("owner.lock"):
                 stale.unlink()
         try:
             refused = SURFACES[surface](start, layout)
         except Exception as exc:  # noqa: BLE001  # REASON: a surface that fails is reported to the test, which names it
             print(json.dumps({"start": rel, "error": f"{type(exc).__name__}: {exc}"}), flush=True)
             continue
-        locks = sorted(p.parent.parent.relative_to(layout).as_posix() or "." for p in layout.rglob("owner.lock"))
+        locks = [] if held_mode else sorted(
+            p.parent.parent.relative_to(layout).as_posix() or "." for p in layout.rglob("owner.lock"))
         print(json.dumps({"start": rel, "refused": refused, "locks": locks}), flush=True)
     return 0
 
