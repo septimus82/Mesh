@@ -3700,7 +3700,8 @@ def open_studio(window: Any, root: Any, world_file: str | None, scene_path: str 
     taken = None
     before = getattr(window, "studio", None)
     if held is None or not held.held:
-        held = taken = project_ownership.acquire(root, project_ownership.STUDIO, wait=2.0)
+        held = taken = project_ownership.acquire(
+            project_ownership.ownership_root(root), project_ownership.STUDIO, wait=2.0)
     try:
         project = Project.open(root, world_file)
         if project is None:

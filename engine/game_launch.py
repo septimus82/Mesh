@@ -61,7 +61,7 @@ def _run_editor(root: Path, config_path: Path, *, scene_path: str | None, open_t
 
     kind = project_ownership.EDITOR if os.environ.get("MESH_LEGACY_EDITOR") == "1" else project_ownership.STUDIO
     try:
-        held = project_ownership.acquire(root, kind, wait=2.0)
+        held = project_ownership.acquire(project_ownership.ownership_root(root), kind, wait=2.0)
     except project_ownership.OwnedElsewhere as owned:
         print(f"[Mesh][CLI] {owned}")
         return project_ownership.EXIT_OPEN_ELSEWHERE

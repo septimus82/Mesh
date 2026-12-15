@@ -111,7 +111,7 @@ def recover(root: str | Path = ".") -> Doc:
     The project is owned for the moment it takes: if an editor has it open, nothing is removed. Only the record of
     the project at ``root`` is removed, the one project owned here (never another, whatever ``MESH_REPO_ROOT`` says)."""
     try:
-        held = project_ownership.acquire(root, project_ownership.AUTHORING, wait=0.5)
+        held = project_ownership.acquire(project_ownership.ownership_root(root), project_ownership.AUTHORING, wait=0.5)
     except project_ownership.OwnedElsewhere as owned:
         return _fail("project_open", f"Nothing was removed: {owned} Its session record is in use.")
     except project_ownership.OwnershipUnavailable as exc:
@@ -250,7 +250,7 @@ def apply(root: str | Path, changes: list[Doc], *, dry_run: bool = False, title:
         # (#462 R2) Own the project for this write, from before its files are read until they are saved: no Studio
         # can open it meanwhile, and if one has it (it opened since the check above) nothing is read or written.
         try:
-            held = project_ownership.acquire(root, project_ownership.AUTHORING, wait=0.5)
+            held = project_ownership.acquire(project_ownership.ownership_root(root), project_ownership.AUTHORING, wait=0.5)
         except project_ownership.OwnedElsewhere as owned:
             kind = owned.holder.get("kind")
             if kind == project_ownership.AUTHORING:

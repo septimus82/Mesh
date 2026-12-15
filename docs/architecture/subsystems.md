@@ -66,10 +66,20 @@ lives and who owns each decision.
   `engine.project_ownership.acquire`, `engine.project_ownership.ownership_root`,
   `engine.project_ownership.Ownership.owns`, `mesh_cli.write_guard.own_for_write`.
 - **Depends on:** `project_content`, `infra`. Upward today: cli_verify 2 (TD4: `write_guard` uses `engine.tooling`).
-- **Known split ownership:** the owner of a path is `engine.project_ownership.project_root` (nearest
-  `config.json`), a different rule from `engine.repo_root.project_of` (#917; T1b makes one `owner_of`). Acquirers pass
-  the root as given (Studio, `mesh edit`, `engine.authoring_session`) or `ownership_root(...)` (MCP, console AI,
-  `mesh ai`).
+- **One owner function:** whose lock a path takes is `engine.project_ownership.owner_of` (the nearest `config.json`
+  project, else the nearest `packs/` folder, else none; #917 D1). `ownership_root` is it, or the folder itself outside
+  any project. Every acquirer (Studio, `mesh edit`, the live bridge, `engine.authoring_session`, `mesh saves import`,
+  `mesh new --force`, MCP, `mesh ai`, console AI, the write guard, doctor) passes `ownership_root(...)`, and
+  `Ownership.owns` asks `owner_of`: `tests/test_ownership_acquire_contract.py` and `tests/test_ownership_matrix.py`
+  hold that. A lock never moves content or saves: `saves import --project Q` still writes Q's saves.
+- **Known split ownership (what #917 still has):**
+  - Live-session discovery (`engine.mcp_server.live_session_client`) follows `MESH_REPO_ROOT` before an explicit root
+    (T1b-2).
+  - `engine.project_ownership.project_root` (config.json only) is not an ownership answer: it stays for content
+    checks (`engine.tooling.plan_executor` records, the base folder in `engine.console_runtime.handlers_ai`, the
+    main-menu nesting check).
+  - A packs/-only folder outside a project (a shared content root) owns itself, a folder in no project gets no guard
+    lock, and many writers take no lock (T1c).
 - **Do not:**
   - write creator files without the lock: the runtime's room writers (`engine.tooling_runtime.entity_persist`,
     `engine.tooling_runtime.capture_persist`, the console's scene save) don't check it (T1c);

@@ -85,7 +85,7 @@ def _replace_owned(project_dir: Path) -> bool:
     from engine import project_ownership as po  # noqa: PLC0415
 
     try:
-        held = po.acquire(project_dir, po.AUTHORING, wait=0.5)
+        held = po.acquire(po.ownership_root(project_dir), po.AUTHORING, wait=0.5)
     except (po.OwnedElsewhere, po.OwnershipUnavailable) as exc:
         print("[mesh] Error: " + po.refused_write("new --force", exc), file=sys.stderr)
         return False

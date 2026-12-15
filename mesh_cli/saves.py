@@ -109,7 +109,7 @@ def import_saves(folder: Path, project: Path) -> int:
         print(f"[Mesh][Saves] Nothing imported: {source} is the project's own save folder")
         return 1
     try:
-        held = po.acquire(project, po.AUTHORING, wait=0.5)
+        held = po.acquire(po.ownership_root(project), po.AUTHORING, wait=0.5)
     except (po.OwnedElsewhere, po.OwnershipUnavailable) as exc:
         print("[Mesh][Saves] " + po.refused_write("saves import", exc))
         return 1
