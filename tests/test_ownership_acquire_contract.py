@@ -11,6 +11,7 @@ the same.
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
@@ -108,14 +109,16 @@ def violations(source: str, rel: str) -> tuple[list[str], set[tuple[str, str]]]:
     return bad, used
 
 
-def _acquirer_files() -> list[tuple[str, str]]:
+@functools.cache
+def _acquirer_files() -> tuple[tuple[str, str], ...]:
     found = []
     for folder in ("engine", "mesh_cli", "tooling"):
         for path in sorted((REPO / folder).rglob("*.py")):
             rel = path.relative_to(REPO).as_posix()
-            if rel not in SKIP:
-                found.append((rel, path.read_text(encoding="utf-8-sig")))
-    return found
+            source = path.read_text(encoding="utf-8-sig") if rel not in SKIP else ""
+            if "acquire" in source:  # (a file that never says the word can't take a lock: no need to parse it)
+                found.append((rel, source))
+    return tuple(found)
 
 
 def test_every_acquire_passes_the_one_owner() -> None:
