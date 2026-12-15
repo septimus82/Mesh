@@ -32,7 +32,15 @@ def _workspace_root(root: str | Path) -> str:
 
 
 def _resolve_discovery_root(root: str | Path) -> Path:
+    """Where ``root``'s session record may be, beside ``root`` itself. A ``root`` that is given (anything but the
+    default ``"."``) selects the project: its owner (``project_ownership.owner_of``: the one lock's folder, so an editor
+    on a packs/-only Q1 inside P, which holds P's lock, is P's session), and ``MESH_REPO_ROOT`` never overrides it (#917,
+    owner decision D1: an explicit selection beats the environment). With no ``root`` given, the selection
+    (``MESH_REPO_ROOT``), else the project the current folder is in, as ``find_repo_root`` finds it.
+    ponytail: an explicit ``"."`` can't be told from the default, so it counts as not given."""
     raw = Path(root).resolve()
+    if str(root) not in ("", "."):
+        return project_ownership.ownership_root(raw)
     discovered = find_repo_root(raw)
     return (discovered or raw).resolve()
 
@@ -155,7 +163,7 @@ def _verify_session(
     """``(info, health, failure, why)``: the session for ``root`` checked against its discovery record and its own
     ``/health`` answer; ``why`` says, for a person, what didn't check out."""
     raw_root = Path(root).resolve()
-    server_root = _resolve_discovery_root(raw_root)
+    server_root = _resolve_discovery_root(root)
     record_root = raw_root
     info = read_live_session_file(raw_root)
     if not isinstance(info, dict) and raw_root != server_root:
@@ -212,7 +220,7 @@ def session_state(root: str | Path = ".", *, timeout: float = 2.0) -> dict[str, 
     is turned off, or a tool writing the files at this moment) and ``ownership_unknown`` (it can't be told).
     """
     raw_root = Path(root).resolve()
-    records = [session_file_path(p) for p in dict.fromkeys((raw_root, _resolve_discovery_root(raw_root)))]
+    records = [session_file_path(p) for p in dict.fromkeys((raw_root, _resolve_discovery_root(root)))]
     try:
         present = [path for path in records if path.exists()]
     except OSError as exc:
@@ -233,7 +241,7 @@ def session_state(root: str | Path = ".", *, timeout: float = 2.0) -> dict[str, 
             "why": ("an outside tool is writing its files at this moment" if writing else
                     "an editor has it open with no live session to send changes to (it is still starting, or its "
                     "live session is turned off)")}}
-    info, health, failure, why = _verify_session(raw_root, timeout=timeout)
+    info, health, failure, why = _verify_session(root, timeout=timeout)
     if info is not None:
         return {"state": "live", "info": info, "host": str(health.get("host") or "legacy_editor")}
     reason = str((failure or {}).get("reason") or "")
