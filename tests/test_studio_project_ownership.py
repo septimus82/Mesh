@@ -332,6 +332,36 @@ def test_a_record_found_through_mesh_repo_root_only_with_no_root_given_and_recov
     assert authoring_session.recover(other) == {"ok": True, "removed": [str(session_file_path(other))]}
 
 
+def test_an_explicit_root_is_never_proposed_into_the_studio_mesh_repo_root_selects(
+        root: Path, other: Path, studios: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Audit scenario H (#917, D1). Studio B is open and MESH_REPO_ROOT names it. A change for A, named explicitly, is
+    A's: written to A's files (nothing has A open), never staged in B's Studio. With no root given the selection is used."""
+    b = studios(other)
+    monkeypatch.setenv("MESH_REPO_ROOT", str(other))
+    b_files = _files(other)
+    written = authoring_session.apply(root, ADD_SEXTON)
+    assert written["ok"] and "proposed there" not in written.get("note", ""), written
+    assert "Sexton" in _on_disk(root)
+    assert b.ask("state")["pending"] == [] and _files(other) == b_files  # (nothing reached B)
+    assert authoring_session.propose(root, ADD_SEXTON)["reason"] == "studio_not_open"
+    monkeypatch.chdir(root)
+    routed = authoring_session.apply(".", ADD_SEXTON)  # (no root given: the selection, B)
+    assert routed["ok"] and "proposed there" in routed["note"]
+    assert b.ask("state")["pending"] == ["Changes from an AI"]
+
+
+@pytest.mark.slow  # (the matrix of this file's real Studio processes runs in Extended; the test above fails at the base)
+def test_an_editor_on_a_nested_folder_is_its_projects_session(root: Path, studios: Any) -> None:
+    """A Studio open on P holds P's lock. Asked about a packs/-only folder inside P, outside tools see P's session."""
+    inner = root / "sub" / "q1"
+    (inner / "packs").mkdir(parents=True)
+    a = studios(root)
+    state = authoring_session.studio_state(inner)
+    assert state["state"] == "live" and state["info"]["session_id"] == a.start["session_id"]
+    proposed = authoring_session.apply(inner, ADD_SEXTON)  # (so the change goes to P's Studio, not into the files)
+    assert proposed["ok"] and "proposed there" in proposed["note"], proposed
+
+
 # ---------------------------------------------------------------- a Studio that is running but can't be confirmed
 def _cut_short(path: Path) -> None:
     path.write_text(path.read_text(encoding="utf-8")[:40], encoding="utf-8")
