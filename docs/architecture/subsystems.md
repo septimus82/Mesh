@@ -72,12 +72,10 @@ lives and who owns each decision.
   any project. Every acquirer (Studio, `mesh edit`, the live bridge, `engine.authoring_session`, `mesh saves import`,
   `mesh new --force`, MCP, `mesh ai`, console AI, the write guard, doctor) passes `ownership_root(...)`, and
   `Ownership.owns` asks `owner_of`: `tests/test_ownership_acquire_contract.py` and `tests/test_ownership_matrix.py`
-  hold that. A lock never moves content or saves: `saves import --project Q` still writes Q's saves.
+  hold that. A lock never moves content or saves: `saves import --project Q` still writes Q's saves. Live-session lookups
+  (`engine.mcp_server.live_session_client`) use `owner_of(explicit root)`, so an editor on a nested Q1 is P's session, and
+  `MESH_REPO_ROOT` applies only when no root is given (an explicit `"."` counts as not given).
 - **Known split ownership (what #917 still has):**
-  - Live-session discovery (`engine.mcp_server.live_session_client`) follows `MESH_REPO_ROOT` before an explicit root
-    (T1b-2). It also asks `owned()` about the raw root (`session_state` / `_owner(roots)`), not `owner_of(root)`: with an
-    editor open on a packs/-only Q1 inside P (holding P's lock), `session_state(Q1)` says "none". Writers are still
-    refused by the lock, so no write is lost; T1b-2 makes the lookup use `owner_of`.
   - `engine.project_ownership.project_root` (config.json only) is not an ownership answer: it stays for content
     checks (`engine.tooling.plan_executor` records, the base folder in `engine.console_runtime.handlers_ai`, the
     main-menu nesting check).
@@ -324,8 +322,8 @@ lives and who owns each decision.
   `engine.mcp_server.live_session_client.session_state` (authoring's route to a live Studio),
   `engine.live_session_bridge.EditorLiveSessionBridge`.
 - **Depends on:** everything below layer 15. Upward today: cli_verify 2 (TD4).
-- **Known split ownership:** three root rules inside MCP: `_root_path` (no walk-up), discovery through
-  `engine.repo_root.find_repo_root`, and the lock through `ownership_root` (T1b). Two live protocols share one
+- **Known split ownership:** two root rules inside MCP: `_root_path` (no walk-up) and, for discovery and the
+  lock, `ownership_root` (an explicit root; with none given, discovery uses `engine.repo_root.find_repo_root`). Two live protocols share one
   transport.
 - **Do not:** let the server load UI: its forbidden reach is ratcheted (`tooling/dependency_baseline.json`).
 
