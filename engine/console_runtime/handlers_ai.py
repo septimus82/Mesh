@@ -39,7 +39,7 @@ def handle_ai_job(controller: Any, args: list[str]) -> bool:
         controller.log(f"[AI] Failed to load job '{job_path}': {exc}")
         return True
 
-    from engine.editor import project_ownership  # noqa: PLC0415  # (the editor package is heavy: only when writing)
+    from engine import project_ownership  # noqa: PLC0415  # (lazy: only when writing)
     from engine.paths import project_root  # noqa: PLC0415
 
     # (#675: the window's project, not the current folder's: after run_game(project_root=) or a main-menu switch they

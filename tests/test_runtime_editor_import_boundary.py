@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import FrozenSet, Sequence
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ENGINE_ROOT = REPO_ROOT / "engine"
 
@@ -75,8 +77,6 @@ ALLOWED_VIOLATIONS: dict[tuple[str, str], str] = {
     ("engine/input_runtime/capture_runtime.py", "engine.editor_runtime.input"): "Editor runtime input integration",
     ("engine/input_runtime/capture_runtime.py", "engine.editor_runtime.hover_detection"): "Editor runtime hover detection",
     ("engine/input_runtime/capture_runtime.py", "engine.editor.editor_cursor_apply"): "Editor cursor application",
-    # #462 R4: ai_job writes project files, so it owns the project first (R2's OS lock; no editor UI, imported lazily)
-    ("engine/console_runtime/handlers_ai.py", "engine.editor"): "Project ownership lock (engine.editor.project_ownership)",
 }
 
 # Ratchet file for tracking violation count over time: in the session's temporary folder, never the checkout's
@@ -214,6 +214,25 @@ def test_runtime_modules_do_not_import_editor() -> None:
     ])
 
     raise AssertionError("\n".join(lines))
+
+
+@pytest.mark.fast
+def test_allowlist_names_only_imports_that_exist() -> None:
+    """An allowlist entry whose import is gone must be removed (as tests/test_layer_boundaries.py requires)."""
+    found = {v.as_key() for v in _all_violations()}
+    stale = sorted(set(ALLOWED_VIOLATIONS) - found)
+    assert not stale, f"ALLOWED_VIOLATIONS entries whose import no longer exists (remove them): {stale}"
+
+
+def _all_violations() -> list[ImportViolation]:
+    found: list[ImportViolation] = []
+    for runtime_dir in RUNTIME_DIRS:
+        dir_path = ENGINE_ROOT / runtime_dir
+        if dir_path.exists():
+            for py_file in sorted(dir_path.rglob("*.py")):
+                if "__pycache__" not in str(py_file):
+                    found.extend(_scan_file_for_violations(py_file, REPO_ROOT))
+    return found
 
 
 def test_runtime_editor_import_ratchet(tmp_path_factory) -> None:

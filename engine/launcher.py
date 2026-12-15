@@ -267,7 +267,7 @@ class Launcher:
             self.opening["log"].close()
             log_path, self.opening = self.opening["log_path"], None
             self.screen = "home"
-            from engine.editor.project_ownership import EXIT_OPEN_ELSEWHERE  # noqa: PLC0415
+            from engine.project_ownership import EXIT_OPEN_ELSEWHERE  # noqa: PLC0415
 
             if proc.returncode == EXIT_OPEN_ELSEWHERE:  # (#462 R2: one Mesh Studio per project)
                 self.say("That project is already open in Mesh Studio. Use the window that has it: a project can be "

@@ -218,7 +218,7 @@ class Studio(InspectorMixin, SoundMixin):
     def __init__(self, window: Any, project: Project, ownership: Any = None) -> None:
         self.window = window
         self.project = project
-        self.ownership = ownership  # its hold on the project (engine.editor.project_ownership; ``open_studio``)
+        self.ownership = ownership  # its hold on the project (engine.project_ownership; ``open_studio``)
         self.mode = "edit"
         self._editor_audio(True)
         self.selected: str | None = None
@@ -3687,12 +3687,12 @@ def open_studio(window: Any, root: Any, world_file: str | None, scene_path: str 
     """Attach the Studio to ``window`` if ``root`` is a Studio project (it has a world).
 
     Studio owns the project from before it reads it until it closes (#462 R2,
-    ``engine.editor.project_ownership``): the hold the launch already took (``window.project_ownership``), else one
+    ``engine.project_ownership``): the hold the launch already took (``window.project_ownership``), else one
     taken here. Raises ``OwnedElsewhere`` if another Mesh Studio (or a tool writing its files) has the project:
     nothing is read, and nothing of the other's is touched. Never in a native-pixels game process (Studio is laid out
     DPI-unaware only): raises RuntimeError."""
+    from engine import project_ownership  # noqa: PLC0415
     from engine.dpi_bootstrap import native_pixels_active  # noqa: PLC0415
-    from engine.editor import project_ownership  # noqa: PLC0415
 
     if native_pixels_active():
         raise RuntimeError("Mesh Studio can't open in a native-pixels game process; start it with `mesh edit`")

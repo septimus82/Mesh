@@ -544,14 +544,14 @@ def _files_blocked(root: str, tool: str) -> dict[str, Any] | None:
 def _own_for_files(root: str, tool: str) -> tuple[Any, dict[str, Any] | None]:
     """The project at ``root`` owned for ``tool``'s direct write (``Ownership``, None), or (None, why not) (#462 R5).
 
-    The check above says no editor has it open; owning it (R2's lock, ``engine.editor.project_ownership``) is what
+    The check above says no editor has it open; owning it (R2's lock, ``engine.project_ownership``) is what
     makes that still true while the tool reads and writes: a Studio opening meanwhile waits, then is turned away.
     Owned elsewhere (a Studio that opened since the check, another editor, another writer), or ownership that can't
     be established for any reason: refused, nothing read or written.
 
     The project is the one ``root`` is in (``project_ownership.ownership_root``, #462 R4/R5 remediation): a ``root``
     inside a project, an ordinary folder of it, is checked and owned as that project, never as a folder of its own."""
-    from engine.editor import project_ownership  # noqa: PLC0415  # (the editor package is heavy: only when writing)
+    from engine import project_ownership  # noqa: PLC0415  # (lazy: only when writing)
 
     try:
         project = project_ownership.ownership_root(root)

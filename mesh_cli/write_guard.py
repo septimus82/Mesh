@@ -1,7 +1,7 @@
 """One guard for the CLI commands that write a project's files in place (#462 A-04).
 
 Studio, ``author apply``, ``apply-plan`` and the AI/MCP paths own a project while they write it
-(``engine.editor.project_ownership``). The older commands listed here did not, so they could write behind an open Mesh
+(``engine.project_ownership``). The older commands listed here did not, so they could write behind an open Mesh
 Studio. ``dispatch`` asks ``own_for_write`` once, before any handler runs: the command either owns the project of
 every file it writes for its whole run or is refused (non-zero, nothing written). ``apply-plan`` / ``undo-last-plan``
 and ``saves import`` take ownership themselves.
@@ -217,7 +217,7 @@ def own_for_write(args: argparse.Namespace) -> tuple[bool, list[Any]]:
     after), ``(False, [])`` once refused: one of them has another owner, and none is kept."""
     if not writes_project(args):
         return True, []
-    from engine.editor import project_ownership as po  # noqa: PLC0415  # (heavy package: only when writing)
+    from engine import project_ownership as po  # noqa: PLC0415  # (lazy: only when writing)
     from engine.repo_root import project_of  # noqa: PLC0415
 
     # the lock of whoever owns each file's project (#910: a packs/-only one too; inside a config.json one, that one's)

@@ -13,7 +13,7 @@ Both ends of a change go through ``engine.authoring``. What differs is where the
   what to do. Only "no session record at all, and nothing owns the project" counts as closed.
 
 **Who may write (#462 R2).** A project has one writable owner at a time, across processes
-(``engine.editor.project_ownership``: an operating-system lock). Mesh Studio owns it while it is open.
+(``engine.project_ownership``: an operating-system lock). Mesh Studio owns it while it is open.
 ``apply``, writing the files directly, owns it for that one write: it takes the project *before* it reads
 the files and holds it until they are saved, so a Studio can't open in between (it waits a moment, then
 says the project is busy), and if a Studio has it, the write is refused. A second Studio opening or
@@ -35,8 +35,7 @@ from pathlib import Path
 from typing import Any
 from urllib import error, parse
 
-from engine import authoring
-from engine.editor import project_ownership
+from engine import authoring, project_ownership
 from engine.mcp_server.live_session_client import (
     _request_json,
     bad_request_id,

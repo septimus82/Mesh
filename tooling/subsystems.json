@@ -11,9 +11,9 @@
  ],
  "subsystems": [
   {"name": "mcp", "title": "MCP server & live-session bridge", "modules": [
-   "engine.mcp_server", "engine.mcp_server.*", "engine.editor.live_session_bridge", "mesh_cli.mcp_setup"]},
+   "engine.mcp_server", "engine.mcp_server.*", "engine.live_session_bridge", "engine.editor.live_session_bridge", "mesh_cli.mcp_setup"]},
   {"name": "ownership", "title": "Project ownership & write guards", "modules": [
-   "engine.editor.project_ownership", "mesh_cli.write_guard"]},
+   "engine.project_ownership", "engine.editor.project_ownership", "mesh_cli.write_guard"]},
   {"name": "authoring", "title": "Authoring operations", "modules": [
    "engine.authoring", "engine.authoring_session", "engine.project_ops", "engine.ai_ops", "engine.studio_project",
    "engine.project_save", "engine.ai_history", "engine.ai_audit", "engine.ai_bundle", "engine.provenance",

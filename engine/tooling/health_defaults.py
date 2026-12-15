@@ -133,8 +133,10 @@ def fix(world: str | Path) -> list[Finding]:
     project_ownership.OwnedElsewhere / OwnershipUnavailable if it can't, ValueError for a world in no project: nothing
     changed). Each changed file is copied
     to ``.mesh/backups/health-defaults-<time>/`` first."""
-    from engine import json_io
-    from engine.editor import project_ownership  # noqa: PLC0415  # (heavy: only when writing)
+    from engine import (
+        json_io,
+        project_ownership,  # noqa: PLC0415  # (lazy: only when writing)
+    )
 
     root, _ = project_files(world)
     fixed: list[Finding] = []

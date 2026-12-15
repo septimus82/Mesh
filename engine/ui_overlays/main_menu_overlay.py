@@ -413,7 +413,7 @@ class MainMenuOverlay(UIElement):
             return
 
     def _attempt_create_project(self) -> None:
-        from ..editor.project_ownership import project_root  # noqa: PLC0415
+        from ..project_ownership import project_root  # noqa: PLC0415
         from ..project_scaffold import create_project, validate_new_project_target  # noqa: PLC0415
 
         path = Path(self._create_path).expanduser()

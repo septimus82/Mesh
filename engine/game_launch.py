@@ -57,7 +57,7 @@ def launch_editor(
 def _run_editor(root: Path, config_path: Path, *, scene_path: str | None, open_tile_paint: bool) -> int:
     """Own the project (#462 R2: one editor writes a project at a time), then open the editor on it. The project is
     taken before a window exists or a file is read, and let go when the editor has closed."""
-    from engine.editor import project_ownership  # noqa: PLC0415
+    from engine import project_ownership  # noqa: PLC0415
 
     kind = project_ownership.EDITOR if os.environ.get("MESH_LEGACY_EDITOR") == "1" else project_ownership.STUDIO
     try:

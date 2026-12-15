@@ -61,7 +61,7 @@ def _bad_name(name: str) -> str | None:
 
 def _nested_project(root: Path) -> Path | None:
     """The first independent Mesh project below ``root`` (a folder with a config.json), or None; links are not followed."""
-    from engine.editor.project_ownership import PROJECT_MARKER  # noqa: PLC0415
+    from engine.project_ownership import PROJECT_MARKER  # noqa: PLC0415
 
     pending = [root]
     while pending:
@@ -82,7 +82,7 @@ def _replace_owned(project_dir: Path) -> bool:
     """
     import shutil  # noqa: PLC0415
 
-    from engine.editor import project_ownership as po  # noqa: PLC0415
+    from engine import project_ownership as po  # noqa: PLC0415
 
     try:
         held = po.acquire(project_dir, po.AUTHORING, wait=0.5)
