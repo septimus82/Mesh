@@ -312,17 +312,62 @@ def test_recovery_refuses_a_project_open_in_studio_and_touches_no_other(root: Pa
         assert state["state"] == "live" and state["info"]["session_id"] == studio.start["session_id"]
 
 
-def test_a_record_found_through_mesh_repo_root_is_recovered_only_by_naming_its_own_project(
+def test_a_record_found_through_mesh_repo_root_only_with_no_root_given_and_recovered_by_naming_its_own_project(
         root: Path, other: Path, studios: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     crashed = studios(other)  # B's Studio crashed; A has no record of its own
     crashed.kill()
-    monkeypatch.setenv("MESH_REPO_ROOT", str(other))  # (so outside tools asking about A find B's record)
-    refused = authoring_session.apply(root, ADD_SEXTON)
-    assert refused["reason"] == "studio_session_uncertain"  # (ordinary discovery, unchanged: uncertain, refused)
+    monkeypatch.setenv("MESH_REPO_ROOT", str(other))  # (the selection: outside tools asking about no folder find B's record)
+    # (TD3-T1b-2, owner decision D1: an explicit root beats MESH_REPO_ROOT. Was: asking about A found B's record and
+    # refused A's write as uncertain. Now A's own state is A's: nothing has it, so it is written directly.)
+    assert authoring_session.studio_state(root) == {"state": "none"}
+    written = authoring_session.apply(root, ADD_SEXTON)
+    assert written["ok"], written
+    assert "Sexton" in _on_disk(root) and session_file_path(other).is_file()  # (A written; B's record untouched)
+    monkeypatch.chdir(root)
+    refused = authoring_session.apply(".", ADD_SEXTON)  # (no root given: the selection is used, as before)
+    assert refused["reason"] == "studio_session_uncertain"
     assert f'mesh author recover --project "{other.resolve()}"' in refused["message"]  # names B: the record's own project
     assert authoring_session.recover(root) == {"ok": True, "removed": []}  # recovering A removes nothing of B's
     assert session_file_path(other).is_file()
     assert authoring_session.recover(other) == {"ok": True, "removed": [str(session_file_path(other))]}
+
+
+def test_an_explicit_root_is_never_proposed_into_the_studio_mesh_repo_root_selects(
+        root: Path, other: Path, studios: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Audit scenario H (#917, D1). Studio B is open and MESH_REPO_ROOT names it. A change for A, named explicitly, is
+    A's: written to A's files (nothing has A open), never staged in B's Studio. With no root given the selection is used."""
+    b = studios(other)
+    monkeypatch.setenv("MESH_REPO_ROOT", str(other))
+    b_files = _files(other)
+    written = authoring_session.apply(root, ADD_SEXTON)
+    assert written["ok"] and "proposed there" not in written.get("note", ""), written
+    assert "Sexton" in _on_disk(root)
+    assert b.ask("state")["pending"] == [] and _files(other) == b_files  # (nothing reached B)
+    assert authoring_session.propose(root, ADD_SEXTON)["reason"] == "studio_not_open"
+    monkeypatch.chdir(root)
+    routed = authoring_session.apply(".", ADD_SEXTON)  # (no root given: the selection, B)
+    assert routed["ok"] and "proposed there" in routed["note"]
+    assert b.ask("state")["pending"] == ["Changes from an AI"]
+
+
+@pytest.mark.slow  # (a real Studio process more; the explicit-root test above is the default-run slice)
+def test_an_editor_on_a_project_is_not_the_session_of_an_unlisted_nested_folder(root: Path, studios: Any) -> None:
+    """A Studio open on P holds P's lock. A request for a folder of P is P's session. A request for a packs/-only Q1 in P
+    that P doesn't list is not: Q1 is not P's content (D1: sharing a lock never redirects content), so nothing is
+    proposed into P's Studio and nothing is written; it is refused as owned. (Failed at 10f318a5: Q1 was P's session.)"""
+    inner = root / "sub" / "q1"
+    (inner / "packs").mkdir(parents=True)
+    a = studios(root)
+    session = a.start["session_id"]
+    inside = authoring_session.studio_state(root / "scenes")  # (an ordinary folder of P)
+    assert inside["state"] == "live" and inside["info"]["session_id"] == session
+    state = authoring_session.studio_state(inner)
+    assert state["state"] == "uncertain" and state["problem"]["owned"] is True, state
+    before = _files(root)
+    for refused in (authoring_session.apply(inner, ADD_SEXTON), authoring_session.propose(inner, ADD_SEXTON)):
+        assert refused["ok"] is False and refused["reason"] == "studio_session_uncertain", refused
+    assert authoring_session.read_project(inner)["reason"] == "studio_session_uncertain"
+    assert _files(root) == before and a.ask("state")["pending"] == []  # (nothing written, nothing proposed into P)
 
 
 # ---------------------------------------------------------------- a Studio that is running but can't be confirmed

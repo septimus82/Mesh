@@ -16,7 +16,7 @@ from engine.live_session_bridge import (
     read_live_session_file,
     session_file_path,
 )
-from engine.repo_root import find_repo_root
+from engine.repo_root import find_repo_root, nearest_project_root
 
 
 def _failure(reason: str, message: str | None = None, **extra: Any) -> dict[str, Any]:
@@ -32,7 +32,19 @@ def _workspace_root(root: str | Path) -> str:
 
 
 def _resolve_discovery_root(root: str | Path) -> Path:
+    """Where ``root``'s session record may be, beside ``root`` itself. A ``root`` that is given (anything but the
+    default ``"."``) is looked for at its own project (``nearest_project_root``: a packs/-only folder the project above
+    doesn't list is a project of its own), and ``MESH_REPO_ROOT`` never overrides it (#917, owner decision D1: an
+    explicit selection beats the environment). With no ``root`` given, the selection (``MESH_REPO_ROOT``), else the
+    project the current folder is in, as ``find_repo_root`` finds it.
+
+    Sharing a lock never redirects content: an editor on a packs/-only Q1 inside P writes its record at Q1, which the raw
+    root already finds; one on P is not Q1's session, so a request for Q1 is not proposed into it (``session_state`` asks
+    ``owned()`` about the lock's folder, ``owner_of``, so such a request is refused as owned, not guessed at).
+    ponytail: an explicit ``"."`` can't be told from the default, so it counts as not given."""
     raw = Path(root).resolve()
+    if str(root) not in ("", "."):
+        return (nearest_project_root(raw) or raw).resolve()
     discovered = find_repo_root(raw)
     return (discovered or raw).resolve()
 
@@ -155,7 +167,7 @@ def _verify_session(
     """``(info, health, failure, why)``: the session for ``root`` checked against its discovery record and its own
     ``/health`` answer; ``why`` says, for a person, what didn't check out."""
     raw_root = Path(root).resolve()
-    server_root = _resolve_discovery_root(raw_root)
+    server_root = _resolve_discovery_root(root)
     record_root = raw_root
     info = read_live_session_file(raw_root)
     if not isinstance(info, dict) and raw_root != server_root:
@@ -212,13 +224,16 @@ def session_state(root: str | Path = ".", *, timeout: float = 2.0) -> dict[str, 
     is turned off, or a tool writing the files at this moment) and ``ownership_unknown`` (it can't be told).
     """
     raw_root = Path(root).resolve()
-    records = [session_file_path(p) for p in dict.fromkeys((raw_root, _resolve_discovery_root(raw_root)))]
+    records = [session_file_path(p) for p in dict.fromkeys((raw_root, _resolve_discovery_root(root)))]
     try:
         present = [path for path in records if path.exists()]
     except OSError as exc:
         return {"state": "uncertain", "problem": {"reason": "unreadable_live_session", "why": f"it can't be checked ({exc})",
                                                   "discovery": str(records[0])}}
     roots = [path.parent.parent for path in records]
+    owner_root = project_ownership.owner_of(raw_root)  # (the lock's folder: who holds it may be an editor on a parent project)
+    if owner_root is not None and owner_root not in roots:
+        roots.append(owner_root)
     if not present:
         try:
             owner = _owner(roots)
@@ -233,7 +248,7 @@ def session_state(root: str | Path = ".", *, timeout: float = 2.0) -> dict[str, 
             "why": ("an outside tool is writing its files at this moment" if writing else
                     "an editor has it open with no live session to send changes to (it is still starting, or its "
                     "live session is turned off)")}}
-    info, health, failure, why = _verify_session(raw_root, timeout=timeout)
+    info, health, failure, why = _verify_session(root, timeout=timeout)
     if info is not None:
         return {"state": "live", "info": info, "host": str(health.get("host") or "legacy_editor")}
     reason = str((failure or {}).get("reason") or "")

@@ -35,6 +35,10 @@ def _is_own_call(node: ast.AST | None) -> bool:
     return (isinstance(f, ast.Name) and f.id in OWN_RULES) or (isinstance(f, ast.Attribute) and f.attr in OWN_RULES)
 
 
+def _contains_own_call(scope: ast.AST) -> bool:
+    return any(_is_own_call(n) for n in ast.walk(scope))
+
+
 def _dotted(node: ast.AST) -> str:
     if isinstance(node, ast.Name):
         return node.id
@@ -71,7 +75,11 @@ def _root_ok(root: ast.AST | None, scope: ast.AST) -> bool:
         return True
     if not isinstance(root, ast.Name):
         return False
-    values = []
+    values: list[ast.AST | None] = []
+    if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):  # (a parameter is a root of someone else's: not an owner call)
+        args = scope.args
+        if root.id in {a.arg for a in (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg) if a}:
+            values.append(None)
     for node in ast.walk(scope):
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == root.id for t in node.targets):
             values.append(node.value)
@@ -102,7 +110,7 @@ def violations(source: str, rel: str) -> tuple[list[str], set[tuple[str, str]]]:
         name = getattr(scope, "name", "<module>")
         if _root_ok(root, scope):
             continue
-        if (rel, name) in NAMED:
+        if (rel, name) in NAMED and _contains_own_call(scope):  # (its roots are made by an owner function)
             used.add((rel, name))
             continue
         bad.append(f"{rel}:{call.lineno} ({name})")
@@ -160,6 +168,9 @@ CAUGHT = {  # the ways to take a lock by a rule of one's own that the scan must 
     "name assigned from an owner call, then another rule": ("from engine import project_ownership as po\ndef f(x, y):\n"
                                                            "    root = po.ownership_root(x)\n    root = y\n"
                                                            "    return po.acquire(root, 'k')\n"),
+    "parameter normalised on one branch only": (
+        "from engine import project_ownership as po\ndef f(root, c):\n    if c:\n        root = po.ownership_root(root)\n"
+        "    return po.acquire(root, 'k')\n"),
     "keyword root": "from engine import project_ownership as po\ndef f(x):\n    return po.acquire(root=x, kind='k')\n",
 }
 
@@ -173,3 +184,11 @@ def test_the_scan_accepts_an_owner_root() -> None:
 @pytest.mark.parametrize("name", sorted(CAUGHT))
 def test_the_scan_catches(name: str) -> None:
     assert violations(CAUGHT[name], "x.py")[0], name
+
+
+def test_the_named_caller_must_still_call_an_owner_function() -> None:
+    named = ("from engine import project_ownership as po\ndef own_for_write(args, roots):\n"
+             "    return [po.acquire(root, 'k') for root in roots]\n")
+    assert violations(named, "mesh_cli/write_guard.py")[0] == ["mesh_cli/write_guard.py:3 (own_for_write)"]
+    made = named.replace("for root in roots]", "for root in roots if po.ownership_root(root)]")
+    assert violations(made, "mesh_cli/write_guard.py") == ([], {("mesh_cli/write_guard.py", "own_for_write")})
