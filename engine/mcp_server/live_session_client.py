@@ -33,15 +33,18 @@ def _workspace_root(root: str | Path) -> str:
 
 def _resolve_discovery_root(root: str | Path) -> Path:
     """Where ``root``'s session record may be, beside ``root`` itself. A ``root`` that is given (anything but the
-    default ``"."``) selects the project: its owner (``project_ownership.owner_of``: the one lock's folder, so an
-    editor on a packs/-only Q1 inside P, which holds P's lock, is P's session), else the nearest tooling repo above
-    it, and ``MESH_REPO_ROOT`` never overrides it (#917, owner decision D1: an explicit selection beats the
-    environment). With no ``root`` given, the selection (``MESH_REPO_ROOT``), else the project the current folder is
-    in, as ``find_repo_root`` finds it.
+    default ``"."``) is looked for at its own project (``nearest_project_root``: a packs/-only folder the project above
+    doesn't list is a project of its own), and ``MESH_REPO_ROOT`` never overrides it (#917, owner decision D1: an
+    explicit selection beats the environment). With no ``root`` given, the selection (``MESH_REPO_ROOT``), else the
+    project the current folder is in, as ``find_repo_root`` finds it.
+
+    Sharing a lock never redirects content: an editor on a packs/-only Q1 inside P writes its record at Q1, which the raw
+    root already finds; one on P is not Q1's session, so a request for Q1 is not proposed into it (``session_state`` asks
+    ``owned()`` about the lock's folder, ``owner_of``, so such a request is refused as owned, not guessed at).
     ponytail: an explicit ``"."`` can't be told from the default, so it counts as not given."""
     raw = Path(root).resolve()
     if str(root) not in ("", "."):
-        return (project_ownership.owner_of(raw) or nearest_project_root(raw) or raw).resolve()
+        return (nearest_project_root(raw) or raw).resolve()
     discovered = find_repo_root(raw)
     return (discovered or raw).resolve()
 
@@ -228,6 +231,9 @@ def session_state(root: str | Path = ".", *, timeout: float = 2.0) -> dict[str, 
         return {"state": "uncertain", "problem": {"reason": "unreadable_live_session", "why": f"it can't be checked ({exc})",
                                                   "discovery": str(records[0])}}
     roots = [path.parent.parent for path in records]
+    owner_root = project_ownership.owner_of(raw_root)  # (the lock's folder: who holds it may be an editor on a parent project)
+    if owner_root is not None and owner_root not in roots:
+        roots.append(owner_root)
     if not present:
         try:
             owner = _owner(roots)
