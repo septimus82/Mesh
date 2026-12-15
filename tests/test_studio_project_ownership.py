@@ -350,16 +350,24 @@ def test_an_explicit_root_is_never_proposed_into_the_studio_mesh_repo_root_selec
     assert b.ask("state")["pending"] == ["Changes from an AI"]
 
 
-@pytest.mark.slow  # (the matrix of this file's real Studio processes runs in Extended; the test above fails at the base)
-def test_an_editor_on_a_nested_folder_is_its_projects_session(root: Path, studios: Any) -> None:
-    """A Studio open on P holds P's lock. Asked about a packs/-only folder inside P, outside tools see P's session."""
+@pytest.mark.slow  # (a real Studio process more; the explicit-root test above is the default-run slice)
+def test_an_editor_on_a_project_is_not_the_session_of_an_unlisted_nested_folder(root: Path, studios: Any) -> None:
+    """A Studio open on P holds P's lock. A request for a folder of P is P's session. A request for a packs/-only Q1 in P
+    that P doesn't list is not: Q1 is not P's content (D1: sharing a lock never redirects content), so nothing is
+    proposed into P's Studio and nothing is written; it is refused as owned. (Failed at 10f318a5: Q1 was P's session.)"""
     inner = root / "sub" / "q1"
     (inner / "packs").mkdir(parents=True)
     a = studios(root)
+    session = a.start["session_id"]
+    inside = authoring_session.studio_state(root / "scenes")  # (an ordinary folder of P)
+    assert inside["state"] == "live" and inside["info"]["session_id"] == session
     state = authoring_session.studio_state(inner)
-    assert state["state"] == "live" and state["info"]["session_id"] == a.start["session_id"]
-    proposed = authoring_session.apply(inner, ADD_SEXTON)  # (so the change goes to P's Studio, not into the files)
-    assert proposed["ok"] and "proposed there" in proposed["note"], proposed
+    assert state["state"] == "uncertain" and state["problem"]["owned"] is True, state
+    before = _files(root)
+    for refused in (authoring_session.apply(inner, ADD_SEXTON), authoring_session.propose(inner, ADD_SEXTON)):
+        assert refused["ok"] is False and refused["reason"] == "studio_session_uncertain", refused
+    assert authoring_session.read_project(inner)["reason"] == "studio_session_uncertain"
+    assert _files(root) == before and a.ask("state")["pending"] == []  # (nothing written, nothing proposed into P)
 
 
 # ---------------------------------------------------------------- a Studio that is running but can't be confirmed
