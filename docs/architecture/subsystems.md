@@ -84,7 +84,8 @@ lives and who owns each decision.
   from outside: `engine.authoring.apply`, `engine.authoring.operations`, `engine.authoring_session.open_project`,
   `engine.authoring_session.apply`, `engine.studio_project.Project`.
 - **Depends on:** `runtime` and below. Upward today: cli_verify 13 (T2c: the plan executor runs `engine.tooling`
-  commands; TD4; T3f), legacy_editor 12 (TD4), mcp 1 (T1a).
+  commands; TD4; T3f), legacy_editor 12 (TD4),
+  mcp 1 (`engine.authoring_session` -> `engine.mcp_server.live_session_client`, the route to a live Studio).
 - **Known split ownership:**
   - Eight edit catalogues (A-07, T2c): Studio's `_edit` calls into `engine.project_ops`, `engine.ai_ops`, the plan
     executor (`engine.tooling.plan_executor`), the CLI scene writers, legacy editor commands, Creator Mode door ops, and
