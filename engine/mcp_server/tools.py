@@ -551,7 +551,7 @@ def _own_for_files(root: str, tool: str) -> tuple[Any, dict[str, Any] | None]:
 
     The project is the one ``root`` is in (``project_ownership.ownership_root``, #462 R4/R5 remediation): a ``root``
     inside a project, an ordinary folder of it, is checked and owned as that project, never as a folder of its own."""
-    from engine import project_ownership  # noqa: PLC0415  # (the editor package is heavy: only when writing)
+    from engine import project_ownership  # noqa: PLC0415  # (lazy: only when writing)
 
     try:
         project = project_ownership.ownership_root(root)

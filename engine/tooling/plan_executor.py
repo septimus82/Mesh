@@ -488,7 +488,7 @@ class PlanExecutor:
         """S9-D4: a plan's backup and history are kept in the current folder (``.mesh``), where ``undo-last-plan`` and
         ``plan-history`` run there find them. A file of another Mesh project is refused, never changed with its undo
         record in this one: run the command from that project."""
-        from engine.project_ownership import project_root  # noqa: PLC0415  # (heavy package: only when writing)
+        from engine.project_ownership import project_root  # noqa: PLC0415  # (lazy: only when writing)
 
         there, here = project_root(path), project_root(Path.cwd())
         if there is not None and there != here:

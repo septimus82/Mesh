@@ -135,7 +135,7 @@ def fix(world: str | Path) -> list[Finding]:
     to ``.mesh/backups/health-defaults-<time>/`` first."""
     from engine import (
         json_io,
-        project_ownership,  # noqa: PLC0415  # (heavy: only when writing)
+        project_ownership,  # noqa: PLC0415  # (lazy: only when writing)
     )
 
     root, _ = project_files(world)

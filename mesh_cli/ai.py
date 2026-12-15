@@ -87,7 +87,7 @@ def _own_project(command: str) -> Any:
     """The project these commands write (the one the folder they run in is in: ``ownership_root``, wherever inside it
     they start), owned for the whole command (#462 R4), or None
     (said why) if Mesh Studio, another editor or another writer has it, or that can't be told."""
-    from engine import project_ownership  # noqa: PLC0415  # (the editor package is heavy: only when writing)
+    from engine import project_ownership  # noqa: PLC0415  # (lazy: only when writing)
 
     try:
         return project_ownership.acquire(project_ownership.ownership_root(Path.cwd()), project_ownership.AUTHORING, wait=0.5)
