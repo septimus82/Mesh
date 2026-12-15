@@ -450,7 +450,7 @@ def _stage_into_inbox(editor: Any, ops: list[dict[str, Any]]) -> dict[str, Any]:
     bridge = getattr(editor, "live_bridge", None)
     stage = getattr(bridge, "stage_pending_proposal", None) if bridge is not None else None
     if not callable(stage):
-        from engine.editor.live_session_bridge import EditorLiveSessionBridge  # noqa: PLC0415
+        from engine.live_session_bridge import EditorLiveSessionBridge  # noqa: PLC0415
 
         try:
             root = editor._get_repo_root()

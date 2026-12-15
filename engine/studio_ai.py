@@ -1,7 +1,7 @@
 """AI proposals for Mesh Studio: changes from outside (an AI over MCP, a script) that a person reviews.
 
 An outside tool sends a batch of ``engine.authoring`` changes over the loopback live-session
-bridge (``engine.editor.live_session_bridge``, the same transport the legacy editor uses).
+bridge (``engine.live_session_bridge``, the same transport the legacy editor uses).
 Studio never applies them on its own:
 
 - **Staging** checks the batch on a copy of the project, as of the revision the tool read
@@ -116,7 +116,7 @@ class StudioAIHost:
 
     # ------------------------------------------------------------------ bridge lifecycle
     def start(self) -> None:
-        from engine.editor.live_session_bridge import EditorLiveSessionBridge  # noqa: PLC0415
+        from engine.live_session_bridge import EditorLiveSessionBridge  # noqa: PLC0415
 
         # (#462 R2: Mesh Studio's own hold on the project, taken before it read it; without one the bridge takes it)
         self.bridge = EditorLiveSessionBridge(self, self.project.root, ownership=getattr(self.studio, "ownership", None))

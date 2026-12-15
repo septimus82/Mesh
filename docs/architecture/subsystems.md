@@ -49,7 +49,7 @@ lives and who owns each decision.
   state_save 3, runtime 1 (T2a); entities 2, authoring 1, hd2d 1 (T2c, T3f); environment 1 (T3b); monster 1 (TD4).
 - **Known split ownership:**
   - Which project a path belongs to: 5 resolvers (`engine.paths.project_root`, `engine.repo_root.get_repo_root` /
-    `engine.repo_root.find_repo_root` / `engine.repo_root.project_of`, `engine.editor.project_ownership.project_root`,
+    `engine.repo_root.find_repo_root` / `engine.repo_root.project_of`, `engine.project_ownership.project_root`,
     `engine.game_launch.resolve_project_root`, MCP's `engine.mcp_server.tools._root_path`). T1b, then T2a.
   - The current selection is in 5 places: `MESH_REPO_ROOT`, the launched root, the config pin, a `project_ops`
     ContextVar and the cwd (T2a).
@@ -62,19 +62,19 @@ lives and who owns each decision.
 ## Project ownership & write guards (`ownership`)
 
 - **Owns:** one writer per project across processes (an OS lock), and which files a CLI command writes.
-- **Start here:** `engine.editor.project_ownership`, `mesh_cli.write_guard`. Called from outside:
-  `engine.editor.project_ownership.acquire`, `engine.editor.project_ownership.ownership_root`,
-  `engine.editor.project_ownership.Ownership.owns`, `mesh_cli.write_guard.own_for_write`.
+- **Start here:** `engine.project_ownership`, `mesh_cli.write_guard`. Called from outside:
+  `engine.project_ownership.acquire`, `engine.project_ownership.ownership_root`,
+  `engine.project_ownership.Ownership.owns`, `mesh_cli.write_guard.own_for_write`.
 - **Depends on:** `project_content`, `infra`. Upward today: cli_verify 2 (TD4: `write_guard` uses `engine.tooling`).
-- **Known split ownership:** the owner of a path is `engine.editor.project_ownership.project_root` (nearest
+- **Known split ownership:** the owner of a path is `engine.project_ownership.project_root` (nearest
   `config.json`), a different rule from `engine.repo_root.project_of` (#917; T1b makes one `owner_of`). Acquirers pass
   the root as given (Studio, `mesh edit`, `engine.authoring_session`) or `ownership_root(...)` (MCP, console AI,
   `mesh ai`).
 - **Do not:**
   - write creator files without the lock: the runtime's room writers (`engine.tooling_runtime.entity_persist`,
     `engine.tooling_runtime.capture_persist`, the console's scene save) don't check it (T1c);
-  - import the lock at module level outside `engine/editor`: the package is heavy, so callers import it lazily until
-    T1a moves it out.
+  - import the lock through `engine.editor.project_ownership` in new code: it is a shim for the old path (kept through
+    TD4); use `engine.project_ownership`, which loads no legacy-editor module.
 
 ## Authoring operations (`authoring`)
 
@@ -119,8 +119,8 @@ lives and who owns each decision.
 - **Start here:** `engine.editor_controller`, `engine.command_palette`. Called from outside:
   `engine.editor_controller.EditorModeController`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 10 (TD4: mostly `engine.tooling_runtime`).
-- **Known split ownership:** it hosts two services that aren't the editor, the ownership lock and the live-session
-  bridge (T1a). The runtime, input, authoring, the CLI, UI and the public API import it 95 times (TD4, A-11).
+- **Known split ownership:** the ownership lock and the live-session bridge were moved out (T1a); their old paths here
+  are shims. The runtime, input, authoring, the CLI, UI and the public API import it 95 times (TD4, A-11).
 - **Do not:** add features here; the editor is Studio, and legacy features are Studio's migration backlog. Don't add an
   import of it from the runtime, MCP or the CLI: `tests/test_layer_boundaries.py` refuses new ones.
 
@@ -305,9 +305,9 @@ lives and who owns each decision.
 - **Owns:** the MCP tools (read, `apply_changes` / `propose_changes`, legacy `apply_ops`, `live_*`, play-test), the
   live-session client, and the bridge that Studio and the legacy editor serve.
 - **Start here:** `engine.mcp_server.tools`, `engine.mcp_server.live_session_client`,
-  `engine.editor.live_session_bridge`. Called from outside: `engine.mcp_server.server.main` (`mesh mcp`),
+  `engine.live_session_bridge`. Called from outside: `engine.mcp_server.server.main` (`mesh mcp`),
   `engine.mcp_server.live_session_client.session_state` (authoring's route to a live Studio),
-  `engine.editor.live_session_bridge.EditorLiveSessionBridge`.
+  `engine.live_session_bridge.EditorLiveSessionBridge`.
 - **Depends on:** everything below layer 15. Upward today: cli_verify 2 (TD4).
 - **Known split ownership:** three root rules inside MCP: `_root_path` (no walk-up), discovery through
   `engine.repo_root.find_repo_root`, and the lock through `ownership_root` (T1b). Two live protocols share one
@@ -366,8 +366,9 @@ the slice that splits it.
   owners: the live-sprite edits are bound into the runtime's `SceneController` (T2c classifies them, T3a unbinds
   them); the plan family is the AI-plan catalogue the CLI calls (T2c).
 - `engine.studio_project`: `authoring`. It is the UI-free `Project` model, misnamed.
-- `engine.editor.project_ownership`: `ownership`. `engine.editor.live_session_bridge`: `mcp`. T1a moves both out of
-  the editor package.
+- `engine.project_ownership`: `ownership`. `engine.live_session_bridge`: `mcp`. T1a moved both out of
+  the editor package; `engine.editor.project_ownership` and `engine.editor.live_session_bridge` are one-line shims
+  (the same module objects, kept through TD4), mapped to the same subsystems.
 - `engine.game_parts.input_router`, `engine.game_runtime.input_dispatch`, `engine.services.input_service`: `input`
   (bound onto the window, but they route input). `engine.game_parts.audio_coordinator`: `audio`.
 - `engine.services.persistence_service`: `runtime`, not state_save: it loads rooms, writes authored rooms and keeps

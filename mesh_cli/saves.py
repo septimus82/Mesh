@@ -8,7 +8,7 @@ are never changed, and nothing in the project is overwritten (a name already tak
 ``<name>_2``...); a file the save folder already holds, byte for byte, is skipped as already imported (a second run
 copies nothing). Each file is checked as the game reads it (a save slot by its restore policy; an older ``save_1`` /
 ``quick`` save by its own loader); one that doesn't read is skipped, named. The project is owned while it copies
-(``engine.editor.project_ownership``: refused while Mesh Studio or a tool has it).
+(``engine.project_ownership``: refused while Mesh Studio or a tool has it).
 """
 
 from __future__ import annotations
@@ -93,7 +93,7 @@ def _digest(path: Path) -> str:
 
 
 def import_saves(folder: Path, project: Path) -> int:
-    from engine.editor import project_ownership as po  # noqa: PLC0415
+    from engine import project_ownership as po  # noqa: PLC0415
     from engine.schema_validation import SchemaValidationError  # noqa: PLC0415
 
     source = folder.expanduser().resolve()

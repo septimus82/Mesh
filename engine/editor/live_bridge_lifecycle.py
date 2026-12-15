@@ -22,7 +22,7 @@ def maybe_start_live_bridge(editor: Any) -> None:
                 logger.warning("[Editor][LiveBridge] Failed to refresh live session discovery: %s", exc)
         return
     try:
-        from engine.editor.live_session_bridge import EditorLiveSessionBridge  # noqa: PLC0415
+        from engine.live_session_bridge import EditorLiveSessionBridge  # noqa: PLC0415
 
         workspace_root = _workspace_root_for_editor(editor)
         # (#462 R2: the hold the launch took on the project, if this editor was launched on it; else the bridge's own)

@@ -92,7 +92,6 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-mcp", "engine.authoring_session", "engine.mcp_server.live_session_client"):
         "A-08: authoring reaches live Studio through the MCP live-session client",
     ("core-no-editor", "engine.ai_ops", "engine.editor_palette"): "A-11: AIOps reads the legacy palette",
-    ("core-no-editor", "engine.authoring_session", "engine.editor.project_ownership"): "A-08: ownership lock lives in editor",
     ("core-no-editor", "engine.game", "engine.editor_controller"): "A-11: the GameWindow builds EditorModeController",
     ("core-no-editor", "engine.input_runtime.capture_focus_query", "engine.editor.editor_panels_query"):
         "A-11: focus check asks the editor panels",
@@ -110,19 +109,12 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
         "hit_flash", "item_editor_overlay", "light_occluder_editor", "minimap", "prefab_editor_overlay",
         "problems_panel_overlay", "project_explorer_overlay", "proposal_inbox_overlay", "providers", "room_name_card",
         "scene_browser_overlay", "scene_switcher_overlay", "transition_fade", "undo_history_overlay")},
-    ("mcp-no-editor", "engine.mcp_server.live_session_client", "engine.editor.live_session_bridge"):
-        "A-08: the live-session bridge lives in the editor package",
-    ("mcp-no-editor", "engine.mcp_server.live_session_client", "engine.editor.project_ownership"):
-        "A-08: the ownership lock lives in the editor package",
     **{("tooling-no-cli", f"engine.tooling.{m}", "mesh_cli.version_info"): "A-09: version reader belongs in engine"
        for m in ("build_demo_command", "dist_command", "generate_docs", "project_index")},
 }
-_OWNERSHIP = "A-08: the ownership lock lives in the editor package"
 _INPUT = "A-11: the capture router reaches the legacy editor's input"
 ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-studio", "engine.game_launch", "engine.studio"): "A-21: the launcher opens Studio, only when asked",
-    **{("core-no-editor", f"engine.{m}", "engine.editor.project_ownership"): _OWNERSHIP
-       for m in ("console_runtime.handlers_ai", "game_launch", "launcher")},
     **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.{m}"): _UI_DISPATCHER for m in (
         "ui_overlays.context_menu_overlay", "ui_overlays.menu_bar_overlay", "ui_overlays.editor_feedback_overlay",
         "editor.editor_item_editor_controller", "editor.editor_prefab_editor_controller",
@@ -143,9 +135,6 @@ ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-editor", "engine.singletons", "engine.editor_runtime.input"): "A-12: the singleton reset hub",
     ("core-no-cli", "engine.content_audit", "mesh_cli.content_integrity"):
         "TD3-T3f: the content audit runs the CLI's integrity check (import_module)",
-    ("mcp-no-editor", "engine.mcp_server.tools", "engine.editor.project_ownership"): _OWNERSHIP,
-    **{("cli-no-editor", f"mesh_cli.{m}", "engine.editor.project_ownership"): _OWNERSHIP
-       for m in ("ai", "blank_project", "saves", "write_guard")},
     ("cli-no-editor", "mesh_cli.debug", "engine.editor.debug_bundle_diff_model"):
         "A-11: `mesh debug` diffs bundles with the editor's model",
     ("cli-no-editor", "mesh_cli.verify", "engine.ui_overlays.providers"):

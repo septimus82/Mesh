@@ -7,7 +7,7 @@ from engine.tooling.explain import ExplainRunner
 
 def _fix_health_defaults(world: str | None) -> int:
     """``--fix-health-defaults``: the one thing doctor writes, and only when asked (#651, owner decision D12)."""
-    from engine.editor import project_ownership  # noqa: PLC0415
+    from engine import project_ownership  # noqa: PLC0415
 
     target, err = DoctorRunner()._resolve_target_path(world)
     if err or target is None:

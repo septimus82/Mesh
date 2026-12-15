@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 from urllib import error, parse, request
 
-from engine.editor import project_ownership
-from engine.editor.live_session_bridge import (
+from engine import project_ownership
+from engine.live_session_bridge import (
     LOOPBACK_HOST,
     REQUEST_ID,
     SESSION_SCHEMA_VERSION,
@@ -200,7 +200,7 @@ def session_state(root: str | Path = ".", *, timeout: float = 2.0) -> dict[str, 
 
     ``state`` is ``"live"`` once an editor's session for it is verified (``info``, and ``host``: ``mesh_studio`` or
     another editor); ``"none"`` only when there is no session record for it at all (an editor that closes removes
-    its record) **and nothing owns the project** (#462 R2, ``engine.editor.project_ownership``); otherwise
+    its record) **and nothing owns the project** (#462 R2, ``engine.project_ownership``); otherwise
     ``"uncertain"``, with ``problem`` (the reason, ``why``, the record's path, and ``owned``: whether an editor or a
     tool holds the project now, None if that can't be told). A record that can't be read or verified (malformed, no
     answer, a timeout, another session or project folder) isn't proof the editor is closed.
