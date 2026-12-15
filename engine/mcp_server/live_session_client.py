@@ -33,8 +33,8 @@ def _workspace_root(root: str | Path) -> str:
 
 def _resolve_discovery_root(root: str | Path) -> Path:
     """Where ``root``'s session record may be, beside ``root`` itself. A ``root`` that is given (anything but the
-    default ``"."``) selects the project: its owner (``project_ownership.owner_of``: the one lock's folder, so an editor
-    on a packs/-only Q1 inside P, which holds P's lock, is P's session), else the nearest tooling repo above it, and ``MESH_REPO_ROOT`` never overrides it (#917,
+    default ``"."``) selects the project: its owner (``project_ownership.owner_of``: the one lock's folder, so an
+    editor on a packs/-only Q1 inside P, which holds P's lock, is P's session), else the nearest tooling repo above it, and ``MESH_REPO_ROOT`` never overrides it (#917,
     owner decision D1: an explicit selection beats the environment). With no ``root`` given, the selection
     (``MESH_REPO_ROOT``), else the project the current folder is in, as ``find_repo_root`` finds it.
     ponytail: an explicit ``"."`` can't be told from the default, so it counts as not given."""
