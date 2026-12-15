@@ -312,13 +312,20 @@ def test_recovery_refuses_a_project_open_in_studio_and_touches_no_other(root: Pa
         assert state["state"] == "live" and state["info"]["session_id"] == studio.start["session_id"]
 
 
-def test_a_record_found_through_mesh_repo_root_is_recovered_only_by_naming_its_own_project(
+def test_a_record_found_through_mesh_repo_root_only_with_no_root_given_and_recovered_by_naming_its_own_project(
         root: Path, other: Path, studios: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     crashed = studios(other)  # B's Studio crashed; A has no record of its own
     crashed.kill()
-    monkeypatch.setenv("MESH_REPO_ROOT", str(other))  # (so outside tools asking about A find B's record)
-    refused = authoring_session.apply(root, ADD_SEXTON)
-    assert refused["reason"] == "studio_session_uncertain"  # (ordinary discovery, unchanged: uncertain, refused)
+    monkeypatch.setenv("MESH_REPO_ROOT", str(other))  # (the selection: outside tools asking about no folder find B's record)
+    # (TD3-T1b-2, owner decision D1: an explicit root beats MESH_REPO_ROOT. Was: asking about A found B's record and
+    # refused A's write as uncertain. Now A's own state is A's: nothing has it, so it is written directly.)
+    assert authoring_session.studio_state(root) == {"state": "none"}
+    written = authoring_session.apply(root, ADD_SEXTON)
+    assert written["ok"], written
+    assert "Sexton" in _on_disk(root) and session_file_path(other).is_file()  # (A written; B's record untouched)
+    monkeypatch.chdir(root)
+    refused = authoring_session.apply(".", ADD_SEXTON)  # (no root given: the selection is used, as before)
+    assert refused["reason"] == "studio_session_uncertain"
     assert f'mesh author recover --project "{other.resolve()}"' in refused["message"]  # names B: the record's own project
     assert authoring_session.recover(root) == {"ok": True, "removed": []}  # recovering A removes nothing of B's
     assert session_file_path(other).is_file()
