@@ -241,6 +241,12 @@ def get_repo_root(
     return Path.cwd().resolve()
 
 
+def nearest_project_root(start: Path) -> Optional[Path]:
+    """The nearest project or tooling repo at or above ``start`` (a file: its folder), whatever ``MESH_REPO_ROOT`` says:
+    for a caller that was given a folder, so that the environment's selection must not replace it (#917, D1)."""
+    return _walk_up_for_markers(start if start.is_dir() else start.parent)
+
+
 def find_repo_root(start: Optional[Path] = None) -> Optional[Path]:
     """The root of the project (or tooling repo) being worked on, else None: the selection (``MESH_REPO_ROOT``, as
     given: ``_selection``), else the nearest one at or above ``start`` (default: the current folder).
@@ -252,5 +258,4 @@ def find_repo_root(start: Optional[Path] = None) -> Optional[Path]:
     if selected is not None:
         return selected
 
-    probe = start or Path.cwd()
-    return _walk_up_for_markers(probe if probe.is_dir() else probe.parent)
+    return nearest_project_root(start or Path.cwd())

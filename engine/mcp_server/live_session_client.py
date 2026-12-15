@@ -16,7 +16,7 @@ from engine.live_session_bridge import (
     read_live_session_file,
     session_file_path,
 )
-from engine.repo_root import find_repo_root
+from engine.repo_root import find_repo_root, nearest_project_root
 
 
 def _failure(reason: str, message: str | None = None, **extra: Any) -> dict[str, Any]:
@@ -34,13 +34,13 @@ def _workspace_root(root: str | Path) -> str:
 def _resolve_discovery_root(root: str | Path) -> Path:
     """Where ``root``'s session record may be, beside ``root`` itself. A ``root`` that is given (anything but the
     default ``"."``) selects the project: its owner (``project_ownership.owner_of``: the one lock's folder, so an editor
-    on a packs/-only Q1 inside P, which holds P's lock, is P's session), and ``MESH_REPO_ROOT`` never overrides it (#917,
+    on a packs/-only Q1 inside P, which holds P's lock, is P's session), else the nearest tooling repo above it, and ``MESH_REPO_ROOT`` never overrides it (#917,
     owner decision D1: an explicit selection beats the environment). With no ``root`` given, the selection
     (``MESH_REPO_ROOT``), else the project the current folder is in, as ``find_repo_root`` finds it.
     ponytail: an explicit ``"."`` can't be told from the default, so it counts as not given."""
     raw = Path(root).resolve()
     if str(root) not in ("", "."):
-        return project_ownership.ownership_root(raw)
+        return (project_ownership.owner_of(raw) or nearest_project_root(raw) or raw).resolve()
     discovered = find_repo_root(raw)
     return (discovered or raw).resolve()
 
