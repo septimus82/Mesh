@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from engine.logging_tools import get_logger
+from engine.repo_root import project_of
 
 LOCK_RELATIVE_PATH = Path(".mesh") / "owner.lock"
 _LOCKED_AT = 1 << 30  # Windows locks a byte range: this byte, far past the note, so the note stays readable
@@ -130,8 +131,8 @@ def _note(fd: int) -> dict[str, Any]:
 class Ownership:
     """A project owned: held until ``release`` (or until this process ends, however it ends).
 
-    ``project``: what the lock was the lock of when taken: ``root`` if it was a Mesh project then, else None (a
-    folder in no project, or not a project's root). Never rediscovered: a ``config.json`` added or removed since
+    ``project``: what the lock was the lock of when taken: ``root`` if it was a project's owner then (``owner_of``),
+    else None (a folder in no project, or not a project's root). Never rediscovered: a ``config.json`` added or removed since
     doesn't change what this lock covers (``owns``)."""
 
     def __init__(self, root: Path, kind: str, fd: int, project: Path | None = None) -> None:
@@ -197,7 +198,7 @@ def acquire(root: str | Path, kind: str, *, wait: float = 0.0) -> Ownership:
         os.write(fd, json.dumps({"kind": kind, "pid": os.getpid(), "since": time.time()}).encode("utf-8"))
     except OSError as exc:  # (the note is for messages: owning the project doesn't depend on it)
         logger.warning("[Mesh][Ownership] the note in %s couldn't be written: %s", path, exc)
-    return Ownership(root, kind, fd, root if (root / PROJECT_MARKER).is_file() else None)
+    return Ownership(root, kind, fd, root if owner_of(root) == root else None)
 
 
 def owned(root: str | Path, *, wait: float = 0.25) -> dict[str, Any] | None:
@@ -240,18 +241,30 @@ def project_root(path: str | Path) -> Path | None:
     return next((folder for folder in (target, *target.parents) if (folder / PROJECT_MARKER).is_file()), None)
 
 
+def owner_of(path: str | Path) -> Path | None:
+    """The one answer to "whose project is ``path``", for every lock, ``owns`` and writer (#917, owner decision D1).
+
+    - Inside a config.json project: that project (the nearest ``config.json``), whatever packs/-only folders lie
+      between: such a folder is part of the project that holds it.
+    - Otherwise the nearest folder holding ``packs/`` (``repo_root.project_of``: a standalone project is one unit
+      whichever folder inside it a writer starts in; packs/ inside packs/: the nearest wins).
+    - None: in no project at all.
+
+    Never changes what a config.json project's own files answer. Selection, content and save location are not this:
+    a lock shared with another folder never redirects where that folder's files are read or written."""
+    return project_root(path) or project_of(path)
+
+
 def ownership_root(start: str | Path) -> Path:
-    """Whose lock a writer working from the folder ``start`` takes: the project ``start`` is in, wherever inside it the
-    writer started, so every writer of one project takes one lock. Outside any project (no editor can open it):
-    ``start`` itself."""
-    folder = Path(start).expanduser().resolve()
-    return project_root(folder) or folder
+    """Whose lock a writer working from the folder ``start`` takes: ``owner_of(start)``, so every writer of one
+    project takes one lock. In no project at all (no editor can open it): ``start`` itself."""
+    return owner_of(start) or Path(start).expanduser().resolve()
 
 
 def in_project(root: str | Path, target: str | Path, project: Path | None) -> bool:
     """Whether ``target`` (resolved) is a file of what a lock on ``root`` covers: inside ``root``, and its project now
-    (``project_root``) the one the lock was taken as (``project``: ``Ownership.project``, captured then; never
+    (``owner_of``) the one the lock was taken as (``project``: ``Ownership.project``, captured then; never
     rediscovered from ``root``). So not in a project nested in it, and not once ``root`` stopped being a project
     (its files are its parent's now) or became one. Writers ask ``Ownership.owns``."""
     owned, resolved = Path(root).resolve(), Path(target).expanduser().resolve()
-    return resolved.is_relative_to(owned) and project_root(resolved) == (Path(project).resolve() if project else None)
+    return resolved.is_relative_to(owned) and owner_of(resolved) == (Path(project).resolve() if project else None)

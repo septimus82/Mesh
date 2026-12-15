@@ -187,7 +187,8 @@ class EditorLiveSessionBridge:
         if self._ownership is None or not self._ownership.held:
             kind = (project_ownership.STUDIO if getattr(self.editor, "host_kind", "") == project_ownership.STUDIO
                     else project_ownership.EDITOR)
-            self._ownership = project_ownership.acquire(self.workspace_root, kind, wait=2.0)
+            self._ownership = project_ownership.acquire(
+                project_ownership.ownership_root(self.workspace_root), kind, wait=2.0)
             self._owns_here = True
         try:
             return self._start_owned(write_discovery)
