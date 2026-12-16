@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from engine.swallowed_exceptions import _log_swallow
+from engine.window_pause import set_paused
 
 BuildPopen = Callable[..., subprocess.Popen[str]]
 OpenFolder = Callable[[str], None]
@@ -130,7 +131,7 @@ class EditorBuildController:
 
     def _set_window_paused(self, value: bool) -> None:
         try:
-            self._editor.window.paused = bool(value)
+            set_paused(self._editor.window, value, "editor build/preview")
         except Exception:
             _log_swallow("EDIT-BUILD-004", "engine/editor/editor_build_controller.py pause failed")
 

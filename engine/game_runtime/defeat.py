@@ -20,6 +20,7 @@ from engine.log_utils import get_logger
 from engine.paths import resolve_path
 from engine.scene_runtime import room_memory
 from engine.scene_runtime.transitions import _resolve_scene_path, fade_target
+from engine.window_pause import set_paused
 
 logger = get_logger(__name__)
 
@@ -138,4 +139,4 @@ def show_game_over(window: Any) -> None:
     window.game_over = True
     window.game_over_screen.visible = True
     window.game_over_screen.space_was_down = None  # (a SPACE held from the death isn't a retry)
-    window.paused = True
+    set_paused(window, True, "game over screen")

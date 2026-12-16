@@ -502,9 +502,6 @@ class EditorProjectExplorerActionsController:
 
     def prompt_move_destination(self, on_confirm) -> bool:
         """Prompt for destination folder and call on_confirm with selected path."""
-        handler = getattr(self._editor.window, "project_explorer_move_prompt", None)
-        if callable(handler):
-            return bool(handler(on_confirm))
         self._emit_feedback("Safe Move: Select specific folder logic pending UI", severity="warning")
         return False
 

@@ -16,6 +16,7 @@ from engine.logging_tools import get_logger
 from engine.text_draw import TextCache, draw_text_cached
 from engine.ui.menu_toolkit import MenuStackOverlay, SelectableItem, SelectableListScreen
 from engine.ui_overlays.common import UIElement, _draw_tb_rectangle_filled, _draw_tb_rectangle_outline
+from engine.window_pause import set_paused
 
 from .battle_audio import BattleAudioPlayback
 from .battle_controller import BattleLogEntry, BattleResult, MonsterBattleController, OpponentActionProvider
@@ -685,7 +686,7 @@ class MonsterBattleMode:
         self._begin_battle_audio()
         self._register_overlay(self.overlay)
         self.active = True
-        self.window.paused = True
+        set_paused(self.window, True, "monster battle start")
         self.window.monster_battle_mode_active = True
         if self.companion_mode:
             self._run_companion_monster_turn()
@@ -1110,7 +1111,7 @@ class MonsterBattleMode:
         self._companion_instance_id = None
         self.active = False
         self.window.monster_battle_mode_active = False
-        self.window.paused = self._prior_paused
+        set_paused(self.window, self._prior_paused, "monster battle end")
         return final_result
 
     def _register_overlay(self, overlay: MonsterBattleOverlay) -> None:

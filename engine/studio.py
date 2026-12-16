@@ -71,6 +71,7 @@ from engine.studio_ui import (
     make_button,
     set_app_icon,
 )
+from engine.window_pause import set_paused
 from engine.world_controller import WorldController
 
 TOP_H, STATUS_H, LEFT_W, RIGHT_W = 44, 26, 230, 330
@@ -408,7 +409,7 @@ class Studio(InspectorMixin, SoundMixin):
             self.room_error = (f"{label} can't be shown ({'; '.join(err.errors[:3])}); your rooms and unsaved changes "
                                "are kept.")
             self._report_room(err, self.room_error)
-        self.window.paused = True
+        set_paused(self.window, True, "studio room shown")
         self.tilesets = self.project.room_tilesets()
         self.sheet = min(self.sheet, max(0, len(self.tilesets) - 1))
         self._fade_overhead()
@@ -1209,7 +1210,7 @@ class Studio(InspectorMixin, SoundMixin):
             self._play_failed(err)
             return
         self.room_error = None  # (its room was entered: no edit-time failure said over the play-test)
-        self.window.paused = False
+        set_paused(self.window, False, "studio play-test")
         self._fade_overhead()
         self._build_play_ui()
         self.play_ui.enable()

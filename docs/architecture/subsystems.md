@@ -214,6 +214,13 @@ lives and who owns each decision.
   - "launch mode / dev / editing" has 7 signals and no owner; the policy is in `engine.action_runtime.registry`;
   - one `window.load_scene` is 7 hops through 6 files, and `GameWindow` / `SceneController` get 109 + 13 parts bound
     on at import time (T3a).
+- **Window access (TD3-T2b):** `window.paused` is written only by `engine.window_pause.set_paused(window, paused,
+  reason)` (the reason is logged, never acted on); reads stay `window.paused`. `tests/test_window_access_ratchet.py`
+  holds exact baselines for `window` parameters typed `Any`/unannotated and for `getattr/hasattr/setattr(window, "x")`
+  sites; both may only fall (a PR that lowers one lowers the constant). A window name that is read but never set in
+  the engine is either set by a game or project's own Python (an extension point: keep the read, list it below) or
+  dead (delete it). Extension points today: none confirmed; `particle_system`, `particle_seed`, `dialogue_box`, `ui`
+  and `solid_sprites` are fallbacks after the real lookup (`tests/test_fake_only_window_attributes.py`).
 - **Do not:** call `scene_controller` private members (`_ensure_entity_data_dict`, `_apply_entity_mutation`, ...; T3a
   publishes them), or expect mypy to check `scene_controller_parts` (they are `# mypy: ignore-errors`).
 
