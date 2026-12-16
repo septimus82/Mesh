@@ -45,8 +45,12 @@ def _launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, editor: bool) ->
     """A launch on A, A's crate collected in its room. ``editor``: the legacy editor open (F4); else closed, with no project
     pinned as the launched one (the state in which the main menu's project browser switches projects)."""
     window, a, b = launch_window(tmp_path, monkeypatch, editor=editor)
-    crate = next(s for s in window.scene_controller.all_sprites if getattr(s, "mesh_id", None) == "crate_a")
-    crate.remove_from_sprite_lists()  # (collected in A's room: room memory would record it on leaving)
+    try:
+        crate = next(s for s in window.scene_controller.all_sprites if getattr(s, "mesh_id", None) == "crate_a")
+        crate.remove_from_sprite_lists()  # (collected in A's room: room memory would record it on leaving)
+    except StopIteration:
+        _dispose(window)
+        raise
     return window, a, b
 
 
@@ -115,6 +119,27 @@ def test_the_editor_open_switch_is_refused_and_saving_stays_a_only(tmp_path: Pat
         assert window.editor_controller.active is True
         assert not any("loads when the editor closes" in toast for toast in window.player_hud.active_toasts())
         _assert_a_untouched_and_saves_a(window, a, b)
+    finally:
+        _close(window)
+
+
+def test_a_start_room_that_never_loads_keeps_saving_refused_until_a_room_of_the_project_loads(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What the cancelled start room also pinned, reachable with the editor closed: B's start room never loads (here it is
+    unreadable; the same state when B has no start scene or ``_reset_session`` fails). The guard must hold across frames with
+    A's room still built; New Game then loads a room of B, which clears it, and the save is B's only."""
+    window, _a, b = _launch(tmp_path, monkeypatch, editor=False)
+    try:
+        good = (b / "scenes" / "start.json").read_text(encoding="utf-8")
+        (b / "scenes" / "start.json").write_text("{ not json", encoding="utf-8")
+        assert window.main_menu_overlay._apply_project_root(str(b)) is True
+        _assert_refused_while_a_room_is_built(window, b)
+        _settle(window)  # (the start room is asked for and fails: nothing of B is loaded)
+        _assert_refused_while_a_room_is_built(window, b)  # (still pending, still A's room, still refused)
+        (b / "scenes" / "start.json").write_text(good, encoding="utf-8")
+        window.main_menu_overlay._handle_start_game_impl()  # (New Game: B's start room)
+        _settle(window)
+        _assert_saves_b_only(window, b)
     finally:
         _close(window)
 

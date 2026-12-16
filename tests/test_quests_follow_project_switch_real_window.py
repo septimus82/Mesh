@@ -64,20 +64,26 @@ def _launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, editor: bool) ->
     config = load_config(str(a / "config.json"))
     config.tour_completed = True  # (a returning user: the first-launch tour takes Enter)
     window = GameWindow(width=320, height=200, title=config.title, vsync=False, config=config)
-    window._allow_dispatch_event = True  # (pyglet queues a hidden window's events outside its own loop otherwise)
-    window.load_scene("scenes/start.json")
-    if window.main_menu_overlay.visible:
-        window.main_menu_overlay.close()
-    # (the switch is reachable only when no project is pinned as the launched one: that is when ``MainMenuOverlay.
-    # _should_show_project_browser`` shows the project browser (``GameWindow`` pins A here). Unpinned also for the editor
-    # open, where the old editor exemption made the pin irrelevant: so a refusal there is D-8's, not the launch block's.)
-    clear_launched_project_root()
-    assert window.main_menu_overlay._should_show_project_browser() is True  # (editor open: always)
-    if editor:
-        key = optional_arcade.arcade.key
-        window.dispatch_event("on_key_press", key.F4, 0)
-        window.dispatch_event("on_key_release", key.F4, 0)
-        assert window.editor_controller.active is True
+    ready = False
+    try:  # (a failure here must not leave the hidden window open)
+        window._allow_dispatch_event = True  # (pyglet queues a hidden window's events outside its own loop otherwise)
+        window.load_scene("scenes/start.json")
+        if window.main_menu_overlay.visible:
+            window.main_menu_overlay.close()
+        # (the switch is reachable only when no project is pinned as the launched one: that is when ``MainMenuOverlay.
+        # _should_show_project_browser`` shows the project browser (``GameWindow`` pins A here). Unpinned also for the editor
+        # open, where the old editor exemption made the pin irrelevant: so a refusal there is D-8's, not the launch block's.)
+        clear_launched_project_root()
+        assert window.main_menu_overlay._should_show_project_browser() is True  # (editor open: always)
+        if editor:
+            key = optional_arcade.arcade.key
+            window.dispatch_event("on_key_press", key.F4, 0)
+            window.dispatch_event("on_key_release", key.F4, 0)
+            assert window.editor_controller.active is True
+        ready = True
+    finally:
+        if not ready:
+            _dispose(window)
     return window, a, b
 
 
