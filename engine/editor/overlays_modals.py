@@ -8,6 +8,7 @@ from typing import Any, Callable
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import format_swallowed_summary, read_counts
 from engine.swallowed_exceptions import reset as reset_swallowed_exceptions
+from engine.window_pause import set_paused
 
 _EDITOR_LOGGER = get_logger("engine.editor_controller")
 _SWALLOWED_OVERLAY_REFRESH_SECONDS = 0.5
@@ -96,7 +97,7 @@ def _enable_editor_mode(self: Any) -> None:
         return
     self.active = True
     _EDITOR_LOGGER.info("[Editor] Mode ENABLED")
-    self.window.paused = True
+    set_paused(self.window, True, "legacy editor opened")
     frame_scene = getattr(self, "frame_scene_on_canvas", None)
     if callable(frame_scene):
         frame_scene()
@@ -120,7 +121,7 @@ def _disable_editor_mode(self: Any) -> None:
     _EDITOR_LOGGER.info("[Editor] Mode DISABLED")
     self.selected_entity = None
     self.shape.reset_zone_selection_state()
-    self.window.paused = False
+    set_paused(self.window, False, "legacy editor closed")
     self.inspector.set_inspector_active(False)
     self.palette_active = False
     self.palette_filter_active = False

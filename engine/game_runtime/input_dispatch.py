@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import engine.optional_arcade as optional_arcade
+from engine.window_pause import set_paused
 
 if TYPE_CHECKING:
     from engine.game import GameWindow
@@ -155,7 +156,7 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
         # is open the UI handles Esc above, which backs out and resumes.)
         menu = getattr(window, "pause_menu", None)
         if menu is not None and not window.game_over:
-            window.paused = bool(menu.toggle())
+            set_paused(window, menu.toggle(), "Esc pause menu toggle")
             return
         overlay = getattr(window, "settings_overlay", None)
         toggle = getattr(overlay, "toggle", None) if overlay is not None else None

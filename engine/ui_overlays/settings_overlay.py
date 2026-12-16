@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Sequence, cast
 
 import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
+from engine.window_pause import set_paused
 
 from ..text_draw import TextCache, draw_text_cached
 from .common import (
@@ -432,7 +433,6 @@ class SettingsOverlay(UIElement):
                 setattr(cfg, "master_volume", volume)
             except Exception:
                 _log_swallow("SETT-001", "engine/ui_overlays/settings_overlay.py pass-only blanket swallow")
-                pass
         audio = getattr(self.window, "audio", None)
         setter = getattr(audio, "set_master_volume", None) if audio is not None else None
         if callable(setter):
@@ -510,7 +510,7 @@ class SettingsOverlay(UIElement):
     def open(self) -> None:
         self.visible = True
         self._paused_before_open = bool(getattr(self.window, "paused", False))
-        setattr(self.window, "paused", True)
+        set_paused(self.window, True, "settings open")
         self._selection_index = 0
         self._capture_action = None
         self._dirty = False
@@ -519,7 +519,7 @@ class SettingsOverlay(UIElement):
         self.visible = False
         self._capture_action = None
         if not self._paused_before_open:
-            setattr(self.window, "paused", False)
+            set_paused(self.window, False, "settings close")
         self._paused_before_open = False
         if self._dirty:
             self.save()

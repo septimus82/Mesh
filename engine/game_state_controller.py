@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from engine.window_pause import set_paused
+
 from .config import EngineConfig
 from .constants import EVENT_ENTERED_ZONE, EVENT_LEVEL_UP, KEY_NEXT_SPAWN_POINT
 from .inventory import get_or_create_inventory, load_item_database
@@ -703,7 +705,7 @@ class GameStateController:
             screen = getattr(window, "game_over_screen", None)
             if screen is not None:
                 screen.visible = False
-            window.paused = False
+            set_paused(window, False, "game over cleared by state reset")
 
     def handle_event(self, event: Any) -> None:
         """Centralized event handler for game state updates."""

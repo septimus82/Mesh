@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Tuple
 
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
+from engine.window_pause import set_paused
 
 if TYPE_CHECKING:
     pass
@@ -76,7 +77,7 @@ class EditorPlayController:
         session.spawn_mode = "camera_center"
         editor.active = False
         try:
-            editor.window.paused = False
+            set_paused(editor.window, False, "editor play session start")
         except Exception:  # noqa: BLE001  # REASON: editor fallback isolation
             _log_swallow("EDIT-001", "engine/editor/editor_play_controller.py pass-only blanket swallow")
             pass
@@ -89,7 +90,7 @@ class EditorPlayController:
         session.is_playing = False
         editor.active = True
         try:
-            editor.window.paused = True
+            set_paused(editor.window, True, "editor play session stop")
         except Exception:  # noqa: BLE001  # REASON: editor fallback isolation
             _log_swallow("EDIT-002", "engine/editor/editor_play_controller.py pass-only blanket swallow")
             pass

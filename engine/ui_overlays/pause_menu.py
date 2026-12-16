@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 from engine.logging_tools import get_logger
+from engine.window_pause import set_paused
 
 from ..text_draw import TextCache, draw_text_cached
 from ..ui_theme import UiStyle
@@ -672,7 +673,7 @@ class PauseMenu(UIElement):
     def _activate_back(self) -> bool:
         if self.state == "main":
             self._play_ui_sound("assets/sounds/ui_close.wav")
-            self.window.paused = False
+            set_paused(self.window, False, "pause menu resume")
             self.visible = False
         else:
             self.state = "main"
@@ -686,7 +687,7 @@ class PauseMenu(UIElement):
         if action_id.startswith("pause.main."):
             self._play_ui_sound("assets/sounds/ui_click.wav")
         if action_id == "pause.main.resume":
-            self.window.paused = False
+            set_paused(self.window, False, "pause menu resume")
             self.visible = False
         elif action_id == "pause.main.settings":
             self.state = "settings"
@@ -706,7 +707,7 @@ class PauseMenu(UIElement):
             studio = getattr(self.window, "studio", None)
             if studio is not None and callable(getattr(studio, "stop", None)):
                 self.visible = False
-                self.window.paused = False
+                set_paused(self.window, False, "pause menu resume")
                 studio.stop()
             else:
                 optional_arcade.arcade.close_window()
@@ -779,7 +780,7 @@ class PauseMenu(UIElement):
         if self._confirm_unsaved_action("Load Game", lambda: self.window.save_manager.load_game(slot_name)):
             return True
         self.window.save_manager.load_game(slot_name)
-        self.window.paused = False
+        set_paused(self.window, False, "pause menu resume")
         self.visible = False
         return True
 

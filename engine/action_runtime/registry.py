@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from typing import TYPE_CHECKING, cast
 
 from engine.action_runtime.constants import ActionHandler
 from engine.constants import (
@@ -12,6 +13,10 @@ from engine.constants import (
 from engine.dpi_bootstrap import native_pixels_active
 from engine.swallowed_exceptions import _log_swallow
 from engine.ui import maybe_enqueue_lighting_toggle_tip
+from engine.window_pause import set_paused
+
+if TYPE_CHECKING:
+    from engine.game import GameWindow
 
 
 def _noop(_window: object) -> None:
@@ -144,7 +149,7 @@ def _toggle_shadowcast_debug(window: object) -> None:
 
 def _toggle_pause_menu(window: object) -> None:
     paused = not bool(getattr(window, "paused", False))
-    setattr(window, "paused", paused)
+    set_paused(cast("GameWindow", window), paused, "toggle_pause_menu action")
     pause_menu = getattr(window, "pause_menu", None)
     toggle = getattr(pause_menu, "toggle", None) if pause_menu is not None else None
     if callable(toggle):

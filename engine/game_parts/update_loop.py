@@ -6,6 +6,7 @@ import engine.optional_arcade
 from engine.encounter_debug import get_encounter_debug_lines
 from engine.game_runtime import tick as game_tick
 from engine.logging_tools import get_logger
+from engine.window_pause import set_paused
 
 logger = get_logger(__name__)
 
@@ -95,7 +96,7 @@ def _resolve_collisions_stage(self, delta_time: float) -> None:  # noqa: ARG001
 
 def _toggle_paused_state(self: "GameWindow") -> bool:
     """Flip the paused flag and report the new state."""
-    self.paused = not getattr(self, "paused", False)
+    set_paused(self, not getattr(self, "paused", False), "toggle paused state")
     logger.info("[Mesh][Debug] paused = %s", self.paused)
     return self.paused
 
