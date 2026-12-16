@@ -98,7 +98,8 @@ lives and who owns each decision.
     callers that need a path. Still taking a lock in a bare folder, as given: `mesh saves import`, `author recover`, and
     MCP `apply_changes` / `authoring_session.apply` (it makes `.mesh/owner.lock` there and then writes nothing: the folder
     isn't a Studio project). Follow-up, not new: MCP `create_scene` raises `ValueError` for a nested project's file where
-    `apply_ops` returns a failure.
+    `apply_ops` returns a failure. Also for T2a: whether a launch with no `config.json` should persist bindings and
+    config at all (today it writes `./config.json`).
   - The legacy editor's main-menu project switch is refused while the editor is active ("close the editor to open
     another project"; `MainMenuOverlay._apply_project_root`, and "Create New Project..." refuses before it creates anything),
     so no writer is re-targeted under the old project's hold. "Use current repo" is refused too, saying that project is the
@@ -112,10 +113,11 @@ lives and who owns each decision.
     current folder and `dist/`, so `dist --world W` with a world of another project under-locks that project), `index` (`mesh_index.json`, which `new-scene` also writes),
     `doctor-assets --fix` (the scenes it rewrites under the repo root) and `demo scaffold-objective` (three scenes).
   - The game's console and debug saves, through `engine.project_ownership.writing`: console `scene save`,
-    `saveconfig`, `bind` / `unbind` (these now write the config the game was loaded from, `cfg._config_path`, never a
-    `config.json` in the current folder. `load_config` always sets that path, to `<root>/config.json` even when the file
-    didn't exist and defaults were used, so `bind` can create it; only a config built in code, never loaded, writes
-    nothing), and the debug-mode room and capture persists
+    `saveconfig`, `bind` / `unbind` (these write the config the game was loaded from, `cfg._config_path`, else the window's
+    `config_path`, which defaults to `./config.json` of the current folder (`engine/game.py`); `saveconfig` uses the
+    latter. `load_config` always sets `_config_path`, to `<root>/config.json` even when the file didn't exist, so `bind`
+    can create it. Only a window with neither path writes nothing. The write is under the ownership lock of that file's
+    folder), and the debug-mode room and capture persists
     (`engine.tooling_runtime.entity_persist`, `engine.tooling_runtime.capture_persist`). Inside a window that already
     holds its project (`window.project_ownership`) that hold is used and no second lock is taken; a file it doesn't own
     is refused. In `mesh play` the project's lock is taken for the one write.

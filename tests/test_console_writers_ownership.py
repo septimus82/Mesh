@@ -152,7 +152,9 @@ def test_bind_saves_the_config_the_game_was_loaded_from_not_one_in_the_current_f
 
 
 @pytest.mark.slow
-def test_bind_with_no_loaded_config_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bind_with_no_config_path_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A window with neither ``cfg._config_path`` nor ``window.config_path``: nothing is written, and no ``config.json`` is
+    guessed in the current folder. (A window with a ``config_path`` writes it: see ``test_input_bindings``.)"""
     here = _project(tmp_path)
     before = _sha(here / "config.json")
     monkeypatch.chdir(here)
