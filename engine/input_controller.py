@@ -477,7 +477,7 @@ class InputController:
                     # current folder. With none loaded there is nothing to write.)
                     path = getattr(cfg, "_config_path", None)
                     if path:
-                        with project_ownership.writing(path, getattr(self.window, "project_ownership", None)):
+                        with project_ownership.writing(path, project_ownership.held_by(self.window)):
                             save_config(cfg, str(path))
                 except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
                     _stderr_logger.info("[Mesh][Input] %s", project_ownership.refused_write("bind", exc))

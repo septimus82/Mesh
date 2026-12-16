@@ -76,6 +76,7 @@ def reload_scene_from_disk(window: Any) -> bool:
     return ok
 
 def persist_scene_to_disk(window: Any) -> Any:
+    from engine import project_ownership
     from engine.tooling_runtime.entity_persist import persist_scene_payload
 
     scene_path = str(getattr(window.scene_controller, "current_scene_path", "") or "").strip()
@@ -85,7 +86,7 @@ def persist_scene_to_disk(window: Any) -> Any:
         return persist_scene_payload(scene_path or "", {}, strict_no_overwrite=False)
 
     # (#665: the authored fields only, schema-checked; a payload the loader would reject is refused, never written)
-    result = persist_scene_payload(scene_path, payload, strict_no_overwrite=False, held=getattr(window, "project_ownership", None))
+    result = persist_scene_payload(scene_path, payload, strict_no_overwrite=False, held=project_ownership.held_by(window))
     window.last_persist_path = str(result.path)
     if result.ok:
         clear_scene_dirty(window)
@@ -101,6 +102,7 @@ def persist_scene_to_disk(window: Any) -> Any:
 def save_scene_as(window: Any, new_scene_path: str) -> Any:
     from pathlib import Path as _Path
 
+    from engine import project_ownership
     from engine.path_norm import normalize_scene_path
     from engine.tooling_runtime.entity_persist import PersistResult, persist_scene_payload
 
@@ -117,7 +119,7 @@ def save_scene_as(window: Any, new_scene_path: str) -> Any:
         print("SCENE_SAVE_AS fail path=- reason=no_scene")
         return PersistResult(ok=False, path="-", wrote=False, errors=["no_scene"])
 
-    held = getattr(window, "project_ownership", None)
+    held = project_ownership.held_by(window)
     requested = str(new_scene_path or "").strip()
     if requested:
         result = persist_scene_payload(requested, payload, strict_no_overwrite=True, held=held)

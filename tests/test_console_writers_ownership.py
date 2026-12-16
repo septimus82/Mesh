@@ -81,6 +81,7 @@ def test_scene_save_is_refused_while_another_process_holds_the_project(studio_el
     assert any("nothing was changed" in line and "Mesh Studio" in line for line in said), said
 
 
+@pytest.mark.slow
 def test_saveconfig_and_bind_are_refused_while_another_process_holds_the_project(studio_elsewhere: Path) -> None:
     config = studio_elsewhere / "config.json"
     before = _sha(config)
@@ -103,6 +104,7 @@ def test_debug_room_persist_is_refused_while_another_process_holds_the_project(s
     assert "nothing was changed" in result.errors[0]
 
 
+@pytest.mark.slow
 def test_each_writes_and_lets_the_project_go_when_nothing_holds_it(tmp_path: Path) -> None:
     root = _project(tmp_path)
     controller, _said = _controller(_window())
@@ -112,6 +114,7 @@ def test_each_writes_and_lets_the_project_go_when_nothing_holds_it(tmp_path: Pat
     assert po.owned(root) is None  # (released: Studio can open it now)
 
 
+@pytest.mark.slow
 def test_inside_the_window_the_hold_is_used_and_no_second_lock_is_taken(tmp_path: Path) -> None:
     """The editor window holds its project: its console writes under that hold. A second ``acquire`` of the same project
     would be refused (a lock is refused to any other holder, this process's too), so the write succeeding shows none was
@@ -148,6 +151,7 @@ def test_bind_saves_the_config_the_game_was_loaded_from_not_one_in_the_current_f
     assert _sha(other / "config.json") == other_before
 
 
+@pytest.mark.slow
 def test_bind_with_no_loaded_config_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     here = _project(tmp_path)
     before = _sha(here / "config.json")
@@ -159,3 +163,16 @@ def test_bind_with_no_loaded_config_writes_nothing(tmp_path: Path, monkeypatch: 
     handle_unbind(controller, ["interact"])
     assert _sha(here / "config.json") == before
     assert any("not saved" in line for line in said), said
+
+
+def test_a_window_whose_hold_is_on_its_studio_writes_under_that_hold(tmp_path: Path) -> None:
+    """``open_studio`` keeps the hold it took on ``Studio.ownership`` (not ``window.project_ownership``): the console
+    writes under it, never refused as another owner's."""
+    root = _project(tmp_path)
+    with po.acquire(root, po.STUDIO) as held:
+        window = _window(studio=types.SimpleNamespace(ownership=held))
+        controller, said = _controller(window)
+        handle_save_scene(controller, [str(root / "scenes" / "a.json")])
+        assert (root / "scenes" / "a.json").is_file(), said
+        assert persist_scene_payload(str(root / "scenes" / "b.json"), dict(SCENE), held=po.held_by(window)).ok
+        assert po.held_by(window) is held

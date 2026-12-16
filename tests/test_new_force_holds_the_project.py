@@ -50,3 +50,35 @@ def test_the_project_stays_owned_until_the_new_one_is_made(tmp_path: Path, monke
     asked = subprocess.run([sys.executable, "-c", ASK, str(REPO), str(project)], capture_output=True, text=True,
                            timeout=120)
     assert asked.stdout.strip() == "free"
+
+
+def test_force_over_a_project_inside_another_is_refused_while_the_enclosing_one_is_held(tmp_path: Path) -> None:
+    """Failed at the base: ``mesh new X --dest P --force`` over ``P/X`` held only ``P/X``; once emptied, ``P/X`` has no
+    ``config.json``, so other writers lock ``P`` (which Studio holds): the delete went on behind Studio's lock."""
+    import os
+
+    outer = tmp_path / "P"
+    create_project(outer, "P")
+    inner = outer / "X"
+    create_project(inner, "X")
+    (inner / "keep.txt").write_bytes(b"x\n")
+    before = {p.relative_to(inner).as_posix(): p.read_bytes() for p in sorted(inner.rglob("*"))
+              if p.is_file() and p.name != "owner.lock"}
+    holder = subprocess.Popen(
+        [sys.executable, "-c", "import sys, time; sys.path.insert(0, sys.argv[1]); from engine import project_ownership as o; "
+         "h = o.acquire(sys.argv[2], o.STUDIO); print('held', flush=True); time.sleep(120)", str(REPO), str(outer)],
+        stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout is not None and holder.stdout.readline().strip() == "held"
+        done = subprocess.run([sys.executable, "-m", "mesh_cli", "new", "X", "--dest", str(outer), "--force"],
+                              capture_output=True, text=True, timeout=120, cwd=tmp_path,
+                              env={**os.environ, "PYTHONPATH": str(REPO)})
+    finally:
+        holder.kill()
+        holder.wait()
+        assert holder.stdout is not None
+        holder.stdout.close()
+    assert done.returncode != 0 and "nothing was changed" in done.stderr, done.stderr
+    after = {p.relative_to(inner).as_posix(): p.read_bytes() for p in sorted(inner.rglob("*"))
+             if p.is_file() and p.name != "owner.lock"}
+    assert after == before

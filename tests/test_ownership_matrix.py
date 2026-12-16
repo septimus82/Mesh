@@ -87,22 +87,31 @@ def _files(base: Path) -> dict[str, str]:
 # The cost is the processes, so the whole matrix is ``slow`` (Extended runs it) except a slice that still fails if the fix
 # is reverted: MCP (started in R/sub it took R/sub), ``saves import`` (given a nested folder it took that folder), and from
 # T1c one CLI writer (``index`` took no lock) and one console writer (``scene save`` took none).
-SLICE = {"mcp", "saves_import", "index", "console_scene_save"}
-ALL = [s if s in SLICE else pytest.param(s, marks=pytest.mark.slow) for s in SURFACES]
-Free = Callable[[str, str], list[object]]
+SLICE = {"mcp", "saves_import"}
+# T1c's two default-tier surfaces run from a few representative starts (a config.json project, a nested packs/-only folder
+# in it, a standalone packs/-only project, packs/ inside packs/); the slow tier runs them from every start.
+FEW_SURFACES = {"index", "console_scene_save"}
+FEW = ("P", "P/sub/q1", "R/sub/deeper", "RR/RQ/x")
+ALL = [(s, "all") if s in SLICE else pytest.param(s, "all", marks=pytest.mark.slow) for s in SURFACES if s not in FEW_SURFACES]
+ALL += [(s, "few") for s in sorted(FEW_SURFACES)] + [pytest.param(s, "all", marks=pytest.mark.slow) for s in sorted(FEW_SURFACES)]
+Free = Callable[..., list[object]]
+
+
+def _starts(surface: str, scope: str) -> list[str]:
+    return [s for s in (FEW if scope == "few" else EXPECTED) if (surface, s) not in CANT]
 
 
 @pytest.fixture(scope="module")
 def free(tmp_path_factory: pytest.TempPathFactory) -> Free:
     """``free(surface, start)``: the lock folders ``surface`` took working from ``start``, with nothing else holding
     anything. A surface runs once (in its own process, over every start) the first time it is asked about."""
-    cache: dict[str, dict[str, dict[str, object]]] = {}
+    cache: dict[tuple[str, str], dict[str, dict[str, object]]] = {}
 
-    def locks(surface: str, start: str) -> list[object]:
-        if surface not in cache:
+    def locks(surface: str, start: str, scope: str = "all") -> list[object]:
+        if (surface, scope) not in cache:
             base = build_layout(tmp_path_factory.mktemp(surface))
-            cache[surface] = _run(surface, base, [s for s in EXPECTED if (surface, s) not in CANT])
-        row = cache[surface][start]
+            cache[surface, scope] = _run(surface, base, _starts(surface, scope))
+        row = cache[surface, scope][start]
         assert "error" not in row, f"{surface} from {start}: {row}"
         locks = row["locks"]
         assert isinstance(locks, list)
@@ -111,9 +120,9 @@ def free(tmp_path_factory: pytest.TempPathFactory) -> Free:
     return locks
 
 
-@pytest.mark.parametrize("surface", ALL)
-def test_every_surface_locks_the_one_owner(surface: str, free: Free) -> None:
-    got = {start: free(surface, start) for start in EXPECTED if (surface, start) not in CANT}
+@pytest.mark.parametrize(("surface", "scope"), ALL)
+def test_every_surface_locks_the_one_owner(surface: str, scope: str, free: Free) -> None:
+    got = {start: free(surface, start, scope) for start in _starts(surface, scope)}
     want = {start: [EXPECTED[start]] for start in got}
     assert got == want, f"{surface} takes another lock than the one owner of the folder it starts in"
 
@@ -163,12 +172,12 @@ def held_layout(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
         holder.stdout.close()
 
 
-@pytest.mark.parametrize("surface", ALL)
-def test_refused_while_another_process_holds_the_project(surface: str, held_layout: Path) -> None:
+@pytest.mark.parametrize(("surface", "scope"), ALL)
+def test_refused_while_another_process_holds_the_project(surface: str, scope: str, held_layout: Path) -> None:
     """D2: a Studio-style hold in another process refuses every surface starting inside that project, and changes no
     file: the layout is byte-identical afterwards. (Lock files are never deleted while the holder lives: on POSIX a
     deleted one is replaced by a new file its ``flock`` doesn't cover, and nothing would be refused.)"""
-    starts = [s for s in EXPECTED if (surface, s) not in CANT]
+    starts = _starts(surface, scope)
     before = _files(held_layout)
     rows = _run(surface, held_layout, starts, held=True)
     assert {s: rows[s].get("refused") for s in starts} == {s: True for s in starts}, (surface, rows)

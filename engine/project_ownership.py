@@ -203,6 +203,15 @@ def acquire(root: str | Path, kind: str, *, wait: float = 0.0) -> Ownership:
     return Ownership(root, kind, fd, root if owner_of(root) == root else None)
 
 
+def held_by(window: Any) -> Ownership | None:
+    """The hold a game window already has on its project, or None: the launch's (``window.project_ownership``), else the
+    one its Mesh Studio took itself (``open_studio`` keeps it on ``Studio.ownership``). Only a hold still held counts."""
+    for held in (getattr(window, "project_ownership", None), getattr(getattr(window, "studio", None), "ownership", None)):
+        if isinstance(held, Ownership) and held.held:
+            return held
+    return None
+
+
 @contextlib.contextmanager
 def writing(path: str | Path, held: Ownership | None = None) -> Iterator[None]:
     """Own the project of the file ``path`` for one write by something that has no command line to take it (the game's

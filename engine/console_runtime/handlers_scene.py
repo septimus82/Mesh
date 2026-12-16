@@ -30,7 +30,7 @@ def handle_save_scene(controller: Any, args: list[str]) -> bool:
     try:
         snapshot = controller.window.build_scene_snapshot(compact=compact)
         # the window's own hold, else the project's lock for this write: never behind another process's Studio (#917 T1c)
-        with project_ownership.writing(target_path, getattr(controller.window, "project_ownership", None)):
+        with project_ownership.writing(target_path, project_ownership.held_by(controller.window)):
             json_io.write_json_atomic(target_path, snapshot)
         controller.log(f"Scene saved to '{target_path}'")
     except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as e:

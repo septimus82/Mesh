@@ -82,14 +82,23 @@ def _empty_owned(project_dir: Path) -> Any:
     file is a race anyway) with the lock held; the folder itself is not removed. The new project is made in it under
     the same hold, so no other writer can own it between the delete and the new files. A writer starting from a folder
     deleted here has nothing left to write; one acquiring ``project_dir`` itself is the same lock and is refused.
+
+    While it is emptied it has no ``config.json`` any more, so a writer in it would lock the project that encloses it
+    (``ownership_root`` of the folder above). That project is held too, for the same time: ``mesh new X --dest P --force``
+    over ``P/X`` is refused while Studio has ``P`` open. (Plain ``new`` empties nothing, so it takes no such hold.)
     """
     import shutil  # noqa: PLC0415
+    from contextlib import ExitStack  # noqa: PLC0415
 
     from engine import project_ownership as po  # noqa: PLC0415
 
+    held = ExitStack()
     try:
-        held = po.acquire(po.ownership_root(project_dir), po.AUTHORING, wait=0.5)
+        starts = [project_dir.parent] if po.owner_of(project_dir.parent) is not None else []
+        for start in [*starts, project_dir]:  # (the enclosing project first)
+            held.callback(po.acquire(po.ownership_root(start), po.AUTHORING, wait=0.5).release)
     except (po.OwnedElsewhere, po.OwnershipUnavailable) as exc:
+        held.close()
         print("[mesh] Error: " + po.refused_write("new --force", exc), file=sys.stderr)
         return None
     lock = po.lock_path(project_dir)
@@ -111,7 +120,7 @@ def _empty_owned(project_dir: Path) -> Any:
         emptied = True
     finally:
         if not emptied:  # (failed part way: the project is let go as it is, as before)
-            held.release()
+            held.close()
     return held
 
 
@@ -185,7 +194,7 @@ def create_blank_project(name: str, dest: Path, *, template_id: str = "blank", f
         create_project(project_dir, name, template_id=template_id)
     finally:
         if held is not None:
-            held.release()
+            held.close()
     try:
         shown = project_dir.relative_to(Path.cwd().resolve())
     except ValueError:

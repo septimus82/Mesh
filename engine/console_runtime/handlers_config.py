@@ -215,7 +215,7 @@ def _write_config(controller: Any, command: str, path: Any) -> bool:
     from engine.config import save_config  # noqa: PLC0415
 
     try:
-        with project_ownership.writing(path, getattr(controller.window, "project_ownership", None)):
+        with project_ownership.writing(path, project_ownership.held_by(controller.window)):
             save_config(controller.window.engine_config, str(path))
     except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
         controller.log(project_ownership.refused_write(command, exc))

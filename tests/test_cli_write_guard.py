@@ -97,6 +97,7 @@ def test_command_is_refused_while_studio_has_the_project(root: Path, studio_lock
     assert _files(root) == before
 
 
+@pytest.mark.slow  # (Extended; `index` above is the default-tier case)
 @pytest.mark.parametrize("name", sorted(REFUSED_ONLY))
 def test_t1c_writers_are_refused_while_studio_has_the_project(root: Path, studio_lock: None, name: str) -> None:
     """Failed at the base: ``dist``, ``doctor-assets --fix`` and ``demo scaffold-objective`` took no lock, so they ran
