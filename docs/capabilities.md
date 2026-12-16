@@ -356,11 +356,13 @@ without a line here.
   edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
 - **HD-2D room for AI/CLI** - project edit `add_hd2d_room` (`label`, `width_m`, `depth_m`, `outdoor`; grass ground, a
   framed camera, the default sun) through `authoring.apply` (`mesh author apply`, MCP `apply_changes`). Precondition:
-  the project already has Mesh's HD-2D starter kit (the HD-2D RPG template has it; a first HD-2D room made in Studio, or
-  a model import there, installs it). A change never installs files, so without the kit it is refused with that
-  reason, dry run included, and nothing is created. Undo and a refused batch leave the files as they were.
+  the project already has Mesh's HD-2D starter kit, complete and current (the HD-2D RPG template has it; adding an
+  HD-2D room in Studio, or placing a campfire there, installs or refreshes it; a model import does not). A change never
+  installs or refreshes files, so without it the change is refused with that reason, dry run included, and nothing is
+  created. A refused batch leaves the files as they were; after an undo the new room's map file stays until the
+  project is closed, as with `add_room`.
 - **Start room and shared player for AI/CLI** - project edits `set_start_room` (`key`: a room key; the world's
-  `start_scene`) and `share_player` (`source`: a room key, default the start room; every room keeps only where its
+  `start_scene`) and `share_player` (`source`: a room that still has its own player, default the start room; every room keeps only where its
   player starts). Both go through `authoring.apply` (`mesh author apply`, MCP `apply_changes`): validated, one
   transaction, one undo step, reviewed as "Start room: a -> b" and "Every room now shares one player".
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.

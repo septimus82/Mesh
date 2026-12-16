@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from engine import authoring, authoring_session
+from engine import authoring, authoring_session, project_ownership
 from engine.mcp_server import tools
 from engine.project_scaffold import create_project
 from tests.test_shared_player import _legacy
@@ -20,6 +20,7 @@ from tests.test_shared_player import _legacy
 REPO = Path(__file__).resolve().parents[1]
 START = [{"op": "set_start_room", "key": "house"}]
 SHARE = [{"op": "share_player", "source": "start"}]
+HD2D = [{"op": "add_hd2d_room", "label": "Glade", "width_m": 16, "depth_m": 12}]
 
 
 @pytest.fixture
@@ -38,7 +39,7 @@ def _cli(root: Path, changes: list, tmp_path: Path) -> subprocess.CompletedProce
     file.write_text(json.dumps(changes), encoding="utf-8")
     env = {**os.environ, "PYTHONPATH": str(REPO)}
     return subprocess.run([sys.executable, "-m", "mesh_cli", "author", "apply", str(file), "--project", str(root)],
-                          cwd=REPO, capture_output=True, text=True, env=env)
+                          cwd=REPO, capture_output=True, text=True, env=env, timeout=120)
 
 
 @pytest.mark.fast
@@ -50,7 +51,7 @@ def test_both_ops_are_listed_with_their_settings() -> None:
 
 
 @pytest.mark.fast
-def test_set_start_room_over_mcp_reviews_applies_and_undoes(root: Path) -> None:
+def test_set_start_room_over_mcp_reviews_and_applies(root: Path) -> None:
     before = _hashes(root)
     preview = tools.apply_changes(START, root=str(root), dry_run=True)
     assert preview["ok"] and any(line.startswith("Start room:") and "house" in line for line in preview["summary"])
@@ -105,6 +106,35 @@ def test_a_refused_change_leaves_every_file_byte_identical(root: Path, tmp_path:
 
 
 @pytest.mark.fast
+def test_share_player_refuses_a_source_room_with_no_player_of_its_own(root: Path) -> None:
+    project = authoring_session.open_project(root)
+    house = next(e for e in project.scene("house")["entities"] if e.get("tag") == "player")
+    batch = [{"op": "remove_entity", "room": "house", "entity_id": house["id"]},
+             {"op": "share_player", "source": "house"}]
+    before = _hashes(root)
+    with pytest.raises(authoring.ChangeError, match="room 'house' has no player of its own") as caught:
+        authoring.apply(project, batch)
+    assert caught.value.index == 1
+    refused = tools.apply_changes(batch, root=str(root))
+    assert not refused["ok"] and refused["reason"] == "invalid_change" and "house" in refused["message"]
+    assert _hashes(root) == before
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("changes", [START, SHARE, HD2D])
+def test_a_project_held_by_another_owner_is_refused_and_nothing_is_written(root: Path, changes: list) -> None:
+    before = _hashes(root)
+    held = project_ownership.acquire(root, project_ownership.EDITOR)
+    try:
+        refused = tools.apply_changes(changes, root=str(root))
+        assert not refused["ok"]
+        assert _hashes(root) == before
+    finally:
+        held.release()
+    assert _hashes(root) == before
+
+
+@pytest.mark.fast
 def test_a_refusal_names_the_setting(root: Path) -> None:
     with pytest.raises(authoring.ChangeError, match="setting 'key'"):
         authoring.apply(authoring_session.open_project(root), [{"op": "set_start_room", "key": "attic"}])
@@ -113,9 +143,6 @@ def test_a_refusal_names_the_setting(root: Path) -> None:
 
 
 # --- add_hd2d_room: needs the HD-2D starter kit already in the project (owner decision, T2c) -------------------------
-HD2D = [{"op": "add_hd2d_room", "label": "Glade", "width_m": 16, "depth_m": 12}]
-
-
 @pytest.fixture
 def kit_root(tmp_path: Path) -> Path:
     path = tmp_path / "hd2d"
@@ -184,3 +211,21 @@ def test_without_the_kit_it_is_refused_and_no_file_is_made(root: Path, tmp_path:
     with pytest.raises(authoring.ChangeError, match="starter kit"):  # (the dry run then the real apply: still no way in)
         authoring.apply(authoring_session.open_project(root), HD2D)
     assert _hashes(root) == before and not (root / "assets/models").exists()
+
+
+@pytest.mark.integration
+def test_the_refusal_names_what_installs_the_kit_and_not_a_model_import(root: Path) -> None:
+    refused = tools.apply_changes(HD2D, root=str(root))
+    message = refused["message"]
+    assert "doesn't have Mesh's HD-2D starter kit" in message
+    assert "add an HD-2D room" in message and "place a campfire" in message and "import" not in message
+
+
+@pytest.mark.integration
+def test_an_out_of_date_kit_is_refused_as_out_of_date_not_as_missing(kit_root: Path) -> None:
+    sheet = next(p for p in sorted((kit_root / "assets/hd2d_starter").rglob("*.png")))
+    sheet.unlink()  # (a kit texture gone: the kit is incomplete, not absent)
+    before = _hashes(kit_root)
+    refused = tools.apply_changes(HD2D, root=str(kit_root))
+    assert not refused["ok"] and "out-of-date or incomplete" in refused["message"]
+    assert "doesn't have" not in refused["message"] and _hashes(kit_root) == before

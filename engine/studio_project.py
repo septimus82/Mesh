@@ -491,10 +491,13 @@ class Project:
         scene, map_path, skeleton = ops.make_hd2d_room(scene, path, width_m, depth_m, outdoor=outdoor,
                                                        tilesets=self.project_tilesets())
         self._claim_room_files(label, path, map_path)  # (before the kit: a refused room installs nothing)
-        if not install_kit and any(self.hd2d_kit_gaps()):
-            raise ops.OpError("This project doesn't have Mesh's HD-2D starter kit yet, and a change can't install it, so "
-                              f"the room '{label}' wasn't added and nothing was changed. Add a first HD-2D room in Mesh "
-                              "Studio (Rooms > New HD-2D room), which installs the kit, or import a model there.")
+        models_missing, stale = self.hd2d_kit_gaps()
+        if not install_kit and (models_missing or stale):
+            what = ("doesn't have Mesh's HD-2D starter kit yet" if models_missing else
+                    "has an out-of-date or incomplete copy of Mesh's HD-2D starter kit")
+            raise ops.OpError(f"This project {what}, and a change can't install or refresh files, so the room "
+                              f"'{label}' wasn't added and nothing was changed. In Mesh Studio, add an HD-2D room "
+                              "or place a campfire: either one installs or refreshes the kit.")
         installed = self.ensure_hd2d_kit() if install_kit else False
         before = self._snapshot()
         self._write_map_file(map_path, skeleton, new_room=label)

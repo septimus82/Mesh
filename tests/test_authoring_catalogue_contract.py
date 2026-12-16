@@ -3,6 +3,12 @@ with its reason. The list of edit paths is built from the code (AST), so a new `
 scene writer or editor model that is in no row of ``CLASSIFIED`` fails here until someone decides which it is.
 A row whose function is gone fails too, so the table cannot go stale.
 
+What is scanned: ``Project``, ``AIOps``, the plan executor, ``entity_persist``, the Creator Mode door ops, the
+``mesh scene`` handlers, and every function that calls a file writer in ``engine/editor``, ``engine/editor_runtime``,
+``engine/console_runtime`` and ``engine/tooling`` (plus, in ``tooling_runtime``, the project templates, the scaffold
+and the HD-2D starter village, those that mention a scene or a world). A writer somewhere else in ``engine/`` is not
+found by this scan.
+
 Owner D4 added three operations only (``add_hd2d_room``, ``share_player``, ``set_start_room``): no further ones.
 Moving Studio's ``_edit`` onto ``authoring.apply`` is a separate task (T3d)."""
 
@@ -25,6 +31,14 @@ IMPORT = "legacy: imports a file into the project, by a person in Studio (author
 AIOPS = "legacy: AIOps (apply_ops / MCP) edits one file by path, also in folders that are no Studio project"
 SCENE_CLI = "legacy: `mesh scene ...` command edits one scene file by path (not a Studio project's rooms)"
 EDITOR = "legacy: the legacy editor's own model file (not a room), written by its own save"
+LEGACY_SAVE = "legacy: the legacy editor (D6, kept off the normal path): its own scene save, outside authoring.apply"
+CONSOLE_SAVE = "legacy: console `scene save` writer, owner-gated per Phase 1 (project_ownership.writing)"
+CONSOLE_DUMP = "legacy: console dump of the live scene/state to a file the person names (diagnostic, not gated)"
+REPAIR = "legacy: repair/migration tooling command, rewrites project files by path with its own gates (named)"
+GATED_REPAIR = "legacy: repair tooling command, owner-gated per Phase 1 (project_ownership.acquire), rewrites scenes"
+SCAFFOLD = "legacy: scaffolding command, creates new project files by path (not a Studio project's rooms)"
+CREATE = "legacy: creates a new project (templates/scaffold), before any editor can hold it"
+REPORT = "legacy: report/artifact/doc/export output, writes no project document"
 
 # Public ``Project`` methods (engine/studio_project.py).
 _PROJECT = {
@@ -72,7 +86,59 @@ _EDITOR = ["dialogue_editor_model.py::save_dialogues", "editor_build_controller.
            "item_editor_model.py::save_items", "quest_editor_model.py::save_quests",
            "editor_actions_parts/debug_actions.py::_action_debug_export_bundle"]
 
+def _rows(path: str, names: list[str], why: str) -> dict[str, str]:
+    return {f"{path}::{n}": why for n in names}
+
+
+_T = "engine/tooling/"
+_TOOLING = {
+    **_rows(_T + "assets_fix.py", ["fix_missing_assets_from_audit", "_rewrite_missing_refs"], REPAIR),
+    **_rows(_T + "assets_fix.py", ["_write_report"], REPORT),
+    **_rows(_T + "health_defaults.py", ["fix"], GATED_REPAIR),
+    **_rows(_T + "migrate_command.py", ["handle_migrate"], REPAIR),
+    **_rows(_T + "polish.py", ["polish_scene"], REPAIR),
+    **_rows(_T + "schema_fix_ids.py", ["main"], REPAIR),
+    **_rows(_T + "plan_fix_command.py", ["run_plan_fix_command"], REPAIR),
+    **_rows(_T + "scaffold.py", ["create_scene", "create_quest", "create_npc", "extract_prefab", "place_prefab"], SCAFFOLD),
+    **_rows(_T + "golden_slice_scaffold.py", ["_write_json_file", "_upsert_config_preset", "_upsert_quests",
+                                              "_upsert_events", "_upsert_variant_contract_case"], SCAFFOLD),
+    **_rows(_T + "pack_commands.py", ["init_content_pack_command"], SCAFFOLD),
+    **_rows(_T + "build_demo_command.py", ["handle_build_demo"], SCAFFOLD),
+    **_rows(_T + "wizard_command.py", ["_write_plan"], SCAFFOLD),
+    **_rows(_T + "asset_manifest.py", ["_cmd_build", "_cmd_audit"], REPORT),
+    **_rows(_T + "assets_audit.py", ["run_asset_audit"], REPORT),
+    **_rows(_T + "cli_snapshot_command.py", ["cli_snapshot_command"], REPORT),
+    **_rows(_T + "content_commands.py", ["changelog_command", "audit_content_command", "content_contract_command"],
+            REPORT),
+    **_rows(_T + "dist_command.py", ["_build_dist"], REPORT),
+    **_rows(_T + "docs_command.py", ["docs_command"], REPORT),
+    **_rows(_T + "explain.py", ["ExplainRunner.store_last_failure"], REPORT),
+    **_rows(_T + "export_bundle.py", ["_write_journal", "_make_wrapper", "_write_manifest", "seal_bundle"], REPORT),
+    **_rows(_T + "generate_docs.py", ["_write_behaviours_doc", "_write_input_doc", "_write_console_doc",
+                                      "_write_scenes_doc"], REPORT),
+    **_rows(_T + "perf_command.py", ["handle_perf_run", "handle_perf_compare"], REPORT),
+    **_rows(_T + "plan_history.py", ["record_history"], REPORT),
+    **_rows(_T + "plan_schema_command.py", ["plan_schema_command"], REPORT),
+    **_rows(_T + "plan_tester.py", ["run_test_ai"], REPORT),
+    **_rows(_T + "project_index.py", ["main"], REPORT),
+    **_rows(_T + "release_command.py", ["release_check_command"], REPORT),
+    **_rows(_T + "triage_command.py", ["run_triage_command"], REPORT),
+}
+_OTHER_WRITERS = {
+    "engine/editor_runtime/ops.py::save_current_scene": LEGACY_SAVE,
+    "engine/console_runtime/handlers_scene.py::handle_save_scene": CONSOLE_SAVE,
+    "engine/console_runtime/handlers_scene.py::handle_dump_scene": CONSOLE_DUMP,
+    "engine/console_runtime/handlers_scene.py::handle_dump_state": CONSOLE_DUMP,
+    "engine/tooling_runtime/doctor_assets_registry.py::run_scene_entity_checks": REPAIR,
+    **_rows("engine/project_templates.py", ["_share_player", "_apply_blank", "_apply_starter", "_apply_adventure",
+                                            "_apply_lighting_playground"], CREATE),
+    "engine/project_scaffold.py::create_project": CREATE,
+    **_rows("engine/hd2d/starter_village.py", ["_map", "build"], CREATE),
+}
+
 CLASSIFIED: dict[str, str] = {
+    **_TOOLING,
+    **_OTHER_WRITERS,
     **{f"engine/studio_project.py::Project.{k}": v for k, v in _PROJECT.items()},
     **{f"engine/ai_ops.py::AIOps.{k}": v for k, v in _AIOPS.items()},
     **{f"engine/tooling/plan_executor.py::{k}": v for k, v in _PLAN.items()},
@@ -89,9 +155,10 @@ WRITERS = {"write_json_atomic", "_write_json", "write_text", "write_bytes", "dum
            "atomic_write_json", "write_json", "_write_json_atomic"}
 
 
-def _functions(path: Path, public: bool, writers: bool, cls: str | None = None) -> set[str]:
+def _functions(path: Path, public: bool, writers: bool, cls: str | None = None, scene_only: bool = False) -> set[str]:
     """Qualified names (``Class.method`` or ``function``) of the functions in ``path`` that are public (``public``) or
-    that call a file-writing function (``writers``); with ``cls``: only that class's methods."""
+    that call a file-writing function (``writers``); with ``cls``: only that class's methods; with ``scene_only``:
+    only writers whose code mentions a scene or a world."""
     found: set[str] = set()
 
     def walk(node: ast.AST, prefix: str) -> None:
@@ -104,10 +171,14 @@ def _functions(path: Path, public: bool, writers: bool, cls: str | None = None) 
                 qualified = prefix + child.name
                 if cls is not None and not qualified.startswith(cls + "."):
                     continue
-                if (public and not child.name.startswith("_")) or (writers and calls & WRITERS):
+                if scene_only and not any(w in ast.unparse(child).lower() for w in ("scene", "world")):
+                    writes = False
+                else:
+                    writes = bool(writers and calls & WRITERS)
+                if (public and not child.name.startswith("_")) or writes:
                     found.add(qualified)
 
-    walk(ast.parse(path.read_text(encoding="utf-8")), "")
+    walk(ast.parse(path.read_text(encoding="utf-8-sig")), "")
     return found
 
 
@@ -123,6 +194,14 @@ def _discovered() -> set[str]:
         found |= {f"mesh_cli/scene/{path.name}::{n}" for n in _functions(path, False, True)}
     for path in sorted((ROOT / "engine/editor").rglob("*.py")):
         found |= {f"{path.relative_to(ROOT).as_posix()}::{n}" for n in _functions(path, False, True)}
+    for folder in ("engine/editor_runtime", "engine/console_runtime", "engine/tooling"):  # every file writer there
+        for path in sorted((ROOT / folder).rglob("*.py")):
+            found |= {f"{path.relative_to(ROOT).as_posix()}::{n}" for n in _functions(path, False, True)}
+    for rel in ("engine/tooling_runtime", "engine/project_templates.py", "engine/project_scaffold.py",
+                "engine/hd2d/starter_village.py"):  # the rest of engine/: writers that handle a scene or a world
+        files = [ROOT / rel] if rel.endswith(".py") else sorted((ROOT / rel).rglob("*.py"))
+        for path in files:
+            found |= {f"{path.relative_to(ROOT).as_posix()}::{n}" for n in _functions(path, False, True, None, True)}
     return found
 
 

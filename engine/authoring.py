@@ -219,6 +219,10 @@ def _call_project_op(project: Project, func: Callable[..., Any], args: Doc, inde
     if setting in args and (args[setting] is not None or setting == "key") and args[setting] not in rooms:
         raise ChangeError(index, name, f"setting '{setting}': there is no room {args[setting]!r}. "
                                        f"Rooms: {', '.join(rooms)}.")
+    players = project.own_players()
+    if name == "share_player" and args.get("source") is not None and players and args["source"] not in players:
+        raise ChangeError(index, name, f"setting 'source': room {args['source']!r} has no player of its own to share "
+                                       f"(rooms that do: {', '.join(players)}).")
     result = func(project, **args)
     return result if isinstance(result, str) else None
 
