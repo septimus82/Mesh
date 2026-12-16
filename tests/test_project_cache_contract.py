@@ -106,7 +106,7 @@ PROJECT_SAFE: dict[str, str] = {
     "engine/project_ops.py::_DRAWN": "keyed by the model object it holds (so its id is not reused), and bounded at 256",
     "engine/project_ops.py::_MODELS_READ": _CONTENT,
     "engine/quest_runtime/validation.py::_QUEST_MIGRATIONS": _REG,
-    "engine/repo_root.py::_LAUNCHED_PROJECT_ROOT": "the launch pin: set again by a project switch (pin_launched_project_root)",
+    "engine/project_context.py::_LAUNCHED_PROJECT_ROOT": "the launch pin: set again by a project switch (project_context.select, source launch)",
     "engine/save_runtime/io.py::_LAST_LOAD_ATTEMPT": _DIAG,
     "engine/save_runtime/io.py::_LAST_SAVE_ATTEMPT": _DIAG,
     "engine/save_runtime/schema.py::_MIGRATIONS": _REG,
