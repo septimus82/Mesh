@@ -323,6 +323,7 @@ stop_camera_shake
 strict_mode
 studio
 surface_marks
+switch_project
 switch_room_pending
 text_cache
 tile_paint_overlay

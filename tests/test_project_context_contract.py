@@ -27,7 +27,8 @@ REPO = Path(__file__).resolve().parents[1]
 OWNER = "engine/project_context.py"
 SCANNED = ("engine", "mesh_cli", "mesh_net", "tooling")  # (and the *.py beside them: main.py, web_main.py...)
 NAME = "MESH_REPO_ROOT"
-PRELUDE = (NAME, "_LAUNCHED_PROJECT_ROOT", "chdir")
+CONST = "SELECTION_ENV"  # (project_context's name for it: a write through it is a write)
+PRELUDE = (NAME, CONST, "_LAUNCHED_PROJECT_ROOT", "chdir")
 
 ENV_WRITE = "environment write"
 LAUNCH_STATE = "launch pin"
@@ -39,9 +40,8 @@ _DEMO = "a developer script that runs a demo project as the current folder"
 ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
     ("mesh_cli/release_check_pipeline.py", CHDIR): (1, "release-check's step runs git/pytest in the repo being checked"),
     ("mesh_cli/verify_reuse.py", CHDIR): (1, "provenance asks git in the repo being verified (contextlib.chdir)"),
-    ("mesh_net/scene_room.py", CHDIR): (1, "the headless server's disposable room: mesh_net imports no engine module"),
-    ("mesh_net/scene_room.py", ENV_WRITE): (1, "the same disposable room names its own project for the process it hands on; "
-                                              "mesh_net imports no engine module, so not project_context.select"),
+    ("mesh_net/scene_room.py", CHDIR): (1, "the headless server's disposable room runs as its own current folder (it selects "
+                                          "the project through project_context.selected, so only the chdir is left)"),
     ("tooling/audio_smoke.py", CHDIR): (2, _DEMO),
     ("tooling/hd2d_demo.py", CHDIR): (2, _DEMO),
     ("tooling/hd2d_m1b_scene.py", CHDIR): (1, _DEMO),
@@ -65,7 +65,9 @@ def findings(source: str) -> dict[str, int]:
              and n.value.value == NAME for t in n.targets if isinstance(t, ast.Name)}
 
     def is_name(node: ast.expr | None) -> bool:
-        return (isinstance(node, ast.Constant) and node.value == NAME) or (isinstance(node, ast.Name) and node.id in named)
+        return (isinstance(node, ast.Constant) and node.value == NAME) or \
+            (isinstance(node, ast.Name) and (node.id in named or node.id == CONST)) or \
+            (isinstance(node, ast.Attribute) and node.attr == CONST)  # (``project_context.SELECTION_ENV``)
 
     found = {ENV_WRITE: 0, LAUNCH_STATE: 0, CHDIR: 0}
     for node in ast.walk(tree):
@@ -83,6 +85,8 @@ def findings(source: str) -> dict[str, int]:
             found[CHDIR] += 1
         elif isinstance(node, ast.Dict) and any(is_name(key) for key in node.keys):
             found[ENV_WRITE] += 1  # (an environment handed on: ``{..., "MESH_REPO_ROOT": "."}``)
+        if isinstance(node, ast.Call) and any(kw.arg == NAME for kw in node.keywords):
+            found[ENV_WRITE] += 1  # (``os.environ.update(MESH_REPO_ROOT=...)``, ``dict(os.environ, MESH_REPO_ROOT=...)``)
         if (isinstance(node, ast.Name) and node.id == "_LAUNCHED_PROJECT_ROOT") or \
                 (isinstance(node, ast.Attribute) and node.attr == "_LAUNCHED_PROJECT_ROOT"):
             found[LAUNCH_STATE] += 1
@@ -133,6 +137,11 @@ def test_a_raw_write_is_found() -> None:
         ('import os\nos.environ.setdefault("MESH_REPO_ROOT", ".")\n', ENV_WRITE),
         ('import os\nkey = "MESH_REPO_ROOT"\nos.environ[key] = "x"\n', ENV_WRITE),
         ('import os\nenv = {"A": "1", "MESH_REPO_ROOT": "."}\n', ENV_WRITE),
+        ('import os\nos.environ.update(MESH_REPO_ROOT="x")\n', ENV_WRITE),
+        ('import os\nenv = dict(os.environ, MESH_REPO_ROOT="x")\n', ENV_WRITE),
+        ('import os\nfrom engine.project_context import SELECTION_ENV\nos.environ[SELECTION_ENV] = "x"\n', ENV_WRITE),
+        ('import os\nfrom engine import project_context\nos.environ[project_context.SELECTION_ENV] = "x"\n', ENV_WRITE),
+        ('import os\nfrom engine.project_context import SELECTION_ENV\nos.environ.pop(SELECTION_ENV, None)\n', ENV_WRITE),
         ('import os\nos.putenv("MESH_REPO_ROOT", "x")\n', ENV_WRITE),
         ("_LAUNCHED_PROJECT_ROOT = None\n", LAUNCH_STATE),
         ("from engine import repo_root\nrepo_root._LAUNCHED_PROJECT_ROOT\n", LAUNCH_STATE),

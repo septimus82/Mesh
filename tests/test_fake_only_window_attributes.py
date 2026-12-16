@@ -38,7 +38,6 @@ ALLOWED: dict[str, str] = {
     "solid_sprites": "#705: second link after scene_controller.solid_sprites",
     # Dead branches, to be removed.
     "dialogue_controller": "#706: dead check (the live block is ui_controller.input_blocked)",
-    "editor": "#706: dead editor.workspace branch (the real window has editor_controller)",
     # The fake-only P3 bundle.
     "asset_manager": "#646: plugin ctx.asset_manager (real: window.assets)",
     "console": "#646: plugin ctx.console (real: window.console_controller)",

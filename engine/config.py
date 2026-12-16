@@ -399,6 +399,15 @@ def load_config(path: str | None = None) -> EngineConfig:
     return cfg
 
 
+def existing_config_file(*paths: object) -> Path | None:
+    """The config.json a change may be written to: the first of ``paths`` that is given (the file the config was loaded
+    from, then the window's ``config_path``), when it is an existing file; else None. A launch with no config.json never
+    creates one (owner decision, TD3-T2a-2): its changes apply to this session only, and a bare or packs-only folder stays
+    the project-less folder it was, with no file and no lock."""
+    path = next((Path(str(p)) for p in paths if p), None)
+    return path if path is not None and path.is_file() else None
+
+
 def save_config(config: EngineConfig, path: str = "config.json") -> None:
     """Serialize EngineConfig to a pretty-printed JSON file."""
     cfg_path = Path(path)

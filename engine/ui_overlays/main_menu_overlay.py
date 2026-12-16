@@ -27,6 +27,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 logger = get_logger(__name__)
 
+_RESET_REFUSED = "Couldn't start a new game: the last game could not be cleared (see the log)"
+
 
 @dataclass(frozen=True)
 class ProjectBrowserRect:
@@ -222,13 +224,9 @@ class MainMenuOverlay(UIElement):
         from ..repo_root import get_repo_root, is_project_root  # noqa: PLC0415
 
         items: list[dict[str, str]] = []
-        editor = getattr(self.window, "editor", None)
-        if editor is not None and hasattr(editor, "workspace"):
-            roots = editor.workspace.get_recent_projects()
-        else:
-            from ..projects import get_recent_projects  # noqa: PLC0415
+        from ..projects import get_recent_projects  # noqa: PLC0415
 
-            roots = get_recent_projects()
+        roots = get_recent_projects()
         for root in roots:
             label = Path(root).name or root
             if not is_project_root(Path(root)):  # (kept in the list; choosing it says why it won't open, #910)
@@ -244,141 +242,31 @@ class MainMenuOverlay(UIElement):
         return items
 
     def _apply_project_root(self, root: str) -> bool:
-        """Switch to the project at ``root``; False (nothing changed) if refused. A folder that isn't a Mesh project
-        (a recent one moved, emptied or deleted since) is refused with a message, never opened as another (#910)."""
-        from ..paths import reset_path_caches  # noqa: PLC0415
-        from ..repo_root import (  # noqa: PLC0415
-            get_repo_root,
-            is_project_root,
-            is_standalone_project_root,
-            launched_project_root_blocks_switch,
-            pin_launched_project_root,
-        )
+        """Switch to the project at ``root`` (``engine.projects.switch_project``, which also says why one is
+        refused: shown in the browser); False (nothing changed) if refused. A folder that isn't a Mesh project (a recent
+        one moved, emptied or deleted since) is refused with a message, never opened as another (#910)."""
+        from ..projects import switch_project  # noqa: PLC0415
 
-        root_text = str(root or "").strip()
-        if not root_text:
+        result = switch_project(self.window, root, reload_config=self._reload_project_config)
+        if result.error is not None:
+            self._project_error = result.error
+        if not result.ok:
             return False
-        if self._editor_is_active():
-            # (#917 T1c-2, owner D-8: the editor holds its project and every legacy form writes the selected one; a switch
-            # would write the new project under the old one's hold, or under none. Nothing changes. So the standalone-launch
-            # block below never sees an active editor.)
-            same = Path(root_text).resolve() == Path(get_repo_root()).resolve()
-            self._project_error = (f"{root_text} is the project the editor has open" if same else
-                                   f"{root_text} can't be opened: close the editor to open another project")
-            return False
-        if launched_project_root_blocks_switch(root_text):
-            logger.info(
-                "[MainMenu] Ignoring project-root switch to '%s' during standalone launch",
-                root_text,
-            )
-            self._project_error = f"{root_text} can't be opened: this game was started for its own project"
-            return False
-        if not is_project_root(Path(root_text)):
-            self._project_error = f"{root_text} isn't a Mesh project any more (no config.json or packs/)"
-            logger.warning("[MainMenu] %s", self._project_error)
-            return False
-        from ..config import load_config  # noqa: PLC0415
-        from ..schema_validation import SchemaValidationError  # noqa: PLC0415
-
-        try:  # (its own config.json, or the engine defaults based there when it has none: read before anything changes)
-            new_config = load_config(str(Path(root_text).expanduser().resolve() / "config.json"))
-        except (OSError, ValueError, SchemaValidationError) as exc:
-            self._project_error = f"{root_text} can't be opened: its config.json can't be read ({exc})"
-            logger.warning("[MainMenu] %s", self._project_error)
-            return False
-        self._project_error = ""
-        editor = getattr(self.window, "editor_controller", None)
-        flusher = getattr(editor, "_flush_workspace_autosave", None) if editor is not None else None
-        if callable(flusher):
-            flusher()
-        from ..project_context import select  # noqa: PLC0415
-        from ..repo_root import get_repo_root  # noqa: PLC0415
-
-        previous_project = Path(get_repo_root()).resolve()  # (what the menu lists as "Use current repo")
-        select(root_text, source="switch")
-        reset_path_caches()
-        workspace_owner = getattr(self.window, "editor", None)
-        if workspace_owner is not None and hasattr(workspace_owner, "workspace"):
-            workspace_owner.workspace.record_project_open(root_text)
-        else:
-            from ..projects import add_recent_project, set_last_project  # noqa: PLC0415
-
-            add_recent_project(root_text)
-            set_last_project(root_text)
-
-        # Reload config and world from the new project root
-        self._reload_project_config(new_config)
-        if is_standalone_project_root(Path(root_text)):
-            pin_launched_project_root(Path(root_text), config=self.window.engine_config)
-            setattr(self.window, "standalone_launch", True)
-        # The game's saves and cutscenes are the new project's now, not the folder Mesh runs in (#623); the item
-        # database follows engine.paths.project_root by itself.
-        relocate = getattr(getattr(self.window, "save_manager", None), "relocate", None)
-        if callable(relocate):
-            relocate()
         self._continue_found = False  # (the other project's saves)
-        reload_cutscenes = getattr(getattr(self.window, "cutscene_controller", None), "load_project_cutscenes", None)
-        if callable(reload_cutscenes):
-            reload_cutscenes()
-        relocate_quests = getattr(getattr(self.window, "quest_manager", None), "relocate", None)  # (#675)
-        if callable(relocate_quests):
-            relocate_quests()
-        # (#675: another project starts as New Game does: none of the previous one's progress, nor its room, goes into
-        # this one's saves. Choosing the project already open keeps the game going.)
-        if Path(root_text).expanduser().resolve() != previous_project:
-            fresh = self._reset_session()  # (on_project_switched doesn't reset the session again)
-            # (#721: until a room of this project loads, the previous one's room is still built: no save or load)
-            setattr(self.window, "switch_room_pending", True)
-            # (#719: the window's effect presets, perks, lighting, day/night and mods are this project's)
-            switched = getattr(self.window, "on_project_switched", None)
-            if callable(switched):
-                switched()
-            if fresh:  # (else the last project's game must not reach this one's room or saves: it waits, reported)
-                self._request_start_scene()
-            editor = getattr(self.window, "editor_controller", None)
-            enqueue = getattr(getattr(self.window, "player_hud", None), "enqueue_toast", None)
-            if editor is not None and getattr(editor, "active", False) is True and callable(enqueue):
-                enqueue(f"Switched to {Path(root_text).name}: its start room loads when the editor closes; "
-                        "saving waits until then", seconds=6.0)
-
-        # Reload workspace settings if editor is present
-        if hasattr(self.window, "editor") and callable(getattr(self.window.editor, "load_workspace", None)):
-            self.window.editor.load_workspace()
+        if result.other_project:
+            if result.reset_failed:  # (on the menu itself, as New Game's refusal: see ``_reset_session``)
+                self._start_error = _RESET_REFUSED
+                self.state, self._cache_valid = "main", False
+            else:
+                self._start_error = ""
         return True
 
     def _reload_project_config(self, new_config: Any) -> None:
-        """Take the chosen project's config (``_apply_project_root``: its own ``config.json``, or the engine defaults
-        based in its folder when it has none, a ``packs/``-only project; never a project found elsewhere, #910) and
-        reload its world."""
-        import json
+        """Alias of ``engine.projects.reload_project_config``: the window takes the chosen project's config and
+        reloads its world (``_apply_project_root`` passes this method, so a test can replace it)."""
+        from ..projects import reload_project_config  # noqa: PLC0415
 
-        from ..migrations import migrate_payload  # noqa: PLC0415
-        from ..paths import resolve_path  # noqa: PLC0415
-        from ..world_controller import WorldController  # noqa: PLC0415
-
-        self.window.engine_config = new_config
-
-        world_file = getattr(new_config, "world_file", None)
-        if world_file:
-            try:
-                path = resolve_path(world_file)
-                if path.exists():
-                    raw = json.loads(path.read_text(encoding="utf-8"))
-                    raw = migrate_payload("world", raw)
-                    self.window.world_controller = WorldController(raw)
-                    logger.info(
-                        "[MainMenu] Reloaded world '%s' from %s",
-                        self.window.world_controller.id,
-                        world_file,
-                    )
-                else:
-                    self.window.world_controller = None
-                    logger.warning("[MainMenu] World file not found: %s", world_file)
-            except Exception as exc:
-                self.window.world_controller = None
-                logger.error("[MainMenu] Failed to reload world '%s': %s", world_file, exc)
-        else:
-            self.window.world_controller = None
+        reload_project_config(self.window, new_config)
 
     def _activate_project_selection(self) -> None:
         items = self._project_items()
@@ -812,39 +700,20 @@ class MainMenuOverlay(UIElement):
             self.close()
 
     def _request_start_scene(self) -> bool:
-        """Ask for the project's start scene on the next frame; False when it has none (or the window can't)."""
-        from ..game_runtime.scene_flow import resolve_game_start_scene  # noqa: PLC0415
+        """Alias of ``engine.projects.request_start_scene``: ask for the project's start scene on the next frame;
+        False when it has none (or the window can't)."""
+        from ..projects import request_start_scene  # noqa: PLC0415
 
-        target_scene = resolve_game_start_scene(
-            engine_config=getattr(self.window, "engine_config", None),
-            world_controller=getattr(self.window, "world_controller", None),
-        )
-
-        requester = getattr(self.window, "request_scene_change", None)
-        if callable(requester) and target_scene is not None:
-            requester(target_scene)
-            return True
-        return False
+        return request_start_scene(self.window)
 
     def _reset_session(self) -> bool:
-        """What a new game starts with (``game_state_controller.reset_session``): a clean game state (flags, counters,
-        values: inventory, room memory, quest progress; quests restart as in a fresh game) and none of the last
-        session's hints, toasts, cutscene, fade or held keys. New Game, and a project switch (#675: the previous
-        project's progress was saved into the new project's saves). False, reported, when the game state can't be
-        replaced: the old game must not go on as a "new" one (MAIN-001)."""
-        from ..game_state_controller import reset_session  # noqa: PLC0415
+        """What a new game starts with (``engine.projects.reset_game_session``); False, shown on the menu itself
+        (drawn over the HUD, so a toast would be hidden), when the game state can't be replaced: the old game must not
+        go on as a "new" one (MAIN-001)."""
+        from ..projects import reset_game_session  # noqa: PLC0415
 
-        try:
-            reset_session(self.window)
-        except Exception as exc:  # (any failure refuses the new game: shown on the menu, logged, reported)
-            logger.exception("[Mesh][MainMenu] New game refused: the game state could not be reset")
-            from ..diagnostics import error as diag_error  # noqa: PLC0415
-
-            diag_error("main_menu.new_game_refused",
-                       f"New Game refused: the last game's state could not be cleared ({type(exc).__name__}: {exc})",
-                       "engine.ui_overlays.main_menu_overlay")
-            # (on the menu itself: it is drawn over the HUD, so a toast would be hidden)
-            self._start_error = "Couldn't start a new game: the last game could not be cleared (see the log)"
+        if not reset_game_session(self.window):
+            self._start_error = _RESET_REFUSED
             self.state, self._cache_valid = "main", False
             return False
         self._start_error = ""
@@ -1338,15 +1207,11 @@ class MainMenuOverlay(UIElement):
             saver()
 
     def _save_runtime_settings(self) -> None:
-        editor = getattr(self.window, "editor", None)
-        if editor is not None and hasattr(editor, "workspace"):
-            saved = editor.workspace.save_user_settings() is not False
-        else:
-            from ..runtime_settings_storage import save_runtime_settings  # noqa: PLC0415
+        from ..runtime_settings_storage import save_runtime_settings  # noqa: PLC0415
 
-            path = getattr(self.window, "runtime_settings_path", None)
-            settings = self._runtime_settings()
-            saved = save_runtime_settings(path, settings)
+        path = getattr(self.window, "runtime_settings_path", None)
+        settings = self._runtime_settings()
+        saved = save_runtime_settings(path, settings)
         if saved:
             toast_settings_saved(self.window)
         else:

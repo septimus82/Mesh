@@ -470,14 +470,15 @@ class InputController:
             cfg.input_bindings = snapshot
             if save:
                 from . import project_ownership
-                from .config import save_config
+                from .config import existing_config_file, save_config
 
                 try:
                     # (#917 T1c: the config the project was loaded from, else ``window.config_path`` (default
-                    # ``./config.json``, as ``saveconfig``), written under the lock of that file's folder. With neither,
-                    # nothing is written.)
-                    path = getattr(cfg, "_config_path", None) or getattr(self.window, "config_path", None)
-                    if path:
+                    # ``./config.json``, as ``saveconfig``), written under the lock of that file's folder. Only an
+                    # existing config.json: a launch without one never creates it (TD3-T2a-2); the bindings then apply
+                    # to this session only.)
+                    path = existing_config_file(getattr(cfg, "_config_path", None), getattr(self.window, "config_path", None))
+                    if path is not None:
                         with project_ownership.writing(path, project_ownership.held_by(self.window)):
                             save_config(cfg, str(path))
                 except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
