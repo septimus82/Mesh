@@ -324,7 +324,10 @@ def test_a_record_found_through_mesh_repo_root_only_with_no_root_given_and_recov
     assert written["ok"], written
     assert "Sexton" in _on_disk(root) and session_file_path(other).is_file()  # (A written; B's record untouched)
     monkeypatch.chdir(root)
-    refused = authoring_session.apply(".", ADD_SEXTON)  # (no root given: the selection is used, as before)
+    # (TD3-T2a-1, carried item (a): an explicit "." is the current folder's project, A, not "no root given": its state is
+    # A's, so a tool run in A reads and writes A, as its files and lock do. Only an empty root is "not given".)
+    assert authoring_session.studio_state(".") == {"state": "none"}
+    refused = authoring_session.apply("", ADD_SEXTON)  # (no root given: the selection is used, as before)
     assert refused["reason"] == "studio_session_uncertain"
     assert f'mesh author recover --project "{other.resolve()}"' in refused["message"]  # names B: the record's own project
     assert authoring_session.recover(root) == {"ok": True, "removed": []}  # recovering A removes nothing of B's
@@ -345,7 +348,10 @@ def test_an_explicit_root_is_never_proposed_into_the_studio_mesh_repo_root_selec
     assert b.ask("state")["pending"] == [] and _files(other) == b_files  # (nothing reached B)
     assert authoring_session.propose(root, ADD_SEXTON)["reason"] == "studio_not_open"
     monkeypatch.chdir(root)
-    routed = authoring_session.apply(".", ADD_SEXTON)  # (no root given: the selection, B)
+    # (TD3-T2a-1, carried item (a): "." is A, the folder the tool runs in: A's state, so nothing is sent to B. Only an
+    # empty root is "not given".)
+    assert authoring_session.studio_state(".") == {"state": "none"}
+    routed = authoring_session.apply("", ADD_SEXTON)  # (no root given: the selection, B)
     assert routed["ok"] and "proposed there" in routed["note"]
     assert b.ask("state")["pending"] == ["Changes from an AI"]
 

@@ -18,8 +18,9 @@ def configure_web_runtime() -> None:
     """Apply lightweight path fixes for web builds."""
     if not _is_web_runtime():
         return
-    if not os.environ.get("MESH_REPO_ROOT"):
-        os.environ["MESH_REPO_ROOT"] = "."
+    from engine.project_context import select  # noqa: PLC0415
+
+    select(".", source="default")
     try:
         from engine import paths
 

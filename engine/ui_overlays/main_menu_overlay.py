@@ -291,10 +291,11 @@ class MainMenuOverlay(UIElement):
         flusher = getattr(editor, "_flush_workspace_autosave", None) if editor is not None else None
         if callable(flusher):
             flusher()
+        from ..project_context import select  # noqa: PLC0415
         from ..repo_root import get_repo_root  # noqa: PLC0415
 
         previous_project = Path(get_repo_root()).resolve()  # (what the menu lists as "Use current repo")
-        os.environ["MESH_REPO_ROOT"] = root_text
+        select(root_text, source="switch")
         reset_path_caches()
         workspace_owner = getattr(self.window, "editor", None)
         if workspace_owner is not None and hasattr(workspace_owner, "workspace"):

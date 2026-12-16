@@ -5,9 +5,10 @@ from typing import Callable, List, Optional
 
 from engine.swallowed_exceptions import _log_swallow
 
+from . import project_context
 from .config import EngineConfig, load_config
 from .content_index import ContentIndex
-from .repo_root import bundled_data_roots, find_repo_root
+from .repo_root import bundled_data_roots, find_repo_root, report_bad_selection
 
 _CACHED_CONFIG: Optional[EngineConfig] = None
 _CONFIG_PINNED: bool = False
@@ -100,15 +101,20 @@ def _config_signature(config: EngineConfig) -> tuple[str, str]:
     return base_key, path_key
 
 
-def project_root() -> Path:
-    """The selected game project's root folder, whatever the current folder is (#623, owner decision D5: one
-    resolver). The folder holding the pinned project config (a GameWindow pins its own config: ``main.py``, ``mesh
-    edit``, ``run_game(project_root=)``, a main-menu project switch); with nothing pinned, the project found from
-    ``MESH_REPO_ROOT`` or above the current folder, else the current folder. A game's project files (its saves,
-    ``cutscenes.json``, the item database, ``.mesh/``) resolve against this, never against the bare current folder."""
+def _pinned_base() -> Optional[Path]:
+    """The folder of the pinned project config (a GameWindow pins its own config: ``main.py``, ``mesh edit``,
+    ``run_game(project_root=)``, a main-menu project switch), else None. The pin stays here, with the content-root
+    caches it resets, and passes it to ``project_context.base``."""
     if _CONFIG_PINNED and _CACHED_CONFIG is not None:
         return Path(getattr(_CACHED_CONFIG, "_config_base_dir", None) or Path.cwd()).resolve()
-    return (find_repo_root() or Path.cwd()).resolve()
+    return None
+
+
+def project_root() -> Path:
+    """Alias of ``project_context.base`` (given the pinned config's folder): the selected game project's root folder,
+    whatever the current folder is (#623, owner decision D5). A game's project files (its saves, ``cutscenes.json``,
+    the item database, ``.mesh/``) resolve against this, never against the bare current folder."""
+    return project_context.base(_pinned_base(), report=report_bad_selection)
 
 
 def get_content_roots() -> List[Path]:

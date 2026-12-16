@@ -40,8 +40,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from engine import project_context
 from engine.logging_tools import get_logger
-from engine.repo_root import project_of
 
 LOCK_RELATIVE_PATH = Path(".mesh") / "owner.lock"
 _LOCKED_AT = 1 << 30  # Windows locks a byte range: this byte, far past the note, so the note stays readable
@@ -287,32 +287,20 @@ PROJECT_MARKER = "config.json"  # a Mesh project's root: what ``mesh edit`` and 
 
 
 def project_root(path: str | Path) -> Path | None:
-    """The Mesh project ``path`` belongs to: the nearest folder, ``path`` itself or one above it, holding a
-    ``config.json``, once ``..``, links and junctions are resolved (``Path.resolve``); None if it is in no project. A
-    folder inside a project with a ``config.json`` of its own is a project of its own (nested), with its own owner; any
-    other folder inside a project is that project's."""
-    target = Path(path).expanduser().resolve()
-    return next((folder for folder in (target, *target.parents) if (folder / PROJECT_MARKER).is_file()), None)
+    """Alias of ``project_context.config_project_of``: the Mesh project ``path`` belongs to by ``config.json`` alone
+    (the nearest folder holding one); None if it is in none. Not an ownership answer: ``owner_of`` is."""
+    return project_context.config_project_of(path)
 
 
 def owner_of(path: str | Path) -> Path | None:
-    """The one answer to "whose project is ``path``", for every lock, ``owns`` and writer (#917, owner decision D1).
-
-    - Inside a config.json project: that project (the nearest ``config.json``), whatever packs/-only folders lie
-      between: such a folder is part of the project that holds it.
-    - Otherwise the nearest folder holding ``packs/`` (``repo_root.project_of``: a standalone project is one unit
-      whichever folder inside it a writer starts in; packs/ inside packs/: the nearest wins).
-    - None: in no project at all.
-
-    Never changes what a config.json project's own files answer. Selection, content and save location are not this:
-    a lock shared with another folder never redirects where that folder's files are read or written."""
-    return project_root(path) or project_of(path)
+    """Alias of ``project_context.owner_of``: the one answer to "whose project is ``path``", for every lock, ``owns`` and
+    writer (#917, owner decision D1; the rule and its reasons are written there)."""
+    return project_context.owner_of(path)
 
 
 def ownership_root(start: str | Path) -> Path:
-    """Whose lock a writer working from the folder ``start`` takes: ``owner_of(start)``, so every writer of one
-    project takes one lock. In no project at all (no editor can open it): ``start`` itself."""
-    return owner_of(start) or Path(start).expanduser().resolve()
+    """Alias of ``project_context.ownership_root``: whose lock a writer working from the folder ``start`` takes."""
+    return project_context.ownership_root(start)
 
 
 def in_project(root: str | Path, target: str | Path, project: Path | None) -> bool:

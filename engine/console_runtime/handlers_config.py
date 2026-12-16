@@ -234,12 +234,12 @@ def _persist_bindings(controller: Any, manager: Any) -> None:
         ctrl.persist_bindings(save=False)
     else:
         cfg.input_bindings = snapshot_bindings(manager)
-    # (#917 T1c: the config the project was loaded from, not a config.json in whatever folder the game runs from)
-    # (the config the project was loaded from, else ``window.config_path`` as ``saveconfig`` does: that defaults to
-    # ``./config.json`` of the current folder, written under that folder's lock. With neither, nothing is written)
+    # (#917 T1c: written where the config was loaded from; else ``window.config_path``, as ``saveconfig`` does. That
+    # defaults to ``./config.json`` in the current folder, so a game built from a config made in code writes there,
+    # under that folder's lock. With neither path, nothing is written)
     path = getattr(cfg, "_config_path", None) or getattr(controller.window, "config_path", None)
     if not path:
-        controller.log("Bindings not saved: this config was not loaded from a project's config.json")
+        controller.log("Bindings not saved: this game has no config file path (its config was not loaded from a file)")
         return
     try:
         _write_config(controller, "bind", path)

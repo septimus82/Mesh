@@ -38,7 +38,7 @@
    "engine.ui_overlays.undo_history_overlay", "engine.ui_overlays.widget_overlay_helpers"], "except": [
    "engine.editor.live_session_bridge", "engine.editor.project_ownership"]},
   {"name": "project_content", "title": "Project & content", "modules": [
-   "engine.repo_root", "engine.paths", "engine.config", "engine.content_packs", "engine.projects",
+   "engine.project_context", "engine.repo_root", "engine.paths", "engine.config", "engine.content_packs", "engine.projects",
    "engine.project_scaffold", "engine.project_templates", "engine.workspace_settings", "engine.user_dir_guard",
    "engine.path_norm", "engine.content_index", "engine.asset_index", "engine.assets", "engine.assets_reload",
    "engine.asset_hot_reload_watcher", "engine.json_io", "engine.migrations", "engine.schema_validation",
