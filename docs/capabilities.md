@@ -354,6 +354,10 @@ without a line here.
   console `camera shake`. In an HD-2D room the amplitude is in the room's pixels (32 to a metre).
 - **Rooms and start room** - Studio Rooms > **Set as starting room** (not a room edit). New rooms and 2D maps: project
   edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
+- **Start room and shared player for AI/CLI** - project edits `set_start_room` (`key`: a room key; the world's
+  `start_scene`) and `share_player` (`source`: a room key, default the start room; every room keeps only where its
+  player starts). Both go through `authoring.apply` (`mesh author apply`, MCP `apply_changes`): validated, one
+  transaction, one undo step, reviewed as "Start room: a -> b" and "Every room now shares one player".
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.
   [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can

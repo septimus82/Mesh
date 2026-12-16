@@ -1,9 +1,15 @@
 """Mesh's one authoring API: named, validated changes to a project.
 
-Mesh Studio, AI clients (over MCP) and the command line all edit projects through this module,
-which runs the operations in ``engine.project_ops`` on a ``engine.studio_project.Project``.
-There is no separate catalogue to keep in step: the list of operations, their settings and
-their descriptions come from ``project_ops`` itself (``describe``).
+AI clients (over MCP: ``apply_changes``, ``propose_changes``) and the command line (``mesh author``) edit
+projects through this module (via ``engine.authoring_session``), which runs the operations in ``engine.project_ops``
+(room edits) and a few ``engine.studio_project.Project`` methods (project edits: ``add_room``, ``add_map``,
+``link_rooms``, ``set_start_room``, ``share_player``) on a Project. The list of operations, their settings and
+their descriptions come from those functions themselves (``describe``).
+
+Not everything goes through here: Mesh Studio's own edits call ``Project.edit_scene`` directly, and the older
+paths (``engine.ai_ops`` ``apply_ops``, the plan executor, ``mesh scene ...``, the live editor's
+``entity_persist``) write files themselves. ``tests/test_authoring_catalogue_contract.py`` lists every edit path
+and which of these it is.
 
 A change is a dict: ``{"op": "place_prefab", "room": "start", "prefab": "person", "x": 320, "y": 200}``.
 
