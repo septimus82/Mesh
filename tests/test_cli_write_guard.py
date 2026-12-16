@@ -40,6 +40,17 @@ FAMILIES = {
     "tidy-scene": ["tidy-scene", ROOM],
     "polish": ["polish", ROOM],
     "assets-import-sprites": ["assets", "import-sprites"],
+    "index": ["index"],  # (#917 T1c)
+}
+# Writers that need more than a blank project to run to the end: only refused here, with nothing changed (T1c); the
+# lock each takes when nothing holds the project is in tests/test_ownership_matrix.py.
+REFUSED_ONLY = {
+    "dist": ["dist", "--profile", "p", "--world", "worlds/main_world.json"],
+    "doctor-assets": ["doctor-assets", "--fix"],
+    "demo": ["demo", "scaffold-objective", "--start-scene", ROOM, "--speaker-id", "s", "--choice-id", "c", "--choice-text",
+             "t", "--interior-scene", ROOM, "--interior-x", "0", "--interior-y", "0", "--interior-radius", "1",
+             "--cellar-scene", ROOM, "--cellar-x", "0", "--cellar-y", "0", "--cellar-radius", "1", "--flag-started", "a",
+             "--flag-mid", "b", "--flag-done", "d"],
 }
 CHANGES_NOTHING = {"tidy-scene", "polish"}  # (an already compact scene is rewritten identically)
 
@@ -84,6 +95,30 @@ def test_command_is_refused_while_studio_has_the_project(root: Path, studio_lock
     assert result.returncode == 1, result.stdout[-1500:]
     assert f"{FAMILIES[name][0]}: nothing was changed. Mesh Studio has this project open" in result.stdout
     assert _files(root) == before
+
+
+@pytest.mark.slow  # (Extended; `index` above is the default-tier case)
+@pytest.mark.parametrize("name", sorted(REFUSED_ONLY))
+def test_t1c_writers_are_refused_while_studio_has_the_project(root: Path, studio_lock: None, name: str) -> None:
+    """Failed at the base: ``dist``, ``doctor-assets --fix`` and ``demo scaffold-objective`` took no lock, so they ran
+    (and rewrote scenes) behind an open Studio."""
+    before = _files(root)
+    result = _mesh(root, *REFUSED_ONLY[name])
+    assert result.returncode == 1, result.stdout[-1500:]
+    assert f"{REFUSED_ONLY[name][0]}: nothing was changed. Mesh Studio has this project open" in result.stdout
+    assert _files(root) == before
+
+
+def test_t1c_readers_and_artifact_writers_are_not_behind_the_lock() -> None:
+    """``doctor-assets`` without ``--fix`` only reads; ``wizard`` and the doctor/explain failure report write only
+    ``.mesh/`` plan and report files (engine artifacts, git-ignored: ``git check-ignore .mesh/x``), so they are not
+    behind the lock (T1c). ``wizard --run`` reaches ``apply-plan``, which takes the lock itself: guarding it here as well
+    would refuse it for holding its own project."""
+    parse = build_parser().parse_args
+    assert not write_guard.writes_project(parse(["doctor-assets"]))
+    assert not write_guard.writes_project(parse(["wizard", "new-puzzle", "--dry-run"]))
+    assert not write_guard.writes_project(parse(["doctor"]))
+    assert not write_guard.writes_project(parse(["explain"]))
 
 
 def test_a_scene_path_in_the_project_is_refused_from_any_folder(root: Path, studio_lock: None, tmp_path: Path) -> None:

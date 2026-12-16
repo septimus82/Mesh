@@ -182,6 +182,7 @@ def _handle_entity_paint_hover_nudge_action(window: Any, entity_state: Any, acti
 
 
 def _handle_entity_paint_persist(window: Any, entity_state: Any, *, validate_only: bool) -> bool:
+    from engine import project_ownership  # noqa: PLC0415
     from engine.tooling_runtime.clipboard import try_copy_to_clipboard  # noqa: PLC0415
     from engine.tooling_runtime.entity_persist import persist_scene_payload, validate_scene_payload  # noqa: PLC0415
 
@@ -211,7 +212,8 @@ def _handle_entity_paint_persist(window: Any, entity_state: Any, *, validate_onl
         try_copy_to_clipboard(snippet)
 
     if bool(getattr(entity_state, "persist_armed", False)):
-        entity_persist_result = persist_scene_payload(scene_path, scene_payload, strict_no_overwrite=False)
+        entity_persist_result = persist_scene_payload(scene_path, scene_payload, strict_no_overwrite=False,
+                                                    held=project_ownership.held_by(window))
         if entity_persist_result.ok:
             status = f"ENTITY_PERSIST ok path={entity_persist_result.path}"
             entity_state.adds = 0

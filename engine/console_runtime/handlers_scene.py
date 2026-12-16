@@ -25,10 +25,16 @@ def handle_save_scene(controller: Any, args: list[str]) -> bool:
     else:
         target_path = clean_args[0]
 
+    from engine import project_ownership  # noqa: PLC0415  # (lazy: only when writing)
+
     try:
         snapshot = controller.window.build_scene_snapshot(compact=compact)
-        json_io.write_json_atomic(target_path, snapshot)
+        # the window's own hold, else the project's lock for this write: never behind another process's Studio (#917 T1c)
+        with project_ownership.writing(target_path, project_ownership.held_by(controller.window)):
+            json_io.write_json_atomic(target_path, snapshot)
         controller.log(f"Scene saved to '{target_path}'")
+    except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as e:
+        controller.log(project_ownership.refused_write("scene save", e))
     except Exception as e:  # noqa: BLE001  # REASON: runtime fallback isolation
         _log_swallow("CHSC-001", "engine/console_runtime/handlers_scene.py blanket swallow", once=True)
         controller.log(f"Error saving scene: {e}")

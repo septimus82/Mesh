@@ -183,11 +183,9 @@ def handle_unbind(controller: Any, args: list[str]) -> bool:
 def handle_saveconfig(controller: Any, _args: list[str]) -> bool:
     """``saveconfig``"""
     controller.log("Saving configuration to disk")
-    from engine.config import save_config
-
     try:
-        save_config(controller.window.engine_config, controller.window.config_path)
-        controller.log(f"Config saved to {controller.window.config_path}")
+        if _write_config(controller, "saveconfig", controller.window.config_path):
+            controller.log(f"Config saved to {controller.window.config_path}")
     except Exception as e:  # noqa: BLE001  # REASON: config save failures should be reported without breaking the command loop
         controller.log(f"Error saving config: {e}")
     return True
@@ -210,21 +208,39 @@ def _is_known_action(controller: Any, action: str, manager: Any) -> bool:
     return action in known_actions(manager, cfg_bindings)
 
 
-def _persist_bindings(controller: Any, manager: Any) -> None:
-    ctrl = getattr(controller.window, "input_controller", None)
-    if ctrl is not None and hasattr(ctrl, "persist_bindings"):
-        ctrl.persist_bindings(save=True)
-        return
+def _write_config(controller: Any, command: str, path: Any) -> bool:
+    """Write the window's config to ``path`` as the one owner of its project: the window's own hold when it has one,
+    else the project's lock for this write (#917 T1c). False (said) when that is refused: nothing was written."""
+    from engine import project_ownership  # noqa: PLC0415  # (lazy: only when writing)
+    from engine.config import save_config  # noqa: PLC0415
 
+    try:
+        with project_ownership.writing(path, project_ownership.held_by(controller.window)):
+            save_config(controller.window.engine_config, str(path))
+    except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
+        controller.log(project_ownership.refused_write(command, exc))
+        return False
+    return True
+
+
+def _persist_bindings(controller: Any, manager: Any) -> None:
     cfg = getattr(controller.window, "engine_config", None)
     if cfg is None:
         controller.log("Config not available; bindings not saved")
         return
 
-    cfg.input_bindings = snapshot_bindings(manager)
+    ctrl = getattr(controller.window, "input_controller", None)
+    if ctrl is not None and hasattr(ctrl, "persist_bindings"):
+        ctrl.persist_bindings(save=False)
+    else:
+        cfg.input_bindings = snapshot_bindings(manager)
+    # (#917 T1c: the config the project was loaded from, not a config.json in whatever folder the game runs from)
+    # (``window.config_path`` is what ``saveconfig`` writes; no ``config.json`` guess when neither names a file)
+    path = getattr(cfg, "_config_path", None) or getattr(controller.window, "config_path", None)
+    if not path:
+        controller.log("Bindings not saved: this config was not loaded from a project's config.json")
+        return
     try:
-        from engine.config import save_config
-
-        save_config(cfg, getattr(controller.window, "config_path", "config.json"))
+        _write_config(controller, "bind", path)
     except Exception as exc:  # noqa: BLE001  # REASON: binding persistence failures should be reported without breaking input rebinding
         controller.log(f"Failed to save bindings: {exc}")

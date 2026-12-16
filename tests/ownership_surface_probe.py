@@ -19,7 +19,9 @@ import json
 import os
 import sys
 import types
+from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import patch
 
 LOCK = Path(".mesh") / "owner.lock"
 
@@ -136,8 +138,100 @@ def studio_open(start: Path, layout: Path) -> bool:
     return False
 
 
-SURFACES = {f.__name__: f for f in (guard, mcp, apply_plan, ai_job, author_apply, author_recover, saves_import,
-                                    doctor_fix, live_bridge, studio_open)}
+def _guard_here(*argv: str) -> Callable[[Path, Path], bool]:
+    """A CLI writer that finds its destination in the current folder, run from ``start`` through the write guard (#917
+    T1c): ``own_for_write`` is what ``dispatch`` asks before any handler runs."""
+    def surface(start: Path, layout: Path) -> bool:
+        from mesh_cli import write_guard  # noqa: PLC0415
+        from mesh_cli.legacy.dispatch import build_parser  # noqa: PLC0415
+
+        os.chdir(start)
+        args = build_parser().parse_args(list(argv))
+        with contextlib.redirect_stdout(io.StringIO()):
+            proceed, held = write_guard.own_for_write(args)
+        for owner in held:
+            owner.release()
+        return not proceed
+    return surface
+
+
+def scaffold_objective(start: Path, layout: Path) -> bool:
+    room = str(start / "scenes" / "room.json")
+    argv = ["demo", "scaffold-objective", "--start-scene", room, "--speaker-id", "s", "--choice-id", "c", "--choice-text", "t",
+            "--interior-scene", room, "--interior-x", "0", "--interior-y", "0", "--interior-radius", "1",
+            "--cellar-scene", room, "--cellar-x", "0", "--cellar-y", "0", "--cellar-radius", "1",
+            "--flag-started", "a", "--flag-mid", "b", "--flag-done", "d"]
+    return _guard_here(*argv)(start, layout)
+
+
+def _console(window: types.SimpleNamespace) -> tuple[types.SimpleNamespace, list[str]]:
+    said: list[str] = []
+    return types.SimpleNamespace(log=said.append, window=window), said
+
+
+def console_scene_save(start: Path, layout: Path) -> bool:
+    from engine.console_runtime.handlers_scene import handle_save_scene  # noqa: PLC0415
+
+    os.chdir(start)
+    window = types.SimpleNamespace(project_ownership=None, scene_controller=types.SimpleNamespace(current_scene_path=None),
+                                   build_scene_snapshot=lambda compact=False: {"name": "probe", "entities": []})
+    controller, said = _console(window)
+    handle_save_scene(controller, [str(start / "scenes" / "room.json")])
+    return any(_refused_text(line) for line in said)
+
+
+def console_saveconfig(start: Path, layout: Path) -> bool:
+    from engine.config import EngineConfig  # noqa: PLC0415
+    from engine.console_runtime.handlers_config import handle_saveconfig  # noqa: PLC0415
+
+    os.chdir(start)
+    window = types.SimpleNamespace(project_ownership=None, engine_config=EngineConfig(),
+                                   config_path=str(start / "saved_config.json"))
+    controller, said = _console(window)
+    with contextlib.redirect_stdout(io.StringIO()):
+        handle_saveconfig(controller, [])
+    return any(_refused_text(line) for line in said)
+
+
+def console_bind(start: Path, layout: Path) -> bool:
+    """``unbind <action>``, which saves the bindings to the config the game was loaded from."""
+    from engine.config import EngineConfig  # noqa: PLC0415
+    from engine.console_runtime.handlers_config import handle_unbind  # noqa: PLC0415
+    from engine.input import InputManager  # noqa: PLC0415
+
+    os.chdir(start)
+    manager = InputManager()
+    manager.bind("interact", 65)
+    config = EngineConfig()
+    setattr(config, "_config_path", str(start / "saved_config.json"))
+    controller, said = _console(types.SimpleNamespace(project_ownership=None, engine_config=config, input=manager,
+                                                      input_controller=None))
+    with contextlib.redirect_stdout(io.StringIO()):
+        handle_unbind(controller, ["interact"])
+    return any(_refused_text(line) for line in said)
+
+
+def entity_persist(start: Path, layout: Path) -> bool:
+    from engine.tooling_runtime.entity_persist import persist_scene_payload  # noqa: PLC0415
+
+    result = persist_scene_payload(str(start / "scenes" / "room.json"), {"name": "probe", "entities": []})
+    return any(_refused_text(e) for e in result.errors)
+
+
+def capture_persist(start: Path, layout: Path) -> bool:
+    from engine.tooling_runtime.capture_persist import persist_capture_payload  # noqa: PLC0415
+
+    with patch.dict(os.environ, {"MESH_CAPTURE_OUT_DIR": str(start)}):
+        result = persist_capture_payload("brush", {"id": "probe", "w": 1, "h": 1, "tiles": [[1]]})
+    return any(_refused_text(e) for e in result.errors)
+
+
+SURFACES: dict[str, Callable[[Path, Path], bool]] = {f.__name__: f for f in (guard, mcp, apply_plan, ai_job, author_apply, author_recover, saves_import,
+                                    doctor_fix, live_bridge, studio_open, scaffold_objective, console_scene_save,
+                                    console_saveconfig, console_bind, entity_persist, capture_persist)}
+SURFACES["dist"] = _guard_here("dist", "--profile", "p", "--world", "worlds/main_world.json")
+SURFACES["doctor_assets_fix"] = _guard_here("doctor-assets", "--fix")
+SURFACES["index"] = _guard_here("index")
 
 
 def _holder(layout: Path, roots: list[str]) -> None:

@@ -14,6 +14,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 
 def _engine_root() -> Path:
@@ -73,22 +74,33 @@ def _nested_project(root: Path) -> Path | None:
     return None
 
 
-def _replace_owned(project_dir: Path) -> bool:
-    """Empty an existing project while owning it; False (nothing deleted) if another process owns it (#462 RV-3).
+def _empty_owned(project_dir: Path) -> Any:
+    """Empty an existing project while owning it, and keep owning it: the ``Ownership`` (the caller releases it once the
+    new project is made), or None (nothing deleted) if another process owns it (#462 RV-3, #917 T1c D-9).
 
-    The lock file lives in ``.mesh/``, so it is kept until everything else is gone, then released and removed.
-    ponytail: in the instant between release and the last rmtree an opener sees an already-empty project, never a
-    half-deleted one.
+    The lock file lives in ``.mesh/``, which is kept (a held lock file can't be deleted on Windows, and deleting a lock
+    file is a race anyway) with the lock held; the folder itself is not removed. The new project is made in it under
+    the same hold, so no other writer can own it between the delete and the new files. A writer starting from a folder
+    deleted here has nothing left to write; one acquiring ``project_dir`` itself is the same lock and is refused.
+
+    While it is emptied it has no ``config.json`` any more, so a writer in it would lock the project that encloses it
+    (``ownership_root`` of the folder above). That project is held too, for the same time: ``mesh new X --dest P --force``
+    over ``P/X`` is refused while Studio has ``P`` open. (Plain ``new`` empties nothing, so it takes no such hold.)
     """
     import shutil  # noqa: PLC0415
+    from contextlib import ExitStack  # noqa: PLC0415
 
     from engine import project_ownership as po  # noqa: PLC0415
 
+    held = ExitStack()
     try:
-        held = po.acquire(po.ownership_root(project_dir), po.AUTHORING, wait=0.5)
+        starts = [project_dir.parent] if po.owner_of(project_dir.parent) is not None else []
+        for start in [*starts, project_dir]:  # (the enclosing project first)
+            held.callback(po.acquire(po.ownership_root(start), po.AUTHORING, wait=0.5).release)
     except (po.OwnedElsewhere, po.OwnershipUnavailable) as exc:
+        held.close()
         print("[mesh] Error: " + po.refused_write("new --force", exc), file=sys.stderr)
-        return False
+        return None
     lock = po.lock_path(project_dir)
 
     def _remove(child: Path) -> None:
@@ -97,6 +109,7 @@ def _replace_owned(project_dir: Path) -> bool:
         else:
             child.unlink()
 
+    emptied = False
     try:
         for child in project_dir.iterdir():
             if child.name != ".mesh":
@@ -104,10 +117,11 @@ def _replace_owned(project_dir: Path) -> bool:
         for child in lock.parent.iterdir():
             if child != lock:
                 _remove(child)
+        emptied = True
     finally:
-        held.release()
-    shutil.rmtree(project_dir)
-    return True
+        if not emptied:  # (failed part way: the project is let go as it is, as before)
+            held.close()
+    return held
 
 
 def create_blank_project(name: str, dest: Path, *, template_id: str = "blank", force: bool = False) -> int:
@@ -136,6 +150,7 @@ def create_blank_project(name: str, dest: Path, *, template_id: str = "blank", f
               file=sys.stderr)
         return 1
 
+    held = None  # (the hold on an existing project being replaced: kept until the new one is made)
     if project_dir.exists():
         if not project_dir.is_dir():
             print(f"[mesh] Error: '{project_dir}' exists and is not a folder.", file=sys.stderr)
@@ -163,17 +178,23 @@ def create_blank_project(name: str, dest: Path, *, template_id: str = "blank", f
                     file=sys.stderr,
                 )
                 return 1
-            if not _replace_owned(project_dir):
+            held = _empty_owned(project_dir)
+            if held is None:
                 return 1
 
     from engine.project_scaffold import create_project, validate_new_project_target
 
-    valid, message = validate_new_project_target(project_dir)
-    if not valid:
-        print(f"[mesh] Error: {message}", file=sys.stderr)
-        return 1
+    try:
+        if held is None:  # (an emptied one is valid by construction: only its lock file is left)
+            valid, message = validate_new_project_target(project_dir)
+            if not valid:
+                print(f"[mesh] Error: {message}", file=sys.stderr)
+                return 1
 
-    create_project(project_dir, name, template_id=template_id)
+        create_project(project_dir, name, template_id=template_id)
+    finally:
+        if held is not None:
+            held.close()
     try:
         shown = project_dir.relative_to(Path.cwd().resolve())
     except ValueError:

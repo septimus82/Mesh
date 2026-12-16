@@ -133,6 +133,7 @@ def _handle_capture_mode_action(window: Any, action_id: str, snapshot: CaptureFo
 
 
 def _handle_capture_mode_execute(window: Any, capture_state: Any, *, validate_only: bool) -> bool:
+    from engine import project_ownership  # noqa: PLC0415
     from engine.capture_mode import build_capture_payload  # noqa: PLC0415
     from engine.tooling_runtime.capture_persist import persist_capture_payload, validate_brush_payload, validate_stamp_payload  # noqa: PLC0415
     from engine.tooling_runtime.clipboard import try_copy_to_clipboard  # noqa: PLC0415
@@ -198,7 +199,8 @@ def _handle_capture_mode_execute(window: Any, capture_state: Any, *, validate_on
     try_copy_to_clipboard(text)
 
     if bool(getattr(window, "capture_persist_armed", False)):
-        capture_persist_result = persist_capture_payload("brush" if mode == "brush" else "stamp", out)
+        capture_persist_result = persist_capture_payload("brush" if mode == "brush" else "stamp", out,
+                                                        project_ownership.held_by(window))
         if capture_persist_result.ok:
             status = f"CAPTURE_PERSIST ok path={capture_persist_result.path} wrote={'Y' if capture_persist_result.wrote else 'N'}"
         else:
