@@ -38,6 +38,8 @@ _PROJECT_OPS: dict[str, Callable[..., Any]] = {
     "add_room": Project.add_room,
     "add_map": Project.add_map,
     "link_rooms": Project.link_rooms,
+    "set_start_room": Project.set_start_room,
+    "share_player": Project.share_player,
 }
 # Settings the API fills in itself, never the caller.
 _IMPLICIT = {"scene", "scene_key", "self"}
@@ -196,6 +198,11 @@ def _call_project_op(project: Project, func: Callable[..., Any], args: Doc, inde
     if unknown:
         raise ChangeError(index, name, f"unknown setting(s) {', '.join(unknown)}; it takes {', '.join(p for p in params if p != 'self')}.")
     args = {k: tuple(v) if isinstance(v, list) and k.startswith("at_") else v for k, v in args.items()}
+    rooms = [key for key, _label, _path in project.rooms()]
+    setting = {"set_start_room": "key", "share_player": "source"}.get(name)  # a room key: name the setting if wrong
+    if setting in args and (args[setting] is not None or setting == "key") and args[setting] not in rooms:
+        raise ChangeError(index, name, f"setting '{setting}': there is no room {args[setting]!r}. "
+                                       f"Rooms: {', '.join(rooms)}.")
     result = func(project, **args)
     return result if isinstance(result, str) else None
 
@@ -485,6 +492,8 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
         lines += _backdrop_lines(label, old.get("settings") or {}, room.get("settings") or {})
     if world_b.get("start_scene") != world_a.get("start_scene") and world_b:
         lines.append(f"Start room: {world_b.get('start_scene')} -> {world_a.get('start_scene')}")
+    if before.get("player") is None and isinstance(after.get("player"), dict):
+        lines.append("Every room now shares one player (set once for the game; each room keeps where it starts)")
     player_b, player_a = before.get("player"), after.get("player")
     if isinstance(player_b, dict) and isinstance(player_a, dict):  # (as an object's changes read, a room's above)
         lines += [f"The player (every room): {_friendly(path)}: {_short(was)} -> {_short(now)}"
