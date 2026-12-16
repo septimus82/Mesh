@@ -92,7 +92,6 @@ ALLOWED_UNGATED: dict[str, str] = {
     "test_room_bounds_real_window.py": _REAL,
     "test_runtime_diagnose.py": _REAL,
     "test_rv1_carried_room.py": _ARENA,
-    "test_save_after_project_switch_real_window.py": _REAL,
     "test_scene_loaded_and_window_player.py": _ARENA,
     "test_scene_persist_authored_real_window.py": _REAL,
     "test_sell_equipped_item.py": _REAL,

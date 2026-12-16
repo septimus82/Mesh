@@ -48,7 +48,7 @@ def _launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, editor: bool) ->
     try:
         crate = next(s for s in window.scene_controller.all_sprites if getattr(s, "mesh_id", None) == "crate_a")
         crate.remove_from_sprite_lists()  # (collected in A's room: room memory would record it on leaving)
-    except StopIteration:
+    except BaseException:
         _dispose(window)
         raise
     return window, a, b
