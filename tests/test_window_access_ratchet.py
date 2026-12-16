@@ -13,13 +13,14 @@ rules as the TD3 audit (window names: window, win, game_window, gw; ``x.window``
 from __future__ import annotations
 
 import ast
+import functools
 import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-pytestmark = [pytest.mark.fast]
+pytestmark = [pytest.mark.integration]  # (an AST scan of ~1,100 files: ~5 s, kept out of the fast tier's budget)
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_LOOSE_WINDOW_PARAMS = 835  # window params annotated Any or unannotated, at TD3-T2b-1; lower only
@@ -40,22 +41,29 @@ def _files() -> list[Path]:
     return sorted(out)
 
 
+@functools.cache
+def _trees() -> tuple[tuple[str, ast.AST], ...]:
+    out = []
+    for path in _files():
+        try:
+            out.append((path.relative_to(ROOT).as_posix(), ast.parse(path.read_text(encoding="utf-8-sig"))))
+        except SyntaxError:
+            continue
+    return tuple(out)
+
+
 def _is_window(node: ast.AST) -> bool:
     if isinstance(node, ast.Name):
         return node.id in _WINDOW_NAMES
     return isinstance(node, ast.Attribute) and node.attr in _WINDOW_ATTRS
 
 
+@functools.cache
 def measure() -> tuple[list[str], list[str]]:
     """Return (loose window parameters, string-named accesses) as ``file:line`` lists."""
     loose: list[str] = []
     named: list[str] = []
-    for path in _files():
-        rel = path.relative_to(ROOT).as_posix()
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8-sig"))
-        except SyntaxError:
-            continue
+    for rel, tree in _trees():
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for a in node.args.args + node.args.kwonlyargs:
@@ -78,13 +86,8 @@ def measure() -> tuple[list[str], list[str]]:
 def paused_writes() -> list[str]:
     """``x.paused = ...`` / ``setattr(x, "paused", ...)`` sites (``file:line``) outside the one setter."""
     out: list[str] = []
-    for path in _files():
-        rel = path.relative_to(ROOT).as_posix()
+    for rel, tree in _trees():
         if rel in _PAUSED_WRITERS:
-            continue
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8-sig"))
-        except SyntaxError:
             continue
         window_mixin = rel.startswith(("engine/game_parts/", "engine/game_runtime/"))  # (`self` is the window there)
         for node in ast.walk(tree):
