@@ -235,7 +235,8 @@ def _persist_bindings(controller: Any, manager: Any) -> None:
     else:
         cfg.input_bindings = snapshot_bindings(manager)
     # (#917 T1c: the config the project was loaded from, not a config.json in whatever folder the game runs from)
-    path = getattr(cfg, "_config_path", None)
+    # (``window.config_path`` is what ``saveconfig`` writes; no ``config.json`` guess when neither names a file)
+    path = getattr(cfg, "_config_path", None) or getattr(controller.window, "config_path", None)
     if not path:
         controller.log("Bindings not saved: this config was not loaded from a project's config.json")
         return
