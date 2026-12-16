@@ -83,8 +83,6 @@ def _should_start_live_bridge(editor: Any) -> bool:
         return False
     if getattr(window, "_mesh_live_bridge_interactive", False) is True:
         return True
-    if getattr(window, "headless_smoke", False) or getattr(window, "_headless_smoke", False):
-        return False
     if not optional_arcade.has_arcade():
         return False
     if getattr(optional_arcade.arcade, "__mesh_headless_stub__", False):

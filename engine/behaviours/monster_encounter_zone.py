@@ -169,9 +169,6 @@ class MonsterEncounterZoneBehaviour(Behaviour):
         return loaded
 
     def _player_monster(self, catalog: MonsterCatalog) -> MonsterInstance | None:
-        existing = getattr(self.window, "monster_player_monster", None)
-        if isinstance(existing, MonsterInstance):
-            return existing
         species_id = self.player_species_id
         if not species_id:
             species_id = next(iter(catalog.species), "")
