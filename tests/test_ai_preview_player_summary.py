@@ -262,8 +262,9 @@ def test_the_summary_of_everything_else_is_as_it_was() -> None:
     for missing in ({"rooms": ROOMS}, {"rooms": ROOMS, "player": None}):  # views without a player (older callers,
         after = {**missing, "rooms": moved}  # projects whose rooms have their own)
         assert authoring.summarize(missing, after) == [line.replace("Start:", "start:") for line in room_lines]
-    assert authoring.summarize({"rooms": ROOMS, "player": None}, _docs()) == []  # (no operation makes the player
-    assert authoring.summarize(_docs(), {"rooms": ROOMS, "player": None}) == []  # shared, or stops it being)
+    assert authoring.summarize({"rooms": ROOMS, "player": None}, _docs()) == [  # (share_player makes the player shared:
+        "Every room now shares one player (set once for the game; each room keeps where it starts)"]  # T2c, owner D4)
+    assert authoring.summarize(_docs(), {"rooms": ROOMS, "player": None}) == []  # (no operation stops it being)
     both = _with(["name"], "Wanderer")
     both["rooms"] = moved
     assert authoring.summarize(_docs(), both) == [*room_lines, "The player (every room): name: 'Player' -> 'Wanderer'"]

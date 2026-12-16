@@ -1,9 +1,15 @@
 """Mesh's one authoring API: named, validated changes to a project.
 
-Mesh Studio, AI clients (over MCP) and the command line all edit projects through this module,
-which runs the operations in ``engine.project_ops`` on a ``engine.studio_project.Project``.
-There is no separate catalogue to keep in step: the list of operations, their settings and
-their descriptions come from ``project_ops`` itself (``describe``).
+AI clients (over MCP: ``apply_changes``, ``propose_changes``) and the command line (``mesh author``) edit
+projects through this module (via ``engine.authoring_session``), which runs the operations in ``engine.project_ops``
+(room edits) and a few ``engine.studio_project.Project`` methods (project edits: ``add_room``, ``add_map``,
+``link_rooms``, ``set_start_room``, ``share_player``) on a Project. The list of operations, their settings and
+their descriptions come from those functions themselves (``describe``).
+
+Not everything goes through here: Mesh Studio's own edits call ``Project.edit_scene`` directly, and the older
+paths (``engine.ai_ops`` ``apply_ops``, the plan executor, ``mesh scene ...``, the live editor's
+``entity_persist``) write files themselves. ``tests/test_authoring_catalogue_contract.py`` lists every edit path
+and which of these it is.
 
 A change is a dict: ``{"op": "place_prefab", "room": "start", "prefab": "person", "x": 320, "y": 200}``.
 
@@ -33,11 +39,23 @@ from engine.studio_project import Project
 
 Doc = dict[str, Any]
 
+
+def _add_hd2d_room(self: Project, label: str, width_m: Any, depth_m: Any, *, outdoor: bool = True) -> str:
+    """A new HD-2D room ``width_m`` x ``depth_m`` metres (grass ground, a camera framed for it, the default sun). The project
+    must already have Mesh's HD-2D starter kit (a first HD-2D room made in Mesh Studio installs it): a change never
+    installs files, so a project without it is refused and nothing changes. (``self``: the project, as the other project
+    operations are written.)"""
+    return self.add_hd2d_room(label, width_m, depth_m, outdoor=outdoor, install_kit=False)[0]
+
+
 # Edits of a whole project rather than one room (they create rooms and write map files).
 _PROJECT_OPS: dict[str, Callable[..., Any]] = {
+    "add_hd2d_room": _add_hd2d_room,
     "add_room": Project.add_room,
     "add_map": Project.add_map,
     "link_rooms": Project.link_rooms,
+    "set_start_room": Project.set_start_room,
+    "share_player": Project.share_player,
 }
 # Settings the API fills in itself, never the caller.
 _IMPLICIT = {"scene", "scene_key", "self"}
@@ -196,6 +214,15 @@ def _call_project_op(project: Project, func: Callable[..., Any], args: Doc, inde
     if unknown:
         raise ChangeError(index, name, f"unknown setting(s) {', '.join(unknown)}; it takes {', '.join(p for p in params if p != 'self')}.")
     args = {k: tuple(v) if isinstance(v, list) and k.startswith("at_") else v for k, v in args.items()}
+    rooms = [key for key, _label, _path in project.rooms()]
+    setting = {"set_start_room": "key", "share_player": "source"}.get(name)  # a room key: name the setting if wrong
+    if setting in args and (args[setting] is not None or setting == "key") and args[setting] not in rooms:
+        raise ChangeError(index, name, f"setting '{setting}': there is no room {args[setting]!r}. "
+                                       f"Rooms: {', '.join(rooms)}.")
+    players = project.own_players()
+    if name == "share_player" and args.get("source") is not None and players and args["source"] not in players:
+        raise ChangeError(index, name, f"setting 'source': room {args['source']!r} has no player of its own to share "
+                                       f"(rooms that do: {', '.join(players)}).")
     result = func(project, **args)
     return result if isinstance(result, str) else None
 
@@ -485,6 +512,8 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
         lines += _backdrop_lines(label, old.get("settings") or {}, room.get("settings") or {})
     if world_b.get("start_scene") != world_a.get("start_scene") and world_b:
         lines.append(f"Start room: {world_b.get('start_scene')} -> {world_a.get('start_scene')}")
+    if before.get("player") is None and isinstance(after.get("player"), dict):
+        lines.append("Every room now shares one player (set once for the game; each room keeps where it starts)")
     player_b, player_a = before.get("player"), after.get("player")
     if isinstance(player_b, dict) and isinstance(player_a, dict):  # (as an object's changes read, a room's above)
         lines += [f"The player (every room): {_friendly(path)}: {_short(was)} -> {_short(now)}"

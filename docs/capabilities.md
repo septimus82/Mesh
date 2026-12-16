@@ -354,6 +354,17 @@ without a line here.
   console `camera shake`. In an HD-2D room the amplitude is in the room's pixels (32 to a metre).
 - **Rooms and start room** - Studio Rooms > **Set as starting room** (not a room edit). New rooms and 2D maps: project
   edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
+- **HD-2D room for AI/CLI** - project edit `add_hd2d_room` (`label`, `width_m`, `depth_m`, `outdoor`; grass ground, a
+  framed camera, the default sun) through `authoring.apply` (`mesh author apply`, MCP `apply_changes`). Precondition:
+  the project already has Mesh's HD-2D starter kit, complete and current (the HD-2D RPG template has it; adding an
+  HD-2D room in Studio, or placing a campfire there, installs or refreshes it; a model import does not). A change never
+  installs or refreshes files, so without it the change is refused with that reason, dry run included, and nothing is
+  created. A refused batch leaves the files as they were; after an undo the new room's map file stays until the
+  project is closed, as with `add_room`.
+- **Start room and shared player for AI/CLI** - project edits `set_start_room` (`key`: a room key; the world's
+  `start_scene`) and `share_player` (`source`: a room that still has its own player, default the start room; every room keeps only where its
+  player starts). Both go through `authoring.apply` (`mesh author apply`, MCP `apply_changes`): validated, one
+  transaction, one undo step, reviewed as "Start room: a -> b" and "Every room now shares one player".
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.
   [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can
