@@ -477,18 +477,25 @@ class Project:
         self.dirty.add(key)
         return key
 
-    def add_hd2d_room(self, label: str, width_m: Any, depth_m: Any, *, outdoor: bool = True) -> tuple[str, bool]:
+    def add_hd2d_room(self, label: str, width_m: Any, depth_m: Any, *, outdoor: bool = True,
+                      install_kit: bool = True) -> tuple[str, bool]:
         """A new HD-2D room ``width_m`` x ``depth_m`` m (Milestone 22A: ``project_ops.make_hd2d_room``, the HD-2D
         template's own recipe): grass ground, a camera framed for it, the default sun. A project without the HD-2D
         starter kit (a 2D project's first HD-2D room) gets it first, as the HD-2D template installs it: that is
         written straight away (like importing a model), the room itself is one undo step. Returns ``(key, whether
-        the kit was installed now)``."""
+        the kit was installed now)``. ``install_kit=False`` (the authoring API: its changes are one undoable transaction
+        and the kit is written to disk at once, so they never install it): a project that lacks the kit is an OpError
+        and nothing is changed or written."""
         world, scene, key, path = ops.new_room(self.world, label, self.scenes_dir(), self.player_template(),
                                                self.keys_seen)
         scene, map_path, skeleton = ops.make_hd2d_room(scene, path, width_m, depth_m, outdoor=outdoor,
                                                        tilesets=self.project_tilesets())
         self._claim_room_files(label, path, map_path)  # (before the kit: a refused room installs nothing)
-        installed = self.ensure_hd2d_kit()
+        if not install_kit and any(self.hd2d_kit_gaps()):
+            raise ops.OpError("This project doesn't have Mesh's HD-2D starter kit yet, and a change can't install it, so "
+                              f"the room '{label}' wasn't added and nothing was changed. Add a first HD-2D room in Mesh "
+                              "Studio (Rooms > New HD-2D room), which installs the kit, or import a model there.")
+        installed = self.ensure_hd2d_kit() if install_kit else False
         before = self._snapshot()
         self._write_map_file(map_path, skeleton, new_room=label)
         self._record(before, uses=map_path)
@@ -516,31 +523,47 @@ class Project:
                               f"over a file it didn't make. Give the room another name, or move {rel} out of the way "
                               "first.")
 
+    def hd2d_kit_gaps(self) -> tuple[bool, list[str]]:
+        """What the HD-2D starter kit still needs here, reading only: ``(whether its models are missing from the
+        catalogue, the textures to copy or refresh)``. ``(False, [])`` = the project has the kit."""
+        from engine.hd2d import catalog  # noqa: PLC0415
+        from engine.hd2d.starter_village import GROUND_TEXTURES, KIT, SCATTER_KIT  # noqa: PLC0415
+        from engine.repo_root import bundled_dir, bundled_file  # noqa: PLC0415
+
+        kit_ids = {str(m.get("id")) for m in json.loads((bundled_dir(KIT) / "catalog.json").read_text(
+            encoding="utf-8")).get("models", [])}
+        have = {str(m.get("id")) for m in (self._read_json(catalog.CATALOG) or {}).get("models", [])
+                if isinstance(m, dict)}
+        files = []
+        for rel in (*GROUND_TEXTURES, *SCATTER_KIT):
+            target, source = self.root / rel, bundled_file(rel)
+            if source is not None and (not target.is_file() or _older_sheet(target, source)):
+                files.append(rel)
+        return not kit_ids & have, files
+
     def ensure_hd2d_kit(self) -> bool:
         """The HD-2D starter kit in the project (its models, ground textures and scatter decoration), copied from Mesh
         as the HD-2D template does; True if anything was copied now. Never overwrites a file the project has."""
         import shutil  # noqa: PLC0415
 
         from engine.hd2d import catalog  # noqa: PLC0415
-        from engine.hd2d.starter_village import GROUND_TEXTURES, KIT, SCATTER_KIT  # noqa: PLC0415
+        from engine.hd2d.starter_village import KIT  # noqa: PLC0415
         from engine.repo_root import bundled_dir, bundled_file  # noqa: PLC0415
 
         if not self.writes_files:
             return False
         copied = False
-        kit_ids = {str(m.get("id")) for m in json.loads((bundled_dir(KIT) / "catalog.json").read_text(
-            encoding="utf-8")).get("models", [])}
-        have = {str(m.get("id")) for m in (self._read_json(catalog.CATALOG) or {}).get("models", [])
-                if isinstance(m, dict)}
-        if not kit_ids & have:
+        models_missing, files = self.hd2d_kit_gaps()
+        if models_missing:
             try:
                 catalog.install_kit(self.root, bundled_dir(KIT))
                 copied = True
             except catalog.CatalogError as exc:
                 raise ops.OpError(f"Mesh couldn't add its HD-2D starter kit to this project: {exc}") from exc
-        for rel in (*GROUND_TEXTURES, *SCATTER_KIT):
-            target, source = self.root / rel, bundled_file(rel)
-            if source is not None and (not target.is_file() or _older_sheet(target, source)):
+        for rel in files:
+            source = bundled_file(rel)
+            if source is not None:
+                target = self.root / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, target)
                 copied = True

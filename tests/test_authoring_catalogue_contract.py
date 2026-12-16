@@ -28,8 +28,7 @@ EDITOR = "legacy: the legacy editor's own model file (not a room), written by it
 
 # Public ``Project`` methods (engine/studio_project.py).
 _PROJECT = {
-    **dict.fromkeys(["add_room", "add_map", "link_rooms", "set_start_room", "share_player"], APPLY),
-    "add_hd2d_room": "legacy: pending owner kit decision (T2c)",
+    **dict.fromkeys(["add_room", "add_map", "link_rooms", "set_start_room", "share_player", "add_hd2d_room"], APPLY),
     "edit_scene": STUDIO,
     **dict.fromkeys(["import_tileset", "import_sprite", "import_sound", "import_model", "reimport_model",
                      "set_model_properties", "ensure_hd2d_kit"], IMPORT),
@@ -38,7 +37,8 @@ _PROJECT = {
     **dict.fromkeys(["open", "rooms", "path", "label", "scenes_dir", "start_key", "scene", "is_dirty", "can_undo",
                      "can_redo", "player_template", "documents", "is_shared_player", "shared_players", "player_prefab",
                      "own_players", "player_differences", "all_documents", "clone", "map_path", "project_tilesets",
-                     "room_tilesets", "sounds", "music_files", "model_assets", "plan_reimport", "images"], READS),
+                     "room_tilesets", "sounds", "music_files", "model_assets", "plan_reimport", "images",
+                     "hd2d_kit_gaps"], READS),
 }
 _AIOPS = {
     **dict.fromkeys(["create_scene", "add_entity_from_prefab", "delete_entity", "set_behaviour_params", "edit_dialogue",
@@ -139,7 +139,7 @@ def test_no_row_names_a_function_that_is_gone() -> None:
 
 def test_a_path_said_to_go_through_authoring_is_an_authoring_operation() -> None:
     claimed = {k.rsplit(".", 1)[1] for k, v in CLASSIFIED.items() if v == APPLY}
-    assert claimed == {name for name in authoring._PROJECT_OPS}, "authoring.apply's project operations differ from the table"
+    assert claimed == set(authoring._PROJECT_OPS), "authoring.apply's project operations differ from the table"
 
 
 def test_a_legacy_row_always_says_why() -> None:

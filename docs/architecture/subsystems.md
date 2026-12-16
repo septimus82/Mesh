@@ -167,7 +167,8 @@ lives and who owns each decision.
   - Room music is read twice: `engine.project_ops.room_music` and the runtime's
     `engine.scene_lifecycle_controller.apply_scene_music`. Scene validation happens in 4 places, undo in 4 models.
   - What goes through `authoring.apply` (the CLI `mesh author` and MCP `apply_changes` use only it): the room edits
-    in `EDIT_OPS` and the project edits `add_room`, `add_map`, `link_rooms`, `set_start_room`, `share_player`.
+    in `EDIT_OPS` and the project edits `add_room`, `add_map`, `link_rooms`, `add_hd2d_room` (only in a project that already has the HD-2D
+    starter kit: a change never installs files), `set_start_room`, `share_player`.
     `tests/test_authoring_catalogue_contract.py` classifies every `Project` method, `AIOps` method, scene writer
     and legacy editor model as "via apply" or a named legacy path with its reason, and fails on an unclassified one.
     Legacy paths: Studio's `_edit` (-> `Project.edit_scene`, T3d), imports, `AIOps` (`apply_ops`, including

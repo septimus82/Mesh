@@ -354,6 +354,11 @@ without a line here.
   console `camera shake`. In an HD-2D room the amplitude is in the room's pixels (32 to a metre).
 - **Rooms and start room** - Studio Rooms > **Set as starting room** (not a room edit). New rooms and 2D maps: project
   edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
+- **HD-2D room for AI/CLI** - project edit `add_hd2d_room` (`label`, `width_m`, `depth_m`, `outdoor`; grass ground, a
+  framed camera, the default sun) through `authoring.apply` (`mesh author apply`, MCP `apply_changes`). Precondition:
+  the project already has Mesh's HD-2D starter kit (the HD-2D RPG template has it; a first HD-2D room made in Studio, or
+  a model import there, installs it). A change never installs files, so without the kit it is refused with that
+  reason, dry run included, and nothing is created. Undo and a refused batch leave the files as they were.
 - **Start room and shared player for AI/CLI** - project edits `set_start_room` (`key`: a room key; the world's
   `start_scene`) and `share_player` (`source`: a room key, default the start room; every room keeps only where its
   player starts). Both go through `authoring.apply` (`mesh author apply`, MCP `apply_changes`): validated, one

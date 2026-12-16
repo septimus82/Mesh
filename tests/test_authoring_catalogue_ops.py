@@ -14,6 +14,7 @@ import pytest
 
 from engine import authoring, authoring_session
 from engine.mcp_server import tools
+from engine.project_scaffold import create_project
 from tests.test_shared_player import _legacy
 
 REPO = Path(__file__).resolve().parents[1]
@@ -109,3 +110,77 @@ def test_a_refusal_names_the_setting(root: Path) -> None:
         authoring.apply(authoring_session.open_project(root), [{"op": "set_start_room", "key": "attic"}])
     with pytest.raises(authoring.ChangeError, match="setting 'source'"):
         authoring.apply(authoring_session.open_project(root), [{"op": "share_player", "source": "attic"}])
+
+
+# --- add_hd2d_room: needs the HD-2D starter kit already in the project (owner decision, T2c) -------------------------
+HD2D = [{"op": "add_hd2d_room", "label": "Glade", "width_m": 16, "depth_m": 12}]
+
+
+@pytest.fixture
+def kit_root(tmp_path: Path) -> Path:
+    path = tmp_path / "hd2d"
+    create_project(path, "Game", template_id="hd2d_rpg")
+    return path
+
+
+def _rooms(root: Path) -> list[str]:
+    return [label for _key, label, _path in authoring_session.open_project(root).rooms()]
+
+
+@pytest.mark.fast
+def test_add_hd2d_room_is_listed() -> None:
+    listed = {o["op"]: o for o in authoring.describe()}["add_hd2d_room"]
+    assert [p["name"] for p in listed["params"]] == ["label", "width_m", "depth_m", "outdoor"]  # no install setting
+    assert listed["scope"] == "project"
+
+
+@pytest.mark.integration
+def test_add_hd2d_room_over_mcp_and_the_command_line(kit_root: Path, tmp_path: Path) -> None:
+    before = _hashes(kit_root)
+    preview = tools.apply_changes(HD2D, root=str(kit_root), dry_run=True)
+    assert preview["ok"] and any("Glade" in line for line in preview["summary"])
+    assert _hashes(kit_root) == before
+    run = _cli(kit_root, HD2D, tmp_path)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "Glade" in _rooms(kit_root)
+
+
+@pytest.mark.integration
+def test_add_hd2d_room_undo_leaves_the_files_as_they_were(kit_root: Path) -> None:
+    before = _hashes(kit_root)
+    project = authoring_session.open_project(kit_root)
+    authoring.apply(project, HD2D)
+    assert any(label == "Glade" for _k, label, _p in project.rooms())
+    assert project.undo() and not any(label == "Glade" for _k, label, _p in project.rooms())
+    project.discard_unsaved_files()  # (closing the project: its map file stays only while undo/redo could use it)
+    assert _hashes(kit_root) == before
+    project.save()
+    assert _hashes(kit_root) == before
+
+
+@pytest.mark.integration
+def test_a_later_refused_change_leaves_the_disk_byte_identical(kit_root: Path, tmp_path: Path) -> None:
+    before = _hashes(kit_root)
+    bad = [*HD2D, {"op": "set_start_room", "key": "nowhere"}]
+    run = _cli(kit_root, bad, tmp_path)
+    assert run.returncode == 1 and json.loads(run.stdout)["reason"] == "invalid_change"
+    assert _hashes(kit_root) == before
+    assert not tools.apply_changes(bad, root=str(kit_root))["ok"]
+    assert _hashes(kit_root) == before
+
+
+@pytest.mark.integration
+def test_without_the_kit_it_is_refused_and_no_file_is_made(root: Path, tmp_path: Path) -> None:
+    assert not (root / "assets/models").exists()
+    before = _hashes(root)
+    for run_it in (lambda: tools.apply_changes(HD2D, root=str(root)), lambda: tools.apply_changes(HD2D, root=str(root), dry_run=True)):
+        refused = run_it()
+        assert not refused["ok"] and refused["reason"] == "invalid_change" and "starter kit" in refused["message"]
+        assert "Studio" in refused["message"]
+        assert _hashes(root) == before and not (root / "assets/models").exists()
+    run = _cli(root, HD2D, tmp_path)
+    assert run.returncode == 1 and _hashes(root) == before
+    assert not (root / "assets/models").exists() and not (root / "assets/models/catalog.json").exists()
+    with pytest.raises(authoring.ChangeError, match="starter kit"):  # (the dry run then the real apply: still no way in)
+        authoring.apply(authoring_session.open_project(root), HD2D)
+    assert _hashes(root) == before and not (root / "assets/models").exists()

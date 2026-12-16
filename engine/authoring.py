@@ -39,8 +39,18 @@ from engine.studio_project import Project
 
 Doc = dict[str, Any]
 
+
+def _add_hd2d_room(self: Project, label: str, width_m: Any, depth_m: Any, *, outdoor: bool = True) -> str:
+    """A new HD-2D room ``width_m`` x ``depth_m`` metres (grass ground, a camera framed for it, the default sun). The project
+    must already have Mesh's HD-2D starter kit (a first HD-2D room made in Mesh Studio installs it): a change never
+    installs files, so a project without it is refused and nothing changes. (``self``: the project, as the other project
+    operations are written.)"""
+    return self.add_hd2d_room(label, width_m, depth_m, outdoor=outdoor, install_kit=False)[0]
+
+
 # Edits of a whole project rather than one room (they create rooms and write map files).
 _PROJECT_OPS: dict[str, Callable[..., Any]] = {
+    "add_hd2d_room": _add_hd2d_room,
     "add_room": Project.add_room,
     "add_map": Project.add_map,
     "link_rooms": Project.link_rooms,
