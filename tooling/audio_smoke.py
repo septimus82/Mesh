@@ -158,6 +158,8 @@ def game_checks(project: Path, out: Path) -> dict[str, Any]:
     from hd2d_demo import HiddenGame
     from pyglet.media import get_audio_driver
 
+    from engine.window_pause import set_paused
+
     town = (project / TOWN).is_file()
     game = HiddenGame(project)
     run = _Run(game)
@@ -203,10 +205,10 @@ def game_checks(project: Path, out: Path) -> dict[str, Any]:
 
         run.enter("dungeon")  # pause in the middle of a crossfade: it finishes; unpaused, the music carries on
         run.play(0.3)
-        run.window.paused = True
+        set_paused(run.window, True, "audio smoke")
         run.play(1.3)
         paused = run.state()
-        run.window.paused = False
+        set_paused(run.window, False, "audio smoke")
         run.play(0.5)
         report["pause_and_resume"] = {"paused": paused, "resumed": run.state()}
 

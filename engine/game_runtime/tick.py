@@ -9,6 +9,7 @@ from engine.game_runtime import defeat
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow, record_swallowed
 from engine.ui import maybe_auto_open_quest_log, maybe_enqueue_demo_interior_hint, maybe_enqueue_quest_progress_toast
+from engine.window_pause import set_paused
 
 if TYPE_CHECKING:
     from engine.game import GameWindow
@@ -248,7 +249,7 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
         if window.input.was_action_pressed("attack") or space_pressed:
             window.game_over = False
             window.game_over_screen.visible = False
-            window.paused = False
+            set_paused(window, False, "game over retry")
             defeat.retry(window)
         return
 

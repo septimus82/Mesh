@@ -127,7 +127,7 @@
    "engine.scene_loader", "engine.scene_navigation_controller", "engine.scene_navigation_model",
    "engine.scene_serializer", "engine.scene_transition_policy_model", "engine.scene_update_controller",
    "engine.scene_update_model", "engine.runtime_play", "engine.runtime_debug", "engine.startup_errors",
-   "engine.dpi_bootstrap", "engine.perf", "engine.resize_diagnostics", "engine.game_parts.*", "engine.game_runtime",
+   "engine.dpi_bootstrap", "engine.window_pause", "engine.perf", "engine.resize_diagnostics", "engine.game_parts.*", "engine.game_runtime",
    "engine.game_runtime.*", "engine.scene_controller_parts", "engine.scene_controller_parts.*",
    "engine.scene_runtime", "engine.scene_runtime.*", "engine.runtime_only", "engine.runtime_only.*",
    "engine.services", "engine.services.*"], "except": [

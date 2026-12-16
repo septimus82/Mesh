@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import engine.optional_arcade as optional_arcade
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
+from engine.window_pause import set_paused
 
 from ._settings_data import choice_text, cycle_choice, settings_rows, toast_settings_not_saved, toast_settings_saved
 from .common import (
@@ -190,7 +191,7 @@ class MainMenuOverlay(UIElement):
         self._start_error = ""
         self._continue_found = False
         self._cache_valid = False
-        setattr(self.window, "paused", True)
+        set_paused(self.window, True, "main menu open")
 
     def _editor_is_active(self) -> bool:
         """The legacy editor is open (#917 T1c-2, D-8): a project switch is refused, whatever the launch says."""
@@ -215,7 +216,7 @@ class MainMenuOverlay(UIElement):
     def close(self) -> None:
         self.visible = False
         self.state = "main"
-        setattr(self.window, "paused", False)
+        set_paused(self.window, False, "main menu close")
 
     def _project_items(self) -> list[dict[str, str]]:
         from ..repo_root import get_repo_root, is_project_root  # noqa: PLC0415

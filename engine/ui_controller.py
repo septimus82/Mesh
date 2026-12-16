@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Sequence
 
+from engine.window_pause import set_paused
+
 from .logging_tools import get_logger
 from .ui import (
     AnimationStateOverlay,
@@ -73,7 +75,7 @@ class UIController:
         pause_menu = getattr(self.window, "pause_menu", None)
         if pause_menu:
             pause_menu.visible = False
-        self.window.paused = False
+        set_paused(self.window, False, "ui reset")
 
     def on_resize(self, width: int, height: int) -> None:  # noqa: ARG002
         """Notify UI elements about window size changes."""

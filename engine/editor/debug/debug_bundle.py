@@ -188,7 +188,6 @@ def _collect_recent_digests(window: Any | None) -> list[tuple[int, str]]:
     if window is not None:
         candidates.extend(
             [
-                getattr(window, "world_digest_tracker", None),
                 getattr(window, "digest_tracker", None),
                 getattr(getattr(window, "game_state_controller", None), "digest_tracker", None),
             ]

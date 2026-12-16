@@ -685,6 +685,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             enqueue_toast(self.cutscenes_error, seconds=10.0)
 
         self.paused: bool = False
+        self.pause_reason: str = ""  # (diagnostics only: why set_paused last changed it)
         self.game_over: bool = False
         self.monster_battle_mode = MonsterBattleMode(self)
         self.monster_battle_mode_active: bool = False
