@@ -40,6 +40,8 @@ def test_apply_bindings_from_config() -> None:
 
 def test_console_bind_and_unbind_persist(tmp_path) -> None:
     config_path = tmp_path / "cfg.json"
+    # (TD3-T2a-2, owner decision 2026-12-16 carried (b), "Don't create it": bind persists only to a config.json that exists)
+    config_path.write_text("{}")
     window = DummyWindow(str(config_path))
     console = ConsoleController(window)
 
