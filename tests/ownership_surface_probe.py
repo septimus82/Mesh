@@ -19,7 +19,7 @@ import json
 import os
 import sys
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -180,6 +180,20 @@ def console_scene_save(start: Path, layout: Path) -> bool:
     return any(_refused_text(line) for line in said)
 
 
+@contextlib.contextmanager
+def _existing_config(start: Path) -> Iterator[None]:
+    """``saved_config.json`` exists while the console writer runs (a config.json is only written when it exists: TD3-T2a-2,
+    carried (b)), and is taken away again if the writer left it as it was (a refused one), so a refusal still leaves the
+    layout byte-identical."""
+    path = start / "saved_config.json"
+    path.write_text("{}", encoding="utf-8")
+    try:
+        yield
+    finally:
+        if path.is_file() and path.read_text(encoding="utf-8") == "{}":
+            path.unlink()
+
+
 def console_saveconfig(start: Path, layout: Path) -> bool:
     from engine.config import EngineConfig  # noqa: PLC0415
     from engine.console_runtime.handlers_config import handle_saveconfig  # noqa: PLC0415
@@ -188,7 +202,7 @@ def console_saveconfig(start: Path, layout: Path) -> bool:
     window = types.SimpleNamespace(project_ownership=None, engine_config=EngineConfig(),
                                    config_path=str(start / "saved_config.json"))
     controller, said = _console(window)
-    with contextlib.redirect_stdout(io.StringIO()):
+    with _existing_config(start), contextlib.redirect_stdout(io.StringIO()):
         handle_saveconfig(controller, [])
     return any(_refused_text(line) for line in said)
 
@@ -206,7 +220,7 @@ def console_bind(start: Path, layout: Path) -> bool:
     setattr(config, "_config_path", str(start / "saved_config.json"))
     controller, said = _console(types.SimpleNamespace(project_ownership=None, engine_config=config, input=manager,
                                                       input_controller=None))
-    with contextlib.redirect_stdout(io.StringIO()):
+    with _existing_config(start), contextlib.redirect_stdout(io.StringIO()):
         handle_unbind(controller, ["interact"])
     return any(_refused_text(line) for line in said)
 

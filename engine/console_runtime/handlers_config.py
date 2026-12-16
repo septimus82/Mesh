@@ -247,7 +247,7 @@ def _persist_bindings(controller: Any, manager: Any) -> None:
 
     path = existing_config_file(getattr(cfg, "_config_path", None), getattr(controller.window, "config_path", None))
     if path is None:
-        controller.log("Bindings apply to this session only: this game has no config.json to save them in")
+        controller.log("Bindings not saved: this game has no config.json, so they apply to this session only")
         return
     try:
         _write_config(controller, "bind", path)
