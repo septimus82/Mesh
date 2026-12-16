@@ -48,3 +48,15 @@ def test_without_the_editor_the_switch_is_not_refused_for_that_reason(
     overlay = _overlay(editor_active=False)
     assert overlay._apply_project_root(str(tmp_path / "nowhere")) is False
     assert "close the editor" not in overlay._project_error
+
+
+def test_create_new_project_in_the_editor_creates_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review r1 P3: the create form ran ``create_project`` first and refused to open it after, leaving a folder."""
+    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
+    overlay = _overlay(editor_active=True)
+    target = tmp_path / "brand_new"
+    overlay._create_path, overlay._create_name, overlay._create_template_id = str(target), "Brand New", "blank"
+    overlay._create_error = ""
+    overlay._attempt_create_project()
+    assert "close the editor to open another project" in overlay._create_error
+    assert not target.exists()

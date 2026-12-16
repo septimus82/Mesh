@@ -77,7 +77,7 @@ lives and who owns each decision.
   (`engine.repo_root.nearest_project_root`: an unlisted packs/-only Q1 in P is its own, so P's Studio is never Q1's
   session) and ask `owned()` about `owner_of(root)`, so Q1 with P open is refused as owned, not proposed into P.
   `MESH_REPO_ROOT` applies only when no root is given.
-- **Known split ownership (none left for #917's one-owner rule; owner decisions D-6 and D-8, T1c-2, are below):**
+- **What is left outside #917's one-owner rule (owner decisions D-6 and D-8, T1c-2, are in the next list):**
   - "No root given" is the string `"."` (`live_session_client._resolve_discovery_root`): `"./"` or an absolute cwd counts
     as given, `"."` and `Path(".")` do not. So with the MCP server's cwd A, `MESH_REPO_ROOT=B` and B open in Studio, a
     default-root `apply_changes` is proposed into B's Studio while its files and lock follow cwd. Older than T1b; left
@@ -92,11 +92,17 @@ lives and who owns each decision.
   - A folder in no project (no `config.json`, no `packs/` here or above) has no owner and no lock, on MCP, `apply-plan` and
     console `ai_job` as on the write guard and `writing`: a writer started at `F` and one at `F/sub` no longer take two
     locks that each claim `F/sub/x`. Accepted: two writers in one bare folder are no longer serialised by an accidental
-    lock. The files of a project nested in a bare folder stay refused (`AIOps(bare=True)`; `apply-plan`:
-    `PlanExecutor._check_records_here`). `ownership_root(loose) == loose` stays for callers that need a path. Still taken
-    as given (bare folder included): `mesh saves import`, `author recover`.
+    lock. The files of a project nested in a bare folder stay refused, by each surface: MCP and `ai_job` by
+    `AIOps(bare=True)`; `apply-plan` and `undo-last-plan` by `project_ownership.Unowned` (the holder `owns` only what is
+    in the folder and in no project) and `PlanExecutor._check_records_here`. `ownership_root(loose) == loose` stays for
+    callers that need a path. Still taking a lock in a bare folder, as given: `mesh saves import`, `author recover`, and
+    MCP `apply_changes` / `authoring_session.apply` (it makes `.mesh/owner.lock` there and then writes nothing: the folder
+    isn't a Studio project). Follow-up, not new: MCP `create_scene` raises `ValueError` for a nested project's file where
+    `apply_ops` returns a failure.
   - The legacy editor's main-menu project switch is refused while the editor is active ("close the editor to open
-    another project"; `MainMenuOverlay._apply_project_root`), so no writer is re-targeted under the old project's hold. The
+    another project"; `MainMenuOverlay._apply_project_root`, and "Create New Project..." refuses before it creates anything),
+    so no writer is re-targeted under the old project's hold. "Use current repo" is refused too, saying that project is the
+    one the editor has open. The
     live bridge takes its own lock only when `get_repo_root()` differs from the held root at launch (a
     `MESH_REPO_ROOT` that names another project).
 - **Locked by T1c-1 (#917 D1/D2):** every writer below takes the lock of `ownership_root` of what it writes, or is

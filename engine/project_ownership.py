@@ -170,6 +170,28 @@ class Ownership:
         self.release()
 
 
+class Unowned:
+    """What a writer in a folder in no project holds instead of a lock (#917 T1c-2, owner decision D-6): nothing is locked,
+    but it still covers only files in the folder that are in no project, so the files of a project nested in it are
+    refused (``owns``), as ``Ownership.owns`` refuses them. Same shape as ``Ownership`` where the executors use it."""
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).resolve()
+
+    def owns(self, target: str | Path) -> bool:
+        path = Path(target).resolve()
+        return path.is_relative_to(self.root) and owner_of(path) is None
+
+    def release(self) -> None:
+        """Nothing was taken."""
+
+    def __enter__(self) -> Unowned:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+
 def acquire(root: str | Path, kind: str, *, wait: float = 0.0) -> Ownership:
     """Own the project at ``root`` as ``kind`` (STUDIO, EDITOR or AUTHORING), or raise: ``OwnedElsewhere`` if another
     owner has it (after trying for ``wait`` seconds: someone only asking, or a tool's one write, is gone in a

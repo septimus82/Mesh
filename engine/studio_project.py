@@ -1038,7 +1038,13 @@ class Project:
             documents.append((self.PREFABS, "prefabs", [ops.player_prefab_entry(self.player), *prefabs]))
         foreign = [rel for rel, _kind, _doc in documents if owner is not None and not owner.owns(self.root / rel)]
         if foreign:
-            outside = [rel for rel in foreign if not (self.root / rel).resolve().is_relative_to(owner.root)]
+            from engine.project_ownership import project_root  # noqa: PLC0415
+            from engine.repo_root import project_of  # noqa: PLC0415
+
+            # (a shared content root: a packs/-only folder outside the project held; anything else outside is another project
+            # or a bare folder, with the generic wording)
+            outside = [rel for rel in foreign if not (self.root / rel).resolve().is_relative_to(owner.root)
+                       and project_root(self.root / rel) is None and project_of(self.root / rel) is not None]
             where = (f"in a separate content root outside the project held ({owner.root}): a shared root is its own "
                      "project, and Mesh Studio on this project doesn't save into it (#917 D-6)" if outside else
                      f"in another Mesh project than the one held ({owner.root})")
