@@ -1,19 +1,17 @@
 from __future__ import annotations
 
-import json
 import logging
-import os
 import sysconfig
 from pathlib import Path
 from typing import Optional, cast
 
+from engine import project_context
+from engine.project_context import deselect, select
 from engine.swallowed_exceptions import _log_swallow
 
 from .logging_tools import get_logger
 
 _LOG = get_logger("engine.repo_root")
-
-_LAUNCHED_PROJECT_ROOT: Path | None = None
 
 
 def engine_source_root() -> Path:
@@ -60,12 +58,9 @@ def bundled_dir(rel_path: str) -> Path:
 
 
 def pin_launched_project_root(root: Path, *, config: object | None = None) -> Path:
-    """Pin the launched game project root for standalone runs."""
-    global _LAUNCHED_PROJECT_ROOT
-
-    resolved = Path(root).expanduser().resolve()
-    _LAUNCHED_PROJECT_ROOT = resolved
-    os.environ["MESH_REPO_ROOT"] = str(resolved)
+    """Pin the launched game project root for standalone runs: ``project_context.select(source="launch")``, then the
+    path caches reset and, given one, the config pinned."""
+    resolved = select(root, source="launch")
 
     from engine.paths import pin_config, reset_path_caches  # noqa: PLC0415
 
@@ -78,31 +73,9 @@ def pin_launched_project_root(root: Path, *, config: object | None = None) -> Pa
     return resolved
 
 
-def get_launched_project_root() -> Path | None:
-    """Return the pinned standalone launch root, if any."""
-    return _LAUNCHED_PROJECT_ROOT
-
-
 def clear_launched_project_root() -> None:
-    """Clear the pinned launch root (tests/tooling)."""
-    global _LAUNCHED_PROJECT_ROOT
-    _LAUNCHED_PROJECT_ROOT = None
-    os.environ.pop("MESH_REPO_ROOT", None)
-
-
-def launched_project_root_blocks_switch(target: str) -> bool:
-    """Return True when ``target`` would switch away from a pinned launch root."""
-    if _LAUNCHED_PROJECT_ROOT is None:
-        return False
-    text = str(target or "").strip()
-    if not text:
-        return False
-    try:
-        candidate = Path(text).expanduser().resolve()
-    except Exception:
-        _log_swallow("REPO-002", "engine/repo_root.py pass-only blanket swallow")
-        return True
-    return candidate != _LAUNCHED_PROJECT_ROOT.resolve()
+    """Alias of ``project_context.deselect``: clear the pinned launch root (tests/tooling)."""
+    deselect()
 
 
 # An exported game (``mesh export build``) carries Mesh's engine beside its own files, so its folder is also where the
@@ -123,139 +96,60 @@ def is_standalone_project_root(root: Path) -> bool:
         return True
 
 
-# A Mesh project's root: what the project browser opens (#910: the one rule every resolver below follows). With
-# nothing selected, a packs/ folder that the config.json project above it lists in its ``content_roots`` is that
-# project's content, not a project of its own (``_owner``); a selection is honoured as given.
-PROJECT_CONFIG = "config.json"
-PROJECT_PACKS = "packs"
-TOOLING_MARKER = "pyproject.toml"  # a tooling repo (Mesh's checkout, the CLI tests' temporary repos): a root, not a game
+# The project-root rule moved to ``engine.project_context`` (TD3-T2a-1). These names are its aliases, for the public
+# API and the callers that import them from here.
+PROJECT_CONFIG = project_context.PROJECT_CONFIG
+PROJECT_PACKS = project_context.PROJECT_PACKS
+TOOLING_MARKER = project_context.TOOLING_MARKER
+_owner = project_context._owner
+_is_root = project_context._is_root
+_walk_up_for_markers = project_context._walk_up_for_markers
 
 
-def is_project_root(path: str | Path) -> bool:
-    """Whether ``path`` is a Mesh project's root: a folder with a ``config.json`` or a ``packs/`` folder."""
-    folder = Path(path).expanduser()
-    return (folder / PROJECT_CONFIG).is_file() or (folder / PROJECT_PACKS).is_dir()
+def report_bad_selection(message: str) -> None:
+    """Log a bad ``MESH_REPO_ROOT`` once per value (``log_utils.log_once``: the project browser resolves it every
+    frame). The engine's callers pass this to ``project_context``, which imports no logging helper."""
+    from engine.log_utils import log_once  # noqa: PLC0415  # (only for this error: the registry it keeps is process state)
 
-
-def _owner(root: Path) -> Path:
-    """``root`` (a project or tooling root), or, for a packs/-only folder that the nearest config.json project above
-    it lists in its ``content_roots``, that project: its content, as the engine reads it when that one is open."""
-    if (root / PROJECT_CONFIG).is_file() or not (root / PROJECT_PACKS).is_dir():
-        return root
-    above = next((folder for folder in root.parents if (folder / PROJECT_CONFIG).is_file()), None)
-    if above is None:
-        return root
-    try:
-        config = json.loads((above / PROJECT_CONFIG).read_text(encoding="utf-8"))
-    except (OSError, ValueError):  # (unreadable: it lists none here; its own loader says why when it is opened)
-        return root
-    roots = config.get("content_roots") if isinstance(config, dict) else None
-    listed = roots if isinstance(roots, list) else [roots] if roots else []
-    return above if any((above / str(entry)).resolve() == root for entry in listed) else root
-
-
-def project_of(path: str | Path) -> Path | None:
-    """The project ``path`` (resolved) is in: the nearest folder, ``path`` itself or one above it, that
-    ``is_project_root`` accepts (a listed content root: its project, ``_owner``); None if there is none. Never the
-    current folder's project (#910)."""
-    target = Path(path).expanduser().resolve()
-    found = next((folder for folder in (target, *target.parents) if is_project_root(folder)), None)
-    return _owner(found) if found is not None else None
-
-
-def _is_root(path: Path) -> bool:
-    return is_project_root(path) or (path / TOOLING_MARKER).is_file()
-
-
-def _walk_up_for_markers(start: Path) -> Optional[Path]:
-    current = start.resolve()
-    while True:
-        if _is_root(current):
-            return _owner(current)
-        parent = current.parent
-        if parent == current:
-            return None
-        current = parent
+    log_once(f"repo_root.selection:{message}", message, logger=_LOG, level=logging.WARNING)
 
 
 def _selection(*, strict: bool = False) -> Optional[Path]:
-    """The selected project, ``MESH_REPO_ROOT`` (a main-menu switch or a pinned launch sets it), or None when nothing
-    is selected. Honoured as given, and never walked up from (#910: the folder above a wrong selection is another
-    project's). One that is missing or not a project (nor a tooling repo) is an error: strict raises, else it is logged
-    once per value (``log_utils.log_once``: the project browser resolves it every frame) and still the answer, a
-    folder holding no project (its config is the defaults, based there)."""
-    raw = (os.environ.get("MESH_REPO_ROOT") or "").strip()
-    if not raw:
-        return None
-    folder = Path(raw).expanduser().absolute()
-    if folder.is_dir() and _is_root(folder):
-        return folder.resolve()
-    if not folder.is_dir():
-        msg = f"MESH_REPO_ROOT is set but is not a directory: {folder.as_posix()}"
-    else:
-        msg = (f"MESH_REPO_ROOT is set but is not a Mesh project (no {PROJECT_CONFIG} or {PROJECT_PACKS}/): "
-               f"{folder.as_posix()}")
-    if strict:
-        raise ValueError(msg)
-    from engine.log_utils import log_once  # noqa: PLC0415  # (only for this error: the registry it keeps is process state)
-
-    log_once(f"repo_root.selection:{msg}", msg, logger=_LOG, level=logging.WARNING)
-    return folder
+    return project_context.selection(strict=strict, report=report_bad_selection)
 
 
-def get_repo_root(
-    start: Optional[Path] = None,
-    *,
-    override: Optional[Path] = None,
-    strict: bool = False,
-) -> Path:
-    """The root of the project (or tooling repo) being worked on.
+def is_project_root(path: str | Path) -> bool:
+    """Alias of ``project_context.is_project_root``."""
+    return project_context.is_project_root(path)
 
-    Priority:
-      1) `override` if provided (must be a directory)
-      2) the selection, `MESH_REPO_ROOT`, as given (``_selection``: one that is not a project nor a tooling repo is
-         an error, strict raises; never a folder above it, #910)
-      3) upward-walk from `start` for a project or tooling repo; with no `start`, from the current folder (#910: the
-         project worked in, as ``load_config`` reads it), and when that is in none, from this module (Mesh's own
-         folder, as before: a checkout's ``user_settings.json``)
-      4) fallback to `Path.cwd()`
-    Mesh's own bundled files are never found here: ``engine_source_root`` / ``bundled_file``.
-    """
-    if override is not None:
-        candidate = Path(override).expanduser()
-        if not candidate.exists() or not candidate.is_dir():
-            raise ValueError(f"override repo root is not a directory: {candidate.as_posix()}")
-        return candidate.resolve()
 
-    selected = _selection(strict=strict)
-    if selected is not None:
-        return selected
-
-    if start is None:
-        found = _walk_up_for_markers(Path.cwd()) or _walk_up_for_markers(Path(__file__).resolve().parent)
-    else:
-        found = _walk_up_for_markers(start if start.is_dir() else start.parent)
-    if found is not None:
-        return found
-
-    return Path.cwd().resolve()
+def project_of(path: str | Path) -> Path | None:
+    """Alias of ``project_context.project_of``: the project ``path`` is in, else None; never the current folder's."""
+    return project_context.project_of(path)
 
 
 def nearest_project_root(start: Path) -> Optional[Path]:
-    """The nearest project or tooling repo at or above ``start`` (a file: its folder), whatever ``MESH_REPO_ROOT`` says:
-    for a caller that was given a folder, so that the environment's selection must not replace it (#917, D1)."""
-    return _walk_up_for_markers(start if start.is_dir() else start.parent)
+    """Alias of ``project_context.nearest_project_root``: for a caller that was given a folder (the environment's
+    selection must not replace it, #917 D1)."""
+    return project_context.nearest_project_root(start)
+
+
+def get_repo_root(start: Optional[Path] = None, *, override: Optional[Path] = None, strict: bool = False) -> Path:
+    """Alias of ``project_context.current``: the root of the project (or tooling repo) being worked on (precedence:
+    that module's docstring)."""
+    return project_context.current(start, override=override, strict=strict, report=report_bad_selection)
 
 
 def find_repo_root(start: Optional[Path] = None) -> Optional[Path]:
-    """The root of the project (or tooling repo) being worked on, else None: the selection (``MESH_REPO_ROOT``, as
-    given: ``_selection``), else the nearest one at or above ``start`` (default: the current folder).
+    """Alias of ``project_context.find``: that root, else None (a discovery helper)."""
+    return project_context.find(start, report=report_bad_selection)
 
-    This is a discovery helper (may return None); use `get_repo_root()` if you
-    need a non-optional root with precedence and fallbacks.
-    """
-    selected = _selection()
-    if selected is not None:
-        return selected
 
-    return nearest_project_root(start or Path.cwd())
+def get_launched_project_root() -> Path | None:
+    """Alias of ``project_context.get_launched``: the pinned standalone launch root, if any."""
+    return project_context.get_launched()
+
+
+def launched_project_root_blocks_switch(target: str) -> bool:
+    """Alias of ``project_context.blocks_switch``: whether ``target`` would switch away from a pinned launch root."""
+    return project_context.blocks_switch(target)

@@ -42,18 +42,30 @@ lives and who owns each decision.
 
 - **Owns:** which project is open and where its files are: the root rule, config, content roots, the content index,
   bundled engine files, recents.
-- **Start here:** `engine.paths`, `engine.repo_root`, `engine.config`. Called from outside: `engine.paths.resolve_path`,
-  `engine.paths.get_content_roots`, `engine.paths.on_project_changed`, `engine.repo_root.get_repo_root`,
-  `engine.repo_root.project_of`, `engine.config.load_config`.
+- **Start here:** `engine.project_context` (which project: the rule and the only writer of the selection), then
+  `engine.paths`, `engine.repo_root` (bundled engine files; the old resolver names), `engine.config`. Called from
+  outside: `engine.project_context.current` / `select` / `owner_of`, `engine.paths.resolve_path`,
+  `engine.paths.get_content_roots`, `engine.paths.on_project_changed`, `engine.repo_root.get_repo_root` (alias),
+  `engine.repo_root.project_of` (alias), `engine.config.load_config`.
 - **Depends on:** `infra`. Upward today: behaviours_events 4, legacy_editor 1 (T3f, the `engine.singletons` reset hub);
   state_save 3, runtime 1 (T2a); entities 2, authoring 1, hd2d 1 (T2c, T3f); environment 1 (T3b); monster 1 (TD4).
 - **Known split ownership:**
-  - Which project a path belongs to: 5 resolvers (`engine.paths.project_root`, `engine.repo_root.get_repo_root` /
-    `engine.repo_root.find_repo_root` / `engine.repo_root.project_of`, `engine.project_ownership.project_root`,
-    `engine.game_launch.resolve_project_root`, MCP's `engine.mcp_server.tools._root_path`). T1b, then T2a. For
-    ownership (which lock a path takes), `engine.project_ownership.owner_of` is the answer; `project_root` is no longer it.
-  - The current selection is in 5 places: `MESH_REPO_ROOT`, the launched root, the config pin, a `project_ops`
-    ContextVar and the cwd (T2a).
+  - Which project: one rule, `engine.project_context` (T2a-1). Its precedence is in its docstring: an explicit folder,
+    then the selection (`MESH_REPO_ROOT`, written by a launch or a main-menu switch), then the walk-up from the current
+    folder, then the current folder; `base()` puts the pinned config's folder first. The old names are one-call aliases
+    (`tests/test_project_context.py` fails on one that grows a rule): `engine.repo_root.get_repo_root` / `find_repo_root` /
+    `project_of` / `nearest_project_root` / `is_project_root`, `engine.paths.project_root`,
+    `engine.project_ownership.owner_of` / `ownership_root` / `project_root`, `engine.game_launch.resolve_project_root`
+    (the folder a caller named). Not an alias, on purpose: MCP's `_root_path` (the folder a tool is given). Only
+    `project_context.selection` reads `MESH_REPO_ROOT`. Four things stay apart: selection (`current`), content (`base`,
+    then `engine.paths.get_content_roots`), save location (`base()`) and lock ownership (`owner_of`): a lock shared with
+    another folder never moves a project's content or saves.
+  - Where the selection is written: only `project_context.select` (`source="launch"`: pins it; `"switch"`: the main menu;
+    `"default"`: the web runtime), `selected` (a scoped override, `run_game(project_root=)`) and `deselect`; the folder only
+    by `project_context.working_in`. `tests/test_project_context_contract.py` fails on a new raw write of
+    `MESH_REPO_ROOT` or `_LAUNCHED_PROJECT_ROOT`, or a new `chdir`, and on a stale allowlist row (the headless server's
+    disposable room and developer demo scripts are named there with their reasons). The config pin stays in
+    `engine.paths` (with the content-root caches it resets), which passes its folder to `project_context.base(pinned)`. The editing project of `project_ops.in_project` is `project_context.editing`.
   - Atomic JSON writes: `engine.json_io`, its wrapper `engine.persistence_io`, and `engine.editor.persistence_utils`.
 - **Do not:** switch projects by setting `MESH_REPO_ROOT` yourself. The switch is
   `engine.ui_overlays.main_menu_overlay.MainMenuOverlay._apply_project_root` plus
@@ -76,12 +88,10 @@ lives and who owns each decision.
   (`engine.mcp_server.live_session_client`) look for an explicit root's session record at its own project
   (`engine.repo_root.nearest_project_root`: an unlisted packs/-only Q1 in P is its own, so P's Studio is never Q1's
   session) and ask `owned()` about `owner_of(root)`, so Q1 with P open is refused as owned, not proposed into P.
-  `MESH_REPO_ROOT` applies only when no root is given.
+  `MESH_REPO_ROOT` applies only when the root is empty: `"."` is the current folder, which a tool's files and lock follow
+  (T2a-1 fixed this: with the MCP server's cwd A and `MESH_REPO_ROOT=B`, a default-root call used to look for B's session
+  and could propose A's changes into B's Studio).
 - **What is left outside #917's one-owner rule (owner decisions D-6 and D-8, T1c-2, are in the next list):**
-  - "No root given" is the string `"."` (`live_session_client._resolve_discovery_root`): `"./"` or an absolute cwd counts
-    as given, `"."` and `Path(".")` do not. So with the MCP server's cwd A, `MESH_REPO_ROOT=B` and B open in Studio, a
-    default-root `apply_changes` is proposed into B's Studio while its files and lock follow cwd. Older than T1b; left
-    for T2a (project context).
   - `engine.project_ownership.project_root` (config.json only) is not an ownership answer: it stays for content
     checks (the base folder in `engine.console_runtime.handlers_ai`, the main-menu nesting check).
 - **Decided (T1c-2, owner 2026-12-16):**

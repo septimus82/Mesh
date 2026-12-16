@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from engine import project_context
 from engine.config import load_config
 from engine.game import GameWindow
 from engine.game_runtime.scene_flow import resolve_game_start_scene
@@ -17,12 +18,8 @@ from engine.scene_runtime.reload_check import RoomEntryError
 
 
 def resolve_project_root(project_path: str | Path | None) -> Path:
-    if project_path is None or not str(project_path).strip():
-        return Path.cwd().resolve()
-    root = Path(str(project_path)).expanduser().resolve()
-    if root.is_file():
-        root = root.parent
-    return root
+    """Alias of ``project_context.named_folder``: the folder named, else the current folder."""
+    return project_context.named_folder(project_path)
 
 
 def launch_editor(
@@ -46,12 +43,8 @@ def launch_editor(
         print(f"[Mesh][CLI] Error: no config.json in project root: {root}")
         return 1
 
-    previous_cwd = Path.cwd()
-    os.chdir(root)
-    try:
+    with project_context.working_in(root):
         return _run_editor(root, config_path, scene_path=scene_path, open_tile_paint=open_tile_paint)
-    finally:
-        os.chdir(previous_cwd)
 
 
 def _run_editor(root: Path, config_path: Path, *, scene_path: str | None, open_tile_paint: bool) -> int:
