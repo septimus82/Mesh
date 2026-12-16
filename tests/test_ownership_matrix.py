@@ -58,7 +58,7 @@ def build_layout(base: Path) -> Path:
         _write(base / rel / "config.json", {"title": rel, "content_roots": [".", "listed", "../shared"] if rel == "P" else ["."]})
     for rel in ("P/sub/q1", "P/listed", "P/nested/qn", "shared", "R", "RR", "RR/RQ"):
         (base / rel / "packs").mkdir(parents=True)
-    for rel in ("P/sub/q1/deep", "R/sub/deeper", "RR/RQ/x", "P/scenes"):
+    for rel in ("P/sub/q1/deep", "R/sub/deeper", "RR/RQ/x", "P/scenes", "F/sub"):
         (base / rel).mkdir(parents=True, exist_ok=True)
     for rel in EXPECTED:  # (a world in each start, for the surfaces that start from one)
         _write(base / rel / "worlds" / "main_world.json", {"scenes": []})
@@ -92,13 +92,14 @@ SLICE = {"mcp", "saves_import"}
 # in it, a standalone packs/-only project, packs/ inside packs/); the slow tier runs them from every start.
 FEW_SURFACES = {"index", "console_scene_save"}
 FEW = ("P", "P/sub/q1", "R/sub/deeper", "RR/RQ/x")
+BARE = ("F", "F/sub")  # a folder with no config.json and no packs/ above it: in no project, so no lock (T1c-2)
 ALL = [(s, "all") if s in SLICE else pytest.param(s, "all", marks=pytest.mark.slow) for s in SURFACES if s not in FEW_SURFACES]
 ALL += [(s, "few") for s in sorted(FEW_SURFACES)] + [pytest.param(s, "all", marks=pytest.mark.slow) for s in sorted(FEW_SURFACES)]
 Free = Callable[..., list[object]]
 
 
 def _starts(surface: str, scope: str) -> list[str]:
-    return [s for s in (FEW if scope == "few" else EXPECTED) if (surface, s) not in CANT]
+    return [s for s in (FEW if scope == "few" else BARE if scope == "bare" else EXPECTED) if (surface, s) not in CANT]
 
 
 @pytest.fixture(scope="module")
@@ -182,6 +183,15 @@ def test_refused_while_another_process_holds_the_project(surface: str, scope: st
     rows = _run(surface, held_layout, starts, held=True)
     assert {s: rows[s].get("refused") for s in starts} == {s: True for s in starts}, (surface, rows)
     assert _files(held_layout) == before
+
+
+@pytest.mark.parametrize("surface", [s if s == "mcp" else pytest.param(s, marks=pytest.mark.slow)
+                                     for s in ("mcp", "apply_plan", "ai_job")])
+def test_a_folder_in_no_project_has_no_lock_on_any_surface(surface: str, free: Free) -> None:
+    """Owner decision D-6 (T1c-2): no project, no lock. Failed at the base: a writer started at F locked F and one started at
+    F/sub locked F/sub, and both owned F/sub/x. Now neither takes a lock, so none owns it (and none is refused)."""
+    for start in BARE:
+        assert free(surface, start, "bare") == [], (surface, start)
 
 
 # ------------------------------------------------------------------ config.json projects keep their owner (D1)

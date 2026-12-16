@@ -89,6 +89,10 @@ def _own_project(command: str) -> Any:
     (said why) if Mesh Studio, another editor or another writer has it, or that can't be told."""
     from engine import project_ownership  # noqa: PLC0415  # (lazy: only when writing)
 
+    if project_ownership.owner_of(Path.cwd()) is None:  # (in no project: nothing to own, no lock, #917 T1c-2)
+        import contextlib  # noqa: PLC0415
+
+        return contextlib.nullcontext()
     try:
         return project_ownership.acquire(project_ownership.ownership_root(Path.cwd()), project_ownership.AUTHORING, wait=0.5)
     except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
@@ -105,7 +109,7 @@ def _handle_apply_plan(args: argparse.Namespace) -> int:
     if held is None:
         return 1
     with held:
-        return _apply_plan(args, held)
+        return _apply_plan(args, held if hasattr(held, "owns") else None)
 
 
 def _apply_plan(args: argparse.Namespace, owner: Any) -> int:
@@ -224,7 +228,7 @@ def _handle_undo_last_plan(args: argparse.Namespace) -> int:
     try:
         executor = PlanExecutor()
         with held:
-            restored = executor.undo_last(owner=held)
+            restored = executor.undo_last(owner=held if hasattr(held, "owns") else None)
         if not restored:
             print("[Mesh][CLI] Undo failed: see above.")
             return 1

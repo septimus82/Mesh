@@ -48,13 +48,17 @@ def handle_ai_job(controller: Any, args: list[str]) -> bool:
     # project's (project_ownership.project_root: the nearest config.json), so the window's project bases the job.)
     cwd, project = Path.cwd().resolve(), project_root()
     root = cwd if project_ownership.project_root(cwd) == project else project
-    try:
-        held = project_ownership.acquire(project_ownership.ownership_root(root), project_ownership.AUTHORING, wait=0.5)
-    except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
-        controller.log("[AI] " + project_ownership.refused_write("ai_job", exc))
-        return True
-    with held:
-        result = AIOps(root, owner=held).apply_job(job)  # (only the held project's files)
+    if project_ownership.owner_of(root) is None:
+        # (in no project: nothing to own and no lock, #917 T1c-2; the files of a project nested in it are refused)
+        result = AIOps(root, bare=True).apply_job(job)
+    else:
+        try:
+            held = project_ownership.acquire(project_ownership.ownership_root(root), project_ownership.AUTHORING, wait=0.5)
+        except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
+            controller.log("[AI] " + project_ownership.refused_write("ai_job", exc))
+            return True
+        with held:
+            result = AIOps(root, owner=held).apply_job(job)  # (only the held project's files)
     ok = result.get("ok", False)
     op_count = len(result.get("results") or [])
     scenes = {

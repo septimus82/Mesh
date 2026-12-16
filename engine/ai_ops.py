@@ -151,12 +151,14 @@ class AIOpsResult:
 class AIOps:
     """Small, stable set of scene/content operations for AI tools."""
 
-    def __init__(self, base_dir: str | Path = ".", *, owner: Any = None) -> None:
+    def __init__(self, base_dir: str | Path = ".", *, owner: Any = None, bare: bool = False) -> None:
         """``owner``: the ``project_ownership.Ownership`` its caller holds (#462 R4/R5): a file it doesn't cover
         (``Ownership.owns``: outside its project, in a project nested in it, or once that project changed) is
-        refused, never read for a write or written."""
+        refused, never read for a write or written. ``bare``: ``base_dir`` is in no Mesh project, so nothing is held
+        (#917 T1c-2): a file that is in a project (one nested in the folder) is refused the same way."""
         self.base_dir = Path(base_dir)
         self.owner = owner
+        self.bare = bare
 
     def _contain(self, path: Path, original: str | None) -> Path:
         resolved_base = self.base_dir.resolve()
@@ -165,6 +167,11 @@ class AIOps:
             raise ValueError(f"path escapes workspace: {original or path}")
         if self.owner is not None and not self.owner.owns(resolved_path):
             raise ValueError(f"path is in another Mesh project than the one held ({self.owner.root}): {original or path}")
+        if self.bare:
+            from engine.project_ownership import owner_of  # noqa: PLC0415
+
+            if owner_of(resolved_path) is not None:
+                raise ValueError(f"path is in a Mesh project, but {self.base_dir} is in none, so none is held: {original or path}")
         return resolved_path
 
     # ------------------------------------------------------------------ world helpers

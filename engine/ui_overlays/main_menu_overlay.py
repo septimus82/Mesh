@@ -246,6 +246,12 @@ class MainMenuOverlay(UIElement):
         root_text = str(root or "").strip()
         if not root_text:
             return False
+        editor = getattr(self.window, "editor_controller", None)
+        if editor is not None and getattr(editor, "active", False):
+            # (#917 T1c-2, owner D-8: the editor holds its project and every legacy form writes the selected one; a switch
+            # would write the new project under the old one's hold, or under none. Nothing changes.)
+            self._project_error = f"{root_text} can't be opened: close the editor to open another project"
+            return False
         if launched_project_root_blocks_switch(root_text) and not self._editor_allows_project_switch():
             logger.info(
                 "[MainMenu] Ignoring project-root switch to '%s' during standalone launch",
