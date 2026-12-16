@@ -1043,8 +1043,9 @@ class Project:
 
             # (a shared content root: a packs/-only folder outside the project held; anything else outside is another project
             # or a bare folder, with the generic wording)
-            outside = [rel for rel in foreign if not (self.root / rel).resolve().is_relative_to(owner.root)
-                       and project_root(self.root / rel) is None and project_of(self.root / rel) is not None]
+            resolved = {rel: (self.root / rel).resolve() for rel in foreign}
+            outside = [rel for rel, path in resolved.items() if not path.is_relative_to(owner.root)
+                       and project_root(path) is None and project_of(path) is not None]
             where = (f"in a separate content root outside the project held ({owner.root}): a shared root is its own "
                      "project, and Mesh Studio on this project doesn't save into it (#917 D-6)" if outside else
                      f"in another Mesh project than the one held ({owner.root})")

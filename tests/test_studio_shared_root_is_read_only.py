@@ -32,7 +32,7 @@ def _studio_with_room_in(tmp_path: Path, folder: str, *, packs: bool, config: bo
     shutil.copy(project / cfg["start_scene"], there / "scenes" / "s.json")
     world = project / cfg["world_file"]
     doc = json.loads(world.read_text(encoding="utf-8"))
-    doc["scenes"]["shared_room"] = {"label": "Shared", "path": f"../../../../{folder}/scenes/s.json"}
+    doc["scenes"]["shared_room"] = {"label": "Shared", "path": f"../{folder}/scenes/s.json"}
     world.write_text(json.dumps(doc), encoding="utf-8")
     opened = Project.open(project, cfg["world_file"])
     assert opened is not None
@@ -63,7 +63,7 @@ def test_a_room_of_a_shared_root_is_refused_as_a_separate_content_root(tmp_path:
     shutil.copy(project / config["start_scene"], shared / "s.json")
     world = project / config["world_file"]
     doc = json.loads(world.read_text(encoding="utf-8"))
-    doc["scenes"]["shared_room"] = {"label": "Shared", "path": "../../../../shared/scenes/s.json"}
+    doc["scenes"]["shared_room"] = {"label": "Shared", "path": "../shared/scenes/s.json"}
     world.write_text(json.dumps(doc), encoding="utf-8")
     opened = Project.open(project, config["world_file"])
     assert opened is not None
