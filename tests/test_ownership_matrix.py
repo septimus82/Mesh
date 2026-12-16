@@ -39,7 +39,10 @@ EXPECTED = {
     "RR": "RR", "RR/RQ": "RR/RQ", "RR/RQ/x": "RR/RQ",
 }
 SURFACES = ["guard", "mcp", "apply_plan", "ai_job", "author_apply", "author_recover", "saves_import", "doctor_fix",
-            "live_bridge", "studio_open"]
+            "live_bridge", "studio_open",
+            # T1c: writers that took no lock (CLI, through the write guard; the game's console and debug saves)
+            "dist", "doctor_assets_fix", "index", "scaffold_objective", "console_scene_save", "console_saveconfig",
+            "console_bind", "entity_persist", "capture_persist"]
 # (``mesh new --force`` is not here: it deletes and recreates a config.json project, lock file included, so a lock file
 # can't show its folder; tests/test_cli_new_force_safety.py holds it to the same lock)
 CANT: set[tuple[str, str]] = set()
@@ -82,8 +85,9 @@ def _files(base: Path) -> dict[str, str]:
 
 
 # The cost is the processes, so the whole matrix is ``slow`` (Extended runs it) except a slice that still fails if the fix
-# is reverted: MCP (started in R/sub it took R/sub) and ``saves import`` (given a nested folder it took that folder).
-SLICE = {"mcp", "saves_import"}
+# is reverted: MCP (started in R/sub it took R/sub), ``saves import`` (given a nested folder it took that folder), and from
+# T1c one CLI writer (``index`` took no lock) and one console writer (``scene save`` took none).
+SLICE = {"mcp", "saves_import", "index", "console_scene_save"}
 ALL = [s if s in SLICE else pytest.param(s, marks=pytest.mark.slow) for s in SURFACES]
 Free = Callable[[str, str], list[object]]
 

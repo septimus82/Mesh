@@ -83,14 +83,48 @@ lives and who owns each decision.
     default-root `apply_changes` is proposed into B's Studio while its files and lock follow cwd. Older than T1b; left
     for T2a (project context).
   - `engine.project_ownership.project_root` (config.json only) is not an ownership answer: it stays for content
-    checks (`engine.tooling.plan_executor` records, the base folder in `engine.console_runtime.handlers_ai`, the
-    main-menu nesting check).
-  - A packs/-only folder outside a project (a shared content root) owns itself, a folder in no project gets no guard
-    lock, and many writers take no lock (T1c). In a folder in no project, writers started at `F` and at `F/sub` take
-    different locks (`F` and `F/sub`), and both own `F/sub/x` (older than T1b; T1c).
+    checks (the base folder in `engine.console_runtime.handlers_ai`, the main-menu nesting check).
+  - A packs/-only folder outside a project (a shared content root) owns itself, so Studio on the project that lists it
+    never blocks a CLI write into it; a listed content root with no `packs/` gets no guard lock; and in a folder in no
+    project, writers started at `F` and at `F/sub` take different locks (`F` and `F/sub`), and both own `F/sub/x`
+    (older than T1b; T1c-2, D-6).
+  - The legacy editor's main-menu project switch re-targets every `get_repo_root()` writer without taking the new root
+    or releasing the old one, and the live bridge can take a second lock on a different `get_repo_root()` (T1c-2, D-8).
+- **Locked by T1c-1 (#917 D1/D2):** every writer below takes the lock of `ownership_root` of what it writes, or is
+  refused with `refused_write` ("nothing was changed"):
+  - CLI, through `mesh_cli.write_guard` (`WRITE_COMMANDS` / `WRITE_SUBCOMMANDS` and `DESTINATIONS`): `dist` (it
+    compacts scenes in place, as `build-demo`), `index` (`mesh_index.json`, which `new-scene` also writes),
+    `doctor-assets --fix` (the scenes it rewrites under the repo root) and `demo scaffold-objective` (three scenes).
+  - The game's console and debug saves, through `engine.project_ownership.writing`: console `scene save`,
+    `saveconfig`, `bind` / `unbind` (these now write the config the game was loaded from, `cfg._config_path`, never a
+    `config.json` in the current folder, and nothing when none was loaded), and the debug-mode room and capture persists
+    (`engine.tooling_runtime.entity_persist`, `engine.tooling_runtime.capture_persist`). Inside a window that already
+    holds its project (`window.project_ownership`) that hold is used and no second lock is taken; a file it doesn't own
+    is refused. In `mesh play` the project's lock is taken for the one write.
+  - `mesh new --force` keeps the lock through the delete and `create_project` (the `.mesh` folder with the lock file is
+    kept, the folder itself is not removed, then the new project is made in it and the lock released), so no other
+    writer owns the folder in between.
+  - `plan test-ai` / `plan test --sandbox`: not locked, since they run in a temp folder, but an absolute action path into
+    any project, a packs/-only one too, is now refused (`PlanExecutor._check_records_here` asks `owner_of`).
+- **Outside the lock, by design (T1c-1):**
+  - Engine artifacts, not creator-authored (git-ignored `.mesh/`, `dist/`): `.mesh/reports/doctor_last_failure.json`
+    (`doctor`, `explain`, `triage`, `wizard --run`), `wizard`'s plan (`.mesh/plan_history/wizard_*.json`, or the `--plan`
+    path the caller names; `wizard --run` / `--apply` reach `apply-plan`, which takes the lock itself), `export build`
+    and `package-player` (a build folder, `dist/bundle` or `--out`), `.mesh/cache/image_sizes.json`.
+  - Writes to a path the caller names, not a project file: `new-game --out` (a player-save payload), `replays
+    update-golden` (replay baselines the harness owns; no Studio, MCP or authoring writer touches them).
+  - Runtime saves and settings, which cannot modify a creator-authored file (`tests/test_runtime_state_stays_off_authored_files.py`):
+    `save_manager` / `save_runtime` write only `<project>/saves/<slot>.json` (slot names keep letters, digits, `_`, `-`),
+    `runtime_settings_storage` only `user_settings.json`, and `command_palette_state`, `ai_history` and
+    `editor_palette_thumbs` only under `.mesh/`.
+  - Developer scripts, run by hand against a folder the developer names, never started by the engine: the top-level
+    `tooling/` writers `import_sprites.py`, `import_rmmz_passability.py`, `create_placeholder.py`, `generate_music.py`,
+    `generate_sounds.py`, `generate_prefab_golden.py`, `update_golden_meta.py`, `capture_*_trace.py` and `build_game.py`
+    (which deletes `dist/`), plus the demo and harness scripts (`hd2d_*`, `lakeside_village`, `watchfire_*`, `m*_study`)
+    that build their own projects. Run them on a project no editor has open; they take no lock.
 - **Do not:**
-  - write creator files without the lock: the runtime's room writers (`engine.tooling_runtime.entity_persist`,
-    `engine.tooling_runtime.capture_persist`, the console's scene save) don't check it (T1c);
+  - write creator files without the lock: a new writer of a project's files takes `project_ownership.writing` (no
+    command line) or goes in `mesh_cli.write_guard` (a CLI command), as above;
   - import the lock through `engine.editor.project_ownership` in new code: it is a shim for the old path (kept through
     TD4); use `engine.project_ownership`, which loads no legacy-editor module.
 

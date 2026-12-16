@@ -488,9 +488,11 @@ class PlanExecutor:
         """S9-D4: a plan's backup and history are kept in the current folder (``.mesh``), where ``undo-last-plan`` and
         ``plan-history`` run there find them. A file of another Mesh project is refused, never changed with its undo
         record in this one: run the command from that project."""
-        from engine.project_ownership import project_root  # noqa: PLC0415  # (lazy: only when writing)
+        from engine.project_ownership import owner_of  # noqa: PLC0415  # (lazy: only when writing)
 
-        there, here = project_root(path), project_root(Path.cwd())
+        # (#917 T1c: ``owner_of``, not the config.json-only ``project_root``: a packs/-only project is a project too, so
+        # ``plan test-ai`` / ``plan test --sandbox``, which run in a temp folder, can't write one through an absolute path)
+        there, here = owner_of(path), owner_of(Path.cwd())
         if there is not None and there != here:
             kept = f"the current folder's project ({here})" if here else "the current folder, which is in no project"
             raise PermissionError(f"'{path}' is in the project {there}, but this command keeps its undo backup and "

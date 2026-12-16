@@ -469,10 +469,18 @@ class InputController:
         if cfg is not None:
             cfg.input_bindings = snapshot
             if save:
-                try:
-                    from .config import save_config
+                from . import project_ownership
+                from .config import save_config
 
-                    save_config(cfg)
+                try:
+                    # (#917 T1c: the config the project was loaded from, under its lock; not a config.json in the
+                    # current folder. With none loaded there is nothing to write.)
+                    path = getattr(cfg, "_config_path", None)
+                    if path:
+                        with project_ownership.writing(path, getattr(self.window, "project_ownership", None)):
+                            save_config(cfg, str(path))
+                except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
+                    _stderr_logger.info("[Mesh][Input] %s", project_ownership.refused_write("bind", exc))
                 except Exception:
                     _log_swallow("input_save_bindings", "Failed to save bindings")
         return snapshot

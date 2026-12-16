@@ -31,10 +31,12 @@ first), so a second editor can no longer replace or delete the first one's.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -199,6 +201,27 @@ def acquire(root: str | Path, kind: str, *, wait: float = 0.0) -> Ownership:
     except OSError as exc:  # (the note is for messages: owning the project doesn't depend on it)
         logger.warning("[Mesh][Ownership] the note in %s couldn't be written: %s", path, exc)
     return Ownership(root, kind, fd, root if owner_of(root) == root else None)
+
+
+@contextlib.contextmanager
+def writing(path: str | Path, held: Ownership | None = None) -> Iterator[None]:
+    """Own the project of the file ``path`` for one write by something that has no command line to take it (the game's
+    console and debug saves, #917 T1c). ``held``: the lock this window already holds (``window.project_ownership``):
+    that one is used, never a second one, and a file it doesn't own is refused. Otherwise the project's lock is taken for
+    the write and let go after. A file in no project at all has no owner to wait for. Raises ``OwnedElsewhere`` or
+    ``OwnershipUnavailable`` (``refused_write`` says it) when it can't, before anything is written."""
+    target = Path(path).expanduser().resolve()
+    if held is not None and held.held:
+        if not held.owns(target):
+            raise OwnershipUnavailable(f"{target} is not a file of the project this window has open ({held.root}).")
+        yield
+        return
+    folder = target.parent
+    if owner_of(folder) is None:
+        yield
+        return
+    with acquire(ownership_root(folder), AUTHORING, wait=0.5):
+        yield
 
 
 def owned(root: str | Path, *, wait: float = 0.25) -> dict[str, Any] | None:

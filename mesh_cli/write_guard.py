@@ -21,11 +21,11 @@ from typing import Any
 # commands (``args.command``) that write project files, whatever their options
 WRITE_COMMANDS = frozenset({"new-npc", "place-npc", "new-quest", "new-behaviour", "add-puzzle", "new-prefab",
                             "place-prefab", "polish", "lock-packs",
-                            "init-content-pack", "build-demo"})
+                            "init-content-pack", "build-demo", "dist", "index"})
 # (command, subcommand) pairs, the subcommand read from ``<command>_command``
 WRITE_SUBCOMMANDS = frozenset({("world", "add-scene"), ("world", "link-scenes"), ("room", "scaffold"),
                                  ("sprite", "import-sheet"), ("sprite", "import-aseprite"),
-                                 ("assets", "fix-missing")})
+                                 ("assets", "fix-missing"), ("demo", "scaffold-objective")})
 # scene-family handlers (``args.func.__name__``) that write the scene file
 WRITE_SCENE_HANDLERS = frozenset({
     "_handle_new_scene", "_handle_edit_scene", "_handle_tidy_scene", "_handle_scene_create",
@@ -49,6 +49,8 @@ def writes_project(args: argparse.Namespace) -> bool:
         return getattr(args, "golden_slice_command", None) == "scaffold" and not getattr(args, "dry_run", False)
     if command == "content":
         return getattr(args, "content_episode_command", None) == "new" and not getattr(args, "dry_run", False)
+    if command == "doctor-assets":
+        return bool(getattr(args, "fix", False))
     if command == "schema-fix-ids":
         return not getattr(args, "dry_run", False)
     if command == "migrate":
@@ -117,6 +119,22 @@ def _build_demo(_a: argparse.Namespace) -> list[Path]:
     return [*_in_world(Path("worlds/main_world.json")), HERE]
 
 
+def _doctor_assets(_a: argparse.Namespace) -> list[Path]:
+    # --fix rewrites the scenes it finds under the repo root, found as the command finds it (strict: a folder in no
+    # project is refused by the command, which then writes nothing, so it is owned where it runs)
+    from engine.repo_root import get_repo_root  # noqa: PLC0415
+
+    try:
+        return [get_repo_root(start=Path.cwd(), strict=True)]
+    except (OSError, ValueError):  # (the command reports the same failure and writes nothing)
+        return [HERE]
+
+
+def _scaffold_objective(a: argparse.Namespace) -> list[Path]:
+    # the three scenes it edits, looked up in the content roots like every scene handler does
+    return [path for name in ("start_scene", "interior_scene", "cellar_scene") for path in _found(getattr(a, name, None))]
+
+
 def _auto_wire(a: argparse.Namespace) -> list[Path]:
     # the scenes the world lists, found in the world's project (the world itself isn't written)
     world = _found(a.world_path)
@@ -171,6 +189,10 @@ DESTINATIONS: dict[str, Callable[[argparse.Namespace], list[Path]]] = {
     "place-prefab": lambda a: _given(a.into),
     "polish": _polish,
     "build-demo": _build_demo,
+    "dist": _build_demo,  # (it runs build-demo's compaction and puts the result in dist/)
+    "index": lambda a: [HERE],  # mesh_index.json, which new-scene and new-behaviour also write
+    "doctor-assets": _doctor_assets,
+    "demo scaffold-objective": _scaffold_objective,
     "lock-packs": lambda a: _given(a.out or "content.lock.json"),
     "init-content-pack": _new_pack,
     "world add-scene": lambda a: _found(a.world_path),

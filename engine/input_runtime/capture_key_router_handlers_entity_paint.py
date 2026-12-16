@@ -211,7 +211,8 @@ def _handle_entity_paint_persist(window: Any, entity_state: Any, *, validate_onl
         try_copy_to_clipboard(snippet)
 
     if bool(getattr(entity_state, "persist_armed", False)):
-        entity_persist_result = persist_scene_payload(scene_path, scene_payload, strict_no_overwrite=False)
+        entity_persist_result = persist_scene_payload(scene_path, scene_payload, strict_no_overwrite=False,
+                                                    held=getattr(window, "project_ownership", None))
         if entity_persist_result.ok:
             status = f"ENTITY_PERSIST ok path={entity_persist_result.path}"
             entity_state.adds = 0

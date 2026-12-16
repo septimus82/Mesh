@@ -85,7 +85,7 @@ def persist_scene_to_disk(window: Any) -> Any:
         return persist_scene_payload(scene_path or "", {}, strict_no_overwrite=False)
 
     # (#665: the authored fields only, schema-checked; a payload the loader would reject is refused, never written)
-    result = persist_scene_payload(scene_path, payload, strict_no_overwrite=False)
+    result = persist_scene_payload(scene_path, payload, strict_no_overwrite=False, held=getattr(window, "project_ownership", None))
     window.last_persist_path = str(result.path)
     if result.ok:
         clear_scene_dirty(window)
@@ -117,9 +117,10 @@ def save_scene_as(window: Any, new_scene_path: str) -> Any:
         print("SCENE_SAVE_AS fail path=- reason=no_scene")
         return PersistResult(ok=False, path="-", wrote=False, errors=["no_scene"])
 
+    held = getattr(window, "project_ownership", None)
     requested = str(new_scene_path or "").strip()
     if requested:
-        result = persist_scene_payload(requested, payload, strict_no_overwrite=True)
+        result = persist_scene_payload(requested, payload, strict_no_overwrite=True, held=held)
         reason = ",".join(result.errors) if result.errors else "-"
         print(f"SCENE_SAVE_AS {'ok' if result.ok else 'fail'} path={result.path} reason={reason}")
         return result
@@ -130,7 +131,7 @@ def save_scene_as(window: Any, new_scene_path: str) -> Any:
     suffix = "__v"
     for k in range(1, 1000):
         candidate = str(base_dir / f"{stem}{suffix}{k:03d}.json")
-        result = persist_scene_payload(candidate, payload, strict_no_overwrite=True)
+        result = persist_scene_payload(candidate, payload, strict_no_overwrite=True, held=held)
         if result.ok:
             reason = ",".join(result.errors) if result.errors else "-"
             print(f"SCENE_SAVE_AS ok path={result.path} reason={reason}")

@@ -198,7 +198,8 @@ def _handle_capture_mode_execute(window: Any, capture_state: Any, *, validate_on
     try_copy_to_clipboard(text)
 
     if bool(getattr(window, "capture_persist_armed", False)):
-        capture_persist_result = persist_capture_payload("brush" if mode == "brush" else "stamp", out)
+        capture_persist_result = persist_capture_payload("brush" if mode == "brush" else "stamp", out,
+                                                        getattr(window, "project_ownership", None))
         if capture_persist_result.ok:
             status = f"CAPTURE_PERSIST ok path={capture_persist_result.path} wrote={'Y' if capture_persist_result.wrote else 'N'}"
         else:
