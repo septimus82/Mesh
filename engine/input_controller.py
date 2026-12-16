@@ -475,7 +475,7 @@ class InputController:
                 try:
                     # (#917 T1c: the config the project was loaded from, under its lock; not a config.json in the
                     # current folder. With none loaded there is nothing to write.)
-                    path = getattr(cfg, "_config_path", None)
+                    path = getattr(cfg, "_config_path", None) or getattr(self.window, "config_path", None)
                     if path:
                         with project_ownership.writing(path, project_ownership.held_by(self.window)):
                             save_config(cfg, str(path))
