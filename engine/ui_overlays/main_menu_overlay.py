@@ -192,6 +192,11 @@ class MainMenuOverlay(UIElement):
         self._cache_valid = False
         setattr(self.window, "paused", True)
 
+    def _editor_is_active(self) -> bool:
+        """The legacy editor is open (#917 T1c-2, D-8): a project switch is refused, whatever the launch says."""
+        editor = getattr(self.window, "editor_controller", None)
+        return bool(editor is not None and getattr(editor, "active", False))
+
     def _editor_allows_project_switch(self) -> bool:
         editor = getattr(self.window, "editor_controller", None)
         return bool(editor is not None and getattr(editor, "active", False))
@@ -241,12 +246,26 @@ class MainMenuOverlay(UIElement):
         """Switch to the project at ``root``; False (nothing changed) if refused. A folder that isn't a Mesh project
         (a recent one moved, emptied or deleted since) is refused with a message, never opened as another (#910)."""
         from ..paths import reset_path_caches  # noqa: PLC0415
-        from ..repo_root import is_project_root, is_standalone_project_root, launched_project_root_blocks_switch, pin_launched_project_root  # noqa: PLC0415
+        from ..repo_root import (  # noqa: PLC0415
+            get_repo_root,
+            is_project_root,
+            is_standalone_project_root,
+            launched_project_root_blocks_switch,
+            pin_launched_project_root,
+        )
 
         root_text = str(root or "").strip()
         if not root_text:
             return False
-        if launched_project_root_blocks_switch(root_text) and not self._editor_allows_project_switch():
+        if self._editor_is_active():
+            # (#917 T1c-2, owner D-8: the editor holds its project and every legacy form writes the selected one; a switch
+            # would write the new project under the old one's hold, or under none. Nothing changes. So the standalone-launch
+            # block below never sees an active editor.)
+            same = Path(root_text).resolve() == Path(get_repo_root()).resolve()
+            self._project_error = (f"{root_text} is the project the editor has open" if same else
+                                   f"{root_text} can't be opened: close the editor to open another project")
+            return False
+        if launched_project_root_blocks_switch(root_text):
             logger.info(
                 "[MainMenu] Ignoring project-root switch to '%s' during standalone launch",
                 root_text,
@@ -416,6 +435,9 @@ class MainMenuOverlay(UIElement):
         from ..project_ownership import project_root  # noqa: PLC0415
         from ..project_scaffold import create_project, validate_new_project_target  # noqa: PLC0415
 
+        if self._editor_is_active():  # (D-8: refused before anything is created, not after)
+            self._create_error = "No project was created: close the editor to open another project."
+            return
         path = Path(self._create_path).expanduser()
         valid, msg = validate_new_project_target(path)
         enclosing = project_root(path.parent)

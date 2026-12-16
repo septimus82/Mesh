@@ -1038,9 +1038,20 @@ class Project:
             documents.append((self.PREFABS, "prefabs", [ops.player_prefab_entry(self.player), *prefabs]))
         foreign = [rel for rel, _kind, _doc in documents if owner is not None and not owner.owns(self.root / rel)]
         if foreign:
+            from engine.project_ownership import project_root  # noqa: PLC0415
+            from engine.repo_root import project_of  # noqa: PLC0415
+
+            # (a shared content root: a packs/-only folder outside the project held; anything else outside is another project
+            # or a bare folder, with the generic wording)
+            resolved = {rel: (self.root / rel).resolve() for rel in foreign}
+            outside = [rel for rel, path in resolved.items() if not path.is_relative_to(owner.root)
+                       and project_root(path) is None and project_of(path) is not None]
+            where = (f"in a separate content root outside the project held ({owner.root}): a shared root is its own "
+                     "project, and Mesh Studio on this project doesn't save into it (#917 D-6)" if outside else
+                     f"in another Mesh project than the one held ({owner.root})")
             raise self._refused(refused(
-                "not_this_project", f"{', '.join(foreign)} {'is' if len(foreign) == 1 else 'are'} in another Mesh "
-                f"project than the one held ({owner.root}), so nothing was saved: that project has its own owner.",
+                "not_this_project", f"{', '.join(foreign)} {'is' if len(foreign) == 1 else 'are'} {where}, so nothing "
+                "was saved: that project has its own owner.",
                 [(rel, kind) for rel, kind, _doc in documents], self.root))
         try:
             # A room file this project never read or wrote (a new room's, or a listed room's missing file) is created by

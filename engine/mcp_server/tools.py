@@ -555,11 +555,18 @@ def _own_for_files(root: str, tool: str) -> tuple[Any, dict[str, Any] | None]:
 
     try:
         project = project_ownership.ownership_root(root)
+        bare = project_ownership.owner_of(root) is None
     except (OSError, ValueError) as exc:  # (a root that can't be resolved: whose project it is can't be told)
         return None, {"ok": False, "reason": "ownership_unknown", "message": f"{tool} wrote nothing: {root} can't be resolved ({exc})."}
-    blocked = _files_blocked(str(project), tool)
+    blocked = _files_blocked(str(project), tool)  # (a live session's record in the folder still refuses, bare or not)
     if blocked is not None:
         return None, blocked
+    if bare:
+        # (in no project there is no editor to wait for and nothing to own: no lock, #917 T1c-2. ``_owned_ops`` refuses
+        # the files of a project nested in the folder.)
+        import contextlib  # noqa: PLC0415
+
+        return contextlib.nullcontext(), None
     try:
         return project_ownership.acquire(project, project_ownership.AUTHORING, wait=0.5), None
     except project_ownership.OwnedElsewhere as owned:
@@ -587,8 +594,11 @@ def _owned_ops(root: str, held: Any) -> Any:
     """``AIOps`` at ``root`` writing only files ``held`` covers (``AIOps(owner=...)``, ``Ownership.owns``: inside its
     project, not in another project nested in it, and not once that project changed; #462 R5)."""
     from engine.ai_ops import AIOps
+    from engine.project_ownership import Ownership
 
-    return AIOps(base_dir=root, owner=held)
+    if isinstance(held, Ownership):
+        return AIOps(base_dir=root, owner=held)
+    return AIOps(base_dir=root, bare=True)  # (no project here: nothing held)
 
 
 def create_scene(name: str, template: str = "empty", root: str = ".") -> dict[str, Any]:

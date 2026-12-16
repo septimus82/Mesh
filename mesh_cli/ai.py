@@ -89,6 +89,8 @@ def _own_project(command: str) -> Any:
     (said why) if Mesh Studio, another editor or another writer has it, or that can't be told."""
     from engine import project_ownership  # noqa: PLC0415  # (lazy: only when writing)
 
+    if project_ownership.owner_of(Path.cwd()) is None:  # (in no project: nothing to own, no lock, #917 T1c-2)
+        return project_ownership.Unowned(Path.cwd())  # (covers only what is in no project)
     try:
         return project_ownership.acquire(project_ownership.ownership_root(Path.cwd()), project_ownership.AUTHORING, wait=0.5)
     except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:

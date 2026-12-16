@@ -77,19 +77,35 @@ lives and who owns each decision.
   (`engine.repo_root.nearest_project_root`: an unlisted packs/-only Q1 in P is its own, so P's Studio is never Q1's
   session) and ask `owned()` about `owner_of(root)`, so Q1 with P open is refused as owned, not proposed into P.
   `MESH_REPO_ROOT` applies only when no root is given.
-- **Known split ownership (what #917 still has):**
+- **What is left outside #917's one-owner rule (owner decisions D-6 and D-8, T1c-2, are in the next list):**
   - "No root given" is the string `"."` (`live_session_client._resolve_discovery_root`): `"./"` or an absolute cwd counts
     as given, `"."` and `Path(".")` do not. So with the MCP server's cwd A, `MESH_REPO_ROOT=B` and B open in Studio, a
     default-root `apply_changes` is proposed into B's Studio while its files and lock follow cwd. Older than T1b; left
     for T2a (project context).
   - `engine.project_ownership.project_root` (config.json only) is not an ownership answer: it stays for content
     checks (the base folder in `engine.console_runtime.handlers_ai`, the main-menu nesting check).
-  - A packs/-only folder outside a project (a shared content root) owns itself, so Studio on the project that lists it
-    never blocks a CLI write into it; a listed content root with no `packs/` gets no guard lock; and in a folder in no
-    project, writers started at `F` and at `F/sub` take different locks (`F` and `F/sub`), and both own `F/sub/x`
-    (older than T1b; T1c-2, D-6).
-  - The legacy editor's main-menu project switch re-targets every `get_repo_root()` writer without taking the new root
-    or releasing the old one, and the live bridge can take a second lock on a different `get_repo_root()` (T1c-2, D-8).
+- **Decided (T1c-2, owner 2026-12-16):**
+  - A packs/-only folder outside a project (a shared content root `S` that a project `P` lists) is its own project and
+    owns itself: writers into it take `S`'s lock, and Mesh Studio on `P` never owns its files (its save is refused: "a
+    separate content root outside the project held"). So Studio on `P` doesn't block a CLI write into `S`; it can't
+    overwrite it either. No multi-root ownership.
+  - A folder in no project (no `config.json`, no `packs/` here or above) has no owner and no lock, on MCP, `apply-plan` and
+    console `ai_job` as on the write guard and `writing`: a writer started at `F` and one at `F/sub` no longer take two
+    locks that each claim `F/sub/x`. Accepted: two writers in one bare folder are no longer serialised by an accidental
+    lock. The files of a project nested in a bare folder stay refused, by each surface: MCP and `ai_job` by
+    `AIOps(bare=True)`; `apply-plan` and `undo-last-plan` by `project_ownership.Unowned` (the holder `owns` only what is
+    in the folder and in no project) and `PlanExecutor._check_records_here`. `ownership_root(loose) == loose` stays for
+    callers that need a path. Still taking a lock in a bare folder, as given: `mesh saves import`, `author recover`, and
+    MCP `apply_changes` / `authoring_session.apply` (it makes `.mesh/owner.lock` there and then writes nothing: the folder
+    isn't a Studio project). Follow-up, not new: MCP `create_scene` raises `ValueError` for a nested project's file where
+    `apply_ops` returns a failure. Also for T2a: whether a launch with no `config.json` should persist bindings and
+    config at all (today it writes `./config.json`).
+  - The legacy editor's main-menu project switch is refused while the editor is active ("close the editor to open
+    another project"; `MainMenuOverlay._apply_project_root`, and "Create New Project..." refuses before it creates anything),
+    so no writer is re-targeted under the old project's hold. "Use current repo" is refused too, saying that project is the
+    one the editor has open. The
+    live bridge takes its own lock only when `get_repo_root()` differs from the held root at launch (a
+    `MESH_REPO_ROOT` that names another project).
 - **Locked by T1c-1 (#917 D1/D2):** every writer below takes the lock of `ownership_root` of what it writes, or is
   refused with `refused_write` ("nothing was changed"):
   - CLI, through `mesh_cli.write_guard` (`WRITE_COMMANDS` / `WRITE_SUBCOMMANDS` and `DESTINATIONS`): `dist` (it
@@ -97,10 +113,11 @@ lives and who owns each decision.
     current folder and `dist/`, so `dist --world W` with a world of another project under-locks that project), `index` (`mesh_index.json`, which `new-scene` also writes),
     `doctor-assets --fix` (the scenes it rewrites under the repo root) and `demo scaffold-objective` (three scenes).
   - The game's console and debug saves, through `engine.project_ownership.writing`: console `scene save`,
-    `saveconfig`, `bind` / `unbind` (these now write the config the game was loaded from, `cfg._config_path`, never a
-    `config.json` in the current folder. `load_config` always sets that path, to `<root>/config.json` even when the file
-    didn't exist and defaults were used, so `bind` can create it; only a config built in code, never loaded, writes
-    nothing), and the debug-mode room and capture persists
+    `saveconfig`, `bind` / `unbind` (these write the config the game was loaded from, `cfg._config_path`, else the window's
+    `config_path`, which defaults to `./config.json` of the current folder (`engine/game.py`); `saveconfig` uses the
+    latter. `load_config` always sets `_config_path`, to `<root>/config.json` even when the file didn't exist, so `bind`
+    can create it. Only a window with neither path writes nothing. The write is under the ownership lock of that file's
+    folder), and the debug-mode room and capture persists
     (`engine.tooling_runtime.entity_persist`, `engine.tooling_runtime.capture_persist`). Inside a window that already
     holds its project (`window.project_ownership`) that hold is used and no second lock is taken; a file it doesn't own
     is refused. In `mesh play` the project's lock is taken for the one write.

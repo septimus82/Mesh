@@ -46,7 +46,7 @@ def mcp(start: Path, layout: Path) -> bool:
     from engine.mcp_server import tools  # noqa: PLC0415
 
     held, failure = tools._own_for_files(str(start), "probe")
-    if held is not None:
+    if held is not None and hasattr(held, "release"):  # (in no project: no lock, a null context)
         held.release()
     return held is None and failure is not None
 
@@ -57,7 +57,7 @@ def apply_plan(start: Path, layout: Path) -> bool:
     os.chdir(start)
     with contextlib.redirect_stdout(io.StringIO()):
         held = ai._own_project("apply-plan")
-    if held is not None:
+    if held is not None and hasattr(held, "release"):
         held.release()
     return held is None
 
