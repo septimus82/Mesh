@@ -81,3 +81,45 @@ def test_an_existing_config_json_still_persists(tmp_path: Path, monkeypatch: pyt
     assert json.loads((folder / "config.json").read_text(encoding="utf-8"))["input_bindings"]["attack"] == ["SPACE"]
     console.execute_command("saveconfig")
     assert any("Config saved" in line for line in console.lines)
+
+
+# --- the legacy editor's first-launch tour (a fourth writer of config.json)
+def _tour(folder: Path) -> tuple[object, SimpleNamespace]:
+    from engine.editor.editor_first_launch_tour_controller import EditorTourController
+
+    window = _window(folder, "config.json")
+    window.engine_config.tour_completed = False
+    return EditorTourController(SimpleNamespace(window=window, config=None)), window
+
+
+@pytest.mark.parametrize("kind", ["bare", "packs-only"])
+@pytest.mark.parametrize("how", ["skip", "complete"])
+def test_the_tour_creates_no_config_json(tmp_path: Path, kind: str, how: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = _folders(tmp_path)[kind]
+    before = {p.relative_to(folder).as_posix() for p in folder.rglob("*")}
+    monkeypatch.chdir(folder)
+    tour, window = _tour(folder)
+    getattr(tour, how)()
+    assert window.engine_config.tour_completed is True  # (this session's)
+    _untouched(folder, before)
+
+
+def test_the_tour_still_persists_to_an_existing_config_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = tmp_path / "game"
+    folder.mkdir()
+    (folder / "config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(folder)
+    tour, _window_ = _tour(folder)
+    getattr(tour, "skip")()
+    assert json.loads((folder / "config.json").read_text(encoding="utf-8"))["tour_completed"] is True
+
+
+def test_game_window_switch_project_reaches_the_switch(tmp_path: Path) -> None:
+    """``GameWindow.switch_project`` is the documented entry point: a folder that isn't a project is refused through it."""
+    from engine.game import GameWindow
+
+    folder = tmp_path / "nothing"
+    folder.mkdir()
+    result = GameWindow.switch_project(as_any(SimpleNamespace()), str(folder))
+    assert result.ok is False and "isn't a Mesh project" in str(result.error)
+    assert GameWindow.switch_project(as_any(SimpleNamespace()), "").error is None

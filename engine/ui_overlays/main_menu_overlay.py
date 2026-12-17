@@ -247,7 +247,17 @@ class MainMenuOverlay(UIElement):
         one moved, emptied or deleted since) is refused with a message, never opened as another (#910)."""
         from ..projects import switch_project  # noqa: PLC0415
 
-        result = switch_project(self.window, root, reload_config=self._reload_project_config)
+        returned = False
+        try:
+            result = switch_project(self.window, root, reload_config=self._reload_project_config)
+            returned = True
+        finally:
+            if not returned:
+                # (as at base, where the refusal text was cleared once the project was accepted and the Continue flag once
+                # its saves moved: a step failing after the selection changed leaves neither the old text nor the old
+                # project's save. The exception goes on.)
+                self._project_error = ""
+                self._continue_found = False
         if result.error is not None:
             self._project_error = result.error
         if not result.ok:

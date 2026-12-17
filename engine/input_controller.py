@@ -478,7 +478,10 @@ class InputController:
                     # existing config.json: a launch without one never creates it (TD3-T2a-2); the bindings then apply
                     # to this session only.)
                     path = existing_config_file(getattr(cfg, "_config_path", None), getattr(self.window, "config_path", None))
-                    if path is not None:
+                    if path is None:
+                        _stderr_logger.info("[Mesh][Input] Bindings not saved: this game has no config.json "
+                                            "(they apply to this session only)")
+                    else:
                         with project_ownership.writing(path, project_ownership.held_by(self.window)):
                             save_config(cfg, str(path))
                 except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:

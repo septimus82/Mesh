@@ -63,8 +63,10 @@ def root_split(root: str | Path) -> str | None:
     selected = (find_repo_root(raw) or raw).resolve()
     if os.path.normcase(str(selected)) == os.path.normcase(str(files)):
         return None
+    lock = project_ownership.ownership_root(raw)  # (a packs-only folder inside a project: its files are its own, its lock the project's)
+    held = f", and its lock is {lock}" if os.path.normcase(str(lock.resolve())) != os.path.normcase(str(files)) else ""
     return (f"No project was named, and the two places that would answer disagree: MESH_REPO_ROOT selects {selected}, "
-            f"but this folder's files and lock are {files}. Nothing was changed. Name the project: its folder, or "
+            f"but this folder's project is {files}{held}. Nothing was changed. Name the project: its folder, or "
             f'"." for this folder.')
 
 

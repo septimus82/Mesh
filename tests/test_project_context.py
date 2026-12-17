@@ -235,8 +235,12 @@ def test_an_empty_root_refuses_when_the_selection_and_the_folder_disagree(two: t
 
     assert live_session_client.live_read_scene(root="")["reason"] == "root_mismatch"
     assert (_tree(first), _tree(second)) == before  # (byte-identical: nothing written, in either project)
-    # an explicit root, "." included, is never refused for it: it is the folder's own project
+    # an explicit root, "." included, is never refused for it: it is the folder's own project; a real write goes to it
     assert authoring_session.apply(".", _CHANGES, dry_run=True)["ok"] is True
+    assert (_tree(first), _tree(second)) == before
+    written = authoring_session.apply(".", _CHANGES)
+    assert written["ok"] is True, written
+    assert _tree(first) != before[0] and _tree(second) == before[1]  # (written to A, nothing of it in B)
     monkeypatch.setenv("MESH_REPO_ROOT", str(first))  # (they agree: not given means the one project)
     assert authoring_session.apply("", _CHANGES, dry_run=True)["ok"] is True
     monkeypatch.delenv("MESH_REPO_ROOT")

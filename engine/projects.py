@@ -271,12 +271,11 @@ def switch_project(window: GameWindow, root: str, *, reload_config: Callable[[An
         setattr(window, "standalone_launch", True)
     # The game's saves and cutscenes are the new project's now, not the folder Mesh runs in (#623); the item
     # database follows engine.paths.project_root by itself.
-    if saves is not None:
-        saves.relocate()
-    if cutscenes is not None:
-        cutscenes.load_project_cutscenes()
-    if quests is not None:
-        quests.relocate()  # (#675)
+    # (each skipped when it lacks the method, as before)
+    for owner, method in ((saves, "relocate"), (cutscenes, "load_project_cutscenes"), (quests, "relocate")):  # (quests: #675)
+        action = getattr(owner, method, None)
+        if callable(action):
+            action()
     # (#675: another project starts as New Game does: none of the previous one's progress, nor its room, goes into
     # this one's saves. Choosing the project already open keeps the game going.)
     other = Path(root_text).expanduser().resolve() != previous_project
