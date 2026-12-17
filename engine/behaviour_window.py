@@ -30,6 +30,7 @@ class BehaviourWindow(Protocol):
     game_state_controller: Any
     cutscene_controller: Any
     camera_controller: Any
+    engine_config: Any  # (the launch-mode predicates in action_runtime.registry read it with getattr: they take a None window)
     editor_controller: Any
     ui_controller: Any
     input_controller: Any

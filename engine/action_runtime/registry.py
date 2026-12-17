@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from engine.action_runtime.constants import ActionHandler
 from engine.constants import (
@@ -20,11 +20,18 @@ if TYPE_CHECKING:
     from engine.game import GameWindow
 
 
+class _LaunchModeWindow(Protocol):
+    """The two window members the launch-mode predicates below read (by ``getattr``: they take a ``None`` window)."""
+
+    editor_controller: Any
+    engine_config: Any
+
+
 def _noop(_window: object) -> None:
     return
 
 
-def legacy_editor_allowed(window: BehaviourWindow | None) -> bool:
+def legacy_editor_allowed(window: _LaunchModeWindow | None) -> bool:
     """Whether F4 may open the legacy editor in this window. Mesh Studio is the editor: a game launch (``mesh play``,
     a standalone game) doesn't drop into the legacy editor unless asked for with ``MESH_LEGACY_EDITOR=1``. An editor
     launch (``mesh edit`` on a project without a world) keeps it, and an open editor can always be left. Never in a
@@ -40,7 +47,7 @@ def legacy_editor_allowed(window: BehaviourWindow | None) -> bool:
     return getattr(getattr(window, "engine_config", None), "_mesh_launch_mode", None) == "editor"
 
 
-def dev_tools_allowed(window: BehaviourWindow | None) -> bool:
+def dev_tools_allowed(window: _LaunchModeWindow | None) -> bool:
     """Whether the developer tools are on: the console and Shift+F3 debug mode, and the scene saving, painting and
     capture it unlocks. A game as players run it (``main.py``, an export) has none: they overwrote the game's files
     (#664). A dev launch keeps them: ``mesh play`` (launch mode "play"), and wherever the legacy editor is allowed."""
