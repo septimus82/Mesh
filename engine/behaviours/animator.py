@@ -32,6 +32,8 @@ def _directional_kind(clip: str) -> str | None:
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import arcade
 
+    from engine.behaviour_window import BehaviourWindow
+
 
 def _sheet_geometry(definition: dict) -> tuple[int, int, int, int]:
     """A sheet clip's (frame_width, frame_height, frames, start)."""
@@ -161,7 +163,7 @@ class SpriteAnimatorBehaviour(Behaviour):
         "facing_default": ParamDef(str, default="down", description="Initial facing direction"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
 
         raw_animations = self.config.get("animations") or {}

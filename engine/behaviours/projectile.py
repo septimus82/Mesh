@@ -20,10 +20,10 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
-def _try_rumble(window: object, intensity: float, duration_s: float) -> None:
+def _try_rumble(window: BehaviourWindow, intensity: float, duration_s: float) -> None:
     input_controller = getattr(window, "input_controller", None)
     manager = getattr(input_controller, "manager", None) if input_controller is not None else None
     rumble = getattr(manager, "rumble", None) if manager is not None else None
@@ -81,7 +81,7 @@ class Projectile(Behaviour):
         "direction": ParamDef(float, default=0.0, description="Direction in degrees"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.speed = float(self.config.get("speed", 300.0))
         self.damage = float(self.config.get("damage", 1.0))
@@ -110,7 +110,7 @@ class Projectile(Behaviour):
             return
 
         # Check collisions
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if not scene_controller:
             return
 

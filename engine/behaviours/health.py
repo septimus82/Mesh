@@ -27,7 +27,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:  # pragma: no cover
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -65,7 +65,7 @@ class Health(Behaviour):
         "invulnerable": ParamDef(bool, default=False, description="Disable damage processing when true"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         merged = dict(getattr(entity, "mesh_entity_data", {}) or {})
         if config:
             merged.update(config)
@@ -77,7 +77,7 @@ class Health(Behaviour):
         stats = None
         try:
             if self._use_player_stats and is_player(entity, getattr(window, "scene_controller", None)):
-                gs = getattr(window, "game_state_controller", None)
+                gs = window.game_state_controller
                 if gs is not None:
                     stats = gs.get_player_stats()
         except Exception:
@@ -137,7 +137,7 @@ class Health(Behaviour):
         incoming = float(amount)
         if self._use_player_stats and is_player(self.entity, getattr(self.window, "scene_controller", None)):
             try:
-                gs = getattr(self.window, "game_state_controller", None)
+                gs = self.window.game_state_controller
                 defense = float(gs.get_player_stats().get("defense", 0)) if gs is not None else 0.0
                 incoming = max(0.0, incoming - defense)
             except Exception as exc:  # noqa: BLE001  # REASON: player stat access resilience fallback

@@ -17,7 +17,7 @@ from engine.event_emit import emit_gameplay_event
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -53,7 +53,7 @@ class RangedAttackAI(Behaviour):
         "projectile_speed": ParamDef(float, default=300.0, description="Speed of the projectile"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config: Any) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.attack_range = float(config.get("attack_range", 200.0))
         self.attack_cooldown = float(config.get("attack_cooldown", 2.0))
@@ -79,7 +79,7 @@ class RangedAttackAI(Behaviour):
                 self.last_attack_time = current_time
 
     def _find_player(self) -> object | None:
-        finder = getattr(getattr(self.window, "scene_controller", None), "_find_player_sprite", None)
+        finder = getattr(self.window.scene_controller, "_find_player_sprite", None)
         return finder() if callable(finder) else None
 
     def _sprite_x(self, sprite: object) -> float:

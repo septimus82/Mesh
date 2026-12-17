@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.combat_constants import EVENT_COMBAT_ATTACK
 from engine.event_emit import emit_gameplay_event
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +79,7 @@ def map_input_to_actions(
     return decision, next_state
 
 
-def dispatch_attack_action(entity: Any, window: Any) -> bool:
+def dispatch_attack_action(entity: Any, window: BehaviourWindow) -> bool:
     """Trigger existing attack behaviour path and emit canonical attack trace."""
     if entity is None:
         return False
@@ -95,7 +98,7 @@ def dispatch_attack_action(entity: Any, window: Any) -> bool:
     return True
 
 
-def _emit_attack_trace(window: Any, entity: Any) -> None:
+def _emit_attack_trace(window: BehaviourWindow, entity: Any) -> None:
     if window is None:
         return
     source = _coerce_str(getattr(entity, "mesh_name", "") or getattr(entity, "mesh_id", "") or "player")

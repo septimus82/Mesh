@@ -14,7 +14,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -106,7 +106,7 @@ class EnemyAI(Behaviour):
         "attack_event": ParamDef(str, default="enemy_attack", description="Event emitted on attack"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.target_tag = str(self.config.get("target_tag", "player"))
         self.detect_radius = float(self.config.get("detect_radius", 300.0))
@@ -207,7 +207,7 @@ class EnemyAI(Behaviour):
             self._update_dead(dt)
 
     def _find_target(self) -> None:
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if not scene_controller:
             return
 
@@ -234,7 +234,7 @@ class EnemyAI(Behaviour):
         nx, ny = self._chase_dir
         move_x = nx * self.speed * dt
         move_y = ny * self.speed * dt
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if scene_controller:
             scene_controller.move_entity_with_collision(self.entity, move_x, move_y)
         self._update_facing_from_vector(nx, ny)  # (facing, never the sprite's angle: an upright character spun upside down)
@@ -253,7 +253,7 @@ class EnemyAI(Behaviour):
         ny = dy / dist
         move_x = -nx * self.speed * dt
         move_y = -ny * self.speed * dt
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if scene_controller:
             scene_controller.move_entity_with_collision(self.entity, move_x, move_y)
         self._update_facing_from_vector(-nx, -ny)
@@ -263,7 +263,7 @@ class EnemyAI(Behaviour):
         self.entity.change_y = 0
 
     def _perform_attack(self) -> None:
-        bus = getattr(self.window, "event_bus", None)
+        bus = self.window.event_bus
         if bus is not None:
             try:
                 bus.emit_event(MeshEvent(type=self.attack_event, payload={"attacker": self.entity, "target": self._target}))

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -68,7 +71,7 @@ class IncrementCounterOnEvent(Behaviour):
         "quest_id": ParamDef(str, default=""),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.event_type = str(self.config.get("event_type", "") or "")
         self.payload_field = str(self.config.get("payload_field", "") or "")

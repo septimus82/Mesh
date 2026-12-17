@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
 
 from engine.action_runtime import constants
 from engine.action_runtime.registry import get_actions
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 def single_line_error(text: str) -> str:
@@ -14,7 +17,7 @@ def single_line_error(text: str) -> str:
 
 def invoke(
     action_name: str,
-    window: object,
+    window: BehaviourWindow,
     *,
     actions: Mapping[str, constants.ActionHandler] | None = None,
     catch_exceptions: bool = True,

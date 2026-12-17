@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.log_utils import get_logger
 from engine.monster.breeding_shrine import attempt_breeding_at_shrine
@@ -13,6 +13,9 @@ from engine.paths import resolve_monster_data_dir
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 LOGGER = get_logger(__name__)
 
@@ -63,7 +66,7 @@ class BreedingShrineZoneBehaviour(Behaviour):
         "hatch_steps": ParamDef(int, default=200, description="Egg steps required before hatching"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.radius = float(self.config.get("trigger_radius", 0.0) or 0.0)
         self.target_name = str(self.config.get("trigger_target", "") or "").strip()
@@ -142,10 +145,10 @@ class BreedingShrineZoneBehaviour(Behaviour):
             return False
         if not self.enabled_flag:
             return True
-        getter = getattr(self.window, "get_flag", None)
+        getter = self.window.get_flag
         if callable(getter):
             return bool(getter(self.enabled_flag, False))
-        controller = getattr(self.window, "game_state_controller", None)
+        controller = self.window.game_state_controller
         getter = getattr(controller, "get_flag", None)
         if callable(getter):
             return bool(getter(self.enabled_flag, False))
@@ -166,12 +169,12 @@ class BreedingShrineZoneBehaviour(Behaviour):
         )
         if not validation.ok or loaded is None:
             return None
-        self.window.monster_catalog = loaded
+        setattr(self.window, "monster_catalog", loaded)  # (state the monster game adds to the window)
         return loaded
 
     def _state_values(self) -> dict[str, Any]:
         values: dict[str, Any] = {}
-        controller = getattr(self.window, "game_state_controller", None)
+        controller = self.window.game_state_controller
         state = getattr(controller, "state", None)
         state_values = getattr(state, "values", None)
         if isinstance(state_values, dict):
@@ -184,7 +187,7 @@ class BreedingShrineZoneBehaviour(Behaviour):
             return cached
         terms, result = load_battle_terms(resolve_monster_data_dir())
         resolved = terms if result.ok else terms
-        self.window.battle_terms = resolved
+        setattr(self.window, "battle_terms", resolved)  # (state the monster game adds to the window)
         return resolved
 
     def _log_terms_line(self, field_name: str) -> None:
@@ -194,7 +197,7 @@ class BreedingShrineZoneBehaviour(Behaviour):
     def _log_line(self, line: str) -> None:
         if not line:
             return
-        logger = getattr(self.window, "console_log", None)
+        logger = self.window.console_log
         if callable(logger):
             logger(line)
             return

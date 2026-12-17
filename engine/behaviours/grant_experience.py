@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..events import MeshEventBus
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -25,13 +28,13 @@ class GrantExperience(Behaviour):
         "target_tag": ParamDef(str, default="player", description="Player tag to reward"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.xp_amount = int(self.config.get("xp", 10))
         self.event_name = str(self.config.get("event", "died") or "died")
         self.target_tag = str(self.config.get("target_tag", "player") or "player")
         self._subscription = None
-        bus = getattr(window, "event_bus", None)
+        bus = window.event_bus
         if isinstance(bus, MeshEventBus) and self.event_name:
             self._subscription = bus.subscribe(self.event_name, self._on_event)
 
@@ -40,7 +43,7 @@ class GrantExperience(Behaviour):
         actor = payload.get("actor")
         if actor is None or actor is not self.entity:
             return
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return
         gs.add_xp(self.xp_amount)

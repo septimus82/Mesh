@@ -9,7 +9,7 @@ pond that can't be walked through a solid object with a box the water's size, so
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine import water as water_mod
 from engine.event_emit import emit_gameplay_event
@@ -17,6 +17,9 @@ from engine.physics_model import feet_y
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 STEP_PX = 14.0  # a footstep every this many px walked through water
 
@@ -59,7 +62,7 @@ class WaterSurface(Behaviour):
         "target_tags": ParamDef(list, default=[], description="Tags of the characters whose steps splash (player)"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         settings = {k: v for k, v in config.items() if k in water_mod._KEYS}  # UNSET values: parse_water's
         super().__init__(entity, window, **{k: v for k, v in config.items() if k in self.PARAM_DEFS})
         self.entity_name = str(getattr(entity, "mesh_name", "") or "Water")
@@ -84,12 +87,13 @@ class WaterSurface(Behaviour):
             entity.mesh_drawn = False  # the water is its picture
         bodies = getattr(window, "water_bodies", None)
         if bodies is None:
-            bodies = window.water_bodies = []
+            bodies = []
+            setattr(window, "water_bodies", bodies)  # (state the first water adds to the window)
         bodies.append(water_mod.Body(entity, self.water))
 
     def update(self, dt: float) -> None:
         water = self.water
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         if water is None or scene is None or not water_mod.active(self.window, self.entity):
             return  # (not there now: its "Show when" flags hide it)
         centre = (float(self.entity.center_x), float(self.entity.center_y))
@@ -111,7 +115,7 @@ class WaterSurface(Behaviour):
         self.steps += 1
         water_mod.add_step(self.window, feet[0] / water_mod.PX_PER_M, feet[1] / water_mod.PX_PER_M)
         if self.sound:
-            audio = getattr(self.window, "audio", None)
+            audio = self.window.audio
             if audio is not None and hasattr(audio, "play_world_sfx"):
                 audio.play_world_sfx(self.sound, feet, window=self.window, base_volume=0.6)
         emit_gameplay_event(self.window, "water_step",

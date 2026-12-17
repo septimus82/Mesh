@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..events import MeshEvent
 from ..inventory import get_or_create_inventory, load_item_database
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 # #654 (owner decision D2). "interact": E opens the shop; when the object also talks (Dialogue), E starts the
 # conversation and the shop opens once it completes (an "Only once" conversation already had: E opens the shop). "event":
@@ -56,7 +59,7 @@ class Vendor(Behaviour):
         "sell_blacklist": ParamDef(list, default=[], description="Disallowed item_ids."),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.shop_id = str(self.config.get("shop_id", "") or "")
         self.currency_counter = str(self.config.get("currency_counter", "gold") or "gold")
@@ -97,7 +100,7 @@ class Vendor(Behaviour):
         # While the object has something to say (or is saying it), E is the conversation's (#654, D2).
         return talk is None or not talk.can_interact_with(actor)
 
-    def on_interact(self, window: Any, actor: Any) -> None:  # noqa: ARG002
+    def on_interact(self, window: BehaviourWindow, actor: Any) -> None:  # noqa: ARG002
         self.open()
 
     def subscribed_event_types(self) -> frozenset[str] | None:
@@ -132,7 +135,7 @@ class Vendor(Behaviour):
         sender = payload.get("target") or payload.get("entity")
         if not sender or sender in (_entity_id(self.entity), getattr(self.entity, "mesh_name", None)):
             return False
-        sprites = getattr(getattr(self.window, "scene_controller", None), "all_sprites", None) or []
+        sprites = getattr(self.window.scene_controller, "all_sprites", None) or []
         return any(sender in (_entity_id(s), getattr(s, "mesh_name", None))
                    and any(type(b).__name__ == "Vendor" for b in getattr(s, "mesh_behaviours_runtime", None) or [])
                    for s in sprites)
@@ -140,7 +143,7 @@ class Vendor(Behaviour):
     def open(self) -> None:
         """Show this shop's stock (once: a second request while it's showing changes nothing)."""
         self._after_talk = False
-        opener = getattr(self.window, "ui_controller", None)
+        opener = self.window.ui_controller
         panel = getattr(opener, "shop_panel", None)
         if opener is None or (panel is not None and panel.visible and panel.vendor is self):
             return
@@ -156,7 +159,7 @@ class Vendor(Behaviour):
         quantity = int(item.get("quantity", -1))
         if not item_id:
             return self._result(False, "Purchase failed")
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return self._result(False, "Purchase failed")
         if quantity == 0:
@@ -202,7 +205,7 @@ class Vendor(Behaviour):
             return self._result(False, "Cannot sell that item", item_id=str(item_id), qty=1)
         if item_id in self._sell_blacklist:
             return self._result(False, "Cannot sell that item", item_id=str(item_id), qty=1)
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return self._result(False, "Sell failed", item_id=str(item_id), qty=1)
         inv = get_or_create_inventory(gs.state.values)

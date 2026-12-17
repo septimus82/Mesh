@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, List
+from typing import TYPE_CHECKING, Any, Callable, List
 
 from ..events import MeshEventBus
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -49,7 +52,7 @@ class ToggleSceneLights(Behaviour):
         "mode": ParamDef(str, default="toggle", description="'toggle', 'on', or 'off'."),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self._listen_event: str = self.config.get("listen_event", "") or ""
         self._group: str = self.config.get("group", "") or ""
@@ -59,12 +62,12 @@ class ToggleSceneLights(Behaviour):
 
         self._subscription: Callable[[], None] | None = None
         if self._listen_event:
-            bus = getattr(self.window, "event_bus", None)
+            bus = self.window.event_bus
             if isinstance(bus, MeshEventBus):
                 self._subscription = bus.subscribe(self._listen_event, self._on_event)
 
     def _on_event(self, event: Any) -> None:
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if scene_controller is None or not hasattr(scene_controller, "_loaded_scene_data"):
             return
         scene = scene_controller._loaded_scene_data or {}
@@ -102,7 +105,7 @@ class ToggleSceneLights(Behaviour):
         if not changed:
             return
 
-        lighting = getattr(self.window, "lighting", None)
+        lighting = self.window.lighting
         if lighting is not None:
             try:
                 lighting.configure_scene_lights(lights)

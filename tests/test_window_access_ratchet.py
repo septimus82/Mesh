@@ -27,8 +27,8 @@ import pytest
 pytestmark = [pytest.mark.integration]  # (an AST scan of ~1,300 git-tracked files: ~10 s for the first test, ~15 s for the file; kept out of the fast tier)
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE_LOOSE_WINDOW_PARAMS = 550  # window params annotated Any/object or unannotated, at TD3-T2b-2; lower only
-BASELINE_STRING_WINDOW_ACCESSES = 1829  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
+BASELINE_LOOSE_WINDOW_PARAMS = 445  # window params annotated Any/object or unannotated, at TD3-T2b-3; lower only
+BASELINE_STRING_WINDOW_ACCESSES = 1678  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
 
 _WINDOW_NAMES = {"window", "win", "game_window", "gw"}
 _PARAM_NAMES = {"window", "win", "game_window"}

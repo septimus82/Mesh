@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import math
+from typing import TYPE_CHECKING
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -34,7 +38,7 @@ class FollowBehaviour(Behaviour):
         "follow_speed": ParamDef(float, default=100.0, description="Movement speed in units per second"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         target_name = str(self.config.get("follow_target", "")).strip()
         self.target_name: str | None = target_name or None
@@ -69,7 +73,7 @@ class FollowBehaviour(Behaviour):
         norm_y = dy / dist
         step = min(step, dist)  # this frame's distance, never past the point
 
-        mover = getattr(self.window, "move_entity_with_collision", None)
+        mover = self.window.move_entity_with_collision
         if callable(mover):
             mover(self.entity, norm_x * step, norm_y * step)  # it moves by exactly what it's given
         else:

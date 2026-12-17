@@ -14,12 +14,15 @@ Save/restore:
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Set, Tuple
 
 from ..event_emit import emit_gameplay_event
 from ..gameplay_event_bus import EventConfigError, validate_event_type
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 def _point_in_rect(
@@ -142,7 +145,7 @@ class TriggerVolumeBehaviour(Behaviour):
         "enabled": ParamDef(bool, True, "Whether the trigger is active"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         # Initialize private state before super().__init__ (which calls setattr for params)
         self._enabled: bool = True
         self._entities_inside: Set[str] = set()
@@ -266,7 +269,7 @@ class TriggerVolumeBehaviour(Behaviour):
             return
 
         # Get all sprites in the scene
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if scene_controller is None:
             return
 

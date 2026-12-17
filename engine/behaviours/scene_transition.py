@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any, Dict
 if TYPE_CHECKING:
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
+
 import engine.optional_arcade as optional_arcade
 from engine.hd2d.world import door_level, same_level
 
@@ -91,7 +93,7 @@ class SceneTransition(Behaviour):
                                         "HD-2D billboard stands)"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         merged = self._merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.entity_name = getattr(entity, "mesh_name", "<unnamed>")
@@ -168,7 +170,7 @@ class SceneTransition(Behaviour):
 
     def _touching_actor(self) -> Any:
         # Find entities with target_tag
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if not scene_controller:
             return None
 
@@ -213,7 +215,7 @@ class SceneTransition(Behaviour):
         (``engine.interaction``)."""
         return entity_hidden_by_show_when(self.entity)
 
-    def on_interact(self, window: Any, actor: Any) -> None:  # noqa: D401
+    def on_interact(self, window: BehaviourWindow, actor: Any) -> None:  # noqa: D401
         if not self.allow_interact:
             return
         self._trigger_transition(reason="interact", actor=actor)
@@ -225,7 +227,7 @@ class SceneTransition(Behaviour):
             return False
         if self.once and self._triggered:
             return False
-        getter = getattr(self.window, "get_flag", None)
+        getter = self.window.get_flag
         if callable(getter):
             from engine.scene_entity_gating import runtime_entity_passes_flag_gates  # noqa: PLC0415
 
@@ -278,7 +280,7 @@ class SceneTransition(Behaviour):
     def _ask(self, reason: str, actor: Sprite | None, controller: Any) -> None:
         spawn_id = self.spawn_id or None
         if spawn_id:
-            setter = getattr(self.window, "set_next_spawn_point", None)
+            setter = self.window.set_next_spawn_point
             if callable(setter):
                 setter(spawn_id)
         emitter = getattr(self.window, "emit_signal", None)
@@ -295,7 +297,7 @@ class SceneTransition(Behaviour):
             f"Transitioning to '{self.target_scene}'"
             + (f" via spawn '{spawn_id}'" if spawn_id else "")
         )
-        requester = getattr(self.window, "request_scene_change", None)
+        requester = self.window.request_scene_change
         if callable(requester):
             requester(self.target_scene)  # (this clears any carry mark: a door marks it after)
             if controller is not None:

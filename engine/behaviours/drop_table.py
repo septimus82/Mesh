@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from ..inventory import get_or_create_inventory, load_item_database
 from ..logging_tools import get_logger
@@ -11,6 +11,9 @@ from ..scene_runtime import room_memory
 from .base import Behaviour, ParamDef
 from .coin_pickup import MAX_COINS, SCATTER, STAGGER, coin_entity, land, parse_scatter, split
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 _LOG = get_logger("engine.behaviours.drop_table")
 LEFT_TAG = "left_loot"  # a remembered drop lying on the ground (its DropTable's fact ``left``)
@@ -50,7 +53,7 @@ class DropTable(Behaviour):
                             description="How far coins land from where the entity fell: [nearest, farthest] px."),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.listen_event = str(self.config.get("listen_event", "died") or "died")
         self.match_self = bool(self.config.get("match_self", True))
@@ -76,7 +79,7 @@ class DropTable(Behaviour):
             if drop:
                 normalized.append(drop)
         self.drops = normalized
-        self._bus = getattr(window, "event_bus", None)
+        self._bus = window.event_bus
         if self._bus is not None and self.listen_event:
             try:
                 self._unsubscribe = self._bus.subscribe(self.listen_event, self._on_event)
@@ -149,7 +152,7 @@ class DropTable(Behaviour):
 
     def _apply_drop(self, drop: dict[str, Any], qty: int) -> int:
         """Grant one rolled drop; returns how many of its item the inventory refused (to leave on the ground)."""
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return 0
         left = 0
@@ -170,7 +173,7 @@ class DropTable(Behaviour):
                 self._log(f"Loot: {qty - granted}x {label} left behind: {refusal}")
                 if item_def is not None:  # (on the ground to take once there's room; an unknown id never could be)
                     left = qty - granted
-                hud = getattr(self.window, "player_hud", None)
+                hud = self.window.player_hud
                 enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
                 # The player is told about a full bag; an unknown id is the creator's to fix (the log and console).
                 if item_def is not None and callable(enqueue):
@@ -235,7 +238,7 @@ class DropTable(Behaviour):
             on_destroy()
 
 
-def _fact(window: Any, room: str, entity_id: str) -> dict[str, Any]:
+def _fact(window: BehaviourWindow, room: str, entity_id: str) -> dict[str, Any]:
     """The fact ``left`` of the DropTable on ``entity_id`` in ``room`` ({} when there is none)."""
     own = room_memory.room_facts(window, room).get(entity_id)
     kind = own.get("DropTable") if isinstance(own, dict) else None
@@ -243,7 +246,7 @@ def _fact(window: Any, room: str, entity_id: str) -> dict[str, Any]:
     return left if isinstance(left, dict) and isinstance(left.get("items"), dict) else {}
 
 
-def _left(window: Any, at: tuple[str, str, Any]) -> dict[str, int]:
+def _left(window: BehaviourWindow, at: tuple[str, str, Any]) -> dict[str, int]:
     """What the DropTable at ``at`` (room, entity id, session) has left on the ground: {item id: count}."""
     return dict(_fact(window, at[0], at[1]).get("items", {}))
 
@@ -267,7 +270,7 @@ def _spot_of(entity: Any) -> dict[str, Any]:
     return spot
 
 
-def _lay(window: Any, at: tuple[str, str, Any] | None, spot: dict[str, Any], item_id: str, count: int) -> None:
+def _lay(window: BehaviourWindow, at: tuple[str, str, Any] | None, spot: dict[str, Any], item_id: str, count: int) -> None:
     """Put ``count`` of ``item_id`` on the ground at ``spot`` (``_spot_of``): a pickup ("Can be picked up") with the
     item's icon. Taking it takes it off the fact ``left`` of the DropTable at ``at`` (None: not remembered)."""
     controller = getattr(window, "scene_controller", None)

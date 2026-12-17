@@ -10,8 +10,8 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
     from engine.events import MeshEvent
-    from engine.game import GameWindow
 
 
 @register_behaviour(
@@ -33,14 +33,14 @@ class EventLogger(Behaviour):
         "events": ParamDef(str, default="*", description="Comma-separated list of events to log (or '*')"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config: Any) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         raw_events = str(self.config.get("events", "*"))
         self.events_to_log = raw_events.split(",")
         self.events_to_log = [e.strip() for e in self.events_to_log if e.strip()]
         # Subscribed while it is built (#638 NEW-4: it used to wait for an ``on_added`` nothing calls, so it logged
         # nothing): the scene records these and ends them when the entity is removed or the room is left.
-        bus = getattr(window, "event_bus", None)
+        bus = window.event_bus
         if bus is None:
             return
         if "*" in self.events_to_log:

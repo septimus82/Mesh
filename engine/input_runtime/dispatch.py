@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from engine.input_runtime import capture
 from engine.swallowed_exceptions import _log_swallow
@@ -14,7 +14,7 @@ def update(
     controller: "InputController",
     delta_time: float,
     *,
-    dispatch_action: Callable[[object, str], bool],
+    dispatch_action: Callable[[Any, str], bool],
     log_once_with_counter: Callable[[str, str], None],
 ) -> None:
     updater = getattr(controller.manager, "update", None)

@@ -75,7 +75,7 @@ from engine.scene_runtime import room_memory
 if TYPE_CHECKING:  # pragma: no cover - import guard for typing only
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
     from ..events import MeshEvent
 
@@ -159,7 +159,7 @@ class Behaviour:
     FACT_FIELDS: tuple[str, ...] = ()
     _mesh_fact_key: tuple[str, str, Any] | None = None  # (room, entity id, game session): set by the factory
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config: Any) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config: Any) -> None:
         """Initialize a behaviour instance.
 
         Args:

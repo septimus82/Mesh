@@ -13,10 +13,10 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
-def _try_rumble(window: object, intensity: float, duration_s: float) -> None:
+def _try_rumble(window: BehaviourWindow, intensity: float, duration_s: float) -> None:
     input_controller = getattr(window, "input_controller", None)
     manager = getattr(input_controller, "manager", None) if input_controller is not None else None
     rumble = getattr(manager, "rumble", None) if manager is not None else None
@@ -88,7 +88,7 @@ class Combat(Behaviour):
         "attack_sound": ParamDef(str, default="assets/sounds/attack.wav", description="Sound to play on attack"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         cfg = getattr(window, "engine_config", None)
         self._use_player_stats = bool(getattr(cfg, "player_stats_enabled", True))
@@ -100,7 +100,7 @@ class Combat(Behaviour):
         self.attack_anim = str(self.config.get("attack_anim", "attack"))
         if self._use_player_stats and "damage" not in self._explicit_params and is_player(entity, getattr(window, "scene_controller", None)):
             try:
-                gs = getattr(window, "game_state_controller", None)
+                gs = window.game_state_controller
                 if gs is not None:
                     stats = gs.get_player_stats()
                     self.damage = float(stats.get("attack", self.damage))

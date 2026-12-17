@@ -7,6 +7,7 @@ import random
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
     pass
 
 from ..lighting.flicker import FlickerNoise, apply_light_flicker
@@ -90,11 +91,11 @@ class LightSource(Behaviour):
         "shafts_noise_amount": ParamDef(float, default=0.15, description="Shafts noise amount (0..1)"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self._light_handle = None
         enabled = bool(self.config.get("enabled", True))
-        lighting = getattr(window, "lighting", None)
+        lighting = window.lighting
         if enabled and lighting is not None:
             flicker_enabled = bool(self.config.get("flicker_enabled", False))
             flicker_amount = float(self.config.get("flicker_amount", 0.0))

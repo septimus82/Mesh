@@ -8,13 +8,16 @@ Steps are timed by how far the feet actually move (a wall, a stop or turning on 
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine import surface_fx as fx
 from engine.physics_model import feet_y
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -43,7 +46,7 @@ class SurfaceFX(Behaviour):
                                    "by distance walked)"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         own = {k: v for k, v in config.items() if k in self.PARAM_DEFS}
         super().__init__(entity, window, **own)
         try:

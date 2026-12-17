@@ -43,7 +43,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 PX = 32.0  # px per metre (engine.hd2d.world.PIXELS_PER_METRE)
 MAX_TICKS_PER_FRAME = 5  # a long frame catches up this many ticks at most (a stall never fires a burst of swings)
@@ -105,14 +105,14 @@ def pad_m(sprite: Any) -> float:
     return entity_aabb(sprite).w / PX / 2
 
 
-def line_clear(window: Any, a: Any, b: Any) -> bool:
+def line_clear(window: BehaviourWindow, a: Any, b: Any) -> bool:
     """No wall, solid or floor edge between ``a`` and ``b``: in an HD-2D room the World's line (World.line_clear); in
     any room, no solid sprite other than the two of them on the line between their centres (8 px apart)."""
     (ax, ay), (bx, by) = centre_m(a), centre_m(b)
     world = getattr(window, "hd2d_world", None)
     if isinstance(world, World) and not world.line_clear((ax, ay, elevation_of(a)), (bx, by, elevation_of(b))):
         return False
-    controller = getattr(window, "scene_controller", None)
+    controller = window.scene_controller
     solids = [s for s in (getattr(controller, "solid_sprites", None) or ()) if s is not a and s is not b]
     if not solids:
         return True
@@ -138,7 +138,7 @@ class AutoAttack(Behaviour):
     PARAM_DEFS = {n: ParamDef({"string": str, "float": float, "bool": bool}[t], default=d, description=desc)
                   for n, t, d, desc in _FIELDS}
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config: Any) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         c = self.config
         self.target_tag = str(c.get("target_tag", "enemy"))
@@ -173,16 +173,16 @@ class AutoAttack(Behaviour):
         """Paused, game over, a conversation showing or input locked (a cutscene): no input is read and no combat tick runs (Guard stays as it
         was; the enemies' PatternAttacker waits too)."""
         window = self.window
-        if getattr(window, "paused", False) or getattr(window, "game_over", False):
+        if window.paused or window.game_over:
             return True
-        is_dialogue = getattr(window, "is_dialogue_active", None)
+        is_dialogue = window.is_dialogue_active
         if callable(is_dialogue) and is_dialogue():
             return True
-        locked = getattr(window, "is_input_locked", None)  # a cutscene (SequencePlayer locks input by default)
+        locked = window.is_input_locked  # a cutscene (SequencePlayer locks input by default)
         return bool(callable(locked) and locked() is True)
 
     def _input(self) -> None:
-        inp = getattr(self.window, "input", None)
+        inp = self.window.input
         if inp is None:
             return
         cancelled = False
@@ -209,7 +209,7 @@ class AutoAttack(Behaviour):
 
     # ------------------------------------------------------------------ targets
     def candidates(self) -> list[Any]:
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         return [s for s in (getattr(controller, "all_sprites", None) or ())
                 if s is not self.entity and getattr(s, "mesh_tag", None) == self.target_tag and alive(s)]
 
@@ -321,7 +321,7 @@ class AutoAttack(Behaviour):
 
     def _hands_off(self) -> bool:
         """The player can't walk now (a menu or panel that holds the player's input, the game not paused)."""
-        blocked = getattr(self.window, "player_input_blocked", None)
+        blocked = self.window.player_input_blocked
         return bool(callable(blocked) and blocked() is True)
 
     def _follow(self) -> None:
@@ -419,7 +419,7 @@ class AutoAttack(Behaviour):
 
     def _move(self, dx: float, dy: float) -> None:
         before = (self.entity.center_x, self.entity.center_y)
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         solids = getattr(controller, "solid_sprites", None)
         world = getattr(self.window, "hd2d_world", None)
         if isinstance(world, World):

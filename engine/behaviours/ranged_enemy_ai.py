@@ -10,7 +10,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -60,7 +60,7 @@ class RangedEnemyAI(Behaviour):
         "speed": ParamDef(float, default=80.0, description="Movement speed"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.target_tag = str(self.config.get("target_tag", "player"))
         self.detect_radius = float(self.config.get("detect_radius", 400.0))
@@ -122,7 +122,7 @@ class RangedEnemyAI(Behaviour):
 
     def _find_target(self) -> None:
         # Simple search for nearest target
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if not scene_controller:
             return
 

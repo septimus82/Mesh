@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import math
-from typing import List, Tuple
+from typing import TYPE_CHECKING, List, Tuple
 
 from engine.hd2d.world import walk
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -49,7 +52,7 @@ class PatrolBehaviour(Behaviour):
         "patrol_speed": ParamDef(float, default=80.0, description="Movement speed between points"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         raw_points = self.config.get("patrol_points") or []
         self.points: List[Tuple[float, float]] = []
@@ -90,7 +93,7 @@ class PatrolBehaviour(Behaviour):
         norm_y = dy / dist
         step = min(step, dist)  # this frame's distance, never past the point
 
-        mover = getattr(self.window, "move_entity_with_collision", None)
+        mover = self.window.move_entity_with_collision
         if walk(self.window, self.entity, norm_x * step, norm_y * step):  # an HD-2D room: over its floors
             pass  # (else its 2D move, below, as ever)
         elif callable(mover):

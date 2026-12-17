@@ -14,6 +14,8 @@ from engine.paths import resolve_path
 if TYPE_CHECKING:
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
+
 from ..event_emit import emit_gameplay_event
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
@@ -27,7 +29,7 @@ def _show_picture(behaviour: Behaviour, path: str) -> None:
     picture (the asset manager would show its placeholder)."""
     if not path:
         return
-    assets = getattr(behaviour.window, "assets", None)
+    assets = behaviour.window.assets
     if assets is None or not Path(resolve_path(path)).is_file():
         logger.warning("Picture '%s' not found; '%s' keeps its picture", path, getattr(behaviour.entity, "mesh_name", ""))
         return
@@ -117,7 +119,7 @@ class SwitchInteract(Behaviour):
         "active_sprite": ParamDef(str, default="", description="Sprite path for active state"),
     }
 
-    def __init__(self, entity: Sprite, window, **config) -> None:
+    def __init__(self, entity: Sprite, window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.event_id = config.get("event_id", "")
         self.one_shot = config.get("one_shot", False)
@@ -200,7 +202,7 @@ class DoorLock(Behaviour):
         "open_sprite": ParamDef(str, default="", description="Sprite path for open state"),
     }
 
-    def __init__(self, entity: Sprite, window, **config) -> None:
+    def __init__(self, entity: Sprite, window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.unlock_event = config.get("unlock_event", "")
         self.locked = config.get("starts_locked", True)
@@ -220,7 +222,7 @@ class DoorLock(Behaviour):
     def _open(self) -> None:
         """Let the player through and show "Picture when open". Solidity is membership of the scene controller's
         solid list (what the movers collide with); the door never relocks."""
-        solids = getattr(getattr(self.window, "scene_controller", None), "solid_sprites", None)
+        solids = getattr(self.window.scene_controller, "solid_sprites", None)
         if isinstance(solids, optional_arcade.arcade.SpriteList) and self.entity in solids:
             solids.remove(self.entity)
         if not self._picture_open:
@@ -292,7 +294,7 @@ class RewardChest(Behaviour):
         "gold": ParamDef(int, default=0, description="Amount of gold to reward"),
     }
 
-    def __init__(self, entity: Sprite, window, **config) -> None:
+    def __init__(self, entity: Sprite, window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.unlock_event = config.get("unlock_event", "")
         self.item_id = config.get("item_id", "")
@@ -329,7 +331,7 @@ class RewardChest(Behaviour):
         refusal = inventory.refusal(self.item_id) if self.item_id else None
         if refusal is not None:  # stays closed: nothing granted, nothing recorded, no event
             logger.warning("RewardChest '%s' refused: %s", getattr(self.entity, "mesh_name", ""), refusal)
-            hud = getattr(self.window, "player_hud", None)
+            hud = self.window.player_hud
             enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
             if callable(enqueue):
                 enqueue(refusal, seconds=2.0)

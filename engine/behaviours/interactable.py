@@ -13,13 +13,16 @@ Save/restore:
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List
+from typing import TYPE_CHECKING, Any, Dict, List
 
 from ..event_emit import emit_gameplay_event
 from ..events import MeshEvent
 from ..gameplay_event_bus import EventConfigError, validate_event_type
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -100,7 +103,7 @@ class InteractableBehaviour(Behaviour):
         "require_line_of_sight": ParamDef(bool, False, "Require unobstructed path"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         # Initialize private state before super().__init__ (which calls setattr for params)
         self._enabled: bool = True
         self._interaction_count: int = 0
@@ -146,7 +149,7 @@ class InteractableBehaviour(Behaviour):
 
     def _find_interactor_in_range(self):
         """Find the closest valid interactor in range."""
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if scene_controller is None:
             return None
 
@@ -233,7 +236,7 @@ class InteractableBehaviour(Behaviour):
     def get_interact_label(self, _actor: Any = None) -> str | None:
         return self.interact_label
 
-    def on_interact(self, window: Any, actor: Any) -> None:  # noqa: ARG002
+    def on_interact(self, window: BehaviourWindow, actor: Any) -> None:  # noqa: ARG002
         self.try_interact(actor)
 
     def try_interact(self, interactor: Any | None = None) -> bool:

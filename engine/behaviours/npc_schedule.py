@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Callable, List, cast
+from typing import TYPE_CHECKING, Any, Callable, List, cast
 
 from engine.swallowed_exceptions import _log_swallow
 
@@ -8,6 +8,9 @@ from ..event_emit import emit_gameplay_event
 from .base import Behaviour, ParamDef
 from .patrol import PatrolBehaviour
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 def _norm_hour(value: float) -> float:
@@ -35,7 +38,7 @@ class NpcSchedule(Behaviour):
         ),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self._patrol_behaviour: PatrolBehaviour | None = self._find_patrol_behaviour()
         self._schedules: list[dict[str, Any]] = [self._normalize_schedule(block) for block in (self.config.get("schedules") or [])]
@@ -81,7 +84,7 @@ class NpcSchedule(Behaviour):
         return None
 
     def _get_time_of_day_hours(self) -> float:
-        dn = getattr(self.window, "day_night", None) or getattr(self.window, "day_night_controller", None)
+        dn = self.window.day_night or getattr(self.window, "day_night_controller", None)
         if dn is not None:
             getter = getattr(dn, "get_time_of_day_hours", None)
             if callable(getter):
@@ -96,7 +99,7 @@ class NpcSchedule(Behaviour):
                 except Exception as exc:  # noqa: BLE001  # REASON: npc schedule fallback isolation
                     _log_swallow("NPCS-002", "get_time_of_day_hours:hour")
                     self._log_exception_once("get_time_of_day_hours:hour", exc)
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is not None:
             val = gs.get_var("time_of_day_hours", None)
             if isinstance(val, (int, float)):

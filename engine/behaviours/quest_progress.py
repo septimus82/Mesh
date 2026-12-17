@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import TYPE_CHECKING, Any, Dict
 
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -80,7 +83,7 @@ class QuestProgressOnEvent(Behaviour):
         "once": ParamDef(bool, default=False, description="If true the behaviour only fires the first time"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         merged: Dict[str, Any] = dict(getattr(entity, "mesh_entity_data", {}) or {})
         if config:
             merged.update(config)
@@ -119,7 +122,7 @@ class QuestProgressOnEvent(Behaviour):
         for key, value in self.payload_equals.items():
             if payload.get(key) != value:
                 return
-        manager = getattr(self.window, "quest_manager", None)
+        manager = self.window.quest_manager
         if manager is None:
             return
         success = manager.request_progress(self.quest_id, self.action, self.stage_id)

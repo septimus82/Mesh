@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from ..events import MeshEvent
 from .gating import can_activate_quest
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 def _lookup_stage(quest: dict[str, Any], stage_id: object) -> dict[str, Any] | None:
@@ -145,7 +148,7 @@ def stage_is_next(quest: dict[str, Any], state: dict[str, Any], stage_id: str) -
     return False
 
 
-def _resolve_flag_getter(window: Any):
+def _resolve_flag_getter(window: BehaviourWindow):
     getter = getattr(window, "get_flag", None)
     if not callable(getter):
         getter = getattr(getattr(window, "game_state_controller", None), "get_flag", None)

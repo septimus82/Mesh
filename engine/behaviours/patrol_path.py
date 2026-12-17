@@ -16,13 +16,16 @@ Save/restore:
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..event_emit import emit_gameplay_event
 from ..gameplay_event_bus import EventConfigError
 from ..hd2d.world import walk
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 # =============================================================================
 # Constants
@@ -113,7 +116,7 @@ class PatrolPathBehaviour(Behaviour):
         "enabled": ParamDef(bool, True, "Whether active"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         # Initialize private state before super().__init__
         self._enabled: bool = True
         self._state: str = "idle"  # idle|patrolling|waiting|completed
@@ -223,7 +226,7 @@ class PatrolPathBehaviour(Behaviour):
 
     def _resolve_waypoints_by_tag(self) -> None:
         """Discover waypoints by mesh_tag, sorted deterministically."""
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         if scene is None:
             return
 
@@ -281,7 +284,7 @@ class PatrolPathBehaviour(Behaviour):
 
     def _resolve_marker(self, marker_id: str) -> Optional[Tuple[float, float]]:
         """Resolve a marker entity ID to world coordinates."""
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         if scene is None:
             return None
 
@@ -400,7 +403,7 @@ class PatrolPathBehaviour(Behaviour):
             move_y = ny * step
 
         # Apply movement (an HD-2D room: over its floors, as the player walks)
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         mover = getattr(scene, "move_entity_with_collision", None) if scene else None
         if walk(self.window, self.entity, move_x, move_y):
             pass  # (else its 2D move, below, as ever)

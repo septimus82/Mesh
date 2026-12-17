@@ -24,6 +24,8 @@ class MainMenuBehaviour(Behaviour):
 
     """Handles the main menu logic and rendering."""
 
+    window: GameWindow  # (the menu hands the whole window to the new-game and load flows, which take a GameWindow)
+
     def __init__(self, entity: "Sprite", window: GameWindow, **config: Any):
         super().__init__(entity, window, **config)
 

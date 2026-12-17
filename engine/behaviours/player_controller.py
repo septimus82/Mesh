@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 from engine.hd2d.world import World as Hd2dWorld
@@ -19,6 +19,9 @@ from ..player_actions import (
 from .animator import FACINGS_8, NEAREST_4
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -42,7 +45,7 @@ class PlayerController(Behaviour):
         "speed": ParamDef(float, default=150.0, description="Movement speed in units per second"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.speed = float(self.config.get("speed", 150.0))
         self._action_state = PlayerActionState()
@@ -50,7 +53,7 @@ class PlayerController(Behaviour):
 
     def update(self, dt: float) -> None:
         speed = self.speed
-        input_manager = getattr(self.window, "input", None)
+        input_manager = self.window.input
         sprite_any: Any = self.entity
         intent = getattr(sprite_any, "mesh_move_intent", None)  # (asked anew each frame: whoever asked may be gone)
         if intent is not None:
@@ -268,7 +271,7 @@ class PlayerController(Behaviour):
         try:
             perform_interaction(window, actor=self.entity, max_dist=float(self.INTERACT_RADIUS))
         except Exception as exc:  # noqa: BLE001  # REASON: interaction failures should be reported to the console without breaking input handling
-            logger = getattr(window, "console_log", None)
+            logger = window.console_log
             if callable(logger):
                 logger(f"Interaction failed: {exc}")
 

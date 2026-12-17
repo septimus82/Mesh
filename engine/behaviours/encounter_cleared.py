@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.combat_constants import EVENT_COMBAT_DEATH, EVENT_DIED_ALIAS
 from engine.event_emit import emit_gameplay_event
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -37,7 +40,7 @@ class EncounterCleared(Behaviour):
         "clear_event": ParamDef(str, default="encounter_cleared", description="Event emitted when cleared"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.enemy_tag = str(self.config.get("enemy_tag", "enemy") or "enemy").strip() or "enemy"
         self.clear_event = str(self.config.get("clear_event", "encounter_cleared") or "encounter_cleared").strip()
@@ -73,7 +76,7 @@ class EncounterCleared(Behaviour):
         self._emit_cleared()
 
     def _live_enemy_count(self) -> int:
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         sprites = getattr(scene_controller, "all_sprites", []) if scene_controller is not None else []
         count = 0
         for sprite in list(sprites or []):
@@ -104,7 +107,7 @@ class EncounterCleared(Behaviour):
 
     def _emit_cleared(self) -> None:
         self._fired = True
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         scene_path = getattr(scene_controller, "current_scene_path", None) if scene_controller is not None else None
         emit_gameplay_event(
             self.window,
