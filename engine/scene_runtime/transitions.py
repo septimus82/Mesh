@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 from engine.paths import resolve_path
 
 if TYPE_CHECKING:
+    from ..game import GameWindow
     from ..scene_controller import SceneController
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,20 @@ def fade_target(controller: Any) -> list[Any] | None:
     return target if target is not None and getattr(overlay, "is_fading_out", False) else None
 
 
+def drop_old_room_events(window: GameWindow | None) -> list[Any] | None:
+    """Before a room loads: the events the room being left queued are dropped; a new game's own (the session reset's,
+    ``window._mesh_session_events``: its quests starting) are kept for the new room (S4-D4). Both the queued change and a
+    menu New Game's fade-out end here (S12-D2)."""
+    if window is None:
+        return None
+    waiting = getattr(window, "_mesh_event_queue", None)
+    if hasattr(window, "_mesh_event_queue"):
+        kept = getattr(window, "_mesh_session_events", None) or []
+        window._mesh_session_events = None
+        window._mesh_event_queue = [event for event in waiting or [] if any(event is k for k in kept)]
+    return waiting if isinstance(waiting, list) else None
+
+
 def menu_fade_running(controller: Any) -> bool:
     """A fade-out is running whose request left the HP carry mark clear: New Game, Continue, a menu or a load, not a
     door or a scene exit (those set the mark). A door or exit does not take such a change over."""
@@ -115,6 +130,8 @@ def _try_fade_scene_change(controller: Any, scene_path: str, spawn_id: str | Non
         try:
             if controller._fade_target is target:  # (a load since made this change stale: only the fade-in remains)
                 controller._fade_target = None
+                if not getattr(controller, "_carry_player_hp", False):  # (a menu / load / New Game change, not a door)
+                    drop_old_room_events(window)
                 perform_scene_change(controller, str(target[0]), spawn_id=target[1])
         finally:  # (also when the load raised: the screen comes back; and not over a change asked for during the load)
             if not overlay.is_fading_out:

@@ -600,10 +600,21 @@ class _GameContent:
                             self.errors.append(f"the world links to {end!r}, which is not one of its rooms")
                 for key in rooms:
                     self.room(self.world.get_scene_path(key), f"room {key!r} of the world")
-        if "start_scene" in config:
-            self.room(config["start_scene"], "the start room (config.json 'start_scene')")
+        # the room the game really starts in: the one start-room rule (the world's start room, else config.start_scene);
+        # the world's rooms, its start room among them, were checked above
+        from engine.world_controller import choose_start_scene  # noqa: PLC0415
+
+        world_start = self.world.get_scene_path(self.world.get_start_scene_key()) if self.world is not None and \
+            self.world.get_start_scene_key() else None
+        start = choose_start_scene(world_start, config.get("start_scene"))
+        if start:
+            # (said as before when it is config.json's room: a room that is both the world's and config's, or no world start)
+            named = "the start room (config.json 'start_scene')" if start == config.get("start_scene") or not world_start \
+                else "the start room (the world's start room)"
+            self.room(start, named)
         elif project:
-            self.errors.append("config.json names no 'start_scene': the game has no room to start in")
+            self.errors.append("config.json names no 'start_scene' and the world no start room: the game has no room "
+                               "to start in")
         if config.get("main_menu_scene"):
             self.room(config["main_menu_scene"], "the menu room (config.json 'main_menu_scene')")
 

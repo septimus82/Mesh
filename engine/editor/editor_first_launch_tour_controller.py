@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
 if TYPE_CHECKING:
@@ -39,6 +40,8 @@ TOUR_STEPS: tuple[str, ...] = (
 )
 
 TOUR_STEP_COUNT = len(TOUR_STEPS)
+
+logger = get_logger(__name__)
 
 
 class EditorTourController:
@@ -148,8 +151,10 @@ class EditorTourController:
                 try:
                     with project_ownership.writing(path, held):
                         save_config(config, str(path))
-                except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable):
-                    pass  # (another process has the project: the tour's state stays this session's, no error)
+                except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
+                    # (another owner has the project: the tour's state stays this session's, no error; said once, in the
+                    # log, so that a tour that comes back next time can be explained)
+                    logger.info("[Mesh][Tour] %s", project_ownership.refused_write("the tour", exc))
         except Exception:  # noqa: BLE001  # REASON: persistence failure must not crash the editor
             _log_swallow("TOUR-001", "engine/editor/editor_first_launch_tour_controller.py pass-only blanket swallow")
             pass

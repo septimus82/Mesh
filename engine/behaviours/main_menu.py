@@ -179,23 +179,15 @@ class MainMenuBehaviour(Behaviour):
 
     def _start_new_game_impl(self) -> None:
         print("[Mesh][MainMenu] Starting new game...")
-        from ..game_state_controller import reset_session  # noqa: PLC0415
+        from ..game_runtime.scene_flow import new_game  # noqa: PLC0415
 
-        try:  # (a clean game state and none of the last session's window state: C-06)
-            reset_session(self.window)
-        except Exception as exc:  # the old game must not go on as a "new" one (MAIN-001): refused, shown, reported
-            from ..diagnostics import error as diag_error  # noqa: PLC0415
-
-            logger.exception("[Mesh][MainMenu] New game refused: the last game could not be cleared")
-            diag_error("main_menu.new_game_refused",
-                       f"New Game refused: the last game's state could not be cleared ({type(exc).__name__}: {exc})",
-                       "engine.behaviours.main_menu")
+        # (a clean game state and none of the last session's window state: C-06; then the project's start room, the one
+        # start-room rule: world first)
+        result = new_game(self.window, source="engine.behaviours.main_menu")
+        if result.refused:  # the old game must not go on as a "new" one (MAIN-001): refused, shown, reported
             self.state, self.message = "main", "Couldn't start a new game: the last game could not be cleared"
             return
         self.message = ""
-        # Load start scene
-        start_scene = self.window.engine_config.start_scene
-        self.window.request_scene_change(start_scene)
 
     def open_load_menu(self) -> None:
         manager = self.window.save_manager
@@ -213,7 +205,9 @@ class MainMenuBehaviour(Behaviour):
         print(f"[Mesh][MainMenu] Loading slot '{slot}'...")
         if self._confirm_unsaved_action("Load Game", lambda: self.window.save_manager.load_game(slot)):
             return
-        if not self.window.save_manager.load_game(slot):
+        from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
+
+        if not continue_game(self.window.save_manager, slot):
             print(f"[Mesh][MainMenu] Failed to load slot '{slot}'")
 
 

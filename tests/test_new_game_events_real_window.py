@@ -98,3 +98,37 @@ def test_a_menu_new_game_through_a_fade_still_gets_its_own_events(
         window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     delivered = _new_game(window, monkeypatch, fade=True)
     assert [t for t, _ in delivered].count("s12_new_game_event") == 1, delivered
+
+
+def test_a_menu_new_game_fade_never_mixes_the_two_games_events(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """S12-D2 (TD3-T2a-3): through the fade-out the old room's events don't reach the new game and the new game's don't reach
+    the old room: the queue is held until the room loads (the room load keeps the session reset's events, drops the old
+    room's). At base the delivered list had both ``s12_new_game_event`` and ``s12_old_room_event`` in "the old room"."""
+    delivered = _new_game(window, monkeypatch, fade=True)
+    assert [d for d in delivered if d[1] == "the old room"] == [], delivered  # (nothing delivered in the room being left)
+    assert "s12_old_room_event" not in [t for t, _ in delivered], delivered
+    assert [d for d in delivered if d[0] == "s12_new_game_event"] == [
+        ("s12_new_game_event", window.scene_controller.current_scene_path)], delivered
+
+
+def test_a_door_fade_still_delivers_the_old_rooms_events_while_it_fades_out(
+        window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A door is the same game: nothing is held through its fade-out (S12-D2 is a New Game's)."""
+    from engine.events import MeshEvent
+    from engine.scene_runtime.transitions import menu_fade_running, queue_scene_change
+
+    window.engine_config.scene_fade_enabled = True
+    delivered: list[tuple[str, str]] = []
+    deliver = window.scene_controller._deliver_events_to_behaviours
+
+    def record(events: list[Any]) -> None:
+        delivered.extend((event.type, str(window.scene_controller.current_scene_path)) for event in events)
+        deliver(events)
+
+    monkeypatch.setattr(window.scene_controller, "_deliver_events_to_behaviours", record)
+    window.scene_controller.current_scene_path = "the old room"
+    queue_scene_change(window.scene_controller, START)
+    assert window.transition_fade_overlay.is_fading_out and not menu_fade_running(window.scene_controller)
+    window.emit_event(MeshEvent(type="s12_door_event", payload={}))
+    window.on_update(1 / 60)
+    assert ("s12_door_event", "the old room") in delivered, delivered

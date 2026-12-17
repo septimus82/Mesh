@@ -298,7 +298,12 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
     if gs_controller is not None:
         gs_controller.update(delta_time)
 
-    events = window.consume_events()
+    # (S12-D2: a menu New Game, Continue or load that is fading out holds the event queue until its room loads: the old
+    # room's events don't reach the new game, and the new game's don't reach the old room. The load drops what the old
+    # room queued and keeps what the session reset did. A door or scene exit is the same game and delivers as ever.)
+    from engine.scene_runtime.transitions import menu_fade_running  # noqa: PLC0415
+
+    events = [] if menu_fade_running(window.scene_controller) else window.consume_events()
     if events and window.game_state_controller:
         for event in events:
             try:

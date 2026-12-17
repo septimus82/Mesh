@@ -231,8 +231,16 @@ lives and who owns each decision.
 - **Depends on:** `console` and below. Upward today: legacy_editor 42 (TD4), authoring 4 (T2c), studio 1, public_api 1
   (T2a), cli_verify 1 (T1c).
 - **Known split ownership (ownership unclear: T2a, T3a):**
-  - launch composition is decided in 7+ places, each building a window with its own mode, root pin and start room;
-    the start room has 9 copies (T2a);
+  - launch composition is decided in 7+ places, each building a window with its own mode and root pin (LaunchProfile,
+    later);
+  - **the start-room rule is one (TD3-T2a-3, owner decision 2026-12-17, "world first, everywhere"):**
+    `engine.game_runtime.scene_flow.resolve_game_start_scene` (`choose_start_scene`): the world's start room when it
+    names a real one, else `config.start_scene`. Routed through it: `game_launch`, `scene_flow.start_game`, both New Games
+    (the main-menu overlay and `behaviours/main_menu.py`, which used to start `config.start_scene` whatever the world
+    said), the project switch, `runtime_only/entry.py` (an explicit `scene_path` argument still wins: it is a request, not
+    the rule), `web_main.py`, and the export check (`export_bundle` validates the room the game really starts in). Named
+    exceptions: Studio's `start_key` ("world, else first room") is the authoring concept, not the game's start; and
+    `mesh_net/demo.py` / `mesh_net/world.py` keep their own under the networking-independence rule;
   - "launch mode / dev / editing" has 7 signals and no owner; the policy is in `engine.action_runtime.registry`;
   - one `window.load_scene` is 7 hops through 6 files, and `GameWindow` / `SceneController` get 109 + 13 parts bound
     on at import time (T3a).
@@ -243,6 +251,13 @@ lives and who owns each decision.
   the engine is either set by a game or project's own Python (an extension point: keep the read, list it below) or
   dead (delete it). Extension points today: none confirmed; `particle_system`, `particle_seed`, `dialogue_box`, `ui`
   and `solid_sprites` are fallbacks after the real lookup (`tests/test_fake_only_window_attributes.py`).
+- **Game flow (TD3-T2a-3):** `engine.game_runtime.scene_flow` (end of the module): `new_game` (reset the session, then
+  ask for the start room), `continue_game`, `reset_session`, `reset_refusing`, `request_start_scene`. Both menus, the
+  pause menu's Load, the quick-load action, the project switch and Studio's Play and Stop call them. They sit in
+  `scene_flow` and not in a module of their own because a new module joined the import cycle (it may only shrink).
+  Still direct `SaveManager.load_game` calls, not game flow: the console's `load`, the quick-save keys and tooling.
+  A menu New Game's fade-out holds the event queue until its room loads (S12-D2: `tick` and `transitions.drop_old_room_events`;
+  a door or scene exit is the same game and delivers as ever).
 - **Do not:** call `scene_controller` private members (`_ensure_entity_data_dict`, `_apply_entity_mutation`, ...; T3a
   publishes them), or expect mypy to check `scene_controller_parts` (they are `# mypy: ignore-errors`).
 
@@ -255,7 +270,10 @@ lives and who owns each decision.
   `engine.save_manager.SaveManager`.
 - **Depends on:** `hd2d` and below. Upward today: runtime 5 (T2a), monster 3 (TD4).
 - **Known split ownership:** the session is partly window attributes: 13 `_mesh_*` names cleared by
-  `reset_session`, 63 in all (T2a, one `SessionState`). Flags have 4 access paths. "Persistence" also names the
+  `reset_session`, 63 in all. A `SessionState` object was deferred to TD4 (owner decision 2026-12-17): the unmodified
+  TD2 tests assert the old names on stub windows (`test_save_store_d2`, `test_session_reset`,
+  `test_ui_theme_defaults_unchanged`, `test_room_entry_transactional`, `test_room_name_card_window`, the boss-toast
+  tests). Flags have 4 access paths. "Persistence" also names the
   runtime's room writes (`engine.services.persistence_service`, runtime) and room memory.
 - **Do not:** add a `_mesh_*` window flag without adding it to `engine.game_state_controller._SESSION_ATTRS`, or a new
   game won't clear it. Don't read save internals (`mesh_cli.saves` does; TD4).
@@ -345,8 +363,9 @@ lives and who owns each decision.
   outside: `engine.ui_overlays.main_menu_overlay.MainMenuOverlay`, `engine.ui.menu_toolkit.MenuStackOverlay`.
 - **Depends on:** layer 8 and below. Upward today: legacy_editor 8 (TD4), runtime 6, studio 1 (T2a),
   cli_verify 2 (TD4).
-- **Known split ownership:** game flow lives in `MainMenuOverlay`: the project switch, New Game, Continue and the
-  session reset (T2a). `engine.ui_overlays` mixes game and legacy-editor overlays; the editor ones belong to
+- **Known split ownership:** the menus only show game flow: the project switch (`engine.projects.switch_project`), New
+  Game, Continue and the session reset are `engine.game_runtime.scene_flow` / `engine.projects` (T2a-2, T2a-3).
+  `engine.ui_overlays` mixes game and legacy-editor overlays; the editor ones belong to
   `legacy_editor` (see the mapping notes), but the CI boundary rules still treat the whole package as the legacy editor.
 - **Do not:** miss the hidden imports: `engine/ui.py` sets `__path__` so `engine/ui/` is its subpackage, and
   `engine.ui_overlays.widgets` loads `engine/ui/widgets.py` by file path.
@@ -374,8 +393,9 @@ lives and who owns each decision.
 - **Start here:** `engine.tooling.export_bundle`, `mesh_cli.export`, `mesh_cli.player_package`. Called from outside:
   `engine.tooling.export_bundle.compute_export_plan`, `engine.tooling.export_bundle.build_bundle`.
 - **Depends on:** `public_api` and below, and `cli_verify`.
-- **Known split ownership:** the export checks `config.json`'s `start_scene`, the game starts at the world's start room
-  first (B-14, T2a). Exports ship the whole engine, legacy editor included (A-11).
+- **Known split ownership:** the export checks the room the game really starts in, by the one start-room rule (the
+  world's start room, else `config.json`'s `start_scene`: T2a-3; a dangling `start_scene` no longer fails an export whose
+  world is fine). Exports ship the whole engine, legacy editor included (A-11).
 - **Do not:** reach the journal's private helpers (`mesh_cli.player_package` does, TD4).
 
 ## mesh CLI & verify (`cli_verify`)
@@ -400,7 +420,8 @@ lives and who owns each decision.
 - **Start here:** `mesh_net.server`, `mesh_net.scene_room`. Called from outside: `mesh_net.scene_room.SceneRoom`.
 - **Depends on:** `public_api` and below.
 - **Known split ownership:** the room-load pipeline is re-assembled in `mesh_net.scene_room` (a loader change must be
-  mirrored there); its own persistence and start room.
+  mirrored there); its own persistence and start room (`mesh_net/demo.py`, `mesh_net/world.py`: named exceptions to the
+  engine's start-room rule, which they may not import without breaking the headless independence).
 - **Do not:** import arcade, Studio, the editor, MCP, the CLI or `engine.tooling` (net-headless,
   `tests/test_mesh_net_scene.py`). No networking features in TD3.
 

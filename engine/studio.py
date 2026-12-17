@@ -1199,7 +1199,7 @@ class Studio(InspectorMixin, SoundMixin):
             audio.scene_music = True  # the play-test's rooms set its music, as in the game
         self.ui.disable()
         self.window.camera.zoom = 1.0
-        from .game_state_controller import reset_session  # noqa: PLC0415
+        from .game_runtime.scene_flow import reset_session  # noqa: PLC0415
 
         # every play-test is a new game: no flags left from the last one or a loaded save, nor its cutscene, fade or
         # keys, nor events queued by the edit-time reloads (each says scene_loaded); its quests' own start events stay
@@ -1312,7 +1312,7 @@ class Studio(InspectorMixin, SoundMixin):
         self._editor_audio(True)
         self.keys.clear()
         self.ui.enable()
-        from .game_state_controller import reset_session  # noqa: PLC0415
+        from .game_runtime.scene_flow import reset_session  # noqa: PLC0415
 
         reset_session(self.window)  # editing shows rooms as authored: nothing collected, no flags, cutscene or fade from play
         self._reload()  # the edited document, untouched by whatever happened in play

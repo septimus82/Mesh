@@ -197,7 +197,9 @@ def _quickload_action(window: object) -> None:
 
     slot = "quicksave"
     # load_game returns True on success, False on failure (e.g. file not found)
-    if not manager.load_game(slot):
+    from engine.game_runtime.scene_flow import continue_game  # noqa: PLC0415
+
+    if not continue_game(manager, slot):
         if hud and hasattr(hud, "enqueue_toast"):
             hud.enqueue_toast("No Save Found")
 
