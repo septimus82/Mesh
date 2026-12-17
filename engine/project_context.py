@@ -1,9 +1,12 @@
 """Which project is this: the one place that answers it, and the one place that changes it (TD3-T2a-1).
 
-The names ``engine.repo_root.get_repo_root`` / ``find_repo_root`` / ``project_of`` / ``pin_launched_project_root``,
-``engine.paths.project_root``, ``engine.project_ownership.owner_of`` / ``ownership_root`` / ``project_root`` and
-``engine.game_launch.resolve_project_root`` are aliases of what is here (public API: Saltwake and game scripts call
-them). Four things stay distinct, each with its own function, and never one answer for all:
+The old names are one-call aliases of what is here (public API: Saltwake and game scripts call them):
+``engine.repo_root`` ``get_repo_root`` / ``find_repo_root`` / ``project_of`` / ``nearest_project_root`` /
+``is_project_root`` / ``get_launched_project_root`` / ``launched_project_root_blocks_switch`` /
+``clear_launched_project_root``; ``engine.paths.project_root``; ``engine.project_ownership`` ``owner_of`` /
+``ownership_root`` / ``project_root``; ``engine.game_launch.resolve_project_root``. (``pin_launched_project_root`` is a
+writer, not an alias: ``select`` plus the path-cache reset and the config pin.)
+Four things stay distinct, each with its own function, and never one answer for all:
 
 - selection: which project the person or the launch chose. ``select``, ``current``, ``find``.
 - content: where its files are read. ``base`` (``engine.paths`` adds the pinned config's folder), then

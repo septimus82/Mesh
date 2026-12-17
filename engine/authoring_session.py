@@ -78,6 +78,8 @@ def uncertain(state: Doc) -> Doc:
     problem = state.get("problem") or {}
     discovery = str(problem.get("discovery") or "")
     reason, owned = problem.get("reason"), problem.get("owned")
+    if reason == "root_mismatch":  # (T2a-2: no root given, and the selection and the current folder name two projects)
+        return _fail("root_mismatch", str(problem.get("why") or ""))
     if owned is False and discovery:  # (#462 R2: nothing owns the project: the editor that left this record is gone)
         # (the record's own project folder: recovery removes only the record of the project it was given)
         folder = Path(discovery).parent.parent

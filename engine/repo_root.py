@@ -114,10 +114,6 @@ def report_bad_selection(message: str) -> None:
     log_once(f"repo_root.selection:{message}", message, logger=_LOG, level=logging.WARNING)
 
 
-def _selection(*, strict: bool = False) -> Optional[Path]:
-    return project_context.selection(strict=strict, report=report_bad_selection)
-
-
 def is_project_root(path: str | Path) -> bool:
     """Alias of ``project_context.is_project_root``."""
     return project_context.is_project_root(path)

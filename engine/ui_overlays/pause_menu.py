@@ -156,15 +156,11 @@ class PauseMenu(UIElement):
         self._invalidate_layout()
 
     def _save_runtime_settings(self) -> None:
-        editor = getattr(self.window, "editor", None)
-        if editor is not None and hasattr(editor, "workspace"):
-            saved = editor.workspace.save_user_settings() is not False
-        else:
-            from ..runtime_settings_storage import save_runtime_settings  # noqa: PLC0415
+        from ..runtime_settings_storage import save_runtime_settings  # noqa: PLC0415
 
-            path = getattr(self.window, "runtime_settings_path", None)
-            settings = self._runtime_settings()
-            saved = save_runtime_settings(path, settings)
+        path = getattr(self.window, "runtime_settings_path", None)
+        settings = self._runtime_settings()
+        saved = save_runtime_settings(path, settings)
         if saved:
             toast_settings_saved(self.window)
         else:

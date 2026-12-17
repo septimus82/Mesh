@@ -24,7 +24,7 @@ pytestmark = [pytest.mark.integration]  # (an AST scan of ~1,100 files: ~5 s, ke
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_LOOSE_WINDOW_PARAMS = 835  # window params annotated Any or unannotated, at TD3-T2b-1; lower only
-BASELINE_STRING_WINDOW_ACCESSES = 1894  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
+BASELINE_STRING_WINDOW_ACCESSES = 1888  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
 
 _WINDOW_NAMES = {"window", "win", "game_window", "gw"}
 _PARAM_NAMES = {"window", "win", "game_window"}

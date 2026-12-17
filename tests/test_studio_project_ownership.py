@@ -327,7 +327,14 @@ def test_a_record_found_through_mesh_repo_root_only_with_no_root_given_and_recov
     # (TD3-T2a-1, carried item (a): an explicit "." is the current folder's project, A, not "no root given": its state is
     # A's, so a tool run in A reads and writes A, as its files and lock do. Only an empty root is "not given".)
     assert authoring_session.studio_state(".") == {"state": "none"}
-    refused = authoring_session.apply("", ADD_SEXTON)  # (no root given: the selection is used, as before)
+    # (TD3-T2a-2, P3-2: no root given, cwd A but MESH_REPO_ROOT B: the lookup (B) and the files and lock (A) disagree, so
+    # it is refused, naming both, and nothing is written or proposed. Was: the selection, B, was used for the lookup.)
+    split = authoring_session.apply("", ADD_SEXTON)
+    assert split["ok"] is False and split["reason"] == "root_mismatch", split
+    assert str(other.resolve()) in split["message"] and str(root.resolve()) in split["message"]
+    assert session_file_path(other).is_file()
+    monkeypatch.chdir(other)  # (no root given and they agree: B itself; as before, B's lost record refuses it)
+    refused = authoring_session.apply("", ADD_SEXTON)
     assert refused["reason"] == "studio_session_uncertain"
     assert f'mesh author recover --project "{other.resolve()}"' in refused["message"]  # names B: the record's own project
     assert authoring_session.recover(root) == {"ok": True, "removed": []}  # recovering A removes nothing of B's
@@ -349,9 +356,20 @@ def test_an_explicit_root_is_never_proposed_into_the_studio_mesh_repo_root_selec
     assert authoring_session.propose(root, ADD_SEXTON)["reason"] == "studio_not_open"
     monkeypatch.chdir(root)
     # (TD3-T2a-1, carried item (a): "." is A, the folder the tool runs in: A's state, so nothing is sent to B. Only an
-    # empty root is "not given".)
+    # empty root is "not given". End to end: apply and propose of "." go to A, none of it to B.)
     assert authoring_session.studio_state(".") == {"state": "none"}
-    routed = authoring_session.apply("", ADD_SEXTON)  # (no root given: the selection, B)
+    dry = authoring_session.apply(".", ADD_SEXTON, dry_run=True)
+    assert dry["ok"], dry
+    assert authoring_session.propose(".", ADD_SEXTON)["reason"] == "studio_not_open"
+    assert b.ask("state")["pending"] == [] and _files(other) == b_files
+    # (TD3-T2a-2, P3-2: no root given, cwd A, MESH_REPO_ROOT B: they disagree: refused, naming both, nothing sent to B.
+    # Was: proposed into B's Studio while the files and lock were A's.)
+    split = authoring_session.apply("", ADD_SEXTON)
+    assert split["ok"] is False and split["reason"] == "root_mismatch", split
+    assert str(other.resolve()) in split["message"] and str(root.resolve()) in split["message"]
+    assert b.ask("state")["pending"] == [] and _files(other) == b_files
+    monkeypatch.chdir(other)  # (no root given and they agree: B)
+    routed = authoring_session.apply("", ADD_SEXTON)
     assert routed["ok"] and "proposed there" in routed["note"]
     assert b.ask("state")["pending"] == ["Changes from an AI"]
 

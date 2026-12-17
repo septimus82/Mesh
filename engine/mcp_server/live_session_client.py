@@ -50,6 +50,26 @@ def _resolve_discovery_root(root: str | Path) -> Path:
     return (discovered or raw).resolve()
 
 
+def root_split(root: str | Path) -> str | None:
+    """Why an empty ``root`` ("not given") can't be used, else None. Not given, the session lookup follows
+    ``MESH_REPO_ROOT`` while the files and the lock follow the current folder; when those name different projects the
+    change could be sent to one project's editor and written into the other's files. Refused, naming both (TD3 D1: refuse
+    an ambiguous write rather than guess); when they agree, or ``root`` is given (``"."`` too), there is nothing to
+    refuse."""
+    if str(root) != "":
+        return None
+    raw = Path(root).resolve()
+    files = (nearest_project_root(raw) or raw).resolve()
+    selected = (find_repo_root(raw) or raw).resolve()
+    if os.path.normcase(str(selected)) == os.path.normcase(str(files)):
+        return None
+    lock = project_ownership.ownership_root(raw)  # (a packs-only folder inside a project: its files are its own, its lock the project's)
+    held = f", and its lock is {lock}" if os.path.normcase(str(lock.resolve())) != os.path.normcase(str(files)) else ""
+    return (f"No project was named, and the two places that would answer disagree: MESH_REPO_ROOT selects {selected}, "
+            f"but this folder's project is {files}{held}. Nothing was changed. Name the project: its folder, or "
+            f'"." for this folder.')
+
+
 def _session_root_from_payload(payload: dict[str, Any], fallback_root: Path) -> Path:
     raw_root = str(payload.get("workspace_root") or "").strip()
     if raw_root:
@@ -167,6 +187,9 @@ def _verify_session(
 ) -> tuple[dict[str, Any] | None, dict[str, Any], dict[str, Any] | None, str]:
     """``(info, health, failure, why)``: the session for ``root`` checked against its discovery record and its own
     ``/health`` answer; ``why`` says, for a person, what didn't check out."""
+    split = root_split(root)
+    if split is not None:
+        return None, {}, _failure("root_mismatch", split), split
     raw_root = Path(root).resolve()
     server_root = _resolve_discovery_root(root)
     record_root = raw_root
@@ -224,6 +247,9 @@ def session_state(root: str | Path = ".", *, timeout: float = 2.0) -> dict[str, 
     ``owned_without_session`` (no record, and the project is owned: an editor still starting, one whose live session
     is turned off, or a tool writing the files at this moment) and ``ownership_unknown`` (it can't be told).
     """
+    split = root_split(root)
+    if split is not None:
+        return {"state": "uncertain", "problem": {"reason": "root_mismatch", "why": split, "discovery": "", "owned": None}}
     raw_root = Path(root).resolve()
     records = [session_file_path(p) for p in dict.fromkeys((raw_root, _resolve_discovery_root(root)))]
     try:

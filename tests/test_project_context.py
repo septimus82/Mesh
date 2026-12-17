@@ -140,6 +140,33 @@ def test_old_resolvers_are_one_call_aliases(path: str, name: str) -> None:
     assert isinstance(call, ast.Call), f"{path}::{name} does not end in a call"
     target = ast.unparse(call.func)
     assert target.startswith(("project_context.", "deselect")), f"{path}::{name} calls {target}, not project_context"
+    assert not _bent_arguments(fn, call), f"{path}::{name} changes an argument: that is a rule of its own"
+
+
+def _bent_arguments(fn: ast.FunctionDef, call: ast.Call) -> list[str]:
+    """What an alias does to its arguments other than pass them on: anything but its own parameters, unchanged, the
+    engine's bad-selection reporter, and (engine.paths.project_root) the pinned config's folder."""
+    params = {a.arg for a in (*fn.args.args, *fn.args.kwonlyargs)}
+    passed = [*call.args, *(kw.value for kw in call.keywords)]
+    bent = [ast.unparse(a) for a in passed
+            if not ((isinstance(a, ast.Name) and (a.id in params or a.id == "report_bad_selection"))
+                    or (isinstance(a, ast.Call) and ast.unparse(a) == "_pinned_base()"))]
+    dropped = sorted(params - {a.id for a in passed if isinstance(a, ast.Name)})
+    return bent + [f"drops {name}" for name in dropped]
+
+
+@pytest.mark.fast
+def test_an_alias_that_changes_an_argument_is_found() -> None:
+    def parse(source: str) -> tuple[ast.FunctionDef, ast.Call]:
+        fn = ast.parse(source).body[0]
+        assert isinstance(fn, ast.FunctionDef)
+        ret = fn.body[-1]
+        assert isinstance(ret, ast.Return) and isinstance(ret.value, ast.Call)
+        return fn, ret.value
+
+    assert _bent_arguments(*parse("def f(start, strict=False):\n    return project_context.current(start, strict=strict)")) == []
+    assert _bent_arguments(*parse("def f(start):\n    return project_context.current(start or Path.home())")) != []
+    assert _bent_arguments(*parse("def f(start, strict):\n    return project_context.current(start)")) == ["drops strict"]
 
 
 # --- carried item (a): an explicit "." is the current folder's project, not "not given"
@@ -179,3 +206,42 @@ def test_an_explicit_dot_beats_the_environment_for_content_files_and_lock(two: t
     assert seen["discovery"] == str(first) and seen["lock"] == str(first)  # (content, files and lock: first)
     assert seen["state"] == "none"  # (first has no editor; second's record is none of its business)
     assert record.read_bytes() == before  # (and nothing was written there)
+
+
+# --- TD3-T2a-2, P3-2: an empty root ("not given") refuses when the session lookup and the files/lock disagree
+_CHANGES = [{"op": "place_prefab", "prefab": "person", "x": 320, "y": 224},
+            {"op": "rename_entity", "entity_id": "@0", "name": "Sexton"}]
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+@pytest.mark.integration
+def test_an_empty_root_refuses_when_the_selection_and_the_folder_disagree(two: tuple[Path, Path],
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine import authoring_session
+
+    first, second = two
+    monkeypatch.chdir(first)
+    monkeypatch.setenv("MESH_REPO_ROOT", str(second))
+    before = (_tree(first), _tree(second))
+    for call in (lambda: authoring_session.apply("", _CHANGES), lambda: authoring_session.propose("", _CHANGES),
+                 lambda: authoring_session.read_project("")):
+        refused = call()
+        assert refused["ok"] is False and refused["reason"] == "root_mismatch", refused
+        assert str(first) in refused["message"] and str(second) in refused["message"]
+    from engine.mcp_server import live_session_client
+
+    assert live_session_client.live_read_scene(root="")["reason"] == "root_mismatch"
+    assert (_tree(first), _tree(second)) == before  # (byte-identical: nothing written, in either project)
+    # an explicit root, "." included, is never refused for it: it is the folder's own project; a real write goes to it
+    assert authoring_session.apply(".", _CHANGES, dry_run=True)["ok"] is True
+    assert (_tree(first), _tree(second)) == before
+    written = authoring_session.apply(".", _CHANGES)
+    assert written["ok"] is True, written
+    assert _tree(first) != before[0] and _tree(second) == before[1]  # (written to A, nothing of it in B)
+    monkeypatch.setenv("MESH_REPO_ROOT", str(first))  # (they agree: not given means the one project)
+    assert authoring_session.apply("", _CHANGES, dry_run=True)["ok"] is True
+    monkeypatch.delenv("MESH_REPO_ROOT")
+    assert authoring_session.apply("", _CHANGES, dry_run=True)["ok"] is True

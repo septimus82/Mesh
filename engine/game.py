@@ -115,6 +115,7 @@ from .particles import ParticleManager
 from .paths import pin_config, resolve_path
 from .perf import PerfStats
 from .perks import PerkManager
+from .projects import SwitchResult, switch_project
 from .quests import QuestManager
 from .render_queue import SpriteRenderQueue
 from .render_queue_arcade import ArcadeSpriteBatcher
@@ -982,6 +983,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         except Exception as _exc:  # noqa: BLE001  # REASON: runtime fallback isolation
             _log_swallow("GAME-004", "engine/game.py blanket swallow", once=True)
             logger.warning("[Mesh][Plugins] Plugin loading failed: %s", _exc)
+
+    def switch_project(self, root: str) -> "SwitchResult":
+        """Switch this game to the project at ``root`` (``engine.projects.switch_project``)."""
+        return switch_project(self, root)
 
     def on_project_switched(self) -> None:
         """Another project is open (the main menu's project switch, MainMenuOverlay._apply_project_root): what this

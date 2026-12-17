@@ -68,8 +68,9 @@ lives and who owns each decision.
     `engine.paths` (with the content-root caches it resets), which passes its folder to `project_context.base(pinned)`. The editing project of `project_ops.in_project` is `project_context.editing`.
   - Atomic JSON writes: `engine.json_io`, its wrapper `engine.persistence_io`, and `engine.editor.persistence_utils`.
 - **Do not:** switch projects by setting `MESH_REPO_ROOT` yourself. The switch is
-  `engine.ui_overlays.main_menu_overlay.MainMenuOverlay._apply_project_root` plus
-  `engine.game.GameWindow.on_project_switched` (T2a moves it); state cached per project registers with
+  `engine.projects.switch_project` (`GameWindow.switch_project`; the main menu's `_apply_project_root` only calls it and shows
+  the result; it sits in `engine.projects` because a module of its own joined the import cycle) plus
+  `engine.game.GameWindow.on_project_switched`; state cached per project registers with
   `engine.paths.on_project_changed`.
 
 ## Project ownership & write guards (`ownership`)
@@ -108,8 +109,8 @@ lives and who owns each decision.
     callers that need a path. Still taking a lock in a bare folder, as given: `mesh saves import`, `author recover`, and
     MCP `apply_changes` / `authoring_session.apply` (it makes `.mesh/owner.lock` there and then writes nothing: the folder
     isn't a Studio project). Follow-up, not new: MCP `create_scene` raises `ValueError` for a nested project's file where
-    `apply_ops` returns a failure. Also for T2a: whether a launch with no `config.json` should persist bindings and
-    config at all (today it writes `./config.json`).
+    `apply_ops` returns a failure. (T2a-2, owner decision 2026-12-16: a launch with no `config.json`
+    never creates one; see the `bind` / `saveconfig` line below.)
   - The legacy editor's main-menu project switch is refused while the editor is active ("close the editor to open
     another project"; `MainMenuOverlay._apply_project_root`, and "Create New Project..." refuses before it creates anything),
     so no writer is re-targeted under the old project's hold. "Use current repo" is refused too, saying that project is the
@@ -125,8 +126,10 @@ lives and who owns each decision.
   - The game's console and debug saves, through `engine.project_ownership.writing`: console `scene save`,
     `saveconfig`, `bind` / `unbind` (these write the config the game was loaded from, `cfg._config_path`, else the window's
     `config_path`, which defaults to `./config.json` of the current folder (`engine/game.py`); `saveconfig` uses the
-    latter. `load_config` always sets `_config_path`, to `<root>/config.json` even when the file didn't exist, so `bind`
-    can create it. Only a window with neither path writes nothing. The write is under the ownership lock of that file's
+    latter; the file is picked by `engine.config.existing_config_file`. **Only a config.json that already exists is
+    written** (owner decision 2026-12-16, "Don't create it"): a bare or packs-only folder stays project-less after `bind`
+    or `saveconfig` (no file, no lock), and the console says the change applies to this session only; the input
+    controller's `persist_bindings` follows the same rule. The write is under the ownership lock of that file's
     folder), and the debug-mode room and capture persists
     (`engine.tooling_runtime.entity_persist`, `engine.tooling_runtime.capture_persist`). Inside a window that already
     holds its project (`window.project_ownership`) that hold is used and no second lock is taken; a file it doesn't own

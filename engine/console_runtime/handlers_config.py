@@ -182,9 +182,15 @@ def handle_unbind(controller: Any, args: list[str]) -> bool:
 
 def handle_saveconfig(controller: Any, _args: list[str]) -> bool:
     """``saveconfig``"""
+    from engine.config import existing_config_file  # noqa: PLC0415
+
+    path = existing_config_file(controller.window.config_path)
+    if path is None:  # (never created: TD3-T2a-2, owner decision)
+        controller.log("Not saved: this game has no config.json, so its configuration applies to this session only")
+        return True
     controller.log("Saving configuration to disk")
     try:
-        if _write_config(controller, "saveconfig", controller.window.config_path):
+        if _write_config(controller, "saveconfig", path):
             controller.log(f"Config saved to {controller.window.config_path}")
     except Exception as e:  # noqa: BLE001  # REASON: config save failures should be reported without breaking the command loop
         controller.log(f"Error saving config: {e}")
@@ -234,12 +240,14 @@ def _persist_bindings(controller: Any, manager: Any) -> None:
         ctrl.persist_bindings(save=False)
     else:
         cfg.input_bindings = snapshot_bindings(manager)
-    # (#917 T1c: written where the config was loaded from; else ``window.config_path``, as ``saveconfig`` does. That
-    # defaults to ``./config.json`` in the current folder, so a game built from a config made in code writes there,
-    # under that folder's lock. With neither path, nothing is written)
-    path = getattr(cfg, "_config_path", None) or getattr(controller.window, "config_path", None)
-    if not path:
-        controller.log("Bindings not saved: this game has no config file path (its config was not loaded from a file)")
+    # (#917 T1c: written where the config was loaded from; else ``window.config_path``, as ``saveconfig`` does, under
+    # that folder's lock. Only an existing config.json: a launch without one never creates it (TD3-T2a-2, owner), so the
+    # bindings apply to this session only)
+    from engine.config import existing_config_file  # noqa: PLC0415
+
+    path = existing_config_file(getattr(cfg, "_config_path", None), getattr(controller.window, "config_path", None))
+    if path is None:
+        controller.log("Bindings not saved: this game has no config.json, so they apply to this session only")
         return
     try:
         _write_config(controller, "bind", path)
