@@ -916,8 +916,9 @@ class PlayerHUD(UIElement):
         sid = scene_id or getattr(getattr(window, "scene_controller", None), "current_scene_path", None)
         sid_text = str(sid or "").replace("\\", "/")
 
-        cfg = getattr(window, "engine_config", None)
-        hub_scene = getattr(cfg, "start_scene", None) if cfg is not None else None
+        from engine.game_runtime.scene_flow import window_start_scene  # noqa: PLC0415
+
+        hub_scene = window_start_scene(window)
         hub_text = str(hub_scene or "").replace("\\", "/")
         if hub_text:
             if sid_text != hub_text:

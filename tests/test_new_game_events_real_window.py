@@ -145,17 +145,26 @@ def test_a_respawn_through_a_fade_still_delivers_the_defeat_events(window: Any, 
     window.engine_config.defeat_mode = "respawn"
     handled: list[str] = []
     behaviours: list[str] = []
+    in_fade_out: list[str] = []  # (the events delivered while the fade-out runs, i.e. before the room loads)
     handle = window.game_state_controller.handle_event
     deliver = window.scene_controller._deliver_events_to_behaviours
+
+    def record(events: list[Any]) -> None:
+        behaviours.extend(e.type for e in events)
+        if window.transition_fade_overlay.is_fading_out:
+            in_fade_out.extend(e.type for e in events)
+        deliver(events)
+
     monkeypatch.setattr(window.game_state_controller, "handle_event", lambda e: (handled.append(e.type), handle(e))[1])
-    monkeypatch.setattr(window.scene_controller, "_deliver_events_to_behaviours",
-                        lambda events: (behaviours.extend(e.type for e in events), deliver(events))[1])
+    monkeypatch.setattr(window.scene_controller, "_deliver_events_to_behaviours", record)
     assert player_defeated(window) is True
     window.emit_event(MeshEvent(type="s12_died_in_the_fade", payload={}))
     for _ in range(90):
         window.on_update(1 / 60)
     for seen in (handled, behaviours):
         assert "player_defeated" in seen and "s12_died_in_the_fade" in seen, seen
+    # (delivered in the old room during the fade-out, as at base: not held until the respawn room loads)
+    assert "player_defeated" in in_fade_out and "s12_died_in_the_fade" in in_fade_out, in_fade_out
 
 
 def test_a_new_game_fade_whose_room_is_refused_gives_the_old_room_its_events_back(

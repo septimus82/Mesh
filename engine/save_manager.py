@@ -595,8 +595,9 @@ class SaveManager:
                                   if reason_code == LOAD_ROOM_MISSING
                                   else "Couldn't load that save: it may be damaged or from another version")
             return
-        cfg = getattr(self.window, "engine_config", None)
-        target_scene = str(getattr(cfg, "start_scene", "") or "").strip()
+        from .game_runtime.scene_flow import window_start_scene  # noqa: PLC0415
+
+        target_scene = window_start_scene(self.window)
         requester = getattr(self.window, "request_scene_change", None)
         if not target_scene or not callable(requester):
             return
