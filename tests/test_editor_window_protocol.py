@@ -1,7 +1,8 @@
 """TD3-T2b-2: ``EditorWindow`` (engine/editor_window.py), the legacy editor's narrow view of ``GameWindow``.
 
 mypy can't prove the Protocol's members exist on ``GameWindow``: the class derives from arcade's untyped ``Window``
-(an ``Any`` base), so the static assignment below holds for any member list. Two runtime checks do that work:
+(an ``Any`` base), so a static ``GameWindow -> EditorWindow`` assignment would hold for any member list (and mypy
+excludes tests/). Two runtime checks do that work:
 
 - in every lane, each member is a name of the real window's manifest (tests/fixtures/game_window_attributes.txt,
   regenerated from a real window by tests/test_fake_only_window_attributes.py) or of arcade's own ``Window``;
@@ -14,30 +15,20 @@ from __future__ import annotations
 import ast
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 
 from engine import optional_arcade
-from engine.editor_window import EditorWindow
 from tests._fake_window import window_attributes
-
-if TYPE_CHECKING:
-    from engine.game import GameWindow
 
 pytestmark = [pytest.mark.integration]
 
 SOURCE = Path(__file__).resolve().parents[1] / "engine" / "editor_window.py"
-# Real-window members the manifest scan (tests/test_fake_only_window_attributes.py) does not list, and that are not
-# class attributes of arcade.Window: ``camera`` is created by arcade's Window.__init__, ``player_hud`` by the UI
-# dispatcher's init helper, ``command_palette_help_enabled`` is GameWindow.__init__'s annotated default. The gpu-lane
-# test below checks each of them on a real window.
-_NOT_IN_THE_MANIFEST = {"camera", "player_hud", "command_palette_help_enabled"}
-
-
-def _game_window_is_an_editor_window(window: GameWindow) -> EditorWindow:
-    """The one static check (mypy; never called): a GameWindow is accepted wherever an EditorWindow is."""
-    return window
+# A real-window member the manifest scan (tests/test_fake_only_window_attributes.py) does not list and that is not a
+# class attribute of arcade.Window: ``player_hud`` is made by the UI dispatcher's init helper. The gpu-lane test below
+# checks it on a real window.
+_NOT_IN_THE_MANIFEST = {"player_hud"}
 
 
 def _members() -> list[str]:
@@ -61,8 +52,10 @@ def test_every_member_is_an_attribute_of_the_real_window() -> None:
     known = set(window_attributes()) | _NOT_IN_THE_MANIFEST
     if optional_arcade.has_arcade():
         known |= {n for n in dir(optional_arcade.arcade.Window) if not n.startswith("__")}
-    else:
-        known |= {"width", "height", "close", "set_mouse_cursor", "_mouse_x", "_mouse_y"}
+    else:  # (the shim GameWindow derives from without arcade: a member it lacks must not be read as a plain attribute)
+        from engine import arcade_fallback
+
+        known |= {n for n in dir(arcade_fallback.Window) if not n.startswith("__")}
     assert sorted(set(_members()) - known) == []
 
 

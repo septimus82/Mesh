@@ -218,7 +218,7 @@ lives and who owns each decision.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 10 (TD4: mostly `engine.tooling_runtime`).
 - **Known split ownership:** the ownership lock and the live-session bridge were moved out (T1a); their old paths here
   are shims. The runtime, input, authoring, the CLI, UI and the public API import it 95 times (TD4, A-11).
-- **Window access (TD3-T2b-2):** every `window` parameter here is an `engine.editor_window.EditorWindow`, a Protocol
+- **Window access (TD3-T2b-2):** every formerly loose `window` parameter here (the 37 already typed `GameWindow` stay) is an `engine.editor_window.EditorWindow`, a Protocol
   of the 90 `GameWindow` members these modules read or write (measured, not guessed; object members are typed `Any` for
   now). It is the editor's own view, not a shared interface: another subsystem gets its own, narrower one. It is
   imported for type checking only (`if TYPE_CHECKING:`), so it adds no runtime import edge. mypy can't check that
@@ -233,7 +233,10 @@ lives and who owns each decision.
   (`getattr(editor, "window", None)`), an optional parameter, or reached through another object's `.window`. Functions
   that callers hand a maybe-`None` window (`get_editor_actions`, `run_editor_action`, the debug panels' state readers)
   take `EditorWindow | None`. `UIElement` subclasses that pass the window to `UIElement.__init__` take a `GameWindow`,
-  as that does.
+  as that does. Judge later slices by checked attribute accesses and by the string-access count, not by parameter
+  count: of the 314 `EditorWindow` parameters only 21 have a statically checked `window.x` in the body, 68 reach the
+  window only through `getattr`, and 225 pass it on (89 into `_get_editor`). `ui_overlays.providers` is mapped here but
+  also holds the exported game's HUD providers (`interact_prompt_provider`, `objective_tracker_provider`).
 - **Do not:** add features here; the editor is Studio, and legacy features are Studio's migration backlog. Don't add an
   import of it from the runtime, MCP or the CLI: `tests/test_layer_boundaries.py` refuses new ones.
 
@@ -258,8 +261,9 @@ lives and who owns each decision.
     exceptions: Studio's `start_key` ("world, else first room") is the authoring concept, not the game's start; and
     `mesh_net/demo.py` / `mesh_net/world.py` keep their own under the networking-independence rule. Also routed
     (TD3-T2a-4): a failed Continue's fallbacks (`savegame.py`, `save_manager.py`: the start room to fall back to), the
-    controls hint (`ui_overlays/hud.py`) and the verify smoke (`verify_steps/pipeline.py`), all through
-    `scene_flow.window_start_scene(window)` (`resolve_game_start_scene` with the window's config and world). Follow-up:
+    controls hint (`ui_overlays/hud.py`) all through
+    `scene_flow.window_start_scene(window)` (`resolve_game_start_scene` with the window's config and world), and the
+    verify smoke (`verify_steps/pipeline.py`) through `runtime_only.entry._start_scene(config)` (the windowless form). Follow-up:
     scripts that still load `engine_config.start_scene` themselves and so ignore the world's start room:
     `tooling/audio_smoke.py:329`, `tooling/lakeside_village.py:819`, `tooling/capture_budget_trace.py:18`,
     `tooling/capture_gauntlet_trace.py:33` (and `capture_encounter_debug_trace.py`, which sets it), plus the CLI paths

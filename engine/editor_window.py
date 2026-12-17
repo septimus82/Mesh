@@ -7,10 +7,9 @@ tests/test_editor_window_protocol.py checks each one against a real hidden windo
 shared: another subsystem gets its own, narrower Protocol, built from what that subsystem reads.
 
 mypy cannot check this for us: ``GameWindow`` derives from arcade's untyped ``Window`` (an ``Any`` base), so mypy
-accepts any attribute on it and the static assignment in tests/test_editor_window_protocol.py holds whatever the
-members are. The real-window test is the check that a member exists. (The static check lives in the test because a
-runtime-free ``engine.game`` import here would put this module in mypy's big import cycle, which turns names
-elsewhere into ``Any?`` placeholders.)
+accepts any attribute on it and an assignment of a ``GameWindow`` to ``EditorWindow`` would hold whatever the members are, so there is none (importing
+``engine.game`` here would also put this module in mypy's big import cycle). The tests are the check that a member
+exists.
 
 State the editor creates on first use (``_last_cursor_kind``, ``background_plane_editor_state``, the command palette's
 prompt history, ...) is not a member: those reads stay ``getattr(window, "<name>", default)``. So do the reads of
@@ -22,6 +21,7 @@ follow-up that would put the typed callers of each in view.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -63,6 +63,7 @@ class EditorWindow(Protocol):
     engine_config: Any
     runtime_settings: Any
     runtime_settings_path: Path
+    _on_recent_scene_recorded: Callable[[str], None]  # (installed by the workspace controller; a callback)
     strict_mode: bool
     show_debug: bool
 
@@ -71,7 +72,6 @@ class EditorWindow(Protocol):
 
     def request_scene_change(self, scene_path: str) -> None: ...
     def load_scene(self, scene_path: str) -> dict[str, Any]: ...
-    def _on_recent_scene_recorded(self, scene_path: str) -> None: ...
     def get_flag(self, name: str, default: bool = False) -> bool: ...
     def player_input_blocked(self) -> bool: ...
     def dialogue_blocks_input(self) -> bool: ...

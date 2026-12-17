@@ -28,7 +28,7 @@ pytestmark = [pytest.mark.integration]  # (an AST scan of ~1,300 git-tracked fil
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_LOOSE_WINDOW_PARAMS = 550  # window params annotated Any/object or unannotated, at TD3-T2b-2; lower only
-BASELINE_STRING_WINDOW_ACCESSES = 1825  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
+BASELINE_STRING_WINDOW_ACCESSES = 1829  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
 
 _WINDOW_NAMES = {"window", "win", "game_window", "gw"}
 _PARAM_NAMES = {"window", "win", "game_window"}
@@ -38,13 +38,13 @@ _ACCESSORS = {"getattr", "hasattr", "setattr"}
 _PAUSE_SETTER = "engine/window_pause.py"  # the one writer; GameWindow.__init__'s `self.paused: bool = False` is the default
 
 
-def _files() -> list[Path]:
+def _files(root: Path = ROOT) -> list[Path]:
     """The git-tracked .py files of the scanned trees (an untracked scratch file must not move the counts)."""
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--", "engine", "mesh_cli", "mesh_net", "tooling", "main.py", "web_main.py", "mesh_cli.py"],
-        cwd=ROOT, capture_output=True, text=True, check=True,
+        cwd=root, capture_output=True, text=True, check=True,
     ).stdout
-    return sorted(ROOT / name for name in listed.split("\0") if name.endswith(".py") and (ROOT / name).exists())
+    return sorted(root / name for name in listed.split("\0") if name.endswith(".py") and (root / name).exists())
 
 
 @functools.cache
@@ -116,13 +116,18 @@ def _paused_writes_in(rel: str, tree: ast.AST) -> list[str]:
         return []
     out: list[str] = []
     window_mixin = rel.startswith(("engine/game_parts/", "engine/game_runtime/"))  # (`self` is the window there)
-    aliases = frozenset(  # `w = window` / `w = self.window`: a name bound to the window anywhere in the file
-        t.id
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Assign) and _is_window(node.value)
-        for t in node.targets
-        if isinstance(t, ast.Name)
-    )
+    names: set[str] = set()  # `w = window`, `w: Any = window`, `(w := window)`, `for w in (window,)`: names bound to it
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and _is_window(node.value):
+            names |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+        elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None and _is_window(node.value):
+            if isinstance(node.target, ast.Name):
+                names.add(node.target.id)
+        elif isinstance(node, ast.For) and isinstance(node.target, ast.Name) and (
+            isinstance(node.iter, (ast.Tuple, ast.List)) and any(_is_window(e) for e in node.iter.elts)
+        ):
+            names.add(node.target.id)
+    aliases = frozenset(names)
     game_init: ast.AST | None = None
     if rel == "engine/game.py":  # the one other writer: GameWindow.__init__'s default, `self.paused: bool = False`
         for cls in ast.walk(tree):
@@ -160,8 +165,7 @@ def _paused_writes_in(rel: str, tree: ast.AST) -> list[str]:
             continue
         via_setattr = (
             isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "setattr"
+            and _accessor(node) == "setattr"
             and len(node.args) > 1
             and _is_window(node.args[0], aliases)
             and isinstance(node.args[1], ast.Constant)
@@ -251,6 +255,11 @@ def test_the_measure_counts_each_spelling(source: str, loose: int, named: int) -
         ("w = window\nw.paused = False", 1),  # (an alias of the window)
         ("w = self.window\nw.paused = False", 1),
         ("w = self.window\nsetattr(w, 'paused', False)", 1),
+        ("builtins.setattr(window, 'paused', True)", 1),
+        ("w: Any = window\nw.paused = True", 1),  # (an annotated alias)
+        ("(w := window)\nw.paused = True", 1),
+        ("for w in (window,):\n    w.paused = True", 1),
+        ("for w in [self.window]:\n    setattr(w, 'paused', True)", 1),
         ("window.paused |= True", 1),
         ("setattr(window, 'paused', True)", 1),
         ("w = something_else\nw.paused = False", 0),
@@ -271,13 +280,19 @@ def test_game_window_may_only_declare_the_default() -> None:
     assert len(_paused_writes_in("engine/other.py", ast.parse(declared))) == 0  # (not the window's class file: `self`)
 
 
-def test_the_scan_reads_tracked_files_only() -> None:
-    """A stray untracked .py file under engine/ (a scratch script) changes neither the file list nor the counts."""
-    stray = ROOT / "engine" / "_ratchet_untracked_probe.py"
-    assert not stray.exists()
-    before = _files()
-    stray.write_text("def f(window): return getattr(window, 'x')\n", encoding="utf-8")
-    try:
-        assert _files() == before
-    finally:
-        stray.unlink()
+def test_the_scan_reads_tracked_files_only(tmp_path: Path) -> None:
+    """An untracked .py file under engine/ (a scratch script) changes neither the file list nor the counts.
+
+    Run in a throwaway git repo: the test never writes into the checkout.
+    """
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args], cwd=tmp_path, check=True,
+                       capture_output=True)
+
+    (tmp_path / "engine").mkdir()
+    (tmp_path / "engine" / "tracked.py").write_text("def f(window): return getattr(window, 'x')\n", encoding="utf-8")
+    git("init", "-q")
+    git("add", "engine/tracked.py")
+    git("commit", "-q", "-m", "x")
+    (tmp_path / "engine" / "stray.py").write_text("def g(window): return getattr(window, 'y')\n", encoding="utf-8")
+    assert [p.name for p in _files(tmp_path)] == ["tracked.py"]

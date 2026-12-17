@@ -206,8 +206,8 @@ def scene_inspector_provider(window: "EditorWindow") -> dict[str, Any]:
 
     hover_payload: dict[str, Any] = {}
     if scene is not None:
-        mx = window._mouse_x
-        my = window._mouse_y
+        mx = getattr(window, "_mouse_x", None)
+        my = getattr(window, "_mouse_y", None)
         if isinstance(mx, (int, float)) and isinstance(my, (int, float)) and hasattr(window, "screen_to_world"):
             try:
                 world_x, world_y = window.screen_to_world(float(mx), float(my))
@@ -450,8 +450,8 @@ def entity_paint_provider(window: "EditorWindow") -> dict[str, Any]:
 
     world_x = None
     world_y = None
-    mx = window._mouse_x
-    my = window._mouse_y
+    mx = getattr(window, "_mouse_x", None)
+    my = getattr(window, "_mouse_y", None)
     if isinstance(mx, (int, float)) and isinstance(my, (int, float)) and hasattr(window, "screen_to_world"):
         try:
             world_x, world_y = window.screen_to_world(float(mx), float(my))
