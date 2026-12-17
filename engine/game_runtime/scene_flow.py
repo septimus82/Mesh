@@ -36,6 +36,13 @@ def resolve_game_start_scene(
     return choose_start_scene(world_start_scene(world_controller), cfg_scene)
 
 
+def window_start_scene(window: GameWindow) -> str | None:
+    """The room the game on ``window`` starts in (``resolve_game_start_scene`` with the window's config and world)."""
+    return resolve_game_start_scene(
+        engine_config=getattr(window, "engine_config", None), world_controller=getattr(window, "world_controller", None)
+    )
+
+
 def world_start_scene(world_controller: Any | None) -> str | None:
     """The world's start room, if it names one that exists under the content roots."""
     from engine.world_controller import real_start_scene  # noqa: PLC0415
@@ -223,19 +230,15 @@ def reset_refusing(window: GameWindow, *, source: str = "engine.ui_overlays.main
 
 def request_start_scene(window: GameWindow) -> bool:
     """Ask for the project's start room on the next frame; False when it has none (or the window can't)."""
-    target_scene = resolve_game_start_scene(
-        engine_config=getattr(window, "engine_config", None),
-        world_controller=getattr(window, "world_controller", None),
-    )
+    target_scene = window_start_scene(window)
     requester = getattr(window, "request_scene_change", None)
     if callable(requester) and target_scene is not None:
         requester(target_scene)
-        try:  # (a New Game's fade-out holds the event queue: S12-D2)
-            from engine.scene_runtime.transitions import mark_new_game_fade  # noqa: PLC0415
+        from engine.scene_runtime.transitions import mark_new_game_fade  # noqa: PLC0415
 
-            mark_new_game_fade(window.scene_controller)
-        except AttributeError:
-            pass  # (a window with no scene controller, as a test stub: no fade to mark)
+        controller = getattr(window, "scene_controller", None)  # (a test stub has none: no fade to mark)
+        if controller is not None:  # (a New Game's fade-out holds the event queue: S12-D2)
+            mark_new_game_fade(controller)
         return True
     return False
 

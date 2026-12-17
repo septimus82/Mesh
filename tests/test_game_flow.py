@@ -184,3 +184,27 @@ def test_the_overlay_clears_its_error_and_continue_flag_when_the_switch_raises(m
     with pytest.raises(RuntimeError):
         menu._apply_project_root("anywhere")
     assert menu._project_error == "" and menu._continue_found is False
+
+
+def test_a_failed_continue_with_no_room_falls_back_to_the_worlds_room(project: Path, tmp_path: Path) -> None:
+    """TD3-T2a-4 (#934 review P3-C): both ``_fallback_to_start_scene`` copies asked for config.start_scene (A) at base."""
+    from engine.save_manager import SaveManager
+    from engine.savegame import LOAD_NOT_FOUND, _fallback_to_start_scene
+
+    window = _world_window(project)
+    window.scene_controller = SimpleNamespace(current_scene_path=None)
+    SaveManager(as_any(window), save_dir=tmp_path / "saves")._fallback_to_start_scene(
+        slot_name="slot", failed_path=tmp_path / "none.json", reason_code=LOAD_NOT_FOUND)
+    assert window.scene_changes == [B]
+    window.scene_changes.clear()
+    _fallback_to_start_scene(window, reason_code=LOAD_NOT_FOUND, failed_path="none.json")
+    assert window.scene_changes == [B]
+
+
+def test_the_controls_hint_shows_in_the_worlds_start_room_not_the_configs(project: Path) -> None:
+    from engine.ui_overlays.hud import PlayerHUD
+
+    window = _world_window(project)
+    window._mesh_hint_shown_controls = False
+    assert PlayerHUD.maybe_show_controls_hint(window, scene_id=A) is None
+    assert PlayerHUD.maybe_show_controls_hint(window, scene_id=B) is not None

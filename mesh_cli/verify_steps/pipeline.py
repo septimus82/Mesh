@@ -863,7 +863,9 @@ def run_verify_steps(state: VerifyStepContext) -> None:
                 smoke_candidates: list[str] = ["scenes/runtime_smoke_scene.json", "scenes/main.json"]
                 try:
                     cfg = load_config()
-                    cfg_scene = str(getattr(cfg, "start_scene", "") or "").strip()
+                    from engine.runtime_only.entry import _start_scene  # noqa: PLC0415  (the one start-room rule, no window)
+
+                    cfg_scene = str(_start_scene(cfg) or "").strip()
                     if cfg_scene:
                         smoke_candidates.append(cfg_scene)
                 except (AttributeError, OSError):  # REASON: runtime-player-smoke config fallback

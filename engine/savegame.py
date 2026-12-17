@@ -90,8 +90,9 @@ def _fallback_to_start_scene(
     failed_path: str,
     slot: int | None = None,
 ) -> None:
-    cfg = getattr(window, "engine_config", None)
-    target_scene = str(getattr(cfg, "start_scene", "") or "").strip()
+    from .game_runtime.scene_flow import window_start_scene  # noqa: PLC0415
+
+    target_scene = window_start_scene(window)
     requester = getattr(window, "request_scene_change", None)
     if not target_scene or not callable(requester):
         return
