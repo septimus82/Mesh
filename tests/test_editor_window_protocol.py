@@ -52,10 +52,11 @@ def test_every_member_is_an_attribute_of_the_real_window() -> None:
     known = set(window_attributes()) | _NOT_IN_THE_MANIFEST
     if optional_arcade.has_arcade():
         known |= {n for n in dir(optional_arcade.arcade.Window) if not n.startswith("__")}
-    else:  # (the shim GameWindow derives from without arcade: a member it lacks must not be read as a plain attribute)
+    else:  # (arcade absent: GameWindow derives from the shim; its instances carry width/height. Names only: this
+        # compares the Protocol with the manifest and the shim, it does not see reads, so it can't catch a plain read)
         from engine import arcade_fallback
 
-        known |= {n for n in dir(arcade_fallback.Window) if not n.startswith("__")}
+        known |= {n for n in dir(arcade_fallback.Window(1, 1)) if not n.startswith("__")}
     assert sorted(set(_members()) - known) == []
 
 

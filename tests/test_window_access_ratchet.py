@@ -293,6 +293,5 @@ def test_the_scan_reads_tracked_files_only(tmp_path: Path) -> None:
     (tmp_path / "engine" / "tracked.py").write_text("def f(window): return getattr(window, 'x')\n", encoding="utf-8")
     git("init", "-q")
     git("add", "engine/tracked.py")
-    git("commit", "-q", "-m", "x")
     (tmp_path / "engine" / "stray.py").write_text("def g(window): return getattr(window, 'y')\n", encoding="utf-8")
     assert [p.name for p in _files(tmp_path)] == ["tracked.py"]
