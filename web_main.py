@@ -62,20 +62,21 @@ def create_window(*, config: EngineConfig, config_path: str) -> _WindowProto:
 
 
 def _resolve_initial_scene(window: _WindowProto, config: EngineConfig) -> tuple[str, str | None]:
-    initial_scene = config.main_menu_scene if config.main_menu_scene else config.start_scene
-    spawn_id = None
+    from engine.game_runtime.scene_flow import resolve_game_start_scene, world_start_scene  # noqa: PLC0415
+
     wc = getattr(window, "world_controller", None)
-    if wc is not None:
-        start_key = wc.get_start_scene_key()
-        path = wc.get_scene_path(start_key) if start_key else None
-        if path:
-            initial_scene = path
-            spawn_id = wc.get_start_spawn()
-            window.game_state_controller.set_var("world_id", wc.id)
-            window.game_state_controller.set_var("world_scene_key", start_key)
-            if spawn_id:
-                window.set_next_spawn_point(spawn_id)
-    return initial_scene, spawn_id
+    # (the web entry's own order, as before: the world's start room, with its spawn, when it names a real one; else the
+    # menu room, else config.start_scene. ``scene_flow.start_game`` puts the menu room first: not changed here. The start
+    # room itself is the one rule, resolve_game_start_scene)
+    if wc is None or world_start_scene(wc) is None:
+        return config.main_menu_scene or resolve_game_start_scene(engine_config=config, world_controller=wc) or "", None
+    start_key = wc.get_start_scene_key()
+    spawn_id = wc.get_start_spawn()
+    window.game_state_controller.set_var("world_id", wc.id)
+    window.game_state_controller.set_var("world_scene_key", start_key)
+    if spawn_id:
+        window.set_next_spawn_point(spawn_id)
+    return resolve_game_start_scene(engine_config=config, world_controller=wc) or "", spawn_id
 
 
 def main() -> None:

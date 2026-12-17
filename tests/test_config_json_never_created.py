@@ -123,3 +123,71 @@ def test_game_window_switch_project_reaches_the_switch(tmp_path: Path) -> None:
     result = GameWindow.switch_project(as_any(SimpleNamespace()), str(folder))
     assert result.ok is False and "isn't a Mesh project" in str(result.error)
     assert GameWindow.switch_project(as_any(SimpleNamespace()), "").error is None
+
+
+# --- the tour under another owner's lock, and under the window's own hold (#933 review r2, P4-c)
+def _project(tmp_path: Path, name: str) -> Path:
+    folder = tmp_path / name
+    folder.mkdir()
+    (folder / "config.json").write_text(json.dumps({"title": name}), encoding="utf-8")
+    return folder
+
+
+def _tour_in(folder: Path, hold: object | None) -> tuple[object, SimpleNamespace]:
+    from engine.editor.editor_first_launch_tour_controller import EditorTourController
+
+    window = _window(folder, "config.json")
+    window.engine_config.tour_completed = False
+    window.project_ownership = hold
+    return EditorTourController(SimpleNamespace(window=window, config=None)), window
+
+
+def test_the_tour_under_another_owners_lock_writes_nothing_and_says_why(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import patch
+
+    from engine import project_ownership as po
+
+    folder = _project(tmp_path, "A")
+    monkeypatch.chdir(folder)
+    before = (folder / "config.json").read_bytes()
+    studio = po.acquire(folder, po.STUDIO)  # (another owner: Studio has the project)
+    try:
+        with patch("engine.editor.editor_first_launch_tour_controller.logger.info") as said:
+            tour, window = _tour_in(folder, None)
+            getattr(tour, "skip")()  # (no error)
+    finally:
+        studio.release()
+    assert (folder / "config.json").read_bytes() == before
+    assert window.engine_config.tour_completed is True  # (this session's)
+    said.assert_called_once()
+    assert "Mesh Studio has this project open" in str(said.call_args.args[1]), said.call_args
+
+
+def test_the_tour_reuses_the_windows_own_hold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine import project_ownership as po
+
+    folder = _project(tmp_path, "B")
+    monkeypatch.chdir(folder)
+    hold = po.acquire(folder, po.EDITOR)
+    try:
+        tour, _w = _tour_in(folder, hold)
+        getattr(tour, "skip")()
+        assert hold.held  # (no second lock was taken, none was released)
+    finally:
+        hold.release()
+    assert json.loads((folder / "config.json").read_text(encoding="utf-8"))["tour_completed"] is True
+
+
+def test_the_tour_under_a_hold_of_another_project_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine import project_ownership as po
+
+    mine, other = _project(tmp_path, "C"), _project(tmp_path, "D")
+    monkeypatch.chdir(other)
+    before = (other / "config.json").read_bytes()
+    hold = po.acquire(mine, po.EDITOR)
+    try:
+        tour, _w = _tour_in(other, hold)
+        getattr(tour, "complete")()
+    finally:
+        hold.release()
+    assert (other / "config.json").read_bytes() == before

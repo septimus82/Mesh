@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NoReturn
 
 from engine.logging_tools import get_logger
@@ -12,6 +13,7 @@ from engine.scene_transition_policy_model import (
 
 if TYPE_CHECKING:
     from engine.game import GameWindow
+    from engine.save_manager import SaveManager
 
 
 logger = get_logger(__name__)
@@ -29,35 +31,20 @@ def resolve_game_start_scene(
   ``engine_config.start_scene`` so engine/default worlds cannot leak in.
     """
     cfg_scene = str(getattr(engine_config, "start_scene", "") or "").strip() or None
-    return _world_start_scene(world_controller) or cfg_scene
+    from engine.world_controller import choose_start_scene  # noqa: PLC0415
+
+    return choose_start_scene(world_start_scene(world_controller), cfg_scene)
 
 
-def _world_start_scene(world_controller: Any | None) -> str | None:
+def world_start_scene(world_controller: Any | None) -> str | None:
     """The world's start room, if it names one that exists under the content roots."""
-    if world_controller is None:
-        return None
-    getter = getattr(world_controller, "get_start_scene_key", None)
-    start_key = getter() if callable(getter) else None
-    if not start_key:
-        return None
+    from engine.world_controller import real_start_scene  # noqa: PLC0415
 
-    path_getter = getattr(world_controller, "get_scene_path", None)
-    if not callable(path_getter):
-        return None
+    def is_real(path: str) -> bool:
+        resolved = resolve_path(path)
+        return resolved.exists() and is_path_under_content_roots(resolved)
 
-    try:
-        world_scene = str(path_getter(start_key) or "").strip() or None
-    except Exception:
-        return None
-
-    if not world_scene:
-        return None
-
-    resolved = resolve_path(world_scene)
-    if not resolved.exists() or not is_path_under_content_roots(resolved):
-        return None
-
-    return world_scene
+    return real_start_scene(world_controller, is_real)
 
 
 def start_game(window: "GameWindow", config: Any) -> dict[str, Any]:
@@ -87,7 +74,7 @@ def _enter_start_room(window: "GameWindow", config: Any) -> dict[str, Any]:
     if getattr(config, "main_menu_scene", None):
         return window.load_scene(config.main_menu_scene)
     wc = getattr(window, "world_controller", None)
-    world_start = _world_start_scene(wc)
+    world_start = world_start_scene(wc)
     if world_start is None or wc is None:  # (no world, or its start room isn't there: nor is its spawn)
         return window.load_scene(config.start_scene)
     window.game_state_controller.set_var("world_id", wc.id)
@@ -190,3 +177,77 @@ def warp_to_scene(window: "GameWindow", scene_path: str) -> None:
     """Debug: Warp to a specific scene."""
     logger.info("[Mesh][Debug] Warping to %s...", scene_path)
     request_scene_change(window, scene_path)
+
+
+# ---------------------------------------------------------------------------------------------------- game flow
+# (TD3-T2a-3) How a game session starts, continues and resets, in one place. Every New Game (the main-menu overlay, the
+# main-menu behaviour, a project switch), Continue (both menus, the pause menu's Load, the quick-load action) and session
+# reset (Studio's Play and Stop) goes through these. Each takes only the window; none holds state. It is here, with the
+# start-room rule, because a module of its own joined the import cycle (it may only shrink).
+#  - reset_session: ``game_state_controller.reset_session`` (what it clears is there).
+#  - new_game: reset, then ask for the project's start room (``resolve_game_start_scene``: the world's, else config's).
+#    A reset that fails refuses the new game (MAIN-001): the caller shows it.
+#  - continue_game: load a save into the same session (no reset, by design).
+
+@dataclass(frozen=True)
+class NewGameResult:
+    """``refused``: the session could not be reset (logged and reported; nothing started). ``started``: a start room was
+    asked for (False when the project has none, or the window can't)."""
+
+    refused: bool = False
+    started: bool = False
+
+
+def reset_session(window: GameWindow) -> None:
+    """A new game session's reset (``engine.game_state_controller.reset_session``); raises if the game state can't be
+    replaced, with the game it found left as it was."""
+    from engine.game_state_controller import reset_session as reset  # noqa: PLC0415
+
+    reset(window)
+
+
+def reset_refusing(window: GameWindow, *, source: str = "engine.ui_overlays.main_menu_overlay") -> bool:
+    """``reset_session`` for a New Game: False, logged and reported (``source`` names the caller), when the game state
+    can't be replaced: the old game must not go on as a "new" one (MAIN-001)."""
+    try:
+        reset_session(window)
+    except Exception as exc:  # (any failure refuses the new game: the caller shows it; logged, reported)
+        logger.exception("[Mesh][MainMenu] New game refused: the game state could not be reset")
+        from engine.diagnostics import error as diag_error  # noqa: PLC0415
+
+        diag_error("main_menu.new_game_refused",
+                   f"New Game refused: the last game's state could not be cleared ({type(exc).__name__}: {exc})", source)
+        return False
+    return True
+
+
+def request_start_scene(window: GameWindow) -> bool:
+    """Ask for the project's start room on the next frame; False when it has none (or the window can't)."""
+    target_scene = resolve_game_start_scene(
+        engine_config=getattr(window, "engine_config", None),
+        world_controller=getattr(window, "world_controller", None),
+    )
+    requester = getattr(window, "request_scene_change", None)
+    if callable(requester) and target_scene is not None:
+        requester(target_scene)
+        try:  # (a New Game's fade-out holds the event queue: S12-D2)
+            from engine.scene_runtime.transitions import mark_new_game_fade  # noqa: PLC0415
+
+            mark_new_game_fade(window.scene_controller)
+        except AttributeError:
+            pass  # (a window with no scene controller, as a test stub: no fade to mark)
+        return True
+    return False
+
+
+def new_game(window: GameWindow, *, source: str = "engine.ui_overlays.main_menu_overlay") -> NewGameResult:
+    """Start a new game: reset the session, then ask for the start room."""
+    if not reset_refusing(window, source=source):
+        return NewGameResult(refused=True)
+    return NewGameResult(started=request_start_scene(window))
+
+
+def continue_game(saves: "SaveManager", slot: str) -> bool:
+    """Load ``slot`` into this session (``SaveManager.load_game``: True when it loaded; it gets only the save manager).
+    Raises what the load raises."""
+    return bool(saves.load_game(slot))

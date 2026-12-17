@@ -140,8 +140,11 @@ def _run_debug_bundle(repo_root: Path, out_path: Path, *, deterministic: bool = 
 
     try:
         replay_service = build_replay_service()
-        with suppress_stdout():
-            window.load_scene(config.start_scene)
+        from engine.game_runtime.scene_flow import resolve_game_start_scene  # noqa: PLC0415
+
+        with suppress_stdout():  # (the room the game starts in, the one rule: the export check above agrees with it)
+            window.load_scene(resolve_game_start_scene(engine_config=config, world_controller=window.world_controller)
+                              or config.start_scene)
         payload = replay_service.build_debug_bundle_payload(
             window=window,
             editor=None,

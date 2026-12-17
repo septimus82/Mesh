@@ -264,7 +264,7 @@ class MainMenuOverlay(UIElement):
             return False
         self._continue_found = False  # (the other project's saves)
         if result.other_project:
-            if result.reset_failed:  # (on the menu itself, as New Game's refusal: see ``_reset_session``)
+            if result.reset_failed:  # (on the menu itself, as New Game's refusal: see ``_handle_start_game_impl``)
                 self._start_error = _RESET_REFUSED
                 self.state, self._cache_valid = "main", False
             else:
@@ -674,10 +674,12 @@ class MainMenuOverlay(UIElement):
         manager, slot = getattr(self.window, "save_manager", None), self._continue_slot
         if manager is None or slot is None:
             return
+        from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
+
         try:
-            if self._confirm_unsaved_action("Load Game", lambda: manager.load_game(slot)):
+            if self._confirm_unsaved_action("Load Game", lambda: continue_game(manager, slot)):
                 return
-            loaded = manager.load_game(slot)
+            loaded = continue_game(manager, slot)
         except Exception as exc:
             logger.exception("[Mesh][MainMenu] %s", "Couldn't continue")
             self._continue_failed("Couldn't continue", exc)
@@ -704,30 +706,16 @@ class MainMenuOverlay(UIElement):
         return False
 
     def _handle_start_game_impl(self) -> None:
-        if not self._reset_session():
-            return  # (the menu stays open, the refusal on its title screen; the log and the diagnostics have it too)
-        if self._request_start_scene():
-            self.close()
+        from ..game_runtime.scene_flow import new_game  # noqa: PLC0415
 
-    def _request_start_scene(self) -> bool:
-        """Alias of ``engine.projects.request_start_scene``: ask for the project's start scene on the next frame;
-        False when it has none (or the window can't)."""
-        from ..projects import request_start_scene  # noqa: PLC0415
-
-        return request_start_scene(self.window)
-
-    def _reset_session(self) -> bool:
-        """What a new game starts with (``engine.projects.reset_game_session``); False, shown on the menu itself
-        (drawn over the HUD, so a toast would be hidden), when the game state can't be replaced: the old game must not
-        go on as a "new" one (MAIN-001)."""
-        from ..projects import reset_game_session  # noqa: PLC0415
-
-        if not reset_game_session(self.window):
+        result = new_game(self.window)
+        if result.refused:  # (on the menu itself, drawn over the HUD, so a toast would be hidden; the log and the diagnostics have it too)
             self._start_error = _RESET_REFUSED
             self.state, self._cache_valid = "main", False
-            return False
+            return
         self._start_error = ""
-        return True
+        if result.started:
+            self.close()
 
     def _rebuild_text_cache(self, left: float, top: float) -> None:
         self._text_lines.clear()

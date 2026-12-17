@@ -1,7 +1,32 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
+
+
+def choose_start_scene(world_scene: str | None, config_scene: str | None) -> str | None:
+    """THE start-room rule (owner decision 2026-12-17, "world first, everywhere"): the world's start room when it names a
+    real one, else ``config.start_scene``. Every engine path that starts a game and the export check call this (here, in
+    a module with no engine imports, because the runtime-only entry may not import the runtime package). Studio's
+    ``start_key`` ("world, else first room") is the authoring concept, not this; ``mesh_net`` keeps its own."""
+    return world_scene or config_scene
+
+
+def real_start_scene(world: Any | None, is_real: Callable[[str], bool]) -> str | None:
+    """The world's start room's path when ``is_real(path)`` says a room is there (the caller's test: it exists under the
+    project's content roots), else None: no world, no start room named, or a room that isn't there."""
+    if world is None:
+        return None
+    getter = getattr(world, "get_start_scene_key", None)
+    start_key = getter() if callable(getter) else None
+    path_getter = getattr(world, "get_scene_path", None)
+    if not start_key or not callable(path_getter):
+        return None
+    try:
+        path = str(path_getter(start_key) or "").strip() or None
+    except (KeyError, AttributeError, TypeError, ValueError):  # (a world that can't answer names no start room: fall back)
+        return None
+    return path if path and is_real(path) else None
 
 
 @dataclass
