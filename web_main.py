@@ -65,8 +65,9 @@ def _resolve_initial_scene(window: _WindowProto, config: EngineConfig) -> tuple[
     from engine.game_runtime.scene_flow import resolve_game_start_scene, world_start_scene  # noqa: PLC0415
 
     wc = getattr(window, "world_controller", None)
-    # (as scene_flow.start_game: the world's start room, with its spawn, when it names a real one; else the menu room,
-    # else config.start_scene. The one start-room rule: resolve_game_start_scene)
+    # (the web entry's own order, as before: the world's start room, with its spawn, when it names a real one; else the
+    # menu room, else config.start_scene. ``scene_flow.start_game`` puts the menu room first: not changed here. The start
+    # room itself is the one rule, resolve_game_start_scene)
     if wc is None or world_start_scene(wc) is None:
         return config.main_menu_scene or resolve_game_start_scene(engine_config=config, world_controller=wc) or "", None
     start_key = wc.get_start_scene_key()

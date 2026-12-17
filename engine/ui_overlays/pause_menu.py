@@ -773,10 +773,10 @@ class PauseMenu(UIElement):
         return True
 
     def _load_slot(self, slot_name: str) -> bool:
-        if self._confirm_unsaved_action("Load Game", lambda: self.window.save_manager.load_game(slot_name)):
-            return True
         from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
 
+        if self._confirm_unsaved_action("Load Game", lambda: continue_game(self.window.save_manager, slot_name)):
+            return True
         continue_game(self.window.save_manager, slot_name)
         set_paused(self.window, False, "pause menu resume")
         self.visible = False

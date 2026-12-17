@@ -203,10 +203,10 @@ class MainMenuBehaviour(Behaviour):
             return
         slot = self.save_slots[self.selected_save_index]
         print(f"[Mesh][MainMenu] Loading slot '{slot}'...")
-        if self._confirm_unsaved_action("Load Game", lambda: self.window.save_manager.load_game(slot)):
-            return
         from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
 
+        if self._confirm_unsaved_action("Load Game", lambda: continue_game(self.window.save_manager, slot)):
+            return
         if not continue_game(self.window.save_manager, slot):
             print(f"[Mesh][MainMenu] Failed to load slot '{slot}'")
 

@@ -94,6 +94,18 @@ def test_the_runtime_only_entry_starts_in_the_worlds_room_but_an_explicit_scene_
     assert requested(scene_path=A) == A
 
 
+@pytest.mark.parametrize("broken", ["[1, 2]", "42", "{}", '{"scenes": 3}', "not json"])
+def test_the_runtime_only_entry_falls_back_to_config_when_the_world_is_broken(project: Path, tmp_path: Path, broken: str) -> None:
+    """#934 review P3-3: the game logs a world it can't read and starts config.start_scene; so does this entry."""
+    from engine.runtime_only.entry import run_runtime_scene
+
+    config = json.loads((project / "config.json").read_text(encoding="utf-8"))
+    (project / config["world_file"]).write_text(broken, encoding="utf-8")
+    artifact = tmp_path / "diag.json"
+    code = run_runtime_scene(config_path=str(project / "config.json"), diagnostics_artifact=str(artifact), quiet=True)
+    assert json.loads(artifact.read_text(encoding="utf-8"))["context"]["scene_requested"] == A and code == 0
+
+
 def test_the_web_entry_starts_in_the_worlds_room(project: Path) -> None:
     """At base the web entry asked the world for the room without checking that it exists; both agree on a real one."""
     import web_main
@@ -145,8 +157,9 @@ def test_continue_game_loads_the_slot_into_the_session() -> None:
 
 
 def test_every_new_game_and_reset_goes_through_game_flow() -> None:
-    """The call-site table of TD3-T2a-3, as a contract: nothing but ``engine.game_runtime.scene_flow`` (and the reset's own module)
-    calls ``game_state_controller.reset_session`` or builds a New Game's start-room request by itself."""
+    """The call-site table of TD3-T2a-3, as a contract: nothing under ``engine/`` but ``engine.game_runtime.scene_flow`` (and
+    the reset's own module) imports ``game_state_controller.reset_session``. (The start-room rule is checked by the path
+    tests above.)"""
     repo = Path(__file__).resolve().parents[1]
     allowed = {"engine/game_runtime/scene_flow.py", "engine/game_state_controller.py"}
     found = []

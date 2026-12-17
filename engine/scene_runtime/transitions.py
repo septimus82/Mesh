@@ -75,6 +75,20 @@ def fade_target(controller: Any) -> list[Any] | None:
     return target if target is not None and getattr(overlay, "is_fading_out", False) else None
 
 
+def mark_new_game_fade(controller: Any) -> None:
+    """A New Game's fade-out is running (called by ``scene_flow.request_start_scene`` right after it asked for the start
+    room): remember which fade, so that only this fade holds the event queue (S12-D2). Nothing is marked when the change
+    wasn't faded; a later request that retargets the fade keeps the mark, a fade that ends clears it."""
+    controller._fade_new_game = fade_target(controller)
+
+
+def new_game_fade_running(controller: Any) -> bool:
+    """The fade-out running now is a New Game's (or a project switch's): its old room and its new game must not hear each
+    other's events. Not a door, a respawn, a console warp or any other same-game room change."""
+    target = fade_target(controller)
+    return target is not None and getattr(controller, "_fade_new_game", None) is target
+
+
 def drop_old_room_events(window: GameWindow | None) -> list[Any] | None:
     """Before a room loads: the events the room being left queued are dropped; a new game's own (the session reset's,
     ``window._mesh_session_events``: its quests starting) are kept for the new room (S4-D4). Both the queued change and a
@@ -130,9 +144,12 @@ def _try_fade_scene_change(controller: Any, scene_path: str, spawn_id: str | Non
         try:
             if controller._fade_target is target:  # (a load since made this change stale: only the fade-in remains)
                 controller._fade_target = None
-                if not getattr(controller, "_carry_player_hp", False):  # (a menu / load / New Game change, not a door)
-                    drop_old_room_events(window)
-                perform_scene_change(controller, str(target[0]), spawn_id=target[1])
+                waiting = None
+                if getattr(controller, "_fade_new_game", None) is target:  # (a New Game's fade: it held the queue)
+                    controller._fade_new_game = None
+                    waiting = drop_old_room_events(window)
+                if not perform_scene_change(controller, str(target[0]), spawn_id=target[1]) and waiting is not None and window is not None:
+                    window._mesh_event_queue = waiting  # refused: the room that runs on keeps its events (C-05a)
         finally:  # (also when the load raised: the screen comes back; and not over a change asked for during the load)
             if not overlay.is_fading_out:
                 overlay.start_fade_in(fade_in_s, after_load=True)
@@ -167,17 +184,18 @@ def _fade_durations(controller: Any) -> tuple[float, float]:
     return (max(0.0, fade_out), max(0.0, fade_in))
 
 
-def perform_scene_change(controller: SceneController, scene_path: str, spawn_id: str | None = None) -> None:
-    """Load a new scene immediately and apply the requested spawn."""
+def perform_scene_change(controller: SceneController, scene_path: str, spawn_id: str | None = None) -> bool:
+    """Load a new scene immediately and apply the requested spawn. False when nothing was loaded (no scene, or the room
+    was refused and the room that was left runs on)."""
     if not str(scene_path or "").strip():
-        return
+        return False
     from .reload_check import RoomEntryError, report
 
     try:
         controller.load_scene(scene_path)
     except RoomEntryError as err:  # (D3: refused, or undone and the room that was left entered again: told why)
         report(controller, err)
-        return
+        return False
 
     wc = getattr(controller.window, "world_controller", None)
     gs = getattr(controller.window, "game_state_controller", None)
@@ -200,6 +218,7 @@ def perform_scene_change(controller: SceneController, scene_path: str, spawn_id:
             gs.set_var("last_spawn_id", spawn_id)
         except Exception as exc:
             logger.warning("Failed to persist last scene vars: %s", exc, exc_info=True)
+    return True
 
 
 def reload_scene(controller: SceneController, new_path: str | None = None) -> bool:

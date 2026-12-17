@@ -132,3 +132,49 @@ def test_a_door_fade_still_delivers_the_old_rooms_events_while_it_fades_out(
     window.emit_event(MeshEvent(type="s12_door_event", payload={}))
     window.on_update(1 / 60)
     assert ("s12_door_event", "the old room") in delivered, delivered
+
+
+def test_a_respawn_through_a_fade_still_delivers_the_defeat_events(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#934 review P1-1: the S12-D2 hold is a New Game's. A defeat's respawn is the same game: ``player_defeated`` and an
+    event the old room emits during the fade-out reach the game state and the behaviours, as before. (With the hold keyed
+    on every non-door fade, neither was ever delivered.)"""
+    from engine.events import MeshEvent
+    from engine.game_runtime.defeat import player_defeated
+
+    window.engine_config.scene_fade_enabled = True
+    window.engine_config.defeat_mode = "respawn"
+    handled: list[str] = []
+    behaviours: list[str] = []
+    handle = window.game_state_controller.handle_event
+    deliver = window.scene_controller._deliver_events_to_behaviours
+    monkeypatch.setattr(window.game_state_controller, "handle_event", lambda e: (handled.append(e.type), handle(e))[1])
+    monkeypatch.setattr(window.scene_controller, "_deliver_events_to_behaviours",
+                        lambda events: (behaviours.extend(e.type for e in events), deliver(events))[1])
+    assert player_defeated(window) is True
+    window.emit_event(MeshEvent(type="s12_died_in_the_fade", payload={}))
+    for _ in range(90):
+        window.on_update(1 / 60)
+    for seen in (handled, behaviours):
+        assert "player_defeated" in seen and "s12_died_in_the_fade" in seen, seen
+
+
+def test_a_new_game_fade_whose_room_is_refused_gives_the_old_room_its_events_back(
+        window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#934 review P2-1: the held events are the room that runs on's when the load is refused (as the queued path does)."""
+    from engine.events import MeshEvent
+    from engine.scene_runtime import transitions
+    from engine.ui_overlays.main_menu_overlay import MainMenuOverlay
+
+    window.engine_config.scene_fade_enabled = True
+    seen: list[str] = []
+    deliver = window.scene_controller._deliver_events_to_behaviours
+    monkeypatch.setattr(window.scene_controller, "_deliver_events_to_behaviours",
+                        lambda events: (seen.extend(e.type for e in events), deliver(events))[1])
+    monkeypatch.setattr(transitions, "perform_scene_change", lambda *_a, **_k: False)  # (the load is refused)
+    menu = MainMenuOverlay(window)
+    menu.visible, menu.state = True, "main"
+    menu._handle_start_game_impl()
+    window.emit_event(MeshEvent(type="s12_old_room_event_kept", payload={}))
+    for _ in range(90):
+        window.on_update(1 / 60)
+    assert "s12_old_room_event_kept" in seen, seen

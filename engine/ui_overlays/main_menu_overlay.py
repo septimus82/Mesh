@@ -264,7 +264,7 @@ class MainMenuOverlay(UIElement):
             return False
         self._continue_found = False  # (the other project's saves)
         if result.other_project:
-            if result.reset_failed:  # (on the menu itself, as New Game's refusal: see ``_reset_session``)
+            if result.reset_failed:  # (on the menu itself, as New Game's refusal: see ``_handle_start_game_impl``)
                 self._start_error = _RESET_REFUSED
                 self.state, self._cache_valid = "main", False
             else:
@@ -677,7 +677,7 @@ class MainMenuOverlay(UIElement):
         from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
 
         try:
-            if self._confirm_unsaved_action("Load Game", lambda: manager.load_game(slot)):
+            if self._confirm_unsaved_action("Load Game", lambda: continue_game(manager, slot)):
                 return
             loaded = continue_game(manager, slot)
         except Exception as exc:

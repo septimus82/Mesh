@@ -299,7 +299,7 @@ def _start_scene(cfg: Any) -> str | None:
             path = resolve_path(world_file)
             if path.exists():
                 world = WorldController(migrate_payload("world", json.loads(path.read_text(encoding="utf-8"))))
-        except (OSError, ValueError):
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):  # (as the game: a broken world is not a start room)
             print(f"[Mesh][RuntimeOnly] The world '{world_file}' can't be read: starting from config.start_scene")
 
     def is_real(room: str) -> bool:
