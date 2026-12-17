@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.ui_overlays.theme import EDITOR_THEME
 from engine.ui_overlays.widgets import Rect, TextInput
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 @dataclass(frozen=True)
@@ -15,12 +18,12 @@ class FormColors:
     button: tuple[int, int, int, int]
 
 
-def compute_database_form_layout(window: Any, controller: Any, panel_gap: float) -> tuple[Rect, Rect]:
+def compute_database_form_layout(window: EditorWindow, controller: Any, panel_gap: float) -> tuple[Rect, Rect]:
     from engine.editor.editor_dock_query import get_effective_dock_widths  # noqa: PLC0415
     from engine.editor.editor_shell_layout import compute_editor_shell_layout  # noqa: PLC0415
 
-    window_w = int(getattr(window, "width", 1280) or 1280)
-    window_h = int(getattr(window, "height", 720) or 720)
+    window_w = int(window.width or 1280)
+    window_h = int(window.height or 720)
     left_w, right_w = get_effective_dock_widths(controller, window_w)
     layout = compute_editor_shell_layout(window_w, window_h, left_w, right_w)
 

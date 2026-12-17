@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.editor.editor_actions_parts._shared import _get_editor
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 __all__ = [
     "_reveal_current_in_project_explorer",
@@ -52,7 +55,7 @@ __all__ = [
 ]
 
 
-def _reveal_current_in_project_explorer(window: Any) -> None:
+def _reveal_current_in_project_explorer(window: EditorWindow) -> None:
     """Reveal current scene or selected entity asset in Project Explorer."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -62,7 +65,7 @@ def _reveal_current_in_project_explorer(window: Any) -> None:
         revealer()
 
 
-def _copy_project_explorer_path(window: Any) -> None:
+def _copy_project_explorer_path(window: EditorWindow) -> None:
     """Copy the selected Project Explorer row path to clipboard."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -81,7 +84,7 @@ def _copy_project_explorer_path(window: Any) -> None:
         editor.file_ops.copy_selected_path()
 
 
-def _copy_project_explorer_common_parent(window: Any) -> None:
+def _copy_project_explorer_common_parent(window: EditorWindow) -> None:
     """Copy common parent folder from Project Explorer selection."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -97,7 +100,7 @@ def _copy_project_explorer_common_parent(window: Any) -> None:
         copier(paths)
 
 
-def _project_explorer_select_all(window: Any) -> None:
+def _project_explorer_select_all(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
         return
@@ -106,7 +109,7 @@ def _project_explorer_select_all(window: Any) -> None:
         project_ctrl.select_all()
 
 
-def _project_explorer_clear_selection(window: Any) -> None:
+def _project_explorer_clear_selection(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
         return
@@ -115,7 +118,7 @@ def _project_explorer_clear_selection(window: Any) -> None:
         project_ctrl.clear_selection()
 
 
-def _project_explorer_invert_selection(window: Any) -> None:
+def _project_explorer_invert_selection(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
         return
@@ -124,7 +127,7 @@ def _project_explorer_invert_selection(window: Any) -> None:
         project_ctrl.invert_selection()
 
 
-def _project_explorer_delete_selected(window: Any) -> None:
+def _project_explorer_delete_selected(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
         return
@@ -133,7 +136,7 @@ def _project_explorer_delete_selected(window: Any) -> None:
         deleter()
 
 
-def _project_explorer_context_menu_open(window: Any) -> None:
+def _project_explorer_context_menu_open(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None:
         return
@@ -142,7 +145,7 @@ def _project_explorer_context_menu_open(window: Any) -> None:
         opener()
 
 
-def _project_explorer_context_menu_close(window: Any) -> None:
+def _project_explorer_context_menu_close(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None:
         return
@@ -154,7 +157,7 @@ def _project_explorer_context_menu_close(window: Any) -> None:
         closer(editor)
 
 
-def _project_explorer_context_menu_move(window: Any, delta: int) -> None:
+def _project_explorer_context_menu_move(window: EditorWindow, delta: int) -> None:
     editor = _get_editor(window)
     if editor is None:
         return
@@ -166,15 +169,15 @@ def _project_explorer_context_menu_move(window: Any, delta: int) -> None:
         mover(delta)
 
 
-def _action_project_explorer_context_menu_up(window: Any) -> None:
+def _action_project_explorer_context_menu_up(window: EditorWindow) -> None:
     _project_explorer_context_menu_move(window, -1)
 
 
-def _action_project_explorer_context_menu_down(window: Any) -> None:
+def _action_project_explorer_context_menu_down(window: EditorWindow) -> None:
     _project_explorer_context_menu_move(window, 1)
 
 
-def _project_explorer_context_menu_activate(window: Any) -> None:
+def _project_explorer_context_menu_activate(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None:
         return
@@ -186,7 +189,7 @@ def _project_explorer_context_menu_activate(window: Any) -> None:
         activator(editor)
 
 
-def _safe_rename_selected_asset(window: Any) -> None:
+def _safe_rename_selected_asset(window: EditorWindow) -> None:
     """Initiate inline rename for selected Project Explorer asset.
 
     Uses the new inline rename UX via ProjectExplorerController.
@@ -216,7 +219,7 @@ def _safe_rename_selected_asset(window: Any) -> None:
         project_ctrl.begin_inline_rename(old_path)
 
 
-def _safe_move_selected_asset(window: Any) -> None:
+def _safe_move_selected_asset(window: EditorWindow) -> None:
     """Initiate safe move for selected Project Explorer asset.
     
     Prompts for destination folder (currently strictly requires UI implementation or test harness).
@@ -250,7 +253,7 @@ def _safe_move_selected_asset(window: Any) -> None:
     _emit_feedback(window, "Safe Move: Select specific folder logic pending UI", severity="warning")
 
 
-def _safe_move_selected_assets(window: Any) -> None:
+def _safe_move_selected_assets(window: EditorWindow) -> None:
     """Initiate safe move for multiple selected Project Explorer assets."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -273,7 +276,7 @@ def _safe_move_selected_assets(window: Any) -> None:
         prompter(lambda dest: editor.file_ops.request_safe_move_refactor(dest))
 
 
-def _enabled_safe_move_refactor(controller: Any, window: Any) -> bool:
+def _enabled_safe_move_refactor(controller: Any, window: EditorWindow) -> bool:
     """Enabled if we can move file (legacy) or folder/multi (v2)."""
     # Base check for project explorer focus/selection
     editor = _get_editor(window)
@@ -288,7 +291,7 @@ def _enabled_safe_move_refactor(controller: Any, window: Any) -> bool:
     return bool(ops.can_safe_move_selected_asset() or ops.can_safe_move_selected_assets_folder())
 
 
-def _safe_move_refactor_wrapper(window: Any) -> None:
+def _safe_move_refactor_wrapper(window: EditorWindow) -> None:
     """Dispatch to Legacy or V2 move depending on selection."""
     editor = _get_editor(window)
     if not editor:
@@ -322,7 +325,7 @@ def _safe_move_refactor_wrapper(window: Any) -> None:
 # --- Inline Rename Action Handlers ---
 
 
-def _enabled_inline_rename_active(_controller: Any, window: Any) -> bool:
+def _enabled_inline_rename_active(_controller: Any, window: EditorWindow) -> bool:
     """Check if inline rename is active in Project Explorer."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -335,7 +338,7 @@ def _enabled_inline_rename_active(_controller: Any, window: Any) -> bool:
     return getattr(project_ctrl, "inline_rename_active", False) is True
 
 
-def _inline_rename_commit(window: Any) -> None:
+def _inline_rename_commit(window: EditorWindow) -> None:
     """Commit the inline rename and perform the actual file rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -363,7 +366,7 @@ def _inline_rename_commit(window: Any) -> None:
              file_ops.rename_selected_asset(new_name)
 
 
-def _emit_feedback(window: Any, message: str, *, severity: str) -> None:
+def _emit_feedback(window: EditorWindow, message: str, *, severity: str) -> None:
     editor = _get_editor(window)
     feedback = getattr(editor, "feedback", None) if editor is not None else None
     method = getattr(feedback, severity, None) if feedback is not None else None
@@ -376,7 +379,7 @@ def _emit_feedback(window: Any, message: str, *, severity: str) -> None:
         toaster(message, seconds=2.5)
 
 
-def _inline_rename_cancel(window: Any) -> None:
+def _inline_rename_cancel(window: EditorWindow) -> None:
     """Cancel the inline rename operation."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -387,7 +390,7 @@ def _inline_rename_cancel(window: Any) -> None:
         project_ctrl.cancel_inline_rename()
 
 
-def _inline_rename_backspace(window: Any) -> None:
+def _inline_rename_backspace(window: EditorWindow) -> None:
     """Delete character before cursor in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -398,7 +401,7 @@ def _inline_rename_backspace(window: Any) -> None:
         project_ctrl.handle_rename_backspace()
 
 
-def _inline_rename_delete(window: Any) -> None:
+def _inline_rename_delete(window: EditorWindow) -> None:
     """Delete character at cursor in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -409,7 +412,7 @@ def _inline_rename_delete(window: Any) -> None:
         project_ctrl.handle_rename_delete()
 
 
-def _inline_rename_cursor_left(window: Any) -> None:
+def _inline_rename_cursor_left(window: EditorWindow) -> None:
     """Move cursor left in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -420,7 +423,7 @@ def _inline_rename_cursor_left(window: Any) -> None:
         project_ctrl.handle_rename_cursor_left(shift=False)
 
 
-def _inline_rename_cursor_left_extend(window: Any) -> None:
+def _inline_rename_cursor_left_extend(window: EditorWindow) -> None:
     """Move cursor left and extend selection in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -431,7 +434,7 @@ def _inline_rename_cursor_left_extend(window: Any) -> None:
         project_ctrl.handle_rename_cursor_left(shift=True)
 
 
-def _inline_rename_cursor_right(window: Any) -> None:
+def _inline_rename_cursor_right(window: EditorWindow) -> None:
     """Move cursor right in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -442,7 +445,7 @@ def _inline_rename_cursor_right(window: Any) -> None:
         project_ctrl.handle_rename_cursor_right(shift=False)
 
 
-def _inline_rename_cursor_right_extend(window: Any) -> None:
+def _inline_rename_cursor_right_extend(window: EditorWindow) -> None:
     """Move cursor right and extend selection in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -453,7 +456,7 @@ def _inline_rename_cursor_right_extend(window: Any) -> None:
         project_ctrl.handle_rename_cursor_right(shift=True)
 
 
-def _inline_rename_cursor_home(window: Any) -> None:
+def _inline_rename_cursor_home(window: EditorWindow) -> None:
     """Move cursor to start in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -464,7 +467,7 @@ def _inline_rename_cursor_home(window: Any) -> None:
         project_ctrl.handle_rename_cursor_home(shift=False)
 
 
-def _inline_rename_cursor_home_extend(window: Any) -> None:
+def _inline_rename_cursor_home_extend(window: EditorWindow) -> None:
     """Move cursor to start and extend selection in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -475,7 +478,7 @@ def _inline_rename_cursor_home_extend(window: Any) -> None:
         project_ctrl.handle_rename_cursor_home(shift=True)
 
 
-def _inline_rename_cursor_end(window: Any) -> None:
+def _inline_rename_cursor_end(window: EditorWindow) -> None:
     """Move cursor to end in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -486,7 +489,7 @@ def _inline_rename_cursor_end(window: Any) -> None:
         project_ctrl.handle_rename_cursor_end(shift=False)
 
 
-def _inline_rename_cursor_end_extend(window: Any) -> None:
+def _inline_rename_cursor_end_extend(window: EditorWindow) -> None:
     """Move cursor to end and extend selection in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -497,7 +500,7 @@ def _inline_rename_cursor_end_extend(window: Any) -> None:
         project_ctrl.handle_rename_cursor_end(shift=True)
 
 
-def _inline_rename_cursor_word_left(window: Any) -> None:
+def _inline_rename_cursor_word_left(window: EditorWindow) -> None:
     """Move cursor left by word in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -508,7 +511,7 @@ def _inline_rename_cursor_word_left(window: Any) -> None:
         project_ctrl.handle_rename_cursor_word_left(shift=False)
 
 
-def _inline_rename_cursor_word_left_extend(window: Any) -> None:
+def _inline_rename_cursor_word_left_extend(window: EditorWindow) -> None:
     """Move cursor left by word and extend selection in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -519,7 +522,7 @@ def _inline_rename_cursor_word_left_extend(window: Any) -> None:
         project_ctrl.handle_rename_cursor_word_left(shift=True)
 
 
-def _inline_rename_cursor_word_right(window: Any) -> None:
+def _inline_rename_cursor_word_right(window: EditorWindow) -> None:
     """Move cursor right by word in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -530,7 +533,7 @@ def _inline_rename_cursor_word_right(window: Any) -> None:
         project_ctrl.handle_rename_cursor_word_right(shift=False)
 
 
-def _inline_rename_cursor_word_right_extend(window: Any) -> None:
+def _inline_rename_cursor_word_right_extend(window: EditorWindow) -> None:
     """Move cursor right by word and extend selection in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -541,7 +544,7 @@ def _inline_rename_cursor_word_right_extend(window: Any) -> None:
         project_ctrl.handle_rename_cursor_word_right(shift=True)
 
 
-def _inline_rename_delete_prev_word(window: Any) -> None:
+def _inline_rename_delete_prev_word(window: EditorWindow) -> None:
     """Delete previous word in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -552,7 +555,7 @@ def _inline_rename_delete_prev_word(window: Any) -> None:
         project_ctrl.handle_rename_delete_prev_word()
 
 
-def _inline_rename_delete_next_word(window: Any) -> None:
+def _inline_rename_delete_next_word(window: EditorWindow) -> None:
     """Delete next word in inline rename."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -568,7 +571,7 @@ def _inline_rename_delete_next_word(window: Any) -> None:
 # -------------------------------------------------------------------------
 
 
-def _enabled_project_explorer_file_selection(_controller: Any, window: Any) -> bool:
+def _enabled_project_explorer_file_selection(_controller: Any, window: EditorWindow) -> bool:
     """Check if there's a file (not folder) selected in Project Explorer."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -588,7 +591,7 @@ def _enabled_project_explorer_file_selection(_controller: Any, window: Any) -> b
     return can_rename or can_move
 
 
-def _enabled_has_reveal_target(_controller: Any, window: Any) -> bool:
+def _enabled_has_reveal_target(_controller: Any, window: EditorWindow) -> bool:
     """Check if there's a valid reveal target (scene or selected entity asset)."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -609,7 +612,7 @@ def _enabled_has_reveal_target(_controller: Any, window: Any) -> bool:
     return False
 
 
-def _enabled_project_explorer_selection(_controller: Any, window: Any) -> bool:
+def _enabled_project_explorer_selection(_controller: Any, window: EditorWindow) -> bool:
     """Check if there's a selection in Project Explorer."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -634,7 +637,7 @@ def _enabled_project_explorer_selection(_controller: Any, window: Any) -> bool:
     return False
 
 
-def _enabled_project_explorer_active(_controller: Any, window: Any) -> bool:
+def _enabled_project_explorer_active(_controller: Any, window: EditorWindow) -> bool:
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
         return False
@@ -643,7 +646,7 @@ def _enabled_project_explorer_active(_controller: Any, window: Any) -> bool:
     return bool(should_handle_project_explorer_shortcut(editor))
 
 
-def _enabled_project_explorer_context_menu_open(_controller: Any, window: Any) -> bool:
+def _enabled_project_explorer_context_menu_open(_controller: Any, window: EditorWindow) -> bool:
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
         return False

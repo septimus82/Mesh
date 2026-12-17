@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.editor import editor_actions_history as _history_actions
 from engine.editor.editor_dock_query import get_dock_snapshot
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 __all__ = [
     "SHORTCUT_SCOPE_GLOBAL",
@@ -43,7 +46,7 @@ def _is_web_runtime() -> bool:
     return sys.platform == "emscripten" or os.environ.get("PYGBAG") == "1"
 
 
-def _get_editor(window: Any) -> Any | None:
+def _get_editor(window: EditorWindow) -> Any | None:
     return getattr(window, "editor_controller", None) if window is not None else None
 
 
@@ -128,7 +131,7 @@ def _enabled_problems_can_jump(controller: Any, _window: Any) -> bool:
     return is_jump_supported(target)
 
 
-def _enabled_entity_selected(_controller: Any, window: Any) -> bool:
+def _enabled_entity_selected(_controller: Any, window: EditorWindow) -> bool:
     """Check if an entity is selected."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):

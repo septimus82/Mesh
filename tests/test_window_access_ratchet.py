@@ -2,12 +2,15 @@
 
 Two exact baselines that may only fall (lower the constant in the PR that lowers the count):
 
-* ``window`` parameters annotated ``Any`` or not annotated at all;
-* string-named window accesses: ``getattr/hasattr/setattr(window, "<literal>")``.
+* ``window`` parameters annotated ``Any`` or ``object``, or not annotated at all;
+* string-named window accesses: ``getattr/hasattr/setattr(window, "<literal>")``, also spelled ``builtins.getattr(...)``.
 
-Measured by AST over engine/, mesh_cli/, mesh_net/, tooling/ and the root entry scripts, with the same
-rules as the TD3 audit (window names: window, win, game_window, gw; ``x.window`` / ``x._window`` /
-``x.game_window`` attributes count as window objects for the string accesses).
+Measured by AST over the git-tracked files of engine/, mesh_cli/, mesh_net/, tooling/ and the root entry scripts, with the
+same rules as the TD3 audit (window names: window, win, game_window, gw; ``x.window`` / ``x._window`` /
+``x.game_window`` attributes count as window objects for the string accesses). ``window: object`` and
+``builtins.getattr`` are counted so that neither can be used to lower a count without typing anything (#931 P4-2);
+the unit tests at the end prove each spelling is counted. Writing ``window.paused`` anywhere but the one setter fails
+too, also as a tuple target or through an alias of the window.
 """
 
 from __future__ import annotations
@@ -15,30 +18,33 @@ from __future__ import annotations
 import ast
 import functools
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-pytestmark = [pytest.mark.integration]  # (an AST scan of ~1,100 files: ~5 s, kept out of the fast tier's budget)
+pytestmark = [pytest.mark.integration]  # (an AST scan of ~1,300 git-tracked files: ~10 s for the first test, ~15 s for the file; kept out of the fast tier)
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE_LOOSE_WINDOW_PARAMS = 835  # window params annotated Any or unannotated, at TD3-T2b-1; lower only
-BASELINE_STRING_WINDOW_ACCESSES = 1886  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
+BASELINE_LOOSE_WINDOW_PARAMS = 550  # window params annotated Any/object or unannotated, at TD3-T2b-2; lower only
+BASELINE_STRING_WINDOW_ACCESSES = 1825  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
 
 _WINDOW_NAMES = {"window", "win", "game_window", "gw"}
 _PARAM_NAMES = {"window", "win", "game_window"}
+_LOOSE_TYPES = {"Any", "object"}
 _WINDOW_ATTRS = {"window", "_window", "game_window"}
 _ACCESSORS = {"getattr", "hasattr", "setattr"}
-_PAUSED_WRITERS = {"engine/window_pause.py", "engine/game.py"}  # (the setter; the window's own default)
+_PAUSE_SETTER = "engine/window_pause.py"  # the one writer; GameWindow.__init__'s `self.paused: bool = False` is the default
 
 
 def _files() -> list[Path]:
-    out: list[Path] = []
-    for top in ("engine", "mesh_cli", "mesh_net", "tooling"):
-        out.extend(p for p in (ROOT / top).rglob("*.py") if "__pycache__" not in p.parts)
-    out.extend(p for p in (ROOT / n for n in ("main.py", "web_main.py", "mesh_cli.py")) if p.exists())
-    return sorted(out)
+    """The git-tracked .py files of the scanned trees (an untracked scratch file must not move the counts)."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--", "engine", "mesh_cli", "mesh_net", "tooling", "main.py", "web_main.py", "mesh_cli.py"],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout
+    return sorted(ROOT / name for name in listed.split("\0") if name.endswith(".py") and (ROOT / name).exists())
 
 
 @functools.cache
@@ -52,10 +58,38 @@ def _trees() -> tuple[tuple[str, ast.AST], ...]:
     return tuple(out)
 
 
-def _is_window(node: ast.AST) -> bool:
+def _is_window(node: ast.AST, aliases: frozenset[str] = frozenset()) -> bool:
     if isinstance(node, ast.Name):
-        return node.id in _WINDOW_NAMES
+        return node.id in _WINDOW_NAMES or node.id in aliases
     return isinstance(node, ast.Attribute) and node.attr in _WINDOW_ATTRS
+
+
+def _accessor(call: ast.Call) -> str | None:
+    """``getattr`` for ``getattr(...)`` and ``builtins.getattr(...)`` (also hasattr/setattr), else None."""
+    f = call.func
+    if isinstance(f, ast.Name) and f.id in _ACCESSORS:
+        return f.id
+    if isinstance(f, ast.Attribute) and f.attr in _ACCESSORS and isinstance(f.value, ast.Name) and f.value.id == "builtins":
+        return f.attr
+    return None
+
+
+def _measure_tree(rel: str, tree: ast.AST, loose: list[str], named: list[str]) -> None:
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for a in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
+                if a.arg in _PARAM_NAMES and (
+                    a.annotation is None or _LOOSE_TYPES & set(re.findall(r"\w+", ast.unparse(a.annotation)))
+                ):
+                    loose.append(f"{rel}:{node.lineno}")
+        elif (
+            isinstance(node, ast.Call)
+            and _accessor(node) is not None
+            and len(node.args) > 1
+            and _is_window(node.args[0])
+            and isinstance(node.args[1], ast.Constant)
+        ):
+            named.append(f"{rel}:{node.lineno}")
 
 
 @functools.cache
@@ -64,54 +98,83 @@ def measure() -> tuple[list[str], list[str]]:
     loose: list[str] = []
     named: list[str] = []
     for rel, tree in _trees():
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for a in node.args.args + node.args.kwonlyargs:
-                    if a.arg in _PARAM_NAMES and (
-                        a.annotation is None or "Any" in re.findall(r"\w+", ast.unparse(a.annotation))
-                    ):
-                        loose.append(f"{rel}:{node.lineno}")
-            elif (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id in _ACCESSORS
-                and len(node.args) > 1
-                and _is_window(node.args[0])
-                and isinstance(node.args[1], ast.Constant)
-            ):
-                named.append(f"{rel}:{node.lineno}")
+        _measure_tree(rel, tree, loose, named)
     return loose, named
 
 
-def paused_writes() -> list[str]:
-    """``x.paused = ...`` / ``setattr(x, "paused", ...)`` sites (``file:line``) outside the one setter."""
+def _flatten(target: ast.AST) -> list[ast.AST]:
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return [leaf for elt in target.elts for leaf in _flatten(elt)]
+    if isinstance(target, ast.Starred):
+        return _flatten(target.value)
+    return [target]
+
+
+def _paused_writes_in(rel: str, tree: ast.AST) -> list[str]:
+    """``x.paused = ...`` (also as a tuple target, or ``x`` an alias of the window) and ``setattr(x, "paused", ...)``."""
+    if rel == _PAUSE_SETTER:
+        return []
     out: list[str] = []
-    for rel, tree in _trees():
-        if rel in _PAUSED_WRITERS:
+    window_mixin = rel.startswith(("engine/game_parts/", "engine/game_runtime/"))  # (`self` is the window there)
+    aliases = frozenset(  # `w = window` / `w = self.window`: a name bound to the window anywhere in the file
+        t.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign) and _is_window(node.value)
+        for t in node.targets
+        if isinstance(t, ast.Name)
+    )
+    game_init: ast.AST | None = None
+    if rel == "engine/game.py":  # the one other writer: GameWindow.__init__'s default, `self.paused: bool = False`
+        for cls in ast.walk(tree):
+            if isinstance(cls, ast.ClassDef) and cls.name == "GameWindow":
+                game_init = next(
+                    (f for f in cls.body if isinstance(f, ast.FunctionDef) and f.name == "__init__"), None
+                )
+    default_ok = 1
+    for node in ast.walk(tree):
+        targets: list[ast.AST] = []
+        if isinstance(node, ast.Assign):
+            targets = [leaf for t in node.targets for leaf in _flatten(t)]
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+            targets = _flatten(node.target)
+        assigned = any(
+            isinstance(t, ast.Attribute)
+            and t.attr == "paused"
+            and (
+                _is_window(t.value, aliases)
+                or (window_mixin and isinstance(t.value, ast.Name) and t.value.id == "self")
+                or (rel == "engine/game.py" and isinstance(t.value, ast.Name) and t.value.id == "self")
+            )
+            for t in targets
+        )
+        if (
+            assigned
+            and game_init is not None
+            and default_ok
+            and isinstance(node, ast.AnnAssign)
+            and isinstance(node.value, ast.Constant)
+            and node.value.value is False
+            and any(n is node for n in ast.walk(game_init))
+        ):
+            default_ok -= 1
             continue
-        window_mixin = rel.startswith(("engine/game_parts/", "engine/game_runtime/"))  # (`self` is the window there)
-        for node in ast.walk(tree):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(
-                node, (ast.AugAssign, ast.AnnAssign)
-            ) else []
-            assigned = any(
-                isinstance(t, ast.Attribute)
-                and t.attr == "paused"
-                and (_is_window(t.value) or (window_mixin and isinstance(t.value, ast.Name) and t.value.id == "self"))
-                for t in targets
-            )
-            via_setattr = (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id == "setattr"
-                and len(node.args) > 1
-                and _is_window(node.args[0])
-                and isinstance(node.args[1], ast.Constant)
-                and node.args[1].value == "paused"
-            )
-            if assigned or via_setattr:
-                out.append(f"{rel}:{node.lineno}")
+        via_setattr = (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "setattr"
+            and len(node.args) > 1
+            and _is_window(node.args[0], aliases)
+            and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value == "paused"
+        )
+        if assigned or via_setattr:
+            out.append(f"{rel}:{node.lineno}")
     return out
+
+
+def paused_writes() -> list[str]:
+    """Writes of ``window.paused`` (``file:line``) outside the one setter and ``GameWindow.__init__``'s default."""
+    return [site for rel, tree in _trees() for site in _paused_writes_in(rel, tree)]
 
 
 def test_window_paused_has_one_writer() -> None:
@@ -145,3 +208,76 @@ def test_set_paused_sets_a_bool_and_ignores_the_reason() -> None:
     set_paused(window, False, "b")
     assert window.paused is False
     assert window.pause_reason == "b"
+
+
+def _counts(source: str) -> tuple[int, int]:
+    loose: list[str] = []
+    named: list[str] = []
+    _measure_tree("x.py", ast.parse(source), loose, named)
+    return len(loose), len(named)
+
+
+@pytest.mark.parametrize(
+    "source, loose, named",
+    [
+        ("def f(window: Any): pass", 1, 0),
+        ("def f(window): pass", 1, 0),
+        ("def f(window: object): pass", 1, 0),  # (#931 P4-2: `object` is no typing either)
+        ("def f(window: 'object'): pass", 1, 0),
+        ("def f(window, /): pass", 1, 0),  # (positional-only)
+        ("def f(*, window: Any | None = None): pass", 1, 0),
+        ("def f(window: EditorWindow): pass", 0, 0),
+        ("def f(window: GameWindow): pass", 0, 0),
+        ("getattr(window, 'x')", 0, 1),
+        ("builtins.getattr(window, 'x')", 0, 1),  # (#931 P4-2)
+        ("builtins.hasattr(self.window, 'x')", 0, 1),
+        ("builtins.setattr(window, 'x', 1)", 0, 1),
+        ("getattr(window, name)", 0, 0),  # (a computed name is not a literal access)
+        ("window.x", 0, 0),
+    ],
+)
+def test_the_measure_counts_each_spelling(source: str, loose: int, named: int) -> None:
+    assert _counts(source) == (loose, named)
+
+
+@pytest.mark.parametrize(
+    "source, writes",
+    [
+        ("window.paused = True", 1),
+        ("self.window.paused = True", 1),
+        ("a, window.paused = 1, True", 1),  # (#931 P4-1: a tuple target)
+        ("[a, window.paused] = 1, True", 1),
+        ("a, *window.paused = 1, 2", 1),
+        ("w = window\nw.paused = False", 1),  # (an alias of the window)
+        ("w = self.window\nw.paused = False", 1),
+        ("w = self.window\nsetattr(w, 'paused', False)", 1),
+        ("window.paused |= True", 1),
+        ("setattr(window, 'paused', True)", 1),
+        ("w = something_else\nw.paused = False", 0),
+        ("window.pause_reason = 'x'", 0),
+    ],
+)
+def test_the_one_writer_check_sees_each_spelling(source: str, writes: int) -> None:
+    assert len(_paused_writes_in("engine/x.py", ast.parse(source))) == writes
+
+
+def test_game_window_may_only_declare_the_default() -> None:
+    declared = "class GameWindow:\n    def __init__(self):\n        self.paused: bool = False\n"
+    assert _paused_writes_in("engine/game.py", ast.parse(declared)) == []
+    second_method = declared + "    def toggle(self):\n        self.paused = True\n"
+    assert len(_paused_writes_in("engine/game.py", ast.parse(second_method))) == 1
+    second_default = declared.replace("False\n", "False\n        self.paused = True\n")
+    assert len(_paused_writes_in("engine/game.py", ast.parse(second_default))) == 1
+    assert len(_paused_writes_in("engine/other.py", ast.parse(declared))) == 0  # (not the window's class file: `self`)
+
+
+def test_the_scan_reads_tracked_files_only() -> None:
+    """A stray untracked .py file under engine/ (a scratch script) changes neither the file list nor the counts."""
+    stray = ROOT / "engine" / "_ratchet_untracked_probe.py"
+    assert not stray.exists()
+    before = _files()
+    stray.write_text("def f(window): return getattr(window, 'x')\n", encoding="utf-8")
+    try:
+        assert _files() == before
+    finally:
+        stray.unlink()

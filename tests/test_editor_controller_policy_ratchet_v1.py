@@ -271,6 +271,7 @@ def test_command_palette_state_access_only_in_allowed_modules() -> None:
         Path("engine/command_palette_controller.py"),
         Path("engine/game.py"),
         Path("engine/input_runtime/capture_runtime.py"),
+        Path("engine/editor_window.py"),  # TD3-T2b-2: declares the window's palette members (reads no palette state)
     }
     tokens = ("command_palette_query", "command_palette_index")
     for path in Path("engine").rglob("*.py"):

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 GetEditorFn = Callable[[Any], Any | None]
 
@@ -27,7 +30,7 @@ def _enabled_can_redo(controller: Any, _window: Any) -> bool:
     return False
 
 
-def _undo(window: Any, get_editor: GetEditorFn) -> None:
+def _undo(window: EditorWindow, get_editor: GetEditorFn) -> None:
     editor = get_editor(window)
     undo_ctrl = getattr(editor, "undo", None) if editor is not None else None
     if undo_ctrl is not None and hasattr(undo_ctrl, "undo"):
@@ -38,7 +41,7 @@ def _undo(window: Any, get_editor: GetEditorFn) -> None:
         undoer()
 
 
-def _redo(window: Any, get_editor: GetEditorFn) -> None:
+def _redo(window: EditorWindow, get_editor: GetEditorFn) -> None:
     editor = get_editor(window)
     undo_ctrl = getattr(editor, "undo", None) if editor is not None else None
     if undo_ctrl is not None and hasattr(undo_ctrl, "redo"):

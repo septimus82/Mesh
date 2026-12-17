@@ -6,13 +6,16 @@ to arcade system cursors and applies them with caching.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
-def apply_editor_cursor(window: Any, cursor_kind: str | None) -> None:
+
+def apply_editor_cursor(window: EditorWindow, cursor_kind: str | None) -> None:
     """Apply cursor kind to the window (best-effort).
 
     Args:

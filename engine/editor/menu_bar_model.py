@@ -10,9 +10,12 @@ from __future__ import annotations
 import os
 import sys
 from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 
 from engine.editor.editor_actions import get_editor_actions
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 # Layout constants
 MENU_BAR_HEIGHT = 24
@@ -131,7 +134,7 @@ class MenuBarLayout:
     bar_rect: MenuRect
 
 
-def build_menu_groups(controller: Any, window: Any) -> List[MenuGroup]:
+def build_menu_groups(controller: Any, window: EditorWindow) -> List[MenuGroup]:
     """Build the menu groups based on current editor state.
 
     Args:

@@ -15,10 +15,13 @@ import functools
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable, TypedDict
+from typing import TYPE_CHECKING, Any, Callable, Iterable, TypedDict
 
 from engine.paths import on_project_changed
 from engine.swallowed_exceptions import _log_swallow
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 @functools.lru_cache(maxsize=1)
@@ -864,7 +867,7 @@ DEFAULT_COMMAND_DEFS: tuple[_CommandDef, ...] = (
 # build_default_commands - Converts definitions to CommandSpec instances
 # ---------------------------------------------------------------------------
 
-def build_default_commands(window: Any) -> list[CommandSpec]:
+def build_default_commands(window: EditorWindow) -> list[CommandSpec]:
     """Build the list of default command palette commands.
 
     This function converts the static command definitions in DEFAULT_COMMAND_DEFS
