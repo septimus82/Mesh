@@ -17,6 +17,7 @@ from engine.swallowed_exceptions import _log_swallow
 
 if TYPE_CHECKING:
     from engine.editor_controller import EditorModeController as EditorController
+    from engine.editor_window import EditorWindow
 
 
 def get_focus_snapshot(controller: "EditorController") -> dict[str, Any]:
@@ -84,7 +85,7 @@ def handle_editor_action_shortcut(controller: "EditorController", key: int, modi
     return run_editor_action(action_id, controller, window)
 
 
-def _action_is_enabled(actions: list[Any], action_id: str, controller: Any, window: Any) -> bool:
+def _action_is_enabled(actions: list[Any], action_id: str, controller: Any, window: EditorWindow | None) -> bool:
     """Check if an action is enabled by its ID."""
     for action in actions:
         if getattr(action, "id", None) == action_id:

@@ -42,6 +42,7 @@ from engine.ui_overlays.common import UIElement
 
 if TYPE_CHECKING:
     from engine.editor_controller import EditorModeController
+    from engine.game import GameWindow
 
 logger = get_logger(__name__)
 
@@ -101,7 +102,7 @@ class EditorHoverHighlightOverlay(UIElement):
     world-space highlights (hovered entities in viewport).
     """
 
-    def __init__(self, window: Any) -> None:
+    def __init__(self, window: GameWindow) -> None:
         """Initialize overlay.
         
         Args:

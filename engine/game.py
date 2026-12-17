@@ -640,6 +640,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         self.prefab_recent: list[str] = []
         self.recent_scenes: list[str] = []
         self.command_palette_enabled: bool = False
+        self.command_palette_help_enabled: bool = False
         self.command_palette_query: str = ""
         self.command_palette_index: int = 0
         self.command_palette_prompt_active: bool = False

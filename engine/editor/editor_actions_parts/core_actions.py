@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import TYPE_CHECKING
 
 from engine.editor import editor_actions_entities as _entity_actions
 from engine.editor import editor_actions_history as _history_actions
 from engine.editor.editor_actions_parts._shared import _get_editor, _is_web_runtime
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 __all__ = [
     "_save_scene",
@@ -26,7 +29,7 @@ __all__ = [
 ]
 
 
-def _save_scene(window: Any) -> None:
+def _save_scene(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
         return
@@ -35,21 +38,21 @@ def _save_scene(window: Any) -> None:
         saver()
 
 
-def _play_from_here(window: Any) -> None:
+def _play_from_here(window: EditorWindow) -> None:
     editor = _get_editor(window)
     starter = getattr(editor, "play_from_here", None) if editor is not None else None
     if callable(starter):
         starter()
 
 
-def _stop_playing(window: Any) -> None:
+def _stop_playing(window: EditorWindow) -> None:
     editor = _get_editor(window)
     stopper = getattr(editor, "stop_playing", None) if editor is not None else None
     if callable(stopper):
         stopper()
 
 
-def _build_windows(window: Any) -> None:
+def _build_windows(window: EditorWindow) -> None:
     editor = _get_editor(window)
     build = getattr(editor, "build", None) if editor is not None else None
     starter = getattr(build, "build_windows", None) if build is not None else None
@@ -57,23 +60,23 @@ def _build_windows(window: Any) -> None:
         starter()
 
 
-def _undo(window: Any) -> None:
+def _undo(window: EditorWindow) -> None:
     _history_actions._undo(window, _get_editor)
 
 
-def _redo(window: Any) -> None:
+def _redo(window: EditorWindow) -> None:
     _history_actions._redo(window, _get_editor)
 
 
-def _duplicate(window: Any) -> None:
+def _duplicate(window: EditorWindow) -> None:
     _entity_actions._duplicate(window, _get_editor)
 
 
-def _delete(window: Any) -> None:
+def _delete(window: EditorWindow) -> None:
     _entity_actions._delete(window, _get_editor)
 
 
-def _quit_app(window: Any) -> None:
+def _quit_app(window: EditorWindow) -> None:
     if _is_web_runtime():
         return
     closer = getattr(window, "close", None) if window is not None else None
@@ -81,7 +84,7 @@ def _quit_app(window: Any) -> None:
         closer()
 
 
-def _action_refactor_delete_selected(window: Any) -> None:
+def _action_refactor_delete_selected(window: EditorWindow) -> None:
     editor = _get_editor(window)
     project = getattr(editor, "project_explorer", None)
     file_ops = getattr(editor, "file_ops", None)
@@ -94,7 +97,7 @@ def _action_refactor_delete_selected(window: Any) -> None:
             file_ops.request_safe_delete_refactor(paths)
 
 
-def _action_refactor_move_selected(window: Any) -> None:
+def _action_refactor_move_selected(window: EditorWindow) -> None:
     editor = _get_editor(window)
     project = getattr(editor, "project_explorer", None)
     file_ops = getattr(editor, "file_ops", None)
@@ -112,7 +115,7 @@ def _action_refactor_move_selected(window: Any) -> None:
             file_ops.request_safe_move_refactor("")
 
 
-def _action_refactor_rename_commit(window: Any) -> None:
+def _action_refactor_rename_commit(window: EditorWindow) -> None:
     editor = _get_editor(window)
     project = getattr(editor, "project_explorer", None)
     if project is None or not getattr(project, "inline_rename_active", False):
@@ -147,7 +150,7 @@ def _action_refactor_rename_commit(window: Any) -> None:
                 toaster(message, seconds=2.5)
 
 
-def _start_tour(window: Any) -> None:
+def _start_tour(window: EditorWindow) -> None:
     editor = _get_editor(window)
     tour = getattr(editor, "tour", None) if editor is not None else None
     start = getattr(tour, "start", None) if tour is not None else None

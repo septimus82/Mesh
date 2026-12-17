@@ -8,7 +8,7 @@ symbol into **this** module's ``globals()`` so that the registry's
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 # Import the registry module for namespace-injecting wrappers.
 from engine.editor.editor_actions_parts import registry as _registry
@@ -29,6 +29,9 @@ from engine.editor.editor_actions_parts.registry import (
 )
 from engine.editor.editor_actions_parts.ui_actions import *  # noqa: F401, F403
 
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
+
 # --- Thin wrappers that inject this module's globals() into the registry ---
 
 def _resolve_action_callable(name: str) -> Any:
@@ -43,13 +46,13 @@ def get_editor_actions(controller: Any | None, _window: Any | None) -> list[Any]
     return _registry.get_editor_actions(controller, _window, namespace=globals())
 
 
-def get_palette_actions(controller: Any | None, window: Any | None) -> list[Any]:
+def get_palette_actions(controller: Any | None, window: EditorWindow | None) -> list[Any]:
     return _registry.get_palette_actions(controller, window, namespace=globals())
 
 
-def get_menu_actions(controller: Any | None, window: Any | None) -> list[Any]:
+def get_menu_actions(controller: Any | None, window: EditorWindow | None) -> list[Any]:
     return _registry.get_menu_actions(controller, window, namespace=globals())
 
 
-def run_editor_action(action_id: str, controller: Any, window: Any) -> bool:
+def run_editor_action(action_id: str, controller: Any, window: EditorWindow | None) -> bool:
     return _registry.run_editor_action(action_id, controller, window, namespace=globals())

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, List
+from typing import TYPE_CHECKING, Any, List
 
 import engine.optional_arcade as optional_arcade
 from engine.editor.find_everything_model import build_find_items
@@ -16,6 +16,9 @@ from engine.ui_overlays.widget_overlay_helpers import (
     apply_nav_key,
     apply_text_input,
 )
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 class EditorSearchController:
@@ -296,7 +299,7 @@ class EditorSearchController:
             problems=problems,
         )
 
-    def _ui_get_problems(self, scene_data: Any, window: Any) -> List[Any]:
+    def _ui_get_problems(self, scene_data: Any, window: EditorWindow) -> List[Any]:
         """Helper for palette items."""
         providers = getattr(self._editor, "providers", None)
         if providers is not None and hasattr(providers, "get_palette_problems"):

@@ -19,7 +19,7 @@ from .editor_gizmo_feedback import (
 )
 
 if TYPE_CHECKING:
-    pass
+    from engine.game import GameWindow
 
 logger = get_logger(__name__)
 
@@ -37,7 +37,7 @@ PIVOT_MARKER_LINE_WIDTH = 2.0
 class EditorGizmoOverlay(UIElement):
     """Overlay for gizmo feedback during transform operations."""
 
-    def __init__(self, window: Any) -> None:
+    def __init__(self, window: GameWindow) -> None:
         """Initialize overlay.
 
         Args:

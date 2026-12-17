@@ -218,6 +218,25 @@ lives and who owns each decision.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 10 (TD4: mostly `engine.tooling_runtime`).
 - **Known split ownership:** the ownership lock and the live-session bridge were moved out (T1a); their old paths here
   are shims. The runtime, input, authoring, the CLI, UI and the public API import it 95 times (TD4, A-11).
+- **Window access (TD3-T2b-2):** every formerly loose `window` parameter here (the 37 already typed `GameWindow` stay) is an `engine.editor_window.EditorWindow`, a Protocol
+  of the 90 `GameWindow` members these modules read or write (measured, not guessed; object members are typed `Any` for
+  now). It is the editor's own view, not a shared interface: another subsystem gets its own, narrower one. It is
+  imported for type checking only (`if TYPE_CHECKING:`), so it adds no runtime import edge. mypy can't check that
+  `GameWindow` has the members (its arcade base is `Any`), so `tests/test_editor_window_protocol.py` does: against the
+  real window's attribute manifest in every lane, and against a freshly built hidden window in the gpu lane. A string
+  access to a declared member became a plain attribute read only where the window is a function's parameter, is never
+  `None` there and the test windows carry the member. These stay `getattr(window, "x", default)`: state the editor
+  creates on first use (`_last_cursor_kind`, `background_plane_editor_state`, the command palette's prompt history,
+  `current_scene_key`, `artifacts_dir`, ...); declared members that the stub windows of the editor tests don't carry
+  (`scene_controller`, `input_controller`, `text_cache`, `player_hud`, `strict_mode`, `tile_paint_state`, `capture_state`, `camera`,
+  `lighting`, `editor_controller`, the `command_palette_*` and `entity_*` members, ...); a window that is a local
+  (`getattr(editor, "window", None)`), an optional parameter, or reached through another object's `.window`. Functions
+  that callers hand a maybe-`None` window (`get_editor_actions`, `run_editor_action`, the debug panels' state readers)
+  take `EditorWindow | None`. `UIElement` subclasses that pass the window to `UIElement.__init__` take a `GameWindow`,
+  as that does. Judge later slices by checked attribute accesses and by the string-access count, not by parameter
+  count: of the 314 `EditorWindow` parameters only 21 have a statically checked `window.x` in the body, 68 reach the
+  window only through `getattr`, and 225 pass it on (89 into `_get_editor`). `ui_overlays.providers` is mapped here but
+  also holds the exported game's HUD providers (`interact_prompt_provider`, `objective_tracker_provider`).
 - **Do not:** add features here; the editor is Studio, and legacy features are Studio's migration backlog. Don't add an
   import of it from the runtime, MCP or the CLI: `tests/test_layer_boundaries.py` refuses new ones.
 
@@ -240,14 +259,25 @@ lives and who owns each decision.
     said), the project switch, `runtime_only/entry.py` (an explicit `scene_path` argument still wins: it is a request, not
     the rule), `web_main.py`, and the export check (`export_bundle` validates the room the game really starts in). Named
     exceptions: Studio's `start_key` ("world, else first room") is the authoring concept, not the game's start; and
-    `mesh_net/demo.py` / `mesh_net/world.py` keep their own under the networking-independence rule;
+    `mesh_net/demo.py` / `mesh_net/world.py` keep their own under the networking-independence rule. Also routed
+    (TD3-T2a-4): a failed Continue's fallbacks (`savegame.py`, `save_manager.py`: the start room to fall back to), the
+    controls hint (`ui_overlays/hud.py`) all through
+    `scene_flow.window_start_scene(window)` (`resolve_game_start_scene` with the window's config and world), and the
+    verify smoke (`verify_steps/pipeline.py`) through `runtime_only.entry._start_scene(config)` (the windowless form). Follow-up:
+    scripts that still load `engine_config.start_scene` themselves and so ignore the world's start room:
+    `tooling/audio_smoke.py:329`, `tooling/lakeside_village.py:819`, `tooling/capture_budget_trace.py:18`,
+    `tooling/capture_gauntlet_trace.py:33` (and `capture_encounter_debug_trace.py`, which sets it), plus the CLI paths
+    `mesh_cli/debug.py:122`, `mesh_cli/legacy_impl.py:1075` and `mesh_cli/misc.py:505`;
   - "launch mode / dev / editing" has 7 signals and no owner; the policy is in `engine.action_runtime.registry`;
   - one `window.load_scene` is 7 hops through 6 files, and `GameWindow` / `SceneController` get 109 + 13 parts bound
     on at import time (T3a).
-- **Window access (TD3-T2b):** `window.paused` is written only by `engine.window_pause.set_paused(window, paused,
-  reason)` (the reason is logged, never acted on); reads stay `window.paused`. `tests/test_window_access_ratchet.py`
-  holds exact baselines for `window` parameters typed `Any`/unannotated and for `getattr/hasattr/setattr(window, "x")`
-  sites; both may only fall (a PR that lowers one lowers the constant). A window name that is read but never set in
+- **Window access (TD3-T2b):** `window.paused` is written in the engine only by `engine.window_pause.set_paused(window,
+  paused, reason)` (and `GameWindow.__init__`'s default); the reason is only stored, as `window.pause_reason`: nothing
+  logs it and nothing reads it yet, and a game that writes `window.paused` itself leaves it stale. Reads stay
+  `window.paused`. `tests/test_window_access_ratchet.py` holds exact baselines for `window` parameters typed
+  `Any`/`object`/unannotated and for `getattr/hasattr/setattr(window, "x")` sites (also spelled `builtins.getattr`) over
+  the git-tracked files; both may only fall (a PR that lowers one lowers the constant). The one-writer check also sees
+  tuple targets and an alias of the window (`w = window; w.paused = ...`). A window name that is read but never set in
   the engine is either set by a game or project's own Python (an extension point: keep the read, list it below) or
   dead (delete it). Extension points today: none confirmed; `particle_system`, `particle_seed`, `dialogue_box`, `ui`
   and `solid_sprites` are fallbacks after the real lookup (`tests/test_fake_only_window_attributes.py`).

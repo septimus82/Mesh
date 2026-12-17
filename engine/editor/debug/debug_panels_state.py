@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.swallowed_exceptions import _log_swallow
 
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
-def get_quest_inspector_state(window: Any) -> dict[str, Any] | None:
+
+def get_quest_inspector_state(window: EditorWindow | None) -> dict[str, Any] | None:
     quest_manager = getattr(window, "quest_manager", None)
     if quest_manager is None:
         quest_manager = getattr(getattr(window, "game_state_controller", None), "quests", None)
@@ -22,7 +25,7 @@ def get_quest_inspector_state(window: Any) -> dict[str, Any] | None:
     return None
 
 
-def get_quest_diagnostics(window: Any) -> list[Any]:
+def get_quest_diagnostics(window: EditorWindow | None) -> list[Any]:
     runner = getattr(window, "quest_runner", None)
     getter = getattr(runner, "get_diagnostics", None) if runner is not None else None
     if callable(getter):
@@ -35,7 +38,7 @@ def get_quest_diagnostics(window: Any) -> list[Any]:
     return []
 
 
-def get_cutscene_state(window: Any) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+def get_cutscene_state(window: EditorWindow | None) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     runner = getattr(window, "cutscene_runner", None)
     if runner is not None and hasattr(runner, "get_inspector_state"):
         try:
@@ -96,7 +99,7 @@ def get_cutscene_state(window: Any) -> tuple[dict[str, Any] | None, list[dict[st
     return (inspector_state, command_list)
 
 
-def get_cutscene_events(window: Any) -> list[Any]:
+def get_cutscene_events(window: EditorWindow | None) -> list[Any]:
     runner = getattr(window, "cutscene_runner", None)
     bus = getattr(runner, "_event_bus", None) if runner is not None else None
     if bus is None:

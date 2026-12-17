@@ -10,11 +10,14 @@ restored workspace view or a play-mode follow position is never disturbed.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.editor.editor_dock_query import get_effective_dock_widths
 from engine.editor.editor_shell_layout import Rect, compute_editor_shell_layout
 from engine.swallowed_exceptions import _log_swallow
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 def frame_editor_camera_if_offscreen(editor: Any) -> bool:
@@ -40,7 +43,7 @@ def editor_viewport_rect(editor: Any) -> Rect:
     return compute_editor_shell_layout(width, height, left_w, right_w).viewport
 
 
-def canvas_center_world(window: Any, viewport: Rect) -> tuple[float, float]:
+def canvas_center_world(window: EditorWindow, viewport: Rect) -> tuple[float, float]:
     """World point shown at the centre of ``viewport`` (inverse of the mapping below)."""
     camera = getattr(window, "camera", None)
     position = getattr(camera, "position", None) or (window.width / 2.0, window.height / 2.0)
@@ -51,7 +54,7 @@ def canvas_center_world(window: Any, viewport: Rect) -> tuple[float, float]:
     )
 
 
-def frame_content_if_offscreen(window: Any, viewport: Rect) -> bool:
+def frame_content_if_offscreen(window: EditorWindow, viewport: Rect) -> bool:
     """Centre the camera on the scene's sprites if none is inside ``viewport`` (screen rect).
 
     Returns True when the camera was moved.

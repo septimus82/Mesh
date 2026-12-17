@@ -31,6 +31,7 @@ from .selection_outline import (
 
 if TYPE_CHECKING:
     from engine.editor_controller import EditorModeController
+    from engine.game import GameWindow
 
 logger = get_logger(__name__)
 
@@ -64,7 +65,7 @@ HOVER_LINE_WIDTH = 1.0  # Thin for hover
 class SelectionOutlineOverlay(UIElement):
     """Overlay for rendering selection outlines in world space."""
 
-    def __init__(self, window: Any) -> None:
+    def __init__(self, window: GameWindow) -> None:
         """Initialize overlay.
 
         Args:

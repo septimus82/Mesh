@@ -7,16 +7,19 @@ This module intentionally preserves the public import surface.
 from __future__ import annotations
 
 from importlib import import_module
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 _impl = import_module("engine.editor.editor_actions_impl")
 
 
-def get_editor_actions(controller: Any, window: Any) -> list[Any]:
+def get_editor_actions(controller: Any, window: EditorWindow | None) -> list[Any]:
     return cast(list[Any], _impl.get_editor_actions(controller, window))
 
 
-def run_editor_action(action_id: str, controller: Any, window: Any) -> bool:
+def run_editor_action(action_id: str, controller: Any, window: EditorWindow | None) -> bool:
     return cast(bool, _impl.run_editor_action(action_id, controller, window))
 
 
