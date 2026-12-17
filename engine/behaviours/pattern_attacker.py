@@ -49,7 +49,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 MAX_TICKS_PER_FRAME = 5
 IMPACT_FLASH_TICKS = 3  # the telegraph stays this long after the impact, marked as landed
@@ -81,7 +81,7 @@ class PatternAttacker(Behaviour):
                      for n, t, d, desc in _FIELDS},
                   "patterns": ParamDef(list, default=[], description="Attack patterns, first ready one in range")}
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config: Any) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         c = self.config
         self.target_tag = str(c.get("target_tag", "player"))
@@ -140,7 +140,7 @@ class PatternAttacker(Behaviour):
     def hostile(self) -> bool:
         if self.provoked or not self.require_flag:
             return True
-        get_flag = getattr(self.window, "get_flag", None)
+        get_flag = self.window.get_flag
         return bool(get_flag(self.require_flag)) if callable(get_flag) else False
 
     def _valid(self, target: Any) -> bool:
@@ -150,7 +150,7 @@ class PatternAttacker(Behaviour):
         return same_level(world, self.entity, target) and line_clear(self.window, self.entity, target)
 
     def _find_target(self) -> Any | None:
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         me, best = centre_m(self.entity), None
         for s in getattr(controller, "all_sprites", None) or ():
             if s is self.entity or getattr(s, "mesh_tag", None) != self.target_tag:
@@ -182,7 +182,7 @@ class PatternAttacker(Behaviour):
         packmate's id this alert answers, so no other member answers it again (one alert round per death)."""
         if not self.pack:
             return
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         mates = []
         for s in getattr(controller, "all_sprites", None) or ():
             mate = behaviour_named(s, "PatternAttacker") if s is not self.entity else None
@@ -196,7 +196,7 @@ class PatternAttacker(Behaviour):
 
     def _attacker_named(self, name: str) -> Any | None:
         """The ``target_tag`` entity called ``name`` that hurt it (several: the nearest, then the lowest id)."""
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         me, found = centre_m(self.entity), []
         for s in getattr(controller, "all_sprites", None) or ():
             if (s is not self.entity and getattr(s, "mesh_tag", None) == self.target_tag
@@ -218,7 +218,7 @@ class PatternAttacker(Behaviour):
         # hasn't run yet (killed while paused before the room's first frame) knows none: that killing blow then alerts
         # no one. Re-read on spawn (and read at build) if packs ever spawn mid-room.
         if self._mate_ids is None:
-            controller = getattr(self.window, "scene_controller", None)
+            controller = self.window.scene_controller
             ids = set()
             for s in getattr(controller, "all_sprites", None) or ():
                 mate = behaviour_named(s, "PatternAttacker") if s is not self.entity else None
@@ -248,7 +248,7 @@ class PatternAttacker(Behaviour):
     def blocked(self) -> bool:
         """Paused, game over, a conversation showing or input locked (a cutscene): it waits (as the player's AutoAttack does)."""
         window = self.window
-        if getattr(window, "paused", False) or getattr(window, "game_over", False):
+        if window.paused or window.game_over:
             return True
         is_dialogue = getattr(window, "is_dialogue_active", None)
         if callable(is_dialogue) and is_dialogue():
@@ -315,7 +315,7 @@ class PatternAttacker(Behaviour):
             self.facing = cardinal(vx, vy)
 
     def _move(self, dx: float, dy: float) -> None:
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         solids = getattr(controller, "solid_sprites", None)
         world = getattr(self.window, "hd2d_world", None)
         if isinstance(world, World):
@@ -402,7 +402,7 @@ class PatternAttacker(Behaviour):
             self._emit("enemy_attack_done", pattern=p.name)
 
     def _impact(self, run: AttackRun) -> list[str]:
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         world = getattr(self.window, "hd2d_world", None)
         hits = []
         for s in list(getattr(controller, "all_sprites", None) or ()):

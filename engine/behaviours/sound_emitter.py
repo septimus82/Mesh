@@ -6,12 +6,15 @@ Mesh Studio shows where it is and how far it reaches while editing, never in pla
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine import sound_emitters
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -40,7 +43,7 @@ class SoundEmitter(Behaviour):
                               description="Quieter while a wall stands between it and the listener"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **{k: v for k, v in config.items() if k in self.PARAM_DEFS})
         if not getattr(entity, "mesh_entity_data", {}).get("sprite"):
             entity.mesh_drawn = False  # a sound: nothing to see in the game
@@ -65,7 +68,7 @@ class SoundEmitter(Behaviour):
         get_logger(__name__).error("[Mesh][Audio] %s: %s", name, message)
 
     def on_destroy(self) -> None:
-        audio = getattr(self.window, "audio", None)
+        audio = self.window.audio
         scape = getattr(self.window, "soundscape", None)
         if audio is not None and isinstance(scape, sound_emitters.Soundscape):
             scape.unregister(self.entity, audio)

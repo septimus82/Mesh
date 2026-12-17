@@ -16,13 +16,16 @@ Save/restore:
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, Optional, cast
+from typing import TYPE_CHECKING, Any, Dict, Optional, cast
 
 from ..event_emit import emit_gameplay_event
 from ..pathfinding import NavGrid, line_of_sight_clear
 from .base import Behaviour, ParamDef
 from .follow_path import FollowPathBehaviour
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -134,7 +137,7 @@ class ChaseTargetBehaviour(Behaviour):
         "enabled": ParamDef(bool, default=True, description="Whether active"),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         # Initialize private state before super().__init__
         self._enabled: bool = True
         self._target_id: Optional[str] = None
@@ -265,7 +268,7 @@ class ChaseTargetBehaviour(Behaviour):
             self._no_path_ticks = 0
 
     def _get_nav_grid(self) -> NavGrid | None:
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         getter = getattr(scene, "get_nav_grid", None) if scene is not None else None
         if callable(getter):
             grid = getter()
@@ -289,7 +292,7 @@ class ChaseTargetBehaviour(Behaviour):
         return str(raw).strip() if raw is not None else ""
 
     def _iter_candidates(self) -> list[Any]:
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         getter = getattr(scene, "get_all_entities", None) if scene is not None else None
         if callable(getter):
             return list(getter())
@@ -299,7 +302,7 @@ class ChaseTargetBehaviour(Behaviour):
         return list(all_sprites)
 
     def _resolve_target_by_id(self, entity_id: str) -> Any | None:
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         ensure = getattr(scene, "_ensure_scene_index", None) if scene is not None else None
         if callable(ensure):
             idx = ensure()

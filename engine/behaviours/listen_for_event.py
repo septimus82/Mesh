@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import TYPE_CHECKING, Any, Dict
 
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 class _SafePayload(dict):
@@ -68,7 +71,7 @@ class ListenForEvent(Behaviour):
         "once": ParamDef(bool, default=False, description="Stop listening after the first match"),
     }
 
-    def __init__(self, entity, window, **config) -> None:  # noqa: ANN001 - arcade sprite
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:  # noqa: ANN001 - arcade sprite
         merged = self._merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.event_type = str(merged.get("event_type", "")).strip()
@@ -132,14 +135,14 @@ class ListenForEvent(Behaviour):
             message = self.message_template.format_map(safe_payload)
         except Exception:
             message = self.message_template
-        logger = getattr(self.window, "console_log", None)
+        logger = self.window.console_log
         if callable(logger):
             logger(message)
         else:
             print(f"[Mesh][ListenForEvent] {message}")
 
     def _forward_event(self, payload: Dict[str, Any]) -> None:
-        window_emit = getattr(self.window, "emit_signal", None)
+        window_emit = self.window.emit_signal
         if not callable(window_emit):
             return
         try:

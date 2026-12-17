@@ -8,7 +8,7 @@ import json
 import math
 import random
 from pathlib import Path
-from typing import Any, Sequence, cast
+from typing import TYPE_CHECKING, Any, Sequence, cast
 
 import engine.optional_arcade as optional_arcade
 from engine.hd2d.settings import PIXELS_PER_METRE
@@ -20,6 +20,9 @@ from engine.paths import resolve_path
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 _LOG = get_logger("engine.behaviours.coin_pickup")
 
@@ -105,14 +108,14 @@ def coin_entity(tier: dict[str, Any], spot: dict[str, Any], currency: str, delay
     return entity
 
 
-def land(window: Any, coin: Any, spot: dict[str, Any], rng: random.Random,
+def land(window: BehaviourWindow, coin: Any, spot: dict[str, Any], rng: random.Random,
          scatter: tuple[float, float] = SCATTER) -> None:
     """Put ``coin`` ``scatter`` px (nearest, farthest) out from ``spot`` (x, y, elevation px[, floor]) in a random direction, where it fits:
     clear of the room's 2D solids (with an HD-2D World: those on the level it lands on, as World.move has them) and,
     with a World, on a floor World.stand takes within a step of the spot's (that floor is its ``mesh_hd2d_floor``).
     Where no try fits (a corner), on the spot itself, on the spot's floor."""
     world = getattr(window, "hd2d_world", None)
-    solids = list(getattr(getattr(window, "scene_controller", None), "solid_sprites", None) or ())
+    solids = list(getattr(window.scene_controller, "solid_sprites", None) or ())
     x0, y0, z0 = float(spot["x"]), float(spot["y"]), float(spot.get("elevation", 0.0))
     for _ in range(TRIES):
         angle, reach = rng.uniform(0.0, 2.0 * math.pi), rng.uniform(*scatter)
@@ -157,7 +160,7 @@ class CoinPickup(Behaviour):
         "delay": ParamDef(float, default=0.0, description="Seconds hidden before it pops out."),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.value = max(0, int(self.config.get("value", 1) or 0))
         self.currency = str(self.config.get("currency") or "gold")
@@ -197,10 +200,10 @@ class CoinPickup(Behaviour):
             return
         self.taken = True
         self.window.game_state_controller.add_counter(self.currency, self.value)
-        overlay = getattr(self.window, "damage_numbers_overlay", None)
+        overlay = self.window.damage_numbers_overlay
         if overlay is not None:
             overlay.show_text(self.entity, tr("UI_COIN_PICKED_UP", amount=self.value), TEXT_COLOR)
-        audio = getattr(self.window, "audio", None)
+        audio = self.window.audio
         if self.sound and audio is not None:
             audio.play_sound(self.sound)
         self.entity.remove_from_sprite_lists()

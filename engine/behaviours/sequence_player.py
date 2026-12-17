@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any, Iterable
 if TYPE_CHECKING:
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
+
 from engine.log_utils import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
@@ -103,7 +105,7 @@ class SequencePlayer(Behaviour):
         "move_tolerance": ParamDef(float, default=2.0, description="Distance threshold treated as reaching the target"),
     }
 
-    def __init__(self, entity: Sprite, window, **config) -> None:
+    def __init__(self, entity: Sprite, window: BehaviourWindow, **config) -> None:
         merged = dict(getattr(entity, "mesh_entity_data", {}) or {})
         if config:
             merged.update(config)
@@ -502,7 +504,7 @@ class SequencePlayer(Behaviour):
     def _apply_player_lock(self) -> None:
         if self._lock_applied or not self.lock_player_input:
             return
-        locker = getattr(self.window, "lock_player_input", None)
+        locker = self.window.lock_player_input
         if callable(locker):
             try:
                 locker(owner=self._lock_owner)
@@ -513,7 +515,7 @@ class SequencePlayer(Behaviour):
     def _release_player_lock(self) -> None:
         if not self._lock_applied:
             return
-        unlocker = getattr(self.window, "unlock_player_input", None)
+        unlocker = self.window.unlock_player_input
         if callable(unlocker):
             try:
                 unlocker(owner=self._lock_owner)
@@ -545,7 +547,7 @@ class SequencePlayer(Behaviour):
         if window is None:
             print(f"[Mesh][Sequence] {self.entity_name}: {message}")
             return
-        logger = getattr(window, "console_log", None)
+        logger = window.console_log
         if callable(logger):
             logger(f"[Sequence:{self.entity_name}] {message}")
         else:

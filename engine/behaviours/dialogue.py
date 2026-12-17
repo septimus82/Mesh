@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping, 
 if TYPE_CHECKING:
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
+
 from ..events import MeshEvent
 from ..i18n import tr
 from ..inventory import Inventory, get_or_create_inventory, load_item_database, parse_item_specs
@@ -183,7 +185,7 @@ class Dialogue(Behaviour):
         "forbid_flags": ParamDef(list, default=[], description="Flags that must all be clear before this dialogue can start"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         merged = self._merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.entity_name = getattr(entity, "mesh_name", "<unnamed>")
@@ -533,7 +535,7 @@ class Dialogue(Behaviour):
         if self._ignore_interact_press_once:
             self._ignore_interact_press_once = False
 
-    def on_interact(self, window, actor: Sprite) -> None:
+    def on_interact(self, window: BehaviourWindow, actor: Sprite) -> None:
         if not self._script and not self._graph_nodes:
             return
         actor_name = getattr(actor, "mesh_name", None)
@@ -646,10 +648,10 @@ class Dialogue(Behaviour):
             return
         if self._ignore_interact_press_once:
             return
-        manager = getattr(self.window, "input", None)
+        manager = self.window.input
         if manager is None:
             # Fallback to input_controller.manager if window.input is missing
-            ctrl = getattr(self.window, "input_controller", None)
+            ctrl = self.window.input_controller
             manager = getattr(ctrl, "manager", None)
         if manager is None:
             return
@@ -764,10 +766,10 @@ class Dialogue(Behaviour):
         box = self._get_box()
         if box is None or not getattr(box, "has_choices", lambda: False)():
             return
-        manager = getattr(self.window, "input", None)
+        manager = self.window.input
         if manager is None:
             # Fallback to input_controller.manager if window.input is missing
-            ctrl = getattr(self.window, "input_controller", None)
+            ctrl = self.window.input_controller
             manager = getattr(ctrl, "manager", None)
         if manager is None:
             return
@@ -856,7 +858,7 @@ class Dialogue(Behaviour):
         player is told why, except for an item id the game doesn't have: that's the creator's to fix (the log)."""
         if not (choice.get("take_item") or choice.get("give_item")):
             return False
-        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        values = getattr(self.window.game_state, "values", None)
         if values is None:
             return False
         trial = _held(values)
@@ -878,7 +880,7 @@ class Dialogue(Behaviour):
         """``take_item`` then ``give_item`` (``_items_refused`` has checked they fit), each with a toast."""
         if not (choice.get("take_item") or choice.get("give_item")):
             return
-        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        values = getattr(self.window.game_state, "values", None)
         if values is None:
             return
         inventory = get_or_create_inventory(values)
@@ -896,7 +898,7 @@ class Dialogue(Behaviour):
             self._toast(tr("UI_DIALOGUE_RECEIVED", item=label(item_id, count)))
 
     def _toast(self, message: str) -> None:
-        enqueue = getattr(getattr(self.window, "player_hud", None), "enqueue_toast", None)
+        enqueue = getattr(self.window.player_hud, "enqueue_toast", None)
         if callable(enqueue):
             enqueue(message, seconds=2.5)
 

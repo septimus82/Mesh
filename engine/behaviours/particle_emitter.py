@@ -24,7 +24,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -118,7 +118,7 @@ class ParticleEmitter(Behaviour):
         "alpha1": ParamDef(float, default=0.0, description="End alpha"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config: Any) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config: Any) -> None:
         raw_config = _resolve_raw_config(entity, config)
         merged_config = _apply_preset_config(raw_config, entity, window)
         errors = validate_particle_emitter_config(merged_config, allow_preset=True)
@@ -335,7 +335,7 @@ class ParticleEmitter(Behaviour):
         return f"emitter:{id(self.entity)}"
 
 
-def _resolve_particle_system(window: Any) -> ParticleSystem | None:
+def _resolve_particle_system(window: BehaviourWindow) -> ParticleSystem | None:
     manager = getattr(window, "particle_manager", None)
     if manager is not None:
         system = getattr(manager, "system", None)
@@ -407,7 +407,7 @@ def _resolve_raw_config(entity: Any, fallback: dict[str, Any]) -> dict[str, Any]
     return dict(fallback or {})
 
 
-def _apply_preset_config(config: dict[str, Any], entity: Any, window: Any) -> dict[str, Any]:
+def _apply_preset_config(config: dict[str, Any], entity: Any, window: BehaviourWindow) -> dict[str, Any]:
     preset_name = _coerce_preset_name(config.get("preset"))
     if preset_name is None:
         return dict(config)
@@ -427,8 +427,8 @@ def _apply_preset_config(config: dict[str, Any], entity: Any, window: Any) -> di
     return merged
 
 
-def _resolve_fx_preset_registry(window: Any) -> Any:
-    registry = getattr(window, "fx_presets", None)
+def _resolve_fx_preset_registry(window: BehaviourWindow) -> Any:
+    registry = window.fx_presets
     if registry is None:
         return None
     if hasattr(registry, "resolve"):
@@ -436,13 +436,13 @@ def _resolve_fx_preset_registry(window: Any) -> Any:
     return None
 
 
-def _resolve_context_pack_id(window: Any, entity: Any) -> str | None:
+def _resolve_context_pack_id(window: BehaviourWindow, entity: Any) -> str | None:
     data = getattr(entity, "mesh_entity_data", None)
     if isinstance(data, dict):
         pack_id = data.get("pack_id")
         if isinstance(pack_id, str) and pack_id.strip():
             return pack_id.strip()
-    scene_controller = getattr(window, "scene_controller", None)
+    scene_controller = window.scene_controller
     scene_path = getattr(scene_controller, "current_scene_path", None) if scene_controller is not None else None
     return _infer_pack_id_from_path(scene_path)
 

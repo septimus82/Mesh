@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -35,13 +38,13 @@ class MessageOnZoneEnter(Behaviour):
         "message": ParamDef(str, default="", description="Optional message template"),
     }
 
-    def __init__(self, entity, window, **config) -> None:  # noqa: ANN001 - arcade entity
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:  # noqa: ANN001 - arcade entity
         super().__init__(entity, window, **config)
         self.zone_name = str(self.config.get("zone_name", "")).strip()
         self.message_template = str(self.config.get("message", ""))
         self._unsubscribe: Optional[Callable[[], None]] = None
 
-        bus = getattr(window, "event_bus", None)
+        bus = window.event_bus
         if self.zone_name and bus is not None:
             self._unsubscribe = bus.subscribe("entered_zone", self._on_entered_zone)
         else:

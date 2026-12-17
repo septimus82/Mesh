@@ -16,7 +16,7 @@ Save/restore:
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, cast
 
 from ..event_emit import emit_gameplay_event
 from ..gameplay_event_bus import EventConfigError
@@ -24,6 +24,9 @@ from ..pathfinding import NavGrid, astar
 from ..singletons import get_registry
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 # =============================================================================
 # Constants
@@ -111,7 +114,7 @@ class WanderBehaviour(Behaviour):
         "enabled": ParamDef(bool, True, "Whether active"),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         # Initialize private state before super().__init__
         self._enabled: bool = True
         self._state: str = "idle"  # idle|wandering
@@ -189,7 +192,7 @@ class WanderBehaviour(Behaviour):
 
     def _get_nav_grid(self) -> NavGrid | None:
         """Get the navigation grid from scene controller."""
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         getter = getattr(scene, "get_nav_grid", None) if scene else None
         if callable(getter):
             grid = getter()
@@ -399,7 +402,7 @@ class WanderBehaviour(Behaviour):
             move_y = ny * step
 
         # Apply movement
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         mover = getattr(scene, "move_entity_with_collision", None) if scene else None
         if callable(mover):
             mover(self.entity, move_x, move_y)

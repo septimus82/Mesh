@@ -7,10 +7,13 @@ import inspect
 import pkgutil
 import sys
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Optional, Type, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Type, TypeVar
 
 from ..diagnostics import error as diag_error
 from .base import AUTHORED_PARAMS, Behaviour, ParamDef
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 _B = TypeVar("_B", bound=Behaviour)
 
@@ -204,7 +207,7 @@ def register(name: str) -> Callable[[Type[_B]], Type[_B]]:
 def create_behaviour(
     name: str | None,
     entity,
-    window,
+    window: BehaviourWindow,
     *,
     config: Optional[dict[str, Any]] = None,
     fill_defaults: bool = True,
@@ -251,7 +254,7 @@ def create_behaviour(
     return instance
 
 
-def _refuses_config(cls: Any, entity: Any, window: Any, config: dict[str, Any]) -> bool:
+def _refuses_config(cls: Any, entity: Any, window: BehaviourWindow, config: dict[str, Any]) -> bool:
     """After ``cls(entity, window, **config)`` raised a TypeError: its signature takes ``(entity, window)`` but not
     this config (no ``**config``). Read only then (a signature costs ~32 µs, and a decorated ``__init__`` may not tell
     the truth). A config key named ``entity`` or ``window`` clashes with the arguments: the call's own error says so."""

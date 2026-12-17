@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.log_utils import get_logger
 
@@ -11,6 +11,9 @@ from ..constants import EVENT_ENTERED_ZONE
 from ..event_emit import emit_gameplay_event
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 logger = get_logger(__name__)
 
@@ -75,7 +78,7 @@ class TriggerZoneBehaviour(Behaviour):
         "play_once": ParamDef(bool, default=False, description=PLAY_ONCE_NOTE),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.radius: float | None = None
         raw_radius = self.config.get("trigger_radius")

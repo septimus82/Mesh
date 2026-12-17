@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.monster.battle_model import MonsterInstance
 from engine.monster.data_load import MonsterCatalog, load_monster_catalog
@@ -13,6 +13,9 @@ from engine.paths import resolve_monster_data_dir
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -49,7 +52,7 @@ class MonsterEncounterZoneBehaviour(Behaviour):
         "companion_mode": ParamDef(bool, default=False, description="Start companion battle instead of command battler"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.radius = float(self.config.get("trigger_radius", 0.0) or 0.0)
         self.target_name = str(self.config.get("trigger_target", "") or "").strip()
@@ -140,10 +143,10 @@ class MonsterEncounterZoneBehaviour(Behaviour):
             return False
         if not self.enabled_flag:
             return True
-        getter = getattr(self.window, "get_flag", None)
+        getter = self.window.get_flag
         if callable(getter):
             return bool(getter(self.enabled_flag, False))
-        controller = getattr(self.window, "game_state_controller", None)
+        controller = self.window.game_state_controller
         getter = getattr(controller, "get_flag", None)
         if callable(getter):
             return bool(getter(self.enabled_flag, False))
@@ -165,7 +168,7 @@ class MonsterEncounterZoneBehaviour(Behaviour):
         if not validation.ok or loaded is None:
             self.last_error = "; ".join(validation.errors)
             return None
-        self.window.monster_catalog = loaded
+        setattr(self.window, "monster_catalog", loaded)  # (state the monster game adds to the window)
         return loaded
 
     def _player_monster(self, catalog: MonsterCatalog) -> MonsterInstance | None:
@@ -246,7 +249,7 @@ class MonsterEncounterZoneBehaviour(Behaviour):
         return party, party_instance_ids, mind, active, instance_id
 
     def _return_context(self, roll: EncounterRollResult) -> dict[str, Any]:
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         scene_path = str(getattr(scene_controller, "current_scene_path", "") or "")
         zone_id = str(getattr(self.entity, "mesh_name", "") or getattr(self.entity, "name", "") or "")
         encounter_id = self.encounter_id or zone_id

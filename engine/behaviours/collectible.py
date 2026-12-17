@@ -10,7 +10,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 import engine.optional_arcade as optional_arcade
 from engine.hd2d.world import same_level
 
@@ -41,7 +41,7 @@ class Collectible(Behaviour):
         "auto_remove": ParamDef(bool, default=True, description="Whether to remove the sprite after collection"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.collect_by_name = self.config.get("collect_by_name", "player")
         self.auto_remove = bool(self.config.get("auto_remove", True))

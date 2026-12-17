@@ -10,13 +10,16 @@ solid sprites each frame, and says what the model reports in the log, and as a `
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.hd2d.route import SPEED, WAIT, FloorRoute
 from engine.log_utils import get_logger
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 logger = get_logger(__name__)
 
@@ -38,7 +41,7 @@ class FloorRouteBehaviour(Behaviour):
         "wait": ParamDef(float, default=WAIT, description="Seconds to stand at each point"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.model = FloorRoute.from_config(self.config, on_stuck=self._said_stuck, on_strand=self._stranded)
 

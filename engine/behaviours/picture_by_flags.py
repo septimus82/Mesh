@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -27,7 +30,7 @@ class PictureByFlags(Behaviour):
         "pictures": ParamDef(list, default=[], description="Rules: [{sprite, require_flags, forbid_flags}]"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.rules = [self._rule(raw) for raw in self.config.get("pictures") or [] if isinstance(raw, dict)]
         self.rules = [rule for rule in self.rules if rule["sprite"]]
@@ -45,7 +48,7 @@ class PictureByFlags(Behaviour):
                 "require_flags": names(raw.get("require_flags")), "forbid_flags": names(raw.get("forbid_flags"))}
 
     def _allowed(self, rule: dict[str, Any]) -> bool:
-        getter = getattr(self.window, "get_flag", None)
+        getter = self.window.get_flag
         if not callable(getter):
             return not rule["require_flags"]
         return all(getter(f) for f in rule["require_flags"]) and not any(getter(f) for f in rule["forbid_flags"])
@@ -57,7 +60,7 @@ class PictureByFlags(Behaviour):
         self._showing = wanted
         texture = self._own_texture
         if wanted is not None:
-            assets = getattr(self.window, "assets", None)
+            assets = self.window.assets
             texture = assets.get_texture(wanted) if assets is not None else None
         if texture is not None:
             self.entity.texture = texture

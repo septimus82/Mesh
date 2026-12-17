@@ -13,7 +13,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -67,7 +67,7 @@ class DamageOnTouch(Behaviour):
         "destroy_on_hit": ParamDef(bool, default=False, description="Remove the damaging sprite after contact"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
 
         self.target_name = self.config.get("target_name", "player")

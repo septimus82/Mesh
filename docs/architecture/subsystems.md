@@ -332,6 +332,27 @@ lives and who owns each decision.
   - Two `QuestManager` classes: `engine.quests.QuestManager` is canonical (the window's; `engine.game.GameWindow` puts
     it into `game_state_controller.quests`), `engine.quest_manager.QuestManager` is the controller's windowless
     fallback, to be retired. Change quests in `engine.quests`.
+- **Window access (TD3-T2b-3):** every formerly loose `window` parameter of the behaviour, action, cutscene and event modules (all but
+  `QuestManager`'s, which headless windows feed) is an `engine.behaviour_window.BehaviourWindow`, a Protocol of the 53 `GameWindow` members these modules read or write
+  plainly (it is this subsystem's own view, not `EditorWindow` and not shared; object members are `Any`; imported for
+  type checking only). `Behaviour.window` has that type too, so a behaviour's `self.window.x` is checked by mypy. mypy
+  can't prove `GameWindow` has the members (its arcade base is `Any`), so `tests/test_behaviour_window_protocol.py`
+  does: against the real window's attribute manifest in every lane and against a freshly built hidden window in the gpu
+  lane. 155 string accesses became plain reads, where the member is on every window from construction and every test
+  window of the subsystem carries it. 124 stay `getattr(window, "x", default)`: 35 members a window doesn't have from
+  construction (`hd2d_world`, `water_bodies`, `monster_catalog`, ...); 11 `hasattr` probes; 4 writes of state the game adds;
+  3 monster-game hooks; 5 in the main menu (a `GameWindow`); 4 where the window may be `None` (the launch-mode
+  predicates in `action_runtime.registry` take a two-member local Protocol `| None`; `QuestManager`, which headless
+  windows (`ReplayWindow`, `HeadlessGame`, the self-test window) feed, stays loose, as does its `_resolve_flag_getter`);
+  6 pinned by text in the TD2 test `test_player_identity_contract`; and 56 where an older, non-TD2 test's stub window
+  lacks the member (`test_animator_auto_state`, `test_combat`, `test_perk_shrine`, `test_scene_exit`,
+  `test_wiring_actions`, the particle, pattern-attacker, dialogue and sequence-player tests, ...; converting all 56
+  leaves every TD2 and Phase-1 test green). 10 of those 56 name members that are not in the Protocol (`pause_menu`,
+  `save_manager`, `close_dialogue`, ...). Completing those stubs (a later slice) lets the 56 go. The number to watch
+  is the string count, not the parameter count: 121 parameters carry the Protocol (105 were loose, 16 were typed
+  `GameWindow`), but only in 31 of them the body has a checked `window.x`; 15 only use `getattr`, and 75 pass the
+  window on. A plain read of an optional member fails mypy (`BehaviourWindow` has no such attribute); a member that is
+  not on a window from construction fails the gpu-lane test.
 - **Do not:** pick a bus in a behaviour; call `engine.event_emit.emit_gameplay_event`. A new behaviour needs its line in
   docs/capabilities.md.
 

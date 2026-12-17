@@ -5,11 +5,14 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from engine.logging_tools import get_logger
 from engine.schema_validation import validate
 from engine.swallowed_exceptions import _log_swallow
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 logger = get_logger(__name__)
 
@@ -29,7 +32,7 @@ class Cutscene:
 class CutsceneController:
     """Runs simple step-based cutscenes and blocks player input while active."""
 
-    def __init__(self, window) -> None:
+    def __init__(self, window: BehaviourWindow) -> None:
         self.window = window
         self.cutscenes: dict[str, Cutscene] = {}
         self.active: Optional[Cutscene] = None
@@ -131,8 +134,8 @@ class CutsceneController:
         this press closes its last line, and the press can't also interact with whoever stands beside them. A press
         on the frame the box opened doesn't skip its first line (as the Dialogue behaviour)."""
         opened, self._dialogue_opened = self._dialogue_opened, False
-        ui = getattr(self.window, "ui_controller", None)
-        manager = getattr(self.window, "input", None)
+        ui = self.window.ui_controller
+        manager = self.window.input
         if opened or ui is None or manager is None or not ui.is_dialogue_active(owner="cutscene"):
             return
         if manager.was_action_pressed("interact"):
@@ -173,7 +176,7 @@ class CutsceneController:
         A target that isn't in the scene is a guarded no-op, as every step has always treated it: the step ends
         (start_dialogue then looks for the dialogue on any sprite) and a warning names it. Errors from the lookup
         itself are not caught."""
-        sc = getattr(self.window, "scene_controller", None)
+        sc = self.window.scene_controller
         if sc is None:
             return None
         sprite = sc.find_entity(identifier)
@@ -213,7 +216,7 @@ class CutsceneController:
         return True
 
     def _step_camera_pan(self, data: dict[str, Any], dt: float) -> bool:
-        cam = getattr(self.window, "camera_controller", None)
+        cam = self.window.camera_controller
         if cam is None or cam.camera is None:
             return True
         dest_x = float(data.get("x", 0.0))
@@ -233,7 +236,7 @@ class CutsceneController:
         return t >= 1.0
 
     def _step_set_flag(self, data: dict[str, Any]) -> bool:
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return True
         name = data.get("name") or data.get("flag")
@@ -242,7 +245,7 @@ class CutsceneController:
         return True
 
     def _step_add_counter(self, data: dict[str, Any]) -> bool:
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return True
         name = data.get("name") or data.get("counter")
@@ -251,7 +254,7 @@ class CutsceneController:
         return True
 
     def _step_emit_event(self, data: dict[str, Any]) -> bool:
-        bus = getattr(self.window, "event_bus", None)
+        bus = self.window.event_bus
         event_type = data.get("event") or data.get("name")
         if bus is not None and event_type:
             try:
@@ -270,7 +273,7 @@ class CutsceneController:
         node_id = data.get("node_id")
         if target_id or dialogue_id:
             target = self._find_entity(target_id) if target_id else None
-            candidates = [target] if target is not None else list(getattr(getattr(self.window, "scene_controller", None), "all_sprites", []) or [])
+            candidates = [target] if target is not None else list(getattr(self.window.scene_controller, "all_sprites", []) or [])
             try:
                 for entity in candidates:
                     for behaviour in getattr(entity, "mesh_behaviours_runtime", None) or []:
@@ -284,7 +287,7 @@ class CutsceneController:
                 _log_swallow("CUTS-001", "engine/cutscene_controller.py start_dialogue behaviour.start", once=True)
             return True
         owner = "cutscene"
-        ui = getattr(self.window, "ui_controller", None)
+        ui = self.window.ui_controller
         if entries is None and text:
             entries = [{"speaker": speaker, "text": text}]
         if ui is not None and entries:
@@ -296,13 +299,13 @@ class CutsceneController:
 
     def _step_wait_dialogue_end(self, data: dict[str, Any]) -> bool:  # noqa: ARG002
         """Block until dialogue owned by cutscene is closed."""
-        ui = getattr(self.window, "ui_controller", None)
+        ui = self.window.ui_controller
         if ui is None:
             return True
         return not ui.is_dialogue_active(owner="cutscene")
 
     def _set_camera_position(self, x: float, y: float) -> None:
-        cam = getattr(self.window, "camera_controller", None)
+        cam = self.window.camera_controller
         if cam is None or cam.camera is None:
             return
         camera = cam.camera

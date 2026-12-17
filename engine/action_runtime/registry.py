@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from engine.action_runtime.constants import ActionHandler
 from engine.constants import (
@@ -16,14 +16,22 @@ from engine.ui import maybe_enqueue_lighting_toggle_tip
 from engine.window_pause import set_paused
 
 if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
     from engine.game import GameWindow
+
+
+class _LaunchModeWindow(Protocol):
+    """The two window members the launch-mode predicates below read (by ``getattr``: they take a ``None`` window)."""
+
+    editor_controller: Any
+    engine_config: Any
 
 
 def _noop(_window: object) -> None:
     return
 
 
-def legacy_editor_allowed(window: object) -> bool:
+def legacy_editor_allowed(window: _LaunchModeWindow | None) -> bool:
     """Whether F4 may open the legacy editor in this window. Mesh Studio is the editor: a game launch (``mesh play``,
     a standalone game) doesn't drop into the legacy editor unless asked for with ``MESH_LEGACY_EDITOR=1``. An editor
     launch (``mesh edit`` on a project without a world) keeps it, and an open editor can always be left. Never in a
@@ -39,7 +47,7 @@ def legacy_editor_allowed(window: object) -> bool:
     return getattr(getattr(window, "engine_config", None), "_mesh_launch_mode", None) == "editor"
 
 
-def dev_tools_allowed(window: object) -> bool:
+def dev_tools_allowed(window: _LaunchModeWindow | None) -> bool:
     """Whether the developer tools are on: the console and Shift+F3 debug mode, and the scene saving, painting and
     capture it unlocks. A game as players run it (``main.py``, an export) has none: they overwrote the game's files
     (#664). A dev launch keeps them: ``mesh play`` (launch mode "play"), and wherever the legacy editor is allowed."""
@@ -47,14 +55,14 @@ def dev_tools_allowed(window: object) -> bool:
     return mode == "play" or legacy_editor_allowed(window)
 
 
-def _toggle_editor(window: object) -> None:
-    editor = getattr(window, "editor_controller", None)
+def _toggle_editor(window: BehaviourWindow) -> None:
+    editor = window.editor_controller
     toggle = getattr(editor, "toggle", None) if editor is not None else None
     if callable(toggle) and legacy_editor_allowed(window):
         toggle()
 
 
-def _toggle_help(window: object) -> None:
+def _toggle_help(window: BehaviourWindow) -> None:
     pause_menu = getattr(window, "pause_menu", None)
     if pause_menu is not None and bool(getattr(pause_menu, "visible", False)):
         return
@@ -63,13 +71,13 @@ def _toggle_help(window: object) -> None:
         is_quest_log_visible = getattr(ui, "is_quest_log_visible", None)
         if callable(is_quest_log_visible) and is_quest_log_visible():
             return
-    overlay = getattr(window, "help_overlay", None)
+    overlay = window.help_overlay
     toggle = getattr(overlay, "toggle", None) if overlay is not None else None
     if callable(toggle):
         toggle()
 
 
-def _toggle_dev_overlay(window: object, name: str) -> None:
+def _toggle_dev_overlay(window: BehaviourWindow, name: str) -> None:
     """The variant picker and the scene/world browser warp the player to any world or room: a developer launch only
     (S1 D4). (It never opens in a game launch, so there is nothing to close there; Esc closes either.)"""
     overlay = getattr(window, name, None)
@@ -78,24 +86,24 @@ def _toggle_dev_overlay(window: object, name: str) -> None:
         toggle()
 
 
-def _toggle_variant_picker(window: object) -> None:
+def _toggle_variant_picker(window: BehaviourWindow) -> None:
     _toggle_dev_overlay(window, "variant_picker_overlay")
 
 
-def _toggle_inspector(window: object) -> None:
-    overlay = getattr(window, "inspector_overlay", None)
+def _toggle_inspector(window: BehaviourWindow) -> None:
+    overlay = window.inspector_overlay
     toggle = getattr(overlay, "toggle", None) if overlay is not None else None
     if callable(toggle):
         toggle()
 
 
-def _toggle_dev_browser(window: object) -> None:
+def _toggle_dev_browser(window: BehaviourWindow) -> None:
     _toggle_dev_overlay(window, "dev_browser_overlay")
 
 
-def _toggle_quest_log(window: object) -> None:
-    toggle = getattr(window, "toggle_quest_log", None)
-    emitter = getattr(window, "emit_signal", None)
+def _toggle_quest_log(window: BehaviourWindow) -> None:
+    toggle = window.toggle_quest_log
+    emitter = window.emit_signal
     if callable(toggle):
         visible = bool(toggle())
         if callable(emitter):
@@ -103,9 +111,9 @@ def _toggle_quest_log(window: object) -> None:
             emitter(event_type, visible=visible)
 
 
-def _toggle_inventory(window: object) -> None:
-    toggle = getattr(window, "toggle_inventory_overlay", None)
-    emitter = getattr(window, "emit_signal", None)
+def _toggle_inventory(window: BehaviourWindow) -> None:
+    toggle = window.toggle_inventory_overlay
+    emitter = window.emit_signal
     if callable(toggle):
         visible = bool(toggle())
         if callable(emitter):
@@ -113,13 +121,13 @@ def _toggle_inventory(window: object) -> None:
             emitter(event_type, visible=visible)
 
 
-def _toggle_character(window: object) -> None:
-    toggle = getattr(window, "toggle_character_panel", None)
+def _toggle_character(window: BehaviourWindow) -> None:
+    toggle = window.toggle_character_panel
     if callable(toggle):
         toggle()
 
 
-def _toggle_shadowmask(window: object) -> None:
+def _toggle_shadowmask(window: BehaviourWindow) -> None:
     lighting = getattr(window, "lighting", None)
     toggle = getattr(lighting, "toggle_shadowmask", None)
     if callable(toggle):
@@ -133,7 +141,7 @@ def _toggle_shadowmask(window: object) -> None:
             maybe_enqueue_lighting_toggle_tip(window)
 
 
-def _toggle_shadowcast_debug(window: object) -> None:
+def _toggle_shadowcast_debug(window: BehaviourWindow) -> None:
     lighting = getattr(window, "lighting", None)
     toggle = getattr(lighting, "toggle_shadowcast_debug", None)
     if callable(toggle):
@@ -147,7 +155,7 @@ def _toggle_shadowcast_debug(window: object) -> None:
             maybe_enqueue_lighting_toggle_tip(window)
 
 
-def _toggle_pause_menu(window: object) -> None:
+def _toggle_pause_menu(window: BehaviourWindow) -> None:
     paused = not bool(getattr(window, "paused", False))
     set_paused(cast("GameWindow", window), paused, "toggle_pause_menu action")
     pause_menu = getattr(window, "pause_menu", None)
@@ -165,8 +173,8 @@ def _toggle_pause_menu(window: object) -> None:
         logger("Game Paused" if paused else "Game Resumed")
 
 
-def _editor_if_active(window: object, method_name: str) -> None:
-    editor = getattr(window, "editor_controller", None)
+def _editor_if_active(window: BehaviourWindow, method_name: str) -> None:
+    editor = window.editor_controller
     if editor is None or not getattr(editor, "active", False):
         return
     method = getattr(editor, method_name, None)
@@ -174,7 +182,7 @@ def _editor_if_active(window: object, method_name: str) -> None:
         method()
 
 
-def _save_game_action(window: object) -> None:
+def _save_game_action(window: BehaviourWindow) -> None:
     manager = getattr(window, "save_manager", None)
     hud = getattr(window, "player_hud", None)
 
@@ -188,7 +196,7 @@ def _save_game_action(window: object) -> None:
             hud.enqueue_toast("Save Failed")
 
 
-def _quickload_action(window: object) -> None:
+def _quickload_action(window: BehaviourWindow) -> None:
     manager = getattr(window, "save_manager", None)
     hud = getattr(window, "player_hud", None)
 
@@ -302,7 +310,7 @@ def list_actions() -> list[str]:
     return sorted(get_actions().keys())
 
 
-def dispatch_action(window: object, action_name: str) -> bool:
+def dispatch_action(window: BehaviourWindow, action_name: str) -> bool:
     handler = get_actions().get(str(action_name))
     if handler is None:
         return False

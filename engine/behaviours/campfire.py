@@ -6,12 +6,15 @@ only the cold logs. A 2D room draws none of it."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine import fire as fire_mod
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -38,7 +41,7 @@ class Campfire(Behaviour):
         "logs": ParamDef(bool, default=True, description="Logs drawn (off: a fire in a brazier's bowl)"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         settings = {k: v for k, v in config.items() if k in self.PARAM_DEFS}
         super().__init__(entity, window, **settings)
         if not getattr(entity, "mesh_entity_data", {}).get("sprite"):

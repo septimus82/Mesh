@@ -12,6 +12,8 @@ from .registry import register_behaviour
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
+
 
 @register_behaviour(
     "ConditionalActivator",
@@ -46,7 +48,7 @@ class ConditionalActivator(Behaviour):
         "refresh_rate": ParamDef(float, default=0.0, description="Seconds between requirement checks (0 = every frame)"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         merged = self._merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
 

@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Optional
 if TYPE_CHECKING:
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
+
 from ..constants import EVENT_COLLECTED
 from ..events import MeshEvent
 from ..inventory import get_or_create_inventory, load_item_database
@@ -65,7 +67,7 @@ class PickupCollectible(Behaviour):
         "item_amount": ParamDef(int, default=1, description="Quantity granted for item_id"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         merged: Dict[str, Any] = dict(getattr(entity, "mesh_entity_data", {}) or {})
         if config:
             merged.update(config)
@@ -81,7 +83,7 @@ class PickupCollectible(Behaviour):
         self._already_collected: bool = False
         self.on_taken: Callable[[], None] | None = None  # called once it is taken (a drop left on the ground: DropTable)
 
-    def on_interact(self, window, actor: Sprite) -> None:
+    def on_interact(self, window: BehaviourWindow, actor: Sprite) -> None:
         if self.once and self._already_collected:
             return
 
@@ -101,7 +103,7 @@ class PickupCollectible(Behaviour):
             refusal = inventory.refusal(item_id, amount)
             if refusal is not None:
                 _LOG.warning("Pickup '%s' refused: %s", getattr(self.entity, "mesh_name", "<unnamed>"), refusal)
-                hud = getattr(window, "player_hud", None)
+                hud = window.player_hud
                 enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
                 if callable(enqueue):
                     enqueue(refusal, seconds=2.0)
@@ -164,7 +166,7 @@ class PickupCollectible(Behaviour):
     # ------------------------------------------------------------------
     # Inventory helpers
     # ------------------------------------------------------------------
-    def _grant_inventory_items(self, window) -> list[tuple[str, int]]:
+    def _grant_inventory_items(self, window: BehaviourWindow) -> list[tuple[str, int]]:
         granted: list[tuple[str, int]] = []
         if self.item_id and self.item_amount > 0:
             granted.extend(self._grant_item(window, self.item_id, self.item_amount))
@@ -173,7 +175,7 @@ class PickupCollectible(Behaviour):
             granted.extend(holder.transfer_to_inventory())
         return granted
 
-    def _grant_item(self, window, item_id: str, amount: int) -> list[tuple[str, int]]:
+    def _grant_item(self, window: BehaviourWindow, item_id: str, amount: int) -> list[tuple[str, int]]:
         inventory = get_or_create_inventory(window.game_state.values)
         before = inventory.get_count(item_id)
         inventory.add_item(item_id, amount)
@@ -190,7 +192,7 @@ class PickupCollectible(Behaviour):
                 return behaviour
         return None
 
-    def _log_inventory_gain(self, window, granted_items: list[tuple[str, int]]) -> None:
+    def _log_inventory_gain(self, window: BehaviourWindow, granted_items: list[tuple[str, int]]) -> None:
         summary: dict[str, int] = {}
         for item_id, amount in granted_items:
             if amount <= 0:

@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -109,7 +114,7 @@ class CameraFollowBehaviour(Behaviour):
         "max_zoom": ParamDef(float, default=3.0, description="Maximum zoom clamp when overriding zoom"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.lerp_factor = float(self.config.get("lerp_factor", 5.0))
         self.follow_strength = float(self.config.get("follow_strength", self.lerp_factor))
@@ -137,7 +142,7 @@ class CameraFollowBehaviour(Behaviour):
             self.zoom_target = self._parse_optional_float(entity_values.get("zoom"))
 
     def update(self, dt: float) -> None:
-        camera = getattr(self.window, "camera", None)
+        camera = self.window.camera
         if camera is None:
             print("[Mesh][CameraFollow] WARNING: Window has no camera instance")
             return
@@ -149,7 +154,7 @@ class CameraFollowBehaviour(Behaviour):
         target_x = float(self.entity.center_x) + self.offset_x
         target_y = float(self.entity.center_y) + self.offset_y
 
-        update_camera = getattr(self.window, "update_camera_follow", None)
+        update_camera = self.window.update_camera_follow
         if callable(update_camera):
             update_camera(
                 target_x=target_x,

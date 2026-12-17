@@ -145,7 +145,7 @@ def stage_is_next(quest: dict[str, Any], state: dict[str, Any], stage_id: str) -
     return False
 
 
-def _resolve_flag_getter(window: Any):
+def _resolve_flag_getter(window: Any):  # (Any: the quest manager's window, which headless windows such as ReplayWindow feed)
     getter = getattr(window, "get_flag", None)
     if not callable(getter):
         getter = getattr(getattr(window, "game_state_controller", None), "get_flag", None)

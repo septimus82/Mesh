@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..events import MeshEventBus
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -29,7 +32,7 @@ class TimeOfDayGate(Behaviour):
         "close_event": ParamDef(str, default="", description="Event emitted when leaving active window."),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self._start_hour = float(self.config.get("start_hour", 6.0)) % 24.0
         self._end_hour = float(self.config.get("end_hour", 20.0)) % 24.0
@@ -37,7 +40,7 @@ class TimeOfDayGate(Behaviour):
         self._affect_visibility = bool(self.config.get("affect_visibility", True))
         self._open_event = str(self.config.get("open_event", "") or "")
         self._close_event = str(self.config.get("close_event", "") or "")
-        self._bus = getattr(window, "event_bus", None)
+        self._bus = window.event_bus
 
         t = self._get_time_of_day_hours()
         self._active = self._compute_active(t)
@@ -46,7 +49,7 @@ class TimeOfDayGate(Behaviour):
 
     # ------------------------------------------------------------------
     def _get_time_of_day_hours(self) -> float:
-        dn = getattr(self.window, "day_night", None) or getattr(self.window, "day_night_controller", None)
+        dn = self.window.day_night or getattr(self.window, "day_night_controller", None)
         if dn is not None and hasattr(dn, "hour"):
             try:
                 return float(dn.hour)
@@ -54,7 +57,7 @@ class TimeOfDayGate(Behaviour):
                 if not getattr(self, "_mesh_day_night_hour_error_logged", False):
                     print(f"[Mesh][TimeOfDayGate] ERROR reading day/night hour: {exc}")
                     setattr(self, "_mesh_day_night_hour_error_logged", True)
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is not None:
             value = gs.get_var("time_of_day_hours", None)
             try:

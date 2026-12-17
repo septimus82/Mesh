@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List
 if TYPE_CHECKING:
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
+
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -108,7 +110,7 @@ class SetGameStateOnEvent(Behaviour):
         "toast_seconds": ParamDef(float, default=0.0, description="Optional toast duration in seconds"),
     }
 
-    def __init__(self, entity: Sprite, window, **config) -> None:
+    def __init__(self, entity: Sprite, window: BehaviourWindow, **config) -> None:
         merged = self._merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.event_type = str(merged.get("event_type", "")).strip()
@@ -177,7 +179,7 @@ class SetGameStateOnEvent(Behaviour):
 
     def _requirements_met(self) -> bool:
         window = getattr(self, "window", None)
-        getter = getattr(window, "get_flag", None) if window is not None else None
+        getter = window.get_flag if window is not None else None
         if not callable(getter):
             return not self.require_flags and not self.forbid_flags
         for flag in self.require_flags:
@@ -192,7 +194,7 @@ class SetGameStateOnEvent(Behaviour):
         window = getattr(self, "window", None)
         if window is None:
             return
-        setter = getattr(window, "set_flag", None)
+        setter = window.set_flag
         incrementer = getattr(window, "inc_counter", None)
         if callable(setter):
             for flag, value in self.flags_to_set.items():
@@ -209,7 +211,7 @@ class SetGameStateOnEvent(Behaviour):
             payload.setdefault("event", event.type)
             self._log(self.message.format_map(_SafeMap(payload)))
         if self.toast:
-            hud = getattr(window, "player_hud", None)
+            hud = window.player_hud
             enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
             if callable(enqueue):
                 payload = dict(event.payload or {})
@@ -274,7 +276,7 @@ class SetGameStateOnEvent(Behaviour):
             return None
 
     def _log(self, message: str) -> None:
-        logger = getattr(self.window, "console_log", None)
+        logger = self.window.console_log
         if callable(logger):
             logger(message)
         else:

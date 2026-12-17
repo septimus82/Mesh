@@ -21,7 +21,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -52,7 +52,7 @@ class Effect(Behaviour):
         "seconds": ParamDef(float, default=0.0, description="How long it shows (0: the frames once)"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config: Any) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.fps = max(0.1, float(self.config.get("fps", 12.0)))
         self.loop = bool(self.config.get("loop", False))
@@ -62,7 +62,7 @@ class Effect(Behaviour):
         self.age = 0.0
         self.textures: list[Any] = []
         sheet = (getattr(entity, "mesh_entity_data", None) or {}).get("sprite")
-        assets = getattr(window, "assets", None)
+        assets = window.assets
         if sheet and assets is not None:
             try:
                 self.textures = list(assets.load_sprite_sheet(str(sheet), int(self.config.get("frame_width", 32)),
@@ -104,12 +104,12 @@ class Effect(Behaviour):
         self._show(int(self.age * self.fps))
 
 
-def spawn_effect(window: Any, sheet: str, x: float, y: float, *, elevation: float = 0.0, frame_width: int = 32,
+def spawn_effect(window: BehaviourWindow, sheet: str, x: float, y: float, *, elevation: float = 0.0, frame_width: int = 32,
                  frame_height: int = 32, frames: int = 1, start: int = 0, fps: float = 12.0, loop: bool = False,
                  seconds: float = 0.0, name: str = "effect") -> Any | None:
     """An Effect at (x, y) px, its feet ``elevation`` px up (HD-2D), playing ``frames`` of ``sheet``; None when the
     room can't make it (no scene, no picture). The entity is a plain runtime one (no id, never remembered)."""
-    controller = getattr(window, "scene_controller", None)
+    controller = window.scene_controller
     if controller is None or not sheet:
         return None
     data = {"name": name, "x": float(x), "y": float(y), "elevation": float(elevation), "sprite": sheet,

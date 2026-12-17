@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -45,7 +48,7 @@ class AutoAnimationByMovement(Behaviour):
         "prefer": ParamDef(list, default=["walk", "idle"], description="Fallback preference order"),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self._last_pos: tuple[float, float] | None = None
 
