@@ -333,7 +333,7 @@ lives and who owns each decision.
     it into `game_state_controller.quests`), `engine.quest_manager.QuestManager` is the controller's windowless
     fallback, to be retired. Change quests in `engine.quests`.
 - **Window access (TD3-T2b-3):** every formerly loose `window` parameter of the behaviour, action, cutscene and event modules (all but
-  `QuestManager`'s, which headless windows feed) is an `engine.behaviour_window.BehaviourWindow`, a Protocol of the 57 `GameWindow` members these modules read or write
+  `QuestManager`'s, which headless windows feed) is an `engine.behaviour_window.BehaviourWindow`, a Protocol of the 52 `GameWindow` members these modules read or write
   plainly (it is this subsystem's own view, not `EditorWindow` and not shared; object members are `Any`; imported for
   type checking only). `Behaviour.window` has that type too, so a behaviour's `self.window.x` is checked by mypy. mypy
   can't prove `GameWindow` has the members (its arcade base is `Any`), so `tests/test_behaviour_window_protocol.py`

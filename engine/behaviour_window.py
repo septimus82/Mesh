@@ -24,14 +24,8 @@ from typing import Any, Protocol
 
 
 class BehaviourWindow(Protocol):
-    # --- the window ---
-    width: int
-    height: int
-    paused: bool
-
-    def close(self) -> None: ...
-
     # --- what the game owns ---
+    paused: bool
     scene_controller: Any
     game_state_controller: Any
     cutscene_controller: Any
@@ -44,7 +38,6 @@ class BehaviourWindow(Protocol):
     lighting: Any
     audio: Any
     assets: Any
-    save_manager: Any
     particle_manager: Any
     fx_presets: Any
     player_hud: Any
@@ -80,7 +73,6 @@ class BehaviourWindow(Protocol):
     def is_dialogue_active(self, *, owner: str | None = None) -> bool: ...
     def show_dialogue(self, entries: Sequence[dict[str, str]], *, owner: str) -> bool: ...
     def advance_dialogue(self, *, owner: str | None = None) -> bool: ...
-    def register_ui_element(self, element: object, *, editor_chrome: bool | None = None) -> None: ...
     def toggle_quest_log(self) -> bool: ...
     def toggle_inventory_overlay(self) -> bool: ...
     def toggle_character_panel(self) -> bool: ...
