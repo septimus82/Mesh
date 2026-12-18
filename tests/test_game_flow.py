@@ -49,7 +49,7 @@ def _world_window(root: Path) -> SimpleNamespace:
     world = WorldController(json.loads((root / config.world_file).read_text(encoding="utf-8")))
     asked: list[str] = []
     return SimpleNamespace(engine_config=config, world_controller=world, scene_changes=asked, width=800, height=600,
-                           request_scene_change=asked.append, get_flag=None, set_flag=None)
+                           request_scene_change=asked.append)
 
 
 def test_the_rule_prefers_the_world_and_falls_back_to_config(project: Path) -> None:

@@ -96,10 +96,9 @@ def drop_old_room_events(window: GameWindow | None) -> list[Any] | None:
     if window is None:
         return None
     waiting = window._mesh_event_queue
-    if hasattr(window, "_mesh_event_queue"):
-        kept = getattr(window, "_mesh_session_events", None) or []
-        window._mesh_session_events = None
-        window._mesh_event_queue = [event for event in waiting or [] if any(event is k for k in kept)]
+    kept = getattr(window, "_mesh_session_events", None) or []
+    window._mesh_session_events = None
+    window._mesh_event_queue = [event for event in waiting or [] if any(event is k for k in kept)]
     return waiting if isinstance(waiting, list) else None
 
 

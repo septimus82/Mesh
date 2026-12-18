@@ -604,6 +604,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         # later slice).
         setattr(self.game_state_controller, "quests", self.quest_manager)
         self.particle_manager = ParticleManager(self)
+        # The editor's remembered-session load builds a room inside the next line, and that build reads these three
+        # members, which are assigned further down: until then they are None (as the reads' old getattr defaults were).
+        for _late_member in ("lighting", "day_night", "player_hud"):
+            setattr(self, _late_member, None)
         self.editor_controller = EditorModeController(self)
         self.ai_debug_overlay = AIDebugOverlay()
         self.ai_debug_overlay_enabled = False

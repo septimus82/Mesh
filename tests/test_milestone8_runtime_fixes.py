@@ -70,7 +70,7 @@ def test_a_room_can_switch_lighting_off_and_the_next_room_gets_the_projects_sett
         def configure_scene_occluders(self, _cfg) -> None: ...
         def set_ambient_tint(self, _tint) -> None: ...
 
-    window = SimpleNamespace(lighting=Lighting(), day_night=None, engine_config=SimpleNamespace(lighting_enabled=True,
+    window = SimpleNamespace(lighting=Lighting(), engine_config=SimpleNamespace(lighting_enabled=True,
                                                                                ambient_light_rgba=(255, 255, 255, 255)))
     configure_scene_lighting(window, {"occluders": []}, {"lighting_enabled": False}, "dark.json")
     assert window.lighting.enabled is False

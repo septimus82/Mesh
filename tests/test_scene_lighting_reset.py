@@ -35,7 +35,7 @@ class _Lighting:
 
 
 def _window(project_ambient=(255, 255, 255, 255)):
-    return SimpleNamespace(lighting=_Lighting(), day_night=None, engine_config=SimpleNamespace(ambient_light_rgba=project_ambient))
+    return SimpleNamespace(lighting=_Lighting(), engine_config=SimpleNamespace(ambient_light_rgba=project_ambient))
 
 
 def test_the_last_rooms_object_lights_are_dropped() -> None:
