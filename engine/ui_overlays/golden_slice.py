@@ -425,7 +425,7 @@ class GoldenSliceVariantPickerOverlay(UIElement):
         return self.visible
 
     def _refresh_entries(self) -> None:
-        config_path = getattr(self.window, "config_path", "config.json") or "config.json"
+        config_path = self.window.config_path or "config.json"
         config = load_config_json(str(config_path))
         source = build_golden_slice_variant_picker_source(config)
         self._categories = list(source.get("categories") or []) if isinstance(source.get("categories"), list) else []
@@ -558,7 +558,7 @@ class GoldenSliceVariantPickerOverlay(UIElement):
         from ..paths import resolve_path
         from ..world_controller import WorldController
 
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         if cfg is not None:
             try:
                 cfg.world_file = str(world_path)
@@ -586,7 +586,7 @@ class GoldenSliceVariantPickerOverlay(UIElement):
 
         entry = self._entries[self.selected_index]
         if entry.get("missing"):
-            hud = getattr(self.window, "player_hud", None)
+            hud = self.window.player_hud
             enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
             if callable(enqueue):
                 enqueue("Variant preset missing from config", seconds=2.5)
@@ -601,7 +601,7 @@ class GoldenSliceVariantPickerOverlay(UIElement):
             target_scene = self._resolve_dungeon_scene_from_world(world_path)
 
         if not isinstance(target_scene, str) or not target_scene.strip():
-            hud = getattr(self.window, "player_hud", None)
+            hud = self.window.player_hud
             enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
             if callable(enqueue):
                 enqueue("Variant preset has no world configured", seconds=2.5)
@@ -609,7 +609,7 @@ class GoldenSliceVariantPickerOverlay(UIElement):
 
         scene_path = target_scene.replace("\\", "/")
         try:
-            requester = getattr(self.window, "queue_scene_change", None)
+            requester = self.window.queue_scene_change
             if callable(requester):
                 requester(scene_path, spawn_id="default")
             else:
@@ -618,7 +618,7 @@ class GoldenSliceVariantPickerOverlay(UIElement):
             _log_swallow("GLDN-003", "variant scene change fallback", once=True)
             return False
 
-        hud = getattr(self.window, "player_hud", None)
+        hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
         if callable(enqueue):
             enqueue(f"Loaded {entry.get('name')}", seconds=2.5)
@@ -781,13 +781,13 @@ class GoldenSliceDemoHUDStripOverlay(UIElement):
         return False
 
     def _current_scene_id(self) -> str | None:
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         scene_id = getattr(controller, "current_scene_path", None) if controller is not None else None
         scene_id = str(scene_id or "").strip()
         return scene_id or None
 
     def _snapshot_baseline(self) -> None:
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             self._baseline_gold = 0
             self._baseline_true_flags = set()
@@ -814,7 +814,7 @@ class GoldenSliceDemoHUDStripOverlay(UIElement):
             self._snapshot_baseline()
 
     def _active_quest_label(self) -> str | None:
-        qm = getattr(self.window, "quest_manager", None)
+        qm = self.window.quest_manager
         getter = getattr(qm, "get_quests_by_state", None) if qm is not None else None
         quests = getter("active") if callable(getter) else []
         if not isinstance(quests, list) or not quests:
@@ -830,7 +830,7 @@ class GoldenSliceDemoHUDStripOverlay(UIElement):
         return sorted(ids)[0]
 
     def _gold_delta_and_new_flags(self) -> tuple[int, int]:
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return 0, 0
         try:
@@ -849,9 +849,9 @@ class GoldenSliceDemoHUDStripOverlay(UIElement):
 
     def _should_draw(self) -> bool:
         preset = os.environ.get("MESH_ACTIVE_PRESET")
-        wc = getattr(self.window, "world_controller", None)
+        wc = self.window.world_controller
         world_id = getattr(wc, "id", None) if wc is not None else None
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         world_file = getattr(cfg, "world_file", None) if cfg is not None else None
         return is_golden_slice_demo_context(
             preset_id=preset,
@@ -868,9 +868,9 @@ class GoldenSliceDemoHUDStripOverlay(UIElement):
             return
 
         preset = os.environ.get("MESH_ACTIVE_PRESET")
-        wc = getattr(self.window, "world_controller", None)
+        wc = self.window.world_controller
         world_id = getattr(wc, "id", None) if wc is not None else None
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         world_file = getattr(cfg, "world_file", None) if cfg is not None else None
 
         gold_delta, new_flags = self._gold_delta_and_new_flags()
@@ -881,9 +881,9 @@ class GoldenSliceDemoHUDStripOverlay(UIElement):
             world_file=world_file,
         ):
             hint_keys: list[str] = []
-            if getattr(self.window, "variant_picker_overlay", None) is not None:
+            if self.window.variant_picker_overlay is not None:
                 hint_keys.append("V")
-            if getattr(self.window, "help_overlay", None) is not None:
+            if self.window.help_overlay is not None:
                 hint_keys.append("H")
             line = build_golden_slice_demo_hud_status_line(
                 preset_id=preset,
@@ -901,7 +901,7 @@ class GoldenSliceDemoHUDStripOverlay(UIElement):
                 active_quest=self._active_quest_label(),
                 gold_delta=gold_delta,
                 new_flags=new_flags,
-                show_picker_hint=getattr(self.window, "variant_picker_overlay", None) is not None,
+                show_picker_hint=self.window.variant_picker_overlay is not None,
             )
 
         x = 14.0

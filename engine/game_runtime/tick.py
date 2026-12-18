@@ -34,7 +34,7 @@ def _apply_editor_sprite_ghosting(window: "GameWindow") -> tuple[list, dict]:
     Returns:
         Tuple of (snapshots, sprites_by_id) for restore, or ([], {}) if inactive.
     """
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if editor is None or not getattr(editor, "active", False):
         _ghosting_cache["previous_state"] = None
         return [], {}
@@ -126,24 +126,24 @@ def on_draw(window: "GameWindow") -> None:
     window.camera_controller.sync_gui_camera_to_window()
 
     # --- Post-processing: capture world rendering into offscreen FBO ---
-    pp = getattr(window, "post_process_pipeline", None)
+    pp = window.post_process_pipeline
     if pp is not None:
         pp.begin(window)
 
     window.clear()
     window.camera.use()
-    render_queue = getattr(window, "render_queue", None)
+    render_queue = window.render_queue
     if render_queue is not None:
         render_queue.begin_frame()
 
-    main_menu = getattr(window, "main_menu_overlay", None)
+    main_menu = window.main_menu_overlay
     menu_visible = bool(getattr(main_menu, "visible", False))
 
     # Apply editor sprite ghosting (for alt-drag duplicate)
     ghost_snapshots, ghost_sprites = _apply_editor_sprite_ghosting(window)
 
     try:
-        lighting = getattr(window, "lighting", None)
+        lighting = window.lighting
         hd2d = getattr(window, "hd2d_renderer", None)
         if hd2d is not None:  # an HD-2D scene: its 3D world replaces the 2D world drawing (engine.hd2d)
             if not menu_visible:
@@ -169,14 +169,14 @@ def on_draw(window: "GameWindow") -> None:
         # Always restore ghosted sprites even if an exception occurs
         _restore_editor_sprite_ghosting(ghost_snapshots, ghost_sprites)
 
-    fog_overlay = getattr(window, "fog_overlay", None)
+    fog_overlay = window.fog_overlay
     if fog_overlay is not None and not menu_visible:
         window.camera.use()
         fog_overlay.draw_world()
         window.camera_controller.use_gui_camera()
 
     if render_queue is not None:
-        render_queue.finalize(getattr(window, "perf_stats", None))
+        render_queue.finalize(window.perf_stats)
 
     # --- Post-processing: apply effect chain and blit to screen ---
     if pp is not None:
@@ -208,7 +208,7 @@ def on_draw(window: "GameWindow") -> None:
 
 def shake_hd2d_camera(window: Any, hd2d: Any, delta_time: float) -> None:
     """Camera shake and trauma move an HD-2D room's camera too: the 2D offset (world px), in metres."""
-    camera_controller = getattr(window, "camera_controller", None)
+    camera_controller = window.camera_controller
     if camera_controller is None:
         return
     from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415  # REASON: HD-2D rooms only

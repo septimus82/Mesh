@@ -48,9 +48,9 @@ class MinimapOverlay(CombatEventOverlay):
         self._text_cache = TextCache()
 
     def _on(self) -> bool:
-        settings = getattr(getattr(self.window, "scene_controller", None), "scene_settings", None)
-        menu = getattr(self.window, "main_menu_overlay", None)
-        ui = getattr(self.window, "ui_controller", None)
+        settings = getattr(self.window.scene_controller, "scene_settings", None)
+        menu = self.window.main_menu_overlay
+        ui = self.window.ui_controller
         dialogue = getattr(ui, "dialogue_box", None)  # (its box covers the map)
         panel = getattr(ui, "character_panel", None)  # (it and the quest log open at the bottom right too, over the map)
         log = getattr(ui, "quest_log", None)
@@ -74,7 +74,7 @@ class MinimapOverlay(CombatEventOverlay):
             self.bake = model.bake_hd2d(world)
         else:
             self.bake = model.bake_grid(build_nav_grid_from_tilemap_instance(getattr(controller, "tilemap_instance", None)))
-        wc = getattr(self.window, "world_controller", None)
+        wc = self.window.world_controller
         self._doors = []
         for sprite in getattr(controller, "all_sprites", ()):
             for name in DOORS:
@@ -90,7 +90,7 @@ class MinimapOverlay(CombatEventOverlay):
             return []
         from ..scene_entity_gating import runtime_entity_passes_flag_gates  # noqa: PLC0415
 
-        get_flag = getattr(self.window, "get_flag", None)
+        get_flag = self.window.get_flag
         out: list[Mark] = []
         for sprite, label in self._doors:
             if entity_hidden_by_show_when(sprite) or (
@@ -104,7 +104,7 @@ class MinimapOverlay(CombatEventOverlay):
 
     def draw(self) -> None:
         self.drawn = None
-        if self.bake is None or not self._on() or getattr(self.window, "game_over", False):
+        if self.bake is None or not self._on() or self.window.game_over:
             return
         self.draw_minimap(self.bake, self.marks())
 
@@ -114,9 +114,9 @@ class MinimapOverlay(CombatEventOverlay):
         window = self.window
         right = float(window.width) - MARGIN
         left, bottom = right - width, MARGIN
-        hud = getattr(getattr(window, "player_hud", None), "drawn", None) or {}
+        hud = getattr(window.player_hud, "drawn", None) or {}
         boxes = [rect[1:] for rect in hud.values()]
-        card = getattr(getattr(window, "room_name_card_overlay", None), "drawn", None)
+        card = getattr(window.room_name_card_overlay, "drawn", None)
         boxes += [card] if card else []
         moved = True
         while moved:

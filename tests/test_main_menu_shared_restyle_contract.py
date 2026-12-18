@@ -47,7 +47,7 @@ def _capture_draw(overlay: MainMenuOverlay) -> tuple[list[tuple[str, Any]], list
 
 
 def _overlay(state: str) -> MainMenuOverlay:
-    window = SimpleNamespace(width=1280, height=720, paused=False)
+    window = SimpleNamespace(width=1280, height=720, paused=False, input_controller=None)
     overlay = MainMenuOverlay(window)
     overlay.visible = True
     overlay.state = state

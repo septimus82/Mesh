@@ -38,7 +38,7 @@ def _capture_project_browser_draw(selected_index: int = 1) -> tuple[list[tuple[s
     def outline_spy(*args: Any, **_kwargs: Any) -> None:
         events.append(("outline", args[4] if len(args) > 4 else None))
 
-    window = SimpleNamespace(width=1280, height=720, paused=False)
+    window = SimpleNamespace(width=1280, height=720, paused=False, input_controller=None)
     overlay = MainMenuOverlay(window)
     overlay.visible = True
     overlay.state = "project_browser"

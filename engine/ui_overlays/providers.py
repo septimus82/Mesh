@@ -95,7 +95,7 @@ def scene_dirty_provider(window: "EditorWindow") -> dict[str, Any]:
 
 def entity_select_provider(window: "EditorWindow") -> dict[str, Any]:
     enabled = bool(window.show_debug)
-    state = getattr(window, "entity_select_state", None)
+    state = window.entity_select_state
     ids = getattr(state, "selected_ids", None) if state is not None else None
     if not isinstance(ids, list):
         ids = []
@@ -362,7 +362,7 @@ def background_planes_editor_provider(window: "EditorWindow") -> dict[str, Any]:
 def tile_paint_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.tile_paint_mode import compute_tile_paint_tool, world_to_tile
 
-    state = getattr(window, "tile_paint_state", None)
+    state = window.tile_paint_state
     enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
     layer_id = str(getattr(state, "layer_id", "") or "-")
     tile_id = int(getattr(state, "tile_id", 0)) if state is not None else 0
@@ -426,7 +426,7 @@ def entity_paint_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.entity_paint_mode import get_filtered_prefab_ids, get_selected_prefab_id, load_prefab_infos
     from engine.tile_paint_mode import world_to_tile
 
-    state = getattr(window, "entity_paint_state", None)
+    state = window.entity_paint_state
     enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
     if state is None:
         return {"enabled": False}
@@ -537,7 +537,7 @@ def capture_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.capture_mode import iter_layer_ids_sorted_by_z_id
     from engine.tile_paint_mode import world_to_tile
 
-    state = getattr(window, "capture_state", None)
+    state = window.capture_state
     if state is None:
         return {"enabled": False}
     enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
@@ -1158,7 +1158,7 @@ def editor_command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
         get_palette_focus_target,
     )
 
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     from engine.editor.editor_panels_query import panels_is_open  # noqa: PLC0415
 
     enabled = bool(
@@ -1282,7 +1282,7 @@ def hd2d_settings_panel_provider(window: "EditorWindow") -> dict[str, Any]:
         parse_hd2d_scene_settings_dict,
     )
 
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if editor is None or not getattr(editor, "active", False):
         return {"visible": False, "settings": {}, "active_preset": None, "presets": []}
 
@@ -1330,7 +1330,7 @@ def hd2d_entity_overrides_provider(window: "EditorWindow") -> dict[str, Any]:
         parse_hd2d_entity_overrides_dict,
     )
 
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if editor is None or not getattr(editor, "active", False):
         return {
             "visible": False,
@@ -1384,7 +1384,7 @@ def hd2d_entity_overrides_provider(window: "EditorWindow") -> dict[str, Any]:
 
 def project_explorer_provider(window: "EditorWindow", viewport_h: int, row_h: float, overscan: int = 5) -> dict[str, Any]:
     """Provider for the project explorer."""
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if not editor:
         return {}
 
@@ -1406,7 +1406,7 @@ def project_explorer_provider(window: "EditorWindow", viewport_h: int, row_h: fl
 
 def project_explorer_context_menu_provider(window: "EditorWindow") -> dict[str, Any]:
     """Provider for Project Explorer context menu."""
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if not editor:
         return {}
 
@@ -1433,7 +1433,7 @@ def physics_broadphase_provider(window: "EditorWindow") -> dict[str, Any]:
 
 def problems_panel_provider(window: "EditorWindow", viewport_h: int, row_h: float, overscan: int = 5) -> dict[str, Any]:
     """Provider for the problems panel."""
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if not editor:
         return {}
 

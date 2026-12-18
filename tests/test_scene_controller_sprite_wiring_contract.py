@@ -45,6 +45,7 @@ def _make_controller() -> Any:
         assets=SimpleNamespace(get_texture=lambda path: f"tex:{path}"),
         scene_loader=SimpleNamespace(validate_entity=lambda entity: True),
         animation_factory=None,
+        event_bus=None,
     )
 
     class _Entities:

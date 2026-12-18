@@ -18,6 +18,7 @@ class StubWindow:
         self.height = cfg.height
         self.world_width = 2000
         self.world_height = 2000
+        self.world_controller = None
         self.event_bus = MeshEventBus()
         self.game_state_controller = MagicMock()
 

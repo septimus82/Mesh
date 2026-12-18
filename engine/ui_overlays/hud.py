@@ -526,7 +526,7 @@ class QuestLog(UIElement):
     def update(self, dt: float) -> None:  # noqa: ARG002
         if not self._visible:
             return
-        manager = getattr(self.window, "input", None)
+        manager = self.window.input
         if manager is None:
             return
         if getattr(manager, "input_source", "keyboard_mouse") != "gamepad":
@@ -953,8 +953,8 @@ class PlayerHUD(UIElement):
 
         hint = self.maybe_show_quest_log_hint(
             self.window,
-            quest_manager=getattr(self.window, "quest_manager", None),
-            scene_id=getattr(getattr(self.window, "scene_controller", None), "current_scene_path", None),
+            quest_manager=self.window.quest_manager,
+            scene_id=getattr(self.window.scene_controller, "current_scene_path", None),
         )
         if hint:
             self.enqueue_toast(hint, seconds=4.0)
@@ -969,11 +969,11 @@ class PlayerHUD(UIElement):
         self._draw_toasts()
 
     def _counter_config(self) -> HudCounter | None:
-        return parse_hud_counter(getattr(getattr(self.window, "engine_config", None), "hud_counter", None))
+        return parse_hud_counter(getattr(self.window.engine_config, "hud_counter", None))
 
     def _update_counter(self, dt: float) -> None:
         config = self._counter_config()
-        get_counter = getattr(self.window, "get_counter", None)
+        get_counter = self.window.get_counter
         if config is None or not callable(get_counter):
             self._counter_alpha = 0.0
             return
@@ -993,14 +993,14 @@ class PlayerHUD(UIElement):
         fade = self._counter_alpha
         if fade <= 0.0 or self._counter_fade.value is None or find_player(self.window) is None:
             return
-        is_visible = getattr(getattr(self.window, "ui_controller", None), "is_quest_log_visible", None)
+        is_visible = getattr(self.window.ui_controller, "is_quest_log_visible", None)
         if callable(is_visible) and is_visible():
             return
         text = format_counter(self._counter_fade.value)
         scale = get_text_scale()
         icon = None
         if config.icon:
-            assets = getattr(self.window, "assets", None)
+            assets = self.window.assets
             icon = assets.get_texture(config.icon) if assets is not None else None
         icon_side = COUNTER_ICON * scale if icon is not None else 0.0
         style = _toast_style(self.window)  # (the counter is drawn as a toast: ui_theme.toast)
@@ -1026,7 +1026,7 @@ class PlayerHUD(UIElement):
             x += icon_side + pad_x / 2
         draw_text_cached(text, x, (top + bottom) / 2.0, color=_faded(style.text, fade),
                          font_size=style.font_size, anchor_y="center", font_name=style.font,
-                         cache=getattr(self.window, "text_cache", None))
+                         cache=self.window.text_cache)
         self.drawn["counter"] = (text, left, bottom, right, top)
 
     def toast_layout(self, text: str) -> ToastLayout:
@@ -1037,7 +1037,7 @@ class PlayerHUD(UIElement):
         scale = get_text_scale()
         style = _toast_style(self.window)
         max_width = min(TOAST_MAX_WIDTH, float(self.window.width) - 2 * TOAST_LEFT)
-        log = getattr(getattr(self.window, "ui_controller", None), "quest_log", None)
+        log = getattr(self.window.ui_controller, "quest_log", None)
         if log is not None and log.is_visible():  # (wrapped to the open Quest Log's left, not run under it)
             max_width = min(max_width, log.panel_rect()[0] - HUD_GAP - TOAST_LEFT)
         objective = self.drawn.get("objective")  # (this frame's: a long one reaches down past the toasts' top)
@@ -1072,7 +1072,7 @@ class PlayerHUD(UIElement):
 
             style = _toast_style(self.window)
             top = self.window.height - style.top
-            cache = getattr(self.window, "text_cache", None)
+            cache = self.window.text_cache
             for index, (toast_text, alpha) in enumerate(toasts):
                 if not toast_text:
                     continue
@@ -1100,13 +1100,13 @@ class PlayerHUD(UIElement):
 
     def _draw_objective(self, play_bar: Any) -> None:
         """The pinned objective, at the top right (below the play bar in Studio); hidden while the quest log shows."""
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         if cfg is not None and not getattr(cfg, "hud_show_objective", True):
             return
-        is_visible = getattr(getattr(self.window, "ui_controller", None), "is_quest_log_visible", None)
+        is_visible = getattr(self.window.ui_controller, "is_quest_log_visible", None)
         if callable(is_visible) and is_visible():
             return
-        objective = self.build_pinned_objective_text(getattr(self.window, "quest_manager", None))
+        objective = self.build_pinned_objective_text(self.window.quest_manager)
         if not objective:
             return
         style = game_theme.style(self.window, "objective")
@@ -1201,11 +1201,11 @@ class PlayerHUD(UIElement):
 
         self._draw_objective(play_bar)
 
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         if cfg is not None and not getattr(cfg, "hud_show_xp_bar", True):
             return
 
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return
 
@@ -1412,12 +1412,12 @@ def maybe_auto_open_quest_log(window: Any, quest_manager: Any = None) -> bool:
     Uses the same action dispatch path as pressing Q ("show_quests").
     Persists the shown state via the game state's flags when available.
     """
-    engine_config = getattr(window, "engine_config", None)
+    engine_config = window.engine_config
     if not bool(getattr(engine_config, "auto_open_quest_log", False)):
         return False
 
     flag_name = "auto_opened_quest_log"
-    getter = getattr(window, "get_flag", None)
+    getter = window.get_flag
     if callable(getter) and getter(flag_name, False):
         return False
     if getattr(window, "_mesh_auto_opened_quest_log", False):
@@ -1425,16 +1425,16 @@ def maybe_auto_open_quest_log(window: Any, quest_manager: Any = None) -> bool:
 
     is_visible = getattr(window, "is_quest_log_visible", None)
     if callable(is_visible) and is_visible():
-        setter = getattr(window, "set_flag", None)
+        setter = window.set_flag
         if callable(setter):
             setter(flag_name, True)
         else:
             setattr(window, "_mesh_auto_opened_quest_log", True)
         return False
 
-    qm = quest_manager or getattr(window, "quest_manager", None)
+    qm = quest_manager or window.quest_manager
     if qm is None:
-        gs = getattr(window, "game_state_controller", None)
+        gs = window.game_state_controller
         qm = getattr(gs, "quest_manager", None) if gs is not None else None
 
     if qm is None:
@@ -1467,7 +1467,7 @@ def maybe_auto_open_quest_log(window: Any, quest_manager: Any = None) -> bool:
     if not dispatch_action(window, "show_quests"):
         return False
 
-    setter = getattr(window, "set_flag", None)
+    setter = window.set_flag
     if callable(setter):
         setter(flag_name, True)
     else:
@@ -1516,7 +1516,7 @@ def maybe_enqueue_boss_spawn_toast(
 ) -> bool:
     """Enqueue a one-time per boss per scene-load spawn toast."""
 
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if not callable(enqueue):
         return False
@@ -1553,7 +1553,7 @@ def maybe_enqueue_boss_defeat_toast(
 ) -> bool:
     """Enqueue a one-time per boss per scene-load defeat toast."""
 
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if not callable(enqueue):
         return False
@@ -1590,7 +1590,7 @@ def maybe_enqueue_miniboss_spawn_toast(
 ) -> bool:
     """Enqueue a one-time per mini-boss per scene-load spawn toast."""
 
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if not callable(enqueue):
         return False
@@ -1629,7 +1629,7 @@ def maybe_enqueue_miniboss_defeat_toast(
 ) -> bool:
     """Enqueue a one-time per mini-boss per scene-load defeat toast."""
 
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if not callable(enqueue):
         return False
@@ -1671,8 +1671,8 @@ def maybe_enqueue_demo_interior_hint(
 ) -> bool:
     """Enqueue a one-time hint toast if the player starts the demo objective but doesn't reach the interior."""
 
-    getter = getattr(window, "get_flag", None)
-    setter = getattr(window, "set_flag", None)
+    getter = window.get_flag
+    setter = window.set_flag
     if not callable(getter):
         return False
 
@@ -1703,7 +1703,7 @@ def maybe_enqueue_demo_interior_hint(
     if remaining > 0.0:
         return False
 
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if not callable(enqueue):
         return False
@@ -1764,7 +1764,7 @@ def maybe_enqueue_preset_mode_toast(
 
     msg = f"Mode: {variant_letter} ({info})"
 
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if callable(enqueue):
         enqueue(msg, seconds=float(seconds))
@@ -1789,7 +1789,7 @@ def maybe_enqueue_shadowmask_enabled_toast(
         return False
     setattr(window, store_attr, True)
 
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if callable(enqueue):
         enqueue("Lighting: Shadow mask enabled", seconds=float(seconds))
@@ -1809,7 +1809,7 @@ def maybe_enqueue_lighting_toggle_tip(
         return False
     setattr(window, store_attr, True)
 
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if callable(enqueue):
         enqueue("Tip: F6 Shadow mask", seconds=float(seconds))
@@ -1850,11 +1850,11 @@ def begin_boss_gold_reward_tracking(
     if pending_key in pending:
         return False
 
-    getter = getattr(window, "get_counter", None)
+    getter = window.get_counter
     if callable(getter):
         gold_before = float(getter("gold", 0.0))
     else:
-        gs = getattr(window, "game_state_controller", None)
+        gs = window.game_state_controller
         gold_before = float(getattr(gs, "get_counter", lambda *_a, **_k: 0.0)("gold", 0.0)) if gs is not None else 0.0
 
     pending[pending_key] = gold_before
@@ -1871,7 +1871,7 @@ def maybe_enqueue_exit_unlocked_toast(
 ) -> bool:
     """Enqueue 'Exit unlocked' if boss defeat unlocks a forward exit."""
     
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if not callable(enqueue):
         return False
@@ -1894,7 +1894,7 @@ def maybe_enqueue_exit_unlocked_toast(
 
     # Find exit in current scene
     # We need access to scene entities. Try scene_controller.
-    scene_ctrl = getattr(window, "scene_controller", None)
+    scene_ctrl = window.scene_controller
     if not scene_ctrl:
         return False
     
@@ -1929,7 +1929,7 @@ def maybe_finish_boss_gold_reward_toast(
 ) -> bool:
     """If gold increased due to boss rewards, enqueue a "+<N>g" toast."""
 
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
     if not callable(enqueue):
         return False
@@ -1960,11 +1960,11 @@ def maybe_finish_boss_gold_reward_toast(
     except (TypeError, ValueError):
         return False
 
-    getter = getattr(window, "get_counter", None)
+    getter = window.get_counter
     if callable(getter):
         gold_after = float(getter("gold", 0.0))
     else:
-        gs = getattr(window, "game_state_controller", None)
+        gs = window.game_state_controller
         gold_after = float(getattr(gs, "get_counter", lambda *_a, **_k: 0.0)("gold", 0.0)) if gs is not None else 0.0
 
     delta = int(gold_after - gold_before)

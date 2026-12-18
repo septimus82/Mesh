@@ -19,7 +19,7 @@ def dispatch_palette_action(
 
 
 def _set_editor_session_flag(window: Any, setter_name: str, value: bool) -> None:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     session = getattr(editor, "session", None) if editor is not None else None
     setter = getattr(session, setter_name, None) if session is not None else None
     if callable(setter):
@@ -100,7 +100,7 @@ def _handle_palette_mode_action(window: Any, action_id: str, snapshot: CaptureFo
 def _handle_capture_mode_action(window: Any, action_id: str, snapshot: CaptureFocusSnapshot) -> bool:
     from engine.capture_mode import CaptureState  # noqa: PLC0415
 
-    capture_state = getattr(window, "capture_state", None)
+    capture_state = window.capture_state
     if not isinstance(capture_state, CaptureState):
         return False
 
@@ -111,7 +111,7 @@ def _handle_capture_mode_action(window: Any, action_id: str, snapshot: CaptureFo
         return True
 
     if action_id == "capture.capture_mode.toggle_persist_armed":
-        window.capture_persist_armed = not bool(getattr(window, "capture_persist_armed", False))
+        window.capture_persist_armed = not bool(window.capture_persist_armed)
         return True
 
     if action_id == "capture.capture_mode.toggle_stamp_brush":
@@ -138,7 +138,7 @@ def _handle_capture_mode_execute(window: Any, capture_state: Any, *, validate_on
     from engine.tooling_runtime.capture_persist import persist_capture_payload, validate_brush_payload, validate_stamp_payload  # noqa: PLC0415
     from engine.tooling_runtime.clipboard import try_copy_to_clipboard  # noqa: PLC0415
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     scene_payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene_payload, dict):
         print("[Mesh][Capture] ERROR: no loaded scene payload")
@@ -198,7 +198,7 @@ def _handle_capture_mode_execute(window: Any, capture_state: Any, *, validate_on
     print(text)
     try_copy_to_clipboard(text)
 
-    if bool(getattr(window, "capture_persist_armed", False)):
+    if bool(window.capture_persist_armed):
         capture_persist_result = persist_capture_payload("brush" if mode == "brush" else "stamp", out,
                                                         project_ownership.held_by(window))
         if capture_persist_result.ok:
@@ -221,7 +221,7 @@ def _handle_capture_mode_execute(window: Any, capture_state: Any, *, validate_on
 def _handle_capture_mode_toggle(window: Any) -> bool:
     from engine.capture_mode import CaptureState, iter_layer_ids_sorted_by_z_id  # noqa: PLC0415
 
-    state = getattr(window, "capture_state", None)
+    state = window.capture_state
     if not isinstance(state, CaptureState):
         state = CaptureState()
         window.capture_state = state
@@ -230,7 +230,7 @@ def _handle_capture_mode_toggle(window: Any) -> bool:
     state.rect = None
 
     if state.enabled and not str(getattr(state, "layer_id", "") or "").strip():
-        sc = getattr(window, "scene_controller", None)
+        sc = window.scene_controller
         scene_payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
         if isinstance(scene_payload, dict):
             ids = iter_layer_ids_sorted_by_z_id(scene_payload)

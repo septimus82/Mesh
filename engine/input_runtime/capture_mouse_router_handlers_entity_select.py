@@ -35,9 +35,9 @@ def dispatch_entity_select_mouse(controller: Any, event: MouseEvent, action_id: 
 def _handle_entity_select_mouse_press(window: Any, event: MouseEvent) -> bool:
     from engine.entity_select_mode import EntitySelectState, clear_drag, set_selection, update_drag_rect  # noqa: PLC0415
 
-    state = getattr(window, "entity_select_state", None)
+    state = window.entity_select_state
     if not (
-        bool(getattr(window, "show_debug", False))
+        bool(window.show_debug)
         and isinstance(state, EntitySelectState)
     ):
         return False
@@ -49,7 +49,7 @@ def _handle_entity_select_mouse_press(window: Any, event: MouseEvent) -> bool:
         return True
 
     # Check if clicking on an entity via scene_inspector_overlay
-    overlay = getattr(window, "scene_inspector_overlay", None)
+    overlay = window.scene_inspector_overlay
     provider = getattr(overlay, "provider", None)
     clicked_entity_id = None
     if callable(provider):
@@ -107,9 +107,9 @@ def _handle_entity_select_mouse_release(window: Any, event: MouseEvent) -> bool:
         set_selection,
     )
 
-    state = getattr(window, "entity_select_state", None)
+    state = window.entity_select_state
     if not (
-        bool(getattr(window, "show_debug", False))
+        bool(window.show_debug)
         and isinstance(state, EntitySelectState)
         and bool(getattr(state, "dragging", False))
     ):
@@ -152,9 +152,9 @@ def _handle_entity_select_mouse_release(window: Any, event: MouseEvent) -> bool:
 def _handle_entity_select_mouse_scroll(window: Any, event: MouseEvent) -> bool:
     from engine.entity_select_mode import EntitySelectState  # noqa: PLC0415
 
-    state = getattr(window, "entity_select_state", None)
+    state = window.entity_select_state
     if not (
-        bool(getattr(window, "show_debug", False))
+        bool(window.show_debug)
         and isinstance(state, EntitySelectState)
     ):
         return False

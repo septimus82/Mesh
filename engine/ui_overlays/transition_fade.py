@@ -91,9 +91,9 @@ class TransitionFadeOverlay(UIElement):
 
     def _loading_text_enabled(self) -> bool:
         window = self.window
-        cfg = getattr(window, "engine_config", None)
+        cfg = window.engine_config
         enabled = bool(getattr(cfg, "scene_fade_show_loading_text", False))
-        scene_controller = getattr(window, "scene_controller", None)
+        scene_controller = window.scene_controller
         settings = getattr(scene_controller, "scene_settings", None) if scene_controller is not None else None
         if isinstance(settings, dict) and "scene_fade_show_loading_text" in settings:
             enabled = bool(settings.get("scene_fade_show_loading_text"))
@@ -149,7 +149,7 @@ class TransitionFadeOverlay(UIElement):
         if not self.should_draw_loading_text:
             return
         label_alpha = max(0, min(255, int(self._alpha)))
-        cache = getattr(self.window, "text_cache", None)
+        cache = self.window.text_cache
         draw_text_cached(
             tr("UI_LOADING"),
             self.window.width / 2.0,

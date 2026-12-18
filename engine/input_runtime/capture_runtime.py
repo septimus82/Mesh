@@ -27,14 +27,14 @@ if TYPE_CHECKING:
 
 def ui_blocks_input(controller: "InputController") -> bool:
     """Check if UI is blocking input."""
-    ui_ctrl = getattr(controller.window, "ui_controller", None)
+    ui_ctrl = controller.window.ui_controller
     return bool(ui_ctrl and getattr(ui_ctrl, "input_blocked", False))
 
 
 def player_input_blocked(controller: "InputController") -> bool:
     """Check if player input is blocked (dialogue, etc.)."""
     window = controller.window
-    ui_ctrl = getattr(window, "ui_controller", None)
+    ui_ctrl = window.ui_controller
     if ui_ctrl and getattr(ui_ctrl, "input_blocked", False):
         return True
     dialogue = getattr(window, "dialogue_controller", None)
@@ -200,9 +200,9 @@ def handle_mouse_scroll(controller: "InputController", x: float, y: float, scrol
 
 def handle_text(controller: "InputController", text: str) -> None:
     window = controller.window
-    if bool(getattr(window, "show_debug", False)) and getattr(window, "command_palette_enabled", False) is True:
-        if bool(getattr(window, "command_palette_prompt_active", False)):
-            prompt_kind = str(getattr(window, "command_palette_prompt_kind", "text") or "text").strip().lower()
+    if bool(window.show_debug) and window.command_palette_enabled is True:
+        if bool(window.command_palette_prompt_active):
+            prompt_kind = str(window.command_palette_prompt_kind or "text").strip().lower()
             attr = "command_palette_prompt_query" if prompt_kind == "pick" else "command_palette_prompt_text"
             t = str(getattr(window, attr, "") or "")
             for ch in str(text or ""):
@@ -220,7 +220,7 @@ def handle_text(controller: "InputController", text: str) -> None:
                 handle_command_palette_prompt_text_changed(window)
             return
 
-        q = str(getattr(window, "command_palette_query", "") or "")
+        q = str(window.command_palette_query or "")
         for ch in str(text or ""):
             if ch.isalnum() or ch == " ":
                 q += ch
@@ -237,21 +237,21 @@ def handle_text(controller: "InputController", text: str) -> None:
             controller.manager.feed_text(filtered)
         return
 
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if editor and getattr(editor, "active", False):
         handler = getattr(editor, "on_text", None)
         if callable(handler):
             if handler(text):
                 return
 
-    main_menu = getattr(window, "main_menu_overlay", None)
+    main_menu = window.main_menu_overlay
     if main_menu is not None and getattr(main_menu, "visible", False):
         handler = getattr(main_menu, "on_text", None)
         if callable(handler):
             handler(text)
         return
 
-    browser = getattr(window, "dev_browser_overlay", None)
+    browser = window.dev_browser_overlay
     if browser is not None and getattr(browser, "visible", False):
         handler = getattr(browser, "on_text", None)
         if callable(handler):
@@ -269,7 +269,7 @@ def handle_mouse_motion(controller: "InputController", x: float, y: float, dx: f
     setattr(controller.window, "_mouse_x", float(x))
     setattr(controller.window, "_mouse_y", float(y))
 
-    editor_controller = getattr(controller.window, "editor_controller", None)
+    editor_controller = controller.window.editor_controller
     if editor_controller is not None and getattr(editor_controller, "active", False):
         from engine.editor_runtime.hover_detection import update_hover_state  # noqa: PLC0415
         from engine.editor_runtime.input import handle_context_menu_motion, handle_menu_bar_motion  # noqa: PLC0415
@@ -277,8 +277,8 @@ def handle_mouse_motion(controller: "InputController", x: float, y: float, dx: f
         handle_menu_bar_motion(editor_controller, x, y)
         handle_context_menu_motion(editor_controller, x, y)
 
-        window_w = getattr(controller.window, "width", 1280)
-        window_h = getattr(controller.window, "height", 720)
+        window_w = controller.window.width
+        window_h = controller.window.height
         update_hover_state(editor_controller, x, y, window_w, window_h)
 
         set_mouse_pos = getattr(editor_controller, "set_last_mouse_pos", None)
@@ -359,7 +359,7 @@ def handle_mouse_drag(
 
 def _handle_capture_drag(window: Any, capture_state: Any, x: float, y: float) -> None:
     """Handle drag in capture mode."""
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     instance = getattr(sc, "tilemap_instance", None) if sc is not None else None
     if instance is None:
         return
@@ -393,7 +393,7 @@ def _handle_capture_drag(window: Any, capture_state: Any, x: float, y: float) ->
 
 def _handle_tile_paint_drag(window: Any, tile_paint_state: Any, x: float, y: float) -> None:
     """Handle drag in tile paint mode."""
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     instance = getattr(sc, "tilemap_instance", None) if sc is not None else None
     if instance is None:
         return

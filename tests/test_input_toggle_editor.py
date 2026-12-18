@@ -20,6 +20,7 @@ def test_toggle_editor_action_calls_editor_toggle() -> None:
         engine_config=types.SimpleNamespace(input_bindings=None, _mesh_launch_mode="editor"),  # an editor launch
         config_path="config.json",
         editor_controller=StubEditorController(),
+        ui_controller=None,
     )
     controller = InputController(as_any(window))
     controller.manager.press(arcade.key.F4)

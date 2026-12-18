@@ -56,6 +56,12 @@ def _fake_window(*, paused: bool = False, game_over: bool = False):
     window.input = _Input()
     window.asset_hot_reload_watcher = None
     window.audio = None
+    window.cutscene_controller = None
+    window.quest_manager = None
+    window.engine_config = None
+    window.player_hud = None
+    window.get_flag = None
+    window.set_flag = None
     window.scene_controller = types.SimpleNamespace(update=MagicMock())
     window.particle_manager = types.SimpleNamespace(update=MagicMock())
     window.lighting = None

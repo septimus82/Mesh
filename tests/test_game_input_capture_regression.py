@@ -75,6 +75,9 @@ class _StubWindow:
     engine_config: _StubEngineConfig = field(default_factory=_StubEngineConfig)
     paused: bool = False
     game_over: bool = False
+    editor_controller: object = None
+    console_controller: object = None
+    audio: object = None
     console_messages: list[str] = field(default_factory=list)
 
     def console_log(self, message: str) -> None:

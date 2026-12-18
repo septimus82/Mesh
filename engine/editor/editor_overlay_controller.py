@@ -105,8 +105,8 @@ class EditorOverlayController:
         if window is None:
             return
 
-        center_x = float(getattr(window, "width", 1280)) / 2.0
-        center_y = float(getattr(window, "height", 720)) / 2.0
+        center_x = float(window.width) / 2.0
+        center_y = float(window.height) / 2.0
         _draw_rectangle_filled(center_x, center_y, 360.0, 72.0, (0, 0, 0, 180))
         optional_arcade.arcade.draw_text(
             "Playtesting...",
@@ -134,8 +134,8 @@ class EditorOverlayController:
         if window is None:
             return
 
-        center_x = float(getattr(window, "width", 1280)) / 2.0
-        center_y = float(getattr(window, "height", 720)) / 2.0
+        center_x = float(window.width) / 2.0
+        center_y = float(window.height) / 2.0
         _draw_rectangle_filled(center_x, center_y, 460.0, 72.0, (0, 0, 0, 180))
         optional_arcade.arcade.draw_text(
             "Building...",
@@ -164,8 +164,8 @@ class EditorOverlayController:
         if window is None:
             return
 
-        win_w = float(getattr(window, "width", 1280))
-        win_h = float(getattr(window, "height", 720))
+        win_w = float(window.width)
+        win_h = float(window.height)
         center_x = win_w / 2.0
         center_y = win_h / 2.0
 

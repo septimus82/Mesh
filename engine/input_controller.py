@@ -496,6 +496,6 @@ class InputController:
 
     def get_known_actions(self) -> set[str]:
         """Return the union of default, config, and runtime actions."""
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         bindings = getattr(cfg, "input_bindings", None) if cfg is not None else None
         return known_actions(self.manager, bindings)

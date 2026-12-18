@@ -34,7 +34,7 @@ logger = get_logger(__name__)
 
 
 def _restore_camera(window: Any, pos: tuple[float, float], zoom: float | None) -> None:
-    camera = getattr(window, "camera", None)
+    camera = window.camera
     if camera:
         move_to = getattr(camera, "move_to", None)
         if callable(move_to):
@@ -147,8 +147,8 @@ def handle_pending_scene_load(controller: Any) -> bool:
         current_scene_path=controller.current_scene_path,
         preserved_camera_state=controller._preserved_camera_state,
         clear_assets_on_next_load=controller._clear_assets_on_next_load,
-        has_assets=getattr(controller.window, "assets", None) is not None,
-        has_audio=getattr(controller.window, "audio", None) is not None,
+        has_assets=controller.window.assets is not None,
+        has_audio=controller.window.audio is not None,
         camera_center=controller.window.get_camera_center() if hasattr(controller.window, "get_camera_center") else None,
         camera_zoom=(
             float(controller.window.camera_controller.zoom_state.current)
@@ -181,7 +181,7 @@ def handle_pending_scene_load(controller: Any) -> bool:
     if plan.should_clear_assets:
         print("[Mesh][Assets] Clearing texture cache before reload")
         controller.window.assets.clear()
-        if getattr(controller.window, "audio", None) is not None:
+        if controller.window.audio is not None:
             controller.window.audio.clear_cache()
     controller._clear_assets_on_next_load = False
 
@@ -368,7 +368,7 @@ def _other_game(controller: Any, scene_path: str, room_session: Any) -> bool:
 
 
 def _game_state_before(window: Any, scene: Any) -> tuple[Any, dict[str, Any], Any] | None:
-    gsc = getattr(window, "game_state_controller", None)
+    gsc = window.game_state_controller
     state = getattr(gsc, "state", None)
     if not isinstance(scene, dict) or not isinstance(scene.get("state"), dict) or state is None:
         return None
@@ -384,7 +384,7 @@ def _put_game_state_back(window: Any, before: tuple[Any, dict[str, Any], Any] | 
     state, values, quests = before
     for name, value in values.items():
         setattr(state, name, value)
-    load = getattr(getattr(getattr(window, "game_state_controller", None), "quests", None), "load_from_dict", None)
+    load = getattr(getattr(window.game_state_controller, "quests", None), "load_from_dict", None)
     if quests is not None and callable(load):
         load(quests)
 

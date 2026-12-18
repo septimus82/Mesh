@@ -169,12 +169,12 @@ def _reset_prompt_history_cursor(window: EditorWindow, *, command_id: str | None
     cmd_id = (
         str(command_id)
         if command_id is not None
-        else str(getattr(window, "command_palette_prompt_command_id", "") or "")
+        else str(window.command_palette_prompt_command_id or "")
     )
     text = (
         str(current_text)
         if current_text is not None
-        else str(getattr(window, "command_palette_prompt_text", "") or "")
+        else str(window.command_palette_prompt_text or "")
     )
     _get_prompt_history(window).reset_cursor(cmd_id, text)
 
@@ -196,13 +196,13 @@ def _push_recent_command(window: EditorWindow, *, command_id: str, success: bool
 
 
 def handle_command_palette_history_navigate(window: EditorWindow, direction: int) -> bool:
-    if not bool(getattr(window, "command_palette_prompt_active", False)):
+    if not bool(window.command_palette_prompt_active):
         return False
-    prompt_kind = str(getattr(window, "command_palette_prompt_kind", "text") or "text").strip().lower()
+    prompt_kind = str(window.command_palette_prompt_kind or "text").strip().lower()
     if prompt_kind != "text":
         return True
-    command_id = str(getattr(window, "command_palette_prompt_command_id", "") or "")
-    current_text = str(getattr(window, "command_palette_prompt_text", "") or "")
+    command_id = str(window.command_palette_prompt_command_id or "")
+    current_text = str(window.command_palette_prompt_text or "")
     next_text = _get_prompt_history(window).browse(command_id, current_text, int(direction))
     if next_text != current_text:
         window.command_palette_prompt_text = next_text
@@ -219,7 +219,7 @@ def handle_command_palette_toggle_help(window: EditorWindow) -> bool:
 
 
 def handle_command_palette_cancel_or_close(window: EditorWindow) -> bool:
-    if bool(getattr(window, "command_palette_prompt_active", False)):
+    if bool(window.command_palette_prompt_active):
         window.command_palette_prompt_active = False
         window.command_palette_prompt_text = ""
         window.command_palette_prompt_query = ""
@@ -230,17 +230,17 @@ def handle_command_palette_cancel_or_close(window: EditorWindow) -> bool:
 
 
 def handle_command_palette_navigate(window: EditorWindow, direction: int) -> bool:
-    if bool(getattr(window, "command_palette_prompt_active", False)):
-        prompt_kind = str(getattr(window, "command_palette_prompt_kind", "text") or "text").strip().lower()
+    if bool(window.command_palette_prompt_active):
+        prompt_kind = str(window.command_palette_prompt_kind or "text").strip().lower()
         if prompt_kind == "pick":
-            idx = int(getattr(window, "command_palette_prompt_index", 0) or 0)
+            idx = int(window.command_palette_prompt_index or 0)
             window.command_palette_prompt_index = max(0, idx + direction)
         elif prompt_kind == "text":
-            command_id = str(getattr(window, "command_palette_prompt_command_id", "") or "")
-            current_text = str(getattr(window, "command_palette_prompt_text", "") or "")
+            command_id = str(window.command_palette_prompt_command_id or "")
+            current_text = str(window.command_palette_prompt_text or "")
             suggestions = build_arg_suggestions(command_id, current_text)
             if suggestions:
-                idx = int(getattr(window, "command_palette_prompt_index", 0) or 0)
+                idx = int(window.command_palette_prompt_index or 0)
                 idx = max(0, min(idx + int(direction), len(suggestions) - 1))
                 window.command_palette_prompt_index = idx
         return True
@@ -262,14 +262,14 @@ def handle_command_palette_activate(window: EditorWindow, snapshot: "CaptureFocu
     commands = build_default_commands(window)
     by_id = {c.id: c for c in commands}
 
-    if bool(getattr(window, "command_palette_prompt_active", False)):
-        cmd_id = str(getattr(window, "command_palette_prompt_command_id", "") or "")
+    if bool(window.command_palette_prompt_active):
+        cmd_id = str(window.command_palette_prompt_command_id or "")
         cmd = by_id.get(cmd_id)
         if cmd is None:
             return True
 
-        steps = getattr(window, "command_palette_prompt_steps", ())
-        step_idx = int(getattr(window, "command_palette_prompt_step_index", 0) or 0)
+        steps = window.command_palette_prompt_steps
+        step_idx = int(window.command_palette_prompt_step_index or 0)
         values = getattr(window, "command_palette_prompt_values", {})
         if not isinstance(values, dict):
             values = {}
@@ -288,17 +288,17 @@ def handle_command_palette_activate(window: EditorWindow, snapshot: "CaptureFocu
         if prompt_kind == "pick":
             provider = getattr(current_prompt, "options_provider", None)
             options = provider(window) if callable(provider) else []
-            filtered = filter_options(options, str(getattr(window, "command_palette_prompt_query", "") or ""))
+            filtered = filter_options(options, str(window.command_palette_prompt_query or ""))
             if not filtered:
                 return True
-            pidx = int(getattr(window, "command_palette_prompt_index", 0) or 0)
+            pidx = int(window.command_palette_prompt_index or 0)
             pidx = max(0, min(pidx, len(filtered) - 1))
             val: str | None = str(filtered[pidx][0])
         else:
-            typed = str(getattr(window, "command_palette_prompt_text", "") or "")
+            typed = str(window.command_palette_prompt_text or "")
             suggestions = build_arg_suggestions(cmd.id, typed)
             if suggestions:
-                pidx = int(getattr(window, "command_palette_prompt_index", 0) or 0)
+                pidx = int(window.command_palette_prompt_index or 0)
                 pidx = max(0, min(pidx, len(suggestions) - 1))
                 chosen = str(suggestions[pidx] or "")
                 if chosen and chosen != typed:

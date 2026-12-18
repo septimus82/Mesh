@@ -23,7 +23,7 @@ class ProjectExplorerContextMenuController:
 
     def open(self, x: int, y: int) -> None:
         """Open the context menu at the given coordinates."""
-        editor = getattr(self.window, "editor_controller", None)
+        editor = self.window.editor_controller
         if not editor:
             return
         project_ctrl = getattr(editor, "project_explorer", None)
@@ -39,7 +39,7 @@ class ProjectExplorerContextMenuController:
 
     def close(self) -> None:
         """Close the context menu."""
-        editor = getattr(self.window, "editor_controller", None)
+        editor = self.window.editor_controller
         if not editor:
             return
         project_ctrl = getattr(editor, "project_explorer", None)
@@ -49,7 +49,7 @@ class ProjectExplorerContextMenuController:
         self.active = False
     def handle_mouse_move(self, x: float, y: float) -> bool:
         """Handle mouse move for hovering."""
-        editor = getattr(self.window, "editor_controller", None)
+        editor = self.window.editor_controller
         project_ctrl = getattr(editor, "project_explorer", None) if editor else None
         if project_ctrl is None:
             return False
@@ -61,7 +61,7 @@ class ProjectExplorerContextMenuController:
         Returns:
             True to consume event (handled or closed), False to let it pass (shouldn't happen for modal).
         """
-        editor = getattr(self.window, "editor_controller", None)
+        editor = self.window.editor_controller
         project_ctrl = getattr(editor, "project_explorer", None) if editor else None
         if project_ctrl is None:
             return False
@@ -69,7 +69,7 @@ class ProjectExplorerContextMenuController:
 
     def handle_key_press(self, key: int, modifiers: int) -> bool:
         """Handle key press (Esc to close)."""
-        editor = getattr(self.window, "editor_controller", None)
+        editor = self.window.editor_controller
         if editor is None:
             return False
         from engine.editor_runtime import editor_input_shortcut_handlers as shortcuts
@@ -77,7 +77,7 @@ class ProjectExplorerContextMenuController:
 
     def activate_item(self, index: int) -> None:
         """Run the action for the clicked item."""
-        editor = getattr(self.window, "editor_controller", None)
+        editor = self.window.editor_controller
         project_ctrl = getattr(editor, "project_explorer", None) if editor else None
         if project_ctrl is None:
             return

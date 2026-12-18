@@ -110,9 +110,9 @@ def _handle_entity_paint_mouse_press(window: Any, event: MouseEvent) -> bool:
 def _handle_entity_paint_mouse_scroll(window: Any, event: MouseEvent) -> bool:
     from engine.entity_paint_mode import EntityPaintState, cycle_selected_prefab  # noqa: PLC0415
 
-    state = getattr(window, "entity_paint_state", None)
+    state = window.entity_paint_state
     if not (
-        bool(getattr(window, "show_debug", False))
+        bool(window.show_debug)
         and isinstance(state, EntityPaintState)
         and bool(getattr(state, "enabled", False))
     ):

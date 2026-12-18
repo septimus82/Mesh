@@ -68,7 +68,7 @@ class ShopPanel(UIElement):
             self._items = []
             return
         if self._mode == "sell":
-            gs = getattr(self.window, "game_state_controller", None)
+            gs = self.window.game_state_controller
             values = gs.state.values if gs is not None else {}
             getter = getattr(vendor, "get_sellable_items", None)
             if callable(getter):
@@ -103,7 +103,7 @@ class ShopPanel(UIElement):
             elif hasattr(result, "message"):
                 message = getattr(result, "message", None)
             if message:
-                hud = getattr(self.window, "player_hud", None)
+                hud = self.window.player_hud
                 enqueue = getattr(hud, "enqueue_toast", None)
                 if callable(enqueue):
                     enqueue(str(message))
@@ -131,7 +131,7 @@ class ShopPanel(UIElement):
         return False
 
     def _currency_amount(self) -> int:
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return 0
         try:

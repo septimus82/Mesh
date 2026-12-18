@@ -671,7 +671,7 @@ class MainMenuOverlay(UIElement):
             self._project_index = max(0, min(self._project_index, len(new_items) - 1))
 
     def _handle_continue(self) -> None:
-        manager, slot = getattr(self.window, "save_manager", None), self._continue_slot
+        manager, slot = self.window.save_manager, self._continue_slot
         if manager is None or slot is None:
             return
         from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
@@ -890,7 +890,7 @@ class MainMenuOverlay(UIElement):
 
     def _input_legend(self) -> str:
         input_source = "keyboard_mouse"
-        manager = getattr(getattr(self.window, "input_controller", None), "manager", None)
+        manager = getattr(self.window.input_controller, "manager", None)
         if manager is not None:
             input_source = str(getattr(manager, "input_source", input_source))
         return get_menu_legend(input_source)
@@ -1066,7 +1066,7 @@ class MainMenuOverlay(UIElement):
     def update(self, dt: float) -> None:  # noqa: ARG002
         if not self.visible:
             return
-        manager = getattr(self.window, "input", None)
+        manager = self.window.input
         if manager is None:
             return
         if getattr(manager, "input_source", "keyboard_mouse") != "gamepad":
@@ -1152,7 +1152,7 @@ class MainMenuOverlay(UIElement):
         repo_root = get_repo_root()
         logger.info("Exporting web demo for %s", repo_root)
 
-        hud = getattr(self.window, "player_hud", None)
+        hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
 
         try:
@@ -1177,7 +1177,7 @@ class MainMenuOverlay(UIElement):
         repo_root = get_repo_root()
         logger.info("Starting web preview for %s", repo_root)
 
-        hud = getattr(self.window, "player_hud", None)
+        hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
 
         try:
@@ -1207,7 +1207,7 @@ class MainMenuOverlay(UIElement):
     def _save_runtime_settings(self) -> None:
         from ..runtime_settings_storage import save_runtime_settings  # noqa: PLC0415
 
-        path = getattr(self.window, "runtime_settings_path", None)
+        path = self.window.runtime_settings_path
         settings = self._runtime_settings()
         saved = save_runtime_settings(path, settings)
         if saved:
