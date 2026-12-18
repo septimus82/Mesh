@@ -135,7 +135,7 @@ class EditorCommandDispatchController:
                 invert_fix_command,
             )
 
-            sc = getattr(self.editor.window, "scene_controller", None)
+            sc = self.editor.window.scene_controller
             scene_data = getattr(sc, "_loaded_scene_data", None) if sc else None
             if isinstance(scene_data, dict) and sc is not None:
                 cmd_obj: FixSceneIssueCommand | FixSceneIssuesCommand
@@ -236,7 +236,7 @@ class EditorCommandDispatchController:
         elif ctype == "EditOccluder":
             raw_cmd = cmd.get("cmd")
             if isinstance(raw_cmd, dict):
-                scene_controller = getattr(self.editor.window, "scene_controller", None)
+                scene_controller = self.editor.window.scene_controller
                 scene = getattr(scene_controller, "_loaded_scene_data", None)
                 if not isinstance(scene, dict):
                     scene = {}
@@ -371,7 +371,7 @@ class EditorCommandDispatchController:
                 apply_fix_command,
             )
 
-            sc = getattr(self.editor.window, "scene_controller", None)
+            sc = self.editor.window.scene_controller
             scene_data = getattr(sc, "_loaded_scene_data", None) if sc else None
             if isinstance(scene_data, dict) and sc is not None:
                 cmd_obj: FixSceneIssueCommand | FixSceneIssuesCommand
@@ -469,7 +469,7 @@ class EditorCommandDispatchController:
         elif ctype == "EditOccluder":
             raw_cmd = cmd.get("cmd")
             if isinstance(raw_cmd, dict):
-                scene_controller = getattr(self.editor.window, "scene_controller", None)
+                scene_controller = self.editor.window.scene_controller
                 scene = getattr(scene_controller, "_loaded_scene_data", None)
                 if not isinstance(scene, dict):
                     scene = {}
@@ -503,7 +503,7 @@ class EditorCommandDispatchController:
             if sprite:
                 sprite.center_x = after.get("x", sprite.center_x)
                 sprite.center_y = after.get("y", sprite.center_y)
-                sc = getattr(self.editor.window, "scene_controller", None)
+                sc = self.editor.window.scene_controller
                 if sc:
                     sc._apply_entity_mutation(sprite, x=sprite.center_x, y=sprite.center_y)
 
@@ -519,12 +519,12 @@ class EditorCommandDispatchController:
             if sprite:
                 sprite.center_x = before.get("x", sprite.center_x)
                 sprite.center_y = before.get("y", sprite.center_y)
-                sc = getattr(self.editor.window, "scene_controller", None)
+                sc = self.editor.window.scene_controller
                 if sc:
                     sc._apply_entity_mutation(sprite, x=sprite.center_x, y=sprite.center_y)
 
     def _scene_entities(self) -> list[dict[str, Any]] | None:
-        sc = getattr(self.editor.window, "scene_controller", None)
+        sc = self.editor.window.scene_controller
         scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
         if not isinstance(scene, dict):
             return None

@@ -237,6 +237,19 @@ lives and who owns each decision.
   count: of the 314 `EditorWindow` parameters only 21 have a statically checked `window.x` in the body, 68 reach the
   window only through `getattr`, and 225 pass it on (89 into `_get_editor`). `ui_overlays.providers` is mapped here but
   also holds the exported game's HUD providers (`interact_prompt_provider`, `objective_tracker_provider`).
+- **Window access (TD3-T2b-4):** 96 of the 453 string accesses became plain reads (357 left), in nine modules
+  (`ui_overlays.providers` 20, the lights, plane, HD-2D, workspace, play, project-explorer and command-dispatch controllers,
+  `command_palette_controller`), where the member is on every window and every test window carries it; four older tests'
+  stub windows gained `engine_config`, `scene_controller` or `input_controller` (`= None`: the value the absent member read as).
+  What stays, by reason: first-use state and `hasattr`/`setattr` probes (54); `_mouse_x` / `_mouse_y`, which come from arcade's
+  own `Window` and are missing on the arcade fallback (12); `strict_mode`, which `EditorModeController.__init__` reads while
+  `GameWindow.__init__` has not yet assigned it (a window can be "from construction" and still unset at that read: the
+  gpu-lane test cannot see this, a real window built in the default lane does); the 9 `show_debug` / `scene_controller` reads
+  in `editor_debug_overlay_controller`, whose window may be `None`; 3 `command_palette_help_enabled` reads, because the TD2
+  test `test_command_palette_macro_preview_player_anchor` uses a stub without it; about 135 where older tests' stub windows
+  lack `editor_controller`, `player_hud`, `capture_state`, `tile_paint_state`, `entity_*_state`, the `command_palette_prompt_*`
+  members or `lighting` (one-line stub edits in about 55 test files: not done here, no TD2 test blocks them); and the rest,
+  eligible but outside this slice's file budget.
 - **Do not:** add features here; the editor is Studio, and legacy features are Studio's migration backlog. Don't add an
   import of it from the runtime, MCP or the CLI: `tests/test_layer_boundaries.py` refuses new ones.
 
@@ -332,27 +345,30 @@ lives and who owns each decision.
   - Two `QuestManager` classes: `engine.quests.QuestManager` is canonical (the window's; `engine.game.GameWindow` puts
     it into `game_state_controller.quests`), `engine.quest_manager.QuestManager` is the controller's windowless
     fallback, to be retired. Change quests in `engine.quests`.
-- **Window access (TD3-T2b-3):** every formerly loose `window` parameter of the behaviour, action, cutscene and event modules (all but
-  `QuestManager`'s, which headless windows feed) is an `engine.behaviour_window.BehaviourWindow`, a Protocol of the 53 `GameWindow` members these modules read or write
-  plainly (it is this subsystem's own view, not `EditorWindow` and not shared; object members are `Any`; imported for
+- **Window access (TD3-T2b-3, T2b-4):** every formerly loose `window` parameter of the behaviour, action, cutscene and event modules (all but
+  `QuestManager`'s, which headless windows feed) is an `engine.behaviour_window.BehaviourWindow`, a Protocol of the 57 `GameWindow` members these modules read or
+  write plainly (it is this subsystem's own view, not `EditorWindow` and not shared; object members are `Any`; imported for
   type checking only). `Behaviour.window` has that type too, so a behaviour's `self.window.x` is checked by mypy. mypy
   can't prove `GameWindow` has the members (its arcade base is `Any`), so `tests/test_behaviour_window_protocol.py`
   does: against the real window's attribute manifest in every lane and against a freshly built hidden window in the gpu
-  lane. 155 string accesses became plain reads, where the member is on every window from construction and every test
-  window of the subsystem carries it. 124 stay `getattr(window, "x", default)`: 35 members a window doesn't have from
-  construction (`hd2d_world`, `water_bodies`, `monster_catalog`, ...); 11 `hasattr` probes; 4 writes of state the game adds;
-  3 monster-game hooks; 5 in the main menu (a `GameWindow`); 4 where the window may be `None` (the launch-mode
-  predicates in `action_runtime.registry` take a two-member local Protocol `| None`; `QuestManager`, which headless
-  windows (`ReplayWindow`, `HeadlessGame`, the self-test window) feed, stays loose, as does its `_resolve_flag_getter`);
-  6 pinned by text in the TD2 test `test_player_identity_contract`; and 56 where an older, non-TD2 test's stub window
-  lacks the member (`test_animator_auto_state`, `test_combat`, `test_perk_shrine`, `test_scene_exit`,
-  `test_wiring_actions`, the particle, pattern-attacker, dialogue and sequence-player tests, ...; converting all 56
-  leaves every TD2 and Phase-1 test green). 10 of those 56 name members that are not in the Protocol (`pause_menu`,
-  `save_manager`, `close_dialogue`, ...). Completing those stubs (a later slice) lets the 56 go. The number to watch
-  is the string count, not the parameter count: 121 parameters carry the Protocol (105 were loose, 16 were typed
-  `GameWindow`), but only in 31 of them the body has a checked `window.x`; 15 only use `getattr`, and 75 pass the
-  window on. A plain read of an optional member fails mypy (`BehaviourWindow` has no such attribute); a member that is
-  not on a window from construction fails the gpu-lane test.
+  lane. 197 string accesses became plain reads (155 in T2b-3, 42 in T2b-4), where the member is on every window from
+  construction and every test window of the subsystem carries it. 82 stay `getattr(window, "x", default)`: 35 members a
+  window doesn't have from construction (`hd2d_world`, `water_bodies`, `monster_catalog`, ...); 11 `hasattr` probes; 4
+  writes of state the game adds; 3 monster-game hooks; 5 in the main menu (a `GameWindow`); 4 where the window may be
+  `None` (the launch-mode predicates in `action_runtime.registry` take a two-member local Protocol `| None`;
+  `QuestManager`, which headless windows (`ReplayWindow`, `HeadlessGame`, the self-test window) feed, stays loose, as
+  does its `_resolve_flag_getter`, 2 more strings); 6 pinned by text in the TD2 test `test_player_identity_contract`; and
+  12 where an older test *selects the fallback branch by leaving the member out* (a window without `queue_scene_change`
+  reaches `scene_controller.queue_scene_change`; `offer_perk_choice` reaches `window.ui` and the particle emitter
+  `window.particle_system`; the flag gate falls back to the game state; "no scene" drops coins at once; a test deletes
+  `game_state`; a stub is the legacy layout of the activator): completing those stubs would change what the test checks,
+  so the site stays. T2b-4 converted 42 of the 56 sites that older tests' stub windows had blocked: each of those stubs
+  gained the member (`x = None`, `paused = False`: the value the missing member already read as, so nothing the test
+  does changes). The number to watch is the string count, not the parameter count: 118
+  parameters carry the Protocol (formerly loose, or typed `GameWindow`), but only in 40 of them the body has a
+  checked `window.x`; 3 only use `getattr`, and 75 pass the window on. A plain read of an optional member fails mypy
+  (`BehaviourWindow` has no such attribute); a member that is not on a window from construction fails the gpu-lane test.
+  A member read while `GameWindow.__init__` is still running is not "from construction" (see "Legacy editor").
 - **Do not:** pick a bus in a behaviour; call `engine.event_emit.emit_gameplay_event`. A new behaviour needs its line in
   docs/capabilities.md.
 

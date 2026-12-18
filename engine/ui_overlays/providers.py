@@ -78,7 +78,7 @@ def _selected_plane_id_for_suggestions(window: "EditorWindow") -> str:
 
 def encounter_debug_provider(window: "EditorWindow") -> Any:
     from engine.encounter_report import compute_current_scene_encounter_report
-    scene = getattr(window, "scene_controller", None)
+    scene = window.scene_controller
     if scene is None:
         return None
     return compute_current_scene_encounter_report(scene)
@@ -103,7 +103,7 @@ def entity_select_provider(window: "EditorWindow") -> dict[str, Any]:
     primary_id = getattr(state, "primary_id", None) if state is not None else None
     primary_id = str(primary_id).strip() if isinstance(primary_id, str) and str(primary_id).strip() else (selected_ids[0] if selected_ids else "")
 
-    clipboard = getattr(window, "entity_clipboard", None)
+    clipboard = window.entity_clipboard
     clipboard_primary = ""
     clipboard_count = 0
     if isinstance(clipboard, dict):
@@ -157,7 +157,7 @@ def entity_select_provider(window: "EditorWindow") -> dict[str, Any]:
             "config_changed": config_changed if show_config else 0,
         }
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     sprite = getattr(sc, "debug_find_sprite_by_entity_id", lambda _eid: None)(primary_id) if sc is not None else None
 
     prefab_id = getattr(state, "selected_prefab_id", "")
@@ -196,7 +196,7 @@ def entity_select_provider(window: "EditorWindow") -> dict[str, Any]:
     }
 
 def scene_inspector_provider(window: "EditorWindow") -> dict[str, Any]:
-    scene = getattr(window, "scene_controller", None)
+    scene = window.scene_controller
     scene_path = getattr(scene, "current_scene_path", None)
 
     player_sprite = scene._find_player_sprite() if scene is not None else None
@@ -284,7 +284,7 @@ def hd2d_depth_debug_provider(window: "EditorWindow") -> dict[str, Any]:
     """
     from engine.hd2d_debug_model import compute_hd2d_debug_payload
 
-    scene = getattr(window, "scene_controller", None)
+    scene = window.scene_controller
     if scene is None:
         return {
             "sort_mode": "y_sort",
@@ -324,7 +324,7 @@ def background_planes_editor_provider(window: "EditorWindow") -> dict[str, Any]:
         list_background_planes,
     )
 
-    scene = getattr(window, "scene_controller", None)
+    scene = window.scene_controller
     scene_payload = getattr(scene, "_loaded_scene_data", None) if scene is not None else None
     if not isinstance(scene_payload, dict):
         return {
@@ -377,7 +377,7 @@ def tile_paint_provider(window: "EditorWindow") -> dict[str, Any]:
         _log_swallow("UOVP-005", "engine.ui_overlays.providers blanket exception fallback")
         world_x, world_y = None, None
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     instance = getattr(sc, "tilemap_instance", None) if sc is not None else None
     if instance is not None and isinstance(world_x, (int, float)) and isinstance(world_y, (int, float)):
         map_w, map_h = getattr(instance, "map_size", (0, 0))
@@ -461,7 +461,7 @@ def entity_paint_provider(window: "EditorWindow") -> dict[str, Any]:
 
     tx = None
     ty = None
-    scene = getattr(window, "scene_controller", None)
+    scene = window.scene_controller
     instance = getattr(scene, "tilemap_instance", None) if scene is not None else None
     if isinstance(world_x, (int, float)) and isinstance(world_y, (int, float)):
         map_w = map_h = tile_w = tile_h = None
@@ -542,7 +542,7 @@ def capture_provider(window: "EditorWindow") -> dict[str, Any]:
         return {"enabled": False}
     enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
 
     layer_ids = iter_layer_ids_sorted_by_z_id(payload) if isinstance(payload, dict) else []
@@ -656,7 +656,7 @@ def profiler_provider(window: "EditorWindow") -> dict[str, Any]:
                 continue
         return None
 
-    scene_controller = getattr(window, "scene_controller", None)
+    scene_controller = window.scene_controller
     get_all_entities = getattr(scene_controller, "get_all_entities", None) if scene_controller is not None else None
     entity_count = _counter_int("world.entities.count")
     if entity_count is None and callable(get_all_entities):
@@ -669,7 +669,7 @@ def profiler_provider(window: "EditorWindow") -> dict[str, Any]:
     watcher = window.asset_hot_reload_watcher
     hot_reload_enabled = bool(is_hot_reload_enabled())
     hot_reload_running = bool(getattr(watcher, "running", False))
-    input_controller = getattr(window, "input_controller", None)
+    input_controller = window.input_controller
     input_manager = getattr(input_controller, "manager", None) if input_controller is not None else None
     rumble_enabled = False
     rumble_strength = 1.0
@@ -768,11 +768,11 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.command_palette_preview import build_arg_preview, build_arg_suggestions
     from engine.palette_mode import get_state
 
-    enabled = bool(window.show_debug) and bool(getattr(window, "command_palette_enabled", False))
+    enabled = bool(window.show_debug) and bool(window.command_palette_enabled)
     if not enabled:
         return _ret({"enabled": False})
-    query = str(getattr(window, "command_palette_query", "") or "")
-    idx = int(getattr(window, "command_palette_index", 0) or 0)
+    query = str(window.command_palette_query or "")
+    idx = int(window.command_palette_index or 0)
 
     commands = build_default_commands(window)
     filtered = filter_commands(commands, query)
@@ -921,7 +921,7 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
         preview_payload = build_arg_preview(prompt_command_id, prompt_text)
         suggestions_context: dict[str, Any] | None = None
         if str(prompt_command_id).strip().startswith("planes."):
-            sc = getattr(window, "scene_controller", None)
+            sc = window.scene_controller
             scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
             if isinstance(scene, dict):
                 raw_planes = scene.get("background_planes")
@@ -964,9 +964,9 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
     preview_line2 = ""
     macro_id = str(getattr(selected_cmd, "macro_id", "") or "").strip()
     if not prompt_active and macro_id:
-        sc = getattr(window, "scene_controller", None)
+        sc = window.scene_controller
         if sc is not None:
-            last_args = getattr(window, "last_macro_args", None)
+            last_args = window.last_macro_args
             last_args = last_args if isinstance(last_args, dict) else {}
             defaults = getattr(selected_cmd, "macro_defaults", None)
             defaults = defaults if isinstance(defaults, dict) else None
@@ -1005,7 +1005,7 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
                     if pos is None:
                         preview_line = "PREVIEW unavailable reason=no_selection"
                 elif anchor == "cursor":
-                    input_ctrl = getattr(window, "input_controller", None)
+                    input_ctrl = window.input_controller
                     mx = getattr(input_ctrl, "mouse_x", None) if input_ctrl is not None else None
                     my = getattr(input_ctrl, "mouse_y", None) if input_ctrl is not None else None
                     to_world = window.screen_to_world
@@ -1292,7 +1292,7 @@ def hd2d_settings_panel_provider(window: "EditorWindow") -> dict[str, Any]:
     has_selection = bool(primary_id) or (isinstance(selected_ids, list) and len(selected_ids) > 0)
 
     # Get scene payload
-    scene_controller = getattr(window, "scene_controller", None)
+    scene_controller = window.scene_controller
     scene_payload = getattr(scene_controller, "_loaded_scene_data", {}) if scene_controller else {}
     if not isinstance(scene_payload, dict):
         scene_payload = {}
@@ -1352,7 +1352,7 @@ def hd2d_entity_overrides_provider(window: "EditorWindow") -> dict[str, Any]:
         }
 
     # Get scene payload and find entity
-    scene_controller = getattr(window, "scene_controller", None)
+    scene_controller = window.scene_controller
     scene_payload = getattr(scene_controller, "_loaded_scene_data", {}) if scene_controller else {}
     if not isinstance(scene_payload, dict):
         scene_payload = {}
