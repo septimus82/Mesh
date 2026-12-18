@@ -80,6 +80,10 @@
           "listen_events": [
             "ep03_entered"
           ]
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep03_intro",
+          "listen_event": "ep03_intro_start"
         }
       },
       "id": "episode_03_ep03_intro_start_ctrl",
@@ -444,6 +448,10 @@
           "require_flags": [
             "ep03.solved"
           ]
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep03_outro",
+          "listen_event": "ep03_outro_start"
         }
       },
       "id": "episode_03_ep03_outro_ctrl",

@@ -96,6 +96,10 @@
           "listen_events": [
             "ep06_entered"
           ]
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep06_intro",
+          "listen_event": "ep06_intro_start"
         }
       },
       "id": "episode_06_ep06_intro_start_ctrl",
@@ -489,6 +493,10 @@
             "ep06.exit_unlocked",
             "ep06.reward_collected"
           ]
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep06_outro",
+          "listen_event": "ep06_outro_start"
         }
       },
       "id": "episode_06_ep06_outro_ctrl",

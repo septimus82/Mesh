@@ -66,6 +66,13 @@
             { "type": "set_flag", "flag": "cv.reward_unlocked" },
             { "type": "emit_event", "event_type": "cv_reward_unlocked" }
           ]
+        },
+        "EmitEventOnEvent": {
+          "listen_event": "died",
+          "payload_field": "name",
+          "payload_value": "SentryArcher",
+          "emit_event": "cv_enemy_dead",
+          "emit_payload": { "entity": "sentry_archer" }
         }
       }
     },
