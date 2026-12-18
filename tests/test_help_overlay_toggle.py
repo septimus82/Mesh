@@ -20,6 +20,8 @@ def test_toggle_help_action_calls_help_overlay_toggle() -> None:
         engine_config=types.SimpleNamespace(input_bindings=None),
         config_path="config.json",
         help_overlay=overlay,
+        pause_menu=None,
+        ui_controller=None,
     )
     controller = InputController(as_any(window))
     controller.manager.press(arcade.key.H)
