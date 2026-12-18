@@ -250,10 +250,7 @@
    "mesh_cli.verify_reuse"
   ],
   [
-   "engine.scene_controller",
    "engine.scene_controller_core",
-   "engine.scene_controller_impl",
-   "engine.scene_controller_parts",
    "engine.scene_controller_parts.animation_runtime",
    "engine.scene_controller_parts.encounter_resolution",
    "engine.scene_controller_parts.entity_factory",

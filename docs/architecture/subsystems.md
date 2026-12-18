@@ -296,8 +296,11 @@ lives and who owns each decision.
     `tooling/capture_gauntlet_trace.py:33` (and `capture_encounter_debug_trace.py`, which sets it), plus the CLI paths
     `mesh_cli/debug.py:122`, `mesh_cli/legacy_impl.py:1075` and `mesh_cli/misc.py:505`;
   - "launch mode / dev / editing" has 7 signals and no owner; the policy is in `engine.action_runtime.registry`;
-  - one `window.load_scene` is 7 hops through 6 files, and `GameWindow` / `SceneController` get 109 + 13 parts bound
-    on at import time (T3a).
+  - one `window.load_scene` is 3 frames since T3a-PR1 (`state_facade.load_scene` -> `PersistenceService.load_scene` ->
+    `scene_lifecycle_controller.load_scene`, which IS `SceneController.load_scene`; `scene_flow.load_scene` stays a public
+    name with the same behaviour, no longer on this path); `GameWindow` / `SceneController` still get 109 + 13 parts bound
+    on at import time. `engine.scene_controller` and `engine.scene_controller_impl` are plain re-export shims of
+    `engine.scene_controller_core`: patch the core module, not the shims (`tests/test_scene_controller_shim_patch_guard.py`).
 - **Window access (TD3-T2b):** `window.paused` is written in the engine only by `engine.window_pause.set_paused(window,
   paused, reason)` (and `GameWindow.__init__`'s default); the reason is only stored, as `window.pause_reason`: nothing
   logs it and nothing reads it yet, and a game that writes `window.paused` itself leaves it stale. Reads stay
@@ -316,7 +319,8 @@ lives and who owns each decision.
   A menu New Game's fade-out holds the event queue until its room loads (S12-D2: `tick` and `transitions.drop_old_room_events`;
   a door or scene exit is the same game and delivers as ever).
 - **Do not:** call `scene_controller` private members (`_ensure_entity_data_dict`, `_apply_entity_mutation`, ...; T3a
-  publishes them), or expect mypy to check `scene_controller_parts` (they are `# mypy: ignore-errors`).
+  publishes them), or expect mypy to check every `scene_controller_parts` module (9 of the scene-controller files are still `# mypy: ignore-errors`;
+  `tests/test_scene_controller_structure_ratchet.py` lets that count only fall).
 
 ## Game state, session reset & save/load (`state_save`)
 
