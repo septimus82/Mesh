@@ -66,6 +66,9 @@ def test_nothing_patches_through_a_scene_controller_shim() -> None:
         for path in sorted((_ROOT / top).rglob("*.py")):
             if path.resolve() == this:
                 continue
-            for item in _offences(path.read_text(encoding="utf-8-sig")):
+            source = path.read_text(encoding="utf-8-sig")
+            if "scene_controller" not in source:  # (parsing every file costs ~10 s in the fast tier)
+                continue
+            for item in _offences(source):
                 problems.append(f"{path.relative_to(_ROOT).as_posix()}: {item}")
     assert not problems, "patch engine.scene_controller_core instead:\n" + "\n".join(problems)
