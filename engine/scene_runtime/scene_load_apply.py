@@ -35,7 +35,7 @@ def load_tilemap_layers(
     load_tilemap_func: Callable[..., TilemapInstance | None],
 ) -> None:
     tilemap_data = scene.get("tilemap")
-    manager = getattr(controller.window, "tilemap_manager", None)
+    manager = controller.window.tilemap_manager
     if not isinstance(tilemap_data, dict) or manager is None:
         return
 
@@ -157,11 +157,11 @@ def apply_scene_settings(controller: Any, settings: Dict[str, Any]) -> None:
     optional_arcade.arcade.set_background_color(color_value or optional_arcade.arcade.color.BLACK)
 
     # Day/night: a room that doesn't say gets the project's setting, not the last room's
-    day_night = getattr(controller.window, "day_night", None)
+    day_night = controller.window.day_night
     if day_night is not None:
-        config = getattr(controller.window, "engine_config", None)
+        config = controller.window.engine_config
         enabled = bool(settings.get("day_night_enabled", getattr(config, "day_night_enabled", False)))
-        lighting = getattr(controller.window, "lighting", None)
+        lighting = controller.window.lighting
         base_ambient = getattr(lighting, "base_ambient_color", None)
         if getattr(day_night, "enabled", False) and not enabled and lighting is not None and base_ambient is not None:
             lighting.ambient_color = base_ambient  # the clock stops: back to the project's ambient light

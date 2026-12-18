@@ -102,13 +102,13 @@ def _not_the_choice(dialogue: Doc, target: int, text: str) -> str:
 
 
 def _player(window: Any) -> Any:
-    finder = getattr(getattr(window, "scene_controller", None), "_find_player_sprite", None)
+    finder = getattr(window.scene_controller, "_find_player_sprite", None)
     return finder() if callable(finder) else None
 
 
 def _where(window: Any) -> Doc:
     player = _player(window)
-    scene = getattr(getattr(window, "scene_controller", None), "current_scene_path", None)
+    scene = getattr(window.scene_controller, "current_scene_path", None)
     at = [round(float(player.center_x), 1), round(float(player.center_y), 1)] if player is not None else None
     return {"scene": str(scene) if scene else None, "player": at}
 
@@ -299,7 +299,7 @@ class PlayDriver:
 
     # ------------------------------------------------------------------ the game's own controls
     def _manager(self) -> Any:
-        return getattr(getattr(self.window, "input_controller", None), "manager", None)
+        return getattr(self.window.input_controller, "manager", None)
 
     def _key(self, action: str) -> int | None:
         """The first key the game binds to ``action``."""
@@ -327,12 +327,12 @@ class PlayDriver:
 
     def _game_problem(self) -> Doc | None:
         window = self.window
-        if getattr(window, "paused", False):
+        if window.paused:
             return _refused("game_paused", "The game is paused (its menu is open): it takes no play until it's "
                                            "resumed.")
-        if getattr(window, "game_over", False):
+        if window.game_over:
             return _refused("game_over", "The game is over: stop and start a new play-test.")
-        controller = getattr(window, "input_controller", None)
+        controller = window.input_controller
         locked = getattr(controller, "is_input_locked", None)
         if callable(locked) and locked():
             return _refused("input_locked", "The game has taken the player's controls (a cutscene): wait for it.")

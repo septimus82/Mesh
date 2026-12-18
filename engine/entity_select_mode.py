@@ -32,7 +32,7 @@ class EntitySelectState:
 
 
 def _get_tilemap_dims(window: EditorWindow) -> tuple[int, int, int, int] | None:
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     instance = getattr(sc, "tilemap_instance", None) if sc is not None else None
     if instance is not None:
         mw, mh = getattr(instance, "map_size", (None, None))
@@ -102,7 +102,7 @@ def set_selection(window: EditorWindow, state: EntitySelectState, ids: list[str]
     else:
         state.primary_id = ids[0] if ids else None
     setattr(window, "authoring_selected_entity_id", state.primary_id)
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     session = getattr(editor, "session", None) if editor is not None else None
     setter = getattr(session, "set_authoring_selected_active", None) if session is not None else None
     if callable(setter):
@@ -154,7 +154,7 @@ def update_drag_rect(state: EntitySelectState, *, world_x: float, world_y: float
 
 
 def iter_entity_ids_in_world_rect(window: EditorWindow, rect_world: tuple[float, float, float, float]) -> list[str]:
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     sprites = getattr(sc, "all_sprites", None) if sc is not None else None
     if not isinstance(sprites, list):
         sprites = list(sprites) if sprites is not None else []
@@ -188,7 +188,7 @@ def get_duplicate_offset(window: EditorWindow) -> tuple[float, float]:
     - If snap-to-tile is enabled and tile dims are available, use (tile_w, tile_h).
     """
     default = (16.0, 16.0)
-    if not bool(getattr(window, "entity_snap_to_tile", False)):
+    if not bool(window.entity_snap_to_tile):
         return default
     dims = _get_tilemap_dims(window)
     if dims is None:

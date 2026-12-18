@@ -45,7 +45,7 @@ def visual_enabled() -> bool:
 
 
 def _read_ctx_viewport(window: "GameWindow") -> tuple[int | None, int | None, int | None, int | None]:
-    ctx = getattr(window, "ctx", None)
+    ctx = window.ctx
     if ctx is None:
         return None, None, None, None
     viewport = getattr(ctx, "viewport", None)
@@ -108,8 +108,8 @@ def _read_framebuffer_size(window: "GameWindow") -> tuple[int | None, int | None
 
 
 def _format_sizes(window: "GameWindow") -> str:
-    width_attr = int(getattr(window, "width", 0) or 0)
-    height_attr = int(getattr(window, "height", 0) or 0)
+    width_attr = int(window.width or 0)
+    height_attr = int(window.height or 0)
     os_w, os_h = _read_os_size(window)
     fb_w, fb_h = _read_framebuffer_size(window)
     scale = getattr(window, "scale", None)
@@ -189,8 +189,8 @@ def maybe_draw_dpi_visual_markers(window: "GameWindow") -> None:
     if arcade is None:
         return
 
-    width = float(getattr(window, "width", 0) or 0)
-    height = float(getattr(window, "height", 0) or 0)
+    width = float(window.width or 0)
+    height = float(window.height or 0)
     if width <= 0 or height <= 0:
         return
 
@@ -324,7 +324,7 @@ def maybe_log_menu_draw_sizes(window: "GameWindow", *, panel_width: float, panel
         event,
         int(panel_width),
         int(panel_height),
-        int(getattr(window, "width", 0) or 0),
-        int(getattr(window, "height", 0) or 0),
+        int(window.width or 0),
+        int(window.height or 0),
         _format_sizes(window),
     )

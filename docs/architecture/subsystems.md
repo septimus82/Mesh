@@ -250,6 +250,20 @@ lives and who owns each decision.
   lack `editor_controller`, `player_hud`, `capture_state`, `tile_paint_state`, `entity_*_state`, the `command_palette_prompt_*`
   members or `lighting` (one-line stub edits in about 55 test files: not done here, no TD2 test blocks them); and the rest,
   eligible but outside this slice's file budget.
+- **Window access (TD3-T2b-5):** 411 more string accesses became plain reads (1540 -> 1129), in the runtime (`game_runtime`,
+  `scene_runtime`, `scene_lifecycle_controller`), input (`input_runtime` key/mouse routers, `capture_runtime`), UI (`ui_overlays`
+  HUD, settings, pause menu, minimap, overlays) and editor (`ui_overlays.providers`, `command_palette_controller`, `ai_chat_overlay`,
+  `entity_select_mode`, project-explorer controllers) modules, where the member is on a window from construction (the gpu-lane
+  window test and a real/fallback `GameWindow` built outside pytest with a RAISE monitor: 0 converted-line AttributeErrors during
+  `__init__` and three frames) and every test window of the whole default lane, the slow tier and the gpu lane carries it. 25 older test files gained the stub
+  members the reads needed (`x = None`, or the real default: `scene_dirty_counter = 0`, `game_over = False`,
+  `scene_persist_armed = False`, `config_path = "config.json"`). Method: convert every candidate, run the whole default lane with a
+  `sys.monitoring` RAISE hook (`AttributeError` at any changed line, caught or not), then complete an older stub when at most three
+  non-TD2 test files reach the site, and otherwise restore the **whole function** (a masked read hides the next read in the same
+  function: fixing one only exposed its neighbour). Left as `getattr`: reads in the functions the hook flagged (TD2/Phase-1 stubs,
+  or more than three older stubs: the capture-focus snapshot, the paint/select key and mouse routers, `main_menu_overlay`'s
+  editor reads, `pause_menu`'s audio reads, `runtime_settings.apply` which runs inside `GameWindow.__init__` before `lighting` is
+  assigned), first-use state, probes, `_mouse_*`, `strict_mode`, and windows that may be `None`.
 - **Do not:** add features here; the editor is Studio, and legacy features are Studio's migration backlog. Don't add an
   import of it from the runtime, MCP or the CLI: `tests/test_layer_boundaries.py` refuses new ones.
 

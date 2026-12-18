@@ -87,8 +87,8 @@ class FogOverlay(UIElement):
         return
 
     def _resolve_fog_settings(self) -> dict[str, Any]:
-        cfg = getattr(self.window, "engine_config", None)
-        settings = getattr(getattr(self.window, "scene_controller", None), "scene_settings", None)
+        cfg = self.window.engine_config
+        settings = getattr(self.window.scene_controller, "scene_settings", None)
         ambient_rgba = getattr(cfg, "ambient_light_rgba", (255, 255, 255, 255))
         if isinstance(settings, dict) and "ambient_light_rgba" in settings:
             ambient_rgba = settings.get("ambient_light_rgba")
@@ -109,7 +109,7 @@ class FogOverlay(UIElement):
                 resolved["noise_speed"] = settings.get("fog_noise_speed")
             if "fog_noise_amount" in settings:
                 resolved["noise_amount"] = settings.get("fog_noise_amount")
-        runtime_settings = getattr(self.window, "runtime_settings", None)
+        runtime_settings = self.window.runtime_settings
         if runtime_settings is not None and hasattr(runtime_settings, "fog_enabled"):
             resolved["enabled"] = bool(getattr(runtime_settings, "fog_enabled", resolved["enabled"]))
         return resolved
@@ -117,13 +117,13 @@ class FogOverlay(UIElement):
     def _camera_view_rect(self) -> tuple[float, float, float, float]:
         center_x, center_y = self.window.get_camera_center()
         zoom = 1.0
-        controller = getattr(self.window, "camera_controller", None)
+        controller = self.window.camera_controller
         if controller is not None:
             zoom_state = getattr(controller, "zoom_state", None)
             if zoom_state is not None:
                 zoom = float(getattr(zoom_state, "current", 1.0) or 1.0)
-        width = float(getattr(self.window, "width", 0) or 0) / max(1e-6, zoom)
-        height = float(getattr(self.window, "height", 0) or 0) / max(1e-6, zoom)
+        width = float(self.window.width or 0) / max(1e-6, zoom)
+        height = float(self.window.height or 0) / max(1e-6, zoom)
         return (float(center_x), float(center_y), width, height)
 
     def draw_world(self) -> None:

@@ -178,7 +178,7 @@ def ensure_runtime_settings(window: Any) -> RuntimeSettings:
     settings = getattr(window, "runtime_settings", None)
     if isinstance(settings, RuntimeSettings):
         return settings
-    cfg = getattr(window, "engine_config", None)
+    cfg = window.engine_config
     settings = RuntimeSettings.from_config(cfg)
     setattr(window, "runtime_settings", settings)
     return settings

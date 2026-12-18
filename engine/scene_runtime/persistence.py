@@ -344,7 +344,7 @@ def _remove_runtime_only_entity_fields(entity: dict[str, Any]) -> None:
 def apply_scene_state(controller: SceneController, state_block: Any) -> None:
     if not isinstance(state_block, dict):
         return
-    game_state_controller = getattr(controller.window, "game_state_controller", None)
+    game_state_controller = controller.window.game_state_controller
     if game_state_controller is None:
         return
     game_state_controller.import_state(state_block)
@@ -371,7 +371,7 @@ def restore_player_state(controller: SceneController, snapshot: dict[str, Any] |
 
 
 def snapshot_camera_state(controller: SceneController) -> dict[str, Any] | None:
-    camera = getattr(controller.window, "camera", None)
+    camera = controller.window.camera
     if camera is None:
         return None
     return {
@@ -384,7 +384,7 @@ def snapshot_camera_state(controller: SceneController) -> dict[str, Any] | None:
 def restore_camera_state(controller: SceneController, snapshot: dict[str, Any] | None) -> None:
     if not snapshot:
         return
-    camera = getattr(controller.window, "camera", None)
+    camera = controller.window.camera
     if camera is None:
         return
 

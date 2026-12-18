@@ -43,7 +43,7 @@ class AIChatOverlay(UIElement):
         from ..editor.editor_dock_query import get_effective_dock_widths
         from ..editor.editor_shell_layout import TAB_HEADER_HEIGHT, compute_editor_shell_layout
 
-        controller = getattr(self.window, "editor_controller", None)
+        controller = self.window.editor_controller
         if controller is None or not getattr(controller, "active", False):
             return
         if not self._is_active_tab(controller):
@@ -53,8 +53,8 @@ class AIChatOverlay(UIElement):
             self._button_rects.clear()
             return
 
-        window_w = int(getattr(self.window, "width", 1280) or 1280)
-        window_h = int(getattr(self.window, "height", 720) or 720)
+        window_w = int(self.window.width or 1280)
+        window_h = int(self.window.height or 720)
         left_w, right_w = get_effective_dock_widths(controller, window_w)
         dock = compute_editor_shell_layout(window_w, window_h, left_w, right_w).right_dock
         chat = getattr(controller, "chat", None)
@@ -96,7 +96,7 @@ class AIChatOverlay(UIElement):
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int = 0) -> bool:  # noqa: ARG002
         if int(button) != int(optional_arcade.arcade.MOUSE_BUTTON_LEFT):
             return False
-        controller = getattr(self.window, "editor_controller", None)
+        controller = self.window.editor_controller
         if controller is None or not getattr(controller, "active", False):
             return False
         if not self._is_active_tab(controller):
@@ -129,13 +129,13 @@ class AIChatOverlay(UIElement):
         return True
 
     def clear_input_focus(self) -> None:
-        controller = getattr(self.window, "editor_controller", None)
+        controller = self.window.editor_controller
         chat = getattr(controller, "chat", None) if controller is not None else None
         if chat is not None:
             chat.input_focused = False
 
     def on_mouse_scroll(self, x: float, y: float, scroll_x: float, scroll_y: float) -> bool:  # noqa: ARG002
-        controller = getattr(self.window, "editor_controller", None)
+        controller = self.window.editor_controller
         if controller is None or not self._is_active_tab(controller):
             return False
         rect = self._transcript_rect
@@ -148,13 +148,13 @@ class AIChatOverlay(UIElement):
         return previous != self._scroll_offset_lines or max_offset > 0
 
     def on_text(self, text: str) -> bool:
-        controller = getattr(self.window, "editor_controller", None)
+        controller = self.window.editor_controller
         chat = getattr(controller, "chat", None) if controller is not None else None
         append = getattr(chat, "append_input_text", None) if chat is not None else None
         return bool(callable(append) and append(text))
 
     def handle_key(self, key: int, modifiers: int) -> bool:  # noqa: ARG002
-        controller = getattr(self.window, "editor_controller", None)
+        controller = self.window.editor_controller
         chat = getattr(controller, "chat", None) if controller is not None else None
         if chat is None or not bool(getattr(chat, "input_focused", False)):
             return False
@@ -239,14 +239,14 @@ class AIChatOverlay(UIElement):
         return (getattr(snapshot, "right_tab", "Inspector") or "Inspector") == "AI Chat"
 
     def _point_in_content_rect(self, x: float, y: float) -> bool:
-        controller = getattr(self.window, "editor_controller", None)
+        controller = self.window.editor_controller
         if controller is None:
             return False
         from engine.editor.editor_dock_query import get_effective_dock_widths
         from engine.editor.editor_shell_layout import TAB_HEADER_HEIGHT, compute_editor_shell_layout
 
-        window_w = int(getattr(self.window, "width", 1280) or 1280)
-        window_h = int(getattr(self.window, "height", 720) or 720)
+        window_w = int(self.window.width or 1280)
+        window_h = int(self.window.height or 720)
         left_w, right_w = get_effective_dock_widths(controller, window_w)
         dock = compute_editor_shell_layout(window_w, window_h, left_w, right_w).right_dock
         return dock.left <= x <= dock.right and dock.bottom <= y <= dock.top - TAB_HEADER_HEIGHT

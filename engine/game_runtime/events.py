@@ -13,7 +13,7 @@ from engine.ui import (
 def _is_player(window: Any, actor: Any) -> bool:
     """The room's player as the game finds it (still in the room: Health removes the sprite after "died"). No scene
     controller or finder: not the player."""
-    finder = getattr(getattr(window, "scene_controller", None), "_find_player_sprite", None)
+    finder = getattr(window.scene_controller, "_find_player_sprite", None)
     return actor is not None and callable(finder) and actor is finder()
 
 
@@ -21,7 +21,7 @@ def on_entity_died(window: Any, event: MeshEvent) -> None:
     actor = event.payload.get("actor")
     name = event.payload.get("name", "<unknown>")
 
-    scene_id = getattr(getattr(window, "scene_controller", None), "current_scene_path", None)
+    scene_id = getattr(window.scene_controller, "current_scene_path", None)
 
     if actor is not None:
         begin_boss_gold_reward_tracking(window, actor, scene_id)
@@ -59,7 +59,7 @@ def on_any_event_boss_reward_clarity(window: Any, event: MeshEvent) -> None:
     actor = event.payload.get("actor")
     if actor is None:
         return
-    scene_id = getattr(getattr(window, "scene_controller", None), "current_scene_path", None)
+    scene_id = getattr(window.scene_controller, "current_scene_path", None)
     maybe_finish_boss_gold_reward_toast(window, actor, scene_id, seconds=3.0)
 
 def on_damage_event(window: Any, event: MeshEvent) -> None:
@@ -79,7 +79,7 @@ def on_collectible_event(window: Any, event: MeshEvent) -> None:
 def on_level_up(window: Any, event: MeshEvent) -> None:
     payload = event.payload or {}
     level = payload.get("level")
-    console_log = getattr(window, "console_log", None)
+    console_log = window.console_log
     if callable(console_log):
         console_log(f"[XP] Level up! Reached level {level}")
 

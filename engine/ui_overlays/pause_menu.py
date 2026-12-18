@@ -167,7 +167,7 @@ class PauseMenu(UIElement):
             toast_settings_not_saved(self.window)
 
     def _window_size(self) -> tuple[int, int]:
-        return (int(getattr(self.window, "width", 800) or 800), int(getattr(self.window, "height", 600) or 600))
+        return (int(self.window.width or 800), int(self.window.height or 600))
 
     def _panel_bounds(self, *, height_scale: float = 0.58, min_height: float = 300.0, max_height: float = 460.0) -> Rect:
         width, height = self._window_size()
@@ -599,7 +599,7 @@ class PauseMenu(UIElement):
     def update(self, dt: float) -> None:  # noqa: ARG002
         if not self.visible:
             return
-        manager = getattr(self.window, "input", None)
+        manager = self.window.input
         if manager is None:
             return
         if getattr(manager, "input_source", "keyboard_mouse") != "gamepad":

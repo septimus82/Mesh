@@ -42,7 +42,7 @@ def _window(enabled: bool) -> SimpleNamespace:
     crab, twin = _Sprite("c1"), _Sprite("c2")
     return SimpleNamespace(
         engine_config=SimpleNamespace(hit_flash=enabled, hit_flash_color=[255, 0, 0]),
-        event_bus=MeshEventBus(), paused=False,
+        event_bus=MeshEventBus(), paused=False, editor_controller=None,
         scene_controller=SimpleNamespace(_scene_index=object(), all_sprites=[crab, twin]),
         find_sprite_by_name={"Crab": crab}.get,
     )

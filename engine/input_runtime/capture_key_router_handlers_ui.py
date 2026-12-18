@@ -101,7 +101,7 @@ def dispatch_ui_action(
 # CONFIRM MODAL handlers
 
 def _handle_confirm_modal_cancel(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     confirm = getattr(editor, "confirm_modal", None) if editor else None
     if confirm is None:
         return False
@@ -113,7 +113,7 @@ def _handle_confirm_modal_cancel(window: Any) -> bool:
 
 
 def _handle_confirm_modal_confirm(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     confirm = getattr(editor, "confirm_modal", None) if editor else None
     if confirm is None:
         return False
@@ -125,7 +125,7 @@ def _handle_confirm_modal_confirm(window: Any) -> bool:
 
 
 def _handle_confirm_modal_deny(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     confirm = getattr(editor, "confirm_modal", None) if editor else None
     if confirm is None:
         return False
@@ -137,7 +137,7 @@ def _handle_confirm_modal_deny(window: Any) -> bool:
 
 
 def _handle_confirm_modal_scroll(window: Any, action_id: str) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     confirm = getattr(editor, "confirm_modal", None) if editor else None
     if confirm is None:
         return False
@@ -166,7 +166,7 @@ def _handle_confirm_modal_scroll(window: Any, action_id: str) -> bool:
 # CONTEXT MENU handlers
 
 def _handle_context_menu_close(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     project = getattr(editor, "project_explorer", None) if editor else None
     if project is None:
         return False
@@ -178,7 +178,7 @@ def _handle_context_menu_close(window: Any) -> bool:
 
 
 def _handle_context_menu_navigate(window: Any, direction: int) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     project = getattr(editor, "project_explorer", None) if editor else None
     if project is None:
         return False
@@ -190,7 +190,7 @@ def _handle_context_menu_navigate(window: Any, direction: int) -> bool:
 
 
 def _handle_context_menu_activate(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     project = getattr(editor, "project_explorer", None) if editor else None
     if project is None:
         return False
@@ -203,7 +203,7 @@ def _handle_context_menu_activate(window: Any) -> bool:
 # KEYBINDS handlers
 
 def _handle_keybinds_close_or_cancel(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     keybinds = getattr(editor, "keybinds", None) if editor else None
     if keybinds is None:
         return False
@@ -218,7 +218,7 @@ def _handle_keybinds_close_or_cancel(window: Any) -> bool:
 
 
 def _handle_keybinds_navigate(window: Any, direction: int) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     keybinds = getattr(editor, "keybinds", None) if editor else None
     if keybinds is None:
         return False
@@ -230,7 +230,7 @@ def _handle_keybinds_navigate(window: Any, direction: int) -> bool:
 
 
 def _handle_keybinds_record_or_apply(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     keybinds = getattr(editor, "keybinds", None) if editor else None
     if keybinds is None:
         return False
@@ -246,7 +246,7 @@ def _handle_keybinds_record_or_apply(window: Any) -> bool:
 
 
 def _handle_keybinds_unbind(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     keybinds = getattr(editor, "keybinds", None) if editor else None
     if keybinds is None:
         return False
@@ -260,7 +260,7 @@ def _handle_keybinds_unbind(window: Any) -> bool:
 # INLINE RENAME handlers
 
 def _handle_inline_rename_cancel(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     project = getattr(editor, "project_explorer", None) if editor else None
     if project is None:
         return False
@@ -275,7 +275,7 @@ def _handle_inline_rename_confirm(window: Any) -> bool:
     # The registry's inline-rename commit, as the editor's own Enter runs it: the safe rename (confirmation,
     # references updated, never over an existing file). This called ``confirm_inline_rename``, which the project
     # explorer doesn't have (#670). Unhandled (False) when the commit is disabled, e.g. with the editor closed.
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     run = getattr(editor, "run_editor_action", None) if editor else None
     return bool(run("editor.project_explorer.inline_rename.commit")) if callable(run) else False
 
@@ -283,7 +283,7 @@ def _handle_inline_rename_confirm(window: Any) -> bool:
 # CONSOLE handlers
 
 def _handle_console_toggle(window: Any) -> bool:
-    if getattr(window, "command_palette_enabled", False) is True:
+    if window.command_palette_enabled is True:
         window.command_palette_enabled = False
         window.command_palette_prompt_active = False
     window.console_controller.toggle()
@@ -291,7 +291,7 @@ def _handle_console_toggle(window: Any) -> bool:
 
 
 def _handle_console_close(window: Any) -> bool:
-    console = getattr(window, "console_controller", None)
+    console = window.console_controller
     if console:
         console.active = False
     return True
@@ -300,7 +300,7 @@ def _handle_console_close(window: Any) -> bool:
 # PROJECT EXPLORER handlers
 
 def _handle_project_explorer_action(window: Any, action_id: str) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     project = getattr(editor, "project_explorer", None) if editor else None
     if project is None:
         return False
@@ -333,7 +333,7 @@ def _handle_project_explorer_action(window: Any, action_id: str) -> bool:
 # PROBLEMS handlers
 
 def _handle_problems_action(window: Any, action_id: str) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     problems = getattr(editor, "problems", None) if editor else None
     if problems is None:
         return False

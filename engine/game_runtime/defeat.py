@@ -36,7 +36,7 @@ class Retry(NamedTuple):
 def retry(window: Any) -> None:
     """SPACE on the game-over screen: reload this room, and show the screen again if that brings no player back."""
     window.request_scene_reload()
-    controller = getattr(window, "scene_controller", None)
+    controller = window.scene_controller
     path = room_memory.room_key(getattr(controller, "loaded_scene_file", None))
     setattr(window, RETRY, Retry(path, room_memory.session(window)))
 
@@ -65,23 +65,23 @@ def respawn_target(config: Any, current_room: str | None, *, room_exists: Any = 
 
 def player_defeated(window: Any) -> bool:
     """The player was just defeated: say so, and bring them back if the game chose respawn. False: game over."""
-    controller = getattr(window, "scene_controller", None)
+    controller = window.scene_controller
     if getattr(window, PENDING, None) is not None:
         if _loading(controller):
             return True  # (the respawn's room is still on its way: one defeat, one respawn)
         settle(window)  # (its room is up: finished first, then this defeat is a new one)
     room = getattr(controller, "room_path", None)
     room = room if isinstance(room, str) else None
-    target = respawn_target(getattr(window, "engine_config", None), room,
+    target = respawn_target(window.engine_config, room,
                             room_exists=lambda r: resolve_path(_resolve_scene_path(controller, r)).is_file())
     emit_gameplay_event(window, "player_defeated", {"scene": room, "mode": "game_over" if target is None else "respawn"})
     if target is None:
         return False
     room, spawn = target
-    cutscenes = getattr(window, "cutscene_controller", None)
+    cutscenes = window.cutscene_controller
     if cutscenes is not None:
         cutscenes.stop()  # (what the defeat interrupted ends: the room load clears input locks and rebuilds the UI)
-    ui = getattr(window, "ui_controller", None)
+    ui = window.ui_controller
     if ui is not None:
         ui.close_dialogue()
     setattr(window, PENDING, Respawn(_resolve_scene_path(controller, room), spawn, room_memory.session(window)))
@@ -100,7 +100,7 @@ def _loading(controller: Any) -> bool:
 def settle(window: Any) -> None:
     """Finish the respawn on its way once its room has loaded (else drop it); nothing while a load is still coming."""
     pending = getattr(window, PENDING, None)
-    controller = getattr(window, "scene_controller", None)
+    controller = window.scene_controller
     retrying = getattr(window, RETRY, None)
     if retrying is not None and controller is not None and not _loading(controller):
         setattr(window, RETRY, None)
@@ -128,7 +128,7 @@ def settle(window: Any) -> None:
         if type(behaviour).__name__ == "Health":  # (matched by name, as everywhere: reloads make new classes)
             behaviour.hp = float(behaviour.max_hp)
     message = str(getattr(window.engine_config, "respawn_message", None) or "").strip()
-    hud = getattr(window, "player_hud", None)
+    hud = window.player_hud
     if message and hud is not None:
         hud.enqueue_toast(tr(message), seconds=3.0)
     emit_gameplay_event(window, "player_respawned", {"scene": controller.room_path, "spawn": pending.spawn})

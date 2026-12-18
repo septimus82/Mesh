@@ -218,7 +218,7 @@ def _rebuild_behaviours_for_sprite(self, sprite: Any) -> None:
     # used to outlive the room, so every visit added another listener to each event). Rebuilt: the old ones end now.
     for unsubscribe in getattr(sprite, "mesh_behaviour_unsubscribes", None) or ():
         unsubscribe()
-    bus = getattr(self.window, "event_bus", None)
+    bus = self.window.event_bus
     record = getattr(bus, "record_subscriptions", None)
     with record() if callable(record) else nullcontext([]) as made:
         built = False
@@ -259,7 +259,7 @@ def _create_behaviour_instances(self, sprite: Any, names: list[str], config_root
 def _attach_animator(self, sprite: Any, entity_data: dict[str, Any]) -> None:
     import engine.scene_controller_core as scene_controller_module
 
-    factory = getattr(self.window, "animation_factory", None)
+    factory = self.window.animation_factory
     if factory is None:
         return
     try:

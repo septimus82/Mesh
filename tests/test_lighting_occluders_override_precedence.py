@@ -21,6 +21,9 @@ class _Window:
         self.camera_controller = MagicMock()
         self.audio = MagicMock()
         self.quest_manager = MagicMock()
+        self.game_state_controller = None
+        self.day_night = None
+        self.tilemap_manager = None
         self.game_state = MagicMock()
         self.input_controller = MagicMock()
         self.ctx = MagicMock()

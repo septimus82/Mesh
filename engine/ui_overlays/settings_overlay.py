@@ -193,7 +193,7 @@ class SettingsOverlay(UIElement):
         )
 
     def _current_rumble_enabled(self) -> bool:
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         input_cfg = getattr(cfg, "input", None) if cfg is not None else None
         if isinstance(input_cfg, dict):
             try:
@@ -201,7 +201,7 @@ class SettingsOverlay(UIElement):
             except Exception:  # noqa: BLE001  # REASON: settings overlay fallback isolation
                 _log_swallow("SETT-002", "rumble enabled parse", once=True)
                 return False
-        input_controller = getattr(self.window, "input_controller", None)
+        input_controller = self.window.input_controller
         manager = getattr(input_controller, "manager", None) if input_controller is not None else None
         get_enabled = getattr(manager, "is_rumble_enabled", None) if manager is not None else None
         if callable(get_enabled):
@@ -213,14 +213,14 @@ class SettingsOverlay(UIElement):
         return False
 
     def _current_master_volume(self) -> float:
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         if cfg is not None:
             try:
                 return max(0.0, min(1.0, float(getattr(cfg, "master_volume", 1.0))))
             except Exception:  # noqa: BLE001  # REASON: settings overlay fallback isolation
                 _log_swallow("SETT-004", "master volume config", once=True)
                 return 1.0
-        audio = getattr(self.window, "audio", None)
+        audio = self.window.audio
         if audio is not None:
             try:
                 return max(0.0, min(1.0, float(getattr(audio, "master_volume", 1.0))))
@@ -230,7 +230,7 @@ class SettingsOverlay(UIElement):
         return 1.0
 
     def _current_rumble_strength(self) -> float:
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         input_cfg = getattr(cfg, "input", None) if cfg is not None else None
         if isinstance(input_cfg, dict):
             try:
@@ -238,7 +238,7 @@ class SettingsOverlay(UIElement):
             except Exception:  # noqa: BLE001  # REASON: settings overlay fallback isolation
                 _log_swallow("SETT-006", "rumble strength parse", once=True)
                 return 1.0
-        input_controller = getattr(self.window, "input_controller", None)
+        input_controller = self.window.input_controller
         manager = getattr(input_controller, "manager", None) if input_controller is not None else None
         get_strength = getattr(manager, "get_rumble_strength", None) if manager is not None else None
         if callable(get_strength):
@@ -375,7 +375,7 @@ class SettingsOverlay(UIElement):
         for idx, action in enumerate(self._ACTIONS):
             code = self.settings.keybinds.get(action)
             if code is None:
-                manager = getattr(getattr(self.window, "input_controller", None), "manager", None)
+                manager = getattr(self.window.input_controller, "manager", None)
                 get_bindings = getattr(manager, "get_bindings", None) if manager is not None else None
                 bindings = get_bindings() if callable(get_bindings) else {}
                 codes = bindings.get(action, []) if isinstance(bindings, dict) else []
@@ -427,13 +427,13 @@ class SettingsOverlay(UIElement):
 
     def _commit_master_slider(self) -> None:
         volume = max(0.0, min(1.0, float(self._master_slider.value)))
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         if cfg is not None:
             try:
                 setattr(cfg, "master_volume", volume)
             except Exception:
                 _log_swallow("SETT-001", "engine/ui_overlays/settings_overlay.py pass-only blanket swallow")
-        audio = getattr(self.window, "audio", None)
+        audio = self.window.audio
         setter = getattr(audio, "set_master_volume", None) if audio is not None else None
         if callable(setter):
             setter(volume)
@@ -447,14 +447,14 @@ class SettingsOverlay(UIElement):
     def _commit_rumble_toggle(self) -> None:
         enabled = bool(self._rumble_toggle.value)
         strength = self._current_rumble_strength()
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         input_cfg = getattr(cfg, "input", None) if cfg is not None else None
         if isinstance(input_cfg, dict):
             input_cfg["rumble_enabled"] = enabled
         elif cfg is not None:
             setattr(cfg, "input", {"rumble_enabled": enabled, "rumble_strength": strength})
 
-        input_controller = getattr(self.window, "input_controller", None)
+        input_controller = self.window.input_controller
         manager = getattr(input_controller, "manager", None) if input_controller is not None else None
         setter = getattr(manager, "set_rumble_config", None) if manager is not None else None
         if callable(setter):
@@ -462,7 +462,7 @@ class SettingsOverlay(UIElement):
 
     def _commit_rumble_slider(self) -> None:
         strength = max(0.0, min(1.0, float(self._rumble_slider.value)))
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         input_cfg = getattr(cfg, "input", None) if cfg is not None else None
         if isinstance(input_cfg, dict):
             input_cfg["rumble_strength"] = strength
@@ -478,7 +478,7 @@ class SettingsOverlay(UIElement):
                 _log_swallow("SETT-008", "rumble enabled read", once=True)
                 enabled = False
 
-        input_controller = getattr(self.window, "input_controller", None)
+        input_controller = self.window.input_controller
         manager = getattr(input_controller, "manager", None) if input_controller is not None else None
         setter = getattr(manager, "set_rumble_config", None) if manager is not None else None
         if callable(setter):
@@ -509,7 +509,7 @@ class SettingsOverlay(UIElement):
 
     def open(self) -> None:
         self.visible = True
-        self._paused_before_open = bool(getattr(self.window, "paused", False))
+        self._paused_before_open = bool(self.window.paused)
         set_paused(self.window, True, "settings open")
         self._selection_index = 0
         self._capture_action = None
@@ -556,7 +556,7 @@ class SettingsOverlay(UIElement):
             if key in self._ACTIONS:
                 code = self.settings.keybinds.get(key)
                 if code is None:
-                    manager = getattr(getattr(self.window, "input_controller", None), "manager", None)
+                    manager = getattr(self.window.input_controller, "manager", None)
                     get_bindings = getattr(manager, "get_bindings", None) if manager is not None else None
                     bindings = get_bindings() if callable(get_bindings) else {}
                     codes = bindings.get(key, []) if isinstance(bindings, dict) else []

@@ -57,7 +57,7 @@ def _window(enabled: bool) -> SimpleNamespace:
     sprites = {"Hero": player, "Crab": crab}
     return SimpleNamespace(
         engine_config=SimpleNamespace(damage_numbers=enabled, damage_number_colors={}),
-        event_bus=MeshEventBus(), paused=False,
+        event_bus=MeshEventBus(), paused=False, editor_controller=None,
         scene_controller=SimpleNamespace(current_scene_path="a.json", _scene_index=object(), all_sprites=[crab, twin, player],
                                          _find_player_sprite=lambda: player),
         find_sprite_by_name=sprites.get,

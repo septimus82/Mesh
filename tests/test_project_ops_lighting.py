@@ -78,7 +78,7 @@ class _Lighting:
 
 def test_a_rooms_own_ambient_applies_only_in_that_room() -> None:
     lighting = _Lighting()
-    window = SimpleNamespace(lighting=lighting, engine_config=SimpleNamespace(lighting_enabled=False), day_night=None)
+    window = SimpleNamespace(lighting=lighting, engine_config=SimpleNamespace(lighting_enabled=False), day_night=None, scene_dirty_counter=0)
     dusk = {"lighting_enabled": True, "lighting_ambient_color": [150, 120, 140, 255]}
     configure_scene_lighting(window, {"settings": dusk}, dusk, "a.json")
     assert lighting.enabled and lighting.ambient_color == (150, 120, 140, 255)
@@ -89,7 +89,7 @@ def test_a_rooms_own_ambient_applies_only_in_that_room() -> None:
 def test_the_day_night_clock_keeps_charge_of_the_ambient_light() -> None:
     lighting = _Lighting()
     lighting.ambient_color = (200, 180, 120, 255)
-    window = SimpleNamespace(lighting=lighting, engine_config=None, day_night=SimpleNamespace(enabled=True))
+    window = SimpleNamespace(lighting=lighting, engine_config=None, day_night=SimpleNamespace(enabled=True), scene_dirty_counter=0)
     settings = {"lighting_ambient_color": [6, 6, 10]}
     configure_scene_lighting(window, {"settings": settings}, settings, "a.json")
     assert lighting.ambient_color == (200, 180, 120, 255)
@@ -156,7 +156,7 @@ def test_shadow_fine_tuning_is_stored_and_a_softness_preset_clears_the_edge() ->
 
 def test_shadow_fine_tuning_applies_only_in_its_room() -> None:
     lighting = _Lighting()
-    window = SimpleNamespace(lighting=lighting, engine_config=None, day_night=None)
+    window = SimpleNamespace(lighting=lighting, engine_config=None, day_night=None, scene_dirty_counter=0)
     tuned = {"lighting_shadow_edge": 12, "lighting_shadow_strength": 0.5, "lighting_shadow_quality": "low",
              "lighting_character_shadows": False}
     configure_scene_lighting(window, {"settings": tuned}, tuned, "a.json")

@@ -57,6 +57,9 @@ class _Game:
     def __init__(self, cfg: EngineConfig) -> None:
         self.engine_config, self.event_bus, self.asked = cfg, MeshEventBus(), []
         self.game_state_controller = SimpleNamespace(state=object())
+        self.cutscene_controller = None
+        self.ui_controller = None
+        self.player_hud = None
         self.game_over, self.paused, self.game_over_screen = False, False, SimpleNamespace(visible=False)
         self.player = SimpleNamespace(mesh_behaviours_runtime=[Health(3)])
         self.scene_controller = SimpleNamespace(room_path=HERE, current_scene_path=HERE, loaded_scene_file=HERE,

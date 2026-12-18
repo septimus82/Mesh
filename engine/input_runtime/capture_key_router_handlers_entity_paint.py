@@ -18,7 +18,7 @@ def dispatch_entity_paint_action(
 
 
 def _set_editor_session_flag(window: Any, setter_name: str, value: bool) -> None:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     session = getattr(editor, "session", None) if editor is not None else None
     setter = getattr(session, setter_name, None) if session is not None else None
     if callable(setter):
@@ -28,7 +28,7 @@ def _set_editor_session_flag(window: Any, setter_name: str, value: bool) -> None
 def _handle_entity_paint_toggle(window: Any) -> bool:
     from engine.entity_paint_mode import EntityPaintState, load_prefab_infos  # noqa: PLC0415
 
-    state = getattr(window, "entity_paint_state", None)
+    state = window.entity_paint_state
     if not isinstance(state, EntityPaintState):
         return False
     state.enabled = not bool(getattr(state, "enabled", False))
@@ -46,7 +46,7 @@ def _handle_entity_paint_toggle(window: Any) -> bool:
 def _handle_entity_paint_action(window: Any, action_id: str, snapshot: CaptureFocusSnapshot) -> bool:
     from engine.entity_paint_mode import EntityPaintState  # noqa: PLC0415
 
-    entity_state = getattr(window, "entity_paint_state", None)
+    entity_state = window.entity_paint_state
     if not isinstance(entity_state, EntityPaintState):
         return False
 
@@ -142,7 +142,7 @@ def _handle_entity_paint_hover_nudge_action(window: Any, entity_state: Any, acti
     if not isinstance(hover_id, str) or not hover_id.strip():
         return False
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     finder = getattr(sc, "debug_find_sprite_by_entity_id", None) if sc is not None else None
     sprite = finder(hover_id) if callable(finder) else None
     if sprite is None:
@@ -165,7 +165,7 @@ def _handle_entity_paint_hover_nudge_action(window: Any, entity_state: Any, acti
 
     mover = getattr(sc, "debug_move_entity_by_id", None)
     if callable(mover):
-        pusher = getattr(window, "push_undo_frame", None)
+        pusher = window.push_undo_frame
         if callable(pusher) and (dx or dy):
             pusher("entity_paint_nudge")
         if mover(hover_id, x=float(sprite.center_x) + dx, y=float(sprite.center_y) + dy):
@@ -174,7 +174,7 @@ def _handle_entity_paint_hover_nudge_action(window: Any, entity_state: Any, acti
                 f"ENTITY_MOVE --id {hover_id} --x {float(sprite.center_x + dx):.1f} "
                 f"--y {float(sprite.center_y + dy):.1f}"
             )
-            marker = getattr(window, "mark_scene_dirty", None)
+            marker = window.mark_scene_dirty
             if callable(marker):
                 marker("entity_paint")
             return True
@@ -186,7 +186,7 @@ def _handle_entity_paint_persist(window: Any, entity_state: Any, *, validate_onl
     from engine.tooling_runtime.clipboard import try_copy_to_clipboard  # noqa: PLC0415
     from engine.tooling_runtime.entity_persist import persist_scene_payload, validate_scene_payload  # noqa: PLC0415
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     authored_fn = getattr(sc, "get_authored_scene_payload", None) if sc is not None else None
     scene_payload = authored_fn() if callable(authored_fn) else (getattr(sc, "_loaded_scene_data", None) if sc is not None else None)
     scene_path = str(getattr(sc, "current_scene_path", "") or "").strip()

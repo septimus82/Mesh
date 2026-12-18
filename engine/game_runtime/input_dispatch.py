@@ -42,7 +42,7 @@ def _debug_keys_on(window: "GameWindow") -> bool:
 
 
 def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noqa: ARG001
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     editor_active = editor is not None and getattr(editor, "active", False)
     arcade_key = getattr(optional_arcade.arcade, "key", None)
 
@@ -60,7 +60,7 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
 
     # Console toggle should work even when menus/UI are capturing input.
     if key in (optional_arcade.arcade.key.GRAVE, optional_arcade.arcade.key.INSERT):
-        console = getattr(window, "console_controller", None)
+        console = window.console_controller
         toggle = getattr(console, "toggle", None) if console is not None else None
         if callable(toggle):
             toggle()
@@ -68,7 +68,7 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
 
     # When the console is active, it should have first chance at Enter/Backspace/etc
     # even if UI overlays are visible (so commands can be submitted reliably).
-    console = getattr(window, "console_controller", None)
+    console = window.console_controller
     active = getattr(console, "active", False) if console is not None else False
     if isinstance(active, bool) and active:
         process_key = getattr(console, "process_key", None)
@@ -113,7 +113,7 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
         if not getattr(_build, "is_running", False) and not getattr(_play, "is_playing", False):
             _toggle_fe = getattr(editor, "toggle_find_everything", None)
             if callable(_toggle_fe):
-                _input_ctrl = getattr(window, "input_controller", None)
+                _input_ctrl = window.input_controller
                 _keys_down: set[int] = getattr(_input_ctrl, "get_keys_down", set)() if _input_ctrl is not None else set()
                 _is_ctrl_k = key == optional_arcade.arcade.key.K and optional_arcade.arcade.key.LCTRL in _keys_down
                 _is_f1 = key == optional_arcade.arcade.key.F1
@@ -146,7 +146,7 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
         and key == optional_arcade.arcade.key.M
         and (modifiers & optional_arcade.arcade.key.MOD_CTRL)
     ):
-        opener = getattr(window, "open_monster_party_view", None)
+        opener = window.open_monster_party_view
         if callable(opener):
             opener()
         return
@@ -154,11 +154,11 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
     if key == optional_arcade.arcade.key.ESCAPE:
         # Esc pauses: Resume / Settings / Save Game / Load Game / Quit. (While the menu
         # is open the UI handles Esc above, which backs out and resumes.)
-        menu = getattr(window, "pause_menu", None)
+        menu = window.pause_menu
         if menu is not None and not window.game_over:
             set_paused(window, menu.toggle(), "Esc pause menu toggle")
             return
-        overlay = getattr(window, "settings_overlay", None)
+        overlay = window.settings_overlay
         toggle = getattr(overlay, "toggle", None) if overlay is not None else None
         if callable(toggle):
             toggle()
@@ -166,21 +166,21 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
 
     if _is_plain_function_key(key, modifiers, getattr(arcade_key, "F12", None)):  # (Ctrl+F12: selection lock)
         if _debug_keys_on(window):
-            starter = getattr(window, "start_debug_monster_battle", None)
+            starter = window.start_debug_monster_battle
             if callable(starter):
                 starter()
         return
 
     if _is_plain_function_key(key, modifiers, getattr(arcade_key, "F7", None)):  # (Ctrl+F7: quickload last save)
         if _debug_keys_on(window):
-            starter = getattr(window, "start_debug_trainer_monster_battle", None)
+            starter = window.start_debug_trainer_monster_battle
             if callable(starter):
                 starter()
             return
 
     if key == optional_arcade.arcade.key.F8:
         if _debug_keys_on(window):
-            starter = getattr(window, "start_debug_companion_monster_battle", None)
+            starter = window.start_debug_companion_monster_battle
             if callable(starter):
                 starter()
             return
@@ -221,7 +221,7 @@ def on_mouse_release(window: "GameWindow", x: float, y: float, button: int, modi
 
 
 def on_mouse_press(window: "GameWindow", x: float, y: float, button: int, modifiers: int) -> None:
-    _editor = getattr(window, "editor_controller", None)
+    _editor = window.editor_controller
     if _editor is not None and getattr(getattr(_editor, "build_session", None), "is_running", False):
         return
     window.input_controller.on_mouse_press(x, y, button, modifiers)

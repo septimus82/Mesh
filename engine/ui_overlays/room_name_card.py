@@ -43,9 +43,9 @@ class RoomNameCard(CombatEventOverlay):
         if self._editing():
             self.card = None
             return
-        fade = getattr(self.window, "transition_fade_overlay", None)
-        menu = getattr(self.window, "main_menu_overlay", None)
-        if getattr(self.window, "paused", False) or getattr(fade, "is_active", False) or getattr(menu, "visible", False):
+        fade = self.window.transition_fade_overlay
+        menu = self.window.main_menu_overlay
+        if self.window.paused or getattr(fade, "is_active", False) or getattr(menu, "visible", False):
             return
         self.age += float(dt)
         if self.age >= self.card.total:
@@ -53,11 +53,11 @@ class RoomNameCard(CombatEventOverlay):
 
     def _start(self) -> None:
         self.card, self.age = None, 0.0
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         if not getattr(controller, "room_entered", False) or self._editing() or find_player(self.window) is None:
             return
         try:
-            card = model.resolve(getattr(getattr(self.window, "engine_config", None), model.KEY, False),
+            card = model.resolve(getattr(self.window.engine_config, model.KEY, False),
                                  getattr(controller, "scene_settings", None))
         except model.CardError as exc:
             if str(exc) not in self._warned:
@@ -69,7 +69,7 @@ class RoomNameCard(CombatEventOverlay):
             return  # (rooms_entered was noted as the room loaded: model.note_entry)
         scene = getattr(controller, "_loaded_scene_data", None)
         name = scene.get("name") if isinstance(scene, dict) else None
-        text = card.text or model.world_label(getattr(self.window, "world_controller", None), room) \
+        text = card.text or model.world_label(self.window.world_controller, room) \
             or (name.strip() if isinstance(name, str) else "")
         text = " ".join(tr(text).split()) if text else ""  # (one line: a label or translation's newlines too)
         if text:
@@ -77,7 +77,7 @@ class RoomNameCard(CombatEventOverlay):
 
     def draw(self) -> None:
         self.drawn = None
-        if self.card is None or self._editing() or getattr(self.window, "game_over", False):
+        if self.card is None or self._editing() or self.window.game_over:
             return
         alpha = self.card.alpha(self.age)
         if alpha > 0.0:
@@ -116,7 +116,7 @@ class RoomNameCard(CombatEventOverlay):
         right = left + width
         rect_of = getattr(getattr(window, "studio", None), "play_bar_rect", None)
         top = _below(rect_of() if callable(rect_of) else None, left, right, float(window.height) - style.top)
-        boxes = [rect[1:] for rect in (getattr(getattr(window, "player_hud", None), "drawn", None) or {}).values()]
+        boxes = [rect[1:] for rect in (getattr(window.player_hud, "drawn", None) or {}).values()]
         moved = True
         while moved:  # (below every HUD box it would overlap: the objective, the counter, a wide toast)
             moved = False

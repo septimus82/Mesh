@@ -95,7 +95,7 @@ def drop_old_room_events(window: GameWindow | None) -> list[Any] | None:
     menu New Game's fade-out end here (S12-D2)."""
     if window is None:
         return None
-    waiting = getattr(window, "_mesh_event_queue", None)
+    waiting = window._mesh_event_queue
     if hasattr(window, "_mesh_event_queue"):
         kept = getattr(window, "_mesh_session_events", None) or []
         window._mesh_session_events = None
@@ -128,7 +128,7 @@ def queue_scene_change(controller: Any, scene_path: str, *, spawn_id: str | None
 
 def _try_fade_scene_change(controller: Any, scene_path: str, spawn_id: str | None) -> bool:
     window = getattr(controller, "window", None)
-    overlay = getattr(window, "transition_fade_overlay", None) if window is not None else None
+    overlay = window.transition_fade_overlay if window is not None else None
     if overlay is None:
         return False
     if not _fade_enabled(controller):
@@ -162,7 +162,7 @@ def _fade_enabled(controller: Any) -> bool:
     window = getattr(controller, "window", None)
     if window is None:
         return False
-    cfg = getattr(window, "engine_config", None)
+    cfg = window.engine_config
     enabled = bool(getattr(cfg, "scene_fade_enabled", False))
     settings = getattr(controller, "scene_settings", None)
     if isinstance(settings, dict) and "scene_fade_enabled" in settings:
@@ -172,7 +172,7 @@ def _fade_enabled(controller: Any) -> bool:
 
 def _fade_durations(controller: Any) -> tuple[float, float]:
     window = getattr(controller, "window", None)
-    cfg = getattr(window, "engine_config", None) if window is not None else None
+    cfg = window.engine_config if window is not None else None
     fade_out = float(getattr(cfg, "scene_fade_out_s", 0.2))
     fade_in = float(getattr(cfg, "scene_fade_in_s", 0.2))
     settings = getattr(controller, "scene_settings", None)
@@ -197,8 +197,8 @@ def perform_scene_change(controller: SceneController, scene_path: str, spawn_id:
         report(controller, err)
         return False
 
-    wc = getattr(controller.window, "world_controller", None)
-    gs = getattr(controller.window, "game_state_controller", None)
+    wc = controller.window.world_controller
+    gs = controller.window.game_state_controller
 
     if wc is not None and gs is not None:
         key = wc.find_scene_key_by_path(scene_path)
@@ -211,7 +211,7 @@ def perform_scene_change(controller: SceneController, scene_path: str, spawn_id:
 
     controller.apply_spawn(spawn_id)
 
-    gs = getattr(controller.window, "game_state_controller", None)
+    gs = controller.window.game_state_controller
     if gs is not None:
         try:
             gs.set_var("last_scene_path", scene_path)
@@ -254,7 +254,7 @@ def reload_scene(controller: SceneController, new_path: str | None = None) -> bo
         reload_check.publish(controller, refusal)
         return False
 
-    gs_controller = getattr(controller.window, "game_state_controller", None)
+    gs_controller = controller.window.game_state_controller
     state_snapshot = gs_controller.export_state() if gs_controller is not None else None
 
     player_snapshot = snapshot_player_state(controller)

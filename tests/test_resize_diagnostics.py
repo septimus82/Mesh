@@ -36,7 +36,7 @@ def test_note_window_resize_starts_post_resize_frame_budget(
 
 def test_maybe_log_draw_frame_sizes_consumes_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MESH_RESIZE_DIAG", "1")
-    window = SimpleNamespace(width=1600, height=900, _resize_diag_frames_left=2, _resize_diag_seq=1)
+    window = SimpleNamespace(width=1600, height=900, _resize_diag_frames_left=2, _resize_diag_seq=1, ctx=None)
     window.get_size = lambda: (1600, 900)
     camera = SimpleNamespace(gui_camera=SimpleNamespace(viewport=SimpleNamespace(width=1600, height=900)))
 

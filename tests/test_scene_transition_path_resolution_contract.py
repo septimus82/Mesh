@@ -26,7 +26,7 @@ class _WorldController:
 
 
 def _controller(*, world_controller: object | None = None) -> SimpleNamespace:
-    return SimpleNamespace(window=SimpleNamespace(world_controller=world_controller), scene_settings={})
+    return SimpleNamespace(window=SimpleNamespace(world_controller=world_controller, transition_fade_overlay=None), scene_settings={})
 
 
 def test_request_scene_change_resolves_world_scene_key() -> None:

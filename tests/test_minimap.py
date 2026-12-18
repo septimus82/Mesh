@@ -110,7 +110,9 @@ def _window(*, minimap: bool = True, settings: Any = None, hud: Any = None) -> S
         export_metadata=lambda: {"scene_keys": ["mill"]}, get_scene_path=lambda key: "scenes/mill.json",
         get_scene_label=lambda key: "Old Mill")
     return SimpleNamespace(engine_config=SimpleNamespace(minimap=minimap), scene_controller=controller, width=800,
-                           height=600, world_controller=world_controller, player_hud=SimpleNamespace(drawn=hud or {}))
+                           height=600, world_controller=world_controller, player_hud=SimpleNamespace(drawn=hud or {}),
+                           event_bus=None, main_menu_overlay=None, room_name_card_overlay=None,
+                           ui_controller=None, editor_controller=None, get_flag=None)
 
 
 def test_it_is_off_by_default_and_a_room_can_turn_it_off() -> None:

@@ -18,6 +18,11 @@ def _stub_window_for_input(*, bindings: dict[str, list[str]]):
     window.height = 600
     window.show_debug = False
     window.config_path = "config.json"
+    window.tile_paint_state = None
+    window.entity_paint_state = None
+    window.entity_select_state = None
+    window.scene_persist_armed = False
+    window.settings_overlay = None
     window.engine_config = types.SimpleNamespace(input_bindings=bindings)
 
     window.player_hud = types.SimpleNamespace(enqueue_toast=MagicMock())
@@ -37,7 +42,7 @@ def _stub_window_for_input(*, bindings: dict[str, list[str]]):
 
 
 def test_dev_browser_toggle_flips_visibility() -> None:
-    window = types.SimpleNamespace(width=800, height=600)
+    window = types.SimpleNamespace(width=800, height=600, config_path="config.json")
     overlay = DevBrowserOverlay(as_any(window))
 
     assert overlay.visible is False

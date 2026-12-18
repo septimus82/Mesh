@@ -77,12 +77,12 @@ def dispatch_global_action(
 
 
 def _ui_blocks_input(window: Any) -> bool:
-    ui_ctrl = getattr(window, "ui_controller", None)
+    ui_ctrl = window.ui_controller
     return bool(ui_ctrl and getattr(ui_ctrl, "input_blocked", False))
 
 
 def _player_input_blocked(window: Any) -> bool:
-    ui_ctrl = getattr(window, "ui_controller", None)
+    ui_ctrl = window.ui_controller
     if ui_ctrl and getattr(ui_ctrl, "input_blocked", False):
         return True
     dialogue = getattr(window, "dialogue_controller", None)
@@ -123,7 +123,7 @@ def _handle_interact_action(
 
 
 def _handle_perf_toggle(window: Any) -> bool:
-    perf = getattr(window, "perf_overlay", None)
+    perf = window.perf_overlay
     toggle = getattr(perf, "toggle", None) if perf is not None else None
     if callable(toggle):
         toggle()
@@ -132,7 +132,7 @@ def _handle_perf_toggle(window: Any) -> bool:
 
 
 def _handle_profiler_toggle(window: Any) -> bool:
-    profiler = getattr(window, "profiler_overlay", None)
+    profiler = window.profiler_overlay
     toggle = getattr(profiler, "toggle", None) if profiler is not None else None
     if callable(toggle):
         toggle()
@@ -154,7 +154,7 @@ def _handle_debug_toggle(window: Any, controller: Any) -> bool:
 
 
 def _handle_debug_undo(window: Any) -> bool:
-    undoer = getattr(window, "undo", None)
+    undoer = window.undo
     if callable(undoer):
         undoer()
         return True
@@ -162,7 +162,7 @@ def _handle_debug_undo(window: Any) -> bool:
 
 
 def _handle_debug_redo(window: Any) -> bool:
-    redoer = getattr(window, "redo", None)
+    redoer = window.redo
     if callable(redoer):
         redoer()
         return True
@@ -176,23 +176,23 @@ def _handle_palette_toggle(window: Any) -> bool:
 
 
 def _handle_scene_reload(window: Any) -> bool:
-    reloader = getattr(window, "reload_scene_from_disk", None)
+    reloader = window.reload_scene_from_disk
     ok = bool(reloader()) if callable(reloader) else False
     print(f"SCENE_RELOAD {'ok' if ok else 'fail'}")
     return True
 
 
 def _handle_scene_persist_toggle(window: Any) -> bool:
-    window.scene_persist_armed = not bool(getattr(window, "scene_persist_armed", False))
+    window.scene_persist_armed = not bool(window.scene_persist_armed)
     print(f"SCENE_PERSIST_ARMED {'on' if window.scene_persist_armed else 'off'}")
     return True
 
 
 def _handle_scene_persist(window: Any) -> bool:
-    if not bool(getattr(window, "scene_persist_armed", False)):
+    if not bool(window.scene_persist_armed):
         print("SCENE_PERSIST (not armed)")
         return True
-    persister = getattr(window, "persist_scene_to_disk", None)
+    persister = window.persist_scene_to_disk
     scene_persist_result = persister() if callable(persister) else None
     ok = bool(getattr(scene_persist_result, "ok", False))
     persist_path = str(getattr(scene_persist_result, "path", "") or "").strip()
@@ -205,10 +205,10 @@ def _handle_scene_save_as(window: Any) -> bool:
 
     if other_authoring_modes_active(window):
         return True
-    if not bool(getattr(window, "scene_persist_armed", False)):
+    if not bool(window.scene_persist_armed):
         print("SCENE_SAVE_AS (not armed)")
         return True
-    saver = getattr(window, "save_scene_as", None)
+    saver = window.save_scene_as
     save_as_result = saver("") if callable(saver) else None
     ok = bool(getattr(save_as_result, "ok", False))
     out_path = str(getattr(save_as_result, "path", "") or "").strip()
@@ -218,7 +218,7 @@ def _handle_scene_save_as(window: Any) -> bool:
 
 
 def _handle_editor_toggle(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     toggle = getattr(editor, "toggle", None) if editor is not None else None
     if callable(toggle):
         toggle()
@@ -232,7 +232,7 @@ QUICKSAVE_SLOT = "quicksave"
 def _handle_savegame_save(window: Any) -> bool:
     # One save system: the quick save is a SaveManager slot, so it also appears under
     # the pause menu's Load Game (SaveManager shows the "Game Saved" toast).
-    manager = getattr(window, "save_manager", None)
+    manager = window.save_manager
     if manager is not None:
         manager.save_game(QUICKSAVE_SLOT)
         return True
@@ -241,25 +241,25 @@ def _handle_savegame_save(window: Any) -> bool:
 
     save = savegame.capture_savegame_from_window(window)
     if save is None:
-        logger = getattr(window, "console_log", None)
+        logger = window.console_log
         if callable(logger):
             logger("[SaveGame] No active scene/player to save.")
         return True
     try:
         save_path = savegame.resolve_savegame_path()
         savegame.save_savegame(save_path, save)
-        logger = getattr(window, "console_log", None)
+        logger = window.console_log
         if callable(logger):
             logger(f"[SaveGame] Saved to {save_path}")
     except Exception as exc:  # noqa: BLE001  # REASON: savegame write failures should report to the runtime console without aborting global action dispatch
-        logger = getattr(window, "console_log", None)
+        logger = window.console_log
         if callable(logger):
             logger(f"[SaveGame] Save failed: {exc}")
     return True
 
 
 def _handle_savegame_load_or_play(window: Any) -> bool:
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     session = getattr(editor, "play_session", None) if editor is not None else None
     if session is not None and getattr(session, "is_playing", False):
         return True
@@ -269,7 +269,7 @@ def _handle_savegame_load_or_play(window: Any) -> bool:
             starter()
             return True
 
-    manager = getattr(window, "save_manager", None)
+    manager = window.save_manager
     if manager is not None:
         # The quick save F5 writes (F9 loads it too). save_1.json is written only without a SaveManager, so
         # loading it here brought back a stale or missing save.
@@ -282,23 +282,23 @@ def _handle_savegame_load_or_play(window: Any) -> bool:
         save_path = savegame.resolve_savegame_path(reading=True)
         save = savegame.load_savegame(save_path)
         if save is None:
-            logger = getattr(window, "console_log", None)
+            logger = window.console_log
             if callable(logger):
                 logger(f"[SaveGame] No save file at {save_path}")
             return True
         savegame.apply_savegame_to_window(window, save)
-        logger = getattr(window, "console_log", None)
+        logger = window.console_log
         if callable(logger):
             logger(f"[SaveGame] Loaded from {save_path}")
     except Exception as exc:  # noqa: BLE001  # REASON: savegame load/apply failures should report to the runtime console without aborting global action dispatch
-        logger = getattr(window, "console_log", None)
+        logger = window.console_log
         if callable(logger):
             logger(f"[SaveGame] Load failed: {exc}")
     return True
 
 
 def _handle_encounter_debug_toggle(window: Any) -> bool:
-    overlay = getattr(window, "encounter_debug_overlay", None)
+    overlay = window.encounter_debug_overlay
     toggle = getattr(overlay, "toggle", None)
     if callable(toggle):
         toggle()
@@ -365,7 +365,7 @@ def _handle_toggle_selection_lock(window: Any) -> bool:
 
     inspector_payload = get_scene_inspector_payload(window)
     selected = toggle_locked_selection_from_hover(window, inspector_payload)
-    logger = getattr(window, "console_log", None)
+    logger = window.console_log
     if callable(logger):
         if selected is None:
             logger("[Authoring] Selection cleared")
@@ -381,7 +381,7 @@ def _handle_batching_toggle(window: Any) -> bool:
 
     if not _debug_keys_on(window):
         return False
-    enabled = not bool(getattr(window, "render_batching_enabled", False))
+    enabled = not bool(window.render_batching_enabled)
     window.render_batching_enabled = enabled
     window.render_culling_enabled = enabled
     window.tilemap_batching_enabled = enabled
@@ -390,7 +390,7 @@ def _handle_batching_toggle(window: Any) -> bool:
 
 
 def _handle_settings_toggle(window: Any) -> bool:
-    overlay = getattr(window, "settings_overlay", None)
+    overlay = window.settings_overlay
     toggle = getattr(overlay, "toggle", None) if overlay is not None else None
     if callable(toggle):
         toggle()

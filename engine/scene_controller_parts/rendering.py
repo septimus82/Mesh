@@ -10,14 +10,14 @@ from engine.tilemap_batch import TilemapBatchStats
 def draw(self) -> None:
     import engine.scene_controller_core as scene_controller_module
 
-    render_queue = getattr(self.window, "render_queue", None)
+    render_queue = self.window.render_queue
     use_batching = False
-    if render_queue is not None and getattr(self.window, "render_batching_enabled", False):
+    if render_queue is not None and self.window.render_batching_enabled:
         enabled = getattr(render_queue, "is_enabled", None)
         use_batching = enabled() if callable(enabled) else True
     self._render_culled_count = 0
     base_camera_pos = self.window.get_camera_center()
-    use_culling = bool(getattr(self.window, "render_culling_enabled", False)) and use_batching
+    use_culling = bool(self.window.render_culling_enabled) and use_batching
     camera_rect = self._get_camera_rect(camera_pos=base_camera_pos) if use_culling else None
 
     if self._background_layers:
@@ -72,7 +72,7 @@ def draw(self) -> None:
 
     tile_layers = self._tilemap_draw_layers
     tile_stats = TilemapBatchStats()
-    camera = getattr(self.window, "camera", None)
+    camera = self.window.camera
 
     if tile_layers:
         for tile_layer in tile_layers:
@@ -139,7 +139,7 @@ def _get_background_plane_texture(self, asset_path: str) -> Any:
 
     texture = None
 
-    assets = getattr(self.window, "assets", None)
+    assets = self.window.assets
     if assets is not None:
         try:
             texture = assets.get_texture(asset_path)
@@ -198,11 +198,11 @@ def _draw_tilemap_layer(
     if (
         instance is not None
         and batcher is not None
-        and getattr(self.window, "tilemap_batching_enabled", False)
+        and self.window.tilemap_batching_enabled
         and getattr(batcher, "available", True)
         and tile_layer.id in instance.layer_data
     ):
-        zoom_state = getattr(self.window, "camera_controller", None)
+        zoom_state = self.window.camera_controller
         zoom = 1.0
         if zoom_state is not None:
             zoom = float(getattr(getattr(zoom_state, "zoom_state", None), "current", 1.0))
@@ -230,7 +230,7 @@ def _draw_tilemap_layer(
 
 
 def _set_tilemap_perf_counters(self, stats: TilemapBatchStats) -> None:
-    perf = getattr(self.window, "perf_stats", None)
+    perf = self.window.perf_stats
     setter = getattr(perf, "set_counter", None) if perf is not None else None
     if not callable(setter):
         return
@@ -240,7 +240,7 @@ def _set_tilemap_perf_counters(self, stats: TilemapBatchStats) -> None:
 
 
 def _set_world_entities_counter(self, entity_count: int) -> None:
-    perf = getattr(self.window, "perf_stats", None)
+    perf = self.window.perf_stats
     setter = getattr(perf, "set_counter", None) if perf is not None else None
     if not callable(setter):
         return
@@ -248,7 +248,7 @@ def _set_world_entities_counter(self, entity_count: int) -> None:
 
 
 def _set_render_cull_counter(self) -> None:
-    perf = getattr(self.window, "perf_stats", None)
+    perf = self.window.perf_stats
     setter = getattr(perf, "set_counter", None) if perf is not None else None
     if not callable(setter):
         return
@@ -256,7 +256,7 @@ def _set_render_cull_counter(self) -> None:
 
 
 def _get_camera_rect(self, *, camera_pos: tuple[float, float]) -> Any:
-    zoom_state = getattr(self.window, "camera_controller", None)
+    zoom_state = self.window.camera_controller
     zoom = 1.0
     if zoom_state is not None:
         zoom = float(getattr(getattr(zoom_state, "zoom_state", None), "current", 1.0))

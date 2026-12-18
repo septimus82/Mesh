@@ -23,7 +23,7 @@ def test_console_processes_enter_even_when_ui_consumes_keys(monkeypatch) -> None
                 return True
             return False
 
-    window = types.SimpleNamespace(ui_controller=_UI(), console_controller=_Console())
+    window = types.SimpleNamespace(ui_controller=_UI(), console_controller=_Console(), editor_controller=None)
     input_dispatch.on_key_press(window, optional_arcade.arcade.key.RETURN, 0)
     assert calls == ["console"]
 

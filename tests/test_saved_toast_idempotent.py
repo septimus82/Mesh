@@ -59,7 +59,7 @@ def test_toasts_show_for_a_player_without_health_stats():
 
     hud = PlayerHUD.__new__(PlayerHUD)
     # (the real window's player lookup, #643: a room without a player)
-    hud.window = SimpleNamespace(editor_controller=None, scene_controller=SimpleNamespace(_find_player_sprite=lambda: None))
+    hud.window = SimpleNamespace(editor_controller=None, engine_config=None, scene_controller=SimpleNamespace(_find_player_sprite=lambda: None))
     hud._draw_toasts = MagicMock()
     hud.draw()
     hud._draw_toasts.assert_called_once()
@@ -73,4 +73,4 @@ def test_a_studio_play_test_gets_no_engine_controls_hint():
 
     window = SimpleNamespace(studio=object(), engine_config=SimpleNamespace(start_scene="scenes/a.json"))
     assert PlayerHUD.maybe_show_controls_hint(window, scene_id="scenes/a.json") is None
-    assert PlayerHUD.maybe_show_controls_hint(SimpleNamespace(engine_config=window.engine_config), scene_id="scenes/a.json")
+    assert PlayerHUD.maybe_show_controls_hint(SimpleNamespace(engine_config=window.engine_config, get_flag=None, set_flag=None), scene_id="scenes/a.json")

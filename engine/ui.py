@@ -37,7 +37,7 @@ else:
 
 
 def _sprite_under_cursor(window: "GameWindow") -> "Sprite | None":
-    if not getattr(window, "show_debug", False):
+    if not window.show_debug:
         return None
 
     world_x, world_y = window.screen_to_world(window._mouse_x, window._mouse_y)
@@ -300,19 +300,19 @@ class InventoryOverlay(UIElement):
         # Check if it's equippable (has "equipment" tag)
         if "equipment" not in definition.tags and not definition.slot:
             # Show toast that item can't be equipped
-            hud = getattr(self.window, "player_hud", None)
+            hud = self.window.player_hud
             enqueue = getattr(hud, "enqueue_toast", None) if hud else None
             if callable(enqueue):
                 enqueue(f"{definition.name} cannot be equipped", seconds=2.0)
             return
 
         # Use the game state controller to equip
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         if gs is None:
             return
 
         result = gs.equip_item(item_id)
-        hud = getattr(self.window, "player_hud", None)
+        hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud else None
 
         if result.get("ok"):
@@ -336,7 +336,7 @@ class InventoryOverlay(UIElement):
         db = load_item_database()
 
         # Get equipped items to mark them
-        gs = getattr(self.window, "game_state_controller", None)
+        gs = self.window.game_state_controller
         equipped = gs.get_equipment() if gs else {}
         equipped_ids = {equipped[s] for s in (gs.equipment_slots() if gs else []) if equipped.get(s)}
 

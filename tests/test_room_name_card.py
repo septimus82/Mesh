@@ -94,7 +94,8 @@ def _window(config: Any = True, *, player: bool = True, world: Any = None) -> An
                                  _loaded_scene_data={}, _find_player_sprite=lambda: hero if player else None)
     return SimpleNamespace(width=800, height=600, paused=False, engine_config=SimpleNamespace(room_name_card=config),
                            scene_controller=controller, game_state_controller=_State(), world_controller=world,
-                           transition_fade_overlay=SimpleNamespace(is_active=False))
+                           transition_fade_overlay=SimpleNamespace(is_active=False), event_bus=None, editor_controller=None,
+                           main_menu_overlay=None, game_over=False, player_hud=None)
 
 
 def _enter(window: Any, card: RoomNameCard, *, entered: bool = True, room: str = MILL, name: str = "Old Mill",
