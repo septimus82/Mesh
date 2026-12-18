@@ -220,12 +220,24 @@ def complete_stage(
         text=stage["text"],
         source=source,
     )
+    emit_stage_events(manager, stage)  # (as QuestRunner: after the stage-completed event, before the next stage)
     next_stage = find_next_stage(quest, completed)
     if next_stage is None:
         complete_quest(manager, quest, state, source=source)
         return
     state["awaiting_stage"] = next_stage["id"]
     maybe_start_pending(manager, quest, state)
+
+
+def emit_stage_events(manager: Any, stage: dict[str, Any]) -> None:
+    """A completed stage's ``emit_events_on_complete``: an event name, or ``{"type", "payload"}``. The same entries
+    QuestRunner emits; the manager had ignored them, so no quest-completion chain ran in the game."""
+    for entry in stage.get("emit_events_on_complete") or []:
+        if isinstance(entry, str) and entry:
+            manager.window.emit_signal(entry)
+        elif isinstance(entry, dict) and entry.get("type"):
+            payload = entry.get("payload")
+            manager.window.emit_signal(str(entry["type"]), **(payload if isinstance(payload, dict) else {}))
 
 
 def complete_quest(manager: Any, quest: dict[str, Any], state: dict[str, Any], *, source: str) -> None:

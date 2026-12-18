@@ -138,6 +138,10 @@
           "listen_events": [
             "ep02_entered"
           ]
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep02_intro",
+          "listen_event": "ep02_intro_start"
         }
       },
       "id": "episode_02_ep02_intro_start_ctrl",
@@ -450,6 +454,10 @@
           "require_flags": [
             "ep02.exit_unlocked"
           ]
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep02_outro",
+          "listen_event": "ep02_outro_start"
         }
       },
       "id": "episode_02_ep02_outro_ctrl",

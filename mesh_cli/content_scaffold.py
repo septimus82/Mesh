@@ -561,12 +561,13 @@ def _build_prefab_entries(plan: EpisodeScaffoldPlan) -> list[dict[str, Any]]:
             "display_name": f"{plan.scene_display_name} Controller",
             "entity": {
                 "sprite": None,
-                "behaviours": ["ActionListRunner"],
+                "behaviours": ["ActionListRunner", "CutsceneTrigger"],
                 "behaviour_config": {
                     "ActionListRunner": {
                         "listen_events": [],
                         "actions": [],
-                    }
+                    },
+                    "CutsceneTrigger": {"listen_event": "cutscene", "cutscene_id": ""},
                 },
             },
         },
@@ -645,7 +646,9 @@ def _build_scene_payload(plan: EpisodeScaffoldPlan) -> dict[str, Any]:
                             {"type": "set_flag", "flag": plan.flag_entered},
                             {"type": "emit_event", "event_type": plan.event_intro_start},
                         ],
-                    }
+                    },
+                    # (the game plays the intro cutscene when the intro starts; nothing else routes it)
+                    "CutsceneTrigger": {"listen_event": plan.event_intro_start, "cutscene_id": plan.cutscene_intro_id},
                 },
             },
             {
@@ -736,7 +739,8 @@ def _build_scene_payload(plan: EpisodeScaffoldPlan) -> dict[str, Any]:
                         "actions": [
                             {"type": "emit_event", "event_type": plan.event_outro_start},
                         ],
-                    }
+                    },
+                    "CutsceneTrigger": {"listen_event": plan.event_outro_start, "cutscene_id": plan.cutscene_outro_id},
                 },
             },
             {

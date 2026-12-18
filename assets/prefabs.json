@@ -1158,10 +1158,18 @@
         "ActionListRunner": {
           "actions": [],
           "listen_events": []
+        },
+        "EmitEventOnEvent": {
+          "emit_event": "",
+          "emit_payload": {},
+          "listen_event": "",
+          "payload_field": "",
+          "payload_value": ""
         }
       },
       "behaviours": [
-        "ActionListRunner"
+        "ActionListRunner",
+        "EmitEventOnEvent"
       ],
       "sprite": null
     },
@@ -1524,10 +1532,15 @@
         "ActionListRunner": {
           "actions": [],
           "listen_events": []
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "",
+          "listen_event": "cutscene"
         }
       },
       "behaviours": [
-        "ActionListRunner"
+        "ActionListRunner",
+        "CutsceneTrigger"
       ],
       "sprite": null
     },
@@ -1689,10 +1702,15 @@
         "ActionListRunner": {
           "actions": [],
           "listen_events": []
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "",
+          "listen_event": "cutscene"
         }
       },
       "behaviours": [
-        "ActionListRunner"
+        "ActionListRunner",
+        "CutsceneTrigger"
       ],
       "sprite": null
     },
@@ -1826,10 +1844,15 @@
         "ActionListRunner": {
           "actions": [],
           "listen_events": []
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "",
+          "listen_event": "cutscene"
         }
       },
       "behaviours": [
-        "ActionListRunner"
+        "ActionListRunner",
+        "CutsceneTrigger"
       ],
       "sprite": null
     },
@@ -2139,10 +2162,15 @@
         "ActionListRunner": {
           "actions": [],
           "listen_events": []
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "",
+          "listen_event": "cutscene"
         }
       },
       "behaviours": [
-        "ActionListRunner"
+        "ActionListRunner",
+        "CutsceneTrigger"
       ],
       "sprite": null
     },
@@ -2581,10 +2609,15 @@
         "ActionListRunner": {
           "actions": [],
           "listen_events": []
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "",
+          "listen_event": "cutscene"
         }
       },
       "behaviours": [
-        "ActionListRunner"
+        "ActionListRunner",
+        "CutsceneTrigger"
       ],
       "sprite": null
     },
@@ -2753,10 +2786,15 @@
         "ActionListRunner": {
           "actions": [],
           "listen_events": []
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "",
+          "listen_event": "cutscene"
         }
       },
       "behaviours": [
-        "ActionListRunner"
+        "ActionListRunner",
+        "CutsceneTrigger"
       ],
       "sprite": null
     },
