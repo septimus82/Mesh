@@ -391,7 +391,7 @@ def _setup_puzzle(window: MagicMock) -> Dict[str, Any]:
 def _setup_combat(window: MagicMock) -> Dict[str, Any]:
     """Set up combat scene components within an existing window."""
     runners = _build_action_runners(
-        window, COMBAT_SCENE, {"cv_controller", "campaign_controller"}
+        window, COMBAT_SCENE, {"cv_controller", "cv_enemy_dead_controller", "campaign_controller"}
     )
 
     player = MagicMock()

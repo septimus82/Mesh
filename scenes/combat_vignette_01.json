@@ -55,7 +55,7 @@
     {
       "id": "cv_on_enemy_dead",
       "name": "CombatVignetteOnEnemyDead",
-      "prefab_id": "cv_controller",
+      "prefab_id": "cv_enemy_dead_controller",
       "x": 0,
       "y": 0,
       "behaviour_config": {
