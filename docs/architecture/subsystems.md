@@ -239,7 +239,7 @@ lives and who owns each decision.
   also holds the exported game's HUD providers (`interact_prompt_provider`, `objective_tracker_provider`).
 - **Window access (TD3-T2b-4):** 96 of the 453 string accesses became plain reads (357 left), in nine modules
   (`ui_overlays.providers` 20, the lights, plane, HD-2D, workspace, play, project-explorer and command-dispatch controllers,
-  `command_palette_controller`), where the member is on every window and every test window carries it; four older tests'
+  `command_palette_controller`), where the member is on every window and every test window carries it; three older test files'
   stub windows gained `engine_config`, `scene_controller` or `input_controller` (`= None`: the value the absent member read as).
   What stays, by reason: first-use state and `hasattr`/`setattr` probes (54); `_mouse_x` / `_mouse_y`, which come from arcade's
   own `Window` and are missing on the arcade fallback (12); `strict_mode`, which `EditorModeController.__init__` reads while
