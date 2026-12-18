@@ -44,6 +44,8 @@ class _Window:
         self._move = move_entity_with_collision
         self.locks: list[str] = []
         self.signals: list[str] = []
+        self.is_dialogue_active = None
+        self.close_dialogue = None
 
     def move_entity_with_collision(self, sprite, dx: float, dy: float, friction: float = 1.0) -> None:
         self._move(self.scene, sprite, dx, dy, friction)

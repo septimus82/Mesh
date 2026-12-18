@@ -528,14 +528,14 @@ class SequencePlayer(Behaviour):
         window = getattr(self, "window", None)
         if window is None:
             return
-        is_active = getattr(window, "is_dialogue_active", None)
+        is_active = window.is_dialogue_active
         if callable(is_active):
             try:
                 if not is_active(owner=self._dialogue_owner):
                     return
             except Exception:  # pragma: no cover - defensive
                 return
-        closer = getattr(window, "close_dialogue", None)
+        closer = window.close_dialogue
         if callable(closer):
             try:
                 closer(owner=self._dialogue_owner)

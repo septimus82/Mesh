@@ -88,6 +88,7 @@ class _Window:
         self.input_controller = SimpleNamespace(manager=manager, is_input_locked=lambda: self.locked)
         self.ui_controller = SimpleNamespace(dialogue_box=self.box)
         self.game_state_controller = SimpleNamespace(state=GameState())
+        self.engine_config = None
         self.event_bus = MeshEventBus()
 
     def dispatch_event(self, name: str, key: int, _modifiers: int) -> None:

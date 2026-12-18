@@ -258,14 +258,14 @@ class SceneTransition(Behaviour):
             return
         from engine.scene_entity_gating import runtime_entity_passes_flag_gates  # noqa: PLC0415
 
-        getter = getattr(self.window, "get_flag", None)
+        getter = self.window.get_flag
         if callable(getter) and not runtime_entity_passes_flag_gates(self.entity, get_flag=getter):
             return
         if self.once and self._triggered:
             return
         from engine.scene_runtime.transitions import menu_fade_running  # noqa: PLC0415
 
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         if menu_fade_running(controller):
             return  # (a door doesn't take over a menu / load / New Game change that is fading out: E31)
         if self.once:
@@ -283,7 +283,7 @@ class SceneTransition(Behaviour):
             setter = self.window.set_next_spawn_point
             if callable(setter):
                 setter(spawn_id)
-        emitter = getattr(self.window, "emit_signal", None)
+        emitter = self.window.emit_signal
         if callable(emitter):
             payload = {
                 "entity": self.entity_name,
@@ -304,7 +304,7 @@ class SceneTransition(Behaviour):
                 controller._carry_player_hp = True  # the player's HP goes through the door (N1)
 
     def _log(self, message: str) -> None:
-        logger = getattr(self.window, "console_log", None)
+        logger = self.window.console_log
         if callable(logger):
             logger(message)
         else:

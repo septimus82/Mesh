@@ -17,7 +17,7 @@ pytestmark = [pytest.mark.fast]
 def _controller(*, blocked: bool, locked: bool) -> PlayerController:
     controller = PlayerController.__new__(PlayerController)
     controller.window = SimpleNamespace(player_input_blocked=lambda: blocked, is_input_locked=lambda: locked,
-                                        dialogue_controller=None)
+                                        dialogue_controller=None, dialogue_blocks_input=None)
     return controller
 
 

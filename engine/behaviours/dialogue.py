@@ -247,7 +247,7 @@ class Dialogue(Behaviour):
         return self._flags_ok(self.require_flags, self.forbid_flags)
 
     def _flags_ok(self, require: list[str], forbid: list[str]) -> bool:
-        getter = getattr(self.window, "get_flag", None)
+        getter = self.window.get_flag
         if not callable(getter):
             return not require
         return all(getter(flag) for flag in require) and not any(getter(flag) for flag in forbid)
@@ -729,7 +729,7 @@ class Dialogue(Behaviour):
         values = getattr(window_state, "values", None)
         if values is not None and choice_items_missing(choice, _held(values).get_count):
             return False  # (greyed like a flag-gated choice while the player lacks the items)
-        get_counter = getattr(self.window, "get_counter", None)
+        get_counter = self.window.get_counter
         if callable(get_counter) and counters_missing(choice.get("require_counters") or {},
                                                       lambda name: float(get_counter(name, 0.0))):
             return False  # (greyed the same way while a counter is short: a fee the player can't pay)

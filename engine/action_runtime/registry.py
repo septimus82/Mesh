@@ -63,10 +63,10 @@ def _toggle_editor(window: BehaviourWindow) -> None:
 
 
 def _toggle_help(window: BehaviourWindow) -> None:
-    pause_menu = getattr(window, "pause_menu", None)
+    pause_menu = window.pause_menu
     if pause_menu is not None and bool(getattr(pause_menu, "visible", False)):
         return
-    ui = getattr(window, "ui_controller", None)
+    ui = window.ui_controller
     if ui is not None:
         is_quest_log_visible = getattr(ui, "is_quest_log_visible", None)
         if callable(is_quest_log_visible) and is_quest_log_visible():
@@ -128,13 +128,13 @@ def _toggle_character(window: BehaviourWindow) -> None:
 
 
 def _toggle_shadowmask(window: BehaviourWindow) -> None:
-    lighting = getattr(window, "lighting", None)
+    lighting = window.lighting
     toggle = getattr(lighting, "toggle_shadowmask", None)
     if callable(toggle):
         enabled = toggle()
         state = "ON" if enabled else "OFF"
 
-        hud = getattr(window, "player_hud", None)
+        hud = window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None)
         if callable(enqueue):
             enqueue(f"Lighting: Shadow mask {state}")
@@ -142,13 +142,13 @@ def _toggle_shadowmask(window: BehaviourWindow) -> None:
 
 
 def _toggle_shadowcast_debug(window: BehaviourWindow) -> None:
-    lighting = getattr(window, "lighting", None)
+    lighting = window.lighting
     toggle = getattr(lighting, "toggle_shadowcast_debug", None)
     if callable(toggle):
         enabled = toggle()
         state = "ON" if enabled else "OFF"
 
-        hud = getattr(window, "player_hud", None)
+        hud = window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None)
         if callable(enqueue):
             enqueue(f"Lighting: Debug rays {state}")
@@ -156,9 +156,9 @@ def _toggle_shadowcast_debug(window: BehaviourWindow) -> None:
 
 
 def _toggle_pause_menu(window: BehaviourWindow) -> None:
-    paused = not bool(getattr(window, "paused", False))
+    paused = not bool(window.paused)
     set_paused(cast("GameWindow", window), paused, "toggle_pause_menu action")
-    pause_menu = getattr(window, "pause_menu", None)
+    pause_menu = window.pause_menu
     toggle = getattr(pause_menu, "toggle", None) if pause_menu is not None else None
     if callable(toggle):
         toggle()
@@ -168,7 +168,7 @@ def _toggle_pause_menu(window: BehaviourWindow) -> None:
         except Exception:  # noqa: BLE001  # REASON: pause menu stubs may reject visible assignment and should not break toggle flow
             _log_swallow("REGI-001", "engine/action_runtime/registry.py pass-only blanket swallow")
             pass
-    logger = getattr(window, "console_log", None)
+    logger = window.console_log
     if callable(logger):
         logger("Game Paused" if paused else "Game Resumed")
 
@@ -183,8 +183,8 @@ def _editor_if_active(window: BehaviourWindow, method_name: str) -> None:
 
 
 def _save_game_action(window: BehaviourWindow) -> None:
-    manager = getattr(window, "save_manager", None)
-    hud = getattr(window, "player_hud", None)
+    manager = window.save_manager
+    hud = window.player_hud
 
     if manager is None:
         return
@@ -197,8 +197,8 @@ def _save_game_action(window: BehaviourWindow) -> None:
 
 
 def _quickload_action(window: BehaviourWindow) -> None:
-    manager = getattr(window, "save_manager", None)
-    hud = getattr(window, "player_hud", None)
+    manager = window.save_manager
+    hud = window.player_hud
 
     if manager is None:
         return

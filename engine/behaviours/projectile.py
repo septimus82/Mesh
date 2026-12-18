@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 
 def _try_rumble(window: BehaviourWindow, intensity: float, duration_s: float) -> None:
-    input_controller = getattr(window, "input_controller", None)
+    input_controller = window.input_controller
     manager = getattr(input_controller, "manager", None) if input_controller is not None else None
     rumble = getattr(manager, "rumble", None) if manager is not None else None
     if callable(rumble):

@@ -66,6 +66,8 @@ def _window() -> types.SimpleNamespace:
     window.start_monster_battle = MagicMock()
     window.find_sprite_by_name = MagicMock(side_effect=lambda name: player if name == "Player" else None)
     window.get_flag = MagicMock(return_value=True)
+    window.console_log = None
+    window.game_state_controller = None
     return window
 
 

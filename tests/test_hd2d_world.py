@@ -127,6 +127,6 @@ def test_elevation_is_saved_as_it_changes_and_2d_rooms_have_no_floor_movement() 
 
     assert "elevation" in _SPRITE_SYNC_ENTITY_FIELDS, "a climbed character is saved on its floor"
     npc = _walker(5, 5)
-    route = FloorRouteBehaviour(npc, SimpleNamespace(hd2d_world=None), route=[[0, 0, 0], [64, 64, 0]])
+    route = FloorRouteBehaviour(npc, SimpleNamespace(hd2d_world=None, scene_controller=None), route=[[0, 0, 0], [64, 64, 0]])
     route.update(1 / 60)
     assert (npc.center_x, npc.center_y) == (160.0, 178.0), "no HD-2D floors: FloorRoute does nothing"

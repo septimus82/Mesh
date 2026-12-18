@@ -87,7 +87,7 @@ def walk(files: dict[str, bytes], case: str) -> tuple[list[bool], list[bool], in
             requests: list[str] = []
             window = SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=[actor]), hd2d_world=sp[0],
                                      request_scene_change=requests.append, set_next_spawn_point=lambda _s: None,
-                                     console_log=lambda _m: None)
+                                     console_log=lambda _m: None, get_flag=None, emit_signal=None)
             sprite = Picture(center_x=entity["x"], center_y=entity["y"], width=32.0, height=32.0, mesh_tag="door",
                              mesh_name="door", mesh_entity_data=entity)
             walked_in(SceneTransition, sprite, window, entity["behaviour_config"]["SceneTransition"], 1 / 20)
@@ -258,7 +258,7 @@ def test_a_picture_door_fires_only_on_its_level(case: str, sp_world: World, monk
     requests: list[str] = []
     window = SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=[hero]), hd2d_world=sp_world,
                              request_scene_change=requests.append, set_next_spawn_point=lambda _s: None,
-                             console_log=lambda _m: None)
+                             console_log=lambda _m: None, get_flag=None, emit_signal=None)
     walked_in(behaviour("SceneTransition"), sprite, window, entity["behaviour_config"]["SceneTransition"])
     assert (requests == ["deck"]) is expected, case
 
@@ -275,7 +275,7 @@ def test_a_2d_room_s_door_fires_whatever_the_elevations() -> None:
         requests: list[str] = []
         window = SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=[actor]),
                                  request_scene_change=requests.append, set_next_spawn_point=lambda _s: None,
-                                 console_log=lambda _m: None)
+                                 console_log=lambda _m: None, get_flag=None, emit_signal=None)
         if none:
             window.hd2d_world = None
         sprite = Picture(center_x=100.0, center_y=100.0, width=32.0, height=32.0, mesh_tag="door", mesh_name="door",
@@ -302,7 +302,7 @@ def test_a_door_saved_at_0_on_ground_sculpted_up_since_is_on_that_ground() -> No
     requests: list[str] = []
     window = SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=[hero]), hd2d_world=world,
                              request_scene_change=requests.append, set_next_spawn_point=lambda _s: None,
-                             console_log=lambda _m: None)
+                             console_log=lambda _m: None, get_flag=None, emit_signal=None)
     sprite = Picture(center_x=16.0 * M, center_y=12.0 * M, width=32.0, height=32.0, mesh_tag="door", mesh_name="door",
                      mesh_entity_data=entity)
     walked_in(behaviour("SceneTransition"), sprite, window, entity["behaviour_config"]["SceneTransition"])
@@ -347,6 +347,6 @@ def test_the_starter_village_doors_still_fire(tmp_path: Path, monkeypatch: pytes
         requests: list[str] = []
         window = SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=[hero]), hd2d_world=world,
                                  request_scene_change=requests.append, set_next_spawn_point=lambda _s: None,
-                                 console_log=lambda _m: None)
+                                 console_log=lambda _m: None, get_flag=None, emit_signal=None)
         walked_in(SceneTransition, sprite, window, entity["behaviour_config"]["SceneTransition"])
         assert len(requests) == 1, rel

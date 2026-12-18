@@ -22,6 +22,7 @@ class DummyAssets:
 class DummyWindow:
     def __init__(self) -> None:
         self.assets = DummyAssets()
+        self.game_state_controller = None
 
 
 class DummyEntity:

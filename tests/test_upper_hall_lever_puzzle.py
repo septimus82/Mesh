@@ -25,6 +25,9 @@ class _Window:
         self._flags: dict[str, bool] = {}
         self.flag_calls: list[tuple[str, bool]] = []
         self.player_hud = _HUD()
+        self.inc_counter = None
+        self.scene_controller = None
+        self.console_log = None
         self.next_spawn: str | None = None
         self.scene_changes: list[str] = []
 

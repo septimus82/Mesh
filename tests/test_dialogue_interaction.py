@@ -4,6 +4,9 @@ from engine.input import InputManager
 
 
 class DummyWindow:
+    get_flag = None  # (class level: a subclass that defines get_flag overrides it)
+    get_counter = None
+
     def __init__(self) -> None:
         self.width = 800
         self.height = 600

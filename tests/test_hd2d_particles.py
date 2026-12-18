@@ -103,7 +103,7 @@ def test_a_projectiles_hit_is_anchored_to_its_target(monkeypatch: pytest.MonkeyP
     manager = ParticleManager(SimpleNamespace(particle_seed=5))
     window = SimpleNamespace(particle_manager=manager, event_bus=MeshEventBus(),
                              engine_config=SimpleNamespace(player_stats_enabled=False),
-                             audio=SimpleNamespace(play_world_sfx=lambda *_a, **_k: None))
+                             audio=SimpleNamespace(play_world_sfx=lambda *_a, **_k: None), input_controller=None)
     monkeypatch.setattr("engine.behaviours.projectile.emit_gameplay_event", lambda *_a, **_k: None)
     arrow = optional_arcade.arcade.Sprite()
     arrow.mesh_name = "Arrow"

@@ -183,7 +183,7 @@ class MonsterEncounterZoneBehaviour(Behaviour):
 
     def _state_values(self) -> dict[str, Any]:
         values: dict[str, Any] = {}
-        controller = getattr(self.window, "game_state_controller", None)
+        controller = self.window.game_state_controller
         state = getattr(controller, "state", None)
         state_values = getattr(state, "values", None)
         if isinstance(state_values, dict):
@@ -227,7 +227,7 @@ class MonsterEncounterZoneBehaviour(Behaviour):
                 party_ids = [stored.instance_id]
             else:
                 self.last_error = "companion party is empty after abandonment"
-                logger = getattr(self.window, "console_log", None)
+                logger = self.window.console_log
                 message = "[Mesh][Companion] No companion available; encounter skipped."
                 if callable(logger):
                     logger(message)

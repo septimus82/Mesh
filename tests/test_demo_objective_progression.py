@@ -29,6 +29,7 @@ class _Window:
         self._flags: dict[str, bool] = {}
         self.flag_calls: list[tuple[str, bool]] = []
         self.player_hud = _HUD()
+        self.inc_counter = None
         self.demo_complete_calls: list[float] = []
         self.demo_complete_overlay = types.SimpleNamespace(
             show=lambda *, seconds=DEMO_COMPLETE_ENDCAP_SECONDS: self.demo_complete_calls.append(float(seconds))

@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 def _try_rumble(window: BehaviourWindow, intensity: float, duration_s: float) -> None:
-    input_controller = getattr(window, "input_controller", None)
+    input_controller = window.input_controller
     manager = getattr(input_controller, "manager", None) if input_controller is not None else None
     rumble = getattr(manager, "rumble", None) if manager is not None else None
     if callable(rumble):
@@ -90,7 +90,7 @@ class Combat(Behaviour):
 
     def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
-        cfg = getattr(window, "engine_config", None)
+        cfg = window.engine_config
         self._use_player_stats = bool(getattr(cfg, "player_stats_enabled", True))
         self.damage = float(self.config.get("damage", 1.0))
         self.cooldown = float(self.config.get("cooldown", 1.0))
@@ -166,7 +166,7 @@ class Combat(Behaviour):
 
         # Check for equipped weapon bonus if player
         if is_player(self.entity, getattr(self.window, "scene_controller", None)):
-            gs = getattr(self.window, "game_state_controller", None)
+            gs = self.window.game_state_controller
             if gs is not None:
                 weapon_id = gs.equipped_in_kind("weapon")
                 if weapon_id:
