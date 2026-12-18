@@ -122,7 +122,7 @@
    "mesh_net", "mesh_net.*"]},
   {"name": "runtime", "title": "Runtime GameWindow & room lifecycle", "modules": [
    "engine.game", "engine.game_launch", "engine.world_controller", "engine.scene_controller",
-   "engine.scene_controller_core", "engine.scene_controller_impl", "engine.scene_controller_scene_switch",
+   "engine.scene_controller_core", "engine.scene_controller_impl",
    "engine.scene_controller_selection", "engine.scene_lifecycle_controller", "engine.scene_lifecycle_model",
    "engine.scene_loader", "engine.scene_navigation_controller", "engine.scene_navigation_model",
    "engine.scene_serializer", "engine.scene_transition_policy_model", "engine.scene_update_controller",
