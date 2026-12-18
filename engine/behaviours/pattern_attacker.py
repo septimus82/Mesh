@@ -250,10 +250,10 @@ class PatternAttacker(Behaviour):
         window = self.window
         if window.paused or window.game_over:
             return True
-        is_dialogue = getattr(window, "is_dialogue_active", None)
+        is_dialogue = window.is_dialogue_active
         if callable(is_dialogue) and is_dialogue():
             return True
-        locked = getattr(window, "is_input_locked", None)  # a cutscene (SequencePlayer locks input by default)
+        locked = window.is_input_locked  # a cutscene (SequencePlayer locks input by default)
         return bool(callable(locked) and locked() is True)
 
     def update(self, dt: float) -> None:

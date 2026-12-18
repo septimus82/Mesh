@@ -25,6 +25,7 @@ class StubWindow:
         self.event_bus = MeshEventBus()
         self.scene_controller = StubSceneController(scene_id)
         self.player_hud = StubHUD()
+        self.console_log = None
         self.game_state_controller = GameStateController(self)
 
     def get_counter(self, name: str, default: float = 0.0) -> float:

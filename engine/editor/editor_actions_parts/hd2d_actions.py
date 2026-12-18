@@ -91,7 +91,7 @@ def _emit_feedback(
 def _apply_hd2d_preset(window: EditorWindow, preset_id: str) -> None:
     from engine.editor.hd2d_look_presets_model import apply_hd2d_preset, get_hd2d_preset_name  # noqa: PLC0415
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -160,7 +160,7 @@ def _toggle_hd2d_setting(window: EditorWindow, key: str) -> None:
         parse_hd2d_scene_settings_dict,
     )
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -229,7 +229,7 @@ def _adjust_hd2d_slider(window: EditorWindow, key: str, delta: float) -> None:
         sanitize_hd2d_setting_value,
     )
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -317,7 +317,7 @@ def _toggle_entity_hd2d_override(window: EditorWindow, key: str) -> None:
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -394,7 +394,7 @@ def _adjust_entity_hd2d_slider(window: EditorWindow, key: str, delta: float) -> 
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -476,7 +476,7 @@ def _clear_entity_hd2d_override(window: EditorWindow, key: str) -> None:
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -527,7 +527,7 @@ def _enabled_entity_has_overrides(_controller: Any, window: EditorWindow) -> boo
     entity_id = getattr(editor, "_primary_selected_id", None)
     if not entity_id:
         return False
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return False
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -584,7 +584,7 @@ def _copy_entity_hd2d_overrides(window: EditorWindow) -> None:
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -641,7 +641,7 @@ def _paste_entity_hd2d_overrides(window: EditorWindow) -> None:
     # clipboard is now validated as a non-empty dict
     assert isinstance(clipboard, dict)
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -706,7 +706,7 @@ def _paste_replace_entity_hd2d_overrides(window: EditorWindow) -> None:
     # clipboard is now validated as a non-empty dict
     assert isinstance(clipboard, dict)
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -764,7 +764,7 @@ def _clear_all_entity_hd2d_overrides(window: EditorWindow) -> None:
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)
@@ -855,7 +855,7 @@ def _batch_paste_hd2d_overrides(window: EditorWindow, replace: bool = False) -> 
     # clipboard is now validated as a non-empty dict
     assert isinstance(clipboard, dict)
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
     scene = getattr(sc, "_loaded_scene_data", None)

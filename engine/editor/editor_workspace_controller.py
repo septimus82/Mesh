@@ -67,7 +67,7 @@ class EditorWorkspaceController:
         self._load_editor_ui_state()
         if is_safe_mode_enabled():
             return
-        cfg = getattr(self._editor.window, "engine_config", None)
+        cfg = self._editor.window.engine_config
         if getattr(cfg, "_mesh_editor_scene_override", None):
             return
         self._load_editor_session_state()
@@ -168,7 +168,7 @@ class EditorWorkspaceController:
             return
         window = self._editor.window
         settings = ensure_runtime_settings(window)
-        path = getattr(window, "runtime_settings_path", None)
+        path = window.runtime_settings_path
         loaded = load_runtime_settings(path, base=settings)
         window.runtime_settings = loaded
         loaded.apply(window)
@@ -179,7 +179,7 @@ class EditorWorkspaceController:
             return True
         window = self._editor.window
         settings = ensure_runtime_settings(window)
-        path = getattr(window, "runtime_settings_path", None)
+        path = window.runtime_settings_path
         if path is None:
             path = resolve_runtime_settings_path(path)
         return save_runtime_settings(path, settings)
@@ -248,7 +248,7 @@ class EditorWorkspaceController:
         if settings.last_scene_id:
             current_key = getattr(editor.window, "current_scene_key", None)
             if current_key != settings.last_scene_id:
-                load_fn = getattr(editor.window, "load_scene", None)
+                load_fn = editor.window.load_scene
                 if callable(load_fn):
                     try:
                         load_fn(settings.last_scene_id)
@@ -280,7 +280,7 @@ class EditorWorkspaceController:
 
         scene_id = getattr(editor.window, "current_scene_key", None)
         cam_center = None
-        cam = getattr(editor.window, "camera", None)
+        cam = editor.window.camera
         if cam is not None:
             cam_center = list(cam.position)
 
@@ -385,7 +385,7 @@ class EditorWorkspaceController:
         reopened: in an editor launch only, and never a save slot. A game's start is the game's own (Watchfire R1):
         reopening the remembered scene in a game loaded the last save played and handed its progress to a new game."""
         window = self._editor.window
-        if getattr(getattr(window, "engine_config", None), "_mesh_launch_mode", None) != "editor":
+        if getattr(window.engine_config, "_mesh_launch_mode", None) != "editor":
             return False
         return not (scene_path and is_save_slot(window, scene_path))
 
@@ -411,11 +411,11 @@ class EditorWorkspaceController:
                 target = repo_root / target
             if not target.exists():
                 return
-            scene_controller = getattr(self._editor.window, "scene_controller", None)
+            scene_controller = self._editor.window.scene_controller
             current_scene = str(getattr(scene_controller, "current_scene_path", "") or "").strip()
             if current_scene == scene_path:
                 return
-            load_fn = getattr(self._editor.window, "load_scene", None)
+            load_fn = self._editor.window.load_scene
             if callable(load_fn):
                 load_fn(scene_path)
                 camera_state = get_camera_for_scene(state, scene_path)
@@ -428,7 +428,7 @@ class EditorWorkspaceController:
     def _on_recent_scene_recorded(self, scene_path: str) -> None:
         # Remembered for the editor, the only launch that reopens it (_reopens_editor_scene). A game never writes it:
         # an exported game wrote .mesh/ into its own folder on every room it loaded (#422 H7).
-        if getattr(getattr(self._editor.window, "engine_config", None), "_mesh_launch_mode", None) != "editor":
+        if getattr(self._editor.window.engine_config, "_mesh_launch_mode", None) != "editor":
             return
         try:
             from engine.editor.editor_session_state import save_editor_session_state_for_editor  # noqa: PLC0415

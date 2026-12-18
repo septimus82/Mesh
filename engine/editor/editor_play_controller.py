@@ -70,7 +70,7 @@ class EditorPlayController:
         editor = self._editor
         session = editor.play_session
         session.is_playing = True
-        scene_controller = getattr(editor.window, "scene_controller", None)
+        scene_controller = editor.window.scene_controller
         session.return_scene_id = getattr(scene_controller, "current_scene_path", None) if scene_controller is not None else None
         session.return_camera_pos = self._get_camera_center()
         session.return_selection = editor.selected_entity
@@ -95,11 +95,11 @@ class EditorPlayController:
             _log_swallow("EDIT-002", "engine/editor/editor_play_controller.py pass-only blanket swallow")
             pass
 
-        scene_controller = getattr(editor.window, "scene_controller", None)
+        scene_controller = editor.window.scene_controller
         current_scene = getattr(scene_controller, "current_scene_path", None) if scene_controller is not None else None
         return_scene = session.return_scene_id
         if return_scene and current_scene and return_scene != current_scene:
-            requester = getattr(editor.window, "request_scene_change", None)
+            requester = editor.window.request_scene_change
             if callable(requester):
                 requester(return_scene)
             else:
@@ -118,7 +118,7 @@ class EditorPlayController:
     def _get_camera_center(self) -> Tuple[float, float]:
         """Get the current camera center position."""
         editor = self._editor
-        getter = getattr(editor.window, "get_camera_center", None)
+        getter = editor.window.get_camera_center
         if callable(getter):
             try:
                 pos = getter()
@@ -127,9 +127,9 @@ class EditorPlayController:
             except Exception:  # noqa: BLE001  # REASON: editor fallback isolation
                 _log_swallow("EDIT-003", "engine/editor/editor_play_controller.py pass-only blanket swallow")
                 pass
-        camera = getattr(editor.window, "camera", None)
+        camera = editor.window.camera
         if camera is None:
-            controller = getattr(editor.window, "camera_controller", None)
+            controller = editor.window.camera_controller
             camera = getattr(controller, "camera", None) if controller is not None else None
         position = getattr(camera, "position", None) if camera is not None else None
         if isinstance(position, (tuple, list)) and len(position) == 2:
@@ -141,9 +141,9 @@ class EditorPlayController:
         if pos is None:
             return
         editor = self._editor
-        camera = getattr(editor.window, "camera", None)
+        camera = editor.window.camera
         if camera is None:
-            controller = getattr(editor.window, "camera_controller", None)
+            controller = editor.window.camera_controller
             camera = getattr(controller, "camera", None) if controller is not None else None
         if camera is None:
             return
@@ -162,7 +162,7 @@ class EditorPlayController:
         editor = self._editor
         if editor.play_session.spawn_mode != "camera_center":
             return
-        scene_controller = getattr(editor.window, "scene_controller", None)
+        scene_controller = editor.window.scene_controller
         if scene_controller is None:
             return
         finder = getattr(scene_controller, "_find_player_sprite", None)

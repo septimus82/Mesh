@@ -71,7 +71,7 @@ class Health(Behaviour):
             merged.update(config)
         super().__init__(entity, window, **merged)
 
-        cfg = getattr(window, "engine_config", None)
+        cfg = window.engine_config
         self._use_player_stats = bool(getattr(cfg, "player_stats_enabled", True))
 
         stats = None
@@ -222,7 +222,7 @@ class Health(Behaviour):
             # One "died" per bus. A window with no separate gameplay bus routes emit_gameplay_event to the legacy
             # bus, so the gameplay-style emit would reach the same subscribers a second time (counters counted
             # each death twice): there, only the legacy emit (actor + name) is sent.
-            legacy_bus = getattr(self.window, "event_bus", None)
+            legacy_bus = self.window.event_bus
             if legacy_bus is None or _explicit_attr(self.window, "gameplay_event_bus") is not None:
                 emit_gameplay_event(
                     self.window,

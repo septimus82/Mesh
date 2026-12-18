@@ -121,6 +121,7 @@ def test_player_controller_publishes_velocity_for_animators() -> None:
     window.input = input_schedule
     window.scene_controller = SimpleNamespace(solid_sprites=None)
     window.engine_config = SimpleNamespace(player_stats_enabled=False)
+    window.game_state_controller = None
     window._mesh_interact_consumed = False
     window.player_input_blocked = lambda: False
     window.is_input_locked = lambda: False
@@ -171,6 +172,7 @@ def test_player_controller_does_not_double_move_in_runtime_movement_stage() -> N
     window.input = input_schedule
     window.scene_controller = SimpleNamespace(solid_sprites=None)
     window.engine_config = SimpleNamespace(player_stats_enabled=False)
+    window.game_state_controller = None
     window._mesh_interact_consumed = False
     window.player_input_blocked = lambda: False
     window.is_input_locked = lambda: False
@@ -222,6 +224,7 @@ def _run_player_loop_schedule() -> dict[str, Any]:
     window.event_bus = event_bus
     window.scene_controller = SimpleNamespace(solid_sprites=None)
     window.engine_config = SimpleNamespace(player_stats_enabled=False)
+    window.game_state_controller = None
     window._mesh_interact_consumed = False
     window.player_input_blocked = lambda: False
     window.is_input_locked = lambda: False

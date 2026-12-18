@@ -37,6 +37,13 @@ def test_dispatch_all_bound_actions_does_not_raise() -> None:
     window.toggle_inventory_overlay = MagicMock(return_value=True)
     window.toggle_character_panel = MagicMock(return_value=True)
     window.emit_signal = MagicMock()
+    window.paused = False
+    window.pause_menu = None
+    window.ui_controller = None
+    window.lighting = None
+    window.player_hud = None
+    window.console_log = None
+    window.save_manager = None
 
     for action in bindings.keys():
         assert dispatch_action(window, action) is True

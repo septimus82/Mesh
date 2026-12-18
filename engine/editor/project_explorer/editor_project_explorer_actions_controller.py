@@ -146,8 +146,8 @@ class EditorProjectExplorerActionsController:
             compute_project_explorer_layout,
         )
 
-        window_w = int(getattr(self._editor.window, "width", 1280) or 1280)
-        window_h = int(getattr(self._editor.window, "height", 720) or 720)
+        window_w = int(self._editor.window.width or 1280)
+        window_h = int(self._editor.window.height or 720)
         left_w, right_w = get_effective_dock_widths(self._editor, window_w)
 
         layout = compute_editor_shell_layout(window_w, window_h, left_w, right_w)
@@ -246,8 +246,8 @@ class EditorProjectExplorerActionsController:
             format_project_row_label,
         )
 
-        window_w = int(getattr(self._editor.window, "width", 1280) or 1280)
-        window_h = int(getattr(self._editor.window, "height", 720) or 720)
+        window_w = int(self._editor.window.width or 1280)
+        window_h = int(self._editor.window.height or 720)
         left_w, right_w = get_effective_dock_widths(self._editor, window_w)
         layout = compute_editor_shell_layout(window_w, window_h, left_w, right_w)
         dock = layout.left_dock
@@ -322,8 +322,8 @@ class EditorProjectExplorerActionsController:
             display_index_from_selectable_index,
         )
 
-        window_w = int(getattr(self._editor.window, "width", 1280) or 1280)
-        window_h = int(getattr(self._editor.window, "height", 720) or 720)
+        window_w = int(self._editor.window.width or 1280)
+        window_h = int(self._editor.window.height or 720)
         left_w, right_w = get_effective_dock_widths(self._editor, window_w)
 
         layout = compute_editor_shell_layout(window_w, window_h, left_w, right_w)
@@ -402,7 +402,7 @@ class EditorProjectExplorerActionsController:
         # Switch to Project tab
         self._editor.dock.set_left_tab("Project", force=True)
 
-        window_h = int(getattr(self._editor.window, "height", 720) or 720)
+        window_h = int(self._editor.window.height or 720)
         # Approximate viewport height (dock space)
         viewport_h = max(300, window_h - 100)
 
@@ -428,7 +428,7 @@ class EditorProjectExplorerActionsController:
 
     def get_current_scene_path(self) -> str | None:
         """Get the path of the currently loaded scene."""
-        scene_controller = getattr(self._editor.window, "scene_controller", None)
+        scene_controller = self._editor.window.scene_controller
         if scene_controller is None:
             return None
         scene_path = getattr(scene_controller, "current_scene_path", None)

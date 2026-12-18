@@ -119,7 +119,7 @@ class PlayerController(Behaviour):
         before_y = float(getattr(self.entity, "center_y", 0.0))
 
         # Physics Facade V1: Use pure physics model if possible
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         solid_sprites = getattr(scene_controller, "solid_sprites", None)
 
         hd2d_world = getattr(self.window, "hd2d_world", None)
@@ -136,7 +136,7 @@ class PlayerController(Behaviour):
         after_y = float(getattr(self.entity, "center_y", 0.0))
         walked = math.hypot(after_x - before_x, after_y - before_y)
         if walked > 0.0:
-            controller = getattr(self.window, "game_state_controller", None)
+            controller = self.window.game_state_controller
             recorder = getattr(controller, "record_overworld_walk_distance", None)
             if callable(recorder):
                 recorder(walked)
@@ -285,7 +285,7 @@ class PlayerController(Behaviour):
         window = getattr(self, "window", None)
         if window is None:
             return False
-        checker = getattr(window, "dialogue_blocks_input", None)
+        checker = window.dialogue_blocks_input
         if callable(checker):
             try:
                 return bool(checker())
@@ -300,7 +300,7 @@ class PlayerController(Behaviour):
         window = getattr(self, "window", None)
         if window is None:
             return False
-        checker = getattr(window, "player_input_blocked", None)
+        checker = window.player_input_blocked
         if callable(checker):
             try:
                 if bool(checker()):  # (a menu or a conversation; a cutscene's lock is asked next, #789)
@@ -308,7 +308,7 @@ class PlayerController(Behaviour):
             except Exception:  # pragma: no cover - defensive
                 _log_swallow("PLAY-001", "engine/behaviours/player_controller.py pass-only blanket swallow")
                 pass
-        locker = getattr(window, "is_input_locked", None)
+        locker = window.is_input_locked
         if callable(locker):
             try:
                 if bool(locker()):

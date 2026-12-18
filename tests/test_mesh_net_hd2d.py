@@ -459,7 +459,7 @@ def headless_view(room: SceneRoom) -> SceneView:
     scene = SimpleNamespace(entities=entities, _rebuild_behaviours_for_sprite=lambda sprite: None, update=lambda dt: None,
                             _create_sprite=lambda data: SimpleNamespace(mesh_entity_data=data, mesh_behaviours=[]))
     view = SceneView.__new__(SceneView)
-    view.window, view.arcade, view.scene = SimpleNamespace(hd2d_renderer=None, on_draw=lambda: None), None, scene
+    view.window, view.arcade, view.scene = SimpleNamespace(hd2d_renderer=None, on_draw=lambda: None, input_controller=None), None, scene
     view.room, view.identity, view.template = room, room.identity, dict(room.template)
     view.sprites, view.doors, view.levers, view.colors, view.avatars, view.drops = {}, [], [], {}, {}, {}
     view.enemy_colors, view.flashes, view.marks, view.textures, view.own_swing = {}, {}, [], {}, None

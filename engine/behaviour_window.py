@@ -3,7 +3,9 @@
 ``BehaviourWindow`` is the type of every ``window`` parameter in the behaviours_events modules (tooling/subsystems.json).
 It lists only the window members those modules read or write plainly (``window.x``), found by measurement, and only
 members a real ``GameWindow`` has from construction on: tests/test_behaviour_window_protocol.py checks each one against
-a real hidden window. It is not a services object, it is not shared, and it is not ``EditorWindow``: another subsystem
+a real hidden window. (Behaviours are built when a room loads, after ``GameWindow.__init__``; a read that runs inside
+``__init__`` can meet a member that is not yet assigned, as the legacy editor's ``strict_mode`` does.)
+It is not a services object, it is not shared, and it is not ``EditorWindow``: another subsystem
 gets its own, built from what it reads.
 
 mypy cannot check that a member exists on ``GameWindow`` (its arcade base is ``Any``), so the tests do. What mypy does
@@ -30,11 +32,13 @@ class BehaviourWindow(Protocol):
     game_state_controller: Any
     cutscene_controller: Any
     camera_controller: Any
-    engine_config: Any  # (the launch-mode predicates in action_runtime.registry read it with getattr: they take a None window)
+    engine_config: Any
     editor_controller: Any
     ui_controller: Any
     input_controller: Any
     quest_manager: Any
+    save_manager: Any
+    pause_menu: Any
     event_bus: Any
     lighting: Any
     audio: Any
@@ -71,6 +75,8 @@ class BehaviourWindow(Protocol):
     def lock_player_input(self, *, owner: str | None = None) -> None: ...
     def unlock_player_input(self, *, owner: str | None = None) -> None: ...
     def get_pressed_keys(self) -> set[int]: ...
+    def close_dialogue(self, *, owner: str | None = None) -> None: ...
+    def dialogue_blocks_input(self) -> bool: ...
     def is_dialogue_active(self, *, owner: str | None = None) -> bool: ...
     def show_dialogue(self, entries: Sequence[dict[str, str]], *, owner: str) -> bool: ...
     def advance_dialogue(self, *, owner: str | None = None) -> bool: ...

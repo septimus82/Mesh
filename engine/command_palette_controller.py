@@ -211,7 +211,7 @@ def handle_command_palette_history_navigate(window: EditorWindow, direction: int
 
 
 def handle_command_palette_toggle_help(window: EditorWindow) -> bool:
-    if not bool(getattr(window, "command_palette_enabled", False)):
+    if not bool(window.command_palette_enabled):
         return False
     current = bool(getattr(window, "command_palette_help_enabled", False))
     window.command_palette_help_enabled = not current
@@ -244,7 +244,7 @@ def handle_command_palette_navigate(window: EditorWindow, direction: int) -> boo
                 idx = max(0, min(idx + int(direction), len(suggestions) - 1))
                 window.command_palette_prompt_index = idx
         return True
-    idx = int(getattr(window, "command_palette_index", 0) or 0)
+    idx = int(window.command_palette_index or 0)
     window.command_palette_index = max(0, idx + direction)
     return True
 
@@ -369,18 +369,18 @@ def handle_command_palette_activate(window: EditorWindow, snapshot: "CaptureFocu
         return True
 
     # Not in prompt mode - activate selected command
-    query = str(getattr(window, "command_palette_query", "") or "")
+    query = str(window.command_palette_query or "")
     filtered_cmds = filter_commands(commands, query)
     if not filtered_cmds:
         return True
-    idx = int(getattr(window, "command_palette_index", 0) or 0)
+    idx = int(window.command_palette_index or 0)
     idx = max(0, min(idx, len(filtered_cmds) - 1))
     cmd = filtered_cmds[idx]
 
     # Handle repeat macro (Ctrl+Enter)
     if repeat and str(getattr(cmd, "macro_id", "") or "").strip():
         macro_id = str(getattr(cmd, "macro_id", "") or "").strip()
-        last_args = getattr(window, "last_macro_args", None)
+        last_args = window.last_macro_args
         last_args = last_args if isinstance(last_args, dict) else {}
         args = last_args.get(macro_id)
         if not isinstance(args, dict):
@@ -472,8 +472,8 @@ def handle_command_palette_activate(window: EditorWindow, snapshot: "CaptureFocu
 
 
 def handle_command_palette_toggle(window: EditorWindow) -> bool:
-    window.command_palette_enabled = not bool(getattr(window, "command_palette_enabled", False))
-    if bool(getattr(window, "command_palette_enabled", False)):
+    window.command_palette_enabled = not bool(window.command_palette_enabled)
+    if bool(window.command_palette_enabled):
         _ensure_persisted_palette_state_loaded(window)
         window.command_palette_query = ""
         window.command_palette_index = 0

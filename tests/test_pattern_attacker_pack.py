@@ -50,6 +50,7 @@ class Room:
                                      move_entity_with_collision=self._move,
                                      _find_player_sprite=lambda: self.hero)
         self.window = SimpleNamespace(scene_controller=controller, hd2d_world=None, paused=False, game_over=False,
+                                      engine_config=None, is_dialogue_active=None, is_input_locked=None, event_bus=None,
                                       gameplay_event_bus=self.bus)
         self.hero = self.add(_sprite("Hero", 0.0, tag="player", eid="p1"))
 

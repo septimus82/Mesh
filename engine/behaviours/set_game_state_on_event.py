@@ -195,7 +195,7 @@ class SetGameStateOnEvent(Behaviour):
         if window is None:
             return
         setter = window.set_flag
-        incrementer = getattr(window, "inc_counter", None)
+        incrementer = window.inc_counter
         if callable(setter):
             for flag, value in self.flags_to_set.items():
                 setter(flag, value)

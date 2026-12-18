@@ -213,7 +213,7 @@ class DropTable(Behaviour):
         self._log(f"Loot: {dropped} {self.currency} dropped as coins" + (f", +{total - dropped}" if total - dropped else ""))
 
     def _log(self, message: str) -> None:
-        logger = getattr(self.window, "console_log", None)
+        logger = self.window.console_log
         if callable(logger):
             try:
                 logger(message)
@@ -273,7 +273,7 @@ def _spot_of(entity: Any) -> dict[str, Any]:
 def _lay(window: BehaviourWindow, at: tuple[str, str, Any] | None, spot: dict[str, Any], item_id: str, count: int) -> None:
     """Put ``count`` of ``item_id`` on the ground at ``spot`` (``_spot_of``): a pickup ("Can be picked up") with the
     item's icon. Taking it takes it off the fact ``left`` of the DropTable at ``at`` (None: not remembered)."""
-    controller = getattr(window, "scene_controller", None)
+    controller = window.scene_controller
     item = load_item_database().get(item_id)
     if controller is None or item is None:
         return

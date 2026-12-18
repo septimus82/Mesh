@@ -44,7 +44,7 @@ class EditorLightsController:
         self._editor = editor
 
     def get_scene_lights(self) -> List[Dict[str, Any]]:
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
         if not isinstance(scene, dict):
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
@@ -52,7 +52,7 @@ class EditorLightsController:
         return ensure_scene_lights(scene)
 
     def get_scene_occluders(self) -> List[Dict[str, Any]]:
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
         if not isinstance(scene, dict):
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
@@ -75,7 +75,7 @@ class EditorLightsController:
         lighting = getattr(self._editor.window, "lighting", None)
         if lighting is None:
             return
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
         if not isinstance(scene, dict):
             return
         settings = scene.get("settings")
@@ -100,7 +100,7 @@ class EditorLightsController:
     def apply_lighting_preset(self, preset_id: str) -> bool:
         preset_id = str(preset_id or "")
         if preset_id not in LIGHTING_PRESETS:
-            scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+            scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
             if not isinstance(scene, dict):
                 return False
             settings = scene.get("settings")
@@ -109,7 +109,7 @@ class EditorLightsController:
             custom = settings.get("custom_lighting_presets")
             if not isinstance(custom, dict) or preset_id not in custom:
                 return False
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
         if not isinstance(scene, dict):
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
@@ -137,7 +137,7 @@ class EditorLightsController:
         slot = str(slot or "")
         if slot not in ("custom_1", "custom_2"):
             return False
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
         if not isinstance(scene, dict):
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
@@ -181,7 +181,7 @@ class EditorLightsController:
         occluders = copy.deepcopy(self.get_scene_occluders())
         try:
             from engine.lighting.occluders import build_entity_occluders_from_scene_payload  # noqa: PLC0415
-            scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+            scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
             entity_occluders = build_entity_occluders_from_scene_payload(scene) if isinstance(scene, dict) else []
         except Exception:  # noqa: BLE001  # REASON: editor editor lights controller fallback isolation
             _log_swallow("ELGT-002", "engine/editor/editor_lights_controller.py blanket swallow", once=True)
@@ -250,7 +250,7 @@ class EditorLightsController:
                 new_value = new_value % float(prop["wrap"])
             if new_value != current_val:
                 before = current_val
-                scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+                scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
                 if not isinstance(scene, dict):
                     scene = {}
                     if hasattr(self._editor.window, "scene_controller"):
@@ -270,7 +270,7 @@ class EditorLightsController:
             key_name = str(prop.get("key") or prop.get("name"))
             default = float(prop.get("default", 0.0))
             before = float(light.get(key_name, default))
-            scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+            scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
             if not isinstance(scene, dict):
                 scene = {}
                 if hasattr(self._editor.window, "scene_controller"):
@@ -346,7 +346,7 @@ class EditorLightsController:
         return None
 
     def add_light(self, x: float, y: float) -> None:
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
         if not isinstance(scene, dict):
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
@@ -483,7 +483,7 @@ class EditorLightsController:
     def commit_occluder_polygon(self) -> bool:
         if len(self._editor.occluder_points) < 3:
             return False
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
         if not isinstance(scene, dict):
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
@@ -656,7 +656,7 @@ class EditorLightsController:
             point=(sx, sy),
             occ_id=occ.get("id") if isinstance(occ, dict) else None,
         )
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(self._editor.window.scene_controller, "_loaded_scene_data", None)
         if not isinstance(scene, dict):
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
@@ -668,7 +668,7 @@ class EditorLightsController:
         return True
 
     def draw_lights_editor_overlay(self) -> None:
-        overlay = getattr(self._editor.window, "light_occluder_overlay", None)
+        overlay = self._editor.window.light_occluder_overlay
         if overlay is None:
             return
         if self._editor.lights_tool_active:

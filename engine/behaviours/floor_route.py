@@ -46,7 +46,7 @@ class FloorRouteBehaviour(Behaviour):
         self.model = FloorRoute.from_config(self.config, on_stuck=self._said_stuck, on_strand=self._stranded)
 
     def update(self, dt: float) -> None:
-        solids = getattr(getattr(self.window, "scene_controller", None), "solid_sprites", None)
+        solids = getattr(self.window.scene_controller, "solid_sprites", None)
         self.model.update(getattr(self.window, "hd2d_world", None), self.entity, dt, solids)  # (a 2D scene: None)
 
     def _said_stuck(self, sprite: Any, point: tuple[float, float]) -> None:

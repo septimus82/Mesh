@@ -541,7 +541,7 @@ class SpriteAnimatorBehaviour(Behaviour):
 
     def _worn_layers(self) -> list[dict[str, str]]:
         """The equipped items' layer mappings, found again when the equipment changes (equip, unequip, a save loaded)."""
-        controller = getattr(self.window, "game_state_controller", None)
+        controller = self.window.game_state_controller
         equipment = getattr(getattr(controller, "state", None), "equipment", None)
         if equipment != self._equipment_seen:
             self._item_layers = self._equipped_layers(controller)

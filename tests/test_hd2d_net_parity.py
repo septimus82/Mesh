@@ -161,7 +161,9 @@ def run_single_player(sp: tuple[World, list[SimpleNamespace]], room: SceneRoom, 
     controllers = []
     for me, held in zip(actors, keys):
         solids = [*scenery, *(a for a in actors if a is not me and solid_others), *extra_solids]
-        window = SimpleNamespace(input=held, hd2d_world=world, scene_controller=SimpleNamespace(solid_sprites=solids))
+        window = SimpleNamespace(input=held, hd2d_world=world, scene_controller=SimpleNamespace(solid_sprites=solids),
+                                 player_input_blocked=None, is_input_locked=None, dialogue_blocks_input=None,
+                                 game_state_controller=None)
         controllers.append(PlayerController(me, window, **(config(room.template, "PlayerController") or {})))
     traces: list[list[Row]] = [[] for _ in actors]
     for tick in range(len(scripts[0])):

@@ -40,6 +40,7 @@ def _rig() -> tuple[SimpleNamespace, SimpleNamespace, PlayerController, SpriteAn
         assets=_Assets(),
         scene_controller=SimpleNamespace(solid_sprites=None),
         engine_config=SimpleNamespace(player_stats_enabled=False),
+        game_state_controller=None,
         blocked=False,
     )
     window.player_input_blocked = lambda: window.blocked

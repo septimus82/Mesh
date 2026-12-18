@@ -45,6 +45,9 @@ def window():
     win.scene_controller = MagicMock()
     win.scene_controller.all_sprites = []
     win.audio = MagicMock()
+    win.engine_config = None
+    win.game_state_controller = None
+    win.input_controller = None
     return win
 
 def test_combat_attack_cooldown(window):

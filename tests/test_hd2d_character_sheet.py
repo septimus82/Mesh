@@ -121,7 +121,7 @@ def test_four_direction_setup_reads_the_sheet_unchanged(meta: dict, sheet: Image
     config = ops.find_entity(ops.set_animation(scene, "hero", clips), "hero")["behaviour_config"]["Animator"]
     assert config["directional_mode"] == "4-way" and config["animation_state"] == "idle_down"
 
-    window = type("W", (), {"assets": _Assets(sheet)})()
+    window = type("W", (), {"assets": _Assets(sheet), "game_state_controller": None})()
     entity = _Entity()
     params = {k: v for k, v in config.items() if k != "animations"}
     animator = SpriteAnimatorBehaviour(entity, window, animations=config["animations"], **params)

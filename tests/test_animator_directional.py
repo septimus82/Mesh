@@ -12,6 +12,7 @@ class StubAssets:
 class StubWindow:
     def __init__(self):
         self.assets = StubAssets()
+        self.game_state_controller = None
 
 
 class StubEntity:

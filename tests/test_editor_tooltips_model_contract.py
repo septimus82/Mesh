@@ -444,7 +444,7 @@ class TestResolveEditorTooltip:
 
     def test_menu_bar_hover_wins_over_top_bar(self) -> None:
         class MockWindow:
-            pass
+            scene_controller = None
 
         class MockController:
             session = _session()

@@ -29,7 +29,7 @@ SOURCE = Path(__file__).resolve().parents[1] / "engine" / "behaviour_window.py"
 # Real-window members the manifest scan (tests/test_fake_only_window_attributes.py) does not list and that are not class
 # attributes of arcade.Window: the UI dispatcher's init helper creates them. The gpu-lane test below checks each one on
 # a real window.
-_NOT_IN_THE_MANIFEST = {"damage_numbers_overlay", "help_overlay", "inspector_overlay", "player_hud"}
+_NOT_IN_THE_MANIFEST = {"damage_numbers_overlay", "help_overlay", "inspector_overlay", "pause_menu", "player_hud"}
 
 
 def _members() -> list[str]:
