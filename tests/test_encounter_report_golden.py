@@ -51,8 +51,8 @@ class TestEncounterReportGolden(unittest.TestCase):
         mock_prefab = {"encounter_cost": 1, "tags": ["enemy", "mini_boss"]}
         self.mock_pm.get_prefab.return_value = mock_prefab
 
-        with patch("engine.scene_controller.get_prefab_manager", return_value=self.mock_pm), \
-             patch("engine.scene_controller.get_theme_manager", return_value=self.mock_tm), \
+        with patch("engine.scene_controller_core.get_prefab_manager", return_value=self.mock_pm), \
+             patch("engine.scene_controller_core.get_theme_manager", return_value=self.mock_tm), \
              patch("os.path.exists", return_value=True):
 
             report = generate_encounter_report([fixture_path], difficulties=["normal"])

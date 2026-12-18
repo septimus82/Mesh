@@ -51,7 +51,7 @@ def test_editor_overlays_are_in_persistent_ui_contract() -> None:
 
 
 def test_editor_overlays_persist_across_scene_ui_rebuild(monkeypatch) -> None:
-    monkeypatch.setattr("engine.scene_controller.get_prefab_manager", lambda: _StubPrefabManager())
+    monkeypatch.setattr("engine.scene_controller_core.get_prefab_manager", lambda: _StubPrefabManager())
 
     window = types.SimpleNamespace()
     window.width = 800

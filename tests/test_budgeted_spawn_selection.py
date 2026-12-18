@@ -38,7 +38,7 @@ def test_budgeted_spawn_selection(mock_scene_controller):
     theme = RegionTheme(id="test_theme", description="Test")
 
     # Mock PrefabManager
-    with patch("engine.scene_controller.get_prefab_manager") as mock_pm_get:
+    with patch("engine.scene_controller_core.get_prefab_manager") as mock_pm_get:
         pm = MagicMock()
         mock_pm_get.return_value = pm
 
@@ -89,7 +89,7 @@ def test_budget_exceeded_fallback(mock_scene_controller):
     encounter_set = EncounterSet(id="test_set", enemy_prefab_ids=["expensive"])
     theme = RegionTheme(id="test_theme", description="Test")
 
-    with patch("engine.scene_controller.get_prefab_manager") as mock_pm_get:
+    with patch("engine.scene_controller_core.get_prefab_manager") as mock_pm_get:
         pm = MagicMock()
         mock_pm_get.return_value = pm
         pm.get_prefab.return_value = {"encounter_cost": 5}

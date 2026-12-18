@@ -45,7 +45,7 @@ def test_apply_theme_runtime_still_routes_to_bound_budget_resolver() -> None:
             assert theme_id == "moss"
             return _EncounterSet()
 
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     original_get_theme_manager = scene_controller_module.get_theme_manager
     try:

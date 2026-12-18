@@ -60,8 +60,8 @@ def _run_spawn_with_preset(preset: dict) -> list[str]:
 
     tm.get_encounter_preset.side_effect = get_preset
 
-    with patch("engine.scene_controller.get_prefab_manager", return_value=pm), patch(
-        "engine.scene_controller.get_theme_manager", return_value=tm
+    with patch("engine.scene_controller_core.get_prefab_manager", return_value=pm), patch(
+        "engine.scene_controller_core.get_theme_manager", return_value=tm
     ):
         controller._resolve_budgeted_spawns(scene_data, encounter_set, theme)
 

@@ -12,7 +12,7 @@ class TestEncounterRerollDeterminism(unittest.TestCase):
         mock_window.engine_config.encounter_budget_profiles = {}
 
         # Mock prefab manager before creating SceneController to avoid loading assets
-        with patch("engine.scene_controller.get_prefab_manager") as mock_pm:
+        with patch("engine.scene_controller_core.get_prefab_manager") as mock_pm:
             controller = SceneController(mock_window)
 
             scene_data = {

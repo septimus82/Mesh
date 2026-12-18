@@ -68,8 +68,8 @@ class TestEncounterReportBasic(unittest.TestCase):
         # SceneController uses `from .prefabs import get_prefab_manager`.
         # So I need to patch `engine.scene_controller.get_prefab_manager` as well if I want the base class to use the mock.
 
-        with patch("engine.scene_controller.get_prefab_manager", return_value=self.mock_pm), \
-             patch("engine.scene_controller.get_theme_manager", return_value=self.mock_tm), \
+        with patch("engine.scene_controller_core.get_prefab_manager", return_value=self.mock_pm), \
+             patch("engine.scene_controller_core.get_theme_manager", return_value=self.mock_tm), \
              patch("os.path.exists", return_value=True):
 
             # We also need to ensure _resolve_budgeted_spawns actually modifies the entities list

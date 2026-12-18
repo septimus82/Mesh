@@ -11,11 +11,11 @@ pytestmark = [pytest.mark.integration, pytest.mark.slow]
 class TestSceneAuthoringDelegation(unittest.TestCase):
     def setUp(self):
         self.mock_window = MagicMock()
-        with patch("engine.scene_controller.get_prefab_manager"):
+        with patch("engine.scene_controller_core.get_prefab_manager"):
             self.controller = SceneController(self.mock_window)
 
     def test_debug_build_macro_methods_delegate(self):
-        with patch("engine.scene_controller._authoring_runtime.debug_build_macro_objective_zone_payload") as obj:
+        with patch("engine.scene_controller_core._authoring_runtime.debug_build_macro_objective_zone_payload") as obj:
             obj.return_value = ({"entities": []}, 0, 0)
             self.controller.debug_build_macro_objective_zone_payload(
                 center_x=1.0,
@@ -27,7 +27,7 @@ class TestSceneAuthoringDelegation(unittest.TestCase):
             )
             obj.assert_called_once()
 
-        with patch("engine.scene_controller._authoring_runtime.debug_build_macro_door_transition_payload") as door:
+        with patch("engine.scene_controller_core._authoring_runtime.debug_build_macro_door_transition_payload") as door:
             door.return_value = ({"entities": []}, 0, 0)
             self.controller.debug_build_macro_door_transition_payload(
                 center_x=1.0,
@@ -38,7 +38,7 @@ class TestSceneAuthoringDelegation(unittest.TestCase):
             )
             door.assert_called_once()
 
-        with patch("engine.scene_controller._authoring_runtime.debug_build_macro_dialogue_choice_flag_payload") as dlg:
+        with patch("engine.scene_controller_core._authoring_runtime.debug_build_macro_dialogue_choice_flag_payload") as dlg:
             dlg.return_value = ({"entities": []}, 0, 0)
             self.controller.debug_build_macro_dialogue_choice_flag_payload(
                 speaker_id="speaker",
