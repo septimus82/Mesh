@@ -176,8 +176,9 @@ def test_entered_zone_payload_is_unchanged() -> None:
     behaviour.update(1 / 60)
     behaviour.update(1 / 60)
     payload = {"zone": "Gate", "actor": "Player", "position": (0.0, 0.0)}
-    assert got == [("entered_zone", payload), ("open_gate", payload)]
+    sent = {**payload, "source_entity": "gate_1", "source_behaviour": "TriggerZone"}  # (the event record names its source)
+    assert got == [("entered_zone", sent), ("open_gate", sent)]
 
     got.clear()  # without a chosen event: only entered_zone, as before
     create_behaviour("TriggerZone", zone, window, config={"trigger_radius": 20, "trigger_target": "Player"}).update(0)
-    assert got == [("entered_zone", payload)]
+    assert got == [("entered_zone", sent)]
