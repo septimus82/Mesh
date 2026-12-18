@@ -358,13 +358,14 @@ lives and who owns each decision.
   `None` (the launch-mode predicates in `action_runtime.registry` take a two-member local Protocol `| None`;
   `QuestManager`, which headless windows (`ReplayWindow`, `HeadlessGame`, the self-test window) feed, stays loose, as
   does its `_resolve_flag_getter`, 2 more strings); 6 pinned by text in the TD2 test `test_player_identity_contract`; and
-  12 where an older test *selects the fallback branch by leaving the member out* (a window without `queue_scene_change`
+  12 where the older test's premise is a window *without the member* (a window without `queue_scene_change`
   reaches `scene_controller.queue_scene_change`; `offer_perk_choice` reaches `window.ui` and the particle emitter
   `window.particle_system`; the flag gate falls back to the game state; "no scene" drops coins at once; a test deletes
-  `game_state`; a stub is the legacy layout of the activator): completing those stubs would change what the test checks,
-  so the site stays. T2b-4 converted 42 of the 56 sites that older tests' stub windows had blocked: each of those stubs
+  `game_state`; a stub is the legacy layout of the activator): the test is about that absence, so the site stays. T2b-4 converted 42 of the 56 sites that older tests' stub windows had blocked: each of those stubs
   gained the member (`x = None`, `paused = False`: the value the missing member already read as, so nothing the test
-  does changes). The number to watch is the string count, not the parameter count: 118
+  does changes; the one exception is `test_combat.py`, whose `MagicMock(spec=GameWindow)` window had no
+  `game_state_controller`, so T2b-3's plain reads raised and were swallowed (`combat.py:103`, `health.py:81/141`);
+  with `= None` they take the `None` path, which removes those masked errors). The number to watch is the string count, not the parameter count: 118
   parameters carry the Protocol (formerly loose, or typed `GameWindow`), but only in 40 of them the body has a
   checked `window.x`; 3 only use `getattr`, and 75 pass the window on. A plain read of an optional member fails mypy
   (`BehaviourWindow` has no such attribute); a member that is not on a window from construction fails the gpu-lane test.
