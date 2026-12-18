@@ -37,9 +37,7 @@ def _swaps(source: str) -> int:
                 if (
                     isinstance(target, ast.Subscript)
                     and isinstance(target.value, ast.Attribute)
-                    and target.value.attr == "modules"
-                    and isinstance(target.value.value, ast.Name)
-                    and target.value.value.id == "sys"
+                    and target.value.attr == "modules"  # (whatever sys is imported as)
                 ):
                     count += 1
     return count
