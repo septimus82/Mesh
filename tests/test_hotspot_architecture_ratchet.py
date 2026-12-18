@@ -15,7 +15,8 @@ def test_scene_controller_facade_stays_thin() -> None:
     path = Path("engine/scene_controller.py")
     text = path.read_text(encoding="utf-8")
     assert _nonempty_line_count(path) <= 30
-    assert 'sys.modules[__name__] = _impl' in text
+    assert "sys.modules" not in text  # a plain re-export of scene_controller_core since T3a-PR1, not a module swap
+    assert "scene_controller_core" in text
 
 
 def test_entity_ops_facade_stays_thin() -> None:
