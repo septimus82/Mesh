@@ -1535,7 +1535,7 @@
         },
         "CutsceneTrigger": {
           "cutscene_id": "",
-          "listen_event": "cutscene"
+          "listen_event": ""
         }
       },
       "behaviours": [
@@ -1705,7 +1705,7 @@
         },
         "CutsceneTrigger": {
           "cutscene_id": "",
-          "listen_event": "cutscene"
+          "listen_event": ""
         }
       },
       "behaviours": [
@@ -1847,7 +1847,7 @@
         },
         "CutsceneTrigger": {
           "cutscene_id": "",
-          "listen_event": "cutscene"
+          "listen_event": ""
         }
       },
       "behaviours": [
@@ -2165,7 +2165,7 @@
         },
         "CutsceneTrigger": {
           "cutscene_id": "",
-          "listen_event": "cutscene"
+          "listen_event": ""
         }
       },
       "behaviours": [
@@ -2612,7 +2612,7 @@
         },
         "CutsceneTrigger": {
           "cutscene_id": "",
-          "listen_event": "cutscene"
+          "listen_event": ""
         }
       },
       "behaviours": [
@@ -2789,7 +2789,7 @@
         },
         "CutsceneTrigger": {
           "cutscene_id": "",
-          "listen_event": "cutscene"
+          "listen_event": ""
         }
       },
       "behaviours": [

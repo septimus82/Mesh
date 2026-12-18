@@ -567,7 +567,7 @@ def _build_prefab_entries(plan: EpisodeScaffoldPlan) -> list[dict[str, Any]]:
                         "listen_events": [],
                         "actions": [],
                     },
-                    "CutsceneTrigger": {"listen_event": "cutscene", "cutscene_id": ""},
+                    "CutsceneTrigger": {"listen_event": "", "cutscene_id": ""},
                 },
             },
         },
