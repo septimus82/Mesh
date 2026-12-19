@@ -15,9 +15,9 @@ from engine.editor.debug_panels_model import (
 )
 from engine.editor.editor_debug_panels_controller import EditorDebugPanelsController
 from engine.editor.editor_shell_layout import compute_editor_shell_layout
-from engine.gameplay_event_bus import GameplayEventBus
 from engine.workspace_settings import WorkspaceSettings
 from tests._dock_stub import make_dock_stub
+from tests._event_log import HistoryBusStub
 from tests._search_stub import attach_search_stub
 from tests._session_stub import make_session_stub
 from tests._typing import as_any
@@ -25,13 +25,13 @@ from tests._typing import as_any
 
 @dataclass
 class StubWindow:
-    gameplay_event_bus: GameplayEventBus
+    event_bus: HistoryBusStub
     width: int = 1280
     height: int = 720
 
 
 class StubController:
-    def __init__(self, bus: GameplayEventBus) -> None:
+    def __init__(self, bus: HistoryBusStub) -> None:
         self.active = True
         self.window = StubWindow(bus)
         self.dock = make_dock_stub(right_tab="Debug")
@@ -63,9 +63,8 @@ def test_click_event_row_dispatches_select_action(monkeypatch: pytest.MonkeyPatc
 
     monkeypatch.setattr(optional_arcade, "arcade", arcade_stub)
 
-    bus = GameplayEventBus()
+    bus = HistoryBusStub()
     bus.emit("alpha", source_entity="hero_123", source_behaviour="Test")
-    bus.drain()
 
     controller = StubController(bus)
 
@@ -106,9 +105,8 @@ def test_click_event_row_without_source_entity_is_noop(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(optional_arcade, "arcade", arcade_stub)
 
-    bus = GameplayEventBus()
+    bus = HistoryBusStub()
     bus.emit("alpha")
-    bus.drain()
 
     controller = StubController(bus)
 

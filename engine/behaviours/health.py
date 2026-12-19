@@ -18,7 +18,7 @@ from engine.combat_constants import (
     KEY_WAS_CRIT,
 )
 from engine.combat_model import AttackSpec, TargetState, resolve_attack
-from engine.event_emit import _explicit_attr, emit_gameplay_event
+from engine.event_emit import emit_gameplay_event
 from engine.player_identity import is_player
 
 from .base import Behaviour, ParamDef
@@ -219,11 +219,9 @@ class Health(Behaviour):
             )
 
         if result.target_dead:
-            # One "died" per bus. A window with no separate gameplay bus routes emit_gameplay_event to the legacy
-            # bus, so the gameplay-style emit would reach the same subscribers a second time (counters counted
-            # each death twice): there, only the legacy emit (actor + name) is sent.
+            # One "died" per bus: with a bus, only the one carrying the actor (below) is sent.
             legacy_bus = self.window.event_bus
-            if legacy_bus is None or _explicit_attr(self.window, "gameplay_event_bus") is not None:
+            if legacy_bus is None:
                 emit_gameplay_event(
                     self.window,
                     "died",

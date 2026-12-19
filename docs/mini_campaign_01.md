@@ -82,7 +82,6 @@ Added:
 | Component | Save/Restore |
 |-----------|-------------|
 | GameState flags | `snapshot()` / `restore()` |
-| GameplayEventBus | `saveable_state()` / `restore_state()` |
 | ActionListRunner | `saveable_state()` / `restore_state()` |
 | Health | `saveable_state()` / `restore_state()` |
 | DayNight clock | `saveable_state()` / `restore_state()` |

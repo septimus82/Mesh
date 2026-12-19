@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from types import ModuleType
 from typing import Callable
 
-from engine.gameplay_event_bus import GameplayEventBus
 from engine.rng_service import RNGService, RNGStream, get_rng, rng_service
 
 
@@ -14,12 +13,8 @@ class ServiceRegistry:
 
     rng_service: RNGService
     get_rng_stream: Callable[[str | None], RNGStream]
-    gameplay_event_bus_factory: Callable[[], GameplayEventBus]
     log_once_seen: set[str]
     log_once_counts: dict[str, int]
-
-    def create_gameplay_event_bus(self) -> GameplayEventBus:
-        return self.gameplay_event_bus_factory()
 
     def snapshot_singletons(self) -> dict[str, int | bool]:
         modules = _load_singleton_modules()
@@ -91,7 +86,6 @@ def _build_registry() -> ServiceRegistry:
     return ServiceRegistry(
         rng_service=rng_service,
         get_rng_stream=get_rng,
-        gameplay_event_bus_factory=GameplayEventBus,
         log_once_seen=set(),
         log_once_counts={},
     )

@@ -54,18 +54,7 @@ def _emit_puzzle_event(
     source_entity_id: str,
     source_behaviour: str,
 ) -> None:
-    """Preserve legacy MeshEvent emission while supporting gameplay_event_bus."""
-    gameplay_bus = _explicit_attr(ctx, "gameplay_event_bus")
-    if gameplay_bus is not None and hasattr(gameplay_bus, "emit"):
-        emit_gameplay_event(
-            ctx,
-            event_type,
-            payload,
-            source_entity_id=source_entity_id,
-            source_behaviour=source_behaviour,
-        )
-        return
-
+    """Emit a MeshEvent on the window's bus (``emit_gameplay_event`` when it has none)."""
     legacy_bus = _explicit_attr(ctx, "event_bus")
     if legacy_bus is not None and hasattr(legacy_bus, "emit"):
         legacy_bus.emit(MeshEvent(event_type, payload))

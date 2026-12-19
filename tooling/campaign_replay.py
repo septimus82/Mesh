@@ -268,7 +268,10 @@ def _execute_step(
         game.settle()
 
     elif action == "save_restore_boundary":
-        if not game.slots.save("boundary") or not game.slots.load("boundary"):
+        saved = game.slots.save("boundary")
+        for flag in step.get("clear_flags_after_save", []):  # (a test moves the game away: only a real load brings it back)
+            game.window.game_state_controller.state.flags[flag] = False
+        if not saved or not game.slots.load("boundary"):
             raise ValueError("the game could not save and load its own save slot")
         game.settle()
         _milestone(game, result)

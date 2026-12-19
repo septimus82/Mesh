@@ -1,7 +1,7 @@
 """Deterministic chase behaviour built on FollowPath + tile-grid nav.
 
 Provides target acquisition and pursuit using A* pathfinding. Emits events
-for integration with GameplayEventBus and ActionListRunner.
+for integration with the event bus and ActionListRunner.
 
 Events emitted:
 - target_acquired: When a new target is acquired
@@ -116,7 +116,7 @@ class ChaseTargetBehaviour(Behaviour):
     """Acquires and chases a target using A* pathfinding.
     
     Implements SaveableBehaviour for deterministic save/restore.
-    Emits events for GameplayEventBus integration.
+    Emits events for event bus integration.
     """
 
     STATE_VERSION = 1

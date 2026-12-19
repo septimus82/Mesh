@@ -330,13 +330,13 @@ def test_interactable_behaviour_event_cooldown_one_shot_tags_and_state() -> None
     actor = _sprite("player", 5, 0, [], tag="player")
     window = SimpleNamespace(
         scene_controller=SimpleNamespace(all_sprites=[entity, actor]),
-        gameplay_event_bus=None,
+        event_bus=None,
     )
 
     def _emit(event_type: str, **payload: Any) -> None:
         events.append((event_type, payload))
 
-    window.gameplay_event_bus = SimpleNamespace(emit=_emit)
+    window.event_bus = SimpleNamespace(emit=_emit)
     behaviour = InteractableBehaviour(
         entity,
         window,

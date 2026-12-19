@@ -71,7 +71,6 @@ Quest `puzzle_room_03` has three stages:
 
 All components support `saveable_state()` / `restore_state()`:
 - GameState flags (all `puzzle3.*` flags)
-- GameplayEventBus pending events
 - ActionListRunner per-controller state
 - TimerBehaviour elapsed time
 - CutsceneRunner progress (mid-wait determinism)

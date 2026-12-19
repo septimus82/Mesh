@@ -13,14 +13,14 @@ def _run_vignette_damage_schedule() -> dict[str, object]:
     events.extend(event.event_type for event in _enter_arena(ctx))
 
     for damage in (3.0, 3.0, 2.0, 2.0):
-        ctx["window"].gameplay_event_bus.emit(
+        ctx["window"].event_bus.emit(
             "combat_attack",
             source_entity="player",
             source_behaviour="PlayerController",
             source="player",
             target="sentry_archer",
         )
-        ctx["window"].gameplay_event_bus.emit(
+        ctx["window"].event_bus.emit(
             "projectile_fired",
             source_entity="player",
             source_behaviour="Shooter",
@@ -29,7 +29,7 @@ def _run_vignette_damage_schedule() -> dict[str, object]:
             y=0.0,
             speed=300.0,
         )
-        ctx["window"].gameplay_event_bus.emit(
+        ctx["window"].event_bus.emit(
             "combat_damage",
             source_entity="player",
             source_behaviour="Projectile",
@@ -40,7 +40,7 @@ def _run_vignette_damage_schedule() -> dict[str, object]:
         events.extend(event.event_type for event in _deal_damage_to_enemy(ctx, damage))
 
     ctx["player_health"].apply_damage(2.0)
-    ctx["window"].gameplay_event_bus.emit(
+    ctx["window"].event_bus.emit(
         "combat_damage",
         source_entity="sentry_archer",
         source_behaviour="Projectile",
@@ -48,13 +48,13 @@ def _run_vignette_damage_schedule() -> dict[str, object]:
         target="Player",
         amount=2.0,
     )
-    events.extend(event.event_type for event in ctx["window"].gameplay_event_bus.drain())
+    events.extend(event.event_type for event in ctx["window"].event_bus.drain())
 
     hud_player = ctx["player_health"].entity
     hud_player.mesh_behaviours_runtime = [ctx["player_health"]]
     hud_vm = build_hud_view_model(
         hud_player,
-        ctx["window"].gameplay_event_bus.get_history(200),
+        ctx["window"].event_bus.log[-200:],
         now_frame_or_time=200.0,
     )
 

@@ -15,9 +15,9 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, Dict, List
 
+from ..event_config import EventConfigError, validate_event_type
 from ..event_emit import emit_gameplay_event
 from ..events import MeshEvent
-from ..gameplay_event_bus import EventConfigError, validate_event_type
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 

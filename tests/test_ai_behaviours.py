@@ -21,10 +21,10 @@ import pytest
 @pytest.fixture
 def mock_window():
     """Create a mock window with all required components."""
-    from engine.gameplay_event_bus import GameplayEventBus
+    from tests._event_log import EventLog
 
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
+    window.event_bus = EventLog()
 
     # Create scene controller with nav grid
     scene = MagicMock()
@@ -188,7 +188,7 @@ class TestPatrolPath:
         patrol.start()
 
         # Should have emitted patrol_started
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         event_types = [e.event_type for e in events]
         assert "patrol_started" in event_types
 
@@ -196,7 +196,7 @@ class TestPatrolPath:
         for _ in range(50):
             patrol.update(0.1)
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         event_types = [e.event_type for e in events]
         assert "reached_waypoint" in event_types
 
@@ -304,7 +304,7 @@ class TestChaseTarget:
 
         chase.update(0.016)
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         event_types = [e.event_type for e in events]
         assert "target_acquired" in event_types
 
@@ -335,7 +335,7 @@ class TestChaseTarget:
         # Should lose target
         chase.update(0.016)
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         event_types = [e.event_type for e in events]
         assert "target_lost" in event_types
 
@@ -431,7 +431,7 @@ class TestFleeFromTarget:
 
         flee.update(0.016)
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         event_types = [e.event_type for e in events]
         assert "flee_started" in event_types
 
@@ -465,7 +465,7 @@ class TestFleeFromTarget:
 
         flee.update(0.016)
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         event_types = [e.event_type for e in events]
         assert "flee_completed" in event_types
 
@@ -524,7 +524,7 @@ class TestWander:
 
         wander.start()
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         event_types = [e.event_type for e in events]
         assert "wander_started" in event_types
 
