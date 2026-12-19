@@ -186,3 +186,30 @@ def test_a_save_and_load_keeps_the_state_the_world_clock_gives() -> None:
     finally:
         slots.close()
         close_replay_window(window)
+
+
+def test_a_save_whose_cutscene_values_are_not_numbers_loads_and_plays_the_intro_from_its_start() -> None:
+    """r2 P3-A: a hand-edited or corrupt `saved_cutscene` must not fail the load after the save is half-applied."""
+    import json
+
+    from tooling.replay_window import close_replay_window
+
+    window, tap, slots = _intro_window()
+    try:
+        window.on_update(0.2)
+        assert slots.save("playing")
+        path = slots.dir / "playing.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["saved_cutscene"].update({"step_index": "abc", "step_elapsed": "x"})
+        path.write_text(json.dumps(data), encoding="utf-8")
+        for _ in range(6):
+            window.on_update(0.2)
+        taken = len(tap.events)
+        assert slots.load("playing") is True  # (the load is reported as it happened: a success, not a half-applied failure)
+        assert window.cutscene_controller.active is not None and window.cutscene_controller.step_index == 0
+        for _ in range(6):
+            window.on_update(0.2)
+        assert "dialogue_started" in [event["event_type"] for event in tap.events[taken:]]
+    finally:
+        slots.close()
+        close_replay_window(window)

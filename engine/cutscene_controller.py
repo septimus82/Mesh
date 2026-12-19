@@ -116,10 +116,15 @@ class CutsceneController:
     def restore_state(self, state: dict[str, Any]) -> None:
         """Play the saved cutscene again from its saved step (that step starts over; the ones before it are done)."""
         cutscene_id = str(state.get("id") or "")
+        try:  # (parsed before anything starts: a value that is no number plays the cutscene from its first step)
+            step_index = max(0, int(state.get("step_index") or 0))
+            step_elapsed = max(0.0, float(state.get("step_elapsed") or 0.0))
+        except (TypeError, ValueError, OverflowError):
+            step_index, step_elapsed = 0, 0.0
         if not cutscene_id or not self.play_cutscene(cutscene_id):
             return
-        self.step_index = max(0, int(state.get("step_index") or 0))
-        self.step_elapsed = max(0.0, float(state.get("step_elapsed") or 0.0))
+        self.step_index = step_index
+        self.step_elapsed = step_elapsed
 
     def stop(self) -> None:
         self.active = None
