@@ -99,16 +99,15 @@ def route_light_command(sc: Any, cmd: dict[str, Any], *, undo: bool, n: int) -> 
         _edit_list(sc, "lights", move(cmd.get("from" if undo else "to")))
 
 
-def route_occluder_command(sc: Any, raw_cmd: dict[str, Any], *, undo: bool, authored_absent: bool = False) -> None:
-    """Replay an occluder edit (``{"kind", "payload"}``) or its inverse on the authored occluders. There is no
-    injection for occluders: indexes are the same in both copies."""
+def route_occluder_command(sc: Any, cmd: dict[str, Any], *, apply: Callable[[dict[str, Any], dict[str, Any]], None],
+                           drop_if_empty: bool = False) -> None:
+    """Replay an occluder edit ``{"kind", "payload"}`` (already inverted by the caller for an undo) on the authored
+    occluders with the editor's ``apply_occluder_command`` (``apply``: the runtime scene core does not import the editor
+    modules). There is no injection for occluders: indexes are the same in both copies. ``drop_if_empty``: an undo of
+    the first polygon in a room that had no ``occluders`` key removes the key again."""
     if not _has_authored_edit(sc):
         return
-    from engine.editor_light_occluder_ops import apply_occluder_command, invert_occluder_command  # noqa: PLC0415
-
-    cmd = invert_occluder_command(raw_cmd) if undo else raw_cmd
-    payload = cmd if isinstance(cmd, dict) else {"kind": cmd.kind, "payload": cmd.payload}
-    _edit_list(sc, "occluders", lambda work: apply_occluder_command({"occluders": work}, payload))
+    _edit_list(sc, "occluders", lambda work: apply({"occluders": work}, cmd))
     authored = sc._loaded_scene_source_data
-    if undo and authored_absent and authored.get("occluders") == []:
+    if drop_if_empty and authored.get("occluders") == []:
         del authored["occluders"]

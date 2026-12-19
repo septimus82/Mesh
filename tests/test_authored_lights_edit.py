@@ -106,15 +106,21 @@ def test_undoing_the_first_add_in_a_room_without_a_lights_key_removes_the_key_ag
 
 
 def test_occluder_commands_and_their_inverses_replay_on_the_authored_copy() -> None:
-    from engine.editor_light_occluder_ops import build_finish_polygon_cmd
+    from engine.editor_light_occluder_ops import (
+        apply_occluder_command,
+        build_finish_polygon_cmd,
+        invert_occluder_command,
+    )
 
     occ = {"id": "occ_1", "type": "poly", "points": [[0.0, 0.0], [5.0, 0.0], [5.0, 5.0]]}
     cmd = build_finish_polygon_cmd(index=0, occluder=occ)
     raw = {"kind": cmd.kind, "payload": cmd.payload}
     sc = _sc({"occluders": [dict(occ)]}, {})
-    route_occluder_command(sc, raw, undo=False)
+    route_occluder_command(sc, raw, apply=apply_occluder_command)
     assert sc._loaded_scene_source_data == {"occluders": [occ]}
-    route_occluder_command(sc, raw, undo=True, authored_absent=True)
+    inverse = invert_occluder_command(raw)
+    route_occluder_command(sc, {"kind": inverse.kind, "payload": inverse.payload}, apply=apply_occluder_command,
+                           drop_if_empty=True)
     assert sc._loaded_scene_source_data == {}
 
 
@@ -122,5 +128,5 @@ def test_a_scene_controller_without_an_authored_copy_is_left_alone() -> None:
     """Older test stubs: nothing to bring along, and no error."""
     sc = SimpleNamespace(loaded_scene_data={"lights": []})
     route_light_command(sc, {"type": "AddLight", "index": 0, "light": {}}, undo=False, n=0)
-    route_occluder_command(sc, {"kind": "delete_polygon", "payload": {}}, undo=False)
+    route_occluder_command(sc, {"kind": "delete_polygon", "payload": {}}, apply=lambda scene, cmd: None)
     assert injected_light_count(sc) == 0

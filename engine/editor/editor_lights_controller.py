@@ -128,7 +128,16 @@ class EditorLightsController:
         if absent:
             entry["authored_occluders_absent"] = True
         self._editor._push_command(entry)
-        route_occluder_command(sc, {"kind": cmd.kind, "payload": cmd.payload}, undo=False)
+        route_occluder_command(sc, {"kind": cmd.kind, "payload": cmd.payload}, apply=apply_occluder_command)
+
+    def _edit_lighting_settings(self, scene: Dict[str, Any], model: Any) -> None:
+        """A settings edit of the lighting presets, on both copies (a scene-controller stub without an authored copy
+        just gets the runtime scene edited, as before)."""
+        sc = self._editor.window.scene_controller
+        if callable(getattr(sc, "apply_authored_edit", None)) and isinstance(getattr(sc, "_loaded_scene_source_data", None), dict):
+            edit_settings(sc, model)
+        else:
+            model(scene)
 
     def apply_lighting_preset(self, preset_id: str) -> bool:
         preset_id = str(preset_id or "")
@@ -147,7 +156,7 @@ class EditorLightsController:
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
                 self._editor.window.scene_controller.loaded_scene_data = scene
-        edit_settings(self._editor.window.scene_controller, lambda payload: apply_lighting_preset_ops(payload, preset_id))
+        self._edit_lighting_settings(scene, lambda payload: apply_lighting_preset_ops(payload, preset_id))
         settings = scene.get("settings")
         if isinstance(settings, dict) and hasattr(self._editor.window, "scene_controller"):
             self._editor.window.scene_controller.scene_settings = settings
@@ -175,7 +184,7 @@ class EditorLightsController:
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
                 self._editor.window.scene_controller.loaded_scene_data = scene
-        edit_settings(self._editor.window.scene_controller, lambda payload: capture_lighting_preset(payload, slot))
+        self._edit_lighting_settings(scene, lambda payload: capture_lighting_preset(payload, slot))
         settings = scene.get("settings")
         if isinstance(settings, dict) and hasattr(self._editor.window, "scene_controller"):
             self._editor.window.scene_controller.scene_settings = settings

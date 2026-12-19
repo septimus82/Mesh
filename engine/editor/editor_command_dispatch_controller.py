@@ -520,10 +520,16 @@ class EditorCommandDispatchController:
         route_light_command(self.editor.window.scene_controller, cmd, undo=undo, n=n)
 
     def _route_occluder(self, raw_cmd: Dict[str, Any], cmd: Dict[str, Any], *, undo: bool) -> None:
+        from engine.editor_light_occluder_ops import (  # noqa: PLC0415
+            apply_occluder_command,
+            invert_occluder_command,
+        )
         from engine.scene_controller_parts.authored_lights_edit import route_occluder_command  # noqa: PLC0415
 
-        route_occluder_command(self.editor.window.scene_controller, raw_cmd, undo=undo,
-                               authored_absent=bool(cmd.get("authored_occluders_absent")))
+        inverse = invert_occluder_command(raw_cmd) if undo else None
+        routed = {"kind": inverse.kind, "payload": inverse.payload} if inverse is not None else raw_cmd
+        route_occluder_command(self.editor.window.scene_controller, routed, apply=apply_occluder_command,
+                               drop_if_empty=undo and bool(cmd.get("authored_occluders_absent")))
 
     def _move_hd2d_settings(self, cmd: Dict[str, Any], src: str, dst: str) -> None:
         """Undo/redo of an HD-2D settings edit (preset, toggle, slider, upgrade): the keys it changed take their other

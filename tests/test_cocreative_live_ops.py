@@ -45,10 +45,10 @@ class _FakeSceneController:
         self.solid_sprites: list[_FakeSprite] = []
         self.tilemap_instance = None
 
-    def apply_authored_edit(self, key: str, mutate: Any, *, default: Any = None) -> Any:  # the production method
-        from engine.scene_controller_core import SceneController
+    def apply_authored_edit(self, key: str, mutate: Any, *, default: Any = None, only: str | None = None) -> Any:
+        from engine.scene_controller_core import SceneController  # (the production method)
 
-        return SceneController.apply_authored_edit(self, key, mutate, default=default)
+        return SceneController.apply_authored_edit(self, key, mutate, default=default, only=only)
 
     @property
     def all_sprites(self) -> list[_FakeSprite]:
