@@ -13,7 +13,7 @@ class TestThemeRuntimeApplication(unittest.TestCase):
         self.controller = SceneController(self.window)
         self.controller.current_scene_path = "scenes/test.json"
 
-    @patch("engine.scene_controller.get_theme_manager")
+    @patch("engine.scene_controller_core.get_theme_manager")
     def test_apply_theme_audio(self, mock_get_tm):
         # Setup Theme Manager
         mock_tm = MagicMock()
@@ -44,7 +44,7 @@ class TestThemeRuntimeApplication(unittest.TestCase):
         self.controller._apply_theme_runtime(missing)
         self.assertNotIn("music", missing["settings"])
 
-    @patch("engine.scene_controller.get_theme_manager")
+    @patch("engine.scene_controller_core.get_theme_manager")
     def test_apply_theme_lighting(self, mock_get_tm):
         mock_tm = MagicMock()
         mock_get_tm.return_value = mock_tm
@@ -64,7 +64,7 @@ class TestThemeRuntimeApplication(unittest.TestCase):
         self.assertIn("lights", scene_data)
         self.assertEqual(scene_data["lights"][0]["color"], [50, 100, 50])
 
-    @patch("engine.scene_controller.get_theme_manager")
+    @patch("engine.scene_controller_core.get_theme_manager")
     def test_apply_theme_spawns(self, mock_get_tm):
         mock_tm = MagicMock()
         mock_get_tm.return_value = mock_tm

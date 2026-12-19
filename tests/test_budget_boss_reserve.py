@@ -11,7 +11,7 @@ class TestBudgetBossReserve(unittest.TestCase):
         self.controller = SceneController(self.window)
         self.controller.current_scene_path = "scenes/test.json"
 
-    @patch("engine.scene_controller.get_prefab_manager")
+    @patch("engine.scene_controller_core.get_prefab_manager")
     def test_boss_reserve_reduces_budget(self, mock_pm):
         # Setup
         scene_data = {
@@ -52,7 +52,7 @@ class TestBudgetBossReserve(unittest.TestCase):
         self.assertEqual(len(entities), 1)
         self.assertEqual(entities[0]["prefab_id"], "enemy_cheap")
 
-    @patch("engine.scene_controller.get_prefab_manager")
+    @patch("engine.scene_controller_core.get_prefab_manager")
     def test_boss_reserve_zero_allows_more(self, mock_pm):
         # Setup
         scene_data = {

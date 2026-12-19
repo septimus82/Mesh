@@ -13,7 +13,7 @@ class TestSceneControllerFacadeGuard(unittest.TestCase):
     def setUp(self):
         self.mock_window = MagicMock()
         # Mock prefab manager to avoid loading assets during test
-        with patch("engine.scene_controller.get_prefab_manager") as mock_pm:
+        with patch("engine.scene_controller_core.get_prefab_manager") as mock_pm:
             self.controller = SceneController(self.mock_window)
 
     def test_reload_scene_delegates_to_runtime(self):
@@ -27,12 +27,12 @@ class TestSceneControllerFacadeGuard(unittest.TestCase):
             mock_perform.assert_called_once_with(self.controller, "path", spawn_id="spawn")
 
     def test_build_scene_snapshot_delegates_to_runtime(self):
-        with patch("engine.scene_controller._build_scene_snapshot_runtime") as mock_build:
+        with patch("engine.scene_controller_core._build_scene_snapshot_runtime") as mock_build:
             self.controller.build_scene_snapshot(compact=True)
             mock_build.assert_called_once_with(self.controller, compact=True)
 
     def test_apply_scene_state_delegates_to_runtime(self):
-        with patch("engine.scene_controller._apply_scene_state_runtime") as mock_apply:
+        with patch("engine.scene_controller_core._apply_scene_state_runtime") as mock_apply:
             state = {"foo": "bar"}
             self.controller._apply_scene_state(state)
             mock_apply.assert_called_once_with(self.controller, state)

@@ -69,7 +69,8 @@ class PersistenceService:
 
     def load_scene(self, window: Any, scene_path: str) -> dict[str, Any]:
         try:
-            return self.scene_flow.load_scene(window, str(scene_path))
+            loaded: dict[str, Any] = window.scene_controller.load_scene(str(scene_path))  # = scene_flow.load_scene, minus a frame
+            return loaded
         except Exception as exc:  # noqa: BLE001  # REASON: persistence service fallback isolation
             self._handle_runtime_error(op="load_scene", exc=exc, context={"scene_path": scene_path})
             if self.strict:

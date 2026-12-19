@@ -18,7 +18,7 @@ def test_miniboss_cost_mult_applies() -> None:
     assert get_effective_encounter_cost(both) == 10 * BOSS_COST_MULT
 
 
-@patch("engine.scene_controller.get_prefab_manager")
+@patch("engine.scene_controller_core.get_prefab_manager")
 def test_budget_allow_elites_false_blocks_miniboss_spawns(mock_pm) -> None:
     window = MagicMock()
     window.engine_config.encounter_budget_profiles = {"normal": 1.0}
@@ -48,7 +48,7 @@ def test_budget_allow_elites_false_blocks_miniboss_spawns(mock_pm) -> None:
     assert scene_data["entities"] == []
 
 
-@patch("engine.scene_controller.get_prefab_manager")
+@patch("engine.scene_controller_core.get_prefab_manager")
 def test_budget_elite_cap_limits_miniboss_count(mock_pm) -> None:
     window = MagicMock()
     window.engine_config.encounter_budget_profiles = {"normal": 1.0}

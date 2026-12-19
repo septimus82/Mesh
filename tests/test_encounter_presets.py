@@ -12,7 +12,7 @@ class _DeterministicRng:
         return items[0]
 
 
-@patch("engine.scene_controller.get_prefab_manager")
+@patch("engine.scene_controller_core.get_prefab_manager")
 def test_preset_by_difficulty_applies_when_present(mock_pm) -> None:
     from engine.scene_controller import SceneController
 
@@ -43,15 +43,15 @@ def test_preset_by_difficulty_applies_when_present(mock_pm) -> None:
     tm = MagicMock()
     tm.get_encounter_preset.return_value = {"id": "normal", "allow_elites": False}
 
-    with patch("engine.scene_controller.get_theme_manager", return_value=tm), patch(
-        "engine.scene_controller.random.Random", _DeterministicRng
+    with patch("engine.scene_controller_core.get_theme_manager", return_value=tm), patch(
+        "engine.scene_controller_core.random.Random", _DeterministicRng
     ):
         controller._resolve_budgeted_spawns(scene_data, encounter_set, theme)
 
     assert scene_data["entities"] == []
 
 
-@patch("engine.scene_controller.get_prefab_manager")
+@patch("engine.scene_controller_core.get_prefab_manager")
 def test_explicit_scene_override_beats_preset(mock_pm) -> None:
     from engine.scene_controller import SceneController
 
@@ -83,8 +83,8 @@ def test_explicit_scene_override_beats_preset(mock_pm) -> None:
     tm = MagicMock()
     tm.get_encounter_preset.return_value = {"id": "normal", "allow_elites": False}
 
-    with patch("engine.scene_controller.get_theme_manager", return_value=tm), patch(
-        "engine.scene_controller.random.Random", _DeterministicRng
+    with patch("engine.scene_controller_core.get_theme_manager", return_value=tm), patch(
+        "engine.scene_controller_core.random.Random", _DeterministicRng
     ):
         controller._resolve_budgeted_spawns(scene_data, encounter_set, theme)
 

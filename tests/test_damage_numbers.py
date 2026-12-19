@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-import engine.scene_controller as scene_controller_module
+import engine.scene_controller_core as scene_controller_module
 import engine.ui_overlays.damage_numbers as overlay_module
 from engine.damage_numbers_model import CRIT_SIZE, RISE, SECONDS, SIZE, DamageNumbers, parse_colors
 from engine.events import MeshEventBus

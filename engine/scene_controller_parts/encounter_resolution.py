@@ -16,7 +16,7 @@ def _exists(path: str) -> bool:
 
 
 def _apply_theme_runtime(self, scene_data: Dict[str, Any]) -> None:
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     settings = scene_data.get("settings", {})
     theme_id = settings.get("region_theme")
@@ -61,7 +61,7 @@ def _apply_theme_runtime(self, scene_data: Dict[str, Any]) -> None:
 
 
 def _resolve_legacy_spawns(self, scene_data: Dict[str, Any], encounter_set: Any, theme: Any) -> None:
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     settings = scene_data.get("settings", {})
     seed_val = 0
@@ -94,7 +94,7 @@ def _resolve_legacy_spawns(self, scene_data: Dict[str, Any], encounter_set: Any,
 
 
 def _resolve_budgeted_spawns(self, scene_data: Dict[str, Any], encounter_set: Any, theme: Any) -> None:
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     settings = scene_data.get("settings", {})
 
