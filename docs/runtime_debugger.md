@@ -1017,8 +1017,6 @@ That report was accurate. It was a real engine bug:
 - **Studio play-tests only:** a game launched on its own (`main.py`, an export) has no live session to ask.
 - **Events from one bus:** they come from the game's `MeshEventBus` history, the bus Studio's game runs on
   (`window.event_bus`, 50 kept).
-  - `GameplayEventBus` (`engine/gameplay_event_bus.py`) isn't attached to the game window, so there is nothing of
-    its to read.
   - An event's `scene` is whatever its payload names, often `null`.
 - **Errors are counted by catch site, with the newest one only:** each site shows its count and its newest exception's
   type and message. Earlier messages and the tracebacks are in the log: a site's first error is logged at WARNING in

@@ -36,13 +36,3 @@ def test_registry_reset_clears_known_mutable_singletons(monkeypatch) -> None:
     assert after["editor_shortcut_conflicts_warned"] >= 0
     assert after["behaviours_builtins_loaded"] is False
     assert after["encounter_theme_manager_initialized"] is False
-
-
-def test_registry_gameplay_bus_factory_returns_fresh_bus_instances() -> None:
-    registry = reset_registry_for_tests(seed=1)
-    bus_a = registry.create_gameplay_event_bus()
-    bus_b = registry.create_gameplay_event_bus()
-
-    bus_a.emit("alpha")
-    assert bus_a.pending_count() == 1
-    assert bus_b.pending_count() == 0

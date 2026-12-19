@@ -147,7 +147,7 @@ class EditorDebugPanelsController:
             recent_events=get_cutscene_events(window),
         )
         event_vm = build_event_log_view_model_from_settings(
-            getattr(window, "gameplay_event_bus", None),
+            getattr(window, "event_bus", None),
             self._get_settings(),
         )
         search = getattr(editor, "search", None)
@@ -250,7 +250,7 @@ class EditorDebugPanelsController:
     def get_filtered_event_rows_text(self) -> str:
         window = getattr(self._editor, "window", None)
         event_vm = build_event_log_view_model_from_settings(
-            getattr(window, "gameplay_event_bus", None),
+            getattr(window, "event_bus", None),
             self._get_settings(),
         )
         return format_event_rows_text(event_vm)

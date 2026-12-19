@@ -18,8 +18,8 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, cast
 
+from ..event_config import EventConfigError
 from ..event_emit import emit_gameplay_event
-from ..gameplay_event_bus import EventConfigError
 from ..pathfinding import NavGrid, astar
 from ..singletons import get_registry
 from .base import Behaviour, ParamDef

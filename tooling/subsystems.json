@@ -60,7 +60,7 @@
   {"name": "behaviours_events", "title": "Behaviours & events", "modules": [
    "engine.behaviours", "engine.behaviours.*", "engine.behaviour_event_router",
    "engine.behaviour_event_router_model", "engine.behaviour_guide", "engine.behaviour_window", "engine.events", "engine.event_emit",
-   "engine.gameplay_event_bus", "engine.player_actions", "engine.actions", "engine.quests",
+   "engine.event_config", "engine.player_actions", "engine.actions", "engine.quests",
    "engine.cutscene_controller", "engine.tweens", "engine.event_runtime", "engine.event_runtime.*",
    "engine.action_runtime", "engine.action_runtime.*", "engine.quest_runtime", "engine.quest_runtime.*",
    "engine.cutscene_runtime", "engine.cutscene_runtime.*", "engine.encounter_sets", "engine.encounter_cost",

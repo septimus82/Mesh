@@ -7,7 +7,7 @@ This module provides:
 
 Design principles:
 - Deterministic: Same dt + same inputs -> same state transitions
-- Observable: Progress events emitted through GameplayEventBus
+- Observable: Progress events emitted through the event bus
 - Debuggable: Clear state inspection for tooling
 - Integrates with ActionListRunner and DialogueRunner
 """
@@ -160,7 +160,7 @@ class CutsceneRunner:
         """Initialize CutsceneRunner.
         
         Args:
-            event_bus: GameplayEventBus for emitting events
+            event_bus: the window's event bus, for emitting events
             flag_provider: Provider for getting flag values
             flag_setter: Setter for modifying flags
         """

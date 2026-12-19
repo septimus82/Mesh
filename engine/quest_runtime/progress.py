@@ -22,7 +22,7 @@ def _emit(manager: Any, name: str, **payload: Any) -> None:
 def _finished_first(fn: _F) -> _F:
     """Run a progress step to the end (stage state, the next stage, rewards, the quest's status) and only then emit its
     events, in the order they happened. Listeners on the bus run inside ``emit_signal``: emitting as we went showed them
-    a quest halfway through completing (rewards unpaid, its completion not yet said), where QuestRunner's consumers saw
+    a quest halfway through completing (rewards unpaid, its completion not yet said), where the retired QuestRunner's consumers saw
     the finished one. Steps that call each other share the outermost step's list."""
 
     @functools.wraps(fn)
@@ -257,7 +257,7 @@ def complete_stage(
         text=stage["text"],
         source=source,
     )
-    emit_stage_events(manager, stage)  # (as QuestRunner: after the stage-completed event, before the next stage)
+    emit_stage_events(manager, stage)  # (as the retired QuestRunner did: after the stage-completed event, before the next stage)
     next_stage = find_next_stage(quest, completed)
     if next_stage is None:
         complete_quest(manager, quest, state, source=source)
@@ -268,7 +268,7 @@ def complete_stage(
 
 def emit_stage_events(manager: Any, stage: dict[str, Any]) -> None:
     """A completed stage's ``emit_events_on_complete``: an event name, or ``{"type", "payload"}``. The same entries
-    QuestRunner emits; the manager had ignored them, so no quest-completion chain ran in the game."""
+    the retired QuestRunner emitted; the manager had ignored them, so no quest-completion chain ran in the game."""
     for entry in stage.get("emit_events_on_complete") or []:
         if isinstance(entry, str) and entry:
             _emit(manager, entry)

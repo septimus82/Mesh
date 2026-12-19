@@ -1,4 +1,4 @@
-"""Tests for GameplayEventBus and canonical behaviours.
+"""Tests for the canonical gameplay behaviours.
 
 Tests cover:
 - Config validation with actionable errors
@@ -23,11 +23,10 @@ import pytest
 @pytest.fixture
 def mock_window():
     """Create a mock window with event bus."""
-    from engine.gameplay_event_bus import GameplayEventBus
+    from tests._event_log import EventLog
 
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
-    window.event_bus = MagicMock()
+    window.event_bus = EventLog()
     return window
 
 
@@ -122,91 +121,14 @@ def test_act3_phasefield_damage_on_touch_hazards_use_damage_and_cooldown() -> No
 
 
 # ============================================================================
-# GameplayEventBus Tests
+# Event type validation
 # ============================================================================
 
-class TestGameplayEventBus:
-    """Tests for GameplayEventBus."""
-
-    def test_emit_creates_event(self):
-        """Emit creates event with correct structure."""
-        from engine.gameplay_event_bus import GameplayEventBus
-
-        bus = GameplayEventBus()
-        bus.emit("test_event", key="value", number=42)
-
-        events = bus.peek()
-        assert len(events) == 1
-
-        evt = events[0]
-        assert evt.event_type == "test_event"
-        assert evt.payload["key"] == "value"
-        assert evt.payload["number"] == 42
-        assert evt.sequence == 0
-
-    def test_ordering_is_stable(self):
-        """Events maintain emission order via sequence numbers."""
-        from engine.gameplay_event_bus import GameplayEventBus
-
-        bus = GameplayEventBus()
-        for i in range(10):
-            bus.emit(f"event_{i}", index=i)
-
-        events = bus.peek()
-        assert len(events) == 10
-
-        for i, evt in enumerate(events):
-            assert evt.sequence == i
-            assert evt.event_type == f"event_{i}"
-
-    def test_drain_clears_queue(self):
-        """Drain returns and clears all events."""
-        from engine.gameplay_event_bus import GameplayEventBus
-
-        bus = GameplayEventBus()
-        bus.emit("event_a")
-        bus.emit("event_b")
-
-        drained = bus.drain()
-        assert len(drained) == 2
-        assert len(bus.peek()) == 0
-
-    def test_save_restore_roundtrip(self):
-        """Save/restore preserves events and sequence."""
-        from engine.gameplay_event_bus import GameplayEventBus
-
-        bus1 = GameplayEventBus()
-        bus1.emit("event_1", data=1)
-        bus1.emit("event_2", data=2)
-
-        state = bus1.saveable_state()
-
-        bus2 = GameplayEventBus()
-        bus2.restore_state(state)
-
-        events1 = bus1.peek()
-        events2 = bus2.peek()
-
-        assert len(events2) == len(events1)
-        for e1, e2 in zip(events1, events2):
-            assert e1.event_type == e2.event_type
-            assert e1.sequence == e2.sequence
-            assert e1.payload == e2.payload
-
-    def test_clear_resets_queue(self):
-        """Clear removes all events."""
-        from engine.gameplay_event_bus import GameplayEventBus
-
-        bus = GameplayEventBus()
-        bus.emit("event_1")
-        bus.emit("event_2")
-        bus.clear()
-
-        assert len(bus.peek()) == 0
-
+@pytest.mark.fast
+class TestValidateEventType:
     def test_validate_event_type(self):
         """Event type validation catches invalid types."""
-        from engine.gameplay_event_bus import validate_event_type
+        from engine.event_config import validate_event_type
 
         # Valid
         assert validate_event_type("on_enter") == []
@@ -256,7 +178,7 @@ class TestTriggerVolume:
         # Update should detect entry
         behaviour.update(0.016)
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         enter_events = [e for e in events if e.event_type == "on_enter"]
         assert len(enter_events) >= 1
 
@@ -361,7 +283,7 @@ class TestInteractable:
         success = behaviour.try_interact()
         assert success
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         interact_events = [e for e in events if e.event_type == "test_interact"]
         assert len(interact_events) == 1
 
@@ -473,13 +395,13 @@ class TestTimer:
 
         # Update for less than duration
         behaviour.update(0.5)
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         timer_events = [e for e in events if e.event_type == "timer_fired"]
         assert len(timer_events) == 0
 
         # Update past duration
         behaviour.update(0.6)
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         timer_events = [e for e in events if e.event_type == "timer_fired"]
         assert len(timer_events) == 1
 
@@ -500,7 +422,7 @@ class TestTimer:
         for _ in range(40):  # 40 * 0.05 = 2 seconds
             behaviour.update(0.05)
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         timer_events = [e for e in events if e.event_type == "timer_fired"]
         assert len(timer_events) == 3
 
@@ -526,7 +448,7 @@ class TestTimer:
         behaviour.resume()
         behaviour.update(0.7)  # Should now complete
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         timer_events = [e for e in events if e.event_type == "timer_fired"]
         assert len(timer_events) == 1
 
@@ -539,8 +461,8 @@ class TestTimer:
         # Run twice with same sequence
         results = []
         for _ in range(2):
-            bus = type(mock_window.gameplay_event_bus)()
-            mock_window.gameplay_event_bus = bus
+            bus = type(mock_window.event_bus)()
+            mock_window.event_bus = bus
 
             behaviour = TimerBehaviour(
                 mock_entity,
@@ -654,7 +576,7 @@ class TestDialogueRunner:
         assert behaviour.is_running
         assert behaviour.current_node == "start"
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         start_events = [e for e in events if e.event_type == "dialogue_started"]
         assert len(start_events) == 1
 
@@ -670,13 +592,13 @@ class TestDialogueRunner:
         )
 
         behaviour.start()
-        mock_window.gameplay_event_bus.clear()
+        mock_window.event_bus.clear()
 
         success = behaviour.choose(0)  # "Hi!"
         assert success
         assert behaviour.current_node == "greet_response"
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         choice_events = [e for e in events if e.event_type == "dialogue_choice"]
         assert len(choice_events) == 1
 
@@ -825,7 +747,7 @@ class TestQuestHook:
 
         assert behaviour.is_completed
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         complete_events = [e for e in events if e.event_type == "quest_step_completed"]
         assert len(complete_events) == 1
 
@@ -938,9 +860,9 @@ class TestDeterminism:
         # Run multiple times with same inputs
         sequences = []
         for _ in range(3):
-            from engine.gameplay_event_bus import GameplayEventBus
-            bus = GameplayEventBus()
-            mock_window.gameplay_event_bus = bus
+            from tests._event_log import EventLog
+            bus = EventLog()
+            mock_window.event_bus = bus
 
             timer1 = TimerBehaviour(
                 mock_entity,

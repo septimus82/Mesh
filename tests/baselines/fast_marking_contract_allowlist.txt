@@ -39,7 +39,6 @@ tests/test_content_contract_prefabs_ok_and_fail.py
 tests/test_context_menu_contract.py
 tests/test_cutscene_debug_model_contract.py
 tests/test_cutscene_wait_contract.py
-tests/test_debug_bundle_contract.py
 tests/test_debug_bundle_diff_contract.py
 tests/test_debug_panel_focus_contract.py
 tests/test_debug_panels_click_contract.py
@@ -110,10 +109,8 @@ tests/test_emit_event_single_enqueue_contract.py
 tests/test_episode_replay_digest_projection_contract.py
 tests/test_event_dispatch_contract.py
 tests/test_event_emit_contract.py
-tests/test_event_monitor_model_contract.py
 tests/test_find_everything_model_contract.py
 tests/test_foreground_layers_contract.py
-tests/test_gameplay_emit_migration_contract.py
 tests/test_ghost_originals_persistence_cache_contract.py
 tests/test_golden_slice_boss_victory_ux_contract.py
 tests/test_golden_slice_content_invariants.py

@@ -90,3 +90,36 @@ def test_a_scaffolded_episode_plays_from_intro_to_the_quest_complete_event(tmp_p
         assert seen.count(plan.event_intro_start) == 1 and seen.count(plan.event_outro_start) == 1
     finally:
         dispose_game_window(window)
+
+
+def test_a_scaffolded_episode_replays_the_same_twice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two independent ``mesh episode replay-check`` runs of the scaffolded episode send the same events and digests
+    (the scaffolded project's own test no longer claims determinism: this is where it is checked)."""
+    root = _project(tmp_path / "game")
+    args = ["content", "episode", "new", "--id", "ep02", "--title", "Signal in the Dust", "--out-dir", str(root)]
+    assert mesh_cli.main(args) == 0
+    plan = build_episode_scaffold_plan(episode_id="ep02", title="Signal in the Dust", out_dir=root, seed=123)
+    prefix = plan.runtime_prefix
+    monkeypatch.chdir(root)
+    actions = [
+        {"t": 0, "type": "emit", "event": plan.event_entered},
+        {"t": 4, "type": "dialogue_choose", "choice": 0},
+        {"t": 5, "type": "interact", "entity": f"{prefix}_clue"},
+        {"t": 6, "type": "interact", "entity": f"{prefix}_exit_door"},
+        {"t": 9, "type": "assert_flag", "flag": plan.flag_complete},
+    ]
+    outs: list[Path] = []
+    for name in ("first", "second"):
+        out = tmp_path / name
+        out.mkdir()
+        script = out / "script.json"
+        script.write_text(json.dumps({"dt_schedule": [0.2] * 12, "actions": actions, "steps": [{"dump_state": True}]}),
+                          encoding="utf-8")
+        rc = mesh_cli.main(["episode", "replay-check", "--scene", plan.scene_rel_path.name, "--script", str(script),
+                            "--out-dir", str(out), "--seed", "123", "--quiet"])
+        assert rc == 0
+        report = json.loads((out / "replay_report.json").read_text(encoding="utf-8"))
+        assert report["ok"] is True and report["determinism"]["events_match"] is True
+        outs.append(out)
+    for artefact in ("events.ndjson", "digests.json"):
+        assert (outs[0] / artefact).read_bytes() == (outs[1] / artefact).read_bytes()

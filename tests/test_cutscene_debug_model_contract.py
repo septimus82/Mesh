@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from types import SimpleNamespace as GameplayEvent  # (a record with the fields the view model reads)
+
 from engine.editor.cutscene_debug_model import build_cutscene_debug_lines, build_cutscene_debug_view_model
-from engine.gameplay_event_bus import GameplayEvent
 
 
 def test_cutscene_debug_view_model_extracts_label_and_events() -> None:

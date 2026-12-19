@@ -102,8 +102,6 @@ def get_cutscene_state(window: EditorWindow | None) -> tuple[dict[str, Any] | No
 def get_cutscene_events(window: EditorWindow | None) -> list[Any]:
     runner = getattr(window, "cutscene_runner", None)
     bus = getattr(runner, "_event_bus", None) if runner is not None else None
-    if bus is None:
-        bus = getattr(window, "gameplay_event_bus", None)
     if bus is None or not hasattr(bus, "get_history"):
         return []
     try:

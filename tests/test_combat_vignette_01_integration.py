@@ -15,10 +15,9 @@ from unittest.mock import MagicMock
 
 from engine.behaviours.health import Health
 from engine.game_state_controller import GameState
-from engine.gameplay_event_bus import GameplayEventBus
-from engine.quest_runtime.runner import QuestRunner
 from engine.scene_entity_gating import runtime_entity_passes_flag_gates
 from engine.state_runtime import flags as state_flags
+from tests._event_log import EventLog, attach_quest_manager
 
 SCENE_PATH = Path("scenes/combat_vignette_01.json")
 PREFABS_PATH = Path("assets/prefabs.json")
@@ -47,7 +46,7 @@ def _load_scene_entities() -> List[Dict[str, Any]]:
 
 def _build_window() -> MagicMock:
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
+    window.event_bus = EventLog()
     game_state_ctrl = MagicMock()
     game_state_ctrl.state = GameState()
     window.game_state_controller = game_state_ctrl
@@ -59,8 +58,7 @@ def _build_window() -> MagicMock:
     # For Health behaviour: disable player_stats lookup by default
     window.engine_config = MagicMock()
     window.engine_config.player_stats_enabled = False
-    # event_bus for Health's "died" emission
-    window.event_bus = MagicMock()
+    attach_quest_manager(window, "combat_vignette_01")
     return window
 
 
@@ -122,7 +120,7 @@ def _build_trigger(window: MagicMock, prefab_id: str, mesh_id: str, mesh_name: s
 # ---------------------------------------------------------------------------
 
 def _drain_and_route(window: MagicMock, runners: List[Any]) -> List[Any]:
-    events = window.gameplay_event_bus.drain()
+    events = window.event_bus.drain()
     if not events:
         return []
     for event in events:
@@ -201,7 +199,7 @@ def _deal_damage_to_enemy(ctx: Dict[str, Any], amount: float) -> List[Any]:
     """Apply damage to enemy; if dead, emit cv_enemy_dead on gameplay bus."""
     ctx["enemy_health"].apply_damage(amount)
     if ctx["enemy_health"]._dead:
-        ctx["window"].gameplay_event_bus.emit(
+        ctx["window"].event_bus.emit(
             "cv_enemy_dead",
             source_entity="sentry_archer",
             source_behaviour="Health",
@@ -212,7 +210,7 @@ def _deal_damage_to_enemy(ctx: Dict[str, Any], amount: float) -> List[Any]:
 
 def _collect_reward(ctx: Dict[str, Any]) -> List[Any]:
     """Emit reward_collected on gameplay bus simulating chest interaction."""
-    ctx["window"].gameplay_event_bus.emit(
+    ctx["window"].event_bus.emit(
         "reward_collected",
         source_entity="chest_reward_cv",
         source_behaviour="Interactable",
@@ -221,6 +219,13 @@ def _collect_reward(ctx: Dict[str, Any]) -> List[Any]:
         gold=50,
     )
     return _drain_until_empty(ctx["window"], ctx["runners"])
+
+
+def _quest(ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """The game's own QuestManager record of the room's quest."""
+    record = ctx["window"].quest_manager.get_state_snapshot("combat_vignette_01")
+    assert record is not None
+    return record
 
 
 def _get_flag(ctx: Dict[str, Any], flag: str) -> bool:
@@ -238,18 +243,12 @@ class TestCombatVignette01Integration:
     def test_success_path(self) -> None:
         """Enter → damage enemy to death → collect reward → quest completes."""
         ctx = _setup_arena()
-        quests = QuestRunner()
-        quests.load_definitions(Path("assets/data/quests.json"))
-        assert quests.start_quest("combat_vignette_01") is True
 
         # --- Step 0: Enter arena ---
         events = _enter_arena(ctx)
-        quests.process_events(events)
         assert _get_flag(ctx, "cv.started")
         assert any(e.event_type == "cv_combat_started" for e in events)
-        state = quests.get_quest_state("combat_vignette_01")
-        assert state is not None
-        assert state.current_stage == "step1"
+        assert _quest(ctx)["current_stage"] == "step1"
 
         # --- Step 1: Kill enemy (3 hits of 4 damage each) ---
         _deal_damage_to_enemy(ctx, 4.0)
@@ -262,13 +261,10 @@ class TestCombatVignette01Integration:
         events = _deal_damage_to_enemy(ctx, 4.0)
         assert ctx["enemy_health"]._dead
         assert ctx["enemy_health"].hp <= 0
-        quests.process_events(events)
         assert _get_flag(ctx, "cv.enemy_dead")
         assert _get_flag(ctx, "cv.reward_unlocked")
         assert any(e.event_type == "cv_reward_unlocked" for e in events)
-        state = quests.get_quest_state("combat_vignette_01")
-        assert state is not None
-        assert state.current_stage == "step2"
+        assert _quest(ctx)["current_stage"] == "step2"
 
         # Door/chest gate check — chest_reward_cv require_flags=["cv.reward_unlocked"]
         chest_prefab = _load_prefab("chest_reward_cv")
@@ -281,13 +277,10 @@ class TestCombatVignette01Integration:
 
         # --- Step 2: Collect reward ---
         events = _collect_reward(ctx)
-        emitted = quests.process_events(events)
         assert _get_flag(ctx, "cv.completed")
         assert any(e.event_type == "cv_complete" for e in events)
-        assert any(e.event_type == "quest_combat_vignette_complete" for e in emitted)
-        state = quests.get_quest_state("combat_vignette_01")
-        assert state is not None
-        assert state.status == "completed"
+        assert any(e.event_type == "quest_combat_vignette_complete" for e in events)
+        assert _quest(ctx)["status"] == "completed"
 
     # -----------------------------------------------------------------
     # HEALTH SAVE / RESTORE MID-COMBAT
@@ -323,7 +316,7 @@ class TestCombatVignette01Integration:
         # Continue combat from restored state: kill with remaining HP
         _deal_damage_to_enemy(ctx, 4.0)
         assert ctx["enemy_health"].hp == 0.0
-        events = _deal_damage_to_enemy(ctx, 1.0)
+        _deal_damage_to_enemy(ctx, 1.0)
         # Already dead from previous hit — no double-death
         assert ctx["enemy_health"]._dead
 
@@ -333,12 +326,9 @@ class TestCombatVignette01Integration:
     def test_save_restore_full_mid_combat(self) -> None:
         """Save all state mid-combat, restore into fresh arena, continue to completion."""
         ctx = _setup_arena()
-        quests = QuestRunner()
-        quests.load_definitions(Path("assets/data/quests.json"))
-        quests.start_quest("combat_vignette_01")
 
-        events = _enter_arena(ctx)
-        quests.process_events(events)
+        _enter_arena(ctx)
+        assert _quest(ctx)["current_stage"] == "step1"
 
         # Partial damage
         _deal_damage_to_enemy(ctx, 5.0)
@@ -346,7 +336,6 @@ class TestCombatVignette01Integration:
 
         # --- Save all state ---
         saved_flags = ctx["window"].game_state_controller.state.snapshot()
-        saved_bus = ctx["window"].gameplay_event_bus.saveable_state()
         saved_runners = {r.entity.mesh_id: r.saveable_state() for r in ctx["runners"]}
         saved_enemy_hp = ctx["enemy_health"].saveable_state()
         saved_player_hp = ctx["player_health"].saveable_state()
@@ -354,7 +343,6 @@ class TestCombatVignette01Integration:
         # --- Restore into fresh arena ---
         new_ctx = _setup_arena()
         new_ctx["window"].game_state_controller.state.restore(saved_flags)
-        new_ctx["window"].gameplay_event_bus.restore_state(saved_bus)
         for runner in new_ctx["runners"]:
             state = saved_runners.get(runner.entity.mesh_id)
             if state is not None:
@@ -368,17 +356,18 @@ class TestCombatVignette01Integration:
         assert new_ctx["player_health"].hp == 20.0
 
         # Continue combat in restored arena
-        events = _deal_damage_to_enemy(new_ctx, 5.0)
+        assert _quest(new_ctx)["current_stage"] == "step1"
+        _deal_damage_to_enemy(new_ctx, 5.0)
         assert new_ctx["enemy_health"]._dead
-        quests.process_events(events)
         assert _get_flag(new_ctx, "cv.enemy_dead")
         assert _get_flag(new_ctx, "cv.reward_unlocked")
+        assert _quest(new_ctx)["current_stage"] == "step2"
 
         # Collect reward
         events = _collect_reward(new_ctx)
-        emitted = quests.process_events(events)
         assert _get_flag(new_ctx, "cv.completed")
-        assert any(e.event_type == "quest_combat_vignette_complete" for e in emitted)
+        assert any(e.event_type == "quest_combat_vignette_complete" for e in events)
+        assert _quest(new_ctx)["status"] == "completed"
 
     # -----------------------------------------------------------------
     # SAVE / RESTORE AFTER KILL, BEFORE COLLECT
@@ -386,27 +375,21 @@ class TestCombatVignette01Integration:
     def test_save_restore_after_kill_before_collect(self) -> None:
         """Enemy dead + chest unlocked; save, restore, collect → quest complete."""
         ctx = _setup_arena()
-        quests = QuestRunner()
-        quests.load_definitions(Path("assets/data/quests.json"))
-        quests.start_quest("combat_vignette_01")
 
         # Enter and kill enemy
-        events = _enter_arena(ctx)
-        quests.process_events(events)
-        events = _deal_damage_to_enemy(ctx, 10.0)
-        quests.process_events(events)
+        _enter_arena(ctx)
+        _deal_damage_to_enemy(ctx, 10.0)
         assert _get_flag(ctx, "cv.enemy_dead")
         assert _get_flag(ctx, "cv.reward_unlocked")
+        assert _quest(ctx)["current_stage"] == "step2"
 
         # --- Save ---
         saved_flags = ctx["window"].game_state_controller.state.snapshot()
-        saved_bus = ctx["window"].gameplay_event_bus.saveable_state()
         saved_runners = {r.entity.mesh_id: r.saveable_state() for r in ctx["runners"]}
 
         # --- Restore ---
         new_ctx = _setup_arena()
         new_ctx["window"].game_state_controller.state.restore(saved_flags)
-        new_ctx["window"].gameplay_event_bus.restore_state(saved_bus)
         for runner in new_ctx["runners"]:
             state = saved_runners.get(runner.entity.mesh_id)
             if state is not None:
@@ -429,13 +412,11 @@ class TestCombatVignette01Integration:
         ) is True
 
         # Collect reward after restore
+        assert _quest(new_ctx)["current_stage"] == "step2"
         events = _collect_reward(new_ctx)
-        emitted = quests.process_events(events)
         assert _get_flag(new_ctx, "cv.completed")
-        assert any(e.event_type == "quest_combat_vignette_complete" for e in emitted)
-        state = quests.get_quest_state("combat_vignette_01")
-        assert state is not None
-        assert state.status == "completed"
+        assert any(e.event_type == "quest_combat_vignette_complete" for e in events)
+        assert _quest(new_ctx)["status"] == "completed"
 
     # -----------------------------------------------------------------
     # PLAYER HEALTH PERSISTENCE

@@ -44,11 +44,9 @@ SUBSCRIBERS: dict[str, tuple[dict[str, Any], tuple[str, ...]]] = {
 }
 # An EventLogger with no events named listens to everything (subscribe_all): a second entity.
 WILDCARD_LOGGER = ("EventLogger", {}, (WILDCARD,))
-NOT_ON_THE_GAME_BUS: dict[str, str] = {
-    "QuestHook": "subscribes only to the episode harness's gameplay_event_bus, which a game window doesn't have; in a "
-                 "game it hears events through on_event (the frame's delivery to the room's sprites), which ends with "
-                 "the sprite",
-}
+# (QuestHook was here: it subscribed to the retired gameplay bus; it now hears events only through on_event, which
+# ends with its sprite, so there is nothing of its to remove)
+NOT_ON_THE_GAME_BUS: dict[str, str] = {}
 # Every entity can also be removed by a hit (Health) and by being picked up (PickupCollectible).
 REMOVABLE = {"Health": {"max_hp": 5, "hp": 5}, "PickupCollectible": {"collector_tag": "player"}}
 

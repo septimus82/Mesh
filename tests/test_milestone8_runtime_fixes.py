@@ -142,11 +142,6 @@ def test_quest_hook_counts_events_on_the_live_event_path(monkeypatch) -> None:
     hook.on_event(MeshEvent(type="something_else", payload={}))
     hook.on_event(MeshEvent(type="herald_done", payload={}))
     assert hook.is_completed and emitted == ["quest_progress", "quest_step_completed"]
-    # Where the gameplay bus exists (the episode harness), events go there instead: nothing counted twice.
-    bus_hook = quest_hook.QuestHookBehaviour(entity, SimpleNamespace(gameplay_event_bus=None), listen_events=["x"])
-    bus_hook.window = SimpleNamespace(gameplay_event_bus=object())
-    bus_hook.on_event(MeshEvent(type="x", payload={}))
-    assert bus_hook.current_count == 0
 
 
 def test_f6_in_play_loads_the_quick_save_f5_writes() -> None:

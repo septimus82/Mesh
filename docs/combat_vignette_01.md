@@ -64,7 +64,6 @@ Quest `combat_vignette_01` has three stages:
 All components support save/restore:
 - **HealthBehaviour** → `{hp, max_hp, invulnerable, dead}`
 - **GameState flags** → all `cv.*` flags
-- **GameplayEventBus** → pending events
 - **ActionListRunner** → per-controller state
 
 Mid-combat saves preserve enemy HP exactly.

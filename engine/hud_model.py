@@ -108,7 +108,10 @@ def build_hud_view_model(
     *,
     feed_limit: int = _DEFAULT_FEED_LIMIT,
 ) -> HudViewModel:
-    """Build deterministic HUD state from entity health and event history."""
+    """Build deterministic HUD state from entity health and event history.
+
+    ``gameplay_event_bus_history`` keeps the name of the retired GameplayEventBus; it takes any event records.
+    """
     records = normalize_event_history(gameplay_event_bus_history)
     player_tokens = _player_tokens(player_entity)
     hp, max_hp, dead = _health_from_entity(player_entity)

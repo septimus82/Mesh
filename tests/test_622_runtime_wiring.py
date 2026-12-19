@@ -179,22 +179,3 @@ def test_cutscene_lookup_errors_are_not_swallowed() -> None:
     cc.play_cutscene("c")
     with pytest.raises(RuntimeError, match="index corrupt"):
         cc.update(0.016)
-
-
-def test_runner_stands_down_where_a_harness_owns_the_gameplay_bus() -> None:
-    """The episode/campaign harnesses route their gameplay bus to handle_event themselves: on_event must not add a
-    second run there (the QuestHook rule)."""
-    from engine.behaviours.action_list_runner import ActionListRunnerBehaviour
-    from engine.events import MeshEvent
-    from engine.scene_controller import SceneController
-
-    window = SimpleNamespace(gameplay_event_bus=object(), strict_mode=True)
-    sprite = SimpleNamespace(mesh_id="lever", mesh_name="Lever", mesh_tags=[], mesh_entity_data={})
-    runner = ActionListRunnerBehaviour(sprite, window, listen_events=["lever_pulled"],
-                                       actions=[{"type": "add_tag", "tag": "pulled"}])
-    sprite.mesh_behaviours_runtime = [runner]
-    sc = object.__new__(SceneController)
-    sc.layers = {"entities": [sprite]}
-    sc.window = window
-    sc._deliver_events_to_behaviours([MeshEvent(type="lever_pulled", payload={})])
-    assert runner.run_count == 0

@@ -8,9 +8,8 @@ from typing import Any, Dict, List
 from unittest.mock import MagicMock
 
 from engine.game_state_controller import GameState
-from engine.gameplay_event_bus import GameplayEventBus
-from engine.quest_runtime.runner import QuestRunner
 from engine.state_runtime import flags as state_flags
+from tests._event_log import EventLog, attach_quest_manager
 
 SCENE_PATH = Path("scenes/puzzle_room_01.json")
 PREFABS_PATH = Path("assets/prefabs.json")
@@ -35,14 +34,22 @@ def _load_scene_entities() -> List[Dict[str, Any]]:
 
 def _build_window() -> MagicMock:
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
+    window.event_bus = EventLog()
     game_state_ctrl = MagicMock()
     game_state_ctrl.state = GameState()
     window.game_state_controller = game_state_ctrl
     window.get_flag = lambda name, default=False: state_flags.get_flag(game_state_ctrl.state, name, default)
     window.scene_controller = MagicMock()
     window.scene_controller.all_sprites = []
+    attach_quest_manager(window, "puzzle_room_01")
     return window
+
+
+def _quest(window: MagicMock) -> Dict[str, Any]:
+    """The game's own QuestManager record of the room's quest."""
+    record = window.quest_manager.get_state_snapshot("puzzle_room_01")
+    assert record is not None
+    return record
 
 
 def _build_action_runners(window: MagicMock) -> List[Any]:
@@ -98,7 +105,7 @@ def _build_rune_trigger(window: MagicMock, prefab_id: str, mesh_id: str, mesh_na
 
 
 def _drain_and_route(window: MagicMock, runners: List[Any], dt: float = 0.0) -> List[Any]:
-    events = window.gameplay_event_bus.drain()
+    events = window.event_bus.drain()
     if not events:
         return []
     for event in events:
@@ -162,38 +169,24 @@ class TestPuzzleRoomSequenceIntegration:
         rune_b = _build_rune_trigger(window, "puzzle_rune_b", "puzzle_room_01_rune_b", "RuneB", 312.0, 180.0)
         rune_c = _build_rune_trigger(window, "puzzle_rune_c", "puzzle_room_01_rune_c", "RuneC", 256.0, 240.0)
 
-        quests = QuestRunner()
-        quests.load_definitions(Path("assets/data/quests.json"))
-        assert quests.start_quest("puzzle_room_01") is True
-
         # Enter room -> step0 completes
         _step_on_trigger(entry_trigger, player)
         events = _drain_until_empty(window, runners)
-        quests.process_events(events)
-
-        state = quests.get_quest_state("puzzle_room_01")
-        assert state is not None
-        assert state.current_stage == "step1"
+        assert _quest(window)["current_stage"] == "step1"
 
         # Interact with hint plaque -> dialogue_completed -> hint_read
-        window.gameplay_event_bus.emit("hint_plaque_interact", interactor="player")
+        window.event_bus.emit("hint_plaque_interact", interactor="player")
         events = _drain_until_empty(window, runners)
-        quests.process_events(events)
-
-        state = quests.get_quest_state("puzzle_room_01")
-        assert state is not None
-        assert state.current_stage == "step2"
+        assert _quest(window)["current_stage"] == "step2"
 
         # Wrong sequence: A then B -> reset
         _step_on_trigger(rune_a, player)
         events = _drain_until_empty(window, runners)
-        quests.process_events(events)
 
         assert window.game_state_controller.state.flags.get("puzzle.seq1") is True
 
         _step_on_trigger(rune_b, player)
         events = _drain_until_empty(window, runners)
-        quests.process_events(events)
 
         event_types = [e.event_type for e in events]
         assert "puzzle_wrong" in event_types
@@ -209,23 +202,17 @@ class TestPuzzleRoomSequenceIntegration:
         # Correct sequence: A -> C -> B
         _step_on_trigger(rune_a, player)
         events = _drain_until_empty(window, runners)
-        quests.process_events(events)
 
         _step_on_trigger(rune_c, player)
         events = _drain_until_empty(window, runners)
-        quests.process_events(events)
 
         _step_on_trigger(rune_b, player)
         events = _drain_until_empty(window, runners)
-        emitted = quests.process_events(events)
 
         assert window.game_state_controller.state.flags.get("puzzle.solved") is True
         assert any(e.event_type == "puzzle_solved" for e in events)
-        assert any(e.event_type == "quest_room_complete" for e in emitted)
-
-        state = quests.get_quest_state("puzzle_room_01")
-        assert state is not None
-        assert state.status == "completed"
+        assert any(e.event_type == "quest_room_complete" for e in events)
+        assert _quest(window)["status"] == "completed"
 
         # Door gate is now satisfied
         door_prefab = _load_prefab("puzzle_exit_door")
@@ -239,13 +226,12 @@ class TestPuzzleRoomSequenceIntegration:
         runners = _build_action_runners(window)
 
         # Trigger the first rune and save
-        window.gameplay_event_bus.emit("puzzle_rune_a", entity="player")
+        window.event_bus.emit("puzzle_rune_a", entity="player")
         _drain_until_empty(window, runners)
 
         assert window.game_state_controller.state.flags.get("puzzle.seq1") is True
 
         saved_flags = window.game_state_controller.state.snapshot()
-        saved_bus = window.gameplay_event_bus.saveable_state()
         saved_runners = {r.entity.mesh_id: r.saveable_state() for r in runners}
 
         # Restore into a fresh window
@@ -253,7 +239,6 @@ class TestPuzzleRoomSequenceIntegration:
         new_runners = _build_action_runners(new_window)
 
         new_window.game_state_controller.state.restore(saved_flags)
-        new_window.gameplay_event_bus.restore_state(saved_bus)
 
         for runner in new_runners:
             state = saved_runners.get(runner.entity.mesh_id)
@@ -261,9 +246,9 @@ class TestPuzzleRoomSequenceIntegration:
                 runner.restore_state(state)
 
         # Continue sequence after restore
-        new_window.gameplay_event_bus.emit("puzzle_rune_c", entity="player")
+        new_window.event_bus.emit("puzzle_rune_c", entity="player")
         _drain_until_empty(new_window, new_runners)
-        new_window.gameplay_event_bus.emit("puzzle_rune_b", entity="player")
+        new_window.event_bus.emit("puzzle_rune_b", entity="player")
         _drain_until_empty(new_window, new_runners)
 
         assert new_window.game_state_controller.state.flags.get("puzzle.solved") is True

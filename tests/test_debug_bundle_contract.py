@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
+
+import pytest
 
 from engine.editor.debug_bundle import build_debug_bundle
+from engine.events import MeshEventBus
 from engine.save_runtime.io import record_load_attempt
 from engine.save_runtime.save_diagnostics import SaveDiagnosticsAggregator
 
@@ -104,8 +108,8 @@ class _StubDigestTracker:
 
 
 class _StubWindow:
-    def __init__(self, event_bus: _StubEventBus) -> None:
-        self.gameplay_event_bus = event_bus
+    def __init__(self, event_bus: Any) -> None:
+        self.event_bus = event_bus
         self.quest_manager = _StubQuestManager()
         self.quest_runner = _StubQuestRunner()
         self.cutscene_runner = _StubCutsceneRunner()
@@ -179,6 +183,18 @@ def test_debug_bundle_includes_combat_summary_from_event_history() -> None:
     assert summary["damage_dealt"]["archer"] == 2.5
     hud_feed = payload["hud"]["feed"]
     assert hud_feed[-1]["event_type"] == "combat_death"
+
+
+@pytest.mark.fast
+def test_the_games_event_bus_gives_the_debug_bundle_no_events() -> None:
+    """Recorded defect: the bundle's event rows and combat summary read ``get_history``, which ``MeshEventBus`` (the
+    game's one bus) does not have, so a bundle of the game holds no events however many were sent."""
+    bus = MeshEventBus()
+    bus.emit("combat_damage", source_entity="archer", source="archer", target="hero", amount=2.5)
+    assert not hasattr(bus, "get_history")
+    payload = build_debug_bundle(_StubWindow(bus), None, deterministic=True).to_dict(deterministic=True)
+    assert payload["events"]["rows"] == []
+    assert payload["events"]["combat_summary"]["damage_event_count"] == 0
 
 
 def test_debug_bundle_includes_save_runtime_diagnostics_summary() -> None:

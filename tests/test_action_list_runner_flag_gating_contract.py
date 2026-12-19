@@ -7,14 +7,14 @@ from unittest.mock import MagicMock
 
 from engine.behaviours.action_list_runner import ActionListRunnerBehaviour, validate_action_list_runner_config
 from engine.game_state_controller import GameState
-from engine.gameplay_event_bus import GameplayEventBus
+from tests._event_log import EventLog
 
 
 def _make_window() -> SimpleNamespace:
     game_state_ctrl = SimpleNamespace(state=GameState())
     scene_controller = SimpleNamespace(all_sprites=[])
     return SimpleNamespace(
-        gameplay_event_bus=GameplayEventBus(),
+        event_bus=EventLog(),
         game_state_controller=game_state_ctrl,
         scene_controller=scene_controller,
     )
@@ -43,17 +43,17 @@ def test_require_flags_block_until_all_present() -> None:
 
     assert runner.handle_event("trigger", {}) is False
     runner.update(0.016)
-    assert not any(e.event_type == "did_run" for e in window.gameplay_event_bus.peek())
+    assert not any(e.event_type == "did_run" for e in window.event_bus.peek())
 
     window.game_state_controller.state.flags["flag_a"] = True
     assert runner.handle_event("trigger", {}) is False
     runner.update(0.016)
-    assert not any(e.event_type == "did_run" for e in window.gameplay_event_bus.peek())
+    assert not any(e.event_type == "did_run" for e in window.event_bus.peek())
 
     window.game_state_controller.state.flags["flag_b"] = True
     assert runner.handle_event("trigger", {}) is True
     runner.update(0.016)
-    assert any(e.event_type == "did_run" for e in window.gameplay_event_bus.peek())
+    assert any(e.event_type == "did_run" for e in window.event_bus.peek())
 
 
 def test_forbid_flags_block_when_present() -> None:
@@ -71,12 +71,12 @@ def test_forbid_flags_block_when_present() -> None:
 
     assert runner.handle_event("trigger", {}) is False
     runner.update(0.016)
-    assert not any(e.event_type == "did_run" for e in window.gameplay_event_bus.peek())
+    assert not any(e.event_type == "did_run" for e in window.event_bus.peek())
 
     window.game_state_controller.state.flags["blocked"] = False
     assert runner.handle_event("trigger", {}) is True
     runner.update(0.016)
-    assert any(e.event_type == "did_run" for e in window.gameplay_event_bus.peek())
+    assert any(e.event_type == "did_run" for e in window.event_bus.peek())
 
 
 def test_combined_flag_gating() -> None:
@@ -103,7 +103,7 @@ def test_combined_flag_gating() -> None:
     window.game_state_controller.state.flags["deny"] = False
     assert runner.handle_event("trigger", {}) is True
     runner.update(0.016)
-    assert any(e.event_type == "did_run" for e in window.gameplay_event_bus.peek())
+    assert any(e.event_type == "did_run" for e in window.event_bus.peek())
 
 
 def test_gating_blocks_before_side_effects() -> None:
@@ -124,7 +124,7 @@ def test_gating_blocks_before_side_effects() -> None:
     assert runner.handle_event("trigger", {}) is False
     runner.update(0.016)
     assert window.game_state_controller.state.flags.get("side_effect") is not True
-    assert window.gameplay_event_bus.pending_count() == 0
+    assert window.event_bus.pending_count() == 0
 
 
 def test_gating_deterministic_across_runs() -> None:
@@ -141,7 +141,7 @@ def test_gating_deterministic_across_runs() -> None:
         )
         assert runner.handle_event("trigger", {}) is True
         runner.update(0.016)
-        return [e.event_type for e in window.gameplay_event_bus.peek()]
+        return [e.event_type for e in window.event_bus.peek()]
 
     assert _run_once() == _run_once()
 
@@ -184,7 +184,7 @@ def test_save_restore_mid_state_does_not_bypass_gating() -> None:
     restored.restore_state(state)
 
     restored.update(0.6)
-    assert any(e.event_type == "second" for e in new_window.gameplay_event_bus.peek())
+    assert any(e.event_type == "second" for e in new_window.event_bus.peek())
     assert restored.handle_event("trigger", {}) is False
 
 

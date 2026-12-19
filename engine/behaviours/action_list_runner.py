@@ -24,8 +24,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
+from ..event_config import EventConfigError, validate_event_type
 from ..event_emit import emit_gameplay_event
-from ..gameplay_event_bus import EventConfigError, validate_event_type
 from ..player_identity import sprites_changed
 from ..state_runtime import flags as state_flags
 from .base import Behaviour, ParamDef
@@ -267,11 +267,7 @@ class ActionListRunnerBehaviour(Behaviour):
         return frozenset(self.listen_events)
 
     def on_event(self, event: Any) -> None:
-        """The live game's event path (the scene's per-frame delivery); without it no action list ever ran in play.
-        The episode and campaign replay harnesses own a separate gameplay bus and call ``handle_event`` themselves,
-        so this stands down there: one event, one run (as QuestHook)."""
-        if getattr(self.window, "gameplay_event_bus", None) is not None:
-            return
+        """The live game's event path (the scene's per-frame delivery); without it no action list ever ran in play."""
         payload = getattr(event, "payload", None)
         self.handle_event(str(getattr(event, "type", "")), payload if isinstance(payload, dict) else {})
 
@@ -351,8 +347,10 @@ class ActionListRunnerBehaviour(Behaviour):
         # Get payload, merging with triggered event if requested
         payload = dict(action.get("payload", {}))
         if action.get("include_trigger_payload"):
+            # The emitted event names this runner as its source: the trigger's own source keys stay behind (they
+            # would win over the runner's, as ``emit_gameplay_event`` keeps an entry the payload already has).
             trigger_payload = self._triggered_event or {}
-            merged = dict(trigger_payload)
+            merged = {k: v for k, v in trigger_payload.items() if k not in ("source_entity", "source_behaviour")}
             merged.update(payload)
             payload = merged
 

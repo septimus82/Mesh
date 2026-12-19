@@ -1,4 +1,4 @@
-"""Integration tests for AI behaviours with ActionListRunner and GameplayEventBus.
+"""Integration tests for AI behaviours with ActionListRunner and the event bus.
 
 Tests scenarios:
 - TriggerVolume activates ChaseTarget via ActionListRunner
@@ -28,13 +28,13 @@ def create_mock_entity(mesh_id: str, x: float, y: float, mesh_tag: str = "", mes
 @pytest.fixture
 def mock_game_window():
     """Create a mock window with full integration components."""
-    from engine.gameplay_event_bus import GameplayEventBus
     from engine.rng_service import rng_service
+    from tests._event_log import EventLog
 
     rng_service.seed(42)
 
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
+    window.event_bus = EventLog()
 
     # Scene controller
     scene = MagicMock()
@@ -106,7 +106,7 @@ class TestTriggerVolumeActivatesChase:
         assert chase.current_target_id is not None
 
         # Drain events and check for target_acquired
-        events = mock_game_window.gameplay_event_bus.drain()
+        events = mock_game_window.event_bus.drain()
         for event in events:
             if event.event_type == "target_acquired":
                 quest_progress["enemy_encounters"] += 1
@@ -184,7 +184,7 @@ class TestMultipleEventListeners:
         chase.update(0.016)
 
         # Process events using drain pattern
-        events = mock_game_window.gameplay_event_bus.drain()
+        events = mock_game_window.event_bus.drain()
         for event in events:
             if event.event_type == "target_acquired":
                 if event.source_entity == guard.mesh_id:
@@ -233,7 +233,7 @@ class TestFleeChainReaction:
             flee.update(0.016)
 
         # Drain events and count flee_started
-        events = mock_game_window.gameplay_event_bus.drain()
+        events = mock_game_window.event_bus.drain()
         fleeing_count = sum(1 for e in events if e.event_type == "flee_started")
 
         # At least some should be fleeing

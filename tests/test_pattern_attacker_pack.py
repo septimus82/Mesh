@@ -23,13 +23,13 @@ ROOM = object()  # (a sprite list: alive() asks that a sprite is in one)
 
 
 class Bus:
-    """The window's gameplay event bus, recording what is emitted."""
+    """The window's event bus, recording what is emitted."""
 
     def __init__(self) -> None:
         self.events: list[SimpleNamespace] = []
 
-    def emit(self, event_type: str, *, source_entity: str = "", source_behaviour: str = "", **payload: Any) -> None:
-        self.events.append(SimpleNamespace(type=event_type, payload=payload, source=source_entity))
+    def emit(self, event_type: str, **payload: Any) -> None:
+        self.events.append(SimpleNamespace(type=event_type, payload=payload, source=payload.get("source_entity", "")))
 
     def engaged(self) -> list[str]:
         return [e.payload["attacker"] for e in self.events if e.type == "enemy_engaged"]
@@ -50,8 +50,8 @@ class Room:
                                      move_entity_with_collision=self._move,
                                      _find_player_sprite=lambda: self.hero)
         self.window = SimpleNamespace(scene_controller=controller, hd2d_world=None, paused=False, game_over=False,
-                                      engine_config=None, is_dialogue_active=None, is_input_locked=None, event_bus=None,
-                                      gameplay_event_bus=self.bus)
+                                      engine_config=None, is_dialogue_active=None, is_input_locked=None,
+                                      event_bus=self.bus)
         self.hero = self.add(_sprite("Hero", 0.0, tag="player", eid="p1"))
 
     @staticmethod

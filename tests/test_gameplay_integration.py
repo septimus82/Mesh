@@ -17,10 +17,10 @@ import pytest
 @pytest.fixture
 def mock_window():
     """Create a mock window with gameplay event bus."""
-    from engine.gameplay_event_bus import GameplayEventBus
+    from tests._event_log import EventLog
 
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
+    window.event_bus = EventLog()
     window.entities = []
     return window
 
@@ -117,7 +117,7 @@ class TestTriggerVolumeQuestHookIntegration:
         trigger.update(0.016)
 
         # Quest hook processes the enter event
-        events = mock_window.gameplay_event_bus.drain()
+        events = mock_window.event_bus.drain()
         enter_events = [e for e in events if e.event_type == "area_entered"]
 
         for evt in enter_events:
@@ -135,7 +135,7 @@ class TestTriggerVolumeQuestHookIntegration:
         """Complete save/load preserves all state."""
         from engine.behaviours.quest_hook import QuestHookBehaviour
         from engine.behaviours.trigger_volume import TriggerVolumeBehaviour
-        from engine.gameplay_event_bus import GameplayEventBus
+        from tests._event_log import EventLog
 
         # Set up scene_controller
         mock_window.scene_controller = MagicMock()
@@ -170,7 +170,7 @@ class TestTriggerVolumeQuestHookIntegration:
         trigger.update(0.016)
 
         # Process events
-        events = mock_window.gameplay_event_bus.drain()
+        events = mock_window.event_bus.drain()
         for evt in events:
             if evt.event_type in quest.listen_events:
                 quest.handle_event(evt.payload)
@@ -181,13 +181,12 @@ class TestTriggerVolumeQuestHookIntegration:
 
         # Save all state
         saved_state = {
-            "event_bus": mock_window.gameplay_event_bus.saveable_state(),
             "trigger": trigger.saveable_state(),
             "quest": quest.saveable_state(),
         }
 
         # Create new instances (simulating game load)
-        mock_window.gameplay_event_bus = GameplayEventBus()
+        mock_window.event_bus = EventLog()
 
         trigger2 = TriggerVolumeBehaviour(
             trigger_entity,
@@ -210,7 +209,6 @@ class TestTriggerVolumeQuestHookIntegration:
         )
 
         # Restore state
-        mock_window.gameplay_event_bus.restore_state(saved_state["event_bus"])
         trigger2.restore_state(saved_state["trigger"])
         quest2.restore_state(saved_state["quest"])
 
@@ -230,11 +228,11 @@ class TestTriggerVolumeQuestHookIntegration:
         """Same inputs produce same results after save/load."""
         from engine.behaviours.quest_hook import QuestHookBehaviour
         from engine.behaviours.trigger_volume import TriggerVolumeBehaviour
-        from engine.gameplay_event_bus import GameplayEventBus
+        from tests._event_log import EventLog
 
         # Run simulation and collect results
         def run_simulation(window, trigger_ent, quest_ent, player_ent, initial_state=None):
-            window.gameplay_event_bus = GameplayEventBus()
+            window.event_bus = EventLog()
             window.entities = [player_ent]
 
             trigger = TriggerVolumeBehaviour(
@@ -257,7 +255,6 @@ class TestTriggerVolumeQuestHookIntegration:
             )
 
             if initial_state:
-                window.gameplay_event_bus.restore_state(initial_state["event_bus"])
                 trigger.restore_state(initial_state["trigger"])
                 quest.restore_state(initial_state["quest"])
 
@@ -275,7 +272,7 @@ class TestTriggerVolumeQuestHookIntegration:
                 trigger.update(0.016)
 
                 # Process events to quest
-                for evt in window.gameplay_event_bus.drain():
+                for evt in window.event_bus.drain():
                     if evt.event_type in quest.listen_events:
                         quest.handle_event(evt.payload)
 
@@ -290,7 +287,7 @@ class TestTriggerVolumeQuestHookIntegration:
         result1 = run_simulation(mock_window, trigger_entity, quest_entity, player_entity)
 
         # Save state midway through a new run
-        mock_window.gameplay_event_bus = GameplayEventBus()
+        mock_window.event_bus = EventLog()
         trigger_mid = TriggerVolumeBehaviour(
             trigger_entity,
             mock_window,
@@ -314,12 +311,11 @@ class TestTriggerVolumeQuestHookIntegration:
         player_entity.center_y = trigger_entity.center_y
         mock_window.entities = [player_entity]
         trigger_mid.update(0.016)
-        for evt in mock_window.gameplay_event_bus.drain():
+        for evt in mock_window.event_bus.drain():
             if evt.event_type in quest_mid.listen_events:
                 quest_mid.handle_event(evt.payload)
 
         mid_state = {
-            "event_bus": mock_window.gameplay_event_bus.saveable_state(),
             "trigger": trigger_mid.saveable_state(),
             "quest": quest_mid.saveable_state(),
         }
@@ -395,7 +391,7 @@ class TestTriggerVolumeQuestHookIntegration:
             trigger.update(0.016)
 
             # Process events
-            for evt in mock_window.gameplay_event_bus.drain():
+            for evt in mock_window.event_bus.drain():
                 if evt.event_type in quest.listen_events:
                     quest.handle_event(evt.payload)
 

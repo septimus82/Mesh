@@ -107,7 +107,7 @@ def normalize_stages(root: Any) -> list[dict[str, Any]]:
             or entry.get("reqs")
             or entry.get("conditions"),
         )
-        # Preserve emit_events_on_complete for QuestRunner
+        # Preserve emit_events_on_complete (the quest manager emits them)
         emit_events = entry.get("emit_events_on_complete", [])
         if not isinstance(emit_events, list):
             emit_events = []

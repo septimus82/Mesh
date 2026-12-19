@@ -1263,17 +1263,6 @@ class PlayerHUD(UIElement):
         return self._latest_view_model
 
     def _collect_hud_history(self, *, limit: int) -> tuple[Any, ...]:
-        gameplay_history: list[Any] = []
-        gameplay_bus = getattr(self.window, "gameplay_event_bus", None)
-        gameplay_getter = getattr(gameplay_bus, "get_history", None) if gameplay_bus is not None else None
-        if callable(gameplay_getter):
-            gameplay_history = _collect_hud_history_entries(
-                gameplay_getter,
-                limit=limit,
-                tag="HUD-003",
-                source="engine.ui_overlays.hud.PlayerHUD._collect_hud_history gameplay_history",
-            )
-
         mesh_history: list[Any] = []
         event_bus = getattr(self.window, "event_bus", None)
         mesh_getter = getattr(event_bus, "get_recent_events", None) if event_bus is not None else None
@@ -1285,7 +1274,7 @@ class PlayerHUD(UIElement):
                 source="engine.ui_overlays.hud.PlayerHUD._collect_hud_history mesh_history",
             )
 
-        return tuple(merge_event_histories(gameplay_history, mesh_history))
+        return tuple(merge_event_histories((), mesh_history))
 
 
 def maybe_enqueue_controls_hint_toast(

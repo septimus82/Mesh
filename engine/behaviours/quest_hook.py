@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from ..event_config import EventConfigError, validate_event_type
 from ..event_emit import emit_gameplay_event
-from ..gameplay_event_bus import EventConfigError, validate_event_type
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -111,7 +111,6 @@ class QuestHookBehaviour(Behaviour):
         self._triggered: bool = False
         self._completed: bool = False
         self._event_count: int = 0
-        self._subscriptions: List[Any] = []
 
         super().__init__(entity, window, **config)
 
@@ -138,12 +137,7 @@ class QuestHookBehaviour(Behaviour):
 
     @enabled.setter
     def enabled(self, value: bool) -> None:
-        was_enabled = self._enabled
         self._enabled = bool(value)
-        if self._enabled and not was_enabled:
-            self._subscribe()
-        elif not self._enabled and was_enabled:
-            self._unsubscribe()
 
     @property
     def is_completed(self) -> bool:
@@ -182,27 +176,10 @@ class QuestHookBehaviour(Behaviour):
         return frozenset(self.listen_events)
 
     def on_event(self, event: Any) -> None:
-        """The live game's event path. The separate gameplay bus is only created by the episode harness (where
-        events go to it instead of here, so nothing counts twice); without this, QuestHook heard nothing in play."""
-        if getattr(self.window, "gameplay_event_bus", None) is not None:
-            return
+        """The live game's event path; without this, QuestHook heard nothing in play."""
         if getattr(event, "type", None) in self.listen_events:
             self._on_event(event)
 
-    def _subscribe(self) -> None:
-        """Subscribe to gameplay events."""
-        bus = getattr(self.window, "gameplay_event_bus", None)
-        if bus is not None and hasattr(bus, "subscribe"):
-            for event_type in self.listen_events:
-                sub = bus.subscribe(event_type, self._on_event)
-                self._subscriptions.append(sub)
-
-    def _unsubscribe(self) -> None:
-        """Unsubscribe from gameplay events."""
-        for sub in self._subscriptions:
-            if hasattr(sub, "cancel"):
-                sub.cancel()
-        self._subscriptions.clear()
 
     def _matches_filter(self, payload: Dict[str, Any]) -> bool:
         """Check if event payload matches the filter."""

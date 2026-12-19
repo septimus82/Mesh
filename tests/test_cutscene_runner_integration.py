@@ -3,7 +3,7 @@
 Test integration with:
 - ActionListRunner (via run_actions events)
 - DialogueRunner (via start_dialogue events)
-- GameplayEventBus patterns
+- Event bus patterns
 - Save/load pipeline compatibility
 """
 from __future__ import annotations
@@ -171,11 +171,11 @@ class TestDialogueIntegration:
 
 
 # =============================================================================
-# GameplayEventBus Integration
+# Event bus integration
 # =============================================================================
 
 class TestEventBusIntegration:
-    """Test GameplayEventBus patterns."""
+    """Test the event bus patterns."""
 
     def test_emit_event_includes_source_script(self) -> None:
         """Emitted events include source_script in payload."""
