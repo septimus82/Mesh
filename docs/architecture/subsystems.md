@@ -375,8 +375,11 @@ lives and who owns each decision.
   bus in 4 places.
   The event record is `MeshEvent(type, payload)` on `MeshEventBus` (T3g-2): every event, built or by type string, passes
   `MeshEventBus.emit_event`, which applies `normalize_event_name` (stripped, never empty; nothing is snake_cased), and
-  `emit_gameplay_event` puts a named `source_entity`/`source_behaviour` inside the payload (a caller's own entry wins). The
-  two keys mean the emitter for every event: a combat event's attacker behaviour is `attacker_behaviour`. Quest progress (`quest_runtime.progress`) finishes
+  `emit_gameplay_event` puts a named `source_entity`/`source_behaviour` inside the payload with `setdefault`: a caller's own
+  entry wins (pinned by `test_the_source_rides_in_the_payload_and_a_callers_own_entry_wins`). The two keys name the emitter
+  unless the caller set them: Health's combat events say Health, and the attacker behaviour is `attacker_behaviour`.
+  `ActionListRunner` with `include_trigger_payload` forwards the trigger event's own keys into the event it emits (latent: no
+  shipped content uses it; to settle in #946). Quest progress (`quest_runtime.progress`) finishes
   changing a quest's state, rewards included, before it emits that step's own events; a reward's own events (an XP
   reward's `level_up`) therefore come before them (pinned by `test_p31_an_xp_reward_levels_up_before_the_quest_announces_it_is_done`).
   A second New Game lives in `engine.behaviours.main_menu` (T2a).

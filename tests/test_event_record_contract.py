@@ -56,7 +56,7 @@ def test_an_event_built_by_the_caller_gets_the_same_name_rule() -> None:
 
 
 def test_a_combat_event_names_its_emitter_and_keeps_the_attacker_apart() -> None:
-    """``source_entity``/``source_behaviour`` mean the emitter for every event; the attacker's behaviour has its own key."""
+    """``source_entity``/``source_behaviour`` name the emitter unless the caller set them (above); the attacker's behaviour has its own key."""
     from types import SimpleNamespace as NS
 
     from engine.behaviours.health import Health
