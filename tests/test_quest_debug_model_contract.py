@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from types import SimpleNamespace as StepCompletionDiagnostic  # (a record with the fields the view model reads)
+
 from engine.editor.quest_debug_model import build_quest_debug_lines, build_quest_debug_view_model
-from engine.quest_runtime.runner import StepCompletionDiagnostic
 
 
 def test_quest_debug_view_model_sorted_and_formatted() -> None:

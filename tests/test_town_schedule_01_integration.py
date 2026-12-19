@@ -16,11 +16,9 @@ from unittest.mock import MagicMock
 
 from engine.behaviours.npc_schedule import NpcSchedule
 from engine.behaviours.time_of_day_gate import TimeOfDayGate
-from engine.events import MeshEventBus
 from engine.game_state_controller import GameState
-from engine.gameplay_event_bus import GameplayEventBus
-from engine.quest_runtime.runner import QuestRunner
 from engine.state_runtime import flags as state_flags
+from tests._event_log import EventLog
 
 SCENE_PATH = Path("scenes/town_schedule_01.json")
 PREFABS_PATH = Path("assets/prefabs.json")
@@ -73,8 +71,7 @@ class MockDayNight:
 
 def _build_window(start_hour: float = 8.0) -> MagicMock:
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
-    window.event_bus = MeshEventBus()
+    window.event_bus = EventLog()
     window.day_night = MockDayNight(start_hour)
 
     game_state_ctrl = MagicMock()
@@ -160,34 +157,11 @@ def _build_trigger(window: MagicMock, prefab_id: str, mesh_id: str, mesh_name: s
 
 
 # ---------------------------------------------------------------------------
-# Event routing: bridge NpcSchedule/TimeOfDayGate events (MeshEventBus)
-# into GameplayEventBus so ActionListRunners pick them up.
-# ---------------------------------------------------------------------------
-
-_BRIDGE_EVENTS = {"vendor_opened", "vendor_closed", "gate_opened"}
-
-
-def _install_event_bridge(window: MagicMock) -> None:
-    """Subscribe to key MeshEventBus events and re-emit on GameplayEventBus."""
-    for evt_type in _BRIDGE_EVENTS:
-        def _make_handler(et: str):
-            def _handler(event):
-                window.gameplay_event_bus.emit(
-                    et,
-                    source_entity=str(getattr(event, "payload", {}).get("entity", "")),
-                    source_behaviour="bridge",
-                    entity=str(getattr(event, "payload", {}).get("entity", "")),
-                )
-            return _handler
-        window.event_bus.subscribe(evt_type, _make_handler(evt_type))
-
-
-# ---------------------------------------------------------------------------
 # Event drain / routing (same pattern as other integration tests)
 # ---------------------------------------------------------------------------
 
 def _drain_and_route(window: MagicMock, runners: List[Any]) -> List[Any]:
-    events = window.gameplay_event_bus.drain()
+    events = window.event_bus.drain()
     if not events:
         return []
     for event in events:
@@ -226,7 +200,6 @@ def _setup_town(start_hour: float = 8.0):
     """Build the full town fixture and return all components."""
     window = _build_window(start_hour)
     runners = _build_action_runners(window)
-    _install_event_bridge(window)
     vendor_entity, npc_schedule = _build_npc_schedule(window)
     gate_entity, time_gate = _build_time_gate(window)
 
@@ -277,8 +250,8 @@ def _enter_town(ctx: Dict[str, Any]) -> List[Any]:
 
 
 def _interact_vendor(ctx: Dict[str, Any]) -> List[Any]:
-    """Emit vendor_interact_attempt on gameplay_event_bus and drain."""
-    ctx["window"].gameplay_event_bus.emit(
+    """Emit vendor_interact_attempt on event_bus and drain."""
+    ctx["window"].event_bus.emit(
         "vendor_interact_attempt",
         source_entity="vendor_npc",
         source_behaviour="Interactable",
@@ -392,7 +365,7 @@ class TestTownSchedule01Integration:
             "secret_trigger", "SecretTrigger",
             550.0, 256.0,
         )
-        events = _step_on_secret(ctx)
+        _step_on_secret(ctx)
         assert _get_flag(ctx, "secret.found")
 
     # -----------------------------------------------------------------
@@ -401,41 +374,23 @@ class TestTownSchedule01Integration:
     def test_full_quest_path(self) -> None:
         """Enter (morning) → interact vendor → night → secret → quest complete."""
         ctx = _setup_town(start_hour=5.0)
-        quests = QuestRunner()
-        quests.load_definitions(Path("assets/data/quests.json"))
-        assert quests.start_quest("town_schedule_01") is True
 
         # Set to morning, enter town
-        events = _set_time(ctx, 8.0)
-        quests.process_events(events)
-        events = _enter_town(ctx)
-        quests.process_events(events)
+        _set_time(ctx, 8.0)
+        _enter_town(ctx)
         assert _get_flag(ctx, "town.entered")
-        state = quests.get_quest_state("town_schedule_01")
-        assert state is not None
-        assert state.current_stage == "step1"
 
         # Interact with vendor during morning
-        events = _interact_vendor(ctx)
-        quests.process_events(events)
+        _interact_vendor(ctx)
         assert _get_flag(ctx, "vendor.met")
-        state = quests.get_quest_state("town_schedule_01")
-        assert state is not None
-        assert state.current_stage == "step2"
 
         # Advance to night — gate opens
-        events = _set_time(ctx, 21.0)
-        quests.process_events(events)
+        _set_time(ctx, 21.0)
         assert _get_flag(ctx, "gate.open")
 
         # Step on secret
-        events = _step_on_secret(ctx)
-        emitted = quests.process_events(events)
+        _step_on_secret(ctx)
         assert _get_flag(ctx, "secret.found")
-        assert any(e.event_type == "quest_town_complete" for e in emitted)
-        state = quests.get_quest_state("town_schedule_01")
-        assert state is not None
-        assert state.status == "completed"
 
     # -----------------------------------------------------------------
     # SAVE / RESTORE MID-DAY
@@ -443,28 +398,21 @@ class TestTownSchedule01Integration:
     def test_save_restore_mid_day(self) -> None:
         """Save during morning after vendor interaction, restore, advance to night → complete."""
         ctx = _setup_town(start_hour=5.0)
-        quests = QuestRunner()
-        quests.load_definitions(Path("assets/data/quests.json"))
-        quests.start_quest("town_schedule_01")
 
         # Morning: enter + interact
         _set_time(ctx, 8.0)
-        events = _enter_town(ctx)
-        quests.process_events(events)
-        events = _interact_vendor(ctx)
-        quests.process_events(events)
+        _enter_town(ctx)
+        _interact_vendor(ctx)
         assert _get_flag(ctx, "vendor.met")
 
         # --- Save ---
         saved_flags = ctx["window"].game_state_controller.state.snapshot()
-        saved_bus = ctx["window"].gameplay_event_bus.saveable_state()
         saved_runners = {r.entity.mesh_id: r.saveable_state() for r in ctx["runners"]}
         saved_clock = ctx["window"].day_night.saveable_state()
 
         # --- Restore into fresh town ---
         new_ctx = _setup_town(start_hour=8.0)
         new_ctx["window"].game_state_controller.state.restore(saved_flags)
-        new_ctx["window"].gameplay_event_bus.restore_state(saved_bus)
         for runner in new_ctx["runners"]:
             state = saved_runners.get(runner.entity.mesh_id)
             if state is not None:
@@ -477,18 +425,12 @@ class TestTownSchedule01Integration:
         assert new_ctx["window"].day_night.hour == 8.0
 
         # Advance to night in restored context
-        events = _set_time(new_ctx, 21.0)
-        quests.process_events(events)
+        _set_time(new_ctx, 21.0)
         assert _get_flag(new_ctx, "gate.open")
 
         # Find secret
-        events = _step_on_secret(new_ctx)
-        emitted = quests.process_events(events)
+        _step_on_secret(new_ctx)
         assert _get_flag(new_ctx, "secret.found")
-        assert any(e.event_type == "quest_town_complete" for e in emitted)
-        state = quests.get_quest_state("town_schedule_01")
-        assert state is not None
-        assert state.status == "completed"
 
     # -----------------------------------------------------------------
     # DETERMINISM

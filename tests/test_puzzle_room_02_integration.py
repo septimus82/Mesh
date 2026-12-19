@@ -8,9 +8,8 @@ from typing import Any, Dict, List
 from unittest.mock import MagicMock
 
 from engine.game_state_controller import GameState
-from engine.gameplay_event_bus import GameplayEventBus
-from engine.quest_runtime.runner import QuestRunner
 from engine.state_runtime import flags as state_flags
+from tests._event_log import EventLog
 from tests.cutscene_helpers import advance_cutscene_time
 
 SCENE_PATH = Path("scenes/puzzle_room_02.json")
@@ -47,7 +46,7 @@ def _load_scene_entities() -> List[Dict[str, Any]]:
 
 def _build_window() -> MagicMock:
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
+    window.event_bus = EventLog()
     game_state_ctrl = MagicMock()
     game_state_ctrl.state = GameState()
     window.game_state_controller = game_state_ctrl
@@ -124,7 +123,7 @@ def _build_cutscene_runner(window: MagicMock):
 
     flags = _Flags(window.game_state_controller.state)
     runner = CutsceneRunner(
-        event_bus=window.gameplay_event_bus,
+        event_bus=window.event_bus,
         flag_provider=flags,
         flag_setter=flags,
     )
@@ -151,7 +150,7 @@ def _build_rune_trigger(window: MagicMock, prefab_id: str, mesh_id: str, mesh_na
 
 
 def _drain_and_route(window: MagicMock, runners: List[Any], cutscene_runner=None) -> List[Any]:
-    events = window.gameplay_event_bus.drain()
+    events = window.event_bus.drain()
     if not events:
         return []
     for event in events:
@@ -225,51 +224,33 @@ class TestPuzzleRoom02Integration:
         rune_a = _build_rune_trigger(window, "puzzle2_rune_a", "puzzle_room_02_rune_a", "RuneA02", 256.0, 240.0)
         rune_c = _build_rune_trigger(window, "puzzle2_rune_c", "puzzle_room_02_rune_c", "RuneC02", 312.0, 180.0)
 
-        quests = QuestRunner()
-        quests.load_definitions(Path("assets/data/quests.json"))
-        assert quests.start_quest("puzzle_room_02") is True
 
         # Enter room -> step0 completes, timer starts
         _step_on_trigger(entry_trigger, player)
         events = _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
-        quests.process_events(events)
 
-        state = quests.get_quest_state("puzzle_room_02")
-        assert state is not None
-        assert state.current_stage == "step1"
         assert window.game_state_controller.state.flags.get("puzzle2.running") is True
 
         # Interact with hint plaque -> dialogue_completed -> hint2_read
-        window.gameplay_event_bus.emit("hint2_plaque_interact", interactor="player")
+        window.event_bus.emit("hint2_plaque_interact", interactor="player")
         events = _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
-        quests.process_events(events)
 
-        state = quests.get_quest_state("puzzle_room_02")
-        assert state is not None
-        assert state.current_stage == "step2"
 
         # Correct sequence: B -> A -> C
         _step_on_trigger(rune_b, player)
         events = _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
-        quests.process_events(events)
 
         _step_on_trigger(rune_a, player)
         events = _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
-        quests.process_events(events)
 
         _step_on_trigger(rune_c, player)
         events = _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
-        emitted = quests.process_events(events)
 
         assert window.game_state_controller.state.flags.get("puzzle2.solved") is True
         assert window.game_state_controller.state.flags.get("puzzle2.seq1") is False
         assert window.game_state_controller.state.flags.get("puzzle2.seq2") is False
         assert any(e.event_type == "puzzle2_solved" for e in events)
-        assert any(e.event_type == "quest_room2_complete" for e in emitted)
 
-        state = quests.get_quest_state("puzzle_room_02")
-        assert state is not None
-        assert state.status == "completed"
 
         # Door gate is now satisfied
         door_prefab = _load_prefab("puzzle2_exit_door")
@@ -368,23 +349,16 @@ class TestPuzzleRoom02Integration:
             192.0,
         )
         rune_b = _build_rune_trigger(window, "puzzle2_rune_b", "puzzle_room_02_rune_b", "RuneB02", 200.0, 180.0)
-        rune_a = _build_rune_trigger(window, "puzzle2_rune_a", "puzzle_room_02_rune_a", "RuneA02", 256.0, 240.0)
-        rune_c = _build_rune_trigger(window, "puzzle2_rune_c", "puzzle_room_02_rune_c", "RuneC02", 312.0, 180.0)
 
-        quests = QuestRunner()
-        quests.load_definitions(Path("assets/data/quests.json"))
-        assert quests.start_quest("puzzle_room_02") is True
 
         _step_on_trigger(entry_trigger, player)
-        events = _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
-        quests.process_events(events)
+        _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
 
         # Emit hint2_read directly so quest advances past step1 before save
         # (skipping full dialogue flow — this test focuses on save/restore of
         # mid-sequence puzzle state, not the hint dialogue interaction)
-        window.gameplay_event_bus.emit("hint2_read", hint_id="puzzle2_hint_plaque")
-        events = _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
-        quests.process_events(events)
+        window.event_bus.emit("hint2_read", hint_id="puzzle2_hint_plaque")
+        _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
 
         _step_on_trigger(rune_b, player)
         _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
@@ -393,11 +367,9 @@ class TestPuzzleRoom02Integration:
         _advance_time(window, runners, [timer], cutscene_runner, 5.0)
 
         saved_flags = window.game_state_controller.state.snapshot()
-        saved_bus = window.gameplay_event_bus.saveable_state()
         saved_runners = {r.entity.mesh_id: r.saveable_state() for r in runners}
         saved_timer = timer.saveable_state()
         saved_cutscene = cutscene_runner.saveable_state()
-        saved_quests = quests.get_state()
 
         # Restore into a fresh window
         new_window = _build_window()
@@ -408,7 +380,6 @@ class TestPuzzleRoom02Integration:
         new_window.scene_controller.all_sprites = [player, new_timer_entity]
 
         new_window.game_state_controller.state.restore(saved_flags)
-        new_window.gameplay_event_bus.restore_state(saved_bus)
 
         for runner in new_runners:
             state = saved_runners.get(runner.entity.mesh_id)
@@ -418,21 +389,15 @@ class TestPuzzleRoom02Integration:
         new_timer.restore_state(saved_timer)
         new_cutscene_runner.restore_state(saved_cutscene)
 
-        new_quests = QuestRunner()
-        new_quests.load_definitions(Path("assets/data/quests.json"))
-        new_quests.apply_state(saved_quests)
 
         # Continue sequence after restore
-        new_window.gameplay_event_bus.emit("puzzle2_rune_a", entity="player")
-        events = _drain_until_empty(new_window, new_runners, cutscene_runner=new_cutscene_runner)
-        new_quests.process_events(events)
+        new_window.event_bus.emit("puzzle2_rune_a", entity="player")
+        _drain_until_empty(new_window, new_runners, cutscene_runner=new_cutscene_runner)
 
-        new_window.gameplay_event_bus.emit("puzzle2_rune_c", entity="player")
-        events = _drain_until_empty(new_window, new_runners, cutscene_runner=new_cutscene_runner)
-        emitted = new_quests.process_events(events)
+        new_window.event_bus.emit("puzzle2_rune_c", entity="player")
+        _drain_until_empty(new_window, new_runners, cutscene_runner=new_cutscene_runner)
 
         assert new_window.game_state_controller.state.flags.get("puzzle2.solved") is True
-        assert any(e.event_type == "quest_room2_complete" for e in emitted)
 
     def test_save_restore_mid_cutscene(self) -> None:
         window = _build_window()
@@ -478,7 +443,6 @@ class TestPuzzleRoom02Integration:
         assert cutscene_runner.is_running is True
 
         saved_flags = window.game_state_controller.state.snapshot()
-        saved_bus = window.gameplay_event_bus.saveable_state()
         saved_runners = {r.entity.mesh_id: r.saveable_state() for r in runners}
         saved_timer = timer.saveable_state()
         saved_cutscene = cutscene_runner.saveable_state()
@@ -492,7 +456,6 @@ class TestPuzzleRoom02Integration:
         new_window.scene_controller.all_sprites = [player, new_timer_entity]
 
         new_window.game_state_controller.state.restore(saved_flags)
-        new_window.gameplay_event_bus.restore_state(saved_bus)
 
         for runner in new_runners:
             state = saved_runners.get(runner.entity.mesh_id)

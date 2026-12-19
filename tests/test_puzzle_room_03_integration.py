@@ -15,9 +15,8 @@ from typing import Any, Dict, List
 from unittest.mock import MagicMock
 
 from engine.game_state_controller import GameState
-from engine.gameplay_event_bus import GameplayEventBus
-from engine.quest_runtime.runner import QuestRunner
 from engine.state_runtime import flags as state_flags
+from tests._event_log import EventLog
 from tests.cutscene_helpers import advance_cutscene_time
 
 SCENE_PATH = Path("scenes/puzzle_room_03.json")
@@ -61,7 +60,7 @@ def _load_scene_entities() -> List[Dict[str, Any]]:
 
 def _build_window() -> MagicMock:
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
+    window.event_bus = EventLog()
     game_state_ctrl = MagicMock()
     game_state_ctrl.state = GameState()
     window.game_state_controller = game_state_ctrl
@@ -123,7 +122,7 @@ def _build_cutscene_runner(window: MagicMock, script: Dict[str, Any]):
 
     flags = _Flags(window.game_state_controller.state)
     runner = CutsceneRunner(
-        event_bus=window.gameplay_event_bus,
+        event_bus=window.event_bus,
         flag_provider=flags,
         flag_setter=flags,
     )
@@ -155,7 +154,7 @@ def _drain_and_route(
     cutscene_order=None,
     cutscene_timeout=None,
 ) -> List[Any]:
-    events = window.gameplay_event_bus.drain()
+    events = window.event_bus.drain()
     if not events:
         return []
     for event in events:
@@ -281,7 +280,7 @@ def _enter_room(ctx: Dict[str, Any]) -> List[Any]:
 
 def _pull_lever(ctx: Dict[str, Any], event_type: str) -> List[Any]:
     """Emit a lever pull event and drain."""
-    ctx["window"].gameplay_event_bus.emit(event_type, interactor="player")
+    ctx["window"].event_bus.emit(event_type, interactor="player")
     return _drain_until_empty(
         ctx["window"], ctx["runners"],
         cutscene_order=ctx["cs_order"],
@@ -311,29 +310,17 @@ class TestPuzzleRoom03Integration:
     def test_success_path(self) -> None:
         """Left -> Right -> rune within 8s -> solved -> door -> quest complete."""
         ctx = _setup_room()
-        quests = QuestRunner()
-        quests.load_definitions(Path("assets/data/quests.json"))
-        assert quests.start_quest("puzzle_room_03") is True
 
         # Enter room -> step0 completes
         events = _enter_room(ctx)
-        quests.process_events(events)
-        state = quests.get_quest_state("puzzle_room_03")
-        assert state is not None
-        assert state.current_stage == "step1"
         assert _get_flag(ctx, "puzzle3.locked")
 
         # Pull left lever
         events = _pull_lever(ctx, "lever_left_pulled")
-        quests.process_events(events)
         assert _get_flag(ctx, "puzzle3.left_pulled")
-        state = quests.get_quest_state("puzzle_room_03")
-        assert state is not None
-        assert state.current_stage == "step2"
 
         # Pull right lever -> timer starts, window opens
         events = _pull_lever(ctx, "lever_right_pulled")
-        quests.process_events(events)
         assert _get_flag(ctx, "puzzle3.right_pulled")
         assert _get_flag(ctx, "puzzle3.window_active")
         assert any(e.event_type == "puzzle3_window_started" for e in events)
@@ -345,17 +332,12 @@ class TestPuzzleRoom03Integration:
             cutscene_order=ctx["cs_order"],
             cutscene_timeout=ctx["cs_timeout"],
         )
-        emitted = quests.process_events(events)
 
         assert _get_flag(ctx, "puzzle3.solved")
         assert not _get_flag(ctx, "puzzle3.window_active")
         assert not _get_flag(ctx, "puzzle3.locked")
         assert any(e.event_type == "puzzle3_solved" for e in events)
-        assert any(e.event_type == "quest_room3_complete" for e in emitted)
 
-        state = quests.get_quest_state("puzzle_room_03")
-        assert state is not None
-        assert state.status == "completed"
 
         # Door gate is now satisfied
         door_prefab = _load_prefab("puzzle3_exit_door")
@@ -385,7 +367,7 @@ class TestPuzzleRoom03Integration:
 
         # Let reset cutscene complete
         _advance(ctx, 0.6)
-        reset_events = _drain_until_empty(
+        _drain_until_empty(
             ctx["window"], ctx["runners"],
             cutscene_order=ctx["cs_order"],
             cutscene_timeout=ctx["cs_timeout"],
@@ -475,7 +457,6 @@ class TestPuzzleRoom03Integration:
         _advance(ctx, 3.0)
 
         saved_flags = ctx["window"].game_state_controller.state.snapshot()
-        saved_bus = ctx["window"].gameplay_event_bus.saveable_state()
         saved_runners = {r.entity.mesh_id: r.saveable_state() for r in ctx["runners"]}
         saved_timer = ctx["timer"].saveable_state()
         saved_cs_order = ctx["cs_order"].saveable_state()
@@ -484,7 +465,6 @@ class TestPuzzleRoom03Integration:
         # Restore into a fresh window
         new_ctx = _setup_room()
         new_ctx["window"].game_state_controller.state.restore(saved_flags)
-        new_ctx["window"].gameplay_event_bus.restore_state(saved_bus)
         for runner in new_ctx["runners"]:
             state = saved_runners.get(runner.entity.mesh_id)
             if state is not None:
@@ -526,7 +506,6 @@ class TestPuzzleRoom03Integration:
         assert ctx["cs_order"].is_running is True
 
         saved_flags = ctx["window"].game_state_controller.state.snapshot()
-        saved_bus = ctx["window"].gameplay_event_bus.saveable_state()
         saved_runners = {r.entity.mesh_id: r.saveable_state() for r in ctx["runners"]}
         saved_timer = ctx["timer"].saveable_state()
         saved_cs_order = ctx["cs_order"].saveable_state()
@@ -535,7 +514,6 @@ class TestPuzzleRoom03Integration:
         # Restore into a fresh window
         new_ctx = _setup_room()
         new_ctx["window"].game_state_controller.state.restore(saved_flags)
-        new_ctx["window"].gameplay_event_bus.restore_state(saved_bus)
         for runner in new_ctx["runners"]:
             state = saved_runners.get(runner.entity.mesh_id)
             if state is not None:

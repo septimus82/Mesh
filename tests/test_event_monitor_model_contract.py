@@ -5,12 +5,12 @@ from engine.editor.event_monitor_model import (
     build_event_log_view_model_from_settings,
     build_event_monitor_lines,
 )
-from engine.gameplay_event_bus import GameplayEventBus
 from engine.workspace_settings import WorkspaceSettings
+from tests._event_log import EventLog
 
 
 def test_event_monitor_filters_and_orders_events() -> None:
-    bus = GameplayEventBus()
+    bus = EventLog()
     bus.emit("alpha", source_entity="hero", source_behaviour="Test", foo=1)
     bus.emit("beta", source_entity="hero", source_behaviour="Test", bar=2)
     bus.emit("gamma", source_entity="npc", source_behaviour="Test", baz=3)
@@ -30,7 +30,7 @@ def test_event_monitor_filters_and_orders_events() -> None:
 
 
 def test_event_monitor_reads_filters_from_workspace_settings() -> None:
-    bus = GameplayEventBus()
+    bus = EventLog()
     bus.emit("alpha", source_entity="hero", source_behaviour="Test")
     bus.emit("beta", source_entity="npc", source_behaviour="Test")
     bus.drain()

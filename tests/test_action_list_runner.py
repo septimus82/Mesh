@@ -21,10 +21,10 @@ import pytest
 def mock_window():
     """Create a mock window with event bus and game state."""
     from engine.game_state_controller import GameState
-    from engine.gameplay_event_bus import GameplayEventBus
+    from tests._event_log import EventLog
 
     window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
+    window.event_bus = EventLog()
 
     # Mock game state controller
     game_state_ctrl = MagicMock()
@@ -204,7 +204,7 @@ class TestActionListRunnerExecution:
         behaviour.handle_event("trigger", {})
         behaviour.update(0.016)
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         my_events = [e for e in events if e.event_type == "my_event"]
         assert len(my_events) == 1
         assert my_events[0].payload.get("key") == "value"
@@ -297,18 +297,18 @@ class TestActionListRunnerExecution:
 
         # First update - executes first event and delay
         behaviour.update(0.016)
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         assert any(e.event_type == "first" for e in events)
         assert not any(e.event_type == "second" for e in events)
 
         # Not enough time passed
         behaviour.update(0.2)
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         assert not any(e.event_type == "second" for e in events)
 
         # Enough time passes
         behaviour.update(0.4)
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         assert any(e.event_type == "second" for e in events)
 
     def test_event_filter(self, mock_window, mock_entity):
@@ -326,13 +326,13 @@ class TestActionListRunnerExecution:
         # Non-matching event
         behaviour.handle_event("trigger", {"zone": "other_zone"})
         behaviour.update(0.016)
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         assert not any(e.event_type == "triggered" for e in events)
 
         # Matching event
         behaviour.handle_event("trigger", {"zone": "special_zone"})
         behaviour.update(0.016)
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         assert any(e.event_type == "triggered" for e in events)
 
     def test_run_once(self, mock_window, mock_entity):
@@ -352,12 +352,12 @@ class TestActionListRunnerExecution:
         behaviour.update(0.016)
 
         # Drain events
-        mock_window.gameplay_event_bus.drain()
+        mock_window.event_bus.drain()
 
         # Second trigger is ignored
         assert behaviour.handle_event("trigger", {}) is False
         behaviour.update(0.016)
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         assert not any(e.event_type == "triggered" for e in events)
 
     def test_cooldown(self, mock_window, mock_entity):
@@ -375,7 +375,7 @@ class TestActionListRunnerExecution:
         # First trigger works
         behaviour.handle_event("trigger", {})
         behaviour.update(0.016)
-        mock_window.gameplay_event_bus.drain()
+        mock_window.event_bus.drain()
 
         # Second trigger during cooldown is blocked
         assert behaviour.handle_event("trigger", {}) is False
@@ -410,7 +410,7 @@ class TestActionListRunnerDeterminism:
         behaviour.handle_event("trigger", {})
         behaviour.update(0.016)
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         event_types = [e.event_type for e in events if e.event_type.startswith("event_")]
 
         # Account for action_list_started and action_list_completed
@@ -419,12 +419,12 @@ class TestActionListRunnerDeterminism:
     def test_same_inputs_same_outputs(self, mock_window, mock_entity):
         """Same trigger sequence produces same results."""
         from engine.behaviours.action_list_runner import ActionListRunnerBehaviour
-        from engine.gameplay_event_bus import GameplayEventBus
+        from tests._event_log import EventLog
 
         results = []
 
         for _ in range(2):
-            mock_window.gameplay_event_bus = GameplayEventBus()
+            mock_window.event_bus = EventLog()
 
             behaviour = ActionListRunnerBehaviour(
                 mock_entity,
@@ -439,7 +439,7 @@ class TestActionListRunnerDeterminism:
             behaviour.handle_event("trigger", {})
             behaviour.update(0.016)
 
-            events = mock_window.gameplay_event_bus.peek()
+            events = mock_window.event_bus.peek()
             results.append([e.event_type for e in events])
 
         assert results[0] == results[1]
@@ -497,7 +497,7 @@ class TestActionListRunnerSaveRestore:
     def test_mid_action_restore_continues(self, mock_window, mock_entity):
         """Restored mid-action state continues correctly."""
         from engine.behaviours.action_list_runner import ActionListRunnerBehaviour
-        from engine.gameplay_event_bus import GameplayEventBus
+        from tests._event_log import EventLog
 
         behaviour1 = ActionListRunnerBehaviour(
             mock_entity,
@@ -517,7 +517,7 @@ class TestActionListRunnerSaveRestore:
         state = behaviour1.saveable_state()
 
         # New bus for clean slate
-        mock_window.gameplay_event_bus = GameplayEventBus()
+        mock_window.event_bus = EventLog()
 
         behaviour2 = ActionListRunnerBehaviour(
             mock_entity,
@@ -534,7 +534,7 @@ class TestActionListRunnerSaveRestore:
         # Continue execution
         behaviour2.update(0.4)  # Should complete delay and emit second
 
-        events = mock_window.gameplay_event_bus.peek()
+        events = mock_window.event_bus.peek()
         assert any(e.event_type == "second" for e in events)
 
     def test_inspector_state(self, mock_window, mock_entity):

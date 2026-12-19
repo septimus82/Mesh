@@ -9,7 +9,6 @@ from typing import Any
 
 from engine.behaviours.dialogue_runner import DialogueRunnerBehaviour
 from engine.diagnostics import sort_diagnostics
-from engine.gameplay_event_bus import GameplayEventBus
 from engine.persistence_io import SAVE_FORMAT_VERSION, write_text_atomic
 from engine.save_runtime import io as save_io
 from engine.save_runtime.restore_policy import SLOT_POLICY, SNAPSHOT_POLICY, RestorePolicy
@@ -160,7 +159,7 @@ def _upgrade_dialogue_runner_state(
         return upgraded, ()
 
     entity = SimpleNamespace(mesh_id="dialogue_entity", mesh_name="DialogueEntity", mesh_tags=[])
-    window = SimpleNamespace(gameplay_event_bus=GameplayEventBus())
+    window = SimpleNamespace(event_bus=None)
     runner = DialogueRunnerBehaviour(
         entity,
         window,

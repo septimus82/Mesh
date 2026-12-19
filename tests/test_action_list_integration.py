@@ -22,12 +22,11 @@ from tests._fake_window import _arcade_window_attributes, fake_sprite, window_at
 def mock_window():
     """Create a mock window with gameplay event bus and game state."""
     from engine.game_state_controller import GameState
-    from engine.gameplay_event_bus import GameplayEventBus
+    from tests._event_log import EventLog
 
-    # (the spec'd fake of the real window's attributes plus the one it no longer has: no window has a gameplay bus any
-    # more, the replays were its only installer (T3g-2 PR-B); this dual-mode path is retired with GameplayEventBus, #946)
-    window = MagicMock(spec_set=sorted({*window_attributes(), *_arcade_window_attributes(), "gameplay_event_bus"}))
-    window.gameplay_event_bus = GameplayEventBus()
+    # (the spec'd fake of the real window's attributes: no window has a gameplay bus any more, #946)
+    window = MagicMock(spec_set=sorted({*window_attributes(), *_arcade_window_attributes()}))
+    window.event_bus = EventLog()
 
     game_state_ctrl = MagicMock()
     game_state_ctrl.state = GameState()
@@ -114,7 +113,7 @@ class TestTriggerActionListIntegration:
         trigger.update(0.016)
 
         # Process events - action runner listens
-        for evt in mock_window.gameplay_event_bus.drain():
+        for evt in mock_window.event_bus.drain():
             if evt.event_type in action_runner.listen_events:
                 action_runner.handle_event(evt.event_type, evt.payload)
 
@@ -122,7 +121,7 @@ class TestTriggerActionListIntegration:
         action_runner.update(0.016)
 
         # Process events - quest hook listens
-        for evt in mock_window.gameplay_event_bus.drain():
+        for evt in mock_window.event_bus.drain():
             if evt.event_type in quest_hook.listen_events:
                 quest_hook.handle_event(evt.payload)
 
@@ -178,7 +177,7 @@ class TestTriggerActionListIntegration:
         from engine.behaviours.action_list_runner import ActionListRunnerBehaviour
         from engine.behaviours.quest_hook import QuestHookBehaviour
         from engine.behaviours.trigger_volume import TriggerVolumeBehaviour
-        from engine.gameplay_event_bus import GameplayEventBus
+        from tests._event_log import EventLog
 
         # Create entities
         trigger_entity = fake_sprite()
@@ -246,7 +245,7 @@ class TestTriggerActionListIntegration:
         trigger.update(0.016)
 
         # Process trigger events
-        for evt in mock_window.gameplay_event_bus.drain():
+        for evt in mock_window.event_bus.drain():
             if evt.event_type in action_runner.listen_events:
                 action_runner.handle_event(evt.event_type, evt.payload)
 
@@ -255,7 +254,7 @@ class TestTriggerActionListIntegration:
         action_runner.update(0.3)  # Mid-delay
 
         # Process first progress event
-        for evt in mock_window.gameplay_event_bus.drain():
+        for evt in mock_window.event_bus.drain():
             if evt.event_type in quest.listen_events:
                 quest.handle_event(evt.payload)
 
@@ -266,11 +265,10 @@ class TestTriggerActionListIntegration:
             "trigger": trigger.saveable_state(),
             "action_runner": action_runner.saveable_state(),
             "quest": quest.saveable_state(),
-            "event_bus": mock_window.gameplay_event_bus.saveable_state(),
         }
 
         # "Reload" - fresh event bus
-        mock_window.gameplay_event_bus = GameplayEventBus()
+        mock_window.event_bus = EventLog()
 
         # Create new behaviours
         trigger2 = TriggerVolumeBehaviour(
@@ -306,7 +304,6 @@ class TestTriggerActionListIntegration:
         trigger2.restore_state(saved["trigger"])
         action_runner2.restore_state(saved["action_runner"])
         quest2.restore_state(saved["quest"])
-        mock_window.gameplay_event_bus.restore_state(saved["event_bus"])
 
         # Quest count should be preserved
         assert quest2.current_count == 1
@@ -318,7 +315,7 @@ class TestTriggerActionListIntegration:
         action_runner2.update(0.8)
 
         # Process delayed_progress event
-        for evt in mock_window.gameplay_event_bus.drain():
+        for evt in mock_window.event_bus.drain():
             if evt.event_type in quest2.listen_events:
                 quest2.handle_event(evt.payload)
 
@@ -329,12 +326,12 @@ class TestTriggerActionListIntegration:
     def test_deterministic_multi_action_sequence(self, mock_window):
         """Multiple triggers produce deterministic results."""
         from engine.behaviours.action_list_runner import ActionListRunnerBehaviour
-        from engine.gameplay_event_bus import GameplayEventBus
+        from tests._event_log import EventLog
 
         results = []
 
         for _ in range(3):
-            mock_window.gameplay_event_bus = GameplayEventBus()
+            mock_window.event_bus = EventLog()
             mock_window.game_state_controller.state.flags.clear()
 
             entity = fake_sprite()
@@ -359,7 +356,7 @@ class TestTriggerActionListIntegration:
             action_runner.handle_event("trigger", {"count": 1})
             action_runner.update(0.016)
 
-            events = mock_window.gameplay_event_bus.peek()
+            events = mock_window.event_bus.peek()
             event_types = [e.event_type for e in events]
             flag_state = dict(mock_window.game_state_controller.state.flags)
 

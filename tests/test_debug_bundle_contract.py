@@ -105,7 +105,7 @@ class _StubDigestTracker:
 
 class _StubWindow:
     def __init__(self, event_bus: _StubEventBus) -> None:
-        self.gameplay_event_bus = event_bus
+        self.event_bus = event_bus
         self.quest_manager = _StubQuestManager()
         self.quest_runner = _StubQuestRunner()
         self.cutscene_runner = _StubCutsceneRunner()
