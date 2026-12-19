@@ -250,7 +250,7 @@ def build_event_log_rows(
     """Build event log rows from event list.
     
     Args:
-        events: List of GameplayEvent objects.
+        events: Event records (``event_type``, ``sequence``, ``source_entity``, ``payload``).
         limit: Maximum rows to return.
         
     Returns:

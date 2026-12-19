@@ -59,5 +59,9 @@ class Logger:
     def later(self):
         bus = getattr(self.window, "event_bus", None)
         bus.subscribe("b", print)
+    def other_bus(self):
+        # (an attribute that merely contains "event_bus" is not the window's bus: not a late subscription)
+        bus = getattr(self.window, "legacy_event_bus", None)
+        bus.subscribe("c", print)
 '''
     assert _late_subscriptions(late) == ["Logger.on_added", "Logger.later"]
