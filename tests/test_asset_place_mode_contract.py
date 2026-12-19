@@ -13,7 +13,7 @@ class MockWindow:
         self.camera = MagicMock()
         self.camera.position = (0, 0)
         self.scene_controller = MagicMock()
-        self.scene_controller._loaded_scene_data = {"entities": {}}
+        self.scene_controller.loaded_scene_data = {"entities": {}}
         self.player_hud = MagicMock()
         self._mouse_x = 100
         self._mouse_y = 100
@@ -65,7 +65,7 @@ def test_placement_spawns_entity_snapped(test_controller):
     # Place at (18.0, 18.0)
     test_controller.place_asset_at(18.0, 18.0)
 
-    scene_data = test_controller.window.scene_controller._loaded_scene_data
+    scene_data = test_controller.window.scene_controller.loaded_scene_data
     assert len(scene_data["entities"]) == 1
 
     eid = list(scene_data["entities"].keys())[0]
@@ -86,14 +86,14 @@ def test_input_place_and_cancel(test_controller):
     test_controller.asset_place_active = True
 
     # Enter places
-    count = len(test_controller.window.scene_controller._loaded_scene_data["entities"])
+    count = len(test_controller.window.scene_controller.loaded_scene_data["entities"])
     editor_input.handle_input(test_controller, optional_arcade.arcade.key.ENTER, 0)
-    count_after = len(test_controller.window.scene_controller._loaded_scene_data["entities"])
+    count_after = len(test_controller.window.scene_controller.loaded_scene_data["entities"])
     assert count_after == count + 1
 
     # Mouse Click places
     editor_input.handle_mouse_click(test_controller, 50, 50, optional_arcade.arcade.MOUSE_BUTTON_LEFT, 0)
-    assert len(test_controller.window.scene_controller._loaded_scene_data["entities"]) == count + 2
+    assert len(test_controller.window.scene_controller.loaded_scene_data["entities"]) == count + 2
 
     # Mouse Right Click cancels
     editor_input.handle_mouse_click(test_controller, 0, 0, optional_arcade.arcade.MOUSE_BUTTON_RIGHT, 0)
@@ -105,7 +105,7 @@ def test_multiple_placements_increment_ids(test_controller):
 
     # Place 1
     test_controller.place_asset_at(0, 0)
-    scene_data = test_controller.window.scene_controller._loaded_scene_data
+    scene_data = test_controller.window.scene_controller.loaded_scene_data
     assert "asset_tree_1" in scene_data["entities"]
 
     # Place 2

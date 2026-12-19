@@ -220,7 +220,7 @@ def _fighting(studio: _Studio, monkeypatch: pytest.MonkeyPatch, enemy_x: float) 
     enemy.mesh_behaviours_runtime = [health]
     controller = window.scene_controller
     controller.all_sprites.append(enemy)
-    controller._loaded_scene_data = {}
+    controller.loaded_scene_data = {}
     controller.add_sprite_to_layer = lambda s, _layer: controller.all_sprites.append(s)
 
     def create(data: dict[str, Any]) -> Any:

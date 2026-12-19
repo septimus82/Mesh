@@ -22,13 +22,17 @@ class _StubSprite(SimpleNamespace):
 
 class _StubSceneController:
     def __init__(self, payload: dict, sprites: list[_StubSprite]) -> None:
-        self._loaded_scene_data = payload
+        self.loaded_scene_data = payload
         self.all_sprites = sprites
 
-    def _ensure_entity_data_dict(self, sprite: _StubSprite) -> dict:
+    @property
+    def entities(self):  # (callers reach the entity store: its ensure_entity_data_dict is this stub's)
+        return self
+
+    def ensure_entity_data_dict(self, sprite: _StubSprite) -> dict:
         return sprite.mesh_entity_data
 
-    def _apply_entity_mutation(
+    def apply_entity_mutation(
         self,
         sprite: _StubSprite,
         *,

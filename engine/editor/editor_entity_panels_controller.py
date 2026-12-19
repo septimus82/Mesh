@@ -57,11 +57,11 @@ class EditorEntityPanelsController:
         return bool(editor.entity_panels_active)
 
     def entity_panels_scene_data(self) -> Dict[str, Any]:
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(getattr(self._editor.window, "scene_controller", None), "loaded_scene_data", None)
         if not isinstance(scene, dict):
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
-                self._editor.window.scene_controller._loaded_scene_data = scene
+                self._editor.window.scene_controller.loaded_scene_data = scene
         return scene
 
     def resolve_entity_panels_id(self, entity: Dict[str, Any], fallback_index: Optional[int] = None) -> str:
@@ -197,7 +197,7 @@ class EditorEntityPanelsController:
         sprite = self._editor.selected_entity
         sprite_name = self.get_display_name_for_sprite(sprite) if sprite else None
         entity_data = (
-            self._editor.window.scene_controller._ensure_entity_data_dict(sprite)
+            self._editor.window.scene_controller.entities.ensure_entity_data_dict(sprite)
             if sprite
             else {}
         )
@@ -321,7 +321,7 @@ class EditorEntityPanelsController:
         update_entity_field(self.entity_panels_scene_data(), entity_id, field, value)
 
         sprite = self._editor.selected_entity
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(sprite)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(sprite)
         key = str(field or "").strip().lower()
 
         if key in {"x", "y"}:
@@ -330,9 +330,9 @@ class EditorEntityPanelsController:
             except Exception:  # noqa: BLE001  # REASON: invalid numeric field edits should fail the update without mutating entity state
                 return False
             if key == "x":
-                self._editor.window.scene_controller._apply_entity_mutation(sprite, x=numeric)
+                self._editor.window.scene_controller.apply_entity_mutation(sprite, x=numeric)
             else:
-                self._editor.window.scene_controller._apply_entity_mutation(sprite, y=numeric)
+                self._editor.window.scene_controller.apply_entity_mutation(sprite, y=numeric)
         elif key == "mesh_name":
             new_name = str(value or "")
             entity_data["mesh_name"] = new_name
@@ -456,7 +456,7 @@ class EditorEntityPanelsController:
                     field = ENTITY_PANEL_FIELDS[self._editor.entity_panels_inspector_index]
                     if field["kind"] != "float":
                         return False
-                    entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(
+                    entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(
                         self._editor.selected_entity
                     )
                     current = self.entity_panels_numeric_value(
@@ -489,7 +489,7 @@ class EditorEntityPanelsController:
                     field = ENTITY_PANEL_FIELDS[self._editor.entity_panels_inspector_index]
                     if field["kind"] not in ("string", "tags"):
                         return False
-                    entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(
+                    entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(
                         self._editor.selected_entity
                     )
                     if field["kind"] == "tags":

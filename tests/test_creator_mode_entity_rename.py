@@ -358,9 +358,9 @@ class _LiveEditor:
         self.redo_stack: list[dict[str, Any]] = []
         scene_controller = SimpleNamespace(
             current_scene_path="scenes/door_field.json",
-            _loaded_scene_data={"entities": [self.sprite.mesh_entity_data]},
+            loaded_scene_data={"entities": [self.sprite.mesh_entity_data]},
             all_sprites=[self.sprite],
-            _ensure_entity_data_dict=lambda sprite: sprite.mesh_entity_data,
+            entities=SimpleNamespace(ensure_entity_data_dict=lambda sprite: sprite.mesh_entity_data),
         )
         self.window = SimpleNamespace(scene_controller=scene_controller)
         self.selected_entity = self.sprite

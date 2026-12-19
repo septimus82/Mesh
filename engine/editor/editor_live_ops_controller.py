@@ -120,7 +120,7 @@ class EditorLiveOpsController:
         if isinstance(requested_scene, str) and requested_scene and requested_scene != current_scene:
             return _result(False, f"Live op targets '{requested_scene}', but current scene is '{current_scene}'")
 
-        scene = getattr(scene_controller, "_loaded_scene_data", None)
+        scene = getattr(scene_controller, "loaded_scene_data", None)
         if not isinstance(scene, dict):
             return _result(False, "No live scene is loaded")
         entities = scene.setdefault("entities", [])
@@ -183,7 +183,7 @@ class EditorLiveOpsController:
         preview_lines: list[str] = []
 
         scene_controller = getattr(self._editor.window, "scene_controller", None)
-        scene = getattr(scene_controller, "_loaded_scene_data", None)
+        scene = getattr(scene_controller, "loaded_scene_data", None)
         if not isinstance(scene, dict):
             return {"ok": False, "warnings": ["No live scene is loaded"], "affected_ids": []}, "No valid changes"
         staged_scene = copy.deepcopy(scene)
@@ -373,7 +373,7 @@ class EditorLiveOpsController:
         entity = self._find_live_entity(entity_ref)
         if entity is None:
             return _result(False, f"Entity '{entity_ref}' not found")
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         if not _entity_has_behaviour(entity_data, behaviour_name):
             return _result(False, f"Behaviour '{behaviour_name}' not found on '{entity_ref}'")
 
@@ -418,7 +418,7 @@ class EditorLiveOpsController:
             return _result(False, f"Entity '{entity_ref}' not found")
 
         entity_name = _sprite_entity_name(entity)
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         command = {
             "type": "DeleteEntity",
             "entity_name": entity_name,
@@ -452,7 +452,7 @@ class EditorLiveOpsController:
             return _result(False, f"Entity '{entity_ref}' not found")
 
         entity_name = _sprite_entity_name(entity)
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         before_x = float(entity_data.get("x", getattr(entity, "center_x", 0.0)) or 0.0)
         before_y = float(entity_data.get("y", getattr(entity, "center_y", 0.0)) or 0.0)
         command = {
@@ -461,7 +461,7 @@ class EditorLiveOpsController:
             "before": {"x": before_x, "y": before_y},
             "after": {"x": float(target_x), "y": float(target_y)},
         }
-        self._editor.window.scene_controller._apply_entity_mutation(
+        self._editor.window.scene_controller.apply_entity_mutation(
             entity,
             x=float(target_x),
             y=float(target_y),
@@ -500,7 +500,7 @@ class EditorLiveOpsController:
         entity = self._find_live_entity_by_stable_id(entity_ref)
         if entity is None:
             return _result(False, f"Entity '{entity_ref}' not found")
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         if _stable_entity_identity(entity_data) != entity_ref:
             return _result(False, f"Entity '{entity_ref}' stable identity cannot be resolved")
         current = entity_data.get("name")
@@ -551,7 +551,7 @@ class EditorLiveOpsController:
         entity = self._find_live_entity_by_stable_id(entity_ref)
         if entity is None:
             return _result(False, f"Entity '{entity_ref}' not found")
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         if _stable_entity_identity(entity_data) != entity_ref:
             return _result(False, f"Entity '{entity_ref}' stable identity cannot be resolved")
 
@@ -734,13 +734,13 @@ class EditorLiveOpsController:
         return None
 
     def _apply_entity_display_label(self, entity: Any, label: str) -> None:
-        data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         data["name"] = label
         if hasattr(entity, "mesh_name"):
             setattr(entity, "mesh_name", label)
 
     def _apply_entity_alpha(self, entity: Any, alpha: float) -> None:
-        data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         data["alpha"] = float(alpha)
         if hasattr(entity, "alpha"):
             setattr(entity, "alpha", int(round(float(alpha) * 255.0)))

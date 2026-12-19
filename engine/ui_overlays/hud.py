@@ -1900,8 +1900,8 @@ def maybe_enqueue_exit_unlocked_toast(
     
     # Try to find Exit entity in loaded scene data or entities layer
     # Prefer loaded_scene_data for raw config, or entities layer for runtime
-    # Let's look at _loaded_scene_data first as it's the source of truth for "Exit" name usually
-    scene_data = getattr(scene_ctrl, "_loaded_scene_data", {})
+    # Let's look at loaded_scene_data first as it's the source of truth for "Exit" name usually
+    scene_data = getattr(scene_ctrl, "loaded_scene_data", {})
     entities = scene_data.get("entities", [])
     
     exit_found = False

@@ -21,7 +21,7 @@ def nudge_selected(controller: Any, dx: float, dy: float) -> None:
     entity_name = getattr(controller.selected_entity, "mesh_name", "")
 
     # Use scene controller to apply mutation so it syncs with entity data
-    controller.window.scene_controller._apply_entity_mutation(
+    controller.window.scene_controller.apply_entity_mutation(
         controller.selected_entity,
         x=new_x,
         y=new_y,

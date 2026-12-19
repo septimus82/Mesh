@@ -318,9 +318,20 @@ lives and who owns each decision.
   Still direct `SaveManager.load_game` calls, not game flow: the console's `load`, the quick-save keys and tooling.
   A menu New Game's fade-out holds the event queue until its room loads (S12-D2: `tick` and `transitions.drop_old_room_events`;
   a door or scene exit is the same game and delivers as ever).
-- **Do not:** call `scene_controller` private members (`_ensure_entity_data_dict`, `_apply_entity_mutation`, ...; T3a
-  publishes them), or expect mypy to check every `scene_controller_parts` module (9 of the scene-controller files are still `# mypy: ignore-errors`;
-  `tests/test_scene_controller_structure_ratchet.py` lets that count only fall).
+- **Do not:** reach `SceneController`'s private members. Since T3a-PR2 the real names are public: `loaded_scene_data` (the
+  runtime scene dict; was `_loaded_scene_data`, still a get/set alias), `apply_entity_mutation`, `create_sprite`; the entity
+  data dict and behaviour config root come from `controller.entities.ensure_entity_data_dict(sprite)` and
+  `engine.behaviours.utils.ensure_behaviour_config_root(data)` (the old private controller methods remain only for tests).
+  `tests/test_scene_controller_private_reach_ratchet.py` lists the 7 source uses left (TD2 tests stub, spy on or inject faults at the private names)
+  and may only shrink. Do not expect mypy to check every `scene_controller_parts` module (9 of the scene-controller files are
+  still `# mypy: ignore-errors`; `tests/test_scene_controller_structure_ratchet.py` lets that count only fall).
+- **Import surface (T3a-PR1/PR2):** `engine.scene_controller` and `engine.scene_controller_impl` re-export every public name
+  of `scene_controller_core` and the four runtime helpers, but no longer 24 private names they carried by being the same
+  module (`_authoring_runtime`, `_scene_load_apply_runtime`, `_save_load_proxy`, `_log_swallow`, the `_bind_*` set, the spawn
+  runtimes, `_EXTRACTION_SEAMS`); the package `engine.scene_controller_parts` no longer star-imports core (~80 names,
+  including `SceneController`; import its submodules, or the class from `engine.scene_controller`); `parts.loading` lost
+  `load_scene` (`SceneController.load_scene` is `scene_lifecycle_controller.load_scene`) and `_scene_switch`. Nothing in the
+  repo or the first game imported them.
 
 ## Game state, session reset & save/load (`state_save`)
 

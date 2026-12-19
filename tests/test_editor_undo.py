@@ -28,8 +28,7 @@ class TestEditorUndo(unittest.TestCase):
         self.window.scene_controller.solid_sprites = []
 
         # Mock ensure methods
-        self.window.scene_controller._ensure_entity_data_dict = lambda s: s.mesh_entity_data
-        self.window.scene_controller._ensure_behaviour_config_root = lambda d: d.setdefault("behaviours", {})
+        self.window.scene_controller.entities.ensure_entity_data_dict = lambda s: s.mesh_entity_data
         self.window.scene_controller._get_behaviour_configs_for_sprite = lambda s: []
 
         # Mock mutation
@@ -38,7 +37,7 @@ class TestEditorUndo(unittest.TestCase):
                 sprite.center_x = x
             if y is not None:
                 sprite.center_y = y
-        self.window.scene_controller._apply_entity_mutation = apply_mutation
+        self.window.scene_controller.apply_entity_mutation = apply_mutation
 
         self.controller = EditorModeController(self.window)
         self.controller.active = True
@@ -79,7 +78,7 @@ class TestEditorUndo(unittest.TestCase):
         self.controller._update_param("health", "hp", 50)
 
         # Verify change
-        config = sprite.mesh_entity_data["behaviours"]["health"]
+        config = sprite.mesh_entity_data["behaviour_config"]["health"]
         self.assertEqual(config["hp"], 50)
 
         # Undo
@@ -100,7 +99,7 @@ class TestEditorUndo(unittest.TestCase):
             s = MockSprite(data["name"])
             self.window.scene_controller.all_sprites.append(s)
             return s
-        self.window.scene_controller._create_sprite.side_effect = create_side_effect
+        self.window.scene_controller.create_sprite.side_effect = create_side_effect
 
         # Add
         self.controller.palette_active = True
@@ -137,12 +136,12 @@ class TestEditorUndo(unittest.TestCase):
         self.assertEqual(len(self.controller.undo_stack), 1)
 
         # Undo
-        # Need to mock _create_sprite to return the sprite again
-        self.window.scene_controller._create_sprite.return_value = sprite
+        # Need to mock create_sprite to return the sprite again
+        self.window.scene_controller.create_sprite.return_value = sprite
 
         self.controller.undo_last()
         # Should have called create
-        self.window.scene_controller._create_sprite.assert_called()
+        self.window.scene_controller.create_sprite.assert_called()
 
 if __name__ == '__main__':
     unittest.main()

@@ -72,7 +72,7 @@ class EditorHd2dController:
         sc = getattr(editor.window, "scene_controller", None)
         if sc is None:
             return False
-        scene = getattr(sc, "_loaded_scene_data", None)
+        scene = getattr(sc, "loaded_scene_data", None)
         if not isinstance(scene, dict):
             return False
 
@@ -88,7 +88,7 @@ class EditorHd2dController:
             self._preview_active = True
 
         self._preview_preset_id = preset_id
-        sc._loaded_scene_data = new_scene
+        sc.loaded_scene_data = new_scene
         return True
 
     def cancel_preview(self) -> None:
@@ -111,7 +111,7 @@ class EditorHd2dController:
             self._preview_snapshot = None
             self._preview_preset_id = None
             return
-        scene = getattr(sc, "_loaded_scene_data", None)
+        scene = getattr(sc, "loaded_scene_data", None)
         if not isinstance(scene, dict):
             self._preview_active = False
             self._preview_snapshot = None
@@ -119,7 +119,7 @@ class EditorHd2dController:
             return
 
         restored = end_preset_preview(scene, self._preview_snapshot)
-        sc._loaded_scene_data = restored
+        sc.loaded_scene_data = restored
         self._preview_active = False
         self._preview_snapshot = None
         self._preview_preset_id = None
@@ -171,7 +171,7 @@ class EditorHd2dController:
         sc = getattr(editor.window, "scene_controller", None)
         if sc is None:
             return False
-        scene = getattr(sc, "_loaded_scene_data", None)
+        scene = getattr(sc, "loaded_scene_data", None)
         if not isinstance(scene, dict):
             return False
 
@@ -180,7 +180,7 @@ class EditorHd2dController:
 
         # Apply defaults silently (no undo, no dirty mark)
         new_scene = apply_safe_merge(scene, default_preset_id)
-        sc._loaded_scene_data = new_scene
+        sc.loaded_scene_data = new_scene
         return True
 
     def upgrade_scene_to_defaults(self) -> bool:
@@ -213,7 +213,7 @@ class EditorHd2dController:
         sc = getattr(editor.window, "scene_controller", None)
         if sc is None:
             return False
-        scene = getattr(sc, "_loaded_scene_data", None)
+        scene = getattr(sc, "loaded_scene_data", None)
         if not isinstance(scene, dict):
             return False
 
@@ -228,7 +228,7 @@ class EditorHd2dController:
         new_scene = apply_safe_merge(scene, default_preset_id)
         after_settings = new_scene.get("settings") if isinstance(new_scene.get("settings"), dict) else {}
 
-        sc._loaded_scene_data = new_scene
+        sc.loaded_scene_data = new_scene
 
         # Mark dirty
         if callable(getattr(editor, "_mark_dirty", None)):

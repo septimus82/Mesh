@@ -272,7 +272,7 @@ class EditorAssetBrowserController:
 
         scene_controller = getattr(self._editor.window, "scene_controller", None)
         if scene_controller:
-            scene_data = getattr(scene_controller, "_loaded_scene_data", None)
+            scene_data = getattr(scene_controller, "loaded_scene_data", None)
             if isinstance(scene_data, dict):
                 spawn_entity_from_asset(scene_data, self._editor.asset_place_path, (x, y))
                 self._editor._mark_dirty()
@@ -290,7 +290,7 @@ class EditorAssetBrowserController:
         return self._copy_find_asset_path(str(intent.get("asset_path", asset_path)))
 
     def _spawn_find_asset(self, asset_path: str) -> bool:
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(getattr(self._editor.window, "scene_controller", None), "loaded_scene_data", None)
         if not isinstance(scene, dict):
             return False
         cam_x, cam_y = self._editor._get_camera_center()

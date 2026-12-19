@@ -156,7 +156,7 @@ class PlayerController(Behaviour):
             )
 
             events = scene_controller.sensors_runtime.update_entity_sensors(
-                scene_controller._loaded_scene_data,
+                scene_controller.loaded_scene_data,
                 eid,
                 aabb
             )
@@ -165,7 +165,7 @@ class PlayerController(Behaviour):
                 from engine.behaviour_event_router import dispatch_events
                 from engine.behaviour_event_router_model import build_sensor_behaviour_events
 
-                sensors = scene_controller.sensors_runtime.get_sensors(scene_controller._loaded_scene_data)
+                sensors = scene_controller.sensors_runtime.get_sensors(scene_controller.loaded_scene_data)
                 b_events = build_sensor_behaviour_events(
                     events,
                     sensors,

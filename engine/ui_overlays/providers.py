@@ -325,7 +325,7 @@ def background_planes_editor_provider(window: "EditorWindow") -> dict[str, Any]:
     )
 
     scene = window.scene_controller
-    scene_payload = getattr(scene, "_loaded_scene_data", None) if scene is not None else None
+    scene_payload = getattr(scene, "loaded_scene_data", None) if scene is not None else None
     if not isinstance(scene_payload, dict):
         return {
             "enabled": True,
@@ -543,7 +543,7 @@ def capture_provider(window: "EditorWindow") -> dict[str, Any]:
     enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
 
     sc = window.scene_controller
-    payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
 
     layer_ids = iter_layer_ids_sorted_by_z_id(payload) if isinstance(payload, dict) else []
 
@@ -922,7 +922,7 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
         suggestions_context: dict[str, Any] | None = None
         if str(prompt_command_id).strip().startswith("planes."):
             sc = window.scene_controller
-            scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+            scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
             if isinstance(scene, dict):
                 raw_planes = scene.get("background_planes")
                 plane_ids_seen: dict[str, None] = {}
@@ -1293,7 +1293,7 @@ def hd2d_settings_panel_provider(window: "EditorWindow") -> dict[str, Any]:
 
     # Get scene payload
     scene_controller = window.scene_controller
-    scene_payload = getattr(scene_controller, "_loaded_scene_data", {}) if scene_controller else {}
+    scene_payload = getattr(scene_controller, "loaded_scene_data", {}) if scene_controller else {}
     if not isinstance(scene_payload, dict):
         scene_payload = {}
 
@@ -1353,7 +1353,7 @@ def hd2d_entity_overrides_provider(window: "EditorWindow") -> dict[str, Any]:
 
     # Get scene payload and find entity
     scene_controller = window.scene_controller
-    scene_payload = getattr(scene_controller, "_loaded_scene_data", {}) if scene_controller else {}
+    scene_payload = getattr(scene_controller, "loaded_scene_data", {}) if scene_controller else {}
     if not isinstance(scene_payload, dict):
         scene_payload = {}
 

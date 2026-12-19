@@ -94,7 +94,7 @@ def test_hd2d_emit_feedback_falls_back_to_hud_without_feedback() -> None:
 
 
 def _hd_window(editor: NS, scene: dict | None = None) -> NS:
-    return NS(editor_controller=editor, scene_controller=NS(_loaded_scene_data=scene or {}))
+    return NS(editor_controller=editor, scene_controller=NS(loaded_scene_data=scene or {}))
 
 
 def test_hd2d_copy_overrides_empty_patch_emits_info(monkeypatch: pytest.MonkeyPatch) -> None:

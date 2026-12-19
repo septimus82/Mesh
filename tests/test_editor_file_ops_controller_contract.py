@@ -20,7 +20,7 @@ class MockController:
         self._get_repo_root = lambda: tmp_path
         self.window.player_hud = MagicMock()
         self.window.scene_controller = MagicMock()
-        self.window.scene_controller._loaded_scene_data = {"entities": [{"id": "e1", "sprite": "assets/old.png"}]}
+        self.window.scene_controller.loaded_scene_data = {"entities": [{"id": "e1", "sprite": "assets/old.png"}]}
 
         self.rows = []
         self._project_selected_index = -1
@@ -77,7 +77,7 @@ def test_rename_web_preview_no_fs_write(controller, tmp_path):
     assert len(cmd["replacements"]) == 1 # 1 ref in mocked scene
 
     # Verify Scene Updated
-    entities = controller.window.scene_controller._loaded_scene_data["entities"]
+    entities = controller.window.scene_controller.loaded_scene_data["entities"]
     assert entities[0]["sprite"] == "assets/new.png"
 
     # Verify Toast
@@ -144,7 +144,7 @@ def test_safe_error_handling_fs_fail(controller, tmp_path):
     assert result is False
 
     # No reference update for a rename that didn't happen (#618), and no undo step
-    entities = controller.window.scene_controller._loaded_scene_data["entities"]
+    entities = controller.window.scene_controller.loaded_scene_data["entities"]
     assert entities[0]["sprite"] == "assets/old.png"
     controller._push_command.assert_not_called()
 

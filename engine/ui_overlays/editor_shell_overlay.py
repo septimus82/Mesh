@@ -369,7 +369,7 @@ class EditorShellOverlay(UIElement):
                 return str(scene_id)
 
         # Fallback to loaded scene data
-        loaded_data = getattr(scene_controller, "_loaded_scene_data", None) if scene_controller else None
+        loaded_data = getattr(scene_controller, "loaded_scene_data", None) if scene_controller else None
         if isinstance(loaded_data, dict):
             scene_name = loaded_data.get("name") or loaded_data.get("id")
             if scene_name:

@@ -9,7 +9,7 @@ from engine.editor.editor_actions import get_editor_actions, run_editor_action
 
 class _StubSceneController:
     def __init__(self, payload: dict) -> None:
-        self._loaded_scene_data = payload
+        self.loaded_scene_data = payload
         self._background_planes = []
         self._background_plane_texture_cache: dict[str, object] = {}
 
@@ -131,13 +131,13 @@ def test_toggle_tiling_x_y_mutates_flags_deterministically() -> None:
     window.background_plane_editor_state.selected_plane_id = "plane_001"
 
     assert run_editor_action("editor.background_planes.toggle_repeat_x", window.editor_controller, window) is True
-    updated = window.scene_controller._loaded_scene_data
+    updated = window.scene_controller.loaded_scene_data
     plane = updated["background_planes"][0]
     assert plane["repeat_x"] is True
     assert plane["repeat_y"] is True
 
     assert run_editor_action("editor.background_planes.toggle_repeat_y", window.editor_controller, window) is True
-    updated = window.scene_controller._loaded_scene_data
+    updated = window.scene_controller.loaded_scene_data
     plane = updated["background_planes"][0]
     assert plane["repeat_x"] is True
     assert plane["repeat_y"] is False
@@ -146,20 +146,20 @@ def test_toggle_tiling_x_y_mutates_flags_deterministically() -> None:
 def test_add_duplicate_remove_via_actions_calls_model_helpers_correctly() -> None:
     window = _StubWindow({})
     assert run_editor_action("editor.background_planes.add", window.editor_controller, window) is True
-    payload = window.scene_controller._loaded_scene_data
+    payload = window.scene_controller.loaded_scene_data
     assert len(payload["background_planes"]) == 1
     new_id = payload["background_planes"][0]["id"]
     assert new_id == "plane_001"
     assert window.background_plane_editor_state.selected_plane_id == new_id
 
     assert run_editor_action("editor.background_planes.duplicate", window.editor_controller, window) is True
-    payload = window.scene_controller._loaded_scene_data
+    payload = window.scene_controller.loaded_scene_data
     ids = [entry["id"] for entry in payload["background_planes"]]
     assert ids == ["plane_001", "plane_001_copy_001"]
     assert window.background_plane_editor_state.selected_plane_id == "plane_001_copy_001"
 
     assert run_editor_action("editor.background_planes.remove", window.editor_controller, window) is True
-    payload = window.scene_controller._loaded_scene_data
+    payload = window.scene_controller.loaded_scene_data
     ids = [entry["id"] for entry in payload["background_planes"]]
     assert ids == ["plane_001"]
     assert window.background_plane_editor_state.selected_plane_id == ""

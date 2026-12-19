@@ -106,7 +106,7 @@ def apply_pending_spawn_point(controller: Any) -> None:
             spawn_id,
             all_sprites=(),
             scene_index=idx,
-            scene_data=controller._loaded_scene_data,
+            scene_data=controller.loaded_scene_data,
         )
         marker = resolution.marker
         spawn = resolution.spawn
@@ -124,7 +124,7 @@ def apply_pending_spawn_point(controller: Any) -> None:
 
     controller.window._consume_next_spawn_point()
     if marker is not None:
-        controller._apply_entity_mutation(player, x=marker.center_x, y=marker.center_y)
+        controller.apply_entity_mutation(player, x=marker.center_x, y=marker.center_y)
         arrive(controller, player, getattr(marker, "mesh_entity_data", None))
     else:  # (apply_spawn arrives too)
         controller.apply_spawn(spawn_id)

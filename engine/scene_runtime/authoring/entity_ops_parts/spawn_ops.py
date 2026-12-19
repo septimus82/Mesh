@@ -117,7 +117,7 @@ def debug_duplicate_entities_by_ids(controller: "SceneController", ids: list[str
 
         sprite = None
         try:
-            sprite = controller._create_sprite(dict(clone))
+            sprite = controller.create_sprite(dict(clone))
         except Exception:  # noqa: BLE001  # REASON: sprite creation failures should skip only the live preview sprite for that duplicated entity
             sprite = None
         if sprite is not None:

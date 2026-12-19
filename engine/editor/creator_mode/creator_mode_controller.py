@@ -370,7 +370,7 @@ class CreatorModeController:
 
         editor = self._editor
         scene_controller = getattr(getattr(editor, "window", None), "scene_controller", None)
-        scene = getattr(scene_controller, "_loaded_scene_data", None)
+        scene = getattr(scene_controller, "loaded_scene_data", None)
         reason = add_person_unavailable_reason(
             palette=getattr(editor, "prefab_palette", None),
             scene_path=self._current_scene_path(),

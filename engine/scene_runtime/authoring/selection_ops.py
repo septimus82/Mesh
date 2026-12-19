@@ -217,7 +217,7 @@ def debug_paste_entities_from_clipboard(
 
             sprite = None
             try:
-                sprite = controller._create_sprite(dict(clone))
+                sprite = controller._create_sprite(dict(clone))  # (TD2-S5 test test_player_identity_memo.py stubs the private name: T3a keeps it here)
             except Exception:  # noqa: BLE001  # REASON: selection ops fallback isolation
                 _log_swallow("SELE-007", "_create_sprite call", once=True)
                 sprite = None

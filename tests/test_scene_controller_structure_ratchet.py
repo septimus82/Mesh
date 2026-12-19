@@ -30,17 +30,16 @@ def _controller_files() -> list[Path]:
 
 
 def _swaps(source: str) -> int:
-    count = 0
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if (
-                    isinstance(target, ast.Subscript)
-                    and isinstance(target.value, ast.Attribute)
-                    and target.value.attr == "modules"  # (whatever sys is imported as)
-                ):
-                    count += 1
-    return count
+    """Uses of ``<anything>.modules`` (``sys.modules[...] = x``, ``.update(...)``, ``.setdefault(...)``, ``__setitem__``):
+    nothing in these files has a reason to touch the module table, so any mention counts."""
+    return sum(1 for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Attribute) and node.attr == "modules")
+
+
+def test_swap_counter_sees_every_form() -> None:
+    for form in ("sys.modules[__name__] = x", "import sys as s\ns.modules.update({'a': 1})", "s.modules.setdefault('a', x)",
+                 "s.modules.__setitem__('a', x)"):
+        assert _swaps(form) == 1, form
+    assert _swaps("x = 1") == 0
 
 
 def test_no_scene_controller_module_replaces_itself_in_sys_modules() -> None:

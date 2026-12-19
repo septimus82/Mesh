@@ -444,7 +444,7 @@ class ProblemsController:
         )
 
         scene = getattr(getattr(editor, "window", None), "scene_controller", None)
-        scene_data = getattr(scene, "_loaded_scene_data", None) if scene is not None else None
+        scene_data = getattr(scene, "loaded_scene_data", None) if scene is not None else None
         if not isinstance(scene_data, dict):
             return False
 
@@ -485,7 +485,7 @@ class ProblemsController:
 
         issues = self.get_filtered_issues()
         scene = getattr(getattr(editor, "window", None), "scene_controller", None)
-        scene_data = getattr(scene, "_loaded_scene_data", None) if scene is not None else None
+        scene_data = getattr(scene, "loaded_scene_data", None) if scene is not None else None
         if not isinstance(scene_data, dict):
             return False
 
@@ -515,7 +515,7 @@ class ProblemsController:
         scene = getattr(getattr(editor, "window", None), "scene_controller", None)
         if scene is None:
             return
-        scene._loaded_scene_data = new_scene
+        scene.loaded_scene_data = new_scene
 
     def _refresh_after_scene_fix(self, editor: Any) -> None:
         scene = getattr(getattr(editor, "window", None), "scene_controller", None)

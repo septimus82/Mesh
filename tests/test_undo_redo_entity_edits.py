@@ -41,10 +41,10 @@ class _StubSceneController:
     def add_sprite_to_layer(self, sprite: _StubSprite, layer_name: str) -> None:
         self.layers.setdefault(layer_name, []).append(sprite)
 
-    def _create_sprite(self, entity_def: dict[str, Any]) -> _StubSprite:
+    def create_sprite(self, entity_def: dict[str, Any]) -> _StubSprite:
         return _StubSprite(entity_def)
 
-    def _apply_entity_mutation(self, sprite: _StubSprite, *, x: float | None = None, y: float | None = None) -> None:
+    def apply_entity_mutation(self, sprite: _StubSprite, *, x: float | None = None, y: float | None = None) -> None:
         if x is not None:
             sprite.center_x = float(x)
             sprite.mesh_entity_data["x"] = float(x)
@@ -52,7 +52,11 @@ class _StubSceneController:
             sprite.center_y = float(y)
             sprite.mesh_entity_data["y"] = float(y)
 
-    def _ensure_entity_data_dict(self, sprite: _StubSprite) -> dict[str, Any]:
+    @property
+    def entities(self):  # (callers reach the entity store: its ensure_entity_data_dict is this stub's)
+        return self
+
+    def ensure_entity_data_dict(self, sprite: _StubSprite) -> dict[str, Any]:
         return sprite.mesh_entity_data
 
     def _ensure_behaviour_config_root(self, entity_data: dict[str, Any]) -> dict[str, Any]:

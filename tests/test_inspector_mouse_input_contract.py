@@ -19,7 +19,7 @@ pytestmark = [pytest.mark.fast]
 
 class _SceneController:
     def __init__(self, scene: dict[str, Any] | None = None) -> None:
-        self._loaded_scene_data = scene or {"settings": {"shadows_enabled": True}, "entities": []}
+        self.loaded_scene_data = scene or {"settings": {"shadows_enabled": True}, "entities": []}
         self.all_sprites: list[Any] = []
 
 
@@ -100,7 +100,7 @@ def test_hd2d_toggle_click_flips_scene_setting() -> None:
     x, y = _right_dock_point(92.0)
 
     assert controller.handle_mouse_click(x, y, optional_arcade.arcade.MOUSE_BUTTON_LEFT) is True
-    assert editor.window.scene_controller._loaded_scene_data["settings"]["shadows_enabled"] is False
+    assert editor.window.scene_controller.loaded_scene_data["settings"]["shadows_enabled"] is False
 
 
 def test_hd2d_preset_button_click_applies_preset() -> None:
@@ -109,7 +109,7 @@ def test_hd2d_preset_button_click_applies_preset() -> None:
     x, y = _right_dock_point(388.0)
 
     assert controller.handle_mouse_click(x, y, optional_arcade.arcade.MOUSE_BUTTON_LEFT) is True
-    settings = editor.window.scene_controller._loaded_scene_data["settings"]
+    settings = editor.window.scene_controller.loaded_scene_data["settings"]
     assert settings["depth_tint_enabled"] is True
     assert settings["shadows_enabled"] is True
 

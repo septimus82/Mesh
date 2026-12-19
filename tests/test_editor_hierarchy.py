@@ -29,8 +29,7 @@ class TestEditorHierarchy(unittest.TestCase):
         self.window.scene_controller.all_sprites = []
 
         # Mock ensure methods needed by editor
-        self.window.scene_controller._ensure_entity_data_dict = lambda s: s.mesh_entity_data
-        self.window.scene_controller._ensure_behaviour_config_root = lambda d: {}
+        self.window.scene_controller.entities.ensure_entity_data_dict = lambda s: s.mesh_entity_data
 
         self.controller = EditorModeController(self.window)
         self.controller.active = True

@@ -199,7 +199,7 @@ class DropTable(Behaviour):
         dropped = made = 0
         if controller is not None:
             for value in values:
-                coin = controller._create_sprite(coin_entity(by_value[value], spot, self.currency, made * STAGGER))
+                coin = controller.create_sprite(coin_entity(by_value[value], spot, self.currency, made * STAGGER))
                 if coin is None:
                     continue
                 made += 1
@@ -277,7 +277,7 @@ def _lay(window: BehaviourWindow, at: tuple[str, str, Any] | None, spot: dict[st
     item = load_item_database().get(item_id)
     if controller is None or item is None:
         return
-    sprite = controller._create_sprite(
+    sprite = controller.create_sprite(
         {
             "name": item.name,
             "x": float(spot["x"]),

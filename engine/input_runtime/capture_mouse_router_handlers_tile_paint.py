@@ -82,8 +82,8 @@ def _handle_tile_paint_mouse_press(window: Any, event: MouseEvent) -> bool:
                 payloads = [p for p in cast(Callable[..., list[dict]], _iter_fn)() if isinstance(p, dict)]
             except Exception:  # noqa: BLE001  # REASON: authored scene payload queries are optional and should fall back to loaded scene payloads only
                 payloads = []
-        if not payloads and sc is not None and isinstance(getattr(sc, "_loaded_scene_data", None), dict):
-            payloads = [sc._loaded_scene_data]
+        if not payloads and sc is not None and isinstance(getattr(sc, "loaded_scene_data", None), dict):
+            payloads = [sc.loaded_scene_data]
         if not payloads:
             return True
         layer_id = str(getattr(state, "layer_id", "") or "").strip()
@@ -150,8 +150,8 @@ def _handle_tile_paint_mouse_release(window: Any, event: MouseEvent) -> bool:
             payloads = [p for p in cast(Callable[..., list[dict]], _iter_fn2)() if isinstance(p, dict)]
         except Exception:  # noqa: BLE001  # REASON: authored scene payload queries are optional and should fall back to loaded scene payloads only
             payloads = []
-    if not payloads and sc is not None and isinstance(getattr(sc, "_loaded_scene_data", None), dict):
-        payloads = [sc._loaded_scene_data]
+    if not payloads and sc is not None and isinstance(getattr(sc, "loaded_scene_data", None), dict):
+        payloads = [sc.loaded_scene_data]
 
     tool = str(getattr(state, "stroke_tool", "") or "brush")
     layer_id = str(getattr(state, "layer_id", "") or "").strip()
@@ -305,7 +305,7 @@ def _handle_tile_paint_mouse_scroll(window: Any, event: MouseEvent) -> bool:
         from engine.tile_paint_mode import cycle_layer_id  # noqa: PLC0415
 
         sc = window.scene_controller
-        scene_payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        scene_payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
         tilemap_value = scene_payload.get("tilemap") if isinstance(scene_payload, dict) else None
         tilemap_payload: dict[str, Any] = tilemap_value if isinstance(tilemap_value, dict) else {}
         state.layer_id = cycle_layer_id(
