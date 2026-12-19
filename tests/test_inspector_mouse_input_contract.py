@@ -20,7 +20,13 @@ pytestmark = [pytest.mark.fast]
 class _SceneController:
     def __init__(self, scene: dict[str, Any] | None = None) -> None:
         self.loaded_scene_data = scene or {"settings": {"shadows_enabled": True}, "entities": []}
+        self._loaded_scene_source_data: dict[str, Any] = {}
         self.all_sprites: list[Any] = []
+
+    def apply_authored_edit(self, key: str, mutate: Any, *, default: Any = None) -> Any:  # the production method, on this stub
+        from engine.scene_controller_core import SceneController
+
+        return SceneController.apply_authored_edit(self, key, mutate, default=default)
 
 
 class _Window:

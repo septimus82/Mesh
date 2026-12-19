@@ -1045,7 +1045,9 @@ class EditorModeController:
             return
         if not isinstance(planes, list):
             planes = []
-        scene["background_planes"] = copy.deepcopy(planes)
+        from engine.scene_controller_parts.authored_settings_edit import set_background_planes  # noqa: PLC0415
+
+        set_background_planes(sc, planes)
         if sc is not None:
             try:
                 from engine.parallax_model import parse_background_planes  # noqa: PLC0415
