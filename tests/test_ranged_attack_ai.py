@@ -29,10 +29,13 @@ class TestRangedAttackAI(unittest.TestCase):
         # Player is at 100, range is 200. Should attack.
         self.ai.update(0.1)
 
-        self.window.event_bus.emit.assert_any_call("projectile_fired",
-            source="Enemy", x=0, y=0, dir_x=1.0, dir_y=0.0, speed=300.0)
-        self.window.event_bus.emit.assert_any_call("combat_attack",
-            attacker="Enemy", target="Player", type="ranged")
+        sent = {c.args[0]: c.kwargs for c in self.window.event_bus.emit.call_args_list}  # (the event record also names its source)
+        fired = {"source": "Enemy", "x": 0, "y": 0, "dir_x": 1.0, "dir_y": 0.0, "speed": 300.0}
+        attack = {"attacker": "Enemy", "target": "Player", "type": "ranged"}
+        assert fired.items() <= sent["projectile_fired"].items()
+        assert attack.items() <= sent["combat_attack"].items()
+        assert sent["projectile_fired"]["source_behaviour"] == "RangedAttackAI"
+        assert sent["combat_attack"]["source_behaviour"] == "RangedAttackAI"
 
     @patch('engine.behaviours.ranged_attack_ai.time.time')
     def test_no_attack_out_of_range(self, mock_time):

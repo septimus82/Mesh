@@ -155,7 +155,7 @@ def test_trigger_zone_sends_its_event_and_entered_zone_once_per_entry(project: P
     assert again["quest_done"] == ["visit1", "visit2"]
 
 
-def test_entered_zone_payload_is_unchanged() -> None:
+def test_entered_zone_payload_keeps_its_fields_and_names_its_source() -> None:
     """Listeners keyed on ``entered_zone`` plus the zone's name see the payload they always did; the creator's event
     carries the same zone/actor payload."""
     from types import SimpleNamespace
@@ -176,8 +176,9 @@ def test_entered_zone_payload_is_unchanged() -> None:
     behaviour.update(1 / 60)
     behaviour.update(1 / 60)
     payload = {"zone": "Gate", "actor": "Player", "position": (0.0, 0.0)}
-    assert got == [("entered_zone", payload), ("open_gate", payload)]
+    sent = {**payload, "source_entity": "gate_1", "source_behaviour": "TriggerZone"}  # (the event record names its source)
+    assert got == [("entered_zone", sent), ("open_gate", sent)]
 
     got.clear()  # without a chosen event: only entered_zone, as before
     create_behaviour("TriggerZone", zone, window, config={"trigger_radius": 20, "trigger_target": "Player"}).update(0)
-    assert got == [("entered_zone", payload)]
+    assert got == [("entered_zone", sent)]

@@ -1,9 +1,44 @@
 from __future__ import annotations
 
-from typing import Any, cast
+import functools
+from collections.abc import Callable
+from typing import Any, TypeVar, cast
 
 from ..events import MeshEvent
 from .gating import can_activate_quest
+
+_F = TypeVar("_F", bound=Callable[..., None])
+
+
+def _emit(manager: Any, name: str, **payload: Any) -> None:
+    """Tell the game about quest progress: now, or once the quest has finished changing (``_finished_first``)."""
+    held = manager.__dict__.get("_held_emits")
+    if held is None:
+        manager.window.emit_signal(name, **payload)
+    else:
+        held.append((name, payload))
+
+
+def _finished_first(fn: _F) -> _F:
+    """Run a progress step to the end (stage state, the next stage, rewards, the quest's status) and only then emit its
+    events, in the order they happened. Listeners on the bus run inside ``emit_signal``: emitting as we went showed them
+    a quest halfway through completing (rewards unpaid, its completion not yet said), where QuestRunner's consumers saw
+    the finished one. Steps that call each other share the outermost step's list."""
+
+    @functools.wraps(fn)
+    def run(manager: Any, *args: Any, **kwargs: Any) -> None:
+        if manager.__dict__.get("_held_emits") is not None:
+            fn(manager, *args, **kwargs)
+            return
+        manager._held_emits = []
+        try:
+            fn(manager, *args, **kwargs)
+        finally:
+            held, manager._held_emits = manager._held_emits, None
+            for name, payload in held:
+                manager.window.emit_signal(name, **payload)
+
+    return cast(_F, run)
 
 
 def _lookup_stage(quest: dict[str, Any], stage_id: object) -> dict[str, Any] | None:
@@ -163,6 +198,7 @@ def touch(manager: Any, state: dict[str, Any]) -> None:
     state["touched"] = max((stamp_of(v) for v in manager._state_root().values()), default=0) + 1
 
 
+@_finished_first
 def start_stage(
     manager: Any,
     quest: dict[str, Any],
@@ -183,8 +219,8 @@ def start_stage(
     state["awaiting_stage"] = None
     if source != "auto":  # (a quest starting on its own at load isn't progress; one moving on was stamped as it did)
         touch(manager, state)
-    manager.window.emit_signal(
-        "quest_stage_started",
+    _emit(
+        manager, "quest_stage_started",
         quest_id=quest["id"],
         stage_id=stage["id"],
         quest_title=quest["title"],
@@ -194,6 +230,7 @@ def start_stage(
     )
 
 
+@_finished_first
 def complete_stage(
     manager: Any,
     quest: dict[str, Any],
@@ -211,8 +248,8 @@ def complete_stage(
         completed.append(stage["id"])
     state["current_stage"] = None
     touch(manager, state)
-    manager.window.emit_signal(
-        "quest_stage_completed",
+    _emit(
+        manager, "quest_stage_completed",
         quest_id=quest["id"],
         stage_id=stage["id"],
         quest_title=quest["title"],
@@ -234,12 +271,13 @@ def emit_stage_events(manager: Any, stage: dict[str, Any]) -> None:
     QuestRunner emits; the manager had ignored them, so no quest-completion chain ran in the game."""
     for entry in stage.get("emit_events_on_complete") or []:
         if isinstance(entry, str) and entry:
-            manager.window.emit_signal(entry)
+            _emit(manager, entry)
         elif isinstance(entry, dict) and entry.get("type"):
             payload = entry.get("payload")
-            manager.window.emit_signal(str(entry["type"]), **(payload if isinstance(payload, dict) else {}))
+            _emit(manager, str(entry["type"]), **(payload if isinstance(payload, dict) else {}))
 
 
+@_finished_first
 def complete_quest(manager: Any, quest: dict[str, Any], state: dict[str, Any], *, source: str) -> None:
     if state.get("status") == "completed":
         return
@@ -264,8 +302,8 @@ def complete_quest(manager: Any, quest: dict[str, Any], state: dict[str, Any], *
         manager.window.game_state_controller.add_xp(xp)
         print(f"[Mesh][Quests] Rewarded {xp} XP")
 
-    manager.window.emit_signal(
-        "quest_completed",
+    _emit(
+        manager, "quest_completed",
         quest_id=quest["id"],
         quest_title=quest["title"],
         source=source,

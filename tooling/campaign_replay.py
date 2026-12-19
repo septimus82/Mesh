@@ -359,7 +359,7 @@ def _setup_puzzle(window: MagicMock) -> Dict[str, Any]:
 def _setup_combat(window: MagicMock) -> Dict[str, Any]:
     runners = _build_action_runners(
         window, Path("scenes/combat_vignette_01.json"),
-        {"cv_controller", "campaign_controller"},
+        {"cv_controller", "cv_enemy_dead_controller", "campaign_controller"},
     )
     scene_exits = _build_scene_exits(window, Path("scenes/combat_vignette_01.json"))
 
@@ -426,7 +426,7 @@ def _setup_ep01(window: MagicMock) -> Dict[str, Any]:
     return _setup_episode_chain_scene(
         window,
         scene_path=Path("scenes/episode_01_intro.json"),
-        controller_prefab_ids={"ep01_controller", "campaign_controller"},
+        controller_prefab_ids={"ep01_controller", "ep01_cutscene_controller", "campaign_controller"},
         player_id="episode_01_player",
         player_name="Episode01Player",
         player_pos=(64.0, 192.0),
@@ -437,7 +437,7 @@ def _setup_ep02(window: MagicMock) -> Dict[str, Any]:
     return _setup_episode_chain_scene(
         window,
         scene_path=Path("scenes/episode_02_ep02.json"),
-        controller_prefab_ids={"ep02_controller", "campaign_controller"},
+        controller_prefab_ids={"ep02_controller", "ep02_cutscene_controller", "campaign_controller"},
         player_id="episode_02_ep02_player",
         player_name="Episode02Player",
         player_pos=(72.0, 208.0),
@@ -448,7 +448,7 @@ def _setup_ep03(window: MagicMock) -> Dict[str, Any]:
     return _setup_episode_chain_scene(
         window,
         scene_path=Path("scenes/episode_03_ep03.json"),
-        controller_prefab_ids={"ep03_controller", "campaign_controller"},
+        controller_prefab_ids={"ep03_controller", "ep03_cutscene_controller", "campaign_controller"},
         player_id="episode_03_ep03_player",
         player_name="Episode03Player",
         player_pos=(88.0, 224.0),
@@ -459,7 +459,7 @@ def _setup_ep04(window: MagicMock) -> Dict[str, Any]:
     return _setup_episode_chain_scene(
         window,
         scene_path=Path("scenes/episode_04_ep04.json"),
-        controller_prefab_ids={"ep04_controller", "campaign_controller"},
+        controller_prefab_ids={"ep04_controller", "ep04_cutscene_controller", "campaign_controller"},
         player_id="episode_04_ep04_player",
         player_name="Episode04Player",
         player_pos=(96.0, 220.0),
@@ -472,7 +472,7 @@ def _setup_ep05(window: MagicMock) -> Dict[str, Any]:
     return _setup_episode_chain_scene(
         window,
         scene_path=Path("scenes/episode_05_ep05.json"),
-        controller_prefab_ids={"ep05_controller", "campaign_controller"},
+        controller_prefab_ids={"ep05_controller", "ep05_cutscene_controller", "campaign_controller"},
         player_id="episode_05_ep05_player",
         player_name="Episode05Player",
         player_pos=(72.0, 224.0),
@@ -483,7 +483,7 @@ def _setup_ep06(window: MagicMock) -> Dict[str, Any]:
     return _setup_episode_chain_scene(
         window,
         scene_path=Path("scenes/episode_06_ep06.json"),
-        controller_prefab_ids={"ep06_controller", "campaign_controller"},
+        controller_prefab_ids={"ep06_controller", "ep06_cutscene_controller", "campaign_controller"},
         player_id="episode_06_ep06_player",
         player_name="Episode06Player",
         player_pos=(72.0, 224.0),
