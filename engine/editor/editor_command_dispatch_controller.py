@@ -203,6 +203,8 @@ class EditorCommandDispatchController:
         elif ctype == "AddLight":
             index = cmd.get("index", 0)
             lights = self.editor._get_scene_lights()
+            n = self._injected_lights()
+            self._route_light(cmd, undo=True, n=n)
             if 0 <= index < len(lights):
                 lights.pop(index)
             self.editor._sync_lighting_runtime()
@@ -214,6 +216,7 @@ class EditorCommandDispatchController:
             from_pos = cmd.get("from")
             if index is not None and from_pos:
                 lights = self.editor._get_scene_lights()
+                self._route_light(cmd, undo=True, n=self._injected_lights())
                 if 0 <= index < len(lights):
                     lights[index]["x"], lights[index]["y"] = from_pos
                     self.editor._sync_lighting_runtime()
@@ -224,6 +227,7 @@ class EditorCommandDispatchController:
             value = cmd.get("before")
             if index is not None and field is not None:
                 lights = self.editor._get_scene_lights()
+                self._route_light(cmd, undo=True, n=self._injected_lights())
                 if 0 <= index < len(lights):
                     lights[index][field] = value
                     self.editor._sync_lighting_runtime()
@@ -233,6 +237,7 @@ class EditorCommandDispatchController:
             light = cmd.get("light")
             lights = self.editor._get_scene_lights()
             if light is not None:
+                self._route_light(cmd, undo=True, n=self._injected_lights())
                 lights.insert(index, light)
                 self.editor._sync_lighting_runtime()
 
@@ -245,6 +250,7 @@ class EditorCommandDispatchController:
                     scene = {}
                     if scene_controller is not None:
                         setattr(scene_controller, "loaded_scene_data", scene)
+                self._route_occluder(raw_cmd, cmd, undo=True)
                 occluder_inverse = invert_occluder_command(raw_cmd)
                 from engine.editor_light_occluder_ops import apply_occluder_command  # noqa: PLC0415
                 apply_occluder_command(
@@ -442,6 +448,7 @@ class EditorCommandDispatchController:
             index = cmd.get("index", 0)
             light = cmd.get("light", {})
             lights = self.editor._get_scene_lights()
+            self._route_light(cmd, undo=False, n=self._injected_lights())
             lights.insert(index, copy.deepcopy(light))
             self.editor._sync_lighting_runtime()
             self.editor.lights_selection = index
@@ -451,6 +458,7 @@ class EditorCommandDispatchController:
             to_pos = cmd.get("to")
             if index is not None and to_pos:
                 lights = self.editor._get_scene_lights()
+                self._route_light(cmd, undo=False, n=self._injected_lights())
                 if 0 <= index < len(lights):
                     lights[index]["x"], lights[index]["y"] = to_pos
                     self.editor._sync_lighting_runtime()
@@ -461,6 +469,7 @@ class EditorCommandDispatchController:
             value = cmd.get("after")
             if index is not None and field is not None:
                 lights = self.editor._get_scene_lights()
+                self._route_light(cmd, undo=False, n=self._injected_lights())
                 if 0 <= index < len(lights):
                     lights[index][field] = value
                     self.editor._sync_lighting_runtime()
@@ -468,6 +477,7 @@ class EditorCommandDispatchController:
         elif ctype == "DeleteLight":
             index = cmd.get("index", 0)
             lights = self.editor._get_scene_lights()
+            self._route_light(cmd, undo=False, n=self._injected_lights())
             if 0 <= index < len(lights):
                 lights.pop(index)
                 self.editor._sync_lighting_runtime()
@@ -481,6 +491,7 @@ class EditorCommandDispatchController:
                     scene = {}
                     if scene_controller is not None:
                         setattr(scene_controller, "loaded_scene_data", scene)
+                self._route_occluder(raw_cmd, cmd, undo=False)
                 apply_occluder_command(scene, raw_cmd)
                 self.editor._sync_occluders_runtime()
 
@@ -495,6 +506,24 @@ class EditorCommandDispatchController:
 
         elif ctype in _HD2D_SETTINGS_COMMANDS:
             self._move_hd2d_settings(cmd, "before", "after")
+
+    def _injected_lights(self) -> int:
+        """Injected theme lights at the front of the runtime list (see authored_lights_edit), taken before an edit."""
+        from engine.scene_controller_parts.authored_lights_edit import injected_light_count  # noqa: PLC0415
+
+        return injected_light_count(self.editor.window.scene_controller)
+
+    def _route_light(self, cmd: Dict[str, Any], *, undo: bool, n: int) -> None:
+        """Undo/redo of a light edit reaches the authored copy a save writes, as it reaches the runtime lights."""
+        from engine.scene_controller_parts.authored_lights_edit import route_light_command  # noqa: PLC0415
+
+        route_light_command(self.editor.window.scene_controller, cmd, undo=undo, n=n)
+
+    def _route_occluder(self, raw_cmd: Dict[str, Any], cmd: Dict[str, Any], *, undo: bool) -> None:
+        from engine.scene_controller_parts.authored_lights_edit import route_occluder_command  # noqa: PLC0415
+
+        route_occluder_command(self.editor.window.scene_controller, raw_cmd, undo=undo,
+                               authored_absent=bool(cmd.get("authored_occluders_absent")))
 
     def _move_hd2d_settings(self, cmd: Dict[str, Any], src: str, dst: str) -> None:
         """Undo/redo of an HD-2D settings edit (preset, toggle, slider, upgrade): the keys it changed take their other
