@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 41,
+    "event_count": 60,
     "snapshot_count": 25,
     "world_digest_count": 25
   },
-  "expected_event_digest": "e522c9e4b47a28b0f39b8f731323310a0230fa3b910a4dfe3bd485ebde9f8c2d",
-  "expected_final_state_digest": "5dc12454bd1c5ef0a335bcfea716bd2f23e58ba6c2e73b750b0b084d4f3dad63",
-  "expected_world_digest": "bfb8ac718be7572f2028e3c7227c279f0ddfd3a7e4504b5bf6bfa28aabfab09c",
+  "expected_event_digest": "a5191f5c9a297d03350114c2cb7796c0c4e16b4a5743ecd8b2a7ba70b3d1457c",
+  "expected_final_state_digest": "0c28d0887a3ba6b029d43ca01a1316c43efa9970aa40fabd9a079e2596f10f37",
+  "expected_world_digest": "84a06d09c32d0cb83081b952bf6a2cbb8e7dfcb49f38b31f4622d7273afc8d85",
   "id": "ep04",
   "run_determinism": {
     "digests_match": true,
@@ -16,24 +16,24 @@
   "run_ok": true,
   "sample": {
     "events_first": [
+      "scene_loaded",
       "ep04_entered",
-      "action_list_started",
-      "ep04_intro_start"
+      "action_list_started"
     ],
     "events_last": [
-      "quest_stage_completed",
-      "quest_ep04_complete",
-      "quest_completed"
+      "action_list_started",
+      "action_list_completed",
+      "projectile_hit"
     ],
     "world_digests_first": [
-      "71e62fce50840c479d12218212227cff4f79d3b0a1784d511ed93d496eb75655",
-      "ca3f0d71487f775ac9da4e6de3f669ee8d68fd6e00ab1cfa4c1b2b7f84c9c51b",
-      "e6f8361d598d387de3839a5490d687db22bde7d921a8c2bab5df3e218b306040"
+      "d8b51f0d0746aa8a10c6ccd381002ed49ba022043207bdea80008725dd2c2b71",
+      "e8862571262430879fa36be2f36d0a80f1599ea3ca1a9d7ee2ac4b617904d461",
+      "ef4b2fee4ecef2d83b02ba8523798ddaae7f4e346679e2ec52fbc1ba3b8374e1"
     ],
     "world_digests_last": [
-      "650cb408751c8304c8f89888a73c9059809610bb6fe56edd3dd02fc0561ebf66",
-      "02bc42c0ee3dfc90f0375a5b899563936f1a92dad3cf1812572dcd45297c886f",
-      "ea9e15dc7b44288dda3668598a738e1a426e56b0d8a796e8ae6ef9e4573a1325"
+      "84cd512079171acb4fca8d6a7902828b60e0b4f8c4db1c1e850305b789d32efd",
+      "cc382797d33297c4ebe00b014a78ace85c2b5c281c19fbbfcccfd0225dd66ae2",
+      "d8c05d4ad482f8b967e314b03167535c4c2900f7e70c9254cd73f9bf0ebb1076"
     ]
   },
   "scene": "scenes/episode_04_ep04.json",

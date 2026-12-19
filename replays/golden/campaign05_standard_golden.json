@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 290,
+    "event_count": 293,
     "snapshot_count": 57,
     "world_digest_count": 57
   },
-  "expected_event_digest": "92a2ca74ac8601bf7de38c6fef65548909130d2b6753f2b07c1a9bd17f5da74c",
-  "expected_final_state_digest": "72b35d8ae46cb93e5337cf1cdcabc49959e70e94795ea309bfa6e4b7e434ea88",
-  "expected_world_digest": "9ff145ecbc6000f72cab59002d5dacd893b01ae41c8e7848bef87476340b21d0",
+  "expected_event_digest": "3a87d8872e9de336a45db0b4d079b65ef4dd506d1b6ea2ac746a54a999ba2f1c",
+  "expected_final_state_digest": "6b10effb529acdb2724d82ec657e78d252e2d2299a0c83ea2936b43db828c726",
+  "expected_world_digest": "38ec1dd6f5ca6feb65549adbaa49fc16ffd4b4bc763a492cedcbf79966ef84ac",
   "id": "campaign05_standard",
   "run_determinism": {
     "digests_match": true,
@@ -16,24 +16,24 @@
   "run_ok": true,
   "sample": {
     "events_first": [
+      "scene_loaded",
       "ep01_entered",
-      "campaign05_started",
-      "campaign04_started"
+      "action_list_started"
     ],
     "events_last": [
-      "quest_stage_completed",
-      "campaign05_complete",
-      "quest_completed"
+      "quest_completed",
+      "action_list_started",
+      "action_list_completed"
     ],
     "world_digests_first": [
-      "b42d6d766e102f625f52af84009461d003f7c8cc684cb095f8fc53cd5e0fd6b6",
-      "1e340362e73656c7b766bf0550a7d3ee835cdeb7ad59e61e3473ed8579afdd02",
-      "082272951299a29405c6335cdc849d0f995f823d67e7be32f7dfbc1dc209cc87"
+      "eb30d35c1406e76d8e5c27ffdaf5c1f33c966a317a72295d497d33e8b9b16ae2",
+      "674d9a5315a36584f20fb9eb4a9793d51adfd1dc10e161b2b0ca0be1066cc533",
+      "9a2910f1aa781e083d459272e5ee2e5a6b81f69cc9a9df2ea6a3ac7efe4c3fa7"
     ],
     "world_digests_last": [
-      "3b0732b5c36fa8e509e5b21adfa7bdfe463038415a37d57f6b6f3b6631d72837",
-      "07710803858d64658b616c1b3ba750f327c4935eb1decc5c354f22220672d75e",
-      "07710803858d64658b616c1b3ba750f327c4935eb1decc5c354f22220672d75e"
+      "3684af844fed6750e152364d4f2ffff4be14217157747ab433559cd5405e9a59",
+      "eac9bf5d435e727dcd4e06690d5822ff34e84f25db6876884e864c64a49815dc",
+      "eac9bf5d435e727dcd4e06690d5822ff34e84f25db6876884e864c64a49815dc"
     ]
   },
   "scene": "scenes/episode_01_intro.json",
