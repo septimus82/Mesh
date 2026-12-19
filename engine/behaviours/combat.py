@@ -235,7 +235,7 @@ class Combat(Behaviour):
         hitbox_data["scale"] = self.hitbox_size / 32.0 # Assuming placeholder is 32x32? It's likely larger.
         # Actually placeholder.png size is unknown.
 
-        sprite = scene_controller._create_sprite(hitbox_data)
+        sprite = scene_controller.create_sprite(hitbox_data)
         if sprite:
             sprite.alpha = 0 # Invisible
             sprite.mesh_attacker = self.entity  # who it hits for: in an HD-2D room only what is on its level (Hitbox)

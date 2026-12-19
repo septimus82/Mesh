@@ -99,7 +99,7 @@ def get_authoring_payloads(window: Any) -> list[dict]:
             pass
 
     # Fallback to loaded scene data
-    scene_data = getattr(sc, "_loaded_scene_data", None)
+    scene_data = getattr(sc, "loaded_scene_data", None)
     if isinstance(scene_data, dict):
         return [scene_data]
     return []

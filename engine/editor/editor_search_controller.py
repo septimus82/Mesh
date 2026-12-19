@@ -265,7 +265,7 @@ class EditorSearchController:
 
         # Get entities
         sc = getattr(window, "scene_controller", None)
-        scene_data = getattr(sc, "_loaded_scene_data", None)
+        scene_data = getattr(sc, "loaded_scene_data", None)
         entities = list_entities(scene_data) if isinstance(scene_data, dict) else []
 
         # Get assets
@@ -442,5 +442,5 @@ class EditorSearchController:
         return list(self._ui_flow._build_items())
 
     def get_find_everything_problems(self) -> list[Any]:
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(getattr(self._editor.window, "scene_controller", None), "loaded_scene_data", None)
         return list(self._ui_flow._get_problems(scene, self._editor.window))

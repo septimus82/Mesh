@@ -94,7 +94,7 @@ def _apply_hd2d_preset(window: EditorWindow, preset_id: str) -> None:
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
     preset_name = get_hd2d_preset_name(preset_id)
@@ -105,7 +105,7 @@ def _apply_hd2d_preset(window: EditorWindow, preset_id: str) -> None:
     after_settings = new_scene.get("settings") if isinstance(new_scene.get("settings"), dict) else {}
     if before_settings == after_settings:
         return
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
     editor = _get_editor(window)
     if editor is None:
         return
@@ -163,7 +163,7 @@ def _toggle_hd2d_setting(window: EditorWindow, key: str) -> None:
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -180,7 +180,7 @@ def _toggle_hd2d_setting(window: EditorWindow, key: str) -> None:
     if before_settings == after_settings:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     editor = _get_editor(window)
@@ -232,7 +232,7 @@ def _adjust_hd2d_slider(window: EditorWindow, key: str, delta: float) -> None:
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -253,7 +253,7 @@ def _adjust_hd2d_slider(window: EditorWindow, key: str, delta: float) -> None:
     if before_settings == after_settings:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     editor = _get_editor(window)
@@ -320,7 +320,7 @@ def _toggle_entity_hd2d_override(window: EditorWindow, key: str) -> None:
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -339,7 +339,7 @@ def _toggle_entity_hd2d_override(window: EditorWindow, key: str) -> None:
     if new_scene == before_scene:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     marker = getattr(editor, "_mark_dirty", None)
@@ -397,7 +397,7 @@ def _adjust_entity_hd2d_slider(window: EditorWindow, key: str, delta: float) -> 
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -420,7 +420,7 @@ def _adjust_entity_hd2d_slider(window: EditorWindow, key: str, delta: float) -> 
     if new_scene == before_scene:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     marker = getattr(editor, "_mark_dirty", None)
@@ -479,7 +479,7 @@ def _clear_entity_hd2d_override(window: EditorWindow, key: str) -> None:
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -494,7 +494,7 @@ def _clear_entity_hd2d_override(window: EditorWindow, key: str) -> None:
     if new_scene == before_scene:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     marker = getattr(editor, "_mark_dirty", None)
@@ -530,7 +530,7 @@ def _enabled_entity_has_overrides(_controller: Any, window: EditorWindow) -> boo
     sc = window.scene_controller
     if sc is None:
         return False
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return False
     # Get entity dict from scene
@@ -587,7 +587,7 @@ def _copy_entity_hd2d_overrides(window: EditorWindow) -> None:
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -644,7 +644,7 @@ def _paste_entity_hd2d_overrides(window: EditorWindow) -> None:
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -655,7 +655,7 @@ def _paste_entity_hd2d_overrides(window: EditorWindow) -> None:
         _emit_feedback(window, "No changes", severity="warning")
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo
     field_count = count_clipboard_patch_fields(clipboard)
@@ -709,7 +709,7 @@ def _paste_replace_entity_hd2d_overrides(window: EditorWindow) -> None:
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -726,7 +726,7 @@ def _paste_replace_entity_hd2d_overrides(window: EditorWindow) -> None:
         _emit_feedback(window, "No changes", severity="warning")
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push ONE undo entry
     field_count = count_clipboard_patch_fields(clipboard)
@@ -767,7 +767,7 @@ def _clear_all_entity_hd2d_overrides(window: EditorWindow) -> None:
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -793,7 +793,7 @@ def _clear_all_entity_hd2d_overrides(window: EditorWindow) -> None:
     if new_scene == before_scene:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo
     marker = getattr(editor, "_mark_dirty", None)
@@ -858,7 +858,7 @@ def _batch_paste_hd2d_overrides(window: EditorWindow, replace: bool = False) -> 
     sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -887,7 +887,7 @@ def _batch_paste_hd2d_overrides(window: EditorWindow, replace: bool = False) -> 
         _emit_feedback(window, "No changes", severity="warning")
         return
 
-    sc._loaded_scene_data = current_scene
+    sc.loaded_scene_data = current_scene
 
     # Mark dirty and push ONE undo entry
     field_count = count_clipboard_patch_fields(clipboard)

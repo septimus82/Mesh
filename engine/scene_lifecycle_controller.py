@@ -287,7 +287,7 @@ def _same_room(a: str | None, b: str) -> bool:
 
 # What a room entry changes on the controller before its objects are built: put back as it was when the build fails.
 _ROOM_STATE = ("current_scene_path", "loaded_scene_file", "room_path", "_room_session", "_room_idless",
-               "_loaded_scene_data", "_loaded_scene_source_data")
+               "loaded_scene_data", "_loaded_scene_source_data")
 # What a room's top-level ``state`` block replaces (GameStateController.import_state): put back if the room fails.
 _IMPORTED_STATE = ("flags", "counters", "variables", "values", "chapter", "main_quest_id", "playtime_seconds", "level",
                    "xp", "equipment", "perks")
@@ -527,7 +527,7 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     controller.room_entered = not from_save and not (legacy_continue and _same_room(legacy_continue, scene_path)) and (
         left_session is not room_memory.session(controller.window)
         or (checked is None and not _same_room(left_room, controller.room_path)))
-    controller._loaded_scene_data = scene
+    controller.loaded_scene_data = scene
     controller.sensors_runtime.reset()
     # Keep a stable authored copy for debug authoring tools (avoid persisting runtime-only mutations).
     controller._loaded_scene_source_data = copy.deepcopy(scene) if isinstance(scene, dict) else {}
@@ -603,7 +603,7 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     controller._room_player_ids = room_memory.player_ids(all_entities if isinstance(all_entities, list) else [])
     controller._room_fact_ids = room_memory.fact_ids(all_entities if isinstance(all_entities, list) else [])
     for entity in entities_payload:
-        sprite = controller._create_sprite(entity)
+        sprite = controller.create_sprite(entity)
         if not sprite:
             continue
         layer_name = entity.get("layer", "entities")

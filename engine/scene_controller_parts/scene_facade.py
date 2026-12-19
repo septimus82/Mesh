@@ -28,7 +28,7 @@ def _find_spawn_marker(self, spawn_id: str):
 def get_spawn(self, spawn_id: str | None):
     import engine.scene_controller_core as scene_controller_module
 
-    return scene_controller_module._get_spawn_runtime(self._loaded_scene_data, spawn_id)
+    return scene_controller_module._get_spawn_runtime(self.loaded_scene_data, spawn_id)
 
 
 def apply_spawn(self, spawn_id: str | None) -> None:
@@ -43,7 +43,7 @@ def apply_spawn(self, spawn_id: str | None) -> None:
 
     x = spawn.get("x")
     y = spawn.get("y")
-    self._apply_entity_mutation(
+    self.apply_entity_mutation(
         player,
         x=float(x) if x is not None else None,
         y=float(y) if y is not None else None,

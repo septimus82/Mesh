@@ -25,7 +25,7 @@ def _current_scene_data(self: SceneController) -> Dict[str, Any] | None:
     source = getattr(self, "_loaded_scene_source_data", None)
     if isinstance(source, dict):
         return source
-    loaded = getattr(self, "_loaded_scene_data", None)
+    loaded = getattr(self, "loaded_scene_data", None)
     if isinstance(loaded, dict):
         return loaded
     return None

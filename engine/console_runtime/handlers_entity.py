@@ -164,7 +164,7 @@ def handle_spawn(controller: Any, args: list[str]) -> bool:
         "name": f"spawned_{len(list(controller.window.all_sprites))}",
         "layer": "entities",
     }
-    sprite = controller.window.scene_controller._create_sprite(entity)
+    sprite = controller.window.scene_controller._create_sprite(entity)  # (TD2-S5 test test_player_identity_memo.py stubs the private name: T3a keeps it here)
     if sprite:
         controller.window.scene_controller.layers["entities"].append(sprite)
         sprites_changed()  # (it joined after its behaviours were made: who is the player may change)
@@ -194,7 +194,7 @@ def handle_spawn_like(controller: Any, args: list[str]) -> bool:
     new_entity["y"] = y
     new_entity["name"] = f"{new_entity.get('name', 'entity')}_clone"
 
-    new_sprite = controller.window.scene_controller._create_sprite(new_entity)
+    new_sprite = controller.window.scene_controller.create_sprite(new_entity)
     if new_sprite:
         layer_name = find_layer_name(controller, sprite)
         if layer_name in controller.window.scene_controller.layers:
@@ -228,7 +228,7 @@ def _entity_set(controller: Any, args: list[str]) -> None:
         x_value = parse_float(controller, values[0], "x")
         if x_value is None:
             return
-        controller.window.scene_controller._apply_entity_mutation(sprite, x=x_value)
+        controller.window.scene_controller.apply_entity_mutation(sprite, x=x_value)
         controller.log(f"Entity [{index}] x set to {x_value:.1f}")
         return
 
@@ -236,7 +236,7 @@ def _entity_set(controller: Any, args: list[str]) -> None:
         y_value = parse_float(controller, values[0], "y")
         if y_value is None:
             return
-        controller.window.scene_controller._apply_entity_mutation(sprite, y=y_value)
+        controller.window.scene_controller.apply_entity_mutation(sprite, y=y_value)
         controller.log(f"Entity [{index}] y set to {y_value:.1f}")
         return
 
@@ -248,13 +248,13 @@ def _entity_set(controller: Any, args: list[str]) -> None:
         y_value = parse_float(controller, values[1], "y")
         if x_value is None or y_value is None:
             return
-        controller.window.scene_controller._apply_entity_mutation(sprite, x=x_value, y=y_value)
+        controller.window.scene_controller.apply_entity_mutation(sprite, x=x_value, y=y_value)
         controller.log(f"Entity [{index}] position set to ({x_value:.1f}, {y_value:.1f})")
         return
 
     if field == "tag":
         tag_value = normalize_tag_value(values[0])
-        controller.window.scene_controller._apply_entity_mutation(sprite, tag=tag_value)
+        controller.window.scene_controller.apply_entity_mutation(sprite, tag=tag_value)
         display = tag_value if tag_value is not None else "<none>"
         controller.log(f"Entity [{index}] tag set to {display}")
         return
@@ -263,7 +263,7 @@ def _entity_set(controller: Any, args: list[str]) -> None:
         scale_value = parse_float(controller, values[0], "scale")
         if scale_value is None:
             return
-        controller.window.scene_controller._apply_entity_mutation(sprite, scale=scale_value)
+        controller.window.scene_controller.apply_entity_mutation(sprite, scale=scale_value)
         controller.log(f"Entity [{index}] scale set to {scale_value:.3f}")
         return
 

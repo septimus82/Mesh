@@ -120,7 +120,7 @@ class EditorAlignController:
                 # Update entity data
                 sc = getattr(self.editor.window, "scene_controller", None)
                 if sc:
-                    sc._apply_entity_mutation(sprite, x=spec.after_x, y=spec.after_y)
+                    sc.apply_entity_mutation(sprite, x=spec.after_x, y=spec.after_y)
 
         # Push undo command
         cmd = AlignEntitiesCommand(operation=operation, moves=tuple(moves))

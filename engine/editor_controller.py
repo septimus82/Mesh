@@ -1040,7 +1040,7 @@ class EditorModeController:
 
     def _apply_background_planes_payload(self, planes: Any) -> None:
         sc = getattr(self.window, "scene_controller", None)
-        scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
         if not isinstance(scene, dict):
             return
         if not isinstance(planes, list):
@@ -1076,10 +1076,10 @@ class EditorModeController:
         # Remove from scene data
         sc = getattr(self.window, "scene_controller", None)
         if sc is not None:
-            scene_data = getattr(sc, "_loaded_scene_data", None)
+            scene_data = getattr(sc, "loaded_scene_data", None)
             if isinstance(scene_data, dict):
                 new_scene = remove_alt_drag_duplicates(scene_data, alt_cmd)
-                sc._loaded_scene_data = new_scene
+                sc.loaded_scene_data = new_scene
 
     def _apply_alt_drag_duplicate_cmd(self, cmd: Dict[str, Any]) -> None:
         """Apply an alt-drag duplicate command (redo).
@@ -1272,7 +1272,7 @@ class EditorModeController:
         return self.hierarchy.commit_hierarchy_rename()
 
     def _apply_entity_rename(self, sprite: optional_arcade.arcade.Sprite, new_name: str) -> None:
-        entity_data = self.window.scene_controller._ensure_entity_data_dict(sprite)
+        entity_data = self.window.scene_controller.entities.ensure_entity_data_dict(sprite)
         entity_data["name"] = new_name
         setattr(sprite, "mesh_entity_data", entity_data)
         setattr(sprite, "mesh_name", new_name)

@@ -21,7 +21,7 @@ def _handle_tile_paint_toggle(window: Any) -> bool:
     state.enabled = not bool(getattr(state, "enabled", False))
     if state.enabled and not str(getattr(state, "layer_id", "") or "").strip():
         sc = window.scene_controller
-        scene_payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        scene_payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
         tilemap_value = scene_payload.get("tilemap") if isinstance(scene_payload, dict) else None
         tilemap_payload = tilemap_value if isinstance(tilemap_value, dict) else {}
 

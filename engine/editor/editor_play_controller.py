@@ -170,7 +170,7 @@ class EditorPlayController:
         if player is None:
             return
         cam_x, cam_y = self._get_camera_center()
-        mutator = getattr(scene_controller, "_apply_entity_mutation", None)
+        mutator = getattr(scene_controller, "apply_entity_mutation", None)
         if callable(mutator):
             mutator(player, x=cam_x, y=cam_y)
             return

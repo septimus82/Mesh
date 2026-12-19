@@ -19,7 +19,7 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
 
     authored_payload = getattr(controller, "_loaded_scene_source_data", None)
     if not isinstance(authored_payload, dict):
-        authored_payload = getattr(controller, "_loaded_scene_data", {})
+        authored_payload = getattr(controller, "loaded_scene_data", {})
 
     # Start from the authored scene, not the runtime scene. Runtime scene data can
     # contain resolved encounter placeholders, injected lighting state, and other
@@ -367,7 +367,7 @@ def restore_player_state(controller: SceneController, snapshot: dict[str, Any] |
         return
     position = snapshot.get("position")
     if isinstance(position, (tuple, list)) and len(position) == 2:
-        controller._apply_entity_mutation(player, x=float(position[0]), y=float(position[1]))
+        controller.apply_entity_mutation(player, x=float(position[0]), y=float(position[1]))
 
 
 def snapshot_camera_state(controller: SceneController) -> dict[str, Any] | None:

@@ -188,7 +188,7 @@ def _handle_entity_paint_persist(window: Any, entity_state: Any, *, validate_onl
 
     sc = window.scene_controller
     authored_fn = getattr(sc, "get_authored_scene_payload", None) if sc is not None else None
-    scene_payload = authored_fn() if callable(authored_fn) else (getattr(sc, "_loaded_scene_data", None) if sc is not None else None)
+    scene_payload = authored_fn() if callable(authored_fn) else (getattr(sc, "loaded_scene_data", None) if sc is not None else None)
     scene_path = str(getattr(sc, "current_scene_path", "") or "").strip()
 
     if not isinstance(scene_payload, dict) or not scene_path:

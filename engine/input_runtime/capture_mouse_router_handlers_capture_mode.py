@@ -101,7 +101,7 @@ def _handle_capture_mode_mouse_scroll(window: Any, event: MouseEvent) -> bool:
         return True
 
     sc = window.scene_controller
-    payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(payload, dict):
         return True
 

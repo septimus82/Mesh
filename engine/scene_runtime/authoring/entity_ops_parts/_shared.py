@@ -161,7 +161,7 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
     runtime_scene: Dict[str, Any] = copy.deepcopy(authored_payload)
     controller._background_layers = parse_background_layers(runtime_scene)
     controller._apply_theme_runtime(runtime_scene)
-    controller._loaded_scene_data = runtime_scene
+    controller.loaded_scene_data = runtime_scene
     controller.scene_settings = runtime_scene.get("settings", {}) if isinstance(runtime_scene.get("settings"), dict) else {}
 
     controller._scene_index = None
@@ -200,7 +200,7 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
         for entity in entities_payload:
             if not isinstance(entity, dict):
                 continue
-            sprite = controller._create_sprite(entity)
+            sprite = controller.create_sprite(entity)
             if not sprite:
                 continue
             layer_name = entity.get("layer", "entities")
@@ -228,7 +228,7 @@ def debug_find_sprite_by_entity_id(controller: "SceneController", entity_id: str
 
 def _debug_iter_authoring_payloads(controller: "SceneController") -> list[Dict[str, Any]]:
     out: list[Dict[str, Any]] = []
-    loaded_scene = getattr(controller, "_loaded_scene_data", None)
+    loaded_scene = getattr(controller, "_loaded_scene_data", None)  # (TD2-S5 test test_player_identity_memo.py stubs the private name: T3a keeps it here)
     if isinstance(loaded_scene, dict):
         out.append(loaded_scene)
     authored_scene = getattr(controller, "_loaded_scene_source_data", None)

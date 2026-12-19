@@ -60,7 +60,7 @@ class EditorPrefabController:
             return False
         entity = self._editor.selected_entity
         entity_name = getattr(entity, "mesh_name", "")
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         base_entity, override_paths = self.prefab_override_info(entity_data)
         if base_entity is None:
             self._editor.set_status("Reset override: no prefab for selection")
@@ -116,7 +116,7 @@ class EditorPrefabController:
             return False
         entity = self._editor.selected_entity
         entity_name = getattr(entity, "mesh_name", "")
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         base_entity, override_paths = self.prefab_override_info(entity_data)
         if base_entity is None:
             self._editor.set_status("Reset overrides: no prefab for selection")
@@ -216,7 +216,7 @@ class EditorPrefabController:
     def entity_panels_prefab_override_rows(self) -> list[DiffRow]:
         if not self._editor.selected_entity:
             return []
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(self._editor.selected_entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(self._editor.selected_entity)
         return self.prefab_variant_override_rows(entity_data)
 
     def prefab_override_base_value(self, base_entity: dict[str, Any], key: str) -> tuple[bool, Any]:
@@ -244,7 +244,7 @@ class EditorPrefabController:
         *,
         present: bool,
     ) -> None:
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(sprite)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(sprite)
         normalized = str(key or "")
         lower_key = normalized.lower()
 
@@ -254,27 +254,27 @@ class EditorPrefabController:
 
         if lower_key == "x":
             try:
-                self._editor.window.scene_controller._apply_entity_mutation(sprite, x=float(value))
+                self._editor.window.scene_controller.apply_entity_mutation(sprite, x=float(value))
             except Exception:  # noqa: BLE001  # REASON: editor fallback isolation
                 _log_swallow("EPFB-001", "engine/editor/editor_prefab_controller.py blanket swallow", once=True)
                 return
             return
         if lower_key == "y":
             try:
-                self._editor.window.scene_controller._apply_entity_mutation(sprite, y=float(value))
+                self._editor.window.scene_controller.apply_entity_mutation(sprite, y=float(value))
             except Exception:  # noqa: BLE001  # REASON: editor fallback isolation
                 _log_swallow("EPFB-002", "engine/editor/editor_prefab_controller.py blanket swallow", once=True)
                 return
             return
         if lower_key == "scale":
             try:
-                self._editor.window.scene_controller._apply_entity_mutation(sprite, scale=float(value))
+                self._editor.window.scene_controller.apply_entity_mutation(sprite, scale=float(value))
             except Exception:  # noqa: BLE001  # REASON: editor fallback isolation
                 _log_swallow("EPFB-003", "engine/editor/editor_prefab_controller.py blanket swallow", once=True)
                 return
             return
         if lower_key == "tag":
-            self._editor.window.scene_controller._apply_entity_mutation(sprite, tag=str(value or ""))
+            self._editor.window.scene_controller.apply_entity_mutation(sprite, tag=str(value or ""))
             return
         if lower_key in {"rotation", "rotation_deg"}:
             try:
@@ -310,7 +310,7 @@ class EditorPrefabController:
         if not isinstance(key, str) or not key.strip():
             return
 
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         override_present = cmd.get("before_override_present") if use_before else cmd.get("after_override_present")
         override_value = cmd.get("before_override") if use_before else cmd.get("after_override")
 
@@ -339,7 +339,7 @@ class EditorPrefabController:
         if not isinstance(overrides, dict):
             overrides = {}
 
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         if overrides:
             entity_data["prefab_overrides"] = overrides
         else:
@@ -357,7 +357,7 @@ class EditorPrefabController:
     def entity_panels_apply_prefab_override(self, key: str, value: Any) -> bool:
         if not self._editor.selected_entity:
             return False
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(self._editor.selected_entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(self._editor.selected_entity)
         base_entity = self._editor._get_prefab_base_entity(entity_data)
         if base_entity is None:
             return False
@@ -399,7 +399,7 @@ class EditorPrefabController:
     def entity_panels_revert_prefab_override(self, row: DiffRow) -> bool:
         if not self._editor.selected_entity:
             return False
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(self._editor.selected_entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(self._editor.selected_entity)
         base_entity = self._editor._get_prefab_base_entity(entity_data)
         if base_entity is None:
             return False
@@ -448,7 +448,7 @@ class EditorPrefabController:
     def entity_panels_clear_prefab_overrides(self) -> bool:
         if not self._editor.selected_entity:
             return False
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(self._editor.selected_entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(self._editor.selected_entity)
         overrides = entity_data.get("prefab_overrides")
         if not isinstance(overrides, dict) or not overrides:
             return False
@@ -564,7 +564,7 @@ class EditorPrefabController:
         if not self._editor.selected_entity:
             return False
         entity = self._editor.selected_entity
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         prefab_id = entity_data.get("prefab_id")
         if not isinstance(prefab_id, str) or not prefab_id.strip():
             self._editor.set_status("Promote shapes: selected entity has no prefab")
@@ -627,7 +627,7 @@ class EditorPrefabController:
         if not self._editor.selected_entity:
             return False
         entity = self._editor.selected_entity
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         prefab_id = entity_data.get("prefab_id")
         if not isinstance(prefab_id, str) or not prefab_id.strip():
             action = "Apply missing" if only_missing else "Reset"

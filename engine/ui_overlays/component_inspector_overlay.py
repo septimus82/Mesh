@@ -148,7 +148,7 @@ class ComponentInspectorOverlay(UIElement):
             return None
 
         # Try to get entity JSON from scene data
-        loaded_data = getattr(scene_controller, "_loaded_scene_data", None)
+        loaded_data = getattr(scene_controller, "loaded_scene_data", None)
         if not isinstance(loaded_data, dict):
             return None
 

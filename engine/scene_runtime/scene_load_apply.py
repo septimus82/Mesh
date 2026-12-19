@@ -11,7 +11,7 @@ from engine.tilemap import TilemapInstance
 
 
 def get_loaded_scene_payload(controller: Any) -> Dict[str, Any]:
-    return cast(Dict[str, Any], controller._loaded_scene_data)
+    return cast(Dict[str, Any], controller.loaded_scene_data)
 
 
 def get_authored_scene_payload(controller: Any, *, authoring_runtime: Any = _authoring_runtime) -> Dict[str, Any]:

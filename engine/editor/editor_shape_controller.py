@@ -189,7 +189,7 @@ class EditorShapeController:
         key: str,
         points: List[tuple[float, float]],
     ) -> None:
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         if points:
             entity_data[key] = [[float(x), float(y)] for x, y in points]
         else:
