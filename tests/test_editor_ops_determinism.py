@@ -28,7 +28,11 @@ class _StubSprite:
 
 
 class _StubSceneController:
-    def _ensure_entity_data_dict(self, sprite: _StubSprite) -> dict[str, Any]:
+    @property
+    def entities(self):  # (callers reach the entity store: its ensure_entity_data_dict is this stub's)
+        return self
+
+    def ensure_entity_data_dict(self, sprite: _StubSprite) -> dict[str, Any]:
         return sprite.mesh_entity_data
 
     def _ensure_behaviour_config_root(self, entity_data: dict[str, Any]) -> dict[str, Any]:

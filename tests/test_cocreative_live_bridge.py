@@ -117,7 +117,7 @@ def test_live_add_entity_from_prefab_forwards_to_running_editor_without_file_wri
         assert result["mode"] == "live_editor"
         assert len(scene_controller.all_sprites) == 1
         assert "bridge_crate" in _entity_names(scene_controller.build_scene_snapshot(compact=False))
-        assert scene_controller._loaded_scene_data["entities"][0]["name"] == "bridge_crate"
+        assert scene_controller.loaded_scene_data["entities"][0]["name"] == "bridge_crate"
         assert len(controller.undo.undo_stack) == 1
         assert controller.undo.undo_stack[0]["type"] == "ApplyAIOpBatch"
         assert not (tmp_path / "scenes" / "live.json").exists()
@@ -264,7 +264,7 @@ def test_live_stage_accept_yardstick_batch_over_transport_is_one_undoable_comman
         assert staged["dry_run"]["ok"] is True
         assert "bridge_guard" in staged["preview"]
         assert len(scene_controller.all_sprites) == 0
-        assert scene_controller._loaded_scene_data["entities"] == []
+        assert scene_controller.loaded_scene_data["entities"] == []
 
         accepted = _accept_with_drain(controller, bridge, tmp_path, staged["proposal_id"])
 
@@ -279,7 +279,7 @@ def test_live_stage_accept_yardstick_batch_over_transport_is_one_undoable_comman
 
         assert controller.undo.undo() is True
         assert len(scene_controller.all_sprites) == 0
-        assert scene_controller._loaded_scene_data["entities"] == []
+        assert scene_controller.loaded_scene_data["entities"] == []
         assert "bridge_guard" not in _entity_names(scene_controller.build_scene_snapshot(compact=False))
     finally:
         bridge.stop()
@@ -298,7 +298,7 @@ def test_live_reject_proposal_over_transport_drops_without_mutation(tmp_path: Pa
 
         assert rejected["ok"] is True
         assert len(scene_controller.all_sprites) == 0
-        assert scene_controller._loaded_scene_data["entities"] == []
+        assert scene_controller.loaded_scene_data["entities"] == []
         assert controller.undo.undo_stack == []
         assert controller.content_revision == revision
 

@@ -113,7 +113,7 @@ def test_load_scene_leaves_out_remembered_objects_and_applies_a_loaded_saves_obj
         window=SimpleNamespace(scene_loader=SimpleNamespace(load_scene=lambda _p, **_k: scene, last_saved_from=saved_from),
                                game_state_controller=state, clear_input_locks=lambda: None, get_flag=lambda *_a, **_k: False,
                                save_manager=SimpleNamespace(save_dir="saves")),
-        layers={"entities": []}, entities=Entities(), _create_sprite=create, all_sprites=[],
+        layers={"entities": []}, entities=Entities(), create_sprite=create, all_sprites=[],
         _pending_saved_entities=[{"entity_id": "Npc", "x": 1.0, "y": 2.0}],
         sensors_runtime=SimpleNamespace(reset=lambda: None), _clear_scene_event_subscriptions=lambda: None,
         _apply_theme_runtime=lambda _s: None, _find_player_sprite=lambda: None, _rebuild_ui_for_scene=lambda: None,

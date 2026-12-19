@@ -162,7 +162,7 @@ class TestApplyPreset:
 
 class _StubSceneController:
     def __init__(self, payload: dict[str, Any]) -> None:
-        self._loaded_scene_data = payload
+        self.loaded_scene_data = payload
 
 
 class _StubEditor:

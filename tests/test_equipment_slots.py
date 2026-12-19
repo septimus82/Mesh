@@ -272,7 +272,7 @@ def test_combat_weapon_bonus_comes_from_weapon_kind_slot() -> None:
     gs.equip_item("bow")
     assert gs.get_equipment()["weapon_1"] == "bow"
     made: list[dict[str, Any]] = []
-    scene = SimpleNamespace(_create_sprite=lambda data: made.append(data), add_sprite_to_layer=lambda *a: None)
+    scene = SimpleNamespace(create_sprite=lambda data: made.append(data), add_sprite_to_layer=lambda *a: None)
     window = SimpleNamespace(game_state_controller=gs, scene_controller=scene, engine_config=None)
     player = SimpleNamespace(mesh_tag="player", mesh_name="P", center_x=0.0, center_y=0.0)
     Combat(cast(Any, player), cast(Any, window), damage=2.0, range=10.0)._spawn_hitbox()

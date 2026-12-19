@@ -215,7 +215,7 @@ def single_player(world: World | None, room: SceneRoom, actor_at: tuple[float, f
                                        mesh_entity_data=data, remove_from_sprite_lists=lambda: None))
         return spawned[-1]
 
-    hits.scene_controller = SimpleNamespace(_create_sprite=create, add_sprite_to_layer=lambda *_a: None,
+    hits.scene_controller = SimpleNamespace(create_sprite=create, add_sprite_to_layer=lambda *_a: None,
                                             all_sprites=[actor, enemy])
     assert Combat(actor, hits, damage=1.0, range=room.reach, hitbox_size=room.hitbox, cooldown=1.0).attack()
     (hitbox,) = spawned
@@ -340,7 +340,7 @@ def hurt(world: World | None, room: SceneRoom, actor_at: tuple[float, float, flo
         spawned[-1].config = data["behaviour_config"]["Projectile"]
         return spawned[-1]
 
-    window.scene_controller = SimpleNamespace(_create_sprite=create, add_sprite_to_layer=lambda *_a: None,
+    window.scene_controller = SimpleNamespace(create_sprite=create, add_sprite_to_layer=lambda *_a: None,
                                               all_sprites=[actor, enemy])
     Shooter(actor, window, target_tag="enemy", damage=1.0)._spawn_projectile(0.0)
     (shot,) = spawned
@@ -461,7 +461,7 @@ def test_the_hitbox_asks_the_attackers_level_as_it_stands_each_tick(room: SceneR
     enemy.mesh_behaviours_runtime = [health]
     made: list[Any] = []
     hits.scene_controller = SimpleNamespace(
-        _create_sprite=lambda data: made.append(SimpleNamespace(center_x=data["x"], center_y=data["y"],
+        create_sprite=lambda data: made.append(SimpleNamespace(center_x=data["x"], center_y=data["y"],
                                                                 width=room.hitbox, height=room.hitbox,
                                                                 mesh_entity_data=data, mesh_tag="",
                                                                 remove_from_sprite_lists=lambda: None)) or made[-1],
@@ -619,7 +619,7 @@ def test_a_refused_drop_lies_on_the_level_its_enemy_fell_on(room: SceneRoom, wor
     state = SimpleNamespace(values={"inventory": {"items": {potion.id: 10}}})
     window = SimpleNamespace(event_bus=None, player_hud=None, console_log=ignore,
                              game_state_controller=SimpleNamespace(state=state, add_counter=ignore),
-                             scene_controller=SimpleNamespace(_create_sprite=create, entities=SimpleNamespace(
+                             scene_controller=SimpleNamespace(create_sprite=create, entities=SimpleNamespace(
                                  enqueue_spawn=ignore, apply_pending_ops=ignore)))
     table = DropTable(enemy, window, drops=[{"item_id": potion.id, "quantity": 3}], match_self=False)
     table._on_event(SimpleNamespace(payload={}))

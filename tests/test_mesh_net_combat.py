@@ -77,7 +77,7 @@ def single_player_hits(room: SceneRoom, path: list[tuple[tuple[float, float], tu
                                     mesh_entity_data=data, mesh_tag="", remove_from_sprite_lists=lambda: None))
         return made[-1]
 
-    window.scene_controller = SimpleNamespace(_create_sprite=create, add_sprite_to_layer=lambda *_a: None,
+    window.scene_controller = SimpleNamespace(create_sprite=create, add_sprite_to_layer=lambda *_a: None,
                                               all_sprites=[actor, target])
     combat = Combat(actor, window, damage=1.0, range=room.reach, hitbox_size=room.hitbox, cooldown=1.0)
     assert combat.attack()

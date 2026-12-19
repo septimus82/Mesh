@@ -80,7 +80,7 @@ def test_provider_passes_planes_context_to_suggestions(monkeypatch: pytest.Monke
         entity_paint_state=None,
         tile_paint_state=None,
         scene_controller=SimpleNamespace(
-            _loaded_scene_data={
+            loaded_scene_data={
                 "background_planes": [
                     {"id": "plane_003"},
                     {"id": "plane_001"},

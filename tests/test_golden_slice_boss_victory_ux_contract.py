@@ -26,7 +26,7 @@ class StubHUD:
 class StubSceneController:
     def __init__(self, scene_id: str, scene_data: dict) -> None:
         self.current_scene_path = scene_id
-        self._loaded_scene_data = scene_data
+        self.loaded_scene_data = scene_data
 
 class StubWindow:
     def __init__(self, scene_id: str, scene_data: dict) -> None:

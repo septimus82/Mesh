@@ -24,14 +24,18 @@ class _StubSprite(SimpleNamespace):
 
 class _StubSceneController:
     def __init__(self, payload: dict, sprites: list[_StubSprite], scene_path: str) -> None:
-        self._loaded_scene_data = payload
+        self.loaded_scene_data = payload
         self.current_scene_path = scene_path
         self.all_sprites = sprites
 
-    def _ensure_entity_data_dict(self, sprite: _StubSprite) -> dict:
+    @property
+    def entities(self) -> "_StubSceneController":  # (callers reach the entity store; its ensure_entity_data_dict is this stub's)
+        return self
+
+    def ensure_entity_data_dict(self, sprite: _StubSprite) -> dict:
         return sprite.mesh_entity_data
 
-    def _apply_entity_mutation(
+    def apply_entity_mutation(
         self,
         sprite: _StubSprite,
         *,
@@ -53,7 +57,7 @@ class _StubSceneController:
             sprite.mesh_entity_data["tag"] = tag
 
     def build_scene_snapshot(self) -> dict:
-        return self._loaded_scene_data
+        return self.loaded_scene_data
 
 
 def _build_controller(payload: dict, scene_path: str, monkeypatch) -> tuple[EditorModeController, _StubSprite]:

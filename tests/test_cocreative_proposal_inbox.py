@@ -72,7 +72,7 @@ def _install_creator_door_entity(controller: Any) -> dict[str, Any]:
             }
         },
     }
-    scene_controller._loaded_scene_data["entities"].append(door)
+    scene_controller.loaded_scene_data["entities"].append(door)
     scene_controller.add_sprite_to_layer(_FakeSprite(door))
     return door
 
@@ -128,7 +128,7 @@ def test_proposal_inbox_lists_two_staged_bridge_proposals_without_mutation(tmp_p
         assert "inbox_guard_a" in pending[0]["preview_summary"]
         assert "inbox_guard_b" in pending[1]["preview_summary"]
         assert len(scene_controller.all_sprites) == 0
-        assert scene_controller._loaded_scene_data["entities"] == []
+        assert scene_controller.loaded_scene_data["entities"] == []
         assert controller.undo.undo_stack == []
     finally:
         bridge.stop()
@@ -176,7 +176,7 @@ def test_proposal_inbox_reject_drops_without_mutation_or_undo(tmp_path: Path) ->
         assert result["ok"] is True
         assert inbox.list_pending() == []
         assert len(scene_controller.all_sprites) == 0
-        assert scene_controller._loaded_scene_data["entities"] == []
+        assert scene_controller.loaded_scene_data["entities"] == []
         assert controller.undo.undo_stack == []
         assert controller.content_revision == revision
     finally:
@@ -261,7 +261,7 @@ def test_ai_proposals_reject_click_dispatches_through_editor_mouse_router(
         assert handled is True
         assert controller.proposal_inbox.list_pending() == []
         assert len(scene_controller.all_sprites) == 0
-        assert scene_controller._loaded_scene_data["entities"] == []
+        assert scene_controller.loaded_scene_data["entities"] == []
         assert controller.undo.undo_stack == []
         assert controller.content_revision == revision
     finally:
@@ -475,7 +475,7 @@ def test_ai_proposals_stale_accept_click_is_fail_closed(
         _add_entity(controller, "human_edit")
         revision = controller.content_revision
         sprite_count = len(scene_controller.all_sprites)
-        entity_payload = list(scene_controller._loaded_scene_data["entities"])
+        entity_payload = list(scene_controller.loaded_scene_data["entities"])
 
         overlay.draw()
         x, y = _button_center(overlay, staged["proposal_id"], "accept")
@@ -484,7 +484,7 @@ def test_ai_proposals_stale_accept_click_is_fail_closed(
         assert handled is True
         assert len(controller.proposal_inbox.list_pending()) == 1
         assert len(scene_controller.all_sprites) == sprite_count
-        assert scene_controller._loaded_scene_data["entities"] == entity_payload
+        assert scene_controller.loaded_scene_data["entities"] == entity_payload
         assert controller.content_revision == revision
         assert "stale_click_guard" not in _entity_names(scene_controller.build_scene_snapshot(compact=False))
     finally:
