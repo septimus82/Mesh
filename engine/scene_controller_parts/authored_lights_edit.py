@@ -17,18 +17,36 @@ load the theme's ambient light is no longer injected and the room looks differen
 from __future__ import annotations
 
 import copy
+import logging
 from typing import Any, Callable
 
+logger = logging.getLogger(__name__)
 
-def _has_authored_edit(sc: Any) -> bool:
+
+def has_authored_edit(sc: Any) -> bool:
     # (a scene-controller stub in an older test has no authored copy: nothing to bring along)
     return sc is not None and callable(getattr(sc, "apply_authored_edit", None)) and isinstance(
         getattr(sc, "_loaded_scene_source_data", None), dict)
 
 
+def _skip(what: str) -> None:
+    logger.debug("authored copy not edited (%s): the scene controller has no authored copy (a stub)", what)
+
+
+def authored_light_at(sc: Any, index: Any, n: int) -> dict[str, Any] | None:
+    """The authored light for runtime index ``index`` (None for an injected entry or when there is none)."""
+    if not has_authored_edit(sc) or not isinstance(index, int) or index < n:
+        return None
+    lights = sc._loaded_scene_source_data.get("lights")
+    i = index - n
+    if isinstance(lights, list) and 0 <= i < len(lights) and isinstance(lights[i], dict):
+        return lights[i]
+    return None
+
+
 def injected_light_count(sc: Any) -> int:
     """How many entries at the front of the runtime lights the authored copy does not have (see the module doc)."""
-    if not _has_authored_edit(sc):
+    if not has_authored_edit(sc):
         return 0
     runtime = sc.loaded_scene_data.get("lights") if isinstance(sc.loaded_scene_data, dict) else None
     authored = sc._loaded_scene_source_data.get("lights")
@@ -37,7 +55,7 @@ def injected_light_count(sc: Any) -> int:
 
 def authored_lights_absent(sc: Any) -> bool:
     """Whether the authored copy has no ``lights`` key (recorded in an add command so its undo can restore that)."""
-    return _has_authored_edit(sc) and "lights" not in sc._loaded_scene_source_data
+    return has_authored_edit(sc) and "lights" not in sc._loaded_scene_source_data
 
 
 def _edit_list(sc: Any, key: str, mutate: Callable[[list[Any]], None]) -> None:
@@ -52,7 +70,8 @@ def _edit_list(sc: Any, key: str, mutate: Callable[[list[Any]], None]) -> None:
 def route_light_command(sc: Any, cmd: dict[str, Any], *, undo: bool, n: int) -> None:
     """Replay a light command (AddLight, DeleteLight, EditLight, MoveLight) or its inverse (``undo``) on the authored
     lights. ``n`` is ``injected_light_count`` taken before the runtime edit."""
-    if not _has_authored_edit(sc):
+    if not has_authored_edit(sc):
+        _skip("light command")
         return
     recorded = cmd.get("authored_light_offset")  # (n when the command was made: the history is a stack, so it still holds)
     if isinstance(recorded, int):
@@ -66,7 +85,9 @@ def route_light_command(sc: Any, cmd: dict[str, Any], *, undo: bool, n: int) -> 
     i = index - n
 
     def add(work: list[Any]) -> None:
-        light = cmd.get("light")
+        # an undo of a delete restores the AUTHORED entry recorded at delete time, never the runtime copy (which may
+        # carry runtime-only changes such as ``enabled``)
+        light = cmd.get("authored_light") if undo and "authored_light" in cmd else cmd.get("light")
         if isinstance(light, dict):
             work.insert(min(i, len(work)), copy.deepcopy(light))
 
@@ -74,10 +95,13 @@ def route_light_command(sc: Any, cmd: dict[str, Any], *, undo: bool, n: int) -> 
         if 0 <= i < len(work):
             work.pop(i)
 
-    def put(field: str, value: Any) -> Callable[[list[Any]], None]:
+    def put(field: str, value: Any, drop: bool = False) -> Callable[[list[Any]], None]:
         def mutate(work: list[Any]) -> None:
             if 0 <= i < len(work) and isinstance(work[i], dict):
-                work[i][field] = copy.deepcopy(value)
+                if drop:
+                    work[i].pop(field, None)  # the authored light never had this field: undo takes it away again
+                else:
+                    work[i][field] = copy.deepcopy(value)
         return mutate
 
     def move(pos: Any) -> Callable[[list[Any]], None]:
@@ -94,7 +118,8 @@ def route_light_command(sc: Any, cmd: dict[str, Any], *, undo: bool, n: int) -> 
     elif ctype == "DeleteLight":
         _edit_list(sc, "lights", add if undo else remove)
     elif ctype == "EditLight" and isinstance(cmd.get("field"), str):
-        _edit_list(sc, "lights", put(cmd["field"], cmd.get("before" if undo else "after")))
+        _edit_list(sc, "lights", put(cmd["field"], cmd.get("before" if undo else "after"),
+                                     drop=undo and bool(cmd.get("before_absent"))))
     elif ctype == "MoveLight":
         _edit_list(sc, "lights", move(cmd.get("from" if undo else "to")))
 
@@ -105,7 +130,8 @@ def route_occluder_command(sc: Any, cmd: dict[str, Any], *, apply: Callable[[dic
     occluders with the editor's ``apply_occluder_command`` (``apply``: the runtime scene core does not import the editor
     modules). There is no injection for occluders: indexes are the same in both copies. ``drop_if_empty``: an undo of
     the first polygon in a room that had no ``occluders`` key removes the key again."""
-    if not _has_authored_edit(sc):
+    if not has_authored_edit(sc):
+        _skip("occluder command")
         return
     _edit_list(sc, "occluders", lambda work: apply({"occluders": work}, cmd))
     authored = sc._loaded_scene_source_data

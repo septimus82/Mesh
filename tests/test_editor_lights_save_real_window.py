@@ -23,12 +23,13 @@ pytestmark = [pytest.mark.integration,
                                  reason="opens real hidden windows: the gpu lane runs this on MESH_GL_SMOKE=1")]
 
 HERO = {"id": "hero", "name": "Hero", "x": 50, "y": 50, "sprite": "assets/placeholder.png"}
-# (every field an undo restores is present: the editor's own undo sets the stored "before", so a light that lacks one
-# would come back with it set, in the editor and in the file alike)
+# (LIGHT_A/LIGHT_B carry the fields the editor's keys edit; LIGHT_BARE lacks them: undo of an edit of a field the file
+# never had must take it away again, not write the editor's default)
 LIGHT_A = {"x": 40.0, "y": 40.0, "radius": 100.0, "color": "#ffffff", "intensity": 1.0, "mode": "soft",
            "flicker_enabled": False}
 LIGHT_B = {"x": 200.0, "y": 120.0, "radius": 80.0, "color": "#ffffff", "intensity": 0.8, "mode": "soft",
            "flicker_enabled": False}
+LIGHT_BARE = {"x": 40.0, "y": 40.0, "radius": 100.0, "color": "#ffffff"}
 SQUARE = [[10.0, 10.0], [60.0, 10.0], [60.0, 60.0], [10.0, 60.0]]
 OCC = {"id": "occ_1", "type": "poly", "points": SQUARE}
 
@@ -257,6 +258,92 @@ def test_drag_an_occluder_vertex_undo_redo_reach_the_file(ed: Ed) -> None:
 
     start, edited = _wysiwyg(ed, edit, "occluders")
     assert edited["occluders"][0]["points"][0] == ed.sc.loaded_scene_data["occluders"][0]["points"][0]
+
+
+def _property(ed: Ed, name: str) -> None:
+    ed.editor.light_property_index = [p["name"] for p in ed.editor._light_property_defs].index(name)
+
+
+def test_undo_of_an_edit_of_a_field_the_file_never_had_removes_it_again(ed: Ed) -> None:
+    ed.open(_room(lights=[dict(LIGHT_BARE)]))
+    ed.lights_tool()
+    _property(ed, "flicker_speed")
+
+    def edit() -> None:
+        ed.select_light(0)
+        ed.key(ed.key_.RIGHT)
+
+    start, edited = _wysiwyg(ed, edit, "lights")
+    assert "flicker_speed" not in start["lights"][0] and "flicker_speed" in edited["lights"][0]
+
+
+def test_undo_of_a_cookie_cycle_on_a_light_without_one_removes_the_field_again(ed: Ed) -> None:
+    ed.open(_room(lights=[dict(LIGHT_BARE)]))
+    ed.lights_tool()
+
+    def edit() -> None:
+        ed.select_light(0)
+        ed.key(ed.key_.K)
+
+    start, edited = _wysiwyg(ed, edit, "lights")
+    assert "cookie_id" not in start["lights"][0] and "cookie_id" in edited["lights"][0]
+
+
+@pytest.mark.parametrize("name", ["radius_px", "flicker_speed"])
+def test_reset_to_default_with_r_undo_redo_reach_the_file(ed: Ed, name: str) -> None:
+    ed.open(_room(lights=[{**LIGHT_BARE, "radius": 150.0, "flicker_speed": 3.0}]))
+    ed.lights_tool()
+    _property(ed, name)
+
+    def edit() -> None:
+        ed.select_light(0)
+        ed.key(ed.key_.R)
+
+    start, edited = _wysiwyg(ed, edit, "lights")
+    assert edited["lights"][0] != start["lights"][0]
+
+
+def test_undo_of_a_light_delete_restores_the_authored_light_not_the_runtime_one(ed: Ed) -> None:
+    ed.open(_room(lights=[dict(LIGHT_A), dict(LIGHT_B)]))
+    ed.lights_tool()
+    start = ed.save()
+    ed.sc.loaded_scene_data["lights"][0]["enabled"] = False  # a runtime-only change (toggle_scene_lights does this)
+    ed.select_light(0)
+    ed.key(ed.key_.DELETE)
+    deleted = ed.save()
+    assert [x["x"] for x in deleted["lights"]] == [200.0]
+    ed.undo()
+    assert _same(ed.save(), start), "the runtime-only change reached the file through the undo of a delete"
+    assert ed.sc.loaded_scene_data["lights"][0].get("enabled") is False, "the editor's own undo changed behaviour"
+    ed.redo()
+    assert _same(ed.save(), deleted)
+
+
+def test_undo_of_an_occluder_delete_restores_the_authored_occluder_not_the_runtime_one(ed: Ed) -> None:
+    _with_occluder(ed)
+    start = ed.save()
+    ed.sc.loaded_scene_data["occluders"][0]["runtime_only"] = True
+    ed.editor.occluder_selection = 0
+    assert ed.editor.lights.delete_selected_occluder() is True
+    deleted = ed.save()
+    assert deleted["occluders"] == []
+    ed.undo()
+    assert _same(ed.save(), start), "a runtime-only change reached the file through the undo of an occluder delete"
+    ed.redo()
+    assert _same(ed.save(), deleted)
+
+
+def test_undo_of_the_first_add_keeps_a_lights_key_the_room_really_had(ed: Ed) -> None:
+    ed.open(_room(lights=[]))
+    ed.lights_tool()
+    start, edited = _wysiwyg(ed, lambda: ed.editor.lights.handle_lights_mouse_press(120.0, 90.0), "lights")
+    assert start["lights"] == [] and len(edited["lights"]) == 1
+
+
+def test_undo_of_the_first_occluder_keeps_an_occluders_key_the_room_really_had(ed: Ed) -> None:
+    ed.open(_room(occluders=[]))
+    start, edited = _wysiwyg(ed, lambda: _commit_square(ed), "occluders")
+    assert start["occluders"] == [] and len(edited["occluders"]) == 1
 
 
 # ------------------------------------------------------------------------------------------------ themed room

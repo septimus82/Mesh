@@ -130,3 +130,21 @@ def test_a_scene_controller_without_an_authored_copy_is_left_alone() -> None:
     route_light_command(sc, {"type": "AddLight", "index": 0, "light": {}}, undo=False, n=0)
     route_occluder_command(sc, {"kind": "delete_polygon", "payload": {}}, apply=lambda scene, cmd: None)
     assert injected_light_count(sc) == 0
+
+
+def test_undo_of_an_edit_drops_a_field_the_authored_light_never_had_and_redo_writes_it() -> None:
+    sc = _sc({"lights": [{"x": 1.0, "flicker_speed": 1.0}]}, {"lights": [{"x": 1.0}]})
+    cmd = {"type": "EditLight", "index": 0, "field": "flicker_speed", "before": 1.0, "after": 2.0, "before_absent": True}
+    route_light_command(sc, cmd, undo=False, n=0)
+    assert sc._loaded_scene_source_data["lights"] == [{"x": 1.0, "flicker_speed": 2.0}]
+    route_light_command(sc, cmd, undo=True, n=0)
+    assert sc._loaded_scene_source_data["lights"] == [{"x": 1.0}]
+
+
+def test_undo_of_a_delete_restores_the_recorded_authored_light() -> None:
+    sc = _sc({"lights": []}, {"lights": []})
+    cmd = {"type": "DeleteLight", "index": 0, "light": {"x": 1.0, "enabled": False}, "authored_light": {"x": 1.0}}
+    route_light_command(sc, cmd, undo=True, n=0)
+    assert sc._loaded_scene_source_data["lights"] == [{"x": 1.0}]
+    route_light_command(sc, cmd, undo=False, n=0)
+    assert sc._loaded_scene_source_data["lights"] == []

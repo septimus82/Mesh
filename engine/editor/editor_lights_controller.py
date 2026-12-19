@@ -22,7 +22,6 @@ from engine.editor_light_occluder_ops import (
     ensure_scene_lights,
     ensure_scene_occluders,
     find_closest_edge_insert_index,
-    invert_occluder_command,
     toggle_light_flicker,
     update_light_property,
 )
@@ -33,7 +32,9 @@ from engine.editor_runtime import ops as editor_ops
 from engine.i18n import tr
 from engine.logging_tools import get_logger
 from engine.scene_controller_parts.authored_lights_edit import (
+    authored_light_at,
     authored_lights_absent,
+    has_authored_edit,
     injected_light_count,
     route_light_command,
     route_occluder_command,
@@ -110,6 +111,11 @@ class EditorLightsController:
         if n is None:
             n = injected_light_count(self._editor.window.scene_controller)
         cmd["authored_light_offset"] = n  # (undo/redo use it: after an injected light is deleted the lengths no longer say)
+        authored = authored_light_at(self._editor.window.scene_controller, cmd.get("index"), n)
+        if authored is not None and cmd.get("type") == "EditLight" and cmd.get("field") not in authored:
+            cmd["before_absent"] = True  # the file's light never had this field: undo removes it, as it was
+        if authored is not None and cmd.get("type") == "DeleteLight":
+            cmd["authored_light"] = copy.deepcopy(authored)  # undo restores this, not the runtime copy
         self._editor._push_command(cmd)
         routed = cmd
         if cmd.get("type") == "EditLight":  # (the stored value: the edit may have clamped what the command says)
@@ -125,6 +131,11 @@ class EditorLightsController:
         absent = bool(creates and isinstance(getattr(sc, "_loaded_scene_source_data", None), dict)
                       and "occluders" not in sc._loaded_scene_source_data)
         entry: Dict[str, Any] = {"type": "EditOccluder", "cmd": {"kind": cmd.kind, "payload": cmd.payload}}
+        if cmd.kind == "delete_polygon" and isinstance(getattr(sc, "_loaded_scene_source_data", None), dict):
+            occs = sc._loaded_scene_source_data.get("occluders")
+            idx = cmd.payload.get("index")
+            if isinstance(occs, list) and isinstance(idx, int) and 0 <= idx < len(occs) and isinstance(occs[idx], dict):
+                entry["authored_occluder"] = copy.deepcopy(occs[idx])  # undo restores this, not the runtime copy
         if absent:
             entry["authored_occluders_absent"] = True
         self._editor._push_command(entry)
@@ -134,9 +145,10 @@ class EditorLightsController:
         """A settings edit of the lighting presets, on both copies (a scene-controller stub without an authored copy
         just gets the runtime scene edited, as before)."""
         sc = self._editor.window.scene_controller
-        if callable(getattr(sc, "apply_authored_edit", None)) and isinstance(getattr(sc, "_loaded_scene_source_data", None), dict):
+        if has_authored_edit(sc):
             edit_settings(sc, model)
         else:
+            logger.debug("lighting preset: no authored copy (a stub), the runtime scene only")
             model(scene)
 
     def apply_lighting_preset(self, preset_id: str) -> bool:
@@ -710,8 +722,3 @@ class EditorLightsController:
             overlay.draw_lights_tool()
         if self._editor.occluder_tool_active:
             overlay.draw_occluder_tool()
-
-    def invert_occluder_and_apply(self, scene: dict[str, Any], raw_cmd: dict[str, Any]) -> None:
-        inverse = invert_occluder_command(raw_cmd)
-        apply_occluder_command(scene, {"kind": inverse.kind, "payload": inverse.payload})
-        self.sync_occluders_runtime()

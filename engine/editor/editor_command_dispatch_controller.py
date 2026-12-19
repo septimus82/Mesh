@@ -526,8 +526,12 @@ class EditorCommandDispatchController:
         )
         from engine.scene_controller_parts.authored_lights_edit import route_occluder_command  # noqa: PLC0415
 
-        inverse = invert_occluder_command(raw_cmd) if undo else None
-        routed = {"kind": inverse.kind, "payload": inverse.payload} if inverse is not None else raw_cmd
+        routed = raw_cmd
+        if undo:
+            inverse = invert_occluder_command(raw_cmd)
+            routed = {"kind": inverse.kind, "payload": inverse.payload}
+            if inverse.kind == "finish_polygon" and isinstance(cmd.get("authored_occluder"), dict):
+                routed["payload"] = {**inverse.payload, "occluder": copy.deepcopy(cmd["authored_occluder"])}
         route_occluder_command(self.editor.window.scene_controller, routed, apply=apply_occluder_command,
                                drop_if_empty=undo and bool(cmd.get("authored_occluders_absent")))
 
