@@ -24,6 +24,43 @@ if TYPE_CHECKING:
 MAX_SETTLE_FRAMES = 64
 
 
+# The per-user places a game window may write, each with its override (engine.user_dir_guard): file or folder.
+_HOME_VARIABLES = (
+    ("MESH_RUNTIME_SETTINGS_PATH", "runtime_settings.json"),
+    ("MESH_USER_DIR", "user"),
+    ("MESH_PROJECTS_DIR", "projects"),
+    ("MESH_PROJECTS_PATH", "projects.json"),
+    ("MESH_USER_DATA_HOME", "data_home"),
+    ("MESH_SAVE_DIR", "saves"),
+)
+
+
+class _ReplayHome:
+    """A replay never writes a person's real folders: every per-user place the game would use that has no override
+    points into one temporary folder for the life of the window (an override already set, by a test or a script, stays)."""
+
+    def __init__(self) -> None:
+        self.dir = ""
+        self.set: list[str] = []
+
+    def enter(self) -> None:
+        missing = [(name, leaf) for name, leaf in _HOME_VARIABLES if not (os.environ.get(name) or "").strip()]
+        if not missing:
+            return
+        self.dir = tempfile.mkdtemp(prefix="mesh_replay_home_")
+        for name, leaf in missing:
+            os.environ[name] = str(Path(self.dir) / leaf)
+            self.set.append(name)
+
+    def close(self) -> None:
+        for name in self.set:
+            os.environ.pop(name, None)
+        self.set = []
+        if self.dir.startswith(tempfile.gettempdir()) and Path(self.dir).name.startswith("mesh_replay_home_"):
+            shutil.rmtree(self.dir, ignore_errors=True)  # (only the folder made above)
+        self.dir = ""
+
+
 def open_replay_window() -> GameWindow:
     """A hidden GameWindow that never activates, never plays a sound, and has no scene yet."""
     from unittest.mock import patch
@@ -44,8 +81,15 @@ def open_replay_window() -> GameWindow:
 
     cfg = EngineConfig(width=320, height=200, title="Replay", vsync=False, start_scene="", world_file=None,
                        main_menu_scene=None)
-    with patch.object(arcade.Window, "__init__", hidden):
-        window = GameWindow(width=320, height=200, title=cfg.title, vsync=False, config=cfg)
+    home = _ReplayHome()
+    home.enter()
+    try:
+        with patch.object(arcade.Window, "__init__", hidden):
+            window = GameWindow(width=320, height=200, title=cfg.title, vsync=False, config=cfg)
+    except BaseException:
+        home.close()
+        raise
+    setattr(window, "_mesh_replay_home", home)  # (closed with the window)
     window.audio.set_master_volume(0.0)
     window._allow_dispatch_event = True  # noqa: SLF001  # (a hidden window still runs its frame)
     return window
@@ -54,12 +98,15 @@ def open_replay_window() -> GameWindow:
 def close_replay_window(window: GameWindow) -> None:
     import engine.optional_arcade as optional_arcade
 
+    home = getattr(window, "_mesh_replay_home", None)
     try:
         window.close()
     finally:
         close = getattr(optional_arcade.arcade, "close_window", None)
         if callable(close):
             close()
+        if home is not None:
+            home.close()
 
 
 def canonical_value(value: Any, *, root: str = "") -> Any:
