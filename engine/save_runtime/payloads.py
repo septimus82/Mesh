@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel, sort_diagnostics
 from engine.log_utils import normalize_path
@@ -271,7 +271,7 @@ def _restore_clock(window: object, controller: Any) -> None:
         restore(float(hour))
 
 
-def _cutscene_controller(window: object) -> Any:
+def _cutscene_controller(window: "_WindowWithSceneController") -> Any:
     """The window's own cutscene controller, or None (a window without one, a stand-in whose attributes are made up
     on the fly: nothing is playing there)."""
     try:
@@ -529,7 +529,7 @@ def apply_loaded_payload(
 
     # A cutscene that was playing when the save was taken plays on (optional key: older saves have none)
     saved_cutscene = payload.get("saved_cutscene")
-    cutscenes = _cutscene_controller(window)
+    cutscenes = _cutscene_controller(cast("_WindowWithSceneController", window))
     if isinstance(saved_cutscene, dict) and cutscenes is not None:
         cutscenes.restore_state(saved_cutscene)
 
