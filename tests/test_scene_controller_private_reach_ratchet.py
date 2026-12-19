@@ -75,3 +75,17 @@ def test_private_scene_controller_members_are_not_reached_from_outside() -> None
         "private scene-controller members reached from outside (use the public names; a use that went away must "
         f"leave KNOWN_USES): actual {actual}, listed {expected}"
     )
+
+
+def test_the_old_private_names_are_aliases_of_the_public_members() -> None:
+    from engine.scene_controller_core import SceneController
+
+    assert SceneController._create_sprite is SceneController.create_sprite
+    assert SceneController._apply_entity_mutation is SceneController.apply_entity_mutation
+    controller = SceneController.__new__(SceneController)
+    first: dict[str, object] = {"a": 1}
+    controller.loaded_scene_data = first
+    assert controller._loaded_scene_data is first  # (get)
+    second: dict[str, object] = {"b": 2}
+    controller._loaded_scene_data = second  # (set)
+    assert controller.loaded_scene_data is second
