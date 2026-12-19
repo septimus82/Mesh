@@ -18,8 +18,8 @@ class MockWindow:
         self.scene_controller = MagicMock()
         self.screen_to_world = MagicMock(return_value=(100, 100))
         # Mock ensure methods for inspector
-        self.scene_controller._ensure_entity_data_dict.return_value = {}
-        self.scene_controller._ensure_behaviour_config_root.return_value = {}
+        self.entity_data: dict = {}
+        self.scene_controller.entities.ensure_entity_data_dict.return_value = self.entity_data
         self.scene_controller._get_behaviour_configs_for_sprite.return_value = []
 
 def test_inspector_activation():
@@ -112,8 +112,8 @@ def test_inspector_edit_int():
         # Let's check the side effects on the window.scene_controller mocks
 
         # The controller should have tried to update the config
-        # Since we mocked _ensure_behaviour_config_root to return a dict, we can check that dict
-        config_root = window.scene_controller._ensure_behaviour_config_root.return_value
+        # The entity store returns one dict every time; the config root is that dict's behaviour_config
+        config_root = window.entity_data["behaviour_config"]
         # Wait, the _update_param calls _ensure... again.
 
         # Let's verify the value in the items was refreshed?

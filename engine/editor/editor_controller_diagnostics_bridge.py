@@ -9,7 +9,7 @@ def scan_scene_problems(self):
     """Scan current scene JSON for issues."""
     from pathlib import Path  # noqa: PLC0415
 
-    scene = getattr(getattr(self.window, "scene_controller", None), "_loaded_scene_data", None)
+    scene = getattr(getattr(self.window, "scene_controller", None), "loaded_scene_data", None)
 
     repo_root = self._get_repo_root()
     if not isinstance(repo_root, Path):

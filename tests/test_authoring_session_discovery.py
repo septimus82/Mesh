@@ -354,7 +354,7 @@ def legacy_editor(root: Path) -> Iterator[Any]:
 
 
 def _legacy_unsaved_work_intact(root: Path, controller: Any) -> None:
-    held = controller.window.scene_controller._loaded_scene_data["entities"]
+    held = controller.window.scene_controller.loaded_scene_data["entities"]
     assert [e.get("name") for e in held].count("unsaved_crate") == 1
     assert not any("unsaved_crate" in path.read_text(encoding="utf-8", errors="replace")
                    for path in root.rglob("*.json"))

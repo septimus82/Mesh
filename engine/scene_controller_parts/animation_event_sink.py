@@ -67,7 +67,7 @@ def _apply_animation_root_motion(
         sprite.center_x += dx
         sprite.center_y += dy
 
-    entity_data = self._ensure_entity_data_dict(sprite)
+    entity_data = self.entities.ensure_entity_data_dict(sprite)
     entity_data["x"] = float(sprite.center_x)
     entity_data["y"] = float(sprite.center_y)
     return (dx, dy)

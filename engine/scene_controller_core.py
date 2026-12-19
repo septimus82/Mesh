@@ -207,7 +207,8 @@ class SceneController:
         def current_scene_data(self) -> Dict[str, Any] | None: ...
 
         def _clear_tilemap_layers(self) -> None: ...
-        def _create_sprite(self, entity: Dict[str, Any]) -> optional_arcade.arcade.Sprite | None: ...
+        def create_sprite(self, entity: Dict[str, Any]) -> optional_arcade.arcade.Sprite | None: ...
+        def _create_sprite(self, entity: Dict[str, Any]) -> optional_arcade.arcade.Sprite | None: ...  # alias (tests)
         def _debug_preview_diff(self, before_payload: Dict[str, Any], after_payload: Dict[str, Any]) -> Dict[str, Any]: ...
         def _deliver_events_to_behaviours(self, events: Sequence[object]) -> None: ...
         def _ensure_entity_data_dict(self, sprite: optional_arcade.arcade.Sprite) -> dict[str, Any]: ...
@@ -312,7 +313,7 @@ class SceneController:
         self._pending_scene_change: dict[str, Any] | None = None
         self._clear_assets_on_next_load: bool = False
         self._suppress_spawn_toasts: bool = False
-        self._loaded_scene_data: Dict[str, Any] = {}
+        self.loaded_scene_data: Dict[str, Any] = {}
         self._loaded_scene_source_data: Dict[str, Any] = {}
         self._scene_index: SceneIndex | None = None
         self._preserved_camera_state: Dict[str, Any] | None = None
@@ -400,7 +401,16 @@ class SceneController:
 
 
 
-    def _apply_entity_mutation(
+    @property
+    def _loaded_scene_data(self) -> Dict[str, Any]:
+        # Alias of ``loaded_scene_data`` (the real attribute) for the TD2/Phase-1 tests that still use the old name.
+        return self.loaded_scene_data
+
+    @_loaded_scene_data.setter
+    def _loaded_scene_data(self, value: Dict[str, Any]) -> None:
+        self.loaded_scene_data = value
+
+    def apply_entity_mutation(
         self,
         sprite: optional_arcade.arcade.Sprite,
         *,
@@ -409,8 +419,11 @@ class SceneController:
         scale: float | None = None,
         tag: str | None = None,
     ) -> None:
+        """Queue a position / scale / tag change on ``sprite`` and apply it now (the entity store's immediate stage)."""
         self.entities.enqueue_mutation(sprite, x=x, y=y, scale=scale, tag=tag)
         self.entities.apply_pending_ops(self, stage="immediate")
+
+    _apply_entity_mutation = apply_entity_mutation  # alias for the tests that still use the old name
 
     def _build_behaviour_instantiation_lines(self, limit: int = 24) -> list[str]:
         lines: list[str] = []

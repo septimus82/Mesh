@@ -91,7 +91,7 @@ def test_first_visit_is_noted_in_rooms_entered() -> None:
 def _window(config: Any = True, *, player: bool = True, world: Any = None) -> Any:
     hero = SimpleNamespace(mesh_name="Hero")
     controller = SimpleNamespace(_scene_index=None, room_entered=False, room_path="", scene_settings={},
-                                 _loaded_scene_data={}, _find_player_sprite=lambda: hero if player else None)
+                                 loaded_scene_data={}, _find_player_sprite=lambda: hero if player else None)
     return SimpleNamespace(width=800, height=600, paused=False, engine_config=SimpleNamespace(room_name_card=config),
                            scene_controller=controller, game_state_controller=_State(), world_controller=world,
                            transition_fade_overlay=SimpleNamespace(is_active=False), event_bus=None, editor_controller=None,
@@ -103,7 +103,7 @@ def _enter(window: Any, card: RoomNameCard, *, entered: bool = True, room: str =
     """A room load as load_scene leaves it, then the overlay's first frame (its dt: the load's time)."""
     c = window.scene_controller
     c._scene_index, c.room_entered, c.room_path = object(), entered, room
-    c.scene_settings, c._loaded_scene_data = settings or {}, {"name": name}
+    c.scene_settings, c.loaded_scene_data = settings or {}, {"name": name}
     c.room_first_visit = entered and note_entry(window, c)  # (as load_scene notes it)
     card.update(5.0)
 

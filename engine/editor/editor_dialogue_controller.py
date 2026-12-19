@@ -4,7 +4,7 @@ import copy
 from typing import Any, Dict, List, Optional, cast
 
 import engine.optional_arcade as optional_arcade
-from engine.behaviours.utils import parse_flag_list
+from engine.behaviours.utils import ensure_behaviour_config_root, parse_flag_list
 from engine.editor.dialogue_panel import (
     collect_dialogue_warnings as _collect_dialogue_warnings_impl,
 )
@@ -381,8 +381,8 @@ class EditorDialogueController:
         if sprite is None:
             return related
         scene_controller = self._editor.window.scene_controller
-        entity_data = scene_controller._ensure_entity_data_dict(sprite)
-        config_root = scene_controller._ensure_behaviour_config_root(entity_data)
+        entity_data = scene_controller.entities.ensure_entity_data_dict(sprite)
+        config_root = ensure_behaviour_config_root(entity_data)
         for behaviour_cfg in config_root.values():
             if not isinstance(behaviour_cfg, dict):
                 continue

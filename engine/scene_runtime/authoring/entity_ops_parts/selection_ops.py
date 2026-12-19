@@ -39,7 +39,7 @@ def debug_add_entity_payload(controller: "SceneController", entity_payload: Dict
     if not changed_any:
         return False
 
-    sprite = controller._create_sprite(dict(entity_payload))
+    sprite = controller._create_sprite(dict(entity_payload))  # (TD2-S5 test test_player_identity_memo.py stubs the private name: T3a keeps it here)
     if sprite is None:
         return True
 

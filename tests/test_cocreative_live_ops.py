@@ -39,7 +39,7 @@ class _FakeSceneController:
     def __init__(self, window: Any) -> None:
         self.window = window
         self.current_scene_path = "scenes/live.json"
-        self._loaded_scene_data: dict[str, Any] = {"settings": {}, "entities": []}
+        self.loaded_scene_data: dict[str, Any] = {"settings": {}, "entities": []}
         self.layers: dict[str, list[_FakeSprite]] = {"entities": []}
         self.solid_sprites: list[_FakeSprite] = []
         self.tilemap_instance = None
@@ -51,13 +51,13 @@ class _FakeSceneController:
             sprites.extend(layer)
         return sprites
 
-    def _create_sprite(self, entity: dict[str, Any]) -> _FakeSprite:
+    def create_sprite(self, entity: dict[str, Any]) -> _FakeSprite:
         return _FakeSprite(entity)
 
     def add_sprite_to_layer(self, sprite: _FakeSprite, layer_name: str = "entities") -> None:
         self.layers.setdefault(layer_name, []).append(sprite)
 
-    def _apply_entity_mutation(
+    def apply_entity_mutation(
         self,
         sprite: _FakeSprite,
         *,
@@ -78,7 +78,11 @@ class _FakeSceneController:
         if tag is not None:
             sprite.mesh_entity_data["tag"] = tag
 
-    def _ensure_entity_data_dict(self, sprite: _FakeSprite) -> dict[str, Any]:
+    @property
+    def entities(self):  # (callers reach the entity store: its ensure_entity_data_dict is this stub's)
+        return self
+
+    def ensure_entity_data_dict(self, sprite: _FakeSprite) -> dict[str, Any]:
         return sprite.mesh_entity_data
 
     def _ensure_behaviour_config_root(self, entity_data: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -203,13 +207,13 @@ def test_live_add_entity_from_prefab_applies_to_scene_and_pushes_one_undo() -> N
     scene_controller = controller.window.scene_controller
 
     before_sprite_count = len(scene_controller.all_sprites)
-    before_entity_count = len(scene_controller._loaded_scene_data["entities"])
+    before_entity_count = len(scene_controller.loaded_scene_data["entities"])
 
     result = controller.apply_live_op({"type": "add_entity_from_prefab", "prefab_id": "crate", "x": 32, "y": 48})
 
     assert result["ok"] is True
     assert len(scene_controller.all_sprites) == before_sprite_count + 1
-    assert len(scene_controller._loaded_scene_data["entities"]) == before_entity_count + 1
+    assert len(scene_controller.loaded_scene_data["entities"]) == before_entity_count + 1
     assert controller.scene_dirty is True
     assert len(controller.undo.undo_stack) == 1
     assert controller.undo.undo_stack[0]["type"] == "AddEntity"
@@ -239,19 +243,19 @@ def test_live_add_entity_from_prefab_undo_redo_updates_sprite_payload_and_snapsh
 
     assert controller.undo.undo() is True
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert "ai_crate" not in _entity_names(scene_controller.build_scene_snapshot(compact=False))
 
     assert controller.undo.redo() is True
     assert len(scene_controller.all_sprites) == 1
-    assert [entity.get("name") for entity in scene_controller._loaded_scene_data["entities"]] == ["ai_crate"]
+    assert [entity.get("name") for entity in scene_controller.loaded_scene_data["entities"]] == ["ai_crate"]
     assert "ai_crate" in _entity_names(scene_controller.build_scene_snapshot(compact=False))
 
 
 def test_live_add_entity_from_prefab_rejects_different_scene_without_mutation() -> None:
     controller = _make_controller()
     scene_controller = controller.window.scene_controller
-    before_scene = deepcopy(scene_controller._loaded_scene_data)
+    before_scene = deepcopy(scene_controller.loaded_scene_data)
 
     result = controller.apply_live_op(
         {
@@ -265,7 +269,7 @@ def test_live_add_entity_from_prefab_rejects_different_scene_without_mutation() 
 
     assert result["ok"] is False
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data == before_scene
+    assert scene_controller.loaded_scene_data == before_scene
     assert controller.scene_dirty is False
     assert controller.undo.undo_stack == []
 
@@ -290,7 +294,7 @@ def test_read_live_scene_reflects_unsaved_tile_paint_without_save() -> None:
     controller = _make_controller()
     scene_controller = controller.window.scene_controller
     scene_controller.tilemap_instance = _FakeTilemap()
-    scene_controller._loaded_scene_data["tilemap"] = {"overrides": {"layers": {"ground": [0, 0, 0, 0]}}}
+    scene_controller.loaded_scene_data["tilemap"] = {"overrides": {"layers": {"ground": [0, 0, 0, 0]}}}
     controller.tile_layers = ["ground"]
     controller.tile_layer_index = 0
     revision_before = controller.content_revision
@@ -314,7 +318,7 @@ def test_content_revision_bumps_once_for_each_core_live_mutation() -> None:
 
     scene_controller = controller.window.scene_controller
     scene_controller.tilemap_instance = _FakeTilemap()
-    scene_controller._loaded_scene_data["tilemap"] = {"overrides": {"layers": {"ground": [0, 0, 0, 0]}}}
+    scene_controller.loaded_scene_data["tilemap"] = {"overrides": {"layers": {"ground": [0, 0, 0, 0]}}}
     controller.tile_layers = ["ground"]
     controller.tile_layer_index = 0
     controller.tile.paint_tile_at(8, 8, 7)
@@ -365,7 +369,7 @@ def test_stage_proposal_valid_batch_dry_runs_without_mutation() -> None:
     assert proposal.dry_run["affected_ids"] == ["staged_crate"]
     assert "staged_crate" in proposal.preview_summary
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert controller.content_revision == revision
     assert controller.undo.undo_stack == []
 
@@ -380,7 +384,7 @@ def test_accept_proposal_at_matching_revision_pushes_one_undo_entry() -> None:
 
     assert result["ok"] is True
     assert len(scene_controller.all_sprites) == 1
-    assert [entity.get("name") for entity in scene_controller._loaded_scene_data["entities"]] == ["accepted_crate"]
+    assert [entity.get("name") for entity in scene_controller.loaded_scene_data["entities"]] == ["accepted_crate"]
     assert "accepted_crate" in _entity_names(scene_controller.build_scene_snapshot(compact=False))
     assert controller.content_revision == revision + 1
     assert len(controller.undo.undo_stack) == 1
@@ -388,12 +392,12 @@ def test_accept_proposal_at_matching_revision_pushes_one_undo_entry() -> None:
 
     assert controller.undo.undo() is True
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert "accepted_crate" not in _entity_names(scene_controller.build_scene_snapshot(compact=False))
 
     assert controller.undo.redo() is True
     assert len(scene_controller.all_sprites) == 1
-    assert [entity.get("name") for entity in scene_controller._loaded_scene_data["entities"]] == ["accepted_crate"]
+    assert [entity.get("name") for entity in scene_controller.loaded_scene_data["entities"]] == ["accepted_crate"]
     assert "accepted_crate" in _entity_names(scene_controller.build_scene_snapshot(compact=False))
 
 
@@ -413,7 +417,7 @@ def test_accept_multi_op_proposal_is_one_undoable_batch() -> None:
 
     assert controller.undo.undo() is True
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert _entity_names(scene_controller.build_scene_snapshot(compact=False)) == []
 
     assert controller.undo.redo() is True
@@ -429,14 +433,14 @@ def test_accept_stale_proposal_is_blocked_without_mutation() -> None:
     _add_entity(controller, "human_crate")
     revision_after_human_edit = controller.content_revision
     sprite_count = len(scene_controller.all_sprites)
-    entity_payload = deepcopy(scene_controller._loaded_scene_data["entities"])
+    entity_payload = deepcopy(scene_controller.loaded_scene_data["entities"])
 
     result = controller.accept_proposal(proposal)
 
     assert result["ok"] is False
     assert result["data"]["stale"] is True
     assert len(scene_controller.all_sprites) == sprite_count
-    assert scene_controller._loaded_scene_data["entities"] == entity_payload
+    assert scene_controller.loaded_scene_data["entities"] == entity_payload
     assert "stale_crate" not in _entity_names(scene_controller.build_scene_snapshot(compact=False))
     assert controller.content_revision == revision_after_human_edit
     assert len(controller.undo.undo_stack) == 1
@@ -452,7 +456,7 @@ def test_reject_proposal_drops_it_without_mutation() -> None:
 
     assert result["ok"] is True
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert controller.undo.undo_stack == []
     assert controller.content_revision == revision
 
@@ -476,14 +480,14 @@ def test_yardstick_batch_add_guard_then_set_patrol_params_is_one_undoable_propos
     assert proposal.dry_run["ok"] is True
     assert "yard_guard" in proposal.preview_summary
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert controller.content_revision == revision
 
     result = controller.accept_proposal(proposal)
 
     assert result["ok"] is True
     assert len(scene_controller.all_sprites) == 1
-    assert len(scene_controller._loaded_scene_data["entities"]) == 1
+    assert len(scene_controller.loaded_scene_data["entities"]) == 1
     payload = _entity_by_name(scene_controller.build_scene_snapshot(compact=False), "yard_guard")
     assert payload["behaviour_config"]["Patrol"]["speed"] == 2.5
     assert payload["behaviour_config"]["Patrol"]["points"] == [[0, 0], [32, 0]]
@@ -493,7 +497,7 @@ def test_yardstick_batch_add_guard_then_set_patrol_params_is_one_undoable_propos
 
     assert controller.undo.undo() is True
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert "yard_guard" not in _entity_names(scene_controller.build_scene_snapshot(compact=False))
 
     assert controller.undo.redo() is True
@@ -547,19 +551,19 @@ def test_live_delete_entity_updates_snapshot_and_undo_redo() -> None:
     assert result["ok"] is True
     assert controller.content_revision == revision_after_add + 1
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert "delete_guard" not in _entity_names(scene_controller.build_scene_snapshot(compact=False))
     assert len(controller.undo.undo_stack) == 2
     assert controller.undo.undo_stack[-1]["type"] == "DeleteEntity"
 
     assert controller.undo.undo() is True
     assert len(scene_controller.all_sprites) == 1
-    assert [entity.get("name") for entity in scene_controller._loaded_scene_data["entities"]] == ["delete_guard"]
+    assert [entity.get("name") for entity in scene_controller.loaded_scene_data["entities"]] == ["delete_guard"]
     assert "delete_guard" in _entity_names(scene_controller.build_scene_snapshot(compact=False))
 
     assert controller.undo.redo() is True
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
 
 
 def test_invalid_set_or_delete_proposal_refuses_accept_without_partial_apply() -> None:
@@ -586,7 +590,7 @@ def test_invalid_set_or_delete_proposal_refuses_accept_without_partial_apply() -
 
     assert result["ok"] is False
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert "valid_but_not_applied" not in _entity_names(scene_controller.build_scene_snapshot(compact=False))
     assert controller.undo.undo_stack == []
     assert controller.content_revision == revision
@@ -610,7 +614,7 @@ def test_invalid_proposal_batch_refuses_accept_without_partial_apply() -> None:
 
     assert result["ok"] is False
     assert len(scene_controller.all_sprites) == 0
-    assert scene_controller._loaded_scene_data["entities"] == []
+    assert scene_controller.loaded_scene_data["entities"] == []
     assert "valid_but_not_applied" not in _entity_names(scene_controller.build_scene_snapshot(compact=False))
     assert controller.undo.undo_stack == []
     assert controller.content_revision == revision

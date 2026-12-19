@@ -28,7 +28,7 @@ class StubHud:
 
 class StubSceneController:
     def __init__(self, scene: dict) -> None:
-        self._loaded_scene_data = scene
+        self.loaded_scene_data = scene
         self.reload_calls = 0
 
     def reload_scene(self) -> None:

@@ -885,7 +885,7 @@ class EditorFileOpsController:
     def _get_current_scene_payload(self) -> Dict[str, Any]:
         scene = getattr(
             getattr(self.controller.window, "scene_controller", None),
-            "_loaded_scene_data",
+            "loaded_scene_data",
             None,
         )
         if not isinstance(scene, dict):
@@ -895,7 +895,7 @@ class EditorFileOpsController:
     def _set_current_scene_payload(self, scene: Dict[str, Any]) -> None:
         if hasattr(self.controller.window, "scene_controller"):
              # type check ignore as we are dynamically accessing
-             self.controller.window.scene_controller._loaded_scene_data = scene
+             self.controller.window.scene_controller.loaded_scene_data = scene
 
     def _refresh_project_tree(self) -> None:
         if hasattr(self.controller, "project_explorer"):

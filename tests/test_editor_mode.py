@@ -67,7 +67,7 @@ def test_editor_nudge():
 
     controller.nudge_selected(10, 0)
 
-    window.scene_controller._apply_entity_mutation.assert_called_with(
+    window.scene_controller.apply_entity_mutation.assert_called_with(
         sprite, x=110, y=100
     )
 

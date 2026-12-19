@@ -119,7 +119,7 @@ def spawn_effect(window: BehaviourWindow, sheet: str, x: float, y: float, *, ele
                                             "loop": bool(loop),
                                             "seconds": float(seconds)}}}
     try:
-        sprite = controller._create_sprite(data)
+        sprite = controller.create_sprite(data)
         if sprite is None:
             return None
         sprite.mesh_unsaved = True  # (never written into a save: a loaded game doesn't replay old hits)

@@ -39,7 +39,11 @@ class _StubSceneController:
         for spr in self._sprites:
             yield spr
 
-    def _ensure_entity_data_dict(self, sprite: _StubSprite) -> dict[str, Any]:
+    @property
+    def entities(self):  # (callers reach the entity store: its ensure_entity_data_dict is this stub's)
+        return self
+
+    def ensure_entity_data_dict(self, sprite: _StubSprite) -> dict[str, Any]:
         if not isinstance(getattr(sprite, "mesh_entity_data", None), dict):
             sprite.mesh_entity_data = {}
         return sprite.mesh_entity_data
@@ -51,7 +55,7 @@ class _StubSceneController:
             entity_data["behaviour_config"] = root
         return root
 
-    def _apply_entity_mutation(self, sprite: _StubSprite, *, x: float | None = None, y: float | None = None, **_k) -> None:
+    def apply_entity_mutation(self, sprite: _StubSprite, *, x: float | None = None, y: float | None = None, **_k) -> None:
         if x is not None:
             sprite.center_x = float(x)
             sprite.mesh_entity_data["x"] = float(x)

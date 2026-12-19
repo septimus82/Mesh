@@ -124,7 +124,7 @@ def test_a_drop_table_lands_its_coins_within_its_scatter() -> None:
 
     spawned: list[Any] = []
     entities = SimpleNamespace(enqueue_spawn=lambda coin, **_k: spawned.append(coin), apply_pending_ops=lambda *_a, **_k: None)
-    controller = SimpleNamespace(solid_sprites=None, entities=entities, _create_sprite=lambda data: SimpleNamespace(
+    controller = SimpleNamespace(solid_sprites=None, entities=entities, create_sprite=lambda data: SimpleNamespace(
         center_x=data["x"], center_y=data["y"], mesh_entity_data=data))
     window = SimpleNamespace(event_bus=MeshEventBus(), console_log=lambda _m: None, hd2d_world=None,
                              scene_controller=controller)

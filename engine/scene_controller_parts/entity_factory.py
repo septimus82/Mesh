@@ -89,7 +89,7 @@ def _entity_sprite_class(base: type) -> type:
     return cls
 
 
-def _create_sprite(self, entity: dict[str, Any]) -> Any | None:
+def create_sprite(self, entity: dict[str, Any]) -> Any | None:
     import engine.scene_controller_core as scene_controller_module
 
     if entity.get("prefab_id"):
@@ -211,7 +211,7 @@ def _rebuild_behaviours_for_sprite(self, sprite: Any) -> None:
         for name in getattr(sprite, "mesh_behaviours", [])
         if isinstance(name, str) and name.strip()
     ]
-    entity_data = self._ensure_entity_data_dict(sprite)
+    entity_data = self._ensure_entity_data_dict(sprite)  # (TD2-S5b test_player_identity_memo._BuildingRoom stubs the private name: T3a keeps it here)
     config_root = scene_controller_module.ensure_behaviour_config_root(entity_data)
 
     # The event-bus subscriptions its behaviours make belong to this scene: the next scene load ends them (they
@@ -310,6 +310,9 @@ def _get_behaviour_configs_for_sprite(self, sprite: Any) -> list[dict[str, Any]]
     return normalized
 
 
+_create_sprite = create_sprite  # alias for the tests that still use the old name
+
+
 def _ensure_entity_data_dict(self, sprite: Any) -> dict[str, Any]:
     return self.entities.ensure_entity_data_dict(sprite)
 
@@ -331,11 +334,12 @@ def add_sprite_to_layer(self, sprite: Any, layer_name: str = "entities") -> None
 
 def bind_entity_factory_methods(cls) -> None:
     cls._apply_collision_poly = _apply_collision_poly
-    cls._create_sprite = _create_sprite
+    cls.create_sprite = create_sprite
+    cls._create_sprite = create_sprite  # alias for the tests that still use the old name
     cls._rebuild_behaviours_for_sprite = _rebuild_behaviours_for_sprite
     cls._attach_animator = _attach_animator
     cls._behaviour_config_copy = _behaviour_config_copy
     cls._get_behaviour_configs_for_sprite = _get_behaviour_configs_for_sprite
-    cls._ensure_entity_data_dict = _ensure_entity_data_dict
-    cls._ensure_behaviour_config_root = _ensure_behaviour_config_root
+    cls._ensure_entity_data_dict = _ensure_entity_data_dict  # kept for the tests that still call it: callers use controller.entities.ensure_entity_data_dict
+    cls._ensure_behaviour_config_root = _ensure_behaviour_config_root  # kept for the tests: callers use engine.behaviours.utils.ensure_behaviour_config_root
     cls.add_sprite_to_layer = add_sprite_to_layer

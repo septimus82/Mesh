@@ -68,9 +68,9 @@ class ToggleSceneLights(Behaviour):
 
     def _on_event(self, event: Any) -> None:
         scene_controller = self.window.scene_controller
-        if scene_controller is None or not hasattr(scene_controller, "_loaded_scene_data"):
+        if scene_controller is None or not hasattr(scene_controller, "loaded_scene_data"):
             return
-        scene = scene_controller._loaded_scene_data or {}
+        scene = scene_controller.loaded_scene_data or {}
         lights = scene.setdefault("lights", [])
         if not isinstance(lights, list) or not lights:
             return

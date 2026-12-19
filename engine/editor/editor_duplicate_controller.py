@@ -120,7 +120,7 @@ class EditorDuplicateController:
         sc = getattr(editor.window, "scene_controller", None)
         if sc is None:
             return
-        scene_data = getattr(sc, "_loaded_scene_data", None)
+        scene_data = getattr(sc, "loaded_scene_data", None)
         if not isinstance(scene_data, dict):
             return
 
@@ -131,7 +131,7 @@ class EditorDuplicateController:
             return
 
         # Update scene data in place
-        sc._loaded_scene_data = new_scene
+        sc.loaded_scene_data = new_scene
 
         # Create sprites for duplicated entities
         entities = new_scene.get("entities", [])
@@ -253,11 +253,11 @@ class EditorDuplicateController:
             # Also remove from scene data
             sc = getattr(editor.window, "scene_controller", None)
             if sc is not None:
-                scene_data = getattr(sc, "_loaded_scene_data", None)
+                scene_data = getattr(sc, "loaded_scene_data", None)
                 if isinstance(scene_data, dict):
                     cmd = AltDragDuplicateCommand(specs=specs)
                     new_scene = remove_alt_drag_duplicates(scene_data, cmd)
-                    sc._loaded_scene_data = new_scene
+                    sc.loaded_scene_data = new_scene
 
         # Restore original selection
         if self._original_selection is not None:
@@ -305,7 +305,7 @@ class EditorDuplicateController:
         # Sync final positions to scene data
         sc = getattr(editor.window, "scene_controller", None)
         if sc is not None:
-            scene_data = getattr(sc, "_loaded_scene_data", None)
+            scene_data = getattr(sc, "loaded_scene_data", None)
             if isinstance(scene_data, dict):
                 entities = scene_data.get("entities", [])
                 if isinstance(entities, list):
@@ -342,10 +342,10 @@ class EditorDuplicateController:
         # Apply to scene data
         sc = getattr(editor.window, "scene_controller", None)
         if sc is not None:
-            scene_data = getattr(sc, "_loaded_scene_data", None)
+            scene_data = getattr(sc, "loaded_scene_data", None)
             if isinstance(scene_data, dict):
                 new_scene = apply_alt_drag_duplicate(scene_data, alt_cmd)
-                sc._loaded_scene_data = new_scene
+                sc.loaded_scene_data = new_scene
 
                 # Create sprites for duplicated entities
                 entities = new_scene.get("entities", [])

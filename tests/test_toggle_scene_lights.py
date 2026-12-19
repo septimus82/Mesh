@@ -14,7 +14,7 @@ class DummyLighting:
 
 class DummySceneController:
     def __init__(self, scene):
-        self._loaded_scene_data = scene
+        self.loaded_scene_data = scene
 
 
 class DummyWindow:

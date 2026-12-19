@@ -58,7 +58,7 @@ def _handle_palette_mode_action(window: Any, action_id: str, snapshot: CaptureFo
 
         sc = getattr(window, "scene_controller", None)
         scene_payload = getattr(sc, "current_scene_data", None) if sc is not None else None
-        runtime_payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        runtime_payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
 
         payloads: list[dict] = []
         for candidate in (scene_payload, runtime_payload):
@@ -139,7 +139,7 @@ def _handle_capture_mode_execute(window: Any, capture_state: Any, *, validate_on
     from engine.tooling_runtime.clipboard import try_copy_to_clipboard  # noqa: PLC0415
 
     sc = window.scene_controller
-    scene_payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    scene_payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene_payload, dict):
         print("[Mesh][Capture] ERROR: no loaded scene payload")
         return True
@@ -231,7 +231,7 @@ def _handle_capture_mode_toggle(window: Any) -> bool:
 
     if state.enabled and not str(getattr(state, "layer_id", "") or "").strip():
         sc = window.scene_controller
-        scene_payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        scene_payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
         if isinstance(scene_payload, dict):
             ids = iter_layer_ids_sorted_by_z_id(scene_payload)
             state.layer_id = ids[0] if ids else ""

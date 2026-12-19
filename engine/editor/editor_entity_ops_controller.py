@@ -35,7 +35,7 @@ class EditorEntityOpsController:
     def create_entity_internal(self, entity_def: Dict[str, Any]) -> Any:
         """Create an entity from definition and add to scene."""
         editor = self._editor
-        sprite = editor.window.scene_controller._create_sprite(entity_def)
+        sprite = editor.window.scene_controller.create_sprite(entity_def)
         if sprite:
             layer_name = entity_def.get("layer", "entities")
             editor.window.scene_controller.add_sprite_to_layer(sprite, layer_name)

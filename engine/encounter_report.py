@@ -696,7 +696,7 @@ def compute_current_scene_encounter_report(scene_controller: Any) -> EncounterSc
     """
     if scene_controller is None:
         return None
-    scene_data = getattr(scene_controller, "_loaded_scene_data", None)
+    scene_data = getattr(scene_controller, "loaded_scene_data", None)
     if not isinstance(scene_data, dict):
         return None
     scene_path = getattr(scene_controller, "current_scene_path", None)

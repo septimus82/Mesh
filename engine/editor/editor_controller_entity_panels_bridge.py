@@ -131,9 +131,9 @@ def _sync_sprite_from_component_json(self: "EditorModeController", entity_json: 
     rot = transform.get("rot") if "rot" in transform else entity_json.get("rotation", 0.0)
 
     if x is not None:
-        self.window.scene_controller._apply_entity_mutation(sprite, x=float(x))
+        self.window.scene_controller.apply_entity_mutation(sprite, x=float(x))
     if y is not None:
-        self.window.scene_controller._apply_entity_mutation(sprite, y=float(y))
+        self.window.scene_controller.apply_entity_mutation(sprite, y=float(y))
     if rot is not None:
         sprite.angle = float(rot) % 360.0
         entity_data = getattr(sprite, "mesh_entity_data", {})

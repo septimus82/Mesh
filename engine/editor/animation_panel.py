@@ -5,6 +5,8 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from engine.behaviours.utils import ensure_behaviour_config_root
+
 if TYPE_CHECKING:
     from arcade import Sprite
 
@@ -24,8 +26,8 @@ def get_animator_config(
     """Get a deep copy of the animator config for an entity."""
     if sprite is None:
         return {}
-    entity_data = scene_controller._ensure_entity_data_dict(sprite)
-    config_root = scene_controller._ensure_behaviour_config_root(entity_data)
+    entity_data = scene_controller.entities.ensure_entity_data_dict(sprite)
+    config_root = ensure_behaviour_config_root(entity_data)
     animator_cfg = config_root.get("Animator", {})
     return copy.deepcopy(animator_cfg if isinstance(animator_cfg, dict) else {})
 

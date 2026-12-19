@@ -12,7 +12,11 @@ class DummySceneController:
     def all_sprites(self):
         return [self._sprite]
 
-    def _ensure_entity_data_dict(self, sprite):
+    @property
+    def entities(self):  # (callers reach the entity store: its ensure_entity_data_dict is this stub's)
+        return self
+
+    def ensure_entity_data_dict(self, sprite):
         if not hasattr(sprite, "mesh_entity_data") or sprite.mesh_entity_data is None:
             sprite.mesh_entity_data = {}
         return sprite.mesh_entity_data
@@ -21,7 +25,7 @@ class DummySceneController:
         return entity_data.setdefault("behaviour_config", {})
 
     def _get_behaviour_configs_for_sprite(self, sprite):
-        entity_data = self._ensure_entity_data_dict(sprite)
+        entity_data = self.ensure_entity_data_dict(sprite)
         cfg_root = self._ensure_behaviour_config_root(entity_data)
         result = []
         for behaviour_name, params in cfg_root.items():
@@ -29,8 +33,8 @@ class DummySceneController:
                 result.append({"type": behaviour_name, "params": dict(params)})
         return result
 
-    def _apply_entity_mutation(self, sprite, **kwargs):
-        entity_data = self._ensure_entity_data_dict(sprite)
+    def apply_entity_mutation(self, sprite, **kwargs):
+        entity_data = self.ensure_entity_data_dict(sprite)
         entity_data.update(kwargs)
 
     def add_sprite_to_layer(self, sprite, layer):

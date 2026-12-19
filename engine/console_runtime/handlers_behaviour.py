@@ -9,6 +9,7 @@ from engine.behaviours import (
     get_behaviour_param_defs,
     reload_behaviour_modules,
 )
+from engine.behaviours.utils import ensure_behaviour_config_root
 from engine.console_runtime.handlers_entity import resolve_entity_reference
 from engine.console_runtime.utils import (
     format_param_value,
@@ -211,8 +212,8 @@ def entity_beh_set(
     else:
         kind_detail = ""
 
-    entity_data = controller.window.scene_controller._ensure_entity_data_dict(sprite)
-    config_root = controller.window.scene_controller._ensure_behaviour_config_root(entity_data)
+    entity_data = controller.window.scene_controller.entities.ensure_entity_data_dict(sprite)
+    config_root = ensure_behaviour_config_root(entity_data)
     behaviour_config = config_root.setdefault(behaviour_name, {})
     behaviour_config[field_name] = value
     entity_data["behaviour_config"] = config_root
@@ -315,8 +316,8 @@ def _beh_get(controller: Any, ref: str, behaviour_ref: str, field: str) -> None:
     if behaviour_name is None:
         controller.log(f"No behaviour '{behaviour_ref}' on entity [{index}]")
         return
-    entity_data = controller.window.scene_controller._ensure_entity_data_dict(sprite)
-    config_root = controller.window.scene_controller._ensure_behaviour_config_root(entity_data)
+    entity_data = controller.window.scene_controller.entities.ensure_entity_data_dict(sprite)
+    config_root = ensure_behaviour_config_root(entity_data)
     behaviour_config = config_root.get(behaviour_name, {})
     if not isinstance(behaviour_config, dict):
         behaviour_config = {}
@@ -360,8 +361,8 @@ def _entity_beh_list(controller: Any, ref: str) -> None:
         controller.log(f"Entity [{index}] has no behaviours")
         return
 
-    entity_data = controller.window.scene_controller._ensure_entity_data_dict(sprite)
-    controller.window.scene_controller._ensure_behaviour_config_root(entity_data)
+    entity_data = controller.window.scene_controller.entities.ensure_entity_data_dict(sprite)
+    ensure_behaviour_config_root(entity_data)
     label = getattr(sprite, "mesh_name", None) or "<unnamed>"
     controller.log(f"Behaviours for [{index}] {label}:")
     _print_behaviour_params(controller, sprite, behaviours)
@@ -381,8 +382,8 @@ def _print_behaviour_params(
     sprite: SpriteType,
     behaviours: Sequence[str],
 ) -> None:
-    entity_data = controller.window.scene_controller._ensure_entity_data_dict(sprite)
-    config_root = controller.window.scene_controller._ensure_behaviour_config_root(entity_data)
+    entity_data = controller.window.scene_controller.entities.ensure_entity_data_dict(sprite)
+    config_root = ensure_behaviour_config_root(entity_data)
     for index, behaviour_name in enumerate(behaviours):
         overrides = config_root.get(behaviour_name)
         if not isinstance(overrides, dict):

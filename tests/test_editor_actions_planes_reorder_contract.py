@@ -30,7 +30,7 @@ def _plane(plane_id: str, layer: int) -> dict[str, Any]:
 
 
 def _make_window(scene: dict[str, Any]) -> Any:
-    return SimpleNamespace(scene_controller=SimpleNamespace(_loaded_scene_data=scene))
+    return SimpleNamespace(scene_controller=SimpleNamespace(loaded_scene_data=scene))
 
 
 def _get_selected_plane_id(_window: Any) -> str:
@@ -49,7 +49,7 @@ def test_move_top_reorders_selected_plane_to_first() -> None:
     pushed: list[str] = []
 
     def _apply_plane_update(w: Any, new_scene: dict[str, Any]) -> None:
-        w.scene_controller._loaded_scene_data = new_scene
+        w.scene_controller.loaded_scene_data = new_scene
 
     def _push_plane_command(
         _w: Any,
@@ -67,7 +67,7 @@ def test_move_top_reorders_selected_plane_to_first() -> None:
         _push_plane_command,
     )
 
-    assert _plane_ids_in_sort_order(window.scene_controller._loaded_scene_data)[0] == "plane_b"
+    assert _plane_ids_in_sort_order(window.scene_controller.loaded_scene_data)[0] == "plane_b"
     assert pushed == ["editor.background_planes.move_top"]
 
 
@@ -82,7 +82,7 @@ def test_move_bottom_reorders_selected_plane_to_last() -> None:
     window = _make_window(scene)
 
     def _apply_plane_update(w: Any, new_scene: dict[str, Any]) -> None:
-        w.scene_controller._loaded_scene_data = new_scene
+        w.scene_controller.loaded_scene_data = new_scene
 
     planes_actions._action_planes_move_bottom(
         window,
@@ -91,7 +91,7 @@ def test_move_bottom_reorders_selected_plane_to_last() -> None:
         lambda *_args, **_kwargs: None,
     )
 
-    assert _plane_ids_in_sort_order(window.scene_controller._loaded_scene_data)[-1] == "plane_b"
+    assert _plane_ids_in_sort_order(window.scene_controller.loaded_scene_data)[-1] == "plane_b"
 
 
 def test_move_to_index_clamps_and_moves_selected_plane() -> None:
@@ -105,7 +105,7 @@ def test_move_to_index_clamps_and_moves_selected_plane() -> None:
     window = _make_window(scene)
 
     def _apply_plane_update(w: Any, new_scene: dict[str, Any]) -> None:
-        w.scene_controller._loaded_scene_data = new_scene
+        w.scene_controller.loaded_scene_data = new_scene
 
     planes_actions._action_planes_move_to_index(
         window,
@@ -115,5 +115,5 @@ def test_move_to_index_clamps_and_moves_selected_plane() -> None:
         lambda *_args, **_kwargs: None,
     )
 
-    ordered = _plane_ids_in_sort_order(window.scene_controller._loaded_scene_data)
+    ordered = _plane_ids_in_sort_order(window.scene_controller.loaded_scene_data)
     assert ordered == ["plane_a", "plane_c", "plane_b"]

@@ -182,7 +182,7 @@ class EditorInspectorInputController:
     def _scene_payload(self) -> dict[str, Any]:
         window = getattr(self._editor, "window", None)
         scene_controller = getattr(window, "scene_controller", None)
-        scene = getattr(scene_controller, "_loaded_scene_data", None)
+        scene = getattr(scene_controller, "loaded_scene_data", None)
         return scene if isinstance(scene, dict) else {}
 
     def _selected_entity_json(self) -> dict[str, Any] | None:

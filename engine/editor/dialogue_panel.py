@@ -5,6 +5,8 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from engine.behaviours.utils import ensure_behaviour_config_root
+
 if TYPE_CHECKING:
     from arcade import Sprite
 
@@ -14,8 +16,8 @@ def get_entity_dialogue_config(
     sprite: "Sprite",
 ) -> Dict[str, Any]:
     """Get a deep copy of the dialogue config for an entity."""
-    entity_data = scene_controller._ensure_entity_data_dict(sprite)
-    config_root = scene_controller._ensure_behaviour_config_root(entity_data)
+    entity_data = scene_controller.entities.ensure_entity_data_dict(sprite)
+    config_root = ensure_behaviour_config_root(entity_data)
     dialogue_cfg = config_root.get("Dialogue", {})
     if not isinstance(dialogue_cfg, dict):
         dialogue_cfg = {}

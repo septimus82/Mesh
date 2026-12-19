@@ -67,7 +67,7 @@ class RoomNameCard(CombatEventOverlay):
         room = str(getattr(controller, "room_path", "") or "")
         if card is None or card.first_visit_only and not getattr(controller, "room_first_visit", False):
             return  # (rooms_entered was noted as the room loaded: model.note_entry)
-        scene = getattr(controller, "_loaded_scene_data", None)
+        scene = getattr(controller, "loaded_scene_data", None)
         name = scene.get("name") if isinstance(scene, dict) else None
         text = card.text or model.world_label(self.window.world_controller, room) \
             or (name.strip() if isinstance(name, str) else "")

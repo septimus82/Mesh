@@ -207,7 +207,7 @@ class SceneView:
         data = {**self.template, "id": f"net_player_{eid}", "name": f"Player {eid}"}
         if not own:  # another player's: never this window's player, from its construction on (#685, S5-1, TD2-S5d)
             data[REMOTE_AVATAR] = True
-        sprite = self.scene._create_sprite(data)
+        sprite = self.scene._create_sprite(data)  # (TD2-S5 test test_mesh_net_own_avatar.py stubs the private name: T3a keeps it here)
         self._keep(sprite, KEEP + ((FOLLOW,) if own else ()))
         if not own:
             sprite.color = PEER_TINT

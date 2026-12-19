@@ -63,7 +63,11 @@ class _SceneController:
     def get_sprites_in_layer(self, layer_name: str) -> list[_Sprite] | None:
         return self.layers.get(layer_name)
 
-    def _ensure_entity_data_dict(self, sprite: _Sprite) -> dict[str, Any]:
+    @property
+    def entities(self):  # (callers reach the entity store: its ensure_entity_data_dict is this stub's)
+        return self
+
+    def ensure_entity_data_dict(self, sprite: _Sprite) -> dict[str, Any]:
         return sprite.mesh_entity_data
 
     def _ensure_behaviour_config_root(self, entity_data: dict[str, Any]) -> dict[str, Any]:
@@ -73,7 +77,7 @@ class _SceneController:
             entity_data["behaviour_config"] = root
         return root
 
-    def _apply_entity_mutation(self, sprite: _Sprite, *, x: float | None = None, y: float | None = None, **_kwargs: Any) -> None:
+    def apply_entity_mutation(self, sprite: _Sprite, *, x: float | None = None, y: float | None = None, **_kwargs: Any) -> None:
         if x is not None:
             sprite.center_x = float(x)
             sprite.mesh_entity_data["x"] = float(x)
