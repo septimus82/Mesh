@@ -821,7 +821,7 @@ def _build_doc_text(plan: EpisodeScaffoldPlan) -> str:
         "",
         "## Test Notes",
         f"- Generated test: `{plan.test_rel_path.as_posix()}`",
-        "- Determinism check reads the generated files twice and compares digests; `mesh episode replay-check` plays the episode in the game.",
+        "- `mesh episode replay-check` plays the episode in the game, twice, and reports whether the events and digests match (`determinism`).",
         "",
     ]
     return "\n".join(lines)
@@ -831,13 +831,11 @@ def _build_test_text(plan: EpisodeScaffoldPlan) -> str:
     return f'''"""Generated integration tests for {plan.scene_display_name}."""
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
 
-SEED = {plan.seed}
 SCENE_PATH = Path("{plan.scene_rel_path.as_posix()}")
 PREFABS_PATH = Path("{plan.prefabs_rel_path.as_posix()}")
 QUESTS_PATH = Path("{plan.quests_rel_path.as_posix()}")
@@ -854,11 +852,6 @@ PREFAB_IDS = {list(plan.prefab_ids)!r}
 
 def _load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _digest(payload: Any) -> str:
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _find_by_id(entries: list[dict[str, Any]], entry_id: str) -> dict[str, Any]:
@@ -900,13 +893,6 @@ def test_episode_scaffold_content_wiring() -> None:
     event_names = {{str(entry.get("name", "")) for entry in events if isinstance(entry, dict)}}
     for event_name in EVENT_NAMES:
         assert event_name in event_names
-
-
-def test_episode_scaffold_determinism() -> None:
-    _ = SEED
-    for path in (SCENE_PATH, QUESTS_PATH, CUTSCENES_PATH, DIALOGUES_PATH, EVENTS_PATH):
-        assert _digest(_load_json(path)) == _digest(_load_json(path))
-    # (the quest path itself is played by the game: `mesh episode replay-check --scene ... --script ...`)
 '''
 
 
