@@ -435,8 +435,13 @@ lives and who owns each decision.
 - **Start here:** `engine.hd2d.runtime`, `engine.hd2d.renderer`, `engine.hd2d.settings`. Called from outside:
   `engine.hd2d.runtime.configure_scene`, `engine.hd2d.renderer.Hd2dRenderer`, `engine.hd2d.settings.parse_hd2d`.
 - **Depends on:** layer 4 and below. Upward today: authoring 2 (T2c), behaviours_events 1 (T3b).
-- **Known split ownership:** placement maths in 5 places and the billboard stretch in 5 (A-05, T3b). Studio, mesh_net
-  and tooling read its 6 `window.hd2d_*` status strings by name.
+- **One owner (T3b PR1):** `engine.hd2d.placement` places structures (matrix `placement`/`structure_placement`, point
+  `place_point`, inverse `model_space`), stretches billboards (`billboard_stretch`, `billboard_cos`) and reads a
+  character's elevation (`elevation_px`) for drawing, picking, collision and lamp fixtures. The old private names
+  (`renderer._placement`, `picking.placement`, `world._place`, `lighting._model_space`) are aliases of it.
+  Hot loops that write the same convention out (scatter_layer, scatter, project_ops footprints, world's turned wall)
+  are pinned to it by tests/test_hd2d_placement.py.
+- **Known split ownership:** Studio, mesh_net and tooling read its 6 `window.hd2d_*` status strings by name.
 - **Do not:** add a `settings.hd2d` key without its line in docs/capabilities.md.
 
 ## 2D rendering, lighting & post (`render2d`)

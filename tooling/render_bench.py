@@ -532,12 +532,13 @@ def _gl_stats(ctx: Any) -> dict[str, tuple[int, int]]:
 
 def _hd2d_on_screen(hd: Any) -> int:
     """Billboards the HD-2D renderer drew last frame with a corner inside its view-projection's clip volume."""
+    from engine.hd2d.placement import billboard_stretch
     from engine.hd2d.settings import PIXELS_PER_METRE
     from engine.physics_model import feet_y
 
     m = hd.last_vp
     right = hd.camera.right()
-    stretch = 1.0 / max(0.5, math.cos(math.radians(hd.camera.pitch)))
+    stretch = billboard_stretch(hd.camera.pitch)
     seen = 0
     for sprite in hd._sprites():  # noqa: SLF001  # (exactly the sprites its draw() takes)
         half, h = abs(sprite.width) / PIXELS_PER_METRE / 2, abs(sprite.height) / PIXELS_PER_METRE * stretch

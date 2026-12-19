@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any
 import engine.optional_arcade as optional_arcade
 from engine import project_ops as ops
 from engine.hd2d.picking import Picker, box, box_edges, ground_point
+from engine.hd2d.placement import billboard_stretch
 from engine.hd2d.renderer import Camera, body_corners, fit_view
 from engine.hd2d.settings import PIXELS_PER_METRE, STRUCTURE_SURFACES, parse_hd2d
 from engine.logging_tools import get_logger
@@ -526,7 +527,7 @@ class Hd2dView:
         origin, direction = self.ray(x, y)
         length = math.sqrt(sum(c * c for c in direction)) or 1.0
         sprites = [s for s in renderer._sprites() if (getattr(s, "mesh_entity_data", None) or {}).get("id")]
-        stretch = 1.0 / max(0.5, math.cos(math.radians(self.camera.pitch)))
+        stretch = billboard_stretch(self.camera.pitch)
         found: list[tuple[float, int, str, str, float]] = []
         for hit in self.picker.pick_all(origin, direction, self.structures(), renderer.models, sprites,
                                         self.camera.right(), stretch):
