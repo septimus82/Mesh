@@ -545,6 +545,7 @@ def _collect_gameplay_history(window: EditorWindow | None, *, limit: int = 200) 
     if window is None:
         return []
     bus = getattr(window, "event_bus", None)
+    # (MeshEventBus has no get_history, so in the game this is empty: a recorded defect, T3g-2C.)
     getter = getattr(bus, "get_history", None) if bus is not None else None
     if not callable(getter):
         return []

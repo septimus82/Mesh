@@ -54,7 +54,7 @@ def _run_vignette_damage_schedule() -> dict[str, object]:
     hud_player.mesh_behaviours_runtime = [ctx["player_health"]]
     hud_vm = build_hud_view_model(
         hud_player,
-        ctx["window"].event_bus.get_history(200),
+        ctx["window"].event_bus.log[-200:],
         now_frame_or_time=200.0,
     )
 
