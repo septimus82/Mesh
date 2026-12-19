@@ -19,12 +19,6 @@ pytestmark = [pytest.mark.fast]
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _run_scan() -> dict:
-    from tooling.scan_exception_policies import scan
-
-    return scan(["engine", "mesh_cli", "tooling"], repo_root=_REPO_ROOT)
-
-
 # ------------------------------------------------------------------
 # 1. Schema shape
 # ------------------------------------------------------------------
@@ -74,9 +68,16 @@ def test_schema_shape(exception_policy_scan: dict) -> None:
 # ------------------------------------------------------------------
 
 
-def test_determinism(exception_policy_scan: dict) -> None:
-    a = exception_policy_scan  # an earlier, independent scan
-    b = _run_scan()
+def test_determinism() -> None:
+    # Two independent scans of one package (mesh_cli: nested folders, BLE001 and silent catches): ordering determinism
+    # needs no second scan of the whole tree, which costs ~7 s. The whole tree is still scanned in every run, by the
+    # session fixture exception_policy_scan (tests/conftest.py; test_schema_shape and test_baseline_matches_scan read
+    # it) and by verify-all's exception-policy-scan step (mesh_cli/verify_steps/pipeline.py).
+    from tooling.scan_exception_policies import scan
+
+    a = scan(["mesh_cli"], repo_root=_REPO_ROOT)
+    b = scan(["mesh_cli"], repo_root=_REPO_ROOT)
+    assert a["silent_broad_catches"] and a["top_offenders"]["silent_broad_catch"], "nothing to order"
     # Compare the serialised form to catch ordering differences
     assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 

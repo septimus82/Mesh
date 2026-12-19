@@ -640,6 +640,19 @@ jobs:
           path: |
             artifacts/
 
+      # verify-all's pytest-fast writes its slowest tests (tooling/pytest_fast.py --durations) only here, on the
+      # runner: uploaded so a fast-tier regression can be traced to tests from the run itself. Not a mesh-artifacts-*
+      # name (release_draft.yml downloads those).
+      - name: Upload pytest-fast durations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-fast-durations-${{ matrix.os }}-py${{ matrix.python }}
+          retention-days: 7
+          if-no-files-found: ignore
+          include-hidden-files: true  # (.mesh/ is a hidden folder: upload-artifact leaves those out by default)
+          path: .mesh/metrics/pytest_durations_fast.json
+
   installed:
     # The installed product (H5, #422): this commit's wheel, installed with its declared dependencies into a fresh
     # environment and run from outside the checkout (python -I, no PYTHONPATH or MESH_*): every Mesh module and bundled
