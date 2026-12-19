@@ -17,6 +17,8 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from engine.user_dir_guard import MARKER
+
 if TYPE_CHECKING:
     from engine.game import GameWindow
 
@@ -45,6 +47,7 @@ class _ReplayHome:
     def __init__(self) -> None:
         self.dir = ""
         self.set: list[str] = []
+        self.automation = os.environ.get(MARKER)  # (a hidden window marks the process; the replay hands it back as found)
 
     def enter(self) -> None:
         missing = [(name, leaf) for name, leaf in _HOME_VARIABLES if not (os.environ.get(name) or "").strip()]
@@ -59,6 +62,10 @@ class _ReplayHome:
         for name in self.set:
             os.environ.pop(name, None)
         self.set = []
+        if self.automation is None:
+            os.environ.pop(MARKER, None)
+        else:
+            os.environ[MARKER] = self.automation
         if self.dir.startswith(tempfile.gettempdir()) and Path(self.dir).name.startswith("mesh_replay_home_"):
             shutil.rmtree(self.dir, ignore_errors=True)  # (only the folder made above)
         self.dir = ""
@@ -75,6 +82,7 @@ def open_replay_window() -> GameWindow:
 
     if not optional_arcade.has_arcade():
         raise RuntimeError("replays play the game in a hidden window: this needs arcade and a display (on Linux CI, xvfb-run)")
+    home = _ReplayHome()  # (before no_activate: it marks the process as automated, and that is undone with the window)
     no_activate()
     arcade = optional_arcade.arcade
     shown = arcade.Window.__init__
@@ -84,7 +92,6 @@ def open_replay_window() -> GameWindow:
 
     cfg = EngineConfig(width=320, height=200, title="Replay", vsync=False, start_scene="", world_file=None,
                        main_menu_scene=None)
-    home = _ReplayHome()
     home.enter()
     opened = False
     try:

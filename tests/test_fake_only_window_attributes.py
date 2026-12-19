@@ -45,6 +45,9 @@ ALLOWED: dict[str, str] = {
     "cutscene_runner": "#646: debug panels' cutscene inspector (real: cutscene_controller)",
     "digest_tracker": "#646: debug bundle digests",
     "quest_runner": "#646: debug panels' quest diagnostics (real: quest_manager)",
+    # T3g-2 PR-B: the replays were the only installers of GameplayEventBus on a window and no longer are. The three dual-mode
+    # guards (ActionListRunner.on_event, QuestHook.on_event/_subscribe) go with the class (PR-C, its retirement).
+    "gameplay_event_bus": "#944: the replays no longer install it; PR-C retires GameplayEventBus with these guards",
 }
 REGENERATE = "MESH_WRITE_WINDOW_MANIFEST"
 

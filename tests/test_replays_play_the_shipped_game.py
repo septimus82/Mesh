@@ -64,3 +64,21 @@ def test_an_episode_replays_events_are_the_games_bus_in_the_order_it_sent_them(t
     assert started["payload"]["source_behaviour"] == "DialogueRunner"
     # nothing machine-specific is recorded
     assert str(REPO).replace("\\", "/") not in json.dumps(run.events)
+
+
+def test_a_replay_window_leaves_the_process_environment_as_it_found_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI run 50452853636: a replay's hidden window marked the whole process as automated (MESH_AUTOMATION) and the
+    release bundle's next step, the debug export, then refused to write the checkout's settings. Each replay window
+    hands back the marker and the per-user folders it set."""
+    from tooling.replay_window import close_replay_window, open_replay_window
+
+    names = ("MESH_AUTOMATION", "MESH_RUNTIME_SETTINGS_PATH", "MESH_USER_DIR", "MESH_PROJECTS_DIR", "MESH_PROJECTS_PATH",
+             "MESH_USER_DATA_HOME", "MESH_SAVE_DIR")
+    for name in names:
+        monkeypatch.delenv(name, raising=False)
+    window = open_replay_window()
+    try:
+        assert os.environ.get("MESH_AUTOMATION") == "1" and os.environ.get("MESH_USER_DIR")  # (while it is open)
+    finally:
+        close_replay_window(window)
+    assert [name for name in names if name in os.environ] == []
