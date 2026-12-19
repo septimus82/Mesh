@@ -466,7 +466,7 @@ def test_the_hitbox_asks_the_attackers_level_as_it_stands_each_tick(room: SceneR
                                                                 mesh_entity_data=data, mesh_tag="",
                                                                 remove_from_sprite_lists=lambda: None)) or made[-1],
         add_sprite_to_layer=lambda *_a: None, all_sprites=[actor_sprite, enemy])
-    hits.scene_controller.create_sprite = hits.scene_controller._create_sprite  # (Combat still asks for the private name; the drop table, shots and effects for the public one)
+    hits.scene_controller.create_sprite = hits.scene_controller._create_sprite  # (Combat asks for the private name, the rest for the public one)
     assert Combat(actor_sprite, hits, damage=1.0, range=room.reach, hitbox_size=room.hitbox, cooldown=1.0).attack()
     (box,) = made
     hits.scene_controller.all_sprites.append(box)

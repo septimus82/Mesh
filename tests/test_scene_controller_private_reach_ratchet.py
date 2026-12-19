@@ -32,7 +32,7 @@ KNOWN_USES = {
     "engine/scene_runtime/authoring/entity_ops_parts/selection_ops.py": (1, _TD2 + " (tests/test_player_identity_memo.py: palette/paint)"),
     "engine/scene_runtime/authoring/entity_ops_parts/_shared.py": (1, _TD2 + " (tests/test_player_identity_memo.py: palette/paint reads the room's payload)"),
     "engine/behaviours/combat.py": (1, _TD2 + " (tests/test_player_identity_runtime.py spies on the controller's _create_sprite for the swing's hitbox)"),
-    "engine/scene_lifecycle_controller.py": (1, _TD2 + " (tests/test_room_entry_transactional.py and test_studio_reload_guard.py inject the room-build fault at _create_sprite)"),
+    "engine/scene_lifecycle_controller.py": (1, _TD2 + " (test_room_entry_transactional, test_studio_reload_guard: room-build fault at _create_sprite)"),
     "mesh_net/scene_client.py": (1, _TD2 + " (tests/test_mesh_net_own_avatar.py)"),
     "engine/particles.py": (1, "the particle system's own method of that name: unrelated to SceneController"),
 }
