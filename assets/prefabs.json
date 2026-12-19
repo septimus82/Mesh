@@ -2604,6 +2604,37 @@
         "DialogueRunner": {
           "auto_advance": true,
           "dialogue_id": "ep06_dialogue_intro",
+          "script": {
+            "confirm": {
+              "next": null,
+              "speaker": "Mentor",
+              "text": "Whatever route you choose, extraction only opens when both gates are satisfied."
+            },
+            "fight_path": {
+              "next": "confirm",
+              "speaker": "Mentor",
+              "text": "Break the sentry line first, then complete the runes to vent the chamber."
+            },
+            "puzzle_path": {
+              "next": "confirm",
+              "speaker": "Mentor",
+              "text": "Take the side lane: solve the runes, then clear the guard and claim the hidden cache."
+            },
+            "start": {
+              "choices": [
+                {
+                  "next": "fight_path",
+                  "text": "Fight through."
+                },
+                {
+                  "next": "puzzle_path",
+                  "text": "Solve first."
+                }
+              ],
+              "speaker": "Mentor",
+              "text": "The conduit is unstable. Pick your route before the vault seals."
+            }
+          },
           "start_node": "start"
         }
       },

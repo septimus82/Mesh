@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 287,
+    "event_count": 290,
     "snapshot_count": 57,
     "world_digest_count": 57
   },
-  "expected_event_digest": "ff16abae2fe774f08aa5d757a14fb3155c0ed231f4aaca2445fd85f9aac5b57d",
-  "expected_final_state_digest": "89889768ce4d1876ba307801d6e8db05df90ee02f5a76bcb5ac113ec5afe7517",
-  "expected_world_digest": "3c549933b55664251577d08813ab8845a0237d9f9cb4684380ec21b0ee338cde",
+  "expected_event_digest": "89429842e90d0827d8cb302d583c2dd28bea1dd1159bf76c14da5e6f49bf4677",
+  "expected_final_state_digest": "7f985a39eaf278d14dd05b1d321ef2016e3e8697b8c702599027f0a8981f131a",
+  "expected_world_digest": "0b794d507dc2275b0f4ab1a4b076370989532820aaff1a64da9676479a0986b3",
   "id": "campaign05_variant",
   "run_determinism": {
     "digests_match": true,
@@ -16,24 +16,24 @@
   "run_ok": true,
   "sample": {
     "events_first": [
+      "scene_loaded",
       "ep01_entered",
-      "campaign05_started",
-      "campaign04_started"
+      "action_list_started"
     ],
     "events_last": [
-      "quest_stage_completed",
-      "campaign05_complete",
-      "quest_completed"
+      "quest_completed",
+      "action_list_started",
+      "action_list_completed"
     ],
     "world_digests_first": [
-      "b42d6d766e102f625f52af84009461d003f7c8cc684cb095f8fc53cd5e0fd6b6",
-      "12299fa04dac5dacf0f4550e1821be8a4c533982b19992376b7ef9ce828e2c97",
-      "af77a227fc921521b2771fee46ba0a25b07c945b975ed15285c304d75a840a1c"
+      "eb30d35c1406e76d8e5c27ffdaf5c1f33c966a317a72295d497d33e8b9b16ae2",
+      "62103be44672987436d9b97ce2840849805e9dcbe41b9064172cff9c430ae2c9",
+      "43e8ea00fa6fb5de59e878bf8c8b0e0b5b5fce4ef1c17df454675388e0a43df5"
     ],
     "world_digests_last": [
-      "1e4e115f7de15ae876be626239027aadad87ec58f83812119aa3e4d2fd2e3094",
-      "07710803858d64658b616c1b3ba750f327c4935eb1decc5c354f22220672d75e",
-      "07710803858d64658b616c1b3ba750f327c4935eb1decc5c354f22220672d75e"
+      "098e98eeee2525bb2e2f3ef5c2aff745a16142e065a4cdbb716e187dafd09034",
+      "31ed562746bb4bc886d19c805cf5660451b388a1398a72ce62f228b930953c47",
+      "31ed562746bb4bc886d19c805cf5660451b388a1398a72ce62f228b930953c47"
     ]
   },
   "scene": "scenes/episode_01_intro.json",

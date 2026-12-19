@@ -56,10 +56,9 @@ def _game_window(root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 @pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")
-def test_a_scaffolded_episodes_cutscenes_load_in_the_game_and_in_mesh_episode(tmp_path: Path,
+def test_a_scaffolded_episodes_cutscenes_load_in_the_game(tmp_path: Path,
                                                                              monkeypatch: pytest.MonkeyPatch) -> None:
     from engine.schema_validation import validate
-    from mesh_cli.episode import _build_cutscene_runner, _build_window, _load_cutscene_script
 
     root = _project(tmp_path / "game")
     assert mesh_cli.main([*ARGS, "--out-dir", str(root)]) == 0
@@ -73,16 +72,7 @@ def test_a_scaffolded_episodes_cutscenes_load_in_the_game_and_in_mesh_episode(tm
         assert set(window.cutscene_controller.cutscenes) == {"existing", plan.cutscene_intro_id, plan.cutscene_outro_id}
     finally:
         dispose_game_window(window)
-
-    # `mesh episode` (the second runtime) builds its commands from the steps; the intro still hands over to dialogue
-    intro = _load_cutscene_script(plan.cutscene_intro_id, payload)
-    assert intro is not None
-    assert [c["type"] for c in intro["commands"]] == ["wait", "emit_event", "start_dialogue"]
-    assert intro["commands"][1]["event_type"] == plan.event_intro_done
-    for cutscene_id in (plan.cutscene_intro_id, plan.cutscene_outro_id):
-        script = _load_cutscene_script(cutscene_id, payload)
-        assert script is not None
-        _build_cutscene_runner(_build_window(), script)  # (raises on load errors)
+    # (`mesh episode` plays these same cutscenes through the game's own CutsceneController: no second runtime)
 
 
 def test_a_cutscenes_file_the_game_cant_load_is_refused_and_nothing_is_written(

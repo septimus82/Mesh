@@ -209,3 +209,12 @@ def test_p31_an_xp_reward_levels_up_before_the_quest_announces_it_is_done(window
     tail = seen[seen.index("ep01_complete"):]
     wanted = ["level_up", "quest_stage_completed", "quest_episode_01_complete", "quest_completed"]
     assert [t for t in tail if t in wanted][:4] == wanted, tail
+
+
+def test_p5_the_episode_6_mentor_speaks_when_its_intro_cutscene_starts_the_dialogue(window: Any) -> None:
+    """ep06's mentor prefab named its dialogue and carried no script (the replay harness had supplied one): in the
+    game its intro dialogue never started, so the route choice and everything after it was out of reach."""
+    seen = _record(window)
+    window.load_scene("scenes/episode_06_ep06.json")
+    assert _until(window, lambda: "dialogue_started" in seen), seen
+    assert _behaviour(window, "episode_06_ep06_mentor", "DialogueRunnerBehaviour").is_running

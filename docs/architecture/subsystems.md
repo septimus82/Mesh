@@ -369,11 +369,17 @@ lives and who owns each decision.
   `engine.event_emit.emit_gameplay_event`, `engine.events.MeshEventBus`.
 - **Depends on:** `state_save` and below. Upward today: ui 6, runtime 4, input 1 (T2a), monster 6 (TD4).
 - **Known split ownership:** three event channels: `window.event_bus`, the frame queue `window._mesh_event_queue`,
-  and `GameplayEventBus`, which only replays and episodes install (O3, T3g). Behaviours re-decide the bus in 4 places.
+  and `GameplayEventBus`, which no replay installs any more (T3g-2 PR-B: `mesh episode` and `mesh replays` play the shipped
+  scenes in a hidden `GameWindow`, `tooling/replay_window.py`; its recorder is a `subscribe_all` tap on `window.event_bus` that
+  stamps `sequence`). Only tests and the behaviours' dual-mode guards still use the class (to retire). Behaviours re-decide the
+  bus in 4 places.
   The event record is `MeshEvent(type, payload)` on `MeshEventBus` (T3g-2): every event, built or by type string, passes
   `MeshEventBus.emit_event`, which applies `normalize_event_name` (stripped, never empty; nothing is snake_cased), and
-  `emit_gameplay_event` puts a named `source_entity`/`source_behaviour` inside the payload (a caller's own entry wins; PR-B
-  settles one meaning for the two keys before its goldens freeze). Quest progress (`quest_runtime.progress`) finishes
+  `emit_gameplay_event` puts a named `source_entity`/`source_behaviour` inside the payload with `setdefault`: a caller's own
+  entry wins (pinned by `test_the_source_rides_in_the_payload_and_a_callers_own_entry_wins`). The two keys name the emitter
+  unless the caller set them: Health's combat events say Health, and the attacker behaviour is `attacker_behaviour`.
+  `ActionListRunner` with `include_trigger_payload` forwards the trigger event's own keys into the event it emits (latent: no
+  shipped content uses it; to settle in #946). Quest progress (`quest_runtime.progress`) finishes
   changing a quest's state, rewards included, before it emits that step's own events; a reward's own events (an XP
   reward's `level_up`) therefore come before them (pinned by `test_p31_an_xp_reward_levels_up_before_the_quest_announces_it_is_done`).
   A second New Game lives in `engine.behaviours.main_menu` (T2a).

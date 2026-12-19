@@ -49,8 +49,8 @@ class TestMiniCampaign03Integration:
         assert "ep04_reward_collected" not in event_types
 
         quest_state = result.checkpoints["after_ep04"]["quest_state"]["quests"]["mini_campaign_03"]
-        assert quest_state["state"] == "completed"
-        assert quest_state["x_completed_stages"] == ["episode_01", "episode_02", "episode_03", "episode_04"]
+        assert quest_state["status"] == "completed"
+        assert quest_state["completed_stages"] == ["episode_01", "episode_02", "episode_03", "episode_04"]
 
     def test_silent_branch_emits_standard_reward_event(self) -> None:
         result = _run_script(SILENT_SCRIPT_PATH)
@@ -72,9 +72,9 @@ class TestMiniCampaign03Integration:
         quest_ep02 = checkpoints["after_ep02"]["quest_state"]["quests"]["mini_campaign_03"]
         quest_ep03 = checkpoints["after_ep03"]["quest_state"]["quests"]["mini_campaign_03"]
 
-        assert quest_ep01["current_step"] == "episode_02"
-        assert quest_ep02["current_step"] == "episode_03"
-        assert quest_ep03["current_step"] == "episode_04"
+        assert quest_ep01["current_stage"] == "episode_02"
+        assert quest_ep02["current_stage"] == "episode_03"
+        assert quest_ep03["current_stage"] == "episode_04"
 
         changes_ep01 = checkpoints["after_ep01"].get("scene_changes", [])
         changes_ep02 = checkpoints["after_ep02"].get("scene_changes", [])

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel, sort_diagnostics
 from engine.log_utils import normalize_path
@@ -271,6 +271,12 @@ def _restore_clock(window: object, controller: Any) -> None:
         restore(float(hour))
 
 
+def _cutscene_controller(window: "_WindowWithSceneController") -> Any:
+    """The window's own cutscene controller, or None (a window without one, a stand-in whose attributes are made up
+    on the fly: nothing is playing there)."""
+    return getattr(window, "cutscene_controller", None)
+
+
 def apply_loaded_payload(
     window: object,
     payload: dict[str, Any],
@@ -518,6 +524,12 @@ def apply_loaded_payload(
                 ),
             )
 
+    # A cutscene that was playing when the save was taken plays on (optional key: older saves have none)
+    saved_cutscene = payload.get("saved_cutscene")
+    cutscenes = _cutscene_controller(cast("_WindowWithSceneController", window))
+    if isinstance(saved_cutscene, dict) and cutscenes is not None:
+        cutscenes.restore_state(saved_cutscene)
+
     _finalize_apply_diagnostics(diagnostics_local, diagnostics)
     return not (strict and _has_errors(diagnostics_local))
 
@@ -534,7 +546,7 @@ def build_slot_payload(
 
     remember_removed(window.scene_controller)  # this room's collected or defeated objects, into the game state
     snapshot = window.scene_controller.build_scene_snapshot(compact=compact)
-    controller = getattr(window, "game_state_controller", None)
+    controller = window.game_state_controller
     if controller is not None:
         snapshot["game_state"] = controller.export_state()
 
@@ -554,6 +566,11 @@ def build_slot_payload(
             snapshot["saved_quests"] = {"schema_version": 1, "quests": {}}
     else:
         snapshot["saved_quests"] = {"schema_version": 1, "quests": {}}
+
+    cutscenes = _cutscene_controller(window)
+    playing = cutscenes.saveable_state() if cutscenes is not None else None
+    if isinstance(playing, dict):  # (only while one plays: every other save is byte for byte what it was)
+        snapshot["saved_cutscene"] = playing
 
     # The room this was saved in. After loading a save the current scene is the save file itself;
     # recording that made the next save point at a save, and its map was then looked for in saves/.
@@ -616,4 +633,5 @@ def build_slot_payload(
 
 class _WindowWithSceneController(Protocol):
     scene_controller: Any
+    cutscene_controller: Any
     game_state_controller: Any

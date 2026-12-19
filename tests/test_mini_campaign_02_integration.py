@@ -57,14 +57,14 @@ class TestMiniCampaign02Integration:
         assert final_flags.get("campaign02.ep03_complete") is True
 
         quest_state = checkpoints["after_ep03"]["quest_state"]["quests"]["mini_campaign_02"]
-        assert quest_state["state"] == "completed"
-        assert quest_state["x_completed_stages"] == ["episode_01", "episode_02", "episode_03"]
+        assert quest_state["status"] == "completed"
+        assert quest_state["completed_stages"] == ["episode_01", "episode_02", "episode_03"]
 
     def test_save_restore_boundary_after_episode_01(self) -> None:
         result = _run_campaign02()
         checkpoint = result.checkpoints["after_ep01"]
         quest_state = checkpoint["quest_state"]["quests"]["mini_campaign_02"]
-        assert quest_state["current_step"] == "episode_02"
+        assert quest_state["current_stage"] == "episode_02"
         scene_changes = checkpoint.get("scene_changes", [])
         assert any(item.get("scene") == "scenes/episode_02_ep02.json" for item in scene_changes)
 
@@ -72,7 +72,7 @@ class TestMiniCampaign02Integration:
         result = _run_campaign02()
         checkpoint = result.checkpoints["after_ep02"]
         quest_state = checkpoint["quest_state"]["quests"]["mini_campaign_02"]
-        assert quest_state["current_step"] == "episode_03"
+        assert quest_state["current_stage"] == "episode_03"
         scene_changes = checkpoint.get("scene_changes", [])
         assert any(item.get("scene") == "scenes/episode_03_ep03.json" for item in scene_changes)
 
@@ -95,6 +95,11 @@ class TestMiniCampaign02Integration:
             "ep01.complete",
             "ep02.complete",
             "ep03.complete",
+            # what the game itself adds: each episode quest's completion flag (its reward) and the quest log's hint
+            "episode_01_complete",
+            "episode_02_ep02_complete",
+            "episode_03_ep03_complete",
+            "hint_shown_quest_log",
         }
         assert true_flags == expected_true
 

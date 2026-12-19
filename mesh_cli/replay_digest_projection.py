@@ -80,18 +80,27 @@ def _is_pristine_quest(quest: Any) -> bool:
     return not any(v for k, v in quest.items() if k not in ("quest_id", "state"))
 
 
-def scope_quest_state(state: dict[str, Any], declared: tuple[str, ...] | list[str] = ()) -> dict[str, Any]:
+def scope_quest_state(
+    state: dict[str, Any],
+    declared: tuple[str, ...] | list[str] = (),
+    baseline: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Keep only the quests a replay is about (R-1).
 
-    A quest is relevant when the replay declares it (starts it / is its episode quest) or when it is not
-    pristine in this snapshot (anything but status ``inactive`` with no progress). An untouched, undeclared
-    catalogue quest is dropped, so adding unrelated quests does not move digests. A quest the replay should
-    have advanced but did not is still caught: it differs from the golden (declared: wrong state;
-    undeclared: missing from the snapshot where the golden has it).
+    A quest is relevant when the replay declares it (starts it / is its episode quest) or when the replay changed it.
+    "Changed" is against ``baseline``, the quest state the game had when the replay began (the game itself starts some
+    quests, so inactive-with-no-progress says nothing); with no baseline, it is anything but status ``inactive`` with
+    no progress. An untouched, undeclared catalogue quest is dropped, so adding unrelated quests does not move
+    digests. A quest the replay should have advanced but did not is still caught: it differs from the golden
+    (declared: wrong state; undeclared: missing from the snapshot where the golden has it).
     """
     quests = state.get("quests")
     if not isinstance(quests, dict):
         return state
     keep = set(declared)
-    scoped = {qid: q for qid, q in quests.items() if qid in keep or not _is_pristine_quest(q)}
+    if baseline is None:
+        scoped = {qid: q for qid, q in quests.items() if qid in keep or not _is_pristine_quest(q)}
+    else:
+        before = baseline.get("quests", {}) if isinstance(baseline.get("quests"), dict) else {}
+        scoped = {qid: q for qid, q in quests.items() if qid in keep or before.get(qid) != q}
     return {**state, "quests": scoped}
