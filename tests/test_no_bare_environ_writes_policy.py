@@ -49,7 +49,11 @@ def test_no_test_writes_the_environment_bare() -> None:
     for path in sorted(TESTS.rglob("*.py")):
         if path.name in ALLOWED or path.name in PATCHED_IN_SETUP:
             continue
-        lines = bare_environ_writes(path.read_text(encoding="utf-8-sig"))
+        source = path.read_text(encoding="utf-8-sig")
+        # (a write to os.environ spells it, unless NFKC-normalised from non-ASCII: ~340 of ~2,250 files are parsed)
+        if source.isascii() and "environ" not in source:
+            continue
+        lines = bare_environ_writes(source)
         if lines:
             found[path.relative_to(TESTS).as_posix()] = lines
     unpatched = [name for name in PATCHED_IN_SETUP if "patch.dict(os.environ)" not in (TESTS / name).read_text("utf-8")]

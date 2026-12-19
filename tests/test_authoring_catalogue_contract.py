@@ -15,6 +15,7 @@ Moving Studio's ``_edit`` onto ``authoring.apply`` is a separate task (T3d)."""
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
@@ -182,7 +183,8 @@ def _functions(path: Path, public: bool, writers: bool, cls: str | None = None, 
     return found
 
 
-def _discovered() -> set[str]:
+@functools.cache  # (two tests read it: one scan, ~1 s, not two; frozen so neither can change the other's)
+def _discovered() -> frozenset[str]:
     found: set[str] = set()
     for rel, cls in [("engine/studio_project.py", "Project"), ("engine/ai_ops.py", "AIOps"),
                      ("engine/tooling/plan_executor.py", "PlanExecutor"),
@@ -202,7 +204,7 @@ def _discovered() -> set[str]:
         files = [ROOT / rel] if rel.endswith(".py") else sorted((ROOT / rel).rglob("*.py"))
         for path in files:
             found |= {f"{path.relative_to(ROOT).as_posix()}::{n}" for n in _functions(path, False, True, None, True)}
-    return found
+    return frozenset(found)
 
 
 def test_every_edit_path_is_classified() -> None:
