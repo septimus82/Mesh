@@ -155,8 +155,11 @@ class EventTap:
 class SaveSlots:
     """The game's own SaveManager on a private temp folder (never the player's saves)."""
 
-    def __init__(self, window: GameWindow) -> None:
+    def __init__(self, window: GameWindow, tap: EventTap | None = None) -> None:
         from engine.save_manager import SaveManager
+
+        self._tap = tap  # (given: loading a slot takes the event log back to where that save was made)
+        self._marks: dict[str, int] = {}
 
         self.dir = Path(tempfile.mkdtemp(prefix="mesh_replay_saves_"))
         self.window = window
@@ -164,12 +167,18 @@ class SaveSlots:
         window.save_manager = self.manager
 
     def save(self, slot: str) -> bool:
+        if self._tap is not None:
+            self._marks[slot] = len(self._tap.events)
         return bool(self.manager.save_game(slot))
 
     def load(self, slot: str) -> bool:
         """Continue from the slot: the production load, then the queued scene change one frame later."""
         from engine.scene_lifecycle_controller import handle_pending_scene_load
 
+        if self._tap is not None and slot in self._marks:
+            # The timeline the player keeps is the one the save came from: what happened after it is gone, as the old
+            # harness' restore had it (and as the quests, flags and the world are). The load's own events follow.
+            del self._tap.events[self._marks[slot]:]
         if not self.manager.load_game(slot):
             return False
         return bool(handle_pending_scene_load(self.window.scene_controller))

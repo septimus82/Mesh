@@ -575,8 +575,8 @@ def _build_context(spec: RuntimeSpec, *, start_quest: bool) -> ReplayContext:
     from tooling.replay_window import EventTap, SaveSlots, open_replay_window
 
     window = open_replay_window()
-    slots = SaveSlots(window)
     tap = EventTap(window, root=spec.repo_root)
+    slots = SaveSlots(window, tap)
     ctx = ReplayContext(spec=spec, window=window, tap=tap, slots=slots)
     window.load_scene(spec.scene_rel)
     player = find_player_sprite(window.scene_controller)  # (as the game finds its player)

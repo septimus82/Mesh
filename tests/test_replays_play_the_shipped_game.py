@@ -139,3 +139,26 @@ def test_a_save_carries_the_cutscene_only_while_one_plays_and_older_saves_still_
     finally:
         slots.close()
         close_replay_window(window)
+
+
+def test_loading_a_slot_takes_the_recorded_events_back_to_where_it_was_saved() -> None:
+    """P2-1 (review of #944): the golden is the timeline the player keeps, not the abandoned one plus the retaken one."""
+    from engine.event_emit import emit_gameplay_event
+    from tooling.replay_window import EventTap, SaveSlots, close_replay_window, open_replay_window
+
+    window = open_replay_window()
+    tap = EventTap(window, root=REPO)
+    slots = SaveSlots(window, tap)
+    try:
+        window.load_scene("scenes/episode_06_ep06.json")
+        window.on_update(0.0)
+        assert slots.save("a")
+        kept = [event["event_type"] for event in tap.events]
+        emit_gameplay_event(window, "abandoned_timeline", {})
+        assert slots.load("a")
+        types = [event["event_type"] for event in tap.events]
+        assert "abandoned_timeline" not in types and types[: len(kept)] == kept
+        assert [event["sequence"] for event in tap.events] == list(range(len(tap.events)))
+    finally:
+        slots.close()
+        close_replay_window(window)
