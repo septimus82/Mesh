@@ -8,6 +8,7 @@ changed keys into the authored copy, so the file on disk has what the editor sho
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -18,7 +19,8 @@ from engine.config import EngineConfig
 from tests._game_window_live import dispose_game_window
 
 pytestmark = [pytest.mark.integration,
-              pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
+              pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                                 reason="opens real hidden windows: the gpu lane runs this on MESH_GL_SMOKE=1")]
 
 HD2D_KEYS = ("outline_enabled", "shadows_enabled", "depth_tint_enabled")
 

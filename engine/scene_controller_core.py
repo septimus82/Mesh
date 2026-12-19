@@ -63,6 +63,8 @@ from .scene_controller_parts.gameplay_runtime import (
 )
 from .scene_controller_parts.loading import (
     bind_loading_methods as _bind_loading_methods,
+)
+from .scene_controller_parts.loading import (
     carry_scene_edit_to_source,
 )
 from .scene_controller_parts.persistence import (
