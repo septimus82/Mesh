@@ -79,7 +79,7 @@ class _Game:
         def _record_scene_change(scene_path: str, spawn_id: str | None = None, **_kw: Any) -> None:
             self.scene_changes.append((scene_path, spawn_id))
 
-        self.window.queue_scene_change = _record_scene_change
+        setattr(self.window, "queue_scene_change", _record_scene_change)  # (record it; the script loads the next room)
 
     def close(self) -> None:
         self.slots.close()
@@ -226,6 +226,8 @@ def _step_on(game: _Game, entity_id: str, x: float, y: float) -> None:
     """Walk the player onto the trigger's entity (it fires), then off it again (it lets go)."""
     player = find_player_sprite(game.window.scene_controller)  # (as the game finds its player)
     target = game.sprite(entity_id)
+    if player is None:
+        raise ValueError(f"no player in {game.scene_path}")
     player.center_x, player.center_y = float(target.center_x), float(target.center_y)
     game.tick(0.016)
     player.center_x, player.center_y = float(x), float(y)

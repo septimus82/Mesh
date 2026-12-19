@@ -15,13 +15,16 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from engine.game import GameWindow
 
 # Most frames one "settle" runs (zero-time ticks) before the events it sets off must have stopped.
 MAX_SETTLE_FRAMES = 64
 
 
-def open_replay_window() -> Any:
+def open_replay_window() -> GameWindow:
     """A hidden GameWindow that never activates, never plays a sound, and has no scene yet."""
     from unittest.mock import patch
 
@@ -36,8 +39,8 @@ def open_replay_window() -> Any:
     arcade = optional_arcade.arcade
     shown = arcade.Window.__init__
 
-    def hidden(window: Any, *args: Any, **kwargs: Any) -> None:
-        shown(window, *args, **{**kwargs, "visible": False})
+    def hidden(instance: object, *args: Any, **kwargs: Any) -> None:
+        shown(instance, *args, **{**kwargs, "visible": False})
 
     cfg = EngineConfig(width=320, height=200, title="Replay", vsync=False, start_scene="", world_file=None,
                        main_menu_scene=None)
@@ -48,7 +51,7 @@ def open_replay_window() -> Any:
     return window
 
 
-def close_replay_window(window: Any) -> None:
+def close_replay_window(window: GameWindow) -> None:
     import engine.optional_arcade as optional_arcade
 
     try:
@@ -77,7 +80,7 @@ def canonical_value(value: Any, *, root: str = "") -> Any:
 class EventTap:
     """Every event on ``window.event_bus``, in order, with a sequence this recorder stamps (the engine has none)."""
 
-    def __init__(self, window: Any, *, root: Path) -> None:
+    def __init__(self, window: GameWindow, *, root: Path) -> None:
         self.events: list[dict[str, Any]] = []
         self._root = str(root.resolve()).replace("\\", "/")
         window.event_bus.subscribe_all(self._on_event)
@@ -93,7 +96,7 @@ class EventTap:
 class SaveSlots:
     """The game's own SaveManager on a private temp folder (never the player's saves)."""
 
-    def __init__(self, window: Any) -> None:
+    def __init__(self, window: GameWindow) -> None:
         from engine.save_manager import SaveManager
 
         self.dir = Path(tempfile.mkdtemp(prefix="mesh_replay_saves_"))
