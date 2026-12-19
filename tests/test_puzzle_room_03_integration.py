@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 
 from engine.game_state_controller import GameState
 from engine.state_runtime import flags as state_flags
-from tests._event_log import EventLog
+from tests._event_log import EventLog, attach_quest_manager
 from tests.cutscene_helpers import advance_cutscene_time
 
 SCENE_PATH = Path("scenes/puzzle_room_03.json")
@@ -69,7 +69,15 @@ def _build_window() -> MagicMock:
     )
     window.scene_controller = MagicMock()
     window.scene_controller.all_sprites = []
+    attach_quest_manager(window, "puzzle_room_03")
     return window
+
+
+def _quest(ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """The game's own QuestManager record of the room's quest."""
+    record = ctx["window"].quest_manager.get_state_snapshot("puzzle_room_03")
+    assert record is not None
+    return record
 
 
 def _build_action_runners(window: MagicMock) -> List[Any]:
@@ -314,10 +322,12 @@ class TestPuzzleRoom03Integration:
         # Enter room -> step0 completes
         events = _enter_room(ctx)
         assert _get_flag(ctx, "puzzle3.locked")
+        assert _quest(ctx)["current_stage"] == "step1"
 
         # Pull left lever
         events = _pull_lever(ctx, "lever_left_pulled")
         assert _get_flag(ctx, "puzzle3.left_pulled")
+        assert _quest(ctx)["current_stage"] == "step2"
 
         # Pull right lever -> timer starts, window opens
         events = _pull_lever(ctx, "lever_right_pulled")
@@ -337,7 +347,8 @@ class TestPuzzleRoom03Integration:
         assert not _get_flag(ctx, "puzzle3.window_active")
         assert not _get_flag(ctx, "puzzle3.locked")
         assert any(e.event_type == "puzzle3_solved" for e in events)
-
+        assert any(e.event_type == "quest_room3_complete" for e in events)
+        assert _quest(ctx)["status"] == "completed"
 
         # Door gate is now satisfied
         door_prefab = _load_prefab("puzzle3_exit_door")

@@ -17,7 +17,7 @@ from engine.behaviours.health import Health
 from engine.game_state_controller import GameState
 from engine.scene_entity_gating import runtime_entity_passes_flag_gates
 from engine.state_runtime import flags as state_flags
-from tests._event_log import EventLog
+from tests._event_log import EventLog, attach_quest_manager
 
 SCENE_PATH = Path("scenes/combat_vignette_01.json")
 PREFABS_PATH = Path("assets/prefabs.json")
@@ -58,7 +58,7 @@ def _build_window() -> MagicMock:
     # For Health behaviour: disable player_stats lookup by default
     window.engine_config = MagicMock()
     window.engine_config.player_stats_enabled = False
-    # event_bus for Health's "died" emission
+    attach_quest_manager(window, "combat_vignette_01")
     return window
 
 
@@ -221,6 +221,13 @@ def _collect_reward(ctx: Dict[str, Any]) -> List[Any]:
     return _drain_until_empty(ctx["window"], ctx["runners"])
 
 
+def _quest(ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """The game's own QuestManager record of the room's quest."""
+    record = ctx["window"].quest_manager.get_state_snapshot("combat_vignette_01")
+    assert record is not None
+    return record
+
+
 def _get_flag(ctx: Dict[str, Any], flag: str) -> bool:
     return ctx["window"].game_state_controller.state.flags.get(flag) is True
 
@@ -241,6 +248,7 @@ class TestCombatVignette01Integration:
         events = _enter_arena(ctx)
         assert _get_flag(ctx, "cv.started")
         assert any(e.event_type == "cv_combat_started" for e in events)
+        assert _quest(ctx)["current_stage"] == "step1"
 
         # --- Step 1: Kill enemy (3 hits of 4 damage each) ---
         _deal_damage_to_enemy(ctx, 4.0)
@@ -256,6 +264,7 @@ class TestCombatVignette01Integration:
         assert _get_flag(ctx, "cv.enemy_dead")
         assert _get_flag(ctx, "cv.reward_unlocked")
         assert any(e.event_type == "cv_reward_unlocked" for e in events)
+        assert _quest(ctx)["current_stage"] == "step2"
 
         # Door/chest gate check — chest_reward_cv require_flags=["cv.reward_unlocked"]
         chest_prefab = _load_prefab("chest_reward_cv")
@@ -270,6 +279,8 @@ class TestCombatVignette01Integration:
         events = _collect_reward(ctx)
         assert _get_flag(ctx, "cv.completed")
         assert any(e.event_type == "cv_complete" for e in events)
+        assert any(e.event_type == "quest_combat_vignette_complete" for e in events)
+        assert _quest(ctx)["status"] == "completed"
 
     # -----------------------------------------------------------------
     # HEALTH SAVE / RESTORE MID-COMBAT
@@ -317,6 +328,7 @@ class TestCombatVignette01Integration:
         ctx = _setup_arena()
 
         _enter_arena(ctx)
+        assert _quest(ctx)["current_stage"] == "step1"
 
         # Partial damage
         _deal_damage_to_enemy(ctx, 5.0)
@@ -344,14 +356,18 @@ class TestCombatVignette01Integration:
         assert new_ctx["player_health"].hp == 20.0
 
         # Continue combat in restored arena
+        assert _quest(new_ctx)["current_stage"] == "step1"
         _deal_damage_to_enemy(new_ctx, 5.0)
         assert new_ctx["enemy_health"]._dead
         assert _get_flag(new_ctx, "cv.enemy_dead")
         assert _get_flag(new_ctx, "cv.reward_unlocked")
+        assert _quest(new_ctx)["current_stage"] == "step2"
 
         # Collect reward
-        _collect_reward(new_ctx)
+        events = _collect_reward(new_ctx)
         assert _get_flag(new_ctx, "cv.completed")
+        assert any(e.event_type == "quest_combat_vignette_complete" for e in events)
+        assert _quest(new_ctx)["status"] == "completed"
 
     # -----------------------------------------------------------------
     # SAVE / RESTORE AFTER KILL, BEFORE COLLECT
@@ -365,6 +381,7 @@ class TestCombatVignette01Integration:
         _deal_damage_to_enemy(ctx, 10.0)
         assert _get_flag(ctx, "cv.enemy_dead")
         assert _get_flag(ctx, "cv.reward_unlocked")
+        assert _quest(ctx)["current_stage"] == "step2"
 
         # --- Save ---
         saved_flags = ctx["window"].game_state_controller.state.snapshot()
@@ -395,8 +412,11 @@ class TestCombatVignette01Integration:
         ) is True
 
         # Collect reward after restore
-        _collect_reward(new_ctx)
+        assert _quest(new_ctx)["current_stage"] == "step2"
+        events = _collect_reward(new_ctx)
         assert _get_flag(new_ctx, "cv.completed")
+        assert any(e.event_type == "quest_combat_vignette_complete" for e in events)
+        assert _quest(new_ctx)["status"] == "completed"
 
     # -----------------------------------------------------------------
     # PLAYER HEALTH PERSISTENCE

@@ -18,7 +18,7 @@ from engine.behaviours.npc_schedule import NpcSchedule
 from engine.behaviours.time_of_day_gate import TimeOfDayGate
 from engine.game_state_controller import GameState
 from engine.state_runtime import flags as state_flags
-from tests._event_log import EventLog
+from tests._event_log import EventLog, attach_quest_manager
 
 SCENE_PATH = Path("scenes/town_schedule_01.json")
 PREFABS_PATH = Path("assets/prefabs.json")
@@ -84,7 +84,15 @@ def _build_window(start_hour: float = 8.0) -> MagicMock:
     window.scene_controller.all_sprites = []
     window.engine_config = MagicMock()
     window.engine_config.player_stats_enabled = False
+    attach_quest_manager(window, "town_schedule_01")
     return window
+
+
+def _quest(ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """The game's own QuestManager record of the room's quest."""
+    record = ctx["window"].quest_manager.get_state_snapshot("town_schedule_01")
+    assert record is not None
+    return record
 
 
 def _build_action_runners(window: MagicMock) -> List[Any]:
@@ -379,18 +387,22 @@ class TestTownSchedule01Integration:
         _set_time(ctx, 8.0)
         _enter_town(ctx)
         assert _get_flag(ctx, "town.entered")
+        assert _quest(ctx)["current_stage"] == "step1"
 
         # Interact with vendor during morning
         _interact_vendor(ctx)
         assert _get_flag(ctx, "vendor.met")
+        assert _quest(ctx)["current_stage"] == "step2"
 
         # Advance to night — gate opens
         _set_time(ctx, 21.0)
         assert _get_flag(ctx, "gate.open")
 
         # Step on secret
-        _step_on_secret(ctx)
+        events = _step_on_secret(ctx)
         assert _get_flag(ctx, "secret.found")
+        assert any(e.event_type == "quest_town_complete" for e in events)
+        assert _quest(ctx)["status"] == "completed"
 
     # -----------------------------------------------------------------
     # SAVE / RESTORE MID-DAY
@@ -404,6 +416,7 @@ class TestTownSchedule01Integration:
         _enter_town(ctx)
         _interact_vendor(ctx)
         assert _get_flag(ctx, "vendor.met")
+        assert _quest(ctx)["current_stage"] == "step2"
 
         # --- Save ---
         saved_flags = ctx["window"].game_state_controller.state.snapshot()
@@ -424,13 +437,17 @@ class TestTownSchedule01Integration:
         assert _get_flag(new_ctx, "vendor.met")
         assert new_ctx["window"].day_night.hour == 8.0
 
+        assert _quest(new_ctx)["current_stage"] == "step2"
+
         # Advance to night in restored context
         _set_time(new_ctx, 21.0)
         assert _get_flag(new_ctx, "gate.open")
 
         # Find secret
-        _step_on_secret(new_ctx)
+        events = _step_on_secret(new_ctx)
         assert _get_flag(new_ctx, "secret.found")
+        assert any(e.event_type == "quest_town_complete" for e in events)
+        assert _quest(new_ctx)["status"] == "completed"
 
     # -----------------------------------------------------------------
     # DETERMINISM

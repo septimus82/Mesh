@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 from engine.game_state_controller import GameState
 from engine.state_runtime import flags as state_flags
-from tests._event_log import EventLog
+from tests._event_log import EventLog, attach_quest_manager
 
 SCENE_PATH = Path("scenes/puzzle_room_01.json")
 PREFABS_PATH = Path("assets/prefabs.json")
@@ -41,7 +41,15 @@ def _build_window() -> MagicMock:
     window.get_flag = lambda name, default=False: state_flags.get_flag(game_state_ctrl.state, name, default)
     window.scene_controller = MagicMock()
     window.scene_controller.all_sprites = []
+    attach_quest_manager(window, "puzzle_room_01")
     return window
+
+
+def _quest(window: MagicMock) -> Dict[str, Any]:
+    """The game's own QuestManager record of the room's quest."""
+    record = window.quest_manager.get_state_snapshot("puzzle_room_01")
+    assert record is not None
+    return record
 
 
 def _build_action_runners(window: MagicMock) -> List[Any]:
@@ -161,16 +169,15 @@ class TestPuzzleRoomSequenceIntegration:
         rune_b = _build_rune_trigger(window, "puzzle_rune_b", "puzzle_room_01_rune_b", "RuneB", 312.0, 180.0)
         rune_c = _build_rune_trigger(window, "puzzle_rune_c", "puzzle_room_01_rune_c", "RuneC", 256.0, 240.0)
 
-
         # Enter room -> step0 completes
         _step_on_trigger(entry_trigger, player)
         events = _drain_until_empty(window, runners)
-
+        assert _quest(window)["current_stage"] == "step1"
 
         # Interact with hint plaque -> dialogue_completed -> hint_read
         window.event_bus.emit("hint_plaque_interact", interactor="player")
         events = _drain_until_empty(window, runners)
-
+        assert _quest(window)["current_stage"] == "step2"
 
         # Wrong sequence: A then B -> reset
         _step_on_trigger(rune_a, player)
@@ -204,7 +211,8 @@ class TestPuzzleRoomSequenceIntegration:
 
         assert window.game_state_controller.state.flags.get("puzzle.solved") is True
         assert any(e.event_type == "puzzle_solved" for e in events)
-
+        assert any(e.event_type == "quest_room_complete" for e in events)
+        assert _quest(window)["status"] == "completed"
 
         # Door gate is now satisfied
         door_prefab = _load_prefab("puzzle_exit_door")

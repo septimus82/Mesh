@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 from engine.game_state_controller import GameState
 from engine.state_runtime import flags as state_flags
-from tests._event_log import EventLog
+from tests._event_log import EventLog, attach_quest_manager
 from tests.cutscene_helpers import advance_cutscene_time
 
 SCENE_PATH = Path("scenes/puzzle_room_02.json")
@@ -53,7 +53,15 @@ def _build_window() -> MagicMock:
     window.get_flag = lambda name, default=False: state_flags.get_flag(game_state_ctrl.state, name, default)
     window.scene_controller = MagicMock()
     window.scene_controller.all_sprites = []
+    attach_quest_manager(window, "puzzle_room_02")
     return window
+
+
+def _quest(window: MagicMock) -> Dict[str, Any]:
+    """The game's own QuestManager record of the room's quest."""
+    record = window.quest_manager.get_state_snapshot("puzzle_room_02")
+    assert record is not None
+    return record
 
 
 def _build_action_runners(window: MagicMock) -> List[Any]:
@@ -224,17 +232,17 @@ class TestPuzzleRoom02Integration:
         rune_a = _build_rune_trigger(window, "puzzle2_rune_a", "puzzle_room_02_rune_a", "RuneA02", 256.0, 240.0)
         rune_c = _build_rune_trigger(window, "puzzle2_rune_c", "puzzle_room_02_rune_c", "RuneC02", 312.0, 180.0)
 
-
         # Enter room -> step0 completes, timer starts
         _step_on_trigger(entry_trigger, player)
         events = _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
 
         assert window.game_state_controller.state.flags.get("puzzle2.running") is True
+        assert _quest(window)["current_stage"] == "step1"
 
         # Interact with hint plaque -> dialogue_completed -> hint2_read
         window.event_bus.emit("hint2_plaque_interact", interactor="player")
         events = _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
-
+        assert _quest(window)["current_stage"] == "step2"
 
         # Correct sequence: B -> A -> C
         _step_on_trigger(rune_b, player)
@@ -250,7 +258,8 @@ class TestPuzzleRoom02Integration:
         assert window.game_state_controller.state.flags.get("puzzle2.seq1") is False
         assert window.game_state_controller.state.flags.get("puzzle2.seq2") is False
         assert any(e.event_type == "puzzle2_solved" for e in events)
-
+        assert any(e.event_type == "quest_room2_complete" for e in events)
+        assert _quest(window)["status"] == "completed"
 
         # Door gate is now satisfied
         door_prefab = _load_prefab("puzzle2_exit_door")
@@ -350,7 +359,6 @@ class TestPuzzleRoom02Integration:
         )
         rune_b = _build_rune_trigger(window, "puzzle2_rune_b", "puzzle_room_02_rune_b", "RuneB02", 200.0, 180.0)
 
-
         _step_on_trigger(entry_trigger, player)
         _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
 
@@ -359,6 +367,7 @@ class TestPuzzleRoom02Integration:
         # mid-sequence puzzle state, not the hint dialogue interaction)
         window.event_bus.emit("hint2_read", hint_id="puzzle2_hint_plaque")
         _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
+        assert _quest(window)["current_stage"] == "step2"
 
         _step_on_trigger(rune_b, player)
         _drain_until_empty(window, runners, cutscene_runner=cutscene_runner)
@@ -389,15 +398,17 @@ class TestPuzzleRoom02Integration:
         new_timer.restore_state(saved_timer)
         new_cutscene_runner.restore_state(saved_cutscene)
 
-
         # Continue sequence after restore
+        assert _quest(new_window)["current_stage"] == "step2"
         new_window.event_bus.emit("puzzle2_rune_a", entity="player")
         _drain_until_empty(new_window, new_runners, cutscene_runner=new_cutscene_runner)
 
         new_window.event_bus.emit("puzzle2_rune_c", entity="player")
-        _drain_until_empty(new_window, new_runners, cutscene_runner=new_cutscene_runner)
+        events = _drain_until_empty(new_window, new_runners, cutscene_runner=new_cutscene_runner)
 
         assert new_window.game_state_controller.state.flags.get("puzzle2.solved") is True
+        assert any(e.event_type == "quest_room2_complete" for e in events)
+        assert _quest(new_window)["status"] == "completed"
 
     def test_save_restore_mid_cutscene(self) -> None:
         window = _build_window()
