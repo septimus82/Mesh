@@ -22,6 +22,7 @@ from tooling.replay_window import (
     EventTap,
     SaveSlots,
     close_replay_window,
+    hold_scene_changes,
     open_replay_window,
 )
 
@@ -72,14 +73,9 @@ class _Game:
         self.window = open_replay_window()
         self.slots = SaveSlots(self.window)
         self.tap = EventTap(self.window, root=Path.cwd())
-        self.scene_changes: List[tuple[str, Optional[str]]] = []
+        self.scene_changes = hold_scene_changes(self.window)
         self.scene_path = ""
         self._reported = 0
-
-        def _record_scene_change(scene_path: str, spawn_id: str | None = None, **_kw: Any) -> None:
-            self.scene_changes.append((scene_path, spawn_id))
-
-        setattr(self.window, "queue_scene_change", _record_scene_change)  # (record it; the script loads the next room)
 
     def close(self) -> None:
         self.slots.close()

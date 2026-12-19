@@ -572,9 +572,10 @@ def _unwrap_state_wrapper(value: Any) -> Any:
 
 def _build_context(spec: RuntimeSpec, *, start_quest: bool) -> ReplayContext:
     """The shipped game: a hidden GameWindow with the episode's scene loaded and, if it has one, its quest started."""
-    from tooling.replay_window import EventTap, SaveSlots, open_replay_window
+    from tooling.replay_window import EventTap, SaveSlots, hold_scene_changes, open_replay_window
 
     window = open_replay_window()
+    hold_scene_changes(window)  # (the episode's replay stops at its own exit: the next episode has its own replay)
     tap = EventTap(window, root=spec.repo_root)
     slots = SaveSlots(window, tap)
     ctx = ReplayContext(spec=spec, window=window, tap=tap, slots=slots)

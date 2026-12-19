@@ -136,6 +136,18 @@ def canonical_value(value: Any, *, root: str = "") -> Any:
     return f"<{type(value).__name__}:{ident}>" if ident else f"<{type(value).__name__}>"
 
 
+def hold_scene_changes(window: GameWindow) -> list[tuple[str, str | None]]:
+    """Record the room changes the game asks for instead of following them (a replay covers its own room; the script
+    loads the next one, as a campaign does). Returns the list the changes are appended to."""
+    changes: list[tuple[str, str | None]] = []
+
+    def record(scene_path: str, spawn_id: str | None = None, **_kw: Any) -> None:
+        changes.append((scene_path, spawn_id))
+
+    setattr(window, "queue_scene_change", record)
+    return changes
+
+
 class EventTap:
     """Every event on ``window.event_bus``, in order, with a sequence this recorder stamps (the engine has none)."""
 

@@ -162,3 +162,27 @@ def test_loading_a_slot_takes_the_recorded_events_back_to_where_it_was_saved() -
     finally:
         slots.close()
         close_replay_window(window)
+
+
+def test_a_save_and_load_keeps_the_state_the_world_clock_gives() -> None:
+    """P2-2 (review of #944): ep05's vendor.open flag was true in the old golden and false in the new one. The script's
+    hand-sent ep05_vendor_opened contradicts the clock (the vendor is closed at night), and a load makes the schedule
+    say what the restored hour says. Saved and loaded at an hour the vendor is open, the flag is what it was."""
+    from tooling.replay_window import EventTap, SaveSlots, close_replay_window, open_replay_window
+
+    window = open_replay_window()
+    slots = SaveSlots(window, EventTap(window, root=REPO))
+    try:
+        for hour, expected in ((8.0, True), (14.0, False)):
+            window.load_scene("scenes/episode_05_ep05.json")
+            window.on_update(0.0)
+            window.day_night.set_hour(hour)
+            for _ in range(5):
+                window.on_update(0.1)
+            assert window.get_flag("ep05.vendor.open") is expected
+            assert slots.save("hour") and slots.load("hour")
+            window.on_update(0.0)
+            assert window.get_flag("ep05.vendor.open") is expected, hour
+    finally:
+        slots.close()
+        close_replay_window(window)
