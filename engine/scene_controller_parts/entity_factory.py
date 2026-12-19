@@ -211,7 +211,7 @@ def _rebuild_behaviours_for_sprite(self, sprite: Any) -> None:
         for name in getattr(sprite, "mesh_behaviours", [])
         if isinstance(name, str) and name.strip()
     ]
-    entity_data = self.entities.ensure_entity_data_dict(sprite)
+    entity_data = self._ensure_entity_data_dict(sprite)  # (TD2-S5b test_player_identity_memo._BuildingRoom stubs the private name: T3a keeps it here)
     config_root = scene_controller_module.ensure_behaviour_config_root(entity_data)
 
     # The event-bus subscriptions its behaviours make belong to this scene: the next scene load ends them (they
