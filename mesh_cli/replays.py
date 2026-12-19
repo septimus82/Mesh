@@ -461,11 +461,13 @@ def _run_episode_case(*, case: ReplaySuiteCase, case_out_dir: Path, seed: int) -
     )
 
 
-def _scope_checkpoint_quests(checkpoints: dict[str, Any], declared: Any) -> dict[str, Any]:
+def _scope_checkpoint_quests(
+    checkpoints: dict[str, Any], declared: Any, baseline: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Digest view of campaign checkpoints: quest state limited to the replay's relevant quests (R-1)."""
     declared_ids = tuple(str(q) for q in declared) if isinstance(declared, list) else ()
     return {
-        label: {**cp, "quest_state": scope_quest_state(cp["quest_state"], declared_ids)}
+        label: {**cp, "quest_state": scope_quest_state(cp["quest_state"], declared_ids, baseline)}
         if isinstance(cp.get("quest_state"), dict)
         else cp
         for label, cp in checkpoints.items()
@@ -555,7 +557,7 @@ def _run_campaign_case(*, case: ReplaySuiteCase, case_out_dir: Path, seed: int) 
             "final_state": {
                 "campaign_id": str(script_payload.get("campaign_id", "")),
                 "final_flags": dict(trace_1.get("final_flags", {})) if isinstance(trace_1.get("final_flags"), dict) else {},
-                "checkpoints": _scope_checkpoint_quests(run_1.checkpoints, script_payload.get("quests", [])),
+                "checkpoints": _scope_checkpoint_quests(run_1.checkpoints, script_payload.get("quests", []), run_1.quest_baseline),
                 "milestones": run_1.milestone_log,
             },
             "snapshots": list(run_1.milestone_log),

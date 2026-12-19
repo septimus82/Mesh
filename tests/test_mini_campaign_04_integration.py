@@ -60,8 +60,8 @@ class TestMiniCampaign04Integration:
         assert "ep05_reward_collected" not in event_types
 
         quest_state = result.checkpoints["after_ep05"]["quest_state"]["quests"]["mini_campaign_04"]
-        assert quest_state["state"] == "completed"
-        assert quest_state["x_completed_stages"] == ["episode_01", "episode_02", "episode_03", "episode_04", "episode_05"]
+        assert quest_state["status"] == "completed"
+        assert quest_state["completed_stages"] == ["episode_01", "episode_02", "episode_03", "episode_04", "episode_05"]
 
     def test_standard_path_emits_standard_reward_event(self) -> None:
         result = _run_script(STANDARD_SCRIPT_PATH)
@@ -80,7 +80,7 @@ class TestMiniCampaign04Integration:
         assert {"after_ep01", "after_ep02", "after_ep03", "after_ep04", "after_ep05"}.issubset(checkpoints.keys())
 
         quest_ep04 = checkpoints["after_ep04"]["quest_state"]["quests"]["mini_campaign_04"]
-        assert quest_ep04["current_step"] == "episode_05"
+        assert quest_ep04["current_stage"] == "episode_05"
 
         changes_ep04 = checkpoints["after_ep04"].get("scene_changes", [])
         assert any(item.get("scene") == "scenes/episode_05_ep05.json" for item in changes_ep04)

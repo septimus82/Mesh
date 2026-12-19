@@ -5,38 +5,32 @@ from __future__ import annotations
 import argparse
 import gc
 import hashlib
-import inspect
 import json
 import math
+import os
 import re
 import sys
 import time
 from collections import Counter, defaultdict
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
-from unittest.mock import MagicMock
+from typing import Any
 
-from engine.cutscene_runtime.runner import CutsceneRunner
 from engine.diagnostics import Diagnostic, DiagnosticLevel
-from engine.game_state_controller import GameState
-from engine.gameplay_event_bus import GameplayEvent, GameplayEventBus
+from engine.event_emit import emit_gameplay_event
 from engine.logging_tools import suppress_stdout
 from engine.persistence_io import (
     dumps_json_deterministic,
     write_json_atomic,
     write_text_atomic,
 )
-from engine.player_identity import is_player_payload, player_tagged
+from engine.player_identity import find_player_sprite
 from engine.provenance import get_provenance, provenance_to_dict
-from engine.quest_runtime.runner import QuestRunner
 from engine.save_runtime.digest import compute_world_digest
 from engine.save_runtime.normalize import normalize_save_payload
-from engine.save_runtime.restore_policy import REPLAY_POLICY, RestorePolicy
 from engine.save_runtime.save_diagnostics import SaveDiagnosticsAggregator
-from engine.state_runtime import flags as state_flags
 
 from .replay_digest_projection import (
     project_event_for_digest as _project_event_for_digest,
@@ -84,17 +78,11 @@ class RuntimeSpec:
 @dataclass(slots=True)
 class ReplayContext:
     spec: RuntimeSpec
-    window: MagicMock
-    entities: dict[str, Any]
-    behaviours: dict[str, dict[str, Any]]
-    action_runners: list[Any]
-    trigger_volumes: dict[str, Any]
-    interactables: dict[str, Any]
-    dialogue_runners: dict[str, Any]
-    quest_runner: QuestRunner
-    cutscene_runners: dict[str, CutsceneRunner]
-    event_log: list[dict[str, Any]] = field(default_factory=list)
+    window: Any  # the hidden GameWindow the scene is loaded in (tooling.replay_window)
+    tap: Any  # tooling.replay_window.EventTap: the events on window.event_bus, in order
+    slots: Any  # tooling.replay_window.SaveSlots: the game's SaveManager on a private folder
     player_entity_id: str = ""
+    quest_baseline: dict[str, Any] = field(default_factory=dict)  # the game's quest state before the replay touched it
 
 
 @dataclass(frozen=True, slots=True)
@@ -569,261 +557,254 @@ def _merged_behaviour_configs(entity: dict[str, Any], prefabs_map: dict[str, dic
     return merged
 
 
-def _build_window() -> MagicMock:
-    window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
-    game_state_ctrl = MagicMock()
-    game_state_ctrl.state = GameState()
-    window.game_state_controller = game_state_ctrl
-    window.get_flag = lambda name, default=False: state_flags.get_flag(game_state_ctrl.state, name, default)
-    window.scene_controller = MagicMock()
-    window.scene_controller.all_sprites = []
-    return window
+@contextmanager
+def _in_repo_root(repo_root: Path) -> Iterator[None]:
+    """The game reads its assets relative to the working folder: play the replay from the repository root."""
+    previous = Path.cwd()
+    os.chdir(repo_root)
+    try:
+        yield
+    finally:
+        os.chdir(previous)
 
 
-def _build_cutscene_runner(window: MagicMock, script: dict[str, Any]) -> CutsceneRunner:
-    class _Flags:
-        def __init__(self, state: Any) -> None:
-            self._state = state
-
-        def get_flag(self, name: str, default: bool = False) -> bool:
-            return state_flags.get_flag(self._state, name, default)
-
-        def set_flag(self, name: str, value: bool) -> None:
-            state_flags.set_flag(self._state, name, bool(value))
-
-    flags = _Flags(window.game_state_controller.state)
-    runner = CutsceneRunner(
-        event_bus=window.gameplay_event_bus,
-        flag_provider=flags,
-        flag_setter=flags,
-    )
-    errors = runner.load_script_from_data(dict(script))
-    if errors:
-        raise ValueError(f"Cutscene load errors for {script.get('id', '<unknown>')}: {errors}")
-    return runner
-
-
-def _load_cutscene_script(cutscene_id: str, cutscenes_payload: dict[str, Any]) -> dict[str, Any] | None:
-    entries = cutscenes_payload.get("cutscenes", [])
-    if not isinstance(entries, list):
-        return None
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        if str(entry.get("id", "")).strip() != cutscene_id:
-            continue
-        commands = entry.get("commands")
-        if isinstance(commands, list):
-            return {
-                "schema_version": int(entry.get("schema_version", 1)),
-                "id": cutscene_id,
-                "commands": list(commands),
-            }
-        steps = entry.get("steps", [])
-        converted: list[dict[str, Any]] = []
-        if isinstance(steps, list):
-            for step in steps:
-                if not isinstance(step, dict):
-                    continue
-                step_type = str(step.get("type", "")).strip()
-                if not step_type:
-                    continue
-                if step_type == "emit_event":
-                    command: dict[str, Any] = {
-                        "type": "emit_event",
-                        "event_type": str(step.get("event", "")),
-                    }
-                    payload = {k: v for k, v in step.items() if k not in {"type", "event"}}
-                    if payload:
-                        command["payload"] = payload
-                    converted.append(command)
-                else:
-                    converted.append(dict(step))
-        return {
-            "schema_version": int(entry.get("schema_version", 1)),
-            "id": cutscene_id,
-            "commands": converted,
-        }
-    return None
-
-
-def _build_context(spec: RuntimeSpec, *, start_quest: bool) -> ReplayContext:
-    from engine.behaviours.action_list_runner import ActionListRunnerBehaviour
-    from engine.behaviours.dialogue_runner import DialogueRunnerBehaviour
-    from engine.behaviours.interactable import InteractableBehaviour
-    from engine.behaviours.timer import TimerBehaviour
-    from engine.behaviours.trigger_volume import TriggerVolumeBehaviour
-
-    behaviour_builders = {
-        "ActionListRunner": ActionListRunnerBehaviour,
-        "DialogueRunner": DialogueRunnerBehaviour,
-        "Interactable": InteractableBehaviour,
-        "TriggerVolume": TriggerVolumeBehaviour,
-        "Timer": TimerBehaviour,
-    }
-
-    scene_payload = _load_json_file(spec.scene_path)
-    if not isinstance(scene_payload, dict):
-        raise ValueError(f"scene payload must be an object: {spec.scene_rel}")
-    prefabs_payload = _load_json_file(spec.repo_root / spec.prefabs_path)
-    if not isinstance(prefabs_payload, list):
-        raise ValueError(f"{spec.prefabs_path.as_posix()} must be a JSON array")
-    prefabs_map = _prefab_map(prefabs_payload)
-    dialogues_payload = _load_json_file(spec.repo_root / spec.dialogues_path)
-    if not isinstance(dialogues_payload, dict):
-        raise ValueError(f"{spec.dialogues_path.as_posix()} must be a JSON object")
-    dialogues_map = _dialogue_map(dialogues_payload)
-
-    window = _build_window()
-
-    entities: dict[str, Any] = {}
-    behaviours: dict[str, dict[str, Any]] = {}
-    action_runners: list[Any] = []
-    trigger_volumes: dict[str, Any] = {}
-    interactables: dict[str, Any] = {}
-    dialogue_runners: dict[str, Any] = {}
-    player_entity_id = ""
-
-    raw_entities = scene_payload.get("entities", [])
-    if not isinstance(raw_entities, list):
-        raise ValueError(f"scene entities must be a list: {spec.scene_rel}")
-
-    for raw in raw_entities:
-        if not isinstance(raw, dict):
-            continue
-        entity_id = str(raw.get("id", "")).strip()
-        if not entity_id:
-            continue
-        prefab_id = str(raw.get("prefab_id", "")).strip()
-        prefab = prefabs_map.get(prefab_id, {})
-        prefab_entity = prefab.get("entity", {}) if isinstance(prefab, dict) else {}
-
-        base_behaviours = prefab_entity.get("behaviours", []) if isinstance(prefab_entity, dict) else []
-        if not isinstance(base_behaviours, list):
-            base_behaviours = []
-        base_cfg = prefab_entity.get("behaviour_config", {}) if isinstance(prefab_entity, dict) else {}
-        override_cfg = raw.get("behaviour_config", {})
-        if not isinstance(base_cfg, dict):
-            base_cfg = {}
-        if not isinstance(override_cfg, dict):
-            override_cfg = {}
-
-        entity = MagicMock()
-        entity.mesh_id = entity_id
-        entity.mesh_name = str(raw.get("name", entity_id))
-        tags = prefab.get("tags", []) if isinstance(prefab, dict) else []
-        entity.mesh_tags = list(tags) if isinstance(tags, list) else []
-        entity.center_x = float(raw.get("x", 0.0))
-        entity.center_y = float(raw.get("y", 0.0))
-        entity.mesh_behaviours_runtime = []
-        entity.mesh_entity_data = {
-            **(prefab_entity if isinstance(prefab_entity, dict) else {}),
-            "require_flags": list(prefab.get("require_flags", [])) if isinstance(prefab.get("require_flags"), list) else [],
-            "forbid_flags": list(prefab.get("forbid_flags", [])) if isinstance(prefab.get("forbid_flags"), list) else [],
-        }
-
-        per_entity: dict[str, Any] = {}
-        for behaviour_name in base_behaviours:
-            name = str(behaviour_name)
-            builder = behaviour_builders.get(name)
-            if builder is None:
-                continue
-            cfg = dict(base_cfg.get(name, {})) if isinstance(base_cfg.get(name, {}), dict) else {}
-            override_value = override_cfg.get(name, {})
-            if isinstance(override_value, dict):
-                cfg.update(override_value)
-            if name == "DialogueRunner":
-                dialogue_id = str(cfg.get("dialogue_id", "")).strip()
-                existing_script = cfg.get("script")
-                has_script = isinstance(existing_script, dict) and bool(existing_script)
-                if dialogue_id and not has_script:
-                    dialogue_entry = dialogues_map.get(dialogue_id, {})
-                    if isinstance(dialogue_entry, dict):
-                        script = dialogue_entry.get("script")
-                        if isinstance(script, dict):
-                            cfg["script"] = script
-                        start_node = dialogue_entry.get("start_node")
-                        if isinstance(start_node, str) and start_node:
-                            cfg["start_node"] = start_node
-            instance = builder(entity, window, **cfg)
-            entity.mesh_behaviours_runtime.append(instance)
-            per_entity[name] = instance
-            if name == "ActionListRunner":
-                action_runners.append(instance)
-            elif name == "TriggerVolume":
-                trigger_volumes[entity_id] = instance
-            elif name == "Interactable":
-                interactables[entity_id] = instance
-            elif name == "DialogueRunner":
-                dialogue_runners[entity_id] = instance
-
-        entities[entity_id] = entity
-        behaviours[entity_id] = per_entity
-        if not player_entity_id and (player_tagged(None, entity.mesh_tags) or is_player_payload(raw)
-                                     or "player" in entity_id.lower()):  # (the id: this runner's own last resort)
-            player_entity_id = entity_id
-
-    if not player_entity_id:
-        for candidate in sorted(entities.keys()):
-            if "player" in candidate.lower():
-                player_entity_id = candidate
-                break
-    if not player_entity_id:
-        raise ValueError(f"no player entity found in scene: {spec.scene_rel}")
-
-    window.scene_controller.all_sprites = [entities[key] for key in sorted(entities.keys())]
-
-    quests = QuestRunner()
-    quests.load_definitions(spec.repo_root / spec.quests_path)
-    if start_quest and spec.quest_id:
-        started = quests.start_quest(spec.quest_id)
-        if not started:
-            raise ValueError(f"failed to start quest '{spec.quest_id}'")
-
-    cutscenes_payload = _load_json_file(spec.repo_root / spec.cutscenes_path)
-    if not isinstance(cutscenes_payload, dict):
-        raise ValueError(f"{spec.cutscenes_path.as_posix()} must be a JSON object")
-    cutscene_runners: dict[str, CutsceneRunner] = {}
-    for cutscene_id in (spec.intro_cutscene_id, spec.outro_cutscene_id):
-        if not cutscene_id:
-            continue
-        script = _load_cutscene_script(cutscene_id, cutscenes_payload)
-        if script is None:
-            continue
-        cutscene_runners[cutscene_id] = _build_cutscene_runner(window, script)
-
-    return ReplayContext(
-        spec=spec,
-        window=window,
-        entities=entities,
-        behaviours=behaviours,
-        action_runners=action_runners,
-        trigger_volumes=trigger_volumes,
-        interactables=interactables,
-        dialogue_runners=dialogue_runners,
-        quest_runner=quests,
-        cutscene_runners=cutscene_runners,
-        event_log=[],
-        player_entity_id=player_entity_id,
-    )
-
-
-def _canonical_value(value: Any) -> Any:
+def _unwrap_state_wrapper(value: Any) -> Any:
     if isinstance(value, dict):
-        return {k: _canonical_value(value[k]) for k in sorted(value.keys())}
-    if isinstance(value, (list, tuple)):
-        return [_canonical_value(item) for item in value]
+        if set(value.keys()) == {"type", "state_version", "state"} and isinstance(value.get("state"), dict):
+            return _unwrap_state_wrapper(value["state"])
+        return {
+            str(key): _unwrap_state_wrapper(value[key])
+            for key in sorted(value.keys(), key=lambda item: str(item))
+        }
+    if isinstance(value, list):
+        return [_unwrap_state_wrapper(item) for item in value]
     return value
 
 
-def _canonical_event(event: GameplayEvent) -> dict[str, Any]:
+def _build_context(spec: RuntimeSpec, *, start_quest: bool) -> ReplayContext:
+    """The shipped game: a hidden GameWindow with the episode's scene loaded and, if it has one, its quest started."""
+    from tooling.replay_window import EventTap, SaveSlots, open_replay_window
+
+    window = open_replay_window()
+    slots = SaveSlots(window)
+    tap = EventTap(window, root=spec.repo_root)
+    ctx = ReplayContext(spec=spec, window=window, tap=tap, slots=slots)
+    window.load_scene(spec.scene_rel)
+    player = find_player_sprite(window.scene_controller)  # (as the game finds its player)
+    if player is None:
+        raise ValueError(f"no player entity found in scene: {spec.scene_rel}")
+    ctx.player_entity_id = str(getattr(player, "mesh_id", "") or "")
+    ctx.quest_baseline = _quest_state(ctx)
+    if start_quest and spec.quest_id:
+        if not window.quest_manager.start_quest(spec.quest_id):
+            raise ValueError(f"failed to start quest '{spec.quest_id}'")
+    return ctx
+
+
+def _close_context(ctx: ReplayContext) -> None:
+    from tooling.replay_window import close_replay_window
+
+    ctx.slots.close()
+    close_replay_window(ctx.window)
+
+
+def _sprites(ctx: ReplayContext) -> dict[str, Any]:
+    """The room's entities by id (an entity without one is keyed by its name and place)."""
+    found: dict[str, Any] = {}
+    for sprite in ctx.window.scene_controller.all_sprites:
+        key = str(getattr(sprite, "mesh_id", "") or "") or (
+            f"{getattr(sprite, 'mesh_name', '')}@{round(float(sprite.center_x), 3)},{round(float(sprite.center_y), 3)}"
+        )
+        found[key] = sprite
+    return found
+
+
+def _behaviour_states(sprite: Any) -> dict[str, Any]:
+    states: dict[str, Any] = {}
+    for behaviour in getattr(sprite, "mesh_behaviours_runtime", None) or []:
+        saveable = getattr(behaviour, "saveable_state", None)
+        if callable(saveable):
+            states[type(behaviour).__name__] = _unwrap_state_wrapper(saveable())
+    return states
+
+
+def _behaviours_of(sprite: Any, kind: str) -> list[Any]:
+    return [b for b in getattr(sprite, "mesh_behaviours_runtime", None) or [] if type(b).__name__ == kind]
+
+
+def _flags(ctx: ReplayContext) -> dict[str, Any]:
+    return dict(sorted(ctx.window.game_state_controller.state.flags.items()))
+
+
+def _scoped_quest_state(ctx: ReplayContext) -> dict[str, Any]:
+    """Quest state as digested: the episode's own quest plus any quest the replay touched (R-1)."""
+    declared = (ctx.spec.quest_id,) if ctx.spec.quest_id else ()
+    return scope_quest_state(_quest_state(ctx), declared, ctx.quest_baseline)
+
+
+def _quest_state(ctx: ReplayContext) -> dict[str, Any]:
+    states = ctx.window.quest_manager.get_state_snapshot() or {}
+    return {"quests": {qid: _unwrap_state_wrapper(states[qid]) for qid in sorted(states)}}
+
+
+def _cutscene_state(ctx: ReplayContext) -> dict[str, Any]:
+    controller = ctx.window.cutscene_controller
+    active = controller.active
     return {
-        "event_type": str(event.event_type),
-        "payload": _canonical_value(dict(event.payload or {})),
-        "sequence": int(event.sequence),
+        "active": str(active.id) if active is not None else None,
+        "step_index": int(controller.step_index),
+        "step_elapsed": round(float(controller.step_elapsed), 6),
     }
 
+
+def _dialogue_states(ctx: ReplayContext) -> dict[str, Any]:
+    return {
+        entity_id: states["DialogueRunnerBehaviour"]
+        for entity_id, states in ((k, _behaviour_states(s)) for k, s in sorted(_sprites(ctx).items()))
+        if "DialogueRunnerBehaviour" in states
+    }
+
+
+def _compute_digest(ctx: ReplayContext, frame: int) -> str:
+    entities_payload: list[dict[str, Any]] = []
+    for entity_id, sprite in sorted(_sprites(ctx).items()):
+        entities_payload.append(
+            {
+                "entity_id": entity_id,
+                "x": float(getattr(sprite, "center_x", 0.0)),
+                "y": float(getattr(sprite, "center_y", 0.0)),
+                "behaviour_state": _behaviour_states(sprite),
+            }
+        )
+
+    entities_payload.append(
+        {
+            "entity_id": f"{ctx.spec.episode_prefix}_runtime_state",
+            "x": 0.0,
+            "y": 0.0,
+            "behaviour_state": {
+                "flags": _flags(ctx),
+                "quest_state": _scoped_quest_state(ctx),
+                "cutscenes": _cutscene_state(ctx),
+                "events_so_far": len(ctx.tap.events),
+            },
+        }
+    )
+    return compute_world_digest(entities=entities_payload, quests=[], frame=frame)
+
+
+def _build_state_snapshot(ctx: ReplayContext, *, frame: int, label: str, tick: int, dt: float) -> dict[str, Any]:
+    return {
+        "frame": frame,
+        "label": label,
+        "tick": tick,
+        "dt": float(dt),
+        "flags": _flags(ctx),
+        "quest_state": _scoped_quest_state(ctx),
+        "cutscenes": _cutscene_state(ctx),
+        "dialogues": _dialogue_states(ctx),
+    }
+
+
+def _build_final_state_bundle(ctx: ReplayContext, *, seed: int, scene_rel: str, script_rel: str) -> dict[str, Any]:
+    entities_payload: list[dict[str, Any]] = []
+    for entity_id, sprite in sorted(_sprites(ctx).items()):
+        entities_payload.append(
+            {
+                "entity_id": entity_id,
+                "name": str(getattr(sprite, "mesh_name", "")),
+                "x": float(getattr(sprite, "center_x", 0.0)),
+                "y": float(getattr(sprite, "center_y", 0.0)),
+                "behaviour_state": _behaviour_states(sprite),
+            }
+        )
+    return {
+        "schema_version": 1,
+        "seed": seed,
+        "scene": scene_rel,
+        "script": script_rel,
+        "episode_prefix": ctx.spec.episode_prefix,
+        "quest_id": ctx.spec.quest_id,
+        "flags": _flags(ctx),
+        "quest_state": _scoped_quest_state(ctx),
+        "cutscene_state": _cutscene_state(ctx),
+        "dialogue_state": _dialogue_states(ctx),
+        "entities": entities_payload,
+        "event_log_count": len(ctx.tap.events),
+    }
+
+
+def _settle(ctx: ReplayContext) -> None:
+    """Run zero-time frames until the game has said everything it is going to say (the old harness' drain)."""
+    from tooling.replay_window import MAX_SETTLE_FRAMES
+
+    for _ in range(MAX_SETTLE_FRAMES):
+        before = len(ctx.tap.events)
+        ctx.window.on_update(0.0)
+        if len(ctx.tap.events) == before:
+            return
+    raise ValueError(f"the game kept sending events for {MAX_SETTLE_FRAMES} zero-time frames")
+
+
+def _advance(ctx: ReplayContext, dt: float) -> None:
+    ctx.window.on_update(float(dt))
+    _settle(ctx)
+
+
+def _resolve_entity(ctx: ReplayContext, identifier: str) -> Any:
+    token = str(identifier or "").strip()
+    if not token:
+        raise ValueError("entity identifier is required")
+    entities = _sprites(ctx)
+    if token in entities:
+        return entities[token]
+
+    lower = token.lower()
+    exact_matches = [
+        entity
+        for entity in entities.values()
+        if str(getattr(entity, "mesh_id", "")).lower() == lower
+        or str(getattr(entity, "mesh_name", "")).lower() == lower
+    ]
+    if len(exact_matches) == 1:
+        return exact_matches[0]
+    if len(exact_matches) > 1:
+        ids = sorted(str(getattr(entity, "mesh_id", "")) for entity in exact_matches)
+        raise ValueError(f"entity '{token}' is ambiguous among: {ids}")
+
+    suffix_matches = [
+        entity
+        for entity in entities.values()
+        if str(getattr(entity, "mesh_id", "")).lower().endswith(lower)
+        or str(getattr(entity, "mesh_name", "")).lower().endswith(lower)
+    ]
+    if len(suffix_matches) == 1:
+        return suffix_matches[0]
+    if len(suffix_matches) > 1:
+        ids = sorted(str(getattr(entity, "mesh_id", "")) for entity in suffix_matches)
+        raise ValueError(f"entity suffix '{token}' is ambiguous among: {ids}")
+
+    sample = sorted(entities.keys())[:8]
+    raise ValueError(f"entity '{token}' not found (available: {sample})")
+
+
+def _select_dialogue_runner(ctx: ReplayContext, action: dict[str, Any]) -> Any:
+    entity_token = str(action.get("entity", "")).strip()
+    if entity_token:
+        runners = _behaviours_of(_resolve_entity(ctx, entity_token), "DialogueRunnerBehaviour")
+        if not runners:
+            raise ValueError(f"entity '{entity_token}' has no DialogueRunner")
+        return runners[0]
+
+    active = [
+        runner
+        for _, sprite in sorted(_sprites(ctx).items())
+        for runner in _behaviours_of(sprite, "DialogueRunnerBehaviour")
+        if bool(getattr(runner, "is_running", False))
+    ]
+    if active:
+        return active[0]
+    raise ValueError("no active dialogue runner")
 
 def _sha256_payload(payload: Any) -> str:
     canonical = dumps_json_deterministic(payload, trailing_newline=False)
@@ -867,408 +848,6 @@ def _compute_replay_artifact_digest_triplet(
         "expected_final_state_digest": _sha256_payload(final_for_digest),
     }
 
-
-def _unwrap_state_wrapper(value: Any) -> Any:
-    if isinstance(value, dict):
-        if set(value.keys()) == {"type", "state_version", "state"} and isinstance(value.get("state"), dict):
-            return _unwrap_state_wrapper(value["state"])
-        return {
-            str(key): _unwrap_state_wrapper(value[key])
-            for key in sorted(value.keys(), key=lambda item: str(item))
-        }
-    if isinstance(value, list):
-        return [_unwrap_state_wrapper(item) for item in value]
-    return value
-
-
-def _restore_saveable_state(
-    target: Any,
-    payload: dict[str, Any],
-    *,
-    strict: bool,
-    source: str,
-    diagnostics: SaveDiagnosticsAggregator | None = None,
-) -> None:
-    restore = getattr(target, "restore_state", None)
-    if not callable(restore):
-        return
-
-    try:
-        signature = inspect.signature(restore)
-        has_strict = "strict" in signature.parameters
-        has_source = "source" in signature.parameters
-    except (TypeError, ValueError):
-        has_strict = False
-        has_source = False
-
-    try:
-        if has_strict:
-            kwargs: dict[str, Any] = {"strict": bool(strict)}
-            if has_source:
-                kwargs["source"] = str(source)
-            restore(payload, **kwargs)
-        else:
-            restore(payload)
-    except Exception as exc:  # noqa: BLE001  # REASON: replay restore should record unexpected restore failures in diagnostics before honoring restore policy
-        if diagnostics is not None:
-            diagnostics.add_exception(
-                "episode.restore_state.failed",
-                exc,
-                source=str(source),
-                pointer="$",
-                hint="Replay restore failed for a saveable runner/behaviour.",
-            )
-        if strict:
-            raise
-        return
-
-    if diagnostics is not None:
-        restore_diags = getattr(target, "_last_restore_diagnostics", ())
-        if isinstance(restore_diags, (tuple, list)):
-            diagnostics.add(item for item in restore_diags if hasattr(item, "code"))
-
-
-def _start_dialogue_from_cutscene_event(ctx: ReplayContext, payload: dict[str, Any]) -> None:
-    target_id = str(payload.get("target", "")).strip()
-    if not target_id:
-        return
-    dialogue_id = str(payload.get("dialogue_id", "")).strip()
-    node_id_raw = payload.get("node_id")
-    node_id = node_id_raw if isinstance(node_id_raw, str) and node_id_raw else None
-    try:
-        target = _resolve_entity(ctx, target_id)
-    except ValueError:
-        return
-    for behaviour in getattr(target, "mesh_behaviours_runtime", None) or []:
-        if type(behaviour).__name__ != "DialogueRunnerBehaviour":
-            continue
-        if dialogue_id and getattr(behaviour, "dialogue_id", "") != dialogue_id:
-            continue
-        behaviour.start(node_id)
-        return
-
-
-def _drain_and_route(ctx: ReplayContext) -> list[GameplayEvent]:
-    events = cast(list[GameplayEvent], ctx.window.gameplay_event_bus.drain())
-    if not events:
-        return []
-
-    for event in events:
-        ctx.event_log.append(_canonical_event(event))
-
-        for runner in ctx.action_runners:
-            if event.event_type in runner.listen_events:
-                runner.handle_event(event.event_type, event.payload)
-
-        if event.event_type.endswith("_intro_start"):
-            prefix = event.event_type[: -len("_intro_start")]
-            runner = ctx.cutscene_runners.get(f"{prefix}_intro")
-            if runner is not None and not runner.is_running:
-                runner.start()
-        elif event.event_type.endswith("_outro_start"):
-            prefix = event.event_type[: -len("_outro_start")]
-            runner = ctx.cutscene_runners.get(f"{prefix}_outro")
-            if runner is not None and not runner.is_running:
-                runner.start()
-        elif event.event_type == "cutscene_start_dialogue":
-            _start_dialogue_from_cutscene_event(ctx, event.payload)
-
-    for runner in ctx.action_runners:
-        runner.update(0.0)
-
-    emitted = ctx.quest_runner.process_events(events)
-    for event in emitted:
-        ctx.window.gameplay_event_bus.emit(event.event_type, **(event.payload or {}))
-    return events
-
-
-def _drain_until_empty(ctx: ReplayContext, max_passes: int = 64) -> list[GameplayEvent]:
-    collected: list[GameplayEvent] = []
-    for _ in range(max_passes):
-        batch = _drain_and_route(ctx)
-        if not batch:
-            break
-        collected.extend(batch)
-    return collected
-
-
-def _advance_cutscene_time(runner: CutsceneRunner, dt: float) -> None:
-    was_waiting = runner._state.wait_remaining > 0  # noqa: SLF001
-    if not was_waiting and runner.is_running:
-        runner.tick(0.0)
-        if runner._state.wait_remaining > 0:  # noqa: SLF001
-            runner.tick(dt)
-            return
-        if runner.is_running:
-            runner.tick(dt)
-            return
-    runner.tick(dt)
-
-
-def _advance(ctx: ReplayContext, dt: float) -> None:
-    for cutscene_id in sorted(ctx.cutscene_runners.keys()):
-        runner = ctx.cutscene_runners[cutscene_id]
-        if runner.is_running:
-            _advance_cutscene_time(runner, dt)
-    for runner in ctx.action_runners:
-        runner.update(dt)
-    for entity_id in sorted(ctx.interactables.keys()):
-        ctx.interactables[entity_id].update(dt)
-    _drain_until_empty(ctx)
-
-
-def _resolve_entity(ctx: ReplayContext, identifier: str) -> Any:
-    token = str(identifier or "").strip()
-    if not token:
-        raise ValueError("entity identifier is required")
-    entities = ctx.entities
-    if token in entities:
-        return entities[token]
-
-    lower = token.lower()
-    exact_matches = [
-        entity
-        for entity in entities.values()
-        if str(getattr(entity, "mesh_id", "")).lower() == lower
-        or str(getattr(entity, "mesh_name", "")).lower() == lower
-    ]
-    if len(exact_matches) == 1:
-        return exact_matches[0]
-    if len(exact_matches) > 1:
-        ids = sorted(str(getattr(entity, "mesh_id", "")) for entity in exact_matches)
-        raise ValueError(f"entity '{token}' is ambiguous among: {ids}")
-
-    suffix_matches = [
-        entity
-        for entity in entities.values()
-        if str(getattr(entity, "mesh_id", "")).lower().endswith(lower)
-        or str(getattr(entity, "mesh_name", "")).lower().endswith(lower)
-    ]
-    if len(suffix_matches) == 1:
-        return suffix_matches[0]
-    if len(suffix_matches) > 1:
-        ids = sorted(str(getattr(entity, "mesh_id", "")) for entity in suffix_matches)
-        raise ValueError(f"entity suffix '{token}' is ambiguous among: {ids}")
-
-    sample = sorted(entities.keys())[:8]
-    raise ValueError(f"entity '{token}' not found (available: {sample})")
-
-
-def _select_dialogue_runner(ctx: ReplayContext, action: dict[str, Any]) -> Any:
-    entity_token = str(action.get("entity", "")).strip()
-    if entity_token:
-        entity = _resolve_entity(ctx, entity_token)
-        runner = ctx.dialogue_runners.get(str(getattr(entity, "mesh_id", "")))
-        if runner is None:
-            raise ValueError(f"entity '{entity_token}' has no DialogueRunner")
-        return runner
-
-    active = [
-        (entity_id, runner)
-        for entity_id, runner in sorted(ctx.dialogue_runners.items())
-        if bool(getattr(runner, "is_running", False))
-    ]
-    if len(active) == 1:
-        return active[0][1]
-    if len(active) > 1:
-        return active[0][1]
-    all_ids = sorted(ctx.dialogue_runners.keys())
-    raise ValueError(f"no active dialogue runner (available: {all_ids})")
-
-
-def _snapshot_context(ctx: ReplayContext) -> dict[str, Any]:
-    behaviour_states: dict[str, dict[str, Any]] = {}
-    for entity_id in sorted(ctx.behaviours.keys()):
-        per_entity = ctx.behaviours[entity_id]
-        for behaviour_name in sorted(per_entity.keys()):
-            behaviour = per_entity[behaviour_name]
-            if hasattr(behaviour, "saveable_state"):
-                behaviour_states[f"{entity_id}:{behaviour_name}"] = behaviour.saveable_state()
-
-    cutscene_states = {
-        cutscene_id: runner.saveable_state()
-        for cutscene_id, runner in sorted(ctx.cutscene_runners.items())
-    }
-
-    return {
-        "flags": ctx.window.game_state_controller.state.snapshot(),
-        "bus": ctx.window.gameplay_event_bus.saveable_state(),
-        "behaviours": behaviour_states,
-        "cutscenes": cutscene_states,
-        "quests": ctx.quest_runner.saveable_state(),
-        "events": list(ctx.event_log),
-        "player_entity_id": ctx.player_entity_id,
-    }
-
-
-def _restore_context(
-    snapshot: dict[str, Any],
-    spec: RuntimeSpec,
-    *,
-    diagnostics: SaveDiagnosticsAggregator | None = None,
-    policy: RestorePolicy = REPLAY_POLICY,
-) -> ReplayContext:
-    ctx = _build_context(spec, start_quest=False)
-    try:
-        ctx.window.game_state_controller.state.restore(snapshot["flags"])
-    except Exception as exc:  # noqa: BLE001  # REASON: replay snapshot restore should record unexpected flag restore failures before re-raising
-        if diagnostics is not None:
-            diagnostics.add_exception(
-                "episode.restore.flags_failed",
-                exc,
-                source="episode_snapshot/flags",
-                pointer="/flags",
-                hint="Replay snapshot flags restore failed.",
-            )
-        raise
-    try:
-        ctx.window.gameplay_event_bus.restore_state(snapshot["bus"])
-    except Exception as exc:  # noqa: BLE001  # REASON: replay snapshot restore should record unexpected event-bus restore failures before re-raising
-        if diagnostics is not None:
-            diagnostics.add_exception(
-                "episode.restore.bus_failed",
-                exc,
-                source="episode_snapshot/bus",
-                pointer="/bus",
-                hint="Replay snapshot event bus restore failed.",
-            )
-        raise
-    for entity_id in sorted(ctx.behaviours.keys()):
-        per_entity = ctx.behaviours[entity_id]
-        for behaviour_name in sorted(per_entity.keys()):
-            key = f"{entity_id}:{behaviour_name}"
-            if key in snapshot["behaviours"] and hasattr(per_entity[behaviour_name], "restore_state"):
-                _restore_saveable_state(
-                    per_entity[behaviour_name],
-                    snapshot["behaviours"][key],
-                    strict=policy.strict_restore,
-                    source=f"episode_snapshot/{key}",
-                    diagnostics=diagnostics,
-                )
-    for cutscene_id in sorted(ctx.cutscene_runners.keys()):
-        if cutscene_id in snapshot["cutscenes"]:
-            _restore_saveable_state(
-                ctx.cutscene_runners[cutscene_id],
-                snapshot["cutscenes"][cutscene_id],
-                strict=policy.strict_restore,
-                source=f"episode_snapshot/cutscene/{cutscene_id}",
-                diagnostics=diagnostics,
-            )
-    _restore_saveable_state(
-        ctx.quest_runner,
-        snapshot["quests"],
-        strict=policy.strict_restore,
-        source="episode_snapshot/quests",
-        diagnostics=diagnostics,
-    )
-    ctx.event_log = list(snapshot["events"])
-    ctx.player_entity_id = str(snapshot.get("player_entity_id", ctx.player_entity_id) or ctx.player_entity_id)
-    return ctx
-
-
-def _compute_digest(ctx: ReplayContext, frame: int) -> str:
-    entities_payload: list[dict[str, Any]] = []
-    for entity_id in sorted(ctx.entities.keys()):
-        entity = ctx.entities[entity_id]
-        behaviour_state: dict[str, Any] = {}
-        for behaviour_name in sorted(ctx.behaviours.get(entity_id, {}).keys()):
-            behaviour = ctx.behaviours[entity_id][behaviour_name]
-            if hasattr(behaviour, "saveable_state"):
-                behaviour_state[behaviour_name] = _unwrap_state_wrapper(behaviour.saveable_state())
-        entities_payload.append(
-            {
-                "entity_id": entity_id,
-                "x": float(getattr(entity, "center_x", 0.0)),
-                "y": float(getattr(entity, "center_y", 0.0)),
-                "behaviour_state": behaviour_state,
-            }
-        )
-
-    entities_payload.append(
-        {
-            "entity_id": f"{ctx.spec.episode_prefix}_runtime_state",
-            "x": 0.0,
-            "y": 0.0,
-            "behaviour_state": {
-                "flags": dict(sorted(ctx.window.game_state_controller.state.flags.items())),
-                "quest_state": _scoped_quest_state(ctx),
-                "cutscenes": {
-                    cutscene_id: _unwrap_state_wrapper(runner.saveable_state())
-                    for cutscene_id, runner in sorted(ctx.cutscene_runners.items())
-                },
-                "event_bus": ctx.window.gameplay_event_bus.saveable_state(),
-            },
-        }
-    )
-    return compute_world_digest(entities=entities_payload, quests=[], frame=frame)
-
-
-def _scoped_quest_state(ctx: ReplayContext) -> dict[str, Any]:
-    """Quest state as digested: the episode's own quest plus any quest the replay touched (R-1)."""
-    declared = (ctx.spec.quest_id,) if ctx.spec.quest_id else ()
-    return scope_quest_state(ctx.quest_runner.get_state(), declared)
-
-
-def _build_state_snapshot(ctx: ReplayContext, *, frame: int, label: str, tick: int, dt: float) -> dict[str, Any]:
-    dialogue_states = {
-        entity_id: _unwrap_state_wrapper(runner.saveable_state())
-        for entity_id, runner in sorted(ctx.dialogue_runners.items())
-    }
-    cutscene_states = {
-        cutscene_id: _unwrap_state_wrapper(runner.saveable_state())
-        for cutscene_id, runner in sorted(ctx.cutscene_runners.items())
-    }
-    return {
-        "frame": frame,
-        "label": label,
-        "tick": tick,
-        "dt": float(dt),
-        "flags": dict(sorted(ctx.window.game_state_controller.state.flags.items())),
-        "quest_state": _scoped_quest_state(ctx),
-        "cutscenes": cutscene_states,
-        "dialogues": dialogue_states,
-    }
-
-
-def _build_final_state_bundle(ctx: ReplayContext, *, seed: int, scene_rel: str, script_rel: str) -> dict[str, Any]:
-    entities_payload: list[dict[str, Any]] = []
-    for entity_id in sorted(ctx.entities.keys()):
-        entity = ctx.entities[entity_id]
-        behaviour_state: dict[str, Any] = {}
-        for behaviour_name in sorted(ctx.behaviours.get(entity_id, {}).keys()):
-            behaviour = ctx.behaviours[entity_id][behaviour_name]
-            if hasattr(behaviour, "saveable_state"):
-                behaviour_state[behaviour_name] = _unwrap_state_wrapper(behaviour.saveable_state())
-        entities_payload.append(
-            {
-                "entity_id": entity_id,
-                "name": str(getattr(entity, "mesh_name", "")),
-                "x": float(getattr(entity, "center_x", 0.0)),
-                "y": float(getattr(entity, "center_y", 0.0)),
-                "behaviour_state": behaviour_state,
-            }
-        )
-    return {
-        "schema_version": 1,
-        "seed": seed,
-        "scene": scene_rel,
-        "script": script_rel,
-        "episode_prefix": ctx.spec.episode_prefix,
-        "quest_id": ctx.spec.quest_id,
-        "flags": dict(sorted(ctx.window.game_state_controller.state.flags.items())),
-        "quest_state": _scoped_quest_state(ctx),
-        "cutscene_state": {
-            cutscene_id: _unwrap_state_wrapper(runner.saveable_state())
-            for cutscene_id, runner in sorted(ctx.cutscene_runners.items())
-        },
-        "dialogue_state": {
-            entity_id: _unwrap_state_wrapper(runner.saveable_state())
-            for entity_id, runner in sorted(ctx.dialogue_runners.items())
-        },
-        "event_bus_state": ctx.window.gameplay_event_bus.saveable_state(),
-        "entities": entities_payload,
-        "event_log_count": len(ctx.event_log),
-    }
 
 
 def _parse_replay_script(payload: dict[str, Any]) -> tuple[list[float], list[ParsedAction], int, int]:
@@ -1360,17 +939,19 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
     execution_start = time.perf_counter()
     gc_probe = _GcPauseProbe()
     gc.callbacks.append(gc_probe)
+    stack = ExitStack()  # (the window, its save folder and the working folder, closed whichever way the run ends)
     try:
         dt_schedule, actions, save_actions, restore_actions = _parse_replay_script(replay_payload)
+        stack.enter_context(_in_repo_root(spec.repo_root))
         ctx = _build_context(spec, start_quest=spec.quest_id is not None)
-        _drain_until_empty(ctx)
+        stack.callback(_close_context, ctx)
+        _settle(ctx)
         save_restore_diags = SaveDiagnosticsAggregator()
 
         snapshots: list[dict[str, Any]] = []
         digests: list[dict[str, Any]] = []
         tick_ms_list: list[float] = []
         tick_details: list[dict[str, Any]] = []
-        save_slots: dict[str, dict[str, Any]] = {}
         frame = 0
 
         def _record(label: str, *, tick: int, dt: float) -> None:
@@ -1399,7 +980,6 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
                     action=action.data,
                     action_index=action.index,
                     tick=tick_index,
-                    save_slots=save_slots,
                     save_restore_diags=save_restore_diags,
                 )
                 _record(
@@ -1435,7 +1015,7 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
                 }
             )
 
-        _drain_until_empty(ctx)
+        _settle(ctx)
         _record("final", tick=len(dt_schedule), dt=0.0)
 
         final_bundle = _build_final_state_bundle(
@@ -1451,7 +1031,7 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
         return ReplayRunResult(
             ok=True,
             error=None,
-            events=list(ctx.event_log),
+            events=list(ctx.tap.events),
             digests=digests,
             snapshots=snapshots,
             final_state_bundle=final_bundle,
@@ -1483,6 +1063,7 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
             save_restore_diagnostics={"counts": {"total": 0, "errors": 0, "warnings": 0, "infos": 0}, "diagnostics": []},
         )
     finally:
+        stack.close()
         gc.callbacks.remove(gc_probe)
 
 
@@ -1492,7 +1073,6 @@ def _execute_action(
     action: dict[str, Any],
     action_index: int,
     tick: int,
-    save_slots: dict[str, dict[str, Any]],
     save_restore_diags: SaveDiagnosticsAggregator,
 ) -> ReplayContext:
     kind = str(action.get("type", "")).strip()
@@ -1508,8 +1088,8 @@ def _execute_action(
             payload = {}
         if not isinstance(payload, dict):
             raise ValueError(f"actions[{action_index}] emit payload must be an object")
-        ctx.window.gameplay_event_bus.emit(event_type, **payload)
-        _drain_until_empty(ctx)
+        emit_gameplay_event(ctx.window, event_type, payload)
+        _settle(ctx)
         return ctx
 
     if kind == "interact":
@@ -1517,21 +1097,17 @@ def _execute_action(
         if not entity_token:
             raise ValueError(f"actions[{action_index}] interact requires 'entity'")
         target = _resolve_entity(ctx, entity_token)
-        target_id = str(getattr(target, "mesh_id", ""))
-        interactable = ctx.interactables.get(target_id)
-        if interactable is None:
+        interactables = _behaviours_of(target, "InteractableBehaviour")
+        if not interactables:
             raise ValueError(f"actions[{action_index}] entity '{entity_token}' has no Interactable")
-        player = ctx.entities.get(ctx.player_entity_id)
+        player = _sprites(ctx).get(ctx.player_entity_id)
         if player is None:
-            raise ValueError("player entity is missing from runtime context")
+            raise ValueError("player entity is missing from the running room")
         player.center_x = float(getattr(target, "center_x", 0.0))
         player.center_y = float(getattr(target, "center_y", 0.0))
-        interacted = bool(interactable.try_interact())
-        if not interacted:
-            raise ValueError(
-                f"actions[{action_index}] interaction failed for '{entity_token}'"
-            )
-        _drain_until_empty(ctx)
+        if not bool(interactables[0].try_interact()):
+            raise ValueError(f"actions[{action_index}] interaction failed for '{entity_token}'")
+        _settle(ctx)
         return ctx
 
     if kind == "dialogue_choose":
@@ -1541,63 +1117,42 @@ def _execute_action(
         if not isinstance(choice_raw, int):
             raise ValueError(f"actions[{action_index}] dialogue choice must be an integer")
         runner = _select_dialogue_runner(ctx, action)
-        chosen = bool(runner.choose(choice_raw))
-        if not chosen:
-            raise ValueError(
-                f"actions[{action_index}] dialogue choice {choice_raw} was rejected"
-            )
-        _drain_until_empty(ctx)
+        if not bool(runner.choose(choice_raw)):
+            raise ValueError(f"actions[{action_index}] dialogue choice {choice_raw} was rejected")
+        _settle(ctx)
         return ctx
 
-    if kind == "save":
+    if kind in {"save", "restore"}:
         slot = str(action.get("slot", "default")).strip() or "default"
-        save_slots[slot] = _snapshot_context(ctx)
+        if kind == "save":
+            if not ctx.slots.save(slot):
+                raise ValueError(f"actions[{action_index}] the game refused to save slot '{slot}'")
+        elif not ctx.slots.load(slot):
+            raise ValueError(f"actions[{action_index}] restore slot not found or not loadable: '{slot}'")
         save_restore_diags.add(
             (
                 _replay_diagnostic(
-                    code="episode.snapshot.saved",
+                    code=f"episode.snapshot.{'saved' if kind == 'save' else 'restored'}",
                     source=f"actions[{action_index}]",
-                    pointer="/save",
-                    message=f"Saved snapshot slot '{slot}' at tick={tick}.",
+                    pointer=f"/{kind}",
+                    message=f"{'Saved' if kind == 'save' else 'Restored'} snapshot slot '{slot}' at tick={tick}.",
                     level=DiagnosticLevel.INFO,
                 ),
             )
         )
+        if kind == "restore":
+            _settle(ctx)
         return ctx
-
-    if kind == "restore":
-        slot = str(action.get("slot", "default")).strip() or "default"
-        if slot not in save_slots:
-            raise ValueError(f"actions[{action_index}] restore slot not found: '{slot}'")
-        restored = _restore_context(
-            save_slots[slot],
-            ctx.spec,
-            diagnostics=save_restore_diags,
-            policy=REPLAY_POLICY,
-        )
-        save_restore_diags.add(
-            (
-                _replay_diagnostic(
-                    code="episode.snapshot.restored",
-                    source=f"actions[{action_index}]",
-                    pointer="/restore",
-                    message=f"Restored snapshot slot '{slot}' at tick={tick}.",
-                    level=DiagnosticLevel.INFO,
-                ),
-            )
-        )
-        _drain_until_empty(restored)
-        return restored
 
     if kind == "assert_flag":
         flag = str(action.get("flag", "")).strip()
         if not flag:
             raise ValueError(f"actions[{action_index}] assert_flag requires 'flag'")
         expected = bool(action.get("value", True))
-        actual = state_flags.get_flag(ctx.window.game_state_controller.state, flag, False)
-        if bool(actual) != expected:
+        actual = bool(ctx.window.get_flag(flag, False))
+        if actual != expected:
             raise ValueError(
-                f"actions[{action_index}] assert_flag failed for '{flag}': expected={expected} actual={bool(actual)}"
+                f"actions[{action_index}] assert_flag failed for '{flag}': expected={expected} actual={actual}"
             )
         return ctx
 
