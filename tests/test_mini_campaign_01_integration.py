@@ -36,12 +36,13 @@ def _run(script: dict[str, Any] | None = None) -> CampaignReplayResult:
     return run_campaign_replay(script if script is not None else load_campaign_script_from_path(SCRIPT_PATH))
 
 
-def _with_boundary_after(script: dict[str, Any], scene_id: str, step_index: int) -> dict[str, Any]:
+def _with_boundary_after(script: dict[str, Any], scene_id: str, step_index: int,
+                         clear: tuple[str, ...] = ()) -> dict[str, Any]:
     """The script with a save + load of the game's own slot inserted after step ``step_index`` of one room."""
     out = copy.deepcopy(script)
     for scene in out["scenes"]:
         if scene["scene_id"] == scene_id:
-            scene["steps"].insert(step_index + 1, {"action": "save_restore_boundary"})
+            scene["steps"].insert(step_index + 1, {"action": "save_restore_boundary", "clear_flags_after_save": list(clear)})
             scene["steps"].insert(step_index + 2, {"action": "checkpoint", "label": "boundary"})  # (what the load kept)
     return out
 
@@ -93,9 +94,10 @@ class TestMiniCampaign01Integration:
         puzzle = next(s for s in script["scenes"] if s["scene_id"] == "puzzle")
         after_left_lever = next(i for i, step in enumerate(puzzle["steps"])
                                 if step.get("event_type") == "lever_left_pulled") + 1  # (its drain)
-        result = _run(_with_boundary_after(script, "puzzle", after_left_lever))
+        result = _run(_with_boundary_after(script, "puzzle", after_left_lever,
+                                                  clear=("puzzle3.left_pulled", "campaign.town_complete")))
         kept = result.checkpoints["boundary"]["flags"]  # (after the game's own save and load)
-        assert kept.get("puzzle3.left_pulled") is True and kept.get("puzzle3.solved") is not True
+        assert kept.get("campaign.town_complete") is True and kept.get("puzzle3.left_pulled") is True and kept.get("puzzle3.solved") is not True
         assert result.final_flags.get("puzzle3.solved") is True
         assert _quest(result, "after_combat")["status"] == "completed"
 
@@ -103,9 +105,10 @@ class TestMiniCampaign01Integration:
         script = load_campaign_script_from_path(SCRIPT_PATH)
         combat = next(s for s in script["scenes"] if s["scene_id"] == "combat")
         after_first_hit = next(i for i, step in enumerate(combat["steps"]) if step["action"] == "damage_enemy") + 1
-        result = _run(_with_boundary_after(script, "combat", after_first_hit))
+        result = _run(_with_boundary_after(script, "combat", after_first_hit,
+                                                  clear=("cv.started", "campaign.puzzle_complete")))
         kept = result.checkpoints["boundary"]["flags"]  # (the sentry took a hit and is still alive)
-        assert kept.get("cv.started") is True and kept.get("cv.enemy_dead") is not True
+        assert kept.get("campaign.puzzle_complete") is True and kept.get("cv.started") is True and kept.get("cv.enemy_dead") is not True
         assert result.final_flags.get("cv.enemy_dead") is True
         assert result.final_flags.get("cv.completed") is True
         assert _quest(result, "after_combat")["status"] == "completed"

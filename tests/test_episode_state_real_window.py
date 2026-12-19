@@ -83,6 +83,17 @@ class _Room:
         assert self.slots.load(slot)
         self.settle()
 
+    def save_change_load(self, slot: str, change: Any) -> None:
+        """Save, let ``change()`` move the game away from the save, then load: only a real restore brings it back."""
+        assert self.slots.save(slot)
+        change()
+        self.settle()
+        assert self.slots.load(slot)
+        self.settle()
+
+    def set_flag(self, name: str, value: bool) -> None:
+        self.window.game_state_controller.state.flags[name] = value
+
     def flag(self, name: str) -> bool:
         return bool(self.window.get_flag(name, False))
 
@@ -218,7 +229,13 @@ def test_episode_04_hard_mode_hit_points_survive_a_save(room_of: Any) -> None:
     room.damage(hard_a, full - 4.0)
     assert not room.flag("ep04.all_enemies_dead")  # (one sentry left)
     room.damage(_E4 + "sentry_hard_b", full)
-    room.save_and_load("after_kills")
+    assert room.flag("ep04.all_enemies_dead") and room.flag("ep04.exit_unlocked")
+
+    def undo_the_kills() -> None:
+        room.set_flag("ep04.all_enemies_dead", False)
+        room.set_flag("ep04.exit_unlocked", False)
+
+    room.save_change_load("after_kills", undo_the_kills)
     assert room.flag("ep04.all_enemies_dead") and room.flag("ep04.exit_unlocked")
 
     room.interact(_E4 + "reward_cache")
@@ -245,7 +262,13 @@ def test_episode_05_clock_and_stage_survive_a_restore_at_midday(room_of: Any) ->
     assert room.flag("ep05.side_done") and room.flag("ep05.vendor.spoken")
     assert room.quest()["current_stage"] == "step2"
 
-    room.save_and_load("midday")
+    def night_falls_and_the_story_moves_on() -> None:
+        room.window.day_night.set_hour(21.0)
+        room.settle()
+        room.interact(_E5 + "mentor")
+        assert room.quest()["current_stage"] != "step2"
+
+    room.save_change_load("midday", night_falls_and_the_story_moves_on)
     assert room.window.day_night.hour == 8.0
     assert room.flag("ep05.side_done") and room.flag("ep05.vendor.spoken")
     assert room.quest()["current_stage"] == "step2"
