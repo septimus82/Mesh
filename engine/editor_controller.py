@@ -1045,7 +1045,7 @@ class EditorModeController:
             return
         if not isinstance(planes, list):
             planes = []
-        from engine.editor.authored_settings_edit import set_background_planes  # noqa: PLC0415
+        from engine.scene_controller_parts.authored_settings_edit import set_background_planes  # noqa: PLC0415
 
         set_background_planes(sc, planes)
         if sc is not None:

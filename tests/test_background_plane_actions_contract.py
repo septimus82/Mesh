@@ -10,8 +10,14 @@ from engine.editor.editor_actions import get_editor_actions, run_editor_action
 class _StubSceneController:
     def __init__(self, payload: dict) -> None:
         self.loaded_scene_data = payload
+        self._loaded_scene_source_data: dict = {}
         self._background_planes = []
         self._background_plane_texture_cache: dict[str, object] = {}
+
+    def apply_authored_edit(self, key, mutate, *, default=None):  # the production method, on this stub
+        from engine.scene_controller_core import SceneController
+
+        return SceneController.apply_authored_edit(self, key, mutate, default=default)
 
 
 class _StubEditor:

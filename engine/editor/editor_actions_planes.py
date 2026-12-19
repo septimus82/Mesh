@@ -6,7 +6,7 @@ import copy
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable
 
-from engine.editor.authored_settings_edit import set_background_planes
+from engine.scene_controller_parts.authored_settings_edit import set_background_planes
 from engine.swallowed_exceptions import _log_swallow
 
 if TYPE_CHECKING:

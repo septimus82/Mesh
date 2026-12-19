@@ -40,9 +40,15 @@ class _FakeSceneController:
         self.window = window
         self.current_scene_path = "scenes/live.json"
         self.loaded_scene_data: dict[str, Any] = {"settings": {}, "entities": []}
+        self._loaded_scene_source_data: dict[str, Any] = {}
         self.layers: dict[str, list[_FakeSprite]] = {"entities": []}
         self.solid_sprites: list[_FakeSprite] = []
         self.tilemap_instance = None
+
+    def apply_authored_edit(self, key: str, mutate: Any, *, default: Any = None) -> Any:  # the production method
+        from engine.scene_controller_core import SceneController
+
+        return SceneController.apply_authored_edit(self, key, mutate, default=default)
 
     @property
     def all_sprites(self) -> list[_FakeSprite]:

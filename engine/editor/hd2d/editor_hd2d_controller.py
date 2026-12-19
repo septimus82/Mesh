@@ -200,7 +200,7 @@ class EditorHd2dController:
         if not default_preset_id:
             return False
 
-        from engine.editor.authored_settings_edit import edit_settings  # noqa: PLC0415
+        from engine.scene_controller_parts.authored_settings_edit import edit_settings  # noqa: PLC0415
 
         from .hd2d_defaults_model import (  # noqa: PLC0415
             apply_safe_merge,

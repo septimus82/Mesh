@@ -499,10 +499,10 @@ class EditorCommandDispatchController:
     def _move_hd2d_settings(self, cmd: Dict[str, Any], src: str, dst: str) -> None:
         """Undo/redo of an HD-2D settings edit (preset, toggle, slider, upgrade): the keys it changed take their other
         value, in the runtime scene and the authored copy a save writes."""
-        sc = getattr(self.editor.window, "scene_controller", None)
+        sc = self.editor.window.scene_controller
         before, after = cmd.get(src), cmd.get(dst)
         if sc is not None and isinstance(before, dict) and isinstance(after, dict):
-            from engine.editor.authored_settings_edit import move_settings  # noqa: PLC0415
+            from engine.scene_controller_parts.authored_settings_edit import move_settings  # noqa: PLC0415
 
             move_settings(sc, before, after)
 
