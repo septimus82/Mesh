@@ -7,7 +7,6 @@ import gc
 import hashlib
 import json
 import math
-import os
 import re
 import sys
 import time
@@ -27,6 +26,7 @@ from engine.persistence_io import (
     write_text_atomic,
 )
 from engine.player_identity import find_player_sprite
+from engine.project_context import working_in
 from engine.provenance import get_provenance, provenance_to_dict
 from engine.save_runtime.digest import compute_world_digest
 from engine.save_runtime.normalize import normalize_save_payload
@@ -557,17 +557,6 @@ def _merged_behaviour_configs(entity: dict[str, Any], prefabs_map: dict[str, dic
     return merged
 
 
-@contextmanager
-def _in_repo_root(repo_root: Path) -> Iterator[None]:
-    """The game reads its assets relative to the working folder: play the replay from the repository root."""
-    previous = Path.cwd()
-    os.chdir(repo_root)
-    try:
-        yield
-    finally:
-        os.chdir(previous)
-
-
 def _unwrap_state_wrapper(value: Any) -> Any:
     if isinstance(value, dict):
         if set(value.keys()) == {"type", "state_version", "state"} and isinstance(value.get("state"), dict):
@@ -942,7 +931,7 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
     stack = ExitStack()  # (the window, its save folder and the working folder, closed whichever way the run ends)
     try:
         dt_schedule, actions, save_actions, restore_actions = _parse_replay_script(replay_payload)
-        stack.enter_context(_in_repo_root(spec.repo_root))
+        stack.enter_context(working_in(spec.repo_root))  # (the game reads its assets relative to the working folder)
         ctx = _build_context(spec, start_quest=spec.quest_id is not None)
         stack.callback(_close_context, ctx)
         _settle(ctx)
