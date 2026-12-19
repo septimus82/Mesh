@@ -67,11 +67,11 @@ def _ctrl_s(window: Any) -> None:
 
 
 def test_a_preset_applied_in_the_editor_is_in_the_file_after_ctrl_s(editor_window: tuple[Any, Path]) -> None:
-    from engine.editor.editor_actions_parts.hd2d_actions import _apply_hd2d_preset
+    from engine.editor.editor_actions import run_editor_action
 
     window, room = editor_window
     assert (json.loads(room.read_text(encoding="utf-8")).get("settings") or {}) == {}
-    _apply_hd2d_preset(window, "soft")
+    assert run_editor_action("editor.hd2d.preset.soft.apply", window.editor_controller, window) is not False
     runtime = window.scene_controller.loaded_scene_data["settings"]
     assert any(k in runtime for k in HD2D_KEYS), "the preset changed nothing: the test proves nothing"
     _ctrl_s(window)

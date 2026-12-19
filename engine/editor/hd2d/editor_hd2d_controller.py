@@ -200,6 +200,8 @@ class EditorHd2dController:
         if not default_preset_id:
             return False
 
+        from engine.editor.authored_settings_edit import edit_settings  # noqa: PLC0415
+
         from .hd2d_defaults_model import (  # noqa: PLC0415
             apply_safe_merge,
             compute_safe_merge_patch,
@@ -228,7 +230,7 @@ class EditorHd2dController:
         new_scene = apply_safe_merge(scene, default_preset_id)
         after_settings = new_scene.get("settings") if isinstance(new_scene.get("settings"), dict) else {}
 
-        sc.loaded_scene_data = new_scene
+        edit_settings(sc, lambda payload: apply_safe_merge(payload, default_preset_id))
 
         # Mark dirty
         if callable(getattr(editor, "_mark_dirty", None)):

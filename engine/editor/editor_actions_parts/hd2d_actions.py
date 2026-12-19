@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any
 
+from engine.editor.authored_settings_edit import edit_settings
 from engine.editor.editor_actions_parts._shared import _get_editor
 
 if TYPE_CHECKING:
@@ -105,7 +106,7 @@ def _apply_hd2d_preset(window: EditorWindow, preset_id: str) -> None:
     after_settings = new_scene.get("settings") if isinstance(new_scene.get("settings"), dict) else {}
     if before_settings == after_settings:
         return
-    sc.loaded_scene_data = new_scene
+    edit_settings(sc, lambda payload: apply_hd2d_preset(payload, preset_id))
     editor = _get_editor(window)
     if editor is None:
         return
@@ -180,7 +181,7 @@ def _toggle_hd2d_setting(window: EditorWindow, key: str) -> None:
     if before_settings == after_settings:
         return
 
-    sc.loaded_scene_data = new_scene
+    edit_settings(sc, lambda payload: apply_hd2d_setting_patch(payload, {key: new_value}))
 
     # Mark dirty and push undo command
     editor = _get_editor(window)
@@ -253,7 +254,7 @@ def _adjust_hd2d_slider(window: EditorWindow, key: str, delta: float) -> None:
     if before_settings == after_settings:
         return
 
-    sc.loaded_scene_data = new_scene
+    edit_settings(sc, lambda payload: apply_hd2d_setting_patch(payload, {key: new_value}))
 
     # Mark dirty and push undo command
     editor = _get_editor(window)
