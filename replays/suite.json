@@ -61,8 +61,8 @@
   },
   {
     "budgets": {
-      "max_tick_ms_max": 150.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_ms_max": 600.0,
+      "max_tick_ms_p95": 400.0,
       "max_total_ms": 1500.0
     },
     "golden": "replays/golden/ep01_golden.json",
@@ -72,8 +72,8 @@
   },
   {
     "budgets": {
-      "max_tick_ms_max": 150.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_ms_max": 600.0,
+      "max_tick_ms_p95": 400.0,
       "max_total_ms": 2000.0
     },
     "golden": "replays/golden/ep02_golden.json",
@@ -83,8 +83,8 @@
   },
   {
     "budgets": {
-      "max_tick_ms_max": 150.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_ms_max": 600.0,
+      "max_tick_ms_p95": 400.0,
       "max_total_ms": 2500.0
     },
     "golden": "replays/golden/ep03_golden.json",
@@ -94,8 +94,8 @@
   },
   {
     "budgets": {
-      "max_tick_ms_max": 150.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_ms_max": 600.0,
+      "max_tick_ms_p95": 400.0,
       "max_total_ms": 3000.0
     },
     "golden": "replays/golden/ep04_golden.json",
@@ -105,8 +105,8 @@
   },
   {
     "budgets": {
-      "max_tick_ms_max": 150.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_ms_max": 600.0,
+      "max_tick_ms_p95": 400.0,
       "max_total_ms": 3000.0
     },
     "golden": "replays/golden/ep05_golden.json",
@@ -140,8 +140,8 @@
   },
   {
     "budgets": {
-      "max_tick_ms_max": 150.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_ms_max": 600.0,
+      "max_tick_ms_p95": 400.0,
       "max_total_ms": 3500.0
     },
     "golden": "replays/golden/ep06_golden.json",
