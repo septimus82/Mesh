@@ -1,6 +1,7 @@
 """Controller for safe file operations (rename, move, etc)."""
 from __future__ import annotations
 
+import copy
 import errno
 import hashlib
 import json
@@ -12,7 +13,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
 from engine.editor.project_explorer.project_explorer_inline_rename_model import INVALID_FILENAME_CHARS
 from engine.editor.project_explorer_power_tools_model import (
@@ -21,6 +22,7 @@ from engine.editor.project_explorer_power_tools_model import (
 )
 from engine.editor.project_explorer_reveal_model import format_copy_path_text
 from engine.hd2d.glb import contained
+from engine.scene_controller_parts.authored_settings_edit import same_value
 from engine.swallowed_exceptions import _log_swallow
 
 from .asset_move_model import (
@@ -51,6 +53,9 @@ from .asset_rename_model import (
 
 if TYPE_CHECKING:
     from engine.editor_controller import EditorModeController
+
+
+_ABSENT = object()
 
 
 @dataclass
@@ -404,7 +409,8 @@ class EditorFileOpsController:
 
         # 5. Success - Update State
         if plan.active_scene_update:
-            self._set_current_scene_payload(plan.active_scene_update)
+            self._set_current_scene_payload(
+                plan.active_scene_update, lambda payload: self._apply_plan_to_room(payload, plan, repo_root))
 
         if plan.undo_command and hasattr(self.controller, "_push_command"):
             self.controller._push_command(plan.undo_command)
@@ -606,7 +612,8 @@ class EditorFileOpsController:
         # Apply reference replacements to scene
         if replacements:
             new_scene = apply_reference_replacements(scene, replacements)
-            self._set_current_scene_payload(new_scene)
+            self._set_current_scene_payload(
+                new_scene, lambda payload: apply_reference_replacements(payload, replacements))
 
             # Push undo entry
             undo_label = format_rename_undo_label(old_rel, new_rel, len(replacements))
@@ -689,7 +696,8 @@ class EditorFileOpsController:
 
         if replacements:
             new_scene = apply_reference_replacements(scene, replacements)
-            self._set_current_scene_payload(new_scene)
+            self._set_current_scene_payload(
+                new_scene, lambda payload: apply_reference_replacements(payload, replacements))
 
             undo_label = format_move_undo_label(old_rel, new_rel, len(replacements))
             self.controller._push_command({
@@ -768,7 +776,8 @@ class EditorFileOpsController:
 
         if replacements:
             new_scene = apply_reference_replacements(scene, replacements)
-            self._set_current_scene_payload(new_scene)
+            self._set_current_scene_payload(
+                new_scene, lambda payload: apply_reference_replacements(payload, replacements))
         undo_label = f"Move Assets · {len(moves)} → {dest_folder_rel}"
         self.controller._push_command({
             "type": "safe_move_batch",
@@ -892,10 +901,39 @@ class EditorFileOpsController:
             return {}
         return scene
 
-    def _set_current_scene_payload(self, scene: Dict[str, Any]) -> None:
-        if hasattr(self.controller.window, "scene_controller"):
-             # type check ignore as we are dynamically accessing
-             self.controller.window.scene_controller.loaded_scene_data = scene
+    def _set_current_scene_payload(
+        self, scene: Dict[str, Any], authored_edit: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
+    ) -> None:
+        """Replace the runtime scene; ``authored_edit`` (payload in, new payload out) is the same refactor applied to the
+        authored copy a save starts from, so the next Ctrl+S keeps the new paths (the files on disk are already right)."""
+        if not hasattr(self.controller.window, "scene_controller"):
+            return
+        sc = self.controller.window.scene_controller
+        sc.loaded_scene_data = scene
+        authored = getattr(sc, "_loaded_scene_source_data", None)
+        if authored_edit is None or not isinstance(authored, dict):
+            return
+        new_authored = authored_edit(copy.deepcopy(authored))
+        for key, value in new_authored.items():
+            if not same_value(authored.get(key, _ABSENT), value):
+                sc.apply_authored_edit(key, lambda _old, v=value: copy.deepcopy(v), only="authored")
+
+    def _apply_plan_to_room(self, payload: Dict[str, Any], plan: "PendingRefactorPlan", repo_root: Path) -> Dict[str, Any]:
+        """The replacements the plan wrote into the open room's file, applied to ``payload`` (the authored copy)."""
+        room = getattr(self.controller.window.scene_controller, "current_scene_path", None)
+        if not room:
+            return payload
+        try:
+            room_abs = Path(room).resolve()
+        except OSError:
+            return payload
+        for path_rel, replacements in plan.json_updates.items():
+            try:
+                if (repo_root / path_rel).resolve() == room_abs:
+                    return apply_replacements(payload, replacements)
+            except OSError:
+                continue
+        return payload
 
     def _refresh_project_tree(self) -> None:
         if hasattr(self.controller, "project_explorer"):
