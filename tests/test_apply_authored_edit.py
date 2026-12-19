@@ -6,8 +6,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from engine.scene_controller_core import SceneController
 from engine.scene_controller_parts.authored_settings_edit import move_settings, same_value, set_background_planes
+
+pytestmark = [pytest.mark.fast]
 
 
 def _sc(runtime: dict[str, Any], authored: dict[str, Any]) -> Any:
