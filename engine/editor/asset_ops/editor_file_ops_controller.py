@@ -916,7 +916,8 @@ class EditorFileOpsController:
         new_authored = authored_edit(copy.deepcopy(authored))
         for key, value in new_authored.items():
             if not same_value(authored.get(key, _ABSENT), value):
-                sc.apply_authored_edit(key, lambda _old, v=value: copy.deepcopy(v), only="authored")
+                replacement = copy.deepcopy(value)
+                sc.apply_authored_edit(key, lambda _old: replacement, only="authored")
 
     def _apply_plan_to_room(self, payload: Dict[str, Any], plan: "PendingRefactorPlan", repo_root: Path) -> Dict[str, Any]:
         """The replacements the plan wrote into the open room's file, applied to ``payload`` (the authored copy)."""
