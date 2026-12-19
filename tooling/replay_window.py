@@ -35,6 +35,9 @@ _HOME_VARIABLES = (
 )
 
 
+_HOMES: dict[int, _ReplayHome] = {}
+
+
 class _ReplayHome:
     """A replay never writes a person's real folders: every per-user place the game would use that has no override
     points into one temporary folder for the life of the window (an override already set, by a test or a script, stays)."""
@@ -83,13 +86,15 @@ def open_replay_window() -> GameWindow:
                        main_menu_scene=None)
     home = _ReplayHome()
     home.enter()
+    opened = False
     try:
         with patch.object(arcade.Window, "__init__", hidden):
             window = GameWindow(width=320, height=200, title=cfg.title, vsync=False, config=cfg)
-    except BaseException:
-        home.close()
-        raise
-    setattr(window, "_mesh_replay_home", home)  # (closed with the window)
+        opened = True
+    finally:
+        if not opened:
+            home.close()  # (the window never opened: nothing else will close the folder)
+    _HOMES[id(window)] = home  # (closed with the window)
     window.audio.set_master_volume(0.0)
     window._allow_dispatch_event = True  # noqa: SLF001  # (a hidden window still runs its frame)
     return window
@@ -98,7 +103,7 @@ def open_replay_window() -> GameWindow:
 def close_replay_window(window: GameWindow) -> None:
     import engine.optional_arcade as optional_arcade
 
-    home = getattr(window, "_mesh_replay_home", None)
+    home = _HOMES.pop(id(window), None)
     try:
         window.close()
     finally:
