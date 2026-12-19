@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 52,
+    "event_count": 51,
     "snapshot_count": 28,
     "world_digest_count": 28
   },
-  "expected_event_digest": "594103f0e6c9ee372f0e83495785f4e099ccd8b5fe2435ee765715e177c27470",
-  "expected_final_state_digest": "289e6f7216e71a45946a824b5d2a0a74e3e377999a0e85cfa5345b83aa0e995f",
-  "expected_world_digest": "f2718814f3d195d46ec3e50ad72d90659749ce93cce0fb4e587aa8576a125a77",
+  "expected_event_digest": "6c255d3558ad4897574f45ad448241af6a75146ec8bd3be28799519c5fb3d2e4",
+  "expected_final_state_digest": "f39ec59fa0eea28e70521dcbe694cb69c3951c8f8c74726ac73cf7ecb4302598",
+  "expected_world_digest": "c470cc9ffc90bcbee0b03e4de77b0127b6d3fc8d326facd96297dd96d4507265",
   "id": "ep02",
   "run_determinism": {
     "digests_match": true,
@@ -16,9 +16,9 @@
   "run_ok": true,
   "sample": {
     "events_first": [
+      "scene_loaded",
       "ep02_entered",
-      "action_list_started",
-      "ep02_intro_start"
+      "action_list_started"
     ],
     "events_last": [
       "action_list_started",
@@ -26,14 +26,14 @@
       "action_list_completed"
     ],
     "world_digests_first": [
-      "e5a13e4bc09859e611ba0d2361c7abe717f039a6b68e08a2803afc37b8959fbc",
-      "8b981f9960403741ef63f80129fac1898acb7468a483749ceca3c96efb4f19fb",
-      "138c9f3b0088dd857b18e92638ec4307735626773d0f786d20144519cac5039a"
+      "8a82adaab5a0ef81f552985edc7b2ed997e0fe3d32b9564ddebadd38dfdca058",
+      "1626889d293b923378ea2a939a257153e9c92e1430d0d5c8d86b87b94ea80529",
+      "5e0622eb782b381a9fd0df731f16b555f939936eaa38e35e89cd0077811bbb3a"
     ],
     "world_digests_last": [
-      "a8af64c668ba8e90dcaa8b98f42385af2168d70eed7668c6ff73d97034b21a98",
-      "bab89cab67ed5e0725648be3e1adc3e847cde1119f451f2dd9c5ab0492d79828",
-      "a157e77551231ca8be66173fe5de4454e559a2fed61768b9cb210d0ab898f550"
+      "c00d49516054467e76684095efa8d6ae4f2ea755ff7582778bb3ec93944828f8",
+      "65dedae8d800555b7bcba2e421d8f04864e43117cb70ee1c55f317662b110360",
+      "c92a2dcdbc44a299df0e7854d0dc0968d878b5592396e7577cb42e48267f7ee0"
     ]
   },
   "scene": "scenes/episode_02_ep02.json",

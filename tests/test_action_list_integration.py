@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tests._fake_window import fake_sprite, fake_window
+from tests._fake_window import _arcade_window_attributes, fake_sprite, window_attributes
 
 
 @pytest.fixture
@@ -24,7 +24,9 @@ def mock_window():
     from engine.game_state_controller import GameState
     from engine.gameplay_event_bus import GameplayEventBus
 
-    window = fake_window()  # (spec'd: only the real window's attributes, S1 5.6 (c))
+    # (the spec'd fake of the real window's attributes plus the one it no longer has: no window has a gameplay bus any
+    # more, the replays were its only installer (T3g-2 PR-B); this dual-mode path is retired with GameplayEventBus, #946)
+    window = MagicMock(spec_set=sorted({*window_attributes(), *_arcade_window_attributes(), "gameplay_event_bus"}))
     window.gameplay_event_bus = GameplayEventBus()
 
     game_state_ctrl = MagicMock()

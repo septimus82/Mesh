@@ -13,7 +13,7 @@ from typing import Any, Callable
 import pytest
 
 import mesh_cli
-from engine.quest_runtime.runner import QuestRunner
+from engine.quests import QuestManager
 
 REPO = Path(__file__).resolve().parents[1]
 DIGESTS = ("expected_event_digest", "expected_world_digest", "expected_final_state_digest")
@@ -74,15 +74,15 @@ def test_unrelated_inactive_quest_does_not_change_digests(
     case_id: str, base: Callable[[str], dict[str, str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     before = base(case_id)
-    original = QuestRunner.load_definitions
+    original = QuestManager._load_json
 
-    def load(self: QuestRunner, source: Any, **kw: Any) -> Any:
-        if isinstance(source, Path):
-            source = json.loads(source.read_text(encoding="utf-8"))
-            source["quests"] = [*source["quests"], STUB]
-        return original(self, source, **kw)
+    def load(self: QuestManager, path: Path) -> Any:
+        payload = original(self, path)
+        if isinstance(payload, dict) and Path(path).name == "quests.json" and "packs" not in Path(path).parts:
+            payload = {**payload, "quests": [*payload["quests"], STUB]}
+        return payload
 
-    monkeypatch.setattr(QuestRunner, "load_definitions", load)
+    monkeypatch.setattr(QuestManager, "_load_json", load)  # (the game's catalogue, one quest longer)
     assert base(case_id) == before
 
 
@@ -91,7 +91,7 @@ def test_relevant_quest_not_advancing_changes_digests(
     case_id: str, base: Callable[[str], dict[str, str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     before = base(case_id)
-    monkeypatch.setattr(QuestRunner, "process_events", lambda self, events: [])
+    monkeypatch.setattr(QuestManager, "handle_event", lambda self, event, controller=None: None)  # (no quest advances)
     after = base(case_id)
     assert after["expected_final_state_digest"] != before["expected_final_state_digest"]
 

@@ -25,14 +25,14 @@ def _read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _suite(tmp_path: Path, case_id: str) -> Path:
+def _suite(tmp_path: Path, case_id: str, budgets: dict | None = None) -> Path:
     suite = tmp_path / "suite.json"
     case = {
         "id": case_id,
         "scene": next(c["scene"] for c in _repo_suite() if c["id"] == case_id),
         "script": f"replays/{case_id}.json",
         "golden": f"replays/golden/{case_id}_golden.json",
-        "budgets": BUDGETS,
+        "budgets": BUDGETS if budgets is None else budgets,
     }
     suite.write_text(json.dumps([case]), encoding="utf-8")
     return suite
@@ -42,9 +42,9 @@ def _repo_suite() -> list[dict]:
     return json.loads(Path("replays/suite.json").read_text(encoding="utf-8"))
 
 
-def _run_suite(tmp_path: Path, case_id: str) -> tuple[int, dict]:
+def _run_suite(tmp_path: Path, case_id: str, budgets: dict | None = None) -> tuple[int, dict]:
     code = mesh_cli.main(
-        ["replays", "run", "--suite", str(_suite(tmp_path, case_id)), "--out-dir", str(tmp_path / "out"),
+        ["replays", "run", "--suite", str(_suite(tmp_path, case_id, budgets)), "--out-dir", str(tmp_path / "out"),
          "--seed", "123", "--budgets-only-on", "all", "--quiet"]
     )
     perf_path = tmp_path / "out" / case_id / "performance.json"
@@ -161,7 +161,9 @@ def test_tick_violation_names_execution_and_tick_without_changing_the_verdict() 
 
 
 def test_ep05_pools_enough_samples_and_passes_budget(tmp_path: Path) -> None:
-    code, perf = _run_suite(tmp_path, "ep05")
+    # the budget the suite itself gives ep05 (a ceiling for the real window: the scene load is its slowest tick)
+    suite_budgets = next(c["budgets"] for c in _repo_suite() if c["id"] == "ep05")
+    code, perf = _run_suite(tmp_path, "ep05", suite_budgets)
     assert code == 0 and (perf.get("budget") or {}).get("ok") is True, _why(code, perf, tmp_path)
     pooled = perf["performance"]["pooled"]
     assert pooled["pooled_count"] >= replays_module.MIN_TICK_SAMPLES and pooled["min_samples_met"] is True

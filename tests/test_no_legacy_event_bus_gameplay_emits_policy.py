@@ -18,8 +18,6 @@ pytestmark = [pytest.mark.fast]
 LEGACY_EVENT_BUS_EMIT_ALLOWLIST: dict[str, str] = {
     "engine/behaviours/pickup_collectible.py:131": "legacy collectible bridge",
     "engine/tooling/replay_goldens_command.py:51": "legacy tooling replay bridge",
-    "tooling/campaign_replay.py:231": "legacy SceneExit bridge in campaign tooling",
-    "tooling/campaign_replay.py:233": "legacy SceneExit bridge in campaign tooling",
 }
 
 # Schema: path -> (allowed imported symbols from engine.events, rationale); line numbers are
@@ -34,7 +32,6 @@ MESH_EVENT_BUS_IMPORT_ALLOWLIST: dict[str, tuple[tuple[str, ...], str]] = {
     "engine/behaviours/vendor.py": (("MeshEventBus",), "legacy vendor integration"),
     "engine/game.py": (("MeshEvent", "MeshEventBus"), "core engine legacy bus owner"),
     "engine/tooling/trace_command.py": (("MeshEvent", "MeshEventBus"), "legacy tracing harness"),
-    "tooling/campaign_replay.py": (("MeshEventBus",), "legacy replay harness bridge"),
 }
 
 

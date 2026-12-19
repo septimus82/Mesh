@@ -3204,9 +3204,6 @@
         },
         {
           "complete_on": "quest_ep04_complete",
-          "emit_events_on_complete": [
-            "campaign03_complete"
-          ],
           "id": "episode_04",
           "text": "Clear Episode 04 and resolve the mentor payoff ending.",
           "title": "Complete Episode 04"

@@ -139,7 +139,7 @@ SITES = [
     ("engine/tooling_runtime/macro_apply_report.py", "player = primary_player_payload(entities) if isinstance(entities, list) else None"),
     ("engine/ui_overlays/providers.py", "e = primary_player_payload(ents) if isinstance(ents, list) else None"),
     ("engine/hd2d/renderer.py", "player = find_player_sprite(getattr(self.window, \"scene_controller\", None))"),
-    ("mesh_cli/episode.py", "if not player_entity_id and (player_tagged(None, entity.mesh_tags) or is_player_payload(raw)"),
+    ("mesh_cli/episode.py", "player = find_player_sprite(window.scene_controller)"),
     ("tooling/scene_snapshot.py", "hero = find_player_sprite(window.scene_controller)\n"),
     ("mesh_net/scene_room.py", 'templates = [e for e in scene["entities"] if is_player_payload(e)]'),
     ("mesh_net/scene_room.py", "if is_player_payload(e):\n            runs.update(RUN_BY_TEMPLATE)"),

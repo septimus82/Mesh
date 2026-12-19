@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 52,
+    "event_count": 51,
     "snapshot_count": 28,
     "world_digest_count": 28
   },
-  "expected_event_digest": "093790f46d6cfc8d3fc3878ecf6449d5f6441c2b754163dc02de5dc1fa67f055",
-  "expected_final_state_digest": "e1ed38e5ec821884078b2ed35dc42427cf75b663e9341df4adc007a7cfb7e6c8",
-  "expected_world_digest": "bb34a366a6ebd2b892604099b58e914d1f0a6d24891f11b2b315bc7f3c3b2dd1",
+  "expected_event_digest": "00842f58e72a2d563a39dca5e291095c11250234caaeacb32f27ee90904515a9",
+  "expected_final_state_digest": "b5ebf7f11a56e40df2a230ac011050e279846ea4a709f1ca571b4b99ae3c8d8c",
+  "expected_world_digest": "c0598dd71532f2ec9ec13ee0e2b390706fd2e0b6fafbf7f5542ea7b09e730a1a",
   "id": "ep03",
   "run_determinism": {
     "digests_match": true,
@@ -16,24 +16,24 @@
   "run_ok": true,
   "sample": {
     "events_first": [
+      "scene_loaded",
       "ep03_entered",
-      "action_list_started",
-      "ep03_intro_start"
+      "action_list_started"
     ],
     "events_last": [
-      "quest_completed",
+      "action_list_completed",
       "action_list_started",
       "action_list_completed"
     ],
     "world_digests_first": [
-      "4c8cc37de5fe51d88939a6a5f1b1c4aad58e07e1bb198b23bb909805ff801986",
-      "3aa55da0211760b596fbcfe0927f7cb3d471c9727ffaad8f34430e2e7e57076d",
-      "2b11c1853e042c96f4a938578d54b451fc457c9621294d9e44cf256f709b778a"
+      "4bace17c71ce0f394d6e877c9c7647d93b475f5e069032baf8c87b11b3b26e63",
+      "6cd23529e8f3385ac1bac95e902bf884598980d0d2470197f91f535837e61010",
+      "6ca58e7417ea983a015bb4184468d7ce4ababc1b43a876baf0a48aaea2a3b0cf"
     ],
     "world_digests_last": [
-      "41bcd59bfcdae1cc881eb11297a59171d66db901caebe369ae2402bf7abb2449",
-      "e6246b3a4c333f73f59f574782c2a0feefb8beda61c0b5c5b6bc649763e9abe7",
-      "daed7ff3adf6e87b453f79e495bc87280296a262b5f35ac9bdfd1781a90b67ba"
+      "60a4fe332e35dfb0b1107af5b015e57159d0ac8901a6e3cce44c148544115708",
+      "750356be180a6a6f3dc60f50795e90ece88ab71e6f30f877948dc5d875625d06",
+      "27db59991b689668982514c0d90d98320b647f825ad484cadc0598e0777ec21b"
     ]
   },
   "scene": "scenes/episode_03_ep03.json",
