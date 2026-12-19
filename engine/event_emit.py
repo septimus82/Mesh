@@ -3,7 +3,8 @@
 This module centralizes gameplay event emission policy:
 - Prefer ``gameplay_event_bus`` when available.
 - Fall back to ``event_bus`` for legacy compatibility.
-- Preserve payloads as-is (no timestamp or host metadata injection).
+- The event_bus record carries ``source_entity``/``source_behaviour`` inside the payload when the caller names them
+  (no timestamp or host metadata is injected).
 """
 
 from __future__ import annotations
@@ -54,6 +55,12 @@ def emit_gameplay_event(
 
     legacy_bus = _explicit_attr(ctx, "event_bus")
     if legacy_bus is not None and hasattr(legacy_bus, "emit"):
+        # The record the game's bus carries has its source inside the payload (the gameplay bus keeps it in
+        # fields of its own); an entry the caller already put there wins.
+        if source_entity_id:
+            event_payload.setdefault("source_entity", str(source_entity_id))
+        if source_behaviour:
+            event_payload.setdefault("source_behaviour", str(source_behaviour))
         return legacy_bus.emit(event_type, **event_payload)
 
     if hasattr(ctx, "emit"):

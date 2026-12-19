@@ -70,7 +70,9 @@ def test_adapter_falls_back_to_legacy_bus_when_gameplay_bus_missing() -> None:
         source_behaviour="MigrationContract",
     )
 
-    assert legacy_bus.calls == [("entered_zone", {"zone": "hall_a"})]
+    assert legacy_bus.calls == [
+        ("entered_zone", {"zone": "hall_a", "source_entity": "trigger_01", "source_behaviour": "MigrationContract"})
+    ]
 
 
 def test_adapter_does_not_mutate_payload_identity_or_keys() -> None:

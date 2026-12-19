@@ -45,6 +45,7 @@ class EpisodeScaffoldPlan:
     prefab_door_id: str
     prefab_reward_id: str
     prefab_controller_id: str
+    prefab_cutscene_controller_id: str
 
     event_entered: str
     event_intro_start: str
@@ -100,6 +101,7 @@ class EpisodeScaffoldPlan:
             self.prefab_door_id,
             self.prefab_reward_id,
             self.prefab_controller_id,
+            self.prefab_cutscene_controller_id,
         )
 
 
@@ -160,6 +162,7 @@ def build_episode_scaffold_plan(
         prefab_door_id=f"{event_prefix}_door",
         prefab_reward_id=f"{event_prefix}_reward",
         prefab_controller_id=f"{event_prefix}_controller",
+        prefab_cutscene_controller_id=f"{event_prefix}_cutscene_controller",
         event_entered=f"{event_prefix}_entered",
         event_intro_start=f"{event_prefix}_intro_start",
         event_intro_done=f"{event_prefix}_intro_cutscene_done",
@@ -561,13 +564,29 @@ def _build_prefab_entries(plan: EpisodeScaffoldPlan) -> list[dict[str, Any]]:
             "display_name": f"{plan.scene_display_name} Controller",
             "entity": {
                 "sprite": None,
+                "behaviours": ["ActionListRunner"],
+                "behaviour_config": {
+                    "ActionListRunner": {
+                        "listen_events": [],
+                        "actions": [],
+                    }
+                },
+            },
+        },
+        {
+            # (only the two controllers that start a cutscene use this: no other controller carries a trigger)
+            "id": plan.prefab_cutscene_controller_id,
+            "tags": [plan.episode_tag, "controller"],
+            "metadata": {"author": author},
+            "display_name": f"{plan.scene_display_name} Cutscene Controller",
+            "entity": {
+                "sprite": None,
                 "behaviours": ["ActionListRunner", "CutsceneTrigger"],
                 "behaviour_config": {
                     "ActionListRunner": {
                         "listen_events": [],
                         "actions": [],
-                    },
-                    "CutsceneTrigger": {"listen_event": "", "cutscene_id": ""},
+                    }
                 },
             },
         },
@@ -635,13 +654,14 @@ def _build_scene_payload(plan: EpisodeScaffoldPlan) -> dict[str, Any]:
             {
                 "id": f"{prefix}_intro_start_ctrl",
                 "name": f"Episode{plan.episode_number_padded}IntroStart",
-                "prefab_id": plan.prefab_controller_id,
+                "prefab_id": plan.prefab_cutscene_controller_id,
                 "layer": "background",
                 "x": 0.0,
                 "y": 0.0,
                 "behaviour_config": {
                     "ActionListRunner": {
                         "listen_events": [plan.event_entered],
+                        "forbid_flags": [plan.flag_entered],  # (a reloaded room doesn't play its intro again)
                         "actions": [
                             {"type": "set_flag", "flag": plan.flag_entered},
                             {"type": "emit_event", "event_type": plan.event_intro_start},
@@ -728,13 +748,14 @@ def _build_scene_payload(plan: EpisodeScaffoldPlan) -> dict[str, Any]:
             {
                 "id": f"{prefix}_outro_ctrl",
                 "name": f"Episode{plan.episode_number_padded}OutroStart",
-                "prefab_id": plan.prefab_controller_id,
+                "prefab_id": plan.prefab_cutscene_controller_id,
                 "layer": "background",
                 "x": 0.0,
                 "y": 0.0,
                 "behaviour_config": {
                     "ActionListRunner": {
                         "listen_events": [plan.event_exit_door_interact],
+                        "run_once": True,  # (a second press of the door doesn't restart the outro)
                         "require_flags": [plan.flag_exit_unlocked],
                         "actions": [
                             {"type": "emit_event", "event_type": plan.event_outro_start},

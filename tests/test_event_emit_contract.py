@@ -45,9 +45,9 @@ def test_emit_gameplay_event_falls_back_to_legacy_event_bus() -> None:
     ctx = SimpleNamespace(event_bus=legacy_bus)
 
     payload = {"alpha": 1}
-    emit_gameplay_event(ctx, "legacy_event", payload, source_entity_id="ignored")
+    emit_gameplay_event(ctx, "legacy_event", payload, source_entity_id="e1", source_behaviour="B")
 
-    assert legacy_bus.calls == [("legacy_event", {"alpha": 1})]
+    assert legacy_bus.calls == [("legacy_event", {"alpha": 1, "source_entity": "e1", "source_behaviour": "B"})]
 
 
 def test_emit_gameplay_event_payload_is_not_mutated() -> None:

@@ -69,7 +69,7 @@ def _build_action_runners(window: MagicMock) -> List[Any]:
 
     runners: List[Any] = []
     for entity in _load_scene_entities():
-        if entity.get("prefab_id") != "cv_controller":
+        if entity.get("prefab_id") not in {"cv_controller", "cv_enemy_dead_controller"}:
             continue
         config = (entity.get("behaviour_config") or {}).get("ActionListRunner", {})
         runner_entity = MagicMock()
