@@ -78,10 +78,11 @@ def _git_would_take(repo_root: Path, rel_paths: list[str]) -> list[str]:
     if not rel_paths:
         return []
     try:
+        # (git reads and writes paths as UTF-8, whatever the locale code page)
         tracked = subprocess.run(["git", "ls-files", "-z", "--", *rel_paths], cwd=repo_root, capture_output=True,
-                                 text=True)
+                                 encoding="utf-8")
         ignored = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=repo_root, capture_output=True,
-                                 text=True, input="".join(f"{rel}\0" for rel in rel_paths))
+                                 encoding="utf-8", input="".join(f"{rel}\0" for rel in rel_paths))
     except OSError:
         return list(rel_paths)
     if tracked.returncode != 0 or ignored.returncode not in (0, 1):  # not a git checkout
@@ -197,21 +198,22 @@ def test_no_egg_info_directories() -> None:
 @pytest.mark.integration
 def test_git_would_take_tells_tracked_ignored_and_untracked_apart(tmp_path: Path) -> None:
     """_git_would_take's verdict per path (it asks git once for all of them): a tracked __pycache__ (even an ignored
-    one) and one present but not ignored are taken; an ignored untracked one is not; outside a checkout, every path is."""
+    one, also under a non-ASCII folder name) and one present but not ignored are taken; an ignored untracked one is
+    not; outside a checkout, every path is."""
     def git(*args: str) -> None:
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True,
                        capture_output=True)
 
     git("init", "-q")
     (tmp_path / ".gitignore").write_text("__pycache__/\n!untracked/__pycache__/\n", encoding="utf-8")
-    for folder in ("ignored", "tracked", "untracked"):
+    for folder in ("ignored", "tracked", "untracked", "caf\u00e9"):
         (tmp_path / folder / "__pycache__").mkdir(parents=True)
         (tmp_path / folder / "__pycache__" / "m.pyc").write_bytes(b"x")
     git("add", ".gitignore")
-    git("add", "-f", "tracked/__pycache__/m.pyc")
+    git("add", "-f", "tracked/__pycache__/m.pyc", "caf\u00e9/__pycache__/m.pyc")
     git("commit", "-q", "-m", "fixture")
-    paths = ["ignored/__pycache__", "tracked/__pycache__", "untracked/__pycache__"]
-    assert _git_would_take(tmp_path, paths) == ["tracked/__pycache__", "untracked/__pycache__"]
+    paths = ["ignored/__pycache__", "tracked/__pycache__", "untracked/__pycache__", "caf\u00e9/__pycache__"]
+    assert _git_would_take(tmp_path, paths) == ["tracked/__pycache__", "untracked/__pycache__", "caf\u00e9/__pycache__"]
     assert _git_would_take(tmp_path, paths[:1]) == []
     assert _git_would_take(tmp_path, []) == []
     (tmp_path / ".git").rename(tmp_path / "not-git")
