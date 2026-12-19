@@ -1156,18 +1156,20 @@ def _ceiling_rule(cap_raw: object, step: str) -> tuple[float | None, tuple[float
     ``{"cap": c, "from": {step: {"speed": s, "slope": k}}}`` that lists this step validly (Windows pytest-fast, owner
     decision 2026-12-19); ``(None, None)``, the fixed raw ceiling, otherwise. An object entry fails closed: a step it
     doesn't list, or lists with a malformed rule, keeps the raw ceiling, never the plain rule."""
-    def number(value: object, low: float, high: float) -> bool:
-        return isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high
+    def number(value: object, low: float, high: float) -> float | None:
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high \
+            else None
 
-    if number(cap_raw, 1.0, float("inf")):
-        return float(cap_raw), None  # type: ignore[arg-type]
-    steps = cap_raw.get("from") if isinstance(cap_raw, dict) else None
+    plain = number(cap_raw, 1.0, float("inf"))
+    if plain is not None or not isinstance(cap_raw, dict):
+        return plain, None
+    cap = number(cap_raw.get("cap"), 1.0, float("inf"))
+    steps = cap_raw.get("from")
     rule = steps.get(step) if isinstance(steps, dict) else None
-    cap = cap_raw.get("cap") if isinstance(cap_raw, dict) else None
-    if not (number(cap, 1.0, float("inf")) and isinstance(rule, dict) and number(rule.get("speed"), 1.0, cap)  # type: ignore[arg-type]
-            and number(rule.get("slope"), 0.01, 1.0)):
+    if cap is None or not isinstance(rule, dict):
         return None, None
-    return float(cap), (float(rule["speed"]), float(rule["slope"]))  # type: ignore[arg-type]
+    start, slope = number(rule.get("speed"), 1.0, cap), number(rule.get("slope"), 0.01, 1.0)
+    return (cap, (start, slope)) if start is not None and slope is not None else (None, None)
 
 
 def _judge_ceiling(step_durations_payload: dict[str, object], speed_model: dict[str, Any] | None, platform: str,
