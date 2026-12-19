@@ -8,13 +8,6 @@ from engine.ui import PlayerHUD
 pytestmark = [pytest.mark.fast]
 
 
-class _GameplayBus:
-    @staticmethod
-    def get_history(limit: int) -> int:
-        _ = limit
-        return 1
-
-
 class _EventBus:
     @staticmethod
     def get_recent_events(limit: int) -> object:
@@ -22,7 +15,6 @@ class _EventBus:
 
 
 class _Window:
-    gameplay_event_bus = _GameplayBus()
     event_bus = _EventBus()
 
 
@@ -40,7 +32,7 @@ def test_collect_hud_history_logs_typed_failures_once(capsys: pytest.CaptureFixt
 
     stderr = capsys.readouterr().err
     # Once each, at DEBUG: the first occurrence's one-line WARNING and its traceback (C-02), never the second call's.
-    for tag in ("HUD-003", "HUD-004"):
+    for tag in ("HUD-004",):
         assert stderr.count(f"WARNING:engine.swallowed_exceptions:SWALLOW[{tag}]") == 1
         assert stderr.count(f"DEBUG:engine.swallowed_exceptions:SWALLOW[{tag}]") == 1
         assert stderr.count(f"SWALLOW[{tag}]") == 2

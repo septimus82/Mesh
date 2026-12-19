@@ -28,7 +28,7 @@ pytestmark = [pytest.mark.integration]  # (an AST scan of ~1,300 git-tracked fil
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_LOOSE_WINDOW_PARAMS = 445  # loose window params (Any/object/unannotated); T3a PR2: 446 -> 445 (dead Protocol member removed); lower only
-BASELINE_STRING_WINDOW_ACCESSES = 1128  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
+BASELINE_STRING_WINDOW_ACCESSES = 1123  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
 
 _WINDOW_NAMES = {"window", "win", "game_window", "gw"}
 _PARAM_NAMES = {"window", "win", "game_window"}

@@ -8,7 +8,6 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNNER_SPECS: tuple[tuple[str, str], ...] = (
     ("engine/behaviours/dialogue_runner.py", "DialogueRunnerBehaviour"),
     ("engine/cutscene_runtime/runner.py", "CutsceneRunner"),
-    ("engine/quest_runtime/runner.py", "QuestRunner"),
 )
 
 

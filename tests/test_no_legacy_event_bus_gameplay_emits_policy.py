@@ -233,7 +233,7 @@ def test_no_new_mesh_event_bus_imports_in_gameplay_scopes(scoped_file_findings: 
     for _emits, import_violations in scoped_file_findings:
         violations.extend(import_violations)
     assert not sorted(violations), (
-        "Gameplay import policy violation. New gameplay modules must route via GameplayEventBus/"
+        "Gameplay import policy violation. New gameplay modules must route via "
         "engine.event_emit instead of importing MeshEventBus directly. "
         f"Unexpected imports: {sorted(violations)}"
     )

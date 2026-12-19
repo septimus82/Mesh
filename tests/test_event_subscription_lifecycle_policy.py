@@ -59,8 +59,5 @@ class Logger:
     def later(self):
         bus = getattr(self.window, "event_bus", None)
         bus.subscribe("b", print)
-    def gameplay(self):
-        bus = getattr(self.window, "gameplay_event_bus", None)
-        bus.subscribe("c", print)
 '''
     assert _late_subscriptions(late) == ["Logger.on_added", "Logger.later"]
