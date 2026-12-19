@@ -34,7 +34,8 @@ class TestRangedAttackAI(unittest.TestCase):
         attack = {"attacker": "Enemy", "target": "Player", "type": "ranged"}
         assert fired.items() <= sent["projectile_fired"].items()
         assert attack.items() <= sent["combat_attack"].items()
-        assert "source_behaviour" in sent["combat_attack"]
+        assert sent["projectile_fired"]["source_behaviour"] == "RangedAttackAI"
+        assert sent["combat_attack"]["source_behaviour"] == "RangedAttackAI"
 
     @patch('engine.behaviours.ranged_attack_ai.time.time')
     def test_no_attack_out_of_range(self, mock_time):

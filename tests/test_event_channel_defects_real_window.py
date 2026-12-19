@@ -162,3 +162,50 @@ def test_the_event_record_carries_its_source_inside_the_payload(window: Any) -> 
     emit_gameplay_event(window, "t3g_probe", {"a": 1}, source_entity_id="e1", source_behaviour="B")
     _tick(window, 1)
     assert [e.payload for e in got] == [{"a": 1, "source_entity": "e1", "source_behaviour": "B"}]
+
+
+def _count_plays(window: Any) -> list[str]:
+    plays: list[str] = []
+    original = window.cutscene_controller.play_cutscene
+    window.cutscene_controller.play_cutscene = lambda cutscene_id, *a, **k: (plays.append(cutscene_id), original(cutscene_id, *a, **k))[1]
+    return plays
+
+
+def test_p21_on_the_helped_mentor_branch_only_the_bonus_cache_plays_the_outro_once(window: Any) -> None:
+    """ep04's plain cache is inert once the mentor was helped; taking both caches plays the outro once."""
+    window.load_scene("scenes/episode_04_ep04.json")
+    _tick(window, 3)
+    plays = _count_plays(window)
+    window.set_flag("ep04.exit_unlocked", True)
+    window.set_flag("campaign03.helped_mentor", True)
+    window.emit_signal("ep04_reward_collected")  # the plain cache
+    _tick(window, 3)
+    assert plays == [], plays
+    window.emit_signal("ep04_reward_bonus_collected")
+    _tick(window, 3)
+    window.emit_signal("ep04_reward_bonus_collected")  # (and nothing restarts it)
+    _tick(window, 3)
+    assert plays == ["ep04_outro"], plays
+
+
+def test_p21_without_the_helped_flag_the_plain_cache_plays_the_outro(window: Any) -> None:
+    window.load_scene("scenes/episode_04_ep04.json")
+    _tick(window, 3)
+    plays = _count_plays(window)
+    window.set_flag("ep04.exit_unlocked", True)
+    window.emit_signal("ep04_reward_collected")
+    _tick(window, 3)
+    assert plays == ["ep04_outro"], plays
+
+
+def test_p31_an_xp_reward_levels_up_before_the_quest_announces_it_is_done(window: Any) -> None:
+    """The level-up is part of the paid reward, so it is on the bus before the quest's own events."""
+    window.load_scene("scenes/episode_01_intro.json")
+    window.quest_manager._definitions["episode_01"]["reward"]["xp"] = 1_000_000
+    seen = _record(window)
+    for name in ("ep01_choice_made", "ep01_clue_found", "ep01_complete"):
+        window.emit_signal(name)
+        _tick(window, 2)
+    tail = seen[seen.index("ep01_complete"):]
+    wanted = ["level_up", "quest_stage_completed", "quest_episode_01_complete", "quest_completed"]
+    assert [t for t in tail if t in wanted][:4] == wanted, tail

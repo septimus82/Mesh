@@ -42,3 +42,14 @@ def test_the_source_rides_in_the_payload_and_a_callers_own_entry_wins() -> None:
     emit_gameplay_event(window, "plain", {"a": 1})
     assert seen[0].payload == {"source_behaviour": "Mine", "source_entity": "e1"}
     assert seen[1].payload == {"a": 1}
+
+
+def test_an_event_built_by_the_caller_gets_the_same_name_rule() -> None:
+    """``window.emit_event`` and ``bus.emit(MeshEvent)`` end in ``emit_event``: no engine path skips the rule."""
+    window, seen = _window()
+    window.event_bus.emit_event(MeshEvent(" built ", {}))
+    window.event_bus.emit(MeshEvent("\tbuilt_again\n", {}))
+    assert [e.type for e in seen] == ["built", "built_again"]
+    with pytest.raises(ValueError):
+        window.event_bus.emit_event(MeshEvent("  ", {}))
+    assert len(seen) == 2

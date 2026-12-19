@@ -233,8 +233,9 @@ class MeshEventBus:
             bus.emit(event)
 
         Note:
-            Event names are normalized to snake_case. Payloads are deep-copied
-            to prevent mutation issues.
+            Event names are stripped of surrounding whitespace and may not be empty (``normalize_event_name``;
+            nothing is snake_cased), for a ``MeshEvent`` passed in as well as for a type string. A payload given as
+            keyword arguments is copied (shallow).
         """
         if isinstance(event_or_type, MeshEvent):
             self.emit_event(event_or_type)
@@ -251,6 +252,10 @@ class MeshEventBus:
         """Deliver an already constructed MeshEvent to subscribers."""
         if event is None:
             return
+        if isinstance(event.type, str):  # the one place every event passes: the name rule holds for built events too
+            from .event_runtime.normalize import normalize_event_name
+
+            event.type = normalize_event_name(event.type)
 
         # Construct structured dict
         event_dict = {

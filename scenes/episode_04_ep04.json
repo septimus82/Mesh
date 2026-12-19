@@ -432,6 +432,9 @@
               "type": "emit_event"
             }
           ],
+          "forbid_flags": [
+            "campaign03.helped_mentor"
+          ],
           "listen_events": [
             "ep04_reward_collected"
           ],
@@ -504,7 +507,8 @@
           "require_flags": [
             "ep04.exit_unlocked",
             "campaign03.helped_mentor"
-          ]
+          ],
+          "run_once": true
         }
       },
       "id": "episode_04_ep04_reward_bonus_ctrl",
