@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import random
 import types
 from pathlib import Path
@@ -76,8 +75,10 @@ def _window(*, catalog: object) -> types.SimpleNamespace:
 
 
 @pytest.mark.skipif(not SPIKE_ROOT.is_dir(), reason="monster_minimal_spike not present beside Mesh")
-def test_breeding_live_protocol_transcript(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    os.environ["MESH_COMPANION_DIAG"] = "1"
+def test_breeding_live_protocol_transcript(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MESH_COMPANION_DIAG", "1")
     data_dir = SPIKE_ROOT / "assets" / "data"
     catalog, catalog_result = load_monster_catalog(data_dir)
     terms, terms_result = load_battle_terms(data_dir)

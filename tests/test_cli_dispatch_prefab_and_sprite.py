@@ -17,7 +17,8 @@ def test_cli_dispatch_prefab(monkeypatch):
     assert called["command"] == "prefab"
 
 
-def test_cli_dispatch_sprite_import_aseprite(monkeypatch):
+def test_cli_dispatch_sprite_import_aseprite(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)  # (a writing command owns the project its paths are in: this folder's, never the checkout's)
     sentinel = 234
     called = {}
 

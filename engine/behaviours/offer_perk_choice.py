@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Any, Dict, List
 if TYPE_CHECKING:
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
+
 from ..events import MeshEvent
 from ..game_state_controller import GameStateController
 from ..perks import PerkManager
@@ -68,7 +70,7 @@ class OfferPerkChoice(Behaviour):
         "once": ParamDef(bool, default=True, description="Only offer once"),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         merged = self._merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.start_event = str(merged.get("start_event", "")).strip()
@@ -100,7 +102,7 @@ class OfferPerkChoice(Behaviour):
         if self.start_event and event.type == self.start_event:
             self._start_offer()
 
-    def on_interact(self, window, actor: Sprite) -> None:  # noqa: ARG002
+    def on_interact(self, window: BehaviourWindow, actor: Sprite) -> None:  # noqa: ARG002
         if self._active:
             return
         if self.interact_trigger:
@@ -132,9 +134,9 @@ class OfferPerkChoice(Behaviour):
             return
 
         # Handle Input
-        input_mgr = getattr(self.window, "input", None)
+        input_mgr = self.window.input
         if input_mgr is None:
-            ctrl = getattr(self.window, "input_controller", None)
+            ctrl = self.window.input_controller
             input_mgr = getattr(ctrl, "manager", None)
 
         if input_mgr is None:

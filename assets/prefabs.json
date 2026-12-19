@@ -2604,6 +2604,37 @@
         "DialogueRunner": {
           "auto_advance": true,
           "dialogue_id": "ep06_dialogue_intro",
+          "script": {
+            "confirm": {
+              "next": null,
+              "speaker": "Mentor",
+              "text": "Whatever route you choose, extraction only opens when both gates are satisfied."
+            },
+            "fight_path": {
+              "next": "confirm",
+              "speaker": "Mentor",
+              "text": "Break the sentry line first, then complete the runes to vent the chamber."
+            },
+            "puzzle_path": {
+              "next": "confirm",
+              "speaker": "Mentor",
+              "text": "Take the side lane: solve the runes, then clear the guard and claim the hidden cache."
+            },
+            "start": {
+              "choices": [
+                {
+                  "next": "fight_path",
+                  "text": "Fight through."
+                },
+                {
+                  "next": "puzzle_path",
+                  "text": "Solve first."
+                }
+              ],
+              "speaker": "Mentor",
+              "text": "The conduit is unstable. Pick your route before the vault seals."
+            }
+          },
           "start_node": "start"
         }
       },
@@ -2968,6 +2999,174 @@
     },
     "tags": [
       "enemy"
+    ]
+  },
+  {
+    "display_name": "Episode 01 Cutscene Controller",
+    "entity": {
+      "behaviour_config": {
+        "ActionListRunner": {
+          "actions": [],
+          "listen_events": []
+        }
+      },
+      "behaviours": [
+        "ActionListRunner",
+        "CutsceneTrigger"
+      ],
+      "sprite": null
+    },
+    "id": "ep01_cutscene_controller",
+    "metadata": {
+      "author": "episode_01"
+    },
+    "tags": [
+      "episode_01",
+      "controller"
+    ]
+  },
+  {
+    "display_name": "Episode 02: Signal in the Dust Cutscene Controller",
+    "entity": {
+      "behaviour_config": {
+        "ActionListRunner": {
+          "actions": [],
+          "listen_events": []
+        }
+      },
+      "behaviours": [
+        "ActionListRunner",
+        "CutsceneTrigger"
+      ],
+      "sprite": null
+    },
+    "id": "ep02_cutscene_controller",
+    "metadata": {
+      "author": "episode_02_ep02"
+    },
+    "tags": [
+      "episode_02",
+      "controller"
+    ]
+  },
+  {
+    "display_name": "Episode 03 Cutscene Controller",
+    "entity": {
+      "behaviour_config": {
+        "ActionListRunner": {
+          "actions": [],
+          "listen_events": []
+        }
+      },
+      "behaviours": [
+        "ActionListRunner",
+        "CutsceneTrigger"
+      ],
+      "sprite": null
+    },
+    "id": "ep03_cutscene_controller",
+    "metadata": {
+      "author": "episode_03_ep03"
+    },
+    "tags": [
+      "episode_03",
+      "controller"
+    ]
+  },
+  {
+    "display_name": "Episode 04 Cutscene Controller",
+    "entity": {
+      "behaviour_config": {
+        "ActionListRunner": {
+          "actions": [],
+          "listen_events": []
+        }
+      },
+      "behaviours": [
+        "ActionListRunner",
+        "CutsceneTrigger"
+      ],
+      "sprite": null
+    },
+    "id": "ep04_cutscene_controller",
+    "metadata": {
+      "author": "episode_04_ep04"
+    },
+    "tags": [
+      "episode_04",
+      "controller"
+    ]
+  },
+  {
+    "display_name": "Episode 05 Cutscene Controller",
+    "entity": {
+      "behaviour_config": {
+        "ActionListRunner": {
+          "actions": [],
+          "listen_events": []
+        }
+      },
+      "behaviours": [
+        "ActionListRunner",
+        "CutsceneTrigger"
+      ],
+      "sprite": null
+    },
+    "id": "ep05_cutscene_controller",
+    "metadata": {
+      "author": "episode_05_ep05"
+    },
+    "tags": [
+      "episode_05",
+      "controller"
+    ]
+  },
+  {
+    "display_name": "Episode 06 Cutscene Controller",
+    "entity": {
+      "behaviour_config": {
+        "ActionListRunner": {
+          "actions": [],
+          "listen_events": []
+        }
+      },
+      "behaviours": [
+        "ActionListRunner",
+        "CutsceneTrigger"
+      ],
+      "sprite": null
+    },
+    "id": "ep06_cutscene_controller",
+    "metadata": {
+      "author": "episode_06_ep06"
+    },
+    "tags": [
+      "episode_06",
+      "controller"
+    ]
+  },
+  {
+    "display_name": "CV Enemy-Dead Controller",
+    "entity": {
+      "behaviour_config": {
+        "ActionListRunner": {
+          "actions": [],
+          "listen_events": []
+        }
+      },
+      "behaviours": [
+        "ActionListRunner",
+        "EmitEventOnEvent"
+      ],
+      "sprite": null
+    },
+    "id": "cv_enemy_dead_controller",
+    "metadata": {
+      "author": "combat_vignette_01"
+    },
+    "tags": [
+      "combat_vignette",
+      "controller"
     ]
   }
 ]

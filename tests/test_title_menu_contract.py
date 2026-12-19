@@ -45,9 +45,14 @@ def test_title_menu_continue_visibility(tmp_path: Path, monkeypatch) -> None:
 
     save_path = tmp_path / "save_1.json"
     monkeypatch.setenv("MESH_SAVEGAME_PATH", str(save_path))
-    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
+    from tests._save_store_worker import menu_project
+
+    menu_project(tmp_path, monkeypatch)  # (the chosen project is tmp_path, its saves too: never the checkout's, S6b)
+
+    from engine.save_manager import SaveManager
 
     window = _Window()
+    window.save_manager = SaveManager(as_any(window), save_dir=tmp_path / "saves")  # (D2: Continue is its newest save)
     menu = MainMenuOverlay(as_any(window))
     menu.open()
     if getattr(menu, "state", "") == "project_browser":
@@ -66,12 +71,30 @@ def test_title_menu_continue_visibility(tmp_path: Path, monkeypatch) -> None:
     assert menu2.get_lines()[0] == "TITLE SCREEN"
     assert any(line.strip().endswith("Continue") for line in menu2.get_lines())
 
+    # D2: a save slot alone (no save_1.json) gives Continue too
+    save_path.unlink()
+    import shutil
+
+    saves = window.save_manager.save_dir  # (where the chosen project keeps them: the selection relocates it)
+    assert saves.resolve() == (tmp_path / "saves").resolve()  # (the chosen project's, never the checkout's)
+    saves.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(Path(__file__).resolve().parent / "fixtures" / "saved_world" / "pre390_2d.json",
+                    saves / "slot1.json")
+    menu3 = MainMenuOverlay(as_any(window))
+    menu3.open()
+    menu3.state = "main"
+    assert any(line.strip().endswith("Continue") for line in menu3.get_lines())
+
 
 def test_title_menu_selection_clamps_and_start_game(tmp_path: Path, monkeypatch) -> None:
     _patch_arcade(monkeypatch)
     import engine.optional_arcade as optional_arcade
     from engine.ui import MainMenuOverlay
 
+    # (the selected project holds the world's start room: before #910 it was found in the checkout above the cwd)
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "scenes").mkdir()
+    (tmp_path / "scenes" / "door_field.json").write_text("{}", encoding="utf-8")
     monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
     window = _Window()
     menu = MainMenuOverlay(as_any(window))

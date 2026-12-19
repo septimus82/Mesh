@@ -383,9 +383,9 @@ class _LiveEditor:
         self.redo_stack: list[dict[str, Any]] = []
         scene_controller = SimpleNamespace(
             current_scene_path="scenes/door_field.json",
-            _loaded_scene_data={"entities": [self.sprite.mesh_entity_data]},
+            loaded_scene_data={"entities": [self.sprite.mesh_entity_data]},
             all_sprites=[self.sprite],
-            _ensure_entity_data_dict=lambda sprite: sprite.mesh_entity_data,
+            entities=SimpleNamespace(ensure_entity_data_dict=lambda sprite: sprite.mesh_entity_data),
         )
         self.window = SimpleNamespace(scene_controller=scene_controller)
         self.selected_entity = self.sprite
@@ -543,6 +543,6 @@ def test_undo_and_redo_restore_exact_alpha_representation_without_identity_churn
 def test_zero_alpha_entity_remains_in_scene_data_and_selectable_route() -> None:
     entity = _crate(alpha=0.0)
     editor = _LiveEditor(entity)
-    assert editor.window.scene_controller._loaded_scene_data["entities"] == [entity]
+    assert editor.window.scene_controller.loaded_scene_data["entities"] == [entity]
     assert list(editor.window.scene_controller.all_sprites) == [editor.sprite]
     assert editor._find_entity_by_id("crate_01") is editor.sprite

@@ -14,12 +14,15 @@ Save/restore:
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from ..event_emit import emit_gameplay_event
 from ..gameplay_event_bus import EventConfigError, validate_event_type
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -101,7 +104,7 @@ class QuestHookBehaviour(Behaviour):
         "enabled": ParamDef(bool, True, "Whether active"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         # Initialize private state before super().__init__ (which calls setattr for params)
         self._enabled: bool = True
         self._counters: Dict[str, int] = {}
@@ -174,6 +177,17 @@ class QuestHookBehaviour(Behaviour):
         self._triggered = False
         self._completed = False
         self._event_count = 0
+
+    def subscribed_event_types(self) -> frozenset[str] | None:
+        return frozenset(self.listen_events)
+
+    def on_event(self, event: Any) -> None:
+        """The live game's event path. The separate gameplay bus is only created by the episode harness (where
+        events go to it instead of here, so nothing counts twice); without this, QuestHook heard nothing in play."""
+        if getattr(self.window, "gameplay_event_bus", None) is not None:
+            return
+        if getattr(event, "type", None) in self.listen_events:
+            self._on_event(event)
 
     def _subscribe(self) -> None:
         """Subscribe to gameplay events."""

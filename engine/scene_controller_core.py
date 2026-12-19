@@ -9,9 +9,10 @@ from __future__ import annotations
 import hashlib
 import logging
 import random
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, Iterator
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, Iterator, Sequence
 
 import engine.optional_arcade as optional_arcade
+from engine.player_identity import sprites_changed
 from engine.swallowed_exceptions import _log_swallow, record_swallowed
 
 from . import scene_controller_save_load as _save_load_proxy
@@ -30,7 +31,6 @@ from .behaviours.utils import (
 from .constants import EVENT_COLLECTIBLE_PICKED, EVENT_DAMAGE_APPLIED
 from .culling import Rect
 from .depth_tint_model import DEFAULT_DEPTH_TINT_SETTINGS, DepthTintSettings
-from .editor.sprite_outline_model import DEFAULT_OUTLINE_SETTINGS, OutlineSettings
 from .elite_labeling import format_elite_label
 from .encounter_cost import (
     get_effective_encounter_cost,
@@ -118,6 +118,7 @@ from .scene_runtime.spawn import find_spawn_marker as _find_spawn_marker_runtime
 from .scene_runtime.spawn import get_spawn as _get_spawn_runtime
 from .scene_update_controller import SceneUpdateController
 from .sensors_runtime import SensorRuntime
+from .sprite_outline_model import DEFAULT_OUTLINE_SETTINGS, OutlineSettings
 from .tilemap import TilemapDrawLayer, TilemapInstance, compute_parallax_camera_position
 from .tilemap_batch import TilemapBatchState, TilemapBatchStats
 from .tilemap_batch_arcade import TilemapBatcher
@@ -206,28 +207,44 @@ class SceneController:
         def current_scene_data(self) -> Dict[str, Any] | None: ...
 
         def _clear_tilemap_layers(self) -> None: ...
-        def _create_sprite(self, entity: Dict[str, Any]) -> optional_arcade.arcade.Sprite | None: ...
-        def _debug_preview_diff(self, *args: Any, **kwargs: Any) -> Any: ...
-        def _deliver_events_to_behaviours(self, *args: Any, **kwargs: Any) -> None: ...
+        def create_sprite(self, entity: Dict[str, Any]) -> optional_arcade.arcade.Sprite | None: ...
+        def _create_sprite(self, entity: Dict[str, Any]) -> optional_arcade.arcade.Sprite | None: ...  # alias (tests)
+        def _debug_preview_diff(self, before_payload: Dict[str, Any], after_payload: Dict[str, Any]) -> Dict[str, Any]: ...
+        def _deliver_events_to_behaviours(self, events: Sequence[object]) -> None: ...
         def _ensure_entity_data_dict(self, sprite: optional_arcade.arcade.Sprite) -> dict[str, Any]: ...
         def _find_player_sprite(self) -> optional_arcade.arcade.Sprite | None: ...
         def _iter_layered_sprites(self) -> Iterator[optional_arcade.arcade.Sprite]: ...
         def add_sprite_to_layer(self, sprite: optional_arcade.arcade.Sprite, layer_name: str = "entities") -> None: ...
         def apply_spawn(self, spawn_id: str | None) -> None: ...
         def build_scene_snapshot(self, compact: bool = False) -> Dict[str, Any]: ...
-        def debug_build_macro_dialogue_choice_flag_payload(self, *args: Any, **kwargs: Any) -> Any: ...
-        def debug_build_macro_door_transition_payload(self, *args: Any, **kwargs: Any) -> Any: ...
-        def debug_build_macro_objective_zone_payload(self, *args: Any, **kwargs: Any) -> Any: ...
-        def debug_preview_macro_dialogue_choice_flag(self, *args: Any, **kwargs: Any) -> Any: ...
-        def debug_preview_macro_door_transition(self, *args: Any, **kwargs: Any) -> Any: ...
-        def debug_preview_macro_objective_zone(self, *args: Any, **kwargs: Any) -> Any: ...
+        def debug_build_macro_dialogue_choice_flag_payload(
+            self, *, speaker_id: str, choice_id: str, choice_text: str, set_flag: str, toast: str | None,
+        ) -> tuple[Dict[str, Any], int, int]: ...
+        def debug_build_macro_door_transition_payload(
+            self, *, center_x: float, center_y: float, target_scene: str, spawn_id: str, primary_id: str | None,
+            require_flags: list[str] | None = None, forbid_flags: list[str] | None = None,
+        ) -> tuple[Dict[str, Any], int, int]: ...
+        def debug_build_macro_objective_zone_payload(
+            self, *, center_x: float, center_y: float, zone_id: str, set_flag: str, radius: float, toast: str | None,
+            require_flags: list[str] | None = None, forbid_flags: list[str] | None = None, toast_seconds: float | None = None,
+        ) -> tuple[Dict[str, Any], int, int]: ...
+        def debug_preview_macro_dialogue_choice_flag(
+            self, *, speaker_id: str, choice_id: str, choice_text: str, set_flag: str, toast: str | None,
+        ) -> Dict[str, Any]: ...
+        def debug_preview_macro_door_transition(
+            self, *, center_x: float, center_y: float, target_scene: str, spawn_id: str, primary_id: str | None,
+        ) -> Dict[str, Any]: ...
+        def debug_preview_macro_objective_zone(
+            self, *, center_x: float, center_y: float, zone_id: str, set_flag: str, radius: float, toast: str | None,
+            require_flags: list[str] | None = None, forbid_flags: list[str] | None = None, toast_seconds: float | None = None,
+        ) -> Dict[str, Any]: ...
         def draw(self) -> None: ...
         def find_entity(self, identifier: str | int) -> optional_arcade.arcade.Sprite | None: ...
         def find_sprite_by_name(self, name: str | None) -> optional_arcade.arcade.Sprite | None: ...
         def get_all_entities(self) -> list[optional_arcade.arcade.Sprite]: ...
-        def get_authoring_trace_snapshot(self, *args: Any, **kwargs: Any) -> Any: ...
+        def get_authoring_trace_snapshot(self, limit: int = 20) -> dict[str, Any]: ...
         def get_sprites_in_layer(self, layer_name: str) -> optional_arcade.arcade.SpriteList | None: ...
-        def load_scene(self, scene_path: str) -> Dict[str, Any]: ...
+        def load_scene(self, scene_path: str, *, strict: bool = True) -> Dict[str, Any]: ...
         def move_entity_with_collision(
             self,
             sprite: optional_arcade.arcade.Sprite,
@@ -245,8 +262,10 @@ class SceneController:
             source: optional_arcade.arcade.Sprite,
             target: optional_arcade.arcade.Sprite,
             amount: float,
+            *,
+            emit: bool = True,
         ) -> None: ...
-        def set_tile(self, *args: Any, **kwargs: Any) -> Any: ...
+        def set_tile(self, layer_name: str, col: int, row: int, gid: int) -> tuple[int, int] | None: ...
         def request_scene_reload(self, clear_assets: bool = False) -> None: ...
         def get_nav_grid(self) -> NavGrid | None: ...
         def request_scene_change(self, scene_path: str) -> None: ...
@@ -287,16 +306,20 @@ class SceneController:
         self.solid_sprites: optional_arcade.arcade.SpriteList = optional_arcade.arcade.SpriteList()
         self.scene_settings: Dict[str, Any] = {}
         self.current_scene_path: str | None = None
+        self.loaded_scene_file: str | None = None  # the file the room was built from: the save slot after a load (E23)
         self._pending_scene_path: str | None = None
+        self._carry_player_hp: bool = False  # set by a door: the next room load keeps the player's HP (N1)
+        self._fade_target: list[Any] | None = None  # [scene_path, spawn_id] of a fade-out in flight (E31)
         self._pending_scene_change: dict[str, Any] | None = None
         self._clear_assets_on_next_load: bool = False
         self._suppress_spawn_toasts: bool = False
-        self._loaded_scene_data: Dict[str, Any] = {}
+        self.loaded_scene_data: Dict[str, Any] = {}
         self._loaded_scene_source_data: Dict[str, Any] = {}
         self._scene_index: SceneIndex | None = None
         self._preserved_camera_state: Dict[str, Any] | None = None
         self._last_hot_reload_error_message: str = ""
         self._last_hot_reload_error_scene: str = ""
+        self.last_reload_result: Dict[str, Any] | None = None  # the last hot reload's outcome (scene_runtime.reload_check)
 
         # Tilemap state
         self.tilemap_instance: TilemapInstance | None = None
@@ -378,7 +401,16 @@ class SceneController:
 
 
 
-    def _apply_entity_mutation(
+    @property
+    def _loaded_scene_data(self) -> Dict[str, Any]:
+        # Alias of ``loaded_scene_data`` (the real attribute) for the TD2/Phase-1 tests that still use the old name.
+        return self.loaded_scene_data
+
+    @_loaded_scene_data.setter
+    def _loaded_scene_data(self, value: Dict[str, Any]) -> None:
+        self.loaded_scene_data = value
+
+    def apply_entity_mutation(
         self,
         sprite: optional_arcade.arcade.Sprite,
         *,
@@ -387,8 +419,11 @@ class SceneController:
         scale: float | None = None,
         tag: str | None = None,
     ) -> None:
+        """Queue a position / scale / tag change on ``sprite`` and apply it now (the entity store's immediate stage)."""
         self.entities.enqueue_mutation(sprite, x=x, y=y, scale=scale, tag=tag)
         self.entities.apply_pending_ops(self, stage="immediate")
+
+    _apply_entity_mutation = apply_entity_mutation  # alias for the tests that still use the old name
 
     def _build_behaviour_instantiation_lines(self, limit: int = 24) -> list[str]:
         lines: list[str] = []
@@ -434,6 +469,7 @@ class SceneController:
     def _clear_layers(self) -> None:
         for sprite_list in self.layers.values():
             sprite_list.clear()
+        sprites_changed()
         try:
             self.solid_sprites.clear()
         except RuntimeError:

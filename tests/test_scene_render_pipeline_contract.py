@@ -132,17 +132,14 @@ def test_compute_draw_plan_sorting():
     plan = compute_draw_plan(ctx)
 
 # Sort uses render_sort_model.
-    # Current implementation in render_sort_model uses +y as sort key.
-    # So Low Y (Bottom) -> First -> Back
-    # High Y (Top) -> Last -> Front
-    # (Matches side-scroller or specific layering, but confusing for top-down).
-    # We assert what the model DOES, not what it hypothetically should do.
+    # World y points up (arcade), so the highest sprite stands furthest back:
+    # High Y (top of the screen) -> first -> back; Low Y (bottom) -> last -> front.
 
     assert len(plan.sprite_ops) == 3
-    # Expect order: s2 (0), s1 (100), s3 (200)
-    assert plan.sprite_ops[0].sprite == s2
+    # Expect order: s3 (200), s1 (100), s2 (0)
+    assert plan.sprite_ops[0].sprite == s3
     assert plan.sprite_ops[1].sprite == s1
-    assert plan.sprite_ops[2].sprite == s3
+    assert plan.sprite_ops[2].sprite == s2
 
 
 def test_compute_draw_plan_culling_accepts_tuple_sprite_scale():
@@ -268,3 +265,66 @@ def test_execute_scene_plan_uses_render_when_draw_missing(monkeypatch):
 
     assert sprite.render_called is True
 
+
+
+def _edge_shadow_plan(camera_rect, *, ao: bool = True, contact: bool = True, **entity):
+    sprite = MockSprite(x=0, y=0)
+    sprite.mesh_ground_shadow = (40.0, 14.0)
+    sprite.mesh_entity_data.update(entity)
+    ctx = build_render_context(
+        sprites=[sprite], background_planes=[], camera_pos=(0, 0), viewport_size=(800, 600), zoom=1.0,
+        sort_mode="y_sort", shadows_enabled=True, shadows_ao_enabled=ao, shadows_contact_enabled=contact,
+        depth_tint_settings=MockDepthTintSettings(), outline_settings=MockOutlineSettings(),
+        use_culling=camera_rect is not None, camera_rect=camera_rect,
+    )
+    return compute_draw_plan(ctx).shadow_ops
+
+
+def _box(op):
+    return (op.cx - op.width / 2, op.cy - op.height / 2, op.cx + op.width / 2, op.cy + op.height / 2)
+
+
+@pytest.mark.parametrize("ao, entity", [
+    (True, {}),  # AO (1.25x the base) reaches past it
+    (False, {"shadow_contact_scale": 2.0}),  # no AO; a contact shadow bigger than the base reaches past it
+    (True, {"shadow_contact_scale": 2.0}),  # a contact shadow bigger than the AO reaches past both
+], ids=["ao", "contact_no_ao", "contact_past_ao"])
+def test_shadow_cull_keeps_shadows_reaching_past_the_base_at_each_camera_edge(ao, entity):
+    """R-P2 / F5: an entity is culled on the union of all its shadow ellipses, so an AO or contact ellipse that still
+    reaches into the view past the others is drawn, with them, instead of popping in a frame late. At each of the four
+    camera edges the view's border sits halfway between the farthest-reaching ellipse and the next one in."""
+    full = _edge_shadow_plan(None, ao=ao, **entity)
+    boxes = [_box(op) for op in full]
+    for index, side in enumerate(("left", "bottom", "right", "top")):
+        outward = -1 if index < 2 else 1
+        reach = sorted((box[index] * outward for box in boxes), reverse=True)
+        gap = reach[0] - reach[1]
+        assert gap > 0, f"the scene must have one shadow ellipse reaching past the others on the {side}: {boxes}"
+        edge = (reach[0] - gap / 2) * outward  # inside the farthest ellipse, past every other one
+        view = [-500.0, -500.0, 500.0, 500.0]
+        view[index ^ 2] = edge  # the view lies on the far side of `edge`: its near border is `edge`
+        view[index] = edge + outward * 1000.0
+        view = (min(view[0], view[2]), min(view[1], view[3]), max(view[0], view[2]), max(view[1], view[3]))
+        assert _edge_shadow_plan(view, ao=ao, **entity) == full, side
+
+
+def test_shadow_cull_still_drops_an_entity_whose_shadows_all_lie_outside_the_view():
+    full = _edge_shadow_plan(None)
+    right = max(_box(op)[2] for op in full)
+    assert _edge_shadow_plan((right + 2.0, -500.0, right + 1000.0, 500.0)) == []
+    assert _edge_shadow_plan((right + 0.5, -500.0, right + 1000.0, 500.0)) == full  # within the 1-unit margin
+
+
+@pytest.mark.parametrize("ao, contact", [(True, True), (True, False), (False, True), (False, False)])
+def test_shadow_ops_are_ao_base_contact_as_the_shadow_model_says(ao, contact):
+    """R-P2: the plan keeps each entity's AO (under), base and contact (over) ellipses, their sizes, offsets and alphas."""
+    from engine.sprite_shadow_model import compute_sprite_multi_shadow
+
+    sprite = MockSprite(x=0, y=0)
+    model = compute_sprite_multi_shadow(sprite, contact_enabled=contact, ao_enabled=ao, base_width=40.0, base_height=14.0)
+    expected = [(e.cx, e.cy, e.width, e.height, (20, 20, 20, int(a * 255)))
+                for e, a in ((model.ao_ellipse, model.ao_alpha), (model.base_ellipse, model.base_alpha),
+                             (model.contact_ellipse, model.contact_alpha)) if e is not None]
+    assert len(expected) == 1 + ao + contact
+    ops = _edge_shadow_plan(None, ao=ao, contact=contact)
+    assert [(op.cx, op.cy, op.width, op.height, op.color) for op in ops] == expected

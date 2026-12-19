@@ -91,15 +91,22 @@
               "type": "emit_event"
             }
           ],
+          "forbid_flags": [
+            "ep04.entered"
+          ],
           "listen_events": [
             "ep04_entered"
           ]
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep04_intro",
+          "listen_event": "ep04_intro_start"
         }
       },
       "id": "episode_04_ep04_intro_start_ctrl",
       "layer": "background",
       "name": "Episode04IntroStart",
-      "prefab_id": "ep04_controller",
+      "prefab_id": "ep04_cutscene_controller",
       "x": 0.0,
       "y": 0.0
     },
@@ -433,13 +440,18 @@
           ],
           "require_flags": [
             "ep04.exit_unlocked"
-          ]
+          ],
+          "run_once": true
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep04_outro",
+          "listen_event": "ep04_outro_start"
         }
       },
       "id": "episode_04_ep04_reward_ctrl",
       "layer": "background",
       "name": "Episode04RewardCtrl",
-      "prefab_id": "ep04_controller",
+      "prefab_id": "ep04_cutscene_controller",
       "x": 0.0,
       "y": 0.0
     },
@@ -495,7 +507,8 @@
           "require_flags": [
             "ep04.exit_unlocked",
             "campaign03.helped_mentor"
-          ]
+          ],
+          "run_once": true
         }
       },
       "id": "episode_04_ep04_reward_bonus_ctrl",

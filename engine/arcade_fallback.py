@@ -135,6 +135,8 @@ class _KeyNamespace:
     RBRACKET = 93
     LEFT_BRACKET = 91
     RIGHT_BRACKET = 93
+    BRACKETLEFT = 91  # (arcade's names)
+    BRACKETRIGHT = 93
     BACKSLASH = 92
     SEMICOLON = 59
     APOSTROPHE = 39

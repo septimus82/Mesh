@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional, cast
 
 import engine.optional_arcade as optional_arcade
 from engine.behaviours import get_behaviour_param_defs
+from engine.behaviours.utils import ensure_behaviour_config_root
 from engine.editor.editor_dock_query import get_dock_snapshot
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
@@ -234,8 +235,8 @@ class EditorInspectorController:
         )
 
         behaviours = getattr(sprite, "mesh_behaviours", [])
-        entity_data = self._editor.window.scene_controller._ensure_entity_data_dict(sprite)
-        config_root = self._editor.window.scene_controller._ensure_behaviour_config_root(
+        entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(sprite)
+        config_root = ensure_behaviour_config_root(
             entity_data
         )
         _base_entity, override_paths = self._editor._prefab_override_info(entity_data)
@@ -362,7 +363,7 @@ class EditorInspectorController:
         if scene_controller is None:
             return None
 
-        loaded_data = getattr(scene_controller, "_loaded_scene_data", None)
+        loaded_data = getattr(scene_controller, "loaded_scene_data", None)
         if not isinstance(loaded_data, dict):
             return None
 
@@ -452,7 +453,7 @@ class EditorInspectorController:
         if scene_controller is None:
             return
 
-        loaded_data = getattr(scene_controller, "_loaded_scene_data", None)
+        loaded_data = getattr(scene_controller, "loaded_scene_data", None)
         if not isinstance(loaded_data, dict):
             return
 
@@ -479,9 +480,9 @@ class EditorInspectorController:
         sprite = self._editor.selected_entity
 
         if field_key == "x":
-            self._editor.window.scene_controller._apply_entity_mutation(sprite, x=float(value))
+            self._editor.window.scene_controller.apply_entity_mutation(sprite, x=float(value))
         elif field_key == "y":
-            self._editor.window.scene_controller._apply_entity_mutation(sprite, y=float(value))
+            self._editor.window.scene_controller.apply_entity_mutation(sprite, y=float(value))
         elif field_key == "rotation":
             try:
                 rotation = float(value) % 360.0
@@ -733,7 +734,7 @@ class EditorInspectorController:
         if scene_controller is None:
             return
 
-        loaded_data = getattr(scene_controller, "_loaded_scene_data", None)
+        loaded_data = getattr(scene_controller, "loaded_scene_data", None)
         if not isinstance(loaded_data, dict):
             return
 
@@ -765,8 +766,8 @@ class EditorInspectorController:
         entity_name = getattr(editor.selected_entity, "mesh_name", "")
 
         # Get old value for undo
-        entity_data = editor.window.scene_controller._ensure_entity_data_dict(editor.selected_entity)
-        config_root = editor.window.scene_controller._ensure_behaviour_config_root(entity_data)
+        entity_data = editor.window.scene_controller.entities.ensure_entity_data_dict(editor.selected_entity)
+        config_root = ensure_behaviour_config_root(entity_data)
         current_config = config_root.get(behaviour_name, {})
         old_value = current_config.get(param_name)
 
@@ -799,8 +800,8 @@ class EditorInspectorController:
             return
 
         # 1. Update Entity Data (for saving)
-        entity_data = editor.window.scene_controller._ensure_entity_data_dict(entity)
-        config_root = editor.window.scene_controller._ensure_behaviour_config_root(entity_data)
+        entity_data = editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
+        config_root = ensure_behaviour_config_root(entity_data)
         behaviour_config = config_root.setdefault(behaviour_name, {})
         behaviour_config[param_name] = value
 
@@ -846,8 +847,8 @@ class EditorInspectorController:
         if not entity:
             return
 
-        entity_data = editor.window.scene_controller._ensure_entity_data_dict(entity)
-        config_root = editor.window.scene_controller._ensure_behaviour_config_root(entity_data)
+        entity_data = editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
+        config_root = ensure_behaviour_config_root(entity_data)
         behaviour_config = config_root.get(behaviour_name)
         if isinstance(behaviour_config, dict):
             behaviour_config.pop(param_name, None)
@@ -882,7 +883,7 @@ class EditorInspectorController:
     def apply_behaviour_config_map(self, entity: optional_arcade.arcade.Sprite, config_map: dict[str, Any]) -> None:
         """Apply a full behaviour config map to an entity (for undo/redo)."""
         editor = self._editor
-        entity_data = editor.window.scene_controller._ensure_entity_data_dict(entity)
+        entity_data = editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         entity_data["behaviour_config"] = copy.deepcopy(config_map)
 
         entries = editor.window.scene_controller._get_behaviour_configs_for_sprite(entity)

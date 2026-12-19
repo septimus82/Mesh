@@ -1,12 +1,17 @@
 """Main entry point for the Mesh 2D game engine demo."""
 
-from engine.dpi_bootstrap import set_process_dpi_unaware
+import sys
 
-# Must precede pyglet (pyglet forces per-monitor DPI awareness at import time).
-set_process_dpi_unaware()
+from engine.dpi_bootstrap import set_game_dpi_mode, set_process_dpi_unaware
+
+# Must precede pyglet (pyglet forces per-monitor DPI awareness at import time). The editor is always DPI-unaware; the
+# game may opt in to native pixels (engine.dpi_bootstrap).
+if "--edit" in sys.argv[1:]:
+    set_process_dpi_unaware()
+else:
+    set_game_dpi_mode()
 
 import argparse  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
-import sys  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 import warnings  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 from collections import deque  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 from typing import Any, Dict  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
@@ -36,12 +41,12 @@ except (ImportError, AttributeError) as e:
 
 from engine.config import load_config  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 from engine.game import GameWindow  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
-from engine.game_runtime.scene_flow import resolve_game_start_scene  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
+from engine.game_runtime.scene_flow import start_game  # noqa: E402 # REASON: DPI bootstrap must precede pyglet import
 
 
 def main() -> None:
     """Initialize Arcade, load the test scene, and start the game loop."""
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)  # (exactly --edit: as the DPI choice above)
     parser.add_argument(
         "--edit",
         action="store_true",
@@ -62,31 +67,11 @@ def main() -> None:
         vsync=config.vsync,
         config=config,
         config_path="config.json",
+        player_window=True,  # (the player's window settings: a game, not a tool)
     )
 
-    # Determine initial scene
-    spawn_id = None
-    if config.main_menu_scene:
-        initial_scene = config.main_menu_scene
-    else:
-        wc = getattr(window, "world_controller", None)
-        project_start = resolve_game_start_scene(
-            engine_config=config,
-            world_controller=wc,
-        )
-        initial_scene = project_start or config.start_scene
-        if wc is not None:
-            start_key = wc.get_start_scene_key()
-            if start_key and project_start is not None and project_start == initial_scene:
-                spawn_id = wc.get_start_spawn()
-                window.game_state_controller.set_var("world_id", wc.id)
-                window.game_state_controller.set_var("world_scene_key", start_key)
-
-    if spawn_id:
-        window.set_next_spawn_point(spawn_id)
-
-    # Capture the scene data for future systems (debug overlays, hot reload, etc.).
-    scene_data: Dict[str, Any] = window.load_scene(initial_scene)
+    # The main menu, else the world's start room and spawn, else config.start_scene (as mesh play does).
+    scene_data: Dict[str, Any] = start_game(window, config)
     _ = scene_data  # Placeholder until we expose scene metadata to other systems.
 
     try:

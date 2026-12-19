@@ -5,12 +5,13 @@ from typing import Any, Callable, Dict, cast
 
 from engine import optional_arcade
 from engine.scene_runtime import authoring as _authoring_runtime
+from engine.scene_runtime import room_memory
 from engine.swallowed_exceptions import _log_swallow
 from engine.tilemap import TilemapInstance
 
 
 def get_loaded_scene_payload(controller: Any) -> Dict[str, Any]:
-    return cast(Dict[str, Any], controller._loaded_scene_data)
+    return cast(Dict[str, Any], controller.loaded_scene_data)
 
 
 def get_authored_scene_payload(controller: Any, *, authoring_runtime: Any = _authoring_runtime) -> Dict[str, Any]:
@@ -34,7 +35,7 @@ def load_tilemap_layers(
     load_tilemap_func: Callable[..., TilemapInstance | None],
 ) -> None:
     tilemap_data = scene.get("tilemap")
-    manager = getattr(controller.window, "tilemap_manager", None)
+    manager = controller.window.tilemap_manager
     if not isinstance(tilemap_data, dict) or manager is None:
         return
 
@@ -113,6 +114,9 @@ def load_tilemap_layers(
         if overrides is None:
             overrides = {}
         overrides["layers"] = tile_override_layers
+        size = (tilemap_data.get("width"), tilemap_data.get("height"))
+        if isinstance(raw_tile_layers, list) and all(isinstance(v, int) and v > 0 for v in size):
+            overrides["size"] = list(size)
     try:
         instance = load_tilemap_func(tilemap_path, layer_configs, overrides=overrides)
     except Exception:
@@ -148,23 +152,29 @@ def apply_scene_settings(controller: Any, settings: Dict[str, Any]) -> None:
         return
 
     color_name = settings.get("background_color")
-    if isinstance(color_name, str):
-        color_value = getattr(optional_arcade.arcade.color, color_name.upper(), None)
-        if color_value:
-            optional_arcade.arcade.set_background_color(color_value)
-            return
-    optional_arcade.arcade.set_background_color(optional_arcade.arcade.color.DARK_BLUE_GRAY)
+    color_value = getattr(optional_arcade.arcade.color, color_name.upper(), None) if isinstance(color_name, str) else None
+    # (A named colour used to return here, so a room with one never applied its day/night keys or initial_spawn.)
+    optional_arcade.arcade.set_background_color(color_value or optional_arcade.arcade.color.BLACK)
 
-    # Day/night overrides
-    day_night = getattr(controller.window, "day_night", None)
+    # Day/night: a room that doesn't say gets the project's setting, not the last room's
+    day_night = controller.window.day_night
     if day_night is not None:
-        if "day_night_enabled" in settings:
-            day_night.enabled = bool(settings.get("day_night_enabled"))
+        config = controller.window.engine_config
+        enabled = bool(settings.get("day_night_enabled", getattr(config, "day_night_enabled", False)))
+        lighting = controller.window.lighting
+        base_ambient = getattr(lighting, "base_ambient_color", None)
+        if getattr(day_night, "enabled", False) and not enabled and lighting is not None and base_ambient is not None:
+            lighting.ambient_color = base_ambient  # the clock stops: back to the project's ambient light
+        day_night.enabled = enabled
+        day_night.world_clock = bool(getattr(config, "day_night_world_clock", False))
+        room_hour = None
         if "time_of_day_hour" in settings:
             try:
-                day_night.set_hour(float(settings["time_of_day_hour"]))
+                room_hour = float(settings["time_of_day_hour"])
             except (TypeError, ValueError):
                 pass
+        day_night.enter_room(room_hour, session=room_memory.session(controller.window),
+                             start_hour=float(getattr(config, "day_night_start_hour", 21.0)))
         if "day_night_cycle_length_seconds" in settings:
             try:
                 day_night.set_cycle_length_seconds(float(settings["day_night_cycle_length_seconds"]))

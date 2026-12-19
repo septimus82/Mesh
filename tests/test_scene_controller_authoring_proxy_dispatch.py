@@ -273,7 +273,7 @@ def test_proxy_pairs_exhaustive() -> None:
 
 
 def test_selection_proxy_symbols_exist_and_callable() -> None:
-    import engine.scene_controller as scene_controller_mod
+    import engine.scene_controller_core as scene_controller_mod
 
     cls = scene_controller_mod.SceneController
     for name in _SELECTION_PROXY_METHODS:

@@ -5,6 +5,7 @@ from typing import Iterable, Sequence
 
 
 def update(self, delta_time: float) -> None:
+    self.mesh_tick = getattr(self, "mesh_tick", 0) + 1  # (one tick a frame: the player finder's memo, player_identity)
     self.updater.handle_update(delta_time, self)
 
 
@@ -32,6 +33,10 @@ def _iter_layered_sprites(self) -> Iterable[object]:
 
 
 def _deliver_events_to_behaviours(self, events: Sequence[object]) -> None:
+    """Last frame's events, to the ``on_event`` of every entity still in the scene. An entity removed since (killed,
+    collected, despawned) gets none, also not the event its own removal sent (#638 NEW-3, by design): reacting after
+    removal could bring back what is gone (a room fact recorded for a collected object). What must react to its own
+    removal subscribes on the event bus, which delivers before the removal (SetGameStateOnEvent, DropTable)."""
     if not events:
         return
     interest_cache: dict[int, "frozenset[str] | None"] = {}

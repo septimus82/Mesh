@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 def get_active_menu_id(controller: Any) -> str | None:
@@ -15,7 +18,7 @@ def is_unsaved_changes_pending(controller: Any) -> bool:
     return bool(getattr(controller, "_unsaved_changes_pending", False))
 
 
-def is_dock_shell_active(window: Any) -> bool:
+def is_dock_shell_active(window: EditorWindow) -> bool:
     controller = getattr(window, "editor_controller", None)
     if controller is None or not getattr(controller, "active", False):
         return False

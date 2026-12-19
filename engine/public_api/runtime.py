@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -22,20 +21,13 @@ def _temporary_repo_root_override(project_root: Path | None):
         return
 
     from engine.paths import reset_path_caches  # noqa: PLC0415
+    from engine.project_context import selected  # noqa: PLC0415
 
-    key = "MESH_REPO_ROOT"
-    previous = os.environ.get(key)
-    had_key = key in os.environ
-
-    os.environ[key] = str(project_root)
-    reset_path_caches()
     try:
-        yield
+        with selected(project_root):
+            reset_path_caches()
+            yield
     finally:
-        if had_key and previous is not None:
-            os.environ[key] = previous
-        else:
-            os.environ.pop(key, None)
         reset_path_caches()
 
 
@@ -67,7 +59,13 @@ def run_game(
             config=config,
             config_path=str(config_path),
         )
-        window.load_scene(scene_value)
+        from engine.game_runtime.scene_flow import first_room_failed  # noqa: PLC0415
+        from engine.scene_runtime.reload_check import RoomEntryError  # noqa: PLC0415
+
+        try:
+            window.load_scene(scene_value)
+        except RoomEntryError as err:  # (D3: one line, exit status 1)
+            first_room_failed(err)
         window.run()
 
 

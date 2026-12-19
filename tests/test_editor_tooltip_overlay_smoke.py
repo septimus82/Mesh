@@ -69,14 +69,37 @@ class TestEditorTooltipOverlaySmoke:
         # Should not raise
         overlay.draw()
 
-    def test_draw_calls_draw_functions_when_tooltip_present(self) -> None:
-        """Should call arcade draw functions when a tooltip is resolved.
-        
-        This test verifies the draw path works via the integration test below.
-        We verify draw_text_cached is called indirectly through the splitter test.
-        """
-        # This test is covered by test_splitter_tooltip_renders in the integration tests
-        pass
+    @patch("engine.editor_tooltips_model.resolve_editor_tooltip", return_value="Hello tip")
+    @patch("engine.editor_tooltip_overlay.optional_arcade")
+    @patch("engine.editor_tooltip_overlay.draw_text_cached")
+    def test_draw_calls_draw_functions_when_tooltip_present(
+        self, mock_draw_text: MagicMock, mock_arcade: MagicMock, _resolve: MagicMock
+    ) -> None:
+        """A resolved tooltip draws its box (fill + border) at the model's layout, then its text inside it."""
+        from engine.editor_tooltip_overlay import (
+            TOOLTIP_BG_COLOR,
+            TOOLTIP_BORDER_COLOR,
+            EditorTooltipOverlay,
+        )
+        from engine.editor_tooltips_model import compute_tooltip_box_layout
+
+        mock_window = MagicMock()
+        mock_window.width = 800
+        mock_window.height = 600
+        mock_window.text_cache = None
+        mock_controller = MagicMock()
+        mock_controller.active = True
+        mock_controller.get_last_mouse_pos.return_value = (400.0, 300.0)
+        mock_window.editor_controller = mock_controller
+
+        EditorTooltipOverlay(mock_window).draw()
+
+        box = compute_tooltip_box_layout(400.0, 300.0, "Hello tip", 800, 600)
+        edges = (box.x, box.x + box.w, box.y, box.y + box.h)
+        mock_arcade.arcade.draw_lrbt_rectangle_filled.assert_called_once_with(*edges, TOOLTIP_BG_COLOR)
+        mock_arcade.arcade.draw_lrbt_rectangle_outline.assert_called_once_with(*edges, TOOLTIP_BORDER_COLOR, 1)
+        mock_draw_text.assert_called_once()
+        assert mock_draw_text.call_args.args == ("Hello tip", box.x + 8, box.y + box.h / 2)
 
     @patch("engine.editor_tooltip_overlay.optional_arcade")
     def test_draw_does_not_crash_with_text_input_active(
@@ -126,6 +149,9 @@ class TestEditorTooltipOverlayIntegration:
         mock_controller.dock = make_dock_stub(left_w=220, right_w=260)
         mock_controller.window = mock_window
         mock_controller._inspector_cursor = None
+        # (no modal: a MagicMock's attributes are truthy, which read as an open modal and hid every tooltip)
+        mock_controller._unsaved_changes_pending = False
+        mock_controller.scene_browser_active = False
 
         mock_window.editor_controller = mock_controller
 
@@ -136,10 +162,8 @@ class TestEditorTooltipOverlayIntegration:
         overlay.draw()
 
         # Verify draw_text_cached was called with splitter tooltip
-        if mock_draw_text.called:
-            call_args = mock_draw_text.call_args
-            text_arg = call_args[0][0] if call_args[0] else call_args[1].get("text", "")
-            assert SPLITTER_TOOLTIP in text_arg or "Resize" in text_arg
+        mock_draw_text.assert_called_once()
+        assert mock_draw_text.call_args.args[0] == SPLITTER_TOOLTIP
 
     @patch("engine.editor_tooltip_overlay.optional_arcade")
     def test_no_tooltip_when_over_viewport(

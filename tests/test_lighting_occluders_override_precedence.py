@@ -21,6 +21,9 @@ class _Window:
         self.camera_controller = MagicMock()
         self.audio = MagicMock()
         self.quest_manager = MagicMock()
+        self.game_state_controller = None
+        self.day_night = None
+        self.tilemap_manager = None
         self.game_state = MagicMock()
         self.input_controller = MagicMock()
         self.ctx = MagicMock()
@@ -30,7 +33,7 @@ class _Window:
     def clear_ui_elements(self) -> None:
         return None
 
-    def register_ui_element(self, _element) -> None:  # noqa: ANN001
+    def register_ui_element(self, _element, *, editor_chrome=None) -> None:  # noqa: ANN001  # real signature
         return None
 
     def get_next_spawn_point(self):  # noqa: ANN001

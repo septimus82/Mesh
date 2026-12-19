@@ -29,6 +29,8 @@ class FakeWindow:
         self._pressed = set()
         self._locked = False
         self.animator = animator
+        self.dialogue_blocks_input = None
+        self.scene_controller = None
 
     def get_pressed_keys(self):
         return self._pressed

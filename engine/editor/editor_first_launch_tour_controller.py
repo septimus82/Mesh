@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
 if TYPE_CHECKING:
@@ -39,6 +40,8 @@ TOUR_STEPS: tuple[str, ...] = (
 )
 
 TOUR_STEP_COUNT = len(TOUR_STEPS)
+
+logger = get_logger(__name__)
 
 
 class EditorTourController:
@@ -137,10 +140,21 @@ class EditorTourController:
             return
         try:
             config.tour_completed = value
-            config_path = getattr(config, "_config_path", None)
-            if config_path is not None:
-                from engine.config import save_config  # noqa: PLC0415
-                save_config(config, config_path)
+            # (TD3-T2a-2, owner decision "Don't create it": only a config.json that exists is written, as the console's
+            # writers do, under the project's lock or the window's own hold; else the tour's state is this session's)
+            from engine import project_ownership  # noqa: PLC0415
+            from engine.config import existing_config_file, save_config  # noqa: PLC0415
+
+            path = existing_config_file(getattr(config, "_config_path", None))
+            if path is not None:
+                held = project_ownership.held_by(getattr(self._editor, "window", None))
+                try:
+                    with project_ownership.writing(path, held):
+                        save_config(config, str(path))
+                except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
+                    # (another owner has the project: the tour's state stays this session's, no error; said once, in the
+                    # log, so that a tour that comes back next time can be explained)
+                    logger.info("[Mesh][Tour] %s", project_ownership.refused_write("the tour", exc))
         except Exception:  # noqa: BLE001  # REASON: persistence failure must not crash the editor
             _log_swallow("TOUR-001", "engine/editor/editor_first_launch_tour_controller.py pass-only blanket swallow")
             pass

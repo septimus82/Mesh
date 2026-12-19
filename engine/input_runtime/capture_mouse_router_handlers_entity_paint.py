@@ -80,8 +80,8 @@ def _handle_entity_paint_mouse_press(window: Any, event: MouseEvent) -> bool:
                 payloads_list.append(authored())
             except Exception:  # noqa: BLE001  # REASON: authored scene payload queries are optional and should fall back to loaded scene payloads only
                 payloads_list = []
-        if not payloads_list and sc is not None and isinstance(getattr(sc, "_loaded_scene_data", None), dict):
-            payloads_list.append(sc._loaded_scene_data)
+        if not payloads_list and sc is not None and isinstance(getattr(sc, "loaded_scene_data", None), dict):
+            payloads_list.append(sc.loaded_scene_data)
         for scene_payload in payloads_list:
             ents = scene_payload.setdefault("entities", [])
             if isinstance(ents, list):
@@ -110,9 +110,9 @@ def _handle_entity_paint_mouse_press(window: Any, event: MouseEvent) -> bool:
 def _handle_entity_paint_mouse_scroll(window: Any, event: MouseEvent) -> bool:
     from engine.entity_paint_mode import EntityPaintState, cycle_selected_prefab  # noqa: PLC0415
 
-    state = getattr(window, "entity_paint_state", None)
+    state = window.entity_paint_state
     if not (
-        bool(getattr(window, "show_debug", False))
+        bool(window.show_debug)
         and isinstance(state, EntityPaintState)
         and bool(getattr(state, "enabled", False))
     ):

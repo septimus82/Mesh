@@ -63,15 +63,15 @@ def test_place_entity():
     controller.palette_active = True
     controller.palette_index = 0 # Crate
 
-    # Mock _create_sprite
+    # Mock create_sprite
     new_sprite = MagicMock(spec=arcade.Sprite)
-    window.scene_controller._create_sprite.return_value = new_sprite
+    window.scene_controller.create_sprite.return_value = new_sprite
 
     controller.place_entity_at_mouse(100, 100)
 
     # Verify create called
-    window.scene_controller._create_sprite.assert_called()
-    args = window.scene_controller._create_sprite.call_args[0][0]
+    window.scene_controller.create_sprite.assert_called()
+    args = window.scene_controller.create_sprite.call_args[0][0]
     assert args["name"].startswith("Crate")
 
     # Verify added to layer
@@ -89,13 +89,13 @@ def test_duplicate_entity():
 
     # Mock create
     dup_sprite = MagicMock(spec=arcade.Sprite)
-    window.scene_controller._create_sprite.return_value = dup_sprite
+    window.scene_controller.create_sprite.return_value = dup_sprite
 
     controller.duplicate_selected()
 
     # Verify create called with offset
-    window.scene_controller._create_sprite.assert_called()
-    args = window.scene_controller._create_sprite.call_args[0][0]
+    window.scene_controller.create_sprite.assert_called()
+    args = window.scene_controller.create_sprite.call_args[0][0]
     assert args["name"] == "Original_copy"
     assert args["x"] == 100 + controller.grid_size
     assert args["y"] == 100 - controller.grid_size

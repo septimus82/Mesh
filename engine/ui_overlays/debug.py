@@ -357,7 +357,7 @@ class SceneDirtyOverlay(UIElement):
             return
 
         left = 20.0
-        top = float(getattr(self.window, "height", 720) or 720) - 20.0
+        top = float(self.window.height or 720) - 20.0
         optional_arcade.arcade.draw_text(
             "\n".join(lines),
             left,
@@ -376,7 +376,7 @@ class PhysicsBroadphaseOverlay(UIElement):
         self._ui_cache = UiTextCache(getattr(window, "text_cache", TextCache()))
 
     def draw(self) -> None:
-        if not bool(getattr(self.window, "show_debug", False)):
+        if not bool(self.window.show_debug):
             return
 
         payload: dict[str, Any] | None = None
@@ -397,7 +397,7 @@ class PhysicsBroadphaseOverlay(UIElement):
         width = 240.0
         height = len(lines) * line_height + padding * 2.0
 
-        right = float(getattr(self.window, "width", 1280) or 1280) - 20.0
+        right = float(self.window.width or 1280) - 20.0
         left = right - width
         bottom = 20.0
         top = bottom + height
@@ -528,13 +528,13 @@ class HotReloadOverlay(UIElement):
 
     @property
     def blocks_input(self) -> bool:
-        return bool(getattr(self.window, "hot_reload_error_visible", False))
+        return bool(self.window.hot_reload_error_visible)
 
     def on_key_press(self, key: int, modifiers: int) -> bool:  # noqa: ARG002
-        if not bool(getattr(self.window, "hot_reload_error_visible", False)):
+        if not bool(self.window.hot_reload_error_visible):
             return False
         if key == optional_arcade.arcade.key.ESCAPE:
-            clear = getattr(self.window, "clear_hot_reload_error", None)
+            clear = self.window.clear_hot_reload_error
             if callable(clear):
                 clear()
             else:
@@ -543,11 +543,11 @@ class HotReloadOverlay(UIElement):
         return True
 
     def draw(self) -> None:
-        if not bool(getattr(self.window, "hot_reload_error_visible", False)):
+        if not bool(self.window.hot_reload_error_visible):
             return
 
-        message = str(getattr(self.window, "hot_reload_error_message", "") or "").strip()
-        scene_path = str(getattr(self.window, "hot_reload_error_scene_path", "") or "").strip() or "-"
+        message = str(self.window.hot_reload_error_message or "").strip()
+        scene_path = str(self.window.hot_reload_error_scene_path or "").strip() or "-"
         if not message:
             return
 
@@ -819,9 +819,9 @@ class DevConsole(UIElement):
             return
 
         # Fallback for input manager access
-        input_mgr = getattr(self.window, "input", None)
+        input_mgr = self.window.input
         if input_mgr is None:
-            ctrl = getattr(self.window, "input_controller", None)
+            ctrl = self.window.input_controller
             input_mgr = getattr(ctrl, "manager", None)
 
         buffer = input_mgr.get_text_buffer() if input_mgr else ""
@@ -918,7 +918,7 @@ class PaletteOverlay(UIElement):
             f"hover=({tx},{ty}) layer={layer_id}",
             (f"last_saved={state.last_saved_display}" if getattr(state, "last_saved_display", "") else "last_saved=<none>"),
             "Enter=apply Tab=switch Up/Down=select",
-            "P=preview F3=close"
+            "P=preview Ctrl+F3=close"
         ]
 
         if state.last_warnings:
@@ -926,7 +926,7 @@ class PaletteOverlay(UIElement):
         return lines
 
     def draw(self) -> None:
-        if not getattr(self.window, "show_debug", False):
+        if not self.window.show_debug:
             return
 
         import json
@@ -1044,8 +1044,8 @@ class HD2DPreviewIndicatorOverlay(UIElement):
         if not text:
             return
 
-        width = float(getattr(self.window, "width", 1280) or 1280)
-        top = float(getattr(self.window, "height", 720) or 720) - 60.0
+        width = float(self.window.width or 1280)
+        top = float(self.window.height or 720) - 60.0
 
         # Draw semi-transparent background pill
         text_width = len(text) * 8  # Rough estimate

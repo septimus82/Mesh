@@ -58,19 +58,14 @@ def _handle_edit_scene(args: argparse.Namespace) -> int:
     """Handle edit-scene command by constructing and executing a plan."""
     actions = []
 
-    # Handle encounter settings
-    if args.budget is not None or args.elite_cap is not None or args.allow_elites is not None or args.boss_reserve is not None:
-        update_args = {"scene_path": args.path}
-        if args.budget is not None:
-            update_args["encounter_budget"] = args.budget
-        if args.elite_cap is not None:
-            update_args["max_elites"] = args.elite_cap
-        if args.allow_elites is not None:
-            update_args["allow_elites"] = (args.allow_elites == "true")
-        if args.boss_reserve is not None:
-            update_args["boss_reserve"] = args.boss_reserve
-
-        actions.append(Action(type="update_scene_settings", args=update_args, description="Update scene encounter settings"))
+    # The encounter settings: no plan action sets a scene's settings, so they are refused before anything is written
+    # (they used to say "Successfully updated" and change nothing: S9-D1).
+    unsupported = [flag for flag, value in (("--budget", args.budget), ("--elite-cap", args.elite_cap),
+                                            ("--allow-elites", args.allow_elites),
+                                            ("--boss-reserve", args.boss_reserve)) if value is not None]
+    if unsupported:
+        print(f"Error: edit-scene can't set {', '.join(unsupported)} (not supported): nothing was changed.")
+        return 1
 
     # Handle add transition
     if args.add_transition:

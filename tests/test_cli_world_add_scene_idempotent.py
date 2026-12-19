@@ -1,10 +1,13 @@
 import json
 from pathlib import Path
 
+import pytest
+
 import mesh_cli
 
 
-def test_cli_world_add_scene_is_idempotent_and_normalizes_paths(tmp_path: Path) -> None:
+def test_cli_world_add_scene_is_idempotent_and_normalizes_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)  # (a writing command owns the project its paths are in: this folder's, never the checkout's)
     world_path = tmp_path / "world.json"
     world_path.write_text(json.dumps({"id": "w", "scenes": {}}), encoding="utf-8")
 

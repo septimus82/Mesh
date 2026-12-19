@@ -10,7 +10,11 @@ class _StubSceneController:
         self.tilemap_instance = None
         self._sprites = sprites
 
-    def _ensure_entity_data_dict(self, sprite):
+    @property
+    def entities(self):  # (callers reach the entity store: its ensure_entity_data_dict is this stub's)
+        return self
+
+    def ensure_entity_data_dict(self, sprite):
         if not isinstance(getattr(sprite, "mesh_entity_data", None), dict):
             sprite.mesh_entity_data = {}
         return sprite.mesh_entity_data

@@ -39,5 +39,8 @@ def test_collect_hud_history_logs_typed_failures_once(capsys: pytest.CaptureFixt
         swallowed_exceptions._SWALLOW_ONCE_TAGS.clear()
 
     stderr = capsys.readouterr().err
-    assert stderr.count("SWALLOW[HUD-003]") == 1
-    assert stderr.count("SWALLOW[HUD-004]") == 1
+    # Once each, at DEBUG: the first occurrence's one-line WARNING and its traceback (C-02), never the second call's.
+    for tag in ("HUD-003", "HUD-004"):
+        assert stderr.count(f"WARNING:engine.swallowed_exceptions:SWALLOW[{tag}]") == 1
+        assert stderr.count(f"DEBUG:engine.swallowed_exceptions:SWALLOW[{tag}]") == 1
+        assert stderr.count(f"SWALLOW[{tag}]") == 2

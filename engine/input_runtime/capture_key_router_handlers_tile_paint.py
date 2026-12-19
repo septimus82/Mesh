@@ -14,14 +14,14 @@ def dispatch_tile_paint_action(window: Any, action_id: str) -> bool:
 def _handle_tile_paint_toggle(window: Any) -> bool:
     from engine.tile_paint_mode import TilePaintState  # noqa: PLC0415
 
-    state = getattr(window, "tile_paint_state", None)
+    state = window.tile_paint_state
     if not isinstance(state, TilePaintState):
         return False
 
     state.enabled = not bool(getattr(state, "enabled", False))
     if state.enabled and not str(getattr(state, "layer_id", "") or "").strip():
-        sc = getattr(window, "scene_controller", None)
-        scene_payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        sc = window.scene_controller
+        scene_payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
         tilemap_value = scene_payload.get("tilemap") if isinstance(scene_payload, dict) else None
         tilemap_payload = tilemap_value if isinstance(tilemap_value, dict) else {}
 

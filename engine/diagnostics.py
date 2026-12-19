@@ -155,8 +155,18 @@ class DiagnosticsSink:
 
     def clear(self) -> None:
         with self._lock:
-            self._items = []
-            self._seq = 0
+            self._items = []  # (numbering goes on: ``since`` a number taken before a clear still holds)
+
+    @property
+    def seq(self) -> int:
+        """The number of the newest entry added (0: none yet); an entry's ``_seq`` is its number."""
+        with self._lock:
+            return self._seq
+
+    def since(self, seq: int) -> list[Diagnostic]:
+        """The entries added after entry number ``seq`` that are still kept, oldest first."""
+        with self._lock:
+            return [item for item in self._items if item._seq > seq]
 
     def add(
         self,

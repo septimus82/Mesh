@@ -102,6 +102,8 @@ def test_scene_transition_into_legacy_light_scene_no_longer_crashes(tmp_path: Pa
         emit_signal=MagicMock(),
         request_scene_change=request_scene_change,
         set_next_spawn_point=MagicMock(),
+        get_flag=None,
+        scene_controller=None,
     )
     behaviour = SceneTransition(entity, window, target_scene=str(scene_path), spawn_id="field_return")
 

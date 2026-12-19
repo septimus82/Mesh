@@ -233,6 +233,9 @@ def fix_scene_payload(path: Path, payload: Any) -> tuple[Any, FixCounts, bool]:
     return payload, counts, changed
 
 
+DEFAULT_PATTERNS = ("scenes/*.json", "packs/**/scenes/*.json")  # (with no --paths: the shipped scenes)
+
+
 def _iter_scene_paths(workspace_root: Path, patterns: Iterable[str]) -> list[Path]:
     # Deterministic ordering (by POSIX string) and de-dup.
     paths: dict[str, Path] = {}
@@ -278,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
 
     patterns: list[str]
     if args.paths is None or len(args.paths) == 0:
-        patterns = ["scenes/*.json", "packs/**/scenes/*.json"]
+        patterns = list(DEFAULT_PATTERNS)
     else:
         patterns = list(args.paths)
 

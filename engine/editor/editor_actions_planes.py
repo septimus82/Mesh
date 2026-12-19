@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import copy
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from engine.swallowed_exceptions import _log_swallow
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 GetEditorFn = Callable[[Any], Any | None]
 
 
-def _get_plane_state(window: Any) -> Any:
+def _get_plane_state(window: EditorWindow) -> Any:
     state = getattr(window, "background_plane_editor_state", None) if window is not None else None
     if state is None:
         state = SimpleNamespace(selected_plane_id="")
@@ -23,13 +26,13 @@ def _get_plane_state(window: Any) -> Any:
     return state
 
 
-def _get_selected_plane_id(window: Any, get_plane_state: Callable[[Any], Any]) -> str:
+def _get_selected_plane_id(window: EditorWindow, get_plane_state: Callable[[Any], Any]) -> str:
     state = get_plane_state(window)
     selected = getattr(state, "selected_plane_id", "")
     return str(selected or "").strip()
 
 
-def _enabled_plane_selected(_controller: Any, window: Any, get_selected_plane_id: Callable[[Any], str]) -> bool:
+def _enabled_plane_selected(_controller: Any, window: EditorWindow, get_selected_plane_id: Callable[[Any], str]) -> bool:
     return bool(get_selected_plane_id(window))
 
 
@@ -39,22 +42,22 @@ def _get_sorted_plane_ids(scene: dict[str, Any]) -> list[str]:
     return [plane.id for plane in list_background_planes(scene)]
 
 
-def _enabled_scene_loaded(_controller: Any, window: Any) -> bool:
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+def _enabled_scene_loaded(_controller: Any, window: EditorWindow) -> bool:
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     return isinstance(scene, dict)
 
 
-def _enabled_planes_exist(_controller: Any, window: Any, get_sorted_plane_ids: Callable[[dict[str, Any]], list[str]]) -> bool:
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+def _enabled_planes_exist(_controller: Any, window: EditorWindow, get_sorted_plane_ids: Callable[[dict[str, Any]], list[str]]) -> bool:
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene, dict):
         return False
     return bool(get_sorted_plane_ids(scene))
 
 
 def _push_plane_command(
-    window: Any,
+    window: EditorWindow,
     action_id: str,
     before_planes: list[dict[str, Any]],
     after_planes: list[dict[str, Any]],
@@ -78,11 +81,11 @@ def _push_plane_command(
     pusher(cmd)
 
 
-def _apply_plane_update(window: Any, new_scene: dict[str, Any], get_editor: GetEditorFn) -> None:
-    sc = getattr(window, "scene_controller", None)
+def _apply_plane_update(window: EditorWindow, new_scene: dict[str, Any], get_editor: GetEditorFn) -> None:
+    sc = window.scene_controller
     if sc is None:
         return
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
     try:
         from engine.parallax_model import parse_background_planes  # noqa: PLC0415
 
@@ -100,15 +103,15 @@ def _apply_plane_update(window: Any, new_scene: dict[str, Any], get_editor: GetE
 
 
 def _action_planes_add(
-    window: Any,
+    window: EditorWindow,
     get_plane_state: Callable[[Any], Any],
     apply_plane_update: Callable[[Any, dict[str, Any]], None],
     push_plane_command: Callable[[Any, str, list[dict[str, Any]], list[dict[str, Any]], dict[str, Any] | None], None],
 ) -> None:
     from engine.editor.background_planes_edit_model import add_background_plane  # noqa: PLC0415
 
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene, dict):
         return
     before_planes = copy.deepcopy(scene.get("background_planes", [])) if isinstance(scene.get("background_planes", []), list) else []
@@ -130,7 +133,7 @@ def _action_planes_add(
 
 
 def _action_planes_duplicate(
-    window: Any,
+    window: EditorWindow,
     get_selected_plane_id: Callable[[Any], str],
     get_plane_state: Callable[[Any], Any],
     apply_plane_update: Callable[[Any, dict[str, Any]], None],
@@ -141,8 +144,8 @@ def _action_planes_duplicate(
     plane_id = get_selected_plane_id(window)
     if not plane_id:
         return
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene, dict):
         return
     before_planes = copy.deepcopy(scene.get("background_planes", [])) if isinstance(scene.get("background_planes", []), list) else []
@@ -166,7 +169,7 @@ def _action_planes_duplicate(
 
 
 def _action_planes_remove(
-    window: Any,
+    window: EditorWindow,
     get_selected_plane_id: Callable[[Any], str],
     get_plane_state: Callable[[Any], Any],
     apply_plane_update: Callable[[Any, dict[str, Any]], None],
@@ -177,8 +180,8 @@ def _action_planes_remove(
     plane_id = get_selected_plane_id(window)
     if not plane_id:
         return
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene, dict):
         return
     before_planes = copy.deepcopy(scene.get("background_planes", [])) if isinstance(scene.get("background_planes", []), list) else []
@@ -200,7 +203,7 @@ def _action_planes_remove(
 
 
 def _action_planes_move(
-    window: Any,
+    window: EditorWindow,
     direction: str,
     get_selected_plane_id: Callable[[Any], str],
     apply_plane_update: Callable[[Any, dict[str, Any]], None],
@@ -211,8 +214,8 @@ def _action_planes_move(
     plane_id = get_selected_plane_id(window)
     if not plane_id:
         return
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene, dict):
         return
     before_planes = copy.deepcopy(scene.get("background_planes", [])) if isinstance(scene.get("background_planes", []), list) else []
@@ -271,7 +274,7 @@ def _reorder_planes_for_target_index(
 
 
 def _action_planes_move_to_index(
-    window: Any,
+    window: EditorWindow,
     index: int,
     get_selected_plane_id: Callable[[Any], str],
     apply_plane_update: Callable[[Any, dict[str, Any]], None],
@@ -282,8 +285,8 @@ def _action_planes_move_to_index(
     plane_id = get_selected_plane_id(window)
     if not plane_id:
         return
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene, dict):
         return
     before_planes = copy.deepcopy(scene.get("background_planes", [])) if isinstance(scene.get("background_planes", []), list) else []
@@ -311,7 +314,7 @@ def _action_planes_move_to_index(
 
 
 def _action_planes_move_top(
-    window: Any,
+    window: EditorWindow,
     get_selected_plane_id: Callable[[Any], str],
     apply_plane_update: Callable[[Any, dict[str, Any]], None],
     push_plane_command: Callable[[Any, str, list[dict[str, Any]], list[dict[str, Any]], dict[str, Any] | None], None],
@@ -327,13 +330,13 @@ def _action_planes_move_top(
 
 
 def _action_planes_move_bottom(
-    window: Any,
+    window: EditorWindow,
     get_selected_plane_id: Callable[[Any], str],
     apply_plane_update: Callable[[Any, dict[str, Any]], None],
     push_plane_command: Callable[[Any, str, list[dict[str, Any]], list[dict[str, Any]], dict[str, Any] | None], None],
 ) -> None:
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene, dict):
         return
     planes = scene.get("background_planes", [])
@@ -351,7 +354,7 @@ def _action_planes_move_bottom(
 
 
 def _action_planes_move_to_index_from_window(
-    window: Any,
+    window: EditorWindow,
     get_selected_plane_id: Callable[[Any], str],
     apply_plane_update: Callable[[Any, dict[str, Any]], None],
     push_plane_command: Callable[[Any, str, list[dict[str, Any]], list[dict[str, Any]], dict[str, Any] | None], None],
@@ -378,16 +381,16 @@ def _action_planes_move_to_index_from_window(
     )
 
 
-def _action_planes_move_up(window: Any, action_planes_move: Callable[[Any, str], None]) -> None:
+def _action_planes_move_up(window: EditorWindow, action_planes_move: Callable[[Any, str], None]) -> None:
     action_planes_move(window, "up")
 
 
-def _action_planes_move_down(window: Any, action_planes_move: Callable[[Any, str], None]) -> None:
+def _action_planes_move_down(window: EditorWindow, action_planes_move: Callable[[Any, str], None]) -> None:
     action_planes_move(window, "down")
 
 
 def _action_planes_toggle_repeat(
-    window: Any,
+    window: EditorWindow,
     axis: str,
     get_selected_plane_id: Callable[[Any], str],
     apply_plane_update: Callable[[Any, dict[str, Any]], None],
@@ -398,8 +401,8 @@ def _action_planes_toggle_repeat(
     plane_id = get_selected_plane_id(window)
     if not plane_id:
         return
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene, dict):
         return
     before_planes = copy.deepcopy(scene.get("background_planes", [])) if isinstance(scene.get("background_planes", []), list) else []
@@ -424,23 +427,23 @@ def _action_planes_toggle_repeat(
     )
 
 
-def _action_planes_toggle_repeat_x(window: Any, action_planes_toggle_repeat: Callable[[Any, str], None]) -> None:
+def _action_planes_toggle_repeat_x(window: EditorWindow, action_planes_toggle_repeat: Callable[[Any, str], None]) -> None:
     action_planes_toggle_repeat(window, "x")
 
 
-def _action_planes_toggle_repeat_y(window: Any, action_planes_toggle_repeat: Callable[[Any, str], None]) -> None:
+def _action_planes_toggle_repeat_y(window: EditorWindow, action_planes_toggle_repeat: Callable[[Any, str], None]) -> None:
     action_planes_toggle_repeat(window, "y")
 
 
 def _action_planes_select(
-    window: Any,
+    window: EditorWindow,
     direction: str,
     get_sorted_plane_ids: Callable[[dict[str, Any]], list[str]],
     get_selected_plane_id: Callable[[Any], str],
     get_plane_state: Callable[[Any], Any],
 ) -> None:
-    sc = getattr(window, "scene_controller", None)
-    scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(scene, dict):
         return
     plane_ids = get_sorted_plane_ids(scene)
@@ -463,9 +466,9 @@ def _action_planes_select(
         pass
 
 
-def _action_planes_select_prev(window: Any, action_planes_select: Callable[[Any, str], None]) -> None:
+def _action_planes_select_prev(window: EditorWindow, action_planes_select: Callable[[Any, str], None]) -> None:
     action_planes_select(window, "prev")
 
 
-def _action_planes_select_next(window: Any, action_planes_select: Callable[[Any, str], None]) -> None:
+def _action_planes_select_next(window: EditorWindow, action_planes_select: Callable[[Any, str], None]) -> None:
     action_planes_select(window, "next")

@@ -11,7 +11,7 @@ from engine.tilemap_batch_arcade import TilemapBatcher
 
 
 def _clear_tilemap_batching(self) -> None:
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     batcher = self._tilemap_batcher
     if batcher is not None:
@@ -24,7 +24,7 @@ def _clear_tilemap_batching(self) -> None:
 
 
 def _clear_tilemap_layers(self) -> None:
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     self._clear_tilemap_batching()
     for sprite_list in self._tilemap_background_layers:
@@ -50,7 +50,7 @@ def _clear_tilemap_layers(self) -> None:
 
 
 def _load_tilemap_layers(self, scene: Dict[str, Any], scene_dir: Path) -> None:
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     scene_controller_module._scene_load_apply_runtime.load_tilemap_layers(
         self,
@@ -102,7 +102,7 @@ def _apply_tilemap_world_bounds(self, instance: TilemapInstance) -> None:
 
 
 def _mark_tilemap_layer_dirty(self, layer_id: str) -> None:
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     state = self._tilemap_batch_state
     if state is None:
@@ -115,7 +115,7 @@ def _mark_tilemap_layer_dirty(self, layer_id: str) -> None:
 
 
 def invalidate_tilemap_batches(self) -> int:
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     count = 0
     if self._tilemap_batcher is not None:
@@ -134,7 +134,7 @@ def invalidate_tilemap_batches(self) -> int:
 
 
 def _mark_tilemap_tile_dirty(self, layer_id: str, col: int, row: int) -> None:
-    import engine.scene_controller as scene_controller_module
+    import engine.scene_controller_core as scene_controller_module
 
     state = self._tilemap_batch_state
     if state is None:

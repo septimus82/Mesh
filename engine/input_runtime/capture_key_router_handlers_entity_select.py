@@ -25,7 +25,7 @@ def _handle_entity_select_action(window: Any, action_id: str, snapshot: CaptureF
     if other_authoring_modes_active(window):
         return False
 
-    state = getattr(window, "entity_select_state", None)
+    state = window.entity_select_state
     if not isinstance(state, EntitySelectState):
         return False
 
@@ -33,7 +33,7 @@ def _handle_entity_select_action(window: Any, action_id: str, snapshot: CaptureF
     if not selected_ids and action_id not in ("capture.entity_select.paste",):
         return False
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
 
     if action_id == "capture.entity_select.delete":
         return _handle_entity_select_delete(window, state, selected_ids, sc)

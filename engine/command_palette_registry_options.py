@@ -6,7 +6,10 @@ on command wiring while preserving behavior through thin wrappers.
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 def _list_prefab_ids_from_assets_cached() -> tuple[str, ...]:
@@ -21,13 +24,13 @@ def _list_behaviour_names_cached() -> tuple[str, ...]:
     return _list_behaviour_names()
 
 
-def _default_get_authored_payload(window: Any) -> dict[str, Any] | None:
+def _default_get_authored_payload(window: EditorWindow) -> dict[str, Any] | None:
     from engine.command_palette_registry_selection import get_authored_payload  # noqa: PLC0415
 
     return get_authored_payload(window)
 
 
-def _default_get_selection_ids_and_primary(window: Any) -> tuple[list[str], str]:
+def _default_get_selection_ids_and_primary(window: EditorWindow) -> tuple[list[str], str]:
     from engine.command_palette_registry_selection import get_selection_ids_and_primary  # noqa: PLC0415
 
     return get_selection_ids_and_primary(window)

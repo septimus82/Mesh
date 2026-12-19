@@ -11,10 +11,8 @@ from tests.utils.args_factory import make_audit_trend_args
 
 class TestAuditTrend(unittest.TestCase):
     def setUp(self):
-        temp_root = Path("artifacts/test_tmp")
-        temp_root.mkdir(parents=True, exist_ok=True)
-        self._temp_dir = tempfile.TemporaryDirectory(dir=temp_root)
-        self.test_dir = Path(self._temp_dir.name)
+        self._temp_dir = tempfile.TemporaryDirectory()  # (not under the checkout's artifacts/: D-07)
+        self.test_dir = Path(self._temp_dir.name).resolve()  # absolute: the test changes into it (3.11 gives relative)
         self._old_cwd = Path.cwd()
         os.chdir(self.test_dir)
 

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING
 
 from engine.swallowed_exceptions import _log_swallow
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 @dataclass
@@ -28,8 +31,8 @@ class EntitySelectState:
         self.selected_ids = list(self.selected_ids or [])
 
 
-def _get_tilemap_dims(window: Any) -> tuple[int, int, int, int] | None:
-    sc = getattr(window, "scene_controller", None)
+def _get_tilemap_dims(window: EditorWindow) -> tuple[int, int, int, int] | None:
+    sc = window.scene_controller
     instance = getattr(sc, "tilemap_instance", None) if sc is not None else None
     if instance is not None:
         mw, mh = getattr(instance, "map_size", (None, None))
@@ -49,7 +52,7 @@ def _get_tilemap_dims(window: Any) -> tuple[int, int, int, int] | None:
     return None
 
 
-def snap_world_to_tile_center(window: Any, *, world_x: float, world_y: float) -> tuple[float, float] | None:
+def snap_world_to_tile_center(window: EditorWindow, *, world_x: float, world_y: float) -> tuple[float, float] | None:
     dims = _get_tilemap_dims(window)
     if dims is None:
         return None
@@ -63,7 +66,7 @@ def snap_world_to_tile_center(window: Any, *, world_x: float, world_y: float) ->
     return snapped_x, snapped_y
 
 
-def other_authoring_modes_active(window: Any) -> bool:
+def other_authoring_modes_active(window: EditorWindow) -> bool:
     if bool(getattr(getattr(window, "tile_paint_state", None), "enabled", False)):
         return True
 
@@ -91,7 +94,7 @@ def selection_sorted_unique(ids: list[str]) -> list[str]:
     return out
 
 
-def set_selection(window: Any, state: EntitySelectState, ids: list[str], *, primary_id: str | None = None) -> None:
+def set_selection(window: EditorWindow, state: EntitySelectState, ids: list[str], *, primary_id: str | None = None) -> None:
     ids = selection_sorted_unique(list(ids or []))
     state.selected_ids = ids
     if primary_id is not None and isinstance(primary_id, str) and primary_id.strip() and primary_id in ids:
@@ -99,14 +102,14 @@ def set_selection(window: Any, state: EntitySelectState, ids: list[str], *, prim
     else:
         state.primary_id = ids[0] if ids else None
     setattr(window, "authoring_selected_entity_id", state.primary_id)
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     session = getattr(editor, "session", None) if editor is not None else None
     setter = getattr(session, "set_authoring_selected_active", None) if session is not None else None
     if callable(setter):
         setter(bool(state.primary_id))
 
 
-def toggle_selected(window: Any, state: EntitySelectState, entity_id: str, *, make_primary: bool = True) -> None:
+def toggle_selected(window: EditorWindow, state: EntitySelectState, entity_id: str, *, make_primary: bool = True) -> None:
     entity_id = str(entity_id or "").strip()
     if not entity_id:
         return
@@ -119,7 +122,7 @@ def toggle_selected(window: Any, state: EntitySelectState, entity_id: str, *, ma
     set_selection(window, state, ids, primary_id=(entity_id if make_primary else None))
 
 
-def add_selected(window: Any, state: EntitySelectState, entity_id: str, *, make_primary: bool = True) -> None:
+def add_selected(window: EditorWindow, state: EntitySelectState, entity_id: str, *, make_primary: bool = True) -> None:
     entity_id = str(entity_id or "").strip()
     if not entity_id:
         return
@@ -150,8 +153,8 @@ def update_drag_rect(state: EntitySelectState, *, world_x: float, world_y: float
         state.drag_rect_moved = True
 
 
-def iter_entity_ids_in_world_rect(window: Any, rect_world: tuple[float, float, float, float]) -> list[str]:
-    sc = getattr(window, "scene_controller", None)
+def iter_entity_ids_in_world_rect(window: EditorWindow, rect_world: tuple[float, float, float, float]) -> list[str]:
+    sc = window.scene_controller
     sprites = getattr(sc, "all_sprites", None) if sc is not None else None
     if not isinstance(sprites, list):
         sprites = list(sprites) if sprites is not None else []
@@ -177,7 +180,7 @@ def iter_entity_ids_in_world_rect(window: Any, rect_world: tuple[float, float, f
     return selection_sorted_unique(ids)
 
 
-def get_duplicate_offset(window: Any) -> tuple[float, float]:
+def get_duplicate_offset(window: EditorWindow) -> tuple[float, float]:
     """
     Return (dx, dy) for duplicating entities.
 
@@ -185,7 +188,7 @@ def get_duplicate_offset(window: Any) -> tuple[float, float]:
     - If snap-to-tile is enabled and tile dims are available, use (tile_w, tile_h).
     """
     default = (16.0, 16.0)
-    if not bool(getattr(window, "entity_snap_to_tile", False)):
+    if not bool(window.entity_snap_to_tile):
         return default
     dims = _get_tilemap_dims(window)
     if dims is None:

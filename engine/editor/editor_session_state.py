@@ -4,13 +4,16 @@ import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine import json_io
 from engine.logging_tools import get_logger
 from engine.path_norm import normalize_scene_path
 from engine.repo_root import get_repo_root
 from engine.swallowed_exceptions import _log_swallow
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 _LOG = get_logger(__name__)
 
@@ -195,7 +198,7 @@ def capture_camera_state_for_editor(editor: Any) -> dict[str, float] | None:
     return capture_camera_state_for_window(window)
 
 
-def capture_camera_state_for_window(window: Any) -> dict[str, float] | None:
+def capture_camera_state_for_window(window: EditorWindow) -> dict[str, float] | None:
     center = _read_camera_center(window)
     zoom = _read_camera_zoom(window)
     if center is None or zoom is None:
@@ -211,7 +214,7 @@ def apply_camera_state_for_editor(editor: Any, camera_state: Any) -> bool:
     return apply_camera_state_for_window(window, camera_state)
 
 
-def apply_camera_state_for_window(window: Any, camera_state: Any) -> bool:
+def apply_camera_state_for_window(window: EditorWindow, camera_state: Any) -> bool:
     parsed = _coerce_camera_state(camera_state)
     if parsed is None:
         return False
@@ -219,7 +222,7 @@ def apply_camera_state_for_window(window: Any, camera_state: Any) -> bool:
     y = parsed["y"]
     zoom = parsed["zoom"]
     applied = False
-    setter = getattr(window, "set_camera_zoom_target", None)
+    setter = window.set_camera_zoom_target
     if callable(setter):
         try:
             setter(zoom, speed=999.0)
@@ -228,7 +231,7 @@ def apply_camera_state_for_window(window: Any, camera_state: Any) -> bool:
             _log_swallow("EDIT-001", "engine/editor/editor_session_state.py pass-only blanket swallow")
             pass
     if not applied:
-        zoom_state = getattr(getattr(window, "camera_controller", None), "zoom_state", None)
+        zoom_state = getattr(window.camera_controller, "zoom_state", None)
         if zoom_state is not None:
             try:
                 setattr(zoom_state, "current", zoom)
@@ -343,7 +346,7 @@ def _prune_camera_entries(
     return pruned_map, pruned_order
 
 
-def _read_camera_center(window: Any) -> tuple[float, float] | None:
+def _read_camera_center(window: EditorWindow) -> tuple[float, float] | None:
     getter = getattr(window, "get_camera_center", None)
     if callable(getter):
         try:
@@ -366,9 +369,9 @@ def _read_camera_center(window: Any) -> tuple[float, float] | None:
     return None
 
 
-def _read_camera_zoom(window: Any) -> float | None:
+def _read_camera_zoom(window: EditorWindow) -> float | None:
     try:
-        zoom_state = getattr(getattr(window, "camera_controller", None), "zoom_state", None)
+        zoom_state = getattr(window.camera_controller, "zoom_state", None)
         if zoom_state is not None:
             zoom = _coerce_float(getattr(zoom_state, "current", None))
             if zoom is not None:

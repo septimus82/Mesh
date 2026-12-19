@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from engine import savegame
+import os
+from typing import TYPE_CHECKING, Any, Protocol, cast
+
 from engine.action_runtime.constants import ActionHandler
 from engine.constants import (
     EVENT_INVENTORY_OVERLAY_CLOSED,
@@ -8,60 +10,100 @@ from engine.constants import (
     EVENT_QUEST_LOG_CLOSED,
     EVENT_QUEST_LOG_OPENED,
 )
+from engine.dpi_bootstrap import native_pixels_active
 from engine.swallowed_exceptions import _log_swallow
 from engine.ui import maybe_enqueue_lighting_toggle_tip
+from engine.window_pause import set_paused
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
+    from engine.game import GameWindow
+
+
+class _LaunchModeWindow(Protocol):
+    """The two window members the launch-mode predicates below read (by ``getattr``: they take a ``None`` window)."""
+
+    editor_controller: Any
+    engine_config: Any
 
 
 def _noop(_window: object) -> None:
     return
 
 
-def _toggle_editor(window: object) -> None:
+def legacy_editor_allowed(window: _LaunchModeWindow | None) -> bool:
+    """Whether F4 may open the legacy editor in this window. Mesh Studio is the editor: a game launch (``mesh play``,
+    a standalone game) doesn't drop into the legacy editor unless asked for with ``MESH_LEGACY_EDITOR=1``. An editor
+    launch (``mesh edit`` on a project without a world) keeps it, and an open editor can always be left. Never in a
+    native-pixels game process (engine.dpi_bootstrap): the editor is laid out DPI-unaware only."""
+    if native_pixels_active():
+        return False
     editor = getattr(window, "editor_controller", None)
+    if editor is not None and (bool(getattr(editor, "active", False))
+                               or bool(getattr(getattr(editor, "play_session", None), "is_playing", False))):
+        return True
+    if os.environ.get("MESH_LEGACY_EDITOR") == "1":
+        return True
+    return getattr(getattr(window, "engine_config", None), "_mesh_launch_mode", None) == "editor"
+
+
+def dev_tools_allowed(window: _LaunchModeWindow | None) -> bool:
+    """Whether the developer tools are on: the console and Shift+F3 debug mode, and the scene saving, painting and
+    capture it unlocks. A game as players run it (``main.py``, an export) has none: they overwrote the game's files
+    (#664). A dev launch keeps them: ``mesh play`` (launch mode "play"), and wherever the legacy editor is allowed."""
+    mode = getattr(getattr(window, "engine_config", None), "_mesh_launch_mode", None)
+    return mode == "play" or legacy_editor_allowed(window)
+
+
+def _toggle_editor(window: BehaviourWindow) -> None:
+    editor = window.editor_controller
     toggle = getattr(editor, "toggle", None) if editor is not None else None
-    if callable(toggle):
+    if callable(toggle) and legacy_editor_allowed(window):
         toggle()
 
 
-def _toggle_help(window: object) -> None:
-    pause_menu = getattr(window, "pause_menu", None)
+def _toggle_help(window: BehaviourWindow) -> None:
+    pause_menu = window.pause_menu
     if pause_menu is not None and bool(getattr(pause_menu, "visible", False)):
         return
-    ui = getattr(window, "ui_controller", None)
+    ui = window.ui_controller
     if ui is not None:
         is_quest_log_visible = getattr(ui, "is_quest_log_visible", None)
         if callable(is_quest_log_visible) and is_quest_log_visible():
             return
-    overlay = getattr(window, "help_overlay", None)
+    overlay = window.help_overlay
     toggle = getattr(overlay, "toggle", None) if overlay is not None else None
     if callable(toggle):
         toggle()
 
 
-def _toggle_variant_picker(window: object) -> None:
-    overlay = getattr(window, "variant_picker_overlay", None)
+def _toggle_dev_overlay(window: BehaviourWindow, name: str) -> None:
+    """The variant picker and the scene/world browser warp the player to any world or room: a developer launch only
+    (S1 D4). (It never opens in a game launch, so there is nothing to close there; Esc closes either.)"""
+    overlay = getattr(window, name, None)
+    toggle = getattr(overlay, "toggle", None) if overlay is not None else None
+    if callable(toggle) and dev_tools_allowed(window):
+        toggle()
+
+
+def _toggle_variant_picker(window: BehaviourWindow) -> None:
+    _toggle_dev_overlay(window, "variant_picker_overlay")
+
+
+def _toggle_inspector(window: BehaviourWindow) -> None:
+    overlay = window.inspector_overlay
     toggle = getattr(overlay, "toggle", None) if overlay is not None else None
     if callable(toggle):
         toggle()
 
 
-def _toggle_inspector(window: object) -> None:
-    overlay = getattr(window, "inspector_overlay", None)
-    toggle = getattr(overlay, "toggle", None) if overlay is not None else None
-    if callable(toggle):
-        toggle()
+def _toggle_dev_browser(window: BehaviourWindow) -> None:
+    _toggle_dev_overlay(window, "dev_browser_overlay")
 
 
-def _toggle_dev_browser(window: object) -> None:
-    overlay = getattr(window, "dev_browser_overlay", None)
-    toggle = getattr(overlay, "toggle", None) if overlay is not None else None
-    if callable(toggle):
-        toggle()
-
-
-def _toggle_quest_log(window: object) -> None:
-    toggle = getattr(window, "toggle_quest_log", None)
-    emitter = getattr(window, "emit_signal", None)
+def _toggle_quest_log(window: BehaviourWindow) -> None:
+    toggle = window.toggle_quest_log
+    emitter = window.emit_signal
     if callable(toggle):
         visible = bool(toggle())
         if callable(emitter):
@@ -69,9 +111,9 @@ def _toggle_quest_log(window: object) -> None:
             emitter(event_type, visible=visible)
 
 
-def _toggle_inventory(window: object) -> None:
-    toggle = getattr(window, "toggle_inventory_overlay", None)
-    emitter = getattr(window, "emit_signal", None)
+def _toggle_inventory(window: BehaviourWindow) -> None:
+    toggle = window.toggle_inventory_overlay
+    emitter = window.emit_signal
     if callable(toggle):
         visible = bool(toggle())
         if callable(emitter):
@@ -79,44 +121,44 @@ def _toggle_inventory(window: object) -> None:
             emitter(event_type, visible=visible)
 
 
-def _toggle_character(window: object) -> None:
-    toggle = getattr(window, "toggle_character_panel", None)
+def _toggle_character(window: BehaviourWindow) -> None:
+    toggle = window.toggle_character_panel
     if callable(toggle):
         toggle()
 
 
-def _toggle_shadowmask(window: object) -> None:
-    lighting = getattr(window, "lighting", None)
+def _toggle_shadowmask(window: BehaviourWindow) -> None:
+    lighting = window.lighting
     toggle = getattr(lighting, "toggle_shadowmask", None)
     if callable(toggle):
         enabled = toggle()
         state = "ON" if enabled else "OFF"
 
-        hud = getattr(window, "player_hud", None)
+        hud = window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None)
         if callable(enqueue):
             enqueue(f"Lighting: Shadow mask {state}")
             maybe_enqueue_lighting_toggle_tip(window)
 
 
-def _toggle_shadowcast_debug(window: object) -> None:
-    lighting = getattr(window, "lighting", None)
+def _toggle_shadowcast_debug(window: BehaviourWindow) -> None:
+    lighting = window.lighting
     toggle = getattr(lighting, "toggle_shadowcast_debug", None)
     if callable(toggle):
         enabled = toggle()
         state = "ON" if enabled else "OFF"
 
-        hud = getattr(window, "player_hud", None)
+        hud = window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None)
         if callable(enqueue):
             enqueue(f"Lighting: Debug rays {state}")
             maybe_enqueue_lighting_toggle_tip(window)
 
 
-def _toggle_pause_menu(window: object) -> None:
-    paused = not bool(getattr(window, "paused", False))
-    setattr(window, "paused", paused)
-    pause_menu = getattr(window, "pause_menu", None)
+def _toggle_pause_menu(window: BehaviourWindow) -> None:
+    paused = not bool(window.paused)
+    set_paused(cast("GameWindow", window), paused, "toggle_pause_menu action")
+    pause_menu = window.pause_menu
     toggle = getattr(pause_menu, "toggle", None) if pause_menu is not None else None
     if callable(toggle):
         toggle()
@@ -126,13 +168,13 @@ def _toggle_pause_menu(window: object) -> None:
         except Exception:  # noqa: BLE001  # REASON: pause menu stubs may reject visible assignment and should not break toggle flow
             _log_swallow("REGI-001", "engine/action_runtime/registry.py pass-only blanket swallow")
             pass
-    logger = getattr(window, "console_log", None)
+    logger = window.console_log
     if callable(logger):
         logger("Game Paused" if paused else "Game Resumed")
 
 
-def _editor_if_active(window: object, method_name: str) -> None:
-    editor = getattr(window, "editor_controller", None)
+def _editor_if_active(window: BehaviourWindow, method_name: str) -> None:
+    editor = window.editor_controller
     if editor is None or not getattr(editor, "active", False):
         return
     method = getattr(editor, method_name, None)
@@ -140,9 +182,9 @@ def _editor_if_active(window: object, method_name: str) -> None:
         method()
 
 
-def _save_game_action(window: object) -> None:
-    manager = getattr(window, "save_manager", None)
-    hud = getattr(window, "player_hud", None)
+def _save_game_action(window: BehaviourWindow) -> None:
+    manager = window.save_manager
+    hud = window.player_hud
 
     if manager is None:
         return
@@ -154,39 +196,20 @@ def _save_game_action(window: object) -> None:
             hud.enqueue_toast("Save Failed")
 
 
-def _quickload_action(window: object) -> None:
-    manager = getattr(window, "save_manager", None)
-    hud = getattr(window, "player_hud", None)
+def _quickload_action(window: BehaviourWindow) -> None:
+    manager = window.save_manager
+    hud = window.player_hud
 
     if manager is None:
         return
 
     slot = "quicksave"
     # load_game returns True on success, False on failure (e.g. file not found)
-    if not manager.load_game(slot):
+    from engine.game_runtime.scene_flow import continue_game  # noqa: PLC0415
+
+    if not continue_game(manager, slot):
         if hud and hasattr(hud, "enqueue_toast"):
             hud.enqueue_toast("No Save Found")
-
-
-def _quick_save_snapshot_action(window: object) -> None:
-    hud = getattr(window, "player_hud", None)
-
-    ok = savegame.save_quick_snapshot(window)
-    if not ok and hud and hasattr(hud, "enqueue_toast"):
-        hud.enqueue_toast("Snapshot Save Failed")
-
-
-def _quick_load_snapshot_action(window: object) -> None:
-    hud = getattr(window, "player_hud", None)
-
-    ok = savegame.load_quick_snapshot(window)
-    if not ok:
-        if hud and hasattr(hud, "enqueue_toast"):
-            hud.enqueue_toast("No Snapshot Found")
-        return
-
-    if hud and hasattr(hud, "enqueue_toast"):
-        hud.enqueue_toast("Loaded snapshot")
 
 
 def build_actions() -> dict[str, ActionHandler]:
@@ -197,6 +220,7 @@ def build_actions() -> dict[str, ActionHandler]:
         "move_left": _noop,
         "move_right": _noop,
         "interact": _noop,
+        "interact_next": _noop,  # (PlayerController cycles E's target: engine.interaction.cycle_interaction)
         "attack": _noop,
         # UI toggles.
         "show_quests": _toggle_quest_log,
@@ -218,8 +242,9 @@ def build_actions() -> dict[str, ActionHandler]:
         # Save/Load
         "save_game": lambda w: _save_game_action(w),
         "quickload_last_save": lambda w: _quickload_action(w),
-        "quick_save": lambda w: _quick_save_snapshot_action(w),
-        "quick_load": lambda w: _quick_load_snapshot_action(w),
+        # (D2: the quicksave slot, as F5 and F9 save and load it; quick.json is an older save, read only)
+        "quick_save": lambda w: _save_game_action(w),
+        "quick_load": lambda w: _quickload_action(w),
     }
 
 
@@ -285,7 +310,7 @@ def list_actions() -> list[str]:
     return sorted(get_actions().keys())
 
 
-def dispatch_action(window: object, action_name: str) -> bool:
+def dispatch_action(window: BehaviourWindow, action_name: str) -> bool:
     handler = get_actions().get(str(action_name))
     if handler is None:
         return False

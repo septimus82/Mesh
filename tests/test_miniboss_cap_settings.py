@@ -12,7 +12,7 @@ class _DeterministicRng:
         return items[0]
 
 
-@patch("engine.scene_controller.get_prefab_manager")
+@patch("engine.scene_controller_core.get_prefab_manager")
 def test_mini_boss_separate_cap_does_not_consume_elite_cap(mock_pm) -> None:
     from engine.scene_controller import SceneController
 
@@ -55,7 +55,7 @@ def test_mini_boss_separate_cap_does_not_consume_elite_cap(mock_pm) -> None:
 
     mock_pm.return_value.get_prefab.side_effect = get_prefab
 
-    with patch("engine.scene_controller.random.Random", _DeterministicRng):
+    with patch("engine.scene_controller_core.random.Random", _DeterministicRng):
         controller._resolve_budgeted_spawns(scene_data, encounter_set, theme)
 
     entities = scene_data["entities"]
@@ -64,7 +64,7 @@ def test_mini_boss_separate_cap_does_not_consume_elite_cap(mock_pm) -> None:
     assert sum(1 for e in entities if e.get("prefab_id") == "elite_enemy") == 3
 
 
-@patch("engine.scene_controller.get_prefab_manager")
+@patch("engine.scene_controller_core.get_prefab_manager")
 def test_allow_mini_bosses_false_blocks_only_mini_boss(mock_pm) -> None:
     from engine.scene_controller import SceneController
 
@@ -105,7 +105,7 @@ def test_allow_mini_bosses_false_blocks_only_mini_boss(mock_pm) -> None:
 
     mock_pm.return_value.get_prefab.side_effect = get_prefab
 
-    with patch("engine.scene_controller.random.Random", _DeterministicRng):
+    with patch("engine.scene_controller_core.random.Random", _DeterministicRng):
         controller._resolve_budgeted_spawns(scene_data, encounter_set, theme)
 
     entities = scene_data["entities"]

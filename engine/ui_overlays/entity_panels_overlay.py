@@ -37,8 +37,8 @@ class EntityPanelsOverlay(UIElement):
         from ..editor.editor_dock_query import get_effective_dock_widths
         from ..editor.editor_shell_layout import TAB_HEADER_HEIGHT, compute_editor_shell_layout
 
-        window_w = int(getattr(self.window, "width", 1280) or 1280)
-        window_h = int(getattr(self.window, "height", 720) or 720)
+        window_w = int(self.window.width or 1280)
+        window_h = int(self.window.height or 720)
         left_w, right_w = get_effective_dock_widths(controller, window_w)
         layout = compute_editor_shell_layout(window_w, window_h, left_w, right_w)
         dock_rect = layout.left_dock

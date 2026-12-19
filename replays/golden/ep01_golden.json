@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 43,
+    "event_count": 49,
     "snapshot_count": 16,
     "world_digest_count": 16
   },
-  "expected_event_digest": "8e7b0218a8e3c44708c5de3a0bd5d5cc27d8e5755966713d77e2ab0bf5be61f7",
-  "expected_final_state_digest": "375e625906d849c5e159a5970ced576cabbe30fff3dbdbcca80c618cb41dc972",
-  "expected_world_digest": "1b443f41a9b7ceeecd163d4a26775138058d27d63cfa2e4ca96e05ac7c68517a",
+  "expected_event_digest": "8f93209e57abf4a21903f7e086a7e245acabd1f2a40d632d77356b8fc2f8c930",
+  "expected_final_state_digest": "a18dd8a9989fac5ff61ab803def58f6716bef33c1a3e50e4619cc121f7386169",
+  "expected_world_digest": "f57b32e9d432b937d2f844b2860179e3f85a6f8edc34f5ec4b4d274b7e971579",
   "id": "ep01",
   "run_determinism": {
     "digests_match": true,
@@ -16,8 +16,8 @@
   "run_ok": true,
   "sample": {
     "events_first": [
+      "scene_loaded",
       "ep01_entered",
-      "action_list_started",
       "action_list_started"
     ],
     "events_last": [
@@ -26,17 +26,17 @@
       "action_list_completed"
     ],
     "world_digests_first": [
-      "568bf56b3e025d6c09e8267812f9cb1716576c3c95fe8390fdc60293e7e8c3c0",
-      "1515a22d0a4bc1342c5b21fbda79f94765f87d96ca1d5640443e6e8cfd0665a3",
-      "e2942d8ca70a7855b6787f0782c116079566263176fa38a234ac6d8d83191236"
+      "891bdce8e36e79d6c2d4bd752fdb8c9fe9c3c71a3ebf0e1b8d597195bbc9e147",
+      "05e63004d21bf2b78972c6e531ba7fa48de104c8fe6479cf9f2e5f673aac2abb",
+      "e9a738df31122d4b0c1c92e7378952130abc8ade3dcb2c1af15f7754cda5b42b"
     ],
     "world_digests_last": [
-      "665550595aa95bb2ffb6a78abb028cbf01a095c2218978b28e5b7abb6abf28d1",
-      "cd8500d3d729336eaf008d325e8a9b87f01fa109d8b1ac965c6bec198c94dcbf",
-      "3e0f3c4f6c993c2ea8b0b4540f88bf479f83597389664fe8a18ec5c53da6705d"
+      "0cb6e2420cacf1c2eb5ac6cb3beab0dc77056c80891cefce558dd0e54d7ac6b1",
+      "a81ee55282e8f56830ddb4413413ebbb6fa86bb01cb1776a00d0fd3a389ecd8d",
+      "abcab6e091b96c197e83d93014ddb81854cb74ca6343b1200160d58610dcc274"
     ]
   },
   "scene": "scenes/episode_01_intro.json",
-  "schema_version": 1,
+  "schema_version": 2,
   "script": "replays/ep01.json"
 }

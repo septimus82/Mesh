@@ -5,11 +5,11 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
-import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from engine import project_context
 from engine.swallowed_exceptions import _log_swallow
 
 from .legacy.dispatch import build_parser as _build_parser
@@ -308,12 +308,8 @@ def _handle_doctor_assets(args: argparse.Namespace) -> int:
 
 @contextlib.contextmanager
 def _pushd(path: Path):
-    prev = Path.cwd()
-    os.chdir(path)
-    try:
+    with project_context.working_in(path):
         yield
-    finally:
-        os.chdir(prev)
 
 
 def _verify_all_invalid_args() -> int:

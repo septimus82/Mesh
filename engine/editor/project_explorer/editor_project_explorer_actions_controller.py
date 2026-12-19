@@ -39,7 +39,9 @@ class EditorProjectExplorerActionsController:
         paths = self._editor.project_explorer.selected_paths(self._editor._project_explorer_selectable_rows())
         if not paths:
             return False
-        self._editor._file_ops_ctl.delete_selected_paths(paths)
+        # Edit > Delete, the palette's "Delete Selected" and the Project panel's Del all end here: the one safe delete
+        # (confirmation dialog, references cleared, files kept in .mesh_trash), never a direct unlink (#631).
+        self._editor._file_ops_ctl.request_safe_delete_refactor(paths)
         return True
 
     def get_display_rows(self) -> list[Any]:
@@ -144,8 +146,8 @@ class EditorProjectExplorerActionsController:
             compute_project_explorer_layout,
         )
 
-        window_w = int(getattr(self._editor.window, "width", 1280) or 1280)
-        window_h = int(getattr(self._editor.window, "height", 720) or 720)
+        window_w = int(self._editor.window.width or 1280)
+        window_h = int(self._editor.window.height or 720)
         left_w, right_w = get_effective_dock_widths(self._editor, window_w)
 
         layout = compute_editor_shell_layout(window_w, window_h, left_w, right_w)
@@ -244,8 +246,8 @@ class EditorProjectExplorerActionsController:
             format_project_row_label,
         )
 
-        window_w = int(getattr(self._editor.window, "width", 1280) or 1280)
-        window_h = int(getattr(self._editor.window, "height", 720) or 720)
+        window_w = int(self._editor.window.width or 1280)
+        window_h = int(self._editor.window.height or 720)
         left_w, right_w = get_effective_dock_widths(self._editor, window_w)
         layout = compute_editor_shell_layout(window_w, window_h, left_w, right_w)
         dock = layout.left_dock
@@ -320,8 +322,8 @@ class EditorProjectExplorerActionsController:
             display_index_from_selectable_index,
         )
 
-        window_w = int(getattr(self._editor.window, "width", 1280) or 1280)
-        window_h = int(getattr(self._editor.window, "height", 720) or 720)
+        window_w = int(self._editor.window.width or 1280)
+        window_h = int(self._editor.window.height or 720)
         left_w, right_w = get_effective_dock_widths(self._editor, window_w)
 
         layout = compute_editor_shell_layout(window_w, window_h, left_w, right_w)
@@ -400,7 +402,7 @@ class EditorProjectExplorerActionsController:
         # Switch to Project tab
         self._editor.dock.set_left_tab("Project", force=True)
 
-        window_h = int(getattr(self._editor.window, "height", 720) or 720)
+        window_h = int(self._editor.window.height or 720)
         # Approximate viewport height (dock space)
         viewport_h = max(300, window_h - 100)
 
@@ -426,7 +428,7 @@ class EditorProjectExplorerActionsController:
 
     def get_current_scene_path(self) -> str | None:
         """Get the path of the currently loaded scene."""
-        scene_controller = getattr(self._editor.window, "scene_controller", None)
+        scene_controller = self._editor.window.scene_controller
         if scene_controller is None:
             return None
         scene_path = getattr(scene_controller, "current_scene_path", None)
@@ -500,9 +502,6 @@ class EditorProjectExplorerActionsController:
 
     def prompt_move_destination(self, on_confirm) -> bool:
         """Prompt for destination folder and call on_confirm with selected path."""
-        handler = getattr(self._editor.window, "project_explorer_move_prompt", None)
-        if callable(handler):
-            return bool(handler(on_confirm))
         self._emit_feedback("Safe Move: Select specific folder logic pending UI", severity="warning")
         return False
 

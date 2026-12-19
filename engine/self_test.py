@@ -57,7 +57,7 @@ class _DummySceneController:
     """Stubbed scene controller with minimal state."""
 
     def __init__(self) -> None:
-        self._loaded_scene_data: dict[str, Any] = {}
+        self.loaded_scene_data: dict[str, Any] = {}
         self.all_sprites: optional_arcade.arcade.SpriteList = optional_arcade.arcade.SpriteList()
 
     def queue_scene_change(self, *_args: Any, **_kwargs: Any) -> None:  # pragma: no cover - trivial

@@ -15,6 +15,8 @@ from tests._dock_stub import make_dock_stub
 from tests._search_stub import attach_search_stub
 from tests._session_stub import make_session_stub
 
+pytestmark = pytest.mark.usefixtures("editor_ui_state_in_tmp")  # (its editors save UI state: D-07)
+
 
 class PanelsStub:
     def __init__(self) -> None:

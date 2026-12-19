@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..events import MeshEventBus
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -38,14 +41,14 @@ class SceneExit(Behaviour):
         "target_spawn": ParamDef(str, default="", description="Target spawn id."),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self._listen_event: str = self.config.get("listen_event", "use_exit") or "use_exit"
         self._target_scene: str = self.config.get("target_scene", "") or ""
         self._target_spawn: str | None = self.config.get("target_spawn", "") or None
 
         self._subscription = None
-        bus = getattr(window, "event_bus", None)
+        bus = window.event_bus
         if bus is not None and isinstance(bus, MeshEventBus) and self._listen_event:
             self._subscription = bus.subscribe(self._listen_event, self._on_event)
 
@@ -56,20 +59,15 @@ class SceneExit(Behaviour):
         if callable(queue):
             queue(self._target_scene, spawn_id=self._target_spawn)
             return
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if scene_controller is None:
             return
         scene_controller.queue_scene_change(self._target_scene, self._target_spawn)
 
     def on_destroy(self) -> None:
-        bus = getattr(self.window, "event_bus", None)
-        if bus is not None and self._subscription is not None:
-            try:
-                bus.unsubscribe(self._subscription)
-            except Exception as exc:  # noqa: BLE001  # REASON: teardown unsubscribe failures should not block scene exit cleanup
-                if not getattr(self, "_mesh_unsubscribe_error_logged", False):
-                    print(f"[Mesh][SceneExit] ERROR unsubscribing: {exc}")
-                    setattr(self, "_mesh_unsubscribe_error_logged", True)
+        unsubscribe, self._subscription = self._subscription, None
+        if unsubscribe is not None:
+            unsubscribe()  # the callable MeshEventBus.subscribe returned (the bus has no unsubscribe method)
         on_destroy = getattr(super(), "on_destroy", None)
         if callable(on_destroy):
             on_destroy()

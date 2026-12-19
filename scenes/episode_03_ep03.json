@@ -77,15 +77,22 @@
               "type": "emit_event"
             }
           ],
+          "forbid_flags": [
+            "ep03.entered"
+          ],
           "listen_events": [
             "ep03_entered"
           ]
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep03_intro",
+          "listen_event": "ep03_intro_start"
         }
       },
       "id": "episode_03_ep03_intro_start_ctrl",
       "layer": "background",
       "name": "Episode03IntroStart",
-      "prefab_id": "ep03_controller",
+      "prefab_id": "ep03_cutscene_controller",
       "x": 0.0,
       "y": 0.0
     },
@@ -443,13 +450,18 @@
           ],
           "require_flags": [
             "ep03.solved"
-          ]
+          ],
+          "run_once": true
+        },
+        "CutsceneTrigger": {
+          "cutscene_id": "ep03_outro",
+          "listen_event": "ep03_outro_start"
         }
       },
       "id": "episode_03_ep03_outro_ctrl",
       "layer": "background",
       "name": "Episode03OutroController",
-      "prefab_id": "ep03_controller",
+      "prefab_id": "ep03_cutscene_controller",
       "x": 0.0,
       "y": 0.0
     },

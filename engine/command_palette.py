@@ -15,9 +15,13 @@ import functools
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable, TypedDict
+from typing import TYPE_CHECKING, Any, Callable, Iterable, TypedDict
 
+from engine.paths import on_project_changed
 from engine.swallowed_exceptions import _log_swallow
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 @functools.lru_cache(maxsize=1)
@@ -47,6 +51,12 @@ def _list_prefab_ids_from_assets() -> tuple[str, ...]:
             if isinstance(pid, str) and pid.strip():
                 ids.append(pid.strip())
     return tuple(sorted(set(ids)))
+
+
+@on_project_changed
+def clear_prefab_ids() -> None:
+    """Another project has its own prefabs (#719)."""
+    _list_prefab_ids_from_assets.cache_clear()
 
 
 def _list_behaviour_names() -> tuple[str, ...]:
@@ -243,7 +253,7 @@ DEFAULT_COMMAND_DEFS: tuple[_CommandDef, ...] = (
         "is_enabled": "enabled_always",
         "prompt": None,
         "action": "action_toggle_palette_mode",
-        "hotkey_hint": "F3",
+        "hotkey_hint": "Ctrl+F3",
     },
     {
         "id": "mode.capture.toggle",
@@ -857,7 +867,7 @@ DEFAULT_COMMAND_DEFS: tuple[_CommandDef, ...] = (
 # build_default_commands - Converts definitions to CommandSpec instances
 # ---------------------------------------------------------------------------
 
-def build_default_commands(window: Any) -> list[CommandSpec]:
+def build_default_commands(window: EditorWindow) -> list[CommandSpec]:
     """Build the list of default command palette commands.
 
     This function converts the static command definitions in DEFAULT_COMMAND_DEFS

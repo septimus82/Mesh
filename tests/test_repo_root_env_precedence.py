@@ -55,7 +55,11 @@ def test_cli_list_worlds_invalid_env_emits_deterministic_json_error(monkeypatch,
         env=env,
     )
     assert proc.returncode == 2
-    assert proc.stderr == ""
+    # stderr: only the caught error's one-line WARNING (C-02: a catch site's first error is logged), no traceback.
+    lines = proc.stderr.splitlines()
+    assert len(lines) == 1 and "Traceback" not in proc.stderr
+    assert lines[0].startswith("WARNING:engine.swallowed_exceptions:SWALLOW[LEGI-005] ")
+    assert "ValueError: MESH_REPO_ROOT is set but is not a directory" in lines[0]
     out = proc.stdout
     assert out.lstrip().startswith("{")
     payload = json.loads(out)

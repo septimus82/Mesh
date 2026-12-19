@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
 from dataclasses import dataclass
@@ -11,8 +12,9 @@ from typing import TYPE_CHECKING, Any
 import engine.optional_arcade as optional_arcade
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
+from engine.window_pause import set_paused
 
-from ._settings_data import SETTINGS_ROWS
+from ._settings_data import choice_text, cycle_choice, settings_rows, toast_settings_not_saved, toast_settings_saved
 from .common import (
     UIElement,
     _draw_rectangle_filled,
@@ -24,6 +26,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow
 
 logger = get_logger(__name__)
+
+_RESET_REFUSED = "Couldn't start a new game: the last game could not be cleared (see the log)"
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,7 @@ class ProjectBrowserLayout:
     selected_card: ProjectBrowserRect | None
     footer_x: float
     footer_y: float
+    first: int = 0  # the row the first card shows (more rows than fit: the ones around the selection)
 
 
 def compute_menu_panel_layout(
@@ -71,17 +76,27 @@ def compute_menu_panel_layout(
 ) -> ProjectBrowserLayout:
     panel_width = min(720.0, max(420.0, float(width) - 96.0))
     panel_height = min(520.0, max(360.0, float(height) - 112.0))
+    row_height = 52.0
+    gap = 10.0
+    first_row = 120.0  # below the title and subtitle
+    rows = max(0, int(item_count))
+    need = first_row + rows * (row_height + gap) - gap + 48.0  # the title, the cards, the footer's room below
+    if rows and need > panel_height:  # more rows than this window shows (Settings at 640 x 480: Milestone 21B.1)
+        panel_height = max(panel_height, min(need, float(height) - 16.0))  # use more of the window first,
+        first_row, gap = 100.0, 6.0  # then close up: the cards just under the subtitle, the rows nearer
+        pitch = (panel_height - first_row - 44.0 + gap) / rows
+        row_height = max(48.0, min(row_height, pitch - gap))  # (48 px: a card's name and its value still fit)
+        rows = min(rows, max(1, int((panel_height - first_row - 44.0 + gap) / (row_height + gap) + 1e-6)))  # those that fit
+    first = min(max(0, selected_index - rows + 1), max(0, int(item_count) - rows))
     left = (float(width) - panel_width) / 2.0
     bottom = (float(height) - panel_height) / 2.0
     panel = ProjectBrowserRect(left=left, right=left + panel_width, bottom=bottom, top=bottom + panel_height)
 
     card_left = panel.left + 34.0
     card_width = panel.width - 68.0
-    row_height = 52.0
-    gap = 10.0
     cards: list[ProjectBrowserRect] = []
-    for index in range(max(0, int(item_count))):
-        row_top = panel.top - 120.0 - index * (row_height + gap)
+    for index in range(rows):
+        row_top = panel.top - first_row - index * (row_height + gap)
         cards.append(
             ProjectBrowserRect(
                 left=card_left,
@@ -91,7 +106,7 @@ def compute_menu_panel_layout(
             )
         )
 
-    selected_card = cards[selected_index] if 0 <= selected_index < len(cards) else None
+    selected_card = cards[selected_index - first] if 0 <= selected_index - first < len(cards) else None
     return ProjectBrowserLayout(
         panel=panel,
         title_x=panel.center_x,
@@ -102,6 +117,7 @@ def compute_menu_panel_layout(
         selected_card=selected_card,
         footer_x=panel.center_x,
         footer_y=panel.bottom + 28.0,
+        first=first,
     )
 
 
@@ -116,6 +132,14 @@ def compute_project_browser_menu_layout(
 
 def _is_web_runtime() -> bool:
     return sys.platform == "emscripten" or os.environ.get("PYGBAG") == "1"
+
+
+def _tool_available(module: str) -> bool:
+    """Whether a developer tool (a ``tooling`` module of the engine checkout) can be imported here."""
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def get_menu_legend(input_source: str) -> str:
@@ -140,6 +164,10 @@ class MainMenuOverlay(UIElement):
         self._template_index: int = 0
         self._open_path: str = ""
         self._open_error: str = ""
+        self._project_error: str = ""  # (a project in the browser refused: not a Mesh project any more, #910)
+        self._start_error: str = ""  # (a new game refused: on the title screen, MAIN-001)
+        self._continue_slot: str | None = None  # (what Continue loads: looked for once per open, D2)
+        self._continue_found = False
         self._title = optional_arcade.arcade.Text(
             text="MAIN MENU",
             x=0,
@@ -162,8 +190,15 @@ class MainMenuOverlay(UIElement):
         self._project_index = 0
         self.state = "main" if _is_web_runtime() or not self._should_show_project_browser() else "project_browser"
         self._settings_index = 0
+        self._start_error = ""
+        self._continue_found = False
         self._cache_valid = False
-        setattr(self.window, "paused", True)
+        set_paused(self.window, True, "main menu open")
+
+    def _editor_is_active(self) -> bool:
+        """The legacy editor is open (#917 T1c-2, D-8): a project switch is refused, whatever the launch says."""
+        editor = getattr(self.window, "editor_controller", None)
+        return bool(editor is not None and getattr(editor, "active", False))
 
     def _editor_allows_project_switch(self) -> bool:
         editor = getattr(self.window, "editor_controller", None)
@@ -183,21 +218,19 @@ class MainMenuOverlay(UIElement):
     def close(self) -> None:
         self.visible = False
         self.state = "main"
-        setattr(self.window, "paused", False)
+        set_paused(self.window, False, "main menu close")
 
     def _project_items(self) -> list[dict[str, str]]:
-        from ..repo_root import get_repo_root  # noqa: PLC0415
+        from ..repo_root import get_repo_root, is_project_root  # noqa: PLC0415
 
         items: list[dict[str, str]] = []
-        editor = getattr(self.window, "editor", None)
-        if editor is not None and hasattr(editor, "workspace"):
-            roots = editor.workspace.get_recent_projects()
-        else:
-            from ..projects import get_recent_projects  # noqa: PLC0415
+        from ..projects import get_recent_projects  # noqa: PLC0415
 
-            roots = get_recent_projects()
+        roots = get_recent_projects()
         for root in roots:
             label = Path(root).name or root
+            if not is_project_root(Path(root)):  # (kept in the list; choosing it says why it won't open, #910)
+                label += " (not a project any more)"
             items.append({"root": root, "label": label, "kind": "recent"})
 
         current_root = str(get_repo_root())
@@ -208,77 +241,42 @@ class MainMenuOverlay(UIElement):
             items.append({"root": "", "label": "Open Existing Project...", "kind": "open"})
         return items
 
-    def _apply_project_root(self, root: str) -> None:
-        from ..paths import reset_path_caches  # noqa: PLC0415
-        from ..repo_root import is_standalone_project_root, launched_project_root_blocks_switch, pin_launched_project_root  # noqa: PLC0415
+    def _apply_project_root(self, root: str) -> bool:
+        """Switch to the project at ``root`` (``engine.projects.switch_project``, which also says why one is
+        refused: shown in the browser); False (nothing changed) if refused. A folder that isn't a Mesh project (a recent
+        one moved, emptied or deleted since) is refused with a message, never opened as another (#910)."""
+        from ..projects import switch_project  # noqa: PLC0415
 
-        root_text = str(root or "").strip()
-        if not root_text:
-            return
-        if launched_project_root_blocks_switch(root_text) and not self._editor_allows_project_switch():
-            logger.info(
-                "[MainMenu] Ignoring project-root switch to '%s' during standalone launch",
-                root_text,
-            )
-            return
-        editor = getattr(self.window, "editor_controller", None)
-        flusher = getattr(editor, "_flush_workspace_autosave", None) if editor is not None else None
-        if callable(flusher):
-            flusher()
-        os.environ["MESH_REPO_ROOT"] = root_text
-        reset_path_caches()
-        workspace_owner = getattr(self.window, "editor", None)
-        if workspace_owner is not None and hasattr(workspace_owner, "workspace"):
-            workspace_owner.workspace.record_project_open(root_text)
-        else:
-            from ..projects import add_recent_project, set_last_project  # noqa: PLC0415
+        returned = False
+        try:
+            result = switch_project(self.window, root, reload_config=self._reload_project_config)
+            returned = True
+        finally:
+            if not returned:
+                # (as at base, where the refusal text was cleared once the project was accepted and the Continue flag once
+                # its saves moved: a step failing after the selection changed leaves neither the old text nor the old
+                # project's save. The exception goes on.)
+                self._project_error = ""
+                self._continue_found = False
+        if result.error is not None:
+            self._project_error = result.error
+        if not result.ok:
+            return False
+        self._continue_found = False  # (the other project's saves)
+        if result.other_project:
+            if result.reset_failed:  # (on the menu itself, as New Game's refusal: see ``_handle_start_game_impl``)
+                self._start_error = _RESET_REFUSED
+                self.state, self._cache_valid = "main", False
+            else:
+                self._start_error = ""
+        return True
 
-            add_recent_project(root_text)
-            set_last_project(root_text)
+    def _reload_project_config(self, new_config: Any) -> None:
+        """Alias of ``engine.projects.reload_project_config``: the window takes the chosen project's config and
+        reloads its world (``_apply_project_root`` passes this method, so a test can replace it)."""
+        from ..projects import reload_project_config  # noqa: PLC0415
 
-        # Reload config and world from the new project root
-        self._reload_project_config()
-        if is_standalone_project_root(Path(root_text)):
-            pin_launched_project_root(Path(root_text), config=self.window.engine_config)
-            setattr(self.window, "standalone_launch", True)
-
-        # Reload workspace settings if editor is present
-        if hasattr(self.window, "editor") and callable(getattr(self.window.editor, "load_workspace", None)):
-            self.window.editor.load_workspace()
-
-    def _reload_project_config(self) -> None:
-        """Reload the engine config and world controller from the current project root."""
-        import json
-
-        from ..config import load_config  # noqa: PLC0415
-        from ..migrations import migrate_payload  # noqa: PLC0415
-        from ..paths import resolve_path  # noqa: PLC0415
-        from ..world_controller import WorldController  # noqa: PLC0415
-
-        new_config = load_config()
-        self.window.engine_config = new_config
-
-        world_file = getattr(new_config, "world_file", None)
-        if world_file:
-            try:
-                path = resolve_path(world_file)
-                if path.exists():
-                    raw = json.loads(path.read_text(encoding="utf-8"))
-                    raw = migrate_payload("world", raw)
-                    self.window.world_controller = WorldController(raw)
-                    logger.info(
-                        "[MainMenu] Reloaded world '%s' from %s",
-                        self.window.world_controller.id,
-                        world_file,
-                    )
-                else:
-                    self.window.world_controller = None
-                    logger.warning("[MainMenu] World file not found: %s", world_file)
-            except Exception as exc:
-                self.window.world_controller = None
-                logger.error("[MainMenu] Failed to reload world '%s': %s", world_file, exc)
-        else:
-            self.window.world_controller = None
+        reload_project_config(self.window, new_config)
 
     def _activate_project_selection(self) -> None:
         items = self._project_items()
@@ -304,7 +302,8 @@ class MainMenuOverlay(UIElement):
             self._open_error = ""
             return
 
-        self._apply_project_root(selected["root"])
+        if not self._apply_project_root(selected["root"]):
+            return  # (refused: the browser shows why)
         self.state = "main"
         self._selection_index = 0
 
@@ -333,17 +332,26 @@ class MainMenuOverlay(UIElement):
             return
 
     def _attempt_create_project(self) -> None:
+        from ..project_ownership import project_root  # noqa: PLC0415
         from ..project_scaffold import create_project, validate_new_project_target  # noqa: PLC0415
 
-        path = Path(self._create_path)
+        if self._editor_is_active():  # (D-8: refused before anything is created, not after)
+            self._create_error = "No project was created: close the editor to open another project."
+            return
+        path = Path(self._create_path).expanduser()
         valid, msg = validate_new_project_target(path)
+        enclosing = project_root(path.parent)
+        if valid and enclosing is not None:  # (#675: a project inside another's folder becomes part of that one)
+            valid, msg = False, f"That folder is inside the Mesh project {enclosing}; pick a folder outside it."
         if not valid:
             self._create_error = msg
             return
 
         try:
             create_project(path, self._create_name, template_id=self._create_template_id)
-            self._apply_project_root(str(path))
+            if not self._apply_project_root(str(path)):  # (refused: said here, where the creator is looking)
+                self._create_error = self._project_error or f"{path} couldn't be opened (see the log)"
+                return
             self._create_error = ""
             self._handle_start_game_impl()
         except Exception as e:
@@ -357,22 +365,35 @@ class MainMenuOverlay(UIElement):
             self._open_error = "Invalid project directory (missing config.json or packs/)"
             return
 
-        self._apply_project_root(str(path))
+        if not self._apply_project_root(str(path)):  # (refused: said here, where the creator is looking)
+            self._open_error = self._project_error or f"{path} couldn't be opened (see the log)"
+            return
         self.state = "main"
         self._open_error = ""
 
     def _has_continue(self) -> bool:
-        try:
-            from ..savegame import load_savegame, resolve_savegame_path  # noqa: PLC0415
+        """Whether there's a save for Continue: SaveManager.continue_save, the newest slot that loads (D2). Looked for
+        once per open (the menu asks every frame)."""
+        if not self._continue_found:
+            self._continue_found = True
+            self._continue_slot = None
+            manager = getattr(self.window, "save_manager", None)
+            if manager is not None and not _is_web_runtime():
+                try:
+                    self._continue_slot = manager.continue_save()
+                except Exception as exc:  # (no Continue, said: D-8)
+                    logger.exception("[Mesh][MainMenu] %s", "Couldn't look for a saved game")
+                    self._continue_failed("Couldn't look for a saved game", exc)
+        return self._continue_slot is not None
 
-            if _is_web_runtime():
-                return False
-            if os.environ.get("PYTEST_CURRENT_TEST"):
-                if not (os.environ.get("MESH_SAVEGAME_PATH") or os.environ.get("MESH_SAVE_PATH")):
-                    return False
-            return load_savegame(resolve_savegame_path()) is not None
-        except Exception:
-            return False
+    def _continue_failed(self, what: str, exc: BaseException) -> None:
+        """D-8: a Continue that fails says so (logged by the caller, reported, a line on the menu), never silently."""
+        from ..diagnostics import error as diag_error  # noqa: PLC0415
+
+        diag_error("main_menu.continue_failed", f"{what} ({type(exc).__name__}: {exc})",
+                   "engine.ui_overlays.main_menu_overlay")
+        self._start_error = f"{what} (see the log)"
+        self._cache_valid = False
 
     def _items(self) -> list[tuple[str, str]]:
         items: list[tuple[str, str]] = []
@@ -385,8 +406,12 @@ class MainMenuOverlay(UIElement):
             ]
         )
         if not _is_web_runtime():
-            items.append(("Run Web Demo (Local Preview)", "run_web_preview"))
-            items.append(("Export Web Demo (.zip)", "export_web"))
+            # Developer tools from the engine checkout's tooling/: shown only where they can run. In a creator's
+            # own game (or a pip install) they weren't there, and the items did nothing.
+            if _tool_available("tooling.web_preview"):
+                items.append(("Run Web Demo (Local Preview)", "run_web_preview"))
+            if _tool_available("tooling.release_web_demo"):
+                items.append(("Export Web Demo (.zip)", "export_web"))
             items.append(("Quit", "quit"))
         return items
 
@@ -403,6 +428,8 @@ class MainMenuOverlay(UIElement):
                     root = item["root"]
                     lines.append(f"{prefix} {label} ({root})")
             lines.append("")
+            if self._project_error:
+                lines.append(f"Error: {self._project_error}")
 
             input_source = "keyboard_mouse"
             manager = getattr(getattr(self.window, "input_controller", None), "manager", None)
@@ -481,6 +508,9 @@ class MainMenuOverlay(UIElement):
             prefix = ">" if idx == self._selection_index else " "
             lines.append(f"{prefix} {label}")
         lines.append("")
+        if self._start_error:
+            lines.append(f"Error: {self._start_error}")
+            lines.append("")
 
         input_source = "keyboard_mouse"
         manager = getattr(getattr(self.window, "input_controller", None), "manager", None)
@@ -541,7 +571,10 @@ class MainMenuOverlay(UIElement):
                 if self._create_name.strip():
                     self.state = "create_project_path"
                     safe_name = self._create_name.strip().replace(" ", "_").lower()
-                    self._create_path = str((Path.cwd() / safe_name).resolve())
+                    from ..projects import default_projects_dir  # noqa: PLC0415
+
+                    # (#675: Documents/Mesh Projects, as the launcher offers; the current folder can be a project's)
+                    self._create_path = str((default_projects_dir() / safe_name).resolve())
                 return True
             if key == optional_arcade.arcade.key.ESCAPE:
                 self.state = "create_project_template"
@@ -638,18 +671,24 @@ class MainMenuOverlay(UIElement):
             self._project_index = max(0, min(self._project_index, len(new_items) - 1))
 
     def _handle_continue(self) -> None:
-        try:
-            from ..savegame import apply_savegame, load_savegame, resolve_savegame_path  # noqa: PLC0415
-
-            save = load_savegame(resolve_savegame_path())
-            if save is None:
-                return
-            if self._confirm_unsaved_action("Load Game", lambda: apply_savegame(self.window, save.to_payload())):
-                return
-            apply_savegame(self.window, save.to_payload())
-            self.close()
-        except Exception:
+        manager, slot = self.window.save_manager, self._continue_slot
+        if manager is None or slot is None:
             return
+        from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
+
+        try:
+            if self._confirm_unsaved_action("Load Game", lambda: continue_game(manager, slot)):
+                return
+            loaded = continue_game(manager, slot)
+        except Exception as exc:
+            logger.exception("[Mesh][MainMenu] %s", "Couldn't continue")
+            self._continue_failed("Couldn't continue", exc)
+            return
+        if loaded:
+            self.close()
+            return
+        self._start_error = "Couldn't continue: the save didn't load (see the log)"
+        self._continue_found, self._cache_valid = False, False
 
     def _handle_start_game(self) -> None:
         if self._confirm_unsaved_action("Start Game", self._handle_start_game_impl):
@@ -667,35 +706,15 @@ class MainMenuOverlay(UIElement):
         return False
 
     def _handle_start_game_impl(self) -> None:
-        state = getattr(getattr(self.window, "game_state_controller", None), "state", None)
-        if state is not None and hasattr(state, "flags"):
-            try:
-                state.flags = {}
-            except Exception:
-                _log_swallow("MAIN-001", "engine/ui_overlays/main_menu_overlay.py pass-only blanket swallow")
-                pass
-        for key in (
-            "_mesh_demo_complete_endcap_seen",
-            "_mesh_demo_interior_hint_shown",
-            "_mesh_demo_interior_hint_start_time",
-        ):
-            if hasattr(self.window, key):
-                try:
-                    delattr(self.window, key)
-                except Exception:
-                    _log_swallow("MAIN-002", "engine/ui_overlays/main_menu_overlay.py pass-only blanket swallow")
-                    pass
+        from ..game_runtime.scene_flow import new_game  # noqa: PLC0415
 
-        from ..game_runtime.scene_flow import resolve_game_start_scene  # noqa: PLC0415
-
-        target_scene = resolve_game_start_scene(
-            engine_config=getattr(self.window, "engine_config", None),
-            world_controller=getattr(self.window, "world_controller", None),
-        )
-
-        requester = getattr(self.window, "request_scene_change", None)
-        if callable(requester) and target_scene is not None:
-            requester(target_scene)
+        result = new_game(self.window)
+        if result.refused:  # (on the menu itself, drawn over the HUD, so a toast would be hidden; the log and the diagnostics have it too)
+            self._start_error = _RESET_REFUSED
+            self.state, self._cache_valid = "main", False
+            return
+        self._start_error = ""
+        if result.started:
             self.close()
 
     def _rebuild_text_cache(self, left: float, top: float) -> None:
@@ -871,7 +890,7 @@ class MainMenuOverlay(UIElement):
 
     def _input_legend(self) -> str:
         input_source = "keyboard_mouse"
-        manager = getattr(getattr(self.window, "input_controller", None), "manager", None)
+        manager = getattr(self.window.input_controller, "manager", None)
         if manager is not None:
             input_source = str(getattr(manager, "input_source", input_source))
         return get_menu_legend(input_source)
@@ -887,7 +906,7 @@ class MainMenuOverlay(UIElement):
         layout = compute_menu_panel_layout(self.window.width, self.window.height, len(rows), selected_index)
         self._draw_menu_panel(layout)
         self._draw_menu_title(layout, subtitle)
-        self._draw_menu_cards(layout, rows, selected_index)
+        self._draw_menu_cards(layout, rows[layout.first:], selected_index - layout.first)
         self._draw_menu_footer(layout, footer)
 
     def _draw_project_browser(self) -> None:
@@ -896,7 +915,7 @@ class MainMenuOverlay(UIElement):
             rows=rows,
             selected_index=self._project_index,
             subtitle="Project Browser",
-            footer=self._input_legend(),
+            footer=f"Error: {self._project_error}" if self._project_error else self._input_legend(),
         )
 
     def _draw_title_screen(self) -> None:
@@ -904,7 +923,7 @@ class MainMenuOverlay(UIElement):
             rows=[(label, "") for label, _action in self._items()],
             selected_index=self._selection_index,
             subtitle="Title Screen",
-            footer=self._input_legend(),
+            footer=f"Error: {self._start_error}" if self._start_error else self._input_legend(),
         )
 
     def _draw_template_menu(self) -> None:
@@ -921,17 +940,17 @@ class MainMenuOverlay(UIElement):
     def _settings_value_text(self, key: str, kind: str) -> str:
         settings = self._runtime_settings()
         if kind == "slider":
-            if key == "music_volume":
-                return f"{int(round(settings.music_volume * 100.0))}%"
-            if key == "sfx_volume":
-                return f"{int(round(settings.sfx_volume * 100.0))}%"
+            if key in ("music_volume", "sfx_volume", "ambience_volume"):
+                return f"{int(round(float(getattr(settings, key, 1.0)) * 100.0))}%"
         if kind == "toggle":
             return "ON" if bool(getattr(settings, key, False)) else "OFF"
+        if kind == "choice":
+            return choice_text(self.window, settings, key)
         return ""
 
     def _draw_settings_cards(self) -> None:
         self._draw_card_menu(
-            rows=[(label, self._settings_value_text(key, kind)) for key, label, kind in SETTINGS_ROWS],
+            rows=[(label, self._settings_value_text(key, kind)) for key, label, kind in settings_rows(self.window)],
             selected_index=self._settings_index,
             subtitle="Settings",
             footer="Enter/A: Toggle   Left/Right: Adjust   Esc/B: Back",
@@ -1047,7 +1066,7 @@ class MainMenuOverlay(UIElement):
     def update(self, dt: float) -> None:  # noqa: ARG002
         if not self.visible:
             return
-        manager = getattr(self.window, "input", None)
+        manager = self.window.input
         if manager is None:
             return
         if getattr(manager, "input_source", "keyboard_mouse") != "gamepad":
@@ -1133,7 +1152,7 @@ class MainMenuOverlay(UIElement):
         repo_root = get_repo_root()
         logger.info("Exporting web demo for %s", repo_root)
 
-        hud = getattr(self.window, "player_hud", None)
+        hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
 
         try:
@@ -1158,7 +1177,7 @@ class MainMenuOverlay(UIElement):
         repo_root = get_repo_root()
         logger.info("Starting web preview for %s", repo_root)
 
-        hud = getattr(self.window, "player_hud", None)
+        hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
 
         try:
@@ -1186,29 +1205,23 @@ class MainMenuOverlay(UIElement):
             saver()
 
     def _save_runtime_settings(self) -> None:
-        from ..i18n import tr  # noqa: PLC0415
+        from ..runtime_settings_storage import save_runtime_settings  # noqa: PLC0415
 
-        editor = getattr(self.window, "editor", None)
-        if editor is not None and hasattr(editor, "workspace"):
-            editor.workspace.save_user_settings()
+        path = self.window.runtime_settings_path
+        settings = self._runtime_settings()
+        saved = save_runtime_settings(path, settings)
+        if saved:
+            toast_settings_saved(self.window)
         else:
-            from ..runtime_settings_storage import save_runtime_settings  # noqa: PLC0415
-
-            path = getattr(self.window, "runtime_settings_path", None)
-            settings = self._runtime_settings()
-            save_runtime_settings(path, settings)
-        hud = getattr(self.window, "player_hud", None)
-        enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
-        if callable(enqueue):
-            enqueue(tr("UI_SETTINGS_SAVED"), seconds=2.0)
+            toast_settings_not_saved(self.window)
 
     def _handle_settings_action(self, action: str, *, large_step: bool = False) -> bool:
         action = str(action)
         if action == "up":
-            self._settings_index = (self._settings_index - 1) % len(SETTINGS_ROWS)
+            self._settings_index = (self._settings_index - 1) % len(settings_rows(self.window))
             return True
         if action == "down":
-            self._settings_index = (self._settings_index + 1) % len(SETTINGS_ROWS)
+            self._settings_index = (self._settings_index + 1) % len(settings_rows(self.window))
             return True
         if action in ("left", "right"):
             delta = 0.1 if large_step else 0.05
@@ -1224,22 +1237,28 @@ class MainMenuOverlay(UIElement):
         return False
 
     def _adjust_setting(self, delta: float) -> bool:
-        key, _label, kind = SETTINGS_ROWS[self._settings_index]
+        key, _label, kind = settings_rows(self.window)[self._settings_index]
         settings = self._runtime_settings()
+        if kind == "choice":
+            cycle_choice(self.window, settings, key, -1 if delta < 0 else 1)
+            self._apply_runtime_settings()
+            return True
         if kind != "slider":
             return False
-        if key == "music_volume":
-            settings.music_volume = max(0.0, min(1.0, float(settings.music_volume) + delta))
-        elif key == "sfx_volume":
-            settings.sfx_volume = max(0.0, min(1.0, float(settings.sfx_volume) + delta))
+        if key in ("music_volume", "sfx_volume", "ambience_volume"):
+            setattr(settings, key, max(0.0, min(1.0, float(getattr(settings, key, 1.0)) + delta)))
         else:
             return False
         self._apply_runtime_settings()
         return True
 
     def _confirm_setting(self) -> bool:
-        key, _label, kind = SETTINGS_ROWS[self._settings_index]
+        key, _label, kind = settings_rows(self.window)[self._settings_index]
         settings = self._runtime_settings()
+        if kind == "choice":
+            cycle_choice(self.window, settings, key, 1)
+            self._apply_runtime_settings()
+            return True
         if kind == "toggle":
             current = bool(getattr(settings, key, False))
             setattr(settings, key, not current)

@@ -1,12 +1,15 @@
 import os
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from engine.ui import maybe_enqueue_shadowmask_enabled_toast
 
 
 class TestShadowmaskEnabledToast(unittest.TestCase):
     def setUp(self):
+        env_patch = patch.dict(os.environ)  # the tests below set MESH_* variables: put the caller's back
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         self.mock_window = MagicMock()
         self.mock_window.player_hud = MagicMock()
         # Reset persistence

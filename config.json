@@ -75,6 +75,9 @@
     "interact": [
       "E"
     ],
+    "interact_next": [
+      "R"
+    ],
     "move_down": [
       "S",
       "DOWN"

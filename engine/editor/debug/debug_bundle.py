@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.combat_constants import (
     canonicalize_combat_event_name,
@@ -12,7 +12,7 @@ from engine.combat_constants import (
     is_combat_death_event,
 )
 from engine.editor.behaviour_inspector import build_entity_behaviour_summary
-from engine.hud_model import build_hud_view_model, merge_event_histories
+from engine.hud_model import build_hud_view_model, find_player, merge_event_histories
 from engine.persistence_io import dumps_json_deterministic
 from engine.save_runtime.io import get_save_runtime_diagnostics_snapshot
 from engine.swallowed_exceptions import _log_swallow
@@ -26,6 +26,9 @@ from .debug_panels_state import (
 )
 from .event_monitor_model import build_event_log_view_model_from_settings
 from .quest_debug_model import QuestDebugViewModel, build_quest_debug_view_model
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +71,7 @@ class DebugBundle:
 
 
 def build_debug_bundle(
-    window: Any | None,
+    window: EditorWindow | None,
     editor: Any | None = None,
     *,
     deterministic: bool = False,
@@ -117,7 +120,7 @@ def _safe_engine_version() -> str | None:
         return None
 
 
-def _build_world_snapshot(window: Any | None) -> dict[str, Any]:
+def _build_world_snapshot(window: EditorWindow | None) -> dict[str, Any]:
     current = ""
     frame = None
     if window is not None:
@@ -183,12 +186,11 @@ def _build_save_runtime_diagnostics_summary(*, max_items: int = 5) -> dict[str, 
     return out
 
 
-def _collect_recent_digests(window: Any | None) -> list[tuple[int, str]]:
+def _collect_recent_digests(window: EditorWindow | None) -> list[tuple[int, str]]:
     candidates = []
     if window is not None:
         candidates.extend(
             [
-                getattr(window, "world_digest_tracker", None),
                 getattr(window, "digest_tracker", None),
                 getattr(getattr(window, "game_state_controller", None), "digest_tracker", None),
             ]
@@ -209,7 +211,7 @@ def _collect_recent_digests(window: Any | None) -> list[tuple[int, str]]:
     return []
 
 
-def _build_lighting_snapshot(window: Any | None) -> dict[str, Any]:
+def _build_lighting_snapshot(window: EditorWindow | None) -> dict[str, Any]:
     plan_digest = ""
     cache_flags: dict[str, Any] = {
         "layer_dirty": None,
@@ -255,7 +257,7 @@ def _build_lighting_snapshot(window: Any | None) -> dict[str, Any]:
     }
 
 
-def _build_render_snapshot(window: Any | None) -> dict[str, Any] | None:
+def _build_render_snapshot(window: EditorWindow | None) -> dict[str, Any] | None:
     if window is None:
         return None
     scene_controller = getattr(window, "scene_controller", None)
@@ -421,7 +423,7 @@ def _normalize_value(value: Any) -> Any:
     return value
 
 
-def _build_event_snapshot(event_vm, window: Any | None) -> dict[str, Any]:
+def _build_event_snapshot(event_vm, window: EditorWindow | None) -> dict[str, Any]:
     rows = []
     for row in event_vm.rows:
         rows.append(
@@ -445,8 +447,8 @@ def _build_event_snapshot(event_vm, window: Any | None) -> dict[str, Any]:
     }
 
 
-def _build_hud_snapshot(window: Any | None) -> dict[str, Any]:
-    player = getattr(window, "player", None) if window is not None else None
+def _build_hud_snapshot(window: EditorWindow | None) -> dict[str, Any]:
+    player = find_player(window)
     gameplay_history = _collect_gameplay_history(window)
     mesh_history = _collect_mesh_history(window)
     merged_history = merge_event_histories(gameplay_history, mesh_history)
@@ -476,7 +478,7 @@ def _build_hud_snapshot(window: Any | None) -> dict[str, Any]:
     }
 
 
-def _build_combat_event_summary(window: Any | None, *, limit: int = 10) -> dict[str, Any]:
+def _build_combat_event_summary(window: EditorWindow | None, *, limit: int = 10) -> dict[str, Any]:
     events = _collect_gameplay_history(window)
     if not events:
         return {
@@ -539,7 +541,7 @@ def _build_combat_event_summary(window: Any | None, *, limit: int = 10) -> dict[
     }
 
 
-def _collect_gameplay_history(window: Any | None, *, limit: int = 200) -> list[dict[str, Any]]:
+def _collect_gameplay_history(window: EditorWindow | None, *, limit: int = 200) -> list[dict[str, Any]]:
     if window is None:
         return []
     bus = getattr(window, "gameplay_event_bus", None)
@@ -567,7 +569,7 @@ def _collect_gameplay_history(window: Any | None, *, limit: int = 200) -> list[d
     return rows
 
 
-def _collect_mesh_history(window: Any | None, *, limit: int = 200) -> list[dict[str, Any]]:
+def _collect_mesh_history(window: EditorWindow | None, *, limit: int = 200) -> list[dict[str, Any]]:
     if window is None:
         return []
     bus = getattr(window, "event_bus", None)
@@ -597,7 +599,7 @@ def _collect_mesh_history(window: Any | None, *, limit: int = 200) -> list[dict[
     return rows
 
 
-def _infer_hud_frame(window: Any | None) -> int:
+def _infer_hud_frame(window: EditorWindow | None) -> int:
     if window is None:
         return 0
     for key in ("frame_count", "_frame_count", "_mesh_frame_count", "_mesh_update_index"):

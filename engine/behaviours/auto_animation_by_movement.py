@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -45,7 +48,7 @@ class AutoAnimationByMovement(Behaviour):
         "prefer": ParamDef(list, default=["walk", "idle"], description="Fallback preference order"),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self._last_pos: tuple[float, float] | None = None
 
@@ -123,9 +126,11 @@ class AutoAnimationByMovement(Behaviour):
         return set()
 
     def _compute_speed(self, dt: float) -> float:
+        # Velocity-driven sprites (projectiles, physics) set change_x/y; Mesh's movers set center_x/y
+        # and leave change_x/y at arcade's 0.0, so only a nonzero velocity is trusted over the position delta.
         vx = getattr(self.entity, "change_x", None)
         vy = getattr(self.entity, "change_y", None)
-        if isinstance(vx, (int, float)) and isinstance(vy, (int, float)):
+        if isinstance(vx, (int, float)) and isinstance(vy, (int, float)) and (vx or vy):
             return float(math.hypot(float(vx), float(vy)))
 
         if dt <= 0:

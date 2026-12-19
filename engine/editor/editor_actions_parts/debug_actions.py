@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 from engine.editor.editor_actions_parts._shared import _get_editor
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 __all__ = [
     "_action_debug_select_event_entity",
@@ -19,7 +22,7 @@ __all__ = [
 ]
 
 
-def _action_debug_select_event_entity(window: Any) -> None:
+def _action_debug_select_event_entity(window: EditorWindow) -> None:
     """Select an entity from the debug event monitor (EditorAction handler)."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -33,7 +36,7 @@ def _action_debug_select_event_entity(window: Any) -> None:
     debug_panels.activate_event_entity(entity_id)
 
 
-def _action_debug_export_bundle(window: Any) -> None:
+def _action_debug_export_bundle(window: EditorWindow) -> None:
     """Export the current debug bundle snapshot to artifacts/ (EditorAction handler)."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -59,7 +62,7 @@ def _action_debug_export_bundle(window: Any) -> None:
         _debug_toast(window, "Debug bundle export failed", severity="error")
 
 
-def _action_debug_copy_quest_diagnostic(window: Any) -> None:
+def _action_debug_copy_quest_diagnostic(window: EditorWindow) -> None:
     """Copy the selected quest diagnostic line to clipboard (EditorAction handler)."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -79,7 +82,7 @@ def _action_debug_copy_quest_diagnostic(window: Any) -> None:
         _debug_toast(window, "Clipboard unavailable (headless/web)", severity="warning")
 
 
-def _action_debug_copy_filtered_events(window: Any) -> None:
+def _action_debug_copy_filtered_events(window: EditorWindow) -> None:
     """Copy the last filtered events from the debug panel (EditorAction handler)."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -99,7 +102,7 @@ def _action_debug_copy_filtered_events(window: Any) -> None:
         _debug_toast(window, "Clipboard unavailable (headless/web)", severity="warning")
 
 
-def _action_debug_copy_cutscene_summary(window: Any) -> None:
+def _action_debug_copy_cutscene_summary(window: EditorWindow) -> None:
     """Copy the cutscene summary line(s) from the debug panel (EditorAction handler)."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -119,28 +122,28 @@ def _action_debug_copy_cutscene_summary(window: Any) -> None:
         _debug_toast(window, "Clipboard unavailable (headless/web)", severity="warning")
 
 
-def _action_debug_emit_feedback_info(window: Any) -> None:
+def _action_debug_emit_feedback_info(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None or getattr(editor, "feedback", None) is None:
         return
     editor.feedback.info("Test info feedback")
 
 
-def _action_debug_emit_feedback_warning(window: Any) -> None:
+def _action_debug_emit_feedback_warning(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None or getattr(editor, "feedback", None) is None:
         return
     editor.feedback.warning("Test warning feedback")
 
 
-def _action_debug_emit_feedback_error_sticky(window: Any) -> None:
+def _action_debug_emit_feedback_error_sticky(window: EditorWindow) -> None:
     editor = _get_editor(window)
     if editor is None or getattr(editor, "feedback", None) is None:
         return
     editor.feedback.error("Test error feedback (sticky)", sticky=True)
 
 
-def _debug_toast(window: Any, message: str, *, severity: str = "info", seconds: float | None = None) -> None:
+def _debug_toast(window: EditorWindow, message: str, *, severity: str = "info", seconds: float | None = None) -> None:
     editor = _get_editor(window)
     feedback = getattr(editor, "feedback", None) if editor is not None else None
     method = getattr(feedback, severity, None) if feedback is not None else None

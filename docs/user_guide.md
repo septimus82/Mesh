@@ -14,7 +14,8 @@ Explore the world, fight enemies, complete quests, and discover secrets.
 | **Inventory** | `I` | Open/Close the inventory screen. Use Arrow keys to navigate, Enter to use items. |
 | **Quest Log** | `Q` | Open/Close the quest log to see your current objectives. |
 | **Pause** | `ESC` | Pause the game and open the menu (Save/Load/Quit). |
-| **Debug** | `F3` | Toggle debug overlay (if enabled). |
+| **Debug HUD** | `F3` | Toggle the read-only debug HUD. |
+| **Debug mode** | `Shift+F3` | Toggle debug mode (developer launches: `mesh play`, `mesh edit`). |
 | **Console** | `` ` `` (Backtick) | Open developer console. |
 
 ## Gameplay

@@ -1,18 +1,16 @@
-"""Compatibility facade for SceneController implementation.
+"""Compatibility import path for ``SceneController``; the code lives in :mod:`engine.scene_controller_core`.
 
-Runtime implementation lives in :mod:`engine.scene_controller_impl`.
+A plain re-export: patch or monkeypatch ``engine.scene_controller_core`` (where the code reads its globals), not this
+module. ``tests/test_scene_controller_shim_patch_guard.py`` fails on a patch aimed here.
 """
 
 from __future__ import annotations
 
-import logging
-import sys
-from importlib import import_module
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from engine.scene_controller_impl import *  # noqa: F401,F403
-
-logger = logging.getLogger(__name__)
-_impl = import_module("engine.scene_controller_impl")
-sys.modules[__name__] = _impl
+from engine.scene_controller_core import *  # noqa: F401,F403
+from engine.scene_controller_core import (  # noqa: F401
+    SceneController,
+    _apply_scene_state_runtime,
+    _build_scene_snapshot_runtime,
+    _perform_scene_change_runtime,
+    _reload_scene_runtime,
+)

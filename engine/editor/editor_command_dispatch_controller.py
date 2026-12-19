@@ -36,7 +36,7 @@ class EditorCommandDispatchController:
         if ctype == "MoveEntity":
             entity = self.editor._find_entity_by_name(entity_name)
             if entity:
-                self.editor.window.scene_controller._apply_entity_mutation(entity, x=cmd["before"]["x"], y=cmd["before"]["y"])
+                self.editor.window.scene_controller.apply_entity_mutation(entity, x=cmd["before"]["x"], y=cmd["before"]["y"])
 
         elif ctype == "RotateEntities":
             self.editor._apply_rotate_entities_cmd(cmd, use_before=True)
@@ -135,8 +135,8 @@ class EditorCommandDispatchController:
                 invert_fix_command,
             )
 
-            sc = getattr(self.editor.window, "scene_controller", None)
-            scene_data = getattr(sc, "_loaded_scene_data", None) if sc else None
+            sc = self.editor.window.scene_controller
+            scene_data = getattr(sc, "loaded_scene_data", None) if sc else None
             if isinstance(scene_data, dict) and sc is not None:
                 cmd_obj: FixSceneIssueCommand | FixSceneIssuesCommand
                 if ctype == "FixSceneIssues":
@@ -145,7 +145,7 @@ class EditorCommandDispatchController:
                     cmd_obj = FixSceneIssueCommand.from_dict(cmd)
                 fix_inverse = invert_fix_command(scene_data, cmd_obj, scene_data)
                 new_scene = apply_fix_command(scene_data, fix_inverse, self.editor._get_repo_root())
-                sc._loaded_scene_data = new_scene
+                sc.loaded_scene_data = new_scene
                 self.editor._refresh_after_scene_fix()
 
         elif ctype == "PromotePrefabShapes":
@@ -236,12 +236,12 @@ class EditorCommandDispatchController:
         elif ctype == "EditOccluder":
             raw_cmd = cmd.get("cmd")
             if isinstance(raw_cmd, dict):
-                scene_controller = getattr(self.editor.window, "scene_controller", None)
-                scene = getattr(scene_controller, "_loaded_scene_data", None)
+                scene_controller = self.editor.window.scene_controller
+                scene = getattr(scene_controller, "loaded_scene_data", None)
                 if not isinstance(scene, dict):
                     scene = {}
                     if scene_controller is not None:
-                        setattr(scene_controller, "_loaded_scene_data", scene)
+                        setattr(scene_controller, "loaded_scene_data", scene)
                 occluder_inverse = invert_occluder_command(raw_cmd)
                 from engine.editor_light_occluder_ops import apply_occluder_command  # noqa: PLC0415
                 apply_occluder_command(
@@ -270,7 +270,7 @@ class EditorCommandDispatchController:
         if ctype == "MoveEntity":
             entity = self.editor._find_entity_by_name(entity_name)
             if entity:
-                self.editor.window.scene_controller._apply_entity_mutation(entity, x=cmd["after"]["x"], y=cmd["after"]["y"])
+                self.editor.window.scene_controller.apply_entity_mutation(entity, x=cmd["after"]["x"], y=cmd["after"]["y"])
 
         elif ctype == "RotateEntities":
             self.editor._apply_rotate_entities_cmd(cmd, use_before=False)
@@ -371,8 +371,8 @@ class EditorCommandDispatchController:
                 apply_fix_command,
             )
 
-            sc = getattr(self.editor.window, "scene_controller", None)
-            scene_data = getattr(sc, "_loaded_scene_data", None) if sc else None
+            sc = self.editor.window.scene_controller
+            scene_data = getattr(sc, "loaded_scene_data", None) if sc else None
             if isinstance(scene_data, dict) and sc is not None:
                 cmd_obj: FixSceneIssueCommand | FixSceneIssuesCommand
                 if ctype == "FixSceneIssues":
@@ -380,7 +380,7 @@ class EditorCommandDispatchController:
                 else:
                     cmd_obj = FixSceneIssueCommand.from_dict(cmd)
                 new_scene = apply_fix_command(scene_data, cmd_obj, self.editor._get_repo_root())
-                sc._loaded_scene_data = new_scene
+                sc.loaded_scene_data = new_scene
                 self.editor._refresh_after_scene_fix()
 
         elif ctype == "PromotePrefabShapes":
@@ -469,12 +469,12 @@ class EditorCommandDispatchController:
         elif ctype == "EditOccluder":
             raw_cmd = cmd.get("cmd")
             if isinstance(raw_cmd, dict):
-                scene_controller = getattr(self.editor.window, "scene_controller", None)
-                scene = getattr(scene_controller, "_loaded_scene_data", None)
+                scene_controller = self.editor.window.scene_controller
+                scene = getattr(scene_controller, "loaded_scene_data", None)
                 if not isinstance(scene, dict):
                     scene = {}
                     if scene_controller is not None:
-                        setattr(scene_controller, "_loaded_scene_data", scene)
+                        setattr(scene_controller, "loaded_scene_data", scene)
                 apply_occluder_command(scene, raw_cmd)
                 self.editor._sync_occluders_runtime()
 
@@ -503,9 +503,9 @@ class EditorCommandDispatchController:
             if sprite:
                 sprite.center_x = after.get("x", sprite.center_x)
                 sprite.center_y = after.get("y", sprite.center_y)
-                sc = getattr(self.editor.window, "scene_controller", None)
+                sc = self.editor.window.scene_controller
                 if sc:
-                    sc._apply_entity_mutation(sprite, x=sprite.center_x, y=sprite.center_y)
+                    sc.apply_entity_mutation(sprite, x=sprite.center_x, y=sprite.center_y)
 
     def _revert_align_entities(self, cmd: Dict[str, Any]) -> None:
         """Revert an AlignEntities command (undo)."""
@@ -519,13 +519,13 @@ class EditorCommandDispatchController:
             if sprite:
                 sprite.center_x = before.get("x", sprite.center_x)
                 sprite.center_y = before.get("y", sprite.center_y)
-                sc = getattr(self.editor.window, "scene_controller", None)
+                sc = self.editor.window.scene_controller
                 if sc:
-                    sc._apply_entity_mutation(sprite, x=sprite.center_x, y=sprite.center_y)
+                    sc.apply_entity_mutation(sprite, x=sprite.center_x, y=sprite.center_y)
 
     def _scene_entities(self) -> list[dict[str, Any]] | None:
-        sc = getattr(self.editor.window, "scene_controller", None)
-        scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        sc = self.editor.window.scene_controller
+        scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
         if not isinstance(scene, dict):
             return None
         entities = scene.setdefault("entities", [])
@@ -623,7 +623,7 @@ class EditorCommandDispatchController:
             return
         if bool(state.get("present")):
             try:
-                alpha = float(state.get("value"))
+                alpha = float(state.get("value", "missing"))  # missing: as invalid as a non-number
             except (TypeError, ValueError):
                 return
             data["alpha"] = alpha

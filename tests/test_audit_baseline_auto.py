@@ -10,9 +10,7 @@ from tests.utils.args_factory import make_audit_args
 
 class TestAuditBaselineAuto(unittest.TestCase):
     def setUp(self):
-        temp_root = Path("artifacts/test_tmp")
-        temp_root.mkdir(parents=True, exist_ok=True)
-        self._temp_dir = tempfile.TemporaryDirectory(dir=temp_root)
+        self._temp_dir = tempfile.TemporaryDirectory()  # (not under the checkout's artifacts/: D-07)
         self._old_cwd = Path.cwd()
         os.chdir(self._temp_dir.name)
         self.lock_path = Path("content.lock.json")

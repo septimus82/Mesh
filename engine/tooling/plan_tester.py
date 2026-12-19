@@ -1,14 +1,14 @@
 import json
-import os
 import shutil
 import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, cast
 
-from engine import json_io
+from engine import json_io, project_context
 from engine.game_state_controller import GameStateController
 from engine.paths import get_content_roots, set_content_roots
+from engine.quest_runtime.normalize import quest_entries
 from engine.scene_loader import SceneLoader
 from engine.swallowed_exceptions import _log_swallow
 from engine.tooling.plan_types import Plan
@@ -164,7 +164,7 @@ class PlanTester:
             try:
                 data = json.loads(quests_path.read_text(encoding="utf-8"))
                 if isinstance(data, dict) and "quests" in data:
-                    all_quests.extend(data["quests"])
+                    all_quests.extend(quest_entries(data["quests"]))
                 elif isinstance(data, list):
                     all_quests.extend(data)
             except Exception as e:
@@ -180,7 +180,7 @@ class PlanTester:
                     try:
                         data = json.loads(pack_quests.read_text(encoding="utf-8"))
                         if isinstance(data, dict) and "quests" in data:
-                            all_quests.extend(data["quests"])
+                            all_quests.extend(quest_entries(data["quests"]))
                         elif isinstance(data, list):
                             all_quests.extend(data)
                     except Exception as e:
@@ -469,26 +469,24 @@ class PlanTester:
                     shutil.copy(p, dest)
 
             # Switch context
-            original_cwd = os.getcwd()
             original_roots = get_content_roots()
 
             try:
-                os.chdir(sandbox_root)
-                set_content_roots([sandbox_root])
+                with project_context.working_in(sandbox_root):
+                    set_content_roots([sandbox_root])
 
-                # Apply plan
-                print("[Mesh][Tester] Applying plan in sandbox...")
-                executor = PlanExecutor(dry_run=False, safe_paths_only=False)
-                executor.execute(plan, profile="sandbox_test")
+                    # Apply plan
+                    print("[Mesh][Tester] Applying plan in sandbox...")
+                    executor = PlanExecutor(dry_run=False, safe_paths_only=False)
+                    executor.execute(plan, profile="sandbox_test")
 
-                # Run tests
-                # Create a new tester instance rooted at sandbox
-                sandbox_tester = PlanTester(sandbox_root)
-                tests = sandbox_tester.infer_tests(plan)
-                return sandbox_tester.run_tests(tests, total_actions=len(plan.actions))
+                    # Run tests
+                    # Create a new tester instance rooted at sandbox
+                    sandbox_tester = PlanTester(sandbox_root)
+                    tests = sandbox_tester.infer_tests(plan)
+                    return sandbox_tester.run_tests(tests, total_actions=len(plan.actions))
 
             finally:
-                os.chdir(original_cwd)
                 set_content_roots(original_roots)
                 print("[Mesh][Tester] Sandbox cleanup.")
 

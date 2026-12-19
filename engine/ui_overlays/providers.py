@@ -1,11 +1,15 @@
 from threading import Lock
 from time import perf_counter
-from typing import Any, Dict, Sequence, cast
+from typing import TYPE_CHECKING, Any, Dict, Sequence, cast
 
 import engine.optional_arcade as optional_arcade
 from engine.asset_hot_reload_watcher import is_hot_reload_enabled
 from engine.logging_tools import get_logger
+from engine.player_identity import primary_player_payload
 from engine.swallowed_exceptions import _log_swallow
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 _OVERLAY_PERF_LOCK = Lock()
 _OVERLAY_PERF_REQUIRED_KEYS = ("providers_total", "command_palette_provider")
@@ -67,31 +71,31 @@ def reset_overlay_perf_telemetry() -> None:
         _OVERLAY_PERF.clear()
 
 
-def _selected_plane_id_for_suggestions(window: Any) -> str:
+def _selected_plane_id_for_suggestions(window: "EditorWindow") -> str:
     state = getattr(window, "background_plane_editor_state", None) if window is not None else None
     selected = getattr(state, "selected_plane_id", "") if state is not None else ""
     return str(selected or "").strip()
 
-def encounter_debug_provider(window: Any) -> Any:
+def encounter_debug_provider(window: "EditorWindow") -> Any:
     from engine.encounter_report import compute_current_scene_encounter_report
-    scene = getattr(window, "scene_controller", None)
+    scene = window.scene_controller
     if scene is None:
         return None
     return compute_current_scene_encounter_report(scene)
 
-def scene_dirty_provider(window: Any) -> dict[str, Any]:
+def scene_dirty_provider(window: "EditorWindow") -> dict[str, Any]:
     return {
-        "enabled": bool(getattr(window, "show_debug", False)),
-        "dirty": bool(getattr(window, "scene_dirty", False)),
-        "reason": str(getattr(window, "scene_dirty_reason", "") or ""),
-        "counter": int(getattr(window, "scene_dirty_counter", 0) or 0),
-        "undo": int(len(getattr(window, "undo_stack", []) or [])),
-        "redo": int(len(getattr(window, "redo_stack", []) or [])),
+        "enabled": bool(window.show_debug),
+        "dirty": bool(window.scene_dirty),
+        "reason": str(window.scene_dirty_reason or ""),
+        "counter": int(window.scene_dirty_counter or 0),
+        "undo": int(len(window.undo_stack or [])),
+        "redo": int(len(window.redo_stack or [])),
     }
 
-def entity_select_provider(window: Any) -> dict[str, Any]:
-    enabled = bool(getattr(window, "show_debug", False))
-    state = getattr(window, "entity_select_state", None)
+def entity_select_provider(window: "EditorWindow") -> dict[str, Any]:
+    enabled = bool(window.show_debug)
+    state = window.entity_select_state
     ids = getattr(state, "selected_ids", None) if state is not None else None
     if not isinstance(ids, list):
         ids = []
@@ -99,7 +103,7 @@ def entity_select_provider(window: Any) -> dict[str, Any]:
     primary_id = getattr(state, "primary_id", None) if state is not None else None
     primary_id = str(primary_id).strip() if isinstance(primary_id, str) and str(primary_id).strip() else (selected_ids[0] if selected_ids else "")
 
-    clipboard = getattr(window, "entity_clipboard", None)
+    clipboard = window.entity_clipboard
     clipboard_primary = ""
     clipboard_count = 0
     if isinstance(clipboard, dict):
@@ -110,31 +114,31 @@ def entity_select_provider(window: Any) -> dict[str, Any]:
             if isinstance(cp, str) and cp.strip():
                 clipboard_primary = cp.strip()
 
-    transform_action = str(getattr(window, "last_transform_action", "") or "").strip()
-    transform_count = int(getattr(window, "last_transform_count", 0) or 0)
+    transform_action = str(window.last_transform_action or "").strip()
+    transform_count = int(window.last_transform_count or 0)
     show_transform = (
         bool(transform_action)
         and transform_count > 0
-        and int(getattr(window, "last_transform_counter", 0) or 0)
-        == int(getattr(window, "scene_dirty_counter", 0) or 0)
+        and int(window.last_transform_counter or 0)
+        == int(window.scene_dirty_counter or 0)
     )
 
-    props_action = str(getattr(window, "last_props_action", "") or "").strip()
-    props_changed = int(getattr(window, "last_props_changed", 0) or 0)
+    props_action = str(window.last_props_action or "").strip()
+    props_changed = int(window.last_props_changed or 0)
     show_props = (
         bool(props_action)
         and props_changed > 0
-        and int(getattr(window, "last_props_counter", 0) or 0)
-        == int(getattr(window, "scene_dirty_counter", 0) or 0)
+        and int(window.last_props_counter or 0)
+        == int(window.scene_dirty_counter or 0)
     )
 
-    config_action = str(getattr(window, "last_config_action", "") or "").strip()
-    config_changed = int(getattr(window, "last_config_changed", 0) or 0)
+    config_action = str(window.last_config_action or "").strip()
+    config_changed = int(window.last_config_changed or 0)
     show_config = (
         bool(config_action)
         and config_changed > 0
-        and int(getattr(window, "last_config_counter", 0) or 0)
-        == int(getattr(window, "scene_dirty_counter", 0) or 0)
+        and int(window.last_config_counter or 0)
+        == int(window.scene_dirty_counter or 0)
     )
 
     if not (enabled and selected_ids):
@@ -153,7 +157,7 @@ def entity_select_provider(window: Any) -> dict[str, Any]:
             "config_changed": config_changed if show_config else 0,
         }
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     sprite = getattr(sc, "debug_find_sprite_by_entity_id", lambda _eid: None)(primary_id) if sc is not None else None
 
     prefab_id = getattr(state, "selected_prefab_id", "")
@@ -175,11 +179,11 @@ def entity_select_provider(window: Any) -> dict[str, Any]:
             "prefab_id": str(prefab_id or ""),
             "pos": {"x": x, "y": y} if isinstance(x, float) and isinstance(y, float) else {},
         },
-        "dup_count": int(getattr(window, "last_duplicate_count", 0) or 0)
-        if int(getattr(window, "last_duplicate_counter", 0) or 0) == int(getattr(window, "scene_dirty_counter", 0) or 0)
+        "dup_count": int(window.last_duplicate_count or 0)
+        if int(window.last_duplicate_counter or 0) == int(window.scene_dirty_counter or 0)
         else 0,
-        "dup_primary": str(getattr(window, "last_duplicate_primary", "") or "")
-        if int(getattr(window, "last_duplicate_counter", 0) or 0) == int(getattr(window, "scene_dirty_counter", 0) or 0)
+        "dup_primary": str(window.last_duplicate_primary or "")
+        if int(window.last_duplicate_counter or 0) == int(window.scene_dirty_counter or 0)
         else "",
         "clipboard_count": clipboard_count,
         "clipboard_primary": clipboard_primary,
@@ -191,8 +195,8 @@ def entity_select_provider(window: Any) -> dict[str, Any]:
         "config_changed": config_changed if show_config else 0,
     }
 
-def scene_inspector_provider(window: Any) -> dict[str, Any]:
-    scene = getattr(window, "scene_controller", None)
+def scene_inspector_provider(window: "EditorWindow") -> dict[str, Any]:
+    scene = window.scene_controller
     scene_path = getattr(scene, "current_scene_path", None)
 
     player_sprite = scene._find_player_sprite() if scene is not None else None
@@ -246,7 +250,7 @@ def scene_inspector_provider(window: Any) -> dict[str, Any]:
                         if isinstance(source, str) and source.strip():
                             hover_payload["prefab_source"] = source
 
-    flags_state = getattr(getattr(window, "game_state_controller", None), "state", None)
+    flags_state = getattr(window.game_state_controller, "state", None)
     flags_dict = getattr(flags_state, "flags", {}) if flags_state is not None else {}
     if not isinstance(flags_dict, dict):
         flags_dict = {}
@@ -273,14 +277,14 @@ def scene_inspector_provider(window: Any) -> dict[str, Any]:
     }
 
 
-def hd2d_depth_debug_provider(window: Any) -> dict[str, Any]:
+def hd2d_depth_debug_provider(window: "EditorWindow") -> dict[str, Any]:
     """Provider for HD-2D depth debug overlay.
 
     Collects sprite render key info for debug display.
     """
     from engine.hd2d_debug_model import compute_hd2d_debug_payload
 
-    scene = getattr(window, "scene_controller", None)
+    scene = window.scene_controller
     if scene is None:
         return {
             "sort_mode": "y_sort",
@@ -310,7 +314,7 @@ def hd2d_depth_debug_provider(window: Any) -> dict[str, Any]:
     )
 
 
-def background_planes_editor_provider(window: Any) -> dict[str, Any]:
+def background_planes_editor_provider(window: "EditorWindow") -> dict[str, Any]:
     """Provider for background planes editor panel.
 
     Returns list of planes with editable fields for inspector UI.
@@ -320,8 +324,8 @@ def background_planes_editor_provider(window: Any) -> dict[str, Any]:
         list_background_planes,
     )
 
-    scene = getattr(window, "scene_controller", None)
-    scene_payload = getattr(scene, "_loaded_scene_data", None) if scene is not None else None
+    scene = window.scene_controller
+    scene_payload = getattr(scene, "loaded_scene_data", None) if scene is not None else None
     if not isinstance(scene_payload, dict):
         return {
             "enabled": True,
@@ -355,11 +359,11 @@ def background_planes_editor_provider(window: Any) -> dict[str, Any]:
     }
 
 
-def tile_paint_provider(window: Any) -> dict[str, Any]:
+def tile_paint_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.tile_paint_mode import compute_tile_paint_tool, world_to_tile
 
-    state = getattr(window, "tile_paint_state", None)
-    enabled = bool(getattr(window, "show_debug", False)) and bool(getattr(state, "enabled", False))
+    state = window.tile_paint_state
+    enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
     layer_id = str(getattr(state, "layer_id", "") or "-")
     tile_id = int(getattr(state, "tile_id", 0)) if state is not None else 0
 
@@ -373,7 +377,7 @@ def tile_paint_provider(window: Any) -> dict[str, Any]:
         _log_swallow("UOVP-005", "engine.ui_overlays.providers blanket exception fallback")
         world_x, world_y = None, None
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     instance = getattr(sc, "tilemap_instance", None) if sc is not None else None
     if instance is not None and isinstance(world_x, (int, float)) and isinstance(world_y, (int, float)):
         map_w, map_h = getattr(instance, "map_size", (0, 0))
@@ -396,14 +400,14 @@ def tile_paint_provider(window: Any) -> dict[str, Any]:
         alt=bool(mods & optional_arcade.arcade.key.MOD_ALT),
     )
 
-    slots_raw = getattr(window, "tile_quick_slots", None)
+    slots_raw = window.tile_quick_slots
     slots: dict[int, int] = {}
     if isinstance(slots_raw, dict):
         for k, v in slots_raw.items():
             if isinstance(k, int) and 1 <= int(k) <= 9 and isinstance(v, int):
                 slots[int(k)] = int(v)
 
-    recent_raw = getattr(window, "tile_recent", None)
+    recent_raw = window.tile_recent
     recent: list[int] = []
     if isinstance(recent_raw, list):
         recent = [int(v) for v in recent_raw if isinstance(v, int)]
@@ -418,12 +422,12 @@ def tile_paint_provider(window: Any) -> dict[str, Any]:
         "hover": {"tx": tx, "ty": ty, "world_x": world_x, "world_y": world_y},
     }
 
-def entity_paint_provider(window: Any) -> dict[str, Any]:
+def entity_paint_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.entity_paint_mode import get_filtered_prefab_ids, get_selected_prefab_id, load_prefab_infos
     from engine.tile_paint_mode import world_to_tile
 
-    state = getattr(window, "entity_paint_state", None)
-    enabled = bool(getattr(window, "show_debug", False)) and bool(getattr(state, "enabled", False))
+    state = window.entity_paint_state
+    enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
     if state is None:
         return {"enabled": False}
 
@@ -457,7 +461,7 @@ def entity_paint_provider(window: Any) -> dict[str, Any]:
 
     tx = None
     ty = None
-    scene = getattr(window, "scene_controller", None)
+    scene = window.scene_controller
     instance = getattr(scene, "tilemap_instance", None) if scene is not None else None
     if isinstance(world_x, (int, float)) and isinstance(world_y, (int, float)):
         map_w = map_h = tile_w = tile_h = None
@@ -519,27 +523,27 @@ def entity_paint_provider(window: Any) -> dict[str, Any]:
         "hover_entity": hover_entity,
         "slots": {
             int(k): str(v).strip()
-            for k, v in (getattr(window, "prefab_quick_slots", {}) or {}).items()
+            for k, v in (window.prefab_quick_slots or {}).items()
             if isinstance(k, int) and 1 <= int(k) <= 9 and isinstance(v, str) and str(v).strip()
         },
         "recent": [
             str(v).strip()
-            for v in (getattr(window, "prefab_recent", []) or [])
+            for v in (window.prefab_recent or [])
             if isinstance(v, str) and str(v).strip()
         ],
     }
 
-def capture_provider(window: Any) -> dict[str, Any]:
+def capture_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.capture_mode import iter_layer_ids_sorted_by_z_id
     from engine.tile_paint_mode import world_to_tile
 
-    state = getattr(window, "capture_state", None)
+    state = window.capture_state
     if state is None:
         return {"enabled": False}
-    enabled = bool(getattr(window, "show_debug", False)) and bool(getattr(state, "enabled", False))
+    enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
 
-    sc = getattr(window, "scene_controller", None)
-    payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
 
     layer_ids = iter_layer_ids_sorted_by_z_id(payload) if isinstance(payload, dict) else []
 
@@ -602,14 +606,14 @@ def capture_provider(window: Any) -> dict[str, Any]:
         "rect": rect_payload,
         "layers": len(layer_ids),
         "include_entities": bool(getattr(state, "include_entities", True)),
-        "persist_armed": bool(getattr(window, "capture_persist_armed", False)),
-        "persist_status": str(getattr(window, "capture_persist_status", "") or ""),
+        "persist_armed": bool(window.capture_persist_armed),
+        "persist_status": str(window.capture_persist_status or ""),
         "hover": hover,
     }
 
 
-def profiler_provider(window: Any) -> dict[str, Any]:
-    overlay = getattr(window, "profiler_overlay", None)
+def profiler_provider(window: "EditorWindow") -> dict[str, Any]:
+    overlay = window.profiler_overlay
     enabled = bool(getattr(overlay, "visible", False))
     if not enabled:
         return {
@@ -617,7 +621,7 @@ def profiler_provider(window: Any) -> dict[str, Any]:
             "profiler_rows": [],
         }
 
-    perf_stats = getattr(window, "perf_stats", None)
+    perf_stats = window.perf_stats
     snapshotter = getattr(perf_stats, "snapshot", None)
     if not callable(snapshotter):
         return {
@@ -652,7 +656,7 @@ def profiler_provider(window: Any) -> dict[str, Any]:
                 continue
         return None
 
-    scene_controller = getattr(window, "scene_controller", None)
+    scene_controller = window.scene_controller
     get_all_entities = getattr(scene_controller, "get_all_entities", None) if scene_controller is not None else None
     entity_count = _counter_int("world.entities.count")
     if entity_count is None and callable(get_all_entities):
@@ -662,10 +666,10 @@ def profiler_provider(window: Any) -> dict[str, Any]:
             _log_swallow("UOVP-010", "engine.ui_overlays.providers blanket exception fallback")
             entity_count = 0
 
-    watcher = getattr(window, "asset_hot_reload_watcher", None)
+    watcher = window.asset_hot_reload_watcher
     hot_reload_enabled = bool(is_hot_reload_enabled())
     hot_reload_running = bool(getattr(watcher, "running", False))
-    input_controller = getattr(window, "input_controller", None)
+    input_controller = window.input_controller
     input_manager = getattr(input_controller, "manager", None) if input_controller is not None else None
     rumble_enabled = False
     rumble_strength = 1.0
@@ -748,7 +752,7 @@ def profiler_provider(window: Any) -> dict[str, Any]:
         "profiler_rows": rows,
     }
 
-def command_palette_provider(window: Any) -> dict[str, Any]:
+def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
     _perf_start = perf_counter()
 
     def _ret(payload: dict[str, Any]) -> dict[str, Any]:
@@ -764,11 +768,11 @@ def command_palette_provider(window: Any) -> dict[str, Any]:
     from engine.command_palette_preview import build_arg_preview, build_arg_suggestions
     from engine.palette_mode import get_state
 
-    enabled = bool(getattr(window, "show_debug", False)) and bool(getattr(window, "command_palette_enabled", False))
+    enabled = bool(window.show_debug) and bool(window.command_palette_enabled)
     if not enabled:
         return _ret({"enabled": False})
-    query = str(getattr(window, "command_palette_query", "") or "")
-    idx = int(getattr(window, "command_palette_index", 0) or 0)
+    query = str(window.command_palette_query or "")
+    idx = int(window.command_palette_index or 0)
 
     commands = build_default_commands(window)
     filtered = filter_commands(commands, query)
@@ -917,8 +921,8 @@ def command_palette_provider(window: Any) -> dict[str, Any]:
         preview_payload = build_arg_preview(prompt_command_id, prompt_text)
         suggestions_context: dict[str, Any] | None = None
         if str(prompt_command_id).strip().startswith("planes."):
-            sc = getattr(window, "scene_controller", None)
-            scene = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+            sc = window.scene_controller
+            scene = getattr(sc, "loaded_scene_data", None) if sc is not None else None
             if isinstance(scene, dict):
                 raw_planes = scene.get("background_planes")
                 plane_ids_seen: dict[str, None] = {}
@@ -960,9 +964,9 @@ def command_palette_provider(window: Any) -> dict[str, Any]:
     preview_line2 = ""
     macro_id = str(getattr(selected_cmd, "macro_id", "") or "").strip()
     if not prompt_active and macro_id:
-        sc = getattr(window, "scene_controller", None)
+        sc = window.scene_controller
         if sc is not None:
-            last_args = getattr(window, "last_macro_args", None)
+            last_args = window.last_macro_args
             last_args = last_args if isinstance(last_args, dict) else {}
             defaults = getattr(selected_cmd, "macro_defaults", None)
             defaults = defaults if isinstance(defaults, dict) else None
@@ -1001,10 +1005,10 @@ def command_palette_provider(window: Any) -> dict[str, Any]:
                     if pos is None:
                         preview_line = "PREVIEW unavailable reason=no_selection"
                 elif anchor == "cursor":
-                    input_ctrl = getattr(window, "input_controller", None)
+                    input_ctrl = window.input_controller
                     mx = getattr(input_ctrl, "mouse_x", None) if input_ctrl is not None else None
                     my = getattr(input_ctrl, "mouse_y", None) if input_ctrl is not None else None
-                    to_world = getattr(window, "screen_to_world", None)
+                    to_world = window.screen_to_world
                     if callable(to_world) and isinstance(mx, (int, float)) and isinstance(my, (int, float)):
                         try:
                             cx, cy = to_world(float(mx), float(my))
@@ -1018,15 +1022,14 @@ def command_palette_provider(window: Any) -> dict[str, Any]:
                     player_pos = None
                     if isinstance(authored, dict):
                         ents = authored.get("entities")
-                        if isinstance(ents, list):
-                            for e in ents:
-                                if isinstance(e, dict) and str(e.get("prefab_id") or "") == "player":
-                                    try:
-                                        player_pos = (float(e.get("x", 0.0)), float(e.get("y", 0.0)))
-                                    except _PROVIDER_FALLBACK_EXCEPTIONS:
-                                        _log_swallow("UOVP-018", "engine.ui_overlays.providers blanket exception fallback")
-                                        player_pos = (0.0, 0.0)
-                                    break
+                        # (engine.player_identity, in the runtime finder's order: a tagged player first)
+                        e = primary_player_payload(ents) if isinstance(ents, list) else None
+                        if e is not None:
+                            try:
+                                player_pos = (float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+                            except _PROVIDER_FALLBACK_EXCEPTIONS:
+                                _log_swallow("UOVP-018", "engine.ui_overlays.providers blanket exception fallback")
+                                player_pos = (0.0, 0.0)
                     pos = player_pos or (0.0, 0.0)
 
                 if not preview_line:
@@ -1127,11 +1130,11 @@ def command_palette_provider(window: Any) -> dict[str, Any]:
         "help_rows": help_rows,
         "preview_line": preview_line,
         "preview_line2": preview_line2,
-        "dirty": bool(getattr(window, "scene_dirty", False)),
-        "rev": int(getattr(window, "scene_dirty_counter", 0) or 0),
-        "armed": bool(getattr(window, "scene_persist_armed", False)),
-        "undo": len(getattr(window, "undo_stack", []) or []),
-        "redo": len(getattr(window, "redo_stack", []) or []),
+        "dirty": bool(window.scene_dirty),
+        "rev": int(window.scene_dirty_counter or 0),
+        "armed": bool(window.scene_persist_armed),
+        "undo": len(window.undo_stack or []),
+        "redo": len(window.redo_stack or []),
         "active_mode": active_mode,
         "prompt_active": prompt_active,
         "prompt_text": prompt_text,
@@ -1148,14 +1151,14 @@ def command_palette_provider(window: Any) -> dict[str, Any]:
     })
 
 
-def editor_command_palette_provider(window: Any) -> dict[str, Any]:
+def editor_command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.editor_commands import (
         filter_commands,
         get_all_commands,
         get_palette_focus_target,
     )
 
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     from engine.editor.editor_panels_query import panels_is_open  # noqa: PLC0415
 
     enabled = bool(
@@ -1199,13 +1202,13 @@ def editor_command_palette_provider(window: Any) -> dict[str, Any]:
         "selected_row": int(selected),
     }
 
-def interact_prompt_provider(window: Any) -> Any:
+def interact_prompt_provider(window: "EditorWindow") -> Any:
     from engine.entity_select_mode import other_authoring_modes_active  # noqa: PLC0415
     from engine.interaction import resolve_interaction_candidate  # noqa: PLC0415
 
     if other_authoring_modes_active(window):
         return None
-    checker = getattr(window, "player_input_blocked", None)
+    checker = window.player_input_blocked
     if callable(checker):
         try:
             if bool(checker()):
@@ -1213,13 +1216,13 @@ def interact_prompt_provider(window: Any) -> Any:
         except _PROVIDER_FALLBACK_EXCEPTIONS:
             _log_swallow("UOVP-019", "engine.ui_overlays.providers blanket exception fallback")
             return None
-    ui = getattr(window, "ui_controller", None)
+    ui = window.ui_controller
     if ui is not None and bool(getattr(ui, "input_blocked", False)):
         return None
     dialogue = getattr(window, "dialogue_controller", None)
     if dialogue is not None and bool(getattr(dialogue, "active", False)):
         return None
-    dialogue_blocks = getattr(window, "dialogue_blocks_input", None)
+    dialogue_blocks = window.dialogue_blocks_input
     if callable(dialogue_blocks):
         try:
             if bool(dialogue_blocks()):
@@ -1233,16 +1236,16 @@ def interact_prompt_provider(window: Any) -> Any:
         _log_swallow("UOVP-020", "engine.ui_overlays.providers blanket exception fallback")
         return None
 
-def objective_tracker_provider(window: Any) -> Sequence[str]:
+def objective_tracker_provider(window: "EditorWindow") -> Sequence[str]:
     from engine.ui import compute_objective_tracker_lines
-    demo_complete_visible = bool(getattr(getattr(window, "demo_complete_overlay", None), "visible", False))
-    getter = getattr(window, "get_flag", None)
+    demo_complete_visible = bool(getattr(window.demo_complete_overlay, "visible", False))
+    getter = window.get_flag
     if not callable(getter):
         return []
     return compute_objective_tracker_lines(getter, demo_complete_visible=demo_complete_visible)
 
 
-def hd2d_preview_indicator_provider(window: Any) -> dict[str, Any]:
+def hd2d_preview_indicator_provider(window: "EditorWindow") -> dict[str, Any]:
     """Provider for HD-2D preset preview indicator overlay.
 
     Returns:
@@ -1262,7 +1265,7 @@ def hd2d_preview_indicator_provider(window: Any) -> dict[str, Any]:
     return {"visible": True, "preset_id": str(preset_id)}
 
 
-def hd2d_settings_panel_provider(window: Any) -> dict[str, Any]:
+def hd2d_settings_panel_provider(window: "EditorWindow") -> dict[str, Any]:
     """Provider for HD-2D settings panel in inspector.
 
     Returns:
@@ -1279,7 +1282,7 @@ def hd2d_settings_panel_provider(window: Any) -> dict[str, Any]:
         parse_hd2d_scene_settings_dict,
     )
 
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if editor is None or not getattr(editor, "active", False):
         return {"visible": False, "settings": {}, "active_preset": None, "presets": []}
 
@@ -1289,8 +1292,8 @@ def hd2d_settings_panel_provider(window: Any) -> dict[str, Any]:
     has_selection = bool(primary_id) or (isinstance(selected_ids, list) and len(selected_ids) > 0)
 
     # Get scene payload
-    scene_controller = getattr(window, "scene_controller", None)
-    scene_payload = getattr(scene_controller, "_loaded_scene_data", {}) if scene_controller else {}
+    scene_controller = window.scene_controller
+    scene_payload = getattr(scene_controller, "loaded_scene_data", {}) if scene_controller else {}
     if not isinstance(scene_payload, dict):
         scene_payload = {}
 
@@ -1310,7 +1313,7 @@ def hd2d_settings_panel_provider(window: Any) -> dict[str, Any]:
     }
 
 
-def hd2d_entity_overrides_provider(window: Any) -> dict[str, Any]:
+def hd2d_entity_overrides_provider(window: "EditorWindow") -> dict[str, Any]:
     """Provider for HD-2D entity overrides panel in inspector.
 
     Returns:
@@ -1327,7 +1330,7 @@ def hd2d_entity_overrides_provider(window: Any) -> dict[str, Any]:
         parse_hd2d_entity_overrides_dict,
     )
 
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if editor is None or not getattr(editor, "active", False):
         return {
             "visible": False,
@@ -1349,8 +1352,8 @@ def hd2d_entity_overrides_provider(window: Any) -> dict[str, Any]:
         }
 
     # Get scene payload and find entity
-    scene_controller = getattr(window, "scene_controller", None)
-    scene_payload = getattr(scene_controller, "_loaded_scene_data", {}) if scene_controller else {}
+    scene_controller = window.scene_controller
+    scene_payload = getattr(scene_controller, "loaded_scene_data", {}) if scene_controller else {}
     if not isinstance(scene_payload, dict):
         scene_payload = {}
 
@@ -1379,9 +1382,9 @@ def hd2d_entity_overrides_provider(window: Any) -> dict[str, Any]:
     }
 
 
-def project_explorer_provider(window: Any, viewport_h: int, row_h: float, overscan: int = 5) -> dict[str, Any]:
+def project_explorer_provider(window: "EditorWindow", viewport_h: int, row_h: float, overscan: int = 5) -> dict[str, Any]:
     """Provider for the project explorer."""
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if not editor:
         return {}
 
@@ -1401,9 +1404,9 @@ def project_explorer_provider(window: Any, viewport_h: int, row_h: float, oversc
     return {}
 
 
-def project_explorer_context_menu_provider(window: Any) -> dict[str, Any]:
+def project_explorer_context_menu_provider(window: "EditorWindow") -> dict[str, Any]:
     """Provider for Project Explorer context menu."""
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if not editor:
         return {}
 
@@ -1416,7 +1419,7 @@ def project_explorer_context_menu_provider(window: Any) -> dict[str, Any]:
         return {}
     return cast(Dict[str, Any], explorer.get_context_menu_payload())
 
-def physics_broadphase_provider(window: Any) -> dict[str, Any]:
+def physics_broadphase_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine import physics_runtime
 
     stats = physics_runtime.get_broadphase_stats()
@@ -1428,9 +1431,9 @@ def physics_broadphase_provider(window: Any) -> dict[str, Any]:
     }
 
 
-def problems_panel_provider(window: Any, viewport_h: int, row_h: float, overscan: int = 5) -> dict[str, Any]:
+def problems_panel_provider(window: "EditorWindow", viewport_h: int, row_h: float, overscan: int = 5) -> dict[str, Any]:
     """Provider for the problems panel."""
-    editor = getattr(window, "editor_controller", None)
+    editor = window.editor_controller
     if not editor:
         return {}
 

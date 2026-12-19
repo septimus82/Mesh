@@ -18,7 +18,8 @@ from engine.combat_constants import (
     KEY_WAS_CRIT,
 )
 from engine.combat_model import AttackSpec, TargetState, resolve_attack
-from engine.event_emit import emit_gameplay_event
+from engine.event_emit import _explicit_attr, emit_gameplay_event
+from engine.player_identity import is_player
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -26,7 +27,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:  # pragma: no cover
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -64,26 +65,30 @@ class Health(Behaviour):
         "invulnerable": ParamDef(bool, default=False, description="Disable damage processing when true"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         merged = dict(getattr(entity, "mesh_entity_data", {}) or {})
         if config:
             merged.update(config)
         super().__init__(entity, window, **merged)
 
-        cfg = getattr(window, "engine_config", None)
+        cfg = window.engine_config
         self._use_player_stats = bool(getattr(cfg, "player_stats_enabled", True))
 
         stats = None
         try:
-            if self._use_player_stats and getattr(entity, "mesh_tag", "") == "player":
-                gs = getattr(window, "game_state_controller", None)
+            if self._use_player_stats and is_player(entity, getattr(window, "scene_controller", None)):
+                gs = window.game_state_controller
                 if gs is not None:
                     stats = gs.get_player_stats()
         except Exception:
             stats = None
 
+        # The player's stats give max_hp unless the author set one (the config always holds a value: #651).
         default_max_hp = stats.get("max_hp") if stats else None
-        self.max_hp = float(self.config.get("max_hp", default_max_hp if default_max_hp is not None else 1.0))
+        if default_max_hp is not None and "max_hp" not in self._explicit_params:
+            self.max_hp = float(default_max_hp)
+        else:
+            self.max_hp = float(self.config.get("max_hp", 1.0))
         if "hp" not in self._explicit_params:
             self.hp = float(self.max_hp)
             self.config["hp"] = self.hp
@@ -130,9 +135,9 @@ class Health(Behaviour):
         if self.invulnerable or self._dead:
             return
         incoming = float(amount)
-        if self._use_player_stats and getattr(self.entity, "mesh_tag", "") == "player":
+        if self._use_player_stats and is_player(self.entity, getattr(self.window, "scene_controller", None)):
             try:
-                gs = getattr(self.window, "game_state_controller", None)
+                gs = self.window.game_state_controller
                 defense = float(gs.get_player_stats().get("defense", 0)) if gs is not None else 0.0
                 incoming = max(0.0, incoming - defense)
             except Exception as exc:  # noqa: BLE001  # REASON: player stat access resilience fallback
@@ -147,6 +152,7 @@ class Health(Behaviour):
             max_hp=float(self.max_hp),
             dead=bool(self._dead),
             invulnerable=bool(self.invulnerable),
+            guard=_guard(self.entity),  # a guarding entity's share (AutoAttack's Guard)
         )
         attack_spec = AttackSpec(
             source_id=attacker_name,
@@ -168,7 +174,9 @@ class Health(Behaviour):
             KEY_TARGET: name,
             KEY_AMOUNT: float(result.applied_damage),
             KEY_WAS_CRIT: bool(result.was_crit),
-            "source_behaviour": str(source_behaviour or ""),
+            "target_id": str(getattr(self.entity, "mesh_id", "") or ""),  # (names can repeat; ids are exact)
+            "attacker_behaviour": str(source_behaviour or ""),  # (source_behaviour in the record is the emitter: Health)
+            "guarded": bool(result.guarded),
         }
         source_entity_id = str(getattr(self.entity, "mesh_id", "") or "")
         if result.applied_damage > 0:
@@ -211,20 +219,29 @@ class Health(Behaviour):
             )
 
         if result.target_dead:
-            # self.window.on_entity_died(self.entity)
-            emit_gameplay_event(
-                self.window,
-                "died",
-                {"name": name, "entity": source_entity_id or name},
-                source_entity_id=source_entity_id,
-                source_behaviour="Health",
-            )
-            # Preserve legacy died event payload for old event_bus subscribers.
-            legacy_bus = getattr(self.window, "event_bus", None)
+            # One "died" per bus. A window with no separate gameplay bus routes emit_gameplay_event to the legacy
+            # bus, so the gameplay-style emit would reach the same subscribers a second time (counters counted
+            # each death twice): there, only the legacy emit (actor + name) is sent.
+            legacy_bus = self.window.event_bus
+            if legacy_bus is None or _explicit_attr(self.window, "gameplay_event_bus") is not None:
+                emit_gameplay_event(
+                    self.window,
+                    "died",
+                    {"name": name, "entity": source_entity_id or name},
+                    source_entity_id=source_entity_id,
+                    source_behaviour="Health",
+                )
             if legacy_bus is not None:
+                # Legacy died payload (actor) for old event_bus subscribers.
                 emit_gameplay_event(
                     SimpleNamespace(event_bus=legacy_bus),
                     "died",
                     {"actor": self.entity, "name": name},
                 )
             self.entity.remove_from_sprite_lists()
+
+
+def _guard(entity: object) -> float:
+    """The entity's guard share (``mesh_guard``, set by AutoAttack while guarding): a real number, or 0."""
+    value = getattr(entity, "mesh_guard", 0.0)
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0

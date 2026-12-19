@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any, Dict, List, cast
+from typing import TYPE_CHECKING, Any, Dict, List, cast
 
 from engine.editor.scene_lint_model import build_scene_lint_issues
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 class EditorProvidersController:
@@ -45,7 +47,7 @@ class EditorProvidersController:
             )
         return {}
 
-    def get_palette_problems(self, scene_data: Any, window: Any) -> List[Any]:
+    def get_palette_problems(self, scene_data: Any, window: EditorWindow) -> List[Any]:
         """Get problems for the Find Everything palette."""
         problems = getattr(self._editor, "problems", None)
         if problems and problems.issues:
@@ -54,9 +56,7 @@ class EditorProvidersController:
         if not isinstance(scene_data, dict):
             return []
 
-        repo_root = getattr(window, "repo_root", None)
-        if not isinstance(repo_root, Path):
-            return []
+        repo_root = self._editor._get_repo_root()  # (the real window has no repo_root: #641)
 
         def resolver(prefab_id: str) -> bool:
             try:

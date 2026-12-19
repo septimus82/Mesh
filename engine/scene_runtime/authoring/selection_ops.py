@@ -4,6 +4,7 @@ import copy
 from typing import TYPE_CHECKING, Any, Dict
 
 import engine.optional_arcade as optional_arcade
+from engine.player_identity import sprites_changed
 from engine.swallowed_exceptions import _log_swallow
 
 from ..index_build import build_scene_index_from_sprites
@@ -216,7 +217,7 @@ def debug_paste_entities_from_clipboard(
 
             sprite = None
             try:
-                sprite = controller._create_sprite(dict(clone))
+                sprite = controller._create_sprite(dict(clone))  # (TD2-S5 test test_player_identity_memo.py stubs the private name: T3a keeps it here)
             except Exception:  # noqa: BLE001  # REASON: selection ops fallback isolation
                 _log_swallow("SELE-007", "_create_sprite call", once=True)
                 sprite = None
@@ -225,6 +226,7 @@ def debug_paste_entities_from_clipboard(
                 if layer_name not in controller.layers:
                     controller.layers[layer_name] = optional_arcade.arcade.SpriteList()
                 controller.layers[layer_name].append(sprite)
+                sprites_changed()  # (it joined after its behaviours were made: who is the player may change)
     finally:
         controller._suppress_spawn_toasts = prev_suppress
 

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterable, cast
 
 from engine.editor.editor_actions_parts._shared import SHORTCUT_SCOPE_GLOBAL
 from engine.editor.editor_actions_registry import DEFAULT_ACTION_DEFS, ActionDef
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 __all__ = [
     "EditorAction",
@@ -99,7 +102,7 @@ def get_editor_actions(
 
 def get_palette_actions(
     controller: Any | None,
-    window: Any | None,
+    window: EditorWindow | None,
     *,
     namespace: dict[str, Any] | None = None,
 ) -> list[EditorAction]:
@@ -108,7 +111,7 @@ def get_palette_actions(
 
 def get_menu_actions(
     controller: Any | None,
-    window: Any | None,
+    window: EditorWindow | None,
     *,
     namespace: dict[str, Any] | None = None,
 ) -> list[EditorAction]:
@@ -128,7 +131,7 @@ def find_action(actions: Iterable[EditorAction], action_id: str) -> EditorAction
 def run_editor_action(
     action_id: str,
     controller: Any,
-    window: Any,
+    window: EditorWindow | None,
     *,
     namespace: dict[str, Any] | None = None,
 ) -> bool:

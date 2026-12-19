@@ -229,10 +229,17 @@ class TestHitTestContextMenu:
         assert result is None
 
     def test_hit_between_items(self, sample_layout: ContextMenuLayout) -> None:
-        """Clicking between items may hit an item due to padding."""
-        # Clicking inside the menu but not precisely on an item
-        # should still be detected by bounds check
-        pass  # This is tested by hit_test_context_menu_bounds
+        """The edge two items share hits the upper item; the padding strip above the first item hits no item but is
+        still inside the menu's bounds (so the click is the menu's, not passed through)."""
+        (first, first_rect), (_second, second_rect) = sample_layout.items_with_rects
+        x = first_rect.x + first_rect.w / 2
+        assert first_rect.y == second_rect.y + second_rect.h
+        assert hit_test_context_menu(x, first_rect.y, sample_layout) == first.id
+
+        padding_y = first_rect.y + first_rect.h + CONTEXT_MENU_PADDING_Y / 2
+        assert padding_y < sample_layout.rect.y + sample_layout.rect.h
+        assert hit_test_context_menu(x, padding_y, sample_layout) is None
+        assert hit_test_context_menu_bounds(x, padding_y, sample_layout) is True
 
 
 # ------------------------------------------------------------------------------

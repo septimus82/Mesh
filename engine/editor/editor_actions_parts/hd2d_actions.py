@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import copy
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.editor.editor_actions_parts._shared import _get_editor
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 __all__ = [
     "_apply_hd2d_preset",
@@ -64,7 +67,7 @@ __all__ = [
 
 
 def _emit_feedback(
-    window: Any,
+    window: EditorWindow,
     message: str,
     *,
     severity: str = "info",
@@ -85,13 +88,13 @@ def _emit_feedback(
         toaster(message, seconds=2.5 if ttl is None else ttl)
 
 
-def _apply_hd2d_preset(window: Any, preset_id: str) -> None:
+def _apply_hd2d_preset(window: EditorWindow, preset_id: str) -> None:
     from engine.editor.hd2d_look_presets_model import apply_hd2d_preset, get_hd2d_preset_name  # noqa: PLC0415
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
     preset_name = get_hd2d_preset_name(preset_id)
@@ -102,7 +105,7 @@ def _apply_hd2d_preset(window: Any, preset_id: str) -> None:
     after_settings = new_scene.get("settings") if isinstance(new_scene.get("settings"), dict) else {}
     if before_settings == after_settings:
         return
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
     editor = _get_editor(window)
     if editor is None:
         return
@@ -120,23 +123,23 @@ def _apply_hd2d_preset(window: Any, preset_id: str) -> None:
         })
 
 
-def _action_apply_hd2d_preset_soft(window: Any) -> None:
+def _action_apply_hd2d_preset_soft(window: EditorWindow) -> None:
     _apply_hd2d_preset(window, "soft")
 
 
-def _action_apply_hd2d_preset_crisp(window: Any) -> None:
+def _action_apply_hd2d_preset_crisp(window: EditorWindow) -> None:
     _apply_hd2d_preset(window, "crisp")
 
 
-def _action_apply_hd2d_preset_noir(window: Any) -> None:
+def _action_apply_hd2d_preset_noir(window: EditorWindow) -> None:
     _apply_hd2d_preset(window, "noir")
 
 
-def _action_apply_hd2d_preset_dreamy(window: Any) -> None:
+def _action_apply_hd2d_preset_dreamy(window: EditorWindow) -> None:
     _apply_hd2d_preset(window, "dreamy")
 
 
-def _upgrade_scene_to_hd2d_defaults(window: Any) -> None:
+def _upgrade_scene_to_hd2d_defaults(window: EditorWindow) -> None:
     """Upgrade scene to HD2D defaults (fills missing keys only)."""
     editor = _get_editor(window)
     upgrader = getattr(editor, "upgrade_scene_to_hd2d_defaults", None) if editor is not None else None
@@ -149,7 +152,7 @@ def _upgrade_scene_to_hd2d_defaults(window: Any) -> None:
 # -------------------------------------------------------------------------
 
 
-def _toggle_hd2d_setting(window: Any, key: str) -> None:
+def _toggle_hd2d_setting(window: EditorWindow, key: str) -> None:
     """Toggle a boolean HD-2D scene setting with undo support."""
     from engine.editor.hd2d_settings_panel_model import (  # noqa: PLC0415
         apply_hd2d_setting_patch,
@@ -157,10 +160,10 @@ def _toggle_hd2d_setting(window: Any, key: str) -> None:
         parse_hd2d_scene_settings_dict,
     )
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -177,7 +180,7 @@ def _toggle_hd2d_setting(window: Any, key: str) -> None:
     if before_settings == after_settings:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     editor = _get_editor(window)
@@ -197,27 +200,27 @@ def _toggle_hd2d_setting(window: Any, key: str) -> None:
         })
 
 
-def _action_toggle_hd2d_shadows_enabled(window: Any) -> None:
+def _action_toggle_hd2d_shadows_enabled(window: EditorWindow) -> None:
     _toggle_hd2d_setting(window, "shadows_enabled")
 
 
-def _action_toggle_hd2d_shadows_contact_enabled(window: Any) -> None:
+def _action_toggle_hd2d_shadows_contact_enabled(window: EditorWindow) -> None:
     _toggle_hd2d_setting(window, "shadows_contact_enabled")
 
 
-def _action_toggle_hd2d_shadows_ao_enabled(window: Any) -> None:
+def _action_toggle_hd2d_shadows_ao_enabled(window: EditorWindow) -> None:
     _toggle_hd2d_setting(window, "shadows_ao_enabled")
 
 
-def _action_toggle_hd2d_depth_tint_enabled(window: Any) -> None:
+def _action_toggle_hd2d_depth_tint_enabled(window: EditorWindow) -> None:
     _toggle_hd2d_setting(window, "depth_tint_enabled")
 
 
-def _action_toggle_hd2d_outline_enabled(window: Any) -> None:
+def _action_toggle_hd2d_outline_enabled(window: EditorWindow) -> None:
     _toggle_hd2d_setting(window, "outline_enabled")
 
 
-def _adjust_hd2d_slider(window: Any, key: str, delta: float) -> None:
+def _adjust_hd2d_slider(window: EditorWindow, key: str, delta: float) -> None:
     """Adjust a float/int HD-2D scene setting with undo support."""
     from engine.editor.hd2d_settings_panel_model import (  # noqa: PLC0415
         apply_hd2d_setting_patch,
@@ -226,10 +229,10 @@ def _adjust_hd2d_slider(window: Any, key: str, delta: float) -> None:
         sanitize_hd2d_setting_value,
     )
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -250,7 +253,7 @@ def _adjust_hd2d_slider(window: Any, key: str, delta: float) -> None:
     if before_settings == after_settings:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     editor = _get_editor(window)
@@ -270,27 +273,27 @@ def _adjust_hd2d_slider(window: Any, key: str, delta: float) -> None:
         })
 
 
-def _action_adjust_hd2d_depth_tint_strength_up(window: Any) -> None:
+def _action_adjust_hd2d_depth_tint_strength_up(window: EditorWindow) -> None:
     _adjust_hd2d_slider(window, "depth_tint_strength", 0.05)
 
 
-def _action_adjust_hd2d_depth_tint_strength_down(window: Any) -> None:
+def _action_adjust_hd2d_depth_tint_strength_down(window: EditorWindow) -> None:
     _adjust_hd2d_slider(window, "depth_tint_strength", -0.05)
 
 
-def _action_adjust_hd2d_outline_strength_up(window: Any) -> None:
+def _action_adjust_hd2d_outline_strength_up(window: EditorWindow) -> None:
     _adjust_hd2d_slider(window, "outline_strength", 0.05)
 
 
-def _action_adjust_hd2d_outline_strength_down(window: Any) -> None:
+def _action_adjust_hd2d_outline_strength_down(window: EditorWindow) -> None:
     _adjust_hd2d_slider(window, "outline_strength", -0.05)
 
 
-def _action_adjust_hd2d_outline_radius_up(window: Any) -> None:
+def _action_adjust_hd2d_outline_radius_up(window: EditorWindow) -> None:
     _adjust_hd2d_slider(window, "outline_radius_px", 1)
 
 
-def _action_adjust_hd2d_outline_radius_down(window: Any) -> None:
+def _action_adjust_hd2d_outline_radius_down(window: EditorWindow) -> None:
     _adjust_hd2d_slider(window, "outline_radius_px", -1)
 
 
@@ -299,7 +302,7 @@ def _action_adjust_hd2d_outline_radius_down(window: Any) -> None:
 # =============================================================================
 
 
-def _toggle_entity_hd2d_override(window: Any, key: str) -> None:
+def _toggle_entity_hd2d_override(window: EditorWindow, key: str) -> None:
     """Cycle an entity HD-2D override: None -> True -> False -> None."""
     from engine.editor.hd2d_entity_overrides_model import (  # noqa: PLC0415
         apply_hd2d_entity_override_patch,
@@ -314,10 +317,10 @@ def _toggle_entity_hd2d_override(window: Any, key: str) -> None:
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -336,7 +339,7 @@ def _toggle_entity_hd2d_override(window: Any, key: str) -> None:
     if new_scene == before_scene:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     marker = getattr(editor, "_mark_dirty", None)
@@ -354,27 +357,27 @@ def _toggle_entity_hd2d_override(window: Any, key: str) -> None:
         })
 
 
-def _action_toggle_entity_shadow_enabled(window: Any) -> None:
+def _action_toggle_entity_shadow_enabled(window: EditorWindow) -> None:
     _toggle_entity_hd2d_override(window, "shadow_enabled")
 
 
-def _action_toggle_entity_shadow_contact_enabled(window: Any) -> None:
+def _action_toggle_entity_shadow_contact_enabled(window: EditorWindow) -> None:
     _toggle_entity_hd2d_override(window, "shadow_contact_enabled")
 
 
-def _action_toggle_entity_shadow_ao_enabled(window: Any) -> None:
+def _action_toggle_entity_shadow_ao_enabled(window: EditorWindow) -> None:
     _toggle_entity_hd2d_override(window, "shadow_ao_enabled")
 
 
-def _action_toggle_entity_depth_tint_enabled(window: Any) -> None:
+def _action_toggle_entity_depth_tint_enabled(window: EditorWindow) -> None:
     _toggle_entity_hd2d_override(window, "depth_tint_enabled")
 
 
-def _action_toggle_entity_outline_enabled(window: Any) -> None:
+def _action_toggle_entity_outline_enabled(window: EditorWindow) -> None:
     _toggle_entity_hd2d_override(window, "outline_enabled")
 
 
-def _adjust_entity_hd2d_slider(window: Any, key: str, delta: float) -> None:
+def _adjust_entity_hd2d_slider(window: EditorWindow, key: str, delta: float) -> None:
     """Adjust an entity HD-2D override slider value. If None, initialize to default."""
     from engine.editor.hd2d_entity_overrides_model import (  # noqa: PLC0415
         ENTITY_INT_KEYS,
@@ -391,10 +394,10 @@ def _adjust_entity_hd2d_slider(window: Any, key: str, delta: float) -> None:
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -417,7 +420,7 @@ def _adjust_entity_hd2d_slider(window: Any, key: str, delta: float) -> None:
     if new_scene == before_scene:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     marker = getattr(editor, "_mark_dirty", None)
@@ -435,31 +438,31 @@ def _adjust_entity_hd2d_slider(window: Any, key: str, delta: float) -> None:
         })
 
 
-def _action_adjust_entity_depth_tint_strength_up(window: Any) -> None:
+def _action_adjust_entity_depth_tint_strength_up(window: EditorWindow) -> None:
     _adjust_entity_hd2d_slider(window, "depth_tint_strength", 0.05)
 
 
-def _action_adjust_entity_depth_tint_strength_down(window: Any) -> None:
+def _action_adjust_entity_depth_tint_strength_down(window: EditorWindow) -> None:
     _adjust_entity_hd2d_slider(window, "depth_tint_strength", -0.05)
 
 
-def _action_adjust_entity_outline_strength_up(window: Any) -> None:
+def _action_adjust_entity_outline_strength_up(window: EditorWindow) -> None:
     _adjust_entity_hd2d_slider(window, "outline_strength", 0.05)
 
 
-def _action_adjust_entity_outline_strength_down(window: Any) -> None:
+def _action_adjust_entity_outline_strength_down(window: EditorWindow) -> None:
     _adjust_entity_hd2d_slider(window, "outline_strength", -0.05)
 
 
-def _action_adjust_entity_outline_radius_up(window: Any) -> None:
+def _action_adjust_entity_outline_radius_up(window: EditorWindow) -> None:
     _adjust_entity_hd2d_slider(window, "outline_radius_px", 1)
 
 
-def _action_adjust_entity_outline_radius_down(window: Any) -> None:
+def _action_adjust_entity_outline_radius_down(window: EditorWindow) -> None:
     _adjust_entity_hd2d_slider(window, "outline_radius_px", -1)
 
 
-def _clear_entity_hd2d_override(window: Any, key: str) -> None:
+def _clear_entity_hd2d_override(window: EditorWindow, key: str) -> None:
     """Clear an entity HD-2D override (set to None = inherit)."""
     from engine.editor.hd2d_entity_overrides_model import (  # noqa: PLC0415
         apply_hd2d_entity_override_patch,
@@ -473,10 +476,10 @@ def _clear_entity_hd2d_override(window: Any, key: str) -> None:
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -491,7 +494,7 @@ def _clear_entity_hd2d_override(window: Any, key: str) -> None:
     if new_scene == before_scene:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo command
     marker = getattr(editor, "_mark_dirty", None)
@@ -514,7 +517,7 @@ def _clear_entity_hd2d_override(window: Any, key: str) -> None:
 # -------------------------------------------------------------------------
 
 
-def _enabled_entity_has_overrides(_controller: Any, window: Any) -> bool:
+def _enabled_entity_has_overrides(_controller: Any, window: EditorWindow) -> bool:
     """Check if an entity is selected AND has any HD-2D overrides set."""
     from engine.editor.hd2d_entity_overrides_model import has_any_override  # noqa: PLC0415
 
@@ -524,10 +527,10 @@ def _enabled_entity_has_overrides(_controller: Any, window: Any) -> bool:
     entity_id = getattr(editor, "_primary_selected_id", None)
     if not entity_id:
         return False
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return False
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return False
     # Get entity dict from scene
@@ -547,7 +550,7 @@ def _enabled_entity_has_overrides(_controller: Any, window: Any) -> bool:
     return has_any_override(entity_dict)
 
 
-def _enabled_hd2d_clipboard_has_data(_controller: Any, window: Any) -> bool:
+def _enabled_hd2d_clipboard_has_data(_controller: Any, window: EditorWindow) -> bool:
     """Check if the HD-2D overrides clipboard has data AND an entity is selected."""
     editor = _get_editor(window)
     if editor is None or not getattr(editor, "active", False):
@@ -563,7 +566,7 @@ def _enabled_hd2d_clipboard_has_data(_controller: Any, window: Any) -> bool:
 # -------------------------------------------------------------------------
 
 
-def _copy_entity_hd2d_overrides(window: Any) -> None:
+def _copy_entity_hd2d_overrides(window: EditorWindow) -> None:
     """Copy HD-2D overrides from selected entity into in-editor clipboard.
 
     No undo entry, no dirty flag - this is a read-only operation.
@@ -581,10 +584,10 @@ def _copy_entity_hd2d_overrides(window: Any) -> None:
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -609,7 +612,7 @@ def _copy_entity_hd2d_overrides(window: Any) -> None:
         _emit_feedback(window, f"Copied HD-2D overrides · {entity_id} ({field_count} field{'s' if field_count != 1 else ''})")
 
 
-def _paste_entity_hd2d_overrides(window: Any) -> None:
+def _paste_entity_hd2d_overrides(window: EditorWindow) -> None:
     """Paste HD-2D overrides from clipboard onto selected entity.
 
     Creates one undo entry, marks scene dirty.
@@ -638,10 +641,10 @@ def _paste_entity_hd2d_overrides(window: Any) -> None:
     # clipboard is now validated as a non-empty dict
     assert isinstance(clipboard, dict)
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -652,7 +655,7 @@ def _paste_entity_hd2d_overrides(window: Any) -> None:
         _emit_feedback(window, "No changes", severity="warning")
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo
     field_count = count_clipboard_patch_fields(clipboard)
@@ -672,7 +675,7 @@ def _paste_entity_hd2d_overrides(window: Any) -> None:
     _emit_feedback(window, f"Pasted HD-2D overrides · {entity_id}")
 
 
-def _paste_replace_entity_hd2d_overrides(window: Any) -> None:
+def _paste_replace_entity_hd2d_overrides(window: EditorWindow) -> None:
     """Paste HD-2D overrides from clipboard as REPLACE (clear first, then apply).
 
     Creates one undo entry, marks scene dirty.
@@ -703,10 +706,10 @@ def _paste_replace_entity_hd2d_overrides(window: Any) -> None:
     # clipboard is now validated as a non-empty dict
     assert isinstance(clipboard, dict)
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -723,7 +726,7 @@ def _paste_replace_entity_hd2d_overrides(window: Any) -> None:
         _emit_feedback(window, "No changes", severity="warning")
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push ONE undo entry
     field_count = count_clipboard_patch_fields(clipboard)
@@ -743,7 +746,7 @@ def _paste_replace_entity_hd2d_overrides(window: Any) -> None:
     _emit_feedback(window, f"Pasted HD-2D overrides (replace) · {entity_id}")
 
 
-def _clear_all_entity_hd2d_overrides(window: Any) -> None:
+def _clear_all_entity_hd2d_overrides(window: EditorWindow) -> None:
     """Clear ALL HD-2D overrides on the selected entity.
 
     Creates one undo entry, marks scene dirty.
@@ -761,10 +764,10 @@ def _clear_all_entity_hd2d_overrides(window: Any) -> None:
     if not entity_id:
         return
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -790,7 +793,7 @@ def _clear_all_entity_hd2d_overrides(window: Any) -> None:
     if new_scene == before_scene:
         return
 
-    sc._loaded_scene_data = new_scene
+    sc.loaded_scene_data = new_scene
 
     # Mark dirty and push undo
     marker = getattr(editor, "_mark_dirty", None)
@@ -814,7 +817,7 @@ def _clear_all_entity_hd2d_overrides(window: Any) -> None:
 # -------------------------------------------------------------------------
 
 
-def _batch_paste_hd2d_overrides(window: Any, replace: bool = False) -> None:
+def _batch_paste_hd2d_overrides(window: EditorWindow, replace: bool = False) -> None:
     """Batch paste HD-2D overrides to entities within radius of selected entity.
 
     Creates ONE undo entry for the entire batch, marks scene dirty.
@@ -852,10 +855,10 @@ def _batch_paste_hd2d_overrides(window: Any, replace: bool = False) -> None:
     # clipboard is now validated as a non-empty dict
     assert isinstance(clipboard, dict)
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     if sc is None:
         return
-    scene = getattr(sc, "_loaded_scene_data", None)
+    scene = getattr(sc, "loaded_scene_data", None)
     if not isinstance(scene, dict):
         return
 
@@ -884,7 +887,7 @@ def _batch_paste_hd2d_overrides(window: Any, replace: bool = False) -> None:
         _emit_feedback(window, "No changes", severity="warning")
         return
 
-    sc._loaded_scene_data = current_scene
+    sc.loaded_scene_data = current_scene
 
     # Mark dirty and push ONE undo entry
     field_count = count_clipboard_patch_fields(clipboard)
@@ -906,12 +909,12 @@ def _batch_paste_hd2d_overrides(window: Any, replace: bool = False) -> None:
     _emit_feedback(window, f"Batch pasted HD-2D overrides ({mode_label}) · {len(targets)} entities")
 
 
-def _batch_paste_hd2d_overrides_merge(window: Any) -> None:
+def _batch_paste_hd2d_overrides_merge(window: EditorWindow) -> None:
     """Batch paste HD-2D overrides (merge mode)."""
     _batch_paste_hd2d_overrides(window, replace=False)
 
 
-def _batch_paste_hd2d_overrides_replace(window: Any) -> None:
+def _batch_paste_hd2d_overrides_replace(window: EditorWindow) -> None:
     """Batch paste HD-2D overrides (replace mode)."""
     _batch_paste_hd2d_overrides(window, replace=True)
 
@@ -921,7 +924,7 @@ def _batch_paste_hd2d_overrides_replace(window: Any) -> None:
 # -------------------------------------------------------------------------
 
 
-def _adjust_hd2d_batch_radius(window: Any, delta: int) -> None:
+def _adjust_hd2d_batch_radius(window: EditorWindow, delta: int) -> None:
     """Adjust HD-2D batch paste radius by delta.
 
     Does NOT push undo or mark dirty - this is a workspace setting tweak.
@@ -949,15 +952,15 @@ def _adjust_hd2d_batch_radius(window: Any, delta: int) -> None:
     _emit_feedback(window, format_batch_radius_display(new_radius))
 
 
-def _action_adjust_hd2d_batch_radius_up(window: Any) -> None:
+def _action_adjust_hd2d_batch_radius_up(window: EditorWindow) -> None:
     _adjust_hd2d_batch_radius(window, 16)
 
 
-def _action_adjust_hd2d_batch_radius_down(window: Any) -> None:
+def _action_adjust_hd2d_batch_radius_down(window: EditorWindow) -> None:
     _adjust_hd2d_batch_radius(window, -16)
 
 
-def _reset_hd2d_batch_radius(window: Any) -> None:
+def _reset_hd2d_batch_radius(window: EditorWindow) -> None:
     """Reset HD-2D batch paste radius to default (96px).
 
     Does NOT push undo or mark dirty - this is a workspace setting tweak.
@@ -984,7 +987,7 @@ def _reset_hd2d_batch_radius(window: Any) -> None:
     _emit_feedback(window, f"{format_batch_radius_display(default_radius)} (reset)")
 
 
-def _save_hd2d_batch_radius_to_workspace(window: Any, radius: int) -> None:
+def _save_hd2d_batch_radius_to_workspace(window: EditorWindow, radius: int) -> None:
     """Helper to save batch radius to workspace settings."""
     editor = _get_editor(window)
     if editor is None:

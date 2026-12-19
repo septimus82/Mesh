@@ -26,7 +26,7 @@ class StubHud:
 
 class StubSceneController:
     def __init__(self, scene: dict) -> None:
-        self._loaded_scene_data = scene
+        self.loaded_scene_data = scene
         self.reload_calls = 0
 
     def reload_scene(self) -> None:
@@ -187,7 +187,7 @@ def test_apply_selected_fix_pushes_undo_and_dirty(tmp_path: Path) -> None:
     assert ctrl.apply_selected_problem_fix() is True
     assert ctrl.undo_stack
     assert ctrl.dirty_state.is_dirty is True
-    assert ctrl.window.scene_controller._loaded_scene_data["entities"][0]["entity_id"] == "entity_1"
+    assert ctrl.window.scene_controller.loaded_scene_data["entities"][0]["entity_id"] == "entity_1"
 
 
 def test_fix_all_safe_single_undo(tmp_path: Path) -> None:
@@ -221,7 +221,7 @@ def test_fix_all_safe_skips_risky_and_toasts(tmp_path: Path) -> None:
     ctrl.problems.set_issues([risky_issue, safe_issue])
 
     assert ctrl.apply_fix_all_safe() is True
-    assert ctrl.window.scene_controller._loaded_scene_data["entities"][1]["id"].startswith("dup_fix_")
+    assert ctrl.window.scene_controller.loaded_scene_data["entities"][1]["id"].startswith("dup_fix_")
     assert ctrl.window.player_hud is not None
     assert any("Applied 1 safe fixes" in toast for toast in ctrl.window.player_hud.toasts)
 
@@ -247,7 +247,7 @@ def test_fix_all_safe_no_safe_does_not_mutate(tmp_path: Path) -> None:
     ctrl.problems.set_issues([risky_issue])
 
     assert ctrl.apply_fix_all_safe() is True
-    assert ctrl.window.scene_controller._loaded_scene_data == scene
+    assert ctrl.window.scene_controller.loaded_scene_data == scene
     assert ctrl.window.player_hud is not None
     assert any("Applied 0 safe fixes" in toast for toast in ctrl.window.player_hud.toasts)
 

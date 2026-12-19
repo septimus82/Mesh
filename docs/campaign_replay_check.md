@@ -85,8 +85,8 @@ mesh_cli campaign replay-check
   └─ mesh_cli/campaign.py
        └─ tooling/campaign_replay.py
             ├─ Reuses DigestTracker from engine/save_runtime/digest.py
-            ├─ Same mock infrastructure as tests/test_mini_campaign_01_integration.py
-            └─ Zero Arcade dependency (fully headless)
+            ├─ Plays the shipped scenes in a hidden, silent GameWindow (tooling/replay_window.py)
+            └─ Needs arcade and a display (on Linux CI: xvfb-run)
 ```
 
 ## CI Integration

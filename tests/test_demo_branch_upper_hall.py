@@ -24,6 +24,7 @@ class _Window:
         self._flags: dict[str, bool] = {}
         self.flag_calls: list[tuple[str, bool]] = []
         self.player_hud = _HUD()
+        self.inc_counter = None
 
     def emit_event(self, event) -> None:  # noqa: ANN001
         self.event_bus.emit_event(event)

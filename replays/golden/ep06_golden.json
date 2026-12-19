@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 51,
+    "event_count": 63,
     "snapshot_count": 30,
     "world_digest_count": 30
   },
-  "expected_event_digest": "e44eb98a06be1a4a3e9ff1d2aa12e7aa7b359e1f7e1f392eb8ef76c412527076",
-  "expected_final_state_digest": "e5a0460f1cd30ce1ea0d2a7e8ddbb79555f9f167c260d50f8a29b1937a9e3326",
-  "expected_world_digest": "73618cfba259e08309a61c405a43747e92d5dc7733d8ef68fb51e272a53c5eec",
+  "expected_event_digest": "9b38de618f17142cb2732e8e4dd2638380db92e5b01410a76a5c3b49593006b3",
+  "expected_final_state_digest": "172dc5919948aee8dc21c4190f9706a5fbb8a3a34b42ad93313962bbfeb124c6",
+  "expected_world_digest": "1590e78353a4a27931179f7a802e1849cef7eba6239acc285b547000f769fc0b",
   "id": "ep06",
   "run_determinism": {
     "digests_match": true,
@@ -16,27 +16,27 @@
   "run_ok": true,
   "sample": {
     "events_first": [
+      "scene_loaded",
       "ep06_entered",
-      "action_list_started",
-      "ep06_intro_start"
+      "action_list_started"
     ],
     "events_last": [
-      "quest_stage_completed",
-      "quest_ep06_complete",
-      "quest_completed"
+      "quest_completed",
+      "action_list_started",
+      "action_list_completed"
     ],
     "world_digests_first": [
-      "30d153330b8c779199361017a27d919aa93d38d4148e3b4a0c7352c1a378d5e0",
-      "28c9ea3a37df0a0aa65d8c50379aff8eec86ad82698faeaebcf419c036d51b93",
-      "be679943522f47a8e7acaf14ebe534147c44354754849006a140df8dd12da703"
+      "00f71ce97b909f621af1f8310cddf1b2c616b76542cedae5187b9168e455544b",
+      "466ee908104a04c0739ba3e9972e79fed9ba5ebf2412d37511df4d637184eec9",
+      "320019c9cb340e8c338468ae0147226ce422c6943fd33c5115b762a058b492f0"
     ],
     "world_digests_last": [
-      "e616b6325a86b518c63ff26beedd98c97df8ca9b5c6d0f2e0bb4c2a574067fad",
-      "8df994420829ea4c6d4b50e648497661c7e86d42b4af8ce1e984ff4afede8674",
-      "8cfae933e17f456cd28ba3fd52351e5faaa31f6cc5fd4e303b3342ef1fd0c969"
+      "99418c9051bac25de93c5008fad9eb8e3d020273e0cde77fe1a5a9725f9e8ee7",
+      "f71db34e99f89bc329a2331506e82381df055bf171d0737f1e600b3386bce5f5",
+      "0b76a760409f0bd406758d4ee2cf4503eb287866cd58d88e8cc320ca8d9d6370"
     ]
   },
   "scene": "scenes/episode_06_ep06.json",
-  "schema_version": 1,
+  "schema_version": 2,
   "script": "replays/ep06.json"
 }

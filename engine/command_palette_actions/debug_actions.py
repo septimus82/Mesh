@@ -14,7 +14,7 @@ def action_toggle_tile_paint(w: Any, _arg: str | None) -> None:
     state.enabled = not bool(getattr(state, "enabled", False))
     if bool(getattr(state, "enabled", False)) and not str(getattr(state, "layer_id", "") or "").strip():
         sc = getattr(w, "scene_controller", None)
-        payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
         tilemap_value = payload.get("tilemap") if isinstance(payload, dict) else None
         tilemap = tilemap_value if isinstance(tilemap_value, dict) else {}
         from engine.tile_paint_mode import cycle_layer_id  # noqa: PLC0415
@@ -55,7 +55,7 @@ def action_toggle_capture(w: Any, _arg: str | None) -> None:
     state.rect = None
     if state.enabled and not str(getattr(state, "layer_id", "") or "").strip():
         sc = getattr(w, "scene_controller", None)
-        payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
         if isinstance(payload, dict):
             ids = iter_layer_ids_sorted_by_z_id(payload)
             state.layer_id = ids[0] if ids else ""

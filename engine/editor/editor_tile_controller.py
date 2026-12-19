@@ -132,11 +132,11 @@ class EditorTileController:
                 self._editor.tile_palette_index + 1,
             )
             return True
-        if key == optional_arcade.arcade.key.LEFT_BRACKET:
+        if key == optional_arcade.arcade.key.BRACKETLEFT:  # (arcade's name: no LEFT_BRACKET)
             if self._editor.tile_layers:
                 self._editor.tile_layer_index = (self._editor.tile_layer_index - 1) % len(self._editor.tile_layers)
             return True
-        if key == optional_arcade.arcade.key.RIGHT_BRACKET:
+        if key == optional_arcade.arcade.key.BRACKETRIGHT:
             if self._editor.tile_layers:
                 self._editor.tile_layer_index = (self._editor.tile_layer_index + 1) % len(self._editor.tile_layers)
             return True

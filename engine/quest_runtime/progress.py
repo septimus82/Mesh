@@ -1,9 +1,44 @@
 from __future__ import annotations
 
-from typing import Any, cast
+import functools
+from collections.abc import Callable
+from typing import Any, TypeVar, cast
 
 from ..events import MeshEvent
 from .gating import can_activate_quest
+
+_F = TypeVar("_F", bound=Callable[..., None])
+
+
+def _emit(manager: Any, name: str, **payload: Any) -> None:
+    """Tell the game about quest progress: now, or once the quest has finished changing (``_finished_first``)."""
+    held = manager.__dict__.get("_held_emits")
+    if held is None:
+        manager.window.emit_signal(name, **payload)
+    else:
+        held.append((name, payload))
+
+
+def _finished_first(fn: _F) -> _F:
+    """Run a progress step to the end (stage state, the next stage, rewards, the quest's status) and only then emit its
+    events, in the order they happened. Listeners on the bus run inside ``emit_signal``: emitting as we went showed them
+    a quest halfway through completing (rewards unpaid, its completion not yet said), where QuestRunner's consumers saw
+    the finished one. Steps that call each other share the outermost step's list."""
+
+    @functools.wraps(fn)
+    def run(manager: Any, *args: Any, **kwargs: Any) -> None:
+        if manager.__dict__.get("_held_emits") is not None:
+            fn(manager, *args, **kwargs)
+            return
+        manager._held_emits = []
+        try:
+            fn(manager, *args, **kwargs)
+        finally:
+            held, manager._held_emits = manager._held_emits, None
+            for name, payload in held:
+                manager.window.emit_signal(name, **payload)
+
+    return cast(_F, run)
 
 
 def _lookup_stage(quest: dict[str, Any], stage_id: object) -> dict[str, Any] | None:
@@ -21,13 +56,21 @@ def handle_event(manager: Any, event: MeshEvent) -> None:
         return
     # Two passes ensure quests that depend on flags/counters set by other quests completing
     # on the same event get a chance to start deterministically, regardless of definition order.
+    # One event completes at most one stage of a quest: the second pass must not complete the stage the first pass
+    # just moved on to (#640: two stages on the same entered_zone both completed on one entry).
+    progressed: set[str] = set()
     for _ in range(2):
         for quest in manager._definitions.values():
             state = manager._ensure_state(quest["id"])
             if state.get("status") == "completed":
                 continue
             check_start_triggers(manager, quest, state, event)
+            if quest["id"] in progressed:
+                continue
+            before = state.get("current_stage")
             check_completion_triggers(manager, quest, state, event)
+            if state.get("current_stage") != before:
+                progressed.add(quest["id"])
 
     # Also check requirements since state might have changed
     manager.check_requirements()
@@ -137,13 +180,25 @@ def stage_is_next(quest: dict[str, Any], state: dict[str, Any], stage_id: str) -
     return False
 
 
-def _resolve_flag_getter(window: Any):
+def _resolve_flag_getter(window: Any):  # (Any: the quest manager's window, which headless windows such as ReplayWindow feed)
     getter = getattr(window, "get_flag", None)
     if not callable(getter):
         getter = getattr(getattr(window, "game_state_controller", None), "get_flag", None)
     return getter if callable(getter) else None
 
 
+def stamp_of(state: Any) -> int:
+    """A quest state's ``touched`` stamp: a positive whole number, or 0 (none, or not a number)."""
+    value = state.get("touched") if isinstance(state, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def touch(manager: Any, state: dict[str, Any]) -> None:
+    """Mark this quest the one progressed last (``touched``: one more than any quest's), so the HUD pins it (#799)."""
+    state["touched"] = max((stamp_of(v) for v in manager._state_root().values()), default=0) + 1
+
+
+@_finished_first
 def start_stage(
     manager: Any,
     quest: dict[str, Any],
@@ -162,8 +217,10 @@ def start_stage(
     state["status"] = "active"
     state["current_stage"] = stage["id"]
     state["awaiting_stage"] = None
-    manager.window.emit_signal(
-        "quest_stage_started",
+    if source != "auto":  # (a quest starting on its own at load isn't progress; one moving on was stamped as it did)
+        touch(manager, state)
+    _emit(
+        manager, "quest_stage_started",
         quest_id=quest["id"],
         stage_id=stage["id"],
         quest_title=quest["title"],
@@ -173,6 +230,7 @@ def start_stage(
     )
 
 
+@_finished_first
 def complete_stage(
     manager: Any,
     quest: dict[str, Any],
@@ -189,8 +247,9 @@ def complete_stage(
     if stage["id"] not in completed:
         completed.append(stage["id"])
     state["current_stage"] = None
-    manager.window.emit_signal(
-        "quest_stage_completed",
+    touch(manager, state)
+    _emit(
+        manager, "quest_stage_completed",
         quest_id=quest["id"],
         stage_id=stage["id"],
         quest_title=quest["title"],
@@ -198,6 +257,7 @@ def complete_stage(
         text=stage["text"],
         source=source,
     )
+    emit_stage_events(manager, stage)  # (as QuestRunner: after the stage-completed event, before the next stage)
     next_stage = find_next_stage(quest, completed)
     if next_stage is None:
         complete_quest(manager, quest, state, source=source)
@@ -206,6 +266,18 @@ def complete_stage(
     maybe_start_pending(manager, quest, state)
 
 
+def emit_stage_events(manager: Any, stage: dict[str, Any]) -> None:
+    """A completed stage's ``emit_events_on_complete``: an event name, or ``{"type", "payload"}``. The same entries
+    QuestRunner emits; the manager had ignored them, so no quest-completion chain ran in the game."""
+    for entry in stage.get("emit_events_on_complete") or []:
+        if isinstance(entry, str) and entry:
+            _emit(manager, entry)
+        elif isinstance(entry, dict) and entry.get("type"):
+            payload = entry.get("payload")
+            _emit(manager, str(entry["type"]), **(payload if isinstance(payload, dict) else {}))
+
+
+@_finished_first
 def complete_quest(manager: Any, quest: dict[str, Any], state: dict[str, Any], *, source: str) -> None:
     if state.get("status") == "completed":
         return
@@ -218,23 +290,20 @@ def complete_quest(manager: Any, quest: dict[str, Any], state: dict[str, Any], *
     for counter, amount in reward.get("inc_counters", {}).items():
         manager.window.inc_counter(counter, float(amount))
 
-    # Apply Gold and XP rewards with perk bonuses
+    # Gold goes to the counter vendors spend; add_counter applies the gold perk bonus (once). (#755: it went to
+    # values["gold"], which nothing reads.) XP goes through the progression's add_xp, which applies the XP perk bonus.
     gold = reward.get("gold", 0)
     if gold > 0:
-        bonus = manager.window.game_state_controller.get_perk_bonus("gold_bonus_pct")
-        amount = int(gold * (1.0 + bonus))
-        current_gold = manager.window.game_state.values.get("gold", 0)
-        manager.window.game_state.values["gold"] = current_gold + amount
-        print(f"[Mesh][Quests] Rewarded {amount} gold (base {gold} + {int(bonus*100)}%)")
+        manager.window.inc_counter("gold", float(gold))
+        print(f"[Mesh][Quests] Rewarded {gold} gold")
 
     xp = reward.get("xp", 0)
     if xp > 0:
-        # Let add_xp handle the bonus
         manager.window.game_state_controller.add_xp(xp)
         print(f"[Mesh][Quests] Rewarded {xp} XP")
 
-    manager.window.emit_signal(
-        "quest_completed",
+    _emit(
+        manager, "quest_completed",
         quest_id=quest["id"],
         quest_title=quest["title"],
         source=source,
@@ -262,6 +331,9 @@ def maybe_start_pending(manager: Any, quest: dict[str, Any], state: dict[str, An
         state["awaiting_stage"] = None
         return
     if pending_stage.get("start_event"):
+        return
+    # Explicit auto_start false: the first stage waits for its trigger or an explicit start (docs/quests.md).
+    if quest.get("auto_start") is False and state.get("status") == "inactive":
         return
     start_stage(manager, quest, pending_stage, state, source="auto")
 

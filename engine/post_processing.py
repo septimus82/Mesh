@@ -18,6 +18,7 @@ Usage::
 
 from __future__ import annotations
 
+from array import array
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
@@ -262,6 +263,30 @@ class PostProcessPipeline:
         self._quad: Any = None
         self._active: bool = False
         self._begin_fbo_activation_cm: Any | None = None
+        self._quad_buffer: Any = None
+
+    def release(self, window: Any) -> None:
+        """Free the pipeline's GPU objects while the window's context still exists (GameWindow.close, C-12): its
+        targets, its quad and the effect programs it compiled on the context. A second call does nothing."""
+        self._free_targets()
+        if self._quad is not None:
+            self._quad.flush()
+        if self._quad_buffer is not None:
+            self._quad_buffer.delete()
+        self._quad = self._quad_buffer = None
+        ctx = getattr(window, "ctx", None)
+        for key in [k for k in vars(ctx) if k.startswith("_mesh_pp_")] if ctx is not None else []:
+            program = getattr(ctx, key)
+            delattr(ctx, key)
+            if program is not None:
+                program.delete()
+
+    def _free_targets(self) -> None:
+        targets, self._targets = self._targets, None
+        if targets is not None:
+            for obj in (targets.fbo_a, targets.tex_a, targets.fbo_b, targets.tex_b):
+                if obj is not None:
+                    obj.delete()
 
     # Public API ----------------------------------------------------------
 
@@ -415,6 +440,7 @@ class PostProcessPipeline:
         if ctx is None:
             return None
 
+        self._free_targets()  # (the old size's: C-12)
         try:
             tex_a = ctx.texture((w, h), components=4)
             fbo_a = ctx.framebuffer(color_attachments=[tex_a])
@@ -437,7 +463,12 @@ class PostProcessPipeline:
             return self._quad
         try:
             from engine import optional_arcade
-            self._quad = optional_arcade.arcade.gl.geometry.quad_2d_fs()
+            gl, ctx = optional_arcade.arcade.gl, self._get_ctx(window)
+            # arcade's quad_2d_fs, its buffer held here so release() can delete it
+            self._quad_buffer = ctx.buffer(data=array("f", [-1.0, 1.0, 0.0, 1.0, -1.0, -1.0, 0.0, 0.0,
+                                                            1.0, 1.0, 1.0, 1.0, 1.0, -1.0, 1.0, 0.0]))
+            self._quad = ctx.geometry([gl.BufferDescription(self._quad_buffer, "2f 2f", ["in_vert", "in_uv"])],
+                                      mode=ctx.TRIANGLE_STRIP)
             return self._quad
         except Exception:  # noqa: BLE001  # REASON: runtime fallback isolation
             _log_swallow("PSPR-003", "engine/post_processing.py blanket swallow", once=True)
@@ -510,6 +541,8 @@ class PostProcessPipeline:
                 )
                 continue
             setattr(ctx, cache_key, compiled)
+            if previous_program is not None:
+                previous_program.delete()  # (replaced: C-12)
             counts["shader_programs_reloaded"] += 1
 
         passthrough_key = "_mesh_pp_passthrough_program"
@@ -527,5 +560,7 @@ class PostProcessPipeline:
             logger.warning("[PostProcess] Shader reload failed for passthrough program: %s", exc)
         else:
             setattr(ctx, passthrough_key, passthrough)
+            if previous_passthrough is not None:
+                previous_passthrough.delete()  # (replaced: C-12)
             counts["shader_programs_reloaded"] += 1
         return counts

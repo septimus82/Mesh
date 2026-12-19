@@ -12,6 +12,7 @@ from engine.combat_constants import (
     KEY_TARGET,
 )
 from engine.event_emit import emit_gameplay_event
+from engine.hd2d.world import same_level
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -19,11 +20,11 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
-def _try_rumble(window: object, intensity: float, duration_s: float) -> None:
-    input_controller = getattr(window, "input_controller", None)
+def _try_rumble(window: BehaviourWindow, intensity: float, duration_s: float) -> None:
+    input_controller = window.input_controller
     manager = getattr(input_controller, "manager", None) if input_controller is not None else None
     rumble = getattr(manager, "rumble", None) if manager is not None else None
     if callable(rumble):
@@ -80,7 +81,7 @@ class Hitbox(Behaviour):
         "height": ParamDef(float, default=32.0, description="Height of the hitbox"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.damage = float(self.config.get("damage", 1.0))
         self.target_tag = str(self.config.get("target_tag", "enemy"))
@@ -98,7 +99,7 @@ class Hitbox(Behaviour):
             return
 
         # Check collisions
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if not scene_controller:
             return
 
@@ -115,10 +116,13 @@ class Hitbox(Behaviour):
 
         # Check collision
 
-        sprite_list = optional_arcade.arcade.SpriteList()
-        for candidate in candidates:
-            sprite_list.append(candidate)
-        hits = optional_arcade.arcade.check_for_collision_with_list(self.entity, sprite_list)
+        # Sprite against sprite, not through a SpriteList made per update: each held GPU buffers that every candidate
+        # kept (a sprite keeps the lists it joins), so they grew without end.
+        # (in an HD-2D room only what is on the attacker's level: engine.hd2d.world.same_level; Combat says who attacks)
+        check = optional_arcade.arcade.check_for_collision
+        world, attacker = getattr(self.window, "hd2d_world", None), getattr(self.entity, "mesh_attacker", self.entity)
+        hits = [candidate for candidate in candidates
+                if check(self.entity, candidate) and same_level(world, attacker, candidate)]
         for hit in hits:
             if hit in self._hit_list:
                 continue

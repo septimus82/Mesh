@@ -243,7 +243,7 @@ def test_episode_scaffold_scene_references_valid_prefabs_and_behaviours(tmp_path
         if prefab_id:
             assert prefab_id in prefab_map
 
-    allowed_behaviours = {"DialogueRunner", "TriggerVolume", "Interactable", "ActionListRunner"}
+    allowed_behaviours = {"DialogueRunner", "TriggerVolume", "Interactable", "ActionListRunner", "CutsceneTrigger"}
     for prefab_id in plan.prefab_ids:
         prefab = prefab_map[prefab_id]
         entity_data = _json_object(prefab.get("entity"))

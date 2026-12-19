@@ -184,7 +184,7 @@ def test_main_menu_draws_full_screen_cover_before_panel(monkeypatch: pytest.Monk
     monkeypatch.setattr(main_menu_module, "_draw_tb_rectangle_outline", lambda *args, **_kwargs: outlines.append(args))
     monkeypatch.setattr(main_menu_module.optional_arcade.arcade, "Text", _TextSpy)
 
-    window = SimpleNamespace(width=1280, height=720, paused=False)
+    window = SimpleNamespace(width=1280, height=720, paused=False, input_controller=None)
     overlay = MainMenuOverlay(window)
     overlay.visible = True
     overlay.state = "project_browser"

@@ -1,9 +1,12 @@
-"""Headless campaign replay harness.
+"""Campaign replay harness: a scripted playthrough in the shipped game.
 
-Runs a deterministic scripted playthrough of a campaign using the same
-infrastructure as the integration tests, records digest traces at each
-milestone and checkpoint debug bundles, and supports diffing two runs to
-detect nondeterminism regressions.
+T3g-2: each scene of a campaign script is loaded into one real (hidden, silent) GameWindow, the script's events are
+sent on its ``event_bus``, and its own frames run: the quests are the game's QuestManager, the cutscenes its
+CutsceneController, the controllers its ActionListRunners. Digest traces are recorded at each milestone, checkpoint
+bundles at each checkpoint, and two runs can be diffed to detect nondeterminism regressions.
+
+A scene change the game queues (a SceneExit) is recorded in the checkpoint and not followed: the script loads the
+scenes itself, in its own order.
 """
 from __future__ import annotations
 
@@ -11,513 +14,120 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from unittest.mock import MagicMock
 
-from engine.behaviours.health import Health
-from engine.events import MeshEventBus
-from engine.game_state_controller import GameState
-from engine.gameplay_event_bus import GameplayEventBus
-from engine.quest_runtime.runner import QuestRunner
+from engine.event_emit import emit_gameplay_event
+from engine.player_identity import find_player_sprite
 from engine.save_runtime.digest import DigestTracker
-from engine.state_runtime import flags as state_flags
+from tooling.replay_window import (
+    EventTap,
+    SaveSlots,
+    close_replay_window,
+    hold_scene_changes,
+    open_replay_window,
+)
 
 # ---------------------------------------------------------------------------
 # Path defaults
 # ---------------------------------------------------------------------------
 
 _DEFAULT_SCRIPT_DIR = Path("tests/fixtures/campaign_scripts")
-_PREFABS_PATH = Path("assets/prefabs.json")
-_QUESTS_PATH = Path("assets/data/quests.json")
 
+# Script scene ids -> the shipped room.
+_SCENE_PATHS: Dict[str, str] = {
+    "town": "scenes/town_schedule_01.json",
+    "puzzle": "scenes/puzzle_room_03.json",
+    "combat": "scenes/combat_vignette_01.json",
+    "ep01": "scenes/episode_01_intro.json",
+    "ep02": "scenes/episode_02_ep02.json",
+    "ep03": "scenes/episode_03_ep03.json",
+    "ep04": "scenes/episode_04_ep04.json",
+    "ep05": "scenes/episode_05_ep05.json",
+    "ep06": "scenes/episode_06_ep06.json",
+}
 
-# ---------------------------------------------------------------------------
-# Helpers (adapted from test_mini_campaign_01_integration)
-# ---------------------------------------------------------------------------
+# Script trigger names -> the prefab the room's trigger entity was made from.
+_TRIGGER_PREFABS: Dict[str, str] = {
+    "town_entry_trigger": "town_entry_trigger",
+    "town_secret_trigger": "town_secret_trigger",
+    "puzzle_entry_trigger": "puzzle_room3_entry_trigger",
+    "rune_center": "puzzle3_rune_center",
+    "cv_entry_trigger": "cv_entry_trigger",
+}
+
+_ENEMY_ID = "sentry_archer"  # (the combat vignette's target for ``damage_enemy``)
+
 
 def _load_json(path: Path) -> Any:
     result: Any = json.loads(path.read_text(encoding="utf-8"))
     return result
 
 
-def _load_prefab(prefab_id: str) -> Dict[str, Any]:
-    prefabs = _load_json(_PREFABS_PATH)
-    for entry in prefabs:
-        if entry.get("id") == prefab_id:
-            result: Dict[str, Any] = entry
-            return result
-    raise ValueError(f"Prefab '{prefab_id}' not found")
-
-
-def _load_scene_entities(path: Path) -> List[Dict[str, Any]]:
-    payload = _load_json(path)
-    return list(payload.get("entities", []))
-
-
-class _MockDayNight:
-    def __init__(self, start_hour: float = 8.0) -> None:
-        self._hour = float(start_hour) % 24.0
-
-    @property
-    def hour(self) -> float:
-        return self._hour
-
-    def set_hour(self, h: float) -> None:
-        self._hour = float(h) % 24.0
-
-    def saveable_state(self) -> dict[str, Any]:
-        return {"hour": self._hour}
-
-    def restore_state(self, state: dict[str, Any]) -> None:
-        self._hour = float(state.get("hour", 12.0))
-
-
-def _build_window(start_hour: float = 8.0) -> MagicMock:
-    window = MagicMock()
-    window.gameplay_event_bus = GameplayEventBus()
-    window.event_bus = MeshEventBus()
-    window.day_night = _MockDayNight(start_hour)
-    game_state_ctrl = MagicMock()
-    game_state_ctrl.state = GameState()
-    window.game_state_controller = game_state_ctrl
-    window.get_flag = lambda name, default=False: state_flags.get_flag(
-        game_state_ctrl.state, name, default
-    )
-    window.scene_controller = MagicMock()
-    window.scene_controller.all_sprites = []
-    window.engine_config = MagicMock()
-    window.engine_config.player_stats_enabled = False
-    window._scene_changes = []  # list[tuple[str, str | None]]
-
-    def _capture(scene_path: str, spawn_id: str | None = None, **kw: Any) -> None:
-        window._scene_changes.append((scene_path, spawn_id))
-
-    window.queue_scene_change = _capture
-    return window
-
-
-def _build_action_runners(
-    window: MagicMock, scene_path: Path, controller_prefab_ids: set[str],
-) -> List[Any]:
-    from engine.behaviours.action_list_runner import ActionListRunnerBehaviour
-
-    runners: List[Any] = []
-    for entity in _load_scene_entities(scene_path):
-        pid = entity.get("prefab_id", "")
-        if pid not in controller_prefab_ids:
-            continue
-        config = (entity.get("behaviour_config") or {}).get("ActionListRunner", {})
-        if not config:
-            continue
-        runner_entity = MagicMock()
-        runner_entity.mesh_id = entity.get("id", "")
-        runner_entity.mesh_name = entity.get("name", "")
-        runner_entity.mesh_tags = []
-        runner_entity.behaviours = []
-        runner = ActionListRunnerBehaviour(runner_entity, window, **config)
-        runners.append(runner)
-    return runners
-
-
-def _build_scene_exits(window: MagicMock, scene_path: Path) -> List[Any]:
-    from engine.behaviours.scene_exit import SceneExit
-
-    exits: List[Any] = []
-    for entity in _load_scene_entities(scene_path):
-        if entity.get("prefab_id") != "campaign_portal":
-            continue
-        config = (entity.get("behaviour_config") or {}).get("SceneExit", {})
-        exit_entity = MagicMock()
-        exit_entity.mesh_id = entity.get("id", "")
-        exit_entity.mesh_name = entity.get("name", "")
-        exit_entity.mesh_tags = ["portal"]
-        se = SceneExit(exit_entity, window, **config)
-        exits.append(se)
-    return exits
-
-
-def _build_trigger(window: MagicMock, prefab_id: str, mesh_id: str, mesh_name: str, x: float, y: float) -> Any:
-    from engine.behaviours.trigger_volume import TriggerVolumeBehaviour
-
-    prefab = _load_prefab(prefab_id)
-    cfg = prefab.get("entity", {}).get("behaviour_config", {}).get("TriggerVolume", {})
-    entity = MagicMock()
-    entity.mesh_id = mesh_id
-    entity.mesh_name = mesh_name
-    entity.center_x = float(x)
-    entity.center_y = float(y)
-    entity.width = float(cfg.get("width", 64))
-    entity.height = float(cfg.get("height", 64))
-    return TriggerVolumeBehaviour(entity, window, **cfg)
-
-
-def _build_health(
-    window: MagicMock, mesh_id: str, mesh_name: str, mesh_tag: str, max_hp: float,
-) -> tuple[MagicMock, Health]:
-    entity = MagicMock()
-    entity.mesh_id = mesh_id
-    entity.mesh_name = mesh_name
-    entity.mesh_tag = mesh_tag
-    entity.mesh_tags = [mesh_tag] if mesh_tag else []
-    entity.mesh_entity_data = {}
-    health = Health(entity, window, max_hp=max_hp, hp=max_hp)
-    return entity, health
-
-
-_TOWN_BRIDGE_EVENTS = {"vendor_opened", "vendor_closed", "gate_opened"}
-
-
-def _install_town_event_bridge(window: MagicMock) -> None:
-    for evt_type in _TOWN_BRIDGE_EVENTS:
-        def _make_handler(et: str):
-            def _handler(event: Any) -> None:
-                window.gameplay_event_bus.emit(
-                    et,
-                    source_entity=str(getattr(event, "payload", {}).get("entity", "")),
-                    source_behaviour="bridge",
-                    entity=str(getattr(event, "payload", {}).get("entity", "")),
-                )
-            return _handler
-        window.event_bus.subscribe(evt_type, _make_handler(evt_type))
-
-
-def _drain_and_route(window: MagicMock, runners: List[Any]) -> List[Any]:
-    events = window.gameplay_event_bus.drain()
-    if not events:
-        return []
-    for event in events:
-        for runner in runners:
-            if event.event_type in runner.listen_events:
-                runner.handle_event(event.event_type, event.payload)
-    for runner in runners:
-        runner.update(0.0)
-    return list(events)
-
-
-def _drain_until_empty(window: MagicMock, runners: List[Any]) -> List[Any]:
-    collected: List[Any] = []
-    for _ in range(20):
-        batch = _drain_and_route(window, runners)
-        if not batch:
-            break
-        collected.extend(batch)
-    return collected
-
-
-def _step_on_trigger(trigger: Any, player: Any) -> None:
-    player.center_x = float(trigger.entity.center_x)
-    player.center_y = float(trigger.entity.center_y)
-    trigger.update(0.016)
-    player.center_x = 0.0
-    player.center_y = 0.0
-    trigger.update(0.016)
-
-
-def _process_quest_events(
-    window: MagicMock, runners: List[Any], quests: QuestRunner,
-    events: List[Any],
-) -> List[Any]:
-    """Full quest-event routing cycle used after quest-completing actions."""
-    quest_events = quests.process_events(events)
-    all_extra: List[Any] = list(quest_events)
-    # Re-emit quest events on gameplay bus for ActionListRunners
-    for qe in quest_events:
-        window.gameplay_event_bus.emit(qe.event_type, **(qe.payload or {}))
-    drained = _drain_until_empty(window, runners)
-    campaign_events = quests.process_events(drained + list(quest_events))
-    all_extra.extend(drained)
-    all_extra.extend(campaign_events)
-    # Bridge to MeshEventBus so SceneExit behaviours fire
-    for ev in drained:
-        window.event_bus.emit(ev.event_type)
-    for ce in campaign_events:
-        window.event_bus.emit(ce.event_type)
-    return all_extra
-
-
 # ---------------------------------------------------------------------------
-# Scene setup factories
+# The running game
 # ---------------------------------------------------------------------------
 
-def _setup_town(window: MagicMock) -> Dict[str, Any]:
-    from engine.behaviours.npc_schedule import NpcSchedule
-    from engine.behaviours.time_of_day_gate import TimeOfDayGate
+class _Game:
+    """One hidden GameWindow for the whole campaign, its event recorder and its save slots."""
 
-    runners = _build_action_runners(
-        window, Path("scenes/town_schedule_01.json"),
-        {"town_controller", "campaign_controller", "town_schedule_ctrl"},
-    )
-    scene_exits = _build_scene_exits(window, Path("scenes/town_schedule_01.json"))
-    _install_town_event_bridge(window)
+    def __init__(self) -> None:
+        self.window = open_replay_window()
+        self.slots = SaveSlots(self.window)
+        self.tap = EventTap(self.window, root=Path.cwd())
+        self.scene_changes = hold_scene_changes(self.window)
+        self.scene_path = ""
+        self._reported = 0
 
-    # NPC schedule
-    prefab = _load_prefab("town_vendor_npc")
-    npc_cfg = prefab.get("entity", {}).get("behaviour_config", {}).get("NpcSchedule", {})
-    npc_entity = MagicMock()
-    npc_entity.mesh_id = "vendor_npc"
-    npc_entity.mesh_name = "VendorNpc"
-    npc_entity.mesh_tag = "npc"
-    npc_entity.mesh_tags = ["npc", "vendor"]
-    npc_entity.mesh_entity_data = {}
-    npc_entity.mesh_behaviours_runtime = []
-    npc_entity.center_x = 200.0
-    npc_entity.center_y = 256.0
-    npc_schedule = NpcSchedule(npc_entity, window, **npc_cfg)
+    def close(self) -> None:
+        self.slots.close()
+        close_replay_window(self.window)
 
-    # Time gate
-    gate_prefab = _load_prefab("town_night_gate")
-    gate_cfg = gate_prefab.get("entity", {}).get("behaviour_config", {}).get("TimeOfDayGate", {})
-    gate_entity = MagicMock()
-    gate_entity.mesh_id = "night_gate"
-    gate_entity.mesh_name = "NightGate"
-    gate_entity.mesh_tags = ["gate"]
-    gate_entity.visible = True
-    time_gate = TimeOfDayGate(gate_entity, window, **gate_cfg)
+    def load_scene(self, scene_path: str) -> None:
+        self.scene_path = scene_path
+        self.window.load_scene(scene_path)
+        self.settle()
 
-    player = MagicMock()
-    player.mesh_id = "player"
-    player.mesh_name = "Player"
-    player.mesh_tags = ["player"]
-    player.center_x = 64.0
-    player.center_y = 256.0
+    def settle(self, max_frames: int = 64) -> None:
+        """Zero-time frames until the game has said everything it is going to say (the old harness' drain)."""
+        for _ in range(max_frames):
+            before = len(self.tap.events)
+            self.window.on_update(0.0)
+            if len(self.tap.events) == before:
+                return
+        raise ValueError(f"the game kept sending events for {max_frames} zero-time frames")
 
-    entry_trigger = _build_trigger(
-        window, "town_entry_trigger", "town_entry_trigger", "TownEntryTrigger", 128.0, 256.0,
-    )
-    secret_trigger = _build_trigger(
-        window, "town_secret_trigger", "secret_trigger", "SecretTrigger", 550.0, 256.0,
-    )
-    window.scene_controller.all_sprites = [player, npc_entity, gate_entity]
+    def tick(self, dt: float) -> None:
+        self.window.on_update(float(dt))
+        self.settle()
 
-    return {
-        "window": window,
-        "runners": runners,
-        "scene_exits": scene_exits,
-        "npc_schedule": npc_schedule,
-        "time_gate": time_gate,
-        "player": player,
-        "entry_trigger": entry_trigger,
-        "secret_trigger": secret_trigger,
-        "triggers": {
-            "town_entry_trigger": entry_trigger,
-            "town_secret_trigger": secret_trigger,
-        },
-    }
+    def new_event_types(self) -> List[str]:
+        """The types of the events sent since the last call."""
+        fresh = [str(e["event_type"]) for e in self.tap.events[self._reported:]]
+        self._reported = len(self.tap.events)
+        return fresh
 
+    def sprite(self, mesh_id: str) -> Any:
+        for sprite in self.window.scene_controller.all_sprites:
+            if getattr(sprite, "mesh_id", None) == mesh_id:
+                return sprite
+        raise ValueError(f"no entity '{mesh_id}' in {self.scene_path}")
 
-def _setup_puzzle(window: MagicMock) -> Dict[str, Any]:
-    from engine.behaviours.timer import TimerBehaviour
+    def entity_of_prefab(self, prefab_id: str) -> str:
+        for entity in _load_json(Path(self.scene_path)).get("entities", []):
+            if entity.get("prefab_id") == prefab_id:
+                return str(entity["id"])
+        raise ValueError(f"no entity made from prefab '{prefab_id}' in {self.scene_path}")
 
-    runners = _build_action_runners(
-        window, Path("scenes/puzzle_room_03.json"),
-        {"puzzle_controller", "campaign_controller", "puzzle_room_ctrl"},
-    )
-    scene_exits = _build_scene_exits(window, Path("scenes/puzzle_room_03.json"))
-
-    timer_prefab = _load_prefab("puzzle3_timer")
-    timer_cfg = timer_prefab.get("entity", {}).get("behaviour_config", {}).get("Timer", {})
-    timer_entity = MagicMock()
-    timer_entity.mesh_id = "puzzle_room_03_timer"
-    timer_entity.mesh_name = "PuzzleTimer03"
-    timer_entity.mesh_tags = []
-    timer_entity.behaviours = []
-    timer_beh = TimerBehaviour(timer_entity, window, **timer_cfg)
-
-    player = MagicMock()
-    player.mesh_id = "puzzle_room_03_player"
-    player.mesh_name = "Player"
-    player.mesh_tags = ["player"]
-    player.center_x = 96.0
-    player.center_y = 96.0
-
-    entry_trigger = _build_trigger(
-        window, "puzzle_room3_entry_trigger",
-        "puzzle_room_03_entry_trigger", "RoomEntryTrigger03",
-        256.0, 192.0,
-    )
-    rune_center = _build_trigger(
-        window, "puzzle3_rune_center",
-        "puzzle_room_03_rune_center", "RuneCenter03",
-        256.0, 256.0,
-    )
-    window.scene_controller.all_sprites = [player, timer_entity]
-
-    return {
-        "window": window,
-        "runners": runners,
-        "scene_exits": scene_exits,
-        "timer": timer_beh,
-        "player": player,
-        "entry_trigger": entry_trigger,
-        "rune_center": rune_center,
-        "triggers": {
-            "puzzle_entry_trigger": entry_trigger,
-            "rune_center": rune_center,
-        },
-    }
-
-
-def _setup_combat(window: MagicMock) -> Dict[str, Any]:
-    runners = _build_action_runners(
-        window, Path("scenes/combat_vignette_01.json"),
-        {"cv_controller", "campaign_controller"},
-    )
-    scene_exits = _build_scene_exits(window, Path("scenes/combat_vignette_01.json"))
-
-    player = MagicMock()
-    player.mesh_id = "player"
-    player.mesh_name = "Player"
-    player.mesh_tags = ["player"]
-    player.center_x = 64.0
-    player.center_y = 256.0
-
-    _, player_health = _build_health(window, "player", "Player", "player", 20.0)
-    _, enemy_health = _build_health(window, "sentry_archer", "SentryArcher", "enemy", 10.0)
-
-    entry_trigger = _build_trigger(
-        window, "cv_entry_trigger", "cv_entry_trigger", "CombatEntryTrigger", 128.0, 256.0,
-    )
-    window.scene_controller.all_sprites = [player]
-
-    return {
-        "window": window,
-        "runners": runners,
-        "scene_exits": scene_exits,
-        "player": player,
-        "player_health": player_health,
-        "enemy_health": enemy_health,
-        "entry_trigger": entry_trigger,
-        "triggers": {
-            "cv_entry_trigger": entry_trigger,
-        },
-    }
-
-
-def _setup_episode_chain_scene(
-    window: MagicMock,
-    *,
-    scene_path: Path,
-    controller_prefab_ids: set[str],
-    player_id: str,
-    player_name: str,
-    player_pos: tuple[float, float],
-) -> Dict[str, Any]:
-    """Set up a lightweight episode scene for campaign chaining."""
-    runners = _build_action_runners(window, scene_path, controller_prefab_ids)
-    scene_exits = _build_scene_exits(window, scene_path)
-
-    player = MagicMock()
-    player.mesh_id = player_id
-    player.mesh_name = player_name
-    player.mesh_tags = ["player"]
-    player.center_x = float(player_pos[0])
-    player.center_y = float(player_pos[1])
-
-    window.scene_controller.all_sprites = [player]
-    return {
-        "window": window,
-        "runners": runners,
-        "scene_exits": scene_exits,
-        "player": player,
-        "triggers": {},
-    }
-
-
-def _setup_ep01(window: MagicMock) -> Dict[str, Any]:
-    return _setup_episode_chain_scene(
-        window,
-        scene_path=Path("scenes/episode_01_intro.json"),
-        controller_prefab_ids={"ep01_controller", "campaign_controller"},
-        player_id="episode_01_player",
-        player_name="Episode01Player",
-        player_pos=(64.0, 192.0),
-    )
-
-
-def _setup_ep02(window: MagicMock) -> Dict[str, Any]:
-    return _setup_episode_chain_scene(
-        window,
-        scene_path=Path("scenes/episode_02_ep02.json"),
-        controller_prefab_ids={"ep02_controller", "campaign_controller"},
-        player_id="episode_02_ep02_player",
-        player_name="Episode02Player",
-        player_pos=(72.0, 208.0),
-    )
-
-
-def _setup_ep03(window: MagicMock) -> Dict[str, Any]:
-    return _setup_episode_chain_scene(
-        window,
-        scene_path=Path("scenes/episode_03_ep03.json"),
-        controller_prefab_ids={"ep03_controller", "campaign_controller"},
-        player_id="episode_03_ep03_player",
-        player_name="Episode03Player",
-        player_pos=(88.0, 224.0),
-    )
-
-
-def _setup_ep04(window: MagicMock) -> Dict[str, Any]:
-    return _setup_episode_chain_scene(
-        window,
-        scene_path=Path("scenes/episode_04_ep04.json"),
-        controller_prefab_ids={"ep04_controller", "campaign_controller"},
-        player_id="episode_04_ep04_player",
-        player_name="Episode04Player",
-        player_pos=(96.0, 220.0),
-    )
-
-
-
-
-def _setup_ep05(window: MagicMock) -> Dict[str, Any]:
-    return _setup_episode_chain_scene(
-        window,
-        scene_path=Path("scenes/episode_05_ep05.json"),
-        controller_prefab_ids={"ep05_controller", "campaign_controller"},
-        player_id="episode_05_ep05_player",
-        player_name="Episode05Player",
-        player_pos=(72.0, 224.0),
-    )
-
-
-def _setup_ep06(window: MagicMock) -> Dict[str, Any]:
-    return _setup_episode_chain_scene(
-        window,
-        scene_path=Path("scenes/episode_06_ep06.json"),
-        controller_prefab_ids={"ep06_controller", "campaign_controller"},
-        player_id="episode_06_ep06_player",
-        player_name="Episode06Player",
-        player_pos=(72.0, 224.0),
-    )
-
-
-# Mapping scene_id -> setup function
-_SCENE_SETUP_MAP = {
-    "town": _setup_town,
-    "puzzle": _setup_puzzle,
-    "combat": _setup_combat,
-    "ep01": _setup_ep01,
-    "ep02": _setup_ep02,
-    "ep03": _setup_ep03,
-    "ep04": _setup_ep04,
-    "ep05": _setup_ep05,
-    "ep06": _setup_ep06,
-}
+    def flags(self) -> Dict[str, Any]:
+        return dict(sorted(self.window.game_state_controller.state.flags.items()))
 
 
 # ---------------------------------------------------------------------------
 # Snapshot helpers
 # ---------------------------------------------------------------------------
 
-def _snapshot_state(window: MagicMock) -> Dict[str, Any]:
-    """Capture flags + bus state as a deterministic dict."""
-    flags = dict(sorted(window.game_state_controller.state.flags.items()))
-    pc = window.gameplay_event_bus.pending_count
-    if callable(pc):
-        pc = pc()
-    return {
-        "flags": flags,
-        "bus_pending": int(pc),
-    }
+def _snapshot_state(game: _Game) -> Dict[str, Any]:
+    """Flags and how many events the game has sent, as a deterministic dict."""
+    return {"flags": game.flags(), "events_sent": len(game.tap.events)}
 
 
 def _state_digest(state: Dict[str, Any]) -> str:
@@ -537,6 +147,7 @@ class CampaignReplayResult:
         self.checkpoints: Dict[str, Dict[str, Any]] = {}
         self.milestone_log: List[Dict[str, Any]] = []
         self.event_types: List[str] = []
+        self.quest_baseline: Dict[str, Any] = {}  # the game's quest state before the script touched it
         self.final_flags: Dict[str, Any] = {}
         self.tick = 0
 
@@ -550,13 +161,6 @@ class CampaignReplayResult:
         }
 
 
-def _extend_event_types(result: CampaignReplayResult, events: List[Any]) -> None:
-    for event in events:
-        event_type = str(getattr(event, "event_type", "")).strip()
-        if event_type:
-            result.event_types.append(event_type)
-
-
 def run_campaign_replay(script: Dict[str, Any]) -> CampaignReplayResult:
     """Execute one deterministic campaign playthrough from a script definition.
 
@@ -566,159 +170,119 @@ def run_campaign_replay(script: Dict[str, Any]) -> CampaignReplayResult:
     Returns:
         CampaignReplayResult with digest trace and checkpoint bundles.
     """
+    from engine.state_runtime import flags as state_flags
+
     result = CampaignReplayResult()
-    quests = QuestRunner()
-    quests.load_definitions(_QUESTS_PATH)
+    game = _Game()
+    try:
+        for flag in script.get("initial_flags", []):
+            state_flags.set_flag(game.window.game_state_controller.state, flag, True)
 
-    # Start quests
-    for qid in script.get("quests", []):
-        quests.start_quest(qid)
+        for index, scene_def in enumerate(script.get("scenes", [])):
+            scene_id: str = scene_def["scene_id"]
+            scene_path = _SCENE_PATHS.get(scene_id)
+            if scene_path is None:
+                raise ValueError(f"Unknown scene_id '{scene_id}'")
+            if "start_hour" in scene_def:
+                game.window.day_night.set_hour(float(scene_def["start_hour"]))
+            game.load_scene(scene_path)
+            if index == 0:  # (the campaign's quests start with its first room)
+                result.quest_baseline = _quest_state(game)
+                for qid in script.get("quests", []):
+                    game.window.quest_manager.start_quest(qid)
+                game.settle()
+            result.event_types.extend(game.new_event_types())
+            for step in scene_def.get("steps", []):
+                _execute_step(step, game, result)
+            result.event_types.extend(game.new_event_types())
 
-    prev_snapshot: Optional[Dict[str, Any]] = None
+        result.final_flags = game.flags()
+        return result
+    finally:
+        game.close()
 
-    for scene_def in script.get("scenes", []):
-        scene_id: str = scene_def["scene_id"]
-        start_hour: float = scene_def.get("start_hour", 12.0)
 
-        # Build window, optionally carry forward state
-        window = _build_window(start_hour)
-        if prev_snapshot is not None:
-            window.game_state_controller.state.restore(prev_snapshot)
-        else:
-            # Set initial flags
-            for flag in script.get("initial_flags", []):
-                state_flags.set_flag(window.game_state_controller.state, flag, True)
+def _milestone(game: _Game, result: CampaignReplayResult) -> None:
+    result.tick += 1
+    digest = _state_digest(_snapshot_state(game))
+    result.tracker.record(result.tick, digest)
+    result.milestone_log.append({
+        "tick": result.tick,
+        "digest": digest,
+        "flags_snapshot": game.flags(),
+    })
 
-        # Setup scene
-        setup_fn = _SCENE_SETUP_MAP.get(scene_id)
-        if setup_fn is None:
-            raise ValueError(f"Unknown scene_id '{scene_id}'")
-        ctx = setup_fn(window)
 
-        # Execute steps
-        for step in scene_def.get("steps", []):
-            _execute_step(step, ctx, quests, result)
+def _quest_state(game: _Game) -> Dict[str, Any]:
+    states = game.window.quest_manager.get_state_snapshot() or {}
+    return {"quests": {qid: states[qid] for qid in sorted(states)}}
 
-        # Save state for next scene
-        prev_snapshot = window.game_state_controller.state.snapshot()
 
-    # Record final state
-    if prev_snapshot:
-        result.final_flags = {
-            k: v for k, v in sorted(prev_snapshot.get("flags", {}).items())
-        }
-
-    return result
+def _step_on(game: _Game, entity_id: str, x: float, y: float) -> None:
+    """Walk the player onto the trigger's entity (it fires), then off it again (it lets go)."""
+    player = find_player_sprite(game.window.scene_controller)  # (as the game finds its player)
+    target = game.sprite(entity_id)
+    if player is None:
+        raise ValueError(f"no player in {game.scene_path}")
+    player.center_x, player.center_y = float(target.center_x), float(target.center_y)
+    game.tick(0.016)
+    player.center_x, player.center_y = float(x), float(y)
+    game.tick(0.016)
 
 
 def _execute_step(
     step: Dict[str, Any],
-    ctx: Dict[str, Any],
-    quests: QuestRunner,
+    game: _Game,
     result: CampaignReplayResult,
 ) -> None:
     """Execute a single step from the campaign script."""
     action = step["action"]
-    window = ctx["window"]
-    runners = ctx["runners"]
 
     if action == "set_hour":
-        window.day_night.set_hour(step["hour"])
+        game.window.day_night.set_hour(step["hour"])
 
     elif action == "update_schedule":
-        dt = step.get("dt", 0.016)
-        if "npc_schedule" in ctx:
-            ctx["npc_schedule"].update(dt)
-        if "time_gate" in ctx:
-            ctx["time_gate"].update(dt)
+        game.tick(step.get("dt", 0.016))
 
     elif action == "step_trigger":
-        trigger_name = step["trigger"]
-        trigger = ctx.get("triggers", {}).get(trigger_name)
-        if trigger is None:
-            trigger = ctx.get(trigger_name)
-        if trigger is None:
-            raise ValueError(f"Trigger '{trigger_name}' not found in context")
-        ctx["player"].center_x = step.get("player_x", 128.0)
-        ctx["player"].center_y = step.get("player_y", 256.0)
-        _step_on_trigger(trigger, ctx["player"])
+        name = step["trigger"]
+        prefab_id = _TRIGGER_PREFABS.get(name)
+        if prefab_id is None:
+            raise ValueError(f"Trigger '{name}' not found in context")
+        _step_on(game, game.entity_of_prefab(prefab_id), step.get("player_x", 128.0), step.get("player_y", 256.0))
 
-    elif action == "drain":
-        events = _drain_until_empty(window, runners)
-        _extend_event_types(result, events)
-        extra = _process_quest_events(window, runners, quests, events)
-        _extend_event_types(result, extra)
-        result.tick += 1
-        # Record milestone digest
-        state = _snapshot_state(window)
-        digest = _state_digest(state)
-        result.tracker.record(result.tick, digest)
-        result.milestone_log.append({
-            "tick": result.tick,
-            "digest": digest,
-            "flags_snapshot": dict(sorted(window.game_state_controller.state.flags.items())),
-        })
+    elif action in ("drain", "process_quests"):
+        game.settle()
+        result.event_types.extend(game.new_event_types())
+        _milestone(game, result)
 
     elif action == "emit":
-        payload = step.get("payload", {})
-        window.gameplay_event_bus.emit(step["event_type"], **payload)
+        emit_gameplay_event(game.window, step["event_type"], dict(step.get("payload", {})))
+        game.settle()
 
     elif action == "damage_enemy":
-        amount = step["amount"]
-        ctx["enemy_health"].apply_damage(amount)
-        if ctx["enemy_health"]._dead:
-            window.gameplay_event_bus.emit(
-                "cv_enemy_dead",
-                source_entity="sentry_archer",
-                source_behaviour="Health",
-                entity="sentry_archer",
-            )
-
-    elif action == "process_quests":
-        # Full quest routing cycle: drain → quest events → re-emit → drain again
-        events = _drain_until_empty(window, runners)
-        extra = _process_quest_events(window, runners, quests, events)
-        _extend_event_types(result, events)
-        _extend_event_types(result, extra)
-        result.tick += 1
-        state = _snapshot_state(window)
-        digest = _state_digest(state)
-        result.tracker.record(result.tick, digest)
-        result.milestone_log.append({
-            "tick": result.tick,
-            "digest": digest,
-            "flags_snapshot": dict(sorted(window.game_state_controller.state.flags.items())),
-        })
+        # The game does the rest: the sentry's death is "died", and the room's own controller turns it into cv_enemy_dead.
+        for behaviour in game.sprite(_ENEMY_ID).mesh_behaviours_runtime:
+            if type(behaviour).__name__ == "Health":
+                behaviour.apply_damage(step["amount"])
+        game.settle()
 
     elif action == "save_restore_boundary":
-        snapshot = window.game_state_controller.state.snapshot()
-        bus_state = window.gameplay_event_bus.saveable_state()
-        window.game_state_controller.state.restore(snapshot)
-        window.gameplay_event_bus.restore_state(bus_state)
-        result.tick += 1
-        state = _snapshot_state(window)
-        digest = _state_digest(state)
-        result.tracker.record(result.tick, digest)
-        result.milestone_log.append({
-            "tick": result.tick,
-            "digest": digest,
-            "flags_snapshot": dict(sorted(window.game_state_controller.state.flags.items())),
-        })
+        if not game.slots.save("boundary") or not game.slots.load("boundary"):
+            raise ValueError("the game could not save and load its own save slot")
+        game.settle()
+        _milestone(game, result)
 
     elif action == "checkpoint":
         label = step["label"]
-        state = _snapshot_state(window)
-        digest = _state_digest(state)
+        state = _snapshot_state(game)
         result.checkpoints[label] = {
             "label": label,
             "tick": result.tick,
-            "digest": digest,
-            "flags": dict(sorted(window.game_state_controller.state.flags.items())),
-            "quest_state": quests.get_state(),
-            "scene_changes": [
-                {"scene": str(scene), "spawn": spawn}
-                for scene, spawn in list(getattr(window, "_scene_changes", []))
-            ],
+            "digest": _state_digest(state),
+            "flags": game.flags(),
+            "quest_state": _quest_state(game),
+            "scene_changes": [{"scene": str(scene), "spawn": spawn} for scene, spawn in game.scene_changes],
         }
 
     else:

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 from ..inventory import get_or_create_inventory, load_item_database
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @dataclass(slots=True)
@@ -42,7 +45,7 @@ class InventoryHolder(Behaviour):
         "consume_on_transfer": ParamDef(bool, default=True, description="Remove held items after transfer."),
     }
 
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
+    def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.consume_on_transfer = bool(self.config.get("consume_on_transfer", True))
         raw_items = self.config.get("items")

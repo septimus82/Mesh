@@ -22,13 +22,17 @@ Save/restore:
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional, Set
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
 from ..event_emit import emit_gameplay_event
 from ..gameplay_event_bus import EventConfigError, validate_event_type
+from ..player_identity import sprites_changed
 from ..state_runtime import flags as state_flags
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 # =============================================================================
 # Action Type Registry
@@ -126,7 +130,7 @@ class ActionListRunnerBehaviour(Behaviour):
         "forbid_flags": ParamDef(list, [], "Flags that must be false to trigger"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         # Initialize private state before super().__init__
         self._enabled: bool = True
         self._pending_actions: List[Dict[str, Any]] = []
@@ -233,7 +237,7 @@ class ActionListRunnerBehaviour(Behaviour):
         getter = getattr(self.window, "get_flag", None)
         if callable(getter):
             return getter
-        game_state_ctrl = getattr(self.window, "game_state_controller", None)
+        game_state_ctrl = self.window.game_state_controller
         if game_state_ctrl is None:
             return None
         getter = getattr(game_state_ctrl, "get_flag", None)
@@ -258,6 +262,18 @@ class ActionListRunnerBehaviour(Behaviour):
             if name:
                 values.append(name)
         return values
+
+    def subscribed_event_types(self) -> frozenset[str] | None:
+        return frozenset(self.listen_events)
+
+    def on_event(self, event: Any) -> None:
+        """The live game's event path (the scene's per-frame delivery); without it no action list ever ran in play.
+        The episode and campaign replay harnesses own a separate gameplay bus and call ``handle_event`` themselves,
+        so this stands down there: one event, one run (as QuestHook)."""
+        if getattr(self.window, "gameplay_event_bus", None) is not None:
+            return
+        payload = getattr(event, "payload", None)
+        self.handle_event(str(getattr(event, "type", "")), payload if isinstance(payload, dict) else {})
 
     def handle_event(self, event_type: str, payload: Dict[str, Any]) -> bool:
         """Handle an incoming event.
@@ -350,7 +366,7 @@ class ActionListRunnerBehaviour(Behaviour):
             return False
 
         # Get game state from window
-        game_state_ctrl = getattr(self.window, "game_state_controller", None)
+        game_state_ctrl = self.window.game_state_controller
         if game_state_ctrl is None:
             return False
 
@@ -372,6 +388,7 @@ class ActionListRunnerBehaviour(Behaviour):
         if target is None:
             return False
 
+        sprites_changed()  # (a tag added or removed: who is the player may change)
         # Get or create tags list
         tags = getattr(target, "mesh_tags", None)
         if tags is None:
@@ -401,7 +418,7 @@ class ActionListRunnerBehaviour(Behaviour):
 
         # Find timer behaviour
         timer_id = str(action.get("timer_id", "")).strip()
-        behaviours = getattr(target, "behaviours", None) or []
+        behaviours = getattr(target, "mesh_behaviours_runtime", None) or []
 
         for behaviour in behaviours:
             if type(behaviour).__name__ != "TimerBehaviour":
@@ -435,7 +452,7 @@ class ActionListRunnerBehaviour(Behaviour):
 
         # Find dialogue runner behaviour
         dialogue_id = str(action.get("dialogue_id", "")).strip()
-        behaviours = getattr(target, "behaviours", None) or []
+        behaviours = getattr(target, "mesh_behaviours_runtime", None) or []
 
         for behaviour in behaviours:
             if type(behaviour).__name__ != "DialogueRunnerBehaviour":
@@ -478,7 +495,7 @@ class ActionListRunnerBehaviour(Behaviour):
             return self.entity
 
         # Search for entity by ID or name
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if scene_controller is None:
             return None
 

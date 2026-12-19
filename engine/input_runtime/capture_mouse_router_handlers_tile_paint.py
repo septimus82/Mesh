@@ -34,9 +34,9 @@ def dispatch_tile_paint_mouse(controller: Any, event: MouseEvent, action_id: str
 def _handle_tile_paint_mouse_press(window: Any, event: MouseEvent) -> bool:
     from engine.tile_paint_mode import TilePaintState  # noqa: PLC0415
 
-    state = getattr(window, "tile_paint_state", None)
+    state = window.tile_paint_state
     if not (
-        bool(getattr(window, "show_debug", False))
+        bool(window.show_debug)
         and isinstance(state, TilePaintState)
         and bool(getattr(state, "enabled", False))
     ):
@@ -46,7 +46,7 @@ def _handle_tile_paint_mouse_press(window: Any, event: MouseEvent) -> bool:
         int(optional_arcade.arcade.MOUSE_BUTTON_RIGHT),
     ):
         return True
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     instance = getattr(sc, "tilemap_instance", None) if sc is not None else None
     if instance is None:
         return True
@@ -82,8 +82,8 @@ def _handle_tile_paint_mouse_press(window: Any, event: MouseEvent) -> bool:
                 payloads = [p for p in cast(Callable[..., list[dict]], _iter_fn)() if isinstance(p, dict)]
             except Exception:  # noqa: BLE001  # REASON: authored scene payload queries are optional and should fall back to loaded scene payloads only
                 payloads = []
-        if not payloads and sc is not None and isinstance(getattr(sc, "_loaded_scene_data", None), dict):
-            payloads = [sc._loaded_scene_data]
+        if not payloads and sc is not None and isinstance(getattr(sc, "loaded_scene_data", None), dict):
+            payloads = [sc.loaded_scene_data]
         if not payloads:
             return True
         layer_id = str(getattr(state, "layer_id", "") or "").strip()
@@ -150,8 +150,8 @@ def _handle_tile_paint_mouse_release(window: Any, event: MouseEvent) -> bool:
             payloads = [p for p in cast(Callable[..., list[dict]], _iter_fn2)() if isinstance(p, dict)]
         except Exception:  # noqa: BLE001  # REASON: authored scene payload queries are optional and should fall back to loaded scene payloads only
             payloads = []
-    if not payloads and sc is not None and isinstance(getattr(sc, "_loaded_scene_data", None), dict):
-        payloads = [sc._loaded_scene_data]
+    if not payloads and sc is not None and isinstance(getattr(sc, "loaded_scene_data", None), dict):
+        payloads = [sc.loaded_scene_data]
 
     tool = str(getattr(state, "stroke_tool", "") or "brush")
     layer_id = str(getattr(state, "layer_id", "") or "").strip()
@@ -289,9 +289,9 @@ def _handle_tile_paint_mouse_release(window: Any, event: MouseEvent) -> bool:
 def _handle_tile_paint_mouse_scroll(window: Any, event: MouseEvent) -> bool:
     from engine.tile_paint_mode import TilePaintState  # noqa: PLC0415
 
-    state = getattr(window, "tile_paint_state", None)
+    state = window.tile_paint_state
     if not (
-        bool(getattr(window, "show_debug", False))
+        bool(window.show_debug)
         and isinstance(state, TilePaintState)
         and bool(getattr(state, "enabled", False))
     ):
@@ -304,8 +304,8 @@ def _handle_tile_paint_mouse_scroll(window: Any, event: MouseEvent) -> bool:
     if event.modifiers & optional_arcade.arcade.key.MOD_SHIFT:
         from engine.tile_paint_mode import cycle_layer_id  # noqa: PLC0415
 
-        sc = getattr(window, "scene_controller", None)
-        scene_payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+        sc = window.scene_controller
+        scene_payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
         tilemap_value = scene_payload.get("tilemap") if isinstance(scene_payload, dict) else None
         tilemap_payload: dict[str, Any] = tilemap_value if isinstance(tilemap_value, dict) else {}
         state.layer_id = cycle_layer_id(

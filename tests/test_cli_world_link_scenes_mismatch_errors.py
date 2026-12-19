@@ -5,6 +5,8 @@ import mesh_cli
 
 
 def test_cli_world_link_scenes_errors_on_mismatch(tmp_path: Path, capsys) -> None:
+    # the world is in a project: a world in none is refused (its scenes have no project to resolve in, S9b)
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
     scene_a = tmp_path / "a.json"
     scene_b = tmp_path / "b.json"
     world_path = tmp_path / "world.json"

@@ -7,7 +7,7 @@ class TestCodeHygiene(unittest.TestCase):
         """Ensure critical files do not contain silent 'except Exception' blocks."""
 
         critical_files = [
-            "engine/scene_controller.py",
+            "engine/scene_controller_core.py",  # (engine/scene_controller.py is a re-export shim since T3a: the code is here)
             "engine/content_audit.py",
             "engine/camera_controller.py",
             "engine/ui.py",

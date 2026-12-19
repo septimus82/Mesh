@@ -17,6 +17,7 @@ Architecture:
 Default Key Bindings:
     Movement: WASD / Arrow keys
     Interact: E / Gamepad A
+    Next interact target: R / Gamepad RB (when two things are in reach)
     Attack: Space / Gamepad X
     Inventory: Tab / Gamepad Y
     Pause: Escape / Gamepad Start
@@ -25,6 +26,7 @@ Default Key Bindings:
 Gamepad Support:
     - Left stick: Movement (with configurable deadzone)
     - A button: Interact
+    - RB: the next thing to interact with
     - X button: Attack
     - Y button: Inventory
     - Start: Pause menu
@@ -89,6 +91,7 @@ _GAMEPAD_AXIS_PAIRS: tuple[tuple[str, str], ...] = (
 )
 _GAMEPAD_BUTTON_ACTIONS: dict[str, str] = {
     "a": "interact",
+    "rb": "interact_next",
     "b": "toggle_help",
     "x": "attack",
     "y": "show_inventory",
@@ -172,6 +175,7 @@ def read_gamepad_state(controller: object) -> tuple[float, float, set[str], floa
         "b": (("b", "button_b", "east"), 1),
         "x": (("x", "button_x", "west"), 2),
         "y": (("y", "button_y", "north"), 3),
+        "rb": (("rb", "rightshoulder", "right_shoulder", "button_rb"), 5),
         "back": (("back", "select", "button_back", "button_select"), 6),
         "start": (("start", "menu", "button_start", "button_menu"), 7),
     }
@@ -431,6 +435,11 @@ class InputController:
             self.manager.bind(ACTION_SHOW_CHARACTER, optional_arcade.arcade.key.C)
         if "interact" not in self.manager.get_bindings():
             self.manager.bind("interact", optional_arcade.arcade.key.E)
+        r_key = optional_arcade.arcade.key.R  # interact_next (E47): a config from before it gets R, unless R is taken
+        if "interact_next" not in self.manager.get_bindings() and not any(
+            r_key in keys for keys in self.manager.get_bindings().values()
+        ):
+            self.manager.bind("interact_next", r_key)
         if not bindings and not applied:  # {} (the EngineConfig default) means "unconfigured" too
             self.manager.bind_default_actions(optional_arcade.arcade)
         # Keep baseline movement/pause bindings reachable even with partial config.
@@ -460,10 +469,23 @@ class InputController:
         if cfg is not None:
             cfg.input_bindings = snapshot
             if save:
-                try:
-                    from .config import save_config
+                from . import project_ownership
+                from .config import existing_config_file, save_config
 
-                    save_config(cfg)
+                try:
+                    # (#917 T1c: the config the project was loaded from, else ``window.config_path`` (default
+                    # ``./config.json``, as ``saveconfig``), written under the lock of that file's folder. Only an
+                    # existing config.json: a launch without one never creates it (TD3-T2a-2); the bindings then apply
+                    # to this session only.)
+                    path = existing_config_file(getattr(cfg, "_config_path", None), getattr(self.window, "config_path", None))
+                    if path is None:
+                        _stderr_logger.info("[Mesh][Input] Bindings not saved: this game has no config.json "
+                                            "(they apply to this session only)")
+                    else:
+                        with project_ownership.writing(path, project_ownership.held_by(self.window)):
+                            save_config(cfg, str(path))
+                except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
+                    _stderr_logger.info("[Mesh][Input] %s", project_ownership.refused_write("bind", exc))
                 except Exception:
                     _log_swallow("input_save_bindings", "Failed to save bindings")
         return snapshot
@@ -474,6 +496,6 @@ class InputController:
 
     def get_known_actions(self) -> set[str]:
         """Return the union of default, config, and runtime actions."""
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         bindings = getattr(cfg, "input_bindings", None) if cfg is not None else None
         return known_actions(self.manager, bindings)

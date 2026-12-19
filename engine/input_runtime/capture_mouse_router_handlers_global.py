@@ -101,7 +101,7 @@ def _maybe_handle_debug_entity_select_press(window: Any, event: MouseEvent) -> b
 
 def _maybe_handle_debug_entity_select_release(window: Any, event: MouseEvent) -> bool:
     """Handle mouse release for entity selection when in debug mode but editor not active."""
-    if not bool(getattr(window, "show_debug", False)):
+    if not bool(window.show_debug):
         return False
 
     import engine.optional_arcade as optional_arcade  # noqa: PLC0415
@@ -112,7 +112,7 @@ def _maybe_handle_debug_entity_select_release(window: Any, event: MouseEvent) ->
         set_selection,
     )
 
-    state = getattr(window, "entity_select_state", None)
+    state = window.entity_select_state
     if not (
         isinstance(state, EntitySelectState)
         and bool(getattr(state, "dragging", False))
@@ -137,7 +137,7 @@ def _maybe_handle_debug_entity_select_release(window: Any, event: MouseEvent) ->
 
     if is_point_click:
         # Point-click: select entity under cursor using scene_inspector_overlay
-        overlay = getattr(window, "scene_inspector_overlay", None)
+        overlay = window.scene_inspector_overlay
         provider = getattr(overlay, "provider", None)
         if callable(provider):
             try:

@@ -7,7 +7,7 @@ class _Manager:
     def __init__(self) -> None:
         self.pressed: list[int] = []
 
-    def press(self, key: int) -> None:
+    def press(self, key: int, modifiers: int = 0) -> None:  # noqa: ARG002  # (InputManager.press: Q4 modifiers)
         self.pressed.append(int(key))
 
     def release(self, key: int) -> None:  # pragma: no cover
@@ -82,7 +82,8 @@ def test_entity_nudge_selection_and_steps(capsys) -> None:
         },
     )()
 
-    assert input_capture.handle_key_press(controller, optional_arcade.arcade.key.F12, 0) is True
+    assert input_capture.handle_key_press(controller, optional_arcade.arcade.key.F12,
+                                          optional_arcade.arcade.key.MOD_CTRL) is True  # (Ctrl+F12: selection lock)
     assert window.authoring_selected_entity_id == "e1"
 
     assert input_capture.handle_key_press(controller, optional_arcade.arcade.key.RIGHT, 0) is True

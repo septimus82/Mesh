@@ -283,6 +283,32 @@ def _run_headless_smoke(
     return _finish(0 if smoke_payload["ok"] else 1, scene_loaded=str(smoke_payload["scene_loaded"]))
 
 
+def _start_scene(cfg: Any) -> str | None:
+    """The room a game starts in, by the one start-room rule (``engine.world_controller.choose_start_scene``): this entry
+    has no window, so the world is read from ``world_file``, and no runtime package is imported."""
+    import json  # noqa: PLC0415
+
+    from engine.migrations import migrate_payload  # noqa: PLC0415
+    from engine.paths import is_path_under_content_roots, resolve_path  # noqa: PLC0415
+    from engine.world_controller import WorldController, choose_start_scene, real_start_scene  # noqa: PLC0415
+
+    world = None
+    world_file = getattr(cfg, "world_file", None)
+    if world_file:
+        try:
+            path = resolve_path(world_file)
+            if path.exists():
+                world = WorldController(migrate_payload("world", json.loads(path.read_text(encoding="utf-8"))))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):  # (as the game: a broken world is not a start room)
+            print(f"[Mesh][RuntimeOnly] The world '{world_file}' can't be read: starting from config.start_scene")
+
+    def is_real(room: str) -> bool:
+        resolved = resolve_path(room)
+        return resolved.exists() and is_path_under_content_roots(resolved)
+
+    return choose_start_scene(real_start_scene(world, is_real), str(getattr(cfg, "start_scene", "") or "").strip() or None)
+
+
 def run_runtime_scene(
     scene_path: str | None = None,
     *,
@@ -327,7 +353,8 @@ def run_runtime_scene(
         if headless_smoke:
             target_scene = str(scene_path or smoke_scene or DEFAULT_SMOKE_SCENE).strip()
         else:
-            target_scene = str(scene_path or cfg.start_scene or "").strip()
+            # (an explicit scene is a request; else the one start-room rule: the world's start room, then start_scene)
+            target_scene = str(scene_path or _start_scene(cfg) or "").strip()
         if not target_scene:
             diag_error(
                 "runtime_entry.missing_target_scene",

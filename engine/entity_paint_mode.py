@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .paths import resolve_path
+from .player_identity import is_player_payload
 
 
 @dataclass(slots=True)
@@ -221,16 +222,8 @@ def find_entity_by_id(entities: Iterable[dict[str, Any]], entity_id: str) -> dic
 
 
 def is_player_entity(entity_payload: dict[str, Any]) -> bool:
-    prefab_id = entity_payload.get("prefab_id")
-    if isinstance(prefab_id, str) and prefab_id.strip() == "player":
-        return True
-    tag = entity_payload.get("tag")
-    if isinstance(tag, str) and tag.strip().lower() == "player":
-        return True
-    tags = entity_payload.get("tags")
-    if isinstance(tags, list) and any(isinstance(t, str) and t.strip().lower() == "player" for t in tags):
-        return True
-    return False
+    """The player rule for authoring (engine.player_identity.is_player_payload)."""
+    return is_player_payload(entity_payload)
 
 
 def apply_add_entity(

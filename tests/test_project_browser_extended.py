@@ -64,6 +64,7 @@ def test_project_browser_open_flow(tmp_path, monkeypatch):
 
 def test_project_remove_recent(tmp_path, monkeypatch):
     _patch_arcade(monkeypatch)
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")  # (a project: a selection that isn't one is an error since #910)
     monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
     monkeypatch.setenv("MESH_PROJECTS_PATH", str(tmp_path / "projects.json"))
     monkeypatch.setenv("PYGBAG", "0")

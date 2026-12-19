@@ -2,7 +2,9 @@ import mesh_cli
 from engine.tooling.doctor import DoctorRunner
 
 
-def test_doctor_suggests_validate_all_on_failure(monkeypatch, capsys):
+def test_doctor_suggests_validate_all_on_failure(monkeypatch, capsys, tmp_path):
+    # (doctor and explain write their last failure under the current folder's .mesh/: the checkout's, D-07)
+    monkeypatch.setattr("engine.tooling.explain._DEFAULT_LAST_FAILURE_PATH", tmp_path / "doctor_last_failure.json")
     monkeypatch.setattr(DoctorRunner, "_run_lock_audit", lambda self, world_path: None)
 
     def validate_main(argv=None):

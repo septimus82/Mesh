@@ -6,6 +6,44 @@
     "verify-demo": 21789,
     "web-smoke": 10071
   },
+  "ceiling_speed_caps": {
+    "linux": 1.4
+  },
+  "ceiling_speed_note": "#924 (owner decision): on the platforms listed in ceiling_speed_caps a report-only step's hard ceiling is judged on speed-normalised time, its time divided by the runner speed estimated without it from the speed model's other reference steps (all but one of them measured), capped at the platform's value. Linux 1.4: CI runners up to 1.35 in Dec 2026, at most 1.24 in H4's 222 logged Linux jobs; the most a slow runner gets is 1.4 x the ceiling (182.6 s for pytest-fast). Windows is not listed: its ceilings were set on raw time with slow runners already inside them. Elsewhere, or without a speed estimate, the fixed ceiling decides. mesh_cli/verify.py _judge_ceiling",
+  "platforms": {
+    "linux": {
+      "budgets_ms": {
+        "exception-policy-scan": 2845,
+        "player-package-gate": 1095,
+        "pytest-fast": 63237,
+        "verify-demo": 10217,
+        "web-smoke": 3657
+      },
+      "ratio_limits": {
+        "exception-policy-scan": 1.25,
+        "player-package-gate": 1.25,
+        "pytest-fast": 1.25,
+        "verify-demo": 1.25,
+        "web-smoke": 1.25
+      }
+    },
+    "windows": {
+      "budgets_ms": {
+        "exception-policy-scan": 2989,
+        "player-package-gate": 1770,
+        "pytest-fast": 93708,
+        "verify-demo": 18171,
+        "web-smoke": 5218
+      },
+      "ratio_limits": {
+        "exception-policy-scan": 1.25,
+        "player-package-gate": 1.25,
+        "pytest-fast": 1.3,
+        "verify-demo": 1.4,
+        "web-smoke": 1.25
+      }
+    }
+  },
   "ratio_limits": {
     "exception-policy-scan": 1.25,
     "player-package-gate": 1.25,
@@ -13,6 +51,11 @@
     "verify-demo": 1.25,
     "web-smoke": 1.25
   },
+  "report_only_ceiling_ratios": {
+    "exception-policy-scan": 1.85,
+    "pytest-fast": 1.65
+  },
+  "report_only_note": "#422 F13: these steps' cost grows with the repository and their calibration is stale (443 CI runs 2026-10-25..30: 61 Linux and 10 Windows timing-only failures, no regression); over their threshold they are reported, and they fail only over threshold x ceiling ratio (1.25 x the worst ratio seen), on raw time, or on speed-normalised time where ceiling_speed_caps lists the platform. docs/reviews/h4_ci_timing_reliability.md",
   "schema_version": 2,
   "tolerance_ms": 50
 }

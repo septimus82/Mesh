@@ -26,6 +26,7 @@ class StubWindow:
         self.event_bus = MeshEventBus()
         self.scene_controller = StubSceneController(scene_id)
         self.player_hud = StubHUD()
+        self.console_log = None
         self.game_state_controller = GameStateController(self)
         self._mesh_boss_reward_pending = {}
         self._mesh_boss_toast_store = {}

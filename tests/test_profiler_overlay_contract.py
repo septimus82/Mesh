@@ -176,6 +176,7 @@ def test_profiler_provider_prefers_perf_counters_without_entity_scan(
         profiler_overlay=SimpleNamespace(visible=True),
         perf_stats=SimpleNamespace(snapshot=lambda: snapshot),
         scene_controller=SimpleNamespace(get_all_entities=_scan_entities),
+        input_controller=None,
         asset_hot_reload_watcher=SimpleNamespace(running=False),
     )
     payload = providers.profiler_provider(window)
@@ -202,6 +203,7 @@ def test_profiler_provider_hot_reload_warn_line_is_deterministic(
         profiler_overlay=SimpleNamespace(visible=True),
         perf_stats=SimpleNamespace(snapshot=lambda: snapshot),
         scene_controller=SimpleNamespace(get_all_entities=lambda: [1]),
+        input_controller=None,
         asset_hot_reload_watcher=SimpleNamespace(running=True),
         _last_hot_reload_stats={
             "shader_reloaded": 1,

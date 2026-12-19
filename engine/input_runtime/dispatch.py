@@ -7,6 +7,7 @@ from engine.input_runtime import capture
 from engine.swallowed_exceptions import _log_swallow
 
 if TYPE_CHECKING:
+    from engine.game import GameWindow
     from engine.input_controller import InputController
 
 
@@ -14,7 +15,7 @@ def update(
     controller: "InputController",
     delta_time: float,
     *,
-    dispatch_action: Callable[[object, str], bool],
+    dispatch_action: Callable[["GameWindow", str], bool],
     log_once_with_counter: Callable[[str, str], None],
 ) -> None:
     updater = getattr(controller.manager, "update", None)

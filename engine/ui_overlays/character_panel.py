@@ -18,6 +18,27 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow
 
 
+# Panel layout (px): text starts 50 below the top; "Equipment:" is 150 below the first text line and the first slot
+# line 20 below that (170 in all), then a 20 px line per slot.
+_LINE = 20.0
+_SLOTS_OFFSET = 170.0
+_PANEL_BOTTOM_PAD = 36.0  # a slot line's height (16) + the close hint (14) + a little air, below the last slot line
+
+
+def panel_height(slot_count: int) -> float:
+    return 50.0 + _SLOTS_OFFSET + _LINE * max(0, slot_count - 1) + _PANEL_BOTTOM_PAD
+
+
+def panel_rect(window_width: float, window_height: float, slot_count: int) -> tuple[float, float, float, float]:
+    """The panel's (left, right, bottom, top). In a window too short for it (under about 240 + 20 px per slot) the top
+    stays 8 px inside the window, so the title and stats show, and the bottom (the last slots, the close hint) is cut."""
+    width = min(420.0, max(280.0, window_width * 0.35))
+    height = panel_height(slot_count)
+    left = window_width - width - 24.0
+    bottom = min(72.0, window_height - height - 8.0)
+    return left, left + width, bottom, bottom + height
+
+
 class CharacterPanel(UIElement):
     """Overlay showing player level, XP, and derived stats."""
 
@@ -87,10 +108,11 @@ class CharacterPanel(UIElement):
             _log_swallow("ui_stats_gold", "Failed to get gold counter")
             stats["gold"] = 0
         equipment = stats.get("equipment", {}) or {}
-        stats["equipment_labels"] = self._resolve_equipment_labels(equipment)
+        stats["equipment_slots"] = list(gs.equipment_slots())
+        stats["equipment_labels"] = self._resolve_equipment_labels(equipment, stats["equipment_slots"])
         return stats
 
-    def _resolve_equipment_labels(self, equipment: dict[str, Any]) -> dict[str, str]:
+    def _resolve_equipment_labels(self, equipment: dict[str, Any], slots: list[str]) -> dict[str, str]:
         labels: dict[str, str] = {}
         try:
             from ..inventory import load_item_database
@@ -99,7 +121,7 @@ class CharacterPanel(UIElement):
         except Exception:
             _log_swallow("ui_inventory_db", "Failed to load item database")
             db = None
-        for slot in ("weapon", "armor", "accessory"):
+        for slot in slots:
             item_id = equipment.get(slot) if isinstance(equipment, dict) else None
             if not item_id:
                 labels[slot] = "<empty>"
@@ -119,12 +141,10 @@ class CharacterPanel(UIElement):
         if not stats:
             return
 
-        width = min(420.0, max(280.0, self.window.width * 0.35))
-        height = 240.0
-        left = self.window.width - width - 24.0
-        right = left + width
-        bottom = 72.0
-        top = bottom + height
+        slots = stats["equipment_slots"]
+        left, right, bottom, top = panel_rect(self.window.width, self.window.height, len(slots))
+        width = right - left
+        height = top - bottom
 
         _draw_rectangle_filled(
             center_x=(left + right) / 2.0,
@@ -228,10 +248,10 @@ class CharacterPanel(UIElement):
         )
         content_y -= line_height
         labels = stats.get("equipment_labels", {}) or {}
-        for slot in ("weapon", "armor", "accessory"):
+        for slot in slots:
             label = labels.get(slot, "<empty>")
             draw_text_cached(
-                f"{slot.title()}: {label}",
+                f"{slot.replace('_', ' ').title()}: {label}",
                 left + padding + 8.0,
                 content_y,
                 color=optional_arcade.arcade.color.LIGHT_GRAY,

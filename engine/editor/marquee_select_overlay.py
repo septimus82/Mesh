@@ -15,6 +15,7 @@ from .selection_outline import RectF, rect_to_border_segments
 
 if TYPE_CHECKING:
     from engine.editor_controller import EditorModeController
+    from engine.game import GameWindow
 
 logger = get_logger(__name__)
 
@@ -29,7 +30,7 @@ MARQUEE_LINE_WIDTH = 1.5
 class MarqueeSelectOverlay(UIElement):
     """Overlay for rendering marquee selection rectangle in world space."""
 
-    def __init__(self, window: Any) -> None:
+    def __init__(self, window: GameWindow) -> None:
         """Initialize overlay.
 
         Args:

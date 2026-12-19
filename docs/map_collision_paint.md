@@ -2,6 +2,11 @@
 
 Use a **collision-only tilemap** over a parallax scene to block walkable areas without replacing background art.
 
+> **In Mesh Studio** (which `mesh edit` opens for a project with a world), paint blocking tiles on the **Walls** layer:
+> they block movement. This page's invisible collision-only layer (`blocked`, `draw: false`) is a legacy-editor
+> workflow; set `MESH_LEGACY_EDITOR=1` to follow it. The keys below (F4, G, [ ], Play From Here) are the legacy
+> editor's.
+
 ## Open the editor (standalone projects)
 
 From your project directory (the folder that contains `config.json`):
@@ -62,7 +67,7 @@ Your RMMZ **Map002** (`light test/data/Map002.json`) matches the spike parallax 
 
 ```bash
 python tooling/import_rmmz_passability.py \
-  --map "C:/Users/slebb/Documents/RMMZ/light test/data/Map002.json" \
+  --map "C:/Users/<user>/Documents/RMMZ/light test/data/Map002.json" \
   --scene packs/core_regions/scenes/start.json
 ```
 

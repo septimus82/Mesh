@@ -44,7 +44,7 @@ def test_encounter_groups_budget_separation(mock_scene_controller):
     theme = RegionTheme(id="test_theme", description="Test")
 
     # Mock PrefabManager
-    with patch("engine.scene_controller.get_prefab_manager") as mock_pm_get:
+    with patch("engine.scene_controller_core.get_prefab_manager") as mock_pm_get:
         pm = MagicMock()
         mock_pm_get.return_value = pm
 
@@ -93,7 +93,7 @@ def test_boss_guard_heuristic(mock_scene_controller):
     )
     theme = RegionTheme(id="test_theme", description="Test")
 
-    with patch("engine.scene_controller.get_prefab_manager") as mock_pm_get:
+    with patch("engine.scene_controller_core.get_prefab_manager") as mock_pm_get:
         pm = MagicMock()
         mock_pm_get.return_value = pm
 
@@ -137,7 +137,7 @@ def test_boss_reserve_logic(mock_scene_controller):
     )
     theme = RegionTheme(id="test_theme", description="Test")
 
-    with patch("engine.scene_controller.get_prefab_manager") as mock_pm_get:
+    with patch("engine.scene_controller_core.get_prefab_manager") as mock_pm_get:
         pm = MagicMock()
         mock_pm_get.return_value = pm
 

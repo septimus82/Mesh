@@ -205,6 +205,9 @@ def register_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
     from .. import campaign as campaign_commands
     campaign_commands.register(subparsers)
 
+    from .. import saves as saves_commands
+    saves_commands.register(subparsers)
+
     from .. import new_game as new_game_commands
     new_game_commands.register(subparsers)
 

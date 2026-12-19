@@ -45,6 +45,9 @@ def window():
     win.scene_controller = MagicMock()
     win.scene_controller.all_sprites = []
     win.audio = MagicMock()
+    win.engine_config = None
+    win.game_state_controller = None
+    win.input_controller = None
     return win
 
 def test_combat_attack_cooldown(window):
@@ -80,7 +83,7 @@ def test_hitbox_damage(window):
 
     # Mock collision check to return True
     with pytest.MonkeyPatch.context() as m:
-        m.setattr(optional_arcade.arcade, "check_for_collision_with_list", lambda sprite, colliders: [target])
+        m.setattr(optional_arcade.arcade, "check_for_collision", lambda sprite, other: other is target)
 
         # Update hitbox
         hitbox.update(0.1)

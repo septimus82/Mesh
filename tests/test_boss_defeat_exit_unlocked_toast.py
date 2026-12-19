@@ -20,13 +20,14 @@ class StubHUD:
 class StubSceneController:
     def __init__(self, scene_id: str, scene_data: dict) -> None:
         self.current_scene_path = scene_id
-        self._loaded_scene_data = scene_data
+        self.loaded_scene_data = scene_data
 
 class StubWindow:
     def __init__(self, scene_id: str, scene_data: dict) -> None:
         self.event_bus = MeshEventBus()
         self.scene_controller = StubSceneController(scene_id, scene_data)
         self.player_hud = StubHUD()
+        self.console_log = None
         self.game_state_controller = GameStateController(self)
         self._mesh_boss_reward_pending = {}
         self._mesh_boss_toast_store = {}

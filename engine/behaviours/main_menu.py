@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING, Any, Callable
 import engine.optional_arcade as optional_arcade
 
 from ..input_bindings import known_actions, snapshot_bindings
+from ..logging_tools import get_logger
+from ..save_manager import OLDER_SAVES
 from ..ui import UIElement
 from .base import Behaviour
 from .registry import register_behaviour
@@ -14,10 +16,15 @@ if TYPE_CHECKING:
 
     from ..game import GameWindow
 
+logger = get_logger(__name__)
+
+
 @register_behaviour("MainMenuBehaviour", description="Handles the main menu logic and rendering.")
 class MainMenuBehaviour(Behaviour):
 
     """Handles the main menu logic and rendering."""
+
+    window: GameWindow  # (the menu hands the whole window to the new-game and load flows, which take a GameWindow)
 
     def __init__(self, entity: "Sprite", window: GameWindow, **config: Any):
         super().__init__(entity, window, **config)
@@ -25,6 +32,7 @@ class MainMenuBehaviour(Behaviour):
         self.options = ["New Game", "Load Game", "Settings", "Credits", "Quit"]
         self.selected_index = 0
         self.state = "main"  # main, load_game, settings, credits
+        self.message = ""  # (shown under the options: a new game refused, MAIN-001)
         self.save_slots: list[str] = []
         self.selected_save_index = 0
 
@@ -173,14 +181,19 @@ class MainMenuBehaviour(Behaviour):
 
     def _start_new_game_impl(self) -> None:
         print("[Mesh][MainMenu] Starting new game...")
-        # Reset state
-        self.window.game_state_controller.replace_state({})
-        # Load start scene
-        start_scene = self.window.engine_config.start_scene
-        self.window.request_scene_change(start_scene)
+        from ..game_runtime.scene_flow import new_game  # noqa: PLC0415
+
+        # (a clean game state and none of the last session's window state: C-06; then the project's start room, the one
+        # start-room rule: world first)
+        result = new_game(self.window, source="engine.behaviours.main_menu")
+        if result.refused:  # the old game must not go on as a "new" one (MAIN-001): refused, shown, reported
+            self.state, self.message = "main", "Couldn't start a new game: the last game could not be cleared"
+            return
+        self.message = ""
 
     def open_load_menu(self) -> None:
-        self.save_slots = self.window.save_manager.list_saves()
+        manager = self.window.save_manager
+        self.save_slots = [*manager.list_saves(), *manager.older_saves()]  # (older saves: load only, D2)
         if not self.save_slots:
             print("[Mesh][MainMenu] No saves found")
             # Could show a message, but for now just stay in main or show empty list
@@ -192,9 +205,11 @@ class MainMenuBehaviour(Behaviour):
             return
         slot = self.save_slots[self.selected_save_index]
         print(f"[Mesh][MainMenu] Loading slot '{slot}'...")
-        if self._confirm_unsaved_action("Load Game", lambda: self.window.save_manager.load_game(slot)):
+        from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
+
+        if self._confirm_unsaved_action("Load Game", lambda: continue_game(self.window.save_manager, slot)):
             return
-        if not self.window.save_manager.load_game(slot):
+        if not continue_game(self.window.save_manager, slot):
             print(f"[Mesh][MainMenu] Failed to load slot '{slot}'")
 
 
@@ -229,6 +244,10 @@ class MainMenuUI(UIElement):
                 20,
                 anchor_x="center"
             )
+        if self.behaviour.message:
+            optional_arcade.arcade.draw_text(self.behaviour.message, self.window.width / 2,
+                                             start_y - len(self.behaviour.options) * 40 - 10,
+                                             optional_arcade.arcade.color.ORANGE, 16, anchor_x="center")
 
     def _draw_load_menu(self) -> None:
 
@@ -253,7 +272,7 @@ class MainMenuUI(UIElement):
         for i, slot in enumerate(visible_slots):
             color = optional_arcade.arcade.color.YELLOW if i == self.behaviour.selected_save_index else optional_arcade.arcade.color.WHITE
             optional_arcade.arcade.draw_text(
-                slot,
+                OLDER_SAVES.get(slot, slot),
                 self.window.width / 2,
                 start_y - i * 30,
                 color,

@@ -34,16 +34,16 @@ def dispatch_capture_mode_mouse(controller: Any, event: MouseEvent, action_id: s
 def _handle_capture_mode_mouse_press(window: Any, event: MouseEvent) -> bool:
     from engine.capture_mode import CaptureState  # noqa: PLC0415
 
-    capture_state = getattr(window, "capture_state", None)
+    capture_state = window.capture_state
     if not (
         isinstance(capture_state, CaptureState)
-        and bool(getattr(window, "show_debug", False))
+        and bool(window.show_debug)
         and bool(getattr(capture_state, "enabled", False))
     ):
         return False
     if int(event.button or 0) != int(optional_arcade.arcade.MOUSE_BUTTON_LEFT):
         return True
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     instance = getattr(sc, "tilemap_instance", None) if sc is not None else None
     if instance is None:
         return True
@@ -74,10 +74,10 @@ def _handle_capture_mode_mouse_press(window: Any, event: MouseEvent) -> bool:
 def _handle_capture_mode_mouse_release(window: Any, event: MouseEvent) -> bool:
     from engine.capture_mode import CaptureState  # noqa: PLC0415
 
-    capture_state = getattr(window, "capture_state", None)
+    capture_state = window.capture_state
     if not (
         isinstance(capture_state, CaptureState)
-        and bool(getattr(window, "show_debug", False))
+        and bool(window.show_debug)
         and bool(getattr(capture_state, "enabled", False))
     ):
         return False
@@ -89,10 +89,10 @@ def _handle_capture_mode_mouse_release(window: Any, event: MouseEvent) -> bool:
 def _handle_capture_mode_mouse_scroll(window: Any, event: MouseEvent) -> bool:
     from engine.capture_mode import CaptureState  # noqa: PLC0415
 
-    capture_state = getattr(window, "capture_state", None)
+    capture_state = window.capture_state
     if not (
         isinstance(capture_state, CaptureState)
-        and bool(getattr(window, "show_debug", False))
+        and bool(window.show_debug)
         and bool(getattr(capture_state, "enabled", False))
     ):
         return False
@@ -100,8 +100,8 @@ def _handle_capture_mode_mouse_scroll(window: Any, event: MouseEvent) -> bool:
     if delta == 0:
         return True
 
-    sc = getattr(window, "scene_controller", None)
-    payload = getattr(sc, "_loaded_scene_data", None) if sc is not None else None
+    sc = window.scene_controller
+    payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
     if not isinstance(payload, dict):
         return True
 

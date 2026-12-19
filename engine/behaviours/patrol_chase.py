@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import math
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from ..pathfinding import NavGrid
 from .base import Behaviour, ParamDef
 from .chase_target import ChaseTargetBehaviour
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -119,7 +122,7 @@ class PatrolChaseBehaviour(Behaviour):
         "resume_waypoint_mode": ParamDef(str, default="nearest", description="nearest|next"),
     }
 
-    def __init__(self, entity, window, **config: Any) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.state: str = "patrol"  # patrol|chase|return
         self._cooldown_remaining: int = 0
@@ -172,7 +175,7 @@ class PatrolChaseBehaviour(Behaviour):
         return str(raw).strip() if raw is not None else ""
 
     def _iter_scene_sprites(self) -> list[Any]:
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         getter = getattr(scene, "get_all_entities", None) if scene is not None else None
         if callable(getter):
             return list(getter())
@@ -182,7 +185,7 @@ class PatrolChaseBehaviour(Behaviour):
         return list(all_sprites)
 
     def _get_nav_grid(self) -> NavGrid | None:
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         getter = getattr(scene, "get_nav_grid", None) if scene is not None else None
         if callable(getter):
             grid = getter()
@@ -348,7 +351,7 @@ class PatrolChaseBehaviour(Behaviour):
         ny = dy / dist
         move_x = nx * step
         move_y = ny * step
-        mover = getattr(self.window, "move_entity_with_collision", None)
+        mover = self.window.move_entity_with_collision
         if callable(mover):
             mover(self.entity, move_x, move_y)
         else:

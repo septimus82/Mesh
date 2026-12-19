@@ -45,6 +45,7 @@ class EpisodeScaffoldPlan:
     prefab_door_id: str
     prefab_reward_id: str
     prefab_controller_id: str
+    prefab_cutscene_controller_id: str
 
     event_entered: str
     event_intro_start: str
@@ -100,6 +101,7 @@ class EpisodeScaffoldPlan:
             self.prefab_door_id,
             self.prefab_reward_id,
             self.prefab_controller_id,
+            self.prefab_cutscene_controller_id,
         )
 
 
@@ -160,6 +162,7 @@ def build_episode_scaffold_plan(
         prefab_door_id=f"{event_prefix}_door",
         prefab_reward_id=f"{event_prefix}_reward",
         prefab_controller_id=f"{event_prefix}_controller",
+        prefab_cutscene_controller_id=f"{event_prefix}_cutscene_controller",
         event_entered=f"{event_prefix}_entered",
         event_intro_start=f"{event_prefix}_intro_start",
         event_intro_done=f"{event_prefix}_intro_cutscene_done",
@@ -226,6 +229,7 @@ def apply_episode_scaffold(plan: EpisodeScaffoldPlan, *, dry_run: bool) -> list[
     quests_root["quests"] = quests_list
     cutscenes_root["cutscenes"] = cutscenes_list
     dialogues_root["dialogues"] = dialogues_list
+    _refuse_unloadable_cutscenes(cutscenes_root, plan.cutscenes_rel_path)  # (before anything is written)
 
     actions: list[tuple[str, str]] = []
     _record_action(actions, plan, plan.events_rel_path, f"append {len(new_events)} events")
@@ -250,6 +254,17 @@ def apply_episode_scaffold(plan: EpisodeScaffoldPlan, *, dry_run: bool) -> list[
     json_io.write_text_atomic(plan.out_dir / plan.test_rel_path, new_test, encoding="utf-8")
 
     return actions
+
+
+def _refuse_unloadable_cutscenes(cutscenes_root: dict[str, Any], rel_path: Path) -> None:
+    """#676: the cutscene file as it would be written must pass the check the game's loader makes
+    (``CutsceneController.load_from_file``; MCP cutscene writes check the same, #674), or nothing is written."""
+    from engine.schema_validation import SchemaValidationError, validate  # noqa: PLC0415
+
+    try:
+        validate(cutscenes_root, "cutscene.schema.json", rel_path.as_posix())
+    except SchemaValidationError as exc:
+        raise ValueError(f"refusing to write a cutscene file the game can't load, nothing written: {exc}") from exc
 
 
 def _ensure_file_absent(path: Path) -> None:
@@ -434,37 +449,27 @@ def _build_quest_entry(plan: EpisodeScaffoldPlan) -> dict[str, Any]:
 
 
 def _build_cutscene_entries(plan: EpisodeScaffoldPlan) -> list[dict[str, Any]]:
+    """The game's own cutscene shape (``cutscene.schema.json``: ``id`` and ``steps`` only). #676: these entries also
+    carried ``schema_version`` and ``commands`` (the second runtime's script shape), which the game's loader refuses,
+    so it set the whole ``cutscenes.json`` aside. ``mesh episode`` builds its runner's commands from ``steps``."""
     mentor_name = _mentor_mesh_name(plan)
     return [
         {
             "id": plan.cutscene_intro_id,
-            "schema_version": 1,
             "steps": [
                 {"type": "wait", "duration": 0.3},
                 {"type": "emit_event", "event": plan.event_intro_done},
-            ],
-            "commands": [
-                {"type": "wait", "duration": 0.3},
-                {"type": "emit_event", "event_type": plan.event_intro_done},
                 {"type": "start_dialogue", "dialogue_id": plan.dialogue_id, "target": mentor_name},
-                {"type": "stop"},
             ],
         },
         {
             "id": plan.cutscene_outro_id,
-            "schema_version": 1,
             "steps": [
                 {"type": "wait", "duration": 0.2},
                 {"type": "emit_event", "event": plan.event_complete},
             ],
-            "commands": [
-                {"type": "wait", "duration": 0.2},
-                {"type": "emit_event", "event_type": plan.event_complete},
-                {"type": "stop"},
-            ],
         },
     ]
-
 
 def _build_dialogue_entry(plan: EpisodeScaffoldPlan) -> dict[str, Any]:
     return {
@@ -568,6 +573,23 @@ def _build_prefab_entries(plan: EpisodeScaffoldPlan) -> list[dict[str, Any]]:
                 },
             },
         },
+        {
+            # (only the two controllers that start a cutscene use this: no other controller carries a trigger)
+            "id": plan.prefab_cutscene_controller_id,
+            "tags": [plan.episode_tag, "controller"],
+            "metadata": {"author": author},
+            "display_name": f"{plan.scene_display_name} Cutscene Controller",
+            "entity": {
+                "sprite": None,
+                "behaviours": ["ActionListRunner", "CutsceneTrigger"],
+                "behaviour_config": {
+                    "ActionListRunner": {
+                        "listen_events": [],
+                        "actions": [],
+                    }
+                },
+            },
+        },
     ]
 
 
@@ -632,18 +654,21 @@ def _build_scene_payload(plan: EpisodeScaffoldPlan) -> dict[str, Any]:
             {
                 "id": f"{prefix}_intro_start_ctrl",
                 "name": f"Episode{plan.episode_number_padded}IntroStart",
-                "prefab_id": plan.prefab_controller_id,
+                "prefab_id": plan.prefab_cutscene_controller_id,
                 "layer": "background",
                 "x": 0.0,
                 "y": 0.0,
                 "behaviour_config": {
                     "ActionListRunner": {
                         "listen_events": [plan.event_entered],
+                        "forbid_flags": [plan.flag_entered],  # (a reloaded room doesn't play its intro again)
                         "actions": [
                             {"type": "set_flag", "flag": plan.flag_entered},
                             {"type": "emit_event", "event_type": plan.event_intro_start},
                         ],
-                    }
+                    },
+                    # (the game plays the intro cutscene when the intro starts; nothing else routes it)
+                    "CutsceneTrigger": {"listen_event": plan.event_intro_start, "cutscene_id": plan.cutscene_intro_id},
                 },
             },
             {
@@ -723,18 +748,20 @@ def _build_scene_payload(plan: EpisodeScaffoldPlan) -> dict[str, Any]:
             {
                 "id": f"{prefix}_outro_ctrl",
                 "name": f"Episode{plan.episode_number_padded}OutroStart",
-                "prefab_id": plan.prefab_controller_id,
+                "prefab_id": plan.prefab_cutscene_controller_id,
                 "layer": "background",
                 "x": 0.0,
                 "y": 0.0,
                 "behaviour_config": {
                     "ActionListRunner": {
                         "listen_events": [plan.event_exit_door_interact],
+                        "run_once": True,  # (a second press of the door doesn't restart the outro)
                         "require_flags": [plan.flag_exit_unlocked],
                         "actions": [
                             {"type": "emit_event", "event_type": plan.event_outro_start},
                         ],
-                    }
+                    },
+                    "CutsceneTrigger": {"listen_event": plan.event_outro_start, "cutscene_id": plan.cutscene_outro_id},
                 },
             },
             {

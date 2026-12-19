@@ -24,6 +24,7 @@ def test_core_keybinds_have_no_conflicts() -> None:
         "move_right",
         # interact/attack
         "interact",
+        "interact_next",
         "attack",
         # UI overlays
         "toggle_help",

@@ -29,7 +29,7 @@ def test_persistent_ui_attr_list_includes_help_overlay() -> None:
 
 
 def test_help_overlay_persists_across_scene_ui_rebuild(monkeypatch) -> None:
-    monkeypatch.setattr("engine.scene_controller.get_prefab_manager", lambda: _StubPrefabManager())
+    monkeypatch.setattr("engine.scene_controller_core.get_prefab_manager", lambda: _StubPrefabManager())
 
     window = types.SimpleNamespace()
     window.width = 800

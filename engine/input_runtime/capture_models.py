@@ -24,6 +24,7 @@ GAMEPLAY_ACTIONS = {
     "move_left",
     "move_right",
     "interact",
+    "interact_next",
     "attack",
 }
 

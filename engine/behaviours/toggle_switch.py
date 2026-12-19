@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Any, Dict
 if TYPE_CHECKING:
     from arcade import Sprite
 
+    from engine.behaviour_window import BehaviourWindow
+
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -45,7 +47,7 @@ class ToggleSwitch(Behaviour):
         "initial_state": ParamDef(bool, default=False, description="Starting ON/OFF state"),
     }
 
-    def __init__(self, entity: Sprite, window, **config) -> None:
+    def __init__(self, entity: Sprite, window: BehaviourWindow, **config) -> None:
         merged: Dict[str, Any] = dict(getattr(entity, "mesh_entity_data", {}) or {})
         if config:
             merged.update(config)
@@ -57,7 +59,7 @@ class ToggleSwitch(Behaviour):
         self.label = str(label_source)
         self.state = bool(self.config.get("initial_state", False))
 
-    def on_interact(self, window, actor: Sprite) -> None:
+    def on_interact(self, window: BehaviourWindow, actor: Sprite) -> None:
         if self.allowed_tag:
             actor_tag = getattr(actor, "mesh_tag", None)
             if actor_tag != self.allowed_tag:

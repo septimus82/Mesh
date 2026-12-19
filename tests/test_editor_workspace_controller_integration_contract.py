@@ -55,6 +55,7 @@ class _StubProjectExplorer:
 class _StubWindow:
     def __init__(self) -> None:
         self.current_scene_key = "scene_default"
+        self.engine_config = None
         self.camera = MagicMock()
         self.camera.position = (0.0, 0.0)
         self.load_scene = MagicMock()

@@ -5,6 +5,8 @@ import random
 from dataclasses import dataclass
 from typing import Any
 
+from engine.physics_model import feet_y
+
 _DEFAULT_DT = 1.0 / 60.0
 
 
@@ -40,6 +42,34 @@ class ParticleData:
     gravity_x: float = 0.0
     gravity_y: float = 0.0
     drag: float = 0.0
+    # Where its emitter stood when it was born (px): the emitter's feet line (its picture's bottom) and floor elevation.
+    # Only an HD-2D room reads them (engine.hd2d.renderer.particle_point); None: no emitter known (on the floor there).
+    base_y: float | None = None
+    base_z: float = 0.0
+    glow: bool = False  # an HD-2D room draws it unlit and emitting (bloom), as a campfire's embers; a 2D room ignores it
+    # y (px) a particle moving down lands on (a directed emitter's ash settles on its floor); None: no floor
+    floor: float | None = None
+
+
+def anchor_of(sprite: Any) -> tuple[float, float] | None:
+    """Where ``sprite`` stands, for the particles it emits (px): its feet line (its picture's bottom) and its floor's
+    elevation (its entity's ``elevation``), or None when it has no picture box. An HD-2D room draws its particles
+    from there (engine.hd2d.renderer.particle_point); a 2D room ignores it."""
+    bottom = getattr(sprite, "bottom", None) if sprite is not None else None
+    if not isinstance(bottom, (int, float)) or isinstance(bottom, bool):
+        return None
+    bottom = feet_y(sprite)
+    data = getattr(sprite, "mesh_entity_data", None)
+    value = data.get("elevation", 0.0) if isinstance(data, dict) else 0.0
+    elevation = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+    return float(bottom), elevation
+
+
+def stamp_anchor(particles: list[ParticleData], anchor: tuple[float, float] | None) -> None:
+    """Give each of ``particles`` its emitter's ``anchor`` (anchor_of); None leaves them unanchored."""
+    if anchor is not None:
+        for particle in particles:
+            particle.base_y, particle.base_z = anchor
 
 
 def appearance_key(particle: ParticleData) -> tuple[Any, ...]:
@@ -118,6 +148,10 @@ class ParticleSystem:
 
             particle.x += particle.vx * frame_scale
             particle.y += particle.vy * frame_scale
+            if particle.floor is not None and particle.y < particle.floor and particle.vy < 0.0:  # (landing, not rising)
+                particle.y, particle.vy = particle.floor, 0.0
+                if particle.gravity_y < 0.0:  # (pulled down: it settles; a jet slides on)
+                    particle.vx = 0.0
             particle.age += dt_value
 
             t_norm = _normalized_age(particle.age, particle.life)
@@ -187,13 +221,20 @@ def spawn_radial_particles(
     sprite_rect: tuple[int, int, int, int] | None = None,
     additive: bool = False,
     emitter_id: str | None = None,
+    direction: float | None = None,
+    spread: float = 0.0,
+    gravity_y: float = 0.0,
 ) -> list[ParticleData]:
+    """``count`` particles from (x, y). Default: every way (a uniform angle). ``direction`` (radians, counter-clockwise
+    from +x, so pi / 2 is up) with ``spread`` (radians, the cone's whole width) aims them; ``gravity_y`` is added to
+    each one's vertical speed every 1/60 s (negative: falls). One angle draw either way: the RNG stream is the same."""
     particles: list[ParticleData] = []
     if count <= 0:
         return particles
 
+    lo, hi = (0.0, 2.0 * math.pi) if direction is None else (direction - spread / 2.0, direction + spread / 2.0)
     for _ in range(count):
-        angle = rng.uniform(0.0, 2.0 * math.pi)
+        angle = rng.uniform(lo, hi)
         speed = rng.uniform(speed_min, speed_max)
         vx = math.cos(angle) * speed
         vy = math.sin(angle) * speed
@@ -216,6 +257,7 @@ def spawn_radial_particles(
                 sprite_rect=sprite_rect,
                 additive=bool(additive),
                 emitter_id=emitter_id,
+                gravity_y=gravity_y,
             )
         )
     return particles

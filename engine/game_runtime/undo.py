@@ -12,22 +12,22 @@ class UndoFrame:
     ts_counter: int
 
 def undo_enabled(window: Any) -> bool:
-    return bool(getattr(window, "show_debug", False)) and int(getattr(window, "_undo_suppress_count", 0) or 0) <= 0
+    return bool(window.show_debug) and int(window._undo_suppress_count or 0) <= 0
 
 def snapshot_current_authored_scene_payload(window: Any) -> UndoFrame | None:
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     scene_path = str(getattr(sc, "current_scene_path", "") or "").strip() if sc is not None else ""
     getter = getattr(sc, "get_authored_scene_payload", None) if sc is not None else None
     payload = getter() if callable(getter) else None
     if not scene_path or not isinstance(payload, dict):
         return None
 
-    ts = int(getattr(window, "_undo_ts_counter", 0) or 0) + 1
+    ts = int(window._undo_ts_counter or 0) + 1
     window._undo_ts_counter = ts
     return UndoFrame(
         scene_path=scene_path,
         authored_scene_payload=copy.deepcopy(payload),
-        dirty_counter=int(getattr(window, "scene_dirty_counter", 0) or 0),
+        dirty_counter=int(window.scene_dirty_counter or 0),
         reason="",
         ts_counter=ts,
     )
@@ -41,11 +41,11 @@ def push_undo_frame(window: Any, reason: str) -> bool:
         return False
     frame.reason = str(reason or "").strip()
 
-    undo_stack = getattr(window, "undo_stack", None)
+    undo_stack = window.undo_stack
     if not isinstance(undo_stack, list):
         undo_stack = []
         window.undo_stack = undo_stack
-    redo_stack = getattr(window, "redo_stack", None)
+    redo_stack = window.redo_stack
     if not isinstance(redo_stack, list):
         redo_stack = []
         window.redo_stack = redo_stack
@@ -61,17 +61,17 @@ def push_undo_frame(window: Any, reason: str) -> bool:
     return True
 
 def undo(window: Any) -> bool:
-    if not bool(getattr(window, "show_debug", False)):
+    if not bool(window.show_debug):
         print("UNDO noop reason=empty")
         return False
 
-    undo_stack = getattr(window, "undo_stack", None)
-    redo_stack = getattr(window, "redo_stack", None)
+    undo_stack = window.undo_stack
+    redo_stack = window.redo_stack
     if not (isinstance(undo_stack, list) and isinstance(redo_stack, list)) or not undo_stack:
         print("UNDO noop reason=empty")
         return False
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     current_scene_path = str(getattr(sc, "current_scene_path", "") or "").strip() if sc is not None else ""
     top = undo_stack[-1]
     if not isinstance(top, UndoFrame) or not current_scene_path or top.scene_path != current_scene_path:
@@ -96,35 +96,35 @@ def undo(window: Any) -> bool:
         redo_stack.pop()
         return False
 
-    window._undo_suppress_count = int(getattr(window, "_undo_suppress_count", 0) or 0) + 1
+    window._undo_suppress_count = int(window._undo_suppress_count or 0) + 1
     try:
         ok = bool(applier(frame.authored_scene_payload))
     finally:
-        window._undo_suppress_count = max(0, int(getattr(window, "_undo_suppress_count", 0) or 0) - 1)
+        window._undo_suppress_count = max(0, int(window._undo_suppress_count or 0) - 1)
     if not ok:
         undo_stack.append(frame)
         redo_stack.pop()
         print("UNDO noop reason=empty")
         return False
 
-    marker = getattr(window, "mark_scene_dirty", None)
+    marker = window.mark_scene_dirty
     if callable(marker):
         marker("undo")
     print(f"UNDO ok depth={len(undo_stack)} redo={len(redo_stack)}")
     return True
 
 def redo(window: Any) -> bool:
-    if not bool(getattr(window, "show_debug", False)):
+    if not bool(window.show_debug):
         print("REDO noop reason=empty")
         return False
 
-    undo_stack = getattr(window, "undo_stack", None)
-    redo_stack = getattr(window, "redo_stack", None)
+    undo_stack = window.undo_stack
+    redo_stack = window.redo_stack
     if not (isinstance(undo_stack, list) and isinstance(redo_stack, list)) or not redo_stack:
         print("REDO noop reason=empty")
         return False
 
-    sc = getattr(window, "scene_controller", None)
+    sc = window.scene_controller
     current_scene_path = str(getattr(sc, "current_scene_path", "") or "").strip() if sc is not None else ""
     top = redo_stack[-1]
     if not isinstance(top, UndoFrame) or not current_scene_path or top.scene_path != current_scene_path:
@@ -149,18 +149,18 @@ def redo(window: Any) -> bool:
         undo_stack.pop()
         return False
 
-    window._undo_suppress_count = int(getattr(window, "_undo_suppress_count", 0) or 0) + 1
+    window._undo_suppress_count = int(window._undo_suppress_count or 0) + 1
     try:
         ok = bool(applier(frame.authored_scene_payload))
     finally:
-        window._undo_suppress_count = max(0, int(getattr(window, "_undo_suppress_count", 0) or 0) - 1)
+        window._undo_suppress_count = max(0, int(window._undo_suppress_count or 0) - 1)
     if not ok:
         redo_stack.append(frame)
         undo_stack.pop()
         print("REDO noop reason=empty")
         return False
 
-    marker = getattr(window, "mark_scene_dirty", None)
+    marker = window.mark_scene_dirty
     if callable(marker):
         marker("redo")
     print(f"REDO ok depth={len(undo_stack)} redo={len(redo_stack)}")

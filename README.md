@@ -22,7 +22,7 @@ Mesh is a 2D Arcade game engine with an embedded editor, data-driven content, an
    ```
 
    Walk with WASD and press E next to the Guide to talk.
-4. **Edit it:** run `mesh edit` in the same folder, then press **Shift+F5** for Creator Mode, a friendly, task-based view over the editor; it's an early preview that explains what's in your scene and offers a few guided changes, such as adding a door.
+4. **Edit it:** run `mesh edit` in the same folder to open Mesh Studio: click an object to edit it, right-click for actions, and press **F4** (or the Play button) to play-test the room you are editing, then F4 again to stop. Save with Ctrl+S.
 5. **Optional, connect an AI assistant:** `mesh mcp install` sets Mesh up in Claude Desktop (`mesh mcp config` prints a snippet for other MCP clients). Your assistant can then inspect, edit and validate your project's scenes for you.
 
 `mesh --help` lists the getting-started commands; `mesh --help-all` lists everything.
@@ -158,7 +158,8 @@ The engine supports HD-2D style rendering with:
 - **Faux sprite outlines** (rim light) for readability when enabled.
 - **Two sort modes**: `y_sort` (classic top-down) and `explicit_z` (manual depth control).
 
-Press `F3` in-game to toggle the HD-2D debug overlay showing entity render order.
+Press `F3` in-game to toggle the debug HUD (the room, the player's position, recent events). `Shift+F3` toggles debug
+mode, with its FPS/camera overlay; `Ctrl+F3` toggles the editor's palette mode.
 
 ### Layers
 
@@ -185,7 +186,7 @@ python .\main.py
 
 On boot, the engine loads `main_menu_scene` if it is set in `config.json`; otherwise it loads `start_scene`. The current config starts in `packs/core_regions/scenes/Ridge Outpost_hub.json`.
 
-The window should display the configured start scene, the player sprite can be moved with WASD, and the camera follows the player (clamped to the scene's world bounds when defined). Press `F3` to toggle debug mode and the FPS/camera overlay.
+The window should display the configured start scene, the player sprite can be moved with WASD, and the camera follows the player (clamped to the scene's world bounds when defined). Press `F3` to toggle the debug HUD, and `Shift+F3` to toggle debug mode and its FPS/camera overlay.
 
 ## Save & Load System
 

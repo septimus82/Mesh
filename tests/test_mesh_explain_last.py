@@ -1,4 +1,5 @@
 import json
+import tempfile
 import unittest
 from io import StringIO
 from pathlib import Path
@@ -8,6 +9,14 @@ import mesh_cli
 
 
 class TestMeshExplainLast(unittest.TestCase):
+    def setUp(self):
+        # doctor and explain write their last failure under the current folder's .mesh/: the checkout's (D-07)
+        reports = tempfile.TemporaryDirectory()
+        self.addCleanup(reports.cleanup)
+        redirect = patch("engine.tooling.explain._DEFAULT_LAST_FAILURE_PATH", Path(reports.name) / "doctor_last_failure.json")
+        redirect.start()
+        self.addCleanup(redirect.stop)
+
     def test_explain_last_json(self):
         """Test that mesh explain --last --json produces expected structure."""
         # First, ensure we have a failure artifact.
@@ -30,7 +39,9 @@ class TestMeshExplainLast(unittest.TestCase):
             "suggested_next_commands": ["mesh validate-all"]
         }
 
-        report_path = Path(".mesh/reports/doctor_last_failure.json")
+        from engine.tooling import explain
+
+        report_path = explain._DEFAULT_LAST_FAILURE_PATH  # (setUp: a temporary file)
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(report))
 

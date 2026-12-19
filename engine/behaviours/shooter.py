@@ -19,7 +19,7 @@ from .registry import register_behaviour
 if TYPE_CHECKING:
     from arcade import Sprite
 
-    from engine.game import GameWindow
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -76,7 +76,7 @@ class Shooter(Behaviour):
         "shoot_sound": ParamDef(str, default="assets/sounds/shoot.wav", description="Sound to play on shoot"),
     }
 
-    def __init__(self, entity: "Sprite", window: "GameWindow", **config) -> None:
+    def __init__(self, entity: "Sprite", window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.projectile_speed = float(self.config.get("projectile_speed", 300.0))
         self.damage = float(self.config.get("damage", 1.0))
@@ -153,7 +153,7 @@ class Shooter(Behaviour):
         return True
 
     def _spawn_projectile(self, angle_deg: float) -> None:
-        scene_controller = getattr(self.window, "scene_controller", None)
+        scene_controller = self.window.scene_controller
         if not scene_controller:
             return
 
@@ -178,7 +178,8 @@ class Shooter(Behaviour):
             }
         }
 
-        sprite = scene_controller._create_sprite(projectile_data)
+        sprite = scene_controller.create_sprite(projectile_data)
         if sprite:
             sprite.color = (255, 255, 0) # Yellow bullet
+            sprite.mesh_attacker = self.entity  # who it hits for: in an HD-2D room only what is on its level (Projectile)
             scene_controller.add_sprite_to_layer(sprite, "entities")

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import math
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from ..pathfinding import NavGrid, astar
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 
 @register_behaviour(
@@ -83,7 +86,7 @@ class FollowPathBehaviour(Behaviour):
         "diag": ParamDef(bool, default=False, description="Allow diagonal movement"),
     }
 
-    def __init__(self, entity, window, **config) -> None:
+    def __init__(self, entity, window: BehaviourWindow, **config) -> None:
         super().__init__(entity, window, **config)
         self.target_name: str | None = str(self.config.get("target_name") or "").strip() or None
         self.goal_x = self._coerce_float(self.config.get("goal_x"))
@@ -194,7 +197,7 @@ class FollowPathBehaviour(Behaviour):
         move_x = nx * min(step, dist)
         move_y = ny * min(step, dist)
 
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         mover = getattr(scene, "move_entity_with_collision", None) if scene is not None else None
         if callable(mover):
             mover(self.entity, move_x, move_y)
@@ -203,7 +206,7 @@ class FollowPathBehaviour(Behaviour):
             self.entity.center_y = ey + move_y
 
     def _get_nav_grid(self) -> NavGrid | None:
-        scene = getattr(self.window, "scene_controller", None)
+        scene = self.window.scene_controller
         getter = getattr(scene, "get_nav_grid", None) if scene is not None else None
         if callable(getter):
             grid = getter()
@@ -218,7 +221,7 @@ class FollowPathBehaviour(Behaviour):
 
     def _resolve_goal_world(self) -> tuple[float, float] | None:
         if self.target_name:
-            finder = getattr(self.window, "find_sprite_by_name", None)
+            finder = self.window.find_sprite_by_name
             if callable(finder):
                 target = finder(self.target_name)
                 if target is not None:

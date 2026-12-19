@@ -35,7 +35,7 @@ class EditorEntityOpsController:
     def create_entity_internal(self, entity_def: Dict[str, Any]) -> Any:
         """Create an entity from definition and add to scene."""
         editor = self._editor
-        sprite = editor.window.scene_controller._create_sprite(entity_def)
+        sprite = editor.window.scene_controller.create_sprite(entity_def)
         if sprite:
             layer_name = entity_def.get("layer", "entities")
             editor.window.scene_controller.add_sprite_to_layer(sprite, layer_name)
@@ -43,6 +43,8 @@ class EditorEntityOpsController:
 
     def delete_entity_internal(self, sprite: Any) -> None:
         """Delete an entity sprite from the scene."""
+        from engine.scene_controller_parts.entity_factory import _end_behaviours  # noqa: PLC0415
+
         editor = self._editor
         # Remove from layers
         for layer in editor.window.scene_controller.layers.values():
@@ -52,6 +54,8 @@ class EditorEntityOpsController:
         # Remove from solids if present
         if sprite in editor.window.scene_controller.solid_sprites:
             editor.window.scene_controller.solid_sprites.remove(sprite)
+
+        _end_behaviours(sprite)
 
         if editor.selected_entity == sprite:
             editor.selected_entity = None

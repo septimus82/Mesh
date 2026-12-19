@@ -218,6 +218,11 @@ class UnifiedValidatorCore:
         for warn in report.warnings:
             self._add_legacy_warning(f"Scene {path}: {warn}")
 
+        from engine.hd2d.glb import export_model_warnings
+
+        for message in export_model_warnings(self.root, data, f"Scene {path}"):
+            self._add_legacy_warning(message)
+
         if not self.validate_region_theme(path, data):
             pass
 

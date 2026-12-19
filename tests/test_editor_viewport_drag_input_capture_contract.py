@@ -1,12 +1,21 @@
 from __future__ import annotations
 
+import os
+
+import pytest
+
 import engine.optional_arcade as optional_arcade
 from engine.config import EngineConfig
 from engine.game import GameWindow
 from engine.input_runtime import capture as input_capture
 from tests._game_window_live import dispose_game_window
 
-pytestmark = [__import__("pytest").mark.fast]
+# (real windows: the gpu lane runs them, where a missing GL context fails instead of skipping; TD0 D-05)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                       reason="real-GPU render test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)"),
+]
 
 
 def test_editor_viewport_drag_moves_entity_through_input_capture() -> None:
@@ -20,6 +29,7 @@ def test_editor_viewport_drag_moves_entity_through_input_capture() -> None:
         start_scene="scenes/showcase_hub.json",
         main_menu_scene=None,
         world_file=None,
+        cocreative_live_bridge_enabled=False,  # (else the editor locks the checkout and serves a port: D-07)
     )
     window = GameWindow(width=1280, height=720, title=cfg.title, vsync=False, config=cfg)
     try:
@@ -29,6 +39,7 @@ def test_editor_viewport_drag_moves_entity_through_input_capture() -> None:
             main_menu.close()
 
         editor = window.editor_controller
+        setattr(window.engine_config, "_mesh_launch_mode", "editor")  # an editor launch: F4 may open the editor (#660)
         editor.toggle()
         assert editor.active is True
 
@@ -88,11 +99,13 @@ def test_ai_chat_overlay_does_not_consume_viewport_clicks_when_inactive_tab() ->
         start_scene="scenes/showcase_hub.json",
         main_menu_scene=None,
         world_file=None,
+        cocreative_live_bridge_enabled=False,
     )
     window = GameWindow(width=1280, height=720, title=cfg.title, vsync=False, config=cfg)
     try:
         window.scene_controller.load_scene("scenes/showcase_hub.json")
         editor = window.editor_controller
+        setattr(window.engine_config, "_mesh_launch_mode", "editor")  # an editor launch: F4 may open the editor (#660)
         editor.toggle()
         overlay = window.ai_chat_overlay
         assert overlay.on_mouse_press(680.0, 400.0, optional_arcade.arcade.MOUSE_BUTTON_LEFT, 0) is False

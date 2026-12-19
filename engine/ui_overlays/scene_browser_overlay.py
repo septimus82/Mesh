@@ -190,12 +190,8 @@ class SceneBrowserOverlay(UIElement):
             return False
         if self._focus_target != "results":
             return False
-        page_up_key = getattr(optional_arcade.arcade.key, "PAGE_UP", None)
-        if page_up_key is None:
-            page_up_key = getattr(optional_arcade.arcade.key, "PAGEUP", None)
-        page_down_key = getattr(optional_arcade.arcade.key, "PAGE_DOWN", None)
-        if page_down_key is None:
-            page_down_key = getattr(optional_arcade.arcade.key, "PAGEDOWN", None)
+        page_up_key = getattr(optional_arcade.arcade.key, "PAGEUP", None)  # (arcade 3's name)
+        page_down_key = getattr(optional_arcade.arcade.key, "PAGEDOWN", None)  # (arcade 3's name)
         changed = False
         if key == optional_arcade.arcade.key.UP:
             changed = self._results_scroll.on_key_up()

@@ -8,6 +8,7 @@ import sys
 from typing import TYPE_CHECKING, Any, Callable, Dict
 
 import engine.optional_arcade as optional_arcade
+from engine.player_identity import sprites_changed
 from engine.swallowed_exceptions import _log_swallow
 
 from ....background_layers import parse_background_layers
@@ -160,7 +161,7 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
     runtime_scene: Dict[str, Any] = copy.deepcopy(authored_payload)
     controller._background_layers = parse_background_layers(runtime_scene)
     controller._apply_theme_runtime(runtime_scene)
-    controller._loaded_scene_data = runtime_scene
+    controller.loaded_scene_data = runtime_scene
     controller.scene_settings = runtime_scene.get("settings", {}) if isinstance(runtime_scene.get("settings"), dict) else {}
 
     controller._scene_index = None
@@ -199,7 +200,7 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
         for entity in entities_payload:
             if not isinstance(entity, dict):
                 continue
-            sprite = controller._create_sprite(entity)
+            sprite = controller.create_sprite(entity)
             if not sprite:
                 continue
             layer_name = entity.get("layer", "entities")
@@ -213,6 +214,7 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
                 controller.solid_sprites.append(sprite)
     finally:
         controller._suppress_spawn_toasts = prev_suppress
+        sprites_changed()  # (cleared and refilled: each sprite joined its layer after its behaviours were made)
 
     controller._scene_index = build_scene_index_from_sprites(controller.all_sprites)
     return True
@@ -226,7 +228,7 @@ def debug_find_sprite_by_entity_id(controller: "SceneController", entity_id: str
 
 def _debug_iter_authoring_payloads(controller: "SceneController") -> list[Dict[str, Any]]:
     out: list[Dict[str, Any]] = []
-    loaded_scene = getattr(controller, "_loaded_scene_data", None)
+    loaded_scene = getattr(controller, "_loaded_scene_data", None)  # (TD2-S5 test test_player_identity_memo.py stubs the private name: T3a keeps it here)
     if isinstance(loaded_scene, dict):
         out.append(loaded_scene)
     authored_scene = getattr(controller, "_loaded_scene_source_data", None)
@@ -246,6 +248,8 @@ def _debug_iter_authoring_payloads(controller: "SceneController") -> list[Dict[s
 
 
 def _debug_remove_sprite(controller: "SceneController", sprite: optional_arcade.arcade.Sprite) -> None:
+    from engine.scene_controller_parts.entity_factory import _end_behaviours  # noqa: PLC0415
+
     for layer in controller.layers.values():
         try:
             if sprite in layer:
@@ -259,6 +263,7 @@ def _debug_remove_sprite(controller: "SceneController", sprite: optional_arcade.
     except Exception:  # noqa: BLE001  # REASON: shared fallback isolation
         from engine.logging_tools import get_logger; get_logger(__name__).debug("SWALLOW[%s] %s", "ENTI-002", "engine/scene_runtime/authoring/entity_ops_impl.py pass-only blanket swallow", exc_info=True)
         pass
+    _end_behaviours(sprite)
 
 
 def _entity_bounds(ent: dict[str, Any]) -> tuple[float, float, float, float] | None:

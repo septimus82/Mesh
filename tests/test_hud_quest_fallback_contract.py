@@ -41,5 +41,9 @@ def test_hud_quest_read_fallback_uses_stable_once_keys(capsys: pytest.CaptureFix
 
     stderr = capsys.readouterr().err
     assert seen_keys == {"ui_pinned_objective", "ui_quest_log_hint"}
-    assert stderr.count("Error reading active quests for pinned objective") == 1
-    assert stderr.count("Error reading active quests for quest log hint") == 1
+    # Once each, at DEBUG: the first occurrence's one-line WARNING and its traceback (C-02), never the second call's.
+    for tag, context in (("ui_pinned_objective", "Error reading active quests for pinned objective"),
+                         ("ui_quest_log_hint", "Error reading active quests for quest log hint")):
+        assert stderr.count(f"WARNING:engine.swallowed_exceptions:SWALLOW[{tag}] {context}: KeyError: 'status'") == 1
+        assert stderr.count(f"DEBUG:engine.swallowed_exceptions:SWALLOW[{tag}] {context}\n") == 1
+        assert stderr.count(context) == 2

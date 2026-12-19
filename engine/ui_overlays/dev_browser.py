@@ -213,7 +213,7 @@ class DevBrowserOverlay(UIElement):
             self._apply_filter()
 
     def _refresh_sources(self) -> None:
-        config_path = getattr(self.window, "config_path", "config.json") or "config.json"
+        config_path = self.window.config_path or "config.json"
         config = load_config_json(str(config_path))
         self._world_items = build_dev_browser_world_source(config)
         self._scene_items = build_dev_browser_scene_source()
@@ -272,7 +272,7 @@ class DevBrowserOverlay(UIElement):
         self.selected_index = (self.selected_index + direction) % len(self._items)
 
     def _toast(self, message: str, *, seconds: float = 2.5) -> None:
-        hud = getattr(self.window, "player_hud", None)
+        hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
         if callable(enqueue):
             enqueue(str(message), seconds=seconds)
@@ -299,7 +299,7 @@ class DevBrowserOverlay(UIElement):
         return zone or None
 
     def _build_jump_list_items(self) -> list[dict[str, Any]]:
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         current_scene = getattr(controller, "current_scene_path", None) if controller is not None else None
         if not isinstance(current_scene, str) or not current_scene.strip():
             return []
@@ -630,7 +630,7 @@ class DevBrowserOverlay(UIElement):
         if not needle:
             return False, None, f"Jump target not found: {raw}"
 
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         current_scene = getattr(controller, "current_scene_path", None) if controller is not None else None
         if not isinstance(current_scene, str) or not current_scene.strip():
             return False, None, "Jump unavailable (no scene loaded)"
@@ -654,16 +654,16 @@ class DevBrowserOverlay(UIElement):
         spawn_id = str(spawn_id or "").strip()
         if not spawn_id:
             return
-        set_spawn = getattr(self.window, "set_next_spawn_point", None)
+        set_spawn = self.window.set_next_spawn_point
         if callable(set_spawn):
             set_spawn(spawn_id)
 
-        reload_current = getattr(self.window, "request_reload_current_scene", None)
+        reload_current = self.window.request_reload_current_scene
         if callable(reload_current):
             reload_current()
             return
 
-        controller = getattr(self.window, "scene_controller", None)
+        controller = self.window.scene_controller
         current_scene = getattr(controller, "current_scene_path", None) if controller is not None else None
         if isinstance(current_scene, str) and current_scene.strip():
             self.window.request_scene_change(current_scene)
@@ -673,7 +673,7 @@ class DevBrowserOverlay(UIElement):
         from ..paths import resolve_path
         from ..world_controller import WorldController
 
-        cfg = getattr(self.window, "engine_config", None)
+        cfg = self.window.engine_config
         if cfg is not None:
             try:
                 cfg.world_file = str(world_path)
@@ -717,7 +717,7 @@ class DevBrowserOverlay(UIElement):
 
     def _queue_scene_change(self, scene_path: str, *, spawn_id: str | None = None) -> None:
         scene_path = str(scene_path).strip().replace("\\", "/")
-        requester = getattr(self.window, "queue_scene_change", None)
+        requester = self.window.queue_scene_change
         if callable(requester):
             requester(scene_path, spawn_id=spawn_id or "default")
         else:
@@ -748,7 +748,7 @@ class DevBrowserOverlay(UIElement):
             return True
 
         # scenes
-        if getattr(self.window, "world_controller", None) is None:
+        if self.window.world_controller is None:
             self._toast("Scene load requires a world")
             return False
         scene_path = _dev_browser_norm(selected.get("scene_path"))

@@ -81,7 +81,7 @@ def refresh_tilemap_layers(self) -> bool:
     scene_path = str(self.current_scene_path or "").strip()
     if not scene_path:
         return False
-    scene = self._loaded_scene_data
+    scene = self.loaded_scene_data
     if not isinstance(scene, dict):
         return False
     tilemap = scene.get("tilemap")

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, List
+from typing import TYPE_CHECKING, Any, List
 
 import engine.optional_arcade as optional_arcade
 from engine.editor.find_everything_model import build_find_items
@@ -16,6 +16,9 @@ from engine.ui_overlays.widget_overlay_helpers import (
     apply_nav_key,
     apply_text_input,
 )
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 class EditorSearchController:
@@ -262,7 +265,7 @@ class EditorSearchController:
 
         # Get entities
         sc = getattr(window, "scene_controller", None)
-        scene_data = getattr(sc, "_loaded_scene_data", None)
+        scene_data = getattr(sc, "loaded_scene_data", None)
         entities = list_entities(scene_data) if isinstance(scene_data, dict) else []
 
         # Get assets
@@ -271,11 +274,10 @@ class EditorSearchController:
             assets = self._editor._asset_browser_cached_rows
 
         if not assets:
-            repo_root = getattr(window, "repo_root", None)
-            if repo_root:
-                from engine.asset_index import scan_assets  # noqa: PLC0415
+            from engine.asset_index import scan_assets  # noqa: PLC0415
 
-                assets = scan_assets(repo_root)
+            # The project's assets, kept as the asset browser keeps them (the real window has no repo_root: #641).
+            assets = self._editor._asset_browser_cached_rows = scan_assets(self._editor._get_repo_root())
 
         # Get problems
         problems = self._ui_get_problems(scene_data, window)
@@ -297,7 +299,7 @@ class EditorSearchController:
             problems=problems,
         )
 
-    def _ui_get_problems(self, scene_data: Any, window: Any) -> List[Any]:
+    def _ui_get_problems(self, scene_data: Any, window: EditorWindow) -> List[Any]:
         """Helper for palette items."""
         providers = getattr(self._editor, "providers", None)
         if providers is not None and hasattr(providers, "get_palette_problems"):
@@ -309,13 +311,9 @@ class EditorSearchController:
         if not isinstance(scene_data, dict):
             return []
 
-        from pathlib import Path  # noqa: PLC0415
-
         from engine.editor.scene_lint_model import build_scene_lint_issues  # noqa: PLC0415
 
-        repo_root = getattr(window, "repo_root", None) if window else None
-        if not isinstance(repo_root, Path):
-            return []
+        repo_root = self._editor._get_repo_root()  # (the real window has no repo_root: #641)
 
         def resolver(prefab_id: str) -> bool:
             try:
@@ -444,5 +442,5 @@ class EditorSearchController:
         return list(self._ui_flow._build_items())
 
     def get_find_everything_problems(self) -> list[Any]:
-        scene = getattr(getattr(self._editor.window, "scene_controller", None), "_loaded_scene_data", None)
+        scene = getattr(getattr(self._editor.window, "scene_controller", None), "loaded_scene_data", None)
         return list(self._ui_flow._get_problems(scene, self._editor.window))

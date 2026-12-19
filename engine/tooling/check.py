@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +15,29 @@ from engine.tooling import preset_commands
 from engine.ui_contract import PERSISTENT_UI_ATTRS, missing_persistent_ui_attrs
 
 from .validate_all import UnifiedValidator
+
+
+def ui_theme_problems(config: object, root: Path) -> list[str]:
+    """What config ``ui_theme`` names that the game won't find or can't use, as export refuses it: a font file or frame
+    image absolute, outside the project folder ``root``, missing or unreadable, or a frame it doesn't define."""
+    from engine.ui_theme import theme_file_problem, theme_files, unknown_frames  # noqa: PLC0415
+
+    raw = getattr(config, "ui_theme", None)
+    problems = []
+    for what, path in theme_files(raw):
+        full = Path(os.path.abspath(root / path))
+        if path.startswith("/") or ":" in path:
+            problem: str | None = "is an absolute path; a game names its files relative to its folder"
+        elif not full.is_relative_to(os.path.abspath(root)):
+            problem = "is outside the project folder"
+        elif not full.is_file():
+            problem = "is missing from the project"
+        else:
+            problem = theme_file_problem(full)
+            problem = f"can't be used: {problem}" if problem else None
+        if problem:
+            problems.append(f"{what}: {path!r} {problem}")
+    return problems + unknown_frames(raw)
 
 
 def run_check(
@@ -119,6 +143,14 @@ def run_check(
         print("  Fix: update config.json input_bindings and/or engine/ui.py PERSISTENT_UI_ATTRS.")
         return _fail()
     print("[Mesh][Check] Wiring ok.")
+
+    # The UI theme's files (config ui_theme: fonts, frame images), as an export checks them
+    theme_problems = ui_theme_problems(cfg, Path(getattr(cfg, "_config_base_dir", None) or "."))
+    if theme_problems:
+        print("[Mesh][Check] UI theme FAILED")
+        for problem in theme_problems:
+            print(f"[Mesh][Check] ERROR: {problem}")
+        return _fail()
 
     # 1. Validation
     print(f"[Mesh][Check] Validating world: {world_path}")

@@ -492,9 +492,8 @@ class TestGoldenQuestsFileValidation:
         by the normalize step, so we only validate quests that would
         actually be loaded at runtime.
         """
-        quests_path = Path("assets/data/quests.json")
-        if not quests_path.exists():
-            pytest.skip("quests.json not found")
+        quests_path = Path(__file__).resolve().parents[1] / "assets" / "data" / "quests.json"
+        assert quests_path.is_file(), f"{quests_path} is missing"
 
         with open(quests_path, "r", encoding="utf-8") as f:
             data = json.load(f)

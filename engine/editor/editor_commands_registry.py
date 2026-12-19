@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 from engine.editor.command_palette_rank_model import score_command
 from engine.editor.editor_actions import get_palette_actions
@@ -11,6 +11,9 @@ from engine.editor.editor_focus_model import (
     FOCUS_PROJECT_EXPLORER,
     derive_focus_target_for_controller,
 )
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +102,7 @@ def filter_commands(
     return [cmd for _score, cmd in scored]
 
 
-def run_command(command_id: str, window: Any) -> bool:
+def run_command(command_id: str, window: EditorWindow) -> bool:
     wanted = str(command_id or "").strip()
     if not wanted:
         return False

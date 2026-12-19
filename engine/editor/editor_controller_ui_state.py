@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from engine.editor_window import EditorWindow
 
 
 def ui_activate_command(self, cmd_id: str):
@@ -27,7 +30,7 @@ def ui_get_palette_items(self):
     return self.search.ui_get_palette_items()
 
 
-def _ui_get_problems(self, scene_data: Any, window: Any):
+def _ui_get_problems(self, scene_data: Any, window: EditorWindow):
     """Helper for palette items."""
     return self.search._ui_get_problems(scene_data, window)
 

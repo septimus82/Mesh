@@ -1,0 +1,143 @@
+{
+ "_doc": [
+  "Which subsystem owns each module in engine/, mesh_cli/ and mesh_net/ (TD3-T0b, settled by TD3-T0c). Module-name",
+  "patterns (fnmatch): a module belongs to a subsystem when one of its `modules` patterns matches it and none of its",
+  "`except` patterns does; every module belongs to exactly one subsystem, so order doesn't matter.",
+  "tests/test_layer_boundaries.py fails on a module that matches no subsystem or more than one, and on a pattern",
+  "(`modules` or `except`) that matches nothing. This file is the only module list: docs/architecture/subsystems.md",
+  "names the subsystems, their owner modules and entry points (tests/test_subsystem_index.py keeps the two in step),",
+  "and records each non-obvious placement in its 'Mapping notes'. Start from B_subsystem_map's 20 subsystems plus",
+  "monster, console, public_api and infra."
+ ],
+ "subsystems": [
+  {"name": "mcp", "title": "MCP server & live-session bridge", "modules": [
+   "engine.mcp_server", "engine.mcp_server.*", "engine.live_session_bridge", "engine.editor.live_session_bridge", "mesh_cli.mcp_setup"]},
+  {"name": "ownership", "title": "Project ownership & write guards", "modules": [
+   "engine.project_ownership", "engine.editor.project_ownership", "mesh_cli.write_guard"]},
+  {"name": "authoring", "title": "Authoring operations", "modules": [
+   "engine.authoring", "engine.authoring_session", "engine.project_ops", "engine.ai_ops", "engine.studio_project",
+   "engine.project_save", "engine.ai_history", "engine.ai_audit", "engine.ai_bundle", "engine.provenance",
+   "engine.tooling.plan_*", "engine.scene_runtime.authoring", "engine.scene_runtime.authoring.*"]},
+  {"name": "studio", "title": "Mesh Studio", "modules": [
+   "engine.studio*"], "except": [
+   "engine.studio_project"]},
+  {"name": "legacy_editor", "title": "Legacy editor", "modules": [
+   "engine.editor", "engine.editor.*", "engine.editor_*", "engine.command_palette*", "engine.entity_paint_mode",
+   "engine.entity_select_mode", "engine.tile_paint_mode", "engine.palette_mode", "engine.asset_place_overlay",
+   "engine.brushes", "engine.stamps", "engine.macro_specs", "engine.scene_index",
+   "engine.ui_overlays.ai_chat_overlay", "engine.ui_overlays.asset_browser_overlay",
+   "engine.ui_overlays.command_palette", "engine.ui_overlays.component_inspector_overlay",
+   "engine.ui_overlays.confirm_modal_overlay", "engine.ui_overlays.context_menu_overlay",
+   "engine.ui_overlays.debug_panels_overlay", "engine.ui_overlays.editor_*", "engine.ui_overlays.editors",
+   "engine.ui_overlays.entity_panels_overlay", "engine.ui_overlays.find_everything_overlay",
+   "engine.ui_overlays.hd2d_settings_panel_overlay", "engine.ui_overlays.*_editor_overlay",
+   "engine.ui_overlays.keybinds_*", "engine.ui_overlays.light_occluder_editor",
+   "engine.ui_overlays.menu_bar_overlay", "engine.ui_overlays.problems_panel_overlay",
+   "engine.ui_overlays.project_explorer*", "engine.ui_overlays.proposal_inbox_overlay",
+   "engine.ui_overlays.providers", "engine.ui_overlays.scene_browser_overlay",
+   "engine.ui_overlays.undo_history_overlay", "engine.ui_overlays.widget_overlay_helpers"], "except": [
+   "engine.editor.live_session_bridge", "engine.editor.project_ownership"]},
+  {"name": "project_content", "title": "Project & content", "modules": [
+   "engine.project_context", "engine.repo_root", "engine.paths", "engine.config", "engine.content_packs", "engine.projects",
+   "engine.project_scaffold", "engine.project_templates", "engine.workspace_settings", "engine.user_dir_guard",
+   "engine.path_norm", "engine.content_index", "engine.asset_index", "engine.assets", "engine.assets_reload",
+   "engine.asset_hot_reload_watcher", "engine.json_io", "engine.migrations", "engine.schema_validation",
+   "engine.constants", "engine.singletons"]},
+  {"name": "mods", "title": "Mods & content packs", "modules": [
+   "engine.plugin_system"]},
+  {"name": "state_save", "title": "Game state, session reset & save/load", "modules": [
+   "engine.save_manager", "engine.savegame", "engine.persistence_io", "engine.game_state_controller",
+   "engine.scene_controller_save_load", "engine.inventory", "engine.quest_manager", "engine.perks",
+   "engine.rng_service", "engine.save_runtime", "engine.save_runtime.*", "engine.state_runtime",
+   "engine.state_runtime.*"]},
+  {"name": "entities", "title": "Player identity & entities", "modules": [
+   "engine.player_identity", "engine.scene_entity_gating", "engine.scene_entity_store_controller",
+   "engine.scene_entity_ops_model", "engine.animation", "engine.animation_state", "engine.prefabs",
+   "engine.prefab_overrides", "engine.sprite_sheet_math", "engine.physics_model", "engine.physics_runtime",
+   "engine.physics_broadphase_key_model", "engine.spatial_hash_model", "engine.interaction", "engine.sensors_model",
+   "engine.sensors_runtime", "engine.combat_model", "engine.combat_constants", "engine.combat_phases",
+   "engine.pathfinding", "engine.pathfinding.*"]},
+  {"name": "behaviours_events", "title": "Behaviours & events", "modules": [
+   "engine.behaviours", "engine.behaviours.*", "engine.behaviour_event_router",
+   "engine.behaviour_event_router_model", "engine.behaviour_guide", "engine.behaviour_window", "engine.events", "engine.event_emit",
+   "engine.gameplay_event_bus", "engine.player_actions", "engine.actions", "engine.quests",
+   "engine.cutscene_controller", "engine.tweens", "engine.event_runtime", "engine.event_runtime.*",
+   "engine.action_runtime", "engine.action_runtime.*", "engine.quest_runtime", "engine.quest_runtime.*",
+   "engine.cutscene_runtime", "engine.cutscene_runtime.*", "engine.encounter_sets", "engine.encounter_cost",
+   "engine.encounter_presets", "engine.encounter_debug", "engine.elite_labeling", "engine.companion_diagnostics"]},
+  {"name": "input", "title": "Input & hotkeys", "modules": [
+   "engine.input", "engine.input_bindings", "engine.input_controller", "engine.input_hints", "engine.capture_mode",
+   "engine.input_runtime", "engine.input_runtime.*", "engine.services.input*", "engine.game_parts.input_router",
+   "engine.game_runtime.input_dispatch"]},
+  {"name": "hd2d", "title": "HD-2D renderer", "modules": [
+   "engine.hd2d", "engine.hd2d.*", "engine.hd2d_debug_model", "engine.depth_tint_model"]},
+  {"name": "render2d", "title": "2D rendering, lighting & post", "modules": [
+   "engine.lighting", "engine.lighting.*", "engine.render_plan", "engine.render_queue",
+   "engine.render_queue_arcade", "engine.render_sort_model", "engine.post_processing", "engine.tilemap",
+   "engine.tilemap_batch", "engine.tilemap_batch_arcade", "engine.tilemap_brush", "engine.tilemap_edit",
+   "engine.tilemap_flood_fill", "engine.tilemap_resize", "engine.culling", "engine.sprite_outline_model",
+   "engine.sprite_shadow_model", "engine.shadow_ellipse_batch", "engine.background_layers", "engine.parallax_model",
+   "engine.scene_render_pipeline", "engine.camera_controller", "engine.text_draw", "engine.screen_pick",
+   "engine.hit_flash_model", "engine.geometry_tools", "engine.particles", "engine.particles_core"]},
+  {"name": "environment", "title": "Environment", "modules": [
+   "engine.water", "engine.wind", "engine.fire", "engine.day_night", "engine.surface_fx", "engine.scene_particles",
+   "engine.fx_presets"]},
+  {"name": "audio", "title": "Audio", "modules": [
+   "engine.audio", "engine.audio_loop", "engine.sound_emitters", "engine.sound_occlusion",
+   "engine.game_parts.audio_coordinator"]},
+  {"name": "ui", "title": "UI, menus & HUD", "modules": [
+   "engine.ui", "engine.ui.*", "engine.ui_contract", "engine.ui_controller", "engine.ui_layer_stack_model",
+   "engine.ui_text_cache", "engine.ui_theme", "engine.ui_toasts", "engine.hud_model", "engine.quest_ui",
+   "engine.minimap", "engine.room_name_card", "engine.i18n", "engine.damage_numbers_model",
+   "engine.window_settings", "engine.runtime_settings", "engine.settings", "engine.runtime_settings_storage",
+   "engine.launcher", "engine.ui_overlays", "engine.ui_overlays._settings_data",
+   "engine.ui_overlays.character_panel", "engine.ui_overlays.combat_events", "engine.ui_overlays.common",
+   "engine.ui_overlays.damage_numbers", "engine.ui_overlays.debug", "engine.ui_overlays.demo_complete_overlay",
+   "engine.ui_overlays.dev_browser", "engine.ui_overlays.dialogue_box", "engine.ui_overlays.fog_overlay",
+   "engine.ui_overlays.game_over_screen", "engine.ui_overlays.game_theme", "engine.ui_overlays.golden_slice",
+   "engine.ui_overlays.help_overlay", "engine.ui_overlays.hit_flash", "engine.ui_overlays.hud",
+   "engine.ui_overlays.inspector", "engine.ui_overlays.main_menu_overlay", "engine.ui_overlays.menus",
+   "engine.ui_overlays.minimap", "engine.ui_overlays.pause_menu", "engine.ui_overlays.perf",
+   "engine.ui_overlays.profiler_overlay", "engine.ui_overlays.room_name_card",
+   "engine.ui_overlays.scene_switcher_overlay", "engine.ui_overlays.settings_overlay",
+   "engine.ui_overlays.shop_panel", "engine.ui_overlays.theme", "engine.ui_overlays.transition_fade",
+   "engine.ui_overlays.widgets", "engine.ai_debug_overlay"]},
+  {"name": "monster", "title": "Monster game (content inside the engine)", "modules": [
+   "engine.monster", "engine.monster.*"]},
+  {"name": "console", "title": "Developer console", "modules": [
+   "engine.console_controller", "engine.console_runtime", "engine.console_runtime.*"]},
+  {"name": "export_build", "title": "Export & build", "modules": [
+   "engine.tooling.export*", "engine.tooling.dist*", "engine.tooling.build*", "mesh_cli.export*",
+   "mesh_cli.player_package*", "mesh_cli.release*", "mesh_cli.bundle_verify*", "mesh_cli.ship*"]},
+  {"name": "cli_verify", "title": "mesh CLI & verify", "modules": [
+   "mesh_cli", "mesh_cli.*", "engine.tooling", "engine.tooling.*", "engine.tooling_runtime",
+   "engine.tooling_runtime.*", "engine.validators", "engine.validators.*", "engine.content_audit",
+   "engine.content_lock", "engine.content_diff", "engine.encounter_report", "engine.encounter_report_diff",
+   "engine.route_check", "engine.self_test", "engine.runtime_diagnose", "engine.runtime_probe",
+   "engine.test_reports", "engine.test_reports.*"], "except": [
+   "engine.tooling.plan_*", "engine.tooling.export*", "engine.tooling.dist*", "engine.tooling.build*",
+   "mesh_cli.export*", "mesh_cli.player_package*", "mesh_cli.release*", "mesh_cli.bundle_verify*", "mesh_cli.ship*",
+   "mesh_cli.mcp_setup", "mesh_cli.write_guard"]},
+  {"name": "net", "title": "Networking (mesh_net)", "modules": [
+   "mesh_net", "mesh_net.*"]},
+  {"name": "runtime", "title": "Runtime GameWindow & room lifecycle", "modules": [
+   "engine.game", "engine.game_launch", "engine.world_controller", "engine.scene_controller",
+   "engine.scene_controller_core", "engine.scene_controller_impl",
+   "engine.scene_controller_selection", "engine.scene_lifecycle_controller", "engine.scene_lifecycle_model",
+   "engine.scene_loader", "engine.scene_navigation_controller", "engine.scene_navigation_model",
+   "engine.scene_serializer", "engine.scene_transition_policy_model", "engine.scene_update_controller",
+   "engine.scene_update_model", "engine.runtime_play", "engine.runtime_debug", "engine.startup_errors",
+   "engine.dpi_bootstrap", "engine.window_pause", "engine.perf", "engine.resize_diagnostics", "engine.game_parts.*", "engine.game_runtime",
+   "engine.game_runtime.*", "engine.scene_controller_parts", "engine.scene_controller_parts.*",
+   "engine.scene_runtime", "engine.scene_runtime.*", "engine.runtime_only", "engine.runtime_only.*",
+   "engine.services", "engine.services.*"], "except": [
+   "engine.game_parts.audio_coordinator", "engine.game_parts.input_router", "engine.game_runtime.input_dispatch",
+   "engine.services.input*", "engine.scene_runtime.authoring", "engine.scene_runtime.authoring.*"]},
+  {"name": "public_api", "title": "Public API for games", "modules": [
+   "engine.public_api", "engine.public_api.*"]},
+  {"name": "infra", "title": "Infrastructure (logging, arcade shims)", "modules": [
+   "engine", "engine.logging_tools", "engine.log_utils", "engine.version", "engine.log_once",
+   "engine.swallowed_exceptions", "engine.optional_arcade", "engine.arcade_compat", "engine.arcade_fallback",
+   "engine.import_tools", "engine.diagnostics"]}
+ ]
+}

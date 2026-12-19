@@ -33,6 +33,7 @@ from engine.logging_tools import get_logger
 from engine.projects import add_recent_project, get_recent_projects, remove_recent_project, set_last_project
 from engine.runtime_settings import ensure_runtime_settings
 from engine.runtime_settings_storage import load_runtime_settings, resolve_runtime_settings_path, save_runtime_settings
+from engine.scene_runtime.room_memory import is_save_slot
 from engine.swallowed_exceptions import _log_swallow
 from engine.workspace_settings import WorkspaceSettings, load_workspace, save_workspace
 
@@ -66,7 +67,7 @@ class EditorWorkspaceController:
         self._load_editor_ui_state()
         if is_safe_mode_enabled():
             return
-        cfg = getattr(self._editor.window, "engine_config", None)
+        cfg = self._editor.window.engine_config
         if getattr(cfg, "_mesh_editor_scene_override", None):
             return
         self._load_editor_session_state()
@@ -167,20 +168,21 @@ class EditorWorkspaceController:
             return
         window = self._editor.window
         settings = ensure_runtime_settings(window)
-        path = getattr(window, "runtime_settings_path", None)
+        path = window.runtime_settings_path
         loaded = load_runtime_settings(path, base=settings)
         window.runtime_settings = loaded
         loaded.apply(window)
 
-    def save_user_settings(self) -> None:
+    def save_user_settings(self) -> bool:
+        """Write the runtime settings; False (reported by save_runtime_settings) when they could not be."""
         if self._is_web_runtime():
-            return
+            return True
         window = self._editor.window
         settings = ensure_runtime_settings(window)
-        path = getattr(window, "runtime_settings_path", None)
+        path = window.runtime_settings_path
         if path is None:
             path = resolve_runtime_settings_path(path)
-        save_runtime_settings(path, settings)
+        return save_runtime_settings(path, settings)
 
     def save_hd2d_batch_radius(self, radius: int) -> None:
         editor = self._editor
@@ -241,10 +243,12 @@ class EditorWorkspaceController:
         editor.lights_tool_active = False
         editor.occluder_tool_active = False
 
+        if not self._reopens_editor_scene(settings.last_scene_id):
+            return
         if settings.last_scene_id:
             current_key = getattr(editor.window, "current_scene_key", None)
             if current_key != settings.last_scene_id:
-                load_fn = getattr(editor.window, "load_scene", None)
+                load_fn = editor.window.load_scene
                 if callable(load_fn):
                     try:
                         load_fn(settings.last_scene_id)
@@ -276,7 +280,7 @@ class EditorWorkspaceController:
 
         scene_id = getattr(editor.window, "current_scene_key", None)
         cam_center = None
-        cam = getattr(editor.window, "camera", None)
+        cam = editor.window.camera
         if cam is not None:
             cam_center = list(cam.position)
 
@@ -342,9 +346,6 @@ class EditorWorkspaceController:
                 return root
             if root is not None:
                 return Path(root)
-        root = getattr(self._editor.window, "repo_root", None)
-        if isinstance(root, Path):
-            return root
         from engine.repo_root import get_repo_root  # noqa: PLC0415
 
         return get_repo_root()
@@ -379,6 +380,15 @@ class EditorWorkspaceController:
             _log_swallow("EWSP-003", "engine/editor/editor_workspace_controller.py blanket swallow", once=True)
             return
 
+    def _reopens_editor_scene(self, scene_path: str | None) -> bool:
+        """Whether the editor's remembered scene and camera (workspace.json, .mesh/editor_session_state.json) are
+        reopened: in an editor launch only, and never a save slot. A game's start is the game's own (Watchfire R1):
+        reopening the remembered scene in a game loaded the last save played and handed its progress to a new game."""
+        window = self._editor.window
+        if getattr(window.engine_config, "_mesh_launch_mode", None) != "editor":
+            return False
+        return not (scene_path and is_save_slot(window, scene_path))
+
     def _load_editor_session_state(self) -> None:
         try:
             from engine.editor.editor_session_state import (  # noqa: PLC0415
@@ -394,18 +404,18 @@ class EditorWorkspaceController:
                 return
             state = load_editor_session_state(path=state_path)
             scene_path = str(state.last_scene_path or "").strip()
-            if not scene_path:
+            if not scene_path or not self._reopens_editor_scene(scene_path):
                 return
             target = Path(scene_path)
             if not target.is_absolute():
                 target = repo_root / target
             if not target.exists():
                 return
-            scene_controller = getattr(self._editor.window, "scene_controller", None)
+            scene_controller = self._editor.window.scene_controller
             current_scene = str(getattr(scene_controller, "current_scene_path", "") or "").strip()
             if current_scene == scene_path:
                 return
-            load_fn = getattr(self._editor.window, "load_scene", None)
+            load_fn = self._editor.window.load_scene
             if callable(load_fn):
                 load_fn(scene_path)
                 camera_state = get_camera_for_scene(state, scene_path)
@@ -416,6 +426,10 @@ class EditorWorkspaceController:
             return
 
     def _on_recent_scene_recorded(self, scene_path: str) -> None:
+        # Remembered for the editor, the only launch that reopens it (_reopens_editor_scene). A game never writes it:
+        # an exported game wrote .mesh/ into its own folder on every room it loaded (#422 H7).
+        if getattr(self._editor.window.engine_config, "_mesh_launch_mode", None) != "editor":
+            return
         try:
             from engine.editor.editor_session_state import save_editor_session_state_for_editor  # noqa: PLC0415
 
