@@ -195,12 +195,18 @@ FileFindings = tuple[tuple[tuple[str, str | None, str], ...], tuple[str, ...]]
 
 @pytest.fixture(scope="module")
 def scoped_file_findings() -> tuple[FileFindings, ...]:
-    """Every scoped file read and parsed once for both repository scans below: its legacy emit tokens and its
-    unallowlisted MeshEventBus imports, found by the same finders the synthetic tests exercise. Only these small
-    results are kept (each file's tree is released before the next file is parsed)."""
+    """Every scoped file read once and, if it can hold a finding, parsed once for both repository scans below: its
+    legacy emit tokens and its unallowlisted MeshEventBus imports, found by the same finders the synthetic tests
+    exercise. Only these small results are kept (each file's tree is released before the next file is parsed)."""
     findings: list[FileFindings] = []
     for path in _iter_scoped_files():
-        tree = ast.parse(_read_source(path), filename=_rel(path))
+        source = _read_source(path)
+        # Both finders match only the names event_bus / _event_bus / MeshEventBus (_is_legacy_event_bus_target, an
+        # imported MESH_EVENT_BUS_IMPORT_SYMBOL): a file that never spells them has no finding, so it isn't parsed
+        # (~55 of ~1,040 files say them; parsing them all cost ~3.5 s).
+        if "event_bus" not in source and MESH_EVENT_BUS_IMPORT_SYMBOL not in source:
+            continue
+        tree = ast.parse(source, filename=_rel(path))
         findings.append(
             (tuple(_find_legacy_emit_tokens(path, tree)), tuple(_find_unallowlisted_mesh_event_bus_imports(path, tree)))
         )
