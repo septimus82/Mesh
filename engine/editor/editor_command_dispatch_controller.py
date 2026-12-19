@@ -16,6 +16,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+_HD2D_SETTINGS_COMMANDS = ("ApplyHd2dPreset", "ToggleHd2dSetting", "AdjustHd2dSetting", "UpgradeSceneHd2dDefaults")
+
+
 class EditorCommandDispatchController:
     """Handles undo/redo command dispatch logic.
 
@@ -259,6 +262,9 @@ class EditorCommandDispatchController:
         elif ctype == "EditBackgroundPlanes":
             self.editor._apply_background_planes_payload(cmd.get("before", []))
 
+        elif ctype in _HD2D_SETTINGS_COMMANDS:
+            self._move_hd2d_settings(cmd, "after", "before")
+
     def apply_command(self, cmd: Dict[str, Any]) -> None:
         """Apply (redo) a command by type dispatch."""
         from engine.editor_light_occluder_ops import apply_occluder_command  # noqa: PLC0415
@@ -486,6 +492,19 @@ class EditorCommandDispatchController:
 
         elif ctype == "EditBackgroundPlanes":
             self.editor._apply_background_planes_payload(cmd.get("after", []))
+
+        elif ctype in _HD2D_SETTINGS_COMMANDS:
+            self._move_hd2d_settings(cmd, "before", "after")
+
+    def _move_hd2d_settings(self, cmd: Dict[str, Any], src: str, dst: str) -> None:
+        """Undo/redo of an HD-2D settings edit (preset, toggle, slider, upgrade): the keys it changed take their other
+        value, in the runtime scene and the authored copy a save writes."""
+        sc = self.editor.window.scene_controller
+        before, after = cmd.get(src), cmd.get(dst)
+        if sc is not None and isinstance(before, dict) and isinstance(after, dict):
+            from engine.scene_controller_parts.authored_settings_edit import move_settings  # noqa: PLC0415
+
+            move_settings(sc, before, after, cmd.get(f"{src}_authored"), cmd.get(f"{dst}_authored"))
 
     # -------------------------------------------------------------------------
     # AlignEntities helpers

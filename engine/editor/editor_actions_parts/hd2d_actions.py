@@ -6,6 +6,7 @@ import copy
 from typing import TYPE_CHECKING, Any
 
 from engine.editor.editor_actions_parts._shared import _get_editor
+from engine.scene_controller_parts.authored_settings_edit import edit_settings
 
 if TYPE_CHECKING:
     from engine.editor_window import EditorWindow
@@ -105,7 +106,7 @@ def _apply_hd2d_preset(window: EditorWindow, preset_id: str) -> None:
     after_settings = new_scene.get("settings") if isinstance(new_scene.get("settings"), dict) else {}
     if before_settings == after_settings:
         return
-    sc.loaded_scene_data = new_scene
+    authored = edit_settings(sc, lambda payload: apply_hd2d_preset(payload, preset_id))
     editor = _get_editor(window)
     if editor is None:
         return
@@ -120,6 +121,7 @@ def _apply_hd2d_preset(window: EditorWindow, preset_id: str) -> None:
             "preset_id": preset_id,
             "before": before_settings,
             "after": after_settings,
+            **authored,
         })
 
 
@@ -180,7 +182,7 @@ def _toggle_hd2d_setting(window: EditorWindow, key: str) -> None:
     if before_settings == after_settings:
         return
 
-    sc.loaded_scene_data = new_scene
+    authored = edit_settings(sc, lambda payload: apply_hd2d_setting_patch(payload, {key: new_value}))
 
     # Mark dirty and push undo command
     editor = _get_editor(window)
@@ -197,6 +199,7 @@ def _toggle_hd2d_setting(window: EditorWindow, key: str) -> None:
             "key": key,
             "before": before_settings,
             "after": after_settings,
+            **authored,
         })
 
 
@@ -253,7 +256,7 @@ def _adjust_hd2d_slider(window: EditorWindow, key: str, delta: float) -> None:
     if before_settings == after_settings:
         return
 
-    sc.loaded_scene_data = new_scene
+    authored = edit_settings(sc, lambda payload: apply_hd2d_setting_patch(payload, {key: new_value}))
 
     # Mark dirty and push undo command
     editor = _get_editor(window)
@@ -270,6 +273,7 @@ def _adjust_hd2d_slider(window: EditorWindow, key: str, delta: float) -> None:
             "key": key,
             "before": before_settings,
             "after": after_settings,
+            **authored,
         })
 
 

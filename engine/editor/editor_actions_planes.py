@@ -6,6 +6,7 @@ import copy
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable
 
+from engine.scene_controller_parts.authored_settings_edit import set_background_planes
 from engine.swallowed_exceptions import _log_swallow
 
 if TYPE_CHECKING:
@@ -85,11 +86,13 @@ def _apply_plane_update(window: EditorWindow, new_scene: dict[str, Any], get_edi
     sc = window.scene_controller
     if sc is None:
         return
-    sc.loaded_scene_data = new_scene
+    new_planes = new_scene.get("background_planes", [])
+    new_planes = new_planes if isinstance(new_planes, list) else []
+    set_background_planes(sc, new_planes)
     try:
         from engine.parallax_model import parse_background_planes  # noqa: PLC0415
 
-        sc._background_planes = parse_background_planes(new_scene)
+        sc._background_planes = parse_background_planes(sc.loaded_scene_data)
         cache = getattr(sc, "_background_plane_texture_cache", None)
         if isinstance(cache, dict):
             cache.clear()

@@ -163,6 +163,12 @@ class TestApplyPreset:
 class _StubSceneController:
     def __init__(self, payload: dict[str, Any]) -> None:
         self.loaded_scene_data = payload
+        self._loaded_scene_source_data: dict[str, Any] = {}
+
+    def apply_authored_edit(self, key: str, mutate: Any, *, default: Any = None) -> Any:  # the production method, on this stub
+        from engine.scene_controller_core import SceneController
+
+        return SceneController.apply_authored_edit(self, key, mutate, default=default)
 
 
 class _StubEditor:
