@@ -416,6 +416,7 @@ class TestActionListRunnerDeterminism:
         # Account for action_list_started and action_list_completed
         assert event_types == ["event_1", "event_2", "event_3"]
 
+    @pytest.mark.fast
     def test_include_trigger_payload_forwards_the_data_but_the_runner_stays_the_source(self, mock_window, mock_entity):
         """The trigger's own keys ride along; the emitted event still names the runner (not the trigger) as its source."""
         from engine.behaviours.action_list_runner import ActionListRunnerBehaviour

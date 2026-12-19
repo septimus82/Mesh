@@ -124,6 +124,7 @@ def test_act3_phasefield_damage_on_touch_hazards_use_damage_and_cooldown() -> No
 # Event type validation
 # ============================================================================
 
+@pytest.mark.fast
 class TestValidateEventType:
     def test_validate_event_type(self):
         """Event type validation catches invalid types."""

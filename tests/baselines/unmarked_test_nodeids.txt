@@ -2310,8 +2310,6 @@ tests/test_gameplay_behaviours.py::TestDialogueRunner::test_config_validation
 tests/test_gameplay_behaviours.py::TestDialogueRunner::test_make_choice
 tests/test_gameplay_behaviours.py::TestDialogueRunner::test_save_restore_roundtrip
 tests/test_gameplay_behaviours.py::TestDialogueRunner::test_start_dialogue
-tests/test_gameplay_behaviours.py::TestGameplayEventBus::test_save_restore_roundtrip
-tests/test_gameplay_behaviours.py::TestGameplayEventBus::test_validate_event_type
 tests/test_gameplay_behaviours.py::TestInteractable::test_cooldown_prevents_spam
 tests/test_gameplay_behaviours.py::TestInteractable::test_interaction_emits_event
 tests/test_gameplay_behaviours.py::TestInteractable::test_one_shot_consumed

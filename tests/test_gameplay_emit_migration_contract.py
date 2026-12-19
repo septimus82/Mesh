@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+import pytest
+
 from engine.event_emit import emit_gameplay_event
 
 
@@ -16,6 +18,7 @@ class _LegacyBusStub:
         return {"event_type": event_type, "payload": captured}
 
 
+@pytest.mark.fast
 def test_adapter_emits_on_the_event_bus() -> None:
     legacy_bus = _LegacyBusStub(calls=[])
     ctx = type("Ctx", (), {"event_bus": legacy_bus})()
