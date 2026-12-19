@@ -63,6 +63,7 @@ from .scene_controller_parts.gameplay_runtime import (
 )
 from .scene_controller_parts.loading import (
     bind_loading_methods as _bind_loading_methods,
+    carry_scene_edit_to_source,
 )
 from .scene_controller_parts.persistence import (
     bind_persistence_methods as _bind_persistence_methods,
@@ -313,7 +314,8 @@ class SceneController:
         self._pending_scene_change: dict[str, Any] | None = None
         self._clear_assets_on_next_load: bool = False
         self._suppress_spawn_toasts: bool = False
-        self.loaded_scene_data: Dict[str, Any] = {}
+        self._runtime_scene_data: Dict[str, Any] = {}
+        self.loaded_scene_data = {}
         self._loaded_scene_source_data: Dict[str, Any] = {}
         self._scene_index: SceneIndex | None = None
         self._preserved_camera_state: Dict[str, Any] | None = None
@@ -400,6 +402,17 @@ class SceneController:
 
 
 
+
+    @property
+    def loaded_scene_data(self) -> Dict[str, Any]:
+        """The runtime scene dict. Replacing it (the editor's edits do) carries what changed into the authored copy that
+        a save writes, so the two cannot drift (a preset applied in the editor was saved as ``settings: {}``)."""
+        return self._runtime_scene_data
+
+    @loaded_scene_data.setter
+    def loaded_scene_data(self, value: Dict[str, Any]) -> None:
+        carry_scene_edit_to_source(self, self.__dict__.get("_runtime_scene_data"), value)
+        self._runtime_scene_data = value
 
     @property
     def _loaded_scene_data(self) -> Dict[str, Any]:

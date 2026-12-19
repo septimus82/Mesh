@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from typing import TYPE_CHECKING, Any, Dict
 
 from engine.pathfinding import NavGrid
@@ -13,6 +14,26 @@ def get_nav_grid(self: SceneController) -> NavGrid | None:
     scene_path = self.current_scene_path
     revision = int(getattr(self.window, "scene_dirty_counter", 0) or 0)
     return self.navigation.get_nav_grid(scene_path=scene_path, revision=revision, tilemap_instance=self.tilemap_instance)
+
+
+def carry_scene_edit_to_source(controller: Any, old: Any, new: Any) -> None:
+    """Copy the top-level keys that ``new`` changes against ``old`` into the authored copy (``_loaded_scene_source_data``).
+
+    Only what the edit changed: the runtime scene holds resolved placeholders and other runtime-only values that must not
+
+    reach the file, and ``entities`` is rebuilt from the sprites at save time (``build_scene_snapshot``).
+    """
+    source = getattr(controller, "_loaded_scene_source_data", None)
+    if not (isinstance(source, dict) and isinstance(old, dict) and isinstance(new, dict)) or old is new:
+        return
+    missing = object()
+    for key in set(old) | set(new):
+        if key == "entities" or old.get(key, missing) == new.get(key, missing):
+            continue
+        if key in new:
+            source[key] = copy.deepcopy(new[key])
+        else:
+            source.pop(key, None)
 
 
 def _current_scene_data(self: SceneController) -> Dict[str, Any] | None:
