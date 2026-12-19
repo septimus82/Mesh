@@ -157,12 +157,11 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
     if not scene_path:
         return False
 
+    controller._loaded_scene_source_data = copy.deepcopy(authored_payload)
     runtime_scene: Dict[str, Any] = copy.deepcopy(authored_payload)
     controller._background_layers = parse_background_layers(runtime_scene)
     controller._apply_theme_runtime(runtime_scene)
     controller.loaded_scene_data = runtime_scene
-    # (after the runtime scene: replacing that carries its changes into the authored copy, which this then replaces)
-    controller._loaded_scene_source_data = copy.deepcopy(authored_payload)
     controller.scene_settings = runtime_scene.get("settings", {}) if isinstance(runtime_scene.get("settings"), dict) else {}
 
     controller._scene_index = None
