@@ -347,8 +347,10 @@ class ActionListRunnerBehaviour(Behaviour):
         # Get payload, merging with triggered event if requested
         payload = dict(action.get("payload", {}))
         if action.get("include_trigger_payload"):
+            # The emitted event names this runner as its source: the trigger's own source keys stay behind (they
+            # would win over the runner's, as ``emit_gameplay_event`` keeps an entry the payload already has).
             trigger_payload = self._triggered_event or {}
-            merged = dict(trigger_payload)
+            merged = {k: v for k, v in trigger_payload.items() if k not in ("source_entity", "source_behaviour")}
             merged.update(payload)
             payload = merged
 

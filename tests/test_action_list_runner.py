@@ -416,6 +416,26 @@ class TestActionListRunnerDeterminism:
         # Account for action_list_started and action_list_completed
         assert event_types == ["event_1", "event_2", "event_3"]
 
+    def test_include_trigger_payload_forwards_the_data_but_the_runner_stays_the_source(self, mock_window, mock_entity):
+        """The trigger's own keys ride along; the emitted event still names the runner (not the trigger) as its source."""
+        from engine.behaviours.action_list_runner import ActionListRunnerBehaviour
+
+        behaviour = ActionListRunnerBehaviour(
+            mock_entity,
+            mock_window,
+            listen_events=["trigger"],
+            actions=[{"type": "emit_event", "event_type": "forwarded", "include_trigger_payload": True,
+                      "payload": {"extra": 1}}],
+        )
+
+        behaviour.handle_event("trigger", {"zone": "hall", "source_entity": "lever_7", "source_behaviour": "Lever"})
+        behaviour.update(0.016)
+
+        (event,) = [e for e in mock_window.event_bus.peek() if e.event_type == "forwarded"]
+        assert event.payload["zone"] == "hall" and event.payload["extra"] == 1
+        assert event.source_entity == "action_runner_001"
+        assert event.source_behaviour == "ActionListRunner"
+
     def test_same_inputs_same_outputs(self, mock_window, mock_entity):
         """Same trigger sequence produces same results."""
         from engine.behaviours.action_list_runner import ActionListRunnerBehaviour

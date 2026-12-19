@@ -379,8 +379,9 @@ lives and who owns each decision.
   `emit_gameplay_event` puts a named `source_entity`/`source_behaviour` inside the payload with `setdefault`: a caller's own
   entry wins (pinned by `test_the_source_rides_in_the_payload_and_a_callers_own_entry_wins`). The two keys name the emitter
   unless the caller set them: Health's combat events say Health, and the attacker behaviour is `attacker_behaviour`.
-  `ActionListRunner` with `include_trigger_payload` forwards the trigger event's own keys into the event it emits (latent: no
-  shipped content uses it; to settle in #946). Quest progress (`quest_runtime.progress`) finishes
+  `ActionListRunner` with `include_trigger_payload` forwards the trigger event's data into the event it emits, but not the
+  trigger's own `source_entity`/`source_behaviour`: the emitted event names the runner as its source (latent: no shipped
+  content uses it; pinned by `test_include_trigger_payload_forwards_the_data_but_the_runner_stays_the_source`). Quest progress (`quest_runtime.progress`) finishes
   changing a quest's state, rewards included, before it emits that step's own events; a reward's own events (an XP
   reward's `level_up`) therefore come before them (pinned by `test_p31_an_xp_reward_levels_up_before_the_quest_announces_it_is_done`).
   A second New Game lives in `engine.behaviours.main_menu` (T2a).
