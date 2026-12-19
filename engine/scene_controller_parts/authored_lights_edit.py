@@ -57,6 +57,8 @@ def route_light_command(sc: Any, cmd: dict[str, Any], *, undo: bool, n: int) -> 
     index = cmd.get("index")
     if not isinstance(index, int) or index < n:
         return  # an injected entry (or no index): not an authored edit
+    # runtime index -> authored index (see the module doc). NOTE, recorded and not changed: once a light is added in a
+    # themed room the authored scene has a ``lights`` key, so a reload no longer injects the theme light.
     i = index - n
 
     def add(work: list[Any]) -> None:
