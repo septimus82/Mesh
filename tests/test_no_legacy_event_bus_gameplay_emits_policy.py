@@ -202,9 +202,10 @@ def scoped_file_findings() -> tuple[FileFindings, ...]:
     for path in _iter_scoped_files():
         source = _read_source(path)
         # Both finders match only the names event_bus / _event_bus / MeshEventBus (_is_legacy_event_bus_target, an
-        # imported MESH_EVENT_BUS_IMPORT_SYMBOL): a file that never spells them has no finding, so it isn't parsed
-        # (~55 of ~1,040 files say them; parsing them all cost ~3.5 s).
-        if "event_bus" not in source and MESH_EVENT_BUS_IMPORT_SYMBOL not in source:
+        # imported MESH_EVENT_BUS_IMPORT_SYMBOL): an ASCII file that never spells them has no finding, so it isn't
+        # parsed (~110 of ~1,040 files are; parsing them all cost ~3.5 s). Non-ASCII files are always parsed: the
+        # parser NFKC-normalises identifiers, so another spelling can be the same name.
+        if source.isascii() and "event_bus" not in source and MESH_EVENT_BUS_IMPORT_SYMBOL not in source:
             continue
         tree = ast.parse(source, filename=_rel(path))
         findings.append(

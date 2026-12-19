@@ -261,10 +261,10 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, 
         rel = path.relative_to(REPO).as_posix()
         is_pkg = path.name == "__init__.py"
         src = path.read_text(encoding="utf-8-sig")
-        # An import call names import_module or __import__ (_is_import_call): only a file that spells one has its
-        # expressions walked for them (~60 of ~1,150 files; walking every expression of every file cost ~1.5 s).
-        # Import statements are statements, visited in every file.
-        has_import_calls = any(name in src for name in IMPORT_CALLS)
+        # An import call names import_module or __import__ (_is_import_call): only a file that spells one, or any
+        # non-ASCII file (the parser NFKC-normalises identifiers), has its expressions walked for them (~130 of ~1,150
+        # files; walking every expression of every file cost ~1.5 s). Import statements are visited in every file.
+        has_import_calls = not src.isascii() or any(name in src for name in IMPORT_CALLS)
 
         def add(target: str, in_function: bool, line: int) -> None:
             if target and target != mod:
