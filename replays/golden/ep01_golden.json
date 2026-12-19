@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 59,
+    "event_count": 49,
     "snapshot_count": 16,
     "world_digest_count": 16
   },
-  "expected_event_digest": "b9c20aed52b4364fc9c2accff42fd858dec8c1032908673d227adcf0df1044a6",
-  "expected_final_state_digest": "413f24bc41442bec0f56d29fa1eb4898a3af6f0d75a2def5c8f814492be8f860",
-  "expected_world_digest": "ad610050e06ec5006f01278f35bd330f1c68bb862b2c810c920b3d1b9b2495a5",
+  "expected_event_digest": "8f93209e57abf4a21903f7e086a7e245acabd1f2a40d632d77356b8fc2f8c930",
+  "expected_final_state_digest": "a18dd8a9989fac5ff61ab803def58f6716bef33c1a3e50e4619cc121f7386169",
+  "expected_world_digest": "f57b32e9d432b937d2f844b2860179e3f85a6f8edc34f5ec4b4d274b7e971579",
   "id": "ep01",
   "run_determinism": {
     "digests_match": true,
@@ -21,9 +21,9 @@
       "action_list_started"
     ],
     "events_last": [
-      "quest_stage_started",
-      "dialogue_started",
-      "dialogue_node"
+      "action_list_started",
+      "go_to_episode_02_ep02",
+      "action_list_completed"
     ],
     "world_digests_first": [
       "891bdce8e36e79d6c2d4bd752fdb8c9fe9c3c71a3ebf0e1b8d597195bbc9e147",
@@ -31,9 +31,9 @@
       "e9a738df31122d4b0c1c92e7378952130abc8ade3dcb2c1af15f7754cda5b42b"
     ],
     "world_digests_last": [
-      "ce0847491c7e1b570b57d209d43c5d050c3d4785c2309a452cf14787f719ff19",
-      "5f01135fb82698fb71f7b6e44466c7778aa10bfb117eae52807a223abd60ed33",
-      "3969089042ec0962159c71d685b15471b76f9e07be88b71e6268c69ff3407321"
+      "0cb6e2420cacf1c2eb5ac6cb3beab0dc77056c80891cefce558dd0e54d7ac6b1",
+      "a81ee55282e8f56830ddb4413413ebbb6fa86bb01cb1776a00d0fd3a389ecd8d",
+      "abcab6e091b96c197e83d93014ddb81854cb74ca6343b1200160d58610dcc274"
     ]
   },
   "scene": "scenes/episode_01_intro.json",

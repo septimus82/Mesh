@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 59,
+    "event_count": 51,
     "snapshot_count": 28,
     "world_digest_count": 28
   },
-  "expected_event_digest": "25d370dc7acf3ac47687fc0bb2fe205f2b989574538d6a695d949102f85366a8",
-  "expected_final_state_digest": "ee31d456bf54086ffc0027645d6cc53c329d2cfc6e009fd2bf42ebce8a4b614d",
-  "expected_world_digest": "6b3e9132a1f9acf1cee65f200fd8a463234811cf91a6cceaa56b44cf08e3e4fb",
+  "expected_event_digest": "6c255d3558ad4897574f45ad448241af6a75146ec8bd3be28799519c5fb3d2e4",
+  "expected_final_state_digest": "f39ec59fa0eea28e70521dcbe694cb69c3951c8f8c74726ac73cf7ecb4302598",
+  "expected_world_digest": "c470cc9ffc90bcbee0b03e4de77b0127b6d3fc8d326facd96297dd96d4507265",
   "id": "ep02",
   "run_determinism": {
     "digests_match": true,
@@ -22,7 +22,7 @@
     ],
     "events_last": [
       "action_list_started",
-      "ep03_intro_start",
+      "go_to_episode_03_ep03",
       "action_list_completed"
     ],
     "world_digests_first": [
@@ -31,9 +31,9 @@
       "5e0622eb782b381a9fd0df731f16b555f939936eaa38e35e89cd0077811bbb3a"
     ],
     "world_digests_last": [
-      "beb8a95690adfa5f91be779d5aa90d23bf61225d971b7637ebed76dd00805fd1",
-      "19a2346c0b469a33ccef64b529954ec8758fa9b6d1e94d56d290085e853654e2",
-      "e2b6d2ec8cf5bfb598b247c43528d33684e4eae320798154bc75ae493d9474d6"
+      "c00d49516054467e76684095efa8d6ae4f2ea755ff7582778bb3ec93944828f8",
+      "65dedae8d800555b7bcba2e421d8f04864e43117cb70ee1c55f317662b110360",
+      "c92a2dcdbc44a299df0e7854d0dc0968d878b5592396e7577cb42e48267f7ee0"
     ]
   },
   "scene": "scenes/episode_02_ep02.json",

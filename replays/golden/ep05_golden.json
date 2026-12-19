@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 70,
+    "event_count": 59,
     "snapshot_count": 35,
     "world_digest_count": 35
   },
-  "expected_event_digest": "225aad39422431358db8954296fc1309f31afd3c2511dea0391155249b760b6c",
-  "expected_final_state_digest": "c8b8acc4b2e443409d86825796161270655db91bf30bdcf997cba135d2ac386d",
-  "expected_world_digest": "3a6178f9a0242b596cddaa1950f3306a2826dc3b8bfc58bb7887d35e9557e09c",
+  "expected_event_digest": "94ce1839fe258dff87ef2f9745252aa70e393ac56ba4d9efb826c8d6ad703719",
+  "expected_final_state_digest": "820c07fb8ec281be3bbe24e6cf3dc32c0a00fa6cc18a0e9e5a41803810afe92c",
+  "expected_world_digest": "75d4db1cc3431cbc86a34a78db2453f9a56e04e3ed7d6276d3396cbcb818afb4",
   "id": "ep05",
   "run_determinism": {
     "digests_match": true,
@@ -31,9 +31,9 @@
       "afeb262aa0f47ca33c399424be2dfda922d63aa3d8cdaa2c507b2220ca49447a"
     ],
     "world_digests_last": [
-      "269bb3d8e9900431ebbfd5671e9aeb31185b4ff20f016a00d365b8472c360022",
-      "ac156932f016a8ba4b72787e9f93eef0720e263f4d65074ae03150fc751d43e9",
-      "a55d5e617aec23281feee19b5dbcb21e703a665e53424e0c05f9e13d0d85f918"
+      "433b5ecead4c38645558b7098da2dc7beda85028e3a2e42939fdee2a5010fa10",
+      "535926b5aa98aa07940f6d7b8eeae374a0e26324ea3b015551032faefe8e8ecd",
+      "bf7996f10ecc4b8117b6fe7415b2f621349e0eca06f2b35c0a4938606ba45078"
     ]
   },
   "scene": "scenes/episode_05_ep05.json",
