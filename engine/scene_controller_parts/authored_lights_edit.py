@@ -41,8 +41,12 @@ def authored_lights_absent(sc: Any) -> bool:
 
 
 def _edit_list(sc: Any, key: str, mutate: Callable[[list[Any]], None]) -> None:
-    sc.apply_authored_edit(key, lambda work: (mutate(work), work)[1] if isinstance(work, list) else [], default=[],
-                           only="authored")
+    def edit(work: Any) -> list[Any]:
+        items: list[Any] = work if isinstance(work, list) else []
+        mutate(items)
+        return items
+
+    sc.apply_authored_edit(key, edit, default=[], only="authored")
 
 
 def route_light_command(sc: Any, cmd: dict[str, Any], *, undo: bool, n: int) -> None:
