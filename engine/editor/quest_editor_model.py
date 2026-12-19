@@ -32,7 +32,7 @@ QUEST_COMPLEX_FIELD_ORDER: tuple[str, ...] = (
 class QuestEditorModel:
     """Read-only view model for authoring quests from assets/data/quests.json.
 
-    The editor reads quest JSON directly. Runtime QuestManager and QuestRunner
+    The editor reads quest JSON directly. Runtime QuestManager
     instances keep their own state and remain stale until their reload paths run.
     """
 

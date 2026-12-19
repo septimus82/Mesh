@@ -288,7 +288,7 @@ def build_event_log_section(
     """Build event log inspector section.
     
     Args:
-        event_bus: GameplayEventBus instance.
+        event_bus: the event bus instance.
         entity_id: Entity ID for entity-specific log (empty for global).
         limit: Maximum events to show.
         is_expanded: Whether section is expanded.

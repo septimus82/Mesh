@@ -24,8 +24,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
 
+from ..event_config import EventConfigError, validate_event_type
 from ..event_emit import emit_gameplay_event
-from ..gameplay_event_bus import EventConfigError, validate_event_type
 from ..player_identity import sprites_changed
 from ..state_runtime import flags as state_flags
 from .base import Behaviour, ParamDef
@@ -267,11 +267,7 @@ class ActionListRunnerBehaviour(Behaviour):
         return frozenset(self.listen_events)
 
     def on_event(self, event: Any) -> None:
-        """The live game's event path (the scene's per-frame delivery); without it no action list ever ran in play.
-        The episode and campaign replay harnesses own a separate gameplay bus and call ``handle_event`` themselves,
-        so this stands down there: one event, one run (as QuestHook)."""
-        if getattr(self.window, "gameplay_event_bus", None) is not None:
-            return
+        """The live game's event path (the scene's per-frame delivery); without it no action list ever ran in play."""
         payload = getattr(event, "payload", None)
         self.handle_event(str(getattr(event, "type", "")), payload if isinstance(payload, dict) else {})
 

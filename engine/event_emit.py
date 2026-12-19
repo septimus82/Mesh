@@ -1,8 +1,7 @@
 """Gameplay event emission helper with legacy fallback.
 
 This module centralizes gameplay event emission policy:
-- Prefer ``gameplay_event_bus`` when available.
-- Fall back to ``event_bus`` for legacy compatibility.
+- Emit on the window's ``event_bus`` (``MeshEventBus``); a bus-like context with its own ``emit`` is the fallback.
 - The event_bus record carries ``source_entity``/``source_behaviour`` inside the payload when the caller names them
   (no timestamp or host metadata is injected).
 """
@@ -28,7 +27,7 @@ def emit_gameplay_event(
     source_entity_id: str | None = None,
     source_behaviour: str = "",
 ) -> Any:
-    """Emit a gameplay event via gameplay bus with legacy fallback.
+    """Emit a gameplay event on the window's event bus.
 
     Args:
         ctx: Window/context object, or a bus-like object with ``emit``.
@@ -41,22 +40,10 @@ def emit_gameplay_event(
         return None
 
     event_payload = dict(payload or {})
-    gameplay_bus = _explicit_attr(ctx, "gameplay_event_bus")
-    if gameplay_bus is not None and hasattr(gameplay_bus, "emit"):
-        gameplay_payload = dict(event_payload)
-        gameplay_payload.pop("source_entity", None)
-        gameplay_payload.pop("source_behaviour", None)
-        return gameplay_bus.emit(
-            event_type,
-            source_entity=str(source_entity_id or ""),
-            source_behaviour=str(source_behaviour or ""),
-            **gameplay_payload,
-        )
-
     legacy_bus = _explicit_attr(ctx, "event_bus")
     if legacy_bus is not None and hasattr(legacy_bus, "emit"):
-        # The record the game's bus carries has its source inside the payload (the gameplay bus keeps it in
-        # fields of its own); an entry the caller already put there wins.
+        # The record the game's bus carries has its source inside the payload; an entry the caller already put
+        # there wins.
         if source_entity_id:
             event_payload.setdefault("source_entity", str(source_entity_id))
         if source_behaviour:

@@ -92,7 +92,7 @@ def build_debug_bundle(
     )
 
     event_vm = build_event_log_view_model_from_settings(
-        getattr(window, "gameplay_event_bus", None) if window is not None else None,
+        getattr(window, "event_bus", None) if window is not None else None,
         getattr(editor, "workspace_data", None) if editor is not None else None,
     )
 
@@ -544,7 +544,7 @@ def _build_combat_event_summary(window: EditorWindow | None, *, limit: int = 10)
 def _collect_gameplay_history(window: EditorWindow | None, *, limit: int = 200) -> list[dict[str, Any]]:
     if window is None:
         return []
-    bus = getattr(window, "gameplay_event_bus", None)
+    bus = getattr(window, "event_bus", None)
     getter = getattr(bus, "get_history", None) if bus is not None else None
     if not callable(getter):
         return []

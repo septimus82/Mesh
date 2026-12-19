@@ -8,7 +8,7 @@ This module provides:
 
 Supported commands (v1):
 - wait: Pause for duration seconds
-- emit_event: Emit gameplay event through GameplayEventBus
+- emit_event: Emit gameplay event through the event bus
 - set_flag: Set a game state flag to true
 - clear_flag: Set a game state flag to false
 - run_actions: Execute an ActionList

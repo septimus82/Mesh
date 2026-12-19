@@ -6,8 +6,8 @@
 - `DialogueRunner` (`ep01_dialogue_intro`)
 - `ActionListRunner` event/flag gates
 - `Interactable` objective + exit
-- `QuestRunner` (`episode_01`)
-- `GameplayEventBus` event routing
+- the game's `QuestManager` (`episode_01`)
+- the game's event bus routing
 
 ## Wiring Diagram
 1. Player enters `episode_01_entry_trigger` -> emits `ep01_entered`.

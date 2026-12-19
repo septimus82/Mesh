@@ -1,7 +1,7 @@
 # Episode 05: Hollowmere Market
 
 ## Intent
-Episode 05 demonstrates deterministic schedule-driven content using existing systems: `NpcSchedule`, `TimeOfDayGate`, `DialogueRunner`, `ActionListRunner`, `QuestRunner`, and `GameplayEventBus`.
+Episode 05 demonstrates deterministic schedule-driven content using existing systems: `NpcSchedule`, `TimeOfDayGate`, `DialogueRunner`, `ActionListRunner`, and the game's `QuestManager` and event bus.
 
 ## Entity Table
 - `episode_05_ep05_player`: player start.

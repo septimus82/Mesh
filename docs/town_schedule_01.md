@@ -85,7 +85,6 @@ Quest `town_schedule_01` has three stages:
 All components support save/restore:
 - **MockDayNight clock** → `{hour}` (test mock; real game uses `DayNightCycle.hour`)
 - **GameState flags** → all `town.*`, `vendor.*`, `gate.*`, `secret.*` flags
-- **GameplayEventBus** → pending events
 - **ActionListRunner** → per-controller state
 
 NpcSchedule and TimeOfDayGate re-derive their active state from the

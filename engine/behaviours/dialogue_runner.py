@@ -19,8 +19,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional
 
 from ..diagnostics import Diagnostic, diagnostics_to_text
+from ..event_config import EventConfigError
 from ..event_emit import emit_gameplay_event
-from ..gameplay_event_bus import EventConfigError
 from ..save_runtime.state_codec import decode_state, encode_state
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
