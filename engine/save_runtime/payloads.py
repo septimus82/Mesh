@@ -274,10 +274,7 @@ def _restore_clock(window: object, controller: Any) -> None:
 def _cutscene_controller(window: "_WindowWithSceneController") -> Any:
     """The window's own cutscene controller, or None (a window without one, a stand-in whose attributes are made up
     on the fly: nothing is playing there)."""
-    try:
-        return object.__getattribute__(window, "cutscene_controller")
-    except AttributeError:
-        return None
+    return getattr(window, "cutscene_controller", None)
 
 
 def apply_loaded_payload(
@@ -549,7 +546,7 @@ def build_slot_payload(
 
     remember_removed(window.scene_controller)  # this room's collected or defeated objects, into the game state
     snapshot = window.scene_controller.build_scene_snapshot(compact=compact)
-    controller = getattr(window, "game_state_controller", None)
+    controller = window.game_state_controller
     if controller is not None:
         snapshot["game_state"] = controller.export_state()
 
@@ -636,4 +633,5 @@ def build_slot_payload(
 
 class _WindowWithSceneController(Protocol):
     scene_controller: Any
+    cutscene_controller: Any
     game_state_controller: Any
