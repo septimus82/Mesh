@@ -16,8 +16,8 @@ pytestmark = [pytest.mark.fast]
 
 def _sc(runtime: dict[str, Any], authored: dict[str, Any]) -> Any:
     sc = SimpleNamespace(loaded_scene_data=runtime, _loaded_scene_source_data=authored)
-    sc.apply_authored_edit = lambda key, mutate, *, default=None: SceneController.apply_authored_edit(
-        sc, key, mutate, default=default)
+    sc.apply_authored_edit = lambda key, mutate, *, default=None, only=None: SceneController.apply_authored_edit(
+        sc, key, mutate, default=default, only=only)
     return sc
 
 
@@ -61,3 +61,20 @@ def test_no_planes_is_no_key() -> None:
     sc = _sc({"background_planes": [{"id": "p"}]}, {"background_planes": [{"id": "p"}]})
     set_background_planes(sc, [])
     assert "background_planes" not in sc.loaded_scene_data and "background_planes" not in sc._loaded_scene_source_data
+
+
+def test_undo_moves_the_authored_copy_by_its_own_snapshot_not_the_runtime_one() -> None:
+    """The runtime has a workspace default ("d") the authored copy never had; the edit set "k"; undo must not give the
+    authored copy "d"."""
+    sc = _sc({"settings": {"d": 1, "k": 2}}, {"settings": {"k": 2}})
+    move_settings(sc, {"d": 1, "k": 2}, {"d": 5, "k": 9}, {"k": 2}, {"k": 9})  # redo of an edit that changed d and k
+    assert sc._loaded_scene_source_data["settings"] == {"k": 9}
+    assert sc.loaded_scene_data["settings"] == {"d": 5, "k": 9}
+
+
+def test_only_runtime_or_only_authored_edits_just_that_dict() -> None:
+    sc = _sc({"entities": [1]}, {"entities": [1]})
+    sc.apply_authored_edit("entities", lambda e: e.append(2), only="authored")
+    assert sc.loaded_scene_data["entities"] == [1] and sc._loaded_scene_source_data["entities"] == [1, 2]
+    sc.apply_authored_edit("entities", lambda e: e.append(3), only="runtime")
+    assert sc.loaded_scene_data["entities"] == [1, 3] and sc._loaded_scene_source_data["entities"] == [1, 2]

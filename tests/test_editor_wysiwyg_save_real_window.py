@@ -195,3 +195,25 @@ def test_the_preset_preview_is_never_saved(ed: Ed) -> None:
     assert _same(ed.save(), start)
     ed.editor.hd2d.cancel_preview()
     assert _same(ed.save(), start)
+
+
+def test_undo_restores_the_authored_copy_from_an_authored_snapshot_with_a_workspace_default_preset(ed: Ed) -> None:
+    """#945 r2 P3-1: the workspace's default preset fills the runtime scene only (never the file). Preset, undo, save
+    must leave the file as it was: undo may not copy the runtime-only default keys into the authored copy."""
+    ed.editor._hd2d_default_preset_id = "soft"
+    assert ed.editor.hd2d.maybe_auto_apply_defaults() is True
+    assert ed.sc.loaded_scene_data["settings"].get("depth_tint_enabled") is True, "the default did not apply: no proof"
+    start = ed.save()
+    assert "depth_tint_enabled" not in start["settings"], "the default reached the file by itself"
+    before = ed.room.read_bytes()
+    ed.action("editor.hd2d.preset.crisp.apply")
+    assert ed.save()["settings"] != start["settings"], "the preset changed nothing: no proof"
+    ed.undo()
+    ed.save()
+    assert ed.room.read_bytes() == before, "undo wrote the workspace default's keys into the file"
+    ed.redo()
+    redone = ed.save()
+    ed.undo()
+    ed.save()
+    assert ed.room.read_bytes() == before
+    assert redone["settings"] != start["settings"]

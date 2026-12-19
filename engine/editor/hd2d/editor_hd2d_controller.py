@@ -230,7 +230,7 @@ class EditorHd2dController:
         new_scene = apply_safe_merge(scene, default_preset_id)
         after_settings = new_scene.get("settings") if isinstance(new_scene.get("settings"), dict) else {}
 
-        edit_settings(sc, lambda payload: apply_safe_merge(payload, default_preset_id))
+        authored = edit_settings(sc, lambda payload: apply_safe_merge(payload, default_preset_id))
 
         # Mark dirty
         if callable(getattr(editor, "_mark_dirty", None)):
@@ -244,6 +244,7 @@ class EditorHd2dController:
                 "preset_id": default_preset_id,
                 "before": before_settings,
                 "after": after_settings,
+                **authored,
             })
 
         return True

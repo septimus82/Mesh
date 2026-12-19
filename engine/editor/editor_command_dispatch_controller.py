@@ -504,7 +504,7 @@ class EditorCommandDispatchController:
         if sc is not None and isinstance(before, dict) and isinstance(after, dict):
             from engine.scene_controller_parts.authored_settings_edit import move_settings  # noqa: PLC0415
 
-            move_settings(sc, before, after)
+            move_settings(sc, before, after, cmd.get(f"{src}_authored"), cmd.get(f"{dst}_authored"))
 
     # -------------------------------------------------------------------------
     # AlignEntities helpers

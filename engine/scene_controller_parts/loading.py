@@ -32,7 +32,8 @@ def _current_scene_data(self: SceneController) -> Dict[str, Any] | None:
     return None
 
 
-def _apply_authored_edit(self: Any, key: str, mutate: Callable[[Any], Any], *, default: Any = None) -> Any:
+def _apply_authored_edit(self: Any, key: str, mutate: Callable[[Any], Any], *, default: Any = None,
+                         only: str | None = None) -> Any:
     """The one way an editor edit reaches both scene dicts: the runtime scene (what the editor shows) and the authored
     copy (``_loaded_scene_source_data``, what Ctrl+S starts from).
 
@@ -41,12 +42,17 @@ def _apply_authored_edit(self: Any, key: str, mutate: Callable[[Any], Any], *, d
     runtime dict: values only the runtime has (an injected theme light, an ``encounter_budget``) cannot ride along.
     ``settings`` is updated in place, as ``scene_settings`` is the same dict. Returns the new runtime value.
 
+    ``only="runtime"`` or ``only="authored"`` edits just that dict: undo/redo restore each from its own snapshot, and a
+    caller that already changed the runtime scene brings the authored copy along.
+
     Loads, restores and play-mode never come through here: they set the runtime scene only.
     """
     result: Any = None
     runtime, authored = self.loaded_scene_data, self._loaded_scene_source_data
     for scene in (runtime,) if authored is runtime else (runtime, authored):
         if not isinstance(scene, dict):
+            continue
+        if (only == "runtime" and scene is not runtime) or (only == "authored" and scene is not authored):
             continue
         work = copy.deepcopy(scene[key]) if key in scene else copy.deepcopy(default)
         returned = mutate(work)
@@ -58,7 +64,7 @@ def _apply_authored_edit(self: Any, key: str, mutate: Callable[[Any], Any], *, d
             new = current
         else:
             scene[key] = new
-        if scene is runtime:
+        if scene is runtime or result is None:
             result = new
     return result
 
