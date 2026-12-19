@@ -36,7 +36,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-PIXELS_PER_METRE = 32.0
+from engine.hd2d.placement import PIXELS_PER_METRE as PIXELS_PER_METRE  # (re-exported; owned by placement)
+
 # What a structure's floors may be for footstep effects (engine.surface_fx; Studio: its Ground type)
 STRUCTURE_SURFACES = ("dirt", "sand", "grass", "stone", "wood", "snow")
 

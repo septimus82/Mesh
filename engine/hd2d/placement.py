@@ -16,7 +16,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from engine.hd2d.settings import PIXELS_PER_METRE
+# A leaf: it imports nothing from engine, so the renderer, picking, the world and lighting can all import it without
+# joining an import cycle (engine.hd2d.settings re-exports the scale from here).
+PIXELS_PER_METRE = 32.0  # px per metre: the room's px coordinates over its metres
 
 Vec3 = tuple[float, float, float]
 
