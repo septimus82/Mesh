@@ -1150,19 +1150,39 @@ def _collect_recent_step_durations(
     return payloads, sorted(candidates_used)
 
 
+def _ceiling_rule(cap_raw: object, step: str) -> tuple[float | None, tuple[float, float] | None]:
+    """One step's rule from its platform's verify_step_budget.json ceiling_speed_caps entry: ``(cap, None)`` for a plain
+    number (Linux, #924: normalised both ways); ``(cap, (from_speed, slope))`` for an object
+    ``{"cap": c, "from": {step: {"speed": s, "slope": k}}}`` that lists this step validly (Windows pytest-fast, owner
+    decision 2026-12-19); ``(None, None)``, the fixed raw ceiling, otherwise. An object entry fails closed: a step it
+    doesn't list, or lists with a malformed rule, keeps the raw ceiling, never the plain rule."""
+    def number(value: object, low: float, high: float) -> bool:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high
+
+    if number(cap_raw, 1.0, float("inf")):
+        return float(cap_raw), None  # type: ignore[arg-type]
+    steps = cap_raw.get("from") if isinstance(cap_raw, dict) else None
+    rule = steps.get(step) if isinstance(steps, dict) else None
+    cap = cap_raw.get("cap") if isinstance(cap_raw, dict) else None
+    if not (number(cap, 1.0, float("inf")) and isinstance(rule, dict) and number(rule.get("speed"), 1.0, cap)  # type: ignore[arg-type]
+            and number(rule.get("slope"), 0.01, 1.0)):
+        return None, None
+    return float(cap), (float(rule["speed"]), float(rule["slope"]))  # type: ignore[arg-type]
+
+
 def _judge_ceiling(step_durations_payload: dict[str, object], speed_model: dict[str, Any] | None, platform: str,
                    step: str, effective_ms: int, cap: float | None,
-                   from_speed: float | None = None) -> dict[str, Any] | None:
-    """On a platform verify_step_budget.json's ceiling_speed_caps lists (``cap``), a report-only step's hard ceiling is
-    judged on speed-adjusted time. The speed leaves the step out (a regression in it can't raise its own allowance).
-    - Without ``from_speed`` (owner decision on #923: Linux), on speed-normalised time, so 130 s keeps meaning 130 s on
-      a median (speed 1.0) runner: normalised = effective / speed, both ways, so a slower runner gets more time (up to
-      ``cap``) and a faster one less.
-    - With ``from_speed`` (ceiling_speed_from; owner decision 2026-12-19: Windows, whose fixed ceiling was set on raw
-      time with runners up to that speed inside it), the ceiling stretches only beyond it: normalised = effective /
-      stretch, stretch = max(speed, from_speed) / from_speed (speed capped at ``cap``). Up to ``from_speed`` the fixed
-      ceiling decides exactly as before, and no runner gets less than it.
-    None: the platform isn't listed or there is no speed estimate, so the fixed ceiling decides as before."""
+                   stretch_from: tuple[float, float] | None = None) -> dict[str, Any] | None:
+    """Where _ceiling_rule gives a ``cap``, a report-only step's hard ceiling is judged on speed-adjusted time. The speed
+    leaves the step out (a regression in it can't raise its own allowance) and is capped at ``cap``.
+    - Without ``stretch_from`` (owner decision on #923: Linux), on speed-normalised time, so 130 s keeps meaning 130 s
+      on a median (speed 1.0) runner: normalised = effective / speed, both ways, so a slower runner gets more time and a
+      faster one less.
+    - With ``stretch_from`` = (from, slope) (owner decision 2026-12-19: Windows pytest-fast, whose fixed ceiling was set
+      on raw time with runners up to ``from`` inside it), the ceiling stretches only beyond it, by the model's slope:
+      normalised = effective / stretch, stretch = (max(speed, from) / from) ** slope. Up to ``from`` the fixed ceiling
+      decides exactly as before, and no runner gets less than it.
+    None: no cap, or no speed estimate, so the fixed ceiling decides as before."""
     from mesh_cli.verify_speed_advisory import ceiling_speed
 
     if cap is None:
@@ -1170,8 +1190,10 @@ def _judge_ceiling(step_durations_payload: dict[str, object], speed_model: dict[
     speed = ceiling_speed(step_durations_payload, speed_model, platform, step, cap)
     if speed is None:
         return None
-    if from_speed is not None:
-        speed = {**speed, "from": from_speed, "stretch": round(max(float(speed["used"]), from_speed) / from_speed, 4)}
+    if stretch_from is not None:
+        start, slope = stretch_from
+        speed = {**speed, "from": start, "slope": slope,
+                 "stretch": round((max(float(speed["used"]), start) / start) ** slope, 4)}
     return {**speed, "normalised_ms": round(effective_ms / float(speed.get("stretch", speed["used"])))}
 
 
@@ -1198,10 +1220,12 @@ def _ceiling_text(row: Any) -> str:
         return f"{int(row['effective_ms'])} ms against the fixed ceiling {int(row['ceiling_ms'])} ms (no runner-speed estimate)"
     capped = f", capped from {speed['measured']}" if speed["used"] != speed["measured"] else ""
     if "from" in speed:
-        return (f"{int(row['effective_ms'])} ms / stretch {speed['stretch']} (speed {speed['used']}{capped} over"
-                f" {speed['from']}, leave-one-out from {', '.join(speed['steps'])}; cap {speed['cap']}) ="
-                f" {speed['normalised_ms']} ms against the ceiling {int(row['ceiling_ms'])} ms (the fixed ceiling covers"
-                f" runners up to speed {speed['from']}; a slower one gets proportionally more time, a faster one no less)")
+        how = (f"speed {speed['used']}{capped} over {speed['from']}, to the power {speed['slope']}"
+               if float(speed["used"]) > float(speed["from"]) else f"speed {speed['used']}, not over {speed['from']}: no stretch")
+        return (f"{int(row['effective_ms'])} ms / stretch {speed['stretch']} ({how}; leave-one-out from"
+                f" {', '.join(speed['steps'])}; cap {speed['cap']}) = {speed['normalised_ms']} ms against the ceiling"
+                f" {int(row['ceiling_ms'])} ms (the fixed ceiling covers runners up to speed {speed['from']}; a slower one"
+                " gets more time by the model's slope, a faster one no less)")
     return (f"{int(row['effective_ms'])} ms / speed {speed['used']}{capped} (leave-one-out from {', '.join(speed['steps'])};"
             f" cap {speed['cap']}) = {speed['normalised_ms']} ms normalised against the ceiling {int(row['ceiling_ms'])} ms"
             " (1.0 = median runner: a slower runner gets more time, a faster one less)")
@@ -1293,17 +1317,10 @@ def _evaluate_verify_step_budget_guard(
         budgets_raw = {**budgets_raw, **(platform_budgets if isinstance(platform_budgets, dict) else {})}
         ratio_limits_map = {**ratio_limits_map, **(platform_ratios if isinstance(platform_ratios, dict) else {})}
         report_only_map = {**report_only_map, **(platform_report_only if isinstance(platform_report_only, dict) else {})}
-    # The platform switch for speed-normalised hard ceilings (#924): listed with its speed cap, or fixed raw ceilings.
+    # The platform switch for speed-adjusted hard ceilings (#924, 2026-12-19): its ceiling_speed_caps entry, per step
+    # (_ceiling_rule), or fixed raw ceilings.
     caps_raw = baseline_raw.get("ceiling_speed_caps")
     cap_raw = caps_raw.get(platform) if isinstance(caps_raw, dict) else None
-    speed_cap = float(cap_raw) if isinstance(cap_raw, (int, float)) and not isinstance(cap_raw, bool) and cap_raw >= 1.0 \
-        else None
-    # ... and, on a platform whose fixed ceiling already covers runners up to a speed (Windows), that speed: the ceiling
-    # stretches only beyond it (_judge_ceiling).
-    from_map = baseline_raw.get("ceiling_speed_from")
-    from_raw = from_map.get(platform) if isinstance(from_map, dict) else None
-    speed_from = float(from_raw) if speed_cap is not None and isinstance(from_raw, (int, float)) \
-        and not isinstance(from_raw, bool) and 1.0 <= from_raw <= speed_cap else None
 
     checked_steps: list[_VerifyStepBudgetCheckRow] = []
     for step_name in sorted(str(name) for name in budgets_raw):
@@ -1349,8 +1366,8 @@ def _evaluate_verify_step_budget_guard(
         )
         ceiling_speed = None
         if ceiling_ms is not None:
-            ceiling_speed = _judge_ceiling(step_durations_payload, speed_model, platform, step_name, effective_ms, speed_cap,
-                                           speed_from)
+            ceiling_speed = _judge_ceiling(step_durations_payload, speed_model, platform, step_name, effective_ms,
+                                           *_ceiling_rule(cap_raw, step_name))
         gate_ok = step_ok if ceiling_ms is None else (
             ceiling_speed["normalised_ms"] if ceiling_speed else effective_ms) <= ceiling_ms
         checked_steps.append(

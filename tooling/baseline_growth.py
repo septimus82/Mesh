@@ -52,6 +52,11 @@ BASELINES: dict[str, str] = {
 LOOSENING_SECTIONS: dict[str, tuple[str, ...]] = {
     "tooling/metrics/verify_step_budget.json": ("report_only_ceiling_ratios", "ceiling_speed_caps"),
 }
+# path -> the keys of a "counts" file that loosen a gate when they go down, not up: Windows pytest-fast's ceiling
+# stretches beyond ceiling_speed_caps.windows.from.<step>.speed (a lower one stretches it from slower speeds).
+LOWER_IS_LOOSER: dict[str, re.Pattern[str]] = {
+    "tooling/metrics/verify_step_budget.json": re.compile(r"\.from\.[^.]+\.speed$"),
+}
 MYPY_BASELINE = "tooling/mypy_baseline.txt"
 _MARKER_RE = re.compile(r"^[ \t]*baseline-growth:[ \t]*(?P<path>[^\s:]+)[ \t]*:[ \t]*(?P<reason>[^\s\x00].*?)[ \t]*$",
                         re.M)
@@ -171,8 +176,11 @@ def growth(path: str, kind: str, base: str, head: str | None) -> list[str]:
             [f"... and {len(joined) - 20} more"] if len(joined) > 20 else []) + merged[:20]
     if kind == "counts":
         old, new = _counts(base, path), _counts(head, path)
+        def looser(key: str) -> bool:
+            lower = path in LOWER_IS_LOOSER and LOWER_IS_LOOSER[path].search(key) is not None
+            return new[key] < old[key] if lower else new[key] > old[key]
         grew = [f"{key}: {old[key]} -> {new[key] if key in new else 'removed'}"
-                for key in sorted(old) if key not in new or new[key] > old[key]]  # (up or removed)
+                for key in sorted(old) if key not in new or looser(key)]  # (looser or removed)
         # A new key here makes a hard limit report-only, so adding one loosens a gate too (#697).
         return grew + [f"{key}: new {new[key]}" for key in sorted(new) if key not in old
                        and any(f".{part}." in f".{key}" for part in LOOSENING_SECTIONS.get(path, ()))]
