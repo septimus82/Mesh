@@ -17,10 +17,11 @@ load the theme's ambient light is no longer injected and the room looks differen
 from __future__ import annotations
 
 import copy
-import logging
 from typing import Any, Callable
 
-logger = logging.getLogger(__name__)
+from engine.logging_tools import get_logger
+
+logger = get_logger(__name__)
 
 
 def has_authored_edit(sc: Any) -> bool:
