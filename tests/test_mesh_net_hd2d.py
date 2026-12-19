@@ -457,7 +457,7 @@ def headless_view(room: SceneRoom) -> SceneView:
     entities = SimpleNamespace(enqueue_spawn=lambda sprite, **kw: None, enqueue_despawn=lambda sprite: None,
                                apply_pending_ops=lambda scene: None)
     scene = SimpleNamespace(entities=entities, _rebuild_behaviours_for_sprite=lambda sprite: None, update=lambda dt: None,
-                            create_sprite=lambda data: SimpleNamespace(mesh_entity_data=data, mesh_behaviours=[]))
+                            _create_sprite=lambda data: SimpleNamespace(mesh_entity_data=data, mesh_behaviours=[]))
     view = SceneView.__new__(SceneView)
     view.window, view.arcade, view.scene = SimpleNamespace(hd2d_renderer=None, on_draw=lambda: None, input_controller=None), None, scene
     view.room, view.identity, view.template = room, room.identity, dict(room.template)
