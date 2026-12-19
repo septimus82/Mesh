@@ -39,8 +39,10 @@ def authored_light_at(sc: Any, index: Any, n: int) -> dict[str, Any] | None:
         return None
     lights = sc._loaded_scene_source_data.get("lights")
     i = index - n
-    if isinstance(lights, list) and 0 <= i < len(lights) and isinstance(lights[i], dict):
-        return lights[i]
+    if isinstance(lights, list) and 0 <= i < len(lights):
+        light: Any = lights[i]
+        if isinstance(light, dict):
+            return dict(light)
     return None
 
 

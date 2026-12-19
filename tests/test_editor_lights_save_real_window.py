@@ -406,3 +406,25 @@ def test_a_room_with_its_own_lights_gets_no_theme_light_and_edits_map_one_to_one
     ed.key(ed.key_.RIGHT)
     edited = ed.save()
     assert edited["lights"][0] == start["lights"][0] and edited["lights"][1] != start["lights"][1]
+
+
+def test_a_themed_room_maps_runtime_index_minus_one_to_the_authored_light(ed: Ed) -> None:
+    """Runtime [injected, L1, L2]: an edit of runtime index 1 is the file's light 0, not light 1."""
+    _themed(ed)
+    ed.lights_tool()
+    ed.editor.lights.handle_lights_mouse_press(120.0, 90.0)
+    ed.editor.lights.handle_lights_mouse_press(220.0, 90.0)
+    two = ed.save()
+    assert len(two["lights"]) == 2 and len(ed.sc.loaded_scene_data["lights"]) == 3
+
+    def edit() -> None:
+        ed.select_light(1)
+        ed.key(ed.key_.M)
+
+    edit()
+    edited = ed.save()
+    assert edited["lights"][0].get("mode") != two["lights"][0].get("mode") and edited["lights"][1] == two["lights"][1]
+    ed.undo()
+    assert _same(ed.save(), two)
+    ed.redo()
+    assert _same(ed.save(), edited)
