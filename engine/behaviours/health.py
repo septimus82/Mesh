@@ -175,7 +175,7 @@ class Health(Behaviour):
             KEY_AMOUNT: float(result.applied_damage),
             KEY_WAS_CRIT: bool(result.was_crit),
             "target_id": str(getattr(self.entity, "mesh_id", "") or ""),  # (names can repeat; ids are exact)
-            "source_behaviour": str(source_behaviour or ""),
+            "attacker_behaviour": str(source_behaviour or ""),  # (source_behaviour in the record is the emitter: Health)
             "guarded": bool(result.guarded),
         }
         source_entity_id = str(getattr(self.entity, "mesh_id", "") or "")
