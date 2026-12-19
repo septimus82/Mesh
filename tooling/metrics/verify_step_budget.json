@@ -7,9 +7,18 @@
     "web-smoke": 10071
   },
   "ceiling_speed_caps": {
-    "linux": 1.4
+    "linux": 1.4,
+    "windows": {
+      "cap": 1.5,
+      "from": {
+        "pytest-fast": {
+          "slope": 0.797,
+          "speed": 1.302
+        }
+      }
+    }
   },
-  "ceiling_speed_note": "#924 (owner decision): on the platforms listed in ceiling_speed_caps a report-only step's hard ceiling is judged on speed-normalised time, its time divided by the runner speed estimated without it from the speed model's other reference steps (all but one of them measured), capped at the platform's value. Linux 1.4: CI runners up to 1.35 in Dec 2026, at most 1.24 in H4's 222 logged Linux jobs; the most a slow runner gets is 1.4 x the ceiling (182.6 s for pytest-fast). Windows is not listed: its ceilings were set on raw time with slow runners already inside them. Elsewhere, or without a speed estimate, the fixed ceiling decides. mesh_cli/verify.py _judge_ceiling",
+  "ceiling_speed_note": "#924 (owner decision): on the platforms listed in ceiling_speed_caps a report-only step's hard ceiling is judged on speed-adjusted time, using the runner speed estimated without the step from the speed model's other reference steps (all but one of them measured), capped at the platform's cap. Linux 1.4 (a number: every report-only step, time / speed, both ways): CI runners up to 1.35 in Dec 2026, at most 1.24 in H4's 222 logged Linux jobs; the most a slow runner gets is 1.4 x the ceiling (182.6 s for pytest-fast). Windows (an object, owner decision 2026-12-19: pytest-fast only, every other Windows ceiling stays on raw time): the fixed ceiling was set on raw time with runners up to the speed model's slowest calibrated speed 1.302 inside it, so it stretches only beyond that, by (speed / 1.302) ** 0.797 (the model's pytest-fast slope), speed capped at 1.5: at most 1.1196 x the ceiling (225.0 s); a faster runner gets no less. The #422 F13-D regression (run 43367798102, 213.97 s at 1.28) still fails, and its fast tier is caught from speed 1.19 up as before, with a 7.9% margin at every speed beyond 1.302; tests/test_verify_windows_fast_tier_policy.py. An object entry fails closed: a step it doesn't list validly keeps the raw ceiling. Elsewhere, or without a speed estimate, the fixed ceiling decides. mesh_cli/verify.py _ceiling_rule",
   "platforms": {
     "linux": {
       "budgets_ms": {
@@ -55,7 +64,7 @@
     "exception-policy-scan": 1.85,
     "pytest-fast": 1.65
   },
-  "report_only_note": "#422 F13: these steps' cost grows with the repository and their calibration is stale (443 CI runs 2026-10-25..30: 61 Linux and 10 Windows timing-only failures, no regression); over their threshold they are reported, and they fail only over threshold x ceiling ratio (1.25 x the worst ratio seen), on raw time, or on speed-normalised time where ceiling_speed_caps lists the platform. docs/reviews/h4_ci_timing_reliability.md",
+  "report_only_note": "#422 F13: these steps' cost grows with the repository and their calibration is stale (443 CI runs 2026-10-25..30: 61 Linux and 10 Windows timing-only failures, no regression); over their threshold they are reported, and they fail only over threshold x ceiling ratio (1.25 x the worst ratio seen), on raw time, or on speed-adjusted time where ceiling_speed_caps lists the platform. docs/reviews/h4_ci_timing_reliability.md",
   "schema_version": 2,
   "tolerance_ms": 50
 }

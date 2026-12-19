@@ -336,3 +336,20 @@ def test_the_mypy_guard_fails_when_its_base_does_not_resolve(monkeypatch, tmp_pa
     step = _guard(capsys)
     assert (step["ok"], step["code"]) == (False, 2)
     assert "merge-base" in str(step["error"])
+
+
+
+@pytest.mark.parametrize(("rule", "rows"), [
+    ({"speed": 1.25}, ["ceiling_speed_caps.windows.from.pytest-fast.speed: 1.302 -> 1.25"]),  # stretches from slower
+    ({"slope": 1.0}, ["ceiling_speed_caps.windows.from.pytest-fast.slope: 0.797 -> 1.0"]),  # stretches more
+    ({"cap": 1.6}, ["ceiling_speed_caps.windows.cap: 1.5 -> 1.6"]),  # stretches further
+    ({"speed": 1.35}, []), ({"slope": 0.7}, []), ({"cap": 1.4}, []),  # each tighter
+])
+def test_windows_stretch_rule_growth(rule: dict[str, float], rows: list[str]) -> None:
+    # Windows pytest-fast's ceiling stretches beyond ceiling_speed_caps.windows.from.<step>.speed, by (speed / from) **
+    # slope, speed capped at cap: a lower from speed, a higher slope or a higher cap loosens it.
+    def caps(speed: float = 1.302, slope: float = 0.797, cap: float = 1.5) -> str:
+        windows = {"cap": cap, "from": {"pytest-fast": {"slope": slope, "speed": speed}}}
+        return json.dumps({**_STEP_BUDGET, "ceiling_speed_caps": {"linux": 1.4, "windows": windows}})
+
+    assert baseline_growth.growth(STEP_BUDGET, "counts", caps(), caps(**rule)) == rows
