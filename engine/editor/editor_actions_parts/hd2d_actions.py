@@ -5,8 +5,8 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any
 
-from engine.scene_controller_parts.authored_settings_edit import edit_settings
 from engine.editor.editor_actions_parts._shared import _get_editor
+from engine.scene_controller_parts.authored_settings_edit import edit_settings
 
 if TYPE_CHECKING:
     from engine.editor_window import EditorWindow

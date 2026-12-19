@@ -6,8 +6,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from engine.scene_controller_parts.authored_settings_edit import move_settings, same_value, set_background_planes
 from engine.scene_controller_core import SceneController
+from engine.scene_controller_parts.authored_settings_edit import move_settings, same_value, set_background_planes
 
 
 def _sc(runtime: dict[str, Any], authored: dict[str, Any]) -> Any:
