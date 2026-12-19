@@ -603,7 +603,7 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     controller._room_player_ids = room_memory.player_ids(all_entities if isinstance(all_entities, list) else [])
     controller._room_fact_ids = room_memory.fact_ids(all_entities if isinstance(all_entities, list) else [])
     for entity in entities_payload:
-        sprite = controller.create_sprite(entity)
+        sprite = controller._create_sprite(entity)  # (TD2 tests inject faults at the private name: T3a keeps it here)
         if not sprite:
             continue
         layer_name = entity.get("layer", "entities")

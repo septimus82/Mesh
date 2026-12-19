@@ -230,7 +230,7 @@ def _fighting(studio: _Studio, monkeypatch: pytest.MonkeyPatch, enemy_x: float) 
         box.mesh_behaviours_runtime = [Hitbox(box, window, **data["behaviour_config"]["Hitbox"])]
         return box
 
-    controller.create_sprite = create
+    controller._create_sprite = create
     window.audio = SimpleNamespace(play_world_sfx=lambda *a, **k: None)
     window.game_state_controller.equipped_in_kind = lambda _kind: None
     fake_update = window.update

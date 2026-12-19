@@ -322,7 +322,7 @@ lives and who owns each decision.
   runtime scene dict; was `_loaded_scene_data`, still a get/set alias), `apply_entity_mutation`, `create_sprite`; the entity
   data dict and behaviour config root come from `controller.entities.ensure_entity_data_dict(sprite)` and
   `engine.behaviours.utils.ensure_behaviour_config_root(data)` (the old private controller methods remain only for tests).
-  `tests/test_scene_controller_private_reach_ratchet.py` lists the 5 source uses left (TD2-S5 tests stub the private names)
+  `tests/test_scene_controller_private_reach_ratchet.py` lists the 7 source uses left (TD2 tests stub, spy on or inject faults at the private names)
   and may only shrink. Do not expect mypy to check every `scene_controller_parts` module (9 of the scene-controller files are
   still `# mypy: ignore-errors`; `tests/test_scene_controller_structure_ratchet.py` lets that count only fall).
 - **Import surface (T3a-PR1/PR2):** `engine.scene_controller` and `engine.scene_controller_impl` re-export every public name
