@@ -85,17 +85,15 @@ def test_episode_06_save_restore_mid_cutscene(tmp_path: Path) -> None:
     script = _base_script()
     script["actions"] = [
         {"t": 0, "type": "emit", "event": "ep06_entered"},
-        # (in the game the intro cutscene ends, and hands over to its dialogue, before there is a save to take: a
-        # cutscene blocks the player's input and is not part of a save)
-        {"t": 3, "type": "save", "slot": "mid_cutscene"},
-        {"t": 4, "type": "restore", "slot": "mid_cutscene"},
-        {"t": 5, "type": "dialogue_choose", "choice": 0},
-        {"t": 6, "type": "emit", "event": "died", "payload": {"name": "Episode06FightSentry"}},
-        {"t": 7, "type": "interact", "entity": "episode_06_ep06_rune_a"},
-        {"t": 8, "type": "interact", "entity": "episode_06_ep06_rune_b"},
-        {"t": 9, "type": "interact", "entity": "episode_06_ep06_reward_cache"},
-        {"t": 10, "type": "interact", "entity": "episode_06_ep06_exit_door"},
-        {"t": 13, "type": "assert_flag", "flag": "ep06.complete", "value": True},
+        {"t": 1, "type": "save", "slot": "mid_cutscene"},
+        {"t": 2, "type": "restore", "slot": "mid_cutscene"},
+        {"t": 4, "type": "dialogue_choose", "choice": 0},
+        {"t": 5, "type": "emit", "event": "died", "payload": {"name": "Episode06FightSentry"}},
+        {"t": 6, "type": "interact", "entity": "episode_06_ep06_rune_a"},
+        {"t": 7, "type": "interact", "entity": "episode_06_ep06_rune_b"},
+        {"t": 8, "type": "interact", "entity": "episode_06_ep06_reward_cache"},
+        {"t": 9, "type": "interact", "entity": "episode_06_ep06_exit_door"},
+        {"t": 12, "type": "assert_flag", "flag": "ep06.complete", "value": True},
     ]
 
     out_dir = tmp_path / "ep06_mid_cutscene"

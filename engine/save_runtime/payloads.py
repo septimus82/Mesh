@@ -271,6 +271,15 @@ def _restore_clock(window: object, controller: Any) -> None:
         restore(float(hour))
 
 
+def _cutscene_controller(window: object) -> Any:
+    """The window's own cutscene controller, or None (a window without one, a stand-in whose attributes are made up
+    on the fly: nothing is playing there)."""
+    try:
+        return object.__getattribute__(window, "cutscene_controller")
+    except AttributeError:
+        return None
+
+
 def apply_loaded_payload(
     window: object,
     payload: dict[str, Any],
@@ -518,6 +527,12 @@ def apply_loaded_payload(
                 ),
             )
 
+    # A cutscene that was playing when the save was taken plays on (optional key: older saves have none)
+    saved_cutscene = payload.get("saved_cutscene")
+    cutscenes = _cutscene_controller(window)
+    if isinstance(saved_cutscene, dict) and cutscenes is not None:
+        cutscenes.restore_state(saved_cutscene)
+
     _finalize_apply_diagnostics(diagnostics_local, diagnostics)
     return not (strict and _has_errors(diagnostics_local))
 
@@ -554,6 +569,11 @@ def build_slot_payload(
             snapshot["saved_quests"] = {"schema_version": 1, "quests": {}}
     else:
         snapshot["saved_quests"] = {"schema_version": 1, "quests": {}}
+
+    cutscenes = _cutscene_controller(window)
+    playing = cutscenes.saveable_state() if cutscenes is not None else None
+    if isinstance(playing, dict):  # (only while one plays: every other save is byte for byte what it was)
+        snapshot["saved_cutscene"] = playing
 
     # The room this was saved in. After loading a save the current scene is the save file itself;
     # recording that made the next save point at a save, and its map was then looked for in saves/.

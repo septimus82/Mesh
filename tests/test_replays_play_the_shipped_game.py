@@ -82,3 +82,60 @@ def test_a_replay_window_leaves_the_process_environment_as_it_found_it(monkeypat
     finally:
         close_replay_window(window)
     assert [name for name in names if name in os.environ] == []
+
+
+def _intro_window():  # noqa: ANN202
+    from tooling.replay_window import EventTap, SaveSlots, open_replay_window
+
+    window = open_replay_window()
+    tap = EventTap(window, root=REPO)
+    slots = SaveSlots(window)
+    window.load_scene("scenes/episode_06_ep06.json")
+    window.on_update(0.0)
+    return window, tap, slots
+
+
+def test_a_save_taken_during_the_intro_cutscene_does_not_lose_the_intro_when_it_is_loaded() -> None:
+    """P1-1 (review of #944): F5 while the ep06 intro cutscene plays, F9 after it ended. The cutscene was not part of
+    the save but the play-once flag was, so the mentor's dialogue never started and the quest stuck at step 0."""
+    from tooling.replay_window import close_replay_window
+
+    window, tap, slots = _intro_window()
+    try:
+        window.on_update(0.2)
+        assert window.cutscene_controller.active is not None  # (mid-cutscene: the wait step has 0.1 s to go)
+        assert slots.save("mid_cutscene")
+        for _ in range(6):
+            window.on_update(0.2)  # (the intro ends, the dialogue opens)
+        assert window.cutscene_controller.active is None
+        taken = len(tap.events)
+        assert slots.load("mid_cutscene")
+        for _ in range(6):
+            window.on_update(0.2)
+        after_load = [event["event_type"] for event in tap.events[taken:]]
+        assert "ep06_intro_done" in after_load and "dialogue_started" in after_load, after_load
+    finally:
+        slots.close()
+        close_replay_window(window)
+
+
+def test_a_save_carries_the_cutscene_only_while_one_plays_and_older_saves_still_load() -> None:
+    import json
+
+    from tooling.replay_window import close_replay_window
+
+    window, _tap, slots = _intro_window()
+    try:
+        window.on_update(0.2)
+        assert slots.save("playing")
+        for _ in range(4):
+            window.on_update(0.2)
+        assert slots.save("idle")
+        playing = json.loads((slots.dir / "playing.json").read_text(encoding="utf-8"))
+        idle = json.loads((slots.dir / "idle.json").read_text(encoding="utf-8"))
+        assert playing["saved_cutscene"]["id"] == "ep06_intro" and "saved_cutscene" not in idle
+        assert slots.load("idle")  # (a save without the key, as every save made before this was)
+        assert window.cutscene_controller.active is None
+    finally:
+        slots.close()
+        close_replay_window(window)
