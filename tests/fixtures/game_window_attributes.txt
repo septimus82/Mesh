@@ -69,7 +69,6 @@ battle_terms
 build_scene_snapshot
 camera
 camera_controller
-campfires
 capture_overlay
 capture_persist_armed
 capture_persist_status
@@ -291,13 +290,8 @@ scene_dirty_overlay
 scene_dirty_reason
 scene_inspector_overlay
 scene_loader
-scene_particles
-scene_particles_error
-scene_particles_notice
 scene_persist_armed
 scene_switcher_overlay
-scene_water
-scene_water_error
 screen_to_world
 selection_outline_overlay
 set_camera_zoom_target
@@ -322,7 +316,6 @@ start_monster_battle
 stop_camera_shake
 strict_mode
 studio
-surface_marks
 switch_project
 switch_room_pending
 text_cache
@@ -346,8 +339,6 @@ undo_stack
 unlock_player_input
 update_camera_follow
 warp_to_scene
-water_bodies
-water_steps
 water_time
 world_controller
 world_height
