@@ -532,6 +532,21 @@ lives and who owns each decision.
 - **verify-all's steps:** the step table `pipeline.STEPS` (their order and exit policy), one function per step, and one
   runner, `run_verify_steps`, that owns the skip-after-failure and exit-code rules (T3e). To add a step: add a row and
   its function.
+- **After the steps** (`mesh_cli.verify._build_verify_all_payload`, T3e): one function per phase, called in a fixed
+  order, because each later phase reads the earlier phases' artifacts:
+  1. `_run_pipeline`;
+  2. `_judge_step_budget` (durations, budget check, advisory, rule f, `not_measured`);
+  3. `_apply_step_budget_failure` (enforcement, exit state, mypy and pytest-fast diagnostics);
+  4. `_write_run_diagnostics` (`swallowed_exceptions.json` counts the swallows logged before it);
+  5. `_judge_authoring_trace`;
+  6. the first summary, then the reports `_write_verify_report`, `_write_release_notes`, `_write_verify_summary` and
+     `_write_artifact_index`, then the final summary.
+
+  The step-time budget machinery (#924/#950 ceilings) is `_evaluate_verify_step_budget_guard`, with these helpers:
+  `_load_step_budget_baseline` (the platform-merged budgets), `_judge_budget_step` (one row: threshold, ceiling and
+  gate), `_ceiling_rule`/`_judge_ceiling`, and `_budget_offender_text`. Tests replace the module globals by name
+  (`run_verify_steps`, `_evaluate_verify_step_budget_guard`, `_write_verify_step_speed_advisory`,
+  `_verify_step_budget_platform`), so call them through the module, never through a captured reference.
 - **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 11 (TD4).
 - **Known split ownership:** `engine.tooling` and `mesh_cli` import each other (A-09, T3f). The CLI's project is the
   cwd plus `MESH_REPO_ROOT`.
