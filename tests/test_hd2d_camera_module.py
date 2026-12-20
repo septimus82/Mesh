@@ -45,9 +45,12 @@ def test_the_camera_maths_are_defined_once_in_the_camera_module() -> None:
     assert {getattr(camera, n).__module__ for n in NAMES if callable(getattr(camera, n))} == {"engine.hd2d.camera"}
 
 
+FORBIDDEN = ("PIL", "pyglet", "arcade", "moderngl", "numpy", "engine.hd2d.renderer")
+
+
 def test_the_camera_loads_no_gl_imaging_or_windowing_library() -> None:
-    out = run_python("import json, sys\nimport engine.hd2d.camera\n"
-                     "print(json.dumps(sorted(m for m in sys.modules if m.split('.')[0] in "
-                     "('PIL', 'pyglet', 'arcade', 'moderngl', 'numpy') or m == 'engine.hd2d.renderer')))",
-                     watch=("engine.hd2d.camera",))
+    # (watched: an interpreter that already holds one of them, or the camera, gives way to a fresh one)
+    out = run_python("import json, sys\nbefore = set(sys.modules)\nimport engine.hd2d.camera\n"
+                     f"print(json.dumps(sorted(m for m in set(sys.modules) - before if m.split('.')[0] in {FORBIDDEN!r}"
+                     " or m == 'engine.hd2d.renderer')))", watch=("engine.hd2d.camera", *FORBIDDEN))
     assert json.loads(out) == []
