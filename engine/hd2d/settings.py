@@ -23,7 +23,7 @@ half-size copy: a quarter of the memory, coarser mirror images) or ``"sky"`` (th
 its glow from what emits light (engine.hd2d.bloom; no key: off). ``backdrop`` is a distant panorama picture drawn
 behind everything in place of the ``sky`` colour (engine.hd2d.backdrop; no key: off).
 ``camera.view_scale`` is what a bigger window shows: ``"fixed"`` (default) the same view, scaled up; ``"window"``
-more of the world, at the pixel density a 720-line window shows the authored view (engine.hd2d.renderer.window_fov).
+more of the world, at the pixel density a 720-line window shows the authored view (engine.hd2d.camera.window_fov).
 ``rivers`` are its streams (engine.hd2d.river: a list of ``{"id", "points": [[x, y, width, level], ...]}``, upstream
 to downstream).
 """
@@ -106,7 +106,7 @@ class CameraSettings:
     # they are smaller than the picture (a small interior stays still). None: it simply follows.
     bounds: tuple[float, float, float, float] | None = None
     # "fixed": every window shows the same view, scaled to fit. "window": a taller window shows more of the world at
-    # the pixel density a 720-line one shows the authored view (engine.hd2d.renderer.window_fov).
+    # the pixel density a 720-line one shows the authored view (engine.hd2d.camera.window_fov).
     view_scale: str = "fixed"
 
 

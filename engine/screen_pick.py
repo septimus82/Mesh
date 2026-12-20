@@ -36,7 +36,7 @@ def screen_rect(window: Any, sprite: Any) -> tuple[float, float, float, float] |
         corners = [_to_screen_2d(window, x, y) for x in (sprite.left, sprite.right) for y in (sprite.bottom, sprite.top)]
         pts = [c for c in corners if c is not None]
     else:
-        from engine.hd2d.renderer import body_corners  # noqa: PLC0415  # (only HD-2D rooms load the 3D code)
+        from engine.hd2d.camera import body_corners  # noqa: PLC0415  # (only HD-2D rooms need it)
 
         shown = body_corners(sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE, elevation_of(sprite),
                              abs(sprite.width) / PIXELS_PER_METRE, abs(sprite.height) / PIXELS_PER_METRE, renderer.camera)

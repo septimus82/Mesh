@@ -40,7 +40,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-NEAR, FAR = 0.1, 500.0  # the renderer's camera clip planes (engine.hd2d.renderer.Camera.view_projection)
+NEAR, FAR = 0.1, 500.0  # the renderer's camera clip planes (engine.hd2d.camera.Camera.view_projection)
 REFERENCE_LINES = 720.0  # max_blur is in pixels of a picture this tall
 TAPS_MIN, TAPS_MAX = 12, 24  # samples a pixel (measured: the cost of the pass is linear in these)
 CHARACTER_MARGIN = 0.25  # m kept sharp beyond the followed character's own depth
