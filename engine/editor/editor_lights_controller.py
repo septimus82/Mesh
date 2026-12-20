@@ -22,7 +22,6 @@ from engine.editor_light_occluder_ops import (
     ensure_scene_lights,
     ensure_scene_occluders,
     find_closest_edge_insert_index,
-    invert_occluder_command,
     toggle_light_flicker,
     update_light_property,
 )
@@ -32,6 +31,15 @@ from engine.editor_light_occluder_ops import (
 from engine.editor_runtime import ops as editor_ops
 from engine.i18n import tr
 from engine.logging_tools import get_logger
+from engine.scene_controller_parts.authored_lights_edit import (
+    authored_light_at,
+    authored_lights_absent,
+    has_authored_edit,
+    injected_light_count,
+    route_light_command,
+    route_occluder_command,
+)
+from engine.scene_controller_parts.authored_settings_edit import edit_settings
 from engine.swallowed_exceptions import _log_swallow
 
 logger = get_logger(__name__)
@@ -97,6 +105,52 @@ class EditorLightsController:
                     _log_swallow("EDIT-002", "engine/editor/editor_lights_controller.py pass-only blanket swallow")
                     pass
 
+    def push_light_cmd(self, cmd: Dict[str, Any], n: int | None = None) -> None:
+        """Push a light command and bring the authored copy along (``n``: injected_light_count before the edit; a
+        drag never changes the count, so its release asks now)."""
+        if n is None:
+            n = injected_light_count(self._editor.window.scene_controller)
+        cmd["authored_light_offset"] = n  # (undo/redo use it: after an injected light is deleted the lengths no longer say)
+        authored = authored_light_at(self._editor.window.scene_controller, cmd.get("index"), n)
+        if authored is not None and cmd.get("type") == "EditLight" and cmd.get("field") not in authored:
+            cmd["before_absent"] = True  # the file's light never had this field: undo removes it, as it was
+        if authored is not None and cmd.get("type") == "DeleteLight":
+            cmd["authored_light"] = copy.deepcopy(authored)  # undo restores this, not the runtime copy
+        self._editor._push_command(cmd)
+        routed = cmd
+        if cmd.get("type") == "EditLight":  # (the stored value: the edit may have clamped what the command says)
+            lights = self.get_scene_lights()
+            index, field = cmd.get("index"), cmd.get("field")
+            if isinstance(index, int) and isinstance(field, str) and 0 <= index < len(lights) and field in lights[index]:
+                routed = {**cmd, "after": lights[index][field]}
+        route_light_command(self._editor.window.scene_controller, routed, undo=False, n=n)
+
+    def push_occluder_cmd(self, cmd: Any, *, creates: bool = False) -> None:
+        """Push an occluder edit and bring the authored copy along."""
+        sc = self._editor.window.scene_controller
+        absent = bool(creates and isinstance(getattr(sc, "_loaded_scene_source_data", None), dict)
+                      and "occluders" not in sc._loaded_scene_source_data)
+        entry: Dict[str, Any] = {"type": "EditOccluder", "cmd": {"kind": cmd.kind, "payload": cmd.payload}}
+        if cmd.kind == "delete_polygon" and isinstance(getattr(sc, "_loaded_scene_source_data", None), dict):
+            occs = sc._loaded_scene_source_data.get("occluders")
+            idx = cmd.payload.get("index")
+            if isinstance(occs, list) and isinstance(idx, int) and 0 <= idx < len(occs) and isinstance(occs[idx], dict):
+                entry["authored_occluder"] = copy.deepcopy(occs[idx])  # undo restores this, not the runtime copy
+        if absent:
+            entry["authored_occluders_absent"] = True
+        self._editor._push_command(entry)
+        route_occluder_command(sc, {"kind": cmd.kind, "payload": cmd.payload}, apply=apply_occluder_command)
+
+    def _edit_lighting_settings(self, scene: Dict[str, Any], model: Any) -> None:
+        """A settings edit of the lighting presets, on both copies (a scene-controller stub without an authored copy
+        just gets the runtime scene edited, as before)."""
+        sc = self._editor.window.scene_controller
+        if has_authored_edit(sc):
+            edit_settings(sc, model)
+        else:
+            logger.debug("lighting preset: no authored copy (a stub), the runtime scene only")
+            model(scene)
+
     def apply_lighting_preset(self, preset_id: str) -> bool:
         preset_id = str(preset_id or "")
         if preset_id not in LIGHTING_PRESETS:
@@ -114,7 +168,7 @@ class EditorLightsController:
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
                 self._editor.window.scene_controller.loaded_scene_data = scene
-        apply_lighting_preset_ops(scene, preset_id)
+        self._edit_lighting_settings(scene, lambda payload: apply_lighting_preset_ops(payload, preset_id))
         settings = scene.get("settings")
         if isinstance(settings, dict) and hasattr(self._editor.window, "scene_controller"):
             self._editor.window.scene_controller.scene_settings = settings
@@ -142,7 +196,7 @@ class EditorLightsController:
             scene = {}
             if hasattr(self._editor.window, "scene_controller"):
                 self._editor.window.scene_controller.loaded_scene_data = scene
-        capture_lighting_preset(scene, slot)
+        self._edit_lighting_settings(scene, lambda payload: capture_lighting_preset(payload, slot))
         settings = scene.get("settings")
         if isinstance(settings, dict) and hasattr(self._editor.window, "scene_controller"):
             self._editor.window.scene_controller.scene_settings = settings
@@ -218,6 +272,7 @@ class EditorLightsController:
         if not (0 <= self._editor.lights_selection < len(lights)):
             return False
         light = lights[self._editor.lights_selection]
+        n = injected_light_count(self._editor.window.scene_controller)
         if key in (optional_arcade.arcade.key.DELETE, optional_arcade.arcade.key.BACKSPACE):
             self.delete_selected_light()
             return True
@@ -256,13 +311,13 @@ class EditorLightsController:
                     if hasattr(self._editor.window, "scene_controller"):
                         self._editor.window.scene_controller.loaded_scene_data = scene
                 update_light_property(scene, self._editor.lights_selection, prop.get("name", key_name), new_value)
-                self._editor._push_command({
+                self.push_light_cmd({
                     "type": "EditLight",
                     "index": self._editor.lights_selection,
                     "field": key_name,
                     "before": before,
                     "after": new_value,
-                })
+                }, n)
                 self.sync_lighting_runtime()
             return True
         if key == optional_arcade.arcade.key.R:
@@ -277,59 +332,59 @@ class EditorLightsController:
                     self._editor.window.scene_controller.loaded_scene_data = scene
             update_light_property(scene, self._editor.lights_selection, prop.get("name", key_name), default)
             if before != default:
-                self._editor._push_command({
+                self.push_light_cmd({
                     "type": "EditLight",
                     "index": self._editor.lights_selection,
                     "field": key_name,
                     "before": before,
                     "after": default,
-                })
+                }, n)
                 self.sync_lighting_runtime()
             return True
         if key == optional_arcade.arcade.key.M:
             old_mode = str(light.get("mode", "soft"))
             new_mode = "hard" if old_mode == "soft" else "soft"
             light["mode"] = new_mode
-            self._editor._push_command({
+            self.push_light_cmd({
                 "type": "EditLight",
                 "index": self._editor.lights_selection,
                 "field": "mode",
                 "before": old_mode,
                 "after": new_mode,
-            })
+            }, n)
             self.sync_lighting_runtime()
             return True
         if key == optional_arcade.arcade.key.C:
             old_color, new_color = cycle_light_color(light, self._editor._light_color_palette)
-            self._editor._push_command({
+            self.push_light_cmd({
                 "type": "EditLight",
                 "index": self._editor.lights_selection,
                 "field": "color",
                 "before": old_color,
                 "after": new_color,
-            })
+            }, n)
             self.sync_lighting_runtime()
             return True
         if key == optional_arcade.arcade.key.F:
             old_value, new_value = toggle_light_flicker(light)
-            self._editor._push_command({
+            self.push_light_cmd({
                 "type": "EditLight",
                 "index": self._editor.lights_selection,
                 "field": "flicker_enabled",
                 "before": old_value,
                 "after": new_value,
-            })
+            }, n)
             self.sync_lighting_runtime()
             return True
         if key == optional_arcade.arcade.key.K:
             old_cookie, new_cookie = cycle_light_cookie(light, self._editor._light_cookie_palette)
-            self._editor._push_command({
+            self.push_light_cmd({
                 "type": "EditLight",
                 "index": self._editor.lights_selection,
                 "field": "cookie_id",
                 "before": old_cookie,
                 "after": new_cookie,
-            })
+            }, n)
             self.sync_lighting_runtime()
             return True
         return False
@@ -352,13 +407,16 @@ class EditorLightsController:
             if hasattr(self._editor.window, "scene_controller"):
                 self._editor.window.scene_controller.loaded_scene_data = scene
         sx, sy = self._editor._snap_world_point(float(x), float(y))
+        n = injected_light_count(self._editor.window.scene_controller)
+        absent = authored_lights_absent(self._editor.window.scene_controller)
         index, light = add_light(scene, sx, sy)
         self._editor.lights_selection = index
-        self._editor._push_command({
+        self.push_light_cmd({
             "type": "AddLight",
             "index": index,
             "light": copy.deepcopy(light),
-        })
+            "authored_lights_absent": absent,
+        }, n)
         self.sync_lighting_runtime()
 
     def delete_selected_light(self) -> None:
@@ -367,12 +425,13 @@ class EditorLightsController:
         lights = self.get_scene_lights()
         if not (0 <= self._editor.lights_selection < len(lights)):
             return
+        n = injected_light_count(self._editor.window.scene_controller)
         removed = lights.pop(self._editor.lights_selection)
-        self._editor._push_command({
+        self.push_light_cmd({
             "type": "DeleteLight",
             "index": self._editor.lights_selection,
             "light": copy.deepcopy(removed),
-        })
+        }, n)
         self._editor.lights_selection = None
         self.sync_lighting_runtime()
 
@@ -493,10 +552,7 @@ class EditorLightsController:
         self._editor.occluder_selection = index
         self._editor.occluder_vertex_selection = None
         cmd = build_finish_polygon_cmd(index=index, occluder=copy.deepcopy(occ))
-        self._editor._push_command({
-            "type": "EditOccluder",
-            "cmd": {"kind": cmd.kind, "payload": cmd.payload},
-        })
+        self.push_occluder_cmd(cmd, creates=True)
         self.sync_occluders_runtime()
         return True
 
@@ -535,10 +591,7 @@ class EditorLightsController:
                     after=after,
                     occ_id=occ.get("id") if isinstance(occ, dict) else None,
                 )
-                self._editor._push_command({
-                    "type": "EditOccluder",
-                    "cmd": {"kind": cmd.kind, "payload": cmd.payload},
-                })
+                self.push_occluder_cmd(cmd)
             else:
                 self._editor._mark_dirty()
             self.sync_occluders_runtime()
@@ -588,10 +641,7 @@ class EditorLightsController:
             return False
         removed = occluders.pop(self._editor.occluder_selection)
         cmd = build_delete_polygon_cmd(index=self._editor.occluder_selection, occluder=copy.deepcopy(removed))
-        self._editor._push_command({
-            "type": "EditOccluder",
-            "cmd": {"kind": cmd.kind, "payload": cmd.payload},
-        })
+        self.push_occluder_cmd(cmd)
         self._editor.occluder_selection = None
         self._editor.occluder_vertex_selection = None
         self.sync_occluders_runtime()
@@ -618,10 +668,7 @@ class EditorLightsController:
             point=removed if isinstance(removed, list) else [float(removed[0]), float(removed[1])],
             occ_id=occ.get("id") if isinstance(occ, dict) else None,
         )
-        self._editor._push_command({
-            "type": "EditOccluder",
-            "cmd": {"kind": cmd.kind, "payload": cmd.payload},
-        })
+        self.push_occluder_cmd(cmd)
         self._editor.occluder_vertex_selection = None
         self.sync_occluders_runtime()
         return True
@@ -662,7 +709,7 @@ class EditorLightsController:
             if hasattr(self._editor.window, "scene_controller"):
                 self._editor.window.scene_controller.loaded_scene_data = scene
         apply_occluder_command(scene, {"kind": cmd.kind, "payload": cmd.payload})
-        self._editor._push_command({"type": "EditOccluder", "cmd": {"kind": cmd.kind, "payload": cmd.payload}})
+        self.push_occluder_cmd(cmd)
         self._editor.occluder_vertex_selection = insert_idx
         self.sync_occluders_runtime()
         return True
@@ -675,8 +722,3 @@ class EditorLightsController:
             overlay.draw_lights_tool()
         if self._editor.occluder_tool_active:
             overlay.draw_occluder_tool()
-
-    def invert_occluder_and_apply(self, scene: dict[str, Any], raw_cmd: dict[str, Any]) -> None:
-        inverse = invert_occluder_command(raw_cmd)
-        apply_occluder_command(scene, {"kind": inverse.kind, "payload": inverse.payload})
-        self.sync_occluders_runtime()
