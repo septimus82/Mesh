@@ -13,6 +13,7 @@ import pytest
 import engine.audio as audio_mod
 from engine import sound_emitters as se
 from engine.audio import AudioManager
+from engine.environment import environment_of
 from engine.scene_particles import parse_particles
 from tests.test_audio_buses_and_scene_music import Backend
 
@@ -36,9 +37,9 @@ def _sprite(x: float, y: float, z: float = 0.0, eid: str = "") -> Any:
 
 def _window(player: Any, settings: dict[str, Any] | None = None, effects: Any = None) -> Any:
     window = SimpleNamespace(audio=AudioManager(), hd2d_renderer=None,
-                             scene_controller=SimpleNamespace(_find_player_sprite=lambda: player),
-                             scene_particles=None if effects is None else SimpleNamespace(
-                                 effects=effects, enabled=[True] * len(effects)))
+                             scene_controller=SimpleNamespace(_find_player_sprite=lambda: player))
+    environment_of(window).room.particles = None if effects is None else SimpleNamespace(
+        effects=effects, enabled=[True] * len(effects))
     se.reset(window, "room", settings or {})
     return window
 
@@ -176,14 +177,14 @@ def test_rain_is_heard_as_hard_as_it_falls_and_fades_when_it_stops(backend: Back
     _run(window, 6.0)
     rain = window.audio._loops["weather:rain"]
     assert rain.volume == pytest.approx(0.6, abs=0.01)
-    window.scene_particles.enabled[0] = False  # the rain stops (the particle layer's own switch)
+    environment_of(window).room.particles.enabled[0] = False  # the rain stops (the particle layer's own switch)
     levels = []
     for _ in range(16):
         _run(window, 0.5)
         levels.append(rain.volume if "weather:rain" in window.audio.loops() else 0.0)
     assert levels[0] > 0.3 and levels[5] < 0.1 and levels[-1] == 0.0  # most of it gone in 3 s, silent by 8
     assert all(a >= b for a, b in zip(levels, levels[1:]))  # eased out, never back up
-    window.scene_particles.enabled[0] = True
+    environment_of(window).room.particles.enabled[0] = True
     _run(window, 6.0)
     assert len([p for p in backend.players if p.path == RAIN]) == 2  # once more after it had stopped: never per frame
 

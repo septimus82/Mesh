@@ -2,7 +2,7 @@
 structure's), followed live, and the rain's weather sound with it.
 
 Headless: a stand-in window with the game's flag test (``get_flag``), its particle layer built on a stand-in GL
-context (tests/test_scene_particles.py's), 2D (``window.scene_particles``) and HD-2D (its renderer's ``particles``),
+context (tests/test_scene_particles.py's), 2D (``environment_of(window).room.particles``) and HD-2D (its renderer's ``particles``),
 and the audio manager on a stand-in backend that counts every player made and released (nothing is played aloud).
 The real windows, a save loaded and a room re-entered: tests/test_particle_show_when_gpu.py."""
 
@@ -19,6 +19,7 @@ from engine import authoring, optional_arcade
 from engine import scene_particles as sp
 from engine import sound_emitters as se
 from engine.audio import AudioManager
+from engine.environment import environment_of
 from tests.test_audio_buses_and_scene_music import Backend
 from tests.test_scene_particles import _GL_MODULE, _FakeGL
 from tests.test_sound_emitters import _sprite
@@ -59,7 +60,7 @@ class _Renderer:
 
 def _window(flags: dict[str, bool], hd2d: bool = False) -> Any:
     player = _sprite(0, 0)  # (the listener)
-    window = SimpleNamespace(hd2d_renderer=_Renderer() if hd2d else None, ctx=_FakeGL(fail_at=-1), scene_particles=None,
+    window = SimpleNamespace(hd2d_renderer=_Renderer() if hd2d else None, ctx=_FakeGL(fail_at=-1),
                              audio=AudioManager(), flags=flags,
                              scene_controller=SimpleNamespace(_find_player_sprite=lambda: player))
     window.get_flag = lambda name, default=False: bool(window.flags.get(name, default))
@@ -73,7 +74,7 @@ def _enter(window: Any, settings: dict[str, Any]) -> None:
 
 
 def _layer(window: Any) -> Any:
-    return window.hd2d_renderer.particles if window.hd2d_renderer is not None else window.scene_particles
+    return window.hd2d_renderer.particles if window.hd2d_renderer is not None else environment_of(window).room.particles
 
 
 def _shown(window: Any) -> list[bool]:
@@ -109,7 +110,7 @@ def test_entered_with_the_flag_set_the_rain_is_not_shown_from_its_first_frame(hd
     window = _window({"storm_over": True}, hd2d)
     sp.configure(window, {"particles": GATED})  # (no frame yet)
     assert _shown(window) == [False, True]  # the leaves have no show_when
-    assert window.scene_particles_error is None
+    assert environment_of(window).room.particles_error is None
 
 
 @pytest.mark.parametrize("hd2d", [False, True], ids=["2d", "hd2d"])
@@ -233,7 +234,7 @@ def test_rain_without_show_when_still_eases_out(backend: Backend) -> None:
     window = _window({"storm_over": True})
     _enter(window, {"particles": [{"preset": "rain"}], "weather_sounds": SOUNDS})
     _run(window, 6.0)
-    window.scene_particles.enabled[0] = False  # (the layer's own switch, as before)
+    environment_of(window).room.particles.enabled[0] = False  # (the layer's own switch, as before)
     _run(window, 1.0)
     assert "weather:rain" in window.audio.loops()  # still fading out, as rain always has
     assert se.soundscape_of(window).rain_gated is False

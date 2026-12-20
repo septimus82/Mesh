@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
+from engine.environment import environment_of
 
 pytestmark = [
     pytest.mark.integration,
@@ -77,7 +78,7 @@ def _measure(game: Any, name: str) -> dict[str, Any]:
     sprite.mesh_entity_data["elevation"] = floor * P  # (stood on the bed, wading)
 
     def shot() -> Any:
-        game.window.water_steps, game.window.water_time = [], 3.0  # (the same waves every time)
+        environment_of(game.window).room.water_steps, game.window.water_time = [], 3.0  # (the same waves every time)
         hd.camera.target = (x, y - 0.8, 0.8)
         hd._camera_ready = True
         img = Image.frombytes("RGB", SIZE, hd.draw(read=True)).transpose(Image.Transpose.FLIP_TOP_BOTTOM)

@@ -16,6 +16,7 @@ import pytest
 import engine.audio as audio_mod
 import engine.project_ops as ops
 from engine import sound_emitters as se
+from engine.environment import environment_of
 from engine.scene_particles import parse_particles
 from tests.test_audio_buses_and_scene_music import Backend
 from tests.test_sound_emitters import RAIN, WIND, _run, _sprite, _window
@@ -57,7 +58,7 @@ def _room(settings: dict[str, Any], window: Any = None, name: str = "room") -> A
     if window is None:
         return _window(_sprite(0, 0), settings, _layer(settings))
     effects = _layer(settings)
-    window.scene_particles = None if effects is None else type(window)(effects=effects, enabled=[True] * len(effects))
+    environment_of(window).room.particles = None if effects is None else type(window)(effects=effects, enabled=[True] * len(effects))
     se.reset(window, name, settings)
     return window
 
@@ -102,7 +103,7 @@ def test_an_indoor_room_without_the_setting_is_as_it_was(backend: Backend) -> No
 # ---------------------------------------------------------------- indoors, hearing the weather outside
 def test_an_indoor_room_that_asks_hears_its_own_rain_and_wind_quietly(backend: Backend) -> None:
     window = _room(HEARD)
-    assert window.scene_particles is None  # no rain on screen in here
+    assert environment_of(window).room.particles is None  # no rain on screen in here
     _run(window, 8.0)
     assert _level(window, RAIN_KEY) == pytest.approx(0.6 * se.INDOORS, abs=0.005)
     assert _level(window, WIND_KEY) == pytest.approx(0.5 * se.INDOORS, abs=0.005)
@@ -225,7 +226,7 @@ def test_going_in_and_out_and_playing_and_stopping_leave_no_player_behind(backen
     assert sorted(p.path for p in backend.live()) == [RAIN, WIND] and len(backend.players) == 2
     for _ in range(4):  # a play-test of the indoor room, started and stopped
         se.reset(window, "", {})
-        window.scene_particles = None
+        environment_of(window).room.particles = None
         _run(window, 3.0)
         assert backend.live() == []
         _room(HEARD, window, "cottage")

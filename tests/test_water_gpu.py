@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
+from engine.environment import environment_of
 
 pytestmark = [
     pytest.mark.integration,
@@ -155,10 +156,10 @@ def test_a_driver_refusing_the_water_turns_it_off_for_the_room_not_the_game(tmp_
         game.load(f"{visual.SCENES}/start.json")
         game.step(30)
         hd, ctx = game.window.hd2d_renderer, game.window.ctx
-        bodies = game.window.water_bodies
-        game.window.water_bodies = []
+        bodies = environment_of(game.window).room.water_bodies
+        environment_of(game.window).room.water_bodies = []
         game.draw()  # the frame's own target made first
-        game.window.water_bodies = bodies
+        environment_of(game.window).room.water_bodies = bodies
         ctx.gc()
         before = _gl_counts(ctx)
 
@@ -199,10 +200,10 @@ def test_a_puddle_on_a_path_shows(tmp_path: Path) -> None:
         game.load(f"{visual.SCENES}/start.json")
         game.step(30)
         wet = study.shot(game, (20.0, 6.2, 0.8))
-        bodies = game.window.water_bodies
-        game.window.water_bodies = []
+        bodies = environment_of(game.window).room.water_bodies
+        environment_of(game.window).room.water_bodies = []
         dry = study.shot(game, (20.0, 6.2, 0.8))
-        game.window.water_bodies = bodies
+        environment_of(game.window).room.water_bodies = bodies
     finally:
         game.close()
     assert int(study._mask(wet, dry).sum()) > 1500, "the puddle is drawn on the path"

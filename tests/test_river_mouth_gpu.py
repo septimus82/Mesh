@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from engine import optional_arcade
+from engine.environment import environment_of
 
 pytestmark = [
     pytest.mark.integration,
@@ -115,11 +116,11 @@ def test_studio_draws_one_water_surface_where_the_stream_enters_the_pond(tmp_pat
         finally:
             renderer.water.river_geometry = geometry
         assert renderer.water.mouths, "(the mouth still set: only the stream's water left out)"
-        bodies, d.window.water_bodies = d.window.water_bodies, []  # (no water at all: the ground)
+        bodies, environment_of(d.window).room.water_bodies = environment_of(d.window).room.water_bodies, []  # (no water at all: the ground)
         try:
             ground = frame(())
         finally:
-            d.window.water_bodies = bodies
+            environment_of(d.window).room.water_bodies = bodies
         # where the pond alone draws its bank (its ragged lip leaves some texels bare): with the stream's mouth, the
         # ground shows there
         banked = [p for p in lip if alone[at(p):at(p) + 3] != ground[at(p):at(p) + 3]]
@@ -246,7 +247,7 @@ def test_the_player_wades_down_the_stream_and_on_into_the_pond(tmp_path: Path) -
         assert went["wading_steps"] >= 2, ("its steps ripple the stream", went)
         player = game.player()
         assert world.water_at(player.center_x / P, player.bottom / P, went["z"]) is None, "the pond's water, not the stream's"
-        assert getattr(game.window.water_bodies[0].entity, "mesh_entity_data", None) is not None
+        assert getattr(environment_of(game.window).room.water_bodies[0].entity, "mesh_entity_data", None) is not None
     finally:
         game.close()
 

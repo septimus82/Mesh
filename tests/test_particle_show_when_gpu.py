@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
+from engine.environment import environment_of
 
 pytestmark = [
     pytest.mark.integration,
@@ -57,7 +58,7 @@ def _state(game: Any) -> dict[str, Any]:
     window = game.window
     game.draw()
     renderer = window.hd2d_renderer
-    layer = renderer.particles if renderer is not None else window.scene_particles
+    layer = renderer.particles if renderer is not None else environment_of(window).room.particles
     return {"hd2d": renderer is not None, "shown": list(layer.enabled), "drawn": layer.draw_calls,
             "heard": "weather:rain" in window.audio.loops()}
 
@@ -71,7 +72,7 @@ def test_gated_rain_and_its_sound_follow_the_flag_live_on_load_and_on_entering_a
     try:
         game.load(f"{hd2d_demo.SCENES}/start.json")
         game.step(120)
-        assert getattr(window, "hd2d_error", None) is None and window.scene_particles_error is None
+        assert getattr(window, "hd2d_error", None) is None and environment_of(window).room.particles_error is None
         raining = {"hd2d": True, "shown": [True], "drawn": 1, "heard": True}
         dry = {**raining, "shown": [False], "drawn": 0, "heard": False}
         assert _state(game) == raining

@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
+from engine.environment import environment_of
 
 pytestmark = [
     pytest.mark.integration,
@@ -93,7 +94,7 @@ def test_a_blocking_pond_stops_the_player_at_its_shore_not_its_box(tmp_path: Pat
     try:
         game.load(f"{SCENES}/start.json")
         game.step(3)
-        body = game.window.water_bodies[0]
+        body = environment_of(game.window).room.water_bodies[0]
         centre = (float(body.entity.center_x), float(body.entity.center_y))
         y = study.POND["y"] + 0.8 * study.POND["height"] / 2  # (off its middle: its shore well inside its box)
         shore = next(x for x in range(1100, 300, -1) if inside(body.water, centre, (x, y)))

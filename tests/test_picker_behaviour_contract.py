@@ -30,6 +30,7 @@ from engine.authoring import ChangeError
 from engine.behaviour_guide import GUIDES
 from engine.behaviours.flee_from_target import FLEE_RNG_STREAM
 from engine.behaviours.wander import WANDER_RNG_STREAM
+from engine.environment import environment_of
 from engine.rng_service import get_rng
 from tests._real_game import PIC, RealGame, author, batch, new_project, place, real_game
 
@@ -343,10 +344,10 @@ def _particles(g: RealGame) -> None:
 def _footsteps(g: RealGame) -> None:
     from engine.surface_fx import PRINT_RGB
 
-    marks = getattr(g.window, "surface_marks", None)
+    marks = environment_of(g.window).room.marks
     assert marks is None or not (marks.prints or marks.puffs), "a visit starts without footprints"
     g.frames(90)  # (walking its route over the sand)
-    marks = g.window.surface_marks
+    marks = environment_of(g.window).room.marks
     assert g.behaviour("Strider", "SurfaceFX").steps >= 4
     assert len(marks.prints) >= 4 and {p[3] for p in marks.prints} == {PRINT_RGB["sand"]}, "sand footprints"
 

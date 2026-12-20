@@ -11,6 +11,7 @@ import pytest
 
 from engine import fire
 from engine import project_ops as ops
+from engine.environment import EnvironmentState, RoomEnvironment, enter_room, environment_of
 
 pytestmark = pytest.mark.fast
 
@@ -60,7 +61,7 @@ def test_a_fire_stands_at_its_elevation_on_a_floor_else_on_the_ground() -> None:
 
 def test_every_fire_there_is_kept_however_many_and_however_many_are_out() -> None:
     window = SimpleNamespace()
-    fire.reset(window)
+    enter_room(window)  # (a room loading: none yet)
     for k in range(17):
         fire.register(window, SimpleNamespace(center_x=32.0 * k, center_y=0.0), fire.Fire(enabled=k == 16))
     hearths = fire.fires_of(window)
@@ -71,10 +72,10 @@ def test_every_fire_there_is_kept_however_many_and_however_many_are_out() -> Non
 def test_registration_replaces_an_objects_old_fire() -> None:
     window = SimpleNamespace()
     entity = SimpleNamespace(center_x=0.0, center_y=0.0)
-    fire.reset(window)
+    enter_room(window)  # (a room loading: none yet)
     fire.register(window, entity, fire.Fire())
     fire.register(window, entity, fire.Fire(size=1.2))
-    assert [h.fire.size for h in window.campfires] == [1.2]
+    assert [h.fire.size for h in environment_of(window).room.campfires] == [1.2]
     assert len(fire.fires_of(window)) == 1
 
 
@@ -134,7 +135,8 @@ def test_flame_false_keeps_embers_smoke_and_light_but_draws_no_logs_or_flames() 
     def rows(**settings: object) -> tuple[dict, list]:
         seen: dict = {}
         entity = SimpleNamespace(center_x=320.0, center_y=96.0, mesh_entity_data={})
-        window = SimpleNamespace(campfires=[fire.Hearth(entity, fire.parse_fire(settings))])
+        window = SimpleNamespace(environment=EnvironmentState(room=RoomEnvironment(
+            campfires=[fire.Hearth(entity, fire.parse_fire(settings))])))
         layer = SimpleNamespace(wind=None, motion=None, set_instances=seen.update, set_motion=lambda *_a: None)
         renderer = SimpleNamespace(window=window, fire_error=None, fire_sprites=layer, wind=None, _fire_z={},
                                    _fire_rows=None, motion_time=1.0, lighting=SimpleNamespace(extra_lamps=[]),
