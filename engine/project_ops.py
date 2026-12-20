@@ -83,6 +83,7 @@ from engine.project_ops_environment import _sync_water_solid as _sync_water_soli
 from engine.project_ops_environment import _water_blocks as _water_blocks
 from engine.project_ops_environment import add_light as add_light
 from engine.project_ops_environment import campfire_of as campfire_of
+from engine.project_ops_environment import check_behaviour_config as check_behaviour_config
 from engine.project_ops_environment import duplicate_light as duplicate_light
 from engine.project_ops_environment import flicker_name as flicker_name
 from engine.project_ops_environment import indoor_weather as indoor_weather
@@ -365,30 +366,8 @@ def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, 
     entity = find_entity(out, entity_id)
     if behaviour not in entity_behaviours(entity):
         raise OpError(f"This object doesn't have {behaviour}.")
-    was_blocking = behaviour == "WaterSurface" and _water_blocks((entity.get("behaviour_config") or {}).get(behaviour))
-    entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})[param] = coerce_field(fields[param], value)
-    if behaviour == "SoundEmitter":  # a sound's settings too (Milestone 21B)
-        from engine.sound_emitters import EmitterError, parse_emitter  # noqa: PLC0415
-
-        try:
-            parse_emitter(entity["behaviour_config"][behaviour])
-        except EmitterError as exc:
-            raise OpError(str(exc)) from exc
-    if behaviour == "SurfaceFX":  # footstep effects: checked as the game reads them
-        from engine.surface_fx import SurfaceFxError, parse_settings  # noqa: PLC0415
-
-        try:
-            parse_settings(entity["behaviour_config"][behaviour])
-        except SurfaceFxError as exc:
-            raise OpError(str(exc)) from exc
-    if behaviour == "WaterSurface":  # water's settings are checked as the game reads them (Milestone 19A)
-        from engine.water import WaterError, parse_water  # noqa: PLC0415
-
-        try:
-            water = parse_water(entity["behaviour_config"][behaviour])
-        except WaterError as exc:
-            raise OpError(str(exc)) from exc
-        _sync_water_solid(entity, water, was_blocking)  # (R4B: blocking or not, as set_water makes it)
+    with check_behaviour_config(entity, behaviour):  # an environment behaviour's settings, as the game reads them
+        entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})[param] = coerce_field(fields[param], value)
     return _checked(scene, out)
 
 

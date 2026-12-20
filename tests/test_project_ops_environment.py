@@ -23,7 +23,7 @@ def test_project_ops_re_exports_every_name_the_environment_module_defines_as_the
     defined |= {target.id for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
                 for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
                 if isinstance(target, ast.Name)}
-    assert len(defined) == 44
+    assert len(defined) == 45
     assert [name for name in sorted(defined)
             if getattr(project_ops, name, None) is not getattr(project_ops_environment, name)] == []
 
@@ -33,7 +33,8 @@ def test_project_ops_re_exports_every_name_the_environment_module_defines_as_the
 _ALLOWED_ENGINE_IMPORTS = {
     "engine.project_ops_base": {"engine.project_context", "engine.scene_loader", "engine.schema_validation"},
     "engine.project_ops_environment": {"engine.project_ops_base", "engine.water", "engine.fire", "engine.sound_emitters",
-                                       "engine.scene_particles", "engine.wind", "engine.lighting.flicker"},
+                                       "engine.scene_particles", "engine.wind", "engine.lighting.flicker",
+                                       "engine.surface_fx"},  # (check_behaviour_config's SurfaceFX check)
 }
 
 

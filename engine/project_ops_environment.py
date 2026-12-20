@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import Any
+from contextlib import contextmanager
+from typing import Any, Iterator
 
 from engine.project_ops_base import (
     _UNSET,
@@ -860,3 +861,38 @@ def set_wind(scene: Doc, speed: Any = _UNSET, direction: Any = _UNSET, gust: Any
     elif settings:
         settings.pop("wind", None)
     return _checked(scene, out)
+
+
+# --- an environment behaviour's settings, set one at a time (engine.project_ops.set_behaviour_param) -------------
+
+@contextmanager
+def check_behaviour_config(entity: Doc, behaviour: str) -> Iterator[None]:
+    """Around the generic settings editor's change (``set_behaviour_param``) of one setting of the object's
+    ``behaviour``: once it is made, check an environment behaviour's settings as the game reads them, raising OpError if
+    it can't use them. A sound's (``SoundEmitter``), footstep effects' (``SurfaceFX``) and water's (``WaterSurface``),
+    which is then made solid or not as ``set_water`` makes it, from whether it blocked before the change (read on
+    entering). Any other behaviour: nothing to do. A change that raises is not checked."""
+    was_blocking = behaviour == "WaterSurface" and _water_blocks((entity.get("behaviour_config") or {}).get(behaviour))
+    yield
+    if behaviour == "SoundEmitter":  # a sound's settings too (Milestone 21B)
+        from engine.sound_emitters import EmitterError, parse_emitter  # noqa: PLC0415
+
+        try:
+            parse_emitter(entity["behaviour_config"][behaviour])
+        except EmitterError as exc:
+            raise OpError(str(exc)) from exc
+    if behaviour == "SurfaceFX":  # footstep effects: checked as the game reads them
+        from engine.surface_fx import SurfaceFxError, parse_settings  # noqa: PLC0415
+
+        try:
+            parse_settings(entity["behaviour_config"][behaviour])
+        except SurfaceFxError as exc:
+            raise OpError(str(exc)) from exc
+    if behaviour == "WaterSurface":  # water's settings are checked as the game reads them (Milestone 19A)
+        from engine.water import WaterError, parse_water  # noqa: PLC0415
+
+        try:
+            water = parse_water(entity["behaviour_config"][behaviour])
+        except WaterError as exc:
+            raise OpError(str(exc)) from exc
+        _sync_water_solid(entity, water, was_blocking)  # (R4B: blocking or not, as set_water makes it)
