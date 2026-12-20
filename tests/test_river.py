@@ -243,4 +243,4 @@ def test_the_water_s_clock_runs_for_a_room_with_rivers_and_no_ponds() -> None:
         environment.enter_room(room)
         environment.advance(room, 0.25)
         water.add_step(room, 0.0, 0.0)
-        assert room.water_steps == [(0.0, 0.0, 0.25)]
+        assert environment.environment_of(room).room.water_steps == [(0.0, 0.0, 0.25)]

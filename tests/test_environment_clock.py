@@ -58,9 +58,9 @@ def _room_at(time: float, room_epoch: float, **attributes: Any) -> Any:
 def test_the_water_stamps_and_draws_at_the_room_s_clock() -> None:
     from engine.hd2d.renderer import Hd2dRenderer
 
-    window = _room_at(10.0, 7.0, water_steps=[])
+    window = _room_at(10.0, 7.0)
     water.add_step(window, 1.0, 2.0)
-    assert window.water_steps == [(1.0, 2.0, 3.0)]
+    assert environment_of(window).room.water_steps == [(1.0, 2.0, 3.0)]
     drawn: dict[str, Any] = {}
     sprayed: list[float] = []
     layer = SimpleNamespace(set_bodies=lambda b: None, set_rivers=lambda r: None, set_terrain=lambda t, v: None,
@@ -77,17 +77,18 @@ def test_the_water_stamps_and_draws_at_the_room_s_clock() -> None:
 
 
 def test_the_weather_follows_the_room_s_clock_in_2d_and_hd2d_rooms() -> None:
-    flat = _room_at(10.0, 7.5, hd2d_renderer=None, scene_particles=SimpleNamespace(time=0.0))
+    flat = _room_at(10.0, 7.5, hd2d_renderer=None)
+    environment_of(flat).room.particles = SimpleNamespace(time=0.0)  # (a 2D room's layer: the room's own)
     scene_particles.follow_clock(flat)
-    assert flat.scene_particles.time == 2.5
+    assert environment_of(flat).room.particles.time == 2.5
     layer = SimpleNamespace(time=0.0)
-    hd2d = _room_at(10.0, 6.0, hd2d_renderer=SimpleNamespace(particles=layer), scene_particles=None)
+    hd2d = _room_at(10.0, 6.0, hd2d_renderer=SimpleNamespace(particles=layer))
     scene_particles.follow_clock(hd2d)
     assert layer.time == 4.0
 
 
 def test_footprints_are_made_and_fade_by_the_room_s_clock() -> None:
-    window = _room_at(30.0, 29.0, surface_marks=None)
+    window = _room_at(30.0, 29.0)
     corners = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 1.0, 0.0))
     surface_fx.add_print(window, corners, (0.1, 0.2, 0.3), 0.5, 2.0)
     marks = surface_fx.marks_of(window)
@@ -127,8 +128,9 @@ def test_the_online_client_moves_the_clock_once_a_frame_and_its_weather_footprin
     monkeypatch.setattr(environment, "advance", lambda window, dt: (advanced.append(dt), real(window, dt)))
     flicker: list[float] = []
     weather = SimpleNamespace(time=0.0)
-    window = _room_at(5.0, 5.0, hd2d_renderer=None, scene_particles=weather, surface_marks=None, on_draw=lambda: None,
+    window = _room_at(5.0, 5.0, hd2d_renderer=None, on_draw=lambda: None,
                       lighting=SimpleNamespace(update=lambda dt, now: flicker.append(now)))
+    environment_of(window).room.particles = weather
     corners = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 1.0, 0.0))
     surface_fx.add_print(window, corners, (0.1, 0.2, 0.3), 0.5, 0.6)  # (made at the room's 0 s, fades by 0.6 s)
     marks = surface_fx.marks_of(window)
@@ -154,7 +156,7 @@ def test_the_wind_heard_holds_while_the_clock_does_and_swells_as_it_runs(monkeyp
     monkeypatch.setattr(audio_mod.optional_arcade.arcade, "stop_sound", fake.stop)
     monkeypatch.setattr(audio_mod, "resolve_path", lambda p: p)
     player = SimpleNamespace(center_x=0.0, center_y=0.0, mesh_entity_data={"id": "", "elevation": 0.0}, sprite_lists=[1])
-    window = SimpleNamespace(audio=AudioManager(), hd2d_renderer=None, scene_particles=None,
+    window = SimpleNamespace(audio=AudioManager(), hd2d_renderer=None,
                              scene_controller=SimpleNamespace(_find_player_sprite=lambda: player))
     se.reset(window, "room", {"weather_sounds": {"wind": "assets/ambience/wind_loop.wav"},
                               "wind": {"speed": 9.0, "gust": 0.9}})
