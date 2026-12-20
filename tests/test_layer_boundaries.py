@@ -130,8 +130,6 @@ ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-editor", "engine.scene_index", "engine.command_palette"): "A-11: the scene index feeds the palette",
     ("core-no-editor", "engine.services.replay_service", "engine.editor.debug_bundle"):
         "A-11: replays read the editor's debug bundle",
-    ("core-no-cli", "engine.content_audit", "mesh_cli.content_integrity"):
-        "TD3-T3f: the content audit runs the CLI's integrity check (import_module)",
     ("cli-no-editor", "mesh_cli.debug", "engine.editor.debug_bundle_diff_model"):
         "A-11: `mesh debug` diffs bundles with the editor's model",
     ("cli-no-editor", "mesh_cli.verify", "engine.ui_overlays.providers"):

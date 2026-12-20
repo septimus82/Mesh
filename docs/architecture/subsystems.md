@@ -574,6 +574,9 @@ lives and who owns each decision.
 - **verify-all's steps:** the step table `pipeline.STEPS` (their order and exit policy), one function per step, and one
   runner, `run_verify_steps`, that owns the skip-after-failure and exit-code rules (T3e). To add a step: add a row and
   its function.
+- **Content-integrity audit:** `engine.content_integrity` (`run_content_audit`; T3f moved it out of `mesh_cli`, so the
+  legacy adapter `engine.content_audit` no longer imports the CLI). `mesh_cli.content_integrity` re-exports its names
+  as the same objects; the verify step calls through that module, so patch it there.
 - **After the steps** (`mesh_cli.verify._build_verify_all_payload`, T3e): one function per phase, called in a fixed
   order, because each later phase reads the earlier phases' artifacts:
   1. `_run_pipeline`;
