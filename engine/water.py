@@ -54,7 +54,7 @@ from array import array
 from dataclasses import dataclass, replace
 from typing import Any
 
-from engine.environment import environment_of
+from engine.environment import RoomEnvironment, environment_of
 from engine.hd2d.bloom import OUTPUTS
 from engine.hd2d.lighting import LIGHTING_GLSL
 
@@ -311,24 +311,16 @@ class Body:
         return (float(e.center_x) / PX_PER_M, float(e.center_y) / PX_PER_M, level / PX_PER_M)
 
 
-def reset(window: Any) -> None:
-    """A room is loading: its water surfaces register as their behaviours start. (Its clock, the room's
-    ``engine.environment`` room_time, starts afresh beside this: ``enter_room``.)"""
-    window.water_bodies = []
-    window.water_steps = []
-    window.scene_water_error = None
-    layer = getattr(window, "scene_water", None)
-    if layer is not None:
-        layer.release()
-    window.scene_water = None
+def register(window: Any, entity: Any, water: Water) -> None:
+    """A water surface's behaviour starts: the room shown has it (``engine.environment``: each room starts with none)."""
+    environment_of(window).room.water_bodies.append(Body(entity, water))
 
 
 def add_step(window: Any, x_m: float, y_m: float) -> None:
     """A footstep in water at (x, y) m: its ripple starts now (the room's clock, as the water reads it)."""
-    steps = getattr(window, "water_steps", None)
-    if steps is None:
-        steps = window.water_steps = []
-    steps.append((x_m, y_m, environment_of(window).room_time))
+    env = environment_of(window)
+    steps = env.room.water_steps
+    steps.append((x_m, y_m, env.room_time))
     del steps[:-MAX_STEPS]
 
 
@@ -345,7 +337,7 @@ def room_rain(window: Any) -> float:
     """``rain_rate`` of the rain falling in the window's room now: an HD-2D room's renderer's particles, else the 2D
     room's (an indoor room's rain never falls: 0)."""
     renderer = getattr(window, "hd2d_renderer", None)
-    layer = getattr(renderer, "particles", None) if renderer is not None else getattr(window, "scene_particles", None)
+    layer = getattr(renderer, "particles", None) if renderer is not None else environment_of(window).room.particles
     return rain_rate(layer.effects, layer.enabled) if layer is not None else 0.0
 
 
@@ -787,8 +779,9 @@ void main() {
 # Rivers (#461, engine.hd2d.river): one continuous ribbon each, its vertices carrying the flow's frame (the tangent
 # downstream, u metres downstream, v -1 left bank .. 1 right bank). Its own look (no bank or stones drawn: R1's
 # rivers lie in a bed sculpted for them, the ground their shore), with the pond's lighting, rain and reflection march
-# (SHARED_GLSL) into the same copy of the frame. It draws the footstep rings in window.water_steps: ponds and
-# puddles add them (engine.behaviours.water_surface), and so does wading in a river's shallows (engine.hd2d.world)
+# (SHARED_GLSL) into the same copy of the frame. It draws the footstep rings in the room's water_steps
+# (engine.environment): ponds and puddles add them (engine.behaviours.water_surface), and so does wading in a river's
+# shallows (engine.hd2d.world)
 RIVER_VS = """
 #version 330
 uniform mat4 u_vp;
@@ -1444,41 +1437,43 @@ def active(window: Any, entity: Any) -> bool:
 
 def bodies_of(window: Any) -> list[Body]:
     """The room's water surfaces there now (``active``)."""
-    return [b for b in (getattr(window, "water_bodies", None) or []) if active(window, b.entity)]
+    return [b for b in environment_of(window).room.water_bodies if active(window, b.entity)]
 
 
 def draw_2d(window: Any) -> None:
     """A 2D room's water, after its ground and before its characters (``engine.scene_controller_parts.rendering``)."""
     bodies = bodies_of(window)
+    room = environment_of(window).room
     if (not bodies or getattr(window, "hd2d_renderer", None) is not None or getattr(window, "ctx", None) is None
-            or getattr(window, "scene_water_error", None)):
+            or room.water_error):
         return
     try:
-        _draw_2d(window, bodies)
+        _draw_2d(window, room, bodies)
     except Exception as exc:  # the driver refused it: no water in this room (its next load tries again)
-        window.scene_water_error = f"water: {exc}"
+        room.water_error = f"water: {exc}"
         from engine.logging_tools import get_logger  # noqa: PLC0415
 
-        get_logger(__name__).error("[Mesh][Water] %s (water is off in this room)", window.scene_water_error)
+        get_logger(__name__).error("[Mesh][Water] %s (water is off in this room)", room.water_error)
         release(window)
 
 
-def _draw_2d(window: Any, bodies: list[Body]) -> None:
-    layer = getattr(window, "scene_water", None)
+def _draw_2d(window: Any, room: RoomEnvironment, bodies: list[Body]) -> None:
+    layer = room.water
     if layer is None:
         import engine.optional_arcade as optional_arcade  # noqa: PLC0415
 
-        layer = window.scene_water = WaterLayer(window.ctx, gl=optional_arcade.arcade.gl)
+        layer = room.water = WaterLayer(window.ctx, gl=optional_arcade.arcade.gl)
     layer.set_bodies(bodies)
     ctx = window.ctx
-    particles = getattr(window, "scene_particles", None)
+    particles = room.particles
     rain = rain_rate(particles.effects, particles.enabled) if particles is not None else 0.0
     layer.draw_2d(tuple(ctx.projection_matrix @ ctx.view_matrix), time=environment_of(window).room_time,
-                  steps=list(getattr(window, "water_steps", None) or []), rain=rain, sky=(0.55, 0.68, 0.82))
+                  steps=list(room.water_steps), rain=rain, sky=(0.55, 0.68, 0.82))
 
 
 def release(window: Any) -> None:
-    layer = getattr(window, "scene_water", None)
-    if layer is not None:
-        layer.release()
-    window.scene_water = None
+    """Free a 2D room's water layer (its GPU objects): before the next room is built, and as the window closes."""
+    room = environment_of(window).room
+    if room.water is not None:
+        room.water.release()
+    room.water = None

@@ -2170,9 +2170,10 @@ class Hd2dRenderer:
             shelter = next((m for e, m in zip(self.particles.effects, maps) if e.preset == "rain" and m is not None), None)
         st = self.settings
         light = self.sun_light()
-        self.water.draw_3d(vp, cam.eye(), fbo, time=environment_of(self.window).room_time,
-                           steps=list(getattr(self.window, "water_steps", None) or []), rain=rain, shelter=shelter,
-                           light=light, sky=tuple(st.sky), reflections=st.water_reflections, lighting=self.lighting)
+        env = environment_of(self.window)
+        self.water.draw_3d(vp, cam.eye(), fbo, time=env.room_time, steps=list(env.room.water_steps), rain=rain,
+                           shelter=shelter, light=light, sky=tuple(st.sky), reflections=st.water_reflections,
+                           lighting=self.lighting)
         self.draw_calls += self.water.draw_calls
         self._draw_spray(vp, cam, fbo, light)
 

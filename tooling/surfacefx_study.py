@@ -279,7 +279,7 @@ def water(w: Walk, out: Path | None = None) -> dict[str, Any]:
     w.load("meadow")
     w.put(1.5, POND[1])
     w.clear()
-    pond = next(b for b in w.window.water_bodies)
+    pond = next(b for b in w.window.environment.room.water_bodies)
     surface = next(b for b in pond.entity.mesh_behaviours_runtime if type(b).__name__ == "WaterSurface")
     before = surface.steps
     frames: list[Any] = []
@@ -299,7 +299,7 @@ def water(w: Walk, out: Path | None = None) -> dict[str, Any]:
             frames.append(w.crop_player(w.frame()))
 
     w.walk_to(0, 13.5, each=film)  # (out over the stone, onto the earth: six wet steps)
-    report = {"ripple_steps": surface.steps - before, "ripples_alive": len(w.window.water_steps),
+    report = {"ripple_steps": surface.steps - before, "ripples_alive": len(w.window.environment.room.water_steps),
               "marks_in_water": in_water, **_summary(w.marks()),
               "wet_opacities": [round(p[2], 3) for p in w.marks().prints if p[3] == surface_fx.WET_RGB]}
     if out is not None:
@@ -565,7 +565,7 @@ def bounded(window):
     facts["hd2d"] = window.hd2d_renderer is not None
     window.dispatch_event("on_key_press", arcade.key.RIGHT, 0)
     steps(45)
-    marks = getattr(window, "surface_marks", None)
+    marks = window.environment.room.marks
     facts["prints"] = len(marks.prints) if marks else 0
     facts["puffs"] = len(marks.puffs) if marks else 0
     window.dispatch_event("on_draw")
@@ -614,7 +614,7 @@ def acceptance(root: Path, out: Path) -> dict[str, Any]:
             w.window.motion_time = w.window.water_time = 0.0
             pictures.append(w.crop_player(w.frame()))
             if not removed:
-                report["E_disabled"] = {"surface_marks": None if w.window.surface_marks is None
+                report["E_disabled"] = {"surface_marks": None if w.window.environment.room.marks is None
                                         else _summary(w.marks())}
         report["E_disabled"]["same_picture_as_without_the_behaviour"] = list(pictures[0].getdata()) == list(
             pictures[1].getdata())
@@ -627,7 +627,7 @@ def acceptance(root: Path, out: Path) -> dict[str, Any]:
         w.walk_to(1, DOOR_MEADOW[1] - 1.0, max_frames=240)
         w.game.step(10)
         after = w.window.scene_controller.current_scene_path
-        marks = getattr(w.window, "surface_marks", None)
+        marks = w.window.environment.room.marks
         report["transition"] = {"arrived_in": after, "marks_on_arrival": None if marks is None else _summary(marks)}
         report["transition"]["arrived_at"] = w.feet()
         w.walk_to(1, 8.5, max_frames=240)  # (from the door's wood floor up onto the sand band)
@@ -639,7 +639,7 @@ def acceptance(root: Path, out: Path) -> dict[str, Any]:
         report["load"] = manager.load_game("surfacefx_acceptance")
         handle_pending_scene_load(w.window.scene_controller)
         w.game.step(2)
-        marks = getattr(w.window, "surface_marks", None)
+        marks = w.window.environment.room.marks
         report["after_load"] = {"scene": w.window.scene_controller.current_scene_path,
                                 "marks": None if marks is None else _summary(marks)}
         report["after_load"]["feet"] = w.feet()

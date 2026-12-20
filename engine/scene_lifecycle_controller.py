@@ -10,26 +10,26 @@ from engine.background_layers import parse_background_layers, parse_foreground_l
 from engine.depth_tint_model import parse_depth_tint_settings
 from engine.environment import enter_room
 from engine.event_emit import emit_gameplay_event
-from engine.fire import reset as reset_fires
 from engine.hd2d.runtime import configure_scene as configure_hd2d_scene
 from engine.logging_tools import get_logger
 from engine.parallax_model import parse_background_planes
 from engine.paths import on_project_changed, resolve_path
 from engine.scene_lifecycle_model import SceneLoadInputs, build_scene_load_plan
 from engine.scene_particles import configure as configure_scene_particles
+from engine.scene_particles import release as release_particles
 from engine.scene_runtime import room_memory
 from engine.scene_runtime.index_build import build_scene_index_from_sprites
 from engine.scene_runtime.persistence import restore_player_state, snapshot_player_state
 from engine.sound_emitters import reset as reset_sounds
 from engine.sprite_outline_model import parse_outline_settings
-from engine.surface_fx import reset as reset_surface_fx
+from engine.surface_fx import release as release_surface_fx
 from engine.swallowed_exceptions import _log_swallow
 from engine.ui import (
     maybe_enqueue_controls_hint_toast,
     maybe_enqueue_preset_mode_toast,
     maybe_enqueue_shadowmask_enabled_toast,
 )
-from engine.water import reset as reset_water
+from engine.water import release as release_water
 
 logger = get_logger(__name__)
 
@@ -575,11 +575,13 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     controller.window.world_height = controller.scene_settings.get("world_height")
     configure_scene_lighting(controller.window, scene, controller.scene_settings, scene_path)
     configure_hd2d_scene(controller.window, controller.scene_settings, scene)
+    release_particles(controller.window)  # the last room's 2D weather, 2D water and marks' GPU objects freed ...
+    release_water(controller.window)
+    release_surface_fx(controller.window)
+    enter_room(controller.window)  # ... then its own environment starts empty, its clock at 0: no water, campfires,
+    # weather or footprints of the last room's (engine.environment); its water and campfires register as their objects
+    # are made
     configure_scene_particles(controller.window, controller.scene_settings, scene)  # after the renderer: HD-2D's own them
-    enter_room(controller.window)  # the room's clock starts afresh: its water, weather and footprints (engine.environment)
-    reset_water(controller.window)  # its water surfaces register as their objects are made (engine.water)
-    reset_fires(controller.window)  # its campfires too (engine.fire)
-    reset_surface_fx(controller.window)  # no footprints or dust from the last room (engine.surface_fx)
     reset_sounds(controller.window, str(controller.room_path or scene_path), controller.scene_settings)  # emitters too
 
     apply_scene_music(controller.window, controller.scene_settings)

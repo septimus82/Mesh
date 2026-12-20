@@ -576,16 +576,16 @@ def world(out: Path) -> dict[str, Any]:
         # water: raise the basin's west side: the shore moves
         x, y = m20a.BASIN[0], m20a.BASIN[1] + 0.5
         before = m20a.shot(game, x, y)
-        bodies = game.window.water_bodies
-        game.window.water_bodies = []
+        bodies = game.window.environment.room.water_bodies
+        game.window.environment.room.water_bodies = []
         dry = m20a.shot(game, x, y)
-        game.window.water_bodies = bodies
+        game.window.environment.room.water_bodies = bodies
         water_before = int(m20a._mask(before, dry).sum())
         _live(game, "raise", m20a.BASIN[0] - 1.6, m20a.BASIN[1], 1.6, 10.0, n=3)
         after = m20a.shot(game, x, y)
-        game.window.water_bodies = []
+        game.window.environment.room.water_bodies = []
         dry2 = m20a.shot(game, x, y)
-        game.window.water_bodies = bodies
+        game.window.environment.room.water_bodies = bodies
         report["water"] = {"pixels_before": water_before, "pixels_after": int(m20a._mask(after, dry2).sum())}
         m20a.pair([before, after], ["the pond", "its basin's west side raised live: the shore follows"],
                   out / "live_water.png")

@@ -339,7 +339,7 @@ def anchoring(out: Path) -> dict[str, Any]:
 # --- C. water in the basin -------------------------------------------------------------------------------------------
 
 def _water_body(game: HiddenGame) -> Any:
-    return next(b for b in game.window.water_bodies if str(getattr(b.entity, "mesh_name", "")) == "Pond")
+    return next(b for b in game.window.environment.room.water_bodies if str(getattr(b.entity, "mesh_name", "")) == "Pond")
 
 
 def water(out: Path) -> dict[str, Any]:
@@ -349,15 +349,15 @@ def water(out: Path) -> dict[str, Any]:
     try:
         hd = game.window.hd2d_renderer
         body = _water_body(game)
-        bodies = game.window.water_bodies
+        bodies = game.window.environment.room.water_bodies
         game.window.water_time = hd.particles.time = 3.0
 
         def without() -> Any:
-            game.window.water_bodies = []
+            game.window.environment.room.water_bodies = []
             try:
                 return shot(game, x, y)
             finally:
-                game.window.water_bodies = bodies
+                game.window.environment.room.water_bodies = bodies
 
         dry = without()
         levels, pictures = {}, []
@@ -388,9 +388,9 @@ def water(out: Path) -> dict[str, Any]:
         player = _put(game, 25.0, 5.6)  # the player wades in, partly under its surface
         game.step(2)
         wading = shot(game, 25.0, 6.0)
-        game.window.water_bodies = []
+        game.window.environment.room.water_bodies = []
         no_water = shot(game, 25.0, 6.0)
-        game.window.water_bodies = bodies
+        game.window.environment.room.water_bodies = bodies
         cx, cy = study.SIZE[0] // 2, study.SIZE[1] // 2
         box = (cx - 40, cy - 90, cx + 40, cy + 50)
         report["player_feet_m"] = round(player.mesh_entity_data["elevation"] / PX, 3)

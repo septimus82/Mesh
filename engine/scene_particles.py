@@ -760,13 +760,14 @@ class ParticleLayer:
             self._draw(vp, boxes, (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (1.0, 1.0, 1.0), flat=True, bounds=self.bounds)
 
 
-# --- a 2D room's particles (window.scene_particles); an HD-2D room's belong to its renderer --------------------------
+# --- a 2D room's particles (its environment's: engine.environment); an HD-2D room's belong to its renderer --------------------
 
 def configure(window: Any, settings: Any, scene: Any = None) -> None:
     """Called while a room loads, after its HD-2D renderer (if any): a 2D room that asks for particles gets a layer."""
     release(window)
-    window.scene_particles_error = None
-    window.scene_particles_notice = None
+    room = environment_of(window).room
+    room.particles_error = None
+    room.particles_notice = None
     settings = settings if isinstance(settings, dict) else {}
     raw = settings.get("particles")
     try:
@@ -779,7 +780,7 @@ def configure(window: Any, settings: Any, scene: Any = None) -> None:
             wind = parse_wind(settings.get("wind"))
         except WindError as exc:
             wind = None
-            window.scene_particles_notice = f"This room's wind is set aside ({exc}): its weather falls in still air."
+            room.particles_notice = f"This room's wind is set aside ({exc}): its weather falls in still air."
             from engine.logging_tools import get_logger  # noqa: PLC0415
 
             get_logger(__name__).warning("[Mesh][Particles] this room's wind is set aside: %s", exc)
@@ -787,8 +788,8 @@ def configure(window: Any, settings: Any, scene: Any = None) -> None:
         if indoor and any(e.preset in PRECIPITATION for e in effects):
             # Milestone 18B: rain and snow fall outdoors; an indoor room keeps only what else it asks for (leaves)
             gone = sorted({e.preset for e in effects if e.preset in PRECIPITATION}, key=PRECIPITATION.index)
-            window.scene_particles_notice = (f"This room is indoors (weather_exposure), so its {' and '.join(gone)} "
-                                             f"{'is' if len(gone) == 1 else 'are'} not shown.")
+            room.particles_notice = (f"This room is indoors (weather_exposure), so its {' and '.join(gone)} "
+                                     f"{'is' if len(gone) == 1 else 'are'} not shown.")
             effects = tuple(e for e in effects if e.preset not in PRECIPITATION)
         renderer = getattr(window, "hd2d_renderer", None)
         if renderer is not None:
@@ -796,11 +797,11 @@ def configure(window: Any, settings: Any, scene: Any = None) -> None:
         elif effects and getattr(window, "ctx", None) is not None:
             import engine.optional_arcade as optional_arcade  # noqa: PLC0415
 
-            window.scene_particles = ParticleLayer(window.ctx, effects, gl=optional_arcade.arcade.gl,
-                                                   bounds=room_bounds_2d(settings, scene))
+            room.particles = ParticleLayer(window.ctx, effects, gl=optional_arcade.arcade.gl,
+                                           bounds=room_bounds_2d(settings, scene))
         refresh(window)  # (shown by its flags from its first frame)
     except Exception as exc:  # bad settings, or a driver that can't build them: the room still loads, without them
-        window.scene_particles_error = str(exc)
+        room.particles_error = str(exc)
         from engine.logging_tools import get_logger  # noqa: PLC0415
 
         get_logger(__name__).error("[Mesh][Particles] this room's particles are off: %s", exc)
@@ -814,7 +815,7 @@ def refresh(window: Any) -> None:
     loaded, a flag set by a script: all seen here, nothing stored. The rain heard follows (engine.sound_emitters: the
     rain sound's loudness is the rain shown). Presentation only: nothing in the game reads it."""
     renderer = getattr(window, "hd2d_renderer", None)
-    layer = getattr(renderer, "particles", None) if renderer is not None else getattr(window, "scene_particles", None)
+    layer = getattr(renderer, "particles", None) if renderer is not None else environment_of(window).room.particles
     if layer is None or not layer.gate_flags:
         return
     from engine.hd2d.runtime import flag_reader  # noqa: PLC0415
@@ -846,10 +847,11 @@ def room_bounds_2d(settings: dict, scene: Any) -> tuple[float, float, float, flo
 
 
 def release(window: Any) -> None:
-    layer = getattr(window, "scene_particles", None)
-    if layer is not None:
-        layer.release()
-    window.scene_particles = None
+    """Free a 2D room's weather layer (its GPU objects): before the next room is built, and as the window closes."""
+    room = environment_of(window).room
+    if room.particles is not None:
+        room.particles.release()
+    room.particles = None
 
 
 def follow_clock(window: HasEnvironment) -> None:
@@ -857,14 +859,14 @@ def follow_clock(window: HasEnvironment) -> None:
     HD-2D room's renderer's) is drawn at the room's ``room_time``, so it starts afresh with each room and stops while
     the clock does."""
     renderer = getattr(window, "hd2d_renderer", None)
-    layer = getattr(renderer, "particles", None) if renderer is not None else getattr(window, "scene_particles", None)
+    layer = getattr(renderer, "particles", None) if renderer is not None else environment_of(window).room.particles
     if layer is not None:
         layer.time = environment_of(window).room_time
 
 
 def draw_2d(window: Any) -> None:
     """A 2D room's particles, with the world camera in use (its projection and view)."""
-    layer = getattr(window, "scene_particles", None)
+    layer = environment_of(window).room.particles
     if layer is None:
         return
     if layer.bounds is None:  # a map from its own file: its size is known once it has loaded

@@ -294,7 +294,7 @@ def interior(out: Path) -> dict[str, Any]:
             dry = game.draw().convert("RGB")
             changed = sum(1 for p, q in zip(wet.getdata(), dry.getdata()) if p != q)
             report[exposure] = {"particle_pixels": changed, "layer": hd.particles is not None,
-                                "notice": game.window.scene_particles_notice}
+                                "notice": game.window.environment.room.particles_notice}
             wet.save(out / f"interior_{exposure}.png")
         finally:
             game.close()

@@ -1093,15 +1093,16 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             from engine.hd2d.runtime import release  # noqa: PLC0415
 
             release(self)
-        if getattr(self, "scene_particles", None) is not None:  # a 2D room's particles: likewise
+        room = environment_of(self).room  # (the room shown's own environment: engine.environment)
+        if room.particles is not None:  # a 2D room's particles: likewise
             from engine.scene_particles import release as release_particles  # noqa: PLC0415
 
             release_particles(self)
-        if getattr(self, "scene_water", None) is not None:  # a 2D room's water: likewise
+        if room.water is not None:  # a 2D room's water: likewise
             from engine.water import release as release_water  # noqa: PLC0415
 
             release_water(self)
-        if getattr(self, "surface_marks", None) is not None:  # footstep marks' layer: likewise
+        if room.marks is not None:  # footstep marks' layer: likewise
             from engine.surface_fx import release as release_surface_fx  # noqa: PLC0415
 
             release_surface_fx(self)
