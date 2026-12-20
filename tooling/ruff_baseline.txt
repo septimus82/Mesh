@@ -689,8 +689,6 @@ mesh_cli/stamps.py: E501 Line too long (165 > 160)
 mesh_cli/stamps.py: E501 Line too long (165 > 160)
 mesh_cli/stamps.py: E501 Line too long (195 > 160)
 mesh_cli/verify_steps/pipeline.py: F402 Import `field` from line <line> shadowed by loop variable
-mesh_cli/verify_steps/pipeline.py: F841 Local variable `steps` is assigned to but never used
-mesh_cli/verify_steps/pipeline.py: I001 Import block is un-sorted or un-formatted
 mesh_cli/verify_steps/pipeline.py: I001 Import block is un-sorted or un-formatted
 mesh_cli/verify_steps/pipeline.py: I001 Import block is un-sorted or un-formatted
 mesh_cli/verify_steps/pipeline.py: I001 Import block is un-sorted or un-formatted

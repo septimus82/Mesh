@@ -529,9 +529,12 @@ lives and who owns each decision.
 - **Start here:** `mesh_cli.legacy.registry` (the command registry), `mesh_cli.legacy.dispatch`,
   `mesh_cli.verify_steps.pipeline`. Called from outside: `mesh_cli.main.main`,
   `mesh_cli.legacy.registry.register_commands`, `mesh_cli.verify_steps.pipeline.run_verify_steps`.
+- **verify-all's steps:** the step table `pipeline.STEPS` (their order and exit policy), one function per step, and one
+  runner, `run_verify_steps`, that owns the skip-after-failure and exit-code rules (T3e). To add a step: add a row and
+  its function.
 - **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 11 (TD4).
-- **Known split ownership:** `engine.tooling` and `mesh_cli` import each other (A-09, T3f). `run_verify_steps` is one
-  function (T3e). The CLI's project is the cwd plus `MESH_REPO_ROOT`.
+- **Known split ownership:** `engine.tooling` and `mesh_cli` import each other (A-09, T3f). The CLI's project is the
+  cwd plus `MESH_REPO_ROOT`.
   - Ownership unclear: T1c / TD4. `engine.tooling_runtime.entity_persist` and `engine.tooling_runtime.capture_persist`
     are the runtime's room writers (the game, the console and capture modes save rooms through them), mapped here only
     because their package is; T1c guards them, TD4 decides their home.
