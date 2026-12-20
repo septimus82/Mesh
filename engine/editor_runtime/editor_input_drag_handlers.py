@@ -180,7 +180,7 @@ def handle_mouse_release(controller: EditorController, x: float, y: float, butto
         light = lights[controller.lights_selection]
         new_pos = (float(light.get("x", 0.0)), float(light.get("y", 0.0)))
         if new_pos != controller.lights_original_pos:
-            controller._push_command(
+            controller.lights.push_light_cmd(
                 {
                     "type": "MoveLight",
                     "index": controller.lights_selection,
@@ -202,7 +202,7 @@ def handle_mouse_release(controller: EditorController, x: float, y: float, butto
                 pt_idx = controller.occluder_vertex_selection
                 cmd = controller._build_move_occluder_cmd(occ_idx, pt_idx, start, end)
                 if cmd is not None:
-                    controller._push_command({"type": "EditOccluder", "cmd": {"kind": cmd.kind, "payload": cmd.payload}})
+                    controller.lights.push_occluder_cmd(cmd)
                     controller._sync_occluders_runtime()
         controller.occluder_drag_origin = None
         return True
