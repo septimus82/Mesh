@@ -40,6 +40,11 @@ _ALLOWED_ENGINE_IMPORTS = {
     "engine.project_ops_environment": {"engine.project_ops_base", "engine.water", "engine.fire", "engine.sound_emitters",
                                        "engine.scene_particles", "engine.wind", "engine.lighting.flicker",
                                        "engine.surface_fx"},  # (_check_behaviour_config's SurfaceFX check)
+    "engine.project_ops_hd2d": {"engine.project_ops_base", "engine.project_ops_environment", "engine.player_identity",
+                                "engine.project_context", "engine.hd2d.river", "engine.hd2d.settings",
+                                "engine.hd2d.terrain", "engine.hd2d.scatter", "engine.hd2d.motion", "engine.hd2d.dof",
+                                "engine.hd2d.post", "engine.hd2d.haze", "engine.hd2d.bloom", "engine.hd2d.backdrop",
+                                "engine.hd2d.glb", "engine.paths", "engine.water"},
 }
 _OP_MODULES = sorted(f"engine.{info.name}" for info in pkgutil.iter_modules(engine.__path__)
                      if info.name.startswith("project_ops_"))
@@ -93,7 +98,7 @@ def _source(module: str) -> str:
 
 
 def test_the_op_modules_are_found() -> None:
-    assert {"engine.project_ops_base", "engine.project_ops_environment"} <= set(_OP_MODULES)
+    assert {"engine.project_ops_base", "engine.project_ops_environment", "engine.project_ops_hd2d"} <= set(_OP_MODULES)
 
 
 @pytest.mark.parametrize("module", _OP_MODULES)

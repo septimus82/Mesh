@@ -129,7 +129,7 @@ SITES = [
     ("engine/project_ops.py", "box = player_box(player or primary_player_payload(entities(scene)))"),
     ("engine/project_ops.py", 'return None if player is None or player.get("prefab_id") else player'),
     ("engine/project_ops.py", "if is_player_payload(entity):  # picture by the edge)"),
-    ("engine/project_ops.py", "elif is_player_payload(e):  # (stored, or as editors see it)"),
+    ("engine/project_ops_hd2d.py", "elif is_player_payload(e):  # (stored, or as editors see it)"),
     ("engine/hd2d/starter_village.py", "if is_player_payload(e))"),
     ("engine/hd2d/starter_village.py", "if is_player_payload(e):\n"),
     ("engine/project_templates.py", 'player = next(e for e in village["entities"] if is_player_payload(e))'),
