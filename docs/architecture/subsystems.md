@@ -172,9 +172,9 @@ lives and who owns each decision.
 - **Owns:** named, validated edits to project documents, with undo, and applying them as one transaction for Studio,
   MCP and the CLI.
 - **Start here:** `engine.authoring`, `engine.authoring_session`, `engine.studio_project`, `engine.project_ops`,
-  `engine.project_ops_base`, `engine.project_ops_environment`. Called from outside: `engine.authoring.apply`,
-  `engine.authoring.operations`, `engine.authoring_session.open_project`, `engine.authoring_session.apply`,
-  `engine.studio_project.Project`.
+  `engine.project_ops_base`, `engine.project_ops_environment`, `engine.project_ops_hd2d`. Called from outside:
+  `engine.authoring.apply`, `engine.authoring.operations`, `engine.authoring_session.open_project`,
+  `engine.authoring_session.apply`, `engine.studio_project.Project`.
 - **Where an op goes (T3c):** `engine.project_ops` is the permanent op namespace: `authoring` (by `getattr` over
   `EDIT_OPS`), Studio, tools and tests read `ops.<name>`. The op modules are `engine.project_ops` and every
   `engine.project_ops_*` module; each op module's names are re-exported from `engine.project_ops` as the same
@@ -182,9 +182,14 @@ lives and who owns each decision.
   refuse), the `_UNSET` default, entity lookup, id allocation and its #462 R3 scoping, `in_project`, and reading an
   entity's behaviour config and show-when rule. It imports no other op module. `engine.project_ops_environment`
   holds the room's 2D environment ops (weather, water, fire, sound, light and wind). It imports no op module but the
-  base; otherwise only its features' own modules, lazily (`engine.water`, `engine.fire`, ...). A new op is written in
-  the op module that owns it, re-exported from `engine.project_ops` with a `name as name` line, classified in
-  `authoring.EDIT_OPS` or `NOT_EDITS`, and given its line in docs/capabilities.md. No op module imports
+  base; otherwise only its features' own modules, lazily (`engine.water`, `engine.fire`, ...).
+  `engine.project_ops_hd2d` holds the room's `settings.hd2d` ops (structures, rivers and waterfalls, decoration
+  motion, the look, camera, sun and shadows, terrain and scatter). It imports no op module but the base and
+  `engine.project_ops_environment` (`water_of`, `rgb`); otherwise only `engine.player_identity`,
+  `engine.project_context` and, lazily, the `engine.hd2d` modules, `engine.paths` and `engine.water`. Making and
+  growing an HD-2D room stays in `engine.project_ops`. A new op is written in the op module that owns it,
+  re-exported from `engine.project_ops` with a `name as name` line, classified in `authoring.EDIT_OPS` or
+  `NOT_EDITS`, and given its line in docs/capabilities.md. No op module imports
   `engine.project_ops` (its import cycle). `tests/test_project_ops_modules.py` and
   `tests/test_authoring_read_only_ops.py` check this.
 - **Depends on:** `runtime` and below. Upward today: cli_verify 13 (T2c: the plan executor runs `engine.tooling`
@@ -459,7 +464,8 @@ lives and who owns each decision.
   Hot loops that write the same convention out keep their own copy: tests/test_hd2d_placement.py runs each at turns
   below 0 and past 360 (none a multiple of 90), on points off both model axes, and checks it places what
   `place_point` places (scatter_layer's sprite parts and vertex loop, compiled from their own source; scatter's
-  footprint and drawn-shape tests and project_ops' footprint centres and "way onto" spots, through `scatter_context`;
+  footprint and drawn-shape tests and `engine.project_ops_hd2d`'s footprint centres and "way onto" spots, through
+  `scatter_context`;
   world's turned wall). An AST check keeps any other clamped cosine (`max(<number>, cos(...))`) or
   `radians(<x>.rotation)` out of engine/; the one exception is engine/water.py turning a pond by its own
   `water.rotation` / `w.rotation`.
@@ -468,6 +474,8 @@ lives and who owns each decision.
   Its 17 names stay importable from `engine.hd2d.renderer` as the same objects through TD4
   (tests/test_hd2d_camera_module.py).
 - **Known split ownership:** Studio, mesh_net and tooling read its 6 `window.hd2d_*` status strings by name.
+- **Authoring:** a room's `settings.hd2d` ops are in `engine.project_ops_hd2d` (`authoring`, T3c), each the document
+  edit around this subsystem's parser. A new `settings.hd2d` key has its parser in `engine.hd2d.*` and its op there.
 - **Do not:** add a `settings.hd2d` key without its line in docs/capabilities.md.
 
 ## 2D rendering, lighting & post (`render2d`)
