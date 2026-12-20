@@ -15,10 +15,8 @@ import json
 import math
 import posixpath
 import re
-from contextlib import contextmanager
-from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Collection, Iterable, Iterator
+from typing import Any, Collection, Iterable
 
 from engine import project_context
 from engine.ai_ops import build_prefab_entity_definition
@@ -32,11 +30,40 @@ from engine.pathfinding.nav_grid import NavGrid, build_nav_grid_from_scene_paylo
 from engine.physics_model import Aabb
 from engine.physics_runtime import footprint
 from engine.player_identity import is_player_payload, primary_player_payload
-from engine.scene_loader import SceneLoader
+
+# The op contract (T3c S1) lives in engine.project_ops_base. engine.project_ops is the permanent op namespace: it
+# re-exports every name there as the same object, for callers and for this module's own ops.
+from engine.project_ops_base import _LOADER as _LOADER
+from engine.project_ops_base import _PLAYERS as _PLAYERS
+from engine.project_ops_base import _RETIRED as _RETIRED
+from engine.project_ops_base import _ROOM as _ROOM
+from engine.project_ops_base import _SCOPE as _SCOPE
+from engine.project_ops_base import _UNSET as _UNSET
+from engine.project_ops_base import Doc as Doc
+from engine.project_ops_base import OpError as OpError
+from engine.project_ops_base import _behaviour_config as _behaviour_config
+from engine.project_ops_base import _checked as _checked
+from engine.project_ops_base import _drop_behaviour as _drop_behaviour
+from engine.project_ops_base import _had as _had
+from engine.project_ops_base import _number as _number
+from engine.project_ops_base import _put_show_when as _put_show_when
+from engine.project_ops_base import _retired_here as _retired_here
+from engine.project_ops_base import _schema_problem as _schema_problem
+from engine.project_ops_base import entities as entities
+from engine.project_ops_base import entity_behaviours as entity_behaviours
+from engine.project_ops_base import entity_ref as entity_ref
+from engine.project_ops_base import find_entity as find_entity
+from engine.project_ops_base import in_project as in_project
+from engine.project_ops_base import in_room as in_room
+from engine.project_ops_base import retired_ids as retired_ids
+from engine.project_ops_base import scene_errors as scene_errors
+from engine.project_ops_base import scoped_id as scoped_id
+from engine.project_ops_base import show_when as show_when
+from engine.project_ops_base import slug as slug
+from engine.project_ops_base import unique_entity_id as unique_entity_id
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
 
-Doc = dict[str, Any]
 _LOG = get_logger(__name__)
 
 DOOR_SPRITE = "assets/sprites/door.png"
@@ -57,83 +84,7 @@ STARTER_GRASS, STARTER_FLOOR, STARTER_WALL = 1, 5, 9  # gids in the starter tile
 ARRIVAL_OFFSET = (0.0, -96.0)
 
 
-class OpError(ValueError):
-    """The operation was rejected; ``str(err)`` is a user-facing reason."""
-
-
-# --- lookup ---------------------------------------------------------------------------------
-
-
-def entities(scene: Doc) -> list[Doc]:
-    return [e for e in scene.get("entities") or [] if isinstance(e, dict)]
-
-
-def find_entity(scene: Doc, entity_id: str) -> Doc:
-    for entity in entities(scene):
-        if entity.get("id") == entity_id:
-            return entity
-    raise OpError(f"There is no object with id '{entity_id}' in this room.")
-
-
-def entity_ref(scene: Doc, ref: Any) -> str:
-    """The id of the object ``ref`` names: its id, or its name when exactly one object has it."""
-    text = str(ref or "").strip()
-    if any(e.get("id") == text for e in entities(scene)):
-        return text
-    named = [e for e in entities(scene) if e.get("name") == text]
-    if len(named) == 1 and named[0].get("id"):
-        return str(named[0]["id"])
-    if len(named) > 1:
-        raise OpError(f"{len(named)} objects are called '{text}'; use an id.")
-    raise OpError(f"There is no object '{text}' in this room.")
-
-
-_RETIRED: ContextVar[Collection[str]] = ContextVar("mesh_retired_entity_ids", default=frozenset())
-_ROOM: ContextVar[str | None] = ContextVar("mesh_editing_room", default=None)
-_PLAYERS: ContextVar[Collection[str]] = ContextVar("mesh_editing_room_players", default=frozenset())
-_SCOPE = "\x1f"  # (#462 R3: between a scoped id's parts, never in an id Mesh makes)
-
-
-@contextmanager
-def in_project(root: Path) -> Iterator[None]:
-    """Alias of ``project_context.editing``: while editing the project at ``root`` (#391, #623), files its rooms name
-    (a structure's model) are read from it, not from whatever project the process's own folder is in."""
-    with project_context.editing(root):
-        yield
-
-
-@contextmanager
-def retired_ids(ids: Collection[str]) -> Iterator[None]:
-    """While editing, new objects' ids avoid ``ids`` too (#462 S1-ID): Mesh Studio passes every id an object has had
-    this session (its live set: ids an edit makes count at once, even later in the same batch), so an object deleted
-    and another placed on its spot never share an id, and an AI's proposal about the first can't land on the second."""
-    token = _RETIRED.set(ids)
-    try:
-        yield
-    finally:
-        _RETIRED.reset(token)
-
-
-@contextmanager
-def in_room(key: str, players: Collection[str] = ()) -> Iterator[None]:
-    """While editing the room ``key`` (#462 R3): the structures, rivers and conversation lines made in it avoid the ids
-    their kind had there this session (``retired_ids`` holds them as ``scoped_id``s). Mesh Studio's edits (an edit of
-    a room, each change of an AI's batch) say which room; an edit that doesn't retires nothing of theirs.
-    ``players``: the room's objects that are the shared player, whose conversation is one in every room
-    (``player_line_ids``)."""
-    token, players_token = _ROOM.set(key), _PLAYERS.set(frozenset(players))
-    try:
-        yield
-    finally:
-        _PLAYERS.reset(players_token)
-        _ROOM.reset(token)
-
-
-def scoped_id(kind: str, room: str, *parts: str) -> str:
-    """An id with what it is unique among (#462 R3): a structure's or river's in its room, a conversation line's in its
-    room and object (its conversation): ``"structure", room, id``; ``"river", room, id``; ``"line", room, object, id``.
-    Two conversations both have a ``line_2``; two rooms both have a ``river``."""
-    return _SCOPE.join((kind, room, *parts))
+# --- id collection (#462 R3; the id scoping itself is engine.project_ops_base's) ----------------
 
 
 def scoped_ids(room_key: str, scene: Doc) -> set[str]:
@@ -157,19 +108,6 @@ def player_line_ids(definition: Doc | None) -> set[str]:
     return {_SCOPE.join(("player-line", str(node))) for node in nodes} if isinstance(nodes, dict) else set()
 
 
-def _had(prefix: str) -> set[str]:
-    return {r[len(prefix):] for r in _RETIRED.get() if isinstance(r, str) and r.startswith(prefix)}
-
-
-def _retired_here(kind: str, *scope: str) -> set[str]:
-    """The ids things of ``kind`` have had this session in the room being edited (and ``scope`` in it: a line's
-    object): none, outside Mesh Studio's edits."""
-    room = _ROOM.get()
-    if room is None:
-        return set()
-    return _had(scoped_id(kind, room, *scope) + _SCOPE)
-
-
 def _lines_had(entity_id: str) -> set[str]:
     """The line ids ``entity_id``'s conversation had this session: the shared player's in any room, another object's
     in this room; none, outside Mesh Studio's edits."""
@@ -178,58 +116,6 @@ def _lines_had(entity_id: str) -> set[str]:
     if entity_id in _PLAYERS.get():
         return _had("player-line" + _SCOPE)
     return _retired_here("line", entity_id)
-
-
-def unique_entity_id(scene: Doc, base: str) -> str:
-    """``base`` (an id made from the room, type and spot), or ``base_2``, ``base_3``...: the first no object here has,
-    nor any id ``retired_ids`` names."""
-    taken, retired = {e.get("id") for e in entities(scene)}, _RETIRED.get()
-    candidate, n = base, 2
-    while candidate in taken or candidate in retired:
-        candidate = f"{base}_{n}"
-        n += 1
-    return candidate
-
-
-def slug(text: str) -> str:
-    value = re.sub(r"[^a-z0-9]+", "_", str(text).lower()).strip("_")
-    return value or "room"
-
-
-# --- validation -----------------------------------------------------------------------------
-
-_LOADER = SceneLoader()
-
-
-def scene_errors(scene: Doc) -> list[str]:
-    report = _LOADER.validate_scene(_LOADER.apply_scene_defaults(copy.deepcopy(scene)))
-    return list(report.errors)
-
-
-def _schema_problem(scene: Doc) -> str | None:
-    """Why the runtime's strict scene schema would refuse ``scene`` (None if it accepts it)."""
-    from engine.schema_validation import SchemaValidationError, validate  # noqa: PLC0415
-
-    try:
-        validate(scene, "scene.schema.json", "scene")
-    except SchemaValidationError as exc:
-        return str(exc)
-    return None
-
-
-def _checked(before: Doc, after: Doc) -> Doc:
-    """Reject an edit that introduces validation errors the scene didn't already have.
-
-    Two checks: the scene loader's (lenient, content-aware) and the strict scene schema the
-    runtime loads with. Without the second, an edit could save a room that then fails to load.
-    """
-    new = [e for e in scene_errors(after) if e not in set(scene_errors(before))]
-    if new:
-        raise OpError(new[0])
-    problem = _schema_problem(after)
-    if problem and _schema_problem(before) is None:
-        raise OpError(f"That would make the room unloadable: {problem}")
-    return after
 
 
 # --- entities -------------------------------------------------------------------------------
@@ -346,15 +232,6 @@ def _fields(behaviour: str) -> dict[str, Doc]:
     if info is None:
         raise OpError(f"Unknown behaviour '{behaviour}'.")
     return {f["name"]: f for f in info.config_fields}
-
-
-def entity_behaviours(entity: Doc) -> list[str]:
-    names = []
-    for entry in entity.get("behaviours") or []:
-        name = entry if isinstance(entry, str) else (entry.get("type") if isinstance(entry, dict) else None)
-        if name:
-            names.append(str(name))
-    return names
 
 
 # Settings a behaviour works out itself when they are not set, so add_behaviour never writes their defaults (#651):
@@ -669,7 +546,6 @@ def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_
     })
 
 
-
 def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> tuple[float, float]:
     """Where a player coming through the door appears: the nearest spot on the map where the player's collider
     is clear of walls and solid objects, below the door first, then above, right and left, 96 px away and then a
@@ -964,8 +840,6 @@ def with_tileset(map_doc: Doc, map_project_path: str, tileset_project_path: str,
 # the runtime's existing data: Animator clips, the Dialogue graph, ConditionalActivator,
 # PictureByFlags, components.collider and TriggerVolume.
 # =============================================================================================
-
-_UNSET: Any = object()
 
 
 # --- environmental particles (Milestone 18A) ---------------------------------------------------------------------
@@ -1916,34 +1790,6 @@ def counter_steps(value: Any) -> dict[str, float]:
     return out
 
 
-def _number(value: Any, what: str, low: float, high: float) -> float:
-    try:
-        number = float(value)
-    except (TypeError, ValueError) as exc:
-        raise OpError(f"{what} must be a number.") from exc
-    if not low <= number <= high:
-        raise OpError(f"{what} must be between {low:g} and {high:g}.")
-    return number
-
-
-def _behaviour_config(entity: Doc, behaviour: str, *, create: bool) -> Doc | None:
-    """The config of one behaviour on ``entity`` (adding the behaviour if ``create``)."""
-    if behaviour not in entity_behaviours(entity):
-        if not create:
-            return None
-        entity.setdefault("behaviours", []).append(behaviour)
-    root = entity.setdefault("behaviour_config", {})
-    config: Doc = root.get(behaviour) if isinstance(root.get(behaviour), dict) else {}
-    root[behaviour] = config
-    return config
-
-
-def _drop_behaviour(entity: Doc, behaviour: str) -> None:
-    entity["behaviours"] = [b for b in entity.get("behaviours") or []
-                            if (b if isinstance(b, str) else (b or {}).get("type")) != behaviour]
-    (entity.get("behaviour_config") or {}).pop(behaviour, None)
-
-
 # --- objects and pictures ---------------------------------------------------------------------
 
 
@@ -2552,14 +2398,6 @@ def set_start_rules(scene: Doc, entity_id: str, rules: list[Doc]) -> Doc:
 
 
 # --- conditions and changing state ------------------------------------------------------------
-
-
-def show_when(entity: Doc) -> tuple[list[str], list[str]]:
-    """``(flags that must be set, flags that must be clear)`` for the object to be there."""
-    config = (entity.get("behaviour_config") or {}).get("ConditionalActivator")
-    if "ConditionalActivator" not in entity_behaviours(entity) or not isinstance(config, dict):
-        return [], []
-    return list(config.get("require_flags") or config.get("flags") or []), list(config.get("forbid_flags") or [])
 
 
 def set_show_when(scene: Doc, entity_id: str, require: Any, forbid: Any) -> Doc:
@@ -3821,14 +3659,6 @@ def unique_structure_id(scene: Doc, base: str) -> str:
         candidate = f"{base}_{n}"
         n += 1
     return candidate
-
-
-def _put_show_when(entry: Doc, show_when: Any) -> None:
-    """Set (or, for None / ``{}``, clear) a structure's ``show_when``; its shape is checked by ``parse_hd2d`` after."""
-    if show_when is None or show_when == {}:
-        entry.pop("show_when", None)
-    else:
-        entry["show_when"] = copy.deepcopy(show_when)
 
 
 def place_structure(scene: Doc, model: str, x: float, y: float, elevation: float = 0.0, rotation: float = 0.0,

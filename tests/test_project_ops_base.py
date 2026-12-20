@@ -1,12 +1,12 @@
 """The op contract every project op shares (T3c S1): what an edit may refuse, entity lookup, id allocation and
-#462 R3 id scoping, and room-key slugs. Written against ``engine.project_ops``; T3c PR-1 switches the import to
-``engine.project_ops_base``, where these move."""
+#462 R3 id scoping, and room-key slugs. Tested where they are defined, ``engine.project_ops_base``
+(``engine.project_ops`` re-exports them as the same objects)."""
 
 from __future__ import annotations
 
 import pytest
 
-from engine import project_ops as ops
+from engine import project_ops_base as ops
 
 pytestmark = pytest.mark.fast
 
