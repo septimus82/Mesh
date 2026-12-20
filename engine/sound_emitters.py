@@ -32,7 +32,8 @@ file (more copies of one sound add little but loudness). Their players are the a
 
 The rain's loudness follows the rain actually falling (``engine.water.rain_rate`` over the room's particle effects
 and which are on: what makes the ripples), the wind's follows the wind where the listener is (the room's
-``settings.wind`` with its gusts: ``engine.wind.speed_at``). Both ease (about a second), so rain that stops fades
+``settings.wind`` with its gusts: ``engine.wind.speed_at``, at the presentation clock the swaying plants use, so a gust
+is heard as it is seen, and held while the game is paused). Both ease (about a second), so rain that stops fades
 out, and a room entered with the same rain keeps the same loop playing (keys ``weather:rain``, ``weather:wind``).
 
 **Indoors** (``settings.weather_exposure: "indoor"``) no rain falls in the room (its rain effects are left out of its
@@ -71,6 +72,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from engine.environment import environment_of
 from engine.logging_tools import get_logger
 
 logger = get_logger(__name__)
@@ -281,7 +283,6 @@ class Soundscape:
     levels: dict[str, float] = field(default_factory=dict)  # "rain"/"wind": what they play at now
     sent: dict[str, tuple[float, str]] = field(default_factory=dict)  # "rain"/"wind": the volume and file last given
     headroom: float = 1.0  # the common scale (1: nothing scaled down)
-    time: float = 0.0
     room: str = ""
     player: Any = None  # the listener, found once per room
     updates: int = 0
@@ -440,7 +441,6 @@ def update(window: Any, dt: float) -> None:
     if audio is None or not isinstance(scape, Soundscape) or not getattr(audio, "scene_music", True):
         return
     dt = max(0.0, float(dt))
-    scape.time += dt
     scape.updates += 1
     for key in scape.stale:  # the last room's emitters that aren't here
         audio.stop_loop(key, fade_out_s=1.0)
@@ -505,7 +505,9 @@ def update(window: Any, dt: float) -> None:
     if weather.wind and scape.wind is not None and not scape.wind.calm:
         from engine.wind import speed_at  # noqa: PLC0415
 
-        speed = speed_at(lx / PX_PER_M, ly / PX_PER_M, scape.time, scape.wind)
+        # the gusts heard are the gusts seen: the wind field at the window's presentation clock (engine.environment),
+        # so they hold while the game is paused or over, as the plants do
+        speed = speed_at(lx / PX_PER_M, ly / PX_PER_M, environment_of(window).time, scape.wind)
         wind_target = min(1.0, speed / WIND_LOUD_AT) ** 0.7 * weather.wind_volume
     if outside:
         rain_target, wind_target = rain_target * INDOORS, wind_target * INDOORS

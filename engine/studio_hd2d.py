@@ -1906,22 +1906,10 @@ class Hd2dView:
         studio._rebuild()
         studio._say(said)
 
-    def advance_motion(self, delta_time: float) -> None:
-        """The room's decoration moves while editing, as in play (when its animation is on)."""
-        renderer = self.renderer
-        if renderer is not None and renderer.moving:  # (or a campfire burns: Milestone 23B)
-            renderer.advance_motion(delta_time)
-
     def toggle_weather(self) -> None:
         self.weather = not self.weather
         self.studio._say(f"Weather preview {'on' if self.weather else 'off'}.")
         self.studio._rebuild()
-
-    def advance_weather(self, delta_time: float) -> None:
-        """The previewed weather moves while editing (nothing else of the game runs)."""
-        renderer = self.renderer
-        if self.weather and renderer is not None and renderer.particles is not None:
-            renderer.particles.update(delta_time)
 
     # ------------------------------------------------------------------ weather particles (Milestone 23C)
     WEATHER_UNITS = {"rain": "drops", "snow": "snowflakes", "wind": "leaves"}

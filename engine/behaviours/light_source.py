@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import math
-import random
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
     pass
 
-from ..lighting.flicker import FlickerNoise, apply_light_flicker
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -130,94 +127,3 @@ class LightSource(Behaviour):
                 shafts_noise_speed=float(self.config.get("shafts_noise_speed", 0.08)),
                 shafts_noise_amount=float(self.config.get("shafts_noise_amount", 0.15)),
             )
-        self._base_radius = float(self.config.get("radius", 160.0))
-        self._flicker_enabled = bool(self.config.get("flicker_enabled", False))
-        self._flicker_amount = max(0.0, float(self.config.get("flicker_amount", 0.0)))
-        self._flicker_speed = max(0.0, float(self.config.get("flicker_speed", 5.0)))
-        self._flicker_phase = 0.0
-        self._uses_manager_flicker = bool(self._light_handle and self._flicker_enabled)
-        self._legacy_flicker_time = 0.0
-        self._legacy_flicker_noise: FlickerNoise | None = None
-        self._legacy_flicker_seed: int | None = None
-
-    def _legacy_flicker_seed_value(self) -> int | None:
-        if "flicker_seed" not in self._explicit_params:
-            return None
-        raw = self.config.get("flicker_seed")
-        if raw is None:
-            return None
-        try:
-            return int(raw)
-        except (TypeError, ValueError):
-            return None
-
-    def _legacy_base_color(self) -> tuple[int, int, int, int]:
-        handle = self._light_handle
-        base = getattr(handle, "base_color", None) if handle is not None else None
-        if isinstance(base, (tuple, list)) and len(base) >= 3:
-            r = int(round(base[0]))
-            g = int(round(base[1]))
-            b = int(round(base[2]))
-            a = int(round(base[3])) if len(base) >= 4 else 255
-            return (
-                max(0, min(255, r)),
-                max(0, min(255, g)),
-                max(0, min(255, b)),
-                max(0, min(255, a)),
-            )
-        return (255, 255, 255, 255)
-
-    def update(self, dt: float) -> None:  # noqa: D401
-        """Update light flicker animation."""
-        if self._uses_manager_flicker:
-            return
-        if not (self._flicker_enabled and self._light_handle and self._flicker_amount > 0.0 and self._flicker_speed > 0.0):
-            return
-        seed_value = self._legacy_flicker_seed_value()
-        if seed_value is not None:
-            if self._legacy_flicker_seed != seed_value:
-                self._legacy_flicker_seed = seed_value
-                self._legacy_flicker_noise = FlickerNoise(seed_value)
-                self._legacy_flicker_time = 0.0
-            self._legacy_flicker_time += float(dt)
-            noise = self._legacy_flicker_noise
-            if noise is None:
-                return
-            radius, color = apply_light_flicker(
-                base_radius=self._base_radius,
-                base_color=self._legacy_base_color(),
-                noise=noise,
-                time_s=self._legacy_flicker_time,
-                speed=self._flicker_speed,
-                amount=self._flicker_amount,
-                radius_px=self.config.get("flicker_radius_px"),
-                intensity=self.config.get("flicker_intensity"),
-            )
-        else:
-            if self._legacy_flicker_seed is not None:
-                self._legacy_flicker_seed = None
-                self._legacy_flicker_noise = None
-                self._legacy_flicker_time = 0.0
-            self._flicker_phase += float(dt) * self._flicker_speed * 2.0 * math.pi
-            sine_component = math.sin(self._flicker_phase)
-            jitter_component = random.uniform(-1.0, 1.0)
-            blend = sine_component * 0.5 + jitter_component * 0.5
-            radius = max(0.0, self._base_radius + blend * self._flicker_amount)
-            color = None
-        light = getattr(self._light_handle, "light", None)
-        if light is None:
-            return
-        if hasattr(light, "radius"):
-            try:
-                light.radius = radius
-            except Exception as exc:  # noqa: BLE001  # REASON: renderer-specific light objects can reject radius writes without breaking gameplay
-                if not getattr(self, "_mesh_light_radius_error_logged", False):
-                    print(f"[Mesh][LightSource] ERROR setting light radius: {exc}")
-                    setattr(self, "_mesh_light_radius_error_logged", True)
-        if color is not None and hasattr(light, "color"):
-            try:
-                light.color = color
-            except Exception as exc:  # noqa: BLE001  # REASON: renderer-specific light objects can reject color writes without breaking gameplay
-                if not getattr(self, "_mesh_light_color_error_logged", False):
-                    print(f"[Mesh][LightSource] ERROR setting light color: {exc}")
-                    setattr(self, "_mesh_light_color_error_logged", True)

@@ -95,6 +95,7 @@ from .constants import (
 from .cutscene_controller import CutsceneController
 from .day_night import DayNightCycle
 from .editor_controller import EditorModeController
+from .environment import EnvironmentState, environment_of
 from .events import MeshEvent, MeshEventBus
 from .fx_presets import build_fx_preset_registry
 from .game_parts.audio_coordinator import init_audio_coordinator as _init_audio_coordinator
@@ -676,6 +677,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             detail = f"at {exc.json_pointer or '/'}: {exc.message}" if isinstance(exc, SchemaValidationError) else str(exc)
             self.cutscenes_error = f"cutscenes.json is set aside, so no cutscene plays: {detail}"
             logger.error("[Mesh][Cutscene] %s", self.cutscenes_error)
+        self.environment = EnvironmentState()  # the presentation clock (engine.environment); day_night keeps the hour
         self.lighting = LightManager(self, **_project_lighting(self.engine_config))
         _apply_project_ambient(self.lighting, self.engine_config)
         self.day_night = DayNightCycle(
@@ -777,6 +779,31 @@ class GameWindow(engine.optional_arcade.arcade.Window):
 
         return find_player(self)
 
+    # The environment clock's old window names (TD3-T3b compatibility, until TD4): a still picture pins them.
+    @property
+    def water_time(self) -> float:
+        """s: the room's clock as the water reads it (``self.environment.room_time``)."""
+        return environment_of(self).room_time
+
+    @water_time.setter
+    def water_time(self, value: float) -> None:
+        """Pins the room's clock (the water, the weather on its next frame, the footprints' ages) to ``value``."""
+        env = environment_of(self)
+        env.room_epoch = env.time - float(value)
+
+    @property
+    def motion_time(self) -> float:
+        """s: the presentation clock as the decoration's motion reads it (``self.environment.time``)."""
+        return environment_of(self).time
+
+    @motion_time.setter
+    def motion_time(self, value: float) -> None:
+        """Pins the presentation clock to ``value``; the room's clock keeps its reading (so the two can be pinned in
+        either order)."""
+        env = environment_of(self)
+        room = env.room_time
+        env.time = float(value)
+        env.room_epoch = env.time - room
 
     def run(self) -> None:
         """Start Arcade's main loop."""

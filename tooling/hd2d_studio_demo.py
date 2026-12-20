@@ -47,6 +47,7 @@ class StudioDriver:
         assert studio is not None, "a Studio project"
         self.studio = studio
         self.arcade = self.game.arcade
+        self._kept_advance: Any = None  # (engine.environment.advance while ``hold_clock`` holds the clock)
         self.advance()
 
     @property
@@ -224,8 +225,25 @@ show" on Ubuntu's CI, one line on Windows)."""
         ctx.gc()
         return {k: getattr(ctx.stats, k)[0] - getattr(ctx.stats, k)[1] for k in ("texture", "framebuffer", "program")}
 
+    def hold_clock(self) -> None:
+        """A still view from now on, so two pictures can be compared: the window's presentation clock
+        (engine.environment) no longer advances, so the decoration, the fires, the water and the weather stand still.
+        Undone by ``close``."""
+        from engine import environment
+
+        if self._kept_advance is None:
+            self._kept_advance = environment.advance
+            environment.advance = lambda window, delta_time: None
+
     def close(self) -> None:
-        self.game.close()
+        try:
+            self.game.close()
+        finally:
+            if self._kept_advance is not None:
+                from engine import environment
+
+                environment.advance = self._kept_advance
+                self._kept_advance = None
 
 
 def ops_structures(studio: Any) -> list[dict[str, Any]]:

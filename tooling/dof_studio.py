@@ -85,8 +85,7 @@ def studio(out: Path, *, export: bool = True) -> dict[str, Any]:
         _press(d, "Camera and sun...", lambda w: w.rect.left < 230)
         d.advance(2)
         report["panel_labels"] = [_flat(t) for t in d.labels() if "depth" in t.lower() or "Not shown" in t]
-        view = d.studio.hd2d  # (still: plants don't sway, fires don't burn, so two pictures can be compared)
-        view.advance_motion = view.advance_weather = lambda dt: None
+        d.hold_clock()  # (still: plants don't sway, fires don't burn, so two pictures can be compared)
         d.advance(2)
         plain_before = _world_pixels(d)
         report["editing_view_still"] = bool(np.array_equal(plain_before, _world_pixels(d)))

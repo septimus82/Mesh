@@ -396,7 +396,8 @@ without a line here.
   From game code: `window.audio.play_loop(key, path, volume=, pan=, pitch=)` (`pitch` 1.0 as recorded, 2.0 an
   octave up and twice as fast; asked again it changes) and `stop_loop(key)`. [audio.md](audio.md)
 - **Weather sounds** - rain as loud as it falls, wind as hard as it blows: `settings.weather_sounds`; room edit
-  `set_weather_sounds`; `indoors` hears the weather outside in an indoor room (quieter, not muffled).
+  `set_weather_sounds`; `indoors` hears the weather outside in an indoor room (quieter, not muffled). The wind's
+  gusts follow the picture's clock, so while paused its loudness holds.
 - **Limits** - no reverb or filters (a one-shot behind a wall plays its `*_muffled` file if the game has one); music
   and ambience loop without a gap (WAV everywhere, MP3 and OGG on Windows), but an MP3 holds about 40 ms of silence
   of its own: use WAV or OGG for loops. OGG on Windows needs Microsoft's codec extension. Sound plays on through

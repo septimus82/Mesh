@@ -257,7 +257,7 @@ class LightManager:
         self._static_lights: list[Any] = []
         self._dynamic_handles: list[DynamicLightHandle] = []
         self._static_count: int = 0
-        self._flicker_time: float = 0.0
+        self._flicker_time: float = 0.0  # s: the flicker's moment, as ``update`` last handed it (not a clock of its own)
         self._flicker_lights: list[_FlickerLightState] = []
         self.ambient_tint: tuple[int, int, int, int] = (255, 255, 255, 255)
         self.ambient_darkness_alpha: int | None = None
@@ -747,11 +747,12 @@ class LightManager:
             apply_flicker(state, self._flicker_time, bool(getattr(self, "reduced_flicker", False)))
         return handle
 
-    def update(self, dt: float) -> None:  # noqa: ARG002
+    def update(self, dt: float, now: float) -> None:  # noqa: ARG002
+        """Once a frame: the lights follow their owners, and flicker at ``now``, the window's presentation clock
+        (engine.environment ``time``, handed by the loop: it stops while the game is paused)."""
         if not self.enabled or self._layer is None:
             return
-        dt = max(0.0, float(dt))
-        self._flicker_time += dt
+        self._flicker_time = float(now)
         for handle in list(self._dynamic_handles):
             owner = handle.owner
             if owner is None:

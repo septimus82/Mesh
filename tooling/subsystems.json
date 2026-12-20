@@ -80,7 +80,7 @@
    "engine.scene_render_pipeline", "engine.camera_controller", "engine.text_draw", "engine.screen_pick",
    "engine.hit_flash_model", "engine.geometry_tools", "engine.particles", "engine.particles_core"]},
   {"name": "environment", "title": "Environment", "modules": [
-   "engine.water", "engine.wind", "engine.fire", "engine.day_night", "engine.surface_fx", "engine.scene_particles",
+   "engine.environment", "engine.water", "engine.wind", "engine.fire", "engine.day_night", "engine.surface_fx", "engine.scene_particles",
    "engine.fx_presets"]},
   {"name": "audio", "title": "Audio", "modules": [
    "engine.audio", "engine.audio_loop", "engine.sound_emitters", "engine.sound_occlusion",

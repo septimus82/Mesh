@@ -459,17 +459,22 @@ lives and who owns each decision.
 - **Start here:** `engine.lighting`, `engine.render_queue`, `engine.camera_controller`. Called from outside:
   `engine.lighting.LightManager`, `engine.camera_controller.CameraController`.
 - **Depends on:** `entities` and below. Upward today: hd2d 3 (T3b), runtime 1 (T2a).
-- **Known split ownership:** `LightManager`'s flicker clock is one of the 7 environment clocks (T3b).
+- **Known split ownership:** `LightManager`'s flicker reads the environment clock: its caller passes the time.
 
 ## Environment (`environment`)
 
 - **Owns:** water, wind, fire, scene particles, surface marks, day/night: the 2D half.
-- **Start here:** `engine.water`, `engine.scene_particles`, `engine.surface_fx`. Called from outside:
-  `engine.water.add_step`.
+- **Start here:** `engine.environment`, `engine.water`, `engine.scene_particles`, `engine.surface_fx`. Called from
+  outside: `engine.water.add_step`, `engine.environment.advance` / `enter_room`.
 - **Depends on:** `entities` and below. Upward today: hd2d 10, render2d 3, behaviours_events 1 (T3b).
 - **Ownership unclear: see slice T3b.** Features are split by renderer, not by feature: these modules, the HD-2D half
   in `hd2d` (`engine.hd2d.river`, `engine.hd2d.precipitation`, `engine.hd2d.motion`), and the authoring in
-  `engine.project_ops` sections (T3c). Per-room state sits on window attributes, and there are 7 clocks.
+  `engine.project_ops` sections (T3c). Per-room state sits on window attributes.
+- **One presentation clock:** `engine.environment` (`window.environment`). Each loop advances it once a frame after its
+  scene update: the game's tick (not while paused or over), Studio's edit view, the online client. `enter_room` restarts
+  its `room_time` when a room is built. The water, weather and footprints read `room_time`; the decoration's motion,
+  the 2D flicker and the wind heard read `time`. The day/night hour is gameplay and keeps its own clock.
+- **Do not:** add a clock: read `engine.environment` (tests/test_environment_clock.py fails on a new accumulation).
 
 ## Audio (`audio`)
 

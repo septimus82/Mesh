@@ -8,6 +8,7 @@ from typing import Any, NamedTuple
 from engine import optional_arcade, room_name_card
 from engine.background_layers import parse_background_layers, parse_foreground_layers
 from engine.depth_tint_model import parse_depth_tint_settings
+from engine.environment import enter_room
 from engine.event_emit import emit_gameplay_event
 from engine.fire import reset as reset_fires
 from engine.hd2d.runtime import configure_scene as configure_hd2d_scene
@@ -575,6 +576,7 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     configure_scene_lighting(controller.window, scene, controller.scene_settings, scene_path)
     configure_hd2d_scene(controller.window, controller.scene_settings, scene)
     configure_scene_particles(controller.window, controller.scene_settings, scene)  # after the renderer: HD-2D's own them
+    enter_room(controller.window)  # the room's clock starts afresh: its water, weather and footprints (engine.environment)
     reset_water(controller.window)  # its water surfaces register as their objects are made (engine.water)
     reset_fires(controller.window)  # its campfires too (engine.fire)
     reset_surface_fx(controller.window)  # no footprints or dust from the last room (engine.surface_fx)
