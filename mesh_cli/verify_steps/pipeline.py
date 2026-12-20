@@ -871,7 +871,7 @@ def _web_smoke(ctx: VerifyStepContext) -> tuple[int, str, str | None]:
         has_web_target = bool((ctx.repo_root / "web_main.py").is_file() and (ctx.repo_root / "pygbag.toml").is_file())
         if bool(getattr(ctx.args, "skip_web_smoke", False)):
             code = 0
-            error = "skipped: disabled by ctx.args"
+            error = "skipped: disabled by args"
         elif ctx.artifacts_dir is None:
             code = 0
             error = "skipped: artifacts directory required"
