@@ -1,12 +1,16 @@
 """The op contract every project op shares (T3c S1): what an edit may refuse, entity lookup, id allocation and
-#462 R3 id scoping, and room-key slugs. Written against ``engine.project_ops``; T3c PR-1 switches the import to
-``engine.project_ops_base``, where these move."""
+#462 R3 id scoping, and room-key slugs. Tested where they are defined, ``engine.project_ops_base``
+(``engine.project_ops`` re-exports them as the same objects)."""
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
-from engine import project_ops as ops
+from engine import project_ops, project_ops_base
+from engine import project_ops_base as ops
 
 pytestmark = pytest.mark.fast
 
@@ -95,3 +99,16 @@ def test_slug_makes_a_room_key() -> None:
     assert ops.slug("The Old Mill!") == "the_old_mill"
     assert ops.slug("  Cellar 2 ") == "cellar_2"
     assert ops.slug("!!!") == "room"
+
+
+def test_project_ops_re_exports_every_name_the_base_defines_as_the_same_object() -> None:
+    """Classes, constants, the sentinel and the ContextVars too, not only functions: a name redefined in
+    engine.project_ops would be a second OpError, ``_UNSET`` or id scope."""
+    tree = ast.parse(Path(str(project_ops_base.__file__)).read_text(encoding="utf-8"))
+    defined = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
+    defined |= {target.id for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
+                for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+                if isinstance(target, ast.Name)}
+    assert len(defined) == 28
+    assert [name for name in sorted(defined)
+            if getattr(project_ops, name, None) is not getattr(project_ops_base, name)] == []

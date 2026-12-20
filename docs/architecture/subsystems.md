@@ -171,9 +171,19 @@ lives and who owns each decision.
 
 - **Owns:** named, validated edits to project documents, with undo, and applying them as one transaction for Studio,
   MCP and the CLI.
-- **Start here:** `engine.authoring`, `engine.authoring_session`, `engine.studio_project`, `engine.project_ops`. Called
-  from outside: `engine.authoring.apply`, `engine.authoring.operations`, `engine.authoring_session.open_project`,
-  `engine.authoring_session.apply`, `engine.studio_project.Project`.
+- **Start here:** `engine.authoring`, `engine.authoring_session`, `engine.studio_project`, `engine.project_ops`,
+  `engine.project_ops_base`. Called from outside: `engine.authoring.apply`, `engine.authoring.operations`,
+  `engine.authoring_session.open_project`, `engine.authoring_session.apply`, `engine.studio_project.Project`.
+- **Where an op goes (T3c):** `engine.project_ops` is the permanent op namespace: `authoring` (by `getattr` over
+  `EDIT_OPS`), Studio, tools and tests read `ops.<name>`. The op modules are `engine.project_ops` and every
+  `engine.project_ops_*` module; each op module's names are re-exported from `engine.project_ops` as the same
+  objects. `engine.project_ops_base` holds the op contract every op shares: `OpError`, `_checked` (what an edit may
+  refuse), the `_UNSET` default, entity lookup, id allocation and its #462 R3 scoping, `in_project`, and reading an
+  entity's behaviour config and show-when rule. It imports no other op module. A new op is written in the op
+  module that owns it, re-exported from `engine.project_ops` with a `name as name` line, classified in
+  `authoring.EDIT_OPS` or `NOT_EDITS`, and given its line in docs/capabilities.md. No op module imports
+  `engine.project_ops` (its import cycle). `tests/test_project_ops_modules.py` and
+  `tests/test_authoring_read_only_ops.py` check this.
 - **Depends on:** `runtime` and below. Upward today: cli_verify 13 (T2c: the plan executor runs `engine.tooling`
   commands; TD4; T3f), legacy_editor 12 (TD4),
   mcp 1 (`engine.authoring_session` -> `engine.mcp_server.live_session_client`, the route to a live Studio).
