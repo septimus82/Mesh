@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
+from engine.environment import environment_of
 
 pytestmark = [
     pytest.mark.integration,
@@ -203,12 +204,12 @@ def test_a_2d_room_draws_particles_only_when_it_asks(tmp_path: Path) -> None:
     try:
         game.load("packs/core_regions/scenes/start.json")
         game.step(30)
-        assert getattr(game.window, "scene_particles", None) is None, "a 2D room without particles: untouched"
+        assert environment_of(game.window).room.particles is None, "a 2D room without particles: untouched"
         plain = game.draw().convert("RGB")
         _with_particles(project, "start.json", [{"preset": "snow", "count": 1500}])
         game.load("packs/core_regions/scenes/start.json")
         game.step(30)
-        layer = game.window.scene_particles
+        layer = environment_of(game.window).room.particles
         assert layer is not None
         snowy = game.draw().convert("RGB")
         layer.set_enabled(0, False)

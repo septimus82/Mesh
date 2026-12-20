@@ -465,11 +465,17 @@ lives and who owns each decision.
 
 - **Owns:** water, wind, fire, scene particles, surface marks, day/night: the 2D half.
 - **Start here:** `engine.environment`, `engine.water`, `engine.scene_particles`, `engine.surface_fx`. Called from
-  outside: `engine.water.add_step`, `engine.environment.advance` / `enter_room`.
+  outside: `engine.water.add_step` / `register`, `engine.fire.register`, `engine.environment.advance` /
+  `enter_room`.
 - **Depends on:** `entities` and below. Upward today: hd2d 10, render2d 3, behaviours_events 1 (T3b).
 - **Ownership unclear: see slice T3b.** Features are split by renderer, not by feature: these modules, the HD-2D half
   in `hd2d` (`engine.hd2d.river`, `engine.hd2d.precipitation`, `engine.hd2d.motion`), and the authoring in
-  `engine.project_ops` sections (T3c). Per-room state sits on window attributes.
+  `engine.project_ops` sections (T3c).
+- **The room's own environment:** `window.environment.room` (`engine.environment.RoomEnvironment`): its water
+  surfaces and ripples, its campfires, a 2D room's weather and water layers (and why they are off) and its footprints.
+  Each effect module reads and writes only its own part (`engine.water` the water, `engine.fire` the campfires, ...).
+  `enter_room` replaces it when a room is built, after the room load frees the last room's GPU layers
+  (`engine.scene_lifecycle_controller`). An HD-2D room's water and weather layers stay its renderer's.
 - **One presentation clock:** `engine.environment` (`window.environment`). Each loop advances it once a frame after its
   scene update: the game's tick (not while paused or over), Studio's edit view, the online client. `enter_room` restarts
   its `room_time` when a room is built. The water, weather and footprints read `room_time`; the decoration's motion,

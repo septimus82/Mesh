@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
+from engine.environment import environment_of
 
 pytestmark = [
     pytest.mark.integration,
@@ -172,7 +173,7 @@ def test_e_switched_off_it_makes_nothing_and_draws_what_no_behaviour_draws(walk:
         walk.walk_to(0, 8.5)
         walk.game.step(60)
         picture = _frame(walk)
-        return picture, walk.window.hd2d_renderer.draw_calls, getattr(walk.window, "surface_marks", None)
+        return picture, walk.window.hd2d_renderer.draw_calls, environment_of(walk.window).room.marks
 
     off, off_calls, off_marks = walked(False)
     none, none_calls, _ = walked(None)

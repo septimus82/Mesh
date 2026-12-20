@@ -314,20 +314,17 @@ class Marks:
 
 
 def marks_of(window: Any) -> Marks:
-    marks = getattr(window, "surface_marks", None)
-    if marks is None:
-        marks = window.surface_marks = Marks()
+    """The room shown's marks (``engine.environment``: each room starts with none), made on the first."""
+    room = environment_of(window).room
+    if room.marks is None:
+        room.marks = Marks()
+    marks: Marks = room.marks
     return marks
 
 
-def reset(window: Any) -> None:
-    """A room is loading: no marks, no layer (its GPU objects freed)."""
-    release(window)
-    window.surface_marks = None
-
-
 def release(window: Any) -> None:
-    marks = getattr(window, "surface_marks", None)
+    """Free the marks' layer (its GPU objects): before the next room is built, and as the window closes."""
+    marks = environment_of(window).room.marks
     if marks is not None and marks.layer is not None:
         marks.layer.release()
         marks.layer = None
@@ -336,7 +333,7 @@ def release(window: Any) -> None:
 def follow_clock(window: HasEnvironment) -> None:
     """Each frame, after the room's clock moved (engine.environment; not while paused): the marks age by it, and what
     has faded is dropped."""
-    marks = getattr(window, "surface_marks", None)
+    marks = environment_of(window).room.marks
     if marks is not None:
         marks.time = environment_of(window).room_time
         marks.prune()
@@ -561,7 +558,7 @@ def draw_3d(window: Any, vp: tuple[float, ...], part: str, *, right: tuple[float
             light: tuple[float, ...] = (1.0, 1.0, 1.0)) -> int:
     """An HD-2D frame's marks (``engine.hd2d.renderer``): ``prints`` before its characters (writes this frame's
     buffer), ``puffs`` after them. Returns the draws made (0 when there are no marks)."""
-    marks = getattr(window, "surface_marks", None)
+    marks = environment_of(window).room.marks
     if marks is None or not (marks.prints or marks.puffs):
         return 0
     layer = _layer(window, marks)
@@ -582,7 +579,7 @@ def draw_3d(window: Any, vp: tuple[float, ...], part: str, *, right: tuple[float
 
 def draw_2d(window: Any) -> None:
     """A 2D room's marks: on the map, under its characters (``engine.scene_controller_parts.rendering``)."""
-    marks = getattr(window, "surface_marks", None)
+    marks = environment_of(window).room.marks
     if marks is None or not (marks.prints or marks.puffs) or getattr(window, "hd2d_renderer", None) is not None:
         if marks is not None:
             marks.draw_calls = 0

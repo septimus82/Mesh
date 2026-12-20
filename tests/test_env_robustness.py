@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from engine import project_ops as ops
+from engine.environment import environment_of
 from engine.scene_loader import SceneLoader, environment_problems
 
 pytestmark = pytest.mark.fast
@@ -83,5 +84,5 @@ def test_a_2d_room_says_when_its_wind_is_set_aside() -> None:
 
     window = SimpleNamespace(ctx=None, hd2d_renderer=None)
     scene_particles.configure(window, {"particles": [{"preset": "rain"}], "wind": {"speed": 99}})
-    assert window.scene_particles_error is None
-    assert "wind is set aside" in (window.scene_particles_notice or "")
+    assert environment_of(window).room.particles_error is None
+    assert "wind is set aside" in (environment_of(window).room.particles_notice or "")

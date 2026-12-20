@@ -439,15 +439,14 @@ class Studio(InspectorMixin, SoundMixin):
         that couldn't be made), or why it isn't shown (an indoor room), in the status line: each once while the room
         is open (an edit's reload doesn't say it again over the edit's own message); ``again``: say it anew."""
         renderer = getattr(self.window, "hd2d_renderer", None)
-        error = (getattr(self.window, "scene_particles_error", None)
-                 or (renderer.precipitation.error if renderer is not None else None))
-        notice = getattr(self.window, "scene_particles_notice", None)
+        weather = environment.environment_of(self.window).room
+        error = weather.particles_error or (renderer.precipitation.error if renderer is not None else None)
+        notice = weather.particles_notice
         room = self.project.current
         if again or room != getattr(self, "_weather_room", None):
             self._weather_room = room
             self._weather_said: set[str] = set()
-        water_error = (renderer.water_error if renderer is not None
-                       else getattr(self.window, "scene_water_error", None))
+        water_error = renderer.water_error if renderer is not None else weather.water_error
         terrain_error = getattr(self.window, "hd2d_terrain_error", None)
         if terrain_error:  # (broken heights: shown flat; broken paint alone: only the paint is set aside)
             terrain_error = (f"This room's ground is shown unpainted: {terrain_error}. Clear paint starts it afresh."

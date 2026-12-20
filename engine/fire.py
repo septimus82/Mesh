@@ -21,6 +21,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from engine.environment import environment_of
+
 PX_PER_M = 32.0
 MAX_FIRES = 16  # whose embers and smoke are drawn at once (the particle shader's anchors: the nearest the camera)
 COLOUR = (1.0, 0.56, 0.24)  # the light's: firelight
@@ -82,16 +84,10 @@ class Hearth:
         return float(e.center_x), float(e.center_y), level
 
 
-def reset(window: Any) -> None:
-    """A room is loading: its campfires register as their behaviours start."""
-    window.campfires = []
-
-
 def register(window: Any, entity: Any, fire: Fire) -> None:
-    hearths = getattr(window, "campfires", None)
-    if hearths is None:
-        hearths = window.campfires = []
-    hearths[:] = [h for h in hearths if h.entity is not entity] + [Hearth(entity, fire)]
+    """A campfire's behaviour starts: the room shown has it (``engine.environment``: each room starts with none)."""
+    room = environment_of(window).room
+    room.campfires[:] = [h for h in room.campfires if h.entity is not entity] + [Hearth(entity, fire)]
 
 
 def fires_of(window: Any) -> list[Hearth]:
@@ -99,7 +95,7 @@ def fires_of(window: Any) -> list[Hearth]:
     no limit; their lights and particles are the nearest the camera's)."""
     from engine.water import active  # noqa: PLC0415
 
-    return [h for h in (getattr(window, "campfires", None) or []) if active(window, h.entity)]
+    return [h for h in environment_of(window).room.campfires if active(window, h.entity)]
 
 
 def base(hearth: Hearth, ground: Any = None) -> float:

@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
+from engine.environment import environment_of
 
 pytestmark = [
     pytest.mark.integration,
@@ -126,7 +127,7 @@ def test_the_cottage_interior_stays_dry(tmp_path: Path) -> None:
         game.load(f"{study.SCENES}/cottage.json")
         game.step(10)
         assert game.window.hd2d_renderer.particles is None
-        assert "indoors" in game.window.scene_particles_notice
+        assert "indoors" in environment_of(game.window).room.particles_notice
     finally:
         game.close()
 
@@ -301,7 +302,7 @@ def test_a_2d_room_s_rain_lands_on_its_ground_and_stays_on_its_map(tmp_path: Pat
         game.load("packs/core_regions/scenes/start.json")
         game.step(60)
         game.draw()
-        window, layer = game.window, game.window.scene_particles
+        window, layer = game.window, environment_of(game.window).room.particles
         x0, y0, x1, y1 = layer.bounds
         ctx = window.ctx
 
@@ -350,7 +351,7 @@ def test_indoors_leaves_still_blow_but_rain_does_not_fall(tmp_path: Path) -> Non
         game.step(30)
         hd = game.window.hd2d_renderer
         assert [e.preset for e in hd.particles.effects] == ["wind"], "leaves kept, rain kept out"
-        assert "its rain is not shown" in game.window.scene_particles_notice
+        assert "its rain is not shown" in environment_of(game.window).room.particles_notice
         with_leaves = game.draw().convert("RGB")
         assert hd.particles.draw_calls == 1 and not hd.precipitation.maps, "leaves don't fall: no map"
         hd.particles.set_enabled(0, False)

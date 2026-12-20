@@ -10,6 +10,7 @@ from typing import Any, cast
 import pytest
 
 from engine import project_ops as ops
+from engine.environment import environment_of
 from engine.hd2d import motion as m
 from engine.hd2d.scatter import ASSETS, FIRST_MOTION, SLOTS
 from engine.wind import CALM, PERIOD, W1, W2, W3, Wind, WindError, gust_wave, parse_wind, speed_at
@@ -253,7 +254,7 @@ def test_a_bad_room_wind_leaves_the_rain_falling() -> None:
 
     window = SimpleNamespace(ctx=None, hd2d_renderer=None)
     scene_particles.configure(window, {"particles": [{"preset": "rain"}], "wind": {"speed": 4, "gust": 1.5}})
-    assert window.scene_particles_error is None
+    assert environment_of(window).room.particles_error is None
 
 
 def test_a_tree_keeps_its_canopy_clear_of_structures() -> None:

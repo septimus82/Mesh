@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from engine import scene_particles as sp
+from engine.environment import environment_of
 
 pytestmark = pytest.mark.fast
 
@@ -85,25 +86,25 @@ class _Renderer:
 
 
 def test_a_room_load_hands_particles_to_its_renderer_or_keeps_2d_rooms_untouched() -> None:
-    hd2d = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None, scene_particles=None)
+    hd2d = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None)
     sp.configure(hd2d, {"particles": [{"preset": "snow"}]})
-    assert [e.preset for e in hd2d.hd2d_renderer.effects] == ["snow"] and hd2d.scene_particles is None
+    assert [e.preset for e in hd2d.hd2d_renderer.effects] == ["snow"] and environment_of(hd2d).room.particles is None
 
-    plain = SimpleNamespace(hd2d_renderer=None, ctx=None, scene_particles=None)
+    plain = SimpleNamespace(hd2d_renderer=None, ctx=None)
     sp.configure(plain, {"world_width": 640})
-    assert plain.scene_particles is None and plain.scene_particles_error is None, "a room without them: nothing"
+    assert environment_of(plain).room.particles is None and environment_of(plain).room.particles_error is None, "a room without them: nothing"
 
-    broken = SimpleNamespace(hd2d_renderer=None, ctx=None, scene_particles=None)
+    broken = SimpleNamespace(hd2d_renderer=None, ctx=None)
     sp.configure(broken, {"particles": [{"preset": "hail"}]})
-    assert broken.scene_particles is None and "preset must be one of" in broken.scene_particles_error
+    assert environment_of(broken).room.particles is None and "preset must be one of" in environment_of(broken).room.particles_error
 
     class _NoDriver:
         def set_particles(self, effects: Any, bounds: Any = None) -> None:
             raise RuntimeError("shader didn't compile")
 
-    no_gl = SimpleNamespace(hd2d_renderer=_NoDriver(), ctx=None, scene_particles=None)
+    no_gl = SimpleNamespace(hd2d_renderer=_NoDriver(), ctx=None)
     sp.configure(no_gl, {"particles": [{"preset": "rain"}]})
-    assert "didn't compile" in no_gl.scene_particles_error, "a driver that can't build them: the room still loads"
+    assert "didn't compile" in environment_of(no_gl).room.particles_error, "a driver that can't build them: the room still loads"
 
 
 class _FakeGL:
@@ -155,9 +156,9 @@ def test_a_layer_that_fails_part_way_frees_what_it_had_made() -> None:
 
 
 def test_a_2d_room_whose_particles_fail_on_the_gpu_still_loads_without_them() -> None:
-    window = SimpleNamespace(hd2d_renderer=None, ctx=_FakeGL(fail_at=2), scene_particles=None)
+    window = SimpleNamespace(hd2d_renderer=None, ctx=_FakeGL(fail_at=2))
     sp.configure(window, {"particles": [{"preset": "snow", "count": 10}]})
-    assert window.scene_particles is None and "driver" in window.scene_particles_error
+    assert environment_of(window).room.particles is None and "driver" in environment_of(window).room.particles_error
     assert all(o.freed for o in window.ctx.made)
 
 
@@ -214,23 +215,23 @@ def test_an_indoor_room_gets_no_weather_and_says_why() -> None:
     assert sp.parse_exposure(None) == "outdoor" and sp.parse_exposure("indoor") == "indoor"
     with pytest.raises(sp.SceneParticlesError, match="weather_exposure"):
         sp.parse_exposure("cellar")
-    hd2d = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None, scene_particles=None)
+    hd2d = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None)
     sp.configure(hd2d, {"particles": [{"preset": "rain"}, {"preset": "snow"}], "weather_exposure": "indoor"})
-    assert hd2d.hd2d_renderer.effects == () and "its rain and snow are not shown" in hd2d.scene_particles_notice
-    bad = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None, scene_particles=None)
+    assert hd2d.hd2d_renderer.effects == () and "its rain and snow are not shown" in environment_of(hd2d).room.particles_notice
+    bad = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None)
     sp.configure(bad, {"particles": [{"preset": "rain"}], "weather_exposure": "cellar"})
-    assert "weather_exposure must be one of" in bad.scene_particles_error
+    assert "weather_exposure must be one of" in environment_of(bad).room.particles_error
 
 
 def test_a_2d_room_keeps_its_particles_inside_its_map() -> None:
-    window = SimpleNamespace(hd2d_renderer=None, ctx=_FakeGL(fail_at=-1), scene_particles=None)
+    window = SimpleNamespace(hd2d_renderer=None, ctx=_FakeGL(fail_at=-1))
     sp.configure(window, {"particles": [{"preset": "snow", "count": 0}], "world_width": 640, "world_height": 320})
-    assert window.scene_particles.bounds == (0.0, 0.0, 20.0, 10.0)
+    assert environment_of(window).room.particles.bounds == (0.0, 0.0, 20.0, 10.0)
     tilemap = {"width": 24, "height": 16, "tilewidth": 32, "tileheight": 32}
     sp.configure(window, {"particles": [{"preset": "snow", "count": 0}]}, {"tilemap": tilemap})
-    assert window.scene_particles.bounds == (0.0, 0.0, 24.0, 16.0), "or its map's"
+    assert environment_of(window).room.particles.bounds == (0.0, 0.0, 24.0, 16.0), "or its map's"
     sp.configure(window, {"particles": [{"preset": "snow", "count": 0}]})
-    assert window.scene_particles.bounds is None, "no size at all: no rectangle to keep to"
+    assert environment_of(window).room.particles.bounds is None, "no size at all: no rectangle to keep to"
 
 
 def test_weather_changes_are_authored_checked_and_told_in_words() -> None:
@@ -251,7 +252,7 @@ def test_weather_changes_are_authored_checked_and_told_in_words() -> None:
 
 
 def test_an_hd2d_room_keeps_its_weather_inside_its_own_rectangle() -> None:
-    hd2d = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None, scene_particles=None)
+    hd2d = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None)
     sp.configure(hd2d, {"particles": [{"preset": "rain"}], "world_width": 1280, "world_height": 960})
     assert hd2d.hd2d_renderer.bounds == (0.0, 0.0, 40.0, 30.0), "the room's size, not only what it's built of"
     sp.configure(hd2d, {"particles": [{"preset": "rain"}]})
@@ -259,9 +260,9 @@ def test_an_hd2d_room_keeps_its_weather_inside_its_own_rectangle() -> None:
 
 
 def test_a_bad_exposure_is_told_even_in_a_room_without_weather() -> None:
-    window = SimpleNamespace(hd2d_renderer=None, ctx=None, scene_particles=None)
+    window = SimpleNamespace(hd2d_renderer=None, ctx=None)
     sp.configure(window, {"weather_exposure": "cellar"})
-    assert "weather_exposure must be one of" in window.scene_particles_error
+    assert "weather_exposure must be one of" in environment_of(window).room.particles_error
 
 
 def test_weather_changes_the_summary_words_leave_out_are_named() -> None:
@@ -282,14 +283,14 @@ def test_weather_changes_the_summary_words_leave_out_are_named() -> None:
 ])
 def test_indoors_only_rain_and_snow_are_kept_out(asked: list[str], kept: list[str], named: str | None) -> None:
     effects = [{"preset": p, "count": 0} for p in asked]
-    hd2d = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None, scene_particles=None)
+    hd2d = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None)
     sp.configure(hd2d, {"particles": effects, "weather_exposure": "indoor"})
     assert [e.preset for e in hd2d.hd2d_renderer.effects] == kept, "HD-2D: only what isn't precipitation stays"
-    assert (hd2d.scene_particles_notice is None) if named is None else (named in hd2d.scene_particles_notice)
-    flat = SimpleNamespace(hd2d_renderer=None, ctx=_FakeGL(fail_at=-1), scene_particles=None)
+    assert (environment_of(hd2d).room.particles_notice is None) if named is None else (named in environment_of(hd2d).room.particles_notice)
+    flat = SimpleNamespace(hd2d_renderer=None, ctx=_FakeGL(fail_at=-1))
     sp.configure(flat, {"particles": effects, "weather_exposure": "indoor"})
-    layer = flat.scene_particles
+    layer = environment_of(flat).room.particles
     assert ([e.preset for e in layer.effects] if layer is not None else []) == kept, "2D: the same"
-    outside = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None, scene_particles=None)
+    outside = SimpleNamespace(hd2d_renderer=_Renderer(), ctx=None)
     sp.configure(outside, {"particles": effects})
-    assert [e.preset for e in outside.hd2d_renderer.effects] == asked and outside.scene_particles_notice is None
+    assert [e.preset for e in outside.hd2d_renderer.effects] == asked and environment_of(outside).room.particles_notice is None

@@ -12,6 +12,7 @@ import pytest
 from engine import surface_fx as fx
 from engine import water as water_mod
 from engine.behaviours.surface_fx import SurfaceFX
+from engine.environment import EnvironmentState, RoomEnvironment, enter_room, environment_of
 from engine.hd2d.terrain import Terrain
 
 pytestmark = [pytest.mark.fast]
@@ -123,8 +124,7 @@ class _Room(SimpleNamespace):
     """A 2D room: sand on the left half, stone on the right, grass at the top, a puddle in the middle."""
 
     def __init__(self) -> None:
-        super().__init__(hd2d_renderer=None, hd2d_world=None, water_bodies=[], surface_marks=None,
-                         scene_controller=SimpleNamespace(tilemap_instance=None))
+        super().__init__(hd2d_renderer=None, hd2d_world=None, scene_controller=SimpleNamespace(tilemap_instance=None))
 
     def surface(self, x: float, y: float) -> str | None:
         return "grass" if y > 400 else ("sand" if x < 320 else "stone")
@@ -134,7 +134,7 @@ def _room(puddle: bool = False) -> Any:
     room = _Room()
     if puddle:
         pond = SimpleNamespace(center_x=320.0, center_y=200.0, mesh_entity_data={}, mesh_behaviours_runtime=[])
-        room.water_bodies.append(water_mod.Body(pond, water_mod.parse_water({"preset": "puddle", "width": 96,
+        environment_of(room).room.water_bodies.append(water_mod.Body(pond, water_mod.parse_water({"preset": "puddle", "width": 96,
                                                                              "height": 96, "shape": "rect"})))
     return room
 
@@ -232,7 +232,7 @@ def test_turned_off_or_misconfigured_it_does_nothing(underfoot: None) -> None:
         room = _room()
         walker, b = _walker(room, 100.0, 200.0, **config)
         _go(room, walker, b, (3.0, 0.0), 60)
-        assert room.surface_marks is None
+        assert environment_of(room).room.marks is None
 
 
 class Animator:  # (matched by its type's name, as the engine matches behaviours)
@@ -268,18 +268,19 @@ def test_the_caps_hold_and_faded_marks_are_dropped(underfoot: None) -> None:
 
 
 def test_a_room_load_empties_the_marks_and_frees_their_layer() -> None:
-    room = SimpleNamespace(surface_marks=None)
+    room = SimpleNamespace()
     marks = fx.marks_of(room)
     freed = []
     marks.layer = SimpleNamespace(release=lambda: freed.append(1))
     fx.add_print(room, ((0, 0, 0),) * 4, (0, 0, 0), 0.5, 5.0)
-    fx.reset(room)
-    assert room.surface_marks is None and freed == [1]
+    fx.release(room)  # a room load (engine.scene_lifecycle_controller): the layer freed, then the room afresh
+    enter_room(room)
+    assert environment_of(room).room.marks is None and freed == [1]
     fx.release(room)  # (a second time: nothing)
 
 
 def test_the_frames_quads_fade_prints_late_and_puffs_throughout() -> None:
-    room = SimpleNamespace(surface_marks=None)
+    room = SimpleNamespace()
     corners = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 1.0, 0.0))
     fx.add_print(room, corners, (0.1, 0.2, 0.3), 0.5, 10.0)
     fx.add_puffs(room, 32.0, 32.0, 0.0, (1.0, 0.0), 2, 1.0, (0.5, 0.5, 0.5), 1)
@@ -389,8 +390,8 @@ def test_an_hd2d_pond_wets_only_feet_at_its_level() -> None:
                                mesh_behaviours_runtime=[])
         settings = {"preset": "natural_pond" if shore else "puddle", "width": 96, "height": 96, "shape": "rect",
                     **({"shore": shore} if shore else {})}
-        return SimpleNamespace(hd2d_renderer=SimpleNamespace(), hd2d_world=world, surface_marks=None,
-                               water_bodies=[water_mod.Body(pond, water_mod.parse_water(settings))])
+        return SimpleNamespace(hd2d_renderer=SimpleNamespace(), hd2d_world=world, environment=EnvironmentState(
+            room=RoomEnvironment(water_bodies=[water_mod.Body(pond, water_mod.parse_water(settings))])))
 
     raised = room(64.0)  # its water 2 m up (a pool on a platform)
     assert fx.in_water(raised, 320, 320, 2.0) and not fx.in_water(raised, 320, 320, 0.0)  # (dry on the ground below)
@@ -410,7 +411,7 @@ def test_a_tile_surface_mesh_doesnt_know_is_none_and_said_once_a_room() -> None:
 
 
 def test_a_steps_dust_is_several_small_different_puffs_low_and_drifting_back() -> None:
-    room = SimpleNamespace(surface_marks=None)
+    room = SimpleNamespace()
     fx.add_puffs(room, 320.0, 320.0, 0.0, (1.0, 0.0), 6, 1.0, fx.DUST_RGB["dirt"], 7)
     puffs = list(fx.marks_of(room).puffs)
     assert len(puffs) == 6 and len({round(p[4], 4) for p in puffs}) >= 5 and len({round(p[1], 4) for p in puffs}) >= 5
@@ -450,7 +451,7 @@ def test_a_gpu_refusal_turns_the_marks_off_for_the_room_said_once(path: str, mon
         def release(self) -> None:
             self.released += 1
 
-    room = SimpleNamespace(surface_marks=None, hd2d_renderer=None, ctx=None)
+    room = SimpleNamespace(hd2d_renderer=None, ctx=None)
     fx.add_print(room, ((0.0, 0.0, 0.0),) * 4, (0.0, 0.0, 0.0), 0.5, 5.0)
     marks = fx.marks_of(room)
     layer = Layer()
@@ -469,7 +470,7 @@ def test_a_gpu_refusal_turns_the_marks_off_for_the_room_said_once(path: str, mon
 # --- wet ground (E46): rain, or the room's settings.wet_ground ----------------------------------------------------
 
 def _rain(room: Any, on: bool = True) -> Any:
-    room.scene_particles = SimpleNamespace(effects=(SimpleNamespace(preset="rain", count=3000, speed=1.0),),
+    environment_of(room).room.particles = SimpleNamespace(effects=(SimpleNamespace(preset="rain", count=3000, speed=1.0),),
                                            enabled=[on])
     return room
 

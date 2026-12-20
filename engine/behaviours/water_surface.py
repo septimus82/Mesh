@@ -85,11 +85,7 @@ class WaterSurface(Behaviour):
                 self.sound = ""
         if not getattr(entity, "mesh_entity_data", {}).get("sprite"):
             entity.mesh_drawn = False  # the water is its picture
-        bodies = getattr(window, "water_bodies", None)
-        if bodies is None:
-            bodies = []
-            setattr(window, "water_bodies", bodies)  # (state the first water adds to the window)
-        bodies.append(water_mod.Body(entity, self.water))
+        water_mod.register(window, entity, self.water)
 
     def update(self, dt: float) -> None:
         water = self.water

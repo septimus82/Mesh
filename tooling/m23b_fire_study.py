@@ -120,8 +120,8 @@ def _grid(images: list[Any], cols: int, path: Path) -> None:
 
 def _without(game: HiddenGame, names: set[str]) -> Any:
     """The room's fires but those named, for one picture (restore with the returned list)."""
-    kept = list(game.window.campfires)
-    game.window.campfires = [h for h in kept if getattr(h.entity, "mesh_name", "") not in names]
+    kept = list(game.window.environment.room.campfires)
+    game.window.environment.room.campfires = [h for h in kept if getattr(h.entity, "mesh_name", "") not in names]
     return kept
 
 
@@ -136,7 +136,7 @@ def look(out: Path) -> dict[str, Any]:
             for t in (10.0, 10.3):
                 m20e.at(game, t, *FIRE).save(out / f"look_{tag}_{t:.1f}.png")
             hd = game.window.hd2d_renderer
-            report[tag] = {"fires": len(game.window.campfires), "lamps": len(hd.lighting.extra_lamps),
+            report[tag] = {"fires": len(game.window.environment.room.campfires), "lamps": len(hd.lighting.extra_lamps),
                            "error": hd.fire_error}
         finally:
             game.close()
@@ -153,12 +153,12 @@ def _lean(game: HiddenGame, seconds: float = 6.0) -> dict[str, float]:
 
     foot = _screen(game, (*FIRE, 0.0))
     offsets = []
-    lit = list(game.window.campfires)  # (measured without its light: the ground it lights isn't flame)
-    game.window.campfires = [dataclasses.replace(h, fire=dataclasses.replace(h.fire, light=0.0)) for h in lit]
+    lit = list(game.window.environment.room.campfires)  # (measured without its light: the ground it lights isn't flame)
+    game.window.environment.room.campfires = [dataclasses.replace(h, fire=dataclasses.replace(h.fire, light=0.0)) for h in lit]
     for k in range(int(seconds * 10)):
         kept = _without(game, {"Campfire 1"})
         plain = _np(m20e.at(game, 30.0 + k / 10, *FIRE))
-        game.window.campfires = kept
+        game.window.environment.room.campfires = kept
         img = _np(m20e.at(game, 30.0 + k / 10, *FIRE))
         r, g, b = img[..., 0], img[..., 1], img[..., 2]  # (the flames' own colours: not the light they cast round)
         mask = np.any(np.abs(img - plain) > 40, axis=2) & (r > 170) & (r >= g) & (r > b + 90)
@@ -168,7 +168,7 @@ def _lean(game: HiddenGame, seconds: float = 6.0) -> dict[str, float]:
         ys, xs = np.nonzero(mask)
         if len(xs) > 20:
             offsets.append(float(xs.mean() - foot[0]))
-    game.window.campfires = lit
+    game.window.environment.room.campfires = lit
     return {"mean_px": round(statistics.mean(offsets), 1), "max_px": round(max(offsets), 1),
             "min_px": round(min(offsets), 1), "spread_px": round(statistics.pstdev(offsets), 2)}
 
@@ -249,7 +249,7 @@ def occlusion(out: Path) -> dict[str, Any]:
             img = m20a.shot(game, 5.0, 6.0, yaw=float(yaw), distance=None)
             kept = _without(game, {"Campfire 2"})
             plain = m20a.shot(game, 5.0, 6.0, yaw=float(yaw), distance=None)
-            game.window.campfires = kept
+            game.window.environment.room.campfires = kept
             visible = int(np.any(np.abs(_np(img) - _np(plain)) > 24, axis=2).sum())
             report[f"yaw_{yaw}"] = visible
             img.save(out / f"occlusion_yaw_{yaw:+d}.png")
@@ -383,7 +383,7 @@ def studio(out: Path) -> dict[str, Any]:
 
     def state(d: Any) -> dict[str, Any]:
         hd = d.studio.hd2d.renderer
-        return {"campfires": len(getattr(d.window, "campfires", []) or []), "lamps": len(hd.lighting.extra_lamps),
+        return {"campfires": len(d.window.environment.room.campfires or []), "lamps": len(hd.lighting.extra_lamps),
                 "fire_draws": hd.fire_sprites.draw_calls if hd.fire_sprites is not None else 0,
                 "particle_draws": hd.fire_particles.draw_calls if hd.fire_particles is not None else 0}
 
@@ -451,7 +451,7 @@ def studio(out: Path) -> dict[str, Any]:
             d.key(k.F4)
             d.advance(20)
             hd = d.window.hd2d_renderer
-            cycles.append({"mode": d.studio.mode, "campfires": len(d.window.campfires),
+            cycles.append({"mode": d.studio.mode, "campfires": len(d.window.environment.room.campfires),
                            "lamps": len(hd.lighting.extra_lamps), "fire_draws": hd.fire_sprites.draw_calls,
                            "master_volume": d.window.audio.master_volume})
             if len(cycles) == 1:
@@ -492,7 +492,7 @@ try:
     hd.camera.target = ({FIRE[0]}, {FIRE[1] - 0.8}, 0.8)
     hd._camera_ready = True
     Image.frombytes("RGB", (1280, 720), hd.draw(read=True)).transpose(Image.Transpose.FLIP_TOP_BOTTOM).save({str(out / "export_frame.png")!r})
-    row = {{"engine_from": engine.__file__, "campfires": len(game.window.campfires), "lamps": len(hd.lighting.extra_lamps),
+    row = {{"engine_from": engine.__file__, "campfires": len(game.window.environment.room.campfires), "lamps": len(hd.lighting.extra_lamps),
             "fire_draws": hd.fire_sprites.draw_calls, "particle_draws": hd.fire_particles.draw_calls,
             "fire_error": hd.fire_error, "master_volume": game.window.audio.master_volume}}
 finally:
@@ -578,7 +578,7 @@ def edges(out: Path) -> dict[str, Any]:
     grid = [(1.5 + 1.2 * (k % 9), 0.8 + 1.2 * (k // 9)) for k in range(17)]
     game = open_room(out, "seventeen", night=True, fires=[(p, {"enabled": k == 16}) for k, p in enumerate(grid)])
     try:
-        report["seventeen"] = {"registered": len(game.window.campfires), **_drawn(game)}
+        report["seventeen"] = {"registered": len(game.window.environment.room.campfires), **_drawn(game)}
     finally:
         game.close()
 

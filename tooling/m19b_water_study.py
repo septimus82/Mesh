@@ -100,13 +100,13 @@ def _spot(key: str) -> tuple[float, float, float]:
 
 def _without_water(game: HiddenGame, x: float, y: float, z: float = 0.0, only: str | None = None) -> Any:
     """The same picture without the water (``only``: without that one, by name)."""
-    bodies = game.window.water_bodies
-    game.window.water_bodies = [b for b in bodies if only is not None
+    bodies = game.window.environment.room.water_bodies
+    game.window.environment.room.water_bodies = [b for b in bodies if only is not None
                                 and str(getattr(b.entity, "mesh_name", "")).lower() != only]
     try:
         return shot_at(game, x, y, z)
     finally:
-        game.window.water_bodies = bodies
+        game.window.environment.room.water_bodies = bodies
 
 
 def _texel_px(game: HiddenGame, x: float, y: float) -> float:
@@ -155,7 +155,7 @@ def _reflection_share(game: HiddenGame, x: float, y: float) -> dict[str, float]:
     import numpy as np
 
     wet, dry = shot_at(game, x, y), _without_water(game, x, y)
-    bodies = game.window.water_bodies
+    bodies = game.window.environment.room.water_bodies
     kept = [b.water for b in bodies]
     for b in bodies:
         b.water = replace(b.water, reflection=0.0)
@@ -213,7 +213,7 @@ def pan(out: Path) -> dict[str, Any]:
             frames.append(m18.crop_at(shot_at(game, x, 18.6), study.SIZE[0] / 2, study.SIZE[1] / 2, (640, 360)))
         review_media.save_clip(frames, out / "pond_pan.webp", duration=66, quality=88, method=6)
         at_moment(game, 3.0)
-        bodies = game.window.water_bodies
+        bodies = game.window.environment.room.water_bodies
         kept = [b.water for b in bodies]
         pictures = {}
         for value in (0.0, 0.3, 0.8):  # the creator's Reflection setting: none, the preset's, strong
@@ -433,7 +433,7 @@ def studio_workflow(out: Path) -> dict[str, Any]:
         report["reopened_same"] = ops.water_of(ops.find_entity(d.studio.project.scene(), wid)) == report["expected"]
         d.key(d.arcade.key.F4)
         d.advance(20)
-        report["in_play"] = {"mode": d.studio.mode, "water_surfaces": len(getattr(d.window, "water_bodies", [])),
+        report["in_play"] = {"mode": d.studio.mode, "water_surfaces": len(d.window.environment.room.water_bodies),
                              "reflections": d.renderer.settings.water_reflections if d.renderer else None}
         d.key(d.arcade.key.F4)
         d.advance(3)
@@ -467,15 +467,15 @@ def two_d(out: Path) -> dict[str, Any]:
         game.load("packs/core_regions/scenes/start.json")
         game.step(60)
         wet = game.draw().convert("RGB")
-        bodies = game.window.water_bodies
-        game.window.water_bodies = []
+        bodies = game.window.environment.room.water_bodies
+        game.window.environment.room.water_bodies = []
         dry = game.draw().convert("RGB")
-        game.window.water_bodies = bodies
+        game.window.environment.room.water_bodies = bodies
         mask = m19._mask(wet, dry)
         p = game.player()
         box = (int(p.left), int(540 - p.top), int(p.right), int(540 - p.bottom))
         report = {"water_pixels": int(mask.sum()), "player_pixels_changed_by_water": int(mask[box[1]:box[3], box[0]:box[2]].sum()),
-                  "error": getattr(game.window, "scene_water_error", None)}
+                  "error": game.window.environment.room.water_error}
         from PIL import Image
 
         sheet = Image.new("RGB", (1920, 540))
@@ -526,7 +526,7 @@ def perf(out: Path) -> dict[str, Any]:
                 game.window.dispatch_event("on_update", 1 / 60)
                 game.window.dispatch_event("on_draw")
             hd = game.window.hd2d_renderer
-            bodies = list(game.window.water_bodies)
+            bodies = list(game.window.environment.room.water_bodies)
             rows: dict[str, dict[str, list[float]]] = {m: {"pass": [], "cpu": [], "with": [], "without": []} for m in modes}
             for _round in range(5):
                 for mode in modes:
@@ -537,9 +537,9 @@ def perf(out: Path) -> dict[str, Any]:
                     rows[mode]["pass"].append(m19._water_gpu_ms(game, 20))
                     rows[mode]["cpu"].append(m19._water_cpu_ms(game, 20))
                     rows[mode]["with"].append(m19._frame_gpu_ms(game, 20))
-                    game.window.water_bodies = []
+                    game.window.environment.room.water_bodies = []
                     rows[mode]["without"].append(m19._frame_gpu_ms(game, 20))
-                    game.window.water_bodies = bodies
+                    game.window.environment.room.water_bodies = bodies
             for mode in modes:
                 hd.settings = replace(hd.settings, water_reflections=mode)
                 game.window.dispatch_event("on_draw")

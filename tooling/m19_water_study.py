@@ -61,7 +61,7 @@ def make_project(out: Path, name: str, *, puddle: bool = True, pond: bool = True
 def water_spots(game: HiddenGame) -> dict[str, tuple[float, float, float]]:
     """Where the water surfaces are (m): camera targets to look at them."""
     out = {}
-    for body in getattr(game.window, "water_bodies", None) or []:
+    for body in game.window.environment.room.water_bodies or []:
         x, y, z = body.place()
         out[str(getattr(body.entity, "mesh_name", "water")).lower()] = (x, y, z)
     return out
@@ -97,13 +97,13 @@ def _mask(a: Any, b: Any) -> Any:
 
 
 def _body(game: HiddenGame, name: str) -> Any:
-    return next(b for b in game.window.water_bodies if str(getattr(b.entity, "mesh_name", "")).lower() == name)
+    return next(b for b in game.window.environment.room.water_bodies if str(getattr(b.entity, "mesh_name", "")).lower() == name)
 
 
 def _with_ripples(game: HiddenGame, on: bool, only: str | None = None) -> None:
     from dataclasses import replace
 
-    for b in game.window.water_bodies:
+    for b in game.window.environment.room.water_bodies:
         if only is None or str(getattr(b.entity, "mesh_name", "")).lower() == only:
             b.water = replace(b.water, rain_ripples=on)
 
@@ -120,10 +120,10 @@ def depth_and_anchoring(out: Path) -> dict[str, Any]:
         x, y, z = water_spots(game)["pond"]
         target = (x, y - 0.8, z + 0.8)
         wet = shot(game, target)
-        bodies = game.window.water_bodies
-        game.window.water_bodies = []
+        bodies = game.window.environment.room.water_bodies
+        game.window.environment.room.water_bodies = []
         dry = shot(game, target)
-        game.window.water_bodies = bodies
+        game.window.environment.room.water_bodies = bodies
         hd.draw(read=True)
         hd.water.depth_test = False
         seen_through = shot(game, target)
@@ -137,9 +137,9 @@ def depth_and_anchoring(out: Path) -> dict[str, Any]:
         before = drawn
         target2 = (target[0] + 0.5, target[1], target[2])
         moved_wet = shot(game, target2)
-        game.window.water_bodies = []
+        game.window.environment.room.water_bodies = []
         moved_dry = shot(game, target2)
-        game.window.water_bodies = bodies
+        game.window.environment.room.water_bodies = bodies
         moved = _mask(moved_wet, moved_dry)
         vp = hd.camera.view_projection(study.SIZE[0] / study.SIZE[1])
         c = [sum(vp[r][k] * (x, y, z, 1.0)[k] for k in range(4)) for r in range(4)]
@@ -271,7 +271,7 @@ def footsteps(out: Path) -> dict[str, Any]:
         bus = getattr(game.window, "event_bus", None)
         names = bus.get_recent_event_names(200) if bus is not None and hasattr(bus, "get_recent_event_names") else []
         report["water_step_events_seen"] = sum(1 for n in names if n == "water_step")
-        report["ripples_alive_after"] = len(game.window.water_steps)
+        report["ripples_alive_after"] = len(game.window.environment.room.water_steps)
         if clip:
             review_media.save_clip([clip[0], *clip[1::2]], out / "puddle_walk.webp", duration=66, quality=85, method=6)
         report["clip_frames"] = len(clip[::2])
@@ -328,10 +328,10 @@ def two_d(out: Path) -> dict[str, Any]:
         game.load("packs/core_regions/scenes/start.json")
         game.step(60)
         wet = game.draw().convert("RGB")
-        bodies = game.window.water_bodies
-        game.window.water_bodies = []
+        bodies = game.window.environment.room.water_bodies
+        game.window.environment.room.water_bodies = []
         dry = game.draw().convert("RGB")
-        game.window.water_bodies = bodies
+        game.window.environment.room.water_bodies = bodies
         mask = _mask(wet, dry)
         p = game.player()
         h = 540
@@ -411,7 +411,7 @@ def studio_workflow(out: Path) -> dict[str, Any]:
         report["reopened"] = ops.water_of(entity)
         d.key(d.arcade.key.F4)
         d.advance(20)
-        report["in_play"] = {"mode": d.studio.mode, "water_surfaces": len(getattr(d.window, "water_bodies", []))}
+        report["in_play"] = {"mode": d.studio.mode, "water_surfaces": len(d.window.environment.room.water_bodies)}
         d.key(d.arcade.key.F4)
         d.advance(3)
         report["after_stop_mode"] = d.studio.mode
@@ -512,15 +512,15 @@ def perf(out: Path) -> dict[str, Any]:
             player.center_x = 17.0 * PX
             player.center_y += 12.0 * PX - player.bottom
             game.step(90)
-            bodies = list(game.window.water_bodies)
+            bodies = list(game.window.environment.room.water_bodies)
             game.window.dispatch_event("on_draw")
             rounds: dict[str, list[float]] = {"on": [], "off": [], "gpu_on": [], "gpu_off": []}
             for _ in range(5):
                 for on in (True, False):
-                    game.window.water_bodies = bodies if on else []
+                    game.window.environment.room.water_bodies = bodies if on else []
                     rounds["on" if on else "off"].append(study.frame_cost(game, 60)["frame_ms"])
                     rounds["gpu_on" if on else "gpu_off"].append(_frame_gpu_ms(game))
-            game.window.water_bodies = bodies
+            game.window.environment.room.water_bodies = bodies
             game.window.dispatch_event("on_draw")
             stats = hd.stats()
             med = statistics.median

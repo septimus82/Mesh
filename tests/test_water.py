@@ -12,6 +12,7 @@ import pytest
 
 from engine import authoring, water
 from engine import project_ops as ops
+from engine.environment import enter_room, environment_of
 
 pytestmark = pytest.mark.fast
 
@@ -112,8 +113,7 @@ class _Sprite(SimpleNamespace):
 
 
 def _room(*sprites: Any) -> Any:
-    return SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=list(sprites)), water_bodies=[], water_steps=[],
-                           water_time=0.0)
+    return SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=list(sprites)), water_time=0.0)
 
 
 def test_walking_through_water_splashes_each_step(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -125,13 +125,13 @@ def test_walking_through_water_splashes_each_step(monkeypatch: pytest.MonkeyPatc
     hero = _Sprite(center_x=60.0, center_y=216.0, mesh_tag="player", mesh_name="Hero")
     window = _room(pond, hero)
     behaviour = water_surface.WaterSurface(pond, window, preset="pond", width=200, height=100)
-    assert len(window.water_bodies) == 1 and pond.mesh_drawn is False, "registered; the water is its picture"
+    assert len(environment_of(window).room.water_bodies) == 1 and pond.mesh_drawn is False, "registered; the water is its picture"
     for _ in range(40):  # walks east across it, 6 px a frame
         hero.center_x += 6
         behaviour.update(1 / 60)
     assert 10 <= behaviour.steps <= 16 and len(events) == behaviour.steps, "a step every 14 px in the water"
     assert events[0][0] == "water_step" and events[0][1]["who"] == "Hero" and events[0][1]["water"] == "Pond"
-    assert len(window.water_steps) == water.MAX_STEPS, "the newest ripples kept, bounded"
+    assert len(environment_of(window).room.water_steps) == water.MAX_STEPS, "the newest ripples kept, bounded"
     before = behaviour.steps
     hero.center_y = 400.0  # out of the water
     behaviour.update(1 / 60)
@@ -142,19 +142,22 @@ def test_a_room_load_starts_its_water_afresh() -> None:
     from engine import environment
 
     released: list[bool] = []
-    window = SimpleNamespace(water_bodies=["old"], water_steps=[(0, 0, 0)],
-                             scene_water=SimpleNamespace(release=lambda: released.append(True)))
+    window = SimpleNamespace()
+    last = environment_of(window).room
+    last.water_bodies, last.water_steps = ["old"], [(0, 0, 0)]
+    last.water = SimpleNamespace(release=lambda: released.append(True))
     environment.advance(window, 9.0)  # (the last room's 9 s)
-    environment.enter_room(window)  # a room is built (scene_lifecycle_controller): its clock starts at 0 ...
-    water.reset(window)  # ... and its water surfaces register afresh
-    assert window.water_bodies == [] and window.water_steps == [] and environment.environment_of(window).room_time == 0.0
-    assert released == [True] and window.scene_water is None
+    water.release(window)  # a room is built (scene_lifecycle_controller): the last room's water layer freed ...
+    environment.enter_room(window)  # ... its clock starts at 0, and its water surfaces register afresh
+    room = environment_of(window).room
+    assert room.water_bodies == [] and room.water_steps == [] and environment.environment_of(window).room_time == 0.0
+    assert released == [True] and room.water is None
     # the water's time is the room's clock (TD3-T3b): it moves only as the loop advances it, so never while paused
     # (the game's tick doesn't advance it then: tests/test_environment_clock_gpu.py), with water in the room or not
     water.add_step(window, 1.0, 2.0)
     environment.advance(window, 0.5)
     water.add_step(window, 1.0, 2.0)
-    assert [t for _x, _y, t in window.water_steps] == [0.0, 0.5]
+    assert [t for _x, _y, t in environment_of(window).room.water_steps] == [0.0, 0.5]
 
 
 def test_studio_offers_water_among_its_objects() -> None:
@@ -232,11 +235,11 @@ def test_a_2d_room_whose_water_the_driver_refuses_carries_on_without_it() -> Non
             raise RuntimeError("no program (injected)")
 
     body = water.Body(SimpleNamespace(center_x=0.0, center_y=0.0, mesh_entity_data={}), water.PRESETS["puddle"])
-    window = SimpleNamespace(water_bodies=[body], hd2d_renderer=None, ctx=Refusing(), scene_water=None)
-    water.reset(window)
-    window.water_bodies = [body]
+    window = SimpleNamespace(hd2d_renderer=None, ctx=Refusing())
+    enter_room(window)
+    environment_of(window).room.water_bodies = [body]
     water.draw_2d(window)
     water.draw_2d(window)  # not tried again every frame
-    assert "injected" in window.scene_water_error and window.scene_water is None
-    water.reset(window)
-    assert window.scene_water_error is None, "the room's next load tries again"
+    assert "injected" in environment_of(window).room.water_error and environment_of(window).room.water is None
+    enter_room(window)
+    assert environment_of(window).room.water_error is None, "the room's next load tries again"

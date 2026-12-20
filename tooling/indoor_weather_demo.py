@@ -114,7 +114,7 @@ def _room(window: Any) -> str:
 def _rain_on_screen(window: Any) -> int:
     """Rain effects in the room's particles as drawn (an indoor room's are left out)."""
     renderer = getattr(window, "hd2d_renderer", None)
-    layer = getattr(renderer, "particles", None) if renderer is not None else getattr(window, "scene_particles", None)
+    layer = getattr(renderer, "particles", None) if renderer is not None else window.environment.room.particles
     return sum(1 for e in getattr(layer, "effects", ()) or () if e.preset == "rain")
 
 

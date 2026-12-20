@@ -61,7 +61,7 @@ def _runtime(window: Any) -> dict[str, Any]:
     return {"effects": [(e.preset, e.count, on, [round(v, 3) for v in e.wind], round(e.gust, 3))
                         for e, on in zip(layer.effects, layer.enabled)],
             "draw_calls": layer.draw_calls, "time": round(layer.time, 3),
-            "notice": getattr(window, "scene_particles_notice", None)}
+            "notice": window.environment.room.particles_notice}
 
 
 def _tip(d: Any, tip: str) -> None:
@@ -315,7 +315,7 @@ try:
             "effects": [(e.preset, e.count, on, [round(v, 3) for v in e.wind], round(e.gust, 3))
                         for e, on in zip(layer.effects, layer.enabled)] if layer else [],
             "draw_calls": layer.draw_calls if layer else 0, "time": round(layer.time, 3) if layer else 0,
-            "master_volume": game.window.audio.master_volume, "error": getattr(game.window, "scene_particles_error", None)}}
+            "master_volume": game.window.audio.master_volume, "error": game.window.environment.room.particles_error}}
 finally:
     game.close()
 print(json.dumps(row))

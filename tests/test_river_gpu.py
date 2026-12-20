@@ -132,7 +132,7 @@ def test_a_river_only_room_flows_on_the_game_s_own_ticks(tmp_path: Path) -> None
                           size=study.study.SIZE)
         try:
             game.load(f"{SCENES}/start.json")
-            assert not game.window.water_bodies, "a room without ponds or puddles"
+            assert not game.window.environment.room.water_bodies, "a room without ponds or puddles"
             game.step(30)
             clock = game.window.water_time
             assert abs(clock - 0.5) < 1e-6, clock  # 30 ticks of 1/60 s: the room's clock, water or not (TD3-T3b)
