@@ -21,12 +21,12 @@ Three non-rendering orchestration responsibilities now live behind pure service 
 
 - Use `get_registry()` for singleton access.
 - Use `reset_registry_for_tests()` in tests that require deterministic reset.
-- Registry-managed mutable singleton state includes:
+- Registry-managed mutable singleton state:
   - RNG singleton (`rng_service`)
-  - action runtime cache globals
-  - editor shortcut warning cache
-  - behaviour builtins-loaded sentinel
-  - encounter theme manager singleton
+  - the log-once memory
+- Since TD3-T3f the registry no longer reads or resets other modules' caches (the action runtime caches, the editor
+  shortcut warning cache, the behaviour builtins-loaded sentinel, the encounter theme manager): each module owns its
+  own, and logging, which imports the registry, depends on nothing above it.
 
 Policy tests enforce:
 
