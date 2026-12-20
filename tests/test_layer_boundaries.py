@@ -109,8 +109,6 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
         "hit_flash", "item_editor_overlay", "light_occluder_editor", "minimap", "prefab_editor_overlay",
         "problems_panel_overlay", "project_explorer_overlay", "proposal_inbox_overlay", "providers", "room_name_card",
         "scene_browser_overlay", "scene_switcher_overlay", "transition_fade", "undo_history_overlay")},
-    **{("tooling-no-cli", f"engine.tooling.{m}", "mesh_cli.version_info"): "A-09: version reader belongs in engine"
-       for m in ("build_demo_command", "dist_command", "generate_docs", "project_index")},
 }
 _INPUT = "A-11: the capture router reaches the legacy editor's input"
 ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {

@@ -1,29 +1,5 @@
-from __future__ import annotations
+"""The version reader moved to engine.version_info (TD3-T3f A-09). These names are the same objects."""
 
-import re
-from pathlib import Path
-
-_VERSION_RE = re.compile(r'^ENGINE_VERSION\s*=\s*"([^"]+)"\s*$', re.MULTILINE)
-
-
-def get_version_file_path() -> Path:
-    """Return the canonical version source file."""
-    return Path(__file__).resolve().parents[1] / "engine" / "version.py"
-
-
-def read_tool_version(path: Path | None = None) -> str:
-    """Read the version directly from the canonical file (cache-safe)."""
-    version_path = path or get_version_file_path()
-    try:
-        text = version_path.read_text(encoding="utf-8")
-    except OSError:
-        return "unknown"
-    matches = _VERSION_RE.findall(text)
-    if len(matches) != 1:
-        return "unknown"
-    return str(matches[0]).strip() or "unknown"
-
-
-def get_tool_version() -> str:
-    """Return the canonical Mesh tool version string."""
-    return read_tool_version()
+from engine.version_info import get_tool_version as get_tool_version
+from engine.version_info import get_version_file_path as get_version_file_path
+from engine.version_info import read_tool_version as read_tool_version

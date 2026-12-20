@@ -136,7 +136,7 @@
   {"name": "public_api", "title": "Public API for games", "modules": [
    "engine.public_api", "engine.public_api.*"]},
   {"name": "infra", "title": "Infrastructure (logging, arcade shims)", "modules": [
-   "engine", "engine.logging_tools", "engine.log_utils", "engine.version", "engine.log_once",
+   "engine", "engine.logging_tools", "engine.log_utils", "engine.version", "engine.version_info", "engine.log_once",
    "engine.swallowed_exceptions", "engine.optional_arcade", "engine.arcade_compat", "engine.arcade_fallback",
    "engine.import_tools", "engine.diagnostics"]}
  ]

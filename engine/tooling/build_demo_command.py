@@ -5,7 +5,7 @@ from pathlib import Path
 
 from engine import json_io
 from engine.tooling import check, polish
-from mesh_cli.version_info import get_tool_version
+from engine.version_info import get_tool_version
 
 
 def handle_build_demo(args: argparse.Namespace) -> int:

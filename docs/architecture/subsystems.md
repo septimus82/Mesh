@@ -587,8 +587,9 @@ lives and who owns each decision.
   (`run_verify_steps`, `_evaluate_verify_step_budget_guard`, `_write_verify_step_speed_advisory`,
   `_verify_step_budget_platform`), so call them through the module, never through a captured reference.
 - **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 11 (TD4).
-- **Known split ownership:** `engine.tooling` and `mesh_cli` import each other (A-09, T3f). The CLI's project is the
-  cwd plus `MESH_REPO_ROOT`.
+- **Known split ownership:** `engine.tooling` and `mesh_cli` import each other (A-09). Since T3f moved the version
+  reader to `engine.version_info`, `engine.tooling` imports `mesh_cli` only inside functions (the lazy half: TD4). The
+  CLI's project is the cwd plus `MESH_REPO_ROOT`.
   - Ownership unclear: T1c / TD4. `engine.tooling_runtime.entity_persist` and `engine.tooling_runtime.capture_persist`
     are the runtime's room writers (the game, the console and capture modes save rooms through them), mapped here only
     because their package is; T1c guards them, TD4 decides their home.
@@ -631,7 +632,8 @@ lives and who owns each decision.
 
 ## Infrastructure (`infra`)
 
-- **Owns:** logging, swallowed-exception records, arcade shims, diagnostics, the engine version.
+- **Owns:** logging, swallowed-exception records, arcade shims, diagnostics, the engine version and its reader
+  (`engine.version_info.get_tool_version`; `mesh_cli.version_info` re-exports it, the same objects, T3f A-09).
 - **Start here:** `engine.logging_tools`, `engine.swallowed_exceptions`, `engine.optional_arcade`. Called from outside:
   `engine.logging_tools.get_logger`, `engine.swallowed_exceptions._log_swallow`.
 - **Depends on:** nothing. Upward today: project_content 1 (`engine.log_utils` imports `engine.singletons` for the

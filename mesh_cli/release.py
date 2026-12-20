@@ -381,7 +381,7 @@ def _handle_rc(args: argparse.Namespace) -> int:
             return 1
         version = bumped
         if not dry_run and not no_write_version:
-            from mesh_cli.version_info import get_version_file_path
+            from engine.version_info import get_version_file_path
 
             version_file_path = get_version_file_path()
             try:
@@ -922,6 +922,7 @@ def _load_json_if_exists(path: Path) -> dict[str, Any] | None:
 
 def _handle_ship(args: argparse.Namespace) -> int:
     from engine.repo_root import get_repo_root
+    from engine.version_info import get_version_file_path
     from mesh_cli.bundle_verify import (
         DEFAULT_EXCLUDE_RULES,
         VerifyOptions,
@@ -932,7 +933,6 @@ def _handle_ship(args: argparse.Namespace) -> int:
         has_required_content_roots,
         run_content_audit,
     )
-    from mesh_cli.version_info import get_version_file_path
 
     repo_root = get_repo_root(start=Path.cwd(), strict=False)
     out_dir = Path(str(getattr(args, "out_dir", "") or "").strip()).resolve()
