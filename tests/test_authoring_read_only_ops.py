@@ -2,16 +2,23 @@
 
 A read-only getter with an edit's shape (``room_music(scene) -> Doc``) used to be applied as an edit, replacing
 the room with the getter's answer. Applying one is now refused, and a new project_ops function is never an edit
-until it is registered on purpose."""
+until it is registered on purpose.
+
+"project_ops functions" means the functions of every ``engine.project_ops*`` module (T3c: ops live in their owner's
+module, and ``engine.project_ops`` re-exports them); a new op module is covered with no edit here."""
 
 from __future__ import annotations
 
 import hashlib
+import importlib
 import inspect
+import pkgutil
 from pathlib import Path
+from types import FunctionType
 
 import pytest
 
+import engine
 from engine import authoring, authoring_session
 from engine import project_ops as ops
 from engine.mcp_server import tools
@@ -21,6 +28,15 @@ pytestmark = [pytest.mark.integration]
 
 GETTERS = ["room_music", "weather_sounds_of", "hd2d_camera_of", "hd2d_room_size", "hd2d_sun_of"]
 _EDIT_RETURNS = ("Doc", "tuple[Doc, str]", "tuple[Doc, int]")
+
+
+def _op_functions() -> dict[str, FunctionType]:
+    """The functions defined in ``engine.project_ops`` and every ``engine.project_ops_*`` module, by name."""
+    modules = [importlib.import_module(f"engine.{info.name}")
+               for info in sorted(pkgutil.iter_modules(engine.__path__), key=lambda i: i.name)
+               if info.name == "project_ops" or info.name.startswith("project_ops_")]
+    return {name: func for module in modules for name, func in vars(module).items()
+            if inspect.isfunction(func) and func.__module__ == module.__name__}
 
 
 def _tree(root: Path) -> dict[str, str]:
@@ -68,22 +84,24 @@ def test_describe_and_operations_list_no_read_only_op(op: str) -> None:
 
 
 def test_every_registered_edit_exists_and_has_the_edit_shape() -> None:
-    assert set(authoring.EDIT_OPS) <= set(authoring.operations())
+    defined = _op_functions()
     for name in authoring.EDIT_OPS:
-        func = getattr(ops, name)
-        assert inspect.isfunction(func) and func.__module__ == ops.__name__
+        assert name in defined, f"{name} is not a function of an engine.project_ops* module"
+        func = defined[name]
+        assert getattr(ops, name, None) is func, f"engine.project_ops must re-export {func.__module__}.{name}"
         assert next(iter(inspect.signature(func).parameters)) == "scene"
         assert str(inspect.signature(func).return_annotation) in _EDIT_RETURNS
+    assert set(authoring.EDIT_OPS) <= set(authoring.operations())
     assert {d["op"] for d in authoring.describe() if d["scope"] == "room"} == set(authoring.EDIT_OPS)
     assert not authoring.EDIT_OPS & authoring.NOT_EDITS
 
 
 def test_a_new_scene_function_is_neither_silently_an_edit_nor_silently_read_only() -> None:
-    """Fails when someone adds ``def foo(scene, ...) -> Doc`` to project_ops: register it in EDIT_OPS (it edits) or
-    NOT_EDITS (it only reads) on purpose."""
+    """Fails when someone adds ``def foo(scene, ...) -> Doc`` to an ``engine.project_ops*`` module: register it in
+    EDIT_OPS (it edits) or NOT_EDITS (it only reads) on purpose."""
     unclassified = []
-    for name, func in vars(ops).items():
-        if name.startswith("_") or not inspect.isfunction(func) or func.__module__ != ops.__name__:
+    for name, func in _op_functions().items():
+        if name.startswith("_"):
             continue
         params = list(inspect.signature(func).parameters)
         if params and params[0] == "scene" and str(inspect.signature(func).return_annotation) in _EDIT_RETURNS:
