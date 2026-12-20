@@ -162,3 +162,17 @@ def test_the_room_s_layers_are_freed_and_forgotten() -> None:
     scene_particles.release(window)
     surface_fx.release(window)
     assert freed == ["water", "weather", "marks"]
+
+
+def test_studio_tells_a_2d_room_s_weather_and_water_messages_from_the_room() -> None:
+    from engine.studio import Studio
+
+    said: list[str] = []
+    window = SimpleNamespace(hd2d_renderer=None, **_decoys())
+    room = environment_of(window).room
+    room.particles_error, room.particles_notice, room.water_error = "bad preset", "indoors", "water: refused"
+    studio = SimpleNamespace(window=window, project=SimpleNamespace(current="start"),
+                             _say=lambda text, ok: said.append(text))
+    for _ in range(4):  # (one message a call, each once)
+        Studio._weather_message(studio)  # type: ignore[arg-type]
+    assert said == ["Weather is off in this room: bad preset", "Water is off in this room: water: refused", "indoors"]
