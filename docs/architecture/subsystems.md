@@ -568,6 +568,9 @@ lives and who owns each decision.
 - **Start here:** `mesh_cli.legacy.registry` (the command registry), `mesh_cli.legacy.dispatch`,
   `mesh_cli.verify_steps.pipeline`. Called from outside: `mesh_cli.main.main`,
   `mesh_cli.legacy.registry.register_commands`, `mesh_cli.verify_steps.pipeline.run_verify_steps`.
+- **Presets:** `engine.tooling.preset_policy` owns the preset rules and preset linting (`validate_presets`,
+  `build_preset_lint_stage_result`; T3f A-10). `engine.tooling.preset_commands` runs presets and re-exports those names
+  as the same objects; `check` imports the linter from `preset_policy`, so it no longer closes a module-level cycle.
 - **verify-all's steps:** the step table `pipeline.STEPS` (their order and exit policy), one function per step, and one
   runner, `run_verify_steps`, that owns the skip-after-failure and exit-code rules (T3e). To add a step: add a row and
   its function.

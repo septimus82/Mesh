@@ -177,11 +177,9 @@ EXCLUDED_EDGES: dict[tuple[str, str], str] = {
 BASELINE = REPO / "tooling" / "dependency_baseline.json"
 SUBSYSTEMS = REPO / "tooling" / "subsystems.json"
 
-# Today's module-level import cycles (strongly connected components): members -> reason.
-ALLOWED_CYCLES: dict[frozenset[str], str] = {
-    frozenset({"engine.tooling.build_demo_command", "engine.tooling.check", "engine.tooling.preset_commands"}):
-        "A-10: build_demo_command -> check -> preset_commands -> build_demo_command; TD3 breaks one edge",
-}
+# Today's module-level import cycles (strongly connected components): members -> reason. Empty since TD3-T3f
+# (A-10: check imports preset linting from preset_policy, not preset_commands).
+ALLOWED_CYCLES: dict[frozenset[str], str] = {}
 
 Edges = dict[tuple[str, str], str]  # (importer, imported) -> "file:line"
 BLOCKS = (ast.stmt, ast.excepthandler, ast.match_case)

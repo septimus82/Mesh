@@ -11,7 +11,7 @@ from engine.config import load_config
 from engine.content_lock import build_lock, read_lock
 from engine.content_packs import validate_pack_dependencies
 from engine.paths import get_content_index
-from engine.tooling import preset_commands
+from engine.tooling.preset_policy import build_preset_lint_stage_result
 from engine.ui_contract import PERSISTENT_UI_ATTRS, missing_persistent_ui_attrs
 
 from .validate_all import UnifiedValidator
@@ -50,7 +50,7 @@ def run_check(
     """Run daily-driver quality checks."""
     # 0. Preset Lint
     config = load_config()
-    lint_stage = preset_commands.build_preset_lint_stage_result(config)
+    lint_stage = build_preset_lint_stage_result(config)
     if not lint_stage["ok"]:
         print(json.dumps(lint_stage, sort_keys=True))
         sys.exit(2)

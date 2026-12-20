@@ -1,3 +1,4 @@
+import json
 import os
 import re
 from typing import Any
@@ -146,3 +147,159 @@ def validate_preset_env(env: Any) -> list[dict]:
 
     issues.sort(key=lambda i: (str(i.get("detail", {}).get("key", "")), str(i.get("message", ""))))
     return issues
+
+
+def validate_presets(config) -> dict:
+    """Validate presets in config and return result dict."""
+    presets = getattr(config, "presets", {})
+
+    issues: list[dict] = []
+    presets_checked = 0
+
+    def _add_issue(
+        *,
+        issue_id: str,
+        preset: str,
+        step_index: int | None,
+        message: str,
+        detail: dict | None = None,
+    ) -> None:
+        issue: dict[str, Any] = {
+            "id": issue_id,
+            "preset": preset,
+            "step_index": int(step_index) if step_index is not None else None,
+            "message": str(message),
+        }
+        if detail is not None:
+            issue["detail"] = detail
+        issues.append(issue)
+
+    for preset_name, preset in presets.items():
+        presets_checked += 1
+
+        # Schema Validation
+        if not isinstance(preset, dict):
+            _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=-1, message="Preset must be a dictionary")
+            continue
+
+        if "env" in preset:
+            env_issues = validate_preset_env(preset.get("env"))
+            for env_issue in env_issues:
+                _add_issue(
+                    issue_id="preset_env_invalid",
+                    preset=preset_name,
+                    step_index=None,
+                    message=str(env_issue.get("message", "Invalid preset env")),
+                    detail=dict(env_issue.get("detail") or {}),
+                )
+
+        if "description" not in preset:
+            _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=-1, message="Missing 'description'")
+        elif not isinstance(preset["description"], str) or not preset["description"].strip():
+            _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=-1, message="Description must be a non-empty string")
+
+        has_steps = "steps" in preset
+        has_action = "action" in preset
+
+        if not (has_steps or has_action):
+            _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=-1, message="Must have 'steps' or 'action'")
+
+        if has_steps:
+            steps = preset["steps"]
+            if not isinstance(steps, list):
+                _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=-1, message="'steps' must be a list")
+                continue
+
+            if not steps:
+                _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=-1, message="'steps' cannot be empty")
+                continue
+
+            for i, step in enumerate(steps):
+                if not isinstance(step, dict):
+                    _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=i, message="Step must be a dictionary")
+                    continue
+
+                if "cmd" not in step:
+                    _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=i, message="Step missing 'cmd'")
+                    continue
+
+                cmd = step["cmd"]
+                if not isinstance(cmd, str):
+                    _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=i, message="'cmd' must be a string")
+                    continue
+
+                if "args" in step:
+                    if not isinstance(step["args"], list):
+                        _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=i, message="'args' must be a list")
+                        continue
+                    for arg in step["args"]:
+                        if not isinstance(arg, str):
+                            _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=i, message="Step args must be strings")
+
+                # Python Step Validation
+                if cmd == "python":
+                    try:
+                        validate_preset_python_step(step.get("args", []))
+                    except ValueError as e:
+                        _add_issue(
+                            issue_id="preset_step_invalid",
+                            preset=preset_name,
+                            step_index=i,
+                            message=str(e),
+                            detail={"cmd": "python", "args": list(step.get("args", []))},
+                        )
+
+        if has_action:
+            if not isinstance(preset["action"], str):
+                _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=-1, message="'action' must be a string")
+            if "args" in preset and not isinstance(preset["args"], dict):
+                _add_issue(issue_id="preset_step_invalid", preset=preset_name, step_index=-1, message="Action 'args' must be a dictionary")
+
+    if issues:
+        # Sort errors deterministically
+        def _sort_key(item: dict) -> tuple:
+            detail = item.get("detail") or {}
+            key = str(detail.get("key") or "")
+            step_index = item.get("step_index")
+            step_sort = int(step_index) if isinstance(step_index, int) else 10**9
+            return (
+                str(item.get("preset") or ""),
+                str(item.get("id") or ""),
+                key,
+                step_sort,
+                str(item.get("message") or ""),
+                json.dumps(detail, sort_keys=True),
+            )
+
+        issues.sort(key=_sort_key)
+
+        return {
+            "version": 1,
+            "ok": False,
+            "presets_checked": presets_checked,
+            "issues": issues,
+            "policy": get_preset_policy_snapshot()
+        }
+    else:
+        return {
+            "version": 1,
+            "ok": True,
+            "presets_checked": presets_checked,
+            "issues": [],
+            "policy": get_preset_policy_snapshot()
+        }
+
+
+def build_preset_lint_stage_result(config) -> dict:
+    """Return a preset-lint stage result with a stable schema."""
+    result = validate_presets(config)
+    stage_result = dict(result)
+    stage_result["stage"] = "preset_lint"
+
+    stage_result.setdefault("version", 1)
+    stage_result.setdefault("ok", True)
+    stage_result.setdefault("presets_checked", 0)
+    stage_result.setdefault("issues", [])
+    stage_result.setdefault("policy", get_preset_policy_snapshot())
+
+    return stage_result
