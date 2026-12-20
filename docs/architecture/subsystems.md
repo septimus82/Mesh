@@ -47,8 +47,9 @@ lives and who owns each decision.
   outside: `engine.project_context.current` / `select` / `owner_of`, `engine.paths.resolve_path`,
   `engine.paths.get_content_roots`, `engine.paths.on_project_changed`, `engine.repo_root.get_repo_root` (alias),
   `engine.repo_root.project_of` (alias), `engine.config.load_config`.
-- **Depends on:** `infra`. Upward today: behaviours_events 4, legacy_editor 1 (T3f, the `engine.singletons` reset hub);
-  state_save 3, runtime 1 (T2a); entities 2, authoring 1, hd2d 1 (T2c, T3f); environment 1 (T3b); monster 1 (TD4).
+- **Depends on:** `infra`. Upward today: state_save 3, runtime 1 (T2a); entities 2, authoring 1, hd2d 1 (T2c, T3f);
+  environment 1 (T3b); monster 1 (TD4). T3f removed `engine.singletons`' reads and resets of four other modules' caches
+  (behaviours_events 3, legacy_editor 1): it resets only what it owns, the RNG and the log-once memory.
 - **Known split ownership:**
   - Which project: one rule, `engine.project_context` (T2a-1). Its precedence is in its docstring: an explicit folder,
     then the selection (`MESH_REPO_ROOT`, written by a launch or a main-menu switch), then the walk-up from the current
@@ -608,8 +609,9 @@ lives and who owns each decision.
 - **Owns:** logging, swallowed-exception records, arcade shims, diagnostics, the engine version.
 - **Start here:** `engine.logging_tools`, `engine.swallowed_exceptions`, `engine.optional_arcade`. Called from outside:
   `engine.logging_tools.get_logger`, `engine.swallowed_exceptions._log_swallow`.
-- **Depends on:** nothing. Upward today: project_content 1 (T3f: `engine.log_utils` imports `engine.singletons`,
-  closing the largest import cycle), runtime 1 (T2a).
+- **Depends on:** nothing. Upward today: project_content 1 (`engine.log_utils` imports `engine.singletons` for the
+  log-once memory; since T3f it closes no cycle, and whether `engine.singletons` is infra is an open mapping question),
+  runtime 1 (T2a).
 - **Do not:** add a silent broad `except`: the exception-policy and swallow scans count them.
 
 ## Mods & content packs (`mods`)

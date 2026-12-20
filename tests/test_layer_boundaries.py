@@ -132,7 +132,6 @@ ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-editor", "engine.scene_index", "engine.command_palette"): "A-11: the scene index feeds the palette",
     ("core-no-editor", "engine.services.replay_service", "engine.editor.debug_bundle"):
         "A-11: replays read the editor's debug bundle",
-    ("core-no-editor", "engine.singletons", "engine.editor_runtime.input"): "A-12: the singleton reset hub",
     ("core-no-cli", "engine.content_audit", "mesh_cli.content_integrity"):
         "TD3-T3f: the content audit runs the CLI's integrity check (import_module)",
     ("cli-no-editor", "mesh_cli.debug", "engine.editor.debug_bundle_diff_model"):
@@ -156,7 +155,9 @@ ALLOWED_COMPUTED_IMPORTS: dict[tuple[str, str], str] = {
 # editor, the launcher, Studio's UI; studio_project is the UI-free Project model). Reported only: the total. Extracting
 # code into a new module legitimately adds a module the CLI loads, so coupling is measured by forbidden reach and by
 # cycles, not by total size (coordinator ruling on #920). The MCP server has no reason to load any UI, so its set also
-# holds the legacy overlays and the command palette (T3f's A-12 cut shrinks it); the CLI runs the game, so not its set.
+# holds the legacy overlays and the command palette; the CLI runs the game, so not its set. T3f's A-12 cut left MCP's
+# set unchanged (other routes, e.g. the engine.monster and engine.input_runtime package inits): its "at most 410" target
+# is carried to TD4 with the monster package move (O5).
 _EDITOR_LAUNCHER_STUDIO = ("engine.editor*", "engine.launcher", "engine.studio*")
 FORBIDDEN_REACH: dict[str, tuple[str, ...]] = {
     "engine.mcp_server.server": _EDITOR_LAUNCHER_STUDIO + ("engine.ui_overlays*", "engine.command_palette*"),
