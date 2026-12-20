@@ -172,16 +172,18 @@ lives and who owns each decision.
 - **Owns:** named, validated edits to project documents, with undo, and applying them as one transaction for Studio,
   MCP and the CLI.
 - **Start here:** `engine.authoring`, `engine.authoring_session`, `engine.studio_project`, `engine.project_ops`,
-  `engine.project_ops_base`. Called from outside: `engine.authoring.apply`, `engine.authoring.operations`,
-  `engine.authoring_session.open_project`, `engine.authoring_session.apply`, `engine.studio_project.Project`.
+  `engine.project_ops_base`, `engine.project_ops_environment`. Called from outside: `engine.authoring.apply`,
+  `engine.authoring.operations`, `engine.authoring_session.open_project`, `engine.authoring_session.apply`,
+  `engine.studio_project.Project`.
 - **Where an op goes (T3c):** `engine.project_ops` is the permanent op namespace: `authoring` (by `getattr` over
   `EDIT_OPS`), Studio, tools and tests read `ops.<name>`. The op modules are `engine.project_ops` and every
   `engine.project_ops_*` module; each op module's names are re-exported from `engine.project_ops` as the same
   objects. `engine.project_ops_base` holds the op contract every op shares: `OpError`, `_checked` (what an edit may
   refuse), the `_UNSET` default, entity lookup, id allocation and its #462 R3 scoping, `in_project`, and reading an
-  entity's behaviour config and show-when rule. It imports no other op module. A new op is written in the op
-  module that owns it, re-exported from `engine.project_ops` with a `name as name` line, classified in
-  `authoring.EDIT_OPS` or `NOT_EDITS`, and given its line in docs/capabilities.md. No op module imports
+  entity's behaviour config and show-when rule. It imports no other op module. `engine.project_ops_environment`
+  holds the room's 2D environment ops (weather, water, fire, sound, light and wind) and imports only the base. A
+  new op is written in the op module that owns it, re-exported from `engine.project_ops` with a `name as name` line,
+  classified in `authoring.EDIT_OPS` or `NOT_EDITS`, and given its line in docs/capabilities.md. No op module imports
   `engine.project_ops` (its import cycle). `tests/test_project_ops_modules.py` and
   `tests/test_authoring_read_only_ops.py` check this.
 - **Depends on:** `runtime` and below. Upward today: cli_verify 13 (T2c: the plan executor runs `engine.tooling`
@@ -472,7 +474,7 @@ lives and who owns each decision.
 - **Owns:** 2D lights and shadows, the render queue, tilemaps, the camera, particles, post-processing.
 - **Start here:** `engine.lighting`, `engine.render_queue`, `engine.camera_controller`. Called from outside:
   `engine.lighting.LightManager`, `engine.camera_controller.CameraController`.
-- **Depends on:** `entities` and below. Upward today: hd2d 3 (T3b), runtime 1 (T2a).
+- **Depends on:** `entities` and below. Upward today: hd2d 3 (TD4; T3b follow-up 14), runtime 1 (T2a).
 - **Known split ownership:** `LightManager`'s flicker reads the environment clock: its caller passes the time.
 
 ## Environment (`environment`)
@@ -481,10 +483,11 @@ lives and who owns each decision.
 - **Start here:** `engine.environment`, `engine.water`, `engine.scene_particles`, `engine.surface_fx`. Called from
   outside: `engine.water.add_step` / `register`, `engine.fire.register`, `engine.environment.advance` /
   `enter_room`.
-- **Depends on:** `entities` and below. Upward today: hd2d 10, render2d 3, behaviours_events 1 (T3b).
+- **Depends on:** `entities` and below. Upward today: hd2d 10, render2d 3, behaviours_events 1 (TD4: runtime
+  rendering moves, incl. the water's 3D GPU drawing; T3b follow-up 14).
 - **Ownership unclear: see slice T3b.** Features are split by renderer, not by feature: these modules, the HD-2D half
   in `hd2d` (`engine.hd2d.river`, `engine.hd2d.precipitation`, `engine.hd2d.motion`), and the authoring in
-  `engine.project_ops` sections (T3c).
+  `engine.project_ops_environment` (the room's 2D environment ops; `authoring`, T3c).
 - **The room's own environment:** `window.environment.room` (`engine.environment.RoomEnvironment`): its water
   surfaces and ripples, its campfires, a 2D room's weather and water layers (and why they are off) and its footprints.
   Each effect module reads and writes only its own part (`engine.water` the water, `engine.fire` the campfires, ...).
