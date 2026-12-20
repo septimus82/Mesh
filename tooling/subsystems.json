@@ -112,7 +112,7 @@
   {"name": "cli_verify", "title": "mesh CLI & verify", "modules": [
    "mesh_cli", "mesh_cli.*", "engine.tooling", "engine.tooling.*", "engine.tooling_runtime",
    "engine.tooling_runtime.*", "engine.validators", "engine.validators.*", "engine.content_audit",
-   "engine.content_lock", "engine.content_diff", "engine.encounter_report", "engine.encounter_report_diff",
+   "engine.content_integrity", "engine.content_lock", "engine.content_diff", "engine.encounter_report", "engine.encounter_report_diff",
    "engine.route_check", "engine.self_test", "engine.runtime_diagnose", "engine.runtime_probe",
    "engine.test_reports", "engine.test_reports.*"], "except": [
    "engine.tooling.plan_*", "engine.tooling.export*", "engine.tooling.dist*", "engine.tooling.build*",
