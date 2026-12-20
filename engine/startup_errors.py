@@ -5,7 +5,7 @@ With no console, ``sys.stdout`` and ``sys.stderr`` are None, so every line the g
 included, goes nowhere. ``install_no_console_reporting`` (called by ``load_config``, the first engine call every
 project's ``main.py`` makes, old ones too) does nothing when there is a console. Without one, it:
 
-- writes the game's output to a log in Mesh's per-user folder (``projects.user_data_dir()/logs/game-<folder>.log``,
+- writes the game's output to a log in Mesh's per-user folder (``user_dir_guard.user_data_dir()/logs/game-<folder>.log``,
   the launcher's own place; no config is needed, the config may be what failed);
 - installs an excepthook. An uncaught error before the game loop starts (``load_config``, ``GameWindow(...)``) goes to
   the log with its traceback, and the box shows its one-line reason and the log;
@@ -29,7 +29,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any
 
-from .user_dir_guard import RealUserDataError, is_automation
+from .user_dir_guard import RealUserDataError, is_automation, user_data_dir
 
 NO_DIALOG = "MESH_NO_ERROR_DIALOG"
 REASON_MAX = 300
@@ -49,11 +49,9 @@ def install_no_console_reporting() -> None:
     be made, or an automated run has no ``MESH_USER_DIR``) the game runs as before: no log, no box."""
     if not no_console():
         return
-    from engine import projects  # noqa: PLC0415
-
     name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(sys.argv[0] or "game").resolve().parent.name) or "game"
     try:
-        log_path = fresh_log(projects.user_data_dir() / "logs" / f"game-{name}.log")
+        log_path = fresh_log(user_data_dir() / "logs" / f"game-{name}.log")
         log = open(log_path, "w", encoding="utf-8", buffering=1)  # noqa: SIM115  # (the game's output, until it exits)
     except (OSError, RealUserDataError):  # (no log is no reason to stop a game that works: it runs as before)
         return
