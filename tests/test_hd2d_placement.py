@@ -168,7 +168,7 @@ def test_the_collision_world_keeps_its_own_float_order() -> None:
 # The same convention, written out where it runs per vertex or per test point (hot loops, px units), is not moved
 # into engine.hd2d.placement. Each spot is run here (the real code: called, or its own statements compiled from its
 # source) at turns past 360 and below 0, and must place what place_point places.
-TURNS = (-450.0, -63.0, 37.0, 200.0, 413.0)  # (never a multiple of 90: a sign slip there can look right)
+TURNS = (-437.0, -63.0, 37.0, 200.0, 413.0)  # (never a multiple of 90: a sign slip there can look right)
 
 
 def _scatter_layer_nodes() -> tuple[ast.FunctionDef, ast.Assign, ast.For]:
@@ -212,6 +212,7 @@ def test_scatter_model_vertices_turn_as_structures_do(turn: float) -> None:
     names = _run(cs, {"math": math, "turn": turn})
     names.update(v=v, k=1.4, fx=7.0, fy=-3.0, z=0.5, verts=array("f"), placed=array("f"))
     _run(loop, names)
+    assert len(names["verts"]) == 16 and len(names["placed"]) == 6  # (2 vertices: never a loop that checked nothing)
     for i, placed in enumerate(zip(*[iter(names["placed"])] * 3)):
         want = place_point(tuple(v[i * 8:i * 8 + 3]), (7.0, -3.0, 0.5), turn, 1.4)
         assert placed == pytest.approx(want, abs=1e-4)  # (stored as float32)
@@ -242,32 +243,35 @@ def _context(model: object, turn: float, scale: float = 1.2) -> tuple:
 def test_scatter_keeps_off_a_turned_footprint_where_it_stands(turn: float) -> None:
     """project_ops' footprint centres and scatter's turned-box test (the real ``scatter_context``): an off-centre
     wall 2 m along the model's x stands where place_point puts it, not where a turn the other way would."""
-    ground, _spots, at = _context(_model([("wall", [], (2.0, -0.2, 0.0), (6.0, 0.2, 2.0))]), turn)
-    assert ground.structure(*at((5.5, 0.0, 0.0))[:2])  # on the wall
-    assert not ground.structure(*at((5.5, 3.0, 0.0))[:2])  # beside it
-    assert not ground.structure(*at((-4.0, 0.0, 0.0))[:2])  # (where it would be turned half round)
+    ground, _spots, at = _context(_model([("wall", [], (2.0, 0.8, 0.0), (10.0, 1.2, 2.0))]), turn)  # (off both axes)
+    assert ground.structure(*at((9.0, 1.1, 0.0))[:2])  # on the wall, 3 m from its middle
+    assert not ground.structure(*at((10.6, 1.1, 0.0))[:2])  # past its end
+    assert not ground.structure(*at((5.5, 4.0, 0.0))[:2])  # beside it
+    assert not ground.structure(*at((-4.0, -1.0, 0.0))[:2])  # (where it would be turned half round)
 
 
 @pytest.mark.parametrize("turn", TURNS)
 def test_scatter_keeps_off_a_turned_drawn_shape_where_it_is_drawn(turn: float) -> None:
     """A model with no colliders is kept off by its drawn triangles (scatter's ``drawn`` inverse, project_ops' shapes)."""
-    ground, _spots, at = _context(_model([], quad=(2.0, -0.2, 6.0, 0.2)), turn)
-    assert ground.structure(*at((5.5, 0.0, 0.0))[:2])
-    assert not ground.structure(*at((5.5, 3.0, 0.0))[:2])
-    assert not ground.structure(*at((-4.0, 0.0, 0.0))[:2])
+    ground, _spots, at = _context(_model([], quad=(2.0, 0.8, 10.0, 1.2)), turn)  # (off both axes)
+    assert ground.structure(*at((9.0, 1.1, 0.0))[:2])
+    assert not ground.structure(*at((10.6, 1.1, 0.0))[:2])
+    assert not ground.structure(*at((5.5, 4.0, 0.0))[:2])
+    assert not ground.structure(*at((-4.0, -1.0, 0.0))[:2])
 
 
 @pytest.mark.parametrize("turn", TURNS)
 def test_the_way_onto_a_turned_ramp_is_where_its_foot_is(turn: float) -> None:
     """project_ops' "way onto" spot: the foot of a floor collider, turned and sized as the structure is."""
-    ramp = ("floor", [((2.0, -0.5, 0.0), (2.0, 0.5, 0.0), (4.0, 0.0, 1.0))], (2.0, -0.5, 0.0), (4.0, 0.5, 1.0))
+    ramp = ("floor", [((2.0, 0.5, 0.0), (2.0, 1.5, 0.0), (4.0, 1.0, 1.0))], (2.0, 0.5, 0.0), (4.0, 1.5, 1.0))  # (foot off both axes)
     _ground, spots, at = _context(_model([ramp]), turn)
     (label, where), = [s for s in spots if s[0].startswith("the way onto")]
-    assert where == pytest.approx(at((2.0, 0.0, 0.0))[:2], abs=1e-9)
+    assert where == pytest.approx(at((2.0, 1.0, 0.0))[:2], abs=1e-9)
 
 
-def _stretch_copies(tree: ast.AST) -> list[int]:
-    """Lines that clamp a cosine (``max(<number>, cos(...))``) or turn by a structure's rotation (``radians(x.rotation)``)."""
+def _stretch_copies(tree: ast.AST) -> list[tuple[int, str]]:
+    """Lines that clamp a cosine (``max(<number>, cos(...))``: "max") or turn by a rotation (``radians(x.rotation)``:
+    what it is read from, "x")."""
     def is_cos(n: ast.AST) -> bool:
         return isinstance(n, ast.Call) and (getattr(n.func, "id", None) == "cos" or getattr(n.func, "attr", None) == "cos")
 
@@ -278,9 +282,9 @@ def _stretch_copies(tree: ast.AST) -> list[int]:
         name = getattr(n.func, "id", None) or getattr(n.func, "attr", None)
         if name == "max" and any(isinstance(a, ast.Constant) and isinstance(a.value, (int, float)) for a in n.args) \
                 and any(is_cos(a) for a in n.args):
-            found.append(n.lineno)
+            found.append((n.lineno, "max"))
         if name == "radians" and n.args and isinstance(n.args[0], ast.Attribute) and n.args[0].attr == "rotation":
-            found.append(n.lineno)
+            found.append((n.lineno, ast.unparse(n.args[0].value)))
     return found
 
 
@@ -289,11 +293,13 @@ def test_one_definition_of_the_stretch_and_the_structure_turn() -> None:
     found = []
     for path in sorted((REPO / "engine").rglob("*.py")):
         if path.name != "placement.py":
-            found += [f"{path.relative_to(REPO)}:{line}" for line in
-                      _stretch_copies(ast.parse(path.read_text(encoding="utf-8")))]
-    # (a pond or puddle turns by its own rotation, about its own centre: engine.water, not a structure)
-    assert [f for f in found if not f.startswith(str(Path("engine/water.py")))] == []
-    assert _stretch_copies(ast.parse("h = 1.0 / max(0.4, cos(radians(p)))\nc = cos(radians(s.rotation))")) == [1, 2]
+            ponds = path.name == "water.py" and path.parent.name == "engine"  # (a pond turns by its own rotation)
+            found += [f"{path.relative_to(REPO)}:{line}" for line, of in
+                      _stretch_copies(ast.parse(path.read_text(encoding="utf-8")))
+                      if not (ponds and of in ("water", "w"))]
+    assert found == []
+    assert _stretch_copies(ast.parse("h = 1.0 / max(0.4, cos(radians(p)))\nc = cos(radians(s.rotation))")) == [
+        (1, "max"), (2, "s")]
 
 
 @pytest.mark.parametrize("elevation, plane", [("high", 0.0), (True, 0.0), ("48", 0.0), (48, 1.5)])
