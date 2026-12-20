@@ -4,7 +4,8 @@ Each case runs ``mesh_cli.main(["verify-all", ...])`` on the synthetic repo of t
 (the heavy gates stubbed to pass) and breaks one thing a step calls, never the pipeline itself:
 
 - isolation: a step whose work raises fails alone (code 1, the error as ``Type: message``, its swallow tag counted in
-  swallowed_exceptions.json), the run exits 1, every step before it passed and every step after it is skipped;
+  swallowed_exceptions.json), the run exits 1, every step before it passed and every step after it is skipped
+  (with 0 ms in verify_step_durations.json);
 - exit codes: a code 2 from steps 1-16 and prefab-lint-overrides is the run's exit code 2, any other failure exits 1;
 - encounter-coverage-matrix still runs, and writes its artifact, when only encounter-coverage failed;
 - doctor-assets writes its fallback report when the doctor raises.
@@ -110,19 +111,19 @@ def _duration_guard(monkeypatch: pytest.MonkeyPatch, _repo: Path, exc: Exception
     _patch(monkeypatch, "mesh_cli.verify._evaluate_pytest_fast_duration_guard", _raiser(exc))
 
 
-def _runtime_smoke(monkeypatch: pytest.MonkeyPatch, repo: Path, exc: Exception) -> None:
+def _runtime_smoke(monkeypatch: pytest.MonkeyPatch, repo: Path, exc: Exception | int) -> None:
     _smoke_scene(repo)
     _subprocesses(monkeypatch, {"play-runtime": exc})
 
 
-def _package_gate(monkeypatch: pytest.MonkeyPatch, repo: Path, exc: Exception) -> None:
+def _package_gate(monkeypatch: pytest.MonkeyPatch, repo: Path, exc: Exception | int) -> None:
     _smoke_scene(repo)
     (repo / "engine").mkdir()
     (repo / "mesh_cli").mkdir()
     _subprocesses(monkeypatch, {"play-runtime": 0, "package-player": exc})
 
 
-def _web_smoke(monkeypatch: pytest.MonkeyPatch, repo: Path, exc: Exception) -> None:
+def _web_smoke(monkeypatch: pytest.MonkeyPatch, repo: Path, exc: Exception | int) -> None:
     (repo / "web_main.py").write_text("", encoding="utf-8")
     (repo / "pygbag.toml").write_text("", encoding="utf-8")
     _subprocesses(monkeypatch, {"build-web": exc})
@@ -224,6 +225,9 @@ def test_a_step_that_raises_fails_alone_and_stops_the_run(
     if case.step == "encounter-coverage":  # the matrix still runs after a coverage failure alone
         expected_after[0] = ("encounter-coverage-matrix", 0, "")
     assert [(s["name"], s["code"], s["error"]) for s in steps[index + 1:]] == expected_after
+    durations = json.loads((artifacts / "verify_step_durations.json").read_text(encoding="utf-8"))["steps"]
+    skipped = {name for name, _code, error in expected_after if error == SKIPPED}
+    assert [(row["ok"], row["ms"]) for row in durations if row["name"] in skipped] == [(True, 0)] * len(skipped)
     swallowed = json.loads((artifacts / "swallowed_exceptions.json").read_text(encoding="utf-8"))
     counts = {row["site"]: row["count"] for row in swallowed["per_site"]}
     assert counts.get(case.tag) == tag_count_before + 1
@@ -238,6 +242,22 @@ def _pytest_fast_exits(code: int) -> Callable[[pytest.MonkeyPatch, Path], None]:
         monkeypatch.delenv("MESH_VERIFY_IN_TEST_SUITE")
         _subprocesses(monkeypatch, {"tooling.pytest_fast": code})
     return _setup
+
+
+def _duration_guard_returns(code: int) -> Callable[[pytest.MonkeyPatch, Path], None]:
+    def _setup(monkeypatch: pytest.MonkeyPatch, _repo: Path) -> None:
+        monkeypatch.delenv("MESH_VERIFY_IN_TEST_SUITE")
+        _subprocesses(monkeypatch, {"tooling.pytest_fast": 0})
+        _patch(monkeypatch, "mesh_cli.verify._evaluate_pytest_fast_duration_guard",
+               lambda *_a, **_k: (code, "slowest entries grew", {"ok": False}))
+    return _setup
+
+
+def _perf_skip_not_allowed(monkeypatch: pytest.MonkeyPatch, _repo: Path) -> None:
+    import mesh_cli.verify_steps.pipeline as pipeline
+
+    monkeypatch.setattr(pipeline, "ALLOWED_SKIPS", {
+        key: why for key, why in pipeline.ALLOWED_SKIPS.items() if key[0] != "perf-baseline-compare"})
 
 
 def _report_error(step: str, name: str) -> Callable[[pytest.MonkeyPatch, Path], None]:
@@ -264,6 +284,15 @@ def _report_error(step: str, name: str) -> Callable[[pytest.MonkeyPatch, Path], 
     ("pytest-fast", _pytest_fast_exits(2), 2, 2),
     ("pytest-fast", _pytest_fast_exits(1), 1, 1),
     ("prefab-lint-overrides", _returns("engine.tooling.prefab_cli.compute_lint_overrides", ({}, False)), 2, 2),
+    ("exception-budget-guard",
+     _returns("mesh_cli.verify._evaluate_exception_budget_guard", (2, "budget refused", 0, 0, {})), 2, 2),
+    ("pytest-fast-duration-guard", _duration_guard_returns(2), 2, 2),
+    ("runtime-player-smoke", lambda mp, repo: _runtime_smoke(mp, repo, 2), 2, 2),
+    ("player-package-gate", lambda mp, repo: _package_gate(mp, repo, 2), 2, 2),
+    ("web-smoke", lambda mp, repo: _web_smoke(mp, repo, 2), 2, 2),  # build-web exits 2
+    # perf-baseline-compare itself only ever gives 0 or 1: its one code 2 is a skip that isn't allow-listed, and
+    # _add_step sets that exit 2 (so its own "1 if code != 2 else 2" can't be told from "1" from outside).
+    ("perf-baseline-compare", _perf_skip_not_allowed, 2, 2),
     ("stamp-audit", _report_error("stamp-audit", "stamp_audit.json"), 2, 1),
     ("brush-audit", _report_error("brush-audit", "brush_audit.json"), 2, 1),
 ], ids=lambda value: str(value) if isinstance(value, (str, int)) else "setup")
