@@ -1,7 +1,7 @@
 """TD3-T3b: one presentation clock (engine.environment) instead of seven, and the day/night hour kept apart.
 
 - Only two clocks are written, and each loop advances the presentation clock once a frame: the AST scans are in
-  tests/test_environment_clock_contract.py.
+  tests/test_environment_clock_scan.py.
 - ``enter_room`` restarts the room's reading, never the window's; each reader reads the reading it always read:
   the water, the weather and the footprints the room's; the decoration's motion, the 2D flicker and the wind heard
   the window's.
