@@ -41,7 +41,10 @@ lives and who owns each decision.
 ## Project & content (`project_content`)
 
 - **Owns:** which project is open and where its files are: the root rule, config, content roots, the content index,
-  bundled engine files, recents.
+  bundled engine files, recents, and the rule for Mesh's per-user folders (`engine.user_dir_guard`: `user_data_dir` and
+  the overrides an automated run must set; `engine.projects.user_data_dir` is the same function, T3f). The config
+  loader's no-console log (`engine.startup_errors`) takes its folder from there, so loading config never imports the
+  project switch.
 - **Start here:** `engine.project_context` (which project: the rule and the only writer of the selection), then
   `engine.paths`, `engine.repo_root` (bundled engine files; the old resolver names), `engine.config`. Called from
   outside: `engine.project_context.current` / `select` / `owner_of`, `engine.paths.resolve_path`,

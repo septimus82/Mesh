@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from . import json_io
 from .logging_tools import get_logger
 from .repo_root import is_project_root
-from .user_dir_guard import override, require_override
+from .user_dir_guard import override, require_override, user_data_dir  # (user_data_dir: re-exported, the same function)
 
 if TYPE_CHECKING:  # pragma: no cover
     from .game import GameWindow
@@ -20,18 +20,6 @@ logger = get_logger("engine.projects")
 
 MAX_RECENTS = 8
 _PROJECTS_ENV = "MESH_PROJECTS_PATH"
-
-
-def user_data_dir() -> Path:
-    """Where Mesh keeps per-user data (recent projects, logs): never inside the engine folder.
-
-    ``MESH_USER_DIR`` overrides it (tests use a temporary one).
-    """
-    if override("MESH_USER_DIR"):
-        return Path(override("MESH_USER_DIR"))
-    require_override("MESH_USER_DIR", "Mesh's user data folder (recent projects, logs)")
-    base = os.environ.get("APPDATA") if sys.platform == "win32" else os.environ.get("XDG_CONFIG_HOME")
-    return Path(base) / "Mesh" if base else Path.home() / ".mesh"
 
 
 def default_projects_dir() -> Path:
