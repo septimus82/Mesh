@@ -116,21 +116,30 @@ def test_the_decoration_the_2d_flicker_and_the_wind_heard_read_the_window_s_cloc
     assert manager._flicker_time == 40.0, "lights off: not touched"
 
 
-def test_the_online_client_moves_the_clock_once_a_frame_and_its_lights_flicker_at_it(
+def test_the_online_client_moves_the_clock_once_a_frame_and_its_weather_footprints_and_lights_follow(
         monkeypatch: pytest.MonkeyPatch) -> None:
+    """Owner Q4: the online client animates the room's weather and fades its footprints as single-player does, on the
+    room's clock (here 5 s into the session, the room just entered), and its lights flicker on the window's."""
     from mesh_net.scene_client import SceneView
 
     advanced: list[float] = []
     real = environment.advance
     monkeypatch.setattr(environment, "advance", lambda window, dt: (advanced.append(dt), real(window, dt)))
     flicker: list[float] = []
-    window = SimpleNamespace(hd2d_renderer=None, scene_particles=None, surface_marks=None, on_draw=lambda: None,
-                             lighting=SimpleNamespace(update=lambda dt, now: flicker.append(now)))
+    weather = SimpleNamespace(time=0.0)
+    window = _room_at(5.0, 5.0, hd2d_renderer=None, scene_particles=weather, surface_marks=None, on_draw=lambda: None,
+                      lighting=SimpleNamespace(update=lambda dt, now: flicker.append(now)))
+    corners = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 1.0, 0.0))
+    surface_fx.add_print(window, corners, (0.1, 0.2, 0.3), 0.5, 0.6)  # (made at the room's 0 s, fades by 0.6 s)
+    marks = surface_fx.marks_of(window)
     view = SimpleNamespace(window=window, scene=SimpleNamespace(
         entities=SimpleNamespace(apply_pending_ops=lambda scene: None), update=lambda dt: None))
+    seen = []
     for _ in range(3):
         SceneView.draw(view, 0.25)  # type: ignore[arg-type]
-    assert advanced == [0.25, 0.25, 0.25] and flicker == [0.25, 0.5, 0.75]
+        seen.append((weather.time, marks.time, len(marks.prints)))
+    assert advanced == [0.25, 0.25, 0.25] and flicker == [5.25, 5.5, 5.75]
+    assert seen == [(0.25, 0.25, 1), (0.5, 0.5, 1), (0.75, 0.75, 0)], seen  # the room's clock, not the window's 5 s
 
 
 # ---------------------------------------------------------------------------- the wind heard (owner Q2)

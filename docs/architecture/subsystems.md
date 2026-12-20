@@ -474,7 +474,9 @@ lives and who owns each decision.
   scene update: the game's tick (not while paused or over), Studio's edit view, the online client. `enter_room` restarts
   its `room_time` when a room is built. The water, weather and footprints read `room_time`; the decoration's motion,
   the 2D flicker and the wind heard read `time`. The day/night hour is gameplay and keeps its own clock.
-- **Do not:** add a clock: read `engine.environment` (tests/test_environment_clock.py fails on a new accumulation).
+- **Do not:** add a clock: read `engine.environment`. tests/test_environment_clock_scan.py fails on a `dt` (or
+  fractional-constant) accumulation into lasting state in the environment, lighting, sound, HD-2D, Studio and
+  net-client modules, whatever its name, unless its allow-list gives the reason it is not a clock.
 
 ## Audio (`audio`)
 
