@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Protocol
 
+from engine.hd2d.placement import elevation_px, place_point
 from engine.hd2d.settings import PIXELS_PER_METRE, Hd2dSettings
 from engine.physics_model import entity_aabb, feet_y
 
@@ -156,9 +157,7 @@ _GROUND = Surface("ground", True, ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 
 _MAX_SLOPE = 0.7  # engine.hd2d.terrain.MAX_SLOPE (not imported here: 2D rooms never load the terrain module)
 
 
-def _place(p: tuple[float, float, float], at: tuple[float, float, float], turn: float, scale: float) -> tuple[float, float, float]:
-    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-    return (at[0] + (c * p[0] - s * p[1]) * scale, at[1] + (s * p[0] + c * p[1]) * scale, at[2] + p[2] * scale)
+_place = place_point  # (its old name here: a collider point placed as the structure is drawn)
 
 
 def _wall(name: str, lo: tuple[float, float, float], hi: tuple[float, float, float], at: tuple[float, float, float],
@@ -268,9 +267,7 @@ def floor_at(world: World, x: float, y: float, z: float) -> float | None:
 
 def elevation_of(sprite: Any) -> float:
     """A sprite's elevation in metres (its entity's ``elevation`` px)."""
-    data = getattr(sprite, "mesh_entity_data", None) or {}
-    value = data.get("elevation", 0.0) if isinstance(data, dict) else 0.0
-    return float(value) / PIXELS_PER_METRE if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+    return elevation_px(sprite) / PIXELS_PER_METRE
 
 
 def walk(window: Any, sprite: Any, dx: float, dy: float) -> bool:

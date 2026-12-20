@@ -35,6 +35,7 @@ from engine.hd2d.haze import light_of
 from engine.hd2d.haze import onset as haze_onset
 from engine.hd2d.haze import uniforms as haze_uniforms
 from engine.hd2d.lighting import LIGHTING_GLSL, Lighting, lamp_head
+from engine.hd2d.placement import billboard_cos, billboard_stretch, elevation_px, placement
 from engine.hd2d.precipitation import PrecipitationMaps, key_for
 from engine.hd2d.settings import MAX_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
 from engine.hd2d.telegraph import TelegraphPass, ring_of
@@ -359,10 +360,7 @@ def _flash_of(sprite: Any) -> tuple[float, float, float, float]:
     return r / 255.0, g / 255.0, b / 255.0, max(0.0, min(1.0, float(k)))  # (the picture isn't gamma-encoded)
 
 
-def _placement(x: float, y: float, z: float, rotation_deg: float, scale: float) -> list[list[float]]:
-    """A structure's model matrix: scale, turn about the vertical axis, move (metres)."""
-    c, s = math.cos(math.radians(rotation_deg)), math.sin(math.radians(rotation_deg))
-    return [[c * scale, -s * scale, 0.0, x], [s * scale, c * scale, 0.0, y], [0.0, 0.0, scale, z], [0.0, 0.0, 0.0, 1.0]]
+_placement = placement  # (the old private name: tooling and tests import it; engine.hd2d.placement owns it)
 
 
 # Cutaway (structures marked "cutaway", in play): a fragment of one is not drawn when it is in front of the followed
@@ -378,7 +376,7 @@ def cutaway_box(sprite: Any, floor_m: float, pitch: float) -> tuple[tuple[float,
     """The followed character's box as the picture shows it: its middle (m; the upright billboard ``_sprite_quads``
     stands at its feet, stretched by 1 / cos(pitch)) and the half width and half height of the opening (m, the margin
     included). Seen along the camera's line of sight, the stretched billboard is exactly the sprite's own height."""
-    stretch = 1.0 / max(0.5, math.cos(math.radians(pitch)))
+    stretch = billboard_stretch(pitch)
     w, h = abs(sprite.width) / PIXELS_PER_METRE, abs(sprite.height) / PIXELS_PER_METRE
     middle = (sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE, floor_m + h * stretch / 2)
     return middle, (w / 2 + CUTAWAY_MARGIN, h / 2 + CUTAWAY_MARGIN)
@@ -540,7 +538,7 @@ def body_corners(x: float, y: float, z: float, width: float, height: float,
                  camera: Camera) -> list[tuple[float, float, float]]:
     """The corners (m) of a character's upright billboard as the game's camera draws it (Hd2dRenderer._sprite_quads):
     its feet at (x, y, z), ``width`` across facing the camera, ``height`` tall stretched by 1 / cos(pitch)."""
-    half, h = width / 2, height / max(0.5, math.cos(math.radians(camera.pitch)))
+    half, h = width / 2, height / billboard_cos(camera.pitch)  # (divided, as always: bit for bit unchanged)
     rx, ry, _ = camera.right()
     return [(x + sx * rx * half, y + sx * ry * half, z + top) for sx in (-1.0, 1.0) for top in (0.0, h)]
 
@@ -1472,9 +1470,7 @@ class Hd2dRenderer:
 
     @staticmethod
     def elevation_of(sprite: Any) -> float:
-        data = getattr(sprite, "mesh_entity_data", None) or {}
-        value = data.get("elevation", 0.0)
-        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+        return elevation_px(sprite)  # (picking reads the same rule: engine.hd2d.placement)
 
     def sun_light(self) -> tuple[float, ...]:
         """The light (RGB, up to 1.2) the room's unlit effects take: its ambient and a share of its sun (rain, embers,
@@ -1851,7 +1847,7 @@ class Hd2dRenderer:
         # shadows on, no painted blob under them (their shadows fall from the sun); off, Stage 2's soft blob.
         sprites = [solid] if solid is not None else self._sprites()
         # billboards stand up for the camera drawing this frame: its right, and its pitch's stretch (#485)
-        stretch = 1.0 / max(0.5, math.cos(math.radians(cam.pitch)))
+        stretch = billboard_stretch(cam.pitch)
         verts, idx, ranges = self._sprite_quads(sprites, shadows=solid is None and not lighting.enabled, right=cam.right(),
                                                 stretch=stretch)
         geometry_sprites = self._upload_dynamic(verts, idx) if sprites else None
@@ -2194,7 +2190,7 @@ class Hd2dRenderer:
         sprite = self.followed() if game else None
         if sprite is None:
             return view_depth(eye, target, target), 0.0
-        stretch = 1.0 / max(0.5, math.cos(math.radians(cam.pitch)))
+        stretch = billboard_stretch(cam.pitch)
         h = abs(sprite.height) / PIXELS_PER_METRE * stretch
         mid = (sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE,
                self.elevation_of(sprite) / PIXELS_PER_METRE + h / 2)

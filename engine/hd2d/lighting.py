@@ -34,6 +34,7 @@ import math
 from array import array
 from typing import Any, Callable
 
+from engine.hd2d.placement import model_space
 from engine.hd2d.settings import MAX_LIGHTS, MAX_SHADOW_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
 
 POINT_FACE = 512  # px: one face of a lamp's shadow map
@@ -265,11 +266,7 @@ def lamp_head(lamp: tuple[float, float, float], structures: Any, models: dict[st
     return (st.id, own) if own else None
 
 
-def _model_space(p: tuple[float, float, float], st: Any) -> tuple[float, float, float]:
-    """A world point (m) in a structure's model's own space: its placement undone (move, turn about Z, scale)."""
-    dx, dy, dz = p[0] - st.x / PIXELS_PER_METRE, p[1] - st.y / PIXELS_PER_METRE, p[2] - st.elevation / PIXELS_PER_METRE
-    c, s = math.cos(math.radians(st.rotation)), math.sin(math.radians(st.rotation))
-    return (c * dx + s * dy) / st.scale, (-s * dx + c * dy) / st.scale, dz / st.scale
+_model_space = model_space  # (its old name here: a world point in a structure's model's own space)
 
 
 def _named_node_boxes(model: Any) -> dict[str, tuple[tuple[float, float, float], tuple[float, float, float]]]:
@@ -303,11 +300,7 @@ def lamp_fixtures(lamp: tuple[float, float, float], structures: Any, models: dic
         lo, hi = model.bounds()
         if max(hi[0] - lo[0], hi[1] - lo[1]) * st.scale > FIXTURE_MAX_M:
             continue
-        # the lamp in the model's own space: undo the placement (move, turn about Z, scale; renderer._placement)
-        dx, dy, dz = (lamp[0] - st.x / PIXELS_PER_METRE, lamp[1] - st.y / PIXELS_PER_METRE,
-                      lamp[2] - st.elevation / PIXELS_PER_METRE)
-        c, s = math.cos(math.radians(st.rotation)), math.sin(math.radians(st.rotation))
-        local = ((c * dx + s * dy) / st.scale, (-s * dx + c * dy) / st.scale, dz / st.scale)
+        local = model_space(lamp, st)  # the lamp in the model's own space: its placement undone
         reach = FIXTURE_REACH_M / st.scale  # (in the model's own space)
         if any(_box_distance(local, b_lo, b_hi) <= reach for b_lo, b_hi in _node_boxes(model)):
             out.add(st.id)

@@ -8,11 +8,11 @@ screen position. Structures and characters stay distinct kinds.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import Any, Iterable
 
 from engine.hd2d.glb import Model
+from engine.hd2d.placement import elevation_px, structure_placement
 from engine.hd2d.settings import PIXELS_PER_METRE, Structure
 from engine.physics_model import feet_y
 
@@ -27,12 +27,7 @@ class Hit:
     point: Vec
 
 
-def placement(st: Structure) -> list[list[float]]:
-    """A structure's model matrix (rows; metres), as the renderer and the collision world place it."""
-    c, s = math.cos(math.radians(st.rotation)), math.sin(math.radians(st.rotation))
-    k = st.scale
-    return [[c * k, -s * k, 0.0, st.x / PIXELS_PER_METRE], [s * k, c * k, 0.0, st.y / PIXELS_PER_METRE],
-            [0.0, 0.0, k, st.elevation / PIXELS_PER_METRE], [0.0, 0.0, 0.0, 1.0]]
+placement = structure_placement  # (its old name here: a structure's model matrix, as drawn and collided)
 
 
 def _apply(m: list[list[float]], x: float, y: float, z: float) -> Vec:
@@ -152,10 +147,8 @@ def _hit(o: Vec, d: Vec, a: Vec, b: Vec, c: Vec) -> float | None:
 
 def _billboard_hit(o: Vec, d: Vec, sprite: Any, right: Vec, stretch: float) -> float | None:
     """The ray against a character's billboard: upright at its feet, facing the camera (as the renderer draws it)."""
-    data = getattr(sprite, "mesh_entity_data", None) or {}
-    elevation = data.get("elevation", 0.0) if isinstance(data, dict) else 0.0
     x, y = sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE
-    z = float(elevation or 0.0) / PIXELS_PER_METRE
+    z = elevation_px(sprite) / PIXELS_PER_METRE  # (the renderer's rule: a bool or a string is ground level, F3)
     half, height = abs(sprite.width) / PIXELS_PER_METRE / 2, abs(sprite.height) / PIXELS_PER_METRE * stretch
     n = (right[1], -right[0], 0.0)  # the quad's normal: horizontal, square to its right vector
     denom = d[0] * n[0] + d[1] * n[1]
