@@ -869,9 +869,9 @@ def set_wind(scene: Doc, speed: Any = _UNSET, direction: Any = _UNSET, gust: Any
 def _check_behaviour_config(entity: Doc, behaviour: str) -> Iterator[None]:
     """Around the generic settings editor's change (``set_behaviour_param``) of one setting of the object's
     ``behaviour``: once it is made, check an environment behaviour's settings as the game reads them, raising OpError if
-    it can't use them. A sound's (``SoundEmitter``), footstep effects' (``SurfaceFX``) and water's (``WaterSurface``),
-    which is then made solid or not as ``set_water`` makes it, from whether it blocked before the change (read on
-    entering). Any other behaviour: nothing to do. A change that raises is not checked."""
+    it can't use them. A sound's (``SoundEmitter``), a campfire's (``Campfire``), footstep effects' (``SurfaceFX``) and
+    water's (``WaterSurface``), which is then made solid or not as ``set_water`` makes it, from whether it blocked
+    before the change (read on entering). Any other behaviour: nothing to do. A change that raises is not checked."""
     was_blocking = behaviour == "WaterSurface" and _water_blocks((entity.get("behaviour_config") or {}).get(behaviour))
     yield
     if behaviour == "SoundEmitter":  # a sound's settings too (Milestone 21B)
@@ -880,6 +880,13 @@ def _check_behaviour_config(entity: Doc, behaviour: str) -> Iterator[None]:
         try:
             parse_emitter(entity["behaviour_config"][behaviour])
         except EmitterError as exc:
+            raise OpError(str(exc)) from exc
+    if behaviour == "Campfire":  # a fire the game would switch off is refused as set_campfire refuses it (T3c D1)
+        from engine.fire import DEFAULTS, FireError, parse_fire  # noqa: PLC0415
+
+        try:  # (the game reads only its settings: behaviours/campfire.py)
+            parse_fire({k: v for k, v in entity["behaviour_config"][behaviour].items() if k in DEFAULTS})
+        except FireError as exc:
             raise OpError(str(exc)) from exc
     if behaviour == "SurfaceFX":  # footstep effects: checked as the game reads them
         from engine.surface_fx import SurfaceFxError, parse_settings  # noqa: PLC0415
