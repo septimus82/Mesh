@@ -439,8 +439,11 @@ lives and who owns each decision.
   `place_point`, inverse `model_space`), stretches billboards (`billboard_stretch`, `billboard_cos`) and reads a
   character's elevation (`elevation_px`) for drawing, picking, collision and lamp fixtures. The old private names
   (`renderer._placement`, `picking.placement`, `world._place`, `lighting._model_space`) are aliases of it.
-  Hot loops that write the same convention out (scatter_layer, scatter, project_ops footprints, world's turned wall)
-  are pinned to it by tests/test_hd2d_placement.py.
+  Hot loops that write the same convention out keep their own copy: tests/test_hd2d_placement.py runs each at turns
+  below 0 and past 360 and checks it places what `place_point` places (scatter_layer's sprite parts and vertex loop,
+  compiled from their own source; scatter's footprint and drawn-shape tests and project_ops' footprint centres and
+  "way onto" spots, through `scatter_context`; world's turned wall). An AST check keeps any other clamped cosine
+  (`max(<number>, cos(...))`) or `radians(<x>.rotation)` out of engine/ (ponds and puddles turn by their own).
 - **Known split ownership:** Studio, mesh_net and tooling read its 6 `window.hd2d_*` status strings by name.
 - **Do not:** add a `settings.hd2d` key without its line in docs/capabilities.md.
 

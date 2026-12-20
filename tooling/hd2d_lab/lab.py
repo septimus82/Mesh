@@ -208,8 +208,10 @@ class Lab:
         """Upright quads at the characters' feet, turned to face the camera about the vertical axis (cylindrical
         billboards). Seen from a camera pitched p degrees down, an upright quad looks cos(p) as tall, so its height
         is stretched by 1 / cos(p): the sprite keeps its drawn proportions on screen."""
+        from engine.hd2d.placement import billboard_cos  # noqa: PLC0415  # (Mesh's own stretch; REPO on sys.path)
+
         w = FRAME_W * PX
-        h = FRAME_H * PX / max(0.5, math.cos(math.radians(self.camera.pitch_deg)))
+        h = FRAME_H * PX / billboard_cos(self.camera.pitch_deg)
         r = self.camera.right() * (w / 2)
         up = np.array([0.0, 0.0, h])
         base = np.array([[c.x, c.y, c.z] for c in chars])

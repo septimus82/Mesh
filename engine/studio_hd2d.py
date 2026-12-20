@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Any
 import engine.optional_arcade as optional_arcade
 from engine import project_ops as ops
 from engine.hd2d.picking import Picker, box, box_edges, ground_point
-from engine.hd2d.placement import billboard_stretch
+from engine.hd2d.placement import billboard_stretch, elevation_px
 from engine.hd2d.renderer import Camera, body_corners, fit_view
 from engine.hd2d.settings import PIXELS_PER_METRE, STRUCTURE_SURFACES, parse_hd2d
 from engine.logging_tools import get_logger
@@ -533,7 +533,7 @@ class Hd2dView:
                                         self.camera.right(), stretch):
             if hit.kind == "sprite":
                 data = hit.target.mesh_entity_data or {}
-                z = float(data.get("elevation", 0.0) or 0.0) / PIXELS_PER_METRE
+                z = elevation_px(hit.target) / PIXELS_PER_METRE  # (the plane it is drawn and picked on, F3)
                 found.append((hit.distance, 0, "entity", str(data["id"]), z))
             else:
                 st = self.find(hit.target)

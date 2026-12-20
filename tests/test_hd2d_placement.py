@@ -154,62 +154,161 @@ def test_a_turned_wall_is_the_turned_box() -> None:
             assert wall.overlaps(x, y, 0.0, 0.0) is inside
 
 
-# The same convention, written out where it runs per vertex or per test point (hot loops, px units): each spot's
-# expression, read from the source, must agree with place_point / model_space. Changing one means changing this.
-SPOTS = [
-    ("engine/hd2d/scatter_layer.py", "fx + (c * ax - s * ay) * k, fy + (s * ax + c * ay) * k, z + az * k", "place"),
-    ("engine/hd2d/scatter_layer.py", "fx + c * px - s * py, fy + s * px + c * py, z + pz", "place_prescaled"),
-    ("engine/hd2d/scatter.py", "(dx * c + dy * sn) / k, (dy * c - dx * sn) / k", "inverse"),
-    ("engine/hd2d/scatter.py", "lx = (x - cx) * c - (y - cy) * sn|ly = (x - cx) * sn + (y - cy) * c", "inverse_negated_turn"),
-    ("engine/project_ops.py",
-     'float(s["x"]) + mx * math.cos(a) - my * math.sin(a), float(s["y"]) + mx * math.sin(a) + my * math.cos(a)',
-     "place_px"),
-]
-
-
-@pytest.mark.parametrize("path, expr, form", SPOTS)
-def test_the_rotation_spots_left_in_place_agree(path: str, expr: str, form: str) -> None:
-    source = (REPO / path).read_text(encoding="utf-8")
-    parts = expr.split("|")  # (an expression over two lines: each line's assignment)
-    for part in parts:
-        assert part in source, f"{path} changed its placement expression: keep it equal to engine.hd2d.placement"
-    joined = ", ".join(part.split(" = ", 1)[-1] for part in parts) if len(parts) > 1 else expr
-    code = compile(ast.Expression(ast.parse(joined, mode="eval").body), path, "eval")
-    rng = random.Random(11)
-    for _ in range(50):
-        turn, k = rng.uniform(-720.0, 720.0), rng.uniform(0.05, 4.0)
-        p = (rng.uniform(-3, 3), rng.uniform(-3, 3), rng.uniform(0, 3))
-        at = (rng.uniform(-50, 50), rng.uniform(-50, 50), rng.uniform(0, 4))
+def test_the_collision_world_keeps_its_own_float_order() -> None:
+    """place_point is the collision world's formula, evaluated in its order (no ulp drift in colliders)."""
+    rng = random.Random(13)
+    for _ in range(200):
+        p = (rng.uniform(-5, 5), rng.uniform(-5, 5), rng.uniform(0, 5))
+        at, turn, k = (rng.uniform(-90, 90), rng.uniform(-90, 90), rng.uniform(0, 4)), rng.uniform(-720, 720), rng.uniform(0.05, 4)
         c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-        placed = place_point(p, at, turn, k)
-        if form == "place":
-            got = eval(code, {"c": c, "s": s, "ax": p[0], "ay": p[1], "az": p[2], "k": k, "fx": at[0], "fy": at[1],
-                              "z": at[2]})
-            assert tuple(got) == placed  # bit for bit: the same expression
-        elif form == "place_prescaled":
-            got = eval(code, {"c": c, "s": s, "px": p[0] * k, "py": p[1] * k, "pz": p[2] * k, "fx": at[0],
-                              "fy": at[1], "z": at[2]})
-            assert tuple(got) == pytest.approx(placed, abs=1e-12)
-        elif form == "inverse":
-            got = eval(code, {"c": c, "sn": s, "k": k, "dx": placed[0] - at[0], "dy": placed[1] - at[1]})
-            assert tuple(got) == pytest.approx(p[:2], abs=1e-9)
-        elif form == "inverse_negated_turn":
-            a = math.radians(-turn)
-            got = eval(code, {"c": math.cos(a), "sn": math.sin(a), "x": placed[0], "y": placed[1], "cx": at[0],
-                              "cy": at[1]})
-            assert tuple(got) == pytest.approx((p[0] * k, p[1] * k), abs=1e-9)
-        else:
-            got = eval(code, {"math": math, "a": math.radians(turn), "s": {"x": at[0], "y": at[1]},
-                              "mx": p[0] * k, "my": p[1] * k})
-            assert tuple(got) == pytest.approx(placed[:2], abs=1e-12)
+        assert place_point(p, at, turn, k) == (at[0] + (c * p[0] - s * p[1]) * k, at[1] + (s * p[0] + c * p[1]) * k,
+                                               at[2] + p[2] * k)
+
+
+# The same convention, written out where it runs per vertex or per test point (hot loops, px units), is not moved
+# into engine.hd2d.placement. Each spot is run here (the real code: called, or its own statements compiled from its
+# source) at turns past 360 and below 0, and must place what place_point places.
+TURNS = (-450.0, -63.0, 37.0, 200.0, 413.0)  # (never a multiple of 90: a sign slip there can look right)
+
+
+def _scatter_layer_nodes() -> tuple[ast.FunctionDef, ast.Assign, ast.For]:
+    tree = ast.parse((REPO / "engine/hd2d/scatter_layer.py").read_text(encoding="utf-8"))
+    parts = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "parts")
+    loop = next(n for n in ast.walk(tree) if isinstance(n, ast.For) and any(
+        isinstance(b, ast.Assign) and "wx, wy, wz" in ast.unparse(b.targets[0]) for b in n.body))
+    turn_cs = max((n for n in ast.walk(tree) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "(c, s)"
+                   and n.lineno < loop.lineno and n.lineno > parts.end_lineno), key=lambda n: n.lineno)
+    return parts, turn_cs, loop
+
+
+def _run(node: ast.stmt, names: dict) -> dict:
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "scatter_layer.py", "exec"), names)  # noqa: S102
+    return names
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_scatter_sprite_parts_turn_as_structures_do(turn: float) -> None:
+    """scatter_layer's ``parts``: a sprite attached to a turned, sized instance stands where place_point puts it."""
+    from engine.hd2d import scatter_layer
+
+    parts, _cs, _loop = _scatter_layer_nodes()
+    calls: list[tuple] = []
+    part = SimpleNamespace(at=(0.7, -0.3, 0.4), cell=1, frames=1, scale=1.0, streams=False, flex=0.0, cast=False)
+    asset = SimpleNamespace(id="a", frames=1, streams=False, flex=0.0, sprite_parts=lambda: [(1, part)])
+    names = _run(parts, {"math": math, "PX": scatter_layer.PX, "asset": asset, "cells": [0], "SLOTS": {("a", 1): 0},
+                         "seed_of": lambda *a: 0, "sprite": lambda *a: calls.append(a)})
+    names["parts"](320, 160, turn, 1.3, 2.0)
+    (_cell, _frames, x, y, z, *_rest), = calls
+    assert (x, y, z) == place_point(part.at, (320 / scatter_layer.PX, 160 / scatter_layer.PX, 2.0), turn, 1.3)
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_scatter_model_vertices_turn_as_structures_do(turn: float) -> None:
+    """scatter_layer's per-vertex loop (its own ``c, s`` from the instance's turn): each vertex where place_point puts it."""
+    from array import array
+
+    _parts, cs, loop = _scatter_layer_nodes()
+    v = array("f", [0.5, -1.25, 0.75, 1, 0, 0, 0, 0, 2.0, 0.25, 1.5, 0, 1, 0, 0, 0])
+    names = _run(cs, {"math": math, "turn": turn})
+    names.update(v=v, k=1.4, fx=7.0, fy=-3.0, z=0.5, verts=array("f"), placed=array("f"))
+    _run(loop, names)
+    for i, placed in enumerate(zip(*[iter(names["placed"])] * 3)):
+        want = place_point(tuple(v[i * 8:i * 8 + 3]), (7.0, -3.0, 0.5), turn, 1.4)
+        assert placed == pytest.approx(want, abs=1e-4)  # (stored as float32)
+
+
+def _model(colliders: list, quad: tuple[float, float, float, float] | None = None) -> object:
+    from array import array
+
+    from engine.hd2d.glb import Collider, Material, Model, Part
+
+    x0, y0, x1, y1 = quad or (-0.5, -0.5, 0.5, 0.5)
+    vertices = array("f", [c for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)) for c in (x, y, 0, 0, 0, 1, 0, 0)])
+    return Model(Path("m.glb"), [Part("quad", Material("m", None), vertices, array("I", [0, 1, 2, 0, 2, 3]))],
+                 [Collider(f"c{n}", kind, tris, lo, hi) for n, (kind, tris, lo, hi) in enumerate(colliders)])
+
+
+def _context(model: object, turn: float, scale: float = 1.2) -> tuple:
+    from engine import project_ops as ops
+
+    room = {"entities": [], "settings": {"world_width": 2048, "world_height": 2048, "hd2d": {
+        "ground": {"from": [0, 0], "to": [2048, 2048]},
+        "structures": [{"id": "s", "model": "m.glb", "x": 1000.0, "y": 900.0, "rotation": turn, "scale": scale}]}}}
+    ground, spots, _routes = ops.scatter_context(room, {"m.glb": model})
+    return ground, spots, lambda p: place_point(p, (1000.0, 900.0, 0.0), turn, scale * PPM)
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_scatter_keeps_off_a_turned_footprint_where_it_stands(turn: float) -> None:
+    """project_ops' footprint centres and scatter's turned-box test (the real ``scatter_context``): an off-centre
+    wall 2 m along the model's x stands where place_point puts it, not where a turn the other way would."""
+    ground, _spots, at = _context(_model([("wall", [], (2.0, -0.2, 0.0), (6.0, 0.2, 2.0))]), turn)
+    assert ground.structure(*at((5.5, 0.0, 0.0))[:2])  # on the wall
+    assert not ground.structure(*at((5.5, 3.0, 0.0))[:2])  # beside it
+    assert not ground.structure(*at((-4.0, 0.0, 0.0))[:2])  # (where it would be turned half round)
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_scatter_keeps_off_a_turned_drawn_shape_where_it_is_drawn(turn: float) -> None:
+    """A model with no colliders is kept off by its drawn triangles (scatter's ``drawn`` inverse, project_ops' shapes)."""
+    ground, _spots, at = _context(_model([], quad=(2.0, -0.2, 6.0, 0.2)), turn)
+    assert ground.structure(*at((5.5, 0.0, 0.0))[:2])
+    assert not ground.structure(*at((5.5, 3.0, 0.0))[:2])
+    assert not ground.structure(*at((-4.0, 0.0, 0.0))[:2])
+
+
+@pytest.mark.parametrize("turn", TURNS)
+def test_the_way_onto_a_turned_ramp_is_where_its_foot_is(turn: float) -> None:
+    """project_ops' "way onto" spot: the foot of a floor collider, turned and sized as the structure is."""
+    ramp = ("floor", [((2.0, -0.5, 0.0), (2.0, 0.5, 0.0), (4.0, 0.0, 1.0))], (2.0, -0.5, 0.0), (4.0, 0.5, 1.0))
+    _ground, spots, at = _context(_model([ramp]), turn)
+    (label, where), = [s for s in spots if s[0].startswith("the way onto")]
+    assert where == pytest.approx(at((2.0, 0.0, 0.0))[:2], abs=1e-9)
+
+
+def _stretch_copies(tree: ast.AST) -> list[int]:
+    """Lines that clamp a cosine (``max(<number>, cos(...))``) or turn by a structure's rotation (``radians(x.rotation)``)."""
+    def is_cos(n: ast.AST) -> bool:
+        return isinstance(n, ast.Call) and (getattr(n.func, "id", None) == "cos" or getattr(n.func, "attr", None) == "cos")
+
+    found = []
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        name = getattr(n.func, "id", None) or getattr(n.func, "attr", None)
+        if name == "max" and any(isinstance(a, ast.Constant) and isinstance(a.value, (int, float)) for a in n.args) \
+                and any(is_cos(a) for a in n.args):
+            found.append(n.lineno)
+        if name == "radians" and n.args and isinstance(n.args[0], ast.Attribute) and n.args[0].attr == "rotation":
+            found.append(n.lineno)
+    return found
 
 
 def test_one_definition_of_the_stretch_and_the_structure_turn() -> None:
-    """Only engine.hd2d.placement writes the billboard's clamped cosine or turns a structure by its rotation."""
+    """Only engine.hd2d.placement clamps the billboard's cosine or turns a structure by its rotation, however spelt."""
     found = []
     for path in sorted((REPO / "engine").rglob("*.py")):
-        text = path.read_text(encoding="utf-8")
-        for needle in ("max(0.5, math.cos(", "radians(st.rotation)", "radians(rotation_deg)"):
-            if needle in text and path.name != "placement.py":
-                found.append(f"{path.relative_to(REPO)}: {needle}")
-    assert found == []
+        if path.name != "placement.py":
+            found += [f"{path.relative_to(REPO)}:{line}" for line in
+                      _stretch_copies(ast.parse(path.read_text(encoding="utf-8")))]
+    # (a pond or puddle turns by its own rotation, about its own centre: engine.water, not a structure)
+    assert [f for f in found if not f.startswith(str(Path("engine/water.py")))] == []
+    assert _stretch_copies(ast.parse("h = 1.0 / max(0.4, cos(radians(p)))\nc = cos(radians(s.rotation))")) == [1, 2]
+
+
+@pytest.mark.parametrize("elevation, plane", [("high", 0.0), (True, 0.0), ("48", 0.0), (48, 1.5)])
+def test_studio_picks_a_badly_raised_character_on_the_plane_it_is_drawn(elevation: object, plane: float) -> None:
+    """F3 in Studio: what is under the mouse (Hd2dView._under: picking, then the plane it is dragged on) takes a
+    character's elevation as the renderer draws it; a malformed one ("high", true, "48") is ground level, never a crash."""
+    from engine.studio_hd2d import Hd2dView
+
+    sprite = _sprite(elevation)
+    sprite.mesh_entity_data["id"] = "hero"
+    cam = R.Camera(45.0, 30.0, 15.0, False)
+    cam.target = (sprite.center_x / PPM, sprite.bottom / PPM, 0.8)
+    drawn_z = R.Hd2dRenderer.elevation_of(sprite) / PPM
+    middle = (sprite.center_x / PPM, sprite.bottom / PPM, drawn_z + sprite.height / PPM * billboard_stretch(45.0) / 2)
+    view = SimpleNamespace(renderer=SimpleNamespace(_sprites=lambda: [sprite], models={}), camera=cam,
+                           picker=picking.Picker(), structures=lambda: [], ray=lambda x, y: _ray_to(cam, middle),
+                           _markers_hit=lambda o, d: [], _water_at=lambda o, d: None)
+    assert Hd2dView._under(view, 0.0, 0.0) == [("entity", "hero", plane)]
