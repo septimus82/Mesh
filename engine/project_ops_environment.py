@@ -866,7 +866,7 @@ def set_wind(scene: Doc, speed: Any = _UNSET, direction: Any = _UNSET, gust: Any
 # --- an environment behaviour's settings, set one at a time (engine.project_ops.set_behaviour_param) -------------
 
 @contextmanager
-def check_behaviour_config(entity: Doc, behaviour: str) -> Iterator[None]:
+def _check_behaviour_config(entity: Doc, behaviour: str) -> Iterator[None]:
     """Around the generic settings editor's change (``set_behaviour_param``) of one setting of the object's
     ``behaviour``: once it is made, check an environment behaviour's settings as the game reads them, raising OpError if
     it can't use them. A sound's (``SoundEmitter``), footstep effects' (``SurfaceFX``) and water's (``WaterSurface``),

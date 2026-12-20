@@ -73,6 +73,7 @@ from engine.project_ops_environment import SHADOW_QUALITY as SHADOW_QUALITY
 from engine.project_ops_environment import SHADOW_SOFTNESS as SHADOW_SOFTNESS
 from engine.project_ops_environment import WEATHER_KINDS as WEATHER_KINDS
 from engine.project_ops_environment import WEATHER_STRENGTHS as WEATHER_STRENGTHS
+from engine.project_ops_environment import _check_behaviour_config as _check_behaviour_config
 from engine.project_ops_environment import _colour as _colour
 from engine.project_ops_environment import _custom_from as _custom_from
 from engine.project_ops_environment import _light as _light
@@ -83,7 +84,6 @@ from engine.project_ops_environment import _sync_water_solid as _sync_water_soli
 from engine.project_ops_environment import _water_blocks as _water_blocks
 from engine.project_ops_environment import add_light as add_light
 from engine.project_ops_environment import campfire_of as campfire_of
-from engine.project_ops_environment import check_behaviour_config as check_behaviour_config
 from engine.project_ops_environment import duplicate_light as duplicate_light
 from engine.project_ops_environment import flicker_name as flicker_name
 from engine.project_ops_environment import indoor_weather as indoor_weather
@@ -366,7 +366,7 @@ def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, 
     entity = find_entity(out, entity_id)
     if behaviour not in entity_behaviours(entity):
         raise OpError(f"This object doesn't have {behaviour}.")
-    with check_behaviour_config(entity, behaviour):  # an environment behaviour's settings, as the game reads them
+    with _check_behaviour_config(entity, behaviour):  # an environment behaviour's settings, as the game reads them
         entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})[param] = coerce_field(fields[param], value)
     return _checked(scene, out)
 

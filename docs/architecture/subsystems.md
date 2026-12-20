@@ -181,9 +181,10 @@ lives and who owns each decision.
   objects. `engine.project_ops_base` holds the op contract every op shares: `OpError`, `_checked` (what an edit may
   refuse), the `_UNSET` default, entity lookup, id allocation and its #462 R3 scoping, `in_project`, and reading an
   entity's behaviour config and show-when rule. It imports no other op module. `engine.project_ops_environment`
-  holds the room's 2D environment ops (weather, water, fire, sound, light and wind) and imports only the base. A
-  new op is written in the op module that owns it, re-exported from `engine.project_ops` with a `name as name` line,
-  classified in `authoring.EDIT_OPS` or `NOT_EDITS`, and given its line in docs/capabilities.md. No op module imports
+  holds the room's 2D environment ops (weather, water, fire, sound, light and wind). It imports no op module but the
+  base; otherwise only its features' own modules, lazily (`engine.water`, `engine.fire`, ...). A new op is written in
+  the op module that owns it, re-exported from `engine.project_ops` with a `name as name` line, classified in
+  `authoring.EDIT_OPS` or `NOT_EDITS`, and given its line in docs/capabilities.md. No op module imports
   `engine.project_ops` (its import cycle). `tests/test_project_ops_modules.py` and
   `tests/test_authoring_read_only_ops.py` check this.
 - **Depends on:** `runtime` and below. Upward today: cli_verify 13 (T2c: the plan executor runs `engine.tooling`
