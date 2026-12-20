@@ -6,7 +6,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Callable, TypedDict
+from typing import Any, Callable, NamedTuple, TypedDict
 
 from engine.swallowed_exceptions import _log_swallow
 from mesh_cli.shipping_policy import build_verify_summary_key_artifacts
@@ -1233,29 +1233,22 @@ def _ceiling_text(row: Any) -> str:
             " (1.0 = median runner: a slower runner gets more time, a faster one less)")
 
 
-def _evaluate_verify_step_budget_guard(
-    *,
-    step_durations_payload: dict[str, object],
-    baseline_path: Path,
-    update_command: str,
-    artifacts_dir: Path | None,
-    speed_model: dict[str, Any] | None = None,
-) -> tuple[int, str, dict[str, object]]:
-    """``speed_model`` (verify_step_speed_model.json): on the platforms the budget file's ``ceiling_speed_caps`` lists, a
-    report-only step's hard ceiling is judged on its time divided by this runner's leave-one-out speed (_judge_ceiling).
-    Elsewhere, without the model, or without enough steps measured to estimate the speed, the fixed ceiling decides."""
-    use_history = os.getenv("MESH_VERIFY_STEP_BUDGET_NO_HISTORY", "0") != "1"
-    current_step_ms = _extract_step_duration_ms(step_durations_payload)
-    history_step_maps: list[dict[str, int]] = []
-    candidates_used: list[str] = []
-    if use_history and artifacts_dir is not None and artifacts_dir.exists():
-        selected_payloads, candidates_used = _collect_recent_step_durations(
-            artifacts_dir,
-            limit=5,
-            exclude_paths={artifacts_dir / "verify_step_durations.json"},
-        )
-        history_step_maps = [_extract_step_duration_ms(payload) for payload in selected_payloads]
+class _StepBudgetSettings(NamedTuple):
+    """verify_step_budget.json as one platform sees it: ``platforms.<name>`` merged over the top-level values."""
 
+    budgets: dict[Any, Any]
+    ratio_limits: dict[Any, Any]
+    report_only: dict[Any, Any]
+    tolerance_ms: int
+    platform: str
+    cap_raw: object
+
+
+def _load_step_budget_baseline(
+    baseline_path: Path, candidates_used: list[str]
+) -> _StepBudgetSettings | tuple[int, str, dict[str, object]]:
+    """The committed budgets for this platform, or the guard's early ``(1, error, payload)`` when the file is missing,
+    unreadable or not a budgets object."""
     if not baseline_path.exists():
         # The committed budgets are missing: nothing was judged, which must not read as a pass (#422 F13).
         payload = _build_verify_step_budget_check_payload(
@@ -1323,72 +1316,142 @@ def _evaluate_verify_step_budget_guard(
     # (_ceiling_rule), or fixed raw ceilings.
     caps_raw = baseline_raw.get("ceiling_speed_caps")
     cap_raw = caps_raw.get(platform) if isinstance(caps_raw, dict) else None
+    return _StepBudgetSettings(budgets_raw, ratio_limits_map, report_only_map, tolerance_ms, platform, cap_raw)
+
+
+def _judge_budget_step(
+    step_name: str,
+    budget_raw: int | float,
+    settings: _StepBudgetSettings,
+    *,
+    current_step_ms: dict[str, int],
+    history_step_maps: list[dict[str, int]],
+    use_history: bool,
+    step_durations_payload: dict[str, object],
+    speed_model: dict[str, Any] | None,
+) -> _VerifyStepBudgetCheckRow:
+    """One budgeted step's row: its threshold (budget plus tolerance or ratio, plus the null-median margin), the
+    history median, and, for a report-only step, its hard ceiling (_ceiling_rule, _judge_ceiling) and gate verdict."""
+    budget_ms = max(0, int(budget_raw))
+    ratio_raw = settings.ratio_limits.get(step_name)
+    ratio_limit = (
+        float(ratio_raw)
+        if isinstance(ratio_raw, (int, float)) and float(ratio_raw) > 0.0
+        else _VERIFY_STEP_BUDGET_DEFAULT_RATIO_LIMIT
+    )
+    current_ms = max(0, int(current_step_ms.get(step_name, 0)))
+    history_values: list[int] = []
+    if use_history:
+        for history_map in history_step_maps:
+            if step_name in history_map:
+                history_values.append(int(history_map[step_name]))
+    median_ms = _median_int(history_values) if use_history else None
+    effective_ms = max(current_ms, int(median_ms)) if median_ms is not None else current_ms
+    near_miss_margin_ms = 0
+    if median_ms is None:
+        margin_raw = _VERIFY_STEP_BUDGET_NULL_MEDIAN_MARGIN_MS.get(step_name, 0)
+        if isinstance(margin_raw, int):
+            near_miss_margin_ms = max(0, int(margin_raw))
+    effective_tolerance_ms = settings.tolerance_ms + near_miss_margin_ms
+    threshold_ms = max(
+        budget_ms + settings.tolerance_ms,
+        int(budget_ms * ratio_limit),
+    )
+    if near_miss_margin_ms > 0:
+        threshold_ms += near_miss_margin_ms
+    delta_ms = effective_ms - threshold_ms
+    step_ok = effective_ms <= threshold_ms
+    # A report-only step (#422 F13) is judged against its threshold for the record, but fails only over its
+    # hard ceiling (threshold x ceiling ratio), which no runner variation in the measured history came near.
+    ceiling_raw = settings.report_only.get(step_name)
+    ceiling_ms = (
+        int(threshold_ms * float(ceiling_raw))
+        if isinstance(ceiling_raw, (int, float)) and float(ceiling_raw) >= 1.0
+        else None
+    )
+    ceiling_speed = None
+    if ceiling_ms is not None:
+        ceiling_speed = _judge_ceiling(step_durations_payload, speed_model, settings.platform, step_name, effective_ms,
+                                       *_ceiling_rule(settings.cap_raw, step_name))
+    gate_ok = step_ok if ceiling_ms is None else (
+        ceiling_speed["normalised_ms"] if ceiling_speed else effective_ms) <= ceiling_ms
+    return {
+        "name": step_name,
+        "budget_ms": budget_ms,
+        "tolerance_ms": effective_tolerance_ms,
+        "ratio_limit": ratio_limit,
+        "threshold_ms": threshold_ms,
+        "current_ms": current_ms,
+        "median_ms": median_ms,
+        "effective_ms": effective_ms,
+        "delta_ms": delta_ms,
+        "ok": bool(step_ok),
+        "policy": "enforced" if ceiling_ms is None else "report-only",
+        "ceiling_ms": ceiling_ms,
+        "ceiling_speed": ceiling_speed,
+        "gate_ok": bool(gate_ok),
+    }
+
+
+def _budget_offender_text(offenders: list[_VerifyStepBudgetCheckRow]) -> str:
+    """The guard's error text: each step over its gate, with its arithmetic."""
+    return ", ".join(
+        (
+            f"{row['name']}: budget_ms={row['budget_ms']} tolerance_ms={row['tolerance_ms']} "
+            f"ratio_limit={row['ratio_limit']:.2f} threshold_ms={row['threshold_ms']} "
+            + (f"ceiling_ms={row['ceiling_ms']} (report-only step over its hard ceiling: {_ceiling_text(row)}) "
+               if row["ceiling_ms"] else "")
+            + f"current_ms={row['current_ms']} median_ms={row['median_ms'] if row['median_ms'] is not None else 'n/a'} "
+            f"effective_ms={row['effective_ms']} delta_ms={row['delta_ms']}"
+        )
+        for row in offenders
+    )
+
+
+def _evaluate_verify_step_budget_guard(
+    *,
+    step_durations_payload: dict[str, object],
+    baseline_path: Path,
+    update_command: str,
+    artifacts_dir: Path | None,
+    speed_model: dict[str, Any] | None = None,
+) -> tuple[int, str, dict[str, object]]:
+    """``speed_model`` (verify_step_speed_model.json): on the platforms the budget file's ``ceiling_speed_caps`` lists, a
+    report-only step's hard ceiling is judged on its time divided by this runner's leave-one-out speed (_judge_ceiling).
+    Elsewhere, without the model, or without enough steps measured to estimate the speed, the fixed ceiling decides."""
+    use_history = os.getenv("MESH_VERIFY_STEP_BUDGET_NO_HISTORY", "0") != "1"
+    current_step_ms = _extract_step_duration_ms(step_durations_payload)
+    history_step_maps: list[dict[str, int]] = []
+    candidates_used: list[str] = []
+    if use_history and artifacts_dir is not None and artifacts_dir.exists():
+        selected_payloads, candidates_used = _collect_recent_step_durations(
+            artifacts_dir,
+            limit=5,
+            exclude_paths={artifacts_dir / "verify_step_durations.json"},
+        )
+        history_step_maps = [_extract_step_duration_ms(payload) for payload in selected_payloads]
+
+    settings = _load_step_budget_baseline(baseline_path, candidates_used)
+    if not isinstance(settings, _StepBudgetSettings):
+        return settings
+    tolerance_ms, platform = settings.tolerance_ms, settings.platform
 
     checked_steps: list[_VerifyStepBudgetCheckRow] = []
-    for step_name in sorted(str(name) for name in budgets_raw):
-        budget_raw = budgets_raw.get(step_name)
+    for step_name in sorted(str(name) for name in settings.budgets):
+        budget_raw = settings.budgets.get(step_name)
         if not isinstance(budget_raw, (int, float)):
             continue
-        budget_ms = max(0, int(budget_raw))
-        ratio_raw = ratio_limits_map.get(step_name)
-        ratio_limit = (
-            float(ratio_raw)
-            if isinstance(ratio_raw, (int, float)) and float(ratio_raw) > 0.0
-            else _VERIFY_STEP_BUDGET_DEFAULT_RATIO_LIMIT
-        )
-        current_ms = max(0, int(current_step_ms.get(step_name, 0)))
-        history_values: list[int] = []
-        if use_history:
-            for history_map in history_step_maps:
-                if step_name in history_map:
-                    history_values.append(int(history_map[step_name]))
-        median_ms = _median_int(history_values) if use_history else None
-        effective_ms = max(current_ms, int(median_ms)) if median_ms is not None else current_ms
-        near_miss_margin_ms = 0
-        if median_ms is None:
-            margin_raw = _VERIFY_STEP_BUDGET_NULL_MEDIAN_MARGIN_MS.get(step_name, 0)
-            if isinstance(margin_raw, int):
-                near_miss_margin_ms = max(0, int(margin_raw))
-        effective_tolerance_ms = tolerance_ms + near_miss_margin_ms
-        threshold_ms = max(
-            budget_ms + tolerance_ms,
-            int(budget_ms * ratio_limit),
-        )
-        if near_miss_margin_ms > 0:
-            threshold_ms += near_miss_margin_ms
-        delta_ms = effective_ms - threshold_ms
-        step_ok = effective_ms <= threshold_ms
-        # A report-only step (#422 F13) is judged against its threshold for the record, but fails only over its
-        # hard ceiling (threshold x ceiling ratio), which no runner variation in the measured history came near.
-        ceiling_raw = report_only_map.get(step_name)
-        ceiling_ms = (
-            int(threshold_ms * float(ceiling_raw))
-            if isinstance(ceiling_raw, (int, float)) and float(ceiling_raw) >= 1.0
-            else None
-        )
-        ceiling_speed = None
-        if ceiling_ms is not None:
-            ceiling_speed = _judge_ceiling(step_durations_payload, speed_model, platform, step_name, effective_ms,
-                                           *_ceiling_rule(cap_raw, step_name))
-        gate_ok = step_ok if ceiling_ms is None else (
-            ceiling_speed["normalised_ms"] if ceiling_speed else effective_ms) <= ceiling_ms
         checked_steps.append(
-            {
-                "name": step_name,
-                "budget_ms": budget_ms,
-                "tolerance_ms": effective_tolerance_ms,
-                "ratio_limit": ratio_limit,
-                "threshold_ms": threshold_ms,
-                "current_ms": current_ms,
-                "median_ms": median_ms,
-                "effective_ms": effective_ms,
-                "delta_ms": delta_ms,
-                "ok": bool(step_ok),
-                "policy": "enforced" if ceiling_ms is None else "report-only",
-                "ceiling_ms": ceiling_ms,
-                "ceiling_speed": ceiling_speed,
-                "gate_ok": bool(gate_ok),
-            }
+            _judge_budget_step(
+                step_name,
+                budget_raw,
+                settings,
+                current_step_ms=current_step_ms,
+                history_step_maps=history_step_maps,
+                use_history=use_history,
+                step_durations_payload=step_durations_payload,
+                speed_model=speed_model,
+            )
         )
 
     offenders = sorted(
@@ -1405,17 +1468,7 @@ def _evaluate_verify_step_budget_guard(
     if ok:
         return 0, "", payload
 
-    offender_text = ", ".join(
-        (
-            f"{row['name']}: budget_ms={row['budget_ms']} tolerance_ms={row['tolerance_ms']} "
-            f"ratio_limit={row['ratio_limit']:.2f} threshold_ms={row['threshold_ms']} "
-            + (f"ceiling_ms={row['ceiling_ms']} (report-only step over its hard ceiling: {_ceiling_text(row)}) "
-               if row["ceiling_ms"] else "")
-            + f"current_ms={row['current_ms']} median_ms={row['median_ms'] if row['median_ms'] is not None else 'n/a'} "
-            f"effective_ms={row['effective_ms']} delta_ms={row['delta_ms']}"
-        )
-        for row in offenders
-    )
+    offender_text = _budget_offender_text(offenders)
     return (
         2,
         (
@@ -2009,6 +2062,27 @@ def _handle_verify_all(args: argparse.Namespace) -> int:
     return int(exit_code)
 
 
+def _verify_local_no_repo(exc: Exception) -> int:
+    """verify-local outside a repo: one failed ``verify-local`` step on stdout, exit 1."""
+    from engine.persistence_io import dumps_json_deterministic
+
+    payload = {
+        "ok": False,
+        "steps": [
+            {
+                "name": "verify-local",
+                "ok": False,
+                "code": 1,
+                "error": f"{type(exc).__name__}: {exc}",
+                "artifact": None,
+            }
+        ],
+        "artifacts": {"dir": None, "written": {}},
+    }
+    sys.stdout.write(dumps_json_deterministic(payload, indent=2, sort_keys=True, trailing_newline=True))
+    return 1
+
+
 def _handle_verify_local(args: argparse.Namespace) -> int:
     import contextlib
     import io
@@ -2028,21 +2102,7 @@ def _handle_verify_local(args: argparse.Namespace) -> int:
         repo_root = get_repo_root(start=Path.cwd(), strict=True)
     except _VERIFY_LOCAL_STEP_EXCEPTIONS as exc:
         _log_swallow("VFYC-026", "blanket exception fallback", once=False)
-        payload = {
-            "ok": False,
-            "steps": [
-                {
-                    "name": "verify-local",
-                    "ok": False,
-                    "code": 1,
-                    "error": f"{type(exc).__name__}: {exc}",
-                    "artifact": None,
-                }
-            ],
-            "artifacts": {"dir": None, "written": {}},
-        }
-        sys.stdout.write(dumps_json_deterministic(payload, indent=2, sort_keys=True, trailing_newline=True))
-        return 1
+        return _verify_local_no_repo(exc)
 
     repo_root = Path(repo_root).resolve()
     artifacts_dir_arg = str(getattr(args, "artifacts", "") or "").strip() or None
@@ -2164,117 +2224,9 @@ def _handle_verify_local(args: argparse.Namespace) -> int:
     return 0 if overall_ok else 1
 
 
-def _build_verify_all_payload(args: argparse.Namespace):
-    import sys
-    from pathlib import Path
-
-    from . import legacy_impl as legacy_mod
-
-    suppress_stdout = legacy_mod.suppress_stdout
-    _single_line_error = legacy_mod._single_line_error
-    _normalize_path_for_json = legacy_mod._normalize_path_for_json
-    _pushd = legacy_mod._pushd
-    load_config = legacy_mod.load_config
-    validate_all = legacy_mod.validate_all
-    verify_demo = legacy_mod.verify_demo
-    _resolve_scene_paths = legacy_mod._resolve_scene_paths
-    generate_encounter_report = legacy_mod.generate_encounter_report
-    _inventory_list_scenes = legacy_mod._inventory_list_scenes
-    _inventory_list_worlds = legacy_mod._inventory_list_worlds
-
-    # Only accept pytest passthrough args after `--` (argparse captures them as REMAINDER).
-    pytest_args = list(getattr(args, "pytest_args", None) or [])
-    if pytest_args and pytest_args[0] == "--":
-        pytest_args = pytest_args[1:]
-
-    try:
-        from engine.repo_root import get_repo_root
-
-        repo_root = get_repo_root(start=Path.cwd(), strict=True)
-    except Exception as exc:  # noqa: BLE001  # REASON: verify step isolation
-        _log_swallow("VFYC-016", "blanket exception fallback", once=False)
-        error_steps: list[dict[str, Any]] = []
-        is_first_step = True
-        for name in VERIFY_ALL_STEPS:
-            if is_first_step:
-                error_steps.append(
-                    {
-                        "name": name,
-                        "ok": False,
-                        "code": 2,
-                        "error": _single_line_error(f"{type(exc).__name__}: {exc}"),
-                        "artifact": None,
-                    }
-                )
-                is_first_step = False
-                continue
-            error_steps.append(
-                {
-                    "name": name,
-                    "ok": False,
-                    "code": 2,
-                    "error": "skipped: previous step failed",
-                    "artifact": None,
-                }
-            )
-        payload = {
-            "ok": False,
-            "steps": error_steps,
-            "pytest_fast": {"ok": None, "baseline": "none", "entries": None, "slowest_entries_seconds": None, "slowest10_seconds": None, "wall_seconds": None},
-            "artifacts": {
-                "dir": None,
-                "written": {
-                    "verify_all_summary": None,
-                    "verify_step_durations": None,
-                    "verify_step_budget_check": None,
-                    "overlay_perf": None,
-                    "shadow_backend": None,
-                    "swallowed_exceptions": None,
-                    "release_notes_json": None,
-                    "release_notes_md": None,
-                    "scenes_index": None,
-                    "worlds_index": None,
-                    "replays_summary": None,
-                    "doctor_assets": None,
-                    "stamp_audit": None,
-                    "brush_audit": None,
-                    "macro_audit": None,
-                    "room_audit": None,
-                    "encounter_coverage_matrix": None,
-                    "exception_budget": None,
-                    "content_audit": None,
-                    "encounter_audit_summary": None,
-                    "encounter_audit_compact": None,
-                    "encounter_headroom": None,
-                    "perf_run": None,
-                    "perf_compare": None,
-                    "player_package_manifest": None,
-                    "player_package_check": None,
-                    "player_package_runtime_smoke": None,
-                    "player_package_runtime_diagnostics_snapshot": None,
-                    "runtime_smoke": None,
-                    "runtime_diagnostics_snapshot": None,
-                    "web_smoke": None,
-                    "authoring_trace": None,
-                    "authoring_trace_budget_check": None,
-                    "verify_summary_json": None,
-                    "verify_summary_txt": None,
-                },
-            },
-        }
-        from engine.persistence_io import dumps_json_deterministic
-
-        sys.stdout.write(dumps_json_deterministic(payload, indent=2, sort_keys=True, trailing_newline=True))
-        return 2
-    repo_root = Path(repo_root).resolve()
-
-    out_dir = str(getattr(args, "out_dir", "") or "").strip() or None
-    artifacts_dir_arg = str(getattr(args, "artifacts", "") or "").strip() or None
-    no_index = bool(getattr(args, "no_index", False))
-
-    artifacts_dir = _artifact_base_dir(repo_root, artifacts_dir_arg) if artifacts_dir_arg else None
-    artifacts_dir_json = _normalize_path_for_json(artifacts_dir_arg, repo_root=repo_root) if artifacts_dir_arg else None
-
+def _new_artifacts_written(*, with_reports: bool) -> dict[str, str | None]:
+    """Every artifact key verify-all reports, each None until its file is written. ``with_reports`` adds the two derived
+    reports' keys (``verify_report``, ``artifact_index``), which the early repo-root failure payload has never listed."""
     artifacts_written: dict[str, str | None] = {
         "verify_all_summary": None,
         "verify_step_durations": None,
@@ -2311,9 +2263,68 @@ def _build_verify_all_payload(args: argparse.Namespace):
         "authoring_trace_budget_check": None,
         "verify_summary_json": None,
         "verify_summary_txt": None,
-        "verify_report": None,
-        "artifact_index": None,
     }
+    if with_reports:
+        artifacts_written["verify_report"] = None
+        artifacts_written["artifact_index"] = None
+    return artifacts_written
+
+
+def _repo_root_failure(exc: Exception, single_line_error: Callable[[str], str]) -> None:
+    """verify-all outside a repo: every step fails with code 2, the first with the error, written to stdout."""
+    error_steps: list[dict[str, Any]] = []
+    is_first_step = True
+    for name in VERIFY_ALL_STEPS:
+        if is_first_step:
+            error_steps.append(
+                {
+                    "name": name,
+                    "ok": False,
+                    "code": 2,
+                    "error": single_line_error(f"{type(exc).__name__}: {exc}"),
+                    "artifact": None,
+                }
+            )
+            is_first_step = False
+            continue
+        error_steps.append(
+            {
+                "name": name,
+                "ok": False,
+                "code": 2,
+                "error": "skipped: previous step failed",
+                "artifact": None,
+            }
+        )
+    payload = {
+        "ok": False,
+        "steps": error_steps,
+        "pytest_fast": {"ok": None, "baseline": "none", "entries": None, "slowest_entries_seconds": None, "slowest10_seconds": None, "wall_seconds": None},
+        "artifacts": {
+            "dir": None,
+            "written": _new_artifacts_written(with_reports=False),
+        },
+    }
+    from engine.persistence_io import dumps_json_deterministic
+
+    sys.stdout.write(dumps_json_deterministic(payload, indent=2, sort_keys=True, trailing_newline=True))
+
+
+def _run_pipeline(
+    args: argparse.Namespace,
+    *,
+    repo_root: Path,
+    pytest_args: list[str],
+    artifacts_dir: Path | None,
+    artifacts_dir_arg: str | None,
+    artifacts_written: dict[str, str | None],
+) -> VerifyStepContext:
+    """Builds the step context, runs the 32 steps through this module's ``run_verify_steps`` (tests replace it), and
+    gives every step that never ran a skipped row, so the step list always has its full shape."""
+    from . import legacy_impl as legacy_mod
+
+    out_dir = str(getattr(args, "out_dir", "") or "").strip() or None
+    no_index = bool(getattr(args, "no_index", False))
 
     write_scenes: Path | None = None
     write_worlds: Path | None = None
@@ -2333,17 +2344,17 @@ def _build_verify_all_payload(args: argparse.Namespace):
         no_index=no_index,
         write_scenes=write_scenes,
         write_worlds=write_worlds,
-        suppress_stdout=suppress_stdout,
-        single_line_error=_single_line_error,
-        normalize_path_for_json=_normalize_path_for_json,
-        pushd=_pushd,
-        load_config=load_config,
-        validate_all=validate_all,
-        verify_demo=verify_demo,
-        resolve_scene_paths=_resolve_scene_paths,
-        generate_encounter_report=generate_encounter_report,
-        inventory_list_scenes=_inventory_list_scenes,
-        inventory_list_worlds=_inventory_list_worlds,
+        suppress_stdout=legacy_mod.suppress_stdout,
+        single_line_error=legacy_mod._single_line_error,
+        normalize_path_for_json=legacy_mod._normalize_path_for_json,
+        pushd=legacy_mod._pushd,
+        load_config=legacy_mod.load_config,
+        validate_all=legacy_mod.validate_all,
+        verify_demo=legacy_mod.verify_demo,
+        resolve_scene_paths=legacy_mod._resolve_scene_paths,
+        generate_encounter_report=legacy_mod.generate_encounter_report,
+        inventory_list_scenes=legacy_mod._inventory_list_scenes,
+        inventory_list_worlds=legacy_mod._inventory_list_worlds,
         run_verify_replays_summary=_run_verify_replays_summary,
         evaluate_exception_budget_guard=_evaluate_exception_budget_guard,
         build_exception_budget_payload=_build_exception_budget_payload,
@@ -2354,24 +2365,487 @@ def _build_verify_all_payload(args: argparse.Namespace):
     )
     run_verify_steps(context)
 
-    expected_steps = list(VERIFY_ALL_STEPS)
+    # Ensure stable shape: include skipped steps even if failure happened before they were processed.
+    seen_names = {s.get("name") for s in context.steps}
+    for name in VERIFY_ALL_STEPS:
+        if name not in seen_names:
+            context.skipped_step(name)
+    return context
+
+
+def _judge_step_budget(
+    *,
+    repo_root: Path,
+    artifacts_dir: Path,
+    step_durations_payload: dict[str, object],
+    steps: list[dict[str, Any]],
+    overall_ok: bool,
+    suppress_stdout: Callable[..., Any],
+) -> tuple[int, str, dict[str, object], dict[str, object]]:
+    """The step-time verdict. Archives the last run's durations and writes this run's, judges them against the committed
+    budgets (verify_step_budget_check.json: written once, then again when rule f or missing timing evidence changes
+    it), writes the speed advisory, and prints the rule-f and report-only lines. Returns the budget code and error, the
+    check payload and rule f's record."""
+    from engine.persistence_io import write_json_atomic
+
+    with suppress_stdout():
+        _archive_verify_step_durations_artifact(artifacts_dir)
+
+    with suppress_stdout():
+        write_json_atomic(
+            artifacts_dir / "verify_step_durations.json",
+            step_durations_payload,
+            indent=2,
+            sort_keys=True,
+            trailing_newline=True,
+        )
+
+    verify_step_budget_baseline = repo_root / "tooling" / "metrics" / "verify_step_budget.json"
+    update_command = _verify_step_budget_update_command(artifacts_dir)
+    try:
+        step_durations_from_artifact = _read_verify_step_durations_payload(artifacts_dir / "verify_step_durations.json")
+        budget_code, budget_error, verify_step_budget_payload = _evaluate_verify_step_budget_guard(
+            step_durations_payload=step_durations_from_artifact,
+            baseline_path=verify_step_budget_baseline,
+            update_command=update_command,
+            artifacts_dir=artifacts_dir,
+            speed_model=_ceiling_speed_model(repo_root),
+        )
+    except Exception as exc:
+        _log_swallow("VFYC-017", "blanket exception fallback", once=False)
+        budget_code = 1
+        budget_error = f"verify-step-budget guard failed: {type(exc).__name__}: {exc}"
+        verify_step_budget_payload = _build_verify_step_budget_check_payload(
+            ok=False,
+            tolerance_ms=_VERIFY_STEP_BUDGET_DEFAULT_TOLERANCE_MS,
+            checked_steps=[],
+            candidates_used=[],
+        )
+
+    with suppress_stdout():
+        write_json_atomic(
+            artifacts_dir / "verify_step_budget_check.json",
+            verify_step_budget_payload,
+            indent=2,
+            sort_keys=True,
+            trailing_newline=True,
+        )
+    advisory = _write_verify_step_speed_advisory(
+        repo_root=repo_root,
+        artifacts_dir=artifacts_dir,
+        step_durations_payload=step_durations_payload,
+        budget_payload=verify_step_budget_payload,
+    )
+    budget_code, rule_f = _apply_rule_f(budget_code, verify_step_budget_payload, advisory)
+    if rule_f["over_fixed"]:
+        with suppress_stdout():
+            write_json_atomic(artifacts_dir / "verify_step_budget_check.json", verify_step_budget_payload,
+                              indent=2, sort_keys=True, trailing_newline=True)
+        excused = rule_f["excused_by_advisory"]
+        if isinstance(excused, list) and excused:
+            print(f"[Mesh][Verify] rule f: {', '.join(excused)} over the fixed threshold but within this runner's "
+                  "speed-adjusted range: not failed (verify_step_budget_check.json, rule_f)", file=sys.stderr)
+    for line in _report_only_timing_lines(verify_step_budget_payload):
+        print(f"[Mesh][Verify] timing report-only: {line}", file=sys.stderr)
+        _github_annotation("warning", "CI timing (report-only)", line)
+    not_measured = _budgeted_steps_not_measured(verify_step_budget_payload, steps)
+    if not_measured and overall_ok and budget_code == 0:
+        # Every check passed but a budgeted step never ran: no timing evidence is not a timing pass.
+        budget_code = 1
+        budget_error = f"timing evidence missing: {', '.join(not_measured)} did not run, so its time was not measured"
+        verify_step_budget_payload["ok"] = False
+        verify_step_budget_payload["not_measured"] = not_measured
+        with suppress_stdout():
+            write_json_atomic(artifacts_dir / "verify_step_budget_check.json", verify_step_budget_payload,
+                              indent=2, sort_keys=True, trailing_newline=True)
+    return budget_code, budget_error, verify_step_budget_payload, rule_f
+
+
+def _apply_step_budget_failure(
+    *,
+    repo_root: Path,
+    artifacts_dir: Path,
+    budget_code: int,
+    budget_error: str,
+    verify_step_budget_payload: dict[str, object],
+    rule_f: dict[str, object],
+    overall_ok: bool,
+    exit_code: int,
+    suppress_stdout: Callable[..., Any],
+) -> tuple[bool, int, list[str]]:
+    """What a failed step-time verdict does: under enforcement it names the timing failures (rule f's confirmed steps,
+    else the offenders); it sets the exit state, prints the error, and writes the mypy and pytest-fast diagnostics when
+    those steps are over. Returns ``(overall_ok, exit_code, timing_failures)``."""
+    from engine.persistence_io import write_json_atomic
+
+    timing_failures: list[str] = []
+    if budget_code != 0 and _verify_step_budget_enforced():
+        raw_offenders = verify_step_budget_payload.get("offenders")
+        timing_failures = [str(o.get("name")) for o in raw_offenders if isinstance(o, dict)] \
+            if isinstance(raw_offenders, list) else []
+        confirmed = rule_f.get("failed")
+        if isinstance(confirmed, list) and rule_f["over_fixed"]:
+            timing_failures = [str(name) for name in confirmed]
+        timing_failures = timing_failures or ["step-time budget"]
+    if budget_code != 0:
+        overall_ok, exit_code = _apply_verify_step_budget_exit_state(
+            overall_ok=overall_ok,
+            exit_code=exit_code,
+            budget_code=budget_code,
+        )
+        if budget_error:
+            print(f"[Mesh][Verify] {budget_error}", file=sys.stderr)
+        if _is_mypy_budget_offender(verify_step_budget_payload):
+            try:
+                from engine.persistence_io import write_text_atomic
+
+                mypy_diag_raw = _load_mypy_gate_run_diagnostics()
+                mypy_diag_payload = _build_mypy_budget_diagnostic_payload(
+                    mypy_diagnostics=mypy_diag_raw,
+                    verify_step_budget_payload=verify_step_budget_payload,
+                )
+                mypy_diag_text = _format_mypy_budget_diagnostic_text(mypy_diag_payload)
+                with suppress_stdout():
+                    write_json_atomic(
+                        artifacts_dir / "mypy_budget_diagnostic.json",
+                        mypy_diag_payload,
+                        indent=2,
+                        sort_keys=True,
+                        trailing_newline=True,
+                    )
+                    write_text_atomic(
+                        artifacts_dir / "mypy_budget_diagnostic.txt",
+                        mypy_diag_text,
+                        encoding="utf-8",
+                    )
+            except Exception:  # noqa: BLE001  # REASON: verify step isolation
+                _log_swallow("VFYC-018", "blanket exception fallback", once=False)
+                pass
+        if _is_pytest_fast_budget_offender(verify_step_budget_payload):
+            try:
+                with suppress_stdout():
+                    _write_pytest_fast_budget_diagnostic_artifacts(
+                        repo_root=repo_root,
+                        artifacts_dir=artifacts_dir,
+                        verify_step_budget_payload=verify_step_budget_payload,
+                    )
+            except Exception:  # noqa: BLE001  # REASON: verify step isolation
+                _log_swallow("VFYC-019", "blanket exception fallback", once=False)
+                pass
+    return overall_ok, exit_code, timing_failures
+
+
+def _write_run_diagnostics(
+    args: argparse.Namespace,
+    *,
+    repo_root: Path,
+    artifacts_dir: Path,
+    artifacts_written: dict[str, str | None],
+    suppress_stdout: Callable[..., Any],
+    normalize_path_for_json: Callable[..., str],
+) -> None:
+    """The run's diagnostics: shadow_backend.json, swallowed_exceptions.json (it counts the swallows logged so far, so
+    its place in the sequence matters) and, with ``--ci-bundle``, overlay_perf.json."""
+    from engine.persistence_io import write_json_atomic
+
+    # Shadow backend diagnostics artifact
+    shadow_backend_payload = _fetch_shadow_backend_diagnostics()
+    with suppress_stdout():
+        write_json_atomic(
+            artifacts_dir / "shadow_backend.json",
+            shadow_backend_payload,
+            indent=2,
+            sort_keys=True,
+            trailing_newline=True,
+        )
+
+    # Swallowed exceptions snapshot artifact
+    swallowed_payload = _fetch_swallowed_exceptions_snapshot()
+    with suppress_stdout():
+        write_json_atomic(
+            artifacts_dir / "swallowed_exceptions.json",
+            swallowed_payload,
+            indent=2,
+            sort_keys=True,
+            trailing_newline=True,
+        )
+
+    # Overlay/provider perf telemetry artifact (CI bundle only).
+    if bool(getattr(args, "ci_bundle", False)):
+        overlay_perf_payload = _fetch_overlay_perf_snapshot()
+        with suppress_stdout():
+            write_json_atomic(
+                artifacts_dir / "overlay_perf.json",
+                overlay_perf_payload,
+                indent=2,
+                sort_keys=True,
+                trailing_newline=True,
+            )
+        artifacts_written["overlay_perf"] = normalize_path_for_json(
+            artifacts_dir / "overlay_perf.json", repo_root=repo_root
+        )
+
+
+def _judge_authoring_trace(
+    *,
+    repo_root: Path,
+    artifacts_dir: Path,
+    artifacts_written: dict[str, str | None],
+    overall_ok: bool,
+    exit_code: int,
+    suppress_stdout: Callable[..., Any],
+    normalize_path_for_json: Callable[..., str],
+) -> tuple[bool, int]:
+    """With ``MESH_AUTHORING_TRACE_ARTIFACT``: authoring_trace.json and, for an enabled trace, its budget check, which
+    fails the run when over. Returns ``(overall_ok, exit_code)``."""
+    from engine.persistence_io import write_json_atomic
+
+    # Authoring trace snapshot artifact (optional, default-off)
+    authoring_trace_payload = _fetch_authoring_trace_snapshot()
+    if authoring_trace_payload is not None:
+        with suppress_stdout():
+            write_json_atomic(
+                artifacts_dir / "authoring_trace.json",
+                authoring_trace_payload,
+                indent=2,
+                sort_keys=True,
+                trailing_newline=True,
+            )
+        artifacts_written["authoring_trace"] = normalize_path_for_json(
+            artifacts_dir / "authoring_trace.json", repo_root=repo_root
+        )
+
+        # Authoring-trace budget guard (optional, default-off)
+        if (
+            authoring_trace_payload.get("schema_version") == 1
+            and authoring_trace_payload.get("enabled") is True
+        ):
+            trace_budget_baseline = repo_root / "tooling" / "metrics" / "authoring_trace_budget.json"
+            trace_budget_update_cmd = _authoring_trace_budget_update_command(artifacts_dir)
+            try:
+                trace_budget_code, trace_budget_error, trace_budget_payload = _evaluate_authoring_trace_budget_guard(
+                    authoring_trace_payload=authoring_trace_payload,
+                    baseline_path=trace_budget_baseline,
+                    update_command=trace_budget_update_cmd,
+                )
+            except Exception as exc:
+                _log_swallow("VFYC-020", "blanket exception fallback", once=False)
+                trace_budget_code = 1
+                trace_budget_error = f"authoring-trace-budget guard failed: {type(exc).__name__}: {exc}"
+                trace_budget_payload = _build_authoring_trace_budget_check_payload(
+                    ok=False,
+                    tolerance_ms=_AUTHORING_TRACE_BUDGET_DEFAULT_TOLERANCE_MS,
+                    total_budget_ms=None,
+                    total_current_ms=None,
+                    checked_functions=[],
+                )
+
+            with suppress_stdout():
+                write_json_atomic(
+                    artifacts_dir / "authoring_trace_budget_check.json",
+                    trace_budget_payload,
+                    indent=2,
+                    sort_keys=True,
+                    trailing_newline=True,
+                )
+            artifacts_written["authoring_trace_budget_check"] = normalize_path_for_json(
+                artifacts_dir / "authoring_trace_budget_check.json", repo_root=repo_root
+            )
+            if trace_budget_code != 0:
+                overall_ok = False
+                if exit_code == 0:
+                    exit_code = 2 if trace_budget_code == 2 else 1
+                if trace_budget_error:
+                    print(f"[Mesh][Verify] {trace_budget_error}", file=sys.stderr)
+    return overall_ok, exit_code
+
+
+def _write_verify_report(
+    repo_root: Path,
+    artifacts_dir: Path,
+    artifacts_written: dict[str, str | None],
+    suppress_stdout: Callable[..., Any],
+    normalize_path_for_json: Callable[..., str],
+) -> None:
+    """--report-json-artifact: verify_report.json, best effort."""
+    from engine.persistence_io import write_json_atomic
+
+    try:
+        from .verify_report import build_report_payload
+
+        _report_payload = build_report_payload(artifacts_dir)
+        with suppress_stdout():
+            write_json_atomic(
+                artifacts_dir / "verify_report.json",
+                _report_payload,
+                indent=2,
+                sort_keys=True,
+                trailing_newline=True,
+            )
+        artifacts_written["verify_report"] = normalize_path_for_json(
+            artifacts_dir / "verify_report.json", repo_root=repo_root
+        )
+    except Exception:  # noqa: BLE001  # REASON: verify step isolation
+        _log_swallow("VFYC-021", "blanket exception fallback", once=False)
+        pass  # best-effort; keep exit code unchanged
+
+
+def _write_release_notes(
+    repo_root: Path,
+    artifacts_dir: Path,
+    artifacts_written: dict[str, str | None],
+    suppress_stdout: Callable[..., Any],
+    normalize_path_for_json: Callable[..., str],
+) -> None:
+    """--release-notes-artifact: release_notes.json and release_notes.md, best effort."""
+    from engine.persistence_io import write_json_atomic
+
+    try:
+        from engine.persistence_io import write_text_atomic
+
+        from .release_notes import build_release_notes, build_release_notes_payload
+
+        release_notes_payload = build_release_notes_payload(
+            artifacts_dir,
+            title=None,
+            max_sites=5,
+            max_steps=5,
+        )
+        release_notes_text = build_release_notes(
+            artifacts_dir,
+            title=None,
+            max_sites=5,
+            max_steps=5,
+        )
+        with suppress_stdout():
+            write_json_atomic(
+                artifacts_dir / "release_notes.json",
+                release_notes_payload,
+                indent=2,
+                sort_keys=True,
+                trailing_newline=True,
+            )
+            write_text_atomic(
+                artifacts_dir / "release_notes.md",
+                release_notes_text,
+                encoding="utf-8",
+            )
+        artifacts_written["release_notes_json"] = normalize_path_for_json(
+            artifacts_dir / "release_notes.json", repo_root=repo_root
+        )
+        artifacts_written["release_notes_md"] = normalize_path_for_json(
+            artifacts_dir / "release_notes.md", repo_root=repo_root
+        )
+    except Exception:  # noqa: BLE001  # REASON: verify step isolation
+        _log_swallow("VFYC-022", "blanket exception fallback", once=False)
+        pass  # best-effort; keep exit code unchanged
+
+
+def _write_verify_summary(
+    overall_ok: bool,
+    steps: list[dict[str, Any]],
+    repo_root: Path,
+    artifacts_dir: Path,
+    artifacts_written: dict[str, str | None],
+    suppress_stdout: Callable[..., Any],
+    normalize_path_for_json: Callable[..., str],
+) -> None:
+    """The compact verify_summary.json and verify_summary.txt (always written with --artifacts), best effort."""
+    try:
+        verify_summary_payload = _build_verify_summary_payload(
+            overall_ok=overall_ok,
+            steps=steps,
+            artifacts_written=artifacts_written,
+        )
+        with suppress_stdout():
+            _write_verify_summary_artifacts(artifacts_dir, verify_summary_payload)
+        artifacts_written["verify_summary_json"] = normalize_path_for_json(
+            artifacts_dir / "verify_summary.json", repo_root=repo_root
+        )
+        artifacts_written["verify_summary_txt"] = normalize_path_for_json(
+            artifacts_dir / "verify_summary.txt", repo_root=repo_root
+        )
+    except Exception:  # noqa: BLE001  # REASON: verify step isolation
+        _log_swallow("VFYC-025", "blanket exception fallback", once=False)
+        pass  # best-effort; keep exit code unchanged
+
+
+def _write_artifact_index(
+    overall_ok: bool,
+    repo_root: Path,
+    artifacts_dir: Path,
+    artifacts_written: dict[str, str | None],
+    suppress_stdout: Callable[..., Any],
+    normalize_path_for_json: Callable[..., str],
+) -> None:
+    """--artifact-index: the index.json manifest of the artifacts written, best effort."""
+    from engine.persistence_io import write_json_atomic
+
+    try:
+        _index_payload = _build_artifact_index_payload(
+            overall_ok=overall_ok,
+            artifacts_dir=artifacts_dir,
+            artifacts_written=artifacts_written,
+            normalize=normalize_path_for_json,
+            repo_root=repo_root,
+        )
+        with suppress_stdout():
+            write_json_atomic(
+                artifacts_dir / "index.json",
+                _index_payload,
+                indent=2,
+                sort_keys=True,
+                trailing_newline=True,
+            )
+        artifacts_written["artifact_index"] = normalize_path_for_json(
+            artifacts_dir / "index.json", repo_root=repo_root
+        )
+    except Exception:  # noqa: BLE001  # REASON: verify step isolation
+        _log_swallow("VFYC-032", "blanket exception fallback", once=False)
+        pass  # best-effort; keep exit code unchanged
+
+
+def _build_verify_all_payload(args: argparse.Namespace):
+    """verify-all's run: the steps, then the post-step phases in their fixed order (each later phase reads the artifacts
+    of the earlier ones). Returns ``(payload, exit_code)``, or a bare ``2`` outside a repo (defects.md D1, kept)."""
+    from . import legacy_impl as legacy_mod
+
+    suppress_stdout = legacy_mod.suppress_stdout
+    _normalize_path_for_json = legacy_mod._normalize_path_for_json
+
+    # Only accept pytest passthrough args after `--` (argparse captures them as REMAINDER).
+    pytest_args = list(getattr(args, "pytest_args", None) or [])
+    if pytest_args and pytest_args[0] == "--":
+        pytest_args = pytest_args[1:]
+
+    try:
+        from engine.repo_root import get_repo_root
+
+        repo_root = get_repo_root(start=Path.cwd(), strict=True)
+    except Exception as exc:  # noqa: BLE001  # REASON: verify step isolation
+        _log_swallow("VFYC-016", "blanket exception fallback", once=False)
+        _repo_root_failure(exc, legacy_mod._single_line_error)
+        return 2
+    repo_root = Path(repo_root).resolve()
+
+    artifacts_dir_arg = str(getattr(args, "artifacts", "") or "").strip() or None
+    artifacts_dir = _artifact_base_dir(repo_root, artifacts_dir_arg) if artifacts_dir_arg else None
+    artifacts_dir_json = _normalize_path_for_json(artifacts_dir_arg, repo_root=repo_root) if artifacts_dir_arg else None
+    artifacts_written = _new_artifacts_written(with_reports=True)
+
+    context = _run_pipeline(args, repo_root=repo_root, pytest_args=pytest_args, artifacts_dir=artifacts_dir,
+                            artifacts_dir_arg=artifacts_dir_arg, artifacts_written=artifacts_written)
     steps = context.steps
     pytest_fast_metrics = context.pytest_fast_metrics
     exit_code = context.exit_code
-
-    # Ensure stable shape: include skipped steps even if failure happened before they were processed.
-    seen_names = {s.get("name") for s in steps}
-    for name in expected_steps:
-        if name not in seen_names:
-            context.skipped_step(name)
-
     overall_ok = all(bool(s.get("ok")) for s in steps)
 
     step_durations_payload = _build_verify_step_durations_payload(
-        expected_steps=expected_steps,
+        expected_steps=list(VERIFY_ALL_STEPS),
         rows=context.step_duration_rows,
     )
 
+    timing_failures: list[str] = []
     if artifacts_dir is not None:
         artifacts_written["verify_all_summary"] = _normalize_path_for_json(
             artifacts_dir / "verify_all_summary.json", repo_root=repo_root
@@ -2388,233 +2862,19 @@ def _build_verify_all_payload(args: argparse.Namespace):
         artifacts_written["swallowed_exceptions"] = _normalize_path_for_json(
             artifacts_dir / "swallowed_exceptions.json", repo_root=repo_root
         )
+        budget_code, budget_error, verify_step_budget_payload, rule_f = _judge_step_budget(
+            repo_root=repo_root, artifacts_dir=artifacts_dir, step_durations_payload=step_durations_payload,
+            steps=steps, overall_ok=overall_ok, suppress_stdout=suppress_stdout)
+        overall_ok, exit_code, timing_failures = _apply_step_budget_failure(
+            repo_root=repo_root, artifacts_dir=artifacts_dir, budget_code=budget_code, budget_error=budget_error,
+            verify_step_budget_payload=verify_step_budget_payload, rule_f=rule_f, overall_ok=overall_ok,
+            exit_code=exit_code, suppress_stdout=suppress_stdout)
+        _write_run_diagnostics(args, repo_root=repo_root, artifacts_dir=artifacts_dir, artifacts_written=artifacts_written,
+                               suppress_stdout=suppress_stdout, normalize_path_for_json=_normalize_path_for_json)
+        overall_ok, exit_code = _judge_authoring_trace(
+            repo_root=repo_root, artifacts_dir=artifacts_dir, artifacts_written=artifacts_written, overall_ok=overall_ok,
+            exit_code=exit_code, suppress_stdout=suppress_stdout, normalize_path_for_json=_normalize_path_for_json)
 
-    timing_failures: list[str] = []
-    if artifacts_dir is not None:
-        import sys
-
-        from engine.persistence_io import write_json_atomic
-
-        with suppress_stdout():
-            _archive_verify_step_durations_artifact(artifacts_dir)
-
-        with suppress_stdout():
-            write_json_atomic(
-                artifacts_dir / "verify_step_durations.json",
-                step_durations_payload,
-                indent=2,
-                sort_keys=True,
-                trailing_newline=True,
-            )
-
-        verify_step_budget_baseline = repo_root / "tooling" / "metrics" / "verify_step_budget.json"
-        update_command = _verify_step_budget_update_command(artifacts_dir)
-        try:
-            step_durations_from_artifact = _read_verify_step_durations_payload(artifacts_dir / "verify_step_durations.json")
-            budget_code, budget_error, verify_step_budget_payload = _evaluate_verify_step_budget_guard(
-                step_durations_payload=step_durations_from_artifact,
-                baseline_path=verify_step_budget_baseline,
-                update_command=update_command,
-                artifacts_dir=artifacts_dir,
-                speed_model=_ceiling_speed_model(repo_root),
-            )
-        except Exception as exc:
-            _log_swallow("VFYC-017", "blanket exception fallback", once=False)
-            budget_code = 1
-            budget_error = f"verify-step-budget guard failed: {type(exc).__name__}: {exc}"
-            verify_step_budget_payload = _build_verify_step_budget_check_payload(
-                ok=False,
-                tolerance_ms=_VERIFY_STEP_BUDGET_DEFAULT_TOLERANCE_MS,
-                checked_steps=[],
-                candidates_used=[],
-            )
-
-        with suppress_stdout():
-            write_json_atomic(
-                artifacts_dir / "verify_step_budget_check.json",
-                verify_step_budget_payload,
-                indent=2,
-                sort_keys=True,
-                trailing_newline=True,
-            )
-        advisory = _write_verify_step_speed_advisory(
-            repo_root=repo_root,
-            artifacts_dir=artifacts_dir,
-            step_durations_payload=step_durations_payload,
-            budget_payload=verify_step_budget_payload,
-        )
-        budget_code, rule_f = _apply_rule_f(budget_code, verify_step_budget_payload, advisory)
-        if rule_f["over_fixed"]:
-            with suppress_stdout():
-                write_json_atomic(artifacts_dir / "verify_step_budget_check.json", verify_step_budget_payload,
-                                  indent=2, sort_keys=True, trailing_newline=True)
-            excused = rule_f["excused_by_advisory"]
-            if isinstance(excused, list) and excused:
-                print(f"[Mesh][Verify] rule f: {', '.join(excused)} over the fixed threshold but within this runner's "
-                      "speed-adjusted range: not failed (verify_step_budget_check.json, rule_f)", file=sys.stderr)
-        for line in _report_only_timing_lines(verify_step_budget_payload):
-            print(f"[Mesh][Verify] timing report-only: {line}", file=sys.stderr)
-            _github_annotation("warning", "CI timing (report-only)", line)
-        not_measured = _budgeted_steps_not_measured(verify_step_budget_payload, steps)
-        if not_measured and overall_ok and budget_code == 0:
-            # Every check passed but a budgeted step never ran: no timing evidence is not a timing pass.
-            budget_code = 1
-            budget_error = f"timing evidence missing: {', '.join(not_measured)} did not run, so its time was not measured"
-            verify_step_budget_payload["ok"] = False
-            verify_step_budget_payload["not_measured"] = not_measured
-            with suppress_stdout():
-                write_json_atomic(artifacts_dir / "verify_step_budget_check.json", verify_step_budget_payload,
-                                  indent=2, sort_keys=True, trailing_newline=True)
-        if budget_code != 0 and _verify_step_budget_enforced():
-            raw_offenders = verify_step_budget_payload.get("offenders")
-            timing_failures = [str(o.get("name")) for o in raw_offenders if isinstance(o, dict)] \
-                if isinstance(raw_offenders, list) else []
-            confirmed = rule_f.get("failed")
-            if isinstance(confirmed, list) and rule_f["over_fixed"]:
-                timing_failures = [str(name) for name in confirmed]
-            timing_failures = timing_failures or ["step-time budget"]
-        if budget_code != 0:
-            overall_ok, exit_code = _apply_verify_step_budget_exit_state(
-                overall_ok=overall_ok,
-                exit_code=exit_code,
-                budget_code=budget_code,
-            )
-            if budget_error:
-                print(f"[Mesh][Verify] {budget_error}", file=sys.stderr)
-            if _is_mypy_budget_offender(verify_step_budget_payload):
-                try:
-                    from engine.persistence_io import write_text_atomic
-
-                    mypy_diag_raw = _load_mypy_gate_run_diagnostics()
-                    mypy_diag_payload = _build_mypy_budget_diagnostic_payload(
-                        mypy_diagnostics=mypy_diag_raw,
-                        verify_step_budget_payload=verify_step_budget_payload,
-                    )
-                    mypy_diag_text = _format_mypy_budget_diagnostic_text(mypy_diag_payload)
-                    with suppress_stdout():
-                        write_json_atomic(
-                            artifacts_dir / "mypy_budget_diagnostic.json",
-                            mypy_diag_payload,
-                            indent=2,
-                            sort_keys=True,
-                            trailing_newline=True,
-                        )
-                        write_text_atomic(
-                            artifacts_dir / "mypy_budget_diagnostic.txt",
-                            mypy_diag_text,
-                            encoding="utf-8",
-                        )
-                except Exception:  # noqa: BLE001  # REASON: verify step isolation
-                    _log_swallow("VFYC-018", "blanket exception fallback", once=False)
-                    pass
-            if _is_pytest_fast_budget_offender(verify_step_budget_payload):
-                try:
-                    with suppress_stdout():
-                        _write_pytest_fast_budget_diagnostic_artifacts(
-                            repo_root=repo_root,
-                            artifacts_dir=artifacts_dir,
-                            verify_step_budget_payload=verify_step_budget_payload,
-                        )
-                except Exception:  # noqa: BLE001  # REASON: verify step isolation
-                    _log_swallow("VFYC-019", "blanket exception fallback", once=False)
-                    pass
-
-        # Shadow backend diagnostics artifact
-        shadow_backend_payload = _fetch_shadow_backend_diagnostics()
-        with suppress_stdout():
-            write_json_atomic(
-                artifacts_dir / "shadow_backend.json",
-                shadow_backend_payload,
-                indent=2,
-                sort_keys=True,
-                trailing_newline=True,
-            )
-
-        # Swallowed exceptions snapshot artifact
-        swallowed_payload = _fetch_swallowed_exceptions_snapshot()
-        with suppress_stdout():
-            write_json_atomic(
-                artifacts_dir / "swallowed_exceptions.json",
-                swallowed_payload,
-                indent=2,
-                sort_keys=True,
-                trailing_newline=True,
-            )
-
-        # Overlay/provider perf telemetry artifact (CI bundle only).
-        if bool(getattr(args, "ci_bundle", False)):
-            overlay_perf_payload = _fetch_overlay_perf_snapshot()
-            with suppress_stdout():
-                write_json_atomic(
-                    artifacts_dir / "overlay_perf.json",
-                    overlay_perf_payload,
-                    indent=2,
-                    sort_keys=True,
-                    trailing_newline=True,
-                )
-            artifacts_written["overlay_perf"] = _normalize_path_for_json(
-                artifacts_dir / "overlay_perf.json", repo_root=repo_root
-            )
-
-        # Authoring trace snapshot artifact (optional, default-off)
-        authoring_trace_payload = _fetch_authoring_trace_snapshot()
-        if authoring_trace_payload is not None:
-            with suppress_stdout():
-                write_json_atomic(
-                    artifacts_dir / "authoring_trace.json",
-                    authoring_trace_payload,
-                    indent=2,
-                    sort_keys=True,
-                    trailing_newline=True,
-                )
-            artifacts_written["authoring_trace"] = _normalize_path_for_json(
-                artifacts_dir / "authoring_trace.json", repo_root=repo_root
-            )
-
-            # Authoring-trace budget guard (optional, default-off)
-            if (
-                authoring_trace_payload.get("schema_version") == 1
-                and authoring_trace_payload.get("enabled") is True
-            ):
-                trace_budget_baseline = repo_root / "tooling" / "metrics" / "authoring_trace_budget.json"
-                trace_budget_update_cmd = _authoring_trace_budget_update_command(artifacts_dir)
-                try:
-                    trace_budget_code, trace_budget_error, trace_budget_payload = _evaluate_authoring_trace_budget_guard(
-                        authoring_trace_payload=authoring_trace_payload,
-                        baseline_path=trace_budget_baseline,
-                        update_command=trace_budget_update_cmd,
-                    )
-                except Exception as exc:
-                    _log_swallow("VFYC-020", "blanket exception fallback", once=False)
-                    trace_budget_code = 1
-                    trace_budget_error = f"authoring-trace-budget guard failed: {type(exc).__name__}: {exc}"
-                    trace_budget_payload = _build_authoring_trace_budget_check_payload(
-                        ok=False,
-                        tolerance_ms=_AUTHORING_TRACE_BUDGET_DEFAULT_TOLERANCE_MS,
-                        total_budget_ms=None,
-                        total_current_ms=None,
-                        checked_functions=[],
-                    )
-
-                with suppress_stdout():
-                    write_json_atomic(
-                        artifacts_dir / "authoring_trace_budget_check.json",
-                        trace_budget_payload,
-                        indent=2,
-                        sort_keys=True,
-                        trailing_newline=True,
-                    )
-                artifacts_written["authoring_trace_budget_check"] = _normalize_path_for_json(
-                    artifacts_dir / "authoring_trace_budget_check.json", repo_root=repo_root
-                )
-                if trace_budget_code != 0:
-                    overall_ok = False
-                    if exit_code == 0:
-                        exit_code = 2 if trace_budget_code == 2 else 1
-                    if trace_budget_error:
-                        print(f"[Mesh][Verify] {trace_budget_error}", file=sys.stderr)
-
-    if artifacts_dir is not None:
         missing_metric_artifacts = _missing_required_verify_metric_artifacts(artifacts_dir)
         if missing_metric_artifacts:
             overall_ok = False
@@ -2626,122 +2886,22 @@ def _build_verify_all_payload(args: argparse.Namespace):
                 file=sys.stderr,
             )
 
-    # The outcome is settled now. Write the verify-all summary before the reports derived from it (verify_report,
-    # release notes, verify_summary, index), so they describe this run; it is rewritten at the end to list them too.
-    if artifacts_dir is not None:
+        # The outcome is settled now. Write the verify-all summary before the reports derived from it (verify_report,
+        # release notes, verify_summary, index), so they describe this run; it is rewritten at the end to list them too.
         with suppress_stdout():
             _write_verify_all_summary_artifact(
                 artifacts_dir,
                 _verify_all_payload(overall_ok, steps, pytest_fast_metrics, artifacts_dir_json, artifacts_written),
             )
-
-    # --report-json-artifact: write verify_report.json to artifacts dir
-    if artifacts_dir is not None and getattr(args, "report_json_artifact", False):
-        try:
-            from .verify_report import build_report_payload
-
-            _report_payload = build_report_payload(artifacts_dir)
-            with suppress_stdout():
-                write_json_atomic(
-                    artifacts_dir / "verify_report.json",
-                    _report_payload,
-                    indent=2,
-                    sort_keys=True,
-                    trailing_newline=True,
-                )
-            artifacts_written["verify_report"] = _normalize_path_for_json(
-                artifacts_dir / "verify_report.json", repo_root=repo_root
-            )
-        except Exception:  # noqa: BLE001  # REASON: verify step isolation
-            _log_swallow("VFYC-021", "blanket exception fallback", once=False)
-            pass  # best-effort; keep exit code unchanged
-
-    # --release-notes-artifact: write release_notes.json + release_notes.md to artifacts dir
-    if artifacts_dir is not None and getattr(args, "release_notes_artifact", False):
-        try:
-            from engine.persistence_io import write_text_atomic
-
-            from .release_notes import build_release_notes, build_release_notes_payload
-
-            release_notes_payload = build_release_notes_payload(
-                artifacts_dir,
-                title=None,
-                max_sites=5,
-                max_steps=5,
-            )
-            release_notes_text = build_release_notes(
-                artifacts_dir,
-                title=None,
-                max_sites=5,
-                max_steps=5,
-            )
-            with suppress_stdout():
-                write_json_atomic(
-                    artifacts_dir / "release_notes.json",
-                    release_notes_payload,
-                    indent=2,
-                    sort_keys=True,
-                    trailing_newline=True,
-                )
-                write_text_atomic(
-                    artifacts_dir / "release_notes.md",
-                    release_notes_text,
-                    encoding="utf-8",
-                )
-            artifacts_written["release_notes_json"] = _normalize_path_for_json(
-                artifacts_dir / "release_notes.json", repo_root=repo_root
-            )
-            artifacts_written["release_notes_md"] = _normalize_path_for_json(
-                artifacts_dir / "release_notes.md", repo_root=repo_root
-            )
-        except Exception:  # noqa: BLE001  # REASON: verify step isolation
-            _log_swallow("VFYC-022", "blanket exception fallback", once=False)
-            pass  # best-effort; keep exit code unchanged
-
-    # Always write compact verify summary artifacts when --artifacts is enabled.
-    if artifacts_dir is not None:
-        try:
-            verify_summary_payload = _build_verify_summary_payload(
-                overall_ok=overall_ok,
-                steps=steps,
-                artifacts_written=artifacts_written,
-            )
-            with suppress_stdout():
-                _write_verify_summary_artifacts(artifacts_dir, verify_summary_payload)
-            artifacts_written["verify_summary_json"] = _normalize_path_for_json(
-                artifacts_dir / "verify_summary.json", repo_root=repo_root
-            )
-            artifacts_written["verify_summary_txt"] = _normalize_path_for_json(
-                artifacts_dir / "verify_summary.txt", repo_root=repo_root
-            )
-        except Exception:  # noqa: BLE001  # REASON: verify step isolation
-            _log_swallow("VFYC-025", "blanket exception fallback", once=False)
-            pass  # best-effort; keep exit code unchanged
-
-    # --artifact-index: write artifacts/index.json manifest
-    if artifacts_dir is not None and getattr(args, "artifact_index", False):
-        try:
-            _index_payload = _build_artifact_index_payload(
-                overall_ok=overall_ok,
-                artifacts_dir=artifacts_dir,
-                artifacts_written=artifacts_written,
-                normalize=_normalize_path_for_json,
-                repo_root=repo_root,
-            )
-            with suppress_stdout():
-                write_json_atomic(
-                    artifacts_dir / "index.json",
-                    _index_payload,
-                    indent=2,
-                    sort_keys=True,
-                    trailing_newline=True,
-                )
-            artifacts_written["artifact_index"] = _normalize_path_for_json(
-                artifacts_dir / "index.json", repo_root=repo_root
-            )
-        except Exception:  # noqa: BLE001  # REASON: verify step isolation
-            _log_swallow("VFYC-032", "blanket exception fallback", once=False)
-            pass  # best-effort; keep exit code unchanged
+        if getattr(args, "report_json_artifact", False):
+            _write_verify_report(repo_root, artifacts_dir, artifacts_written, suppress_stdout, _normalize_path_for_json)
+        if getattr(args, "release_notes_artifact", False):
+            _write_release_notes(repo_root, artifacts_dir, artifacts_written, suppress_stdout, _normalize_path_for_json)
+        _write_verify_summary(overall_ok, steps, repo_root, artifacts_dir, artifacts_written, suppress_stdout,
+                              _normalize_path_for_json)
+        if getattr(args, "artifact_index", False):
+            _write_artifact_index(overall_ok, repo_root, artifacts_dir, artifacts_written, suppress_stdout,
+                                  _normalize_path_for_json)
 
     outcome = _verify_all_outcome(steps, timing_failures)
     print(f"[Mesh][Verify] result: {outcome}", file=sys.stderr)
