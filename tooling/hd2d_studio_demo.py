@@ -19,6 +19,7 @@ import statistics
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
@@ -47,7 +48,7 @@ class StudioDriver:
         assert studio is not None, "a Studio project"
         self.studio = studio
         self.arcade = self.game.arcade
-        self._kept_advance: Any = None  # (engine.environment.advance while ``hold_clock`` holds the clock)
+        self._kept_environment: Any = None  # (engine.studio's engine.environment while ``hold_clock`` holds it)
         self.advance()
 
     @property
@@ -226,24 +227,26 @@ show" on Ubuntu's CI, one line on Windows)."""
         return {k: getattr(ctx.stats, k)[0] - getattr(ctx.stats, k)[1] for k in ("texture", "framebuffer", "program")}
 
     def hold_clock(self) -> None:
-        """A still view from now on, so two pictures can be compared: the window's presentation clock
-        (engine.environment) no longer advances, so the decoration, the fires, the water and the weather stand still.
-        Undone by ``close``."""
+        """A still edit view from now on, so two pictures can be compared: Studio's edit view no longer advances the
+        presentation clock (engine.environment), so its decoration, fires, water and weather stand still. Play (F4)
+        runs the game's tick, which advances it as before. Undone by ``close``."""
+        import engine.studio as studio_mod
         from engine import environment
 
-        if self._kept_advance is None:
-            self._kept_advance = environment.advance
-            environment.advance = lambda window, delta_time: None
+        if self._kept_environment is None:
+            self._kept_environment = studio_mod.environment
+            setattr(studio_mod, "environment", SimpleNamespace(advance=lambda window, delta_time: None,
+                                                                environment_of=environment.environment_of))
 
     def close(self) -> None:
         try:
             self.game.close()
         finally:
-            if self._kept_advance is not None:
-                from engine import environment
+            if self._kept_environment is not None:
+                import engine.studio as studio_mod
 
-                environment.advance = self._kept_advance
-                self._kept_advance = None
+                setattr(studio_mod, "environment", self._kept_environment)
+                self._kept_environment = None
 
 
 def ops_structures(studio: Any) -> list[dict[str, Any]]:
