@@ -232,16 +232,15 @@ def test_a_room_s_rivers_have_a_bounded_cost_checked_before_they_are_sampled() -
 def test_the_water_s_clock_runs_for_a_room_with_rivers_and_no_ponds() -> None:
     from types import SimpleNamespace
 
-    from engine import water
+    from engine import environment, water
 
     (brook,) = river.parse_rivers([GENTLE_S])
-    with_river = SimpleNamespace(water_bodies=[], water_time=0.0,
-                                 hd2d_renderer=SimpleNamespace(settings=SimpleNamespace(rivers=(brook,))))
-    water.advance(with_river, 0.25)
-    assert with_river.water_time == 0.25
-    dry = SimpleNamespace(water_bodies=[], water_time=0.0, hd2d_renderer=SimpleNamespace(settings=SimpleNamespace(rivers=())))
-    water.advance(dry, 0.25)
-    assert dry.water_time == 0.0, "no water: the clock stays"
-    flat_2d = SimpleNamespace(water_bodies=["pond"], water_time=0.0, hd2d_renderer=None)
-    water.advance(flat_2d, 0.25)
-    assert flat_2d.water_time == 0.25, "a 2D room's ponds as before"
+    with_river = SimpleNamespace(water_bodies=[], hd2d_renderer=SimpleNamespace(settings=SimpleNamespace(rivers=(brook,))))
+    dry = SimpleNamespace(water_bodies=[], hd2d_renderer=SimpleNamespace(settings=SimpleNamespace(rivers=())))
+    flat_2d = SimpleNamespace(water_bodies=["pond"], hd2d_renderer=None)
+    # TD3-T3b: one room clock, the same in every room (a dry room's just isn't drawn); the water reads it
+    for room in (with_river, dry, flat_2d):
+        environment.enter_room(room)
+        environment.advance(room, 0.25)
+        water.add_step(room, 0.0, 0.0)
+        assert room.water_steps == [(0.0, 0.0, 0.25)]

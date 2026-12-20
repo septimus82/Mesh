@@ -155,21 +155,21 @@ def test_frames_loop_or_ping_pong() -> None:
 
 
 def test_the_clock_is_the_sum_of_the_steps_at_any_frame_rate() -> None:
+    from engine import environment
     from engine.hd2d.renderer import Hd2dRenderer
 
     class Clock:  # (the renderer's clock alone)
         motion_time = Hd2dRenderer.motion_time
-        advance_motion = Hd2dRenderer.advance_motion
 
         def __init__(self) -> None:
-            self.window = SimpleNamespace(motion_time=0.0)
+            self.window = SimpleNamespace()
 
     totals = []
     for rate in (30, 60, 144):
         clock = Clock()
         for _ in range(rate * 10):
-            clock.advance_motion(1 / rate)
-        totals.append(clock.window.motion_time)
+            environment.advance(clock.window, 1 / rate)
+        totals.append(clock.motion_time)
     assert totals == pytest.approx([10.0] * 3, abs=1e-9)
 
 

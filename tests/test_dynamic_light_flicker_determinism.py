@@ -53,8 +53,8 @@ def test_dynamic_light_flicker_deterministic(monkeypatch) -> None:
         flicker_amount=0.4,
     )
     assert handle_a is not None and handle_b is not None
-    manager_a.update(0.25)
-    manager_b.update(0.25)
+    manager_a.update(0.25, 0.25)
+    manager_b.update(0.25, 0.25)
     assert handle_a.light.radius == handle_b.light.radius
     assert handle_a.light.color == handle_b.light.color
 
@@ -71,6 +71,6 @@ def test_dynamic_light_flicker_disabled_no_change(monkeypatch) -> None:
     assert handle is not None
     initial_radius = handle.light.radius
     initial_color = handle.light.color
-    manager.update(0.5)
+    manager.update(0.5, 0.5)
     assert handle.light.radius == initial_radius
     assert handle.light.color == initial_color

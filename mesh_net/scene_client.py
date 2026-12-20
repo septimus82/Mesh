@@ -15,6 +15,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from engine import environment, scene_particles, surface_fx
 from engine.animation_state import request_animation_state
 from engine.behaviours.combat import _try_rumble
 from engine.interaction import DEFAULT_INTERACT_MAX_DIST
@@ -278,12 +279,17 @@ class SceneView:
     def draw(self, dt: float) -> None:
         self.scene.entities.apply_pending_ops(self.scene)
         self.scene.update(dt)  # the kept behaviours: animation, and the local avatar's camera follow
+        # the presentation clock, once a frame as single-player's tick moves it: the room's water, weather, footprints,
+        # decoration and flicker all move as offline (nothing of it is sent or received)
+        environment.advance(self.window, dt)
         renderer = getattr(self.window, "hd2d_renderer", None)
         if renderer is not None:  # (single-player's tick does this: the HD-2D camera moves toward its target)
             renderer.update(dt)
+        scene_particles.follow_clock(self.window)
+        surface_fx.follow_clock(self.window)
         lighting = getattr(self.window, "lighting", None)
         if lighting is not None:
-            lighting.update(dt)
+            lighting.update(dt, environment.environment_of(self.window).time)
         self.window.on_draw()
 
 

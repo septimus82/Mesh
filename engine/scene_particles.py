@@ -26,6 +26,7 @@ from array import array
 from dataclasses import dataclass
 from typing import Any
 
+from engine.environment import HasEnvironment, environment_of
 from engine.hd2d.bloom import OUTPUTS
 from engine.hd2d.settings import Hd2dSettingsError, parse_show_when, show_when_passes
 from engine.wind import GLSL as WIND_GLSL
@@ -596,8 +597,9 @@ class FireParticles:
 
 class ParticleLayer:
     """A room's particle effects on the GPU: one program, one atlas, one quad, and per effect a buffer of seeds and a
-    draw call. ``update`` advances its clock; ``draw_3d`` / ``draw_2d`` draw every enabled effect; ``release`` frees
-    every GPU object (room change, window close)."""
+    draw call. ``time`` is the moment drawn: its owner sets it each frame from the room's clock (``follow_clock``; a
+    still picture may set it itself); ``draw_3d`` / ``draw_2d`` draw every enabled effect; ``release`` frees every GPU
+    object (room change, window close)."""
 
     def __init__(self, ctx: Any, effects: tuple[ParticleEffect, ...], *, gl: Any,
                  bounds: tuple[float, float, float, float] | None = None) -> None:
@@ -647,9 +649,6 @@ class ParticleLayer:
 
     def visible(self) -> bool:
         return any(on and g is not None for on, g in zip(self.enabled, self.geometries))
-
-    def update(self, delta_time: float) -> None:
-        self.time += max(0.0, float(delta_time))
 
     def set_enabled(self, index: int, on: bool) -> None:
         self.enabled[index] = bool(on)
@@ -853,10 +852,14 @@ def release(window: Any) -> None:
     window.scene_particles = None
 
 
-def update(window: Any, delta_time: float) -> None:
-    layer = getattr(window, "scene_particles", None)
+def follow_clock(window: HasEnvironment) -> None:
+    """Each frame, after the room's clock moved (engine.environment): the room's weather (a 2D room's layer, or an
+    HD-2D room's renderer's) is drawn at the room's ``room_time``, so it starts afresh with each room and stops while
+    the clock does."""
+    renderer = getattr(window, "hd2d_renderer", None)
+    layer = getattr(renderer, "particles", None) if renderer is not None else getattr(window, "scene_particles", None)
     if layer is not None:
-        layer.update(delta_time)
+        layer.time = environment_of(window).room_time
 
 
 def draw_2d(window: Any) -> None:

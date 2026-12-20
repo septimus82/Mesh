@@ -106,7 +106,7 @@ def test_camera_follow_built_by_the_factory_keeps_its_filled_defaults() -> None:
     camera = create_behaviour("CameraFollow", entity, window, config={"follow_strength": 9.0})
     assert (camera.zoom_target, camera.lerp_factor) == (1.0, 5.0)
     light = create_behaviour("LightSource", entity, window, config={"flicker_enabled": True})
-    assert light._legacy_flicker_seed_value() is None
+    assert light.config.get("flicker_seed") is None  # (what it hands the light manager: each light its own seed)
 
 
 def _states(node: Any) -> list[dict[str, Any]]:

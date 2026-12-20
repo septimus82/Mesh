@@ -135,10 +135,9 @@ def test_a_river_only_room_flows_on_the_game_s_own_ticks(tmp_path: Path) -> None
             assert not game.window.water_bodies, "a room without ponds or puddles"
             game.step(30)
             clock = game.window.water_time
-            if flow is None:  # no water at all: the clock stays where loading left it
-                assert clock == 0.0
+            assert abs(clock - 0.5) < 1e-6, clock  # 30 ticks of 1/60 s: the room's clock, water or not (TD3-T3b)
+            if flow is None:  # no water at all: nothing draws it
                 continue
-            assert abs(clock - 0.5) < 1e-6, clock  # 30 ticks of 1/60 s
             for rid, points in (("north", study.NORTH), ("east", study.EAST)):
                 moved, corr = study.drift(game, rid, study.centre_of(points), None)
                 if flow:

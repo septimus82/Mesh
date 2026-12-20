@@ -24,6 +24,7 @@ from typing import Any, Callable, Iterable, Iterator
 from PIL import Image
 
 from engine import surface_fx
+from engine.environment import environment_of
 from engine.hd2d.backdrop import BACKDROP_FS
 from engine.hd2d.backdrop import layout as backdrop_layout
 from engine.hd2d.bloom import BASE_HEIGHT as BLOOM_BASE_HEIGHT
@@ -991,17 +992,9 @@ class Hd2dRenderer:
 
     @property
     def motion_time(self) -> float:
-        """s: the decoration's clock (Milestone 20E). The window's, so it runs on across a room's reloads (Studio
-        reloads on every edit: nothing jumps)."""
-        return float(getattr(self.window, "motion_time", 0.0))
-
-    def advance_motion(self, delta_time: float) -> None:
-        self.window.motion_time = self.motion_time + max(0.0, float(delta_time))
-
-    @property
-    def moving(self) -> bool:
-        """Whether the decoration's clock runs: the room's scatter moves (20E), or it has a campfire (23B)."""
-        return (self.scatter is not None and self.motion.enabled) or bool(getattr(self.window, "campfires", None))
+        """s: the decoration's clock (Milestone 20E): the window's presentation clock (engine.environment ``time``),
+        so it runs on across a room's reloads (Studio reloads on every edit: nothing jumps)."""
+        return environment_of(self.window).time
 
     def ensure_terrain(self) -> Any:
         """The ground's heights to sculpt live (Mesh Studio, Milestone 20B): a flat room's plain ground becomes
@@ -1573,10 +1566,6 @@ class Hd2dRenderer:
                             abs(sprite.height) / PIXELS_PER_METRE, self.camera)
 
     def update(self, delta_time: float) -> None:
-        if self.particles is not None:
-            self.particles.update(delta_time)
-        if self.moving:
-            self.advance_motion(delta_time)
         sprite = self.followed()
         if sprite is None:
             return
@@ -2181,7 +2170,7 @@ class Hd2dRenderer:
             shelter = next((m for e, m in zip(self.particles.effects, maps) if e.preset == "rain" and m is not None), None)
         st = self.settings
         light = self.sun_light()
-        self.water.draw_3d(vp, cam.eye(), fbo, time=float(getattr(self.window, "water_time", 0.0)),
+        self.water.draw_3d(vp, cam.eye(), fbo, time=environment_of(self.window).room_time,
                            steps=list(getattr(self.window, "water_steps", None) or []), rain=rain, shelter=shelter,
                            light=light, sky=tuple(st.sky), reflections=st.water_reflections, lighting=self.lighting)
         self.draw_calls += self.water.draw_calls
@@ -2201,7 +2190,7 @@ class Hd2dRenderer:
 
             self.spray_particles = FireParticles(self.ctx, gl=self.arcade.gl, max_fires=8)
         wind = self.wind
-        self.spray_particles.draw_spray(vp, cam, feet, float(getattr(self.window, "water_time", 0.0)) % 3600.0,
+        self.spray_particles.draw_spray(vp, cam, feet, environment_of(self.window).room_time % 3600.0,
                                         wind.vector, wind.gust, light, fbo)
         self.draw_calls += self.spray_particles.draw_calls
 

@@ -233,7 +233,7 @@ def studio(project: Path) -> dict[str, Any]:
     out: dict[str, Any] = {}
     try:
         view = d.studio.hd2d
-        view.advance_motion = view.advance_weather = lambda dt: None  # (a still view)
+        d.hold_clock()  # (a still view)
         d.advance(5)
         d.window.motion_time = 0.0
         hd = d.renderer

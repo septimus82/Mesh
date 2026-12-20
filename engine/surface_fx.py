@@ -29,6 +29,8 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
+from engine.environment import HasEnvironment, environment_of
+from engine.environment import advance as advance_clock
 from engine.hd2d.settings import STRUCTURE_SURFACES
 from engine.particles_core import apply_curve
 
@@ -289,7 +291,7 @@ class Marks:
     """A room's footprints and puffs: (born s, ...) tuples, oldest first, at most MAX_PRINTS and MAX_PUFFS."""
 
     def __init__(self) -> None:
-        self.time = 0.0
+        self.time = 0.0  # s: the room's clock (engine.environment room_time) as last read: each frame, each mark made
         # (born, life, opacity, (r, g, b), corners: four (x, y, z) m)
         self.prints: deque[tuple[float, float, float, tuple[float, float, float], tuple[tuple[float, float, float], ...]]] = \
             deque(maxlen=MAX_PRINTS)
@@ -331,12 +333,20 @@ def release(window: Any) -> None:
         marks.layer = None
 
 
-def advance(window: Any, delta_time: float) -> None:
-    """The room's clock (the game's update; not while paused): marks age by it."""
+def follow_clock(window: HasEnvironment) -> None:
+    """Each frame, after the room's clock moved (engine.environment; not while paused): the marks age by it, and what
+    has faded is dropped."""
     marks = getattr(window, "surface_marks", None)
     if marks is not None:
-        marks.time += max(0.0, float(delta_time))
+        marks.time = environment_of(window).room_time
         marks.prune()
+
+
+def advance(window: Any, delta_time: float) -> None:
+    """Compatibility (TD3 shim, until TD4): the window's clock moves (``engine.environment.advance``), then the marks
+    follow it. The engine's loops advance the clock themselves and call ``follow_clock``."""
+    advance_clock(window, delta_time)
+    follow_clock(window)
 
 
 def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[float, float],
@@ -364,7 +374,9 @@ def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[flo
 def add_print(window: Any, corners: tuple[tuple[float, float, float], ...], rgb: tuple[float, float, float],
               opacity: float, life: float) -> None:
     if opacity > 0.0:
-        marks_of(window).prints.append((marks_of(window).time, life, opacity, rgb, corners))
+        marks = marks_of(window)
+        marks.time = environment_of(window).room_time  # (made now, by the room's clock)
+        marks.prints.append((marks.time, life, opacity, rgb, corners))
 
 
 def add_puffs(window: Any, x: float, y: float, z: float, direction: tuple[float, float], count: int, strength: float,
@@ -374,6 +386,7 @@ def add_puffs(window: Any, x: float, y: float, z: float, direction: tuple[float,
     bigger with ``amount`` (the ground's and the setting's dust, 1 for the standard preset on dirt). Repeatable:
     the same step (``seed``) always raises the same puffs."""
     marks = marks_of(window)
+    marks.time = environment_of(window).room_time  # (made now, by the room's clock)
     back = math.atan2(-direction[1], -direction[0])
     for i in range(count):
         a = back + (_jitter(seed, i, 0) - 0.5) * 2.4  # (behind it, fanning up to about 70 degrees either side)

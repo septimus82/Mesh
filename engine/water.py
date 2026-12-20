@@ -54,6 +54,7 @@ from array import array
 from dataclasses import dataclass, replace
 from typing import Any
 
+from engine.environment import environment_of
 from engine.hd2d.bloom import OUTPUTS
 from engine.hd2d.lighting import LIGHTING_GLSL
 
@@ -311,10 +312,10 @@ class Body:
 
 
 def reset(window: Any) -> None:
-    """A room is loading: its water surfaces register as their behaviours start."""
+    """A room is loading: its water surfaces register as their behaviours start. (Its clock, the room's
+    ``engine.environment`` room_time, starts afresh beside this: ``enter_room``.)"""
     window.water_bodies = []
     window.water_steps = []
-    window.water_time = 0.0
     window.scene_water_error = None
     layer = getattr(window, "scene_water", None)
     if layer is not None:
@@ -322,19 +323,12 @@ def reset(window: Any) -> None:
     window.scene_water = None
 
 
-def advance(window: Any, delta_time: float) -> None:
-    """The water's clock: it runs while the room has water, puddles and ponds or (HD-2D) rivers."""
-    renderer = getattr(window, "hd2d_renderer", None)
-    if getattr(window, "water_bodies", None) or (renderer is not None and renderer.settings.rivers):
-        window.water_time = float(getattr(window, "water_time", 0.0)) + max(0.0, float(delta_time))
-
-
 def add_step(window: Any, x_m: float, y_m: float) -> None:
-    """A footstep in water at (x, y) m: its ripple starts now."""
+    """A footstep in water at (x, y) m: its ripple starts now (the room's clock, as the water reads it)."""
     steps = getattr(window, "water_steps", None)
     if steps is None:
         steps = window.water_steps = []
-    steps.append((x_m, y_m, float(getattr(window, "water_time", 0.0))))
+    steps.append((x_m, y_m, environment_of(window).room_time))
     del steps[:-MAX_STEPS]
 
 
@@ -1479,7 +1473,7 @@ def _draw_2d(window: Any, bodies: list[Body]) -> None:
     ctx = window.ctx
     particles = getattr(window, "scene_particles", None)
     rain = rain_rate(particles.effects, particles.enabled) if particles is not None else 0.0
-    layer.draw_2d(tuple(ctx.projection_matrix @ ctx.view_matrix), time=float(getattr(window, "water_time", 0.0)),
+    layer.draw_2d(tuple(ctx.projection_matrix @ ctx.view_matrix), time=environment_of(window).room_time,
                   steps=list(getattr(window, "water_steps", None) or []), rain=rain, sky=(0.55, 0.68, 0.82))
 
 

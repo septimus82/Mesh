@@ -134,6 +134,7 @@ entity_panels_overlay
 entity_select_overlay
 entity_select_state
 entity_snap_to_tile
+environment
 event_bus
 find_entity
 find_everything_overlay

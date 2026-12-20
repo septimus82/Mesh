@@ -139,8 +139,7 @@ def studio(out: Path, *, export: bool = True) -> dict[str, Any]:
         report["before"] = ops.haze_of(d.studio.project.scene())
         _press(d, "Camera and sun...", lambda w: w.rect.left < 230)
         d.advance(2)
-        view = d.studio.hd2d
-        view.advance_motion = view.advance_weather = lambda dt: None
+        d.hold_clock()
         d.advance(2)
         plain = _canvas(d)
         report["still"] = bool(np.array_equal(plain, _canvas(d)))

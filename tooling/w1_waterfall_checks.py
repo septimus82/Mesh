@@ -395,7 +395,7 @@ def studio(out: Path) -> dict[str, Any]:
         d.button("River")
         d.button("Select 'glen_falls'")
         view.camera.target, view.camera.distance, view.camera.pitch = (20.0, 23.9, 1.4), 48.0, 30.0
-        view.advance_motion = view.advance_weather = lambda dt: None
+        d.hold_clock()
         d.advance(2)
 
         def steps() -> int:

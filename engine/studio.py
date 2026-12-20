@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import engine.optional_arcade as optional_arcade
-from engine import behaviour_guide, runtime_debug
+from engine import behaviour_guide, environment, runtime_debug, scene_particles
 from engine import project_ops as ops
 from engine.action_runtime.registry import dispatch_action
 from engine.diagnostics import error as diag_error
@@ -3326,16 +3326,15 @@ class Studio(InspectorMixin, SoundMixin):
             else:
                 self.cam[0] += dx * PAN_SPEED * delta_time / self.zoom
                 self.cam[1] += dy * PAN_SPEED * delta_time / self.zoom
+        # Nothing of the game runs while editing, but its presentation clock does (engine.environment): the water,
+        # the decoration and the campfires move, the lights flicker, the weather moves (drawn when it is previewed)
+        environment.advance(self.window, delta_time)
         lighting = getattr(self.window, "lighting", None)
         if lighting is not None:
-            lighting.update(delta_time)  # flicker shows while editing; nothing else of the game runs
-        self.hd2d.advance_weather(delta_time)  # ... nor does the weather, unless it's being previewed
-        self.hd2d.advance_motion(delta_time)  # ... but the room's decoration moves, if its animation is on (20E)
+            lighting.update(delta_time, environment.environment_of(self.window).time)
+        scene_particles.follow_clock(self.window)
         self.hd2d.tick(delta_time)  # a sculpting stroke held still keeps working; what it changed is drawn
         self.hd2d.river.tick()  # a river point being dragged: checked and drawn once a frame, at the mouse's latest
-        from engine import water  # noqa: PLC0415
-
-        water.advance(self.window, delta_time)  # puddles and ponds move while editing
         self._weather_message()  # a precipitation map is made on the first frame drawn: its failure shows then
         return True  # no gameplay runs while editing
 

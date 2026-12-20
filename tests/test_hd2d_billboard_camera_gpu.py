@@ -143,7 +143,6 @@ def _studio_room(root: Path, name: str) -> dict:
         studio = open_studio(game.window, project, "packs/core_regions/worlds/main.json", scene)
         assert studio is not None
         w, view = game.window, studio.hd2d
-        view.advance_motion = view.advance_weather = lambda dt: None  # a still view: motion, weather, fire, water
         for _ in range(5):
             w.dispatch_event("on_update", 1 / 60)
             w.dispatch_event("on_draw")
@@ -236,8 +235,11 @@ def _studio_room(root: Path, name: str) -> dict:
 
 
 def _build_rooms(root: Path) -> dict:
+    from engine import environment
+
     with pytest.MonkeyPatch.context() as mp:  # (only while the rooms are built: the variable's earlier state, set or
         mp.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")  # absent, comes back afterwards, even when building fails)
+        mp.setattr(environment, "advance", lambda window, delta_time: None)  # a still view: motion, weather, fire, water
         return {name: _studio_room(root, name) for name in ROOMS}
 
 

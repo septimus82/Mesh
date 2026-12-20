@@ -139,14 +139,22 @@ def test_walking_through_water_splashes_each_step(monkeypatch: pytest.MonkeyPatc
 
 
 def test_a_room_load_starts_its_water_afresh() -> None:
+    from engine import environment
+
     released: list[bool] = []
-    window = SimpleNamespace(water_bodies=["old"], water_steps=[(0, 0, 0)], water_time=9.0,
+    window = SimpleNamespace(water_bodies=["old"], water_steps=[(0, 0, 0)],
                              scene_water=SimpleNamespace(release=lambda: released.append(True)))
-    water.reset(window)
-    assert window.water_bodies == [] and window.water_steps == [] and window.water_time == 0.0
+    environment.advance(window, 9.0)  # (the last room's 9 s)
+    environment.enter_room(window)  # a room is built (scene_lifecycle_controller): its clock starts at 0 ...
+    water.reset(window)  # ... and its water surfaces register afresh
+    assert window.water_bodies == [] and window.water_steps == [] and environment.environment_of(window).room_time == 0.0
     assert released == [True] and window.scene_water is None
-    water.advance(window, 0.5)
-    assert window.water_time == 0.0, "no water: no clock"
+    # the water's time is the room's clock (TD3-T3b): it moves only as the loop advances it, so never while paused
+    # (the game's tick doesn't advance it then: tests/test_environment_clock_gpu.py), with water in the room or not
+    water.add_step(window, 1.0, 2.0)
+    environment.advance(window, 0.5)
+    water.add_step(window, 1.0, 2.0)
+    assert [t for _x, _y, t in window.water_steps] == [0.0, 0.5]
 
 
 def test_studio_offers_water_among_its_objects() -> None:

@@ -155,8 +155,8 @@ class Bench:
         self.manager._profile.clear()
         ctx = self.window.ctx
         started = time.perf_counter()
-        for _ in range(frames):
-            self.manager.update(1 / 60)  # flicker moves, as in the game
+        for i in range(frames):
+            self.manager.update(1 / 60, (i + 1) / 60)  # flicker moves, as in the game (its clock passed in)
             self.draw()
             ctx.finish()
             self.window.flip()

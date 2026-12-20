@@ -201,7 +201,7 @@ def test_the_game_loop_eases_the_light_only_while_not_paused(paused: bool) -> No
     runtime.set_hd2d_light(window, seconds=1.0, ambient=0.15)
     with mock.patch.object(runtime, "refresh_structures"), mock.patch.object(tick, "shake_hd2d_camera"), \
             mock.patch.object(tick, "defeat"), mock.patch.object(tick, "scene_particles"), \
-            mock.patch.object(tick, "water"), mock.patch.object(tick, "surface_fx"):
+            mock.patch.object(tick, "surface_fx"):
         tick.on_update(window, 0.5)
     assert renderer.settings.ambient == pytest.approx(0.55 if paused else 0.35)
 

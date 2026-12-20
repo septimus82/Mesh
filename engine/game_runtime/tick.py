@@ -4,7 +4,7 @@ import os
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
-from engine import scene_particles, sound_emitters, surface_fx, water
+from engine import environment, scene_particles, sound_emitters, surface_fx
 from engine.game_runtime import defeat
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow, record_swallowed
@@ -262,6 +262,9 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
 
     defeat.settle(window)  # a respawn whose room has loaded (and its player been placed) is finished
     window.scene_controller.update(delta_time)
+    # the one presentation clock (water, motion, weather, footprints, flicker, the wind heard): once a frame, after the
+    # scene's update (its footsteps are stamped at the clock before it), never while paused or over (returned above)
+    environment.advance(window, delta_time)
     if getattr(window, "cutscene_controller", None) is not None:
         window.cutscene_controller.handle_dialogue_input()
     hd2d = getattr(window, "hd2d_renderer", None)
@@ -273,13 +276,12 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
         refresh_structures(window)  # a flag changed (or a save loaded): structures with a show_when appear or go
         shake_hd2d_camera(window, hd2d, delta_time)
     scene_particles.refresh(window)  # a flag changed (or a save loaded): its rain, snow or leaves with a show_when go or come
-    scene_particles.update(window, delta_time)  # a 2D room's environmental particles (an HD-2D room's: its renderer)
-    water.advance(window, delta_time)  # its puddles and ponds move
-    surface_fx.advance(window, delta_time)  # its footprints and dust age (and fade)
+    scene_particles.follow_clock(window)  # its rain, snow or leaves at the room's clock (2D or HD-2D)
+    surface_fx.follow_clock(window)  # its footprints and dust age by it (and fade)
     window.particle_manager.update()
     lighting = getattr(window, "lighting", None)
     if lighting is not None:
-        lighting.update(delta_time)
+        lighting.update(delta_time, environment.environment_of(window).time)
     window.ui_controller.update(delta_time)
     if hasattr(window, "day_night") and not window.paused and not window.game_over:
         try:

@@ -200,6 +200,6 @@ class TestPublicApiGuardsRegression:
         # update() should not raise AttributeError or return early
         # (it will try to iterate handles — empty list is fine)
         try:
-            manager.update(0.016)
+            manager.update(0.016, 0.016)
         except AttributeError as exc:
             pytest.fail(f"update() raised AttributeError on empty layer: {exc}")
