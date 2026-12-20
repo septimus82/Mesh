@@ -8,7 +8,7 @@ a computed name (`import_module(name)`) hides its edge, so new ones fail (ALLOWE
 `if TYPE_CHECKING:` never run, so they don't count; EXCLUDED_EDGES are left out, each with its reason.
 Known gap (kept so the numbers match TD0's): `import a.b.c` is one edge to a.b.c, not also to the packages a and a.b
 whose `__init__` it runs, so a cycle that only closes through a package `__init__` is not seen. Reach (below) does
-count those packages: it is what importing the entry loads.
+count those packages: it is what importing the entry loads. So does a second cycle ratchet (TD3-T3f, _with_packages).
 TD3-T0b ratchets on the same graph, counting lazy imports (baseline tooling/dependency_baseline.json, may only fall):
 the import cycles (strongly connected components) and the largest one's size, and the forbidden modules (legacy editor,
 launcher, Studio UI; for MCP also the legacy overlays and the command palette) the MCP server and the CLI load
@@ -460,15 +460,42 @@ def _forbidden(entry: str, modules: Iterable[str]) -> list[str]:
     return sorted(m for m in modules if _matches(m, FORBIDDEN_REACH[entry]) and not _matches(m, NOT_FORBIDDEN_REACH))
 
 
+def _cycles(edges: Edges) -> list[list[str]]:
+    return sorted((sorted(c) for c in _sccs(edges)), key=lambda c: (-len(c), c))
+
+
+@functools.cache  # two ratchet tests read it (read-only)
 def _measure() -> dict[str, Any]:
     top, lazy = _graph()
-    cycles = sorted((sorted(c) for c in _sccs({**top, **lazy})), key=lambda c: (-len(c), c))
+    cycles, with_packages = _cycles({**top, **lazy}), _cycles(_with_packages())
     return {"largest_lazy_import_cycle": len(cycles[0]), "lazy_import_cycles": cycles,
+            "largest_import_cycle_with_packages": len(with_packages[0]), "import_cycles_with_packages": with_packages,
             "forbidden_reach": {entry: _forbidden(entry, _reach(entry)) for entry in ENTRIES}}
 
 
 def _baseline() -> dict[str, Any]:
     return json.loads(BASELINE.read_text(encoding="utf-8"))
+
+
+def _packages(mod: str, modules: Mapping[str, Path]) -> list[str]:
+    """The scanned packages whose ``__init__`` importing ``mod`` runs first: a and a.b for a.b.c."""
+    parts = mod.split(".")
+    return [p for p in (".".join(parts[:i]) for i in range(1, len(parts))) if p in modules]
+
+
+@functools.cache
+def _with_packages() -> Edges:
+    """_graph's edges (both levels) plus the package edges they run (TD3-T3f; the docstring's known gap): an import of
+    a.b.c runs a's and a.b's ``__init__`` too, so its importer depends on them. A package the importer is inside is
+    already running, so it adds no edge."""
+    top, lazy = _graph()
+    edges, modules = {**top, **lazy}, _modules()
+    out = dict(edges)
+    for (a, b), loc in sorted(edges.items()):
+        for p in _packages(b, modules):
+            if p != a and not a.startswith(f"{p}."):
+                out.setdefault((a, p), f"{loc} (package {p}, imported via {b})")
+    return out
 
 
 def _reach(entry: str) -> dict[str, str]:
@@ -480,25 +507,20 @@ def _reach(entry: str) -> dict[str, str]:
     for (a, b), loc in sorted({**top, **lazy}.items()):
         out[a].append((b, f"{loc}: {a} imports {b}"))
 
-    def packages(mod: str) -> list[str]:
-        parts = mod.split(".")
-        return [p for p in (".".join(parts[:i]) for i in range(1, len(parts))) if p in modules]
-
-    via = {p: f"{entry} is inside package {p}" for p in packages(entry)}
+    via = {p: f"{entry} is inside package {p}" for p in _packages(entry, modules)}
     todo = collections.deque([entry, *via])
     while todo:
         for target, how in out[todo.popleft()]:
-            for mod, why in [(target, how)] + [(p, f"{how} (package {p})") for p in packages(target)]:
+            for mod, why in [(target, how)] + [(p, f"{how} (package {p})") for p in _packages(target, modules)]:
                 if mod not in via and mod != entry:
                     via[mod] = why
                     todo.append(mod)
     return via
 
 
-def _cycle_problems(cycles: list[list[str]], base: list[list[str]]) -> list[str]:
-    """A new cycle, or one that grew or merged, with the imports that made it."""
-    top, lazy = _graph()
-    edges = {**top, **lazy}
+def _cycle_problems(cycles: list[list[str]], base: list[list[str]], edges: Edges) -> list[str]:
+    """A new cycle, or one that grew or merged, with the imports (``edges``, the graph ``cycles`` came from) that made
+    it."""
     home = {m: i for i, comp in enumerate(base) for m in comp}
     growth = []
     for comp in map(set, cycles):
@@ -519,7 +541,8 @@ def _reach_problems(entry: str, reached: dict[str, str], base: list[str]) -> lis
 
 def test_lazy_import_cycles_only_shrink() -> None:
     now, base = _measure(), _baseline()
-    growth = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"])
+    top, lazy = _graph()
+    growth = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"], {**top, **lazy})
     assert not growth, ("Import cycles may only shrink (TD3-T0b; largest baseline cycle "
                         f"{base['largest_lazy_import_cycle']}). Remove an import that closes it: move the shared code, "
                         "or import a narrower module:\n" + "\n".join(growth))
@@ -528,6 +551,22 @@ def test_lazy_import_cycles_only_shrink() -> None:
     assert not changed, (f"The import cycles shrank (largest now {now['largest_lazy_import_cycle']}, baseline "
                          f"{base['largest_lazy_import_cycle']}): record it with `python tests/test_layer_boundaries.py "
                          "--update-baseline`.")
+
+
+def test_import_cycles_with_packages_only_shrink() -> None:
+    """The same ratchet on the graph with package ``__init__`` edges (TD3-T3f): a cycle that closes only through a
+    package's ``__init__`` can't grow unseen. The failure names the package edge (``(package p, imported via m)``)."""
+    now, base = _measure(), _baseline()
+    growth = _cycle_problems(now["import_cycles_with_packages"], base["import_cycles_with_packages"], _with_packages())
+    assert not growth, ("Import cycles counted with the package __init__ edges an import runs may only shrink (TD3-T3f; "
+                        f"largest baseline cycle {base['largest_import_cycle_with_packages']}). Remove an import that "
+                        "closes it, or import a module whose packages don't import back:\n" + "\n".join(growth))
+    changed = (now["largest_import_cycle_with_packages"] != base["largest_import_cycle_with_packages"]
+               or now["import_cycles_with_packages"] != base["import_cycles_with_packages"])
+    assert not changed, ("The import cycles with package edges shrank (largest now "
+                         f"{now['largest_import_cycle_with_packages']}, baseline "
+                         f"{base['largest_import_cycle_with_packages']}): record it with "
+                         "`python tests/test_layer_boundaries.py --update-baseline`.")
 
 
 @pytest.mark.parametrize("entry", ENTRIES)
@@ -581,7 +620,11 @@ def test_every_module_has_a_subsystem() -> None:
 
 def _update_baseline() -> int:
     now, base = _measure(), _baseline()
-    growth = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"])
+    top, lazy = _graph()
+    growth = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"], {**top, **lazy})
+    # (a baseline without the package-edge key gets it as measured: T3f added it under a baseline-growth marker)
+    growth += _cycle_problems(now["import_cycles_with_packages"],
+                              base.get("import_cycles_with_packages", now["import_cycles_with_packages"]), _with_packages())
     for entry in ENTRIES:
         growth += _reach_problems(entry, _reach(entry), base["forbidden_reach"][entry])
     if growth:
@@ -595,6 +638,7 @@ def _update_baseline() -> int:
 def _summary() -> None:
     now = _measure()
     print(f"largest lazy import cycle: {now['largest_lazy_import_cycle']} (ratcheted)")
+    print(f"largest import cycle with package edges: {now['largest_import_cycle_with_packages']} (ratcheted)")
     for entry in ENTRIES:
         print(f"{entry}: loads {len(_reach(entry))} modules (reported); forbidden {len(now['forbidden_reach'][entry])}"
               " (ratcheted)")
