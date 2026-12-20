@@ -446,6 +446,10 @@ lives and who owns each decision.
   world's turned wall). An AST check keeps any other clamped cosine (`max(<number>, cos(...))`) or
   `radians(<x>.rotation)` out of engine/; the one exception is engine/water.py turning a pond by its own
   `water.rotation` / `w.rotation`.
+- **Camera (T3b PR2):** `engine.hd2d.camera` holds the camera's GL-free maths (`Camera`, its matrices, `window_fov`,
+  `room_fit_fov`, the follow's `fit_view` / `keep_shown` / `body_corners`); Studio and `screen_pick` import it there.
+  Its 17 names stay importable from `engine.hd2d.renderer` as the same objects through TD4
+  (tests/test_hd2d_camera_module.py).
 - **Known split ownership:** Studio, mesh_net and tooling read its 6 `window.hd2d_*` status strings by name.
 - **Do not:** add a `settings.hd2d` key without its line in docs/capabilities.md.
 
