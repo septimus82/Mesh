@@ -50,7 +50,7 @@ from engine.physics_model import feet_y
 from engine.player_identity import primary_player_payload
 from engine.prefabs import get_prefab_manager
 from engine.studio_inspector import LazyRow
-from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, gui
+from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, gui, snap_to_grid
 
 if TYPE_CHECKING:
     from engine.studio import Studio
@@ -838,10 +838,9 @@ class Hd2dView:
         its feet stand (m), the floor's name), or why it can't go there. The feet are on Studio's 16 px object grid
         when that spot is fine, else exactly under the mouse."""
         from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
-        from engine.studio import GRID  # noqa: PLC0415
 
         def snap(v: float) -> float:
-            return round(v * PIXELS_PER_METRE / GRID) * GRID / PIXELS_PER_METRE
+            return snap_to_grid(v * PIXELS_PER_METRE) / PIXELS_PER_METRE
 
         lift = self._feet_below_centre()
         world = getattr(self.studio.window, "hd2d_world", None)

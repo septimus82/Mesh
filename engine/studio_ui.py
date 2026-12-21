@@ -42,6 +42,14 @@ C_DANGER_TEXT = (255, 190, 185)  # text on a danger surface
 C_DANGER_EDGE = (130, 60, 60)
 C_SPAWN = (120, 230, 140)
 
+# Studio's object grid (px): where 2D objects are pasted, placed and dragged, and where an HD-2D object's feet go
+# (Hd2dView.object_spot). Not the structures' 0.5 m Snap grid (studio_hd2d.GRID_M), a separate feature.
+GRID = 16
+
+
+def snap_to_grid(value: float) -> float:
+    return float(round(value / GRID) * GRID)
+
 
 def button_style(bg: tuple[int, int, int], fg: tuple[int, int, int] = C_TEXT,
                  border: tuple[int, int, int] | None = None, size: int = 10) -> dict[str, Any]:
