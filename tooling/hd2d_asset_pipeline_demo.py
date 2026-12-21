@@ -140,8 +140,8 @@ def check(out: Path, blender: Path | None = None) -> dict[str, Any]:
         def place(asset_id: str, name: str, at: tuple[float, float], picture: str | None = None) -> str | None:
             if studio.panel != "structures":
                 d.button("Models...")
-            if view.chosen_model != asset_id:
-                if view.chosen_model is not None:
+            if view.library.chosen_model != asset_id:
+                if view.library.chosen_model is not None:
                     d.button("< All models")
                 d.button(name, prefix=True)
             d.button("Place in scene")
@@ -210,7 +210,7 @@ def check(out: Path, blender: Path | None = None) -> dict[str, Any]:
         # 6. edit in Blender, export over the same file, reimport
         before_gl = d.gl_counts()
         export_from_blender(blender, art, v2=True)
-        if view.chosen_model != "cottage":
+        if view.library.chosen_model != "cottage":
             d.button("Cottage", prefix=True)
         d.button("Reimport...")
         plan_text = [t for t in d.texts() if t.startswith(("New ", "Collider", "Size", "Room ", "Same", "Reimport ", "From"))]
@@ -262,8 +262,8 @@ def check(out: Path, blender: Path | None = None) -> dict[str, Any]:
             export_from_blender(blender, art, v2=i % 2 == 1)
             if studio.panel != "structures":
                 d.button("Models...")
-            if view.chosen_model != "cottage":
-                if view.chosen_model is not None:
+            if view.library.chosen_model != "cottage":
+                if view.library.chosen_model is not None:
                     d.button("< All models")
                 d.button("Cottage", prefix=True)
             d.button("Reimport...")
@@ -337,10 +337,10 @@ def _performance(d: StudioDriver, project: Path, art: Path) -> dict[str, Any]:
 
     if studio.panel != "structures":
         d.button("Models...")
-    view.choose_model(None)  # the list, not a model's page
-    view._assets = None
+    view.library.choose_model(None)  # the list, not a model's page
+    view.library._assets = None
     def reopen() -> None:
-        view._assets = None  # the browser reads the catalogue again, as when it is opened
+        view.library._assets = None  # the browser reads the catalogue again, as when it is opened
         studio._rebuild()
         d.frame()  # (timed: the frame as it was measured, read-back included)
 
@@ -355,9 +355,9 @@ def _performance(d: StudioDriver, project: Path, art: Path) -> dict[str, Any]:
     studio.panel = "structures"
     studio._rebuild()
     frame_ms = timed(lambda: d.frame(), 30)
-    search_ms = timed(lambda: view.set_model_filter("set 2"), 6)
-    view.set_model_filter("")
-    select_ms = timed(lambda: (view.choose_model("house_05"), d.frame()), 6)
+    search_ms = timed(lambda: view.library.set_model_filter("set 2"), 6)
+    view.library.set_model_filter("")
+    select_ms = timed(lambda: (view.library.choose_model("house_05"), d.frame()), 6)
     scene = studio.project.scene()
     hd2d = scene["settings"]["hd2d"]
     for i in range(30 - len(hd2d["structures"])):
@@ -368,7 +368,7 @@ def _performance(d: StudioDriver, project: Path, art: Path) -> dict[str, Any]:
     first = view.structures()[0].id
     commit_ms = timed(lambda: studio._edit(lambda sc: ops.set_structure(sc, first, rotation=(view.find(first).rotation + 15) % 360),
                                             "turn"), 6)
-    return {"models_in_catalogue": len(view.models()), "structures_in_room": count,
+    return {"models_in_catalogue": len(view.library.models()), "structures_in_room": count,
             "browser_open_ms": open_ms, "ordinary_panel_ms": ordinary_ms, "browser_frame_ms": frame_ms, "search_ms": search_ms,
             "choose_model_ms": select_ms, "room_frame_ms": room_frame_ms, "edit_commit_ms": commit_ms}
 
