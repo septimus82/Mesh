@@ -220,11 +220,12 @@ def test_deleting_a_light_lets_go_of_it_when_others_follow_it(monkeypatch: pytes
     assert [light["x"] for light in ops.lights(fake.scene)] == [300.0]
 
 
-def test_engine_studio_keeps_the_lighting_helpers_as_the_same_objects() -> None:
+def test_the_lighting_helpers_have_one_home() -> None:
+    """engine.studio no longer re-exports them (REVIEW_982 P3-3): their importers use engine.studio_lighting."""
     import engine.studio as studio
 
     for name in ("_brighter", "_dimmer", "HD2D_SHADOW_NOTES", "HD2D_SHADOW_TAGS", "hd2d_shadow_summary"):
-        assert getattr(studio, name) is getattr(studio_lighting, name), name
+        assert hasattr(studio_lighting, name) and not hasattr(studio, name), name
 
 
 MOVED = {"light", "open_lighting", "_room_settings", "_lit", "set_room_lighting", "_shift_ambient", "arm_light",

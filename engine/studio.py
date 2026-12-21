@@ -35,12 +35,7 @@ from engine.scene_runtime.reload_check import RoomEntryError
 from engine.studio_ai import Proposal, StudioAIHost
 from engine.studio_hd2d import Hd2dView
 from engine.studio_inspector import InspectorMixin, LazyRow, Rows, row_height
-from engine.studio_lighting import HD2D_SHADOW_NOTES as HD2D_SHADOW_NOTES  # re-exported: the same objects
-from engine.studio_lighting import HD2D_SHADOW_TAGS as HD2D_SHADOW_TAGS
 from engine.studio_lighting import LightingEditor
-from engine.studio_lighting import _brighter as _brighter
-from engine.studio_lighting import _dimmer as _dimmer
-from engine.studio_lighting import hd2d_shadow_summary as hd2d_shadow_summary
 from engine.studio_project import Project
 from engine.studio_routes import RouteEditor
 from engine.studio_sound import SOUND_BUILT_IN, SoundMixin
