@@ -64,7 +64,8 @@ _AIOPS = {
                      "link_world_scenes", "paint_tiles", "add_light", "update_light", "delete_light",
                      "add_or_update_cutscene", "delete_cutscene", "insert_cutscene_step", "update_cutscene_step",
                      "delete_cutscene_step", "apply_job"], AIOPS),
-    "set_world_start": AIOPS + "; routing it to set_start_room needs a compatibility decision (T2c)",
+    "set_world_start": AIOPS + ("; named legacy path: the AIOps world writer with start_spawn; its start room is "
+                                "checked with set_start_room's rule (owner T3d Q1)"),
     "run_validation": READS,
 }
 _PLAN = {

@@ -118,7 +118,7 @@ A batch is a list of changes:
 
 **No MCP?** `mesh author ops | read | apply | propose | status` does the same from a command line, with JSON in and out.
 
-**Older tools.** `apply_ops` still takes its operation types. On a Mesh Studio project, `add_entity_from_prefab`, `delete_entity`, `set_behaviour_params` and `paint_tiles` now go through this same validated path (and become a proposal while Studio is open). The `live_*` tools serve the legacy editor. Against Mesh Studio, `live_accept_proposal` is refused, because only the person accepts.
+**Older tools.** `apply_ops` still takes its operation types. On a Mesh Studio project, `add_entity_from_prefab`, `delete_entity`, `set_behaviour_params` and `paint_tiles` now go through this same validated path (and become a proposal while Studio is open). `set_world_start` takes only a `start_scene` the world lists, as `set_start_room` does: any other name is refused with that op's message, and nothing is written (`""` still clears it). The `live_*` tools serve the legacy editor. Against Mesh Studio, `live_accept_proposal` is refused, because only the person accepts.
 
 ## Debugging a running play-test
 

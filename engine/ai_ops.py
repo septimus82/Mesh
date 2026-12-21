@@ -524,9 +524,18 @@ class AIOps:
         start_scene: str | None = None,
         start_spawn: str | None = None,
     ) -> AIOpsResult:
+        """The world's start room (one it lists, by ``project_ops.set_start_room``'s rule and message; an unlisted
+        room writes nothing; ``""`` clears it) and start spawn; ``None`` leaves either as it is."""
+        from . import project_ops as ops
+
         world_file, world = self._load_world_json(world_path)
-        if start_scene is not None:
-            world["start_scene"] = start_scene
+        if start_scene == "":
+            world["start_scene"] = ""  # cleared: the world's "start" tag or config.json decides, as before
+        elif start_scene is not None:
+            try:
+                world = ops.set_start_room(world, start_scene)
+            except ops.OpError as exc:
+                return AIOpsResult(False, str(exc))
         if start_spawn is not None:
             world["start_spawn"] = start_spawn
         self._save_world_json(world_file, world)
