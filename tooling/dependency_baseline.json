@@ -862,6 +862,7 @@
    "engine.studio_brush",
    "engine.studio_hd2d",
    "engine.studio_inspector",
+   "engine.studio_lighting",
    "engine.studio_models",
    "engine.studio_river",
    "engine.studio_routes",
