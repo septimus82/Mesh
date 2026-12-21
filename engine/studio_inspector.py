@@ -235,9 +235,6 @@ class InspectorMixin:
         rooms = {key: (label, self.project.scene(key)) for key, label, _path in self.project.rooms()}
         return ops.flag_uses(rooms)
 
-    def _say_edit(self, change: Callable[[dict[str, Any]], dict[str, Any]], ok: str = "") -> bool:
-        return self._edit(change, ok)
-
     def _image_size(self, rel: str) -> tuple[int, int] | None:
         image = self._image(str(self.project.root / rel)) if rel else None
         return image.size if image is not None else None
