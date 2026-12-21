@@ -38,8 +38,8 @@ STEPS = [
 
 def test_a_route_is_drawn_and_edited_with_the_mouse_and_keys(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import r1_river_study as r1
-    from pyglet.media import get_audio_driver
     from hd2d_studio_demo import StudioDriver
+    from pyglet.media import get_audio_driver
 
     monkeypatch.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
     d = StudioDriver(r1.make_project(tmp_path, "routes", rivers=False))
