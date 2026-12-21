@@ -26,6 +26,7 @@ METHODS = ("_edit", "_after_change", "_entity", "_lit", "open_lighting", "arm_li
 def _studio(scene: dict[str, Any], *, lit: bool = False, hd2d: bool = False) -> SimpleNamespace:
     """A fake Studio running the real lighting methods; its project applies each change as one undo step."""
     from engine.studio import Studio
+    from engine.studio_lighting import LightingEditor
 
     fake = SimpleNamespace(light=None, selected=None, place_prefab=None, tool="select", panel="lighting", said=[],
                            hd2d=SimpleNamespace(active=hd2d, newly_buried=[]),
@@ -38,8 +39,9 @@ def _studio(scene: dict[str, Any], *, lit: bool = False, hd2d: bool = False) -> 
     fake.project = SimpleNamespace(scene=lambda: history[-1], edit_scene=edit_scene, history=history)
     fake._flush_fields = fake._rebuild = fake._reload = lambda: None
     fake._say = lambda text, ok=True: fake.said.append(text)
+    fake.studio = fake.lighting = fake  # the lighting editor (engine.studio_lighting) and Studio: one fake
     for name in METHODS:
-        setattr(fake, name, getattr(Studio, name).__get__(fake))
+        setattr(fake, name, getattr(LightingEditor if hasattr(LightingEditor, name) else Studio, name).__get__(fake))
     return fake
 
 
