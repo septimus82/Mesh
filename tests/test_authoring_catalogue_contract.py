@@ -10,7 +10,8 @@ and the HD-2D starter village, those that mention a scene or a world). A writer 
 found by this scan.
 
 Owner D4 added three operations only (``add_hd2d_room``, ``share_player``, ``set_start_room``): no further ones.
-Moving Studio's ``_edit`` onto ``authoring.apply`` is a separate task (T3d)."""
+Studio keeps ``Project.edit_scene`` (owner Q2, T3d); tests/test_studio_edits_contract.py checks that every op
+it runs is an authoring op."""
 
 from __future__ import annotations
 
