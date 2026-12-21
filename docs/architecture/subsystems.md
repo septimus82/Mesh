@@ -218,9 +218,10 @@ lives and who owns each decision.
 - **Owns:** the visual editor: a handler layer pushed onto the `GameWindow`, editing a `Project`, and its panels
   (HD-2D, inspector, river, sound, AI proposals). Units split out of `Studio` / `Hd2dView` (TD3-T3d) are owned by
   their editor and use only the members `tests/test_studio_units.py` pins: the HD-2D model library
-  (`engine.studio_models.ModelLibrary`, `Hd2dView.library`: the Models panel, import, reimport).
-- **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`, `engine.studio_models`. Called from
-  outside: `engine.studio.open_studio`, `engine.studio.Studio`.
+  (`engine.studio_models.ModelLibrary`, `Hd2dView.library`: the Models panel, import, reimport); the patrol-route
+  editor (`engine.studio_routes.RouteEditor`, `Studio.routes`: a behaviour's route edited on the map).
+- **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`, `engine.studio_models`,
+  `engine.studio_routes`. Called from outside: `engine.studio.open_studio`, `engine.studio.Studio`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 3 (TD4: `engine.route_check`,
   `engine.runtime_probe`, `engine.runtime_diagnose`).
 - **Known split ownership:** room edits run catalogue ops through `Project.edit_scene`, not `authoring.apply` (owner

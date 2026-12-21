@@ -34,6 +34,10 @@ UNITS: dict[str, tuple[str, tuple[str, str], dict[str, frozenset[str]]]] = {
                              "_reload", "_say", "_textures", "_thumbs", "panel", "panel_scroll", "project", "window"}),
         "view": frozenset({"_button", "start_placing", "structures"}),
     }),
+    "engine/studio_routes.py": ("RouteEditor", ("engine/studio.py", "Studio"), {
+        "studio": frozenset({"_apply_camera", "_button", "_edit", "_entity", "_flush_fields", "_label", "_rebuild",
+                             "_say", "_text", "_to_world", "panel", "place_prefab", "project", "tool", "window", "zoom"}),
+    }),
 }
 REFS = ("studio", "view")  # self.view.studio is the Studio
 
