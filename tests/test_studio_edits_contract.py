@@ -41,10 +41,11 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULES = sorted(p for p in (ROOT / "engine").glob("studio*.py") if p.name != "studio_project.py")
 DOORS = {"_edit", "_commit", "edit_scene"}  # the calls that take a change (scene -> scene)
 DOOR_DEFS = {"studio.py::Studio._edit", "studio_river.py::RiverTool._commit"}  # pass their own `change` on
-# The functions that call Project.edit_scene: the two doors, and the view's 8 "hot apply" edits (the view already
-# shows the change, so no reload). A new one fails until it is added here, on purpose.
+# The functions that call Project.edit_scene: the two doors, and the 8 "hot apply" edits, the view's 5 and its brush's 3
+# (the view already shows the change, so no reload). A new one fails until it is added here, on purpose.
 EDIT_SCENE_CALLERS = DOOR_DEFS | {f"studio_hd2d.py::Hd2dView.{name}" for name in (
-    "end_stroke", "_end_scatter", "_end_paint", "set_motion", "set_dof", "set_post", "set_haze", "set_bloom")}
+    "set_motion", "set_dof", "set_post", "set_haze", "set_bloom")} | {f"studio_brush.py::TerrainBrush.{name}" for name in (
+    "end_stroke", "_end_scatter", "_end_paint")}
 PURE_HELPERS = {"clip_spec"}  # ops functions a change may call to build an argument (they read nothing of the room)
 MUTATORS = {"update", "setdefault", "pop", "popitem", "append", "extend", "insert", "remove", "clear", "__setitem__",
             "__delitem__", "sort", "reverse"}
