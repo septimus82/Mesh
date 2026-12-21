@@ -14,8 +14,9 @@ exactly which of that editor's members it uses. Owner: "a subsystem receives onl
 - **Only the unit's own ``self`` reaches the editor** (REVIEW_978 P3-1, REVIEW_979 P3-2, REVIEW_981/982 P3-3). Anywhere
   in the unit's module, a ``.studio`` / ``.view`` read is ``self.studio``, ``self.view`` or ``self.view.studio`` (or,
   in ``__init__``, ``<its editor parameter>.studio``), and no function or lambda but the unit's methods takes a
-  parameter named ``self``, nor is ``self`` bound anywhere. A module helper, a class-body property, a nested helper or
-  a lambda handed the unit would otherwise reach members unseen by the pins above.
+  parameter named ``self``, nor is ``self`` bound anywhere; the unit's class body holds only plain methods (and
+  staticmethods). A module helper, a class-body property, a nested helper or a lambda handed the unit would otherwise
+  reach members unseen by the pins above.
 - **The editors keep out of a unit's private parts** (REVIEW_981 P3-1, REVIEW_982 P3-1). No other ``engine/studio*.py``
   module reads a ``_``-prefixed member of a unit through the attribute its editor holds it in (``self.brush._x``,
   ``self.hd2d.brush._x``, ``self.lighting._x``).
@@ -216,7 +217,9 @@ def _reach_findings(tree: ast.Module, unit: str) -> list[str]:
     cls = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == unit]
     methods = [m for c in cls for m in c.body if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))]
     init = {id(n): m.args.args[1].arg for m in methods if m.name == "__init__" and len(m.args.args) > 1 for n in _body(m)}
-    out: list[str] = []
+    out = [f"{item.lineno}: only plain methods (and staticmethods) in {unit}'s body: {ast.unparse(item).splitlines()[0]}"
+           for c in cls for item in c.body if not (isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant))
+           and (item not in methods or any(ast.unparse(d) != "staticmethod" for d in item.decorator_list))]
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) and node not in methods:
             a = node.args
@@ -256,6 +259,8 @@ _PLANTS = {
     "alias": ("method", "        me = self\n        me.studio.zoom\n"),
     "walrus": ("method", "        (me := self).studio.zoom\n"),
     "self rebound": ("method", "        self = self.studio\n"),
+    "decorated method": ("class", "    @functools.cached_property\n    def zoom_now(self):\n        return self.studio.zoom\n"),
+    "class constant": ("class", "    ZOOM = 2\n"),
 }
 
 
