@@ -80,10 +80,7 @@ AD_HOC_NOT = re.compile(r'(tag|mesh_tag)\W*!=\W*"player"|\.lower\(\) != "player"
 HOME = {"engine/player_identity.py"}
 # Recorded residuals outside PR-D2's slice (follow-up D2-F1 in T3d defects.md): solid-object checks that skip a
 # lowercase-tagged player only. Exact: a fixed site must leave this list.
-KNOWN = {
-    ("engine/project_ops.py", 'if e.get("solid") and e.get("tag") != "player":'),
-    ("engine/route_check.py", 'if isinstance(entity, dict) and entity.get("solid") and entity.get("tag") != "player":'),
-}
+KNOWN: set[tuple[str, str]] = set()
 
 
 def test_no_layer_keeps_a_negated_player_rule_of_its_own() -> None:
