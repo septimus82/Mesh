@@ -211,6 +211,15 @@ def test_a_2d_room_s_lighting_and_a_flicker_preset(monkeypatch: pytest.MonkeyPat
     assert (fake.panel, fake.lighting.light, fake.selected, fake.tool) == ("inspect", None, None, "select")
 
 
+def test_deleting_a_light_lets_go_of_it_when_others_follow_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The editor itself lets go (Studio's _after_change only drops an index past the end: here light 1 moves up to 0)."""
+    fake = _studio(_room((100.0, 100.0), (300.0, 100.0)))
+    fake.lighting.light = 0
+    _press(fake, monkeypatch, "Delete")
+    assert (fake.edits, fake.lighting.light) == (["Light deleted."], None)
+    assert [light["x"] for light in ops.lights(fake.scene)] == [300.0]
+
+
 def test_engine_studio_keeps_the_lighting_helpers_as_the_same_objects() -> None:
     import engine.studio as studio
 
