@@ -986,7 +986,7 @@ class Hd2dView:
             self._motion_section(box, width)
 
     def models_button(self, box: Any, width: int) -> None:
-        box.add(self._button("Models...", self.library.open_models,"Blender models in this project: import, browse, place "
+        box.add(self._button("Models...", self.library.open_models, "Blender models in this project: import, browse, place "
                              "and reimport", width=width,
                              style=S_ACTIVE if self.studio.panel == "structures" else S_BUTTON))
 
