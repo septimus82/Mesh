@@ -93,7 +93,7 @@ def _button_widget(d: Any, text: str) -> Any:
 
 
 def _choose(d: Any, index: int) -> None:
-    if d.studio.light != index:
+    if d.studio.lighting.light != index:
         d.button(f"Light {index + 1}:", prefix=True)
 
 
