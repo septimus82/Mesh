@@ -12,7 +12,7 @@ import pytest
 
 from engine.hd2d import settings as S
 from engine.mcp_server import tools
-from engine.studio import HD2D_SHADOW_NOTES, HD2D_SHADOW_TAGS, hd2d_shadow_summary
+from engine.studio_lighting import HD2D_SHADOW_NOTES, HD2D_SHADOW_TAGS, hd2d_shadow_summary
 
 pytestmark = pytest.mark.fast
 
