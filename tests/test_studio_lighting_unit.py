@@ -12,7 +12,7 @@ window), so each row's text and the action behind each button can be read and ru
 - The panel says what the room does with each light: in an HD-2D room the shadow maps in use, who gets none, and the
   lamp's own note; its Brighter / Dimmer steps and its height (metres) are one edit each. In a 2D room, switching the
   lighting on gives a room with no room light of its own the "Night" one; a flicker preset is one edit.
-- The editor's state and methods have one owner; nothing in its module but its own methods reaches Studio.
+- The editor's state and methods have one owner (how its module reaches Studio: tests/test_studio_units.py).
 """
 
 from __future__ import annotations
@@ -245,44 +245,3 @@ def test_the_lighting_state_and_methods_have_one_owner() -> None:
                     and node.value.id in ("self", "studio")) or (isinstance(node, ast.FunctionDef) and node.name in MOVED):
                 found.append(f"{path.name}:{node.lineno} {getattr(node, 'attr', None) or getattr(node, 'name', '')}")
     assert found == [], f"the lighting editor's members outside engine.studio_lighting (use Studio.lighting): {found}"
-
-
-def _findings(tree: ast.Module) -> list[str]:
-    """A ``.studio`` reached from anything but the editor's own ``self``, anywhere in the module, or anything in the
-    class body but a plain method: a module-level helper, a class-level attribute or a helper nested in a method given
-    the editor would reach Studio's members unseen by tests/test_studio_units.py (REVIEW_979 P3-2, REVIEW_978 P3-1)."""
-    out: list[str] = []
-    for node in tree.body:
-        if isinstance(node, ast.ClassDef):
-            out += [f"{node.name}:{item.lineno}: only plain methods in the class body" for item in node.body
-                    if not isinstance(item, ast.FunctionDef) or item.decorator_list]
-    methods = {id(m) for c in tree.body if isinstance(c, ast.ClassDef) for m in c.body}
-    for fn in ast.walk(tree):
-        if isinstance(fn, (ast.FunctionDef, ast.Lambda)) and id(fn) not in methods and "self" in {
-                a.arg for a in fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs}:
-            out.append(f"{getattr(fn, 'name', 'lambda')}:{fn.lineno}: a parameter named self outside the editor's methods")
-    out += [f"{n.lineno}: {ast.unparse(n)}" for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == "studio"
-            and not (isinstance(n.value, ast.Name) and n.value.id == "self")]
-    return out
-
-
-def test_nothing_but_the_editor_s_own_methods_reaches_studio() -> None:
-    assert _findings(ast.parse(MODULE.read_text(encoding="utf-8"))) == []
-
-
-@pytest.mark.parametrize("planted", [
-    "def _zoom_of(editor):\n    return editor.studio.zoom\n",  # a module-level helper given the editor
-    "def _zoom_of(self):\n    return self.studio.zoom\n",
-])
-def test_the_reach_check_sees_a_helper_outside_the_methods(planted: str) -> None:
-    assert _findings(ast.parse(MODULE.read_text(encoding="utf-8") + "\n\n" + planted))
-
-
-def test_the_reach_check_sees_a_class_attribute_and_a_nested_helper() -> None:
-    source = MODULE.read_text(encoding="utf-8")
-    prop = source.replace("    def open_lighting(", "    zoom = property(lambda self: self.studio.zoom)\n\n    def open_lighting(", 1)
-    nested = source.replace("        third, fifth = (width - 8) // 3, (width - 16) // 5",
-                            "        def _of(editor: Any) -> Any:\n            return editor.studio.zoom\n\n"
-                            "        third, fifth = (width - 8) // 3, (width - 16) // 5", 1)
-    assert prop != source and nested != source
-    assert _findings(ast.parse(prop)) and _findings(ast.parse(nested))

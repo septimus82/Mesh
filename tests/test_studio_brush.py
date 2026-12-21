@@ -6,7 +6,6 @@ with the ground shown as it was. The real window is tests/test_terrain_gpu.py an
 
 from __future__ import annotations
 
-import ast
 import json
 import shutil
 from pathlib import Path
@@ -25,7 +24,6 @@ from engine.studio_project import Project
 pytestmark = pytest.mark.fast
 
 PX = 32.0  # px a metre
-MODULE = Path(studio_brush.__file__)
 
 
 class Rows(list):  # a panel's rows (and a row's widgets), as Studio's panels hold them
@@ -256,62 +254,3 @@ def test_a_scatter_stroke_is_one_set_scatter_of_what_was_drawn(brush: Any, monke
     assert ran[0][1] == (stored(layer.instances),), "what was drawn is what is saved"
     saved = (brush.studio.project.scene()["settings"]["hd2d"]).get("scatter")
     assert saved == stored(layer.instances) and brush.studio.reloads == []
-
-
-# ------------------------------------------------------------------ the unit reaches its editors only one way
-def _findings(tree: ast.Module) -> list[str]:
-    """A ``.studio`` / ``.view`` reached from anything but the brush's own ``self`` (``self.studio``, ``self.view``,
-    ``self.view.studio``, or ``view.studio`` in ``__init__``), anywhere in the module: a module-level helper, a
-    class-level attribute or a helper nested in a method given the brush would reach Studio's or the view's members
-    unseen by tests/test_studio_units.py (REVIEW_979 P3-2, REVIEW_978 P3-1)."""
-    out: list[str] = []
-    for node in tree.body:
-        if isinstance(node, ast.ClassDef):
-            for item in node.body:
-                if not isinstance(item, ast.FunctionDef) or any(
-                        not (isinstance(d, ast.Name) and d.id == "staticmethod") for d in item.decorator_list):
-                    out.append(f"{node.name}:{item.lineno}: only plain methods in the class body")
-    for fn in ast.walk(tree):
-        if not isinstance(fn, (ast.FunctionDef, ast.Lambda)):
-            continue
-        params = {a.arg for a in fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs}
-        method = isinstance(fn, ast.FunctionDef) and any(fn in c.body for c in tree.body if isinstance(c, ast.ClassDef))
-        if "self" in params and not method:
-            out.append(f"{getattr(fn, 'name', 'lambda')}:{fn.lineno}: a parameter named self outside the brush's methods")
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.Attribute) and node.attr in ("studio", "view")):
-            continue
-        base = node.value
-        mine = (isinstance(base, ast.Name) and base.id in ("self", "view")) or (
-            node.attr == "studio" and isinstance(base, ast.Attribute) and base.attr == "view"
-            and isinstance(base.value, ast.Name) and base.value.id == "self")
-        if not mine:
-            out.append(f"{node.lineno}: {ast.unparse(node)}")
-    init_views = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "view"]
-    inits = [m for c in tree.body if isinstance(c, ast.ClassDef) for m in c.body
-             if isinstance(m, ast.FunctionDef) and m.name == "__init__"]
-    allowed = {id(n) for m in inits for n in ast.walk(m)}
-    out += [f"{n.lineno}: the name view outside __init__" for n in init_views if id(n) not in allowed]
-    return out
-
-
-def test_nothing_but_the_brush_s_own_methods_reaches_the_view_or_studio() -> None:
-    assert _findings(ast.parse(MODULE.read_text(encoding="utf-8"))) == []
-
-
-@pytest.mark.parametrize("planted", [
-    "def _zoom_of(brush):\n    return brush.studio.zoom\n",  # a module-level helper given the brush
-    "def _zoom_of(self):\n    return self.studio.zoom\n",
-])
-def test_the_reach_check_sees_a_helper_outside_the_methods(planted: str) -> None:
-    assert _findings(ast.parse(MODULE.read_text(encoding="utf-8") + "\n\n" + planted))
-
-
-def test_the_reach_check_sees_a_class_attribute_and_a_nested_helper() -> None:
-    source = MODULE.read_text(encoding="utf-8")
-    prop = source.replace("    def toggle_sculpt(", "    zoom = property(lambda self: self.studio.zoom)\n\n    def toggle_sculpt(", 1)
-    nested = source.replace('        """Sculpt, Paint (Milestone 20C)',
-                            "        def _of(editor: Any) -> Any:\n            return editor.studio.zoom\n\n"
-                            '        """Sculpt, Paint (Milestone 20C)', 1)
-    assert prop != source and nested != source
-    assert _findings(ast.parse(prop)) and _findings(ast.parse(nested))
