@@ -19,7 +19,8 @@
   - `run_validation` - validate a scene and return errors/warnings.
   - `add_world_scene` - add a scene entry to a world graph.
   - `link_world_scenes` - link two world scenes, optionally bidirectional.
-  - `set_world_start` - set the world start scene and optional spawn.
+  - `set_world_start` - set the world start scene and optional spawn. The start scene must be a room the world lists
+    (`set_start_room`'s rule and message); any other is refused and nothing is written.
   - `add_cutscene` - add or replace a cutscene definition.
   - `update_cutscene` - update a cutscene definition.
   - `delete_cutscene` - remove a cutscene definition by id.
