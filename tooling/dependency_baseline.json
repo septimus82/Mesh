@@ -862,6 +862,7 @@
    "engine.studio_hd2d",
    "engine.studio_inspector",
    "engine.studio_river",
+   "engine.studio_routes",
    "engine.studio_sound",
    "engine.studio_ui"
   ]
