@@ -49,6 +49,15 @@ def test_none_leaves_the_start_room_and_the_spawn_is_still_set(tmp_path: Path) -
     assert (data["start_scene"], data["start_spawn"]) == ("start", "gate")
 
 
+def test_an_empty_name_still_clears_the_start_room_and_is_written(tmp_path: Path) -> None:
+    world = _world(tmp_path)  # (cleared: the world's "start" tag or config.json decides, as before Q1)
+    out = AIOps(tmp_path).apply_job({"operations": [
+        {"type": "set_world_start", "world_path": str(world), "start_scene": "", "start_spawn": "gate"}]})
+    assert out["ok"] is True, out
+    data = json.loads(world.read_text(encoding="utf-8"))
+    assert (data["start_scene"], data["start_spawn"]) == ("", "gate")
+
+
 def test_a_batch_adds_the_room_first_then_starts_in_it(tmp_path: Path) -> None:
     world = _world(tmp_path)
     start = {"type": "set_world_start", "world_path": str(world), "start_scene": "cave", "start_spawn": "mouth"}
