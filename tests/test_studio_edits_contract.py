@@ -16,6 +16,7 @@ feature can't add an edit the catalogue doesn't have. Not seen: a project reache
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
@@ -128,13 +129,18 @@ def _change_problems(fn: ast.AST, change: ast.expr | None) -> tuple[list[str], l
     return ran, problems
 
 
+@functools.cache  # (one parse of each module for the three tests)
+def _trees() -> tuple[tuple[Path, ast.Module], ...]:
+    return tuple((path, ast.parse(path.read_text(encoding="utf-8"))) for path in MODULES)
+
+
+@functools.cache
 def _scan() -> tuple[dict[str, list[str]], set[str], list[str]]:
     """({"file:line function": ops run}, the functions calling edit_scene, problems)."""
     sites: dict[str, list[str]] = {}
     callers: set[str] = set()
     problems: list[str] = []
-    for path in MODULES:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+    for path, tree in _trees():
         for node in ast.walk(tree):  # `ops` must be engine.project_ops wherever it is bound
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 for alias in node.names:
@@ -175,8 +181,8 @@ def test_the_edit_entry_points_are_a_fixed_set() -> None:
 
 def test_every_project_call_is_classified() -> None:
     problems, seen = [], set()
-    for path in MODULES:
-        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    for path, tree in _trees():
+        for call in ast.walk(tree):
             if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)):
                 continue
             owner = call.func.value
