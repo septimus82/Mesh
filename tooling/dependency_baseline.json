@@ -864,6 +864,7 @@
    "engine.studio_inspector",
    "engine.studio_models",
    "engine.studio_river",
+   "engine.studio_routes",
    "engine.studio_sound",
    "engine.studio_ui"
   ]
