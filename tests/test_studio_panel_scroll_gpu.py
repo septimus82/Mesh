@@ -316,7 +316,7 @@ def test_the_panel_kept_is_the_panel_a_rebuild_makes_at_every_scroll(d: Any, pan
         _click(d, "Lighting")
         _click(d, "Light 4", prefix=True)  # (one light's own settings under the list of lights)
     elif panel == "models":
-        d.studio.hd2d.open_models()  # (a long list: its rows are made as they are first shown, with a picture each)
+        d.studio.hd2d.library.open_models()  # (a long list: its rows are made as they are first shown, with a picture each)
     elif panel == "tools":
         _size(d, 1100, 620)
         _click(d, "Environment")
@@ -390,7 +390,7 @@ def test_both_ends_of_the_inspector_are_reached_and_a_notch_past_them_does_nothi
 
 
 def test_a_long_lists_rows_are_made_once_however_often_they_are_scrolled_past(d: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    d.studio.hd2d.open_models()
+    d.studio.hd2d.library.open_models()
     d.advance()
     assert _more(d, "right")[1] > 0
     first = _to_end(d, "right", down=True)  # (each row made as it is first shown)

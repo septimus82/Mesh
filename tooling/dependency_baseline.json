@@ -861,6 +861,7 @@
    "engine.studio_ai",
    "engine.studio_hd2d",
    "engine.studio_inspector",
+   "engine.studio_models",
    "engine.studio_river",
    "engine.studio_routes",
    "engine.studio_sound",

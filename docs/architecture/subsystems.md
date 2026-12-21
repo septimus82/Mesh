@@ -216,15 +216,17 @@ lives and who owns each decision.
 ## Mesh Studio (`studio`)
 
 - **Owns:** the visual editor: a handler layer pushed onto the `GameWindow`, editing a `Project`, and its panels
-  (HD-2D, inspector, river, sound, AI proposals).
-- **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`. Called from outside:
-  `engine.studio.open_studio`, `engine.studio.Studio`. Units split out of Studio (TD3-T3d), each owned by it and
-  holding a typed reference whose members `tests/test_studio_units.py` pins (shrink-only): `engine.studio_routes`
-  (the patrol-route editor, `Studio.routes`).
+  (HD-2D, inspector, river, sound, AI proposals). Units split out of `Studio` / `Hd2dView` (TD3-T3d) are owned by
+  their editor and use only the members `tests/test_studio_units.py` pins: the HD-2D model library
+  (`engine.studio_models.ModelLibrary`, `Hd2dView.library`: the Models panel, import, reimport); the patrol-route
+  editor (`engine.studio_routes.RouteEditor`, `Studio.routes`: a behaviour's route edited on the map).
+- **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`, `engine.studio_models`,
+  `engine.studio_routes`. Called from outside: `engine.studio.open_studio`, `engine.studio.Studio`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 3 (TD4: `engine.route_check`,
   `engine.runtime_probe`, `engine.runtime_diagnose`).
-- **Known split ownership:** HD-2D placement maths (`engine.studio_hd2d` repeats the renderer's billboard stretch, T3b);
-  and key handling of its own (`engine.studio.Studio.on_key_press`, outside the binding tables, see `input`).
+- **Known split ownership:** room edits run catalogue ops through `Project.edit_scene`, not `authoring.apply` (owner
+  Q2; every op checked by `tests/test_studio_edits_contract.py`); and key handling of its own
+  (`engine.studio.Studio.on_key_press`, outside the binding tables, see `input`).
 - **Do not:**
   - read `window.paused` as "the player paused": Studio sets it while editing, and 12 files in 7 subsystems write it
     (T2b gives it one setter);
