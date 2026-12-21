@@ -300,7 +300,7 @@ def _place_model(d: Any, name: str, x: float, y: float, *, turn: float | None = 
     m20c._look_at(d, x, y, 20.0)
     if d.studio.panel != "structures":  # (Models... opens and closes the list)
         d.button("Models...")
-    if d.studio.hd2d.chosen_model is not None:  # (still on the last model's page)
+    if d.studio.hd2d.library.chosen_model is not None:  # (still on the last model's page)
         _right_button(d, "< All models")
     d.type_into("model_search", name)
     _right_button(d, name)
