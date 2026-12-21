@@ -33,7 +33,7 @@ from tests.test_studio_project_ownership import REPO, StudioProcess
 pytestmark = pytest.mark.integration  # (F13-A: subprocesses, OS locks)
 SCENE = "packs/core_regions/scenes/attic"
 PATHS: dict[str, tuple[str, Callable[[str], Any], str]] = {  # label: (tool, its argument given the world file, target)
-    "world": ("apply_ops", lambda world: [{"type": "set_world_start", "world_path": world, "start_scene": "attic",
+    "world": ("apply_ops", lambda world: [{"type": "set_world_start", "world_path": world, "start_scene": "start",
                                            "start_spawn": "door"}], "WORLD"),
     "quests": ("apply_ops", lambda world: [{"type": "add_quest_definition", "quest_id": "ai_quest",
                                             "quest": {"title": "From the AI"}}], "assets/data/quests.json"),

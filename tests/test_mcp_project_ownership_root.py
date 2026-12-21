@@ -30,7 +30,7 @@ pytestmark = pytest.mark.integration  # (F13-A: subprocesses, OS locks)
 REGION = "packs/core_regions"
 TOOLS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "apply_ops": lambda root: tools.apply_ops([{"type": "set_world_start", "world_path": "worlds/main.json",
-                                                "start_scene": "attic"}], root=str(root), validate=False),
+                                                "start_scene": "start"}], root=str(root), validate=False),
     "create_scene": lambda root: tools.create_scene("scenes/attic", root=str(root)),
 }
 TARGET = {"apply_ops": f"{REGION}/worlds/main.json", "create_scene": f"{REGION}/scenes/attic.json"}

@@ -145,7 +145,7 @@ def test_a_nested_projects_lock_covers_nothing_once_it_stopped_being_a_project(
 
     monkeypatch.setattr(owner_obj, name, paused)
     op = ({"type": "add_light", "scene_path": ROOM, "light": LIGHT} if route == "adapted" else
-          {"type": "set_world_start", "world_path": "packs/core_regions/worlds/main.json", "start_scene": "x"})
+          {"type": "set_world_start", "world_path": "packs/core_regions/worlds/main.json", "start_scene": "start"})
     result: list[dict[str, Any]] = []
     thread = threading.Thread(target=lambda: result.append(tools.apply_ops([op], root=str(inner), validate=False)))
     thread.start()
