@@ -40,6 +40,7 @@ def _room(points: list[Any]) -> dict[str, Any]:
 def _studio(scene: dict[str, Any], **fields: Any) -> SimpleNamespace:
     """A fake Studio running the real route methods; its ``_edit`` applies the change and counts it."""
     from engine.studio import Studio
+    from engine.studio_routes import RouteEditor
 
     fake = SimpleNamespace(route=dict(ROUTE), route_sel=None, route_drag=None, place_prefab=None, tool="select",
                            panel="route", zoom=1.0, cam=[100.0, 100.0], edits=[], said=[], scene=scene)
@@ -56,8 +57,9 @@ def _studio(scene: dict[str, Any], **fields: Any) -> SimpleNamespace:
         return True
 
     fake._edit = edit
+    fake.studio = fake  # the route editor (engine.studio_routes) reaches Studio's members through `studio`
     for name in METHODS:
-        setattr(fake, name, getattr(Studio, name).__get__(fake))
+        setattr(fake, name, getattr(RouteEditor if hasattr(RouteEditor, name) else Studio, name).__get__(fake))
     return fake
 
 
@@ -113,7 +115,7 @@ def test_the_point_under_the_mouse_at_two_zooms() -> None:
 
 
 def test_a_click_adds_the_middle_of_its_tile() -> None:
-    from engine.studio import Studio
+    from engine.studio_routes import RouteEditor as Studio  # (the route editor's code, moved from Studio)
 
     assert ops.TILE_SIZE == 32
     assert Studio._tile_centre(33.0, 70.0) == (48.0, 80.0)
@@ -122,7 +124,7 @@ def test_a_click_adds_the_middle_of_its_tile() -> None:
 
 
 def test_set_remove_and_clear_are_one_behaviour_edit_each(ran: list[str]) -> None:
-    from engine.studio import Studio
+    from engine.studio_routes import RouteEditor as Studio  # (the route editor's code, moved from Studio)
 
     studio = _studio(_room([{"x": 48.0, "y": 80.0}]))
     studio._set_route(studio._route_points() + [Studio._tile_centre(100.0, 100.0)], "Point 2 added.")
