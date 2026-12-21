@@ -30,7 +30,6 @@ from engine.diagnostics import error as diag_error
 from engine.hd2d import settings as hd2d_settings
 from engine.player_identity import find_player_sprite, is_player_payload, primary_player_payload
 from engine.prefabs import get_prefab_manager
-from engine.route_check import route_problems
 from engine.scene_lifecycle_controller import leave_room
 from engine.scene_loader import document_key
 from engine.scene_runtime.reload_check import RoomEntryError
@@ -38,6 +37,7 @@ from engine.studio_ai import Proposal, StudioAIHost
 from engine.studio_hd2d import Hd2dView
 from engine.studio_inspector import InspectorMixin, LazyRow, Rows, row_height
 from engine.studio_project import Project
+from engine.studio_routes import RouteEditor
 from engine.studio_sound import SOUND_BUILT_IN, SoundMixin
 from engine.studio_ui import (
     C_ACCENT,
@@ -228,9 +228,7 @@ class Studio(InspectorMixin, SoundMixin):
         self.picker_query = ""
         self.picker_category: str | None = None  # the category open in the behaviour picker
         self.more_settings: set[str] = set()  # behaviours whose "More settings" are open
-        self.route: dict[str, str] | None = None  # the patrol route being edited: {entity, behaviour, setting}
-        self.route_sel: int | None = None  # its selected point
-        self.route_drag: dict[str, Any] | None = None  # a point being dragged
+        self.routes = RouteEditor(self)  # the patrol-route editor (engine.studio_routes)
         self.pending_door_at: tuple[float, float] | None = None
         self.new_room_form: dict[str, Any] = {}  # the New room panel's choices (Milestone 22A: 2D or HD-2D, its size)
         self.place_prefab: dict[str, Any] | None = None
@@ -1268,7 +1266,7 @@ class Studio(InspectorMixin, SoundMixin):
             return "Mesh Studio is asking the person a question."
         if self._typing() or self._held or any(f.text != original for f, original, _ in self._fields):
             return "The person is typing in a box and hasn't finished."
-        if any(x is not None for x in (self.drag, self.stroke, self.handle_drag, self.route_drag, self.sheet_drag,
+        if any(x is not None for x in (self.drag, self.stroke, self.handle_drag, self.routes.route_drag, self.sheet_drag,
                                        self.hd2d.drag, self.hd2d.stroke, self.hd2d.river.gesture,
                                        self.hd2d.river.draft)) or self.panning:
             return "The person is in the middle of dragging or painting."
@@ -2288,7 +2286,7 @@ class Studio(InspectorMixin, SoundMixin):
         elif self.panel == "players":
             self._players_panel(rows, width)
         elif self.panel == "route":
-            self._route_panel(rows, width)
+            self.routes.section(rows, width)
         elif self.panel == "lighting":
             self._lighting_panel(rows, width)
         elif self.panel == "ai":
@@ -2449,7 +2447,7 @@ class Studio(InspectorMixin, SoundMixin):
         row.add(self._label(label, color=C_MUTED, size=10, width=120))
         if ops.is_point_list(spec) and all(isinstance(item, dict) for item in value or []):
             points = [p for p in value or [] if isinstance(p, dict)]
-            row.add(self._button("Edit route on the map", partial(self.edit_route, target, behaviour, name),
+            row.add(self._button("Edit route on the map", partial(self.routes.edit_route, target, behaviour, name),
                                  width=width - 128, style=S_ACTIVE))
             box.add(row)
             row = gui.UIBoxLayout(vertical=False, space_between=4)
@@ -2480,135 +2478,6 @@ class Studio(InspectorMixin, SoundMixin):
         box.add(row)
         if note:
             box.add(self._label(note, color=C_MUTED, size=9, width=width))
-
-    # ==================================================================== patrol routes
-    def edit_route(self, entity_id: str, behaviour: str, setting: str) -> None:
-        self._flush_fields()
-        self.route = {"entity": entity_id, "behaviour": behaviour, "setting": setting}
-        self.route_sel, self.route_drag, self.place_prefab, self.tool = None, None, None, "select"
-        self.panel = "route"
-        self._rebuild()
-        self._say("Click the map to add points in walking order. Drag a point to move it; click one and press "
-                  "Delete to remove it.")
-
-    def finish_route(self) -> None:
-        self.route, self.route_sel, self.route_drag = None, None, None
-        self.panel = "inspect"
-        self._rebuild()
-        self._say("Route done.")
-
-    def _route_entity(self) -> dict[str, Any] | None:
-        return self._entity(self.route["entity"]) if self.route else None
-
-    def _route_points(self) -> list[tuple[float, float]]:
-        entity = self._route_entity()
-        if entity is None or self.route is None:
-            return []
-        config = (entity.get("behaviour_config") or {}).get(self.route["behaviour"]) or {}
-        return [(float(p["x"]), float(p["y"])) for p in config.get(self.route["setting"]) or []
-                if isinstance(p, dict) and "x" in p and "y" in p]
-
-    def _live_route_points(self) -> list[tuple[float, float]]:
-        points = self._route_points()
-        drag = self.route_drag
-        if drag is not None and drag["index"] < len(points):
-            points[drag["index"]] = drag["to"]
-        return points
-
-    def _set_route(self, points: list[tuple[float, float]], ok: str) -> None:
-        route = self.route
-        if route is None:
-            return
-        value = [{"x": x, "y": y} for x, y in points]
-        self._edit(lambda s: ops.set_behaviour_param(s, route["entity"], route["behaviour"], route["setting"], value), ok)
-
-    def _route_problems(self) -> list[Any]:
-        entity = self._route_entity()
-        if entity is None:
-            return []
-        start = (float(entity.get("x", 0)), float(entity.get("y", 0)))
-        return route_problems(self.project.scene(), start, self._live_route_points(), ignore=entity.get("id"))
-
-    def _route_point_at(self, x: float, y: float) -> int | None:
-        self._apply_camera()
-        for index, point in enumerate(self._live_route_points()):
-            sx, sy = self.window.camera.project(point)[:2]
-            if abs(sx - x) <= 10 and abs(sy - y) <= 10:
-                return index
-        return None
-
-    @staticmethod
-    def _tile_centre(wx: float, wy: float) -> tuple[float, float]:
-        tile = ops.TILE_SIZE
-        return float((wx // tile) * tile + tile / 2), float((wy // tile) * tile + tile / 2)
-
-    def remove_route_point(self) -> None:
-        points, index = self._route_points(), self.route_sel
-        if index is None or index >= len(points):
-            return
-        del points[index]
-        self.route_sel = None
-        self._set_route(points, f"Point {index + 1} removed.")
-
-    def clear_route(self) -> None:
-        self.route_sel = None
-        self._set_route([], "Route cleared.")
-
-    def _route_panel(self, rows: Rows, width: int) -> None:
-        entity = self._route_entity()
-        if entity is None or self.route is None:
-            rows.add(self._label("That object is gone.", color=C_MUTED))
-            rows.add(self._button("Done", self.finish_route, width=80))
-            return
-        info = behaviour_guide.guide(self.route["behaviour"])
-        rows.add(self._label("Route", bold=True, size=12))
-        rows.add(self._label(f"{entity.get('name') or 'Object'}: {info.label}", color=C_MUTED, size=10, width=width))
-        rows.add(self._label("Click the map to add the next point. Drag a point to move it. Click a point, then "
-                             "Delete (or the button) to remove it. It walks them in order, then back to the first.",
-                             color=C_MUTED, size=9, width=width))
-        points = self._route_points()
-        problems = self._route_problems()
-        rows.add(self._label(f"{len(points)} point(s)", size=11))
-        if not points:
-            rows.add(self._label("No points yet: click the map where it should walk.", color=C_WARN, size=10, width=width))
-        elif len(points) < 2:
-            rows.add(self._label("Add at least one more point.", color=C_WARN, size=10, width=width))
-        elif not problems:
-            rows.add(self._label("It can walk this route.", color=C_OK, size=10, width=width))
-        for problem in problems:
-            rows.add(self._label(problem.text, color=C_ERROR, size=10, width=width))
-        half = (width - 6) // 2
-        row = gui.UIBoxLayout(vertical=False, space_between=6)
-        row.add(self._button(f"Remove point {self.route_sel + 1}" if self.route_sel is not None else "Remove point",
-                             self.remove_route_point, width=half, disabled=self.route_sel is None))
-        row.add(self._button("Clear route", self.clear_route, width=half, disabled=not points))
-        rows.add(row)
-        rows.add(self._button("Done", self.finish_route, width=80, style=S_ACTIVE))
-
-    def _draw_route(self) -> None:
-        a = optional_arcade.arcade
-        entity = self._route_entity()
-        if entity is None:
-            return
-        points = self._live_route_points()
-        problems = self._route_problems()
-        bad_points = {p.point for p in problems if p.point is not None}
-        bad_legs = {p.leg for p in problems if p.leg is not None}
-        start = (float(entity.get("x", 0)), float(entity.get("y", 0)))
-        legs: list[tuple[int | None, int]] = ([(None, 0)] if points else []) + [(i, i + 1) for i in range(len(points) - 1)]
-        if len(points) > 2:
-            legs.append((len(points) - 1, 0))
-        for leg in legs:
-            x0, y0 = start if leg[0] is None else points[leg[0]]
-            x1, y1 = points[leg[1]]
-            color = (240, 90, 80) if leg in bad_legs else ((255, 255, 255, 110) if leg[0] is None else (120, 220, 255))
-            a.draw_line(x0, y0, x1, y1, color, (2 if leg[0] is None else 3) / self.zoom)
-        for index, (x, y) in enumerate(points):
-            color = (240, 90, 80) if index in bad_points else (255, 220, 90)
-            a.draw_circle_filled(x, y, 9 / self.zoom, color)
-            if index == self.route_sel:
-                a.draw_circle_outline(x, y, 13 / self.zoom, (255, 255, 255), 2 / self.zoom)
-            self._text(f"route:{index}", str(index + 1), x, y + 12 / self.zoom, (255, 255, 255), 11)
 
     def _set_structured(self, target: str, behaviour: str, name: str, text: str) -> None:
         try:
@@ -2902,7 +2771,7 @@ class Studio(InspectorMixin, SoundMixin):
                  "dlg_order": list(ops.conversation(self._entity(self.selected) or {})["nodes"]) if self.selected else [],
                  "room_doc": self.project.scene() if self.mode == "edit" else None, "light": self.light,
                  "lighting": runtime_snapshot(self.window).get("lighting") if self.mode == "edit" else None,
-                 "route": self._route_dump() if self.panel == "route" and self.mode == "edit" else None}
+                 "route": self.routes.dump() if self.panel == "route" and self.mode == "edit" else None}
         tmp = f"{path}.tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as dump_file:
@@ -2910,12 +2779,6 @@ class Studio(InspectorMixin, SoundMixin):
             os.replace(tmp, path)
         except OSError:
             pass  # a test is reading the file right now; the next dump will land
-
-    def _route_dump(self) -> dict[str, Any]:
-        points = self._live_route_points()
-        return {"points": [list(p) for p in points],
-                "screen": [list(self.window.camera.project(p)[:2]) for p in points], "selected": self.route_sel,
-                "problems": [{"kind": p.kind, "text": p.text, "point": p.point, "leg": p.leg} for p in self._route_problems()]}
 
     def _text(self, key: str, text: str, x: float, y: float, color: tuple[int, int, int], size: int = 10) -> None:
         label = self._labels.get(key)
@@ -3107,7 +2970,7 @@ class Studio(InspectorMixin, SoundMixin):
             if eid == self.selected:
                 a.draw_lrbt_rectangle_outline(cx - w / 2 - 3, cx + w / 2 + 3, cy - h / 2 - 3, cy + h / 2 + 3, C_SELECT, 2)
         if self.panel == "route" and self.mode == "edit":
-            self._draw_route()
+            self.routes.draw()
         if self.panel == "lighting" and self.mode == "edit":
             self._draw_lights()
         for handle in self._handles():
@@ -3392,13 +3255,13 @@ class Studio(InspectorMixin, SoundMixin):
             # Typing with no box chosen went nowhere (and W A S D moved the view): say how to type.
             self._say("To type, click a box first. (W A S D and the arrow keys move the view.)", ok=False)
         elif symbol == k.DELETE and self.panel == "route":
-            self.remove_route_point()
+            self.routes.remove_route_point()
         elif symbol == k.DELETE:
             self.delete_selected()
         elif symbol == k.ESCAPE and self.modal is not None:
             self._close_choice("cancel")
         elif symbol == k.ESCAPE and self.panel == "route":
-            self.finish_route()
+            self.routes.finish_route()
         elif symbol == k.ESCAPE:
             self.menu, self.place_prefab, self.stroke, self.sheet_drag = None, None, None, None
             if self.panel == "preview":
@@ -3534,16 +3397,8 @@ class Studio(InspectorMixin, SoundMixin):
         elif button == optional_arcade.arcade.MOUSE_BUTTON_RIGHT:
             self._open_menu(x, y, wx, wy)
         elif button == optional_arcade.arcade.MOUSE_BUTTON_LEFT:
-            if self.panel == "route" and self.route is not None:
-                index = self._route_point_at(x, y)
-                if index is not None:  # pick it up (a click without moving just selects it)
-                    self.route_sel = index
-                    self.route_drag = {"index": index, "to": self._live_route_points()[index], "moved": False}
-                    self._rebuild()
-                else:
-                    points = self._route_points() + [self._tile_centre(wx, wy)]
-                    self.route_sel = len(points) - 1
-                    self._set_route(points, f"Point {len(points)} added.")
+            if self.panel == "route" and self.routes.route is not None:
+                self.routes.press(x, y, wx, wy)
                 return True
             if self.tool in ("paint", "erase"):
                 # Map tools never select or move objects, so painting can't drag an NPC away.
@@ -3615,10 +3470,8 @@ class Studio(InspectorMixin, SoundMixin):
             if cell is not None:
                 self.stroke["cells"].extend(_line_cells(self.stroke["last"], cell)[1:])
                 self.stroke["last"] = cell
-        elif self.route_drag is not None:
-            to = self._tile_centre(*self._to_world(x, y))
-            if to != self.route_drag["to"]:
-                self.route_drag.update(to=to, moved=True)
+        elif self.routes.route_drag is not None:
+            self.routes.drag_to(x, y)
         elif self.handle_drag is not None:
             self.handle_drag["moved"] = True
             self._drag_handle(*self._to_world(x, y))
@@ -3665,12 +3518,8 @@ class Studio(InspectorMixin, SoundMixin):
                 self.stroke["anchor"] = (min(start[0], end[0]), min(start[1], end[1]))
             self._commit_stroke()
             return True
-        if self.route_drag is not None:
-            moving, self.route_drag = self.route_drag, None
-            if moving["moved"]:
-                points = self._route_points()
-                points[moving["index"]] = moving["to"]
-                self._set_route(points, f"Point {moving['index'] + 1} moved.")
+        if self.routes.route_drag is not None:
+            self.routes.release()
             return True
         if self.handle_drag is not None:
             self._commit_handle()
