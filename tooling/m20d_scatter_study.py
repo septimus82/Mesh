@@ -392,7 +392,7 @@ def studio(out: Path) -> dict[str, Any]:
         d.advance(2)
         d.button("Hills")
         d.advance(2)
-        if view.sculpt is None:
+        if view.brush.sculpt is None:
             d.button("Scatter")
         m20c._look_at(d, 13.0, 5.5, 27.0)
         report["room_change_mid_stroke"] = unchanged()
@@ -436,7 +436,7 @@ def studio(out: Path) -> dict[str, Any]:
         d.window.dispatch_event("on_deactivate")
         held = _count(view)
         d.advance(10)
-        report["focus_lost_mid_stroke"] = {"stroke_ended": view.stroke is None,
+        report["focus_lost_mid_stroke"] = {"stroke_ended": view.brush.stroke is None,
                                            "undo_steps_added": len(s.project._undo) - undo_n,
                                            "no_more_after": _count(view) == held}
         d.key(k.Z, k.MOD_CTRL)
@@ -453,15 +453,15 @@ def studio(out: Path) -> dict[str, Any]:
         d.window.dispatch_event("on_key_release", k.LSHIFT, 0)
         report["thin_and_remove"] = {"before": n0, "after_ctrl_thin": n1, "after_shift_remove": _count(view)}
         # rules: grass off (only on earth: the path), so the meadow lands nowhere off the path
-        view.set_scatter_rule(collection="Deadfall")  # (dry grass, branches and stones: they lie on paths too)
-        view.set_scatter_rule(on=("earth",))  # (the path only)
+        view.brush.set_scatter_rule(collection="Deadfall")  # (dry grass, branches and stones: they lie on paths too)
+        view.brush.set_scatter_rule(on=("earth",))  # (the path only)
         before_rows = {(n, tuple(r)) for n, rows in _rows(view).items() for r in rows}
         m20b._stroke(d, m20c._on_ground(d, m20c.EARTH_PATH[2:6], 0.1))  # (along the path)
         new = [r for n, rows in _rows(view).items() for r in rows if (n, tuple(r)) not in before_rows]
-        report["materials_only_earth"] = {"on": list(view.sculpt["on"]), "added": len(new),
+        report["materials_only_earth"] = {"on": list(view.brush.sculpt["on"]), "added": len(new),
                                           "all_on_earth": bool(new) and all(
                                               view.renderer.terrain.material_at(x, y) == "earth" for x, y, _t, _s in new)}
-        view.set_scatter_rule(collection="Pond edge")
+        view.brush.set_scatter_rule(collection="Pond edge")
         bx, by, br, _d = m20a.BASIN
         m20c._look_at(d, bx, by, 16.0)
         m20b._stroke(d, m20c._on_ground(d, [(bx - br * 0.6, by + 0.5), (bx, by + br * 0.6)], 0.1))
@@ -476,17 +476,17 @@ def studio(out: Path) -> dict[str, Any]:
                     wet.add(name)
         report["out_of_water"] = {"in_water": sorted(wet), "message": s.message}
         d.picture(out / "scatter_pond.png")
-        view.set_scatter_rule(collection="Boulder")
+        view.brush.set_scatter_rule(collection="Boulder")
         start = s.project.scene("hills")["entities"]
         report["room_at_boulder"] = s.project.current
         player = next(e for e in start if e.get("prefab_id") == "player" or e.get("tag") == "player")
         m20c._look_at(d, player["x"] / PX, player["y"] / PX, 14.0)
         spot = (player["x"] / PX + 0.6, player["y"] / PX)
-        view.set_sculpt(radius=56.0)
+        view.brush.set_sculpt(radius=56.0)
         d.window.dispatch_event("on_key_press", k.LSHIFT, 0)  # (clear round the spot first, as a creator would)
         m20b._stroke(d, m20c._on_ground(d, [spot], 0.1))
         d.window.dispatch_event("on_key_release", k.LSHIFT, 0)
-        view.set_sculpt(density=2.0, radius=24.0, avoid_structures=False)  # (the creator overrides the keep-clear)
+        view.brush.set_sculpt(density=2.0, radius=24.0, avoid_structures=False)  # (the creator overrides the keep-clear)
         m20b._stroke(d, m20c._on_ground(d, [spot], 0.1))
         report["boulder_on_the_player_start"] = {"message": s.message, "warned": "In the way" in s.message}
         d.picture(out / "scatter_boulder_warning.png")

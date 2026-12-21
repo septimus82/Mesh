@@ -246,7 +246,7 @@ def studio(out: Path) -> dict[str, Any]:
         d.advance(2)
         d.button("Hills")
         d.advance(2)
-        if view.sculpt is None:
+        if view.brush.sculpt is None:
             d.button("Paint")
         _look_at(d, 12.0, 6.0, 30.0)
         report["room_change_mid_stroke"] = unchanged()
@@ -278,7 +278,7 @@ def studio(out: Path) -> dict[str, Any]:
         d.window.dispatch_event("on_deactivate")
         held = _paint(s.project)
         d.advance(20)
-        report["focus_lost_mid_stroke"] = {"stroke_ended": view.stroke is None,
+        report["focus_lost_mid_stroke"] = {"stroke_ended": view.brush.stroke is None,
                                            "undo_steps_added": len(s.project._undo) - undo_n,
                                            "paints_no_more": _paint(s.project) == held and _whole(
                                                view.renderer.terrain.paint, view.renderer.terrain) == _whole(
@@ -295,10 +295,10 @@ def studio(out: Path) -> dict[str, Any]:
         d.window.dispatch_event("on_key_press", k.LALT, 0)
         d.click(*d.screen(_on_ground(d, [(9.2, 4.4)])[0]))
         d.window.dispatch_event("on_key_release", k.LALT, 0)
-        picked = view.sculpt["material"]
-        r0 = view.sculpt["radius"]
+        picked = view.brush.sculpt["material"]
+        r0 = view.brush.sculpt["radius"]
         d.key(k.BRACKETRIGHT)
-        r1 = view.sculpt["radius"]
+        r1 = view.brush.sculpt["radius"]
         d.key(k.BRACKETLEFT)
         undo_e = len(s.project._undo)
         d.button("Soft")  # (soft already: no edit, no undo step)
@@ -307,11 +307,11 @@ def studio(out: Path) -> dict[str, Any]:
         hard = view.renderer.terrain.edges
         d.picture(out / "studio_paint_controls.png")
         d.key(k.Z, k.MOD_CTRL)
-        report["controls"] = {"alt_click_picked": picked, "radius_px": [r0, r1, view.sculpt["radius"]],
+        report["controls"] = {"alt_click_picked": picked, "radius_px": [r0, r1, view.brush.sculpt["radius"]],
                               "hard_edges": hard, "edges_one_undo_step": len(s.project._undo) == undo_e,
                               "soft_when_soft_adds_undo_steps": soft_again,
                               "edges_after_undo": view.renderer.terrain.edges}
-        if view.sculpt is None:
+        if view.brush.sculpt is None:
             d.button("Paint")
         # the rest of the study room, painted in Studio: stone up the ramp and over the cliff, mud by the pond
         x0, x1, y0, _y1, _h = m20a.TERRACE
@@ -511,7 +511,7 @@ def scale(out: Path) -> dict[str, Any]:
                     return original_reload(*a, **kw)
 
                 s._reload = counted
-                view.set_sculpt(radius=16.0 * PX, material="mud")  # (the panel's "Mud" can be shadowed by an
+                view.brush.set_sculpt(radius=16.0 * PX, material="mud")  # (the panel's "Mud" can be shadowed by an
                 # object of that name further down, which the driver may click instead)
                 point = _on_ground(d, [(cx, cy)])[0]
                 held = []

@@ -532,7 +532,7 @@ def studio(out: Path) -> dict[str, Any]:
         d.window.dispatch_event("on_mouse_motion", *at, 0, 0)
         d.advance(2)
         view = d.studio.hd2d
-        report["cursor_on_the_ground_m"] = [round(v, 2) for v in view.sculpt_at] if view.sculpt_at else None
+        report["cursor_on_the_ground_m"] = [round(v, 2) for v in view.brush.sculpt_at] if view.brush.sculpt_at else None
         d.picture(out / "studio_1_brush.png")
         for _ in range(4):  # (Stage 20B: held a moment each, as strength now goes by time; one undo step each)
             d.drag(at, at, steps=30)

@@ -111,14 +111,14 @@ def creator(out: Path) -> dict[str, Any]:
         steps["terrain"] = {"sculpt_paint_scatter_in_view": all(_shown(d, t) for t in ("Sculpt", "Paint", "Scatter"))}
         d.picture(pics / "creator_terrain_1280x720.png")
         _click(d, "Paint")
-        steps["paint"] = {"tool": (studio.hd2d.sculpt or {}).get("tool"), "materials_in_view": _shown(d, "Earth")}
+        steps["paint"] = {"tool": (studio.hd2d.brush.sculpt or {}).get("tool"), "materials_in_view": _shown(d, "Earth")}
         d.picture(pics / "creator_paint_1280x720.png")
         _click(d, "Scatter")
-        steps["scatter"] = {"tool": (studio.hd2d.sculpt or {}).get("tool"), "meadow_in_view": _shown(d, "Meadow")}
+        steps["scatter"] = {"tool": (studio.hd2d.brush.sculpt or {}).get("tool"), "meadow_in_view": _shown(d, "Meadow")}
         d.picture(pics / "creator_scatter_1280x720.png")
         _click(d, "Objects")
         steps["objects"] = {"person_in_view": _shown(d, "Person"), "models_in_view": _shown(d, "Models..."),
-                            "scatter_still_armed": (studio.hd2d.sculpt or {}).get("tool") == "scatter"}
+                            "scatter_still_armed": (studio.hd2d.brush.sculpt or {}).get("tool") == "scatter"}
         _click(d, "Environment")
         steps["environment"] = {"camera_and_sun": _shown(d, "Camera and sun..."), "lighting": _shown(d, "Lighting..."),
                                 "wind": _shown(d, "Calm")}
@@ -285,7 +285,7 @@ def safety(out: Path) -> dict[str, Any]:
         d.advance(2)
         d.button("Terrain")
         d.button("Scatter")
-        radius_before = (studio.hd2d.sculpt or {}).get("radius")
+        radius_before = (studio.hd2d.brush.sculpt or {}).get("radius")
         _type_and_leave(d, "scatter_radius", "big")
         d._click_text("Objects")
         d.advance(2)
@@ -296,13 +296,13 @@ def safety(out: Path) -> dict[str, Any]:
         d.advance(2)
         report["category_refused"] = {"after_switch": switched, "after_save": saved,
                                       "back_on_terrain": _box(d, "scatter_radius"),
-                                      "radius": [radius_before, (studio.hd2d.sculpt or {}).get("radius")]}
+                                      "radius": [radius_before, (studio.hd2d.brush.sculpt or {}).get("radius")]}
         put_back("scatter_radius")
         # (a valid one: switching goes on, the value taken)
         _type_and_leave(d, "scatter_radius", "3")
         d._click_text("Objects")
         d.advance(2)
-        report["category_valid"] = {"left_tab": studio.left_tab, "radius": (studio.hd2d.sculpt or {}).get("radius")}
+        report["category_valid"] = {"left_tab": studio.left_tab, "radius": (studio.hd2d.brush.sculpt or {}).get("radius")}
         d._click_text("Rooms")
         # 3. the window resized with a changed, uncommitted name; then a refused one
         for case, text in (("resize_refused", "   "), ("resize_valid", "Elder Birch")):  # (the refused first: Esc
