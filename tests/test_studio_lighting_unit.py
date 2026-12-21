@@ -245,3 +245,19 @@ def test_the_lighting_state_and_methods_have_one_owner() -> None:
                     and node.value.id in ("self", "studio")) or (isinstance(node, ast.FunctionDef) and node.name in MOVED):
                 found.append(f"{path.name}:{node.lineno} {getattr(node, 'attr', None) or getattr(node, 'name', '')}")
     assert found == [], f"the lighting editor's members outside engine.studio_lighting (use Studio.lighting): {found}"
+
+
+def test_brighter_lifts_a_black_room_light(monkeypatch: pytest.MonkeyPatch) -> None:
+    """REVIEW_982 L4: Brighter from a black room light (0, 0, 0) gives some light; x1.4 of 0 would stay black."""
+    fake = _studio(ops.set_room_lighting(_room((100.0, 100.0)), ambient=[0, 0, 0]))
+    _press(fake, monkeypatch, "Brighter")
+    assert fake.edits == ["Room light changed."]
+    assert fake.scene["settings"]["lighting_ambient_color"] == [6, 6, 6, 255]  # (each channel from at least 4: x1.4)
+
+
+def test_arming_a_light_lets_go_of_the_selected_one() -> None:
+    """REVIEW_982 L5: "+ Add light" from a selected light: the next click places a new one, so none stays selected."""
+    fake = _studio(_room((100.0, 100.0)))
+    fake.lighting.light = 0
+    fake.lighting.arm_light()
+    assert (fake.tool, fake.place_prefab, fake.lighting.light) == ("light", None, None)

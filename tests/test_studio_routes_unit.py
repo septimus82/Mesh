@@ -181,3 +181,34 @@ def test_nothing_outside_the_editor_s_methods_can_reach_studio() -> None:
     assert all(isinstance(n, ast.FunctionDef) for n in cls.body), [ast.unparse(n)[:60] for n in cls.body
                                                                     if not isinstance(n, ast.FunctionDef)]
     assert {ast.unparse(d) for n in cls.body if isinstance(n, ast.FunctionDef) for d in n.decorator_list} == {"staticmethod"}
+
+
+def _busy(fake: SimpleNamespace) -> Any:
+    """Studio's own "is the person in the middle of something" check (an AI may not start a play-test then), on the fake."""
+    from engine.studio import Studio
+
+    fake.__dict__.update(_closing=False, _held=False, drag=None, handle_drag=None)
+    fake.hd2d.drag, fake.hd2d.river = None, SimpleNamespace(gesture=None, draft=None)
+    return Studio._busy_for_ai.__get__(fake)
+
+
+def test_an_ai_waits_while_a_route_point_is_being_dragged() -> None:
+    """REVIEW_978 P3-2 (R5): a waypoint picked up counts as dragging for Studio._busy_for_ai."""
+    fake = _studio([{"x": 48.0, "y": 80.0}])
+    busy = _busy(fake)
+    assert busy() == ""
+    fake.routes.press(48, 80, 48.0, 80.0)  # point 1 picked up
+    assert busy() == "The person is in the middle of dragging or painting."
+    fake.routes.release()
+    assert busy() == ""
+
+
+def test_finishing_the_route_mid_drag_lets_go_of_the_point() -> None:
+    """REVIEW_978 P3-2 (R6): Esc / Done while a point is held ends the drag too, and saves nothing."""
+    fake = _studio([{"x": 48.0, "y": 80.0}])
+    busy = _busy(fake)
+    fake.routes.press(48, 80, 48.0, 80.0)
+    fake.routes.drag_to(150, 150)
+    fake.routes.finish_route()
+    assert (fake.routes.route, fake.routes.route_sel, fake.routes.route_drag) == (None, None, None)
+    assert busy() == "" and fake.edits == [] and _saved(fake) == [{"x": 48.0, "y": 80.0}]
