@@ -49,7 +49,8 @@ def _studio(points: list[dict[str, float]]) -> SimpleNamespace:
                            place_prefab=None, tool="select", window=SimpleNamespace(camera=_Camera()),
                            # what Studio's handlers read before a route click, drag or key reaches the editor
                            mode="edit", modal=None, menu=None, panning=False, mouse=(0, 0), sheet_drag=None, stroke=None,
-                           _fields=[], keys=set(), hd2d=SimpleNamespace(active=False, dragging=False, stroke=None))
+                           _fields=[], keys=set(), hd2d=SimpleNamespace(active=False, dragging=False,
+                                                                brush=SimpleNamespace(stroke=None)))
     fake.project = SimpleNamespace(scene=lambda: fake.scene)
     fake._entity = lambda eid: next((e for e in fake.scene["entities"] if e.get("id") == eid), None)
     fake._apply_camera = fake._flush_fields = lambda: None
