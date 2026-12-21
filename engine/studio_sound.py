@@ -24,6 +24,7 @@ import engine.project_ops as ops
 from engine.studio_ui import C_ERROR, C_MUTED, C_OK, S_ACTIVE, S_BUTTON, ask_path, gui
 
 if TYPE_CHECKING:
+    from engine.studio_hd2d import Hd2dView
     from engine.studio_project import Project
 
 PX = 32.0  # px a metre (a tile)
@@ -41,7 +42,7 @@ class SoundMixin:
         selected: str | None
         place_prefab: dict[str, Any] | None
         zoom: float
-        hd2d: Any
+        hd2d: Hd2dView
         window: Any
         tab: str
 
