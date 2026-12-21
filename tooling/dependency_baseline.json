@@ -177,10 +177,6 @@
    "engine.runtime_only.entry"
   ],
   [
-   "engine.studio",
-   "engine.studio_hd2d"
-  ],
-  [
    "mesh_net.characters",
    "mesh_net.owed"
   ]
@@ -395,10 +391,6 @@
   [
    "engine.runtime_only",
    "engine.runtime_only.entry"
-  ],
-  [
-   "engine.studio",
-   "engine.studio_hd2d"
   ],
   [
    "mesh_net.characters",

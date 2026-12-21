@@ -70,7 +70,9 @@ from engine.studio_ui import (
     gui,
     make_button,
     set_app_icon,
+    snap_to_grid,
 )
+from engine.studio_ui import GRID as GRID  # re-exported: Studio's object grid lives in studio_ui
 from engine.window_pause import set_paused
 from engine.world_controller import WorldController
 
@@ -80,7 +82,6 @@ TABS_H = 2 * 32 + 8  # the left panel's category tabs: two rows
 # The left panel's categories (Milestone 23A): (key, title). Each shows its own tools, nothing else's.
 LEFT_TABS = (("rooms", "Rooms"), ("terrain", "Terrain"), ("objects", "Objects"), ("environment", "Environment"),
              ("audio", "Audio"))
-GRID = 16
 PAN_SPEED = 600.0
 MAX_PICKER_ROWS = 10
 SHEET_W = LEFT_W - 20  # the tile palette's width
@@ -108,8 +109,7 @@ def _water_settings(water: dict[str, Any]) -> Any:
         return water_mod.PRESETS.get(str(water.get("preset")), water_mod.PRESETS["puddle"])
 
 
-def _snap(value: float) -> float:
-    return float(round(value / GRID) * GRID)
+_snap = snap_to_grid  # Studio's object grid (engine.studio_ui); the same function
 
 
 def _line_cells(a: tuple[int, int], b: tuple[int, int]) -> list[tuple[int, int]]:
