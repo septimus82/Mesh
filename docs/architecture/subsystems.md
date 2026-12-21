@@ -224,8 +224,7 @@ lives and who owns each decision.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 3 (TD4: `engine.route_check`,
   `engine.runtime_probe`, `engine.runtime_diagnose`).
 - **Known split ownership:** HD-2D placement maths (`engine.studio_hd2d` repeats the renderer's billboard stretch, T3b);
-  key handling of its own (`engine.studio.Studio.on_key_press`, outside the binding tables, see `input`); an ad-hoc
-  player check (TD2-S5 residual).
+  and key handling of its own (`engine.studio.Studio.on_key_press`, outside the binding tables, see `input`).
 - **Do not:**
   - read `window.paused` as "the player paused": Studio sets it while editing, and 12 files in 7 subsystems write it
     (T2b gives it one setter);

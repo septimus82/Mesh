@@ -2563,7 +2563,7 @@ class Studio(InspectorMixin, SoundMixin):
             if "Dialogue" in ops.entity_behaviours(entity) or entity.get("tag") == "npc":
                 items.append(("Edit what they say", self._edit_what_they_say))
             items.append(("Add behaviour...", self._open_picker))
-            if entity.get("tag") != "player":
+            if not is_player_payload(entity):
                 items.append(("Copy", self.copy_selected))
             items.append(("Delete", self.delete_selected))
         else:
