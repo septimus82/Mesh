@@ -35,6 +35,11 @@ UNITS: dict[str, tuple[str, tuple[str, str], dict[str, frozenset[str]]]] = {
         "view": frozenset({"_button", "_new_world", "ground_changed", "ground_hit", "refresh_buried", "renderer", "river",
                            "timings"}),
     }),
+    "engine/studio_lighting.py": ("LightingEditor", ("engine/studio.py", "Studio"), {
+        "studio": frozenset({"_button", "_edit", "_field", "_flush_fields", "_label", "_labeled", "_rebuild", "_say",
+                             "_text", "_toggle", "_toggle_expand", "expanded", "handle_drag", "hd2d", "panel",
+                             "place_prefab", "project", "selected", "tool", "window", "zoom"}),
+    }),
     "engine/studio_models.py": ("ModelLibrary", ("engine/studio_hd2d.py", "Hd2dView"), {
         "studio": frozenset({"_button", "_field", "_flush_fields", "_images", "_label", "_labeled", "_rebuild",
                              "_reload", "_say", "_textures", "_thumbs", "panel", "panel_scroll", "project", "window"}),
