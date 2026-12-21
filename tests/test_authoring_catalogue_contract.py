@@ -10,7 +10,8 @@ and the HD-2D starter village, those that mention a scene or a world). A writer 
 found by this scan.
 
 Owner D4 added three operations only (``add_hd2d_room``, ``share_player``, ``set_start_room``): no further ones.
-Moving Studio's ``_edit`` onto ``authoring.apply`` is a separate task (T3d)."""
+Studio keeps ``Project.edit_scene`` (owner Q2, T3d); tests/test_studio_edits_contract.py checks that every op
+it runs is an authoring op."""
 
 from __future__ import annotations
 
@@ -27,7 +28,9 @@ pytestmark = pytest.mark.fast
 ROOT = Path(__file__).resolve().parents[1]
 APPLY = "authoring.apply"
 READS = "read-only or session plumbing (changes no project file)"
-STUDIO = "legacy: Studio's _edit calls Project.edit_scene directly (moves onto authoring.apply in T3d)"
+STUDIO = ("legacy: Studio's person-driven edits run catalogue ops directly through Project.edit_scene (same op "
+          "functions, validation and undo; no ChangeError, pins or batch); every op it runs is an authoring op "
+          "(test_studio_edits_contract)")
 IMPORT = "legacy: imports a file into the project, by a person in Studio (authoring changes can't add files)"
 AIOPS = "legacy: AIOps (apply_ops / MCP) edits one file by path, also in folders that are no Studio project"
 SCENE_CLI = "legacy: `mesh scene ...` command edits one scene file by path (not a Studio project's rooms)"
