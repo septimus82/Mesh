@@ -22,7 +22,8 @@ REPO = Path(__file__).resolve().parents[1]
 PLAYERS = {  # the canonical rule's variants (test_player_identity_contract.ONE), the id without "player" in it
     "tag player": {"id": "hero", "tag": "player"},
     "tag Player": {"id": "hero", "tag": "Player"},
-    "tags [player]": {"id": "hero", "tags": ["player"], "behaviours": ["PlayerController"]},
+    "tags [player]": {"id": "hero", "tags": ["player"]},  # (the tags marking alone: REVIEW_977 P3-1)
+    "tags [Player]": {"id": "hero", "tags": ["Player"]},
     "prefab_id player only": {"id": "hero", "prefab_id": "player"},
     "PlayerController only": {"id": "hero", "behaviours": ["PlayerController"]},
 }
@@ -77,8 +78,8 @@ def test_the_menu_still_offers_copy_for_anything_else(variant: str) -> None:
 # The "!=" forms of TD2-S5's AD_HOC grep (its "==" forms, negated).
 AD_HOC_NOT = re.compile(r'(tag|mesh_tag)\W*!=\W*"player"|\.lower\(\) != "player"|"mesh_tag", (""|None)\) != "player"')
 HOME = {"engine/player_identity.py"}
-# Recorded residuals outside PR-D2's slice (follow-up D2-F1 in T3d defects.md): solid-object checks that skip a
-# lowercase-tagged player only. Exact: a fixed site must leave this list.
+# Sites allowed to keep a negated player rule of their own: none (D2-F1's two were fixed in #983). A site the scan
+# finds is fixed to ask engine.player_identity, not listed here.
 KNOWN: set[tuple[str, str]] = set()
 
 

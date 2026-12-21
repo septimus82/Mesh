@@ -196,3 +196,29 @@ def test_the_views_models_button_opens_the_library() -> None:
                            _button=lambda text, action, tip, **kw: made.append((text, action)))
     Hd2dView.models_button(view, Rows(), 200)  # type: ignore[arg-type]
     assert made == [("Models...", library.open_models)]
+
+
+def test_opening_models_reads_the_catalogue_again(library: studio_models.ModelLibrary) -> None:
+    """REVIEW_979 B1: "Models..." reads the catalogue again: a model imported since (by an AI tool, by hand) is listed."""
+    root = Path(library.studio.project.root)
+    catalog.import_model(root, COTTAGE)
+    library.open_models()
+    assert [a.id for a in library.models()] == ["cottage"]
+    catalog.import_model(root, STAIRS)
+    assert [a.id for a in library.models()] == ["cottage"], "read once per visit"
+    library.open_models()  # closed ...
+    library.open_models()  # ... and opened again
+    assert sorted(a.id for a in library.models()) == ["cottage", "stairs"]
+
+
+def test_place_in_scene_uses_the_model_s_default_turn_and_scale(library: studio_models.ModelLibrary) -> None:
+    """REVIEW_979 B2: the model follows the mouse turned and scaled as its catalogue entry says."""
+    root = Path(library.studio.project.root)
+    catalog.import_model(root, STAIRS)
+    catalog.set_properties(root, "stairs", rotation=90, scale=2.5)
+    library.open_models()
+    library.choose_model("stairs")
+    rows = Rows()
+    library.models_panel(rows, 300)
+    _button(rows, "Place in scene").action()
+    assert library.view.placed == [("assets/models/stairs.glb", 90.0, 2.5)]  # type: ignore[attr-defined]

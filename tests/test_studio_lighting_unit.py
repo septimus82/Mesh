@@ -12,7 +12,7 @@ window), so each row's text and the action behind each button can be read and ru
 - The panel says what the room does with each light: in an HD-2D room the shadow maps in use, who gets none, and the
   lamp's own note; its Brighter / Dimmer steps and its height (metres) are one edit each. In a 2D room, switching the
   lighting on gives a room with no room light of its own the "Night" one; a flicker preset is one edit.
-- The editor's state and methods have one owner; nothing in its module but its own methods reaches Studio.
+- The editor's state and methods have one owner (how its module reaches Studio: tests/test_studio_units.py).
 """
 
 from __future__ import annotations
@@ -220,11 +220,12 @@ def test_deleting_a_light_lets_go_of_it_when_others_follow_it(monkeypatch: pytes
     assert [light["x"] for light in ops.lights(fake.scene)] == [300.0]
 
 
-def test_engine_studio_keeps_the_lighting_helpers_as_the_same_objects() -> None:
+def test_the_lighting_helpers_have_one_home() -> None:
+    """engine.studio no longer re-exports them (REVIEW_982 P3-3): their importers use engine.studio_lighting."""
     import engine.studio as studio
 
     for name in ("_brighter", "_dimmer", "HD2D_SHADOW_NOTES", "HD2D_SHADOW_TAGS", "hd2d_shadow_summary"):
-        assert getattr(studio, name) is getattr(studio_lighting, name), name
+        assert hasattr(studio_lighting, name) and not hasattr(studio, name), name
 
 
 MOVED = {"light", "open_lighting", "_room_settings", "_lit", "set_room_lighting", "_shift_ambient", "arm_light",
@@ -247,42 +248,17 @@ def test_the_lighting_state_and_methods_have_one_owner() -> None:
     assert found == [], f"the lighting editor's members outside engine.studio_lighting (use Studio.lighting): {found}"
 
 
-def _findings(tree: ast.Module) -> list[str]:
-    """A ``.studio`` reached from anything but the editor's own ``self``, anywhere in the module, or anything in the
-    class body but a plain method: a module-level helper, a class-level attribute or a helper nested in a method given
-    the editor would reach Studio's members unseen by tests/test_studio_units.py (REVIEW_979 P3-2, REVIEW_978 P3-1)."""
-    out: list[str] = []
-    for node in tree.body:
-        if isinstance(node, ast.ClassDef):
-            out += [f"{node.name}:{item.lineno}: only plain methods in the class body" for item in node.body
-                    if not isinstance(item, ast.FunctionDef) or item.decorator_list]
-    methods = {id(m) for c in tree.body if isinstance(c, ast.ClassDef) for m in c.body}
-    for fn in ast.walk(tree):
-        if isinstance(fn, (ast.FunctionDef, ast.Lambda)) and id(fn) not in methods and "self" in {
-                a.arg for a in fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs}:
-            out.append(f"{getattr(fn, 'name', 'lambda')}:{fn.lineno}: a parameter named self outside the editor's methods")
-    out += [f"{n.lineno}: {ast.unparse(n)}" for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == "studio"
-            and not (isinstance(n.value, ast.Name) and n.value.id == "self")]
-    return out
+def test_brighter_lifts_a_black_room_light(monkeypatch: pytest.MonkeyPatch) -> None:
+    """REVIEW_982 L4: Brighter from a black room light (0, 0, 0) gives some light; x1.4 of 0 would stay black."""
+    fake = _studio(ops.set_room_lighting(_room((100.0, 100.0)), ambient=[0, 0, 0]))
+    _press(fake, monkeypatch, "Brighter")
+    assert fake.edits == ["Room light changed."]
+    assert fake.scene["settings"]["lighting_ambient_color"] == [6, 6, 6, 255]  # (each channel from at least 4: x1.4)
 
 
-def test_nothing_but_the_editor_s_own_methods_reaches_studio() -> None:
-    assert _findings(ast.parse(MODULE.read_text(encoding="utf-8"))) == []
-
-
-@pytest.mark.parametrize("planted", [
-    "def _zoom_of(editor):\n    return editor.studio.zoom\n",  # a module-level helper given the editor
-    "def _zoom_of(self):\n    return self.studio.zoom\n",
-])
-def test_the_reach_check_sees_a_helper_outside_the_methods(planted: str) -> None:
-    assert _findings(ast.parse(MODULE.read_text(encoding="utf-8") + "\n\n" + planted))
-
-
-def test_the_reach_check_sees_a_class_attribute_and_a_nested_helper() -> None:
-    source = MODULE.read_text(encoding="utf-8")
-    prop = source.replace("    def open_lighting(", "    zoom = property(lambda self: self.studio.zoom)\n\n    def open_lighting(", 1)
-    nested = source.replace("        third, fifth = (width - 8) // 3, (width - 16) // 5",
-                            "        def _of(editor: Any) -> Any:\n            return editor.studio.zoom\n\n"
-                            "        third, fifth = (width - 8) // 3, (width - 16) // 5", 1)
-    assert prop != source and nested != source
-    assert _findings(ast.parse(prop)) and _findings(ast.parse(nested))
+def test_arming_a_light_lets_go_of_the_selected_one() -> None:
+    """REVIEW_982 L5: "+ Add light" from a selected light: the next click places a new one, so none stays selected."""
+    fake = _studio(_room((100.0, 100.0)))
+    fake.lighting.light = 0
+    fake.lighting.arm_light()
+    assert (fake.tool, fake.place_prefab, fake.lighting.light) == ("light", None, None)

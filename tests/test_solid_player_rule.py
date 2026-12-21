@@ -48,3 +48,11 @@ def test_a_solid_player_is_no_obstacle(variant: str) -> None:
 @pytest.mark.parametrize("variant", sorted(NOT_PLAYERS))
 def test_a_solid_non_player_still_blocks(variant: str) -> None:
     assert _blocks(_room(NOT_PLAYERS[variant])) == (True, True), variant
+
+
+@pytest.mark.parametrize("variant", sorted(NOT_PLAYERS))
+def test_a_non_solid_object_is_never_an_obstacle(variant: str) -> None:
+    """REVIEW_983 P3-1 (N4, N5): both checks ask ``solid`` first; an object that isn't solid blocks neither."""
+    scene = _room(NOT_PLAYERS[variant])
+    scene["entities"][0]["solid"] = False
+    assert _blocks(scene) == (False, False), variant

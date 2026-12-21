@@ -91,7 +91,7 @@ def test_brightness_is_validated_and_drawn_as_written() -> None:
 
 
 def test_dimmer_and_brighter_steps_at_the_bounds() -> None:
-    from engine.studio import _brighter, _dimmer
+    from engine.studio_lighting import _brighter, _dimmer
 
     assert _dimmer(1.6) == 1.28 and _dimmer(0.0625) == 0.05
     assert _dimmer(0.06) == 0.05 and _dimmer(0.05) == 0.0  # (the smallest step: to 0, not stuck at 0.05)
@@ -142,7 +142,7 @@ def test_with_the_rooms_shadows_off_no_light_has_a_shadow_map() -> None:
 
 
 def test_studio_says_the_rooms_shadows_are_off() -> None:
-    from engine.studio import HD2D_SHADOW_NOTES, hd2d_shadow_summary
+    from engine.studio_lighting import HD2D_SHADOW_NOTES, hd2d_shadow_summary
 
     statuses = [S.AMBIENT, S.ROOM_SHADOWS_OFF, S.ROOM_SHADOWS_OFF]
     assert hd2d_shadow_summary(statuses, room_shadows=False) == ("Shadows are off in this room: every light shines "
