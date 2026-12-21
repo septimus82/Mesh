@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import importlib
 import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from engine import content_integrity
 from engine.log_utils import normalize_path
 
 logger = logging.getLogger(__name__)
@@ -184,9 +184,7 @@ def _build_legacy_report(
 
 
 def _run_content_integrity_audit(project_root: Path) -> Any:
-    module = importlib.import_module("mesh_cli.content_integrity")
-    run_fn = getattr(module, "run_content_audit")
-    return run_fn(project_root)
+    return content_integrity.run_content_audit(project_root)
 
 
 @dataclass(slots=True)
