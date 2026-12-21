@@ -218,7 +218,9 @@ lives and who owns each decision.
 - **Owns:** the visual editor: a handler layer pushed onto the `GameWindow`, editing a `Project`, and its panels
   (HD-2D, inspector, river, sound, AI proposals).
 - **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`. Called from outside:
-  `engine.studio.open_studio`, `engine.studio.Studio`.
+  `engine.studio.open_studio`, `engine.studio.Studio`. Units split out of Studio (TD3-T3d), each owned by it and
+  holding a typed reference whose members `tests/test_studio_units.py` pins (shrink-only): `engine.studio_routes`
+  (the patrol-route editor, `Studio.routes`).
 - **Depends on:** everything below layer 16. Upward today: cli_verify 3 (TD4: `engine.route_check`,
   `engine.runtime_probe`, `engine.runtime_diagnose`).
 - **Known split ownership:** HD-2D placement maths (`engine.studio_hd2d` repeats the renderer's billboard stretch, T3b);
