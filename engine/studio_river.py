@@ -129,8 +129,8 @@ class RiverTool:
             self.studio._say("River tool off.")
         else:
             view = self.view
-            view.cancel_stroke()
-            view.sculpt, view.sculpt_at = None, None
+            view.brush.cancel_stroke()
+            view.brush.sculpt, view.brush.sculpt_at = None, None
             self.on = True
             self.studio._say("River: click the ground to start a river, upstream first; each click adds a point "
                              "downstream; Enter finishes. Click a river to select it, drag its posts to move points. "

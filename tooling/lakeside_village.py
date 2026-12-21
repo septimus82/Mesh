@@ -389,16 +389,16 @@ def _rows(x0: float, y0: float, x1: float, y1: float, gap: float) -> list[tuple[
 def _scatter(d: Any, collection: str, lines: list[list[tuple[float, float]]], *, radius: float,
              density: str | None = None, singles: bool = False, off: tuple[str, ...] = ()) -> dict[str, Any]:
     """Scatter: choose the collection (one asset: One thing at a time...), its radius and density, and draw."""
-    if singles and not d.studio.hd2d.sculpt.get("singles"):
+    if singles and not d.studio.hd2d.brush.sculpt.get("singles"):
         d.button("One thing at a time...")
     d.button(collection)
     for material in off:  # (Studio's material toggles: not on the paths)
-        if material in d.studio.hd2d.sculpt["on"]:
+        if material in d.studio.hd2d.brush.sculpt["on"]:
             d.button(material.capitalize())
     d.type_into("scatter_radius", f"{radius:g}")
     if density is not None:
         d.type_into("scatter_density", density)
-    brush = dict(d.studio.hd2d.sculpt)
+    brush = dict(d.studio.hd2d.brush.sculpt)
     strokes = sum(_paint_line(d, line, chunk_m=8.0) for line in lines)
     return {"collection": collection, "on": sorted(brush.get("on") or []), "density": brush.get("density"),
             "strokes": strokes}

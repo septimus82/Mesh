@@ -69,7 +69,7 @@ def test_a_creator_draws_edits_and_plays_a_river_in_studio(tmp_path: Path, recor
         d.button("Terrain")
         assert d.has_button("Sculpt") and d.has_button("Paint") and d.has_button("Scatter") and d.has_button("River")
         d.button("River")
-        assert tool.on and view.sculpt is None
+        assert tool.on and view.brush.sculpt is None
         view.camera.target = (20.0, 24.0, 0.0)
         d.advance(2)
 

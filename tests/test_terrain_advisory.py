@@ -221,7 +221,7 @@ def test_a_failure_mid_measurement_is_reported_and_fails_the_gate(monkeypatch: p
         raise RuntimeError("the Raise button is gone")
 
     monkeypatch.setattr(study, "_profile", lambda: ta.performance_profile(HOSTED, 4, LLVMPIPE))
-    d = SimpleNamespace(button=boom, studio=SimpleNamespace(hd2d=SimpleNamespace(stroke=None)),
+    d = SimpleNamespace(button=boom, studio=SimpleNamespace(hd2d=SimpleNamespace(brush=SimpleNamespace(stroke=None))),
                         arcade=SimpleNamespace(key=None, MOUSE_BUTTON_LEFT=1))
     out = study._advisory(d, 57.0, gate_frames=ta.GATE_FRAMES, required_gate_frames=ta.GATE_FRAMES)
     assert out["verdict"].startswith("FAIL: ") and out["trials"] == 0, out

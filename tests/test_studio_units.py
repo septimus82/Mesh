@@ -29,6 +29,12 @@ ROOT = Path(__file__).resolve().parents[1]
 PARENTS = {"engine.studio", "engine.studio_hd2d"}
 # module -> (unit class, the editor class it moved out of (file, class), {reference: the members it uses})
 UNITS: dict[str, tuple[str, tuple[str, str], dict[str, frozenset[str]]]] = {
+    "engine/studio_brush.py": ("TerrainBrush", ("engine/studio_hd2d.py", "Hd2dView"), {
+        "studio": frozenset({"_edit", "_field", "_in_map", "_label", "_rebuild", "_refresh_top_bar", "_reload", "_say",
+                             "keys", "panning", "project", "window"}),
+        "view": frozenset({"_button", "_new_world", "ground_changed", "ground_hit", "refresh_buried", "renderer", "river",
+                           "timings"}),
+    }),
     "engine/studio_models.py": ("ModelLibrary", ("engine/studio_hd2d.py", "Hd2dView"), {
         "studio": frozenset({"_button", "_field", "_flush_fields", "_images", "_label", "_labeled", "_rebuild",
                              "_reload", "_say", "_textures", "_thumbs", "panel", "panel_scroll", "project", "window"}),

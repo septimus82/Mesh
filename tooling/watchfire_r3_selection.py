@@ -185,7 +185,7 @@ def run(out: Path) -> dict[str, Any]:
         for tool in ("Sculpt", "Paint", "Scatter"):
             d.button(tool)
             d.advance()
-            active = d.studio.hd2d.sculpt is not None
+            active = d.studio.hd2d.brush.sculpt is not None
             d.click(*ground(d, *LONE, up=0.3))
             d.advance(2)
             seen(f"6_{tool.lower()}_click_on_campfire", brush_on=active)

@@ -223,7 +223,7 @@ def _advisory(d: Any, gate_frame_ms: Any, trials: int = terrain_advisory.TRIALS,
     except Exception as exc:  # noqa: BLE001  # REASON: recorded with what was measured; it fails the gate's verdict
         logger.warning("[Mesh][terrain gate] the interleaved trials failed (the gate fails)", exc_info=True)
         error = f"{type(exc).__name__}: {exc}"
-        if d.studio.hd2d.stroke is not None:
+        if d.studio.hd2d.brush.stroke is not None:
             d.key(d.arcade.key.ESCAPE)
     try:
         cpu = cpu_ms if cpu_ms is not None else runner_calibration.cpu_ms()
@@ -312,7 +312,7 @@ def studio(out: Path) -> dict[str, Any]:
         d.advance(2)
         d.button("Hills")
         d.advance(2)
-        if view.sculpt is None:
+        if view.brush.sculpt is None:
             d.button("Sculpt")
         report["room_change_mid_stroke"] = {"nothing_recorded": len(s.project._undo) == undo_n,
                                             "ground_is_saved": view.renderer.terrain.heights == saved}
@@ -350,21 +350,21 @@ def studio(out: Path) -> dict[str, Any]:
             _stroke(d, _path((14.0, 10.0), (17.0, 10.0), 6))
         d.window.dispatch_event("on_key_release", k.LSHIFT, 0)
         lowered = min(_heights(s.project)) < 0
-        r0 = view.sculpt["radius"]
+        r0 = view.brush.sculpt["radius"]
         d.key(k.BRACKETRIGHT)
-        r1 = view.sculpt["radius"]
+        r1 = view.brush.sculpt["radius"]
         d.key(k.BRACKETLEFT)
         d.window.dispatch_event("on_key_press", k.LALT, 0)
         d.click(*d.screen((4.5, 19.5, 0.0)))
         d.window.dispatch_event("on_key_release", k.LALT, 0)
-        picked = view.sculpt.get("target")
+        picked = view.brush.sculpt.get("target")
         with _counting_reloads(d) as flatten_reloads:
             _stroke(d, _path((8.0, 12.0), (12.0, 12.0), 10))
         flat = Terrain.from_ground(__import__("engine.project_ops", fromlist=["x"])._parsed_ground(s.project.scene()))
-        report["controls"] = {"shift_lowered": lowered, "radius_px": [r0, r1, view.sculpt["radius"]],
+        report["controls"] = {"shift_lowered": lowered, "radius_px": [r0, r1, view.brush.sculpt["radius"]],
                               "picked_target_m": round(picked / PX, 3) if picked is not None else None,
                               "flattened_towards_m": round((flat.height(10.0 * PX, 12.0 * PX) or 0.0) / PX, 3),
-                              "tool": view.sculpt["tool"],
+                              "tool": view.brush.sculpt["tool"],
                               "room_reloads": lower_reloads["room_reloads"] + flatten_reloads["room_reloads"],
                               "scene_loads": lower_reloads["scene_loads"] + flatten_reloads["scene_loads"]}
         d.picture(out / "studio_controls.png")
@@ -395,7 +395,7 @@ def advisory_detection(out: Path, trials: int = 3, steps: int = 8) -> dict[str, 
     calibrated backstop can see: it cancels out of the ratio and the release). The slowdown is sized from this session's
     fault-free frame so that it lands past the backstop's threshold by a margin (T-05: a fixed 1.5x fell just short on a
     runner whose fault-free frame was low, though the gate itself was right); the gate's thresholds are unchanged."""
-    from engine.studio_hd2d import Hd2dView
+    from engine.studio_brush import TerrainBrush
 
     out.mkdir(parents=True, exist_ok=True)
     project = m20a.make_project(out, "advisory", stages=("hill",), pond=False)
@@ -404,10 +404,10 @@ def advisory_detection(out: Path, trials: int = 3, steps: int = 8) -> dict[str, 
     try:
         d.button("Sculpt")
         d.advance(3)
-        flush, end = Hd2dView._flush_stroke, Hd2dView.end_stroke
+        flush, end = TerrainBrush._flush_stroke, TerrainBrush.end_stroke
 
         def rebuild_all(self: Any) -> None:
-            stroke, renderer = self.stroke, self.renderer
+            stroke, renderer = self.stroke, self.view.renderer
             sculpting = stroke is not None and stroke["pending"] and stroke["tool"] not in ("paint", "scatter")
             if sculpting and renderer is not None and renderer.terrain is not None:
                 nx, ny = renderer.terrain.chunk_count()
@@ -431,7 +431,7 @@ def advisory_detection(out: Path, trials: int = 3, steps: int = 8) -> dict[str, 
         for name, patch in (("none", None), ("rebuild_all", ("_flush_stroke", rebuild_all)),
                             ("reload_on_release", ("end_stroke", reload_on_release)), ("slow_frames", None)):
             if patch is not None:
-                setattr(Hd2dView, *patch)
+                setattr(TerrainBrush, *patch)
             if name == "slow_frames":
                 fault_free = float(report["none"]["frame_per_cpu"])
                 threshold = float(terrain_advisory.THRESHOLDS["frame_per_cpu"])
@@ -443,8 +443,8 @@ def advisory_detection(out: Path, trials: int = 3, steps: int = 8) -> dict[str, 
                 if name == "slow_frames":
                     report[name]["slow_frame_factor"] = round(slow_s[0] * 1000 / cpu, 3)  # (what was injected)
             finally:
-                setattr(Hd2dView, "_flush_stroke", flush)
-                setattr(Hd2dView, "end_stroke", end)
+                setattr(TerrainBrush, "_flush_stroke", flush)
+                setattr(TerrainBrush, "end_stroke", end)
                 d.frame = frame
     finally:
         d.close()
@@ -494,9 +494,9 @@ def rechecks(out: Path) -> dict[str, Any]:
         before = list(view.renderer.terrain.heights)
         d.window.dispatch_event("on_mouse_motion", *p, 0, 0)
         d.window.dispatch_event("on_mouse_press", *p, left, 0)
-        while time.perf_counter() - view.stroke["started"] < 1.0:
+        while time.perf_counter() - view.brush.stroke["started"] < 1.0:
             d.advance()
-        held = time.perf_counter() - view.stroke["started"]
+        held = time.perf_counter() - view.brush.stroke["started"]
         d.window.dispatch_event("on_mouse_release", *p, left, 0)
         d.advance()
         moved = max(a - b for a, b in zip(view.renderer.terrain.heights, before)) / PX
@@ -509,9 +509,9 @@ def rechecks(out: Path) -> dict[str, Any]:
         undo = len(s.project._undo)
         _stroke(d, _path((12.0, 12.0), (14.0, 12.0), 4), release=False)
         d.window.dispatch_event("on_mouse_release", *d.screen((14.0, 12.0, 0.0)), right, 0)
-        report["right_release_keeps_the_stroke"] = view.stroke is not None
+        report["right_release_keeps_the_stroke"] = view.brush.stroke is not None
         d.key(k.Z, k.MOD_CTRL)
-        report["ctrl_z_mid_stroke"] = {"stroke": view.stroke is not None, "undo_steps": len(s.project._undo) - undo,
+        report["ctrl_z_mid_stroke"] = {"stroke": view.brush.stroke is not None, "undo_steps": len(s.project._undo) - undo,
                                        "shown_is_saved": view.renderer.terrain.heights == _heights(s.project)}
         # Esc of a tall stroke: the room's box (the sun's shadow map) back as a fresh load has it
         box = view.renderer.world_box()
@@ -522,10 +522,10 @@ def rechecks(out: Path) -> dict[str, Any]:
         d.advance()
         report["box_top_m"] = {"before": box[1][2], "mid_stroke": grown[1][2], "after_esc": view.renderer.world_box()[1][2]}
         # the Settle list belongs to its room
-        view.unsettled, view._unsettled_room = ["structure:bridge"], s.project.current
+        view.brush.unsettled, view.brush._unsettled_room = ["structure:bridge"], s.project.current
         d.button("Village")
         d.advance(3)
-        report["settle_list_in_another_room"] = list(view.unsettled)
+        report["settle_list_in_another_room"] = list(view.brush.unsettled)
         # a flat room: Esc of the first stroke, and a stroke that changes nothing (smooth on level ground)
         d.type_into("sculpt_rate", "1")
         _stroke(d, _path((14.0, 13.0), (16.0, 13.0), 6), release=False)

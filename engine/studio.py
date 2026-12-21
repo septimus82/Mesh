@@ -747,7 +747,7 @@ class Studio(InspectorMixin, SoundMixin):
     def undo(self) -> None:
         if not self._settle_fields():
             return
-        if self.hd2d.cancel_stroke("Stroke cancelled (undo): the ground is as it was."):  # mid-stroke: only that
+        if self.hd2d.brush.cancel_stroke("Stroke cancelled (undo): the ground is as it was."):  # mid-stroke: only that
             return
         if self.hd2d.river.cancel_edit("River edit cancelled (undo): the river is as it was."):
             self._rebuild()
@@ -1267,7 +1267,7 @@ class Studio(InspectorMixin, SoundMixin):
         if self._typing() or self._held or any(f.text != original for f, original, _ in self._fields):
             return "The person is typing in a box and hasn't finished."
         if any(x is not None for x in (self.drag, self.stroke, self.handle_drag, self.routes.route_drag, self.sheet_drag,
-                                       self.hd2d.drag, self.hd2d.stroke, self.hd2d.river.gesture,
+                                       self.hd2d.drag, self.hd2d.brush.stroke, self.hd2d.river.gesture,
                                        self.hd2d.river.draft)) or self.panning:
             return "The person is in the middle of dragging or painting."
         return ""
@@ -3195,7 +3195,7 @@ class Studio(InspectorMixin, SoundMixin):
         if lighting is not None:
             lighting.update(delta_time, environment.environment_of(self.window).time)
         scene_particles.follow_clock(self.window)
-        self.hd2d.tick(delta_time)  # a sculpting stroke held still keeps working; what it changed is drawn
+        self.hd2d.brush.tick(delta_time)  # a sculpting stroke held still keeps working; what it changed is drawn
         self.hd2d.river.tick()  # a river point being dragged: checked and drawn once a frame, at the mouse's latest
         self._weather_message()  # a precipitation map is made on the first frame drawn: its failure shows then
         return True  # no gameplay runs while editing
@@ -3492,8 +3492,8 @@ class Studio(InspectorMixin, SoundMixin):
         self.keys.clear()
         self.panning = False
         self._rows_as_of = None  # (the project's folder may be different when the person is back: ``_rewindow``)
-        if self.hd2d.stroke is not None:
-            self.hd2d.end_stroke()
+        if self.hd2d.brush.stroke is not None:
+            self.hd2d.brush.end_stroke()
         if self.hd2d.river.cancel_edit("River edit cancelled: the window lost focus (nothing was saved)."):
             self._rebuild()  # (a river point being dragged, or one being drawn: dropped, the saved rivers drawn)
 
@@ -3505,7 +3505,7 @@ class Studio(InspectorMixin, SoundMixin):
         if self.hd2d.dragging and left:  # (another button let go mid-stroke: the stroke goes on)
             self.hd2d.release()
             return True
-        if self.hd2d.stroke is not None:
+        if self.hd2d.brush.stroke is not None:
             return True
         if self.sheet_drag is not None:
             cells, self.sheet_drag = self.sheet_drag, None
