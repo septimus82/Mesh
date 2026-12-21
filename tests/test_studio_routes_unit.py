@@ -165,3 +165,18 @@ def test_the_route_state_and_methods_have_one_owner() -> None:
                     and node.value.id == "self") or (isinstance(node, ast.FunctionDef) and node.name in MOVED):
                 found.append(f"{path.name}:{node.lineno} {getattr(node, 'attr', None) or getattr(node, 'name', '')}")
     assert found == [], f"the route editor's members outside engine.studio_routes (use Studio.routes): {found}"
+
+
+def test_nothing_outside_the_editor_s_methods_can_reach_studio() -> None:
+    """test_studio_units scans the unit class's methods (REVIEW_979 P3-2): the route module keeps nothing else that could
+    be handed the editor or Studio: at module level only imports, the TYPE_CHECKING block and RouteEditor; in the class
+    body only methods (``staticmethod`` the one decorator)."""
+    tree = ast.parse((ROOT / "engine" / "studio_routes.py").read_text(encoding="utf-8"))
+    other = [ast.unparse(n)[:60] for n in tree.body[1:] if not (
+        isinstance(n, (ast.Import, ast.ImportFrom)) or (isinstance(n, ast.If) and ast.unparse(n.test) == "TYPE_CHECKING")
+        or (isinstance(n, ast.ClassDef) and n.name == "RouteEditor"))]
+    assert other == [], other
+    (cls,) = [n for n in tree.body if isinstance(n, ast.ClassDef)]
+    assert all(isinstance(n, ast.FunctionDef) for n in cls.body), [ast.unparse(n)[:60] for n in cls.body
+                                                                    if not isinstance(n, ast.FunctionDef)]
+    assert {ast.unparse(d) for n in cls.body if isinstance(n, ast.FunctionDef) for d in n.decorator_list} == {"staticmethod"}
