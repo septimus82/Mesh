@@ -365,11 +365,12 @@ lives and who owns each decision.
 
 ## Game state, session reset & save/load (`state_save`)
 
-- **Owns:** flags, counters, XP and equipment; save slots (one store since TD2-S6); room memory; the session
-  boundary. Quest progress belongs to `behaviours_events` (`engine.quests.QuestManager`).
-- **Start here:** `engine.game_state_controller`, `engine.save_manager`, `engine.save_runtime.storage`. Called from
-  outside: `engine.game_state_controller.GameStateController`, `engine.game_state_controller.reset_session`,
-  `engine.save_manager.SaveManager`.
+- **Owns:** flags, counters, XP and equipment; save slots (one store since TD2-S6); the session boundary. Room memory
+  is split with `runtime` (below). Quest progress belongs to `behaviours_events` (`engine.quests.QuestManager`).
+- **Start here:** `engine.game_state_controller`, `engine.save_manager`, `engine.save_runtime.storage`,
+  `engine.save_runtime.payloads` (a slot's payload is built by `build_slot_payload` and restored by
+  `apply_loaded_payload`). Called from outside: `engine.game_state_controller.GameStateController`,
+  `engine.game_state_controller.reset_session`, `engine.save_manager.SaveManager`.
 - **Depends on:** `hd2d` and below. Upward today: runtime 5 (T2a), monster 3 (TD4).
 - **Known split ownership:** the session is partly window attributes: 13 `_mesh_*` names cleared by
   `reset_session`, 63 in all. A `SessionState` object was deferred to TD4 (owner decision 2026-12-17): the unmodified
@@ -377,6 +378,9 @@ lives and who owns each decision.
   `test_ui_theme_defaults_unchanged`, `test_room_entry_transactional`, `test_room_name_card_window`, the boss-toast
   tests). Flags have 4 access paths. "Persistence" also names the
   runtime's room writes (`engine.services.persistence_service`, runtime) and room memory.
+  Room memory has two owners: `engine.scene_runtime.room_memory` and the room builder that applies it
+  (`engine.scene_lifecycle_controller._build_room`) are `runtime`'s; `build_slot_payload` also writes it at save time;
+  it is kept in the game state's variables.
 - **Do not:** add a `_mesh_*` window flag without adding it to `engine.game_state_controller._SESSION_ATTRS`, or a new
   game won't clear it. Don't read save internals (`mesh_cli.saves` does; TD4).
 
@@ -450,12 +454,15 @@ lives and who owns each decision.
 
 - **Owns:** keyboard and mouse routing from the window to actions, capture-mode routing, binding tables.
 - **Start here:** `engine.game_runtime.input_dispatch`, `engine.input_controller`, `engine.input_runtime.bindings`,
-  `engine.input_runtime.capture_key_router_model`. Called from outside: `engine.input_controller.InputController`,
-  `engine.input.InputManager`.
+  `engine.input_runtime.capture_key_router_model`, `engine.input_hints` (the label shown for an action:
+  `get_action_hint`). Called from outside: `engine.input_controller.InputController`, `engine.input.InputManager`.
 - **Depends on:** `behaviours_events` and below. Upward today: legacy_editor 21 (TD4), cli_verify 8 (TD4, T1c), runtime
   1 (T2a).
 - **Known split ownership:** 5 binding tables plus direct `key ==` branches in `engine.game_runtime.input_dispatch`,
-  and Studio's own keys (B-02, not merged). The capture dev-tools live inside the input package.
+  and Studio's own keys (B-02, not merged). The capture dev-tools live inside the input package. Action labels have a
+  second rule: `engine.interaction.get_interact_next_hint` (`entities`) formats a rebound key's name itself. The
+  controller buttons are in two tables: `engine.input_hints._GAMEPAD_HINTS` (labels) and
+  `engine.input_controller._GAMEPAD_BUTTON_ACTIONS` (routing).
 - **Do not:** bind a key after checking one system only: the dispatcher's branches and the router's tables shadow each
   other (`tests/test_hotkey_layer_collisions_contract.py`).
 
@@ -567,14 +574,20 @@ lives and who owns each decision.
 - **Depends on:** `public_api` and below, and `cli_verify`.
 - **Known split ownership:** the export checks the room the game really starts in, by the one start-room rule (the
   world's start room, else `config.json`'s `start_scene`: T2a-3; a dangling `start_scene` no longer fails an export whose
-  world is fine). Exports ship the whole engine, legacy editor included (A-11).
+  world is fine). Exports ship the whole engine, legacy editor included (A-11). What `config.json` reaches is walked
+  once, by `engine.tooling.export_bundle._GameContent.walk`, which plan, build and release share (through
+  `compute_export_plan`). Door targets have several readers: `engine.tooling.export_bundle._door_targets` is the only
+  one that knows every door shape (SceneExit, prefab doors, `scene`/`target` keys, `params`, the entity's own fields);
+  `engine.validators.transition_validator` (`cli_verify`) resolves through the current project's content roots and
+  misses those shapes.
 - **Do not:** reach the journal's private helpers (`mesh_cli.player_package` does, TD4).
 
 ## mesh CLI & verify (`cli_verify`)
 
 - **Owns:** the `mesh` commands, the write guard's dispatch, `verify`, and their implementation layer `engine.tooling`.
 - **Start here:** `mesh_cli.legacy.registry` (the command registry), `mesh_cli.legacy.dispatch`,
-  `mesh_cli.verify_steps.pipeline`. Called from outside: `mesh_cli.main.main`,
+  `mesh_cli.verify_steps.pipeline`, `engine.tooling.world_scenes` (`world_project_roots`, `world_scene_resolver`,
+  `world_scene_files`: for the commands that read or write a world's rooms). Called from outside: `mesh_cli.main.main`,
   `mesh_cli.legacy.registry.register_commands`, `mesh_cli.verify_steps.pipeline.run_verify_steps`.
 - **Presets:** `engine.tooling.preset_policy` owns the preset rules and preset linting (`validate_presets`,
   `build_preset_lint_stage_result`; T3f A-10). `engine.tooling.preset_commands` runs presets and re-exports those names
@@ -602,8 +615,12 @@ lives and who owns each decision.
   `_verify_step_budget_platform`), so call them through the module, never through a captured reference.
 - **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 11 (TD4).
 - **Known split ownership:** `engine.tooling` and `mesh_cli` import each other (A-09). Since T3f moved the version
-  reader to `engine.version_info`, `engine.tooling` imports `mesh_cli` only inside functions (the lazy half: TD4). The
-  CLI's project is the cwd plus `MESH_REPO_ROOT`.
+  reader to `engine.version_info`, `engine.tooling` imports `mesh_cli` only inside functions (the lazy half: TD4). A
+  command given no folder takes its project from `MESH_REPO_ROOT`, else the project at or above the cwd
+  (`engine.project_context.current`). The commands that write a world's rooms (`polish --compact-scenes`,
+  `auto-wire-transitions --apply`, `world link-scenes`, `room scaffold`) take it from the world file instead
+  (`engine.tooling.world_scenes`, through `engine.repo_root.project_of`), never the cwd or `MESH_REPO_ROOT`; the write
+  guard calls the same module. Door targets have several readers: see `export_build`.
   - Ownership unclear: T1c / TD4. `engine.tooling_runtime.entity_persist` and `engine.tooling_runtime.capture_persist`
     are the runtime's room writers (the game, the console and capture modes save rooms through them), mapped here only
     because their package is; T1c guards them, TD4 decides their home.
