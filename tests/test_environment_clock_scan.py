@@ -30,7 +30,7 @@ REPO = Path(__file__).resolve().parents[1]
 # effects beside them, and the three loops that drive them
 SCOPE = ("engine/environment.py", "engine/water.py", "engine/scene_particles.py", "engine/surface_fx.py",
          "engine/fire.py", "engine/wind.py", "engine/day_night.py", "engine/sound_emitters.py",
-         "engine/studio_hd2d.py", "engine/studio.py", "engine/behaviours/light_source.py",
+         "engine/studio_hd2d.py", "engine/studio.py", "engine/studio_routes.py", "engine/behaviours/light_source.py",
          "engine/lighting/", "engine/hd2d/", "engine/game_runtime/", "mesh_net/scene_client.py")
 STEP_PARAMS = {"dt", "delta_time", "delta", "elapsed", "frame_dt", "delta_seconds", "dt_s"}
 CLOCKS = {
