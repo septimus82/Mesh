@@ -57,7 +57,6 @@ from engine.studio_ui import (
     C_TEXT,
     C_WARN,
     FONT,
-    GRID as GRID,
     S_ACTIVE,
     S_BUTTON,
     S_DANGER,
@@ -73,6 +72,7 @@ from engine.studio_ui import (
     set_app_icon,
     snap_to_grid,
 )
+from engine.studio_ui import GRID as GRID  # re-exported: Studio's object grid lives in studio_ui
 from engine.window_pause import set_paused
 from engine.world_controller import WorldController
 
