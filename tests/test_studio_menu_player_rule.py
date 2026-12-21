@@ -78,8 +78,8 @@ def test_the_menu_still_offers_copy_for_anything_else(variant: str) -> None:
 # The "!=" forms of TD2-S5's AD_HOC grep (its "==" forms, negated).
 AD_HOC_NOT = re.compile(r'(tag|mesh_tag)\W*!=\W*"player"|\.lower\(\) != "player"|"mesh_tag", (""|None)\) != "player"')
 HOME = {"engine/player_identity.py"}
-# Recorded residuals outside PR-D2's slice (follow-up D2-F1 in T3d defects.md): solid-object checks that skip a
-# lowercase-tagged player only. Exact: a fixed site must leave this list.
+# Sites allowed to keep a negated player rule of their own: none (D2-F1's two were fixed in #983). A site the scan
+# finds is fixed to ask engine.player_identity, not listed here.
 KNOWN: set[tuple[str, str]] = set()
 
 
