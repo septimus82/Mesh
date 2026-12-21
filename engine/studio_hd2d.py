@@ -689,7 +689,7 @@ class Hd2dView:
         studio._flush_fields()
         self.structure = structure_id
         if structure_id is not None:
-            studio.selected, studio.light = None, None
+            studio.selected, studio.lighting.light = None, None
             studio.panel = "inspect"
         studio._rebuild()
 
