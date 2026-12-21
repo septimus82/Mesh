@@ -22,7 +22,8 @@ REPO = Path(__file__).resolve().parents[1]
 PLAYERS = {  # the canonical rule's variants (test_player_identity_contract.ONE), the id without "player" in it
     "tag player": {"id": "hero", "tag": "player"},
     "tag Player": {"id": "hero", "tag": "Player"},
-    "tags [player]": {"id": "hero", "tags": ["player"], "behaviours": ["PlayerController"]},
+    "tags [player]": {"id": "hero", "tags": ["player"]},  # (the tags marking alone: REVIEW_977 P3-1)
+    "tags [Player]": {"id": "hero", "tags": ["Player"]},
     "prefab_id player only": {"id": "hero", "prefab_id": "player"},
     "PlayerController only": {"id": "hero", "behaviours": ["PlayerController"]},
 }
