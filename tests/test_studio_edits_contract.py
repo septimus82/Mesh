@@ -4,14 +4,19 @@ that path may do, from the code (AST), in every Studio module (``engine/studio*.
 1. Every room edit Studio makes runs only catalogue ops. Each change handed to one of the edit doors (``_edit``,
    ``partial(self._edit, ...)``, ``RiverTool._commit``, ``project.edit_scene``) is resolved (a lambda, a local ``def``,
    ``ops.X`` or ``partial(ops.X, ...)``); every ``ops.X`` it calls must be in ``authoring.EDIT_OPS`` (apart from the
-   named pure helpers), and it may not write the room by hand. A change that can't be resolved fails.
-2. The edit entry points are a fixed set: the functions that call ``Project.edit_scene`` are exactly ``EDIT_SCENE_CALLERS``.
+   named pure helpers), and it may not write the room by hand: no store, ``del`` or mutating call on the room or on a
+   name bound from it (assignment, loop or comprehension target), and the room goes to nothing but ``ops.X(...)``. A
+   change that can't be resolved fails; so does a door used as a value (``door = self._edit``).
+   ``ops`` is ``engine.project_ops`` wherever it is bound, and no op is imported under its own name.
+2. The edit entry points are a fixed set: the functions that call ``Project.edit_scene`` are exactly ``EDIT_SCENE_CALLERS``,
+   and inside the two doors ``edit_scene`` gets only the door's own ``change``.
 3. Every ``project.<method>(...)`` call is classified in T2c's table (tests/test_authoring_catalogue_contract.py) as an
-   authoring operation (the very function ``authoring`` registers), an import, session plumbing or read-only.
+   authoring operation (the very function ``authoring`` registers), an import, session plumbing or read-only; and
+   nothing reached through ``project`` (or a name bound from it) is written outside a door, apart from
+   ``PROJECT_WRITES`` (which room is open: session plumbing).
 
 So anything Studio can do to a room, an AI or the CLI can do through ``authoring.apply`` (owner D4), and a new Studio
-feature can't add an edit the catalogue doesn't have. Not seen: a project reached under another name
-(``p = self.project``) or an op imported by its own name; neither occurs today."""
+feature can't add an edit the catalogue doesn't have."""
 
 from __future__ import annotations
 
@@ -35,7 +40,16 @@ DOOR_DEFS = {"studio.py::Studio._edit", "studio_river.py::RiverTool._commit"}  #
 EDIT_SCENE_CALLERS = DOOR_DEFS | {f"studio_hd2d.py::Hd2dView.{name}" for name in (
     "end_stroke", "_end_scatter", "_end_paint", "set_motion", "set_dof", "set_post", "set_haze", "set_bloom")}
 PURE_HELPERS = {"clip_spec"}  # ops functions a change may call to build an argument (they read nothing of the room)
-MUTATORS = {"update", "setdefault", "pop", "popitem", "append", "extend", "insert", "remove", "clear", "__setitem__"}
+MUTATORS = {"update", "setdefault", "pop", "popitem", "append", "extend", "insert", "remove", "clear", "__setitem__",
+            "__delitem__", "sort", "reverse"}
+# The only writes through ``project`` outside a door: which project (``__init__``) and which room is open.
+PROJECT_WRITES = {("studio.py", "Studio.__init__", "self.project"), ("studio.py", "Studio.switch_room", "self.project.current"),
+                  ("studio.py", "open_studio", "project.current")}
+
+
+@functools.cache  # (each subtree walked once for all the checks: the contract stays cheap on the fast tier)
+def _walk(node: ast.AST) -> tuple[ast.AST, ...]:
+    return tuple(ast.walk(node))
 
 
 def _methods(tree: ast.Module) -> list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
@@ -54,23 +68,30 @@ def _methods(tree: ast.Module) -> list[tuple[str, ast.FunctionDef | ast.AsyncFun
     return found
 
 
-def _door_calls(fn: ast.AST) -> list[tuple[ast.Call, str, ast.expr | None]]:
-    """(call, door, the change handed to it) for each edit-door call in ``fn``."""
+def _is_partial(func: ast.AST) -> bool:
+    return (isinstance(func, ast.Name) and func.id == "partial") or (isinstance(func, ast.Attribute) and func.attr == "partial")
+
+
+def _door_calls(fn: ast.AST) -> tuple[list[tuple[ast.Call, str, ast.expr | None]], list[ast.Attribute]]:
+    """((call, door, the change handed to it) for each edit-door call in ``fn``, doors used as values)."""
     out: list[tuple[ast.Call, str, ast.expr | None]] = []
-    for call in ast.walk(fn):
+    used: set[int] = set()
+    for call in _walk(fn):
         if not isinstance(call, ast.Call):
             continue
         func, args = call.func, list(call.args)
-        if (isinstance(func, ast.Name) and func.id == "partial" and args and isinstance(args[0], ast.Attribute)
-                and args[0].attr in DOORS):
+        if _is_partial(func) and args and isinstance(args[0], ast.Attribute) and args[0].attr in DOORS:
             door, args = args[0].attr, args[1:]
+            used.add(id(call.args[0]))
         elif isinstance(func, ast.Attribute) and func.attr in DOORS:
             door = func.attr
+            used.add(id(func))
         else:
             continue
         change = args[0] if args else next((k.value for k in call.keywords if k.arg == "change"), None)
         out.append((call, door, change))
-    return out
+    loose = [n for n in _walk(fn) if isinstance(n, ast.Attribute) and n.attr in DOORS and id(n) not in used]
+    return out, loose
 
 
 def _op(node: ast.AST) -> str | None:
@@ -81,29 +102,71 @@ def _op(node: ast.AST) -> str | None:
 
 
 def _root(node: ast.AST) -> str | None:
-    while isinstance(node, (ast.Subscript, ast.Attribute, ast.Call)):
+    while isinstance(node, (ast.Subscript, ast.Attribute, ast.Call, ast.Starred)):
         node = node.func if isinstance(node, ast.Call) else node.value
     return node.id if isinstance(node, ast.Name) else None
 
 
+def _stores(node: ast.AST) -> list[ast.expr]:
+    """The targets ``node`` writes (tuple targets taken apart)."""
+    targets: list[ast.expr] = list(node.targets if isinstance(node, (ast.Assign, ast.Delete)) else [node.target]
+                               if isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr, ast.For, ast.comprehension)) else
+                               [i.optional_vars for i in node.items if i.optional_vars] if isinstance(node, ast.With) else [])
+    out: list[ast.expr] = []
+    while targets:
+        target = targets.pop()
+        if isinstance(target, (ast.Tuple, ast.List)):
+            targets += target.elts
+        else:
+            out.append(target.value if isinstance(target, ast.Starred) else target)
+    return out
+
+
+def _writes(body: ast.AST, owned: set[str], *, through_project: bool = False) -> list[ast.AST]:
+    """Stores, ``del``s and mutating calls in ``body`` on something rooted in a name in ``owned`` (with
+    ``through_project``: also anything reached through ``.project``)."""
+    def hit(node: ast.AST) -> bool:
+        while isinstance(node, (ast.Subscript, ast.Attribute, ast.Call)):
+            if through_project and isinstance(node, ast.Attribute) and node.attr == "project":
+                return True
+            node = node.func if isinstance(node, ast.Call) else node.value
+        return isinstance(node, ast.Name) and node.id in owned
+
+    found: list[ast.AST] = []
+    for node in _walk(body):
+        found += [t for t in _stores(node) if isinstance(t, (ast.Subscript, ast.Attribute)) and hit(t)]
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in MUTATORS \
+                and hit(node.func.value):
+            found.append(node)
+    return found
+
+
 def _hand_writes(body: ast.Lambda | ast.FunctionDef) -> list[str]:
-    """Writes into the room (or what an op returned) that no op made: a subscript/attribute store, ``del`` or a
-    mutating method call on the change's parameter or a name the change itself bound. (A closure's own dict, like
-    ``made["id"] = sid``, is not the room.)"""
+    """What a change does to the room that no op does: a store, ``del`` or mutating call on the room or on a name bound
+    from it (assignment, loop, comprehension), or handing one of those to anything but ``ops.X(...)``. (A closure's own
+    dict, like ``made["id"] = sid``, is not the room; nor is the id an op returns next to it.)"""
     room = {a.arg for a in body.args.args + body.args.kwonlyargs}
-    for node in ast.walk(body):
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(
-            node, (ast.AnnAssign, ast.NamedExpr)) else []
-        for target in targets:
-            room |= {n.id for n in ast.walk(target) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
-    found = []
-    for node in ast.walk(body):
-        stores = node.targets if isinstance(node, (ast.Assign, ast.Delete)) else [node.target] if isinstance(
-            node, (ast.AugAssign, ast.AnnAssign)) else []
-        found += [ast.unparse(t) for t in stores if isinstance(t, (ast.Subscript, ast.Attribute)) and _root(t) in room]
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in MUTATORS
-                and _root(node.func.value) in room):
-            found.append(ast.unparse(node))
+    grown = True
+    while grown:  # names bound from the room, or from names bound from it
+        grown = False
+        for node in _walk(body):
+            source = node.iter if isinstance(node, (ast.For, ast.comprehension)) else getattr(node, "value", None) \
+                if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) else None
+            if source is None or not any(isinstance(n, ast.Name) and n.id in room for n in _walk(source)):
+                continue
+            targets = _stores(node)
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and _op(node.value.func):
+                targets = [t.elts[0] if isinstance(t, ast.Tuple) else t for t in node.targets]  # (room, new id)
+            names = {n.id for t in targets for n in _walk(t) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+            if names - room:
+                room |= names
+                grown = True
+    found = [ast.unparse(w) for w in _writes(body, room)]
+    for call in _walk(body):
+        if isinstance(call, ast.Call) and not _op(call.func):
+            given = call.args + [k.value for k in call.keywords]
+            found += [f"{ast.unparse(a)} handed to {ast.unparse(call.func)}" for a in given
+                      if isinstance(a, (ast.Name, ast.Subscript, ast.Attribute, ast.Starred)) and _root(a) in room]
     return found
 
 
@@ -113,20 +176,53 @@ def _change_problems(fn: ast.AST, change: ast.expr | None) -> tuple[list[str], l
         return [], ["no change handed to the door"]
     if _op(change):
         return [str(_op(change))], []
-    if (isinstance(change, ast.Call) and isinstance(change.func, ast.Name) and change.func.id == "partial"
-            and change.args and _op(change.args[0])):
+    if isinstance(change, ast.Call) and _is_partial(change.func) and change.args and _op(change.args[0]):
         return [str(_op(change.args[0]))], []
     body: ast.Lambda | ast.FunctionDef | None = change if isinstance(change, ast.Lambda) else None
     if isinstance(change, ast.Name):
-        body = next((n for n in ast.walk(fn) if isinstance(n, ast.FunctionDef) and n is not fn
+        body = next((n for n in _walk(fn) if isinstance(n, ast.FunctionDef) and n is not fn
                      and n.name == change.id), None)
     if body is None:
         return [], [f"a change it can't resolve: {ast.unparse(change)[:80]}"]
-    ran = [str(_op(c.func)) for c in ast.walk(body) if isinstance(c, ast.Call) and _op(c.func)]
+    ran = [str(_op(c.func)) for c in _walk(body) if isinstance(c, ast.Call) and _op(c.func)]
     problems = [f"writes the room by hand: {w}" for w in _hand_writes(body)]
     if not [o for o in ran if o not in PURE_HELPERS]:
         problems.append("runs no catalogue op")
     return ran, problems
+
+
+def _ops_bindings(tree: ast.Module) -> list[tuple[int, str]]:
+    """``ops`` bound to anything but ``engine.project_ops`` (import, assignment, parameter), and ops imported under
+    their own names (``from engine.project_ops import set_light``: a call the scan can't see as ``ops.X``)."""
+    from engine import project_ops
+
+    found: list[tuple[int, str]] = []
+    for node in _walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.startswith("engine.project_ops") and (alias.name, alias.asname) != ("engine.project_ops", "ops"):
+                    found.append((node.lineno, f"bind {alias.name} as `ops` (import engine.project_ops as ops)"))
+                elif alias.asname == "ops" and alias.name != "engine.project_ops":
+                    found.append((node.lineno, f"`ops` is {alias.name}, not engine.project_ops"))
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                full = f"{node.module}.{alias.name}"
+                if full.startswith("engine.project_ops") and (full, alias.asname) != ("engine.project_ops", "ops") \
+                        and (node.module != "engine.project_ops" or callable(getattr(project_ops, alias.name, None))):
+                    found.append((node.lineno, f"{full} imported by its own name: call it as ops.{alias.name}"))
+                elif alias.asname == "ops" and full != "engine.project_ops":
+                    found.append((node.lineno, f"`ops` is {full}, not engine.project_ops"))
+    # ``ops`` assigned in a module that reads ``ops.X`` as ops, or a parameter of a function that does.
+    nodes = _walk(tree)
+    if any(_op(n) for n in nodes):
+        found += [(s.lineno, f"`ops` rebound: {ast.unparse(s)}") for n in nodes for s in _stores(n)
+                  if isinstance(s, ast.Name) and s.id == "ops"]
+    for fn in nodes:
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) and any(
+                a.arg == "ops" for a in fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs) \
+                and any(_op(n) for n in _walk(fn)):
+            found.append((fn.lineno, "a parameter named `ops` in a function that calls ops.X"))
+    return found
 
 
 @functools.cache  # (one parse of each module for the three tests)
@@ -141,20 +237,17 @@ def _scan() -> tuple[dict[str, list[str]], set[str], list[str]]:
     callers: set[str] = set()
     problems: list[str] = []
     for path, tree in _trees():
-        for node in ast.walk(tree):  # `ops` must be engine.project_ops wherever it is bound
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
-                for alias in node.names:
-                    if (alias.asname or alias.name) == "ops":
-                        source = f"{getattr(node, 'module', None) or ''}.{alias.name}".lstrip(".")
-                        if source != "engine.project_ops":
-                            problems.append(f"{path.name}:{node.lineno}: `ops` is {source}, not engine.project_ops")
+        problems += [f"{path.name}:{line}: {p}" for line, p in _ops_bindings(tree)]
         for qualified, fn in _methods(tree):
             where = f"{path.name}::{qualified}"
-            for call, door, change in _door_calls(fn):
+            calls, loose = _door_calls(fn)
+            problems += [f"{path.name}:{n.lineno} {qualified}: the edit door used as a value: {ast.unparse(n)}" for n in loose]
+            own = fn.args.args[1].arg if where in DOOR_DEFS and len(fn.args.args) > 1 else None
+            for call, door, change in calls:
                 if door == "edit_scene":
                     callers.add(where)
-                if where in DOOR_DEFS:
-                    continue
+                if door == "edit_scene" and isinstance(change, ast.Name) and change.id == own:
+                    continue  # the door passing its own change on
                 ran, bad = _change_problems(fn, change)
                 site = f"{path.name}:{call.lineno} {qualified}"
                 sites[site] = ran
@@ -179,10 +272,25 @@ def test_the_edit_entry_points_are_a_fixed_set() -> None:
         "EDIT_SCENE_CALLERS on purpose (its changes are checked like every other).")
 
 
-def test_every_project_call_is_classified() -> None:
-    problems, seen = [], set()
+def test_every_project_call_is_classified_and_nothing_writes_through_project() -> None:
+    problems, seen, allowed = [], set(), set()
     for path, tree in _trees():
-        for call in ast.walk(tree):
+        for qualified, fn in [*_methods(tree), ("<module>", tree)]:
+            bodies = [fn] if qualified != "<module>" else [n for n in tree.body if not isinstance(
+                n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+            for body in bodies:
+                from_project = {"project"}  # and every name bound from something reached through it
+                for node in _walk(body):
+                    source = node.iter if isinstance(node, (ast.For, ast.comprehension)) else getattr(node, "value", None)
+                    if _from_project(source):
+                        from_project |= {t.id for t in _stores(node) if isinstance(t, ast.Name)}
+                for write in _writes(body, from_project, through_project=True):
+                    target = ast.unparse(write.func.value if isinstance(write, ast.Call) else write)
+                    allowed.add((path.name, qualified, target))
+                    if (path.name, qualified, target) not in PROJECT_WRITES:
+                        problems.append(f"{path.name}:{write.lineno} {qualified}: writes {ast.unparse(write)[:80]} "
+                                        "outside an edit door (edit through Studio._edit)")
+        for call in _walk(tree):
             if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)):
                 continue
             owner = call.func.value
@@ -200,3 +308,13 @@ def test_every_project_call_is_classified() -> None:
                 problems.append(f"{site}: classified as authoring.apply, but authoring registers no '{method}'")
     assert not problems, "\n".join(problems)
     assert {"edit_scene", "scene", "save", "add_room", "import_model"} <= seen, "the scan no longer sees Project calls"
+    assert PROJECT_WRITES <= allowed, f"PROJECT_WRITES names writes that are gone: {sorted(PROJECT_WRITES - allowed)}"
+
+
+def _from_project(value: ast.AST | None) -> bool:
+    """Is ``value`` something reached through ``project`` (``self.project.scene()``, ``project.scenes[k]``)?"""
+    while isinstance(value, (ast.Subscript, ast.Attribute, ast.Call)):
+        if isinstance(value, ast.Attribute) and value.attr == "project":
+            return True
+        value = value.func if isinstance(value, ast.Call) else value.value
+    return isinstance(value, ast.Name) and value.id == "project"
