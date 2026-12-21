@@ -591,7 +591,7 @@ class TerrainBrush:
             return
         self._redraw, self._redraw_said = set(), False
 
-    def _prune_unsettled(self) -> None:
+    def prune_unsettled(self) -> None:
         """The Settle list keeps only its own room's objects that are still out of place (after undo, other edits)."""
         if not self.unsettled:
             return
@@ -607,7 +607,7 @@ class TerrainBrush:
         """Stand the objects sculpting left off the ground back on it: one undoable edit."""
         from engine import project_ops as ops  # noqa: PLC0415
 
-        self._prune_unsettled()
+        self.prune_unsettled()
         if not self.unsettled:
             self.studio._say("Nothing the strokes left out of place is out of place now.")
             self.studio._rebuild()
@@ -622,7 +622,7 @@ class TerrainBrush:
             return
         self.studio._rebuild()
 
-    def _sculpt_section(self, box: Any, width: int) -> None:
+    def section(self, box: Any, width: int) -> None:
         studio, brush = self.studio, self.sculpt
         kind = None if brush is None else (brush["tool"] if brush["tool"] in ("paint", "scatter") else "sculpt")
         third = (width - 8) // 3

@@ -182,7 +182,7 @@ class Hd2dView:
         self.newly_buried = sorted(buried - self._buried) if key == self._room else []
         self._buried = buried
         self._room = key
-        self.brush._prune_unsettled()
+        self.brush.prune_unsettled()
         if self.placing is not None:  # an edit reloaded the room mid-placement: show the preview again
             self._ensure_model(self.placing)
 
@@ -984,7 +984,7 @@ class Hd2dView:
             box.add(self.studio._label("This room has no ground of its own (its floor is all models).", color=C_MUTED,
                                        size=10, width=width))
             return
-        self.brush._sculpt_section(box, width)
+        self.brush.section(box, width)
 
     # ------------------------------------------------------------------ the ground under the mouse, a collision world
     # (the brush that sculpts, paints and scatters is engine.studio_brush.TerrainBrush, self.brush)

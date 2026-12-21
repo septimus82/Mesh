@@ -150,7 +150,7 @@ def test_the_brush_s_tools_start_with_their_own_settings_and_a_second_click_turn
 def test_the_radius_and_strength_fields_take_metres_and_keep_to_their_limits(brush: Any) -> None:
     brush.toggle_sculpt("sculpt")
     box = Rows()
-    brush._sculpt_section(box, 240)
+    brush.section(box, 240)
     fields = {w.key: w for row in box if isinstance(row, list) for w in row if hasattr(w, "key")}
     fields["sculpt_radius"].commit("3")
     fields["sculpt_rate"].commit("100")
