@@ -16,7 +16,13 @@ that path may do, from the code (AST), in every Studio module (``engine/studio*.
    ``PROJECT_WRITES`` (which room is open: session plumbing).
 
 So anything Studio can do to a room, an AI or the CLI can do through ``authoring.apply`` (owner D4), and a new Studio
-feature can't add an edit the catalogue doesn't have."""
+feature can't add an edit the catalogue doesn't have.
+
+Limits: a guard against the idioms code really uses, by accident or habit, not a sandbox. It reads the source as
+written: names built at run time (``getattr(self, "_" + "edit")``, ``exec``/``eval``, ``importlib``), the room reached
+through another object's attribute or a module global, or a helper outside the Studio modules that edits on Studio's
+behalf are not followed. ``getattr``/``setattr``/``delattr`` with a door's name or ``"project"`` written out, and
+``setattr``/``delattr`` on anything reached through ``project``, fail."""
 
 from __future__ import annotations
 
@@ -122,21 +128,30 @@ def _stores(node: ast.AST) -> list[ast.expr]:
     return out
 
 
-def _writes(body: ast.AST, owned: set[str], *, through_project: bool = False) -> list[ast.AST]:
+def _self_attr(node: ast.AST, names: frozenset[str]) -> bool:
+    return isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self" \
+        and node.attr in names
+
+
+def _writes(body: ast.AST, owned: set[str], *, through_project: bool = False,
+            kept: frozenset[str] = frozenset()) -> list[ast.AST]:
     """Stores, ``del``s and mutating calls in ``body`` on something rooted in a name in ``owned`` (with
-    ``through_project``: also anything reached through ``.project``)."""
-    def hit(node: ast.AST) -> bool:
+    ``through_project``: also anything reached through ``.project``, or through a ``self.<attr>`` in ``kept``; rebinding
+    such an attribute itself is no write)."""
+    def hit(node: ast.AST, top: ast.AST | None) -> bool:
         while isinstance(node, (ast.Subscript, ast.Attribute, ast.Call)):
             if through_project and isinstance(node, ast.Attribute) and node.attr == "project":
+                return True
+            if node is not top and _self_attr(node, kept):
                 return True
             node = node.func if isinstance(node, ast.Call) else node.value
         return isinstance(node, ast.Name) and node.id in owned
 
     found: list[ast.AST] = []
     for node in _walk(body):
-        found += [t for t in _stores(node) if isinstance(t, (ast.Subscript, ast.Attribute)) and hit(t)]
+        found += [t for t in _stores(node) if isinstance(t, (ast.Subscript, ast.Attribute)) and hit(t, t)]
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in MUTATORS \
-                and hit(node.func.value):
+                and hit(node.func.value, None):
             found.append(node)
     return found
 
@@ -162,11 +177,52 @@ def _hand_writes(body: ast.Lambda | ast.FunctionDef) -> list[str]:
                 room |= names
                 grown = True
     found = [ast.unparse(w) for w in _writes(body, room)]
-    for call in _walk(body):
-        if isinstance(call, ast.Call) and not _op(call.func):
-            given = call.args + [k.value for k in call.keywords]
-            found += [f"{ast.unparse(a)} handed to {ast.unparse(call.func)}" for a in given
+
+    def roomy(node: ast.AST) -> bool:  # the room, part of it, or what an op returned
+        op_call = isinstance(node, ast.Call) and _op(node.func)
+        return bool(op_call) or (isinstance(node, ast.Subscript) and roomy(node.value)) or (
+            isinstance(node, (ast.Name, ast.Subscript, ast.Attribute, ast.Call, ast.Starred)) and _root(node) in room)
+
+    for node in _walk(body):
+        if isinstance(node, ast.Call) and not _op(node.func):
+            given = node.args + [k.value for k in node.keywords]
+            found += [f"{ast.unparse(a)} handed to {ast.unparse(node.func)}" for a in given
                       if isinstance(a, (ast.Name, ast.Subscript, ast.Attribute, ast.Starred)) and _root(a) in room]
+        elif isinstance(node, ast.Dict) and any(roomy(v) for v in node.values):
+            found.append(f"a room built by hand: {ast.unparse(node)[:80]}")
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.BitOr, ast.Add)) and (
+                roomy(node.left) or roomy(node.right)):
+            found.append(f"a room built by hand: {ast.unparse(node)[:80]}")
+        elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name) and node.target.id in room:
+            found.append(f"a room built by hand: {ast.unparse(node)[:80]}")
+
+    def result(node: ast.AST | None) -> bool:  # what a change may give back: an op's answer, or the room
+        if isinstance(node, ast.IfExp):
+            return result(node.body) and result(node.orelse)
+        target = node.value if isinstance(node, ast.Subscript) else node
+        return bool(isinstance(target, ast.Call) and _op(target.func)) or (
+            isinstance(node, ast.Name) and node.id in room)
+
+    found += [f"gives back neither an op's answer nor the room: {ast.unparse(r) if r is not None else 'None'}"[:120]
+              for r in _results(body) if not result(r)]
+    return found
+
+
+def _results(fn: ast.Lambda | ast.FunctionDef) -> list[ast.expr | None]:
+    """What ``fn`` gives back: a lambda's body, or each ``return`` of a ``def`` (not of a function nested in it); a
+    ``def`` that can end without one gives back None."""
+    if isinstance(fn, ast.Lambda):
+        return [fn.body]
+    found: list[ast.expr | None] = []
+    todo: list[ast.AST] = list(fn.body)
+    while todo:
+        node = todo.pop()
+        if isinstance(node, ast.Return):
+            found.append(node.value)
+        elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            todo += ast.iter_child_nodes(node)
+    if not isinstance(fn.body[-1], ast.Return):
+        found.append(None)
     return found
 
 
@@ -272,9 +328,27 @@ def test_the_edit_entry_points_are_a_fixed_set() -> None:
         "EDIT_SCENE_CALLERS on purpose (its changes are checked like every other).")
 
 
+@functools.cache
+def _kept() -> frozenset[str]:
+    """``self.<attr>`` names that some Studio code binds to something reached through ``project`` (today ``tilesets``,
+    ``_unsettled_room``, ``_assets``): writing *through* them is writing the project; rebinding them is not."""
+    return frozenset(t.attr for _path, tree in _trees() for node in _walk(tree)
+                     if isinstance(node, (ast.Assign, ast.AnnAssign)) and _from_project(node.value)
+                     for t in _stores(node) if _self_attr(t, frozenset([getattr(t, "attr", "")]))) - {"project"}
+
+
 def test_every_project_call_is_classified_and_nothing_writes_through_project() -> None:
     problems, seen, allowed = [], set(), set()
+    kept = _kept()
     for path, tree in _trees():
+        for call in _walk(tree):  # reflection that names a door or the project, or writes the project
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in (
+                    "getattr", "setattr", "delattr", "hasattr") and len(call.args) >= 2:
+                name = call.args[1].value if isinstance(call.args[1], ast.Constant) else None
+                if name in DOORS | {"project"} or (call.func.id in ("setattr", "delattr") and (
+                        _from_project(call.args[0], kept) or _self_attr(call.args[0], kept))):
+                    problems.append(f"{path.name}:{call.lineno}: {ast.unparse(call)[:80]}: name the door or the project "
+                                    "in the code (reflection hides it from this contract)")
         for qualified, fn in [*_methods(tree), ("<module>", tree)]:
             bodies = [fn] if qualified != "<module>" else [n for n in tree.body if not isinstance(
                 n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
@@ -282,9 +356,9 @@ def test_every_project_call_is_classified_and_nothing_writes_through_project() -
                 from_project = {"project"}  # and every name bound from something reached through it
                 for node in _walk(body):
                     source = node.iter if isinstance(node, (ast.For, ast.comprehension)) else getattr(node, "value", None)
-                    if _from_project(source):
+                    if _from_project(source, kept):
                         from_project |= {t.id for t in _stores(node) if isinstance(t, ast.Name)}
-                for write in _writes(body, from_project, through_project=True):
+                for write in _writes(body, from_project, through_project=True, kept=kept):
                     target = ast.unparse(write.func.value if isinstance(write, ast.Call) else write)
                     allowed.add((path.name, qualified, target))
                     if (path.name, qualified, target) not in PROJECT_WRITES:
@@ -311,10 +385,11 @@ def test_every_project_call_is_classified_and_nothing_writes_through_project() -
     assert PROJECT_WRITES <= allowed, f"PROJECT_WRITES names writes that are gone: {sorted(PROJECT_WRITES - allowed)}"
 
 
-def _from_project(value: ast.AST | None) -> bool:
-    """Is ``value`` something reached through ``project`` (``self.project.scene()``, ``project.scenes[k]``)?"""
+def _from_project(value: ast.AST | None, kept: frozenset[str] = frozenset()) -> bool:
+    """Is ``value`` something reached through ``project`` (``self.project.scene()``, ``project.scenes[k]``, or a
+    ``self.<attr>`` in ``kept``)?"""
     while isinstance(value, (ast.Subscript, ast.Attribute, ast.Call)):
-        if isinstance(value, ast.Attribute) and value.attr == "project":
+        if isinstance(value, ast.Attribute) and value.attr == "project" or _self_attr(value, kept):
             return True
         value = value.func if isinstance(value, ast.Call) else value.value
     return isinstance(value, ast.Name) and value.id == "project"
