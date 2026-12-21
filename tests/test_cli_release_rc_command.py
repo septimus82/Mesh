@@ -207,7 +207,7 @@ def test_release_rc_bump_patch_updates_version_and_report(tmp_path: Path, monkey
     version_file = tmp_path / "version.py"
     version_file.write_text('ENGINE_VERSION = "1.2.3"\n', encoding="utf-8")
 
-    monkeypatch.setattr("mesh_cli.version_info.get_version_file_path", lambda: version_file)
+    monkeypatch.setattr("engine.version_info.get_version_file_path", lambda: version_file)
     monkeypatch.setattr("mesh_cli.version_bump.get_version_file_path", lambda: version_file)
     monkeypatch.setattr("mesh_cli.release.generate_release_notes", lambda **_kwargs: notes)
     monkeypatch.setattr("mesh_cli.release._git_available", lambda: False)
@@ -230,7 +230,7 @@ def test_release_rc_bump_failure_rolls_back_version_file(tmp_path: Path, monkeyp
     original = 'ENGINE_VERSION = "2.3.4"\n'
     version_file.write_text(original, encoding="utf-8")
 
-    monkeypatch.setattr("mesh_cli.version_info.get_version_file_path", lambda: version_file)
+    monkeypatch.setattr("engine.version_info.get_version_file_path", lambda: version_file)
     monkeypatch.setattr("mesh_cli.version_bump.get_version_file_path", lambda: version_file)
     monkeypatch.setattr("mesh_cli.release.generate_release_notes", lambda **_kwargs: notes)
     monkeypatch.setattr("mesh_cli.release._git_available", lambda: False)
@@ -254,7 +254,7 @@ def test_release_rc_dry_run_with_bump_does_not_modify_version_file(tmp_path: Pat
     original = 'ENGINE_VERSION = "3.0.0"\n'
     version_file.write_text(original, encoding="utf-8")
 
-    monkeypatch.setattr("mesh_cli.version_info.get_version_file_path", lambda: version_file)
+    monkeypatch.setattr("engine.version_info.get_version_file_path", lambda: version_file)
     monkeypatch.setattr("mesh_cli.version_bump.get_version_file_path", lambda: version_file)
     monkeypatch.setattr("mesh_cli.release.generate_release_notes", lambda **_kwargs: notes)
     monkeypatch.setattr(

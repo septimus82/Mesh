@@ -13,7 +13,7 @@ from engine.tooling import (
     release_command,
 )
 from engine.tooling.export_bundle import ExportError
-from mesh_cli.version_info import get_tool_version
+from engine.version_info import get_tool_version
 
 
 def handle_dist(args: argparse.Namespace) -> int:

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, Set
 
 import engine.optional_arcade as optional_arcade
-from mesh_cli.version_info import get_tool_version
+from engine.version_info import get_tool_version
 
 from .. import json_io
 from ..behaviours import list_behaviours
