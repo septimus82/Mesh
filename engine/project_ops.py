@@ -711,7 +711,7 @@ def _clear_for(scene: Doc, box: tuple[float, float, float, float], x: float, y: 
                 if grid.in_bounds(cell) and grid.to_index(cell) in grid.blocked:
                     return False
     for e in entities(scene):
-        if e.get("solid") and e.get("tag") != "player":
+        if e.get("solid") and not is_player_payload(e):
             # ponytail: a solid object's plain picture counts as 32x32 (its file isn't read here)
             ow, oh, ox, oy = _collider_box(collider_of(e), None)
             if me.intersection(Aabb(float(e.get("x", 0)) + ox, float(e.get("y", 0)) + oy, ow, oh)):
