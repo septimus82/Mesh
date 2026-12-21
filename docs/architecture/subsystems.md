@@ -217,7 +217,8 @@ lives and who owns each decision.
 
 - **Owns:** the visual editor: a handler layer pushed onto the `GameWindow`, editing a `Project`, and its panels
   (HD-2D, inspector, river, sound, AI proposals). Units split out of `Studio` / `Hd2dView` (TD3-T3d) are owned by
-  their editor and use only the members `tests/test_studio_units.py` pins: the HD-2D model library
+  their editor and use only the members `tests/test_studio_units.py` pins, reached through their own `self` only;
+  the editors in turn use only a unit's public members (the same test): the HD-2D model library
   (`engine.studio_models.ModelLibrary`, `Hd2dView.library`: the Models panel, import, reimport); the patrol-route
   editor (`engine.studio_routes.RouteEditor`, `Studio.routes`: a behaviour's route edited on the map); the ground brush
   (`engine.studio_brush.TerrainBrush`, `Hd2dView.brush`: sculpt, paint and scatter strokes, one undo step a stroke);
