@@ -14,6 +14,7 @@ from typing import Any
 from engine.pathfinding.astar import astar
 from engine.pathfinding.los import line_of_sight_clear
 from engine.pathfinding.nav_grid import NavGrid, build_nav_grid_from_scene_payload
+from engine.player_identity import is_player_payload
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ def _grid(scene: dict[str, Any]) -> NavGrid | None:
         return None
     blocked = set(grid.blocked)
     for entity in scene.get("entities") or []:
-        if isinstance(entity, dict) and entity.get("solid") and entity.get("tag") != "player":
+        if isinstance(entity, dict) and entity.get("solid") and not is_player_payload(entity):
             tile = _tile(grid, float(entity.get("x", 0)), float(entity.get("y", 0)))
             if grid.in_bounds(tile):
                 blocked.add(grid.to_index(tile))
