@@ -107,6 +107,7 @@ context_menu_overlay
 cutscene_controller
 cutscenes_error
 day_night
+debug_command_palette
 debug_panels_overlay
 demo_complete_overlay
 dialogue_blocks_input

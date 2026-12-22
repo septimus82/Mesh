@@ -94,47 +94,40 @@ RULES = (
 
 # Today's violations: (rule, importer, imported) -> reason. Fix one, then delete its line here (a stale line fails).
 # ALLOWED_EDGES are module-level imports; ALLOWED_LAZY_EDGES (rules that enforce both levels) may only be lazy.
-_UI_DISPATCHER = "A-11: the GameWindow's UI dispatcher builds the legacy editor overlays"
-# TD4-L-b1 (master ruling, plan L22): these stay. engine.ui is where the game gets its own HUD, menus and dev overlays; they
-# live in engine.ui_overlays, which the pattern counts whole. _UI_EDITOR's two modules are the legacy editor's alone.
+# TD4-L-b1 (master ruling, plan L22): these stay. engine.ui and the window's UI dispatcher are where the game gets its own
+# HUD, menus and dev overlays; they live in engine.ui_overlays, which the pattern counts whole.
 _UI_GAME = "TD4 L22: not legacy-editor debt: the game's own UI, which lives in engine.ui_overlays"
 _UI_MIXED = "TD4 L22: mixed: the game's own debug overlays, and two of the legacy editor's (its entity palette and HD-2D preview)"
-_UI_EDITOR = "A-11: legacy editor only: the GameWindow's UI dispatcher takes the overlay from engine.ui; waits for TD4 L-c"
+_UI_DEV = "TD4-L-c: `mesh play`'s debug palette and paint, select and capture modes, which run with no editor open"
 ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-studio", "engine.authoring", "engine.studio_project"): "A-21: the UI-free Project model (misnamed)",
     ("core-no-studio", "engine.authoring_session", "engine.studio_project"): "A-21: the UI-free Project model",
     ("core-no-studio", "engine.launcher", "engine.studio_ui"): "A-21: the launcher uses Studio's widget kit",
     ("core-no-mcp", "engine.authoring_session", "engine.mcp_server.live_session_client"):
         "A-08: authoring reaches live Studio through the MCP live-session client",
-    ("core-no-editor", "engine.game", "engine.editor_controller"): "A-11: the GameWindow builds EditorModeController",
     **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_GAME for m in (
         "dev_browser", "golden_slice", "hud", "inspector", "menus")},
     ("core-no-editor", "engine.ui", "engine.ui_overlays.debug"): _UI_MIXED,
-    **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_EDITOR for m in (
+    **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_DEV for m in (
         "command_palette", "editors")},
-    **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.ui_overlays.{m}"): _UI_DISPATCHER for m in (
-        "ai_chat_overlay", "asset_browser_overlay", "component_inspector_overlay", "damage_numbers",
-        "debug_panels_overlay", "dialogue_editor_overlay", "editor_shell_overlay", "editor_status_bar_overlay",
-        "entity_panels_overlay", "find_everything_overlay", "fog_overlay", "game_theme", "hd2d_settings_panel_overlay",
-        "hit_flash", "item_editor_overlay", "light_occluder_editor", "minimap", "prefab_editor_overlay",
-        "problems_panel_overlay", "project_explorer_overlay", "proposal_inbox_overlay", "providers", "room_name_card",
-        "scene_browser_overlay", "scene_switcher_overlay", "transition_fade", "undo_history_overlay")},
+    **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.ui_overlays.{m}"): _UI_GAME for m in (
+        "damage_numbers", "fog_overlay", "game_theme", "hit_flash", "minimap", "providers", "room_name_card",
+        "transition_fade")},
 }
 ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
     ("core-hosts-no-monster", "engine.game", "engine.monster.extension"):
         "D5 (TD4-G1/G2): GameWindow.__init__ installs the monster game, its one registration call",
     ("core-no-studio", "engine.game_launch", "engine.studio"): "A-21: the launcher opens Studio, only when asked",
-    **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.{m}"): _UI_DISPATCHER for m in (
-        "ui_overlays.context_menu_overlay", "ui_overlays.menu_bar_overlay", "ui_overlays.editor_feedback_overlay",
-        "editor.editor_item_editor_controller", "editor.editor_prefab_editor_controller",
-        "editor.editor_quest_editor_controller", "ui_overlays.quest_editor_overlay",
-        "editor.editor_dialogue_editor_controller", "ui_overlays.perf", "ui_overlays.profiler_overlay",
-        "editor.editor_cursor_hint_overlay", "editor.editor_gizmo_overlay", "editor.marquee_select_overlay",
-        "editor.selection_outline_overlay", "editor_hover_highlight_overlay", "editor_tooltip_overlay")},
+    ("core-no-editor", "engine.game", "engine.editor.extension"):
+        "A-11 (TD4-L-c): GameWindow.__init__ installs the legacy editor, its one import of it",
+    ("core-no-editor", "engine.game", "engine.command_palette_controller"):
+        "TD4-L-c: a developer launch's window gets the debug palette's input (Ctrl+F1), with or without the editor",
+    **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.ui_overlays.{m}"): _UI_GAME for m in (
+        "perf", "profiler_overlay")},
     ("core-no-editor", "engine.public_api.editor", "engine.editor_controller"):
         "A-21: the public editor API opens the legacy editor",
     ("core-no-editor", "engine.services.replay_service", "engine.editor.debug_bundle"):
-        "A-11: replays read the editor's debug bundle",
+        "A-11: a debug bundle is built by the editor's builder, imported when one is asked for",
     ("cli-no-editor", "mesh_cli.debug", "engine.editor.debug_bundle_diff_model"):
         "A-11: `mesh debug` diffs bundles with the editor's model",
     ("cli-no-editor", "mesh_cli.verify", "engine.ui_overlays.providers"):

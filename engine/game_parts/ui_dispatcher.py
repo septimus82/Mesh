@@ -18,7 +18,6 @@ from engine.ui import (
     GameOverScreen,
     GoldenSliceDemoHUDStripOverlay,
     GoldenSliceVariantPickerOverlay,
-    HD2DPreviewIndicatorOverlay,
     HelpOverlay,
     HotReloadOverlay,
     InspectorOverlay,
@@ -36,31 +35,12 @@ from engine.ui import (
 )
 from engine.ui_overlays import game_theme
 from engine.ui_overlays import providers as ui_providers
-from engine.ui_overlays.ai_chat_overlay import AIChatOverlay
-from engine.ui_overlays.asset_browser_overlay import AssetBrowserOverlay
-from engine.ui_overlays.component_inspector_overlay import ComponentInspectorOverlay
 from engine.ui_overlays.damage_numbers import DamageNumbersOverlay
-from engine.ui_overlays.debug_panels_overlay import DebugPanelsOverlay
-from engine.ui_overlays.dialogue_editor_overlay import DialogueEditorOverlay
-from engine.ui_overlays.editor_shell_overlay import EditorShellOverlay
-from engine.ui_overlays.editor_status_bar_overlay import EditorStatusBarOverlay
-from engine.ui_overlays.entity_panels_overlay import EntityPanelsOverlay
-from engine.ui_overlays.find_everything_overlay import FindEverythingOverlay
 from engine.ui_overlays.fog_overlay import FogOverlay
-from engine.ui_overlays.hd2d_settings_panel_overlay import Hd2dSettingsPanelOverlay
 from engine.ui_overlays.hit_flash import HitFlashOverlay
-from engine.ui_overlays.item_editor_overlay import ItemEditorOverlay
-from engine.ui_overlays.light_occluder_editor import LightOccluderEditorOverlay
 from engine.ui_overlays.minimap import MinimapOverlay
-from engine.ui_overlays.prefab_editor_overlay import PrefabEditorOverlay
-from engine.ui_overlays.problems_panel_overlay import ProblemsPanelOverlay
-from engine.ui_overlays.project_explorer_overlay import ProjectExplorerOverlay
-from engine.ui_overlays.proposal_inbox_overlay import ProposalInboxOverlay
 from engine.ui_overlays.room_name_card import RoomNameCard
-from engine.ui_overlays.scene_browser_overlay import SceneBrowserOverlay
-from engine.ui_overlays.scene_switcher_overlay import SceneSwitcherOverlay
 from engine.ui_overlays.transition_fade import TransitionFadeOverlay
-from engine.ui_overlays.undo_history_overlay import UndoHistoryOverlay
 
 logger = get_logger(__name__)
 
@@ -121,9 +101,6 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
     window.physics_broadphase_overlay = PhysicsBroadphaseOverlay(window, provider=ui_providers.physics_broadphase_provider)
     window.register_ui_element(window.physics_broadphase_overlay)
 
-    window.hd2d_preview_indicator_overlay = HD2DPreviewIndicatorOverlay(window, provider=ui_providers.hd2d_preview_indicator_provider)
-    window.register_ui_element(window.hd2d_preview_indicator_overlay)
-
     window.hot_reload_overlay = HotReloadOverlay(window)
     window.register_ui_element(window.hot_reload_overlay)
 
@@ -163,88 +140,6 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
     window.command_palette_overlay = CommandPaletteOverlay(window, provider=ui_providers.command_palette_provider)
     window.register_ui_element(window.command_palette_overlay)
 
-    window.editor_command_palette_overlay = CommandPaletteOverlay(window, provider=ui_providers.editor_command_palette_provider)
-    window.register_ui_element(window.editor_command_palette_overlay)
-
-    window.editor_shell_overlay = EditorShellOverlay(window)
-    window.register_ui_element(window.editor_shell_overlay)
-
-    from engine.ui_overlays.context_menu_overlay import ContextMenuOverlay  # noqa: PLC0415
-    from engine.ui_overlays.menu_bar_overlay import MenuBarOverlay  # noqa: PLC0415
-
-    window.menu_bar_overlay = MenuBarOverlay(window)
-    window.register_ui_element(window.menu_bar_overlay)
-
-    window.context_menu_overlay = ContextMenuOverlay(window)
-    window.register_ui_element(window.context_menu_overlay)
-
-    window.entity_panels_overlay = EntityPanelsOverlay(window)
-    window.register_ui_element(window.entity_panels_overlay)
-    window.component_inspector_overlay = ComponentInspectorOverlay(window)
-    window.register_ui_element(window.component_inspector_overlay)
-    window.hd2d_settings_panel_overlay = Hd2dSettingsPanelOverlay(window, provider=ui_providers.hd2d_settings_panel_provider)
-    window.register_ui_element(window.hd2d_settings_panel_overlay)
-    window.editor_status_bar_overlay = EditorStatusBarOverlay(window)
-    window.register_ui_element(window.editor_status_bar_overlay)
-    from engine.ui_overlays.editor_feedback_overlay import EditorFeedbackOverlay  # noqa: PLC0415
-
-    window.editor_feedback_overlay = EditorFeedbackOverlay(window)
-    editor_ui_layers = getattr(getattr(window, "editor_controller", None), "ui_layers", None)
-    if editor_ui_layers is not None and callable(getattr(editor_ui_layers, "register_layer", None)):
-        editor_ui_layers.register_layer(
-            "feedback",
-            "overlay",
-            z=700,
-            visible=True,
-            draw_handler=lambda _ctx: window.editor_feedback_overlay.draw(),
-        )
-    window.scene_switcher_overlay = SceneSwitcherOverlay(window)
-    window.register_ui_element(window.scene_switcher_overlay)
-    window.scene_browser_overlay = SceneBrowserOverlay(window)
-    window.register_ui_element(window.scene_browser_overlay)
-    window.project_explorer_overlay = ProjectExplorerOverlay(window)
-    window.register_ui_element(window.project_explorer_overlay)
-    window.asset_browser_overlay = AssetBrowserOverlay(window)
-    window.register_ui_element(window.asset_browser_overlay)
-    from engine.editor.editor_item_editor_controller import EditorItemEditorController  # noqa: PLC0415
-
-    editor_controller = getattr(window, "editor_controller", None)
-    if editor_controller is not None and not hasattr(editor_controller, "item_editor"):
-        editor_controller.item_editor = EditorItemEditorController(editor_controller)
-    window.item_editor_overlay = ItemEditorOverlay(window)
-    window.register_ui_element(window.item_editor_overlay)
-    from engine.editor.editor_prefab_editor_controller import EditorPrefabEditorController  # noqa: PLC0415
-
-    if editor_controller is not None and not hasattr(editor_controller, "prefab_editor"):
-        editor_controller.prefab_editor = EditorPrefabEditorController(editor_controller)
-    window.prefab_editor_overlay = PrefabEditorOverlay(window)
-    window.register_ui_element(window.prefab_editor_overlay)
-    from engine.editor.editor_quest_editor_controller import EditorQuestEditorController  # noqa: PLC0415
-    from engine.ui_overlays.quest_editor_overlay import QuestEditorOverlay  # noqa: PLC0415
-
-    if editor_controller is not None and not hasattr(editor_controller, "quest_editor"):
-        editor_controller.quest_editor = EditorQuestEditorController(editor_controller)
-    window.quest_editor_overlay = QuestEditorOverlay(window)
-    window.register_ui_element(window.quest_editor_overlay)
-    from engine.editor.editor_dialogue_editor_controller import EditorDialogueEditorController  # noqa: PLC0415
-
-    if editor_controller is not None and not hasattr(editor_controller, "dialogue_editor"):
-        editor_controller.dialogue_editor = EditorDialogueEditorController(editor_controller)
-    window.dialogue_editor_overlay = DialogueEditorOverlay(window)
-    window.register_ui_element(window.dialogue_editor_overlay)
-    window.ai_chat_overlay = AIChatOverlay(window)
-    window.register_ui_element(window.ai_chat_overlay)
-    window.proposal_inbox_overlay = ProposalInboxOverlay(window)
-    window.register_ui_element(window.proposal_inbox_overlay)
-    window.undo_history_overlay = UndoHistoryOverlay(window)
-    window.register_ui_element(window.undo_history_overlay)
-    window.problems_panel_overlay = ProblemsPanelOverlay(window)
-    window.register_ui_element(window.problems_panel_overlay)
-    window.debug_panels_overlay = DebugPanelsOverlay(window)
-    window.register_ui_element(window.debug_panels_overlay)
-    window.find_everything_overlay = FindEverythingOverlay(window)
-    window.register_ui_element(window.find_everything_overlay)
-
     window.interact_prompt_overlay = InteractPromptOverlay(window, provider=ui_providers.interact_prompt_provider)
     window.register_ui_element(window.interact_prompt_overlay, editor_chrome=False)
     window.objective_tracker_overlay = ObjectiveTrackerOverlay(window, provider=ui_providers.objective_tracker_provider)
@@ -269,29 +164,6 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
     window.register_ui_element(window.perf_overlay)
     window.profiler_overlay = ProfilerOverlay(window, provider=ui_providers.profiler_provider)
     window.register_ui_element(window.profiler_overlay)
-
-    window.light_occluder_overlay = LightOccluderEditorOverlay(window)
-    window.register_ui_element(window.light_occluder_overlay)
-
-    from engine.editor.editor_cursor_hint_overlay import EditorCursorHintOverlay  # noqa: PLC0415
-    from engine.editor.editor_gizmo_overlay import EditorGizmoOverlay  # noqa: PLC0415
-    from engine.editor.marquee_select_overlay import MarqueeSelectOverlay  # noqa: PLC0415
-    from engine.editor.selection_outline_overlay import SelectionOutlineOverlay  # noqa: PLC0415
-    from engine.editor_hover_highlight_overlay import EditorHoverHighlightOverlay  # noqa: PLC0415
-    from engine.editor_tooltip_overlay import EditorTooltipOverlay  # noqa: PLC0415
-
-    window.selection_outline_overlay = SelectionOutlineOverlay(window)
-    window.register_ui_element(window.selection_outline_overlay)
-    window.editor_hover_highlight_overlay = EditorHoverHighlightOverlay(window)
-    window.register_ui_element(window.editor_hover_highlight_overlay)
-    window.marquee_select_overlay = MarqueeSelectOverlay(window)
-    window.register_ui_element(window.marquee_select_overlay)
-    window.editor_gizmo_overlay = EditorGizmoOverlay(window)
-    window.register_ui_element(window.editor_gizmo_overlay)
-    window.editor_tooltip_overlay = EditorTooltipOverlay(window)
-    window.register_ui_element(window.editor_tooltip_overlay)
-    window.editor_cursor_hint_overlay = EditorCursorHintOverlay(window)
-    window.register_ui_element(window.editor_cursor_hint_overlay)
 
     window.fog_overlay = FogOverlay(window)
     window.register_ui_element(window.fog_overlay, editor_chrome=False)

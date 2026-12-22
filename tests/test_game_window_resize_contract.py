@@ -53,7 +53,6 @@ def _build_window(
         "SaveManager",
         "QuestManager",
         "ParticleManager",
-        "EditorModeController",
         "AIDebugOverlay",
         "ArcadeSpriteBatcher",
         "SpriteRenderQueue",
@@ -87,6 +86,8 @@ def _build_window(
         stack.enter_context(patch("engine.game.load_builtin_behaviours"))
         stack.enter_context(patch("engine.game._init_audio_coordinator", lambda window, audio_manager_cls: None))
         stack.enter_context(patch("engine.game._init_ui_dispatcher", _noop))
+        stack.enter_context(patch("engine.editor.extension.EditorModeController", return_value=SimpleNamespace()))
+        stack.enter_context(patch("engine.editor.extension.install_editor_overlays", _noop))  # (_init_ui_dispatcher made them)
         stack.enter_context(patch("engine.game.AudioManager", return_value=audio))
         stack.enter_context(patch("engine.game.LightManager", return_value=light))
         stack.enter_context(patch("engine.game.CutsceneController", return_value=SimpleNamespace(load_from_file=_noop)))
