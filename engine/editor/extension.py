@@ -86,7 +86,7 @@ def install_editor_overlays(window: Any) -> None:
     window.register_ui_element(window.editor_status_bar_overlay)
     window.editor_feedback_overlay = EditorFeedbackOverlay(window)
     editor_ui_layers = getattr(editor_controller, "ui_layers", None)
-    if callable(getattr(editor_ui_layers, "register_layer", None)):
+    if editor_ui_layers is not None and callable(getattr(editor_ui_layers, "register_layer", None)):
         editor_ui_layers.register_layer(
             "feedback",
             "overlay",
