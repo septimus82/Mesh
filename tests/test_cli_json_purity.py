@@ -55,7 +55,7 @@ def test_list_scenes_stdout_is_pure_json_even_if_noisy(monkeypatch, tmp_path, ca
 
 def test_verify_all_stdout_is_pure_json_even_if_noisy(monkeypatch, tmp_path, capsys):
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -90,7 +90,7 @@ def test_verify_all_stdout_is_pure_json_even_if_noisy(monkeypatch, tmp_path, cap
         print("NOISE")  # noqa: T201
         return {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}}
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", lambda: type("C", (), {"world_file": "worlds/main_world.json"})())
+    monkeypatch.setattr(cli_verify, "load_config", lambda: type("C", (), {"world_file": "worlds/main_world.json"})())
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", noisy_verify_demo)
     monkeypatch.setattr(mesh_cli.replay_suite, "run_replay_suite", noisy_replay_suite)
     monkeypatch.setattr(mesh_cli.validate_all, "main", noisy_validate_all)
@@ -101,10 +101,10 @@ def test_verify_all_stdout_is_pure_json_even_if_noisy(monkeypatch, tmp_path, cap
         return {"ok": True, "errors": [], "warnings": [], "fixes": []}
 
     monkeypatch.setattr(asset_doctor, "doctor_assets", noisy_doctor_assets)
-    monkeypatch.setattr(mesh_cli_legacy, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
-    monkeypatch.setattr(mesh_cli_legacy, "generate_encounter_report", noisy_generate_encounter_report)
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_scenes", noisy_list_scenes)
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_worlds", noisy_list_worlds)
+    monkeypatch.setattr(cli_verify, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
+    monkeypatch.setattr(cli_verify, "generate_encounter_report", noisy_generate_encounter_report)
+    monkeypatch.setattr(cli_verify, "_inventory_list_scenes", noisy_list_scenes)
+    monkeypatch.setattr(cli_verify, "_inventory_list_worlds", noisy_list_worlds)
 
     assert mesh_cli.main(["verify-all"]) == 0
     out = capsys.readouterr().out
@@ -139,15 +139,15 @@ def test_replay_script_stdout_is_pure_json_even_if_noisy(monkeypatch, tmp_path, 
 
 def test_encounter_report_stdout_is_pure_json_even_if_noisy(monkeypatch, capsys):
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.reports as cli_reports
     from engine.encounter_report import EncounterReport
 
     def noisy_generate(*_a, **_k):
         print("NOISE")  # noqa: T201
         return EncounterReport()
 
-    monkeypatch.setattr(mesh_cli_legacy, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
-    monkeypatch.setattr(mesh_cli_legacy, "generate_encounter_report", noisy_generate)
+    monkeypatch.setattr(cli_reports, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
+    monkeypatch.setattr(cli_reports, "generate_encounter_report", noisy_generate)
 
     assert mesh_cli.main(["encounter-report", "scenes/x.json", "--json"]) == 0
     out = capsys.readouterr().out

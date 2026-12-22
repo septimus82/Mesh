@@ -57,13 +57,9 @@ def extract_parser_info(parser: argparse.ArgumentParser) -> Dict[str, Any]:
     arguments.sort(key=lambda x: x["dest"])
     return info
 
-def cli_snapshot_command(args: argparse.Namespace) -> None:
-    """Generate a snapshot of the CLI structure."""
-    # Import here to avoid circular dependency
-    from mesh_cli import create_parser
-
-    parser = create_parser()
-    snapshot = extract_parser_info(parser)
+def cli_snapshot_command(args: argparse.Namespace, cli_parser: argparse.ArgumentParser) -> None:
+    """Generate a snapshot of the CLI structure: ``cli_parser``, which the CLI passes in."""
+    snapshot = extract_parser_info(cli_parser)
 
     output_json = json_io.dumps_stable(snapshot)
 
@@ -107,4 +103,3 @@ def add_cli_snapshot_command(subparsers) -> None:
     parser = subparsers.add_parser("cli-snapshot", help="Generate CLI structure snapshot")
     parser.add_argument("--out", help="Output JSON file path")
     parser.add_argument("--verify", action="store_true", help="Verify against existing snapshot")
-    parser.set_defaults(func=cli_snapshot_command)

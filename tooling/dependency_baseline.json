@@ -15,38 +15,8 @@
   "game_import (TD4-P0b): the modules of each GAME_IMPORT_GROUPS group (the legacy editor without engine.ui_overlays;",
   "the monster game) that `import engine.game` loads, run in a child process. Each may only fall."
  ],
- "largest_lazy_import_cycle": 28,
+ "largest_lazy_import_cycle": 24,
  "lazy_import_cycles": [
-  [
-   "engine.tooling.assist_command",
-   "engine.tooling.cli_snapshot_command",
-   "engine.tooling.dist_command",
-   "engine.tooling.pipeline_runner",
-   "engine.tooling.plan_apply",
-   "engine.tooling.preset_commands",
-   "engine.tooling.wizard_command",
-   "mesh_cli",
-   "mesh_cli.build",
-   "mesh_cli.demo",
-   "mesh_cli.legacy.dispatch",
-   "mesh_cli.legacy.registry",
-   "mesh_cli.legacy_impl",
-   "mesh_cli.main",
-   "mesh_cli.misc",
-   "mesh_cli.pipeline",
-   "mesh_cli.release",
-   "mesh_cli.release_bundle",
-   "mesh_cli.release_check_pipeline",
-   "mesh_cli.release_promote_packaging",
-   "mesh_cli.release_promote_reporting",
-   "mesh_cli.release_rc_helpers",
-   "mesh_cli.release_ship_reporting",
-   "mesh_cli.reports",
-   "mesh_cli.room",
-   "mesh_cli.ship_check",
-   "mesh_cli.verify",
-   "mesh_cli.verify_reuse"
-  ],
   [
    "engine.scene_controller_core",
    "engine.scene_controller_parts.animation_runtime",
@@ -101,6 +71,23 @@
    "engine.water"
   ],
   [
+   "mesh_cli.demo",
+   "mesh_cli.release",
+   "mesh_cli.release_bundle",
+   "mesh_cli.release_promote_packaging",
+   "mesh_cli.release_promote_reporting",
+   "mesh_cli.release_rc_helpers",
+   "mesh_cli.release_ship_reporting"
+  ],
+  [
+   "mesh_cli.build",
+   "mesh_cli.legacy.dispatch",
+   "mesh_cli.legacy.registry",
+   "mesh_cli.legacy_impl",
+   "mesh_cli.main",
+   "mesh_cli.pipeline"
+  ],
+  [
    "engine.console_controller",
    "engine.console_runtime.commands",
    "engine.console_runtime.handlers_ai",
@@ -150,6 +137,11 @@
    "engine.window_settings"
   ],
   [
+   "mesh_cli.release_check_pipeline",
+   "mesh_cli.verify",
+   "mesh_cli.verify_reuse"
+  ],
+  [
    "engine.action_runtime.registry",
    "engine.actions"
   ],
@@ -178,39 +170,8 @@
    "mesh_net.owed"
   ]
  ],
- "largest_import_cycle_with_packages": 29,
+ "largest_import_cycle_with_packages": 25,
  "import_cycles_with_packages": [
-  [
-   "engine.tooling.assist_command",
-   "engine.tooling.cli_snapshot_command",
-   "engine.tooling.dist_command",
-   "engine.tooling.pipeline_runner",
-   "engine.tooling.plan_apply",
-   "engine.tooling.preset_commands",
-   "engine.tooling.wizard_command",
-   "mesh_cli",
-   "mesh_cli.build",
-   "mesh_cli.demo",
-   "mesh_cli.legacy",
-   "mesh_cli.legacy.dispatch",
-   "mesh_cli.legacy.registry",
-   "mesh_cli.legacy_impl",
-   "mesh_cli.main",
-   "mesh_cli.misc",
-   "mesh_cli.pipeline",
-   "mesh_cli.release",
-   "mesh_cli.release_bundle",
-   "mesh_cli.release_check_pipeline",
-   "mesh_cli.release_promote_packaging",
-   "mesh_cli.release_promote_reporting",
-   "mesh_cli.release_rc_helpers",
-   "mesh_cli.release_ship_reporting",
-   "mesh_cli.reports",
-   "mesh_cli.room",
-   "mesh_cli.ship_check",
-   "mesh_cli.verify",
-   "mesh_cli.verify_reuse"
-  ],
   [
    "engine.scene_controller_core",
    "engine.scene_controller_parts.animation_runtime",
@@ -288,6 +249,24 @@
    "engine.water"
   ],
   [
+   "mesh_cli.build",
+   "mesh_cli.legacy",
+   "mesh_cli.legacy.dispatch",
+   "mesh_cli.legacy.registry",
+   "mesh_cli.legacy_impl",
+   "mesh_cli.main",
+   "mesh_cli.pipeline"
+  ],
+  [
+   "mesh_cli.demo",
+   "mesh_cli.release",
+   "mesh_cli.release_bundle",
+   "mesh_cli.release_promote_packaging",
+   "mesh_cli.release_promote_reporting",
+   "mesh_cli.release_rc_helpers",
+   "mesh_cli.release_ship_reporting"
+  ],
+  [
    "engine.authoring_session",
    "engine.mcp_server",
    "engine.mcp_server.tools",
@@ -348,6 +327,11 @@
    "engine.tooling.event_validator",
    "engine.tooling_runtime",
    "engine.tooling_runtime.run"
+  ],
+  [
+   "mesh_cli.release_check_pipeline",
+   "mesh_cli.verify",
+   "mesh_cli.verify_reuse"
   ],
   [
    "engine.behaviours",

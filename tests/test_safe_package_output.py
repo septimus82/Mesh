@@ -218,13 +218,13 @@ def steps(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(dist_command.check, "run_check", lambda **kw: ran.append("check") or True)
     monkeypatch.setattr(dist_command.release_command, "release_check_command", lambda a: ran.append("release"))
     monkeypatch.setattr(dist_command.build_demo_command, "handle_build_demo", lambda a: ran.append("build") or 0)
-    monkeypatch.setattr(dist_command.cli_snapshot_command, "cli_snapshot_command", lambda a: ran.append("cli"))
+    monkeypatch.setattr(dist_command.cli_snapshot_command, "cli_snapshot_command", lambda a, p: ran.append("cli"))
     monkeypatch.setattr(dist_command.plan_schema_command, "plan_schema_command", lambda a: ran.append("schema"))
     return ran
 
 
 def _dist(out: str | Path, world: str = "worlds/main.json") -> int:
-    return dist_command.handle_dist(argparse.Namespace(profile="dev", world=world, out=str(out)))
+    return dist_command.handle_dist(argparse.Namespace(profile="dev", world=world, out=str(out)), argparse.ArgumentParser())
 
 
 @pytest.mark.parametrize("where", ["project", "dot", "ancestor", "unrelated", "home", "traversal to home",
@@ -260,7 +260,7 @@ def test_a_dist_that_fails_midway_leaves_the_earlier_one_intact(project: Path, s
     (project / "dist" / "demo_content").mkdir(parents=True)
     (project / "dist" / "demo_content" / "build_manifest.json").write_text("v2\n", encoding="utf-8")
 
-    def failing_snapshot(a: object) -> None:  # (step 4: demo_content has already been moved into the new build)
+    def failing_snapshot(a: object, p: object) -> None:  # (step 4: demo_content has already been moved into the new build)
         raise SystemExit(1)
 
     monkeypatch.setattr(dist_command.cli_snapshot_command, "cli_snapshot_command", failing_snapshot)

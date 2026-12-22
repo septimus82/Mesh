@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import sys
+from typing import Callable
 
 from engine.config import load_config
 from engine.tooling import build_demo_command, release_command
@@ -16,9 +17,12 @@ from engine.tooling.preset_policy import validate_presets as validate_presets
 # Private alias for backward compatibility if needed, but prefer using the imported one
 _validate_python_step = validate_preset_python_step
 
+# The CLI's entry point (``mesh_cli.main.main``): the CLI passes it in, so engine.tooling never imports the CLI.
+CliMain = Callable[[list[str]], int]
 
-def run_preset_command(args: argparse.Namespace) -> None:
-    """Run a command preset defined in config."""
+
+def run_preset_command(args: argparse.Namespace, run_cli: CliMain | None = None) -> None:
+    """Run a command preset defined in config; ``run_cli`` runs its mesh-command (``cmd``) steps."""
     preset_name = args.name
     config = load_config()
 
@@ -88,9 +92,9 @@ def run_preset_command(args: argparse.Namespace) -> None:
 
                 if cmd:
                     print(f"[Mesh][Preset] Running '{cmd}'...")
-                    import mesh_cli
-
-                    ret = mesh_cli.main([cmd] + cmd_args)
+                    if run_cli is None:
+                        raise ValueError(f"preset step '{cmd}' is a mesh command; run the preset through the mesh command")
+                    ret = run_cli([cmd] + cmd_args)
                     if ret != 0:
                         print(f"[Mesh][Preset] Command '{cmd}' failed with code {ret}.")
                         sys.exit(ret)

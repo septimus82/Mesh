@@ -1,6 +1,7 @@
 import pytest
 
 from engine.tooling import docs_command
+from mesh_cli import create_parser
 
 
 class TestDocsCommand:
@@ -19,7 +20,7 @@ class TestDocsCommand:
         docs_dir, generated_dir = temp_docs_dir
 
         # Run generation with explicit output dir
-        ret = docs_command.main(["--out", str(generated_dir)])
+        ret = docs_command.main(["--out", str(generated_dir)], create_parser())
         assert ret == 0
 
         # Check if files were created
@@ -35,10 +36,10 @@ class TestDocsCommand:
         docs_dir, generated_dir = temp_docs_dir
 
         # First generate
-        docs_command.main(["--out", str(generated_dir)])
+        docs_command.main(["--out", str(generated_dir)], create_parser())
 
         # Then verify
-        ret = docs_command.main(["--out", str(generated_dir), "--verify"])
+        ret = docs_command.main(["--out", str(generated_dir), "--verify"], create_parser())
         assert ret == 0
 
     def test_verify_docs_failure(self, temp_docs_dir):
@@ -46,11 +47,11 @@ class TestDocsCommand:
         docs_dir, generated_dir = temp_docs_dir
 
         # First generate
-        docs_command.main(["--out", str(generated_dir)])
+        docs_command.main(["--out", str(generated_dir)], create_parser())
 
         # Modify a file
         (generated_dir / "commands.md").write_text("Old content", encoding="utf-8")
 
         # Then verify
-        ret = docs_command.main(["--out", str(generated_dir), "--verify"])
+        ret = docs_command.main(["--out", str(generated_dir), "--verify"], create_parser())
         assert ret == 1

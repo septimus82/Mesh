@@ -21,7 +21,7 @@ def _stub_config():
 
 def test_verify_all_artifacts_are_valid_json_objects_and_have_required_keys(monkeypatch, tmp_path) -> None:
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
     from engine.encounter_report import EncounterReport
 
     repo = tmp_path / "repo"
@@ -39,7 +39,7 @@ def test_verify_all_artifacts_are_valid_json_objects_and_have_required_keys(monk
     (repo / "sub").mkdir()
     monkeypatch.chdir(repo / "sub")
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", _stub_config)
+    monkeypatch.setattr(cli_verify, "load_config", _stub_config)
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
     monkeypatch.setattr(
         mesh_cli.replay_suite,
@@ -47,8 +47,8 @@ def test_verify_all_artifacts_are_valid_json_objects_and_have_required_keys(monk
         lambda _folder: {"failed": 0, "passed": 1, "total": 1, "results": []},
     )
     monkeypatch.setattr(mesh_cli.validate_all, "main", lambda _argv: 0)
-    monkeypatch.setattr(mesh_cli_legacy, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
-    monkeypatch.setattr(mesh_cli_legacy, "generate_encounter_report", lambda **_k: EncounterReport())
+    monkeypatch.setattr(cli_verify, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
+    monkeypatch.setattr(cli_verify, "generate_encounter_report", lambda **_k: EncounterReport())
 
     import engine.tooling.asset_doctor as asset_doctor
 
@@ -58,12 +58,12 @@ def test_verify_all_artifacts_are_valid_json_objects_and_have_required_keys(monk
         lambda **_kwargs: {"ok": True, "errors": [], "warnings": [], "fixes": [], "cache": {"hits": 0, "misses": 0, "entries": 0}},
     )
     monkeypatch.setattr(
-        mesh_cli_legacy,
+        cli_verify,
         "_inventory_list_scenes",
         lambda **_k: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}},
     )
     monkeypatch.setattr(
-        mesh_cli_legacy,
+        cli_verify,
         "_inventory_list_worlds",
         lambda **_k: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}},
     )

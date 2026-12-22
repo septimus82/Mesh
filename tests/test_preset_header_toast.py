@@ -51,7 +51,7 @@ class TestPresetHeaderToast(unittest.TestCase):
         self.mock_cli_main.side_effect = check_env
 
         args = argparse.Namespace(name="test_preset")
-        preset_commands.run_preset_command(args)
+        preset_commands.run_preset_command(args, self.mock_cli_main)
 
         self.mock_cli_main.assert_called()
 
@@ -77,7 +77,7 @@ class TestPresetHeaderToast(unittest.TestCase):
         self.mock_cli_main.side_effect = check_env
 
         args = argparse.Namespace(name="test_preset_no_desc")
-        preset_commands.run_preset_command(args)
+        preset_commands.run_preset_command(args, self.mock_cli_main)
 
         self.mock_cli_main.assert_called()
 

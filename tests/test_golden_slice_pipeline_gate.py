@@ -2,6 +2,7 @@ from pathlib import Path
 
 from engine.config import load_config
 from engine.tooling.pipeline_runner import run_pipeline_result
+from mesh_cli.ai import _handle_apply_plan
 
 
 def _verify_preset(preset_name, world_path):
@@ -25,6 +26,7 @@ def _verify_preset(preset_name, world_path):
         dry_run=True,
         strict=True,
         check_refs=True,
+        apply_handler=_handle_apply_plan,
     )
     if result.exit_code != 0:
         import contextlib

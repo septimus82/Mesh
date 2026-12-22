@@ -6,16 +6,11 @@ import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Callable, cast
 
+from engine.encounter_report import generate_encounter_report
 from engine.encounter_report_diff import diff_reports, load_report
 from engine.logging_tools import suppress_stdout
 from engine.persistence_io import dumps_json_deterministic, write_json_atomic
-
-
-def _generate_encounter_report(legacy_mod: Any, **kwargs: Any) -> Any:
-    generator = cast(Callable[..., Any], legacy_mod.generate_encounter_report)
-    return generator(**kwargs)
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -134,31 +129,26 @@ def _process_diff_result(diff, args: argparse.Namespace) -> int:
 
 
 def _handle_encounter_diff(old_path: str, new_path: str, args: argparse.Namespace) -> int:
-    from . import legacy_impl as legacy_mod
-
     try:
-        old_report = legacy_mod.load_report(old_path)
-        new_report = legacy_mod.load_report(new_path)
+        old_report = load_report(old_path)
+        new_report = load_report(new_path)
     except (AttributeError, KeyError, OSError, TypeError, ValueError, json.JSONDecodeError) as e:
         print(f"Error loading reports: {e}")
         return 1
 
-    diff = legacy_mod.diff_reports(old_report, new_report)
-    return legacy_mod._process_diff_result(diff, args)
+    diff = diff_reports(old_report, new_report)
+    return _process_diff_result(diff, args)
 
 
 def _handle_encounter_compare(baseline_path: str, target_path: str, args: argparse.Namespace) -> int:
-    from . import legacy_impl as legacy_mod
-
-    scene_paths = legacy_mod._resolve_scene_paths(target_path)
+    scene_paths = _resolve_scene_paths(target_path)
     if not scene_paths:
         return 1
 
     difficulties = args.difficulty.split(",") if args.difficulty else None
     themes = args.themes.split(",") if args.themes else None
 
-    new_report = _generate_encounter_report(
-        legacy_mod,
+    new_report = generate_encounter_report(
         scene_paths=scene_paths,
         difficulties=difficulties,
         theme_filter=themes,
@@ -177,8 +167,6 @@ def _handle_encounter_compare(baseline_path: str, target_path: str, args: argpar
 
 def _handle_encounter_report(args: argparse.Namespace) -> int:
     """Generate an encounter balance report."""
-    from . import legacy_impl as legacy_mod
-
     paths = args.path
 
     if paths[0] == "diff":
@@ -195,7 +183,7 @@ def _handle_encounter_report(args: argparse.Namespace) -> int:
 
     path = paths[0]
 
-    scene_paths = legacy_mod._resolve_scene_paths(path)
+    scene_paths = _resolve_scene_paths(path)
     if not scene_paths:
         return 1
 
@@ -204,8 +192,7 @@ def _handle_encounter_report(args: argparse.Namespace) -> int:
 
     if args.json or args.out:
         with suppress_stdout():
-            report = _generate_encounter_report(
-                legacy_mod,
+            report = generate_encounter_report(
                 scene_paths=scene_paths,
                 difficulties=difficulties,
                 theme_filter=themes,
@@ -219,8 +206,7 @@ def _handle_encounter_report(args: argparse.Namespace) -> int:
         sys.stdout.write(dumps_json_deterministic(output_data, indent=2, sort_keys=True, trailing_newline=True))
         return 0
 
-    report = _generate_encounter_report(
-        legacy_mod,
+    report = generate_encounter_report(
         scene_paths=scene_paths,
         difficulties=difficulties,
         theme_filter=themes,

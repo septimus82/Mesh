@@ -5,7 +5,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Callable, cast
 
 from engine.swallowed_exceptions import _log_swallow
 from engine.tooling import plan_apply, triage_command
@@ -29,7 +29,7 @@ DIFF_SKIPPED_ACTIONS = {
 }
 
 
-def add_assist_command(subparsers: argparse._SubParsersAction) -> None:
+def add_assist_command(subparsers: argparse._SubParsersAction, handler: Callable[[argparse.Namespace], int]) -> None:
     parser = subparsers.add_parser("assist", help="Triage, apply, and test fixes")
     parser.add_argument("--world", required=True, help="World to check")
     parser.add_argument("--dry-run", action="store_true", help="Dry run (triage only)")
@@ -37,10 +37,11 @@ def add_assist_command(subparsers: argparse._SubParsersAction) -> None:
     parser.add_argument("--summary-json", action="store_true", help="Output JSON summary (requires --dry-run)")
     parser.add_argument("--also-text", action="store_true", help="Output text summary before JSON (requires --summary-json)")
     parser.add_argument("--max-diff-lines", type=int, default=200, help="Max lines to show per file diff (default: 200)")
-    parser.set_defaults(func=run_assist_command)
+    parser.set_defaults(func=handler)
 
 
-def run_assist_command(args: argparse.Namespace) -> int:
+def run_assist_command(args: argparse.Namespace, apply_handler: plan_apply.ApplyPlanHandler | None = None) -> int:
+    """Triage, apply and test fixes; ``apply_handler`` is the CLI's apply-plan command, which applies the plan."""
     summary_json = getattr(args, "summary_json", False)
     also_text = getattr(args, "also_text", False)
     diff_guard_mode = bool(getattr(args, "dry_run", False) and getattr(args, "diff", False) and not summary_json)
@@ -367,7 +368,8 @@ def run_assist_command(args: argparse.Namespace) -> int:
         ai_safe=True, # Forces ai-safe
         dry_run=False,
         no_lint=False,
-        run_tests=False # We run tests separately
+        run_tests=False, # We run tests separately
+        handler=apply_handler,
     )
 
     if apply_exit != 0:

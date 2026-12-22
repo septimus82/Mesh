@@ -20,9 +20,9 @@ def _stub_config(*, world_file: str = "worlds/main_world.json"):
 
 
 def test_cli_verify_strict_success_emits_canonical_json(monkeypatch, capsys):
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", lambda: _stub_config(world_file="worlds/w.json"))
+    monkeypatch.setattr(cli_verify, "load_config", lambda: _stub_config(world_file="worlds/w.json"))
 
     def _fake_validate_all_main(argv):
         assert argv == ["worlds/w.json", "--strict", "--schema-strict"]
@@ -45,9 +45,9 @@ def test_cli_verify_strict_success_emits_canonical_json(monkeypatch, capsys):
 
 
 def test_cli_verify_strict_failure_emits_error_and_nonzero(monkeypatch, capsys):
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", lambda: _stub_config(world_file="worlds/w.json"))
+    monkeypatch.setattr(cli_verify, "load_config", lambda: _stub_config(world_file="worlds/w.json"))
 
     monkeypatch.setattr(mesh_cli.validate_all, "main", lambda _argv: 1)
 
