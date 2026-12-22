@@ -16,11 +16,9 @@ import posixpath
 import re
 from typing import Any, Collection, Iterable
 
-from engine.ai_ops import build_prefab_entity_definition
 from engine.behaviours import load_builtin_behaviours
 from engine.behaviours.dialogue import parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
-from engine.entity_paint_mode import make_entity_id
 from engine.inventory import parse_item_specs
 from engine.log_utils import get_logger
 from engine.pathfinding.nav_grid import NavGrid, build_nav_grid_from_scene_payload
@@ -41,17 +39,21 @@ from engine.project_ops_base import OpError as OpError
 from engine.project_ops_base import _behaviour_config as _behaviour_config
 from engine.project_ops_base import _checked as _checked
 from engine.project_ops_base import _drop_behaviour as _drop_behaviour
+from engine.project_ops_base import _format_id_number as _format_id_number
 from engine.project_ops_base import _had as _had
 from engine.project_ops_base import _number as _number
 from engine.project_ops_base import _put_show_when as _put_show_when
 from engine.project_ops_base import _retired_here as _retired_here
+from engine.project_ops_base import _sanitize_entity_id_token as _sanitize_entity_id_token
 from engine.project_ops_base import _schema_problem as _schema_problem
+from engine.project_ops_base import build_prefab_entity_definition as build_prefab_entity_definition
 from engine.project_ops_base import entities as entities
 from engine.project_ops_base import entity_behaviours as entity_behaviours
 from engine.project_ops_base import entity_ref as entity_ref
 from engine.project_ops_base import find_entity as find_entity
 from engine.project_ops_base import in_project as in_project
 from engine.project_ops_base import in_room as in_room
+from engine.project_ops_base import make_entity_id as make_entity_id
 from engine.project_ops_base import retired_ids as retired_ids
 from engine.project_ops_base import scene_errors as scene_errors
 from engine.project_ops_base import scoped_id as scoped_id

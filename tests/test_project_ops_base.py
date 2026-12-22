@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from engine import project_ops, project_ops_base
+from engine import ai_ops, entity_paint_mode, project_ops, project_ops_base
 from engine import project_ops_base as ops
 
 pytestmark = pytest.mark.fast
@@ -95,6 +95,21 @@ def test_in_room_scopes_the_ids_retired_here() -> None:
         assert ops._retired_here("structure") == set()
 
 
+def test_an_objects_id_never_changes_for_the_same_room_type_and_spot() -> None:
+    """Ids are data (saves, proposals and door links name them), so the exact text is pinned (TD4-L-a)."""
+    assert ops.make_entity_id("packs/core/scenes/My Room-1.json", "slime.blob", 10, 20.0) == "My_Room_1_slime_blob_10_20_0_0"
+    assert ops.make_entity_id("start", "Old  Sign", 64.5, -96.25) == "start_Old_Sign_64p5_m96p25_0_0"
+    assert ops.make_entity_id("", "!!", -3, 123456.789) == "x_x_-3_123457_0_0"
+
+
+def test_the_legacy_paths_are_the_same_objects() -> None:
+    """The id maker and the prefab builder moved here (TD4-L-a); the legacy editor and the scene macros still import them
+    from where they were."""
+    for name in ("make_entity_id", "_sanitize_entity_id_token", "_format_id_number"):
+        assert getattr(entity_paint_mode, name) is getattr(ops, name)
+    assert ai_ops.build_prefab_entity_definition is ops.build_prefab_entity_definition
+
+
 def test_slug_makes_a_room_key() -> None:
     assert ops.slug("The Old Mill!") == "the_old_mill"
     assert ops.slug("  Cellar 2 ") == "cellar_2"
@@ -109,6 +124,6 @@ def test_project_ops_re_exports_every_name_the_base_defines_as_the_same_object()
     defined |= {target.id for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
                 for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
                 if isinstance(target, ast.Name)}
-    assert len(defined) == 28
+    assert len(defined) == 32
     assert [name for name in sorted(defined)
             if getattr(project_ops, name, None) is not getattr(project_ops_base, name)] == []

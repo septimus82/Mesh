@@ -11,6 +11,9 @@ from typing import Any, Callable, Optional
 
 from . import json_io
 from .editor_palette import load_prefab_palette
+
+# TD4 L-a: the prefab builder lives in engine.project_ops_base; the same object here, for its importers.
+from .project_ops_base import build_prefab_entity_definition as build_prefab_entity_definition
 from .scene_loader import SceneLoader
 
 
@@ -80,35 +83,6 @@ def find_prefab_palette_entry(
         if include_id and entry.get("id") == prefab_name:
             return entry
     return None
-
-
-def build_prefab_entity_definition(
-    match: dict[str, Any],
-    prefab_name: str,
-    x: float,
-    y: float,
-    scene: dict[str, Any],
-    *,
-    name: str | None = None,
-    entity_id: str | None = None,
-) -> dict[str, Any]:
-    """Build a uniquely named entity definition from a prefab palette entry."""
-    entity_def = deepcopy(match.get("entity") or {})
-    entity_def["x"] = float(x)
-    entity_def["y"] = float(y)
-    if entity_id:
-        entity_def["id"] = str(entity_id)
-    if name:
-        entity_def["name"] = str(name)
-    if "name" not in entity_def or not entity_def.get("name"):
-        entity_def["name"] = f"{prefab_name}_{len(scene.get('entities', [])) + 1}"
-    existing_names = {e.get("name") for e in scene.get("entities", []) if isinstance(e, dict)}
-    base_name = str(entity_def["name"])
-    counter = 1
-    while entity_def["name"] in existing_names:
-        entity_def["name"] = f"{base_name}_{counter}"
-        counter += 1
-    return entity_def
 
 
 # paint_tiles limits. No engine-wide map-size limit exists; these bound one AI/MCP edit.
