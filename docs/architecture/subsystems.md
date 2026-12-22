@@ -742,9 +742,11 @@ row when Studio gains the feature.
 - **Known split ownership:** two root rules inside MCP: `_root_path` (no walk-up) and, for discovery and the
   lock, `ownership_root` (an explicit root; with none given, discovery uses `engine.repo_root.find_repo_root`). Two live protocols share one
   transport.
-- **Do not:** let the server load UI. Nothing it reaches, lazy imports included, may be the legacy editor's
-  (tests/test_layer_boundaries.py, no allowlist; TD4-L-b3); the rest of its forbidden reach is ratcheted
-  (`tooling/dependency_baseline.json`).
+- **Do not:** let the server load UI. Statically (the import graph), nothing it reaches, lazy imports included, may be the
+  legacy editor's (tests/test_layer_boundaries.py, no allowlist; TD4-L-b3); the rest of its forbidden reach is ratcheted
+  (`tooling/dependency_baseline.json`). The running server still loads the overlays by one route the graph can't see:
+  `list_behaviours` and every scene check import all behaviours by name, and `engine.behaviours.breeding_shrine_zone`
+  imports `engine.monster`, whose `battle_mode` imports `engine.ui` (TD4-L-b4 cuts it).
 
 ## Public API for games (`public_api`)
 
