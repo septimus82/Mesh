@@ -274,9 +274,13 @@ def _dialogue_reference_errors(entry_id_norm: str, script: Any, node_keys: set[s
 
 def save_dialogues(entries: list[dict[str, Any]], target_path: str | Path) -> None:
     """Persist dialogue dictionaries to assets/data/dialogues.json shape."""
+    from engine import json_io  # noqa: PLC0415
     from engine.persistence_io import write_json_atomic  # noqa: PLC0415
 
     errors = validate_dialogue_entries(entries, target_path)
     if errors:
         raise ValueError("; ".join(errors))
-    write_json_atomic(Path(target_path), {"dialogues": entries}, sort_keys=False, trailing_newline=True)
+    target = Path(target_path)
+    if target.exists():  # (a file the form couldn't read opened as no entries: never save over it)
+        json_io.read_object(target, "dialogues")
+    write_json_atomic(target, {"dialogues": entries}, sort_keys=False, trailing_newline=True)

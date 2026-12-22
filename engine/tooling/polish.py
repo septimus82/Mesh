@@ -16,8 +16,7 @@ from engine.tooling.world_scenes import WorldSceneError, world_project_roots, wo
 
 def generate_polished_scene_data(path: Path) -> dict:
     """Load and compact a scene, returning the data dict."""
-    with path.open("r", encoding="utf-8") as f:
-        raw_data = json.load(f)
+    raw_data = json_io.read_object(path)
 
     loader = SceneLoader()
     full_scene = loader.apply_scene_defaults(raw_data)
