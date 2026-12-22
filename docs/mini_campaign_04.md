@@ -53,7 +53,7 @@ Suite entries:
 - `campaign04_bonus`
 - `campaign04_standard`
 
-Both are registered in `replays/suite.json` with campaign mode and Linux-enforced budget thresholds (via `--budgets-only-on linux`).
+Both are registered in `replays/suite.json` with campaign mode. Their timings are recorded, but their time budgets are not enforced on any platform yet (`docs/replay_suite.md`).
 
 ## Tests
 
