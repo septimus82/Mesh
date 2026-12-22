@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import threading
 import time
@@ -13,6 +14,7 @@ import pytest
 import mesh_cli
 from mesh_cli import episode as episode_module
 from mesh_cli import replays as replays_module
+from tooling import campaign_replay
 
 LIMIT_MS = 250.0
 PLANT_S = 0.3  # over the limit, whichever clock measures it
@@ -70,12 +72,14 @@ def test_one_tick_of_slow_code_fails_ep05s_own_budget(
 
 
 @pytest.mark.integration
-def test_one_tick_that_only_waited_passes_ep05s_own_budget_and_is_reported(
+def test_one_tick_that_only_waited_passes_the_slowest_tick_limit_and_is_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _plant(monkeypatch, lambda: time.sleep(PLANT_S))
-    code, perf = _run(tmp_path, _repo_case("ep05"))
-    assert code == 0 and perf["budget"]["ok"] is True, perf["budget"]
+    _, perf = _run(tmp_path, _repo_case("ep05"))
+    # (only this rule: p95 and total are on the clock, so a slow runner may trip them here)
+    assert perf["budget"]["enforced"] is True
+    assert "tick_cpu_ms_max" not in [v["metric"] for v in perf["budget"]["violations"]], perf["budget"]
     assert perf["performance"]["tick_ms_max"] > LIMIT_MS
     stall = next(t for t in perf["budget"]["slow_on_clock"] if (t["execution"], t["tick"]) == (1, PLANTED_TICK))
     assert stall["ms"] > LIMIT_MS > stall["cpu_ms"]
@@ -95,6 +99,41 @@ def test_campaign_timings_are_real_and_cannot_fail_the_run(tmp_path: Path) -> No
     assert (perf["budget"]["enforced"], perf["budget"]["limits"]) == (False, tiny)
     report = (tmp_path / "out" / "suite_report.txt").read_text(encoding="utf-8")
     assert "budget: SKIPPED (not enforced: campaign timings are report only" in report
+
+
+@pytest.mark.integration
+def test_every_campaign_load_and_step_is_a_tick_and_a_wait_in_one_is_clock_not_cpu(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The campaign limits will be set from these numbers: nothing scripted goes untimed, and CPU isn't the clock."""
+    case = _repo_case("campaign02")
+    script = json.loads(Path(case["script"]).read_text(encoding="utf-8"))
+    kinds = [kind for scene in script["scenes"] for kind in ("load", *("step" for _ in scene.get("steps", [])))]
+    load = kinds.index("load", 1)  # the second room, and the step after it
+    assert kinds[load + 1] == "step"
+    calls, frozen = {"n": 0}, []
+
+    def waiting(real: Callable[..., None]) -> Callable[..., None]:
+        def wait(*args: Any) -> None:
+            if calls["n"] in (load, load + 1):  # (counts on through both runs: only the first is planted)
+                time.sleep(0.5)
+            calls["n"] += 1
+            frozen.append(gc.get_freeze_count() > 0)
+            real(*args)
+
+        return wait
+
+    monkeypatch.setattr(campaign_replay._Game, "load_scene", waiting(campaign_replay._Game.load_scene))
+    monkeypatch.setattr(campaign_replay, "_execute_step", waiting(campaign_replay._execute_step))
+    code, perf = _run(tmp_path, case)
+    assert code == 0
+    measured = perf["performance"]
+    assert measured["tick_ms_count"] == len(measured["tick_ms_list"]) == len(kinds)
+    assert measured["pooled"]["samples_per_execution"] == [len(kinds)] * 2 and calls["n"] == 2 * len(kinds)
+    slowest = {tick["tick"]: tick for tick in measured["pooled"]["slowest_ticks_per_execution"][0]}
+    for planted in (load, load + 1):
+        assert slowest[planted]["ms"] >= 490.0 and slowest[planted]["ms"] - slowest[planted]["cpu_ms"] > 250.0
+    assert all(frozen)  # the host's old heap stays out of the timed runs, as for the episodes
 
 
 @pytest.mark.fast

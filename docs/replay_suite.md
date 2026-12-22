@@ -200,13 +200,13 @@ scheduler stall used to fail `max_tick_ms_p95`. The budget values are unchanged;
 
 ## CI Budget Notes
 
-CI enforces replay budgets on Linux only:
+The CI replay jobs enforce the episodes' budgets on Linux only (the campaigns' are not enforced, see above):
 
 ```powershell
 python -m mesh_cli replays run --suite replays/suite.json --out-dir artifacts/replay_suite --seed 123 --budgets-only-on linux --quiet
 ```
 
-This avoids Windows timing noise while still keeping a deterministic perf gate.
+This avoids most Windows timing noise. ep05's limits are also enforced on Windows, by `tests/test_replay_tick_sample_pooling.py`.
 
 The suite runs on every pull request and push as the required `replays (ubuntu-latest, py3.11)` job (R-2), and again in the release `ship` job.
 
