@@ -345,10 +345,13 @@ def reload_behaviour_modules() -> int:
         raise RuntimeError(f"Failed to import behaviour package: {exc}") from exc
 
     module_prefix = behaviours_pkg.__name__ + "."
+    # Never this module (the registry itself) nor base (Behaviour and AUTHORED_PARAMS, which this module imports by
+    # name): reloading either mid-loop gave everything a new, empty registry or a second Behaviour (TD4-M1 D1).
+    shared = {__name__, module_prefix + "base"}
     module_names = [
         name
         for _, name, _ in pkgutil.walk_packages(behaviours_pkg.__path__, module_prefix)
-        if not name.endswith(".__pycache__")
+        if not name.endswith(".__pycache__") and name not in shared
     ]
 
     kept = {name: entry for name, entry in behaviour_entries().items()
