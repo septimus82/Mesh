@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 
 def test_ui_overlay_class_identities_match_reexports() -> None:
     import engine.ui as ui
@@ -55,3 +57,41 @@ def test_ui_overlay_class_identities_match_reexports() -> None:
     assert ui.CommandPaletteOverlay is command_palette.CommandPaletteOverlay
     assert ui.format_command_palette_overlay_lines is command_palette.format_command_palette_overlay_lines
 
+
+@pytest.mark.fast
+def test_moved_ui_helpers_keep_their_old_names() -> None:
+    """TD4-L-b1: one definition each in engine.ui_element (and engine.config); engine.ui_overlays.common and engine.ui
+    name the same objects."""
+    import engine.config as config
+    import engine.ui as ui
+    import engine.ui_element as ui_element
+    import engine.ui_overlays.common as common
+
+    drawing = ("UIElement", "_draw_rectangle_filled", "_draw_tb_rectangle_outline", "_sprite_under_cursor")
+    for name in (*drawing, "_draw_tb_rectangle_filled"):
+        assert getattr(ui_element, name).__module__ == "engine.ui_element"
+        assert getattr(common, name) is getattr(ui_element, name), name
+    for name in drawing:
+        assert getattr(ui, name) is getattr(ui_element, name), name
+    assert common.load_config_json is ui.load_config_json is config.load_config_json
+
+
+@pytest.mark.fast
+def test_moved_toast_rules_keep_their_old_names() -> None:
+    """TD4-L-b1: the rules the frame tick and the actions call live with the quests' UI rules and the actions, so neither
+    loads the overlays; engine.ui_overlays.hud and engine.ui name the same objects."""
+    import engine.action_runtime.registry as registry
+    import engine.game_runtime.tick as tick
+    import engine.quest_ui as quest_ui
+    import engine.ui as ui
+    import engine.ui_overlays.hud as hud
+
+    homes = {"maybe_auto_open_quest_log": registry, "maybe_enqueue_lighting_toggle_tip": registry,
+             "maybe_enqueue_quest_progress_toast": quest_ui, "maybe_enqueue_demo_interior_hint": quest_ui}
+    for name, home in homes.items():
+        rule = getattr(home, name)
+        assert rule.__module__ == home.__name__
+        assert getattr(hud, name) is getattr(ui, name) is rule, name
+        assert getattr(tick, name, rule) is rule, name
+    assert hud.DEMO_INTERIOR_HINT_SECONDS == ui.DEMO_INTERIOR_HINT_SECONDS == quest_ui.DEMO_INTERIOR_HINT_SECONDS
+    assert hud.DEMO_INTERIOR_HINT_TOAST == ui.DEMO_INTERIOR_HINT_TOAST == quest_ui.DEMO_INTERIOR_HINT_TOAST

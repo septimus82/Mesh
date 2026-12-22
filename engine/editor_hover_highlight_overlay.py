@@ -38,7 +38,7 @@ from engine.editor_hover_highlight_model import (
     resolve_hover_highlights,
 )
 from engine.logging_tools import get_logger
-from engine.ui_overlays.common import UIElement
+from engine.ui_element import UIElement
 
 if TYPE_CHECKING:
     from engine.editor_controller import EditorModeController

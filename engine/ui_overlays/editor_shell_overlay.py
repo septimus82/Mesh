@@ -14,7 +14,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..text_draw import TextCache, draw_text_cached
-from .common import UIElement, draw_panel_bg
+from ..ui_element import UIElement
+from .common import draw_panel_bg
 from .theme import EDITOR_THEME
 
 if TYPE_CHECKING:  # pragma: no cover

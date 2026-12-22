@@ -4,7 +4,8 @@ from typing import Any, Callable
 
 import engine.optional_arcade as optional_arcade
 from engine.i18n import tr
-from engine.ui_overlays.common import _draw_rectangle_filled, draw_outline_centered, draw_panel_bg
+from engine.ui_element import _draw_rectangle_filled
+from engine.ui_overlays.common import draw_outline_centered, draw_panel_bg
 
 
 class EditorUnsavedChangesController:

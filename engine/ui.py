@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, TypeAlias
 import engine.optional_arcade as optional_arcade
 
 from .animation_state import get_animation_state_snapshot
+from .config import load_config_json
 from .inventory import Inventory, load_item_database
 from .tooling_runtime.state_dump import dump_state
 
@@ -36,39 +37,15 @@ else:
     Sprite: TypeAlias = Any
 
 
-def _sprite_under_cursor(window: "GameWindow") -> "Sprite | None":
-    if not window.show_debug:
-        return None
-
-    world_x, world_y = window.screen_to_world(window._mouse_x, window._mouse_y)
-
-    candidates: list["Sprite"] = []
-    layers = getattr(window.scene_controller, "layers", {})
-    for layer in layers.values():
-        hits = optional_arcade.arcade.get_sprites_at_point((world_x, world_y), layer)
-        if hits:
-            candidates.extend(hits)
-
-    if not candidates:
-        return None
-    return candidates[-1]
-
-
 from .ui_contract import (
     PERSISTENT_UI_ATTRS,
     REQUIRED_PERSISTENT_UI_ATTRS,
     missing_persistent_ui_attrs,
 )
+from .ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline, _sprite_under_cursor
 from .ui_overlays.command_palette import (
     CommandPaletteOverlay,
     format_command_palette_overlay_lines,
-)
-from .ui_overlays.common import (
-    UIElement,
-    _draw_rectangle_filled,
-    _draw_tb_rectangle_outline,
-    _sprite_under_cursor,
-    load_config_json,
 )
 from .ui_overlays.debug import (
     AnimationStateOverlay,

@@ -8,14 +8,10 @@ from typing import TYPE_CHECKING, Any, Sequence
 import engine.optional_arcade as optional_arcade
 
 from ..text_draw import TextCache, draw_text_cached
+from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from ..ui_theme import UiStyle
 from . import game_theme
 from .ai_chat_overlay import _truncate, wrap_transcript_text
-from .common import (
-    UIElement,
-    _draw_rectangle_filled,
-    _draw_tb_rectangle_outline,
-)
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow

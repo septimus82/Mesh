@@ -8,7 +8,7 @@ from typing import Any, Callable, Protocol
 import engine.optional_arcade as optional_arcade
 from engine.text_draw import TextCache, draw_text_cached
 from engine.ui.widgets import DrawInstruction, Label, Padding, Panel, Rect, ScrollList, VStack
-from engine.ui_overlays.common import UIElement, _draw_tb_rectangle_filled, _draw_tb_rectangle_outline
+from engine.ui_element import UIElement, _draw_tb_rectangle_filled, _draw_tb_rectangle_outline
 
 
 @dataclass(frozen=True, slots=True)

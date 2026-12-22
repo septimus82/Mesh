@@ -7,13 +7,8 @@ from engine.swallowed_exceptions import _log_swallow
 
 from ..animation_state import get_animation_state_snapshot
 from ..text_draw import TextCache
+from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline, _sprite_under_cursor
 from ..ui_text_cache import UiTextCache, draw_text
-from .common import (
-    UIElement,
-    _draw_rectangle_filled,
-    _draw_tb_rectangle_outline,
-    _sprite_under_cursor,
-)
 
 if TYPE_CHECKING:  # pragma: no cover
     from arcade import Sprite

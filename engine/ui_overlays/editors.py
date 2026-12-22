@@ -4,11 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 
-from .common import (
-    UIElement,
-    _draw_rectangle_filled,
-    _draw_tb_rectangle_outline,
-)
+from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from .theme import EDITOR_THEME
 
 if TYPE_CHECKING:  # pragma: no cover

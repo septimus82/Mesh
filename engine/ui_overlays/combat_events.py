@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .common import UIElement
+from ..ui_element import UIElement
 
 
 class CombatEventOverlay(UIElement):

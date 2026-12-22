@@ -4,7 +4,7 @@ from typing import Any
 
 import engine.optional_arcade as optional_arcade
 from engine.logging_tools import get_logger
-from engine.ui_overlays.common import _draw_rectangle_filled
+from engine.ui_element import _draw_rectangle_filled
 
 logger = get_logger(__name__)
 

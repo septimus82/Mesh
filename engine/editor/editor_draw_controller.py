@@ -13,7 +13,8 @@ from engine.editor.state import (
     TOOL_MODE_ZONE,
 )
 from engine.editor_light_occluder_ops import snap_world_point
-from engine.ui_overlays.common import _draw_tb_rectangle_filled, draw_outline_centered
+from engine.ui_element import _draw_tb_rectangle_filled
+from engine.ui_overlays.common import draw_outline_centered
 
 if TYPE_CHECKING:
     from engine.editor_controller import EditorModeController

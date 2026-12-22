@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import engine.optional_arcade as optional_arcade
 
-from .common import UIElement, _draw_rectangle_filled
+from ..ui_element import UIElement, _draw_rectangle_filled
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow

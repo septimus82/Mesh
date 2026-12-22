@@ -9,12 +9,8 @@ from typing import Any
 import engine.optional_arcade as optional_arcade
 from engine.editor.editor_shell_layout import Rect
 from engine.logging_tools import get_logger
-from engine.ui_overlays.common import (
-    TEXT_ELLIPSIS,
-    _draw_rectangle_filled,
-    text_char_capacity_for_width,
-    truncate_text_to_char_limit,
-)
+from engine.ui_element import _draw_rectangle_filled
+from engine.ui_overlays.common import TEXT_ELLIPSIS, text_char_capacity_for_width, truncate_text_to_char_limit
 
 from .creator_add_person import (
     ADD_PERSON_LINE_ACTION_ID,

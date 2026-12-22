@@ -8,13 +8,9 @@ import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 
 from ..text_draw import TextCache
+from ..ui_element import UIElement, _draw_tb_rectangle_filled, _draw_tb_rectangle_outline
 from ..ui_text_cache import UiTextCache, draw_text
-from .common import (
-    UIElement,
-    _draw_rectangle_outline,
-    _draw_tb_rectangle_filled,
-    _draw_tb_rectangle_outline,
-)
+from .common import _draw_rectangle_outline
 from .keybinds_provider import get_keybinds_ui_data
 from .widget_overlay_helpers import OverlayFocusModel, build_empty_row, build_status_row, compose_list_rows
 from .widgets import Rect, ScrollList, TextInput
