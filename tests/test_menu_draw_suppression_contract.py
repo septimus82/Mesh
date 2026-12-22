@@ -78,6 +78,8 @@ class _PostProcessSpy:
 def _window(calls: list[str], *, menu_visible: bool) -> SimpleNamespace:
     editor = _DrawSpy(calls, "editor")
     editor.active = False
+    editor.draw = SimpleNamespace(  # type: ignore[method-assign]
+        apply_sprite_ghosting=lambda: ([], {}), restore_sprite_ghosting=lambda _snapshots, _sprites: None)
     return SimpleNamespace(
         clear=lambda: calls.append("window.clear"),
         camera=_SpyCamera(calls, "world"),
@@ -107,10 +109,11 @@ def test_main_menu_visible_suppresses_world_draws_and_fog_lifecycle_stays_intact
     window.post_process_pipeline = _PostProcessSpy(calls)
     window.fog_overlay = _DrawSpy(calls, "fog")
 
-    monkeypatch.setattr(tick, "_apply_editor_sprite_ghosting", lambda _window: (["snapshot"], {"sprite": object()}))
+    editor_draw = window.editor_controller.draw
+    monkeypatch.setattr(editor_draw, "apply_sprite_ghosting", lambda: (["snapshot"], {"sprite": object()}))
     monkeypatch.setattr(
-        tick,
-        "_restore_editor_sprite_ghosting",
+        editor_draw,
+        "restore_sprite_ghosting",
         lambda snapshots, sprites: calls.append(f"ghost.restore:{bool(snapshots)}:{bool(sprites)}"),
     )
 
