@@ -27,7 +27,9 @@ Engine fallback defaults are bound via `InputManager.bind_default_actions(arcade
 | `toggle_help` | `H` |
 | `toggle_inspector` | `I` |
 
-Note: debug/authoring hotkeys (for example `F3` debug HUD, `Shift+F3` debug mode, `F4` editor) are handled in `engine/game_runtime/input_dispatch.py` and the key router (`engine/input_runtime/capture_key_router_model.py`), not the action bindings table above. Quick save and quick load are `F5` and `F9` (`quick_save`, `quick_load` above).
+Note: debug/authoring hotkeys (for example `F3` debug HUD, `Shift+F3` debug mode, `Ctrl+F1` debug command palette, `F4` legacy editor) are handled in `engine/game_runtime/input_dispatch.py` and the key router (`engine/input_runtime/capture_key_router_model.py`), not the action bindings table above. Quick save and quick load are `F5` and `F9` (`quick_save`, `quick_load` above).
+
+Which launches have them: a game as players run it (`main.py`, an export) has only the `F3` debug HUD. `mesh play` also has debug mode and, in it, the command palette and the paint and capture modes (`F2`, `F11`, `Home`). `F4` works only where the window has the legacy editor: `mesh edit` on a project without a world, or any launch with `MESH_LEGACY_EDITOR=1` set before it starts. Elsewhere there is no such editor and `F4` does nothing.
 
 ---
 

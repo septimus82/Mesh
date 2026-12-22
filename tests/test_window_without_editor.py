@@ -1,5 +1,7 @@
-"""TD4-L-c: a window can run with no legacy editor (``editor_controller`` None): the frame, the input router and the debug
-palette ask for it where they need it. engine.editor.extension installs the editor, and its overlays draw where they did.
+"""TD4-L-c: a game's window has no legacy editor (``editor_controller`` None): only an editor launch or MESH_LEGACY_EDITOR=1
+installs it (engine.editor.extension), its overlays drawn where they always were. The frame, the input router and the debug
+palette run without it, and what the closed editor used to do to a game is gone: its look from workspace.json in the
+game's rooms, its flags keeping F11 tile painting dead in ``mesh play``.
 """
 
 from __future__ import annotations
@@ -89,12 +91,15 @@ def test_a_debug_bundle_is_still_the_editors() -> None:
     assert asked == build_debug_bundle(window, None, deterministic=True)
 
 
-def _make_window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str | None, **config: Any) -> Any:
+def _make_window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str | None, *, asked: bool = False,
+                 **config: Any) -> Any:
     from engine.config import EngineConfig
     from engine.game import GameWindow
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("MESH_LEGACY_EDITOR", raising=False)
+    if asked:
+        monkeypatch.setenv("MESH_LEGACY_EDITOR", "1")
     cfg = EngineConfig(width=320, height=200, title="No editor", vsync=False, start_scene="", world_file=None,
                        main_menu_scene=None, **config)
     if mode is not None:
@@ -106,12 +111,9 @@ def _make_window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str | No
 
 @pytest.fixture()
 def bare(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Any]:
-    """A real hidden `mesh play` window whose install made no editor."""
-    from engine.editor import extension
+    """A real hidden `mesh play` window."""
     from tests._game_window_live import dispose_game_window
 
-    monkeypatch.setattr(extension, "install_legacy_editor", lambda _window: None)
-    monkeypatch.setattr(extension, "install_editor_overlays", lambda _window: None)
     window = _make_window(monkeypatch, tmp_path, "play", lighting_enabled=request.param)
     try:
         yield window
@@ -162,19 +164,30 @@ def test_a_real_window_with_no_editor_draws_plays_and_saves(bare: Any, tmp_path:
     assert window.scene_controller.current_scene_path == str(room)
 
 
+EDITOR_OVERLAYS = 1 + 22 + 7  # (the groups below)
+
+
 @pytest.mark.integration
 @real_window
-@pytest.mark.parametrize("mode", [None, "play", "editor"])
-def test_every_launch_gets_the_editor_where_it_was_and_only_developers_the_palette(
-        mode: str | None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+@pytest.mark.parametrize("mode,asked,editor,palette", [
+    (None, False, False, False), ("play", False, False, True), ("editor", False, True, True), (None, True, True, True),
+    ("play", True, True, True),
+], ids=["game", "mesh play", "mesh edit", "game asked for it", "mesh play asked for it"])
+def test_which_launch_gets_the_editor_and_the_debug_palette(
+        mode: str | None, asked: bool, editor: bool, palette: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """``asked``: MESH_LEGACY_EDITOR=1. The overlays the editor brings go in the three places they always had."""
     from tests._game_window_live import dispose_game_window
 
-    window = _make_window(monkeypatch, tmp_path, mode)
+    window = _make_window(monkeypatch, tmp_path, mode, asked=asked)
     try:
-        assert window.editor_controller is not None and window.editor_controller.active is False
-        assert (window.debug_command_palette is not None) is (mode is not None)
+        assert (window.debug_command_palette is not None) is palette
         at = {id(e): i for i, e in enumerate(window.ui_controller.ui_elements)}
         assert len(at) == len(window.ui_controller.ui_elements)  # (none twice)
+        if not editor:
+            assert window.editor_controller is None and not hasattr(window, "editor_shell_overlay")
+            assert len(at) == 61 - EDITOR_OVERLAYS
+            return
+        assert window.editor_controller.active is False
 
         def runs_up_to(first: str, last: str, anchor: str, count: int) -> None:
             start, end, before = (at[id(getattr(window, name))] for name in (first, last, anchor))
@@ -185,3 +198,73 @@ def test_every_launch_gets_the_editor_where_it_was_and_only_developers_the_palet
         runs_up_to("light_occluder_overlay", "editor_cursor_hint_overlay", "fog_overlay", 7)
     finally:
         dispose_game_window(window)
+
+
+@pytest.fixture()
+def village(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Any]:
+    """The adventure template's village (it has a tile map), launched as ``request.param`` says, with an editor
+    workspace.json that asks for a default HD-2D look."""
+    from engine.config import load_config
+    from engine.game import GameWindow
+    from engine.game_runtime.scene_flow import start_game
+    from engine.project_scaffold import create_project
+    from tests._game_window_live import dispose_game_window
+
+    root = tmp_path / "game"
+    create_project(root, "Game", template_id="adventure")
+    (root / "workspace.json").write_text(json.dumps({"hd2d_default_preset_id": "noir"}), encoding="utf-8")
+    monkeypatch.chdir(root)
+    monkeypatch.delenv("MESH_LEGACY_EDITOR", raising=False)
+    monkeypatch.delenv("MESH_REPO_ROOT", raising=False)
+    # (the editor reads its workspace in a test only when told which project it edits)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    config = load_config("config.json")
+    config.vsync = False
+    if request.param is not None:
+        setattr(config, "_mesh_launch_mode", request.param)
+    window = GameWindow(width=640, height=360, title="Village", vsync=False, config=config)
+    try:
+        window._allow_dispatch_event = True
+        start_game(window, config)
+        window.switch_to()
+        window.on_update(1 / 60)
+        yield window
+    finally:
+        dispose_game_window(window)
+
+
+@pytest.mark.integration
+@real_window
+@pytest.mark.parametrize("village,filled_in", [(None, False), ("play", False), ("editor", True)], indirect=["village"],
+                         ids=["game", "mesh play", "mesh edit"])
+def test_the_editors_default_look_stays_in_the_editor(village: Any, filled_in: bool) -> None:
+    """workspace.json is the editor's. Its look was filled into every room a game loaded, so a game being made ran with
+    settings its export never had. An editor launch keeps it."""
+    settings = village.scene_controller.loaded_scene_data.get("settings", {})
+    assert ("depth_tint_enabled" in settings) is filled_in
+
+
+@pytest.mark.integration
+@real_window
+@pytest.mark.parametrize("village", ["play"], indirect=True)
+def test_f11_tile_painting_paints_in_mesh_play(village: Any) -> None:
+    window = village
+    window.dispatch_event("on_key_press", KEY.F3, KEY.MOD_SHIFT)
+    window.dispatch_event("on_key_press", KEY.F11, 0)
+    assert window.show_debug is True and window.tile_paint_state.enabled is True
+    window.tile_paint_state.tile_id = 3
+    assert window.scene_dirty is False
+    window.dispatch_event("on_mouse_press", 300, 300, 1, 0)
+    window.dispatch_event("on_mouse_drag", 340, 340, 40, 40, 1, 0)
+    window.dispatch_event("on_mouse_release", 340, 340, 1, 0)
+    assert window.scene_dirty is True
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("command", ["view.ghost_originals.toggle", "palette.reset_ui_layout"])
+def test_a_palette_command_for_the_editors_view_says_there_is_no_editor(command: str) -> None:
+    from engine.command_palette import build_default_commands
+
+    spec = next(c for c in build_default_commands(object()) if c.id == command)
+    assert spec.is_enabled(SimpleNamespace(editor_controller=None)) == (False, "no_editor")
+    assert spec.is_enabled(SimpleNamespace(editor_controller=object())) == (True, "")

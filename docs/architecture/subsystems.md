@@ -266,7 +266,10 @@ editor's route when it is active, the debug route when debug is on and the edito
 - **How a window gets it (TD4-L-c):** `engine.game.GameWindow` imports `engine.editor.extension` in one place. Its
   `install_legacy_editor` makes `window.editor_controller`, and `install_editor_overlays` the editor's own overlays, in
   the draw order they always had. The frame (`engine.game_runtime.tick`) and the input router take
-  `editor_controller` None for "no editor". Every window still gets one; TD4-L-c's second step makes it editor launches only.
+  `editor_controller` None for "no editor". Only a window where F4 may open it gets one
+  (`engine.action_runtime.registry.legacy_editor_allowed`: an editor launch, or `MESH_LEGACY_EDITOR=1` set before the
+  start). A game, `mesh play` and an export have None, and `tests/test_running_game_loads_no_editor.py` holds what each has
+  loaded after its first frames. Mesh Studio's window is an editor launch, so it still gets one, closed and unused.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 11 (TD4: mostly `engine.tooling_runtime`).
 - **Known split ownership:** the ownership lock and the live-session bridge were moved out (T1a); their old paths here
   are shims. The runtime, input, authoring, the CLI, UI and the public API import it 43 times (TD4, A-11).
@@ -328,10 +331,10 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 
 | Area | Subsystem | Class | Action |
 |---|---|---|---|
-| The legacy editor: `engine.editor_controller`, `engine.editor`, `engine.command_palette`, the editor half of `engine.ui_overlays` | `legacy_editor` | 3 | Keep as an explicit opt-in tool; cut it out of the game runtime and MCP paths; no retirement in TD4. Its features are the checklist below |
+| The legacy editor: `engine.editor_controller`, `engine.editor`, `engine.command_palette`, the editor half of `engine.ui_overlays` | `legacy_editor` | 3 | Keep as an explicit opt-in tool; cut it out of the game runtime and MCP paths; no retirement in TD4 (games no longer have it: TD4-L-c). Its features are the checklist below |
 | `mesh edit` on a project without a world opens it (`engine.game_launch._run_owned_editor`) | `runtime` | 2 | Keep; say in one line that it is the legacy editor and why |
 | Automatic fallback to it when Studio fails | `runtime` | gone | None: `engine.game_launch._run_owned_editor` prints the error and exits 1 |
-| Every `GameWindow` builds an `EditorModeController` (`engine.game`, through `engine.editor.extension`) | `runtime` | 3 | Build it only in editor launches (owner, 2026-12-22; TD4-L-c: a window can do without it now, the switch follows). `import engine.game` loads none of it (ratchet: 0); a running window still does |
+| Every `GameWindow` built an `EditorModeController` | `runtime` | gone | None: only an editor launch or `MESH_LEGACY_EDITOR=1` does (owner, 2026-12-22; TD4-L-c). `import engine.game` loads none of it, and a running game only the debug paint, select and palette modes' state and overlays |
 | Dead parts: `engine.ui_overlays.hd2d_settings_panel_overlay.Hd2dEntityOverridesPanelOverlay`, `engine.ui_overlays.debug.HD2DDepthDebugOverlay`, `engine.ui_overlays.providers.background_planes_editor_provider`, unreferenced `engine.editor` functions, unused `_when_*` predicates in `engine.input_runtime.capture_key_router_model` | `legacy_editor`, `ui`, `input` | 4 | Delete (group A) |
 | TD3 shims: `engine.editor.project_ownership`, `engine.editor.live_session_bridge`, the camera names `engine.hd2d.renderer` re-exports, `mesh_cli.content_integrity`, `mesh_cli.version_info`, `engine.scene_controller`, `engine.scene_controller_impl` | several | 2 | Keep through TD4; move internal importers to the real paths; removal is decided after TD4. `engine.editor.project_ownership` stays while the first game imports it |
 | Older re-export shims: `engine.input_bindings`, `engine.constants`, `engine.input_runtime.capture`, `engine.ui_overlays.menus`, `engine.tooling.verify_demo`, `engine.tooling_runtime.authoring_snippets`, `engine.command_palette_registry_actions_impl`, `engine.editor.editor_palette_constants`, `engine.editor_palette`, `engine.editor.clipboard_capabilities_model`, `mesh_cli/scene.py` | several | 2 | Keep |
@@ -354,7 +357,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 ### Legacy-only features: is there a Studio equivalent?
 
 The legacy editor stays until every row says yes (owner, 2026-12-21: retiring it waits for these features). Change a
-row when Studio gains the feature.
+row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
 
 | Feature area | In the legacy editor | Studio equivalent |
 |---|---|---|
@@ -670,7 +673,7 @@ row when Studio gains the feature.
 - **Depends on:** `public_api` and below, and `cli_verify`.
 - **Known split ownership:** the export checks the room the game really starts in, by the one start-room rule (the
   world's start room, else `config.json`'s `start_scene`: T2a-3; a dangling `start_scene` no longer fails an export whose
-  world is fine). Exports ship the whole engine, legacy editor included (A-11). What `config.json` reaches is walked
+  world is fine). Exports ship the whole engine, the legacy editor's files included, though no exported game loads them (TD4-L-c). What `config.json` reaches is walked
   once, by `engine.tooling.export_bundle._GameContent.walk`, which plan, build and release share (through
   `compute_export_plan`). Door targets have several readers: `engine.tooling.export_bundle._door_targets` is the only
   one that knows every door shape (SceneExit, prefab doors, `scene`/`target` keys, `params`, the entity's own fields);

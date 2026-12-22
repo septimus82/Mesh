@@ -61,6 +61,6 @@ python -m mesh_cli apply-plan plans/latest.plan.json --ai-safe
 
 - Press `F1` to open the dev console.
 - Type `ai_job jobs/add_crate_room.json`.
-- Scene reloads automatically; open Editor Mode (`F4`) to tweak with inspector/panels and save with `F6`.
+- Scene reloads automatically; open the legacy editor (`F4`, in a game started with `MESH_LEGACY_EDITOR=1`) to tweak with inspector/panels and save with `F6`.
 
 - **Job/Plan storage:** put AI-authored plans in `plans/` or jobs in `jobs/` for easy reuse.
