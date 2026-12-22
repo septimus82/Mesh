@@ -60,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     record = {"os": os.environ.get("RUNNER_OS") or platform.system(), "sha": os.environ.get("GITHUB_SHA"),
               "run_id": os.environ.get("GITHUB_RUN_ID"), "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
-              "job": os.environ.get("GITHUB_JOB"), "cases": cases}
+              "job": os.environ.get("GITHUB_JOB"), "head_ref": os.environ.get("GITHUB_HEAD_REF"), "cases": cases}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     text = markdown(record)

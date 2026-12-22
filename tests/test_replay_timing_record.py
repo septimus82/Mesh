@@ -22,7 +22,7 @@ def test_performance_json_and_junit_property_give_the_same_row(tmp_path: Path, m
     (tmp_path / "suite" / "ep05" / "performance.json").write_text(json.dumps(PERF), encoding="utf-8")
     prop = quoteattr(json.dumps(PERF))
     (tmp_path / "junit-1.xml").write_text(
-        f'<testsuites><testsuite><properties><property name="other" value="x"/>'
+        f'<testsuites><testsuite><properties><property name="other" value={quoteattr(json.dumps({**PERF, "id": "x"}))}/>'
         f'<property name="replay_timing" value={prop}/></properties></testsuite></testsuites>', encoding="utf-8")
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
