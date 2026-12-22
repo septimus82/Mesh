@@ -9,8 +9,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from engine.behaviours import load_builtin_behaviours
-from engine.game import GameWindow
 from engine.monster.data_load import load_monster_catalog
+from engine.monster.extension import start_debug_companion_monster_battle
 from engine.paths import reset_path_caches, resolve_monster_data_dir
 from engine.project_scaffold import create_project
 from engine.scene_loader import SceneLoader
@@ -80,7 +80,7 @@ def test_blank_project_f8_companion_battle_starts(tmp_path: Path, monkeypatch: p
 
     window.start_monster_battle = _capture_start_monster_battle
 
-    GameWindow.start_debug_companion_monster_battle(as_any(window))
+    start_debug_companion_monster_battle(as_any(window))
 
     assert captured.get("companion_mode") is True
     assert captured.get("companion_mind") is not None
