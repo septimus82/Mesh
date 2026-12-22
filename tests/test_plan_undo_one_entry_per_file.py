@@ -198,8 +198,32 @@ def test_two_hard_linked_names_are_two_files(root: Path) -> None:
     """The same file to ``samefile``, but a plan's write replaces one name and leaves the other."""
     os.link(root / CAVE, root / "scenes/twin.json")
     before = _tree(root)
-    _execute(_npc(CAVE, "One"), _npc("scenes/twin.json", "Two"))
+    manager = BackupManager()
+    manager.start_backup("t")
+    for name in (CAVE, "scenes/twin.json"):  # (both asked about while they are linked: the first write parts them)
+        manager.backup_file(Path(name))
+    for name in (CAVE, "scenes/twin.json"):
+        PlanExecutor()._write_file(Path(name), f'{{"changed": "{name}"}}')
+    manager.finish_backup()
     assert len(_manifest(root)["modified"]) == 2
+    assert PlanExecutor().undo_last() is True
+    assert _tree(root) == before
+
+
+@pytest.mark.skipif(os.name != "nt", reason="short 8.3 names; the Windows lane runs this on Windows")
+def test_a_file_named_by_its_short_name_is_written_under_its_own(root: Path) -> None:
+    import ctypes
+
+    room = root / "scenes/a room with a long name.json"
+    room.write_text('{"name": "long", "entities": []}', encoding="utf-8")
+    buffer = ctypes.create_unicode_buffer(1024)
+    ctypes.windll.kernel32.GetShortPathNameW(str(room), buffer, 1024)
+    if "~" not in Path(buffer.value).name:
+        pytest.skip("this drive makes no short 8.3 names")
+    before = _tree(root)
+    _execute(_npc(f"scenes/{Path(buffer.value).name}", "One"), _npc("scenes/a room with a long name.json", "Two"))
+    assert _tree(root).keys() == before.keys()  # (no second file under the short name)
+    assert len(json.loads(room.read_text(encoding="utf-8"))["entities"]) == 2
     assert PlanExecutor().undo_last() is True
     assert _tree(root) == before
 
@@ -219,6 +243,20 @@ def _case_sensitive_folder(root: Path, *names: str) -> list[str]:
 def test_two_files_whose_copies_would_share_a_place_are_both_restored(root: Path) -> None:
     lower, upper = _case_sensitive_folder(root, "a.json", "A.json")
     before = _tree(root)
+    _execute(_npc(lower, "One"), _npc(upper, "Two"))
+    assert PlanExecutor().undo_last() is True
+    assert _tree(root) == before
+
+
+@pytest.mark.skipif(os.name != "nt", reason="case-sensitive folders on Windows; the Windows lane runs this on Windows")
+def test_they_are_both_restored_in_a_project_opened_through_a_link(
+        root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lower, upper = _case_sensitive_folder(root, "a.json", "A.json")
+    before = _tree(root)
+    link = tmp_path / "elsewhere" / "opened here"  # (in another folder, under another name: ``..`` from it isn't root's)
+    link.parent.mkdir()
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(root)], check=True, capture_output=True)
+    monkeypatch.chdir(link)
     _execute(_npc(lower, "One"), _npc(upper, "Two"))
     assert PlanExecutor().undo_last() is True
     assert _tree(root) == before

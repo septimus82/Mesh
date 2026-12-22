@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, cast
 
 from engine import json_io
-from engine.paths import resolve_path
+from engine.paths import get_content_roots, resolve_path
 from engine.tooling.world_scenes import world_project_roots, world_scene_files
 
 
@@ -14,10 +15,12 @@ class AutoWireController:
     """Analyzes and fixes missing scene transitions."""
 
     def __init__(self, world_path: str, writer: Optional[Callable[[Path, str], None]] = None, *,
-                 in_world_project: bool = False) -> None:
+                 in_world_project: bool = False, ahead: Optional[Callable[[Path], Optional[str]]] = None) -> None:
         """``in_world_project`` (``mesh auto-wire-transitions``): the world's scenes are found in the world's own
-        project, or ``load`` refuses (``world_scenes``); otherwise in the current content roots, as plans do."""
-        self.world_path = resolve_path(world_path)
+        project, or ``load`` refuses (``world_scenes``); otherwise in the current content roots, as plans do.
+        ``ahead`` (a plan's look-ahead): what a file will hold by now, if the plan would have written it (else None)."""
+        self._ahead = ahead
+        self.world_path = self._find(world_path)
         self._writer = writer
         self._in_world_project = in_world_project
         self._roots: Optional[List[Path]] = None  # (the world project's content roots, with in_world_project)
@@ -28,13 +31,32 @@ class AutoWireController:
         self.scene_paths: Dict[str, Path] = {}
         self.modified_scenes: Dict[str, Dict[str, Any]] = {}
 
+    def _find(self, ref: str) -> Path:
+        """``resolve_path``, counting the files a look-ahead has not written yet as there."""
+        found = resolve_path(ref)
+        path = Path(ref.replace("\\", "/"))
+        if self._ahead is not None and not path.is_absolute():
+            for candidate in (root / path for root in get_content_roots()):  # (the first root that has it wins)
+                if candidate == found and found.exists():
+                    return found
+                if self._ahead(candidate) is not None:
+                    return candidate
+        return found
+
+    def _read(self, path: Path) -> Optional[Dict[str, Any]]:
+        """The JSON at ``path``, or None if there is no file."""
+        text = self._ahead(path) if self._ahead is not None else None
+        if text is not None:
+            return cast(Dict[str, Any], json.loads(text))
+        return json_io.read_object(path) if path.exists() else None
+
     def load(self) -> None:
         """Load world and all referenced scenes."""
         self.modified_scenes = {}
-        if not self.world_path.exists():
+        world = self._read(self.world_path)
+        if world is None:
             raise FileNotFoundError(f"World file not found: {self.world_path}")
-
-        self.world_data = json_io.read_object(self.world_path)
+        self.world_data = world
 
         if self._in_world_project:
             self._roots = world_project_roots(self.world_path)[1]
@@ -47,10 +69,11 @@ class AutoWireController:
             path_str = entry.get("path")
             if not path_str:
                 continue
-            path = resolve_path(path_str)
-            if path.exists():
+            path = self._find(path_str)
+            scene = self._read(path)
+            if scene is not None:
                 self.scene_paths[scene_id] = path
-                self.scenes[scene_id] = json_io.read_object(path)
+                self.scenes[scene_id] = scene
 
     def process(self, dry_run: bool = True) -> List[str]:
         """Find and fix missing transitions."""
