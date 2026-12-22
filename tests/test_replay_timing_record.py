@@ -12,9 +12,10 @@ from tooling import replay_timing_record
 
 pytestmark = pytest.mark.fast
 
-PERF = {"id": "ep05", "performance": {"tick_ms_p95": 3.1, "tick_ms_max": 212.4, "total_ms": 480.0},
+PERF = {"id": "ep05", "performance": {"tick_ms_p95": 3.1, "tick_cpu_ms_max": 256.2, "tick_ms_max": 312.4, "total_ms": 480.0},
         "budget": {"ok": False, "enforced": True,
-                   "limits": {"max_tick_ms_p95": 200.0, "max_tick_ms_max": 250.0, "max_total_ms": 5000.0}}}
+                   "slow_on_clock": [{"execution": 2, "tick": 4, "ms": 335.0, "cpu_ms": 25.6}],
+                   "limits": {"max_tick_ms_p95": 200.0, "max_tick_cpu_ms_max": 250.0, "max_total_ms": 5000.0}}}
 
 
 def test_performance_json_and_junit_property_give_the_same_row(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -32,9 +33,25 @@ def test_performance_json_and_junit_property_give_the_same_row(tmp_path: Path, m
     assert [c["source"] for c in cases] == ["junit-1.xml", "performance.json"]
     for case in cases:
         assert {k: v for k, v in case.items() if k != "source"} == {
-            "id": "ep05", "tick_ms_p95": 3.1, "max_tick_ms_p95": 200.0, "tick_ms_max": 212.4, "max_tick_ms_max": 250.0,
-            "total_ms": 480.0, "max_total_ms": 5000.0, "budget_ok": False, "budget_enforced": True}
-    assert "| ep05 | junit-1.xml | 3.1 (200.0) | 212.4 (250.0) | 480.0 (5000.0) | False |" in summary.read_text("utf-8")
+            "id": "ep05", "tick_ms_p95": 3.1, "max_tick_ms_p95": 200.0, "tick_cpu_ms_max": 256.2, "max_tick_cpu_ms_max": 250.0,
+            "tick_ms_max": 312.4, "max_tick_ms_max": None, "total_ms": 480.0, "max_total_ms": 5000.0,
+            "budget_ok": False, "budget_enforced": True, "slow_on_clock": PERF["budget"]["slow_on_clock"]}
+    text = summary.read_text("utf-8")
+    assert "| ep05 | junit-1.xml | 3.1 (200.0) | 256.2 (250.0) | 312.4 | 480.0 (5000.0) | False |" in text
+    assert "ep05: execution 2 tick 4 was slow on the clock (report only): 335.0 ms, 25.6 ms of it CPU" in text
+
+
+def test_a_case_whose_limits_are_not_enforced_says_so() -> None:
+    case = replay_timing_record.row({**PERF, "budget": {**PERF["budget"], "ok": True, "enforced": False}}, "p.json")
+    assert "| 480.0 (5000.0) | not enforced |" in replay_timing_record.markdown({"os": "Linux", "cases": [case]})
+
+
+def test_every_attempt_uploads_its_own_timings() -> None:
+    uploads = [step for step in Path(".github/workflows/ci.yml").read_text("utf-8").split("      - name: ")
+               if step.startswith("Upload replay timings")]
+    assert len(uploads) == 2
+    for step in uploads:
+        assert "-attempt-${{ github.run_attempt }}" in step and "overwrite" not in step
 
 
 def test_nothing_found_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

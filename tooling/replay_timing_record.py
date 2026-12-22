@@ -18,7 +18,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-METRICS = (("tick_ms_p95", "max_tick_ms_p95"), ("tick_ms_max", "max_tick_ms_max"), ("total_ms", "max_total_ms"))
+METRICS = (("tick_ms_p95", "max_tick_ms_p95"), ("tick_cpu_ms_max", "max_tick_cpu_ms_max"),
+           ("tick_ms_max", "max_tick_ms_max"), ("total_ms", "max_total_ms"))
 
 
 def payloads(path: Path) -> list[dict[str, Any]]:
@@ -35,16 +36,22 @@ def row(payload: dict[str, Any], source: str) -> dict[str, Any]:
     for metric, limit in METRICS:
         out[metric], out[limit] = performance.get(metric), limits.get(limit)
     out["budget_ok"], out["budget_enforced"] = budget.get("ok"), budget.get("enforced")
+    out["slow_on_clock"] = budget.get("slow_on_clock") or []
     return out
 
 
 def markdown(record: dict[str, Any]) -> str:
     lines = [f"### Replay timings ({record['os']}, report only; budgets unchanged)", "",
-             "| case | source | p95 ms (budget) | max ms (budget) | total ms (budget) | within budget |",
-             "|---|---|---|---|---|---|"]
+             "| case | source | p95 ms (budget) | max CPU ms (budget) | max ms on the clock | total ms (budget) | within budget |",
+             "|---|---|---|---|---|---|---|"]
     for r in record["cases"]:
-        cells = [f"{r[m]} ({r[lim]})" for m, lim in METRICS]
-        lines.append(f"| {r['id']} | {r['source']} | {' | '.join(cells)} | {r['budget_ok']} |")
+        cells = [f"{r[m]}" if r[lim] is None else f"{r[m]} ({r[lim]})" for m, lim in METRICS]
+        verdict = r["budget_ok"] if r["budget_enforced"] else "not enforced"
+        lines.append(f"| {r['id']} | {r['source']} | {' | '.join(cells)} | {verdict} |")
+    for r in record["cases"]:
+        for tick in r["slow_on_clock"]:
+            lines.append(f"\n{r['id']}: execution {tick.get('execution')} tick {tick.get('tick')} was slow on the clock "
+                         f"(report only): {tick.get('ms')} ms, {tick.get('cpu_ms')} ms of it CPU")
     return "\n".join(lines) + "\n\n"
 
 
