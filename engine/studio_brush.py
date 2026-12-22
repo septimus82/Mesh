@@ -4,7 +4,7 @@ settings, a live stroke (begin, dabs, flush, end, cancel), clearing paint and sc
 stroke left out of place, and their panel sections.
 
 ``Hd2dView`` owns one ``TerrainBrush`` (``view.brush``). It keeps a reference to the view (for ``renderer``,
-``ground_hit``, ``river``, ``timings``, ``_button``, ``_new_world`` and the two calls that keep the view's own state
+``ground_hit``, ``river``, ``timings``, ``_button`` and the two calls that keep the view's own state
 right after a stroke: ``ground_changed`` and ``refresh_buried``) and to the view's Studio; ``tests/test_studio_units.py``
 pins exactly which of their members it uses. One stroke is one checked catalogue edit and one undo step
 (``sculpt_terrain_stroke``, ``set_terrain_paint``, ``set_scatter``), shown live before it is saved, without a reload."""
@@ -211,7 +211,9 @@ class TerrainBrush:
             return
         world = getattr(self.studio.window, "hd2d_world", None)
         if world is None:  # a room without floors had no collision world: it gets one now, on the same heights
-            world = self.studio.window.hd2d_world = self.view._new_world(renderer)
+            from engine.hd2d.world import new_world  # noqa: PLC0415
+
+            world = self.studio.window.hd2d_world = new_world(renderer, self.studio.project.scene().get("entities"))
         world.update_terrain(terrain)
         tool, rate, target = self._brush_now()
         if tool == "flatten" and target is None:
@@ -326,7 +328,9 @@ class TerrainBrush:
             if any(ASSETS[name].blocks for name, _r, _a in changes):  # (a boulder: walked round at once)
                 world = getattr(self.studio.window, "hd2d_world", None)
                 if world is None:  # (a room that had nothing to collide with has now)
-                    world = self.studio.window.hd2d_world = self.view._new_world(renderer)
+                    from engine.hd2d.world import new_world  # noqa: PLC0415
+
+                    world = self.studio.window.hd2d_world = new_world(renderer, self.studio.project.scene().get("entities"))
                     if renderer.terrain is not None:
                         world.update_terrain(renderer.terrain)
                 world.set_scatter(renderer.scatter.instances)
