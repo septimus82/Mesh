@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Optional, TypedDict
 
 from engine import json_io
 from engine.path_norm import normalize_scene_path
-from engine.swallowed_exceptions import _log_swallow
+from engine.paths import resolve_path
 from engine.tooling import plan_history, polish, scaffold
 from engine.tooling.plan_types import Action, Plan
 from engine.tooling.validate_all import UnifiedValidator
@@ -20,6 +20,10 @@ BACKUP_DIR = Path(".mesh/plan_backups")
 # file is still exactly that. A manifest without a version predates the record and is never restored.
 MANIFEST_VERSION = 2
 UNDO_STARTED = "undo_started"  # (a file in a backup whose undo began and isn't finished: the next one carries on)
+# Each action that reads a file, and the argument that names it (it writes the same file back; ``validate`` only reads).
+READS = {**dict.fromkeys(["add_npc", "add_npc_dialogue", "add_transition", "add_puzzle_switch_door", "validate"], "scene_path"),
+         **dict.fromkeys(["create_quest", "polish_scene"], "path"),
+         **dict.fromkeys(["wire_world", "auto_wire_transitions"], "world_path")}
 SANDBOX_PROFILE = "sandbox_test"  # (``execute``'s profile in ``PlanTester``'s throwaway copy of the project)
 
 class PlanExecutionSummary(TypedDict):
@@ -458,6 +462,7 @@ class PlanExecutor:
             for target in sorted(self._collect_action_targets(plan)):  # (before its backup is begun, in _track_file's
                 self._check_owned(Path(target))                       #  order; each write checks again, for what
                 self._check_records_here(Path(target))                #  this doesn't list)
+            self._check_readable(plan)
             # Generate a plan ID hash
             plan_id = hashlib.md5(json_io.dumps_stable(asdict(plan)).encode()).hexdigest()[:8]
             self.backup_mgr.start_backup(plan_id)
@@ -565,6 +570,28 @@ class PlanExecutor:
             return True
         except ValueError:
             return False
+
+    def _check_readable(self, plan: Plan) -> None:
+        """Every file the plan will read and write back can be read (``json_io.read_object``), found out before the first
+        write; each action reads it again. Not a room the plan makes first: nothing reads what was there."""
+        made: set[str] = set()
+
+        def check(path: Path, list_key: str | None = None) -> dict[str, Any]:
+            there = path.is_file() and BackupManager._one_name(path) not in made
+            return json_io.read_object(path, list_key) if there else {}
+
+        for action in plan.actions:
+            path = action.args.get(READS.get(action.type, "path"))
+            if not isinstance(path, str):
+                continue
+            if action.type == "create_scene":
+                made.add(BackupManager._one_name(Path(path)))
+            elif action.type in READS:
+                data = check(Path(path), "quests" if action.type == "create_quest" else None)
+                scenes = data.get("scenes") if action.type == "auto_wire_transitions" else None
+                for entry in scenes.values() if isinstance(scenes, dict) else ():
+                    if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+                        check(resolve_path(entry["path"]))
 
     def _run_action(self, action: Action):
         t = action.type
@@ -675,8 +702,7 @@ class PlanExecutor:
         path = Path(args["scene_path"])
         self._track_file(path)
 
-        with path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = json_io.read_object(path)
 
         role = args.get("role", "guard")
         template = scaffold.get_npc_template(role)
@@ -720,13 +746,7 @@ class PlanExecutor:
         if self._writer is None:
             path.parent.mkdir(parents=True, exist_ok=True)
 
-        data: dict[str, Any] = {"quests": []}
-        if path.exists():
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except Exception:
-                _log_swallow("PLAN-001", "engine/tooling/plan_executor.py pass-only blanket swallow")
-                pass
+        data = json_io.read_object(path, "quests") if path.exists() else {"quests": []}
 
         if not any(q["id"] == args["id"] for q in data.get("quests", [])):
             data.setdefault("quests", []).append({
@@ -744,8 +764,7 @@ class PlanExecutor:
             return
 
         self._track_file(world_path)
-        with world_path.open("r", encoding="utf-8") as f:
-            world = json.load(f)
+        world = json_io.read_object(world_path)
 
         scene_id = args["scene_id"]
         scene_path = normalize_scene_path(args["scene_path"])  # a world names scenes with '/', whatever the plan wrote
@@ -837,8 +856,7 @@ class PlanExecutor:
         path = Path(args["scene_path"])
         self._track_file(path)
 
-        with path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = json_io.read_object(path)
 
         entities = data.setdefault("entities", [])
 
@@ -908,8 +926,7 @@ class PlanExecutor:
         path = Path(args["scene_path"])
         self._track_file(path)
 
-        with path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = json_io.read_object(path)
 
         entities = data.setdefault("entities", [])
 
@@ -935,8 +952,7 @@ class PlanExecutor:
         path = Path(args["scene_path"])
         self._track_file(path)
 
-        with path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = json_io.read_object(path)
 
         npc_name = args["npc_name"]
         lines = args["lines"]
