@@ -25,7 +25,7 @@ ACTION_SCHEMAS: dict[str, dict[str, Any]] = {
     "add_npc": {"required": ["scene_path", "role"], "optional": ["x", "y", "tags", "name", "quest_id"]},
     "create_quest": {"required": ["path", "id", "title", "type"], "optional": []},
     "wire_world": {"required": ["world_path", "scene_id", "scene_path"], "optional": ["link_from"]},
-    "auto_wire_transitions": {"required": ["world_path"], "optional": []},
+    "auto_wire_transitions": {"required": ["world_path"], "optional": ["scene_ids"]},
     "polish_scene": {"required": ["path"], "optional": ["compact_only"]},
     "validate": {"required": ["scene_path"], "optional": ["check_refs"], "writes_files": False},
     "add_transition": {"required": ["scene_path", "target_scene"], "optional": ["x", "y", "name", "sprite", "spawn_id", "allow_interact"]},

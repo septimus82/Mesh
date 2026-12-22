@@ -10,7 +10,7 @@ from typing import Any, Callable, cast
 from engine.swallowed_exceptions import _log_swallow
 from engine.tooling import plan_apply, triage_command
 from engine.tooling.plan_executor import PlanExecutor
-from engine.tooling.plan_types import Action
+from engine.tooling.plan_types import Action, place_meta
 
 DIFF_SUPPORTED_ACTIONS = {
     "create_scene",
@@ -128,13 +128,9 @@ def run_assist_command(args: argparse.Namespace, apply_handler: plan_apply.Apply
             print(f"[ASSIST] Failed to read plan: {e}")
         return 1
 
+    plan_data = place_meta(plan_data)
     actions = plan_data.get("actions", [])
-    unfixable = plan_data.get("meta", {}).get("unfixable", [])
-    touches_raw = (
-        plan_data.get("meta", {}).get("touches")
-        or plan_data.get("inputs", {}).get("meta", {}).get("touches")
-        or []
-    )
+    touches_raw = plan_data.get("inputs", {}).get("meta", {}).get("touches") or []
 
     def _norm_path(p: str | Path) -> str:
         text = str(p)
@@ -202,13 +198,7 @@ def run_assist_command(args: argparse.Namespace, apply_handler: plan_apply.Apply
         cast(Any, executor.backup_mgr).backup_file = _noop_backup_file  # intentional monkeypatch for dry-run
 
         try:
-            plan_data_for_exec = dict(plan_data)
-            plan_inputs = dict(plan_data_for_exec.get("inputs") or {})
-            if "meta" not in plan_inputs and isinstance(plan_data_for_exec.get("meta"), dict):
-                plan_inputs["meta"] = dict(plan_data_for_exec["meta"])
-            plan_data_for_exec["inputs"] = plan_inputs
-
-            plan = Plan.from_dict(plan_data_for_exec)
+            plan = Plan.from_dict(plan_data)
 
             # Capture stdout during execution to suppress prints from PlanExecutor and Scaffold.
             from io import StringIO

@@ -15,11 +15,14 @@ class AutoWireController:
     """Analyzes and fixes missing scene transitions."""
 
     def __init__(self, world_path: str, writer: Optional[Callable[[Path, str], None]] = None, *,
-                 in_world_project: bool = False, ahead: Optional[Callable[[Path], Optional[str]]] = None) -> None:
+                 in_world_project: bool = False, ahead: Optional[Callable[[Path], Optional[str]]] = None,
+                 only: Optional[Iterable[str]] = None) -> None:
         """``in_world_project`` (``mesh auto-wire-transitions``): the world's scenes are found in the world's own
         project, or ``load`` refuses (``world_scenes``); otherwise in the current content roots, as plans do.
-        ``ahead`` (a plan's look-ahead): what a file will hold by now, if the plan would have written it (else None)."""
+        ``ahead`` (a plan's look-ahead): what a file will hold by now, if the plan would have written it (else None).
+        ``only``: the scene ids that may be changed (default: every scene of the world)."""
         self._ahead = ahead
+        self._only = None if only is None else set(only)
         self.world_path = self._find(world_path)
         self._writer = writer
         self._in_world_project = in_world_project
@@ -48,7 +51,7 @@ class AutoWireController:
         text = self._ahead(path) if self._ahead is not None else None
         if text is not None:
             return cast(Dict[str, Any], json.loads(text))
-        return json_io.read_object(path) if path.exists() else None
+        return json_io.read_object(path, repeated_ok=True) if path.exists() else None
 
     def load(self) -> None:
         """Load world and all referenced scenes."""
@@ -62,7 +65,7 @@ class AutoWireController:
             self._roots = world_project_roots(self.world_path)[1]
             for scene_id, path in world_scene_files(self.world_path, self.world_data).items():
                 self.scene_paths[scene_id] = path
-                self.scenes[scene_id] = json_io.read_object(path)
+                self.scenes[scene_id] = json_io.read_object(path, repeated_ok=True)
             return
         scenes_map = self.world_data.get("scenes", {})
         for scene_id, entry in scenes_map.items():
@@ -187,6 +190,10 @@ class AutoWireController:
                     self._ensure_link(dungeon, scene_id, changes, graph)
 
         if not dry_run and changes:
+            for scene_id in self.modified_scenes:
+                path = self.scene_paths[scene_id]
+                if self._ahead is None or self._ahead(path) is None:
+                    json_io.read_object(path)  # (refuses a file that would lose something written back, before any is)
             self._save_changes()
 
         return changes
@@ -255,6 +262,8 @@ class AutoWireController:
         return None
 
     def _add_transition(self, from_id: str, to_id: str) -> bool:
+        if self._only is not None and from_id not in self._only:
+            return False
         if from_id in self.modified_scenes:
             scene = self.modified_scenes[from_id]
         else:

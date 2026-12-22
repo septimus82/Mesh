@@ -631,9 +631,9 @@ class PlanExecutor:
         write; each action reads it again. Not a room the plan makes first: nothing reads what was there."""
         made: set[str] = set()
 
-        def check(path: Path, list_key: str | None = None) -> dict[str, Any]:
-            there = path.is_file() and BackupManager._one_name(path) not in made
-            return json_io.read_object(path, list_key) if there else {}
+        def check(path: Path, list_key: str | None = None, repeated_ok: bool = False) -> dict[str, Any]:
+            there = path.exists() and BackupManager._one_name(path) not in made
+            return json_io.read_object(path, list_key, repeated_ok=repeated_ok) if there else {}
 
         for action in plan.actions:
             path = action.args.get(READS.get(action.type, "path"))
@@ -642,11 +642,13 @@ class PlanExecutor:
             if action.type == "create_scene":
                 made.add(BackupManager._one_name(Path(path)))
             elif action.type in READS:
-                data = check(Path(path), "quests" if action.type == "create_quest" else None)
-                scenes = data.get("scenes") if action.type == "auto_wire_transitions" else None
+                wires = action.type == "auto_wire_transitions"  # (it only reads the world, and finds it in the content roots)
+                data = check(resolve_path(path) if wires else Path(path),
+                             "quests" if action.type == "create_quest" else None, wires or action.type == "validate")
+                scenes = data.get("scenes") if wires else None
                 for entry in scenes.values() if isinstance(scenes, dict) else ():
                     if isinstance(entry, dict) and isinstance(entry.get("path"), str):
-                        check(resolve_path(entry["path"]))
+                        check(resolve_path(entry["path"]), repeated_ok=True)  # (one it changes is checked when it is)
 
     def _run_action(self, action: Action):
         t = action.type
@@ -896,7 +898,7 @@ class PlanExecutor:
         self._track_file(Path(world_path))
 
         # Pass our writer to the controller
-        controller = AutoWireController(world_path, writer=self._write_file,
+        controller = AutoWireController(world_path, writer=self._write_file, only=args.get("scene_ids"),
                                         ahead=self._coming if self._ahead is not None else None)
         controller.load()
 
