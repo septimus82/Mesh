@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # T3b PR3b (the room's environment in EnvironmentState.room): loose params 443 -> 441, string accesses 1115 -> 1080
 # TD4-G2 (the monster debug-battle check moved out of game.py and takes the typed MonsterWindow): loose params 441 -> 440
 BASELINE_LOOSE_WINDOW_PARAMS = 440  # loose window params (Any/object/unannotated); T3a PR2: 446 -> 445 (dead Protocol member removed); lower only
-BASELINE_STRING_WINDOW_ACCESSES = 1080  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
+BASELINE_STRING_WINDOW_ACCESSES = 1078  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
 
 _WINDOW_NAMES = {"window", "win", "game_window", "gw"}
 _PARAM_NAMES = {"window", "win", "game_window"}

@@ -6,7 +6,7 @@ Without an install ``window.editor_controller`` is None, and the frame, the inpu
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.editor.editor_cursor_hint_overlay import EditorCursorHintOverlay
 from engine.editor.editor_dialogue_editor_controller import EditorDialogueEditorController
@@ -45,14 +45,17 @@ from engine.ui_overlays.scene_browser_overlay import SceneBrowserOverlay
 from engine.ui_overlays.scene_switcher_overlay import SceneSwitcherOverlay
 from engine.ui_overlays.undo_history_overlay import UndoHistoryOverlay
 
+if TYPE_CHECKING:
+    from engine.game import GameWindow
 
-def install_legacy_editor(window: Any) -> None:
+
+def install_legacy_editor(window: "GameWindow") -> None:
     """Make the editor (closed) as ``window.editor_controller``. In an editor launch this reopens the remembered room, so
     engine.game calls it once the window has what a room load needs."""
     window.editor_controller = EditorModeController(window)
 
 
-def install_editor_overlays(window: Any) -> None:
+def install_editor_overlays(window: "GameWindow") -> None:
     """Give ``window`` the editor's own overlays, once the game's UI is made. Each of the three groups goes where the UI
     dispatcher used to make it, so what draws over what is as it was until the first room loads; from then on it is
     PERSISTENT_UI_ATTRS' order. The debug palette's and the paint modes' overlays are not here: `mesh play` uses them
@@ -155,7 +158,7 @@ def install_editor_overlays(window: Any) -> None:
     _move_before(window, window.fog_overlay, made)
 
 
-def _move_before(window: Any, anchor: Any, since: int) -> None:
+def _move_before(window: "GameWindow", anchor: Any, since: int) -> None:
     """Move the UI elements registered from position ``since`` on to just before ``anchor``."""
     elements = window.ui_controller.ui_elements
     new = elements[since:]
