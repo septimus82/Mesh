@@ -200,7 +200,8 @@ lives and who owns each decision.
     executor (`engine.tooling.plan_executor`), the CLI scene writers, legacy editor commands, Creator Mode door ops, and
     the live-sprite edits in `engine.scene_runtime.authoring` (persisted by `engine.tooling_runtime.entity_persist`).
   - Room music is read twice: `engine.project_ops.room_music` and the runtime's
-    `engine.scene_lifecycle_controller.apply_scene_music`. Scene validation happens in 4 places, undo in 4 models.
+    `engine.scene_lifecycle_controller.apply_scene_music`. Scene validation happens in 4 places, undo in 4 models
+    (each with its owner: "Undo: four models" below).
   - What goes through `authoring.apply` (the CLI `mesh author` and MCP `apply_changes` use only it): the room edits
     in `EDIT_OPS` and the project edits `add_room`, `add_map`, `link_rooms`, `add_hd2d_room` (only in a project that already has the HD-2D
     starter kit: a change never installs files), `set_start_room`, `share_player`.
@@ -212,6 +213,19 @@ lives and who owns each decision.
 - **Do not:** believe the old claim that every surface edits through `engine.authoring` (its docstring now says what
   does and doesn't). A new
   room or project edit needs its line in docs/capabilities.md (`tests/test_capabilities_catalogue.py`).
+
+### Undo: four models
+
+Not merged. Each keeps its own history; none reads or converts another's. Ctrl+Z reaches the one whose editor is in
+front: Studio's own key handler, else the capture router (`engine.input_runtime.capture_key_router_model`: the legacy
+editor's route when it is active, the debug route when debug is on and the editor is not).
+
+| Model | Owner (subsystem) | What one step is | Pushed by | Undone by | Boundary |
+|---|---|---|---|---|---|
+| Project snapshots | `engine.studio_project.Project` (`authoring`) | the whole world, rooms and player before an edit; `Project.transaction` groups edits into one step; 100 deep | every `Project` edit (`edit_scene`, `add_room`, ...); `engine.authoring.apply` (one batch, one step) | `engine.studio.Studio.undo` / `redo` | in memory, one open project. A proposal accepted in Studio is one Studio step. `engine.authoring_session.apply` without a Studio (MCP `apply_changes`, `mesh author`) saves and drops the history: a refused change rolls back, a saved one has no undo |
+| Room frames | `engine.game_runtime.undo` (`runtime`), through `engine.services.persistence_service.PersistenceService` and `GameWindow.undo` / `redo` | the room's authored payload; 50 deep | `GameWindow.push_undo_frame`: the legacy command palette's actions, a capture-mode drag | the debug Ctrl+Z route | only while `window.show_debug`; only the room the frame was taken in (else `scene_mismatch`) |
+| Legacy editor commands | `engine.editor.editor_undo_controller.EditorUndoController` (`legacy_editor`) | one command dict, reverted by the editor; 50 deep | `EditorModeController._push_command` | the legacy editor's Ctrl+Z route, its Edit menu, `engine.ui_overlays.undo_history_overlay` | the legacy editor's session |
+| Plan backups | `engine.tooling.plan_executor.BackupManager` (`authoring`) | copies of the files a plan wrote, in `.mesh/plan_backups` | `mesh apply-plan` | `mesh undo-last-plan` (`engine.tooling.plan_executor.PlanExecutor.undo_last`) | on disk, across processes, under the project lock; only the newest backup |
 
 ## Mesh Studio (`studio`)
 
@@ -296,6 +310,56 @@ lives and who owns each decision.
   assigned), first-use state, probes, `_mouse_*`, `strict_mode`, and windows that may be `None`.
 - **Do not:** add features here; the editor is Studio, and legacy features are Studio's migration backlog. Don't add an
   import of it from the runtime, MCP or the CLI: `tests/test_layer_boundaries.py` refuses new ones.
+
+### Legacy areas: class and action (TD4, owner 2026-12-21)
+
+Classes: 1 required, 2 compatibility adapter, 3 deprecated but in use, 4 redundant or unreachable, 5 uncertain. Only
+class 4 is deleted in TD4, and only the deletion groups the owner approved (A-G), each group its own PR with caller
+evidence; an item whose caller check finds a user leaves its group. Class 3 and 5 items are not deleted. Classified at
+69960367; the action column is the owner's.
+
+| Area | Subsystem | Class | Action |
+|---|---|---|---|
+| The legacy editor: `engine.editor_controller`, `engine.editor`, `engine.command_palette`, the editor half of `engine.ui_overlays` | `legacy_editor` | 3 | Keep as an explicit opt-in tool; cut it out of the game runtime and MCP paths; no retirement in TD4. Its features are the checklist below |
+| `mesh edit` on a project without a world opens it (`engine.game_launch._run_owned_editor`) | `runtime` | 2 | Keep; say in one line that it is the legacy editor and why |
+| Automatic fallback to it when Studio fails | `runtime` | gone | None: `engine.game_launch._run_owned_editor` prints the error and exits 1 |
+| Every `GameWindow` builds an `EditorModeController` (`engine.game`) | `runtime` | 3 | Ratchet the legacy modules `import engine.game` loads (may only fall); build it only in editor launches, after a design note |
+| Dead parts: `engine.ui_overlays.hd2d_settings_panel_overlay.Hd2dEntityOverridesPanelOverlay`, `engine.ui_overlays.debug.HD2DDepthDebugOverlay`, `engine.ui_overlays.providers.background_planes_editor_provider`, unreferenced `engine.editor` functions, unused `_when_*` predicates in `engine.input_runtime.capture_key_router_model` | `legacy_editor`, `ui`, `input` | 4 | Delete (group A) |
+| TD3 shims: `engine.editor.project_ownership`, `engine.editor.live_session_bridge`, the camera names `engine.hd2d.renderer` re-exports, `mesh_cli.content_integrity`, `mesh_cli.version_info`, `engine.scene_controller`, `engine.scene_controller_impl` | several | 2 | Keep through TD4; move internal importers to the real paths; removal is decided after TD4. `engine.editor.project_ownership` stays while the first game imports it |
+| Older re-export shims: `engine.input_bindings`, `engine.constants`, `engine.input_runtime.capture`, `engine.ui_overlays.menus`, `engine.tooling.verify_demo`, `engine.tooling_runtime.authoring_snippets`, `engine.command_palette_registry_actions_impl`, `engine.editor.editor_palette_constants`, `mesh_cli/scene.py` | several | 2 | Keep |
+| Shims with no production importer: `engine.tooling_runtime.state_dump`, `engine.tooling.clipboard`, `engine.tooling.path_norm` | `cli_verify` | 4 | Delete; a test that imports one moves to the real path (group B). Not `engine.scene_controller_impl`: TD3 shim, kept through TD4 (Q6); not in group B |
+| The CLI parser and dispatcher `mesh_cli.legacy.dispatch`, `mesh_cli.legacy.registry` | `cli_verify` | 1 | Keep ("legacy" is only the name) |
+| `mesh_cli.legacy_impl` | `cli_verify` | 3 | Move its live helpers to their owners; delete its unreferenced parsers (group C); it stays while anything imports it |
+| `mesh_cli`'s module `__getattr__` (old single-file CLI names) | `cli_verify` | 2 | Keep |
+| `engine.tooling` calling back into `mesh_cli` inside functions | `cli_verify` | 3 | Make the `tooling-no-cli` rule lazy (T3f PR-7) |
+| `engine.public_api.editor.get_editor_controller_class` | `public_api` | 2 | Keep (semver promise) |
+| Old save formats (`saves/save_1.json`, `quick.json`) read by `engine.savegame` and `engine.save_manager`; their two `_classify_save_exception` copies; the `save_1.json` writer `engine.savegame.save_savegame`, called only when a window has no `SaveManager` | `state_save` | 2; duplicate; 4 | Keep the readers; merge the two helpers; delete that writer (group D) |
+| 2D shadows in `engine.lighting`: `MESH_SHADOWS_RENDERER=legacy` (the comparison overlay); `shadows_mode="direct"`; `_draw_hard_shadows` and unreferenced lighting helpers | `render2d` | 3; 5; 4 | Keep the two modes; delete the class-4 code (group E) |
+| Entity-level `sprite_sheet` / `animations` (`engine.animation.AnimationFactory`) beside the `Animator` behaviour | `entities` | 3 | Keep; no migration in TD4 (the first game's content uses the same keys) |
+| Per-behaviour `validate_*_config` functions, of which production calls only `engine.behaviours.particle_emitter.validate_particle_emitter_config` | `behaviours_events` | 5 | Defer |
+| Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
+| Monster code in the core runtime (`engine.game`, `engine.game_state_controller`, `engine.project_scaffold`, `engine.game_runtime.input_dispatch`, `engine.console_controller`) | `runtime`, `state_save`, `project_content`, `input`, `console` | 3 | Move it behind one registration call (owner D5) |
+| `tooling/build_game.py` and `MeshGame.spec` | not shipped | 4 | Delete (group F) |
+| Other unreferenced code, for example `engine.tooling.replay_suite._check_expectations`, `engine.editor_prefab_variant_ops.resolve_prefab_base`, parts of `engine.arcade_fallback` and `engine.physics_model` | several | 4 | Delete per subsystem (group G) |
+| `engine.ui_overlays` holds game UI and editor UI | `ui`, `legacy_editor` | 1; 3 | No move (the first game imports game-UI modules by these paths); cut the import edges instead |
+
+### Legacy-only features: is there a Studio equivalent?
+
+The legacy editor stays until every row says yes (owner, 2026-12-21: retiring it waits for these features). Change a
+row when Studio gains the feature.
+
+| Feature area | In the legacy editor | Studio equivalent |
+|---|---|---|
+| HD-2D scene presets (Soft, Crisp, Noir, Dreamy), scene toggles and strengths, per-object overrides | `engine.editor.hd2d.hd2d_look_presets_model`, `engine.editor.editor_actions_parts.hd2d_actions` | No. Studio's HD-2D panel has its own picture, sun, shadow and camera settings, not these |
+| Background planes (parallax) | `engine.editor.background_planes_edit_model`, `engine.editor.editor_actions_planes` | No |
+| Project explorer and asset refactoring (rename, move, delete with reference updates) | `engine.editor.asset_ops.editor_file_ops_controller` | No |
+| Asset browser, prefab variant editor | `engine.editor.editor_asset_browser_controller`, `engine.editor_prefab_variant_ops` | No |
+| Diagnostics: problems panel, Debug tab, Export Debug Bundle, quest and event views | `engine.ui_overlays.problems_panel_overlay`, `engine.editor.debug.debug_bundle` | No. Studio shows a behaviour's or a route's problems where it is edited (`engine.studio_inspector`, `engine.studio_routes`) |
+| Arrange (align, distribute) | `engine.editor.editor_actions_parts.alignment_actions` | No |
+| Occluder tool, lighting presets 1-4 | `engine.editor_light_occluder_ops`, `engine.ui_overlays.light_occluder_editor` | No. Studio's Lighting panel says when a room's shadows come from hand-drawn occluders; it can't draw them |
+| Build for Windows | `engine.editor.editor_actions_registry` | No (the CLI has `mesh export build`) |
+| Editor comfort: shortcut editor, Find Everything, the tour, dock layout, ghost originals | `engine.editor.editor_first_launch_tour_controller`, `engine.editor.editor_controller_find_browser_bridge` | No |
+| Creator Mode (read-only overlay, door workflow) | `engine.editor.creator_mode` | No. Studio makes doors and passages its own way, without the overlay |
 
 ## Runtime GameWindow & room lifecycle (`runtime`)
 
