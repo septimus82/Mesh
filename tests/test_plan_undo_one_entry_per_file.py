@@ -171,6 +171,178 @@ def test_auto_wire_in_a_deep_project_doesnt_repeat_its_path_in_the_backup(
     assert _tree(deep) == before
 
 
+# --------------------------------------------------------------------------------------- two files, not one
+LOOKALIKES = {"kelvin": ("k", "\u212a"), "ohm": ("\u03c9", "\u2126"), "angstrom": ("\u00e5", "\u212b")}
+
+
+@pytest.mark.parametrize("letters", LOOKALIKES)
+@pytest.mark.parametrize("first", [0, 1])
+@pytest.mark.parametrize("second_is", ["there", "created"])
+def test_names_python_folds_together_but_the_file_system_doesnt_are_two_files(
+        root: Path, letters: str, first: int, second_is: str) -> None:
+    one, two = (f"scenes/{letter}.json" for letter in (LOOKALIKES[letters] if first == 0 else LOOKALIKES[letters][::-1]))
+    (root / one).write_text('{"name": "one", "entities": []}', encoding="utf-8")
+    make = [Action("create_scene", {"path": two, "template": "empty"}, "make")]
+    if second_is == "there":
+        (root / two).write_text('{"name": "two", "entities": []}', encoding="utf-8")
+        make = []
+    before = _tree(root)
+    _execute(_npc(one, "One"), *make, _npc(two, "Two"))
+    manifest = _manifest(root)
+    assert len(manifest["modified"]) + len(manifest["created"]) == 2
+    assert PlanExecutor().undo_last() is True
+    assert _tree(root) == before
+
+
+def test_two_hard_linked_names_are_two_files(root: Path) -> None:
+    """The same file to ``samefile``, but a plan's write replaces one name and leaves the other."""
+    os.link(root / CAVE, root / "scenes/twin.json")
+    before = _tree(root)
+    _execute(_npc(CAVE, "One"), _npc("scenes/twin.json", "Two"))
+    assert len(_manifest(root)["modified"]) == 2
+    assert PlanExecutor().undo_last() is True
+    assert _tree(root) == before
+
+
+def _case_sensitive_folder(root: Path, *names: str) -> list[str]:
+    """``rooms`` with one room per name, in a folder where letter case tells files apart (WSL makes such folders)."""
+    folder = root / "rooms"
+    folder.mkdir()
+    subprocess.run(["fsutil", "file", "setCaseSensitiveInfo", str(folder), "enable"], check=True, capture_output=True)
+    for name in names:
+        (folder / name).write_text(json.dumps({"name": f"was {name}", "entities": []}), encoding="utf-8")
+    assert sorted(os.listdir(folder)) == sorted(names)
+    return [f"rooms/{name}" for name in names]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="case-sensitive folders on Windows; the Windows lane runs this on Windows")
+def test_two_files_whose_copies_would_share_a_place_are_both_restored(root: Path) -> None:
+    lower, upper = _case_sensitive_folder(root, "a.json", "A.json")
+    before = _tree(root)
+    _execute(_npc(lower, "One"), _npc(upper, "Two"))
+    assert PlanExecutor().undo_last() is True
+    assert _tree(root) == before
+
+
+@pytest.mark.skipif(os.name != "nt", reason="case-sensitive folders on Windows; the Windows lane runs this on Windows")
+def test_a_copy_with_no_place_of_its_own_stops_the_plan_and_overwrites_none(
+        root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    rooms = _case_sensitive_folder(root, "ab.json", "aB.json", "Ab.json")
+    before = _tree(root)
+    with pytest.raises(FileExistsError, match="another file's copy"):
+        _execute(*(_npc(room, "One") for room in rooms))
+    assert _tree(root)[rooms[2]] == before[rooms[2]]  # (the third isn't written)
+    assert "half applied" in capsys.readouterr().out
+    assert PlanExecutor().undo_last() is True
+    assert _tree(root) == before
+
+
+@pytest.mark.skipif(os.name != "nt", reason="case-sensitive folders on Windows; the Windows lane runs this on Windows")
+def test_an_old_backup_with_one_copy_for_two_files_is_refused(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    lower, upper = _case_sensitive_folder(root, "a.json", "A.json")
+    _old_backup(root, [], [(lower, "{}"), (upper, "{}")])
+    changed = _tree(root)
+    assert PlanExecutor().undo_last() is False
+    assert "one copy for both" in capsys.readouterr().out and _tree(root) == changed
+
+
+def test_a_file_that_went_missing_isnt_made_again_under_other_letters(root: Path) -> None:
+    """Neither is there, so the file system can't say if they are one file: refused, never guessed."""
+    manager = BackupManager()
+    manager.start_backup("t")
+    manager.backup_file(Path(CAVE))
+    copy = (root / CAVE).read_bytes()
+    (root / CAVE).unlink()
+    if os.name == "nt":
+        with pytest.raises(FileNotFoundError, match="the same file"):
+            manager.backup_file(Path("scenes/CAVE.json"))
+    manager.backup_file(Path(CAVE))  # (its own name: known, its first state kept)
+    assert manager.manifest == {"modified": [str(Path(CAVE))], "created": []}
+    manager.finish_backup()
+    assert PlanExecutor().undo_last() is True and (root / CAVE).read_bytes() == copy
+
+
+# --------------------------------------------------------------------------------------- an undo that can't finish
+def _three_files(root: Path) -> dict[str, bytes]:
+    """A plan that makes one room and changes two; the project before it."""
+    before = _tree(root)
+    _execute(Action("create_scene", {"path": "scenes/new.json", "template": "empty"}, "make"), _npc(CAVE, "One"),
+             _npc(HALL, "Two"))
+    return before
+
+
+def test_a_read_only_file_refuses_the_undo_before_anything_changes(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    before = _three_files(root)
+    after = _tree(root)
+    (root / HALL).chmod(0o444)
+    try:
+        assert PlanExecutor().undo_last() is False
+        out = capsys.readouterr().out
+        assert "Not restored: nothing was changed" in out and "hall.json (it is read-only" in out and "cave.json" not in out
+        assert _tree(root) == after
+    finally:
+        (root / HALL).chmod(0o644)
+    assert PlanExecutor().undo_last() is True
+    assert _tree(root) == before
+
+
+@pytest.mark.skipif(os.name != "nt", reason="an open file blocks a delete only there; the Windows lane runs this on Windows")
+@pytest.mark.parametrize("held", ["scenes/new.json", HALL])
+def test_a_file_held_open_refuses_the_undo_before_anything_changes(
+        root: Path, held: str, capsys: pytest.CaptureFixture[str]) -> None:
+    before = _three_files(root)
+    after = _tree(root)
+    with (root / held).open("rb"):
+        assert PlanExecutor().undo_last() is False
+        out = capsys.readouterr().out
+        assert "nothing was changed" in out and Path(held).name + " (it is read-only or open" in out
+        assert _tree(root) == after
+    assert PlanExecutor().undo_last() is True
+    assert _tree(root) == before
+
+
+def _stop_the_undo_at_the_hall(monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+
+    real = shutil.copy2
+
+    def full(src: Any, dst: Any) -> Any:
+        if "hall" in Path(dst).name:
+            Path(dst).write_text("half", encoding="utf-8")
+            raise OSError(28, "No space left on device")
+        return real(src, dst)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(shutil, "copy2", full)
+        assert PlanExecutor().undo_last() is False
+
+
+def test_an_undo_that_stopped_partway_says_so_and_carries_on(
+        root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    before = _three_files(root)
+    after = _tree(root)
+    _stop_the_undo_at_the_hall(monkeypatch)
+    out = capsys.readouterr().out
+    stopped = next(line for line in out.splitlines() if "stopped partway" in line)
+    assert "hall.json" in stopped and "cave.json" not in stopped and "undo-last-plan again" in stopped
+    assert _tree(root) == {**before, HALL: after[HALL]}  # (the hall whole, as the plan left it; no temporary file)
+    assert PlanExecutor().undo_last() is True
+    assert _tree(root) == before and "carrying on" in capsys.readouterr().out
+    assert PlanExecutor().undo_last() is False  # (finished: the same backup is never undone again)
+    assert _tree(root) == before
+
+
+@pytest.mark.parametrize("edited", ["scenes/new.json", CAVE, HALL])
+def test_work_done_after_an_undo_stopped_partway_is_never_erased(
+        root: Path, monkeypatch: pytest.MonkeyPatch, edited: str) -> None:
+    _three_files(root)
+    _stop_the_undo_at_the_hall(monkeypatch)
+    (root / edited).write_text('{"made since": true}', encoding="utf-8")
+    now = _tree(root)
+    assert PlanExecutor().undo_last() is False
+    assert _tree(root) == now
+
+
 # --------------------------------------------------------------------------------------- a plan that stops
 def test_a_plan_that_stops_says_it_is_half_applied_and_the_undo_restores_it(
         root: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -243,6 +415,7 @@ def test_an_old_backup_whose_first_copy_was_overwritten_is_refused(root: Path, c
     assert PlanExecutor().undo_last() is False
     out = capsys.readouterr().out
     assert "Not restored: nothing was changed" in out and "cave.json" in out and "partway through the plan" in out
+    assert "The copies it does have are in" in out
     assert _tree(root) == changed
 
 
