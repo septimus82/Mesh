@@ -741,7 +741,9 @@ row when Studio gains the feature.
 - **Known split ownership:** two root rules inside MCP: `_root_path` (no walk-up) and, for discovery and the
   lock, `ownership_root` (an explicit root; with none given, discovery uses `engine.repo_root.find_repo_root`). Two live protocols share one
   transport.
-- **Do not:** let the server load UI: its forbidden reach is ratcheted (`tooling/dependency_baseline.json`).
+- **Do not:** let the server load UI. Nothing it reaches, lazy imports included, may be the legacy editor's
+  (tests/test_layer_boundaries.py, no allowlist; TD4-L-b3); the rest of its forbidden reach is ratcheted
+  (`tooling/dependency_baseline.json`).
 
 ## Public API for games (`public_api`)
 

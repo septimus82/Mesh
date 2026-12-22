@@ -14,7 +14,8 @@ the import cycles (strongly connected components) and the largest one's size, an
 launcher, Studio UI; for MCP also the legacy overlays and the command palette) the MCP server and the CLI load
 (FORBIDDEN_REACH); their total reach is reported, not ratcheted. TD4-P0b ratchets what `import engine.game` loads at
 run time, in a child process (GAME_IMPORT_GROUPS: the legacy editor and the monster game, by name; may only fall).
-TD4-L-a holds the authoring modules (AUTHORING_MODULES) to no legacy-editor module, measured the same way.
+TD4-L-a holds the authoring modules (AUTHORING_MODULES) to no legacy-editor module, measured the same way. TD4-L-b3 holds the
+MCP server's reach to none at all (test_the_mcp_server_reaches_no_legacy_editor: no allowlist, no baseline).
 A-21's boundaries: runtime/core -> legacy editor and -> mesh_cli (core-no-editor, core-no-cli: the runtime modules,
 game.py, game_parts, game_runtime, hd2d and scene_*, are core), mesh_cli and MCP -> legacy editor (cli-no-editor,
 mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to exactly one
@@ -155,9 +156,7 @@ ALLOWED_COMPUTED_IMPORTS: dict[tuple[str, str], str] = {
 # editor, the launcher, Studio's UI; studio_project is the UI-free Project model). Reported only: the total. Extracting
 # code into a new module legitimately adds a module the CLI loads, so coupling is measured by forbidden reach and by
 # cycles, not by total size (coordinator ruling on #920). The MCP server has no reason to load any UI, so its set also
-# holds the legacy overlays and the command palette; the CLI runs the game, so not its set. T3f's A-12 cut left MCP's
-# set unchanged (other routes, e.g. the engine.monster and engine.input_runtime package inits): its "at most 410" target
-# is carried to TD4 with the monster package move (O5).
+# holds the legacy overlays and the command palette; the CLI runs the game, so not its set. MCP's is empty since TD4-L-b3.
 _EDITOR_LAUNCHER_STUDIO = ("engine.editor*", "engine.launcher", "engine.studio*")
 FORBIDDEN_REACH: dict[str, tuple[str, ...]] = {
     "engine.mcp_server.server": _EDITOR_LAUNCHER_STUDIO + ("engine.ui_overlays*", "engine.command_palette*"),
@@ -643,6 +642,19 @@ def test_authoring_modules_load_no_legacy_editor() -> None:
                         "in:\n" + "\n".join(f"  {m}: {static.get(m, 'a computed or runtime import')}" for m in loaded)
                         + "\nMove the shared code to the authoring layer (engine.project_ops_base) and import it from "
                         "there.")
+
+
+def test_the_mcp_server_reaches_no_legacy_editor() -> None:
+    """TD4 Q4(b): nothing the MCP server loads, lazy imports and package ``__init__`` included, is in its FORBIDDEN_REACH or is
+    a module tooling/subsystems.json gives to legacy_editor (the paint, select and palette modes too). There is no
+    allowlist and no baseline: this stays 0."""
+    entry, owner = "engine.mcp_server.server", _subsystem_of()
+    assert "legacy_editor" in owner.values()  # (a renamed subsystem would leave nothing to find)
+    reached = _reach(entry)
+    legacy = {m for m in reached if owner.get(m) == "legacy_editor"} | set(_forbidden(entry, reached))
+    assert not legacy, (f"{entry} reaches the legacy editor again, each module with the import that brings it in:\n"
+                        + "\n".join(f"  {m}: {reached[m]}" for m in sorted(legacy))
+                        + "\nCut that import: move the shared code below the editor, or import the narrower module.")
 
 
 def _subsystems() -> list[dict[str, Any]]:
