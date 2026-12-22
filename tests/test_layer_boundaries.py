@@ -12,7 +12,8 @@ count those packages: it is what importing the entry loads. So does a second cyc
 TD3-T0b ratchets on the same graph, counting lazy imports (baseline tooling/dependency_baseline.json, may only fall):
 the import cycles (strongly connected components) and the largest one's size, and the forbidden modules (legacy editor,
 launcher, Studio UI; for MCP also the legacy overlays and the command palette) the MCP server and the CLI load
-(FORBIDDEN_REACH); their total reach is reported, not ratcheted.
+(FORBIDDEN_REACH); their total reach is reported, not ratcheted. TD4-P0b ratchets what `import engine.game` loads at
+run time, in a child process (GAME_IMPORT_GROUPS: the legacy editor and the monster game, by name; may only fall).
 A-21's boundaries: runtime/core -> legacy editor and -> mesh_cli (core-no-editor, core-no-cli: the runtime modules,
 game.py, game_parts, game_runtime, hd2d and scene_*, are core), mesh_cli and MCP -> legacy editor (cli-no-editor,
 mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to exactly one
@@ -32,6 +33,8 @@ import ast
 import collections
 import functools
 import json
+import os
+import subprocess
 import sys
 import types
 from collections.abc import Iterable, Mapping
@@ -161,6 +164,15 @@ FORBIDDEN_REACH: dict[str, tuple[str, ...]] = {
 }
 ENTRIES = tuple(FORBIDDEN_REACH)
 NOT_FORBIDDEN_REACH = ("engine.studio_project",)
+
+# TD4-P0b (A-11): what `import engine.game` really loads, so every game launch and export, counted in TD4 plan section
+# 3's groups. Each group's modules, by name, may only fall (baseline "game_import"). The legacy editor here leaves out
+# engine.ui_overlays, half of which is game UI (the plan counts it apart).
+GAME_IMPORT_GROUPS: dict[str, tuple[str, ...]] = {
+    "legacy_editor": ("engine.editor*", "engine.command_palette*", "engine.entity_paint_mode",
+                      "engine.entity_select_mode", "engine.tile_paint_mode", "engine.palette_mode"),
+    "monster": ("engine.monster*",),
+}
 
 # Lazy edges the graph leaves out on purpose, (importer, imported) -> reason; one that no longer exists fails.
 # Counted, every module that loads the `engine` package would reach the GameWindow: the MCP server's reach would go
@@ -577,6 +589,41 @@ def test_entry_forbidden_reach_only_shrinks(entry: str) -> None:
                       "`python tests/test_layer_boundaries.py --update-baseline`.")
 
 
+@functools.cache
+def _game_import() -> dict[str, list[str]]:
+    """GAME_IMPORT_GROUPS: each group's modules a fresh interpreter holds after `import engine.game` (TD4-P0b). Run, not
+    read from the graph: module-level code decides what loads (the static reach differs). The child must import this
+    checkout's engine, not an installed or editable copy elsewhere, and is checked to."""
+    probe = "import json, sys; import engine.game; print(json.dumps([engine.__file__, sorted(sys.modules)]))"
+    done = subprocess.run([sys.executable, "-c", probe], cwd=REPO, env={**os.environ, "PYTHONPATH": str(REPO)},
+                          capture_output=True, text=True, timeout=120, check=False)
+    assert done.returncode == 0, f"`import engine.game` failed in a child process:\n{done.stderr[-4000:]}"
+    engine_file, loaded = json.loads(done.stdout.splitlines()[-1])
+    assert Path(engine_file).resolve().is_relative_to(REPO), f"the child imported {engine_file}, not {REPO}'s engine"
+    return {group: [m for m in loaded if _matches(m, patterns)] for group, patterns in GAME_IMPORT_GROUPS.items()}
+
+
+def _game_import_problems(now: dict[str, list[str]], base: dict[str, list[str]]) -> list[str]:
+    static = _reach("engine.game")
+    return [f"  {group} ({len(now[group])} modules, baseline {len(base[group])}), new: "
+            + ", ".join(f"{m} [{static.get(m, 'not in the static graph: a computed or runtime import')}]" for m in new)
+            for group in GAME_IMPORT_GROUPS if (new := [m for m in now[group] if m not in base[group]])]
+
+
+def test_game_import_legacy_editor_and_monster_only_shrink() -> None:
+    """`import engine.game` may load no legacy-editor or monster module the baseline doesn't list (TD4-P0b)."""
+    now, base = _game_import(), _baseline()["game_import"]
+    growth = _game_import_problems(now, base)
+    assert not growth, ("`import engine.game` (every game launch, exports included) loads more of the legacy editor or "
+                        "the monster game than the baseline lists (TD4-P0b; may only fall). Each new module, with the "
+                        "import that first brings it in on the static graph:\n" + "\n".join(growth)
+                        + "\nImport it where the editor or the monster game is used, not at module level of what the "
+                        "game loads.")
+    gone = {group: lost for group in GAME_IMPORT_GROUPS if (lost := [m for m in base[group] if m not in now[group]])}
+    assert not gone, (f"`import engine.game` no longer loads {gone}: lower the baseline with "
+                      "`python tests/test_layer_boundaries.py --update-baseline`.")
+
+
 def _subsystems() -> list[dict[str, Any]]:
     return list(json.loads(SUBSYSTEMS.read_text(encoding="utf-8"))["subsystems"])
 
@@ -614,7 +661,7 @@ def test_every_module_has_a_subsystem() -> None:
 
 
 def _update_baseline() -> int:
-    now, base = _measure(), _baseline()
+    now, base = {**_measure(), "game_import": _game_import()}, _baseline()
     top, lazy = _graph()
     growth = _cycle_problems(now["lazy_import_cycles"], base["lazy_import_cycles"], {**top, **lazy})
     # (a baseline without the package-edge key gets it as measured: T3f added it under a baseline-growth marker)
@@ -622,6 +669,7 @@ def _update_baseline() -> int:
                               base.get("import_cycles_with_packages", now["import_cycles_with_packages"]), _with_packages())
     for entry in ENTRIES:
         growth += _reach_problems(entry, _reach(entry), base["forbidden_reach"][entry])
+    growth += _game_import_problems(now["game_import"], base["game_import"])
     if growth:
         print("Not written: the baseline may only fall.\n" + "\n".join(growth))
         return 1
@@ -637,6 +685,8 @@ def _summary() -> None:
     for entry in ENTRIES:
         print(f"{entry}: loads {len(_reach(entry))} modules (reported); forbidden {len(now['forbidden_reach'][entry])}"
               " (ratcheted)")
+    for group, modules in _game_import().items():
+        print(f"import engine.game: loads {len(modules)} {group} modules (ratcheted)")
 
 
 if __name__ == "__main__":
