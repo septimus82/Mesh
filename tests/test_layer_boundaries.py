@@ -312,6 +312,17 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, 
     return top, lazy, computed, excluded, symbols
 
 
+def test_the_scan_sees_other_spellings_and_match_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What the scan skips for speed must not hide an import: a call spelled with letters the parser reads as import_module,
+    and an import inside a ``match`` of a file with no import call."""
+    (tmp_path / "engine").mkdir()
+    for name, src in {"target": "", "spelled": "importlib.\uff49mport_module('engine.target')\n",
+                      "matched": "match 1:\n    case 1:\n        import engine.target\n"}.items():
+        (tmp_path / "engine" / f"{name}.py").write_text(src, encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "REPO", tmp_path)
+    assert set(_scan.__wrapped__()[0]) == {("engine.spelled", "engine.target"), ("engine.matched", "engine.target")}
+
+
 def _is_type_checking(test: ast.expr) -> bool:
     return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
         isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING")

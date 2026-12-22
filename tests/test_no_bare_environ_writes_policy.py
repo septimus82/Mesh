@@ -28,7 +28,7 @@ PATCHED_IN_SETUP = ("test_preset_header_toast.py", "test_preset_mode_toast.py", 
 
 
 def bare_environ_writes(source: str) -> list[int]:
-    """The lines of ``os.environ[...] = ...`` (and ``+=``) in ``source``."""
+    """The lines of ``os.environ[...] = ...`` (and ``+=``) in ``source``. A new form here needs _may_write widened too."""
     lines = []
     for node in ast.walk(ast.parse(source)):
         targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AugAssign) else []
@@ -46,7 +46,8 @@ _SUBSCRIPTS_ENVIRON = re.compile(r"environ(?:[\s\\)]|#[^\n]*\n)*\[")
 
 def _may_write(source: str) -> bool:
     """Whether ``source`` can hold what bare_environ_writes finds, so it must be parsed (~20 of ~2,290 files). NFKC, as
-    the parser reads identifiers."""
+    the parser reads identifiers. It knows only the finder's one form, ``environ[``: widen the finder (``.update``, an
+    alias, ``from os import environ``) and this must be widened with it, or the new finds are skipped unseen."""
     return bool(_SUBSCRIPTS_ENVIRON.search(unicodedata.normalize("NFKC", source)))
 
 
