@@ -201,7 +201,9 @@ def handle_mouse_scroll(controller: "InputController", x: float, y: float, scrol
 def handle_text(controller: "InputController", text: str) -> None:
     window = controller.window
     if bool(window.show_debug) and window.command_palette_enabled is True:
-        window.editor_controller.debug_command_palette.handle_text(text)
+        palette = window.debug_command_palette  # (None: not a developer launch)
+        if palette is not None:
+            palette.handle_text(text)
         return
     if window.console_controller.active:
         # Filter out control characters (like backspace \x08) that might be sent
@@ -232,8 +234,8 @@ def handle_text(controller: "InputController", text: str) -> None:
             handler(text)
         return
 
-    if window.editor_controller.active:
-        window.editor_controller.handle_text_input(text)
+    if editor is not None and editor.active:
+        editor.handle_text_input(text)
 
 
 def handle_mouse_motion(controller: "InputController", x: float, y: float, dx: float, dy: float) -> None:  # noqa: ARG001
@@ -270,8 +272,9 @@ def handle_mouse_drag(
 
     window = controller.window
 
-    if window.editor_controller.active:
-        if window.editor_controller.handle_mouse_drag(x, y, dx, dy, buttons, modifiers):
+    editor = window.editor_controller
+    if editor is not None and editor.active:
+        if editor.handle_mouse_drag(x, y, dx, dy, buttons, modifiers):
             return
 
     if bool(getattr(window, "show_debug", False)) and getattr(window, "command_palette_enabled", False) is True:

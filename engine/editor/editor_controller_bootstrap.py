@@ -5,7 +5,6 @@ from typing import Any
 import engine.optional_arcade as optional_arcade
 
 from ..behaviours.utils import ZONE_TARGET_TRIGGER
-from ..command_palette_controller import CommandPaletteInput
 from ..editor_light_occluder_ops import COOKIE_PRESETS, LIGHT_COLOR_PRESETS
 from .chat_session_controller import ChatSessionController
 from .editor_align_controller import EditorAlignController
@@ -97,7 +96,6 @@ def bootstrap_dependencies(controller: Any) -> None:
     controller.scene_open = EditorSceneOpenController(controller)
     controller.problems = ProblemsController(include_structured_diagnostics=True)
     controller.panels = EditorPanelsController(controller)
-    controller.debug_command_palette = CommandPaletteInput(controller.window)
     controller.providers = EditorProvidersController(controller)
     controller.unsaved_confirm = EditorUnsavedChangesController(controller)
     controller.dialogue = EditorDialogueController(controller)

@@ -493,7 +493,7 @@ def handle_command_palette_toggle(window: EditorWindow) -> bool:
 
 
 class CommandPaletteInput:
-    """The debug command palette's side of the input: EditorModeController keeps one as ``debug_command_palette``, and
+    """The debug command palette's side of the input: a developer launch's window keeps one as ``debug_command_palette``, and
     the capture router hands it the palette's key actions, and the typed text while the palette is open. The router
     imports nothing from here (TD4-L-b2). (The editor's own palette, ``editor.panels``' "command_palette", is another.)"""
 
