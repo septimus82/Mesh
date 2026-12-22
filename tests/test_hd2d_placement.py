@@ -8,6 +8,8 @@ from __future__ import annotations
 import ast
 import math
 import random
+import re
+import unicodedata
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -288,14 +290,29 @@ def _stretch_copies(tree: ast.AST) -> list[tuple[int, str]]:
     return found
 
 
+def _may_hold_a_copy(source: str) -> bool:
+    """Whether ``source`` spells the names a _stretch_copies finding needs, so it must be parsed (~35 of ~1,060 files).
+    NFKC, as the parser reads identifiers. (A file that does not parse fails tests/test_layer_boundaries.py.)"""
+    text = unicodedata.normalize("NFKC", source)
+    return any(all(re.search(rf"\b{name}\b", text) for name in pair) for pair in (("max", "cos"), ("radians", "rotation")))
+
+
+def test_the_pre_check_flags_every_spelling_the_scan_reports() -> None:
+    for source in ("max(0.4, cos(p))", "builtins . max(0.4, math.\\\ncos(p))", "max(1, \uff43os(p))",
+                   "radians(s.rotation)", "math.radians(\n s . rotation)", "radi\uff41ns(s.rotation)"):
+        assert _stretch_copies(ast.parse(source)) and _may_hold_a_copy(source), source
+    assert not _may_hold_a_copy("maximum = cos(p)\nradians(p)")
+
+
 def test_one_definition_of_the_stretch_and_the_structure_turn() -> None:
     """Only engine.hd2d.placement clamps the billboard's cosine or turns a structure by its rotation, however spelt."""
     found = []
     for path in sorted((REPO / "engine").rglob("*.py")):
-        if path.name != "placement.py":
+        source = path.read_text(encoding="utf-8")
+        if path.name != "placement.py" and _may_hold_a_copy(source):
             ponds = path.name == "water.py" and path.parent.name == "engine"  # (a pond turns by its own rotation)
             found += [f"{path.relative_to(REPO)}:{line}" for line, of in
-                      _stretch_copies(ast.parse(path.read_text(encoding="utf-8")))
+                      _stretch_copies(ast.parse(source))
                       if not (ponds and of in ("water", "w"))]
     assert found == []
     assert _stretch_copies(ast.parse("h = 1.0 / max(0.4, cos(radians(p)))\nc = cos(radians(s.rotation))")) == [
