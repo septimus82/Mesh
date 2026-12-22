@@ -9,7 +9,7 @@ from engine.action_runtime.registry import maybe_auto_open_quest_log
 from engine.game_runtime import defeat
 from engine.logging_tools import get_logger
 from engine.quest_ui import maybe_enqueue_demo_interior_hint, maybe_enqueue_quest_progress_toast
-from engine.swallowed_exceptions import _log_swallow, record_swallowed
+from engine.swallowed_exceptions import _log_swallow
 from engine.window_pause import set_paused
 
 if TYPE_CHECKING:
@@ -17,109 +17,6 @@ if TYPE_CHECKING:
 
 
 logger = get_logger(__name__)
-
-
-# Module-level ghosting cache state
-_ghosting_cache: dict[str, Any] = {
-    "previous_state": None,
-    "snapshots": [],
-    "sprites_by_id": {},
-}
-
-
-def _apply_editor_sprite_ghosting(window: "GameWindow") -> tuple[list, dict]:
-    """Apply editor sprite ghosting if alt-drag duplicate is active.
-
-    Uses caching to avoid redundant sprite mutations when state hasn't changed.
-
-    Returns:
-        Tuple of (snapshots, sprites_by_id) for restore, or ([], {}) if inactive.
-    """
-    editor = window.editor_controller
-    if editor is None or not getattr(editor, "active", False):
-        _ghosting_cache["previous_state"] = None
-        return [], {}
-
-    # Get ghost settings from editor controller
-    ghost_enabled = getattr(editor, "get_ghost_originals_enabled", lambda: True)()
-    if not ghost_enabled:
-        _ghosting_cache["previous_state"] = None
-        return [], {}
-
-    alt_dup_active = getattr(editor, "_alt_dup_active", False)
-    if not alt_dup_active:
-        _ghosting_cache["previous_state"] = None
-        return [], {}
-
-    original_ids = getattr(editor, "_alt_dup_original_selection", None)
-    if not original_ids:
-        _ghosting_cache["previous_state"] = None
-        return [], {}
-
-    # Get settings
-    ghost_alpha = getattr(editor, "get_ghost_originals_alpha", lambda: 90)()
-    ghost_dim_scale = getattr(editor, "get_ghost_originals_dim_scale", lambda: 0.65)()
-
-    try:
-        from engine.editor.editor_sprite_ghosting import (
-            apply_ghosting_to_sprites,
-            build_sprite_lookup_for_ghosting,
-            make_ghosting_cache_key,
-            should_reapply_ghosting,
-        )
-
-        # Check if we need to reapply ghosting
-        current_state = make_ghosting_cache_key(
-            ghost_ids=original_ids,
-            alpha=ghost_alpha,
-            dim_scale=ghost_dim_scale,
-            enabled=ghost_enabled,
-            alt_dup_active=alt_dup_active,
-        )
-        previous_state = _ghosting_cache.get("previous_state")
-
-        if not should_reapply_ghosting(current_state, previous_state):
-            # Cache hit - return cached snapshots and sprites
-            return _ghosting_cache["snapshots"], _ghosting_cache["sprites_by_id"]
-
-        # Cache miss - need to reapply ghosting
-        sprites_by_id = build_sprite_lookup_for_ghosting(editor, original_ids)
-        if not sprites_by_id:
-            _ghosting_cache["previous_state"] = None
-            return [], {}
-
-        snapshots = apply_ghosting_to_sprites(
-            sprites_by_entity_id=sprites_by_id,
-            ghost_entity_ids=original_ids,
-            ghost_alpha=ghost_alpha,
-            ghost_color_scale=ghost_dim_scale,
-        )
-
-        # Update cache
-        _ghosting_cache["previous_state"] = current_state
-        _ghosting_cache["snapshots"] = snapshots
-        _ghosting_cache["sprites_by_id"] = sprites_by_id
-
-        return snapshots, sprites_by_id
-    except Exception as exc:  # noqa: BLE001  # REASON: editor ghosting is visual-only and should log without breaking the runtime tick
-        _log_swallow("GTCK-001", "engine/game_runtime/tick.py blanket swallow", once=True)
-        # Ghosting is visual polish only, but we still count swallow sites.
-        record_swallowed("engine.game_runtime.tick._apply_editor_sprite_ghosting", exc)
-        _ghosting_cache["previous_state"] = None
-        return [], {}
-
-
-def _restore_editor_sprite_ghosting(snapshots: list, sprites_by_id: dict) -> None:
-    """Restore sprites after ghosting."""
-    if not snapshots:
-        return
-
-    try:
-        from engine.editor.editor_sprite_ghosting import restore_ghosted_sprites
-        restore_ghosted_sprites(snapshots, sprites_by_id)
-    except Exception as exc:  # noqa: BLE001  # REASON: editor ghosting restoration is visual-only and should log without breaking the runtime tick
-        _log_swallow("GTCK-002", "engine/game_runtime/tick.py blanket swallow", once=True)
-        record_swallowed("engine.game_runtime.tick._restore_editor_sprite_ghosting", exc)
 
 
 def on_draw(window: "GameWindow") -> None:
@@ -140,8 +37,9 @@ def on_draw(window: "GameWindow") -> None:
     main_menu = window.main_menu_overlay
     menu_visible = bool(getattr(main_menu, "visible", False))
 
-    # Apply editor sprite ghosting (for alt-drag duplicate)
-    ghost_snapshots, ghost_sprites = _apply_editor_sprite_ghosting(window)
+    # The editor dims the originals of an alt-drag duplicate for this draw (nothing while it is not active)
+    editor_draw = window.editor_controller.draw
+    ghosted = editor_draw.apply_sprite_ghosting()
 
     try:
         lighting = window.lighting
@@ -168,7 +66,8 @@ def on_draw(window: "GameWindow") -> None:
             window.editor_controller.draw_world()
     finally:
         # Always restore ghosted sprites even if an exception occurs
-        _restore_editor_sprite_ghosting(ghost_snapshots, ghost_sprites)
+        if ghosted[0]:
+            editor_draw.restore_sprite_ghosting(*ghosted)
 
     fog_overlay = window.fog_overlay
     if fog_overlay is not None and not menu_visible:

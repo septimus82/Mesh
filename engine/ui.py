@@ -94,9 +94,6 @@ from .ui_overlays.golden_slice import (
     is_act1_demo_context,
     is_golden_slice_demo_context,
 )
-from .ui_overlays.hd2d_settings_panel_overlay import (
-    Hd2dSettingsPanelOverlay,
-)
 from .ui_overlays.hud import (
     DEMO_INTERIOR_HINT_SECONDS,
     DEMO_INTERIOR_HINT_TOAST,

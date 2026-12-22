@@ -194,8 +194,7 @@ lives and who owns each decision.
   `engine.project_ops` (its import cycle). `tests/test_project_ops_modules.py` and
   `tests/test_authoring_read_only_ops.py` check this.
 - **Depends on:** `runtime` and below. Upward today: cli_verify 13 (T2c: the plan executor runs `engine.tooling`
-  commands; TD4; T3f), legacy_editor 11 (TD4: `engine.ai_ops` -> `engine.editor_palette`, the rest function-level in
-  `engine.scene_runtime.authoring`; importing `engine.project_ops`, `engine.authoring`, `engine.authoring_session` or
+  commands; TD4; T3f), legacy_editor 10 (TD4: function-level, in `engine.scene_runtime.authoring`; importing `engine.project_ops`, `engine.authoring`, `engine.authoring_session` or
   `engine.studio_project` loads none, checked by tests/test_layer_boundaries.py),
   mcp 1 (`engine.authoring_session` -> `engine.mcp_server.live_session_client`, the route to a live Studio).
 - **Known split ownership:**
@@ -263,9 +262,9 @@ editor's route when it is active, the debug route when debug is on and the edito
   paint and select), Creator Mode, the editor's docked panels and overlays.
 - **Start here:** `engine.editor_controller`, `engine.command_palette`. Called from outside:
   `engine.editor_controller.EditorModeController`.
-- **Depends on:** everything below layer 16. Upward today: cli_verify 10 (TD4: mostly `engine.tooling_runtime`).
+- **Depends on:** everything below layer 16. Upward today: cli_verify 11 (TD4: mostly `engine.tooling_runtime`).
 - **Known split ownership:** the ownership lock and the live-session bridge were moved out (T1a); their old paths here
-  are shims. The runtime, input, authoring, the CLI, UI and the public API import it 95 times (TD4, A-11).
+  are shims. The runtime, input, authoring, the CLI, UI and the public API import it 90 times (TD4, A-11).
 - **Window access (TD3-T2b-2):** every formerly loose `window` parameter here (the 37 already typed `GameWindow` stay) is an `engine.editor_window.EditorWindow`, a Protocol
   of the 90 `GameWindow` members these modules read or write (measured, not guessed; object members are typed `Any` for
   now). It is the editor's own view, not a shared interface: another subsystem gets its own, narrower one. It is
@@ -330,7 +329,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Every `GameWindow` builds an `EditorModeController` (`engine.game`) | `runtime` | 3 | Ratchet the legacy modules `import engine.game` loads (may only fall); build it only in editor launches, after a design note |
 | Dead parts: `engine.ui_overlays.hd2d_settings_panel_overlay.Hd2dEntityOverridesPanelOverlay`, `engine.ui_overlays.debug.HD2DDepthDebugOverlay`, `engine.ui_overlays.providers.background_planes_editor_provider`, unreferenced `engine.editor` functions, unused `_when_*` predicates in `engine.input_runtime.capture_key_router_model` | `legacy_editor`, `ui`, `input` | 4 | Delete (group A) |
 | TD3 shims: `engine.editor.project_ownership`, `engine.editor.live_session_bridge`, the camera names `engine.hd2d.renderer` re-exports, `mesh_cli.content_integrity`, `mesh_cli.version_info`, `engine.scene_controller`, `engine.scene_controller_impl` | several | 2 | Keep through TD4; move internal importers to the real paths; removal is decided after TD4. `engine.editor.project_ownership` stays while the first game imports it |
-| Older re-export shims: `engine.input_bindings`, `engine.constants`, `engine.input_runtime.capture`, `engine.ui_overlays.menus`, `engine.tooling.verify_demo`, `engine.tooling_runtime.authoring_snippets`, `engine.command_palette_registry_actions_impl`, `engine.editor.editor_palette_constants`, `mesh_cli/scene.py` | several | 2 | Keep |
+| Older re-export shims: `engine.input_bindings`, `engine.constants`, `engine.input_runtime.capture`, `engine.ui_overlays.menus`, `engine.tooling.verify_demo`, `engine.tooling_runtime.authoring_snippets`, `engine.command_palette_registry_actions_impl`, `engine.editor.editor_palette_constants`, `engine.editor_palette`, `engine.editor.clipboard_capabilities_model`, `mesh_cli/scene.py` | several | 2 | Keep |
 | Shims with no production importer: `engine.tooling_runtime.state_dump`, `engine.tooling.clipboard`, `engine.tooling.path_norm` | `cli_verify` | 4 | Delete; a test that imports one moves to the real path (group B). Not `engine.scene_controller_impl`: TD3 shim, kept through TD4 (Q6); not in group B |
 | The CLI parser and dispatcher `mesh_cli.legacy.dispatch`, `mesh_cli.legacy.registry` | `cli_verify` | 1 | Keep ("legacy" is only the name) |
 | `mesh_cli.legacy_impl` | `cli_verify` | 3 | Its live helpers moved to their owners in TD4-L-d (the old names delegate). Left: the CLI's start-up (arcade stub, logging mode, `mesh_cli.inventory`'s early path) and dead code: delete its unreferenced parsers (group C); it stays while anything imports it |
@@ -372,7 +371,7 @@ row when Studio gains the feature.
 - **Start here:** `engine.game`, `engine.scene_lifecycle_controller`, `engine.game_launch`. Called from outside:
   `engine.game.GameWindow`, `engine.scene_lifecycle_controller.load_scene`, `engine.scene_loader.SceneLoader`,
   `engine.game_runtime.scene_flow.resolve_game_start_scene`, `engine.game_launch.launch_editor`.
-- **Depends on:** `console` and below. Upward today: legacy_editor 42 (TD4), authoring 4 (T2c), studio 1, public_api 1
+- **Depends on:** `console` and below. Upward today: legacy_editor 41 (TD4), authoring 4 (T2c), studio 1, public_api 1
   (T2a), cli_verify 1 (T1c).
 - **Known split ownership (ownership unclear: T2a, T3a):**
   - launch composition is decided in 7+ places, each building a window with its own mode and root pin (LaunchProfile,
@@ -610,7 +609,7 @@ row when Studio gains the feature.
   `engine.ui_element` (the `UIElement` base class and the rectangle helpers every overlay draws with, the legacy
   editor's and the monster game's included; `engine.ui_overlays.common` still names them). Called from
   outside: `engine.ui_overlays.main_menu_overlay.MainMenuOverlay`, `engine.ui.menu_toolkit.MenuStackOverlay`.
-- **Depends on:** layer 8 and below. Upward today: legacy_editor 8 (TD4), runtime 6, studio 1 (T2a),
+- **Depends on:** layer 8 and below. Upward today: legacy_editor 7 (TD4), runtime 6, studio 1 (T2a),
   cli_verify 2 (TD4).
 - **Known split ownership:** the menus only show game flow: the project switch (`engine.projects.switch_project`), New
   Game, Continue and the session reset are `engine.game_runtime.scene_flow` / `engine.projects` (T2a-2, T2a-3).
@@ -619,9 +618,9 @@ row when Studio gains the feature.
   `engine.action_runtime.registry`; `engine.ui_overlays.hud` still names them.
   `engine.ui_overlays` mixes game and legacy-editor overlays; the editor ones belong to
   `legacy_editor` (see the mapping notes), but the CI boundary rules still treat the whole package as the legacy editor.
-  So `engine.ui`'s re-exports of nine overlay modules stay allowlisted: six are the game's own UI; the legacy editor's
-  are `engine.ui_overlays.command_palette`, `engine.ui_overlays.editors` and
-  `engine.ui_overlays.hd2d_settings_panel_overlay` (TD4-L-b1).
+  So `engine.ui`'s re-exports of eight overlay modules stay allowlisted: five are the game's own UI,
+  `engine.ui_overlays.debug` is mixed, and `engine.ui_overlays.command_palette` and `engine.ui_overlays.editors` are the
+  legacy editor's (TD4-L-b1, L-b3; they wait for L-c).
 - **Do not:** miss the hidden imports: `engine/ui.py` sets `__path__` so `engine/ui/` is its subpackage, and
   `engine.ui_overlays.widgets` loads `engine/ui/widgets.py` by file path.
 
@@ -698,7 +697,7 @@ row when Studio gains the feature.
   gate), `_ceiling_rule`/`_judge_ceiling`, and `_budget_offender_text`. Tests replace the module globals by name
   (`run_verify_steps`, `_evaluate_verify_step_budget_guard`, `_write_verify_step_speed_advisory`,
   `_verify_step_budget_platform`), so call them through the module, never through a captured reference.
-- **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 11 (TD4).
+- **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 10 (TD4).
 - **`engine.tooling` never imports `mesh_cli`** (A-09; at any level since TD4-L-d). A handler that needs the CLI itself
   takes it as an argument: the parser (`cli_snapshot_command`, `handle_dist`, `docs_command`), the entry point
   (`preset_commands.run_preset_command`'s `run_cli`) or the apply-plan command (`plan_apply.apply_plan`'s `handler`, which

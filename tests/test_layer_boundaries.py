@@ -95,25 +95,26 @@ RULES = (
 # ALLOWED_EDGES are module-level imports; ALLOWED_LAZY_EDGES (rules that enforce both levels) may only be lazy.
 _UI_DISPATCHER = "A-11: the GameWindow's UI dispatcher builds the legacy editor overlays"
 # TD4-L-b1 (master ruling, plan L22): these stay. engine.ui is where the game gets its own HUD, menus and dev overlays; they
-# live in engine.ui_overlays, which the pattern counts whole. Only _UI_EDITOR's three modules are the legacy editor's.
+# live in engine.ui_overlays, which the pattern counts whole. _UI_EDITOR's two modules are the legacy editor's alone.
 _UI_GAME = "TD4 L22: not legacy-editor debt: the game's own UI, which lives in engine.ui_overlays"
-_UI_EDITOR = "A-11: engine.ui re-exports the legacy editor's overlay, which the GameWindow's UI dispatcher builds"
+_UI_MIXED = "TD4 L22: mixed: the game's own debug overlays, and two of the legacy editor's (its entity palette and HD-2D preview)"
+_UI_EDITOR = "A-11: legacy editor only: the GameWindow's UI dispatcher takes the overlay from engine.ui; waits for TD4 L-c"
 ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-studio", "engine.authoring", "engine.studio_project"): "A-21: the UI-free Project model (misnamed)",
     ("core-no-studio", "engine.authoring_session", "engine.studio_project"): "A-21: the UI-free Project model",
     ("core-no-studio", "engine.launcher", "engine.studio_ui"): "A-21: the launcher uses Studio's widget kit",
     ("core-no-mcp", "engine.authoring_session", "engine.mcp_server.live_session_client"):
         "A-08: authoring reaches live Studio through the MCP live-session client",
-    ("core-no-editor", "engine.ai_ops", "engine.editor_palette"): "A-11: AIOps reads the legacy palette",
     ("core-no-editor", "engine.game", "engine.editor_controller"): "A-11: the GameWindow builds EditorModeController",
     ("core-no-editor", "engine.input_runtime.capture_focus_query", "engine.editor.editor_panels_query"):
         "A-11: focus check asks the editor panels",
     ("core-no-editor", "engine.input_runtime.capture_key_router_handlers_ui", "engine.command_palette_controller"):
         "A-11: the key router opens the command palette",
     **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_GAME for m in (
-        "debug", "dev_browser", "golden_slice", "hud", "inspector", "menus")},
+        "dev_browser", "golden_slice", "hud", "inspector", "menus")},
+    ("core-no-editor", "engine.ui", "engine.ui_overlays.debug"): _UI_MIXED,
     **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_EDITOR for m in (
-        "command_palette", "editors", "hd2d_settings_panel_overlay")},
+        "command_palette", "editors")},
     **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.ui_overlays.{m}"): _UI_DISPATCHER for m in (
         "ai_chat_overlay", "asset_browser_overlay", "component_inspector_overlay", "damage_numbers",
         "debug_panels_overlay", "dialogue_editor_overlay", "editor_shell_overlay", "editor_status_bar_overlay",
@@ -134,14 +135,11 @@ ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
         "editor.editor_dialogue_editor_controller", "ui_overlays.perf", "ui_overlays.profiler_overlay",
         "editor.editor_cursor_hint_overlay", "editor.editor_gizmo_overlay", "editor.marquee_select_overlay",
         "editor.selection_outline_overlay", "editor_hover_highlight_overlay", "editor_tooltip_overlay")},
-    ("core-no-editor", "engine.game_runtime.tick", "engine.editor.editor_sprite_ghosting"):
-        "A-11: the frame tick draws the editor's sprite ghosting",
     **{("core-no-editor", "engine.input_runtime.capture_runtime", f"engine.{m}"): _INPUT for m in (
         "command_palette_controller", "editor_runtime.hover_detection", "editor_runtime.input",
         "editor.editor_cursor_apply")},
     ("core-no-editor", "engine.public_api.editor", "engine.editor_controller"):
         "A-21: the public editor API opens the legacy editor",
-    ("core-no-editor", "engine.scene_index", "engine.command_palette"): "A-11: the scene index feeds the palette",
     ("core-no-editor", "engine.services.replay_service", "engine.editor.debug_bundle"):
         "A-11: replays read the editor's debug bundle",
     ("cli-no-editor", "mesh_cli.debug", "engine.editor.debug_bundle_diff_model"):

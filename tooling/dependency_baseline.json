@@ -56,9 +56,7 @@
    "engine.command_palette_registry",
    "engine.command_palette_registry_actions",
    "engine.command_palette_registry_actions_impl",
-   "engine.command_palette_registry_options",
-   "engine.command_palette_registry_support",
-   "engine.scene_index"
+   "engine.command_palette_registry_options"
   ],
   [
    "engine.hd2d.backdrop",
@@ -213,17 +211,8 @@
    "engine.command_palette_registry_actions",
    "engine.command_palette_registry_actions_impl",
    "engine.command_palette_registry_options",
-   "engine.command_palette_registry_support",
    "engine.editor",
-   "engine.editor.editor_actions",
-   "engine.editor.editor_actions_impl",
-   "engine.editor.editor_actions_parts.debug_actions",
-   "engine.editor.editor_actions_parts.registry",
-   "engine.editor.keymap_override_model",
-   "engine.editor.menu_bar_model",
-   "engine.editor.scene_opening",
-   "engine.scene_index",
-   "engine.tooling_runtime.clipboard"
+   "engine.editor.scene_opening"
   ],
   [
    "engine.action_runtime",
@@ -287,6 +276,12 @@
    "engine.inventory",
    "engine.paths",
    "engine.repo_root"
+  ],
+  [
+   "engine.editor.editor_actions",
+   "engine.editor.editor_actions_impl",
+   "engine.editor.editor_actions_parts.registry",
+   "engine.editor.keymap_override_model"
   ],
   [
    "engine.editor.creator_mode",
@@ -381,7 +376,6 @@
    "engine.editor.asset_browser_panel",
    "engine.editor.background_planes_edit_model",
    "engine.editor.behaviour_inspector",
-   "engine.editor.clipboard_capabilities_model",
    "engine.editor.command_palette_rank_model",
    "engine.editor.context_menu_model",
    "engine.editor.debug",
@@ -430,7 +424,6 @@
    "engine.editor.editor_session_model",
    "engine.editor.editor_session_query",
    "engine.editor.editor_shell_layout",
-   "engine.editor.editor_sprite_ghosting",
    "engine.editor.editor_transform_ops",
    "engine.editor.editor_ui_state",
    "engine.editor.editor_undo_controller",
@@ -472,7 +465,6 @@
    "engine.editor.undo_history_model",
    "engine.editor_commands",
    "engine.editor_light_occluder_ops",
-   "engine.editor_palette",
    "engine.editor_runtime",
    "engine.editor_runtime.editor_database_form_input",
    "engine.editor_runtime.editor_input_click_handlers",
@@ -505,7 +497,6 @@
    "engine.editor.background_planes_edit_model",
    "engine.editor.behaviour_inspector",
    "engine.editor.chat_session_controller",
-   "engine.editor.clipboard_capabilities_model",
    "engine.editor.command_palette_rank_model",
    "engine.editor.components_model",
    "engine.editor.components_ops",
@@ -762,7 +753,6 @@
    "engine.editor_hover_highlight_model",
    "engine.editor_hover_highlight_overlay",
    "engine.editor_light_occluder_ops",
-   "engine.editor_palette",
    "engine.editor_palette_thumbs",
    "engine.editor_prefab_variant_ops",
    "engine.editor_runtime",
@@ -1005,7 +995,6 @@
    "engine.editor_controller",
    "engine.editor_entity_ops",
    "engine.editor_light_occluder_ops",
-   "engine.editor_palette",
    "engine.editor_palette_thumbs",
    "engine.editor_prefab_variant_ops",
    "engine.editor_runtime",

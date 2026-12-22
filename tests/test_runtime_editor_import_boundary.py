@@ -69,8 +69,6 @@ EDITOR_MODULE_PATTERNS: Sequence[str] = (
 # Keep this minimal and document each exception
 # These are EXISTING violations at initial test creation - new violations will fail CI
 ALLOWED_VIOLATIONS: dict[tuple[str, str], str] = {
-    # tick.py editor sprite ghosting - conditional import for editor overlay
-    ("engine/game_runtime/tick.py", "engine.editor.editor_sprite_ghosting"): "Conditional import for editor sprite ghosting overlay",
     # capture_focus_query - needs editor panel query for focus check
     ("engine/input_runtime/capture_focus_query.py", "engine.editor.editor_panels_query"): "Needs editor panel query for focus management",
     # capture_runtime - editor runtime integration
