@@ -19,6 +19,7 @@ BACKUP_DIR = Path(".mesh/plan_backups")
 # 2 (#462 P1): the manifest records what the plan left at each file (``after``); an undo restores nothing unless every
 # file is still exactly that. A manifest without a version predates the record and is never restored.
 MANIFEST_VERSION = 2
+SANDBOX_PROFILE = "sandbox_test"  # (``execute``'s profile in ``PlanTester``'s throwaway copy of the project)
 
 class PlanExecutionSummary(TypedDict):
     files_created: list[str]
@@ -38,34 +39,38 @@ class BackupManager:
         self.current_backup_path.mkdir(parents=True, exist_ok=True)
         self.manifest = {"modified": [], "created": []}
 
+    @staticmethod
+    def _one_name(path: Path) -> Path:
+        """The one name a file is recorded under, whatever spelling an action used (absolute, ``..``, slashes, letter
+        case on Windows, through a linked folder): relative to the current folder if it is in it, else absolute. A link
+        that is itself the file isn't followed: a plan's write replaces the link, not what it points to."""
+        real, here = path.parent.resolve() / path.name if path.is_symlink() else path.resolve(), Path.cwd().resolve()
+        return real.relative_to(here) if real.is_relative_to(here) else real
+
+    @staticmethod
+    def _copy_of(backup: Path, entry: str) -> Path:
+        """Where ``backup`` keeps its copy of the file recorded as ``entry`` (its folders kept, so none collide)."""
+        path = Path(entry)
+        return backup / "files" / (path.relative_to(path.anchor) if path.is_absolute() else path)
+
     def backup_file(self, path: Path):
         if not self.current_backup_path:
             return
 
-        str_path = str(path)
-        if str_path in self.manifest["created"] or str_path in self.manifest["modified"]:
+        path = self._one_name(path)
+        if any(Path(entry) == path for entry in [*self.manifest["created"], *self.manifest["modified"]]):
             return  # (touched earlier in this plan: its state before the plan is already recorded, never a later one)
         if path.exists():
-            # It's a modification
-            if str_path not in self.manifest["modified"]:
-                # Copy original to backup
-                # We maintain directory structure inside backup to avoid collisions
-                if path.is_absolute():
-                    dest = self.current_backup_path / "files" / path.relative_to(path.anchor)
-                else:
-                    dest = self.current_backup_path / "files" / path
-
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    shutil.copy2(path, dest)
-                except PermissionError:
-                    # Fallback to copy if metadata copy fails (common on Windows)
-                    shutil.copy(path, dest)
-                self.manifest["modified"].append(str_path)
+            dest = self._copy_of(self.current_backup_path, str(path))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                shutil.copy2(path, dest)
+            except PermissionError:
+                # Fallback to copy if metadata copy fails (common on Windows)
+                shutil.copy(path, dest)
+            self.manifest["modified"].append(str(path))
         else:
-            # It's a creation
-            if str_path not in self.manifest["created"]:
-                self.manifest["created"].append(str_path)
+            self.manifest["created"].append(str(path))
 
     def finish_backup(self, completed: bool = True):
         """Write the manifest, with what the plan left at every file it created or modified (``after``: each one's
@@ -77,6 +82,47 @@ class BackupManager:
             json_io.write_json_atomic(manifest_path, {
                 "version": MANIFEST_VERSION, "completed": completed, **self.manifest,
                 "after": {entry: self.fingerprint(Path(entry)) for entry in entries}})
+
+    def changed_files(self) -> list[str]:
+        """The files of the plan being backed up that aren't as they were before it, now (every file it touched, if one
+        can't be read: a plan that stopped reports its own error, never this)."""
+        if self.current_backup_path is None:
+            return []
+        try:
+            return self._not_as_before(self.current_backup_path, self.manifest)
+        except OSError:
+            return [*self.manifest["created"], *self.manifest["modified"]]
+
+    @classmethod
+    def _not_as_before(cls, backup: Path, manifest: dict[str, Any]) -> list[str]:
+        """Every file that isn't as it was before the plan: one it created that is there, or one it modified whose
+        bytes aren't its copy's."""
+        return [*(entry for entry in manifest["created"] if os.path.lexists(entry)),
+                *(entry for entry in manifest["modified"]
+                  if cls.fingerprint(Path(entry)) != cls.fingerprint(cls._copy_of(backup, entry)))]
+
+    @classmethod
+    def _first_states(cls, manifest: dict[str, Any], backup: Path) -> tuple[dict[str, list[str]], int, list[str]]:
+        """``(the manifest's files, each once; how many it had again; why any can't be restored)``. Before a file had one
+        name (``_one_name``), a plan could record it twice under two spellings, in the order it did: the first is its
+        state from before the plan, a later one a copy taken partway through. A file it created is one from then on,
+        whatever was recorded after. If two spellings share one place in the backup, the later copy replaced the first."""
+        created: dict[Path, str] = {}
+        modified: dict[Path, str] = {}
+        again, problems = 0, []
+        for entry in manifest.get("created", []):
+            again += cls._one_name(Path(entry)) in created
+            created.setdefault(cls._one_name(Path(entry)), entry)
+        for entry in manifest.get("modified", []):
+            name = cls._one_name(Path(entry))
+            if name not in created and name not in modified:
+                modified[name] = entry
+                continue
+            again += 1
+            if name in modified and cls._copy_of(backup, modified[name]).resolve() == cls._copy_of(backup, entry).resolve():
+                problems.append(f"its only copy of {entry} was taken partway through the plan, not before it (the plan "
+                                "named that file two ways, and an older Mesh kept the later copy over the first)")
+        return {"created": list(created.values()), "modified": list(modified.values())}, again, problems
 
     @staticmethod
     def fingerprint(path: Path) -> dict[str, Any]:
@@ -121,8 +167,8 @@ class BackupManager:
                 changed.append(f"{entry} ({how})")
         return changed
 
-    @staticmethod
-    def _unsafe_entries(manifest: Any, backup: Path, owner: Any = None) -> list[str]:
+    @classmethod
+    def _unsafe_entries(cls, manifest: Any, backup: Path, owner: Any = None) -> list[str]:
         """Why the backup can't be restored, checked for every entry before anything is deleted or restored (#462 R4):
 
         - each destination must be covered by ``owner`` (the ``Ownership`` held: ``owns``, inside its project and in no
@@ -156,7 +202,7 @@ class BackupManager:
                 if kind == "modified":
                     blocked = next((str(folder) for folder in Path(os.path.abspath(dst)).parents
                                     if os.path.lexists(folder) and not folder.is_dir()), None)
-                    src = backup / "files" / (dst.relative_to(dst.anchor) if dst.is_absolute() else dst)
+                    src = cls._copy_of(backup, entry)
                     if blocked is not None:
                         problems.append(f"{entry} can't be put back: {blocked} is a file, not a folder")
                     elif not src.resolve().is_relative_to(backup.resolve()) or not src.is_file():
@@ -167,10 +213,11 @@ class BackupManager:
         """Restore the newest backup. ``owner``: the ``Ownership`` its caller holds (#462 R4). Every entry is checked
         first: the manifest must record what the plan left at each file (``_unverified``; one without that record, from
         before #462 P1, is never restored), each must be restorable (``_unsafe_entries``), and each must still be
-        exactly what the plan left (``_changed_since``: work done since is never erased). Any problem refuses the whole
-        undo, nothing changed. Before each
+        exactly what the plan left (``_changed_since``: work done since is never erased). A file recorded twice is
+        restored to its first state (``_first_states``). Any problem refuses the whole undo, nothing changed. Before each
         deletion or restoration the destination is checked against ``owner`` again: if the project changed meanwhile,
-        the undo stops there (nothing further is written)."""
+        the undo stops there (nothing further is written). True only once every file is checked to be as it was before
+        the plan (``_not_as_before``)."""
         if not self.backup_root.exists():
             print("[Mesh][Undo] No backups found.")
             return False
@@ -208,6 +255,8 @@ class BackupManager:
             # still exactly what the plan left (so nothing done since is erased).
             problems = (["the manifest isn't an object"] if not isinstance(manifest, dict) else
                         self._unverified(manifest) or self._unsafe_entries(manifest, target, owner))
+            files, again, lost = ({}, 0, []) if problems else self._first_states(manifest, target)
+            problems += lost
             if problems:
                 print("[Mesh][Undo] Not restored: nothing was changed, because " + "; ".join(problems) + ".")
                 return False
@@ -220,6 +269,9 @@ class BackupManager:
                 return False
             if not manifest["completed"]:
                 print("[Mesh][Undo] That plan stopped with an error: undoing what it changed before it stopped.")
+            if again:
+                print(f"[Mesh][Undo] This backup recorded {again} file(s) twice (an older Mesh did): each goes back to the "
+                      "state recorded first, from before the plan.")
 
             def still_ours(path: Path) -> bool:
                 if owner is None or owner.owns(path):
@@ -229,7 +281,7 @@ class BackupManager:
                 return False
 
             # 1. Delete created files
-            for created in manifest.get("created", []):
+            for created in files["created"]:
                 p = Path(created)
                 if not still_ours(p):
                     return False
@@ -238,13 +290,9 @@ class BackupManager:
                     p.unlink()
 
             # 2. Restore modified files
-            for modified in manifest.get("modified", []):
+            for modified in files["modified"]:
                 dst = Path(modified)
-
-                if dst.is_absolute():
-                    src = target / "files" / dst.relative_to(dst.anchor)
-                else:
-                    src = target / "files" / dst
+                src = self._copy_of(target, modified)
 
                 if not still_ours(dst):
                     return False
@@ -255,9 +303,16 @@ class BackupManager:
                         shutil.copy2(src, dst)
                     except PermissionError:
                         shutil.copy(src, dst)
+                    if os.name == "nt" and dst.resolve().name != dst.name:
+                        os.replace(dst, dst)  # (a plan that named it in other letter case renamed it: its own name back)
                 else:
                     print(f"  - Warning: Backup source missing for {modified}")
 
+            wrong = self._not_as_before(target, files)
+            if wrong:
+                print(f"[Mesh][Undo] Not fully restored: these files aren't as they were before the plan: "
+                      f"{', '.join(wrong)}. Their copies from before it are in {copies}, to take back by hand.")
+                return False
             print("[Mesh][Undo] Restore complete.")
             # Optionally delete the backup folder or mark as restored?
             # For now, keep it.
@@ -349,13 +404,18 @@ class PlanExecutor:
         except Exception as e:
             print(f"[Mesh][Executor] ERROR: {e}")
             if not self.dry_run and not capture_mode and self.records_allowed():
-                print("[Mesh][Executor] Attempting rollback...")
+                undo = "To undo them, run: mesh undo-last-plan"
                 try:
                     self.backup_mgr.finish_backup(completed=False)
                 except Exception as record_error:  # (never masks the plan's own error; no manifest = undo refuses)
                     print(f"[Mesh][Executor] The stopped plan's manifest couldn't be written ({record_error}), so it "
                           "can't be undone automatically.")
-                # Auto-rollback could happen here, but we leave it to user for now.
+                    undo = f"The files from before the plan are in {self.backup_mgr.current_backup_path}"
+                if profile != SANDBOX_PROFILE:  # (a sandbox is thrown away: the project itself is untouched)
+                    changed = self.backup_mgr.changed_files()
+                    print(f"[Mesh][Executor] The plan stopped partway, so it is half applied. Nothing was rolled back: "
+                          f"these files are still changed: {', '.join(changed)}. {undo}" if changed else
+                          "[Mesh][Executor] The plan stopped before it changed any file.")
             raise e
 
         self.captured_writes = sorted(self._captured_write_paths)

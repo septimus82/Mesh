@@ -413,7 +413,7 @@ class PlanTester:
 
 
     def run_tests_in_sandbox(self, plan: Plan, full_sandbox: bool = False) -> TestReport:
-        from engine.tooling.plan_executor import PlanExecutor
+        from engine.tooling.plan_executor import SANDBOX_PROFILE, PlanExecutor
 
         print("[Mesh][Tester] Setting up sandbox...")
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -478,7 +478,7 @@ class PlanTester:
                     # Apply plan
                     print("[Mesh][Tester] Applying plan in sandbox...")
                     executor = PlanExecutor(dry_run=False, safe_paths_only=False)
-                    executor.execute(plan, profile="sandbox_test")
+                    executor.execute(plan, profile=SANDBOX_PROFILE)
 
                     # Run tests
                     # Create a new tester instance rooted at sandbox
