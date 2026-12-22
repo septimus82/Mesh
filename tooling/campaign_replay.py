@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 from engine.event_emit import emit_gameplay_event
 from engine.player_identity import find_player_sprite
@@ -150,6 +152,16 @@ class CampaignReplayResult:
         self.quest_baseline: Dict[str, Any] = {}  # the game's quest state before the script touched it
         self.final_flags: Dict[str, Any] = {}
         self.tick = 0
+        self.ticks: List[Dict[str, Any]] = []  # timing only, never in the trace: one per room load and scripted step
+
+    @contextmanager
+    def timed(self, step: str) -> Iterator[None]:
+        """Time one room load or scripted step as a replay tick, on the clock and in this process's CPU time."""
+        cpu, start = time.process_time(), time.perf_counter()
+        yield
+        ms = (time.perf_counter() - start) * 1000.0
+        cpu_ms = (time.process_time() - cpu) * 1000.0
+        self.ticks.append({"tick": len(self.ticks), "step": step, "ms": round(ms, 3), "cpu_ms": round(cpu_ms, 3)})
 
     def to_trace_dict(self) -> Dict[str, Any]:
         return {
@@ -185,15 +197,17 @@ def run_campaign_replay(script: Dict[str, Any]) -> CampaignReplayResult:
                 raise ValueError(f"Unknown scene_id '{scene_id}'")
             if "start_hour" in scene_def:
                 game.window.day_night.set_hour(float(scene_def["start_hour"]))
-            game.load_scene(scene_path)
-            if index == 0:  # (the campaign's quests start with its first room)
-                result.quest_baseline = _quest_state(game)
-                for qid in script.get("quests", []):
-                    game.window.quest_manager.start_quest(qid)
-                game.settle()
+            with result.timed(f"load {scene_id}"):
+                game.load_scene(scene_path)
+                if index == 0:  # (the campaign's quests start with its first room)
+                    result.quest_baseline = _quest_state(game)
+                    for qid in script.get("quests", []):
+                        game.window.quest_manager.start_quest(qid)
+                    game.settle()
             result.event_types.extend(game.new_event_types())
             for step in scene_def.get("steps", []):
-                _execute_step(step, game, result)
+                with result.timed(str(step["action"])):
+                    _execute_step(step, game, result)
             result.event_types.extend(game.new_event_types())
 
         result.final_flags = game.flags()
