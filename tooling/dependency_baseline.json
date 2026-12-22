@@ -116,12 +116,6 @@
    "engine.tooling_runtime.generate_docs"
   ],
   [
-   "engine.ai_ops",
-   "engine.hd2d.catalog",
-   "engine.hd2d.starter_village",
-   "engine.project_ops"
-  ],
-  [
    "engine.config",
    "engine.inventory",
    "engine.paths",
@@ -147,6 +141,11 @@
    "engine.game_runtime.defeat",
    "engine.scene_runtime.reload_check",
    "engine.scene_runtime.transitions"
+  ],
+  [
+   "engine.hd2d.catalog",
+   "engine.hd2d.starter_village",
+   "engine.project_ops"
   ],
   [
    "engine.hd2d.renderer",
@@ -328,12 +327,6 @@
    "engine.tooling_runtime.generate_docs"
   ],
   [
-   "engine.ai_ops",
-   "engine.hd2d.catalog",
-   "engine.hd2d.starter_village",
-   "engine.project_ops"
-  ],
-  [
    "engine.config",
    "engine.inventory",
    "engine.paths",
@@ -358,6 +351,11 @@
    "engine.event_runtime",
    "engine.event_runtime.emit",
    "engine.events"
+  ],
+  [
+   "engine.hd2d.catalog",
+   "engine.hd2d.starter_village",
+   "engine.project_ops"
   ],
   [
    "engine.hd2d.renderer",

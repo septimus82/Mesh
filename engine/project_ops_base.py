@@ -1,6 +1,6 @@
 """The op contract every project op shares (T3c S1): what an edit may refuse (``OpError``, ``_checked``), the "not
-given" default, entity lookup, id allocation and its #462 R3 scoping, the project being edited, and reading an entity's
-behaviour config and show-when rule.
+given" default, entity lookup, id allocation (``make_entity_id``) and its #462 R3 scoping, an object built from a prefab,
+the project being edited, and reading an entity's behaviour config and show-when rule.
 
 ``engine.project_ops`` is the op namespace (``authoring``, Studio, tools and tests read ``ops.<name>``): it
 re-exports every name here as the same object, permanently. Op modules import this module, never
@@ -121,6 +121,39 @@ def _retired_here(kind: str, *scope: str) -> set[str]:
     return _had(scoped_id(kind, room, *scope) + _SCOPE)
 
 
+def _sanitize_entity_id_token(value: str) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return "x"
+    out: list[str] = []
+    for ch in text:
+        if ch.isalnum() or ch in {"_"}:
+            out.append(ch)
+        elif ch in {".", "-", ":", "/", "\\", " "}:
+            out.append("_")
+        else:
+            out.append("_")
+    collapsed = "".join(out)
+    while "__" in collapsed:
+        collapsed = collapsed.replace("__", "_")
+    return collapsed.strip("_") or "x"
+
+
+def _format_id_number(value: float) -> str:
+    if float(value).is_integer():
+        return str(int(value))
+    text = f"{float(value):g}"
+    text = text.replace("-", "m").replace(".", "p")
+    return text
+
+
+def make_entity_id(scene_path: str, prefab_id: str, x: float, y: float) -> str:
+    stem = Path(str(scene_path)).stem
+    stem = _sanitize_entity_id_token(stem)
+    pid = _sanitize_entity_id_token(prefab_id)
+    return f"{stem}_{pid}_{_format_id_number(x)}_{_format_id_number(y)}_0_0"
+
+
 def unique_entity_id(scene: Doc, base: str) -> str:
     """``base`` (an id made from the room, type and spot), or ``base_2``, ``base_3``...: the first no object here has,
     nor any id ``retired_ids`` names."""
@@ -130,6 +163,35 @@ def unique_entity_id(scene: Doc, base: str) -> str:
         candidate = f"{base}_{n}"
         n += 1
     return candidate
+
+
+def build_prefab_entity_definition(
+    match: dict[str, Any],
+    prefab_name: str,
+    x: float,
+    y: float,
+    scene: dict[str, Any],
+    *,
+    name: str | None = None,
+    entity_id: str | None = None,
+) -> dict[str, Any]:
+    """Build a uniquely named entity definition from a prefab palette entry."""
+    entity_def = copy.deepcopy(match.get("entity") or {})
+    entity_def["x"] = float(x)
+    entity_def["y"] = float(y)
+    if entity_id:
+        entity_def["id"] = str(entity_id)
+    if name:
+        entity_def["name"] = str(name)
+    if "name" not in entity_def or not entity_def.get("name"):
+        entity_def["name"] = f"{prefab_name}_{len(scene.get('entities', [])) + 1}"
+    existing_names = {e.get("name") for e in scene.get("entities", []) if isinstance(e, dict)}
+    base_name = str(entity_def["name"])
+    counter = 1
+    while entity_def["name"] in existing_names:
+        entity_def["name"] = f"{base_name}_{counter}"
+        counter += 1
+    return entity_def
 
 
 def slug(text: str) -> str:

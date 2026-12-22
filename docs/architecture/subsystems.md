@@ -179,8 +179,9 @@ lives and who owns each decision.
   `EDIT_OPS`), Studio, tools and tests read `ops.<name>`. The op modules are `engine.project_ops` and every
   `engine.project_ops_*` module; each op module's names are re-exported from `engine.project_ops` as the same
   objects. `engine.project_ops_base` holds the op contract every op shares: `OpError`, `_checked` (what an edit may
-  refuse), the `_UNSET` default, entity lookup, id allocation and its #462 R3 scoping, `in_project`, and reading an
-  entity's behaviour config and show-when rule. It imports no other op module. `engine.project_ops_environment`
+  refuse), the `_UNSET` default, entity lookup, id allocation (`make_entity_id`) and its #462 R3 scoping, an object
+  built from a prefab (`build_prefab_entity_definition`), `in_project`, and reading an entity's behaviour config and
+  show-when rule. It imports no other op module. `engine.project_ops_environment`
   holds the room's 2D environment ops (weather, water, fire, sound, light and wind). It imports no op module but the
   base; otherwise only its features' own modules, lazily (`engine.water`, `engine.fire`, ...).
   `engine.project_ops_hd2d` holds the room's `settings.hd2d` ops (structures, rivers and waterfalls, decoration
@@ -193,7 +194,9 @@ lives and who owns each decision.
   `engine.project_ops` (its import cycle). `tests/test_project_ops_modules.py` and
   `tests/test_authoring_read_only_ops.py` check this.
 - **Depends on:** `runtime` and below. Upward today: cli_verify 13 (T2c: the plan executor runs `engine.tooling`
-  commands; TD4; T3f), legacy_editor 12 (TD4),
+  commands; TD4; T3f), legacy_editor 11 (TD4: `engine.ai_ops` -> `engine.editor_palette`, the rest function-level in
+  `engine.scene_runtime.authoring`; importing `engine.project_ops`, `engine.authoring`, `engine.authoring_session` or
+  `engine.studio_project` loads none, checked by tests/test_layer_boundaries.py),
   mcp 1 (`engine.authoring_session` -> `engine.mcp_server.live_session_client`, the route to a live Studio).
 - **Known split ownership:**
   - Eight edit catalogues (A-07, T2c): Studio's `_edit` calls into `engine.project_ops`, `engine.ai_ops`, the plan

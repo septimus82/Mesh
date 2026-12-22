@@ -14,6 +14,7 @@ the import cycles (strongly connected components) and the largest one's size, an
 launcher, Studio UI; for MCP also the legacy overlays and the command palette) the MCP server and the CLI load
 (FORBIDDEN_REACH); their total reach is reported, not ratcheted. TD4-P0b ratchets what `import engine.game` loads at
 run time, in a child process (GAME_IMPORT_GROUPS: the legacy editor and the monster game, by name; may only fall).
+TD4-L-a holds the authoring modules (AUTHORING_MODULES) to no legacy-editor module, measured the same way.
 A-21's boundaries: runtime/core -> legacy editor and -> mesh_cli (core-no-editor, core-no-cli: the runtime modules,
 game.py, game_parts, game_runtime, hd2d and scene_*, are core), mesh_cli and MCP -> legacy editor (cli-no-editor,
 mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to exactly one
@@ -181,6 +182,8 @@ GAME_IMPORT_GROUPS: dict[str, tuple[str, ...]] = {
                       "engine.entity_select_mode", "engine.tile_paint_mode", "engine.palette_mode"),
     "monster": ("engine.monster*",),
 }
+# TD4-L-a: importing these loads none of GAME_IMPORT_GROUPS' legacy editor (no baseline: the count is 0).
+AUTHORING_MODULES = ("engine.project_ops", "engine.authoring", "engine.authoring_session", "engine.studio_project")
 
 # Lazy edges the graph leaves out on purpose, (importer, imported) -> reason; one that no longer exists fails.
 # Counted, every module that loads the `engine` package would reach the GameWindow: the MCP server's reach would go
@@ -513,13 +516,14 @@ def _with_packages() -> Edges:
     return out
 
 
-def _reach(entry: str) -> dict[str, str]:
-    """Every module importing ``entry`` loads, lazy imports and the packages' ``__init__`` included: module -> the
-    import that first brings it in (breadth-first, so the chain from the entry is shortest)."""
+def _reach(entry: str, *, with_lazy: bool = True) -> dict[str, str]:
+    """Every module importing ``entry`` loads, lazy imports (unless ``with_lazy`` is false) and the packages'
+    ``__init__`` included: module -> the import that first brings it in (breadth-first, so the chain from the entry is
+    shortest)."""
     modules = _modules()
     top, lazy = _graph()
     out = collections.defaultdict(list)
-    for (a, b), loc in sorted({**top, **lazy}.items()):
+    for (a, b), loc in sorted({**top, **(lazy if with_lazy else {})}.items()):
         out[a].append((b, f"{loc}: {a} imports {b}"))
 
     via = {p: f"{entry} is inside package {p}" for p in _packages(entry, modules)}
@@ -598,14 +602,15 @@ def test_entry_forbidden_reach_only_shrinks(entry: str) -> None:
 
 
 @functools.cache
-def _game_import() -> dict[str, list[str]]:
-    """GAME_IMPORT_GROUPS: each group's modules a fresh interpreter holds after `import engine.game` (TD4-P0b). Run, not
-    read from the graph: module-level code decides what loads (the static reach differs). The child must import this
-    checkout's engine, not an installed or editable copy elsewhere, and is checked to."""
-    probe = "import json, sys; import engine.game; print(json.dumps([engine.__file__, sorted(sys.modules)]))"
+def _game_import(imported: str = "engine.game") -> dict[str, list[str]]:
+    """GAME_IMPORT_GROUPS: each group's modules a fresh interpreter holds after `import engine.game` (TD4-P0b), or after
+    importing ``imported`` (one module, or several with commas). Run, not read from the graph: module-level code decides
+    what loads (the static reach differs). The child must import this checkout's engine, not an installed or editable
+    copy elsewhere, and is checked to."""
+    probe = f"import json, sys; import {imported}; print(json.dumps([engine.__file__, sorted(sys.modules)]))"
     done = subprocess.run([sys.executable, "-c", probe], cwd=REPO, env={**os.environ, "PYTHONPATH": str(REPO)},
                           capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, f"`import engine.game` failed in a child process:\n{done.stderr[-4000:]}"
+    assert done.returncode == 0, f"`import {imported}` failed in a child process:\n{done.stderr[-4000:]}"
     engine_file, loaded = json.loads(done.stdout.splitlines()[-1])
     assert Path(engine_file).resolve().is_relative_to(REPO), f"the child imported {engine_file}, not {REPO}'s engine"
     return {group: [m for m in loaded if _matches(m, patterns)] for group, patterns in GAME_IMPORT_GROUPS.items()}
@@ -630,6 +635,19 @@ def test_game_import_legacy_editor_and_monster_only_shrink() -> None:
     gone = {group: lost for group in GAME_IMPORT_GROUPS if (lost := [m for m in base[group] if m not in now[group]])}
     assert not gone, (f"`import engine.game` no longer loads {gone}: lower the baseline with "
                       "`python tests/test_layer_boundaries.py --update-baseline`.")
+
+
+def test_authoring_modules_load_no_legacy_editor() -> None:
+    """Importing the authoring layer (Studio, MCP and the CLI do) loads no legacy-editor module (TD4-L-a). One child
+    imports all of AUTHORING_MODULES: if that loads none, none of them does alone."""
+    loaded = _game_import(", ".join(AUTHORING_MODULES))["legacy_editor"]
+    static: dict[str, str] = {}
+    for entry in AUTHORING_MODULES:
+        static = {**_reach(entry, with_lazy=False), **static}
+    assert not loaded, ("The authoring modules load the legacy editor again, each module with the import that brings it "
+                        "in:\n" + "\n".join(f"  {m}: {static.get(m, 'a computed or runtime import')}" for m in loaded)
+                        + "\nMove the shared code to the authoring layer (engine.project_ops_base) and import it from "
+                        "there.")
 
 
 def _subsystems() -> list[dict[str, Any]]:

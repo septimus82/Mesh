@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Iterable
 
 from .paths import resolve_path
 from .player_identity import is_player_payload
+
+# TD4 L-a: how an object's id is made lives in engine.project_ops_base (the authoring layer); these names stay here as
+# the same objects for the legacy editor, Creator Mode, the paint tools and the scene macros.
+from .project_ops_base import _format_id_number as _format_id_number
+from .project_ops_base import _sanitize_entity_id_token as _sanitize_entity_id_token
+from .project_ops_base import make_entity_id as make_entity_id
 
 
 @dataclass(slots=True)
@@ -39,39 +44,6 @@ class EntityPaintState:
         self.adds = 0
         self.removes = 0
         self.moves = 0
-
-
-def _sanitize_entity_id_token(value: str) -> str:
-    text = str(value or "").strip()
-    if not text:
-        return "x"
-    out: list[str] = []
-    for ch in text:
-        if ch.isalnum() or ch in {"_"}:
-            out.append(ch)
-        elif ch in {".", "-", ":", "/", "\\", " "}:
-            out.append("_")
-        else:
-            out.append("_")
-    collapsed = "".join(out)
-    while "__" in collapsed:
-        collapsed = collapsed.replace("__", "_")
-    return collapsed.strip("_") or "x"
-
-
-def _format_id_number(value: float) -> str:
-    if float(value).is_integer():
-        return str(int(value))
-    text = f"{float(value):g}"
-    text = text.replace("-", "m").replace(".", "p")
-    return text
-
-
-def make_entity_id(scene_path: str, prefab_id: str, x: float, y: float) -> str:
-    stem = Path(str(scene_path)).stem
-    stem = _sanitize_entity_id_token(stem)
-    pid = _sanitize_entity_id_token(prefab_id)
-    return f"{stem}_{pid}_{_format_id_number(x)}_{_format_id_number(y)}_0_0"
 
 
 def load_prefab_infos() -> tuple[PrefabInfo, ...]:
