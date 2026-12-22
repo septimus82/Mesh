@@ -4,6 +4,7 @@ import engine.optional_arcade as optional_arcade
 
 
 def test_command_palette_runs_action_and_prints(capsys, monkeypatch) -> None:
+    from engine.command_palette_controller import CommandPaletteInput
     from engine.input_runtime import capture as input_capture
     from engine.palette_mode import get_state
 
@@ -45,6 +46,7 @@ def test_command_palette_runs_action_and_prints(capsys, monkeypatch) -> None:
             editor_controller = type("E", (), {"active": False})()
 
         window = _Window()
+        window.editor_controller.debug_command_palette = CommandPaletteInput(window)  # (as EditorModeController does)
 
         class _Mgr:
             def press(self, *_a):  # pragma: no cover

@@ -22,8 +22,7 @@ subsystem (TD3-T0c; checked here, docs/architecture/subsystems.md builds on it).
 Enforced elsewhere, not repeated here: non-tooling engine -> engine.tooling (test_import_boundaries.py, which also
 forbids -> mesh_cli statements; core-no-cli adds import_module) and mesh_net's import-time closure
 (test_mesh_net_scene.py). core-no-editor overlaps test_runtime_editor_import_boundary.py (the runtime dirs -> editor,
-every level); it also covers game.py, game_parts, hd2d, the scene modules and command_palette*, so
-capture_focus_query -> editor_panels_query is allowlisted in both files.
+every level); it also covers game.py, game_parts, hd2d, the scene modules and command_palette*.
 `python tests/test_layer_boundaries.py` prints the measured numbers; `--update-baseline` rewrites the baseline
 after a cut, and refuses one that grows.
 """
@@ -107,10 +106,6 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
         "A-08: authoring reaches live Studio through the MCP live-session client",
     ("core-no-editor", "engine.ai_ops", "engine.editor_palette"): "A-11: AIOps reads the legacy palette",
     ("core-no-editor", "engine.game", "engine.editor_controller"): "A-11: the GameWindow builds EditorModeController",
-    ("core-no-editor", "engine.input_runtime.capture_focus_query", "engine.editor.editor_panels_query"):
-        "A-11: focus check asks the editor panels",
-    ("core-no-editor", "engine.input_runtime.capture_key_router_handlers_ui", "engine.command_palette_controller"):
-        "A-11: the key router opens the command palette",
     **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_GAME for m in (
         "debug", "dev_browser", "golden_slice", "hud", "inspector", "menus")},
     **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_EDITOR for m in (
@@ -123,7 +118,6 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
         "problems_panel_overlay", "project_explorer_overlay", "proposal_inbox_overlay", "providers", "room_name_card",
         "scene_browser_overlay", "scene_switcher_overlay", "transition_fade", "undo_history_overlay")},
 }
-_INPUT = "A-11: the capture router reaches the legacy editor's input"
 ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
     ("core-hosts-no-monster", "engine.game", "engine.monster.extension"):
         "D5 (TD4-G1/G2): GameWindow.__init__ installs the monster game, its one registration call",
@@ -137,9 +131,6 @@ ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
         "editor.selection_outline_overlay", "editor_hover_highlight_overlay", "editor_tooltip_overlay")},
     ("core-no-editor", "engine.game_runtime.tick", "engine.editor.editor_sprite_ghosting"):
         "A-11: the frame tick draws the editor's sprite ghosting",
-    **{("core-no-editor", "engine.input_runtime.capture_runtime", f"engine.{m}"): _INPUT for m in (
-        "command_palette_controller", "editor_runtime.hover_detection", "editor_runtime.input",
-        "editor.editor_cursor_apply")},
     ("core-no-editor", "engine.public_api.editor", "engine.editor_controller"):
         "A-21: the public editor API opens the legacy editor",
     ("core-no-editor", "engine.scene_index", "engine.command_palette"): "A-11: the scene index feeds the palette",

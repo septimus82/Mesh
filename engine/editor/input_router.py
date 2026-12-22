@@ -8,6 +8,7 @@ import engine.optional_arcade as optional_arcade
 from engine.editor_light_occluder_ops import snap_world_point
 from engine.editor_runtime import input as editor_input
 from engine.editor_runtime.editor_input_router import _normalize_modifiers
+from engine.swallowed_exceptions import _log_swallow
 
 
 def handle_mouse_click(self: Any, x: float, y: float, button: int, modifiers: int) -> bool:
@@ -116,6 +117,23 @@ def handle_mouse_drag(
     modifiers: int,
 ) -> bool:
     return editor_input.handle_mouse_drag(self, x, y, dx, dy, buttons, modifiers)
+
+
+def handle_mouse_motion(self: Any, x: float, y: float) -> None:
+    """The mouse moved while the editor is active: its menus, hover highlights, cursor hint and cursor."""
+    from engine.editor.editor_cursor_apply import apply_editor_cursor  # noqa: PLC0415
+    from engine.editor_runtime.hover_detection import update_hover_state  # noqa: PLC0415
+
+    editor_input.handle_menu_bar_motion(self, x, y)
+    editor_input.handle_context_menu_motion(self, x, y)
+    window_w, window_h = self.window.width, self.window.height
+    update_hover_state(self, x, y, window_w, window_h)
+    self.set_last_mouse_pos(x, y)
+    try:
+        cursor_kind = str(self.get_cursor_hint_kind(window_w, window_h) or "")
+        apply_editor_cursor(self.window, cursor_kind or None)
+    except Exception:  # noqa: BLE001  # REASON: a failing cursor hint must not break the mouse motion event
+        _log_swallow("EDIT-008", "engine/editor/input_router.py cursor hint failed")
 
 
 def handle_mouse_release(self: Any, x: float, y: float, button: int, modifiers: int) -> bool:
@@ -317,6 +335,7 @@ def bind_input_router_methods(controller_cls: Any) -> None:
         "_handle_lights_mouse_press": _handle_lights_mouse_press,
         "_handle_lights_key_input": _handle_lights_key_input,
         "handle_mouse_drag": handle_mouse_drag,
+        "handle_mouse_motion": handle_mouse_motion,
         "handle_mouse_release": handle_mouse_release,
         "toggle_occluder_tool": toggle_occluder_tool,
         "_toggle_occluder_mode": _toggle_occluder_mode,

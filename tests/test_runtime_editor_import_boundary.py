@@ -71,12 +71,6 @@ EDITOR_MODULE_PATTERNS: Sequence[str] = (
 ALLOWED_VIOLATIONS: dict[tuple[str, str], str] = {
     # tick.py editor sprite ghosting - conditional import for editor overlay
     ("engine/game_runtime/tick.py", "engine.editor.editor_sprite_ghosting"): "Conditional import for editor sprite ghosting overlay",
-    # capture_focus_query - needs editor panel query for focus check
-    ("engine/input_runtime/capture_focus_query.py", "engine.editor.editor_panels_query"): "Needs editor panel query for focus management",
-    # capture_runtime - editor runtime integration
-    ("engine/input_runtime/capture_runtime.py", "engine.editor_runtime.input"): "Editor runtime input integration",
-    ("engine/input_runtime/capture_runtime.py", "engine.editor_runtime.hover_detection"): "Editor runtime hover detection",
-    ("engine/input_runtime/capture_runtime.py", "engine.editor.editor_cursor_apply"): "Editor cursor application",
 }
 
 # Ratchet file for tracking violation count over time: in the session's temporary folder, never the checkout's
