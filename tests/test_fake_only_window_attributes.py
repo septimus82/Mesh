@@ -39,8 +39,6 @@ ALLOWED: dict[str, str] = {
     # Dead branches, to be removed.
     "dialogue_controller": "#706: dead check (the live block is ui_controller.input_blocked)",
     # The fake-only P3 bundle.
-    "asset_manager": "#646: plugin ctx.asset_manager (real: window.assets)",
-    "console": "#646: plugin ctx.console (real: window.console_controller)",
     "current_scene_key": "#646: legacy workspace snapshot scene id",
     "cutscene_runner": "#646: debug panels' cutscene inspector (real: cutscene_controller)",
     "digest_tracker": "#646: debug bundle digests",
