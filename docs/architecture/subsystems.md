@@ -158,8 +158,8 @@ lives and who owns each decision.
     `editor_palette_thumbs` only under `.mesh/`.
   - Developer scripts, run by hand against a folder the developer names, never started by the engine: the top-level
     `tooling/` writers `import_sprites.py`, `import_rmmz_passability.py`, `create_placeholder.py`, `generate_music.py`,
-    `generate_sounds.py`, `generate_prefab_golden.py`, `update_golden_meta.py`, `capture_*_trace.py` and `build_game.py`
-    (which deletes `dist/`), plus the demo and harness scripts (`hd2d_*`, `lakeside_village`, `watchfire_*`, `m*_study`)
+    `generate_sounds.py`, `generate_prefab_golden.py`, `update_golden_meta.py` and `capture_*_trace.py`,
+    plus the demo and harness scripts (`hd2d_*`, `lakeside_village`, `watchfire_*`, `m*_study`)
     that build their own projects. Run them on a project no editor has open; they take no lock.
 - **Do not:**
   - write creator files without the lock: a new writer of a project's files takes `project_ownership.writing` (no
@@ -343,7 +343,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Per-behaviour `validate_*_config` functions, of which production calls only `engine.behaviours.particle_emitter.validate_particle_emitter_config` | `behaviours_events` | 5 | Defer |
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
 | Monster code in the core runtime: the debug-battle keys' four branches in `engine.game_runtime.input_dispatch` (the rest moved out: `engine.game_state_controller` and `engine.project_scaffold` in TD4-G1; `engine.game`'s battle methods, starters and battle mode, and `engine.console_controller`'s help lines, in TD4-G2) | `input` | 3 | Keep (owner, 2026-12-22: "keep keys, park the move"; a TD2 key test's stand-in window relies on them) |
-| `tooling/build_game.py` and `MeshGame.spec` | not shipped | 4 | Delete (group F) |
+| `tooling/build_game.py` and `MeshGame.spec` (a PyInstaller build) | not shipped | gone | None: deleted (group F). `mesh export build` exports a game |
 | Other unreferenced code, for example `engine.tooling.replay_suite._check_expectations`, `engine.editor_prefab_variant_ops.resolve_prefab_base`, parts of `engine.arcade_fallback` and `engine.physics_model` | several | 4 | Delete per subsystem (group G) |
 | `engine.ui_overlays` holds game UI and editor UI | `ui`, `legacy_editor` | 1; 3 | No move (the first game imports game-UI modules by these paths); cut the import edges instead |
 

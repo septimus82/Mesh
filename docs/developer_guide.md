@@ -289,11 +289,12 @@ python main.py
 
 ## Building the Game
 
-To create a standalone executable:
+To export the project in the current folder as a standalone game:
 ```bash
-python tooling/build_game.py
+python mesh_cli.py export build
 ```
-The output will be in the `dist/MeshGame/` directory.
+The output is in `dist/bundle/`, played with `python main.py`. It needs Python and Mesh's dependencies; Mesh builds no
+`.exe`. See [packaging.md](packaging.md).
 
 ## Web build (Pygbag)
 
