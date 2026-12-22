@@ -9,11 +9,11 @@ import sys
 def test_importing_editor_controller_has_no_side_effects_and_exports_surface(monkeypatch) -> None:
     import arcade  # noqa: F401
 
-    import engine.editor_palette as editor_palette
+    import engine.prefabs as prefabs
     from engine.logging_tools import suppress_stdout
 
     monkeypatch.setattr(
-        editor_palette,
+        prefabs,
         "load_prefab_palette",
         lambda *a, **k: (_ for _ in ()).throw(AssertionError("load_prefab_palette should not run at import time")),
     )

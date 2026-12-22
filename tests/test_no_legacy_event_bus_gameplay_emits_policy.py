@@ -191,6 +191,23 @@ def _find_unallowlisted_mesh_event_bus_imports(path: Path, tree: ast.AST) -> lis
     return violations
 
 
+def _may_find(source: str) -> bool:
+    """Whether ``source`` can hold what the two finders look for, so it must be parsed (~45 of ~1,060 files; parsing them all
+    cost ~3.5 s). Both match only the names event_bus / _event_bus / MeshEventBus (_is_legacy_event_bus_target, an imported
+    MESH_EVENT_BUS_IMPORT_SYMBOL). NFKC, as the parser reads identifiers: another spelling can be the same name."""
+    spelled = unicodedata.normalize("NFKC", source)
+    return "event_bus" in spelled or MESH_EVENT_BUS_IMPORT_SYMBOL in spelled
+
+
+def test_the_pre_check_flags_what_the_finders_find() -> None:
+    path = ROOT / "synthetic_policy_sample.py"
+    for source in ("self.\uff45vent_bus.emit('a')", "from engine.events import MeshEventBus"):
+        tree = ast.parse(source)
+        assert _find_legacy_emit_tokens(path, tree) or _find_unallowlisted_mesh_event_bus_imports(path, tree), source
+        assert _may_find(source), source
+    assert not _may_find("bus.emit('a')")
+
+
 FileFindings = tuple[tuple[tuple[str, str | None, str], ...], tuple[str, ...]]
 
 
@@ -202,12 +219,7 @@ def scoped_file_findings() -> tuple[FileFindings, ...]:
     findings: list[FileFindings] = []
     for path in _iter_scoped_files():
         source = _read_source(path)
-        # Both finders match only the names event_bus / _event_bus / MeshEventBus (_is_legacy_event_bus_target, an
-        # imported MESH_EVENT_BUS_IMPORT_SYMBOL): a file that never spells them has no finding, so it isn't parsed
-        # (~45 of ~1,060 files are; parsing them all cost ~3.5 s). Looked for in the NFKC text: the parser
-        # NFKC-normalises identifiers, so another spelling can be the same name.
-        spelled = unicodedata.normalize("NFKC", source)
-        if "event_bus" not in spelled and MESH_EVENT_BUS_IMPORT_SYMBOL not in spelled:
+        if not _may_find(source):
             continue
         tree = ast.parse(source, filename=_rel(path))
         findings.append(

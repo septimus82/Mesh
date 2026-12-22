@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from . import json_io
-from .editor_palette import load_prefab_palette
+from .prefabs import load_prefab_palette
 
 # TD4 L-a: the prefab builder lives in engine.project_ops_base; the same object here, for its importers.
 from .project_ops_base import build_prefab_entity_definition as build_prefab_entity_definition

@@ -14,10 +14,10 @@ def _forget(monkeypatch, name: str) -> None:
 
 
 def test_importing_editor_controller_does_not_load_prefab_palette(monkeypatch):
-    import engine.editor_palette as editor_palette
+    import engine.prefabs as prefabs
 
     monkeypatch.setattr(
-        editor_palette,
+        prefabs,
         "load_prefab_palette",
         lambda *a, **k: (_ for _ in ()).throw(AssertionError("load_prefab_palette should not run at import time")),
     )

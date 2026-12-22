@@ -5,7 +5,7 @@ import types
 
 import pytest
 
-from engine.game_runtime import tick
+from engine.editor.editor_draw_controller import EditorDrawController
 from engine.swallowed_exceptions import (
     format_swallowed_summary,
     get_and_reset_counts,
@@ -91,7 +91,7 @@ def test_tick_restore_records_swallow(monkeypatch: pytest.MonkeyPatch) -> None:
     reset()
     module_name = "engine.editor.editor_sprite_ghosting"
     monkeypatch.setitem(sys.modules, module_name, types.SimpleNamespace())
-    tick._restore_editor_sprite_ghosting([object()], {})
+    EditorDrawController(types.SimpleNamespace()).restore_sprite_ghosting([object()], {})
     counts = read_counts()
-    assert counts.get("engine.game_runtime.tick._restore_editor_sprite_ghosting", 0) >= 1
+    assert counts.get("engine.editor.editor_draw_controller.restore_sprite_ghosting", 0) >= 1
     get_and_reset_counts()
