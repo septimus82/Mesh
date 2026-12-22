@@ -37,6 +37,7 @@ import os
 import subprocess
 import sys
 import types
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -272,10 +273,11 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, 
         rel = path.relative_to(REPO).as_posix()
         is_pkg = path.name == "__init__.py"
         src = path.read_text(encoding="utf-8-sig")
-        # An import call names import_module or __import__ (_is_import_call): only a file that spells one, or any
-        # non-ASCII file (the parser NFKC-normalises identifiers), has its expressions walked for them (~130 of ~1,150
-        # files; walking every expression of every file cost ~1.5 s). Import statements are visited in every file.
-        has_import_calls = not src.isascii() or any(name in src for name in IMPORT_CALLS)
+        # An import call names import_module or __import__ (_is_import_call): only a file that spells one (NFKC, as the
+        # parser reads identifiers) has its expressions walked for them (~70 of ~1,160 files; walking every expression
+        # of every file cost ~1.5 s). Import statements are visited in every file.
+        spelled = unicodedata.normalize("NFKC", src)
+        has_import_calls = any(name in spelled for name in IMPORT_CALLS)
 
         def add(target: str, in_function: bool, line: int) -> None:
             if target and target != mod:
@@ -290,6 +292,8 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, 
                 elif isinstance(node, ast.If) and _is_type_checking(node.test):
                     visit(node.orelse, in_function)
                 elif isinstance(node, BLOCKS):
+                    if not has_import_calls and not hasattr(node, "body") and not isinstance(node, ast.Match):
+                        continue  # a simple statement holds no other statement: nothing in it to visit
                     function = in_function or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                     children = list(ast.iter_child_nodes(node))
                     expressions = (e for e in children if not isinstance(e, BLOCKS)) if has_import_calls else ()
