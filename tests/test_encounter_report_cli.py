@@ -7,7 +7,7 @@ from mesh_cli import _handle_encounter_report
 
 
 class TestEncounterReportCLI(unittest.TestCase):
-    @patch("mesh_cli.legacy_impl.generate_encounter_report")
+    @patch("mesh_cli.reports.generate_encounter_report")
     @patch("os.path.exists", return_value=True)
     @patch("builtins.open", new_callable=MagicMock)
     @patch("json.load")

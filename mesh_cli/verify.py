@@ -8,10 +8,21 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, NamedTuple, TypedDict
 
+from engine.config import load_config
+from engine.encounter_report import generate_encounter_report
+from engine.logging_tools import suppress_stdout
+from engine.project_context import working_in
 from engine.swallowed_exceptions import _log_swallow
+from engine.tooling import replay_suite, validate_all, verify_demo
+from engine.tooling.content_inventory import list_scenes as _inventory_list_scenes
+from engine.tooling.content_inventory import list_worlds as _inventory_list_worlds
+from mesh_cli.common import _normalize_path_for_json, _single_line_error
+from mesh_cli.reports import _resolve_scene_paths
+from mesh_cli.scene.entities import _default_transition_entity_id
 from mesh_cli.shipping_policy import build_verify_summary_key_artifacts
 from mesh_cli.verify_steps import STEP_ORDER as VERIFY_ALL_STEPS
 from mesh_cli.verify_steps import VerifyStepContext, run_verify_steps
+from mesh_cli.world import _ensure_scene_transition_entity
 
 
 class _VerifyStepDurationRow(TypedDict):
@@ -1883,8 +1894,6 @@ def _run_verify_replays_summary(folder_path):
 
     from engine.logging_tools import suppress_stdout
 
-    from . import legacy_impl as legacy_mod
-
     folder_path = Path(folder_path)
     if not folder_path.exists() or not folder_path.is_dir():
         return 2, {"ok": False, "code": 2, "error": "replays.folder_not_found"}
@@ -1905,7 +1914,7 @@ def _run_verify_replays_summary(folder_path):
 
     try:
         with suppress_stdout():
-            summary = legacy_mod.replay_suite.run_replay_suite(str(folder_path))
+            summary = replay_suite.run_replay_suite(str(folder_path))
 
         failed = summary.get("failed", 0) if isinstance(summary, dict) else 1
         try:
@@ -2091,11 +2100,6 @@ def _handle_verify_local(args: argparse.Namespace) -> int:
 
     from engine.persistence_io import dumps_json_deterministic, write_json_atomic
 
-    from . import legacy_impl as legacy_mod
-
-    suppress_stdout = legacy_mod.suppress_stdout
-    _normalize_path_for_json = legacy_mod._normalize_path_for_json
-
     try:
         from engine.repo_root import get_repo_root
 
@@ -2129,12 +2133,12 @@ def _handle_verify_local(args: argparse.Namespace) -> int:
         )
 
     with contextlib.redirect_stdout(io.StringIO()):
-        with legacy_mod._pushd(repo_root):
+        with working_in(repo_root):
             try:
-                config = legacy_mod.load_config()
+                config = load_config()
                 world_path = str(getattr(config, "world_file", "") or "").strip() or "worlds/main_world.json"
                 with suppress_stdout():
-                    code = int(legacy_mod.validate_all.main([world_path, "--strict", "--schema-strict"]))
+                    code = int(validate_all.main([world_path, "--strict", "--schema-strict"]))
                 _add_step("verify-strict", code, error="" if code == 0 else f"failed with code {code}", artifact=None)
             except _VERIFY_LOCAL_STEP_EXCEPTIONS as exc:
                 _log_swallow("VFYC-027", "blanket exception fallback", once=False)
@@ -2321,8 +2325,6 @@ def _run_pipeline(
 ) -> VerifyStepContext:
     """Builds the step context, runs the 32 steps through this module's ``run_verify_steps`` (tests replace it), and
     gives every step that never ran a skipped row, so the step list always has its full shape."""
-    from . import legacy_impl as legacy_mod
-
     out_dir = str(getattr(args, "out_dir", "") or "").strip() or None
     no_index = bool(getattr(args, "no_index", False))
 
@@ -2344,23 +2346,23 @@ def _run_pipeline(
         no_index=no_index,
         write_scenes=write_scenes,
         write_worlds=write_worlds,
-        suppress_stdout=legacy_mod.suppress_stdout,
-        single_line_error=legacy_mod._single_line_error,
-        normalize_path_for_json=legacy_mod._normalize_path_for_json,
-        pushd=legacy_mod._pushd,
-        load_config=legacy_mod.load_config,
-        validate_all=legacy_mod.validate_all,
-        verify_demo=legacy_mod.verify_demo,
-        resolve_scene_paths=legacy_mod._resolve_scene_paths,
-        generate_encounter_report=legacy_mod.generate_encounter_report,
-        inventory_list_scenes=legacy_mod._inventory_list_scenes,
-        inventory_list_worlds=legacy_mod._inventory_list_worlds,
+        suppress_stdout=suppress_stdout,
+        single_line_error=_single_line_error,
+        normalize_path_for_json=_normalize_path_for_json,
+        pushd=working_in,
+        load_config=load_config,
+        validate_all=validate_all,
+        verify_demo=verify_demo,
+        resolve_scene_paths=_resolve_scene_paths,
+        generate_encounter_report=generate_encounter_report,
+        inventory_list_scenes=_inventory_list_scenes,
+        inventory_list_worlds=_inventory_list_worlds,
         run_verify_replays_summary=_run_verify_replays_summary,
         evaluate_exception_budget_guard=_evaluate_exception_budget_guard,
         build_exception_budget_payload=_build_exception_budget_payload,
         evaluate_pytest_fast_duration_guard=_evaluate_pytest_fast_duration_guard,
-        default_transition_entity_id=legacy_mod._default_transition_entity_id,
-        ensure_scene_transition_entity=legacy_mod._ensure_scene_transition_entity,
+        default_transition_entity_id=_default_transition_entity_id,
+        ensure_scene_transition_entity=_ensure_scene_transition_entity,
         exception_budget_files=_EXCEPTION_BUDGET_FILES,
     )
     run_verify_steps(context)
@@ -2808,11 +2810,6 @@ def _write_artifact_index(
 def _build_verify_all_payload(args: argparse.Namespace):
     """verify-all's run: the steps, then the post-step phases in their fixed order (each later phase reads the artifacts
     of the earlier ones). Returns ``(payload, exit_code)``, or a bare ``2`` outside a repo (defects.md D1, kept)."""
-    from . import legacy_impl as legacy_mod
-
-    suppress_stdout = legacy_mod.suppress_stdout
-    _normalize_path_for_json = legacy_mod._normalize_path_for_json
-
     # Only accept pytest passthrough args after `--` (argparse captures them as REMAINDER).
     pytest_args = list(getattr(args, "pytest_args", None) or [])
     if pytest_args and pytest_args[0] == "--":
@@ -2824,7 +2821,7 @@ def _build_verify_all_payload(args: argparse.Namespace):
         repo_root = get_repo_root(start=Path.cwd(), strict=True)
     except Exception as exc:  # noqa: BLE001  # REASON: verify step isolation
         _log_swallow("VFYC-016", "blanket exception fallback", once=False)
-        _repo_root_failure(exc, legacy_mod._single_line_error)
+        _repo_root_failure(exc, _single_line_error)
         return 2
     repo_root = Path(repo_root).resolve()
 
@@ -3091,10 +3088,8 @@ def handle(args: argparse.Namespace) -> int:
         from engine.logging_tools import suppress_stdout
         from engine.persistence_io import dumps_json_deterministic
 
-        from . import legacy_impl as legacy_mod
-
         try:
-            config = legacy_mod.load_config()
+            config = load_config()
             world_path = str(getattr(args, "world", "") or "").strip()
             if not world_path:
                 world_path = str(getattr(config, "world_file", "") or "").strip()
@@ -3102,7 +3097,7 @@ def handle(args: argparse.Namespace) -> int:
                 world_path = "worlds/main_world.json"
 
             with suppress_stdout():
-                code = int(legacy_mod.validate_all.main([world_path, "--strict", "--schema-strict"]))
+                code = int(validate_all.main([world_path, "--strict", "--schema-strict"]))
             error = "" if code == 0 else f"failed with code {code}"
         except Exception as exc:  # noqa: BLE001  # REASON: verify step isolation
             _log_swallow("VFYC-024", "blanket exception fallback", once=False)

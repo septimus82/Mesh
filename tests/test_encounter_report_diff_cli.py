@@ -8,9 +8,9 @@ from mesh_cli import _handle_encounter_diff
 
 
 class TestEncounterReportDiffCLI(unittest.TestCase):
-    @patch("mesh_cli.legacy_impl.load_report")
-    @patch("mesh_cli.legacy_impl.diff_reports")
-    @patch("mesh_cli.legacy_impl._process_diff_result")
+    @patch("mesh_cli.reports.load_report")
+    @patch("mesh_cli.reports.diff_reports")
+    @patch("mesh_cli.reports._process_diff_result")
     def test_handle_diff(self, mock_process, mock_diff, mock_load):
         args = argparse.Namespace()
 

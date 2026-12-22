@@ -27,7 +27,7 @@ def _stub_config():
 
 def test_verify_all_artifacts_success_writes_expected_files(monkeypatch, tmp_path, capsys):
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -48,7 +48,7 @@ def test_verify_all_artifacts_success_writes_expected_files(monkeypatch, tmp_pat
     worlds_payload = {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}}
     replays_payload = {"failed": 0, "passed": 1, "total": 1, "results": []}
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", _stub_config)
+    monkeypatch.setattr(cli_verify, "load_config", _stub_config)
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
     monkeypatch.setattr(mesh_cli.replay_suite, "run_replay_suite", lambda _folder: replays_payload)
     monkeypatch.setattr(mesh_cli.validate_all, "main", lambda _argv: 0)
@@ -59,8 +59,8 @@ def test_verify_all_artifacts_success_writes_expected_files(monkeypatch, tmp_pat
         "doctor_assets",
         lambda **_kwargs: {"ok": True, "errors": [], "warnings": [], "fixes": [], "cache": {"hits": 0, "misses": 0, "entries": 0}},
     )
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_scenes", lambda: scenes_payload)
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_worlds", lambda: worlds_payload)
+    monkeypatch.setattr(cli_verify, "_inventory_list_scenes", lambda: scenes_payload)
+    monkeypatch.setattr(cli_verify, "_inventory_list_worlds", lambda: worlds_payload)
 
     artifacts_dir = repo / "artifacts"
     assert mesh_cli.main(["verify-all", "--artifacts", "artifacts"]) == 0
@@ -97,7 +97,7 @@ def test_verify_all_artifacts_success_writes_expected_files(monkeypatch, tmp_pat
 
 def test_verify_all_artifacts_failure_does_not_clobber_old_ok_artifacts(monkeypatch, tmp_path, capsys):
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -125,7 +125,7 @@ def test_verify_all_artifacts_failure_does_not_clobber_old_ok_artifacts(monkeypa
     (artifacts_dir / "replays_summary.json").write_bytes(old_replays)
     (artifacts_dir / "doctor_assets.json").write_bytes(old_doctor)
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", _stub_config)
+    monkeypatch.setattr(cli_verify, "load_config", _stub_config)
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
     monkeypatch.setattr(mesh_cli.replay_suite, "run_replay_suite", lambda _folder: {"failed": 0, "passed": 1, "total": 1, "results": []})
     monkeypatch.setattr(mesh_cli.validate_all, "main", lambda _argv: 1)
@@ -149,7 +149,7 @@ def test_verify_all_artifacts_failure_does_not_clobber_old_ok_artifacts(monkeypa
 
 def test_verify_all_artifacts_no_index_skips_scene_world_indices(monkeypatch, tmp_path, capsys):
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -165,7 +165,7 @@ def test_verify_all_artifacts_no_index_skips_scene_world_indices(monkeypatch, tm
     (repo / "replays" / "00_smoke.json").write_text("{}", encoding="utf-8")
     monkeypatch.chdir(repo)
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", _stub_config)
+    monkeypatch.setattr(cli_verify, "load_config", _stub_config)
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
     monkeypatch.setattr(mesh_cli.replay_suite, "run_replay_suite", lambda _folder: {"failed": 0, "passed": 1, "total": 1, "results": []})
     monkeypatch.setattr(mesh_cli.validate_all, "main", lambda _argv: 0)
@@ -176,8 +176,8 @@ def test_verify_all_artifacts_no_index_skips_scene_world_indices(monkeypatch, tm
         "doctor_assets",
         lambda **_kwargs: {"ok": True, "errors": [], "warnings": [], "fixes": [], "cache": {"hits": 0, "misses": 0, "entries": 0}},
     )
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_scenes", lambda: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}})
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_worlds", lambda: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}})
+    monkeypatch.setattr(cli_verify, "_inventory_list_scenes", lambda: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}})
+    monkeypatch.setattr(cli_verify, "_inventory_list_worlds", lambda: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}})
 
     assert mesh_cli.main(["verify-all", "--artifacts", "artifacts", "--no-index"]) == 0
     _ = capsys.readouterr().out

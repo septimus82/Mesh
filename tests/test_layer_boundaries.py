@@ -1,8 +1,8 @@
 """Layer boundaries and import cycles (TD0 A-21): a ratchet whose allowlists may only shrink.
 
 Groups are module-name patterns (fnmatch), scanned statically in engine/, mesh_cli/ and mesh_net/ (no engine imports).
-Every rule enforces module-level imports; function-level (lazy) imports too where `Rule.lazy` says so (TD3-T0b: every
-rule but tooling-no-cli). An edge counts as an `import`/`from` statement or an `import_module`/`__import__` call
+Every rule enforces module-level imports; function-level (lazy) imports too where `Rule.lazy` says so (every rule since
+TD4: tooling-no-cli was the last). An edge counts as an `import`/`from` statement or an `import_module`/`__import__` call
 found in the AST with a literal name (a relative one resolved against a literal package, `__name__` or `__package__`);
 a computed name (`import_module(name)`) hides its edge, so new ones fail (ALLOWED_COMPUTED_IMPORTS). Imports under
 `if TYPE_CHECKING:` never run, so they don't count; EXCLUDED_EDGES are left out, each with its reason.
@@ -24,8 +24,8 @@ forbids -> mesh_cli statements; core-no-cli adds import_module) and mesh_net's i
 (test_mesh_net_scene.py). core-no-editor overlaps test_runtime_editor_import_boundary.py (the runtime dirs -> editor,
 every level); it also covers game.py, game_parts, hd2d, the scene modules and command_palette*, so
 capture_focus_query -> editor_panels_query is allowlisted in both files.
-`python tests/test_layer_boundaries.py` lists tooling-no-cli's lazy edges (reported, not enforced);
-`--update-baseline` rewrites the baseline after a cut, and refuses one that grows.
+`python tests/test_layer_boundaries.py` prints the measured numbers; `--update-baseline` rewrites the baseline
+after a cut, and refuses one that grows.
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ RULES = (
     Rule("core-no-cli", "runtime/core must not import mesh_cli", ("engine", "engine.*"), CLI, True, NOT_CORE),
     Rule("mcp-no-editor", "MCP must not import the legacy editor", MCP, LEGACY_EDITOR, True),
     Rule("cli-no-editor", "mesh_cli must not import the legacy editor", CLI, LEGACY_EDITOR, True),
-    Rule("tooling-no-cli", "engine.tooling must not import mesh_cli", ENGINE_TOOLING, CLI, False),
+    Rule("tooling-no-cli", "engine.tooling must not import mesh_cli", ENGINE_TOOLING, CLI, True),
     Rule("net-headless", "mesh_net must not import Studio, the editor, MCP, the CLI or engine.tooling", NET,
          STUDIO + LEGACY_EDITOR + MCP + CLI + ENGINE_TOOLING, True),
     Rule("core-no-net", "runtime/core must not import mesh_net", ("engine", "engine.*"), NET, True, NOT_CORE),
@@ -719,10 +719,3 @@ if __name__ == "__main__":
     if "--update-baseline" in sys.argv:
         raise SystemExit(_update_baseline())
     _summary()
-    _top, _lazy = _graph()
-    for _rule in RULES:
-        if not _rule.lazy:
-            _edges = _rule_edges(_rule, _lazy)
-            print(f"{_rule.name}: {len(_edges)} function-level edges (reported, not enforced)")
-            for (_a, _b), _loc in sorted(_edges.items(), key=lambda e: e[1]):
-                print(f"  {_loc}: {_a} imports {_b}")

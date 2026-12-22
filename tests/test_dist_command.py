@@ -45,7 +45,7 @@ class TestDistCommand(unittest.TestCase):
             out=str(self.test_dir)
         )
 
-        ret = dist_command.handle_dist(args)
+        ret = dist_command.handle_dist(args, argparse.ArgumentParser())
 
         self.assertEqual(ret, 0)
         self.assertTrue((self.test_dir / "dist_manifest.json").exists())
@@ -67,5 +67,5 @@ class TestDistCommand(unittest.TestCase):
             out=str(self.test_dir)
         )
 
-        ret = dist_command.handle_dist(args)
+        ret = dist_command.handle_dist(args, argparse.ArgumentParser())
         self.assertEqual(ret, 1)

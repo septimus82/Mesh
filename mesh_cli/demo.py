@@ -408,3 +408,93 @@ def _handle_pipeline(args: argparse.Namespace) -> int:
     if no_fail:
         return 0
     return exit_code
+
+
+def _handle_demo_scaffold_objective(args: argparse.Namespace) -> int:
+    """Scaffold a 2–3 beat objective path across multiple scenes.
+
+    Composes existing scene authoring handlers (no JSON mutation duplicated here).
+    """
+    from .scene.common import _sanitize_entity_id_token
+    from .scene.entities import _handle_scene_add_dialogue_choice_flag, _handle_scene_add_triggerzone_objective
+
+    started_toast = "Objective: Enter the cellar"
+    mid_toast = "Objective: Find the cellar"
+    done_toast = "Objective complete!"
+
+    start_scene = str(getattr(args, "start_scene", "") or "").strip()
+    speaker_id = str(getattr(args, "speaker_id", "") or "").strip()
+    choice_id = str(getattr(args, "choice_id", "") or "").strip()
+    choice_text = str(getattr(args, "choice_text", "") or "").strip()
+
+    interior_scene = str(getattr(args, "interior_scene", "") or "").strip()
+    interior_x = float(getattr(args, "interior_x", 0.0))
+    interior_y = float(getattr(args, "interior_y", 0.0))
+    interior_radius = float(getattr(args, "interior_radius", 0.0))
+
+    cellar_scene = str(getattr(args, "cellar_scene", "") or "").strip()
+    cellar_x = float(getattr(args, "cellar_x", 0.0))
+    cellar_y = float(getattr(args, "cellar_y", 0.0))
+    cellar_radius = float(getattr(args, "cellar_radius", 0.0))
+
+    flag_started = str(getattr(args, "flag_started", "") or "").strip()
+    flag_mid = str(getattr(args, "flag_mid", "") or "").strip()
+    flag_done = str(getattr(args, "flag_done", "") or "").strip()
+
+    if not (start_scene and speaker_id and choice_id and choice_text and interior_scene and cellar_scene):
+        print("[Mesh][CLI] Error: missing required scaffold arguments")
+        return 2
+    if not (flag_started and flag_mid and flag_done):
+        print("[Mesh][CLI] Error: missing --flag-started/--flag-mid/--flag-done")
+        return 2
+
+    # Beat 1: dialogue choice -> started flag
+    started_args = argparse.Namespace(
+        scene_path=start_scene,
+        speaker_id=speaker_id,
+        choice_id=choice_id,
+        choice_text=choice_text,
+        set_flag=flag_started,
+        require=[],
+        forbid=[flag_started],
+        toast=started_toast,
+        toast_seconds=3.0,
+    )
+    code = _handle_scene_add_dialogue_choice_flag(started_args)
+    if code != 0:
+        return int(code)
+
+    # Beat 2: interior trigger -> mid flag
+    mid_zone_id = f"ObjectiveZone_{_sanitize_entity_id_token(flag_mid)}"
+    mid_args = argparse.Namespace(
+        scene_path=interior_scene,
+        x=interior_x,
+        y=interior_y,
+        radius=interior_radius,
+        zone_id=mid_zone_id,
+        set_flag=flag_mid,
+        require=[flag_started],
+        forbid=[flag_mid],
+        toast=mid_toast,
+        toast_seconds=3.0,
+    )
+    code = _handle_scene_add_triggerzone_objective(mid_args)
+    if code != 0:
+        return int(code)
+
+    # Beat 3: cellar trigger -> done flag (requires started + mid for sequencing)
+    done_zone_id = f"ObjectiveZone_{_sanitize_entity_id_token(flag_done)}"
+    done_args = argparse.Namespace(
+        scene_path=cellar_scene,
+        x=cellar_x,
+        y=cellar_y,
+        radius=cellar_radius,
+        zone_id=done_zone_id,
+        set_flag=flag_done,
+        require=[flag_started, flag_mid],
+        forbid=[flag_done],
+        toast=done_toast,
+        toast_seconds=3.0,
+    )
+    code = _handle_scene_add_triggerzone_objective(done_args)
+    return int(code)

@@ -9,6 +9,7 @@ from engine import json_io
 from engine.tooling.doctor import DoctorRunner
 from engine.tooling.explain import ExplainRunner
 from engine.tooling.pipeline_runner import run_pipeline_result
+from engine.tooling.plan_apply import ApplyPlanHandler
 from engine.tooling.plan_types import Action, Plan
 
 
@@ -34,14 +35,15 @@ class WizardContext:
     def resolve_path(self, relative_path: str) -> Path:
         return self.root / relative_path
 
-def wizard_command(args: argparse.Namespace) -> int:
-    """Run a wizard to generate a plan (and optionally run the pipeline)."""
+def wizard_command(args: argparse.Namespace, apply_handler: ApplyPlanHandler | None = None) -> int:
+    """Run a wizard to generate a plan (and optionally run the pipeline, which applies it with the CLI's
+    ``apply_handler``)."""
 
     if args.preset:
         _expand_preset(args)
 
     if args.subcommand == "macro":
-        _handle_macro(args)
+        _handle_macro(args, apply_handler)
         return 0
 
     ctx = WizardContext(args)
@@ -107,6 +109,7 @@ def wizard_command(args: argparse.Namespace) -> int:
         check_refs=validate_check_refs,
         demo=False,
         preset=None,
+        apply_handler=apply_handler,
     )
     if pipeline_result.exit_code == 0:
         return 0
@@ -121,13 +124,13 @@ def wizard_command(args: argparse.Namespace) -> int:
     print(explainer.explain_result(doctor_result, json_output=False), end="")
     return int(pipeline_result.exit_code)
 
-def _handle_macro(args: argparse.Namespace) -> None:
+def _handle_macro(args: argparse.Namespace, apply_handler: ApplyPlanHandler | None) -> None:
     if args.list:
         _list_macros()
         return
 
     if args.run:
-        _run_macro(args)
+        _run_macro(args, apply_handler)
         return
 
     print("[Mesh][Wizard] Use --list or --run <name>")
@@ -139,7 +142,7 @@ def _list_macros() -> None:
     for name, data in macros.items():
         print(f"  - {name}: {data.get('wizard')} ({len(data.get('inputs', {}))} inputs)")
 
-def _run_macro(args: argparse.Namespace) -> None:
+def _run_macro(args: argparse.Namespace, apply_handler: ApplyPlanHandler | None) -> None:
     config = _load_config()
     macros = config.get("wizard_macros", {})
     name = args.run
@@ -179,7 +182,7 @@ def _run_macro(args: argparse.Namespace) -> None:
         setattr(new_args, key, final_value)
 
     # Recurse
-    wizard_command(new_args)
+    wizard_command(new_args, apply_handler)
 
 def _load_config() -> Dict[str, Any]:
     try:
@@ -612,13 +615,13 @@ def add_wizard_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--preset", help="Wizard preset ID")
     parser.add_argument("--difficulty", choices=["easy", "normal", "hard"], default="normal", help="Encounter difficulty")
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], apply_handler: ApplyPlanHandler | None = None) -> int:
     parser = argparse.ArgumentParser(description="Content Wizard")
     add_wizard_arguments(parser)
     args = parser.parse_args(argv)
 
     try:
-        return int(wizard_command(args))
+        return int(wizard_command(args, apply_handler))
     except Exception as e:
         print(f"Error: {e}")
         import traceback

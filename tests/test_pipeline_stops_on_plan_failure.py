@@ -2,7 +2,7 @@ import mesh_cli
 
 
 def test_pipeline_stops_on_plan_failure(monkeypatch, capsys):
-    def fake_apply(*, plan_path, ai_safe, dry_run, no_lint, run_tests):
+    def fake_apply(*, plan_path, ai_safe, dry_run, no_lint, run_tests, handler):
         return 1
 
     def fake_validate(argv=None):

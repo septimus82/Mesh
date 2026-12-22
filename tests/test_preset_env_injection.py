@@ -54,7 +54,7 @@ def test_preset_env_injection(mock_config, mock_mesh_cli_module):
         mock_mesh_cli_module.main.side_effect = check_env
 
         args = argparse.Namespace(name="test_preset_with_env")
-        preset_commands.run_preset_command(args)
+        preset_commands.run_preset_command(args, mock_mesh_cli_module.main)
 
         # Verify env vars are cleaned up
         assert "TEST_VAR" not in os.environ
@@ -70,7 +70,7 @@ def test_preset_env_cleanup_on_failure(mock_config, mock_mesh_cli_module):
         args = argparse.Namespace(name="test_preset_with_env")
 
         with pytest.raises(Exception, match="Boom"):
-            preset_commands.run_preset_command(args)
+            preset_commands.run_preset_command(args, mock_mesh_cli_module.main)
 
         # Verify env vars are cleaned up even after exception
         assert "TEST_VAR" not in os.environ
@@ -90,7 +90,7 @@ def test_preset_overwrites_and_restores(mock_config, mock_mesh_cli_module, monke
         mock_mesh_cli_module.main.side_effect = check_env
 
         args = argparse.Namespace(name="test_preset_with_env")
-        preset_commands.run_preset_command(args)
+        preset_commands.run_preset_command(args, mock_mesh_cli_module.main)
 
         # Verify it is restored
         assert os.environ["TEST_VAR"] == "original"

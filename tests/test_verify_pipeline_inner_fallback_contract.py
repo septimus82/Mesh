@@ -248,7 +248,7 @@ def test_exception_policy_missing_reason_logging_does_not_fail_verify_step(
 ) -> None:
     import engine.tooling.asset_doctor as asset_doctor
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
     from engine import repo_root as repo_root_mod
     from engine.encounter_report import EncounterReport
     from engine.paths import reset_path_caches
@@ -303,7 +303,7 @@ def test_exception_policy_missing_reason_logging_does_not_fail_verify_step(
             "missing_ble001_reason_sites_first": ["engine/example.py:12"],
         },
     )
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", lambda: SimpleNamespace(world_file="worlds/main_world.json"))
+    monkeypatch.setattr(cli_verify, "load_config", lambda: SimpleNamespace(world_file="worlds/main_world.json"))
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", lambda *_args, **_kwargs: 0)
     monkeypatch.setattr(
         mesh_cli.replay_suite,
@@ -316,15 +316,15 @@ def test_exception_policy_missing_reason_logging_does_not_fail_verify_step(
         "doctor_assets",
         lambda **_kwargs: {"ok": True, "errors": [], "warnings": [], "fixes": []},
     )
-    monkeypatch.setattr(mesh_cli_legacy, "_resolve_scene_paths", lambda _path: ["scenes/x.json"])
-    monkeypatch.setattr(mesh_cli_legacy, "generate_encounter_report", lambda **_kwargs: EncounterReport())
+    monkeypatch.setattr(cli_verify, "_resolve_scene_paths", lambda _path: ["scenes/x.json"])
+    monkeypatch.setattr(cli_verify, "generate_encounter_report", lambda **_kwargs: EncounterReport())
     monkeypatch.setattr(
-        mesh_cli_legacy,
+        cli_verify,
         "_inventory_list_scenes",
         lambda: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}},
     )
     monkeypatch.setattr(
-        mesh_cli_legacy,
+        cli_verify,
         "_inventory_list_worlds",
         lambda: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}},
     )

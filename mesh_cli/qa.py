@@ -140,3 +140,14 @@ def _handle_cli_smoke(args: argparse.Namespace) -> int:
             print(f"[Mesh][Smoke] PASSED: {' '.join(cmd)}")
 
     return 1 if failed else 0
+
+
+def _handle_selftest(_args: argparse.Namespace) -> int:
+    """Run lightweight engine self-checks."""
+    from engine.self_test import SelfTestManager
+
+    mgr = SelfTestManager(window=None)
+    results = mgr.run_all()
+    print(mgr.summary(results))
+    failed = any(not r.ok for r in results)
+    return 1 if failed else 0

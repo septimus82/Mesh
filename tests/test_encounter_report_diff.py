@@ -85,8 +85,8 @@ class TestEncounterReportDiff(unittest.TestCase):
         ret = _handle_encounter_report(args)
         self.assertEqual(ret, 1) # Should fail
 
-    @patch("mesh_cli.legacy_impl.load_report")
-    @patch("mesh_cli.legacy_impl.diff_reports")
+    @patch("mesh_cli.reports.load_report")
+    @patch("mesh_cli.reports.diff_reports")
     def test_cli_diff_pass(self, mock_diff, mock_load):
         # Setup mock diff
         scene_diff = EncounterSceneDiff(

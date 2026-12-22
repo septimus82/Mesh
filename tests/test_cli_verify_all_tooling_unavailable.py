@@ -42,7 +42,7 @@ def _synthetic_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, captured: d
     """A repo with no step inputs, every step's heavy work stubbed to pass."""
     import engine.tooling.asset_doctor as asset_doctor
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
     from engine.encounter_report import EncounterReport
     from tooling import find_blanket_swallow, mypy_gate, mypy_island, ruff_gate, scan_exception_policies
 
@@ -61,15 +61,15 @@ def _synthetic_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, captured: d
             captured["kwargs"] = dict(kwargs)
         return 0
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", _stub_config)
+    monkeypatch.setattr(cli_verify, "load_config", _stub_config)
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", _verify_demo)
     monkeypatch.setattr(mesh_cli.replay_suite, "run_replay_suite", lambda _folder: {"failed": 0})
     monkeypatch.setattr(mesh_cli.validate_all, "main", lambda _argv: 0)
-    monkeypatch.setattr(mesh_cli_legacy, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
-    monkeypatch.setattr(mesh_cli_legacy, "generate_encounter_report", lambda **_k: EncounterReport())
+    monkeypatch.setattr(cli_verify, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
+    monkeypatch.setattr(cli_verify, "generate_encounter_report", lambda **_k: EncounterReport())
     monkeypatch.setattr(asset_doctor, "doctor_assets", lambda **_k: {"ok": True, "errors": [], "warnings": [], "fixes": []})
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_scenes", lambda: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}})
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_worlds", lambda: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}})
+    monkeypatch.setattr(cli_verify, "_inventory_list_scenes", lambda: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}})
+    monkeypatch.setattr(cli_verify, "_inventory_list_worlds", lambda: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}})
     for gate in (mypy_gate, mypy_island, ruff_gate, find_blanket_swallow):
         monkeypatch.setattr(gate, "main", lambda _argv: 0)
     monkeypatch.setattr(scan_exception_policies, "scan", lambda _roots, *, repo_root: {

@@ -333,9 +333,9 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Older re-export shims: `engine.input_bindings`, `engine.constants`, `engine.input_runtime.capture`, `engine.ui_overlays.menus`, `engine.tooling.verify_demo`, `engine.tooling_runtime.authoring_snippets`, `engine.command_palette_registry_actions_impl`, `engine.editor.editor_palette_constants`, `mesh_cli/scene.py` | several | 2 | Keep |
 | Shims with no production importer: `engine.tooling_runtime.state_dump`, `engine.tooling.clipboard`, `engine.tooling.path_norm` | `cli_verify` | 4 | Delete; a test that imports one moves to the real path (group B). Not `engine.scene_controller_impl`: TD3 shim, kept through TD4 (Q6); not in group B |
 | The CLI parser and dispatcher `mesh_cli.legacy.dispatch`, `mesh_cli.legacy.registry` | `cli_verify` | 1 | Keep ("legacy" is only the name) |
-| `mesh_cli.legacy_impl` | `cli_verify` | 3 | Move its live helpers to their owners; delete its unreferenced parsers (group C); it stays while anything imports it |
+| `mesh_cli.legacy_impl` | `cli_verify` | 3 | Its live helpers moved to their owners in TD4-L-d (the old names delegate). Left: the CLI's start-up (arcade stub, logging mode, `mesh_cli.inventory`'s early path) and dead code: delete its unreferenced parsers (group C); it stays while anything imports it |
 | `mesh_cli`'s module `__getattr__` (old single-file CLI names) | `cli_verify` | 2 | Keep |
-| `engine.tooling` calling back into `mesh_cli` inside functions | `cli_verify` | 3 | Make the `tooling-no-cli` rule lazy (T3f PR-7) |
+| `engine.tooling` calling back into `mesh_cli` inside functions | `cli_verify` | gone | None: the CLI passes in what a handler needs (TD4-L-d); the `tooling-no-cli` rule covers imports inside functions, with no exception |
 | `engine.public_api.editor.get_editor_controller_class` | `public_api` | 2 | Keep (semver promise) |
 | Old save formats (`saves/save_1.json`, `quick.json`) read by `engine.savegame` and `engine.save_manager`; their two `_classify_save_exception` copies; the `save_1.json` writer `engine.savegame.save_savegame`, called only when a window has no `SaveManager` | `state_save` | 2; duplicate; 4 | Keep the readers; merge the two helpers; delete that writer (group D) |
 | 2D shadows in `engine.lighting`: `MESH_SHADOWS_RENDERER=legacy` (the comparison overlay); `shadows_mode="direct"`; `_draw_hard_shadows` and unreferenced lighting helpers | `render2d` | 3; 5; 4 | Keep the two modes; delete the class-4 code (group E) |
@@ -392,7 +392,7 @@ row when Studio gains the feature.
     scripts that still load `engine_config.start_scene` themselves and so ignore the world's start room:
     `tooling/audio_smoke.py:329`, `tooling/lakeside_village.py:819`, `tooling/capture_budget_trace.py:18`,
     `tooling/capture_gauntlet_trace.py:33` (and `capture_encounter_debug_trace.py`, which sets it), plus the CLI paths
-    `mesh_cli/debug.py:122`, `mesh_cli/legacy_impl.py:1075` and `mesh_cli/misc.py:505`;
+    `mesh_cli/debug.py:122` and `mesh_cli/misc.py:507`;
   - "launch mode / dev / editing" has 7 signals and no owner; the policy is in `engine.action_runtime.registry`;
   - one `window.load_scene` is 3 frames since T3a-PR1 (`state_facade.load_scene` -> `PersistenceService.load_scene` ->
     `scene_lifecycle_controller.load_scene`, which IS `SceneController.load_scene`; `scene_flow.load_scene` stays a public
@@ -691,10 +691,12 @@ row when Studio gains the feature.
   (`run_verify_steps`, `_evaluate_verify_step_budget_guard`, `_write_verify_step_speed_advisory`,
   `_verify_step_budget_platform`), so call them through the module, never through a captured reference.
 - **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 11 (TD4).
-- **Known split ownership:** `engine.tooling` and `mesh_cli` import each other (A-09). Since T3f moved the version
-  reader to `engine.version_info`, `engine.tooling` imports `mesh_cli` only inside functions (the lazy half: TD4). A
-  command given no folder takes its project from `MESH_REPO_ROOT`, else the project at or above the cwd
-  (`engine.project_context.current`). The commands that write a world's rooms (`polish --compact-scenes`,
+- **`engine.tooling` never imports `mesh_cli`** (A-09; at any level since TD4-L-d). A handler that needs the CLI itself
+  takes it as an argument: the parser (`cli_snapshot_command`, `handle_dist`, `docs_command`), the entry point
+  (`preset_commands.run_preset_command`'s `run_cli`) or the apply-plan command (`plan_apply.apply_plan`'s `handler`, which
+  `mesh pipeline`, `wizard` and `assist` pass on). A new such handler gets a case in `test_cli_passes_itself_to_tooling`.
+- **Known split ownership:** a command given no folder takes its project from `MESH_REPO_ROOT`, else the project at or
+  above the cwd (`engine.project_context.current`). The commands that write a world's rooms (`polish --compact-scenes`,
   `auto-wire-transitions --apply`, `world link-scenes`, `room scaffold`) take it from the world file instead
   (`engine.tooling.world_scenes`, through `engine.repo_root.project_of`), never the cwd or `MESH_REPO_ROOT`; the write
   guard calls the same module. Door targets have several readers: see `export_build`.

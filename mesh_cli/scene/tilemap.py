@@ -1013,3 +1013,32 @@ def _tilemap_try_resolve_tile_size_for_stamp(
     if tw > 0 and th > 0:
         return tw, th
     return None
+
+
+def _handle_tilemap_validate(args: argparse.Namespace) -> int:
+    scene_path = str(getattr(args, "scene_path", "") or "").strip()
+    if not scene_path:
+        print("[Mesh][Tilemap] ERROR: missing scene_path")
+        return 2
+
+    path = Path(scene_path)
+    if not path.exists():
+        print(f"[Mesh][Tilemap] ERROR: scene '{normalize_scene_path(scene_path)}' does not exist")
+        return 2
+
+    try:
+        scene = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001  # REASON: cli fallback isolation
+        _log_swallow("LEGI-009", "mesh_cli.legacy_impl blanket exception fallback")
+        print(f"[Mesh][Tilemap] ERROR: failed to parse '{normalize_scene_path(scene_path)}': {exc}")
+        return 2
+
+    normalized_scene_path, errors = _tilemap_validate_scene_payload(scene_path, path, scene)
+    if not errors:
+        print(f"[Mesh][Tilemap] OK: '{normalized_scene_path}' tilemap validated")
+        return 0
+
+    for scene_id, layer_id, field, message in errors:
+        layer_label = layer_id or "-"
+        print(f"[Mesh][Tilemap] ERROR: {scene_id} :: {layer_label} :: {field} :: {message}")
+    return 1

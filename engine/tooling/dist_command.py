@@ -16,17 +16,17 @@ from engine.tooling.export_bundle import ExportError
 from engine.version_info import get_tool_version
 
 
-def handle_dist(args: argparse.Namespace) -> int:
+def handle_dist(args: argparse.Namespace, cli_parser: argparse.ArgumentParser) -> int:
     """Build the distribution beside its output folder and swap it in only when every step passed (#749). An existing
     output is replaced only when empty or an earlier distribution exactly as built; a folder that is, or holds, the
     project, the home folder, a drive root or build-demo's ``dist/demo_content``, or lies inside that, is refused before
-    anything is touched."""
+    anything is touched. ``cli_parser``: the CLI's own parser, which its snapshot (step 4) describes."""
     engine_version = get_tool_version()
     dist_dir = Path(os.path.abspath(args.out or Path("dist") / f"mesh_dist_{engine_version}"))  # (a link is refused)
     print(f"[Mesh][Dist] Building distribution v{engine_version} to {dist_dir}...")
 
     def build(stage: Path) -> int:
-        if _build_dist(args, engine_version, stage) != 0:
+        if _build_dist(args, engine_version, stage, cli_parser) != 0:
             raise ExportError("the distribution was not built (see above)")
         export_bundle.seal_bundle(stage, "mesh dist")
         return 0
@@ -39,7 +39,8 @@ def handle_dist(args: argparse.Namespace) -> int:
     return 0
 
 
-def _build_dist(args: argparse.Namespace, engine_version: str, dist_dir: Path) -> int:
+def _build_dist(args: argparse.Namespace, engine_version: str, dist_dir: Path,
+                cli_parser: argparse.ArgumentParser) -> int:
     """Every dist step, written into ``dist_dir`` (the build folder); 0 when all passed."""
 
     # 1. Quality Gate (Full)
@@ -97,7 +98,7 @@ def _build_dist(args: argparse.Namespace, engine_version: str, dist_dir: Path) -
         verify=False
     )
     try:
-        cli_snapshot_command.cli_snapshot_command(cli_args)
+        cli_snapshot_command.cli_snapshot_command(cli_args, cli_parser)
     except SystemExit as e:
         if e.code != 0:
             print("[Mesh][Dist] CLI snapshot generation failed.")
@@ -176,4 +177,3 @@ def add_dist_arguments(parser: argparse.ArgumentParser) -> None:
 def add_dist_command(subparsers) -> None:
     parser = subparsers.add_parser("dist", help="Build a distribution release")
     add_dist_arguments(parser)
-    parser.set_defaults(func=handle_dist)

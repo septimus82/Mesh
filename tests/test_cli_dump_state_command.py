@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import mesh_cli
-import mesh_cli.legacy_impl as mesh_cli_legacy
+import mesh_cli.misc as cli_misc
 
 
 class _StubWindow:
@@ -19,7 +19,7 @@ class _StubWindow:
 
 
 def test_cli_dump_state_prints_json_to_stdout(monkeypatch, capsys):
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", lambda: type("C", (), {
+    monkeypatch.setattr(cli_misc, "load_config", lambda: type("C", (), {
         "width": 1,
         "height": 1,
         "title": "t",
@@ -27,7 +27,7 @@ def test_cli_dump_state_prints_json_to_stdout(monkeypatch, capsys):
         "vsync": False,
         "start_scene": "scenes/test.json",
     })())
-    monkeypatch.setattr(mesh_cli_legacy, "GameWindow", _StubWindow)
+    monkeypatch.setattr("engine.game.GameWindow", _StubWindow)
     monkeypatch.setattr(mesh_cli.state_dump, "dump_state", lambda _w: {"b": 2, "a": 1})
 
     assert mesh_cli.main(["dump-state"]) == 0
@@ -36,7 +36,7 @@ def test_cli_dump_state_prints_json_to_stdout(monkeypatch, capsys):
 
 
 def test_cli_dump_state_writes_file_when_out_provided(monkeypatch, tmp_path):
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", lambda: type("C", (), {
+    monkeypatch.setattr(cli_misc, "load_config", lambda: type("C", (), {
         "width": 1,
         "height": 1,
         "title": "t",
@@ -44,7 +44,7 @@ def test_cli_dump_state_writes_file_when_out_provided(monkeypatch, tmp_path):
         "vsync": False,
         "start_scene": "scenes/test.json",
     })())
-    monkeypatch.setattr(mesh_cli_legacy, "GameWindow", _StubWindow)
+    monkeypatch.setattr("engine.game.GameWindow", _StubWindow)
     monkeypatch.setattr(mesh_cli.state_dump, "dump_state", lambda _w: {"b": 2, "a": 1})
 
     out_path = tmp_path / "state.json"

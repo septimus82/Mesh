@@ -10,7 +10,7 @@ from typing import Any
 from engine import ai_history, json_io
 from engine.ai_audit import run_ai_audit
 from engine.ai_bundle import build_ai_bundle
-from engine.tooling import ai_plan_command, plan_history, plan_linter
+from engine.tooling import ai_plan_command, assist_command, plan_history, plan_linter
 from engine.tooling.ai_context_exporter import export_ai_context
 from engine.tooling.plan_executor import PlanExecutor
 from engine.tooling.plan_types import Action, Plan
@@ -108,6 +108,11 @@ def _handle_apply_plan(args: argparse.Namespace) -> int:
         return 1
     with held:
         return _apply_plan(args, held)
+
+
+def _handle_assist(args: argparse.Namespace) -> int:
+    """Triage, apply and test fixes: the plan is applied by this CLI's apply-plan command."""
+    return assist_command.run_assist_command(args, _handle_apply_plan)
 
 
 def _apply_plan(args: argparse.Namespace, owner: Any) -> int:
