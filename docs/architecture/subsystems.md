@@ -194,8 +194,9 @@ lives and who owns each decision.
   `engine.project_ops` (its import cycle). `tests/test_project_ops_modules.py` and
   `tests/test_authoring_read_only_ops.py` check this.
 - **Depends on:** `runtime` and below. Upward today: cli_verify 13 (T2c: the plan executor runs `engine.tooling`
-  commands; TD4; T3f), legacy_editor 10 (TD4: function-level, in `engine.scene_runtime.authoring`; importing `engine.project_ops`, `engine.authoring`, `engine.authoring_session` or
-  `engine.studio_project` loads none, checked by tests/test_layer_boundaries.py),
+  commands; TD4; T3f), legacy_editor 10 (TD4: function-level, in `engine.scene_runtime.authoring`;
+  importing `engine.project_ops`, `engine.authoring`, `engine.authoring_session` or `engine.studio_project` loads none,
+  checked by tests/test_layer_boundaries.py),
   mcp 1 (`engine.authoring_session` -> `engine.mcp_server.live_session_client`, the route to a live Studio).
 - **Known split ownership:**
   - Eight edit catalogues (A-07, T2c): Studio's `_edit` calls into `engine.project_ops`, `engine.ai_ops`, the plan
@@ -264,7 +265,7 @@ editor's route when it is active, the debug route when debug is on and the edito
   `engine.editor_controller.EditorModeController`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 11 (TD4: mostly `engine.tooling_runtime`).
 - **Known split ownership:** the ownership lock and the live-session bridge were moved out (T1a); their old paths here
-  are shims. The runtime, input, authoring, the CLI, UI and the public API import it 84 times (TD4, A-11).
+  are shims. The runtime, input, authoring, the CLI, UI and the public API import it 74 times (TD4, A-11).
 - **Window access (TD3-T2b-2):** every formerly loose `window` parameter here (the 37 already typed `GameWindow` stay) is an `engine.editor_window.EditorWindow`, a Protocol
   of the 90 `GameWindow` members these modules read or write (measured, not guessed; object members are typed `Any` for
   now). It is the editor's own view, not a shared interface: another subsystem gets its own, narrower one. It is
@@ -371,7 +372,7 @@ row when Studio gains the feature.
 - **Start here:** `engine.game`, `engine.scene_lifecycle_controller`, `engine.game_launch`. Called from outside:
   `engine.game.GameWindow`, `engine.scene_lifecycle_controller.load_scene`, `engine.scene_loader.SceneLoader`,
   `engine.game_runtime.scene_flow.resolve_game_start_scene`, `engine.game_launch.launch_editor`.
-- **Depends on:** `console` and below. Upward today: legacy_editor 41 (TD4), authoring 4 (T2c), studio 1, public_api 1
+- **Depends on:** `console` and below. Upward today: legacy_editor 38 (TD4), authoring 4 (T2c), studio 1, public_api 1
   (T2a), cli_verify 1 (T1c).
 - **Known split ownership (ownership unclear: T2a, T3a):**
   - launch composition is decided in 7+ places, each building a window with its own mode and root pin (LaunchProfile,
@@ -613,7 +614,7 @@ row when Studio gains the feature.
   `engine.ui_element` (the `UIElement` base class and the rectangle helpers every overlay draws with, the legacy
   editor's and the monster game's included; `engine.ui_overlays.common` still names them). Called from
   outside: `engine.ui_overlays.main_menu_overlay.MainMenuOverlay`, `engine.ui.menu_toolkit.MenuStackOverlay`.
-- **Depends on:** layer 8 and below. Upward today: legacy_editor 7 (TD4), runtime 6, studio 1 (T2a),
+- **Depends on:** layer 8 and below. Upward today: legacy_editor 5 (TD4), runtime 6, studio 1 (T2a),
   cli_verify 2 (TD4).
 - **Known split ownership:** the menus only show game flow: the project switch (`engine.projects.switch_project`), New
   Game, Continue and the session reset are `engine.game_runtime.scene_flow` / `engine.projects` (T2a-2, T2a-3).
@@ -701,7 +702,7 @@ row when Studio gains the feature.
   gate), `_ceiling_rule`/`_judge_ceiling`, and `_budget_offender_text`. Tests replace the module globals by name
   (`run_verify_steps`, `_evaluate_verify_step_budget_guard`, `_write_verify_step_speed_advisory`,
   `_verify_step_budget_platform`), so call them through the module, never through a captured reference.
-- **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 10 (TD4).
+- **Depends on:** everything below layer 16, and `export_build`. Upward today: legacy_editor 5 (TD4).
 - **`engine.tooling` never imports `mesh_cli`** (A-09; at any level since TD4-L-d). A handler that needs the CLI itself
   takes it as an argument: the parser (`cli_snapshot_command`, `handle_dist`, `docs_command`), the entry point
   (`preset_commands.run_preset_command`'s `run_cli`) or the apply-plan command (`plan_apply.apply_plan`'s `handler`, which
@@ -780,7 +781,7 @@ The non-obvious placements in tooling/subsystems.json (TD3-T0c), one line each, 
 the slice that splits it.
 
 - `engine.ui_overlays` is split by what each module draws. A module whose main job is the legacy editor's UI (it
-  imports `engine.editor*`, the paint and palette modes, brushes, stamps or the command palette to draw editor
+  imports `engine.editor*`, the paint and palette modes or the command palette to draw editor
   chrome or panels, or only the editor imports it) is the editor's. A game module that borrows an editor helper
   stays `ui` and is listed here as split ownership. `engine.ui_overlays.providers`,
   `engine.ui_overlays.command_palette`, `engine.ui_overlays.editors`, `engine.ui_overlays.problems_panel_overlay`:
@@ -793,6 +794,11 @@ the slice that splits it.
   the runtime and UI; its `PaletteOverlay` and `HD2DPreviewIndicatorOverlay` are the legacy editor's and import it.
   TD4 (A-11, the ui_overlays split) moves those two out.
 - `engine.ui_overlays.dialogue_box`: `ui`. It borrows text helpers from the editor's `ai_chat_overlay` (TD4, A-11).
+- `engine.stamps`: `project_content`. `engine.brushes`: `render2d`, with `engine.tilemap_brush`, whose check it uses. Both
+  find, load and check a pack's stamp or brush files with no window; `mesh stamp`, `mesh brush` and `mesh capture` use
+  them as well as the legacy stamp palette (TD4-L-b3).
+- `engine.scene_index`: `runtime`. Two owners: `SceneIndex` is how a running room finds its entities; the scene lists
+  below it (`list_pack_scene_listings`, `build_scene_rows`, `iter_known_scene_paths`) only the legacy editor uses.
 - `engine.tooling_runtime`, `engine.tooling_runtime.*`: `cli_verify`. Seven modules only forward to `engine.tooling`,
   `run` drives validate-all over `engine.validators`, the rest serve CLI commands and the in-game dev tools; its core
   callers are TD4's. Ownership unclear for its two room writers (see `cli_verify`: T1c / TD4).

@@ -24,7 +24,7 @@
   {"name": "legacy_editor", "title": "Legacy editor", "modules": [
    "engine.editor", "engine.editor.*", "engine.editor_*", "engine.command_palette*", "engine.entity_paint_mode",
    "engine.entity_select_mode", "engine.tile_paint_mode", "engine.palette_mode", "engine.asset_place_overlay",
-   "engine.brushes", "engine.stamps", "engine.macro_specs", "engine.scene_index",
+   "engine.macro_specs",
    "engine.ui_overlays.ai_chat_overlay", "engine.ui_overlays.asset_browser_overlay",
    "engine.ui_overlays.command_palette", "engine.ui_overlays.component_inspector_overlay",
    "engine.ui_overlays.confirm_modal_overlay", "engine.ui_overlays.context_menu_overlay",
@@ -40,7 +40,7 @@
   {"name": "project_content", "title": "Project & content", "modules": [
    "engine.project_context", "engine.repo_root", "engine.paths", "engine.config", "engine.content_packs", "engine.projects",
    "engine.project_scaffold", "engine.project_templates", "engine.workspace_settings", "engine.user_dir_guard",
-   "engine.path_norm", "engine.content_index", "engine.asset_index", "engine.assets", "engine.assets_reload",
+   "engine.path_norm", "engine.stamps", "engine.content_index", "engine.asset_index", "engine.assets", "engine.assets_reload",
    "engine.asset_hot_reload_watcher", "engine.json_io", "engine.migrations", "engine.schema_validation",
    "engine.constants", "engine.singletons"]},
   {"name": "mods", "title": "Mods & content packs", "modules": [
@@ -74,7 +74,7 @@
   {"name": "render2d", "title": "2D rendering, lighting & post", "modules": [
    "engine.lighting", "engine.lighting.*", "engine.render_plan", "engine.render_queue",
    "engine.render_queue_arcade", "engine.render_sort_model", "engine.post_processing", "engine.tilemap",
-   "engine.tilemap_batch", "engine.tilemap_batch_arcade", "engine.tilemap_brush", "engine.tilemap_edit",
+   "engine.tilemap_batch", "engine.tilemap_batch_arcade", "engine.tilemap_brush", "engine.brushes", "engine.tilemap_edit",
    "engine.tilemap_flood_fill", "engine.tilemap_resize", "engine.culling", "engine.sprite_outline_model",
    "engine.sprite_shadow_model", "engine.shadow_ellipse_batch", "engine.background_layers", "engine.parallax_model",
    "engine.scene_render_pipeline", "engine.camera_controller", "engine.text_draw", "engine.screen_pick",
@@ -124,7 +124,7 @@
    "engine.game", "engine.game_launch", "engine.world_controller", "engine.scene_controller",
    "engine.scene_controller_core", "engine.scene_controller_impl",
    "engine.scene_controller_selection", "engine.scene_lifecycle_controller", "engine.scene_lifecycle_model",
-   "engine.scene_loader", "engine.scene_navigation_controller", "engine.scene_navigation_model",
+   "engine.scene_loader", "engine.scene_index", "engine.scene_navigation_controller", "engine.scene_navigation_model",
    "engine.scene_serializer", "engine.scene_transition_policy_model", "engine.scene_update_controller",
    "engine.scene_update_model", "engine.runtime_play", "engine.runtime_debug", "engine.startup_errors",
    "engine.dpi_bootstrap", "engine.window_pause", "engine.perf", "engine.resize_diagnostics", "engine.game_parts.*", "engine.game_runtime",
