@@ -104,8 +104,7 @@ def brush(_made: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> studi
         studio=studio, renderer=renderer, river=SimpleNamespace(on=False, toggle=lambda: None), timings={"sculpt_ms": [], "edit_ms": []},
         changed=set(), buried=[],
         ground_hit=lambda x, y: (x / PX, y / PX, (renderer.terrain.height(x, y) if renderer.terrain else 0.0) / PX),
-        _button=lambda text, action, tip, *, width, **kw: SimpleNamespace(text=text, action=action),
-        _new_world=lambda r: world)
+        _button=lambda text, action, tip, *, width, **kw: SimpleNamespace(text=text, action=action))
     view.ground_changed = view.changed.update
     view.refresh_buried = lambda: view.buried.append(True)
     now = [100.0]  # the pinned clock: a dab's amount depends only on the time the test lets pass

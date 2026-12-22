@@ -966,3 +966,12 @@ def build_world(settings: Hd2dSettings, entities: Any, resolve: Callable[[str], 
     if not (always or sculpted or settings.rivers or any(model.colliders for model in models.values())):
         return None, models, set_aside
     return World(settings, models, ponds_of(entities)), models, set_aside
+
+
+def new_world(renderer: Any, entities: Any) -> World:
+    """The collision world for a Mesh Studio room that had none, the moment it gets something to collide with (its
+    ground sculpted, a blocking scatter): ``build_world`` with ``always``, from the renderer drawing the room (its
+    settings, its models, shared, and its file resolver) and the room's ``entities`` (its ponds, as in play)."""
+    world = build_world(renderer.settings, entities, renderer._resolve, models=renderer.models, always=True)[0]
+    assert world is not None  # (always: a World whatever the room has)
+    return world

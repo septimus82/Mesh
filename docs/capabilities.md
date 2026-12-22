@@ -354,7 +354,9 @@ without a line here.
 - **Camera shake** - 2D and HD-2D rooms: `GameWindow.start_camera_shake` or `add_camera_trauma` (not stable API),
   console `camera shake`. In an HD-2D room the amplitude is in the room's pixels (32 to a metre).
 - **Rooms and start room** - Studio Rooms > **Set as starting room** (not a room edit). New rooms and 2D maps: project
-  edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`.
+  edits `add_room`, `add_map`, `link_rooms`; room edits `paint_tiles`, `resize_map`. Studio's "new room with a door"
+  is one undo step (the room and both doors), as the same pair through `authoring.apply` is; a door that can't be
+  placed adds no room.
 - **HD-2D room for AI/CLI** - project edit `add_hd2d_room` (`label`, `width_m`, `depth_m`, `outdoor`; grass ground, a
   framed camera, the default sun) through `authoring.apply` (`mesh author apply`, MCP `apply_changes`). Precondition:
   the project already has Mesh's HD-2D starter kit, complete and current (the HD-2D RPG template has it; adding an

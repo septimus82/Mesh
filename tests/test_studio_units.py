@@ -41,7 +41,7 @@ UNITS: dict[str, tuple[str, tuple[str, str], dict[str, frozenset[str]]]] = {
     "engine/studio_brush.py": ("TerrainBrush", ("engine/studio_hd2d.py", "Hd2dView"), {
         "studio": frozenset({"_edit", "_field", "_in_map", "_label", "_rebuild", "_refresh_top_bar", "_reload", "_say",
                              "keys", "panning", "project", "window"}),
-        "view": frozenset({"_button", "_new_world", "ground_changed", "ground_hit", "refresh_buried", "renderer", "river",
+        "view": frozenset({"_button", "ground_changed", "ground_hit", "refresh_buried", "renderer", "river",
                            "timings"}),
     }),
     "engine/studio_lighting.py": ("LightingEditor", ("engine/studio.py", "Studio"), {

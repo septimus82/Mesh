@@ -1000,14 +1000,6 @@ class Hd2dView:
         at = self.ground_px(x, y, z)
         return None if at is None else (at[0] / PIXELS_PER_METRE, at[1] / PIXELS_PER_METRE, z)
 
-    def _new_world(self, renderer: Any) -> Any:
-        """The collision world for a room that had none, from the one builder play uses (engine.hd2d.world.build_world:
-        the renderer's models, its ponds included as in play)."""
-        from engine.hd2d.world import build_world  # noqa: PLC0415
-
-        return build_world(renderer.settings, self.studio.project.scene().get("entities"), renderer._resolve,
-                           models=renderer.models, always=True)[0]
-
     # ------------------------------------------------------------------ wind and motion (Milestone 20E)
     WINDS = (("Calm", 0.0, 0.0), ("Breeze", 3.0, 0.3), ("Strong", 9.0, 0.3), ("Gusty", 5.0, 0.9))
 
