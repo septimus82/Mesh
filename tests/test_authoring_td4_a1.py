@@ -87,6 +87,32 @@ def test_a_world_config_json_names_outside_the_project_is_refused(tmp_path: Path
     assert outside.read_bytes() == before
 
 
+def _broken_config(tmp_path: Path) -> Path:
+    """A broken config.json beside a worlds/main_world.json: the old default must not be guessed and written."""
+    world = tmp_path / "worlds" / "main_world.json"
+    world.parent.mkdir()
+    world.write_text(json.dumps({"scenes": {"start": {"path": "scenes/start.json"}}}), encoding="utf-8")
+    (tmp_path / "config.json").write_text('{"world_file": "packs/w.json",', encoding="utf-8")  # (cut short)
+    return tmp_path
+
+
+def test_an_unreadable_config_json_refuses_the_world_ops_and_writes_nothing(tmp_path: Path) -> None:
+    root = _broken_config(tmp_path)
+    files = _files(root)
+    out = AIOps(root).apply_job({"operations": [
+        {"type": "add_world_scene", "scene_key": "cave", "path": "scenes/cave.json"},
+        {"type": "link_world_scenes", "from_key": "start", "to_key": "cave"},
+        {"type": "set_world_start", "start_scene": "start", "start_spawn": "gate"}]})
+    assert out["ok"] is False and [r["ok"] for r in out["results"]] == [False, False, False], out
+    assert all("config.json" in r["message"] for r in out["results"]), out
+    assert _files(root) == files, "no world guessed, nothing written"
+
+
+def test_mcp_read_world_on_an_unreadable_config_json_says_so_and_does_not_raise(tmp_path: Path) -> None:
+    read = tools.read_world(None, str(_broken_config(tmp_path)))
+    assert read["ok"] is False and "config.json" in read["message"], read
+
+
 # --------------------------------------------------------------------- T3d #12 / #13: set_start_room's refusal
 def test_a_list_of_scenes_lists_no_rooms_and_the_refusal_is_set_start_rooms(tmp_path: Path) -> None:
     listed = {"scenes": [{"path": "scenes/start.json"}], "start_scene": "start"}
@@ -109,10 +135,10 @@ def test_a_listed_room_without_a_file_is_not_offered_as_a_room_to_start_in() -> 
 
 
 # --------------------------------------------------------------------- Q8: one undo step in Studio
-def _studio(project: Project, door_at: tuple[float, float] | None) -> Any:
+def _studio(project: Project, door_at: tuple[float, float] | None, form: dict[str, Any] | None = None) -> Any:
     said: list[tuple[str, bool]] = []
     studio = SimpleNamespace(
-        project=project, pending_door_at=door_at, new_room_form={}, panel="new_room", said=said,
+        project=project, pending_door_at=door_at, new_room_form=form or {}, panel="new_room", said=said,
         _flush_fields=lambda: None, _say=lambda text, ok=True: said.append((text, ok)),
         _after_change=lambda text: said.append((text, True)), switch_room=lambda key: setattr(project, "current", key))
     return studio
@@ -169,3 +195,19 @@ def test_a_door_that_is_refused_leaves_no_room_behind(game: Path, monkeypatch: p
     assert studio.said[-1] == ("no door there", False)
     assert studio.pending_door_at == (128.0, 128.0), "the door spot is kept for another try"
     assert _state(project) == state and _files(game) == files, "no room, no undo step, no map file"
+
+
+def test_a_refused_door_says_the_hd2d_starter_kit_it_installed_stays(game: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = Project(game, _world_file(game).relative_to(game).as_posix())
+    assert project.hd2d_kit_gaps()[0], "a 2D project: no HD-2D starter kit yet"
+    state = _state(project)
+
+    def refuse(*_a: Any, **_k: Any) -> None:
+        raise ops.OpError("no door there.")
+
+    monkeypatch.setattr(project, "link_rooms", refuse)
+    studio = _studio(project, (128.0, 128.0), {"kind": "hd2d", "width": "20", "depth": "16"})
+    Studio.create_room(studio, "Glade")
+    text, ok = studio.said[-1]
+    assert not ok and text.startswith("no door there.") and "HD-2D starter kit" in text, studio.said
+    assert not project.hd2d_kit_gaps()[0] and _state(project) == state, "the kit stays (not undoable), no room"

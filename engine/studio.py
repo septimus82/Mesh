@@ -1087,9 +1087,10 @@ class Studio(InspectorMixin, SoundMixin):
                 if door_at is not None:
                     # Inside the new room's wall border, with its arrival spot beside the player.
                     self.project.link_rooms(origin, door_at, key, (256.0, 224.0))
-        except ops.OpError as err:
+        except ops.OpError as err:  # (the kit is written at once, not undone: said, as on success)
             self.pending_door_at = door_at
-            self._say(str(err), ok=False)
+            self._say(f"{err} Mesh's HD-2D starter kit (models, ground textures) was still added to this project."
+                      if kit else str(err), ok=False)
             return
         self.panel, self.new_room_form = "inspect", {}
         kit_note = " Mesh's HD-2D starter kit (models, ground textures) was added to this project." if kit else ""
