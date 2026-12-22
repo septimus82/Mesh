@@ -545,6 +545,7 @@
    "engine.editor.editor_workspace_controller",
    "engine.editor.editor_workspace_model",
    "engine.editor.entity_panels",
+   "engine.editor.extension",
    "engine.editor.find_everything_model",
    "engine.editor.hd2d",
    "engine.editor.hd2d.editor_hd2d_controller",
