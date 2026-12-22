@@ -1,6 +1,7 @@
 """TD4-L-b2: the capture router imports nothing of the legacy editor; the window's EditorModeController takes the input it
-wants. Here a real one (on a stand-in window) gets the debug palette's keys and text and the mouse's motion through the
-window's own event path (input_dispatch, then the router), and gets none of it while it is closed.
+wants, and the window's debug palette its own (TD4-L-c). Here real ones (on a stand-in window) get the palette's keys and
+text and the mouse's motion through the window's own event path (input_dispatch, then the router), and the editor gets
+none of it while it is closed.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ def _window() -> Any:
         _command_palette_state_loaded=True,  # (no recent commands read from the user's folder)
     )
     window.editor_controller = EditorModeController(as_any(window))
+    window.debug_command_palette = CommandPaletteInput(as_any(window))  # (as GameWindow does in a developer launch)
     window.input_controller = InputController(as_any(window))
     return window
 

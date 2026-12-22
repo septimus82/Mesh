@@ -71,7 +71,7 @@ def _build_window_with_editor_restore(editor_cls: type) -> GameWindow:
         patch("engine.game.LightManager", return_value=light),
         patch("engine.game.CameraController", return_value=_FakeCameraController()),
         patch("engine.game.CutsceneController", return_value=SimpleNamespace(load_from_file=_noop)),
-        patch("engine.game.EditorModeController", editor_cls),
+        patch("engine.editor.extension.EditorModeController", editor_cls),
         patch("engine.asset_hot_reload_watcher.maybe_start_hot_reload_watcher", return_value=None),
     ]
     with ExitStack() as stack:
