@@ -326,6 +326,24 @@ jobs:
           path: |
             artifacts/
 
+      # TD4 P0a (Option B): ep05's tick p95/max/total as its budget test measured them (a JUnit property; only the
+      # shard that ran the test has one), to the job summary and a 90-day artifact. Report only: it can't fail the job.
+      - name: Record replay timings (report only)
+        if: always()
+        continue-on-error: true
+        run: python tooling/replay_timing_record.py "artifacts/shards/junit-*.xml" --out artifacts/replay_timing/pytest-${{ matrix.os }}-shard-${{ matrix.shard_index }}.json
+
+      - name: Upload replay timings
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-timing-pytest-${{ matrix.os }}-shard-${{ matrix.shard_index }}
+          retention-days: 90
+          if-no-files-found: ignore
+          overwrite: true  # a re-run attempt's timings replace attempt 1's (the JSON keeps run_attempt)
+          path: artifacts/replay_timing/
+
   verify:
     name: verify (${{ matrix.os }}, py${{ matrix.python }})
     needs: dedup
@@ -813,6 +831,24 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           path: artifacts/replay_suite/**
+
+      # TD4 P0a (Option B): each case's tick p95/max/total to the job summary and a 90-day artifact, pass or fail. Report
+      # only, from the numbers the suite above measured: it can't fail the job, and the budgets stay in suite.json.
+      - name: Record replay timings (report only)
+        if: always()
+        continue-on-error: true
+        run: python tooling/replay_timing_record.py "artifacts/replay_suite/*/performance.json" --out artifacts/replay_timing/replays-${{ matrix.os }}.json
+
+      - name: Upload replay timings
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-timing-replays-${{ matrix.os }}-py${{ matrix.python }}
+          retention-days: 90
+          if-no-files-found: ignore
+          overwrite: true  # a re-run attempt's timings replace attempt 1's (the JSON keeps run_attempt)
+          path: artifacts/replay_timing/
 
   baseline-growth:
     # #624 (phase B, PR b): no ratchet's committed baseline (tooling/baseline_growth.py BASELINES) grows without a reason.

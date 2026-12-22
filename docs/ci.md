@@ -81,6 +81,12 @@ platform-independent; only the time budgets are Linux-only. The job only compare
 reviewed refresh: `python -m mesh_cli replays update-golden --suite replays/suite.json --out-dir artifacts/replay_suite --seed 123 --reason "..."`
 (see `docs/replay_suite.md`), committed in the PR. The ship job below still runs it too.
 
+Replay timing record (TD4 P0a, report only): after the suite, and after each `pytest` shard (ep05's budget test,
+`tests/test_replay_tick_sample_pooling.py`, the replay budget Windows runs), `tooling/replay_timing_record.py` writes
+each case's tick p95, max and total, next to its budget, to the job summary and a 90-day `replay-timing-*` artifact,
+pass or fail. It reads only numbers already measured, and its steps are `continue-on-error`: it never fails a job, and
+it changes no budget.
+
 ## Baseline Growth (every PR and push)
 
 Each ratchet lets through what its committed baseline lists, so a change could add to the baseline and pass in the same

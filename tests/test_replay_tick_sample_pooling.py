@@ -160,10 +160,12 @@ def test_tick_violation_names_execution_and_tick_without_changing_the_verdict() 
 # --- real replays -------------------------------------------------------------------------------------------------
 
 
-def test_ep05_pools_enough_samples_and_passes_budget(tmp_path: Path) -> None:
+def test_ep05_pools_enough_samples_and_passes_budget(tmp_path: Path, record_testsuite_property) -> None:
     # the budget the suite itself gives ep05 (a ceiling for the real window: the scene load is its slowest tick)
     suite_budgets = next(c["budgets"] for c in _repo_suite() if c["id"] == "ep05")
     code, perf = _run_suite(tmp_path, "ep05", suite_budgets)
+    # TD4 P0a: the measured numbers go to the JUnit report, pass or fail, for tooling/replay_timing_record.py (CI)
+    record_testsuite_property("replay_timing", json.dumps(perf, sort_keys=True))
     assert code == 0 and (perf.get("budget") or {}).get("ok") is True, _why(code, perf, tmp_path)
     pooled = perf["performance"]["pooled"]
     assert pooled["pooled_count"] >= replays_module.MIN_TICK_SAMPLES and pooled["min_samples_met"] is True
