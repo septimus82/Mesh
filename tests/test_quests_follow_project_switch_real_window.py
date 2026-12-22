@@ -152,7 +152,7 @@ def test_a_main_menu_project_switch_starts_the_new_projects_game_afresh(tmp_path
     loads and D-8 refuses the switch while it is open; the room now loads by itself after its fade."""
     window, a, b = _launch(tmp_path, monkeypatch, editor=False)
     try:
-        assert window.editor_controller.active is False
+        assert window.editor_controller is None  # (a game launch has no editor: TD4-L-c)
         quests = window.quest_manager
         a_marks = _progress_in_a(window)
 
