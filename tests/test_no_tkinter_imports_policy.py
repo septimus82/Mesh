@@ -43,9 +43,8 @@ _REPRESENTATIVE_MODULES: Sequence[str] = (
     "engine.editor.shortcut_resolver_model",
     "engine.editor.menu_bar_model",
     "engine.editor.problems_controller",
-    # Tooling shim
+    # Tooling
     "engine.tooling",
-    "engine.tooling.clipboard",
 )
 
 
@@ -116,25 +115,6 @@ class TestNoTkinterImportsPolicy:
         returncode, stdout, stderr = _run_import_check_subprocess(code)
         assert returncode == 0, (
             f"tkinter was imported when importing clipboard module.\n"
-            f"stdout: {stdout}\nstderr: {stderr}"
-        )
-
-    def test_clipboard_shim_does_not_import_tkinter(self) -> None:
-        """Test that the tooling.clipboard shim doesn't import tkinter."""
-        code = textwrap.dedent("""
-            import sys
-            import importlib
-
-            importlib.import_module("engine.tooling.clipboard")
-
-            if "tkinter" in sys.modules:
-                print("FAIL: tkinter was imported")
-                sys.exit(1)
-            print("PASS")
-        """)
-        returncode, stdout, stderr = _run_import_check_subprocess(code)
-        assert returncode == 0, (
-            f"tkinter was imported when importing clipboard shim.\n"
             f"stdout: {stdout}\nstderr: {stderr}"
         )
 

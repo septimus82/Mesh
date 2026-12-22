@@ -226,33 +226,3 @@ class TestClipboardNoHangRegression:
 
         assert try_copy_to_clipboard("") is False
         assert try_copy_to_clipboard(as_any(None)) is False
-
-
-class TestClipboardToolingModule:
-    """Tests for the tooling clipboard module (mirrors tooling_runtime)."""
-
-    def test_tooling_clipboard_skips_in_test_env(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Verify tooling/clipboard.py also skips in test environments."""
-        monkeypatch.setenv("PYTEST_CURRENT_TEST", "test.py")
-
-        tkinter_modules = [k for k in sys.modules if k == "tkinter" or k.startswith("tkinter.")]
-        original_modules = {k: sys.modules.pop(k) for k in tkinter_modules}
-
-        forbidden = _ForbiddenTkinterModule()
-        monkeypatch.setitem(sys.modules, "tkinter", forbidden)
-
-        try:
-            import importlib
-
-            from engine.tooling import clipboard
-
-            importlib.reload(clipboard)
-
-            result = clipboard.try_copy_to_clipboard("test text")
-            assert result is False
-        finally:
-            sys.modules.pop("tkinter", None)
-            for k, v in original_modules.items():
-                sys.modules[k] = v
