@@ -21,7 +21,7 @@ def _stub_config():
 
 def test_verify_all_includes_doctor_assets_warning_ok(monkeypatch, tmp_path, capsys):
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
     from engine.encounter_report import EncounterReport
 
     repo = tmp_path / "repo"
@@ -61,14 +61,14 @@ def test_verify_all_includes_doctor_assets_warning_ok(monkeypatch, tmp_path, cap
 
     monkeypatch.chdir(repo / "sub")
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", _stub_config)
+    monkeypatch.setattr(cli_verify, "load_config", _stub_config)
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
     monkeypatch.setattr(mesh_cli.replay_suite, "run_replay_suite", lambda _folder: {"failed": 0, "passed": 1, "total": 1, "results": []})
     monkeypatch.setattr(mesh_cli.validate_all, "main", lambda _argv: 0)
-    monkeypatch.setattr(mesh_cli_legacy, "_resolve_scene_paths", lambda _p: ["scenes/main.json"])
-    monkeypatch.setattr(mesh_cli_legacy, "generate_encounter_report", lambda **_k: EncounterReport())
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_scenes", lambda **_k: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}})
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_worlds", lambda **_k: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}})
+    monkeypatch.setattr(cli_verify, "_resolve_scene_paths", lambda _p: ["scenes/main.json"])
+    monkeypatch.setattr(cli_verify, "generate_encounter_report", lambda **_k: EncounterReport())
+    monkeypatch.setattr(cli_verify, "_inventory_list_scenes", lambda **_k: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}})
+    monkeypatch.setattr(cli_verify, "_inventory_list_worlds", lambda **_k: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}})
 
     assert mesh_cli.main(["verify-all"]) == 0
     payload = json.loads(capsys.readouterr().out)
@@ -90,7 +90,7 @@ def test_verify_all_includes_doctor_assets_warning_ok(monkeypatch, tmp_path, cap
 
 def test_verify_all_doctor_assets_failure_skips_later_steps(monkeypatch, tmp_path, capsys):
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -107,15 +107,15 @@ def test_verify_all_doctor_assets_failure_skips_later_steps(monkeypatch, tmp_pat
     (repo / "sub").mkdir()
     monkeypatch.chdir(repo / "sub")
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", _stub_config)
+    monkeypatch.setattr(cli_verify, "load_config", _stub_config)
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
     monkeypatch.setattr(mesh_cli.replay_suite, "run_replay_suite", lambda _folder: {"failed": 0, "passed": 1, "total": 1, "results": []})
     monkeypatch.setattr(mesh_cli.validate_all, "main", lambda _argv: 0)
 
-    monkeypatch.setattr(mesh_cli_legacy, "_resolve_scene_paths", lambda _p: [])
-    monkeypatch.setattr(mesh_cli_legacy, "generate_encounter_report", lambda **_k: (_ for _ in ()).throw(AssertionError("should be skipped")))
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_scenes", lambda **_k: (_ for _ in ()).throw(AssertionError("should be skipped")))
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_worlds", lambda **_k: (_ for _ in ()).throw(AssertionError("should be skipped")))
+    monkeypatch.setattr(cli_verify, "_resolve_scene_paths", lambda _p: [])
+    monkeypatch.setattr(cli_verify, "generate_encounter_report", lambda **_k: (_ for _ in ()).throw(AssertionError("should be skipped")))
+    monkeypatch.setattr(cli_verify, "_inventory_list_scenes", lambda **_k: (_ for _ in ()).throw(AssertionError("should be skipped")))
+    monkeypatch.setattr(cli_verify, "_inventory_list_worlds", lambda **_k: (_ for _ in ()).throw(AssertionError("should be skipped")))
 
     assert mesh_cli.main(["verify-all"]) == 1
     payload = json.loads(capsys.readouterr().out)
@@ -135,7 +135,7 @@ def test_verify_all_doctor_assets_failure_skips_later_steps(monkeypatch, tmp_pat
 
 def test_verify_all_artifacts_writes_doctor_assets_json(monkeypatch, tmp_path, capsys):
     import mesh_cli
-    import mesh_cli.legacy_impl as mesh_cli_legacy
+    import mesh_cli.verify as cli_verify
     from engine.encounter_report import EncounterReport
 
     repo = tmp_path / "repo"
@@ -150,14 +150,14 @@ def test_verify_all_artifacts_writes_doctor_assets_json(monkeypatch, tmp_path, c
     (repo / "sub").mkdir()
     monkeypatch.chdir(repo / "sub")
 
-    monkeypatch.setattr(mesh_cli_legacy, "load_config", _stub_config)
+    monkeypatch.setattr(cli_verify, "load_config", _stub_config)
     monkeypatch.setattr(mesh_cli.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
     monkeypatch.setattr(mesh_cli.replay_suite, "run_replay_suite", lambda _folder: {"failed": 0, "passed": 1, "total": 1, "results": []})
     monkeypatch.setattr(mesh_cli.validate_all, "main", lambda _argv: 0)
-    monkeypatch.setattr(mesh_cli_legacy, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
-    monkeypatch.setattr(mesh_cli_legacy, "generate_encounter_report", lambda **_k: EncounterReport())
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_scenes", lambda **_k: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}})
-    monkeypatch.setattr(mesh_cli_legacy, "_inventory_list_worlds", lambda **_k: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}})
+    monkeypatch.setattr(cli_verify, "_resolve_scene_paths", lambda _p: ["scenes/x.json"])
+    monkeypatch.setattr(cli_verify, "generate_encounter_report", lambda **_k: EncounterReport())
+    monkeypatch.setattr(cli_verify, "_inventory_list_scenes", lambda **_k: {"ok": True, "scenes": [], "summary": {"scene_count": 0, "issues_count": 0}})
+    monkeypatch.setattr(cli_verify, "_inventory_list_worlds", lambda **_k: {"ok": True, "worlds": [], "summary": {"world_count": 0, "issues_count": 0}})
 
     assert mesh_cli.main(["verify-all", "--artifacts", "artifacts"]) == 0
     payload = json.loads(capsys.readouterr().out)

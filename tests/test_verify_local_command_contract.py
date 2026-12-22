@@ -29,7 +29,7 @@ def test_verify_local_outputs_deterministic_subset_payload(
     in_suite: bool,
 ) -> None:
     import mesh_cli
-    import mesh_cli.legacy_impl as legacy_impl
+    import mesh_cli.verify as cli_verify
     import tooling.find_blanket_swallow as find_blanket_swallow
     import tooling.mypy_island as mypy_island
     import tooling.scan_exception_policies as scan_exception_policies
@@ -44,8 +44,8 @@ def test_verify_local_outputs_deterministic_subset_payload(
 
     monkeypatch.chdir(repo)
     monkeypatch.setattr(repo_root_mod, "get_repo_root", lambda start=None, strict=True: repo.resolve())
-    monkeypatch.setattr(legacy_impl, "load_config", lambda: type("Cfg", (), {"world_file": "worlds/main_world.json"})())
-    monkeypatch.setattr(legacy_impl.validate_all, "main", lambda argv: 0)
+    monkeypatch.setattr(cli_verify, "load_config", lambda: type("Cfg", (), {"world_file": "worlds/main_world.json"})())
+    monkeypatch.setattr(cli_verify.validate_all, "main", lambda argv: 0)
     monkeypatch.setattr(mypy_island, "main", lambda argv: 0)
 
     scans: list[list[str]] = []
@@ -131,7 +131,7 @@ def test_verify_local_swallow_scan_bad_artifact_keeps_deterministic_error(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     import mesh_cli
-    import mesh_cli.legacy_impl as legacy_impl
+    import mesh_cli.verify as cli_verify
     import tooling.find_blanket_swallow as find_blanket_swallow
     import tooling.mypy_island as mypy_island
     import tooling.scan_exception_policies as scan_exception_policies
@@ -146,8 +146,8 @@ def test_verify_local_swallow_scan_bad_artifact_keeps_deterministic_error(
 
     monkeypatch.chdir(repo)
     monkeypatch.setattr(repo_root_mod, "get_repo_root", lambda start=None, strict=True: repo.resolve())
-    monkeypatch.setattr(legacy_impl, "load_config", lambda: type("Cfg", (), {"world_file": "worlds/main_world.json"})())
-    monkeypatch.setattr(legacy_impl.validate_all, "main", lambda argv: 0)
+    monkeypatch.setattr(cli_verify, "load_config", lambda: type("Cfg", (), {"world_file": "worlds/main_world.json"})())
+    monkeypatch.setattr(cli_verify.validate_all, "main", lambda argv: 0)
     monkeypatch.setattr(mypy_island, "main", lambda argv: 0)
 
     def _fake_swallow_scan(argv: list[str]) -> int:
@@ -190,7 +190,7 @@ def test_verify_local_fails_when_the_tooling_package_is_unavailable(
     import builtins
 
     import mesh_cli
-    import mesh_cli.legacy_impl as legacy_impl
+    import mesh_cli.verify as cli_verify
     import tooling.find_blanket_swallow as find_blanket_swallow
     import tooling.scan_exception_policies as scan_exception_policies
     from engine import repo_root as repo_root_mod
@@ -200,8 +200,8 @@ def test_verify_local_fails_when_the_tooling_package_is_unavailable(
     (repo / "pyproject.toml").write_text("[project]\nname='mesh'\n", encoding="utf-8")
     monkeypatch.chdir(repo)
     monkeypatch.setattr(repo_root_mod, "get_repo_root", lambda start=None, strict=True: repo.resolve())
-    monkeypatch.setattr(legacy_impl, "load_config", lambda: type("Cfg", (), {"world_file": "worlds/main_world.json"})())
-    monkeypatch.setattr(legacy_impl.validate_all, "main", lambda argv: 0)
+    monkeypatch.setattr(cli_verify, "load_config", lambda: type("Cfg", (), {"world_file": "worlds/main_world.json"})())
+    monkeypatch.setattr(cli_verify.validate_all, "main", lambda argv: 0)
     monkeypatch.setattr(find_blanket_swallow, "main", lambda argv: 0)
     monkeypatch.setattr(scan_exception_policies, "scan", lambda roots, repo_root=None: {})
     original_import = builtins.__import__

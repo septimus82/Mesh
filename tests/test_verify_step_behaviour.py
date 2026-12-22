@@ -180,9 +180,9 @@ _CASES = (
           _fails("engine.validators.encounter_coverage_validator.encounter_coverage_rows_to_payload")),
     _Case("doctor-assets", "VSTP-038", _fails("engine.tooling.asset_doctor.doctor_assets")),
     _Case("content-audit", "VSTP-039", _fails("mesh_cli.content_integrity.has_required_content_roots")),
-    _Case("encounter-audit", "VSTP-040", _fails("mesh_cli.legacy_impl.generate_encounter_report")),
-    _Case("list-scenes", "VSTP-041", _fails("mesh_cli.legacy_impl._inventory_list_scenes")),
-    _Case("list-worlds", "VSTP-042", _fails("mesh_cli.legacy_impl._inventory_list_worlds")),
+    _Case("encounter-audit", "VSTP-040", _fails("mesh_cli.verify.generate_encounter_report")),
+    _Case("list-scenes", "VSTP-041", _fails("mesh_cli.verify._inventory_list_scenes")),
+    _Case("list-worlds", "VSTP-042", _fails("mesh_cli.verify._inventory_list_worlds")),
 )
 SKIPPED = "skipped: previous step failed"
 
