@@ -32,3 +32,10 @@ def test_every_hd2d_room_key_is_in_the_catalogue() -> None:
 
 def test_every_room_and_project_edit_is_in_the_catalogue() -> None:
     assert _missing(set(operations())) == []
+
+
+def test_project_mods_are_in_the_catalogue() -> None:
+    """TD4-M1 (owner D4: mods are kept): the catalogue says what `mods/` does and its limits, and no longer that there
+    is no plugin system."""
+    text = CATALOGUE.read_text(encoding="utf-8")
+    assert ("**Project mods (`mods/`)**" in text, "No plugin system" in text) == (True, False)

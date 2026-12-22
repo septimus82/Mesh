@@ -1013,7 +1013,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
                 self.plugin_manager.load_all(self, _mods_dir)
                 self.plugin_manager.enable_all()
         except Exception as _exc:  # noqa: BLE001  # REASON: runtime fallback isolation
-            _log_swallow("GAME-004", "engine/game.py blanket swallow", once=True)
+            _log_swallow("GAME-011", "engine/game.py mods loading", once=True)
             logger.warning("[Mesh][Plugins] Plugin loading failed: %s", _exc)
 
     def switch_project(self, root: str) -> "SwitchResult":

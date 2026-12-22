@@ -299,6 +299,45 @@ def test_mods(projects: tuple[Path, Path]) -> None:
         "the first project's mods kept running, and the second's never loaded"
 
 
+def test_a_switch_leaves_none_of_the_first_project_s_mod_behaviours(projects: tuple[Path, Path]) -> None:
+    """TD4-M1 (owner D4): a behaviour project A's mod registered is gone once B is open; B's mod's is there."""
+    from engine.behaviours.registry import BEHAVIOUR_REGISTRY, unregister_behaviours_from
+
+    a, b = projects
+    for root, tag in ((a, "a"), (b, "b")):
+        _write(root / "mods" / f"mod_{tag}_behaviours" / "mod.json", {"id": f"mod_{tag}_behaviours"})
+        _write(root / "mods" / f"mod_{tag}_behaviours" / "main.py",
+               "from engine.behaviours.base import Behaviour\nfrom engine.behaviours.registry import register_behaviour\n"
+               "from engine.plugin_system import MeshPlugin\n\n\n"
+               f"@register_behaviour('td4_m1_mod_{tag}', description='project {tag}')\nclass Probe(Behaviour):\n"
+               "    pass\n\n\ndef create_plugin():\n    return MeshPlugin()\n")
+    try:
+        window = _window(a)
+        assert "td4_m1_mod_a" in BEHAVIOUR_REGISTRY
+        _switch(window, b)
+        assert ("td4_m1_mod_a" in BEHAVIOUR_REGISTRY, "td4_m1_mod_b" in BEHAVIOUR_REGISTRY) == (False, True), \
+            "project A's mod behaviour is still registered after the switch to B"
+    finally:
+        unregister_behaviours_from("mods")
+
+
+def test_mods_that_fail_to_load_are_reported_under_their_own_code(projects: tuple[Path, Path]) -> None:
+    """TD4-M1 (audit defect 6): the mods loading swallow has its own code, GAME-011 (it shared GAME-004 with the
+    project lighting's ambient alpha)."""
+    from engine.game import GameWindow
+    from engine.swallowed_exceptions import read_counts
+
+    def broken(*_args: Any) -> None:
+        raise RuntimeError("mods unreadable")
+
+    window = SimpleNamespace(plugin_manager=SimpleNamespace(load_all=broken))
+    before = read_counts()
+    GameWindow._load_mods(as_any(window))
+    after = read_counts()
+    assert (after.get("GAME-011", 0) - before.get("GAME-011", 0), after.get("GAME-004", 0) - before.get("GAME-004", 0)) \
+        == (1, 0)
+
+
 def test_choosing_the_open_project_keeps_the_window_s_objects(projects: tuple[Path, Path]) -> None:
     """Choosing the project already open keeps the game going: nothing is rebuilt or set again, its mods aren't
     restarted. (Lighting and day/night are set in place on a switch, so they are watched for the call.)"""

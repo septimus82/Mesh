@@ -703,3 +703,22 @@ def test_an_exported_game_keeps_its_cutscenes(tmp_path: Path, monkeypatch: pytes
     controller = CutsceneController(None)
     controller.load_project_cutscenes()
     assert set(controller.cutscenes) == {"intro"}
+
+
+@pytest.mark.integration  # (writes a project copy and its export in tmp_path)
+def test_export_of_a_project_with_mods_warns_naming_the_folder(tmp_path: Path,
+                                                               capsys: pytest.CaptureFixture[str]) -> None:
+    """TD4-M1 (owner Q11): `mesh export build` on a project with `mods/` says the folder isn't exported, naming it;
+    the bundle still builds (without it)."""
+    import shutil
+
+    import mesh_cli
+
+    game = Path(shutil.copytree(FIXTURES_GOOD, tmp_path / "game"))
+    (game / "mods" / "probe").mkdir(parents=True)
+    (game / "mods" / "probe" / "mod.json").write_text('{"id": "probe"}', encoding="utf-8")
+    out = tmp_path / "bundle"
+    assert mesh_cli.main(["export", "build", "--repo-root", str(game), "--out", str(out)]) == 0
+    warning = [line for line in capsys.readouterr().out.splitlines() if "WARNING" in line and "mods" in line]
+    assert len(warning) == 1 and str(game / "mods") in warning[0], warning
+    assert (out / "bundle_manifest.json").is_file() and not (out / "mods").exists()

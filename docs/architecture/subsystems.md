@@ -676,9 +676,10 @@ lives and who owns each decision.
 
 - **Owns:** loading a project's `mods/` Python (the only way its own code runs in Studio and `mesh play`).
 - **Start here:** `engine.plugin_system`. Called from outside: `engine.plugin_system.PluginManager`.
-- **Depends on:** `project_content`, `infra`.
+- **Depends on:** `project_content`, `infra`; `behaviours_events` (the registry: unloading removes the behaviours a
+  project's mods registered, TD4-M1).
 - **Known split ownership:** the only caller is `GameWindow._load_mods`; content packs belong to `project_content`
-  (`engine.content_packs`). docs/capabilities.md says there is no plugin system (O4, TD4 corrects it).
+  (`engine.content_packs`). docs/capabilities.md "Project mods" lists what mods can do and their limits.
 
 ## Mapping notes
 

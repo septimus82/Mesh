@@ -494,8 +494,17 @@ without a line here.
   only: not a sandbox for an untrusted project, nor safe while the project is being changed. Not an online or MMO
   service.
   [networking/README.md](networking/README.md), [n6_scene_integration.md](networking/n6_scene_integration.md)
-- **Game Python** - a game's own `main.py`; only `engine.public_api` is a stable API. No plugin system.
+- **Game Python** - a game's own `main.py`; only `engine.public_api` is a stable API.
   [public_api.md](public_api.md)
+- **Project mods (`mods/`)** - the way a project's own Python (a behaviour, an event hook) runs in Mesh Studio, its
+  play-tests and `mesh play`: each `mods/<id>/` holds a `mod.json` (`id`, `entry_point`, `dependencies`) and an entry
+  module whose `create_plugin()` returns an `engine.plugin_system.MeshPlugin`; its hooks get a `PluginContext`
+  (`event_bus`, `scene_controller`, `console`, `audio`, `engine_config`, `asset_manager`). Loaded and enabled when a
+  window opens the project, one INFO log line per mod (its id and folder); on a project switch the last project's are
+  unloaded and the behaviours they registered removed. The console's `reload_behaviours` keeps them. Limits: runs the
+  project's code when it opens, with no prompt (open only projects you trust); an internal API, not
+  `engine.public_api`; not exported (`mesh export build` warns, naming the folder); not seen by MCP or CLI authoring;
+  not online; no hot reload. `engine/plugin_system.py`
 
 ## Not in the engine (a game builds these, or asks for them)
 
