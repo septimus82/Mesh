@@ -421,6 +421,10 @@ def _fetch_console_help_sections() -> list[tuple[str, list[tuple[str, str]]]]:
         pass
 
     controller = ConsoleController(cast(Any, DummyWindow()))
+    # The debug-battle keys' lines come from the monster game, as its install gives them to a GameWindow (TD4-G2).
+    from ..monster.extension import HOTKEY_HELP  # noqa: PLC0415 # REASON: only the docs command needs the monster game
+
+    controller.extension_hotkeys.extend(HOTKEY_HELP)
     return controller.help_sections()
 
 

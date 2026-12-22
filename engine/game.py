@@ -111,7 +111,6 @@ from .input_controller import InputController
 from .lighting import LightManager
 from .logging_tools import get_logger
 from .migrations import migrate_payload
-from .monster.battle_mode import MonsterBattleMode
 from .particles import ParticleManager
 from .paths import pin_config, resolve_path
 from .perf import PerfStats
@@ -154,17 +153,6 @@ _BEHAVIOUR_META_EXPLICIT = "__explicit_behaviour_keys__"
 _OPTIONAL_BEHAVIOUR_DEFAULTS: tuple[tuple[str, str], ...] = ()
 _MISSING = object()
 logger = get_logger(__name__)
-
-
-def _debug_cheats_allowed(window: Any) -> bool:
-    """Debug battles and breeding change the game state: a developer launch only (S1 D4). Every route to them, F3's
-    keys or any other, comes through here; a game as players run it (``main.py``, an export) is refused."""
-    from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
-
-    if dev_tools_allowed(window):
-        return True
-    window.console_log("[Debug] Debug battles and breeding need a developer launch (mesh play)")
-    return False
 
 
 def _project_lighting(config: Any) -> dict[str, Any]:
@@ -263,6 +251,15 @@ class GameWindow(engine.optional_arcade.arcade.Window):
     input_service: InputService
     persistence_service: PersistenceService
     replay_service: ReplayService
+    # Set by the monster game's install call in __init__ (engine.monster.extension, TD4-G2); declared for typing only.
+    monster_battle_mode: Any
+    monster_battle_mode_active: bool
+    start_monster_battle: Callable[..., Any]
+    end_monster_battle: Callable[..., Any]
+    open_monster_party_view: Callable[[], Any]
+    start_debug_monster_battle: Callable[[], Any]
+    start_debug_trainer_monster_battle: Callable[[], Any]
+    start_debug_companion_monster_battle: Callable[[], Any]
 
     if TYPE_CHECKING:
         @property
@@ -695,8 +692,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         self.paused: bool = False
         self.pause_reason: str = ""  # (diagnostics only: why set_paused last changed it)
         self.game_over: bool = False
-        self.monster_battle_mode = MonsterBattleMode(self)
-        self.monster_battle_mode_active: bool = False
+        # The monster game (D5): its battle mode, battle and party-view methods, debug starters and egg steps.
         from engine.monster.extension import install_monster_extension  # noqa: PLC0415  # (import engine.game: no new monster module, TD4-P0b)
 
         install_monster_extension(self)
@@ -828,183 +824,6 @@ class GameWindow(engine.optional_arcade.arcade.Window):
                 show_crash("Mesh Studio", crash_log)
                 raise SystemExit(1) from None
             raise
-
-    def start_monster_battle(self, **kwargs: Any) -> Any:
-        """Start the runtime monster battle mode."""
-
-        return self.monster_battle_mode.start_battle(**kwargs)
-
-    def end_monster_battle(self, result: Any | None = None) -> Any:
-        """End the runtime monster battle mode."""
-
-        return self.monster_battle_mode.end_battle(result)
-
-    def open_monster_party_view(self) -> Any:
-        """Open the runtime monster party view."""
-
-        from engine.monster.party_menu import open_monster_party_view  # noqa: PLC0415
-
-        return open_monster_party_view(self)
-
-    def start_debug_monster_battle(self) -> Any:
-        """Start a fixture monster battle for MON-0f dogfooding."""
-
-        if not _debug_cheats_allowed(self):
-            return None
-        from engine.monster.battle_model import MonsterInstance  # noqa: PLC0415
-        from engine.monster.collection import load_battle_party_from_values  # noqa: PLC0415
-        from engine.monster.data_load import load_monster_catalog  # noqa: PLC0415
-        from engine.paths import resolve_monster_data_dir  # noqa: PLC0415
-
-        mode = getattr(self, "monster_battle_mode", None)
-        if mode is not None and getattr(mode, "active", False):
-            return getattr(mode, "controller", None)
-
-        catalog, validation = load_monster_catalog(resolve_monster_data_dir())
-        if not validation.ok or catalog is None:
-            self.console_log(f"[MonsterBattle] Catalog load failed: {'; '.join(validation.errors)}")
-            return None
-        try:
-            player_species = catalog.species["sproutling"]
-            opponent_species = catalog.species["shelltide"]
-        except KeyError as exc:
-            self.console_log(f"[MonsterBattle] Missing debug species: {exc}")
-            return None
-        fallback = MonsterInstance(player_species, level=8, known_moves=player_species.learnset)
-        values: dict[str, Any] = {}
-        controller = getattr(self, "game_state_controller", None)
-        state = getattr(controller, "state", None)
-        state_values = getattr(state, "values", None)
-        if isinstance(state_values, dict):
-            values = state_values
-        party, party_instance_ids = load_battle_party_from_values(values, catalog.species, fallback=fallback)
-        active = party[0]
-        self.console_log("[MonsterBattle] Starting debug battle: Sproutling vs Shelltide")
-        return self.start_monster_battle(
-            player_monster=active,
-            player_party=party,
-            player_party_instance_ids=party_instance_ids,
-            opponent_monster=MonsterInstance(opponent_species, level=6, known_moves=opponent_species.learnset),
-            moves=catalog.moves,
-            type_chart=catalog.type_chart,
-            return_context={"source": "debug_key", "scene_path": getattr(self.scene_controller, "current_scene_path", "")},
-        )
-
-    def start_debug_trainer_monster_battle(self) -> Any:
-        """Start a fixture trainer battle with a multi-monster opponent team."""
-
-        if not _debug_cheats_allowed(self):
-            return None
-        from engine.monster.battle_model import MonsterInstance  # noqa: PLC0415
-        from engine.monster.collection import load_battle_party_from_values  # noqa: PLC0415
-        from engine.monster.data_load import load_monster_catalog  # noqa: PLC0415
-        from engine.paths import resolve_monster_data_dir  # noqa: PLC0415
-
-        mode = getattr(self, "monster_battle_mode", None)
-        if mode is not None and getattr(mode, "active", False):
-            return getattr(mode, "controller", None)
-
-        catalog, validation = load_monster_catalog(resolve_monster_data_dir())
-        if not validation.ok or catalog is None:
-            self.console_log(f"[MonsterBattle] Catalog load failed: {'; '.join(validation.errors)}")
-            return None
-        try:
-            player_species = catalog.species["sproutling"]
-            lead_species = catalog.species["shelltide"]
-            bench_species = catalog.species["sproutling"]
-        except KeyError as exc:
-            self.console_log(f"[MonsterBattle] Missing debug species: {exc}")
-            return None
-        fallback = MonsterInstance(player_species, level=8, known_moves=player_species.learnset)
-        values: dict[str, Any] = {}
-        controller = getattr(self, "game_state_controller", None)
-        state = getattr(controller, "state", None)
-        state_values = getattr(state, "values", None)
-        if isinstance(state_values, dict):
-            values = state_values
-        party, party_instance_ids = load_battle_party_from_values(values, catalog.species, fallback=fallback)
-        opponent_party = [
-            MonsterInstance(lead_species, level=7, current_hp=28, known_moves=lead_species.learnset),
-            MonsterInstance(bench_species, level=5, current_hp=22, known_moves=bench_species.learnset),
-        ]
-        active = party[0]
-        self.console_log("[MonsterBattle] Starting debug trainer battle: 2-monster opponent team")
-        return self.start_monster_battle(
-            player_monster=active,
-            player_party=party,
-            player_party_instance_ids=party_instance_ids,
-            opponent_monster=opponent_party[0],
-            opponent_party=opponent_party,
-            moves=catalog.moves,
-            type_chart=catalog.type_chart,
-            return_context={"source": "trainer_debug_key", "scene_path": getattr(self.scene_controller, "current_scene_path", "")},
-        )
-
-    def start_debug_companion_monster_battle(self) -> Any:
-        """Start a companion battle where the monster acts autonomously."""
-
-        if not _debug_cheats_allowed(self):
-            return None
-        from engine.monster.battle_model import MonsterInstance  # noqa: PLC0415
-        from engine.monster.collection import (  # noqa: PLC0415
-            add_caught_monster,
-            ensure_monster_collection,
-            load_battle_party_from_values,
-            load_companion_mind_for_instance,
-        )
-        from engine.monster.companion_mind import bonded_starter_companion_mind  # noqa: PLC0415
-        from engine.monster.data_load import load_monster_catalog  # noqa: PLC0415
-        from engine.paths import resolve_monster_data_dir  # noqa: PLC0415
-
-        mode = getattr(self, "monster_battle_mode", None)
-        if mode is not None and getattr(mode, "active", False):
-            return getattr(mode, "controller", None)
-
-        catalog, validation = load_monster_catalog(resolve_monster_data_dir())
-        if not validation.ok or catalog is None:
-            self.console_log(f"[MonsterBattle] Catalog load failed: {'; '.join(validation.errors)}")
-            return None
-        try:
-            player_species = catalog.species["sproutling"]
-            opponent_species = catalog.species["shelltide"]
-        except KeyError as exc:
-            self.console_log(f"[MonsterBattle] Missing debug species: {exc}")
-            return None
-        fallback = MonsterInstance(player_species, level=8, known_moves=player_species.learnset)
-        values: dict[str, Any] = {}
-        controller = getattr(self, "game_state_controller", None)
-        state = getattr(controller, "state", None)
-        state_values = getattr(state, "values", None)
-        if isinstance(state_values, dict):
-            values = state_values
-        ensure_monster_collection(values)
-        party, party_instance_ids = load_battle_party_from_values(values, catalog.species, fallback=fallback)
-        if not party_instance_ids or party_instance_ids[0] is None:
-            debug_monster = MonsterInstance(player_species, level=8, known_moves=player_species.learnset)
-            stored = add_caught_monster(values, debug_monster)
-            party = [debug_monster]
-            party_instance_ids = [stored.instance_id]
-        active = party[0]
-        instance_id = str(party_instance_ids[0])
-        mind = load_companion_mind_for_instance(values, instance_id)
-        if mind is None:
-            mind = bonded_starter_companion_mind()
-        self.console_log("[MonsterBattle] Starting debug companion battle")
-        return self.start_monster_battle(
-            player_monster=active,
-            player_party=party,
-            player_party_instance_ids=party_instance_ids,
-            opponent_monster=MonsterInstance(opponent_species, level=6, current_hp=40, known_moves=opponent_species.learnset),
-            moves=catalog.moves,
-            type_chart=catalog.type_chart,
-            companion_mode=True,
-            companion_mind=mind,
-            return_context={
-                "source": "companion_debug_key",
-                "scene_path": getattr(self.scene_controller, "current_scene_path", ""),
-                "player_instance_id": instance_id,
-            },
-        )
 
     def _load_mods(self) -> None:
         """Load and enable the project's mods (``mods/``): at window start, and after a project switch."""
