@@ -63,9 +63,10 @@ def test_the_prefab_palette_is_the_projects_file(project) -> None:
     (None, "Missing prefab file"),
     ("[{", "Invalid JSON"),
     ("{}", "Expected list at root"),
-    ("[1]", "Entry 0 is not an object"),
-    ('[{"id": "a", "entity": {}}]', "Entry 0 missing 'display_name'"),
-    ('[{"id": "a", "display_name": "A", "entity": []}]', "Entry 0 has invalid entity data"),
+    # (one bad entry empties the whole palette, the good ones too)
+    (json.dumps([CHEST, 1]), "Entry 1 is not an object"),
+    (json.dumps([CHEST, {"id": "a", "entity": {}}]), "Entry 1 missing 'display_name'"),
+    (json.dumps([CHEST, {"id": "a", "display_name": "A", "entity": []}]), "Entry 1 has invalid entity data"),
 ])
 def test_a_missing_or_broken_palette_is_empty_or_an_error_when_strict(project, text, problem) -> None:
     if text is not None:
