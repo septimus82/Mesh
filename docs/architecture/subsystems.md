@@ -314,8 +314,9 @@ editor's route when it is active, the debug route when debug is on and the edito
 ### Legacy areas: class and action (TD4, owner 2026-12-21)
 
 Classes: 1 required, 2 compatibility adapter, 3 deprecated but in use, 4 redundant or unreachable, 5 uncertain. Only
-class 4 is deleted in TD4, and only the deletion groups the owner approved (A-G); an item whose caller check finds a
-user leaves its group. Class 3 and 5 items are not deleted. Classified at 69960367; the action column is the owner's.
+class 4 is deleted in TD4, and only the deletion groups the owner approved (A-G), each group its own PR with caller
+evidence; an item whose caller check finds a user leaves its group. Class 3 and 5 items are not deleted. Classified at
+69960367; the action column is the owner's.
 
 | Area | Subsystem | Class | Action |
 |---|---|---|---|
@@ -324,9 +325,9 @@ user leaves its group. Class 3 and 5 items are not deleted. Classified at 699603
 | Automatic fallback to it when Studio fails | `runtime` | gone | None: `engine.game_launch._run_owned_editor` prints the error and exits 1 |
 | Every `GameWindow` builds an `EditorModeController` (`engine.game`) | `runtime` | 3 | Ratchet the legacy modules `import engine.game` loads (may only fall); build it only in editor launches, after a design note |
 | Dead parts: `engine.ui_overlays.hd2d_settings_panel_overlay.Hd2dEntityOverridesPanelOverlay`, `engine.ui_overlays.debug.HD2DDepthDebugOverlay`, `engine.ui_overlays.providers.background_planes_editor_provider`, unreferenced `engine.editor` functions, unused `_when_*` predicates in `engine.input_runtime.capture_key_router_model` | `legacy_editor`, `ui`, `input` | 4 | Delete (group A) |
-| TD3 shims: `engine.editor.project_ownership`, `engine.editor.live_session_bridge`, the camera names `engine.hd2d.renderer` re-exports, `mesh_cli.content_integrity`, `mesh_cli.version_info`, `engine.scene_controller` | several | 2 | Keep through TD4; move internal importers to the real paths; removal is decided after TD4. `engine.editor.project_ownership` stays while the first game imports it |
+| TD3 shims: `engine.editor.project_ownership`, `engine.editor.live_session_bridge`, the camera names `engine.hd2d.renderer` re-exports, `mesh_cli.content_integrity`, `mesh_cli.version_info`, `engine.scene_controller`, `engine.scene_controller_impl` | several | 2 | Keep through TD4; move internal importers to the real paths; removal is decided after TD4. `engine.editor.project_ownership` stays while the first game imports it |
 | Older re-export shims: `engine.input_bindings`, `engine.constants`, `engine.input_runtime.capture`, `engine.ui_overlays.menus`, `engine.tooling.verify_demo`, `engine.tooling_runtime.authoring_snippets`, `engine.command_palette_registry_actions_impl`, `engine.editor.editor_palette_constants`, `mesh_cli/scene.py` | several | 2 | Keep |
-| Shims with no production importer: `engine.tooling_runtime.state_dump`, `engine.tooling.clipboard`, `engine.tooling.path_norm`, `engine.scene_controller_impl` | `cli_verify`, `runtime` | 4 | Delete; a test that imports one moves to the real path (group B). `engine.scene_controller_impl` is also listed with the TD3 shims: group B's caller check settles it |
+| Shims with no production importer: `engine.tooling_runtime.state_dump`, `engine.tooling.clipboard`, `engine.tooling.path_norm` | `cli_verify` | 4 | Delete; a test that imports one moves to the real path (group B). Not `engine.scene_controller_impl`: TD3 shim, kept through TD4 (Q6); not in group B |
 | The CLI parser and dispatcher `mesh_cli.legacy.dispatch`, `mesh_cli.legacy.registry` | `cli_verify` | 1 | Keep ("legacy" is only the name) |
 | `mesh_cli.legacy_impl` | `cli_verify` | 3 | Move its live helpers to their owners; delete its unreferenced parsers (group C); it stays while anything imports it |
 | `mesh_cli`'s module `__getattr__` (old single-file CLI names) | `cli_verify` | 2 | Keep |
