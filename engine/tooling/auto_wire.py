@@ -46,11 +46,9 @@ class AutoWireController:
     def _read(self, path: Path) -> Optional[Dict[str, Any]]:
         """The JSON at ``path``, or None if there is no file."""
         text = self._ahead(path) if self._ahead is not None else None
-        if text is None:
-            if not path.exists():
-                return None
-            text = path.read_text(encoding="utf-8")
-        return cast(Dict[str, Any], json.loads(text))
+        if text is not None:
+            return cast(Dict[str, Any], json.loads(text))
+        return json_io.read_object(path) if path.exists() else None
 
     def load(self) -> None:
         """Load world and all referenced scenes."""
@@ -64,8 +62,7 @@ class AutoWireController:
             self._roots = world_project_roots(self.world_path)[1]
             for scene_id, path in world_scene_files(self.world_path, self.world_data).items():
                 self.scene_paths[scene_id] = path
-                with open(path, "r", encoding="utf-8") as f:
-                    self.scenes[scene_id] = json.load(f)
+                self.scenes[scene_id] = json_io.read_object(path)
             return
         scenes_map = self.world_data.get("scenes", {})
         for scene_id, entry in scenes_map.items():
