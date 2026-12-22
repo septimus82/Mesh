@@ -632,7 +632,8 @@ row when Studio gains the feature.
 ## Monster game (`monster`)
 
 - **Owns:** the monster-battle game, content inside the engine. It is an engine tester; the content is throwaway.
-- **Start here:** `engine.monster`, `engine.monster.battle_mode`. Battle wording:
+- **Start here:** `engine.monster` (the domain model: importing it loads no screen), `engine.monster.battle_mode` (the
+  battle screen). Battle wording:
   `engine.monster.battle_terms.BattleTerms`. How the game hooks into a `GameWindow`:
   `engine.monster.extension.install_monster_extension`, the one call `GameWindow.__init__` makes (owner D5, TD4 Q7a). It
   gives the window its battle mode (`monster_battle_mode`), the battle and party-view methods and the debug-battle
@@ -744,9 +745,11 @@ row when Studio gains the feature.
   transport.
 - **Do not:** let the server load UI. Statically (the import graph), nothing it reaches, lazy imports included, may be the
   legacy editor's (tests/test_layer_boundaries.py, no allowlist; TD4-L-b3); the rest of its forbidden reach is ratcheted
-  (`tooling/dependency_baseline.json`). The running server still loads the overlays by one route the graph can't see:
-  `list_behaviours` and every scene check import all behaviours by name, and `engine.behaviours.breeding_shrine_zone`
-  imports `engine.monster`, whose `battle_mode` imports `engine.ui` (TD4-L-b4 cuts it).
+  (`tooling/dependency_baseline.json`). The graph can't see the behaviours, which `list_behaviours` and every scene
+  check import by name, so tests/test_mcp_server_process.py checks what a running server has loaded: no legacy editor, no
+  overlay, no `engine.ui` (TD4-L-b4). A behaviour that draws takes `UIElement` from `engine.ui_element`.
+- **Stdout is the protocol.** `engine.mcp_server.server.main` keeps it for the SDK and sends everything else (a tool's
+  `print`, native code, a child process) to stderr.
 
 ## Public API for games (`public_api`)
 

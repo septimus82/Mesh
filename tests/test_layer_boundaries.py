@@ -156,7 +156,7 @@ ALLOWED_COMPUTED_IMPORTS: dict[tuple[str, str], str] = {
 # editor, the launcher, Studio's UI; studio_project is the UI-free Project model). Reported only: the total. Extracting
 # code into a new module legitimately adds a module the CLI loads, so coupling is measured by forbidden reach and by
 # cycles, not by total size (coordinator ruling on #920). The MCP server has no reason to load any UI, so its set also
-# holds the legacy overlays and the command palette; the CLI runs the game, so not its set. MCP's is empty since TD4-L-b3.
+# holds the legacy overlays and the command palette; the CLI runs the game, so not its set. MCP's is empty (statically) since TD4-L-b3.
 _EDITOR_LAUNCHER_STUDIO = ("engine.editor*", "engine.launcher", "engine.studio*")
 FORBIDDEN_REACH: dict[str, tuple[str, ...]] = {
     "engine.mcp_server.server": _EDITOR_LAUNCHER_STUDIO + ("engine.ui_overlays*", "engine.command_palette*"),
@@ -658,9 +658,8 @@ def test_authoring_modules_load_no_legacy_editor() -> None:
 def test_the_mcp_server_reaches_no_legacy_editor() -> None:
     """TD4 Q4(b): statically, nothing the MCP server reaches (lazy imports and package ``__init__`` included) is in its
     FORBIDDEN_REACH or is a module tooling/subsystems.json gives to legacy_editor (the paint, select and palette modes too).
-    There is no allowlist and no baseline: this stays 0. The import graph can't follow a computed name, so the running
-    server still loads the overlays by one known route: the behaviour loader (ALLOWED_COMPUTED_IMPORTS) imports
-    breeding_shrine_zone, and that engine.monster, its battle_mode and engine.ui. Cutting it is TD4-L-b4."""
+    There is no allowlist and no baseline: this stays 0. The import graph can't follow a computed name (the behaviour
+    loader's, ALLOWED_COMPUTED_IMPORTS): tests/test_mcp_server_process.py checks what the running server has loaded."""
     entry, owner = "engine.mcp_server.server", _subsystem_of()
     assert "legacy_editor" in owner.values()  # (a renamed subsystem would leave nothing to find)
     reached = _reach(entry)
