@@ -395,6 +395,8 @@ def maybe_auto_open_quest_log(window: Any, quest_manager: Any = None) -> bool:
     if not has_active:
         return False
 
+    from ..actions import dispatch_action  # noqa: PLC0415  # (its public name, looked up at the call)
+
     if not dispatch_action(window, "show_quests"):
         return False
 

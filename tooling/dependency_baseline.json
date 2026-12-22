@@ -150,6 +150,10 @@
    "engine.window_settings"
   ],
   [
+   "engine.action_runtime.registry",
+   "engine.actions"
+  ],
+  [
    "engine.behaviours",
    "engine.behaviours.registry"
   ],
@@ -264,6 +268,7 @@
    "engine.action_runtime",
    "engine.action_runtime.invoke",
    "engine.action_runtime.registry",
+   "engine.actions",
    "engine.game_runtime",
    "engine.game_runtime.defeat",
    "engine.game_runtime.input_dispatch",
