@@ -178,25 +178,21 @@ def validate_quest_entries(entries: list[dict[str, Any]], target_path: str | Pat
     return [error.message for error in errors]
 
 
-def _is_dict_form(path: Path) -> bool:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return isinstance(payload, dict) and isinstance(payload.get("quests"), dict)
-
-
 def save_quests(entries: list[dict[str, Any]], target_path: str | Path) -> None:
     """Persist quest dictionaries to assets/data/quests.json shape."""
+    from engine import json_io  # noqa: PLC0415
     from engine.persistence_io import write_json_atomic  # noqa: PLC0415
 
     errors = validate_quest_entries(entries, target_path)
     if errors:
         raise ValueError("; ".join(errors))
-    if _is_dict_form(Path(target_path)):
+    target = Path(target_path)
+    # (a file the form couldn't read opened as no entries: never save over it)
+    existing = json_io.read_object(target) if target.exists() else {}
+    if isinstance(existing.get("quests"), dict):
         # ponytail: refuse rather than convert; preserving dict form on save is a follow-up.
         raise ValueError(
             "quests.json uses the dict form ({\"quests\": {\"<id>\": {...}}}); the editor cannot save it without "
             "converting it to a list, so nothing was written. Edit the file by hand or convert it to the list form."
         )
-    write_json_atomic(Path(target_path), {"quests": entries}, sort_keys=False, trailing_newline=True)
+    write_json_atomic(target, {"quests": entries}, sort_keys=False, trailing_newline=True)
