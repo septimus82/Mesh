@@ -159,6 +159,25 @@ def read_json(path: str | Path) -> Any:
     return json.loads(text)
 
 
+def read_object(path: str | Path, list_key: str | None = None) -> dict[str, Any]:
+    """The JSON object in ``path``, for a caller that will write it back: a file that isn't one (a syntax error, an empty
+    file, another top-level type, not UTF-8) is a ValueError that names it and the line, never an empty object, which
+    would be written over it. ``list_key``: what is under it, if anything, must be a list. A BOM is read past, as
+    ``read_json`` does. No file: FileNotFoundError."""
+    left = "so it was left as it is"
+    try:
+        payload = read_json(path)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path} isn't valid JSON, {left}: line {exc.lineno}, column {exc.colno}: {exc.msg}") from exc
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path} isn't UTF-8 text, {left}: byte {exc.start + 1}: {exc.reason}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"{path} isn't a JSON object ({{...}}), {left}")
+    if list_key is not None and not isinstance(payload.get(list_key, []), list):
+        raise ValueError(f"{path}: its \"{list_key}\" isn't a list, {left}")
+    return payload
+
+
 def loads_safe(text: str, *, source: str = "") -> Any:
     """Parse a JSON string, stripping a leading BOM if present."""
     return json.loads(_strip_bom(text, source=source))

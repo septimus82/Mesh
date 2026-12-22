@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, cast
 
@@ -35,15 +34,13 @@ class AutoWireController:
         if not self.world_path.exists():
             raise FileNotFoundError(f"World file not found: {self.world_path}")
 
-        with open(self.world_path, "r", encoding="utf-8") as f:
-            self.world_data = json.load(f)
+        self.world_data = json_io.read_object(self.world_path)
 
         if self._in_world_project:
             self._roots = world_project_roots(self.world_path)[1]
             for scene_id, path in world_scene_files(self.world_path, self.world_data).items():
                 self.scene_paths[scene_id] = path
-                with open(path, "r", encoding="utf-8") as f:
-                    self.scenes[scene_id] = json.load(f)
+                self.scenes[scene_id] = json_io.read_object(path)
             return
         scenes_map = self.world_data.get("scenes", {})
         for scene_id, entry in scenes_map.items():
@@ -53,8 +50,7 @@ class AutoWireController:
             path = resolve_path(path_str)
             if path.exists():
                 self.scene_paths[scene_id] = path
-                with open(path, "r", encoding="utf-8") as f:
-                    self.scenes[scene_id] = json.load(f)
+                self.scenes[scene_id] = json_io.read_object(path)
 
     def process(self, dry_run: bool = True) -> List[str]:
         """Find and fix missing transitions."""
