@@ -389,11 +389,17 @@ def read_world(world_path: str | None = None, root: str = ".") -> dict[str, Any]
     """Return the world graph (the read counterpart to the world write ops).
 
     Mirrors ``add_world_scene`` / ``link_world_scenes`` / ``set_world_start``:
-    keyed on ``world_path`` (default ``worlds/main_world.json``, matching
-    ``AIOps``), resolved relative to ``root``. Never raises.
+    keyed on ``world_path`` (default ``engine.ai_ops.default_world_path``: the
+    project's ``config.json`` ``world_file``, else ``worlds/main_world.json``,
+    matching ``AIOps``), resolved relative to ``root``. Never raises.
     """
+    from engine.ai_ops import default_world_path  # noqa: PLC0415
+
     base = _root_path(root)
-    rel = world_path or "worlds/main_world.json"
+    try:
+        rel = world_path or default_world_path(base)
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "message": f"Failed to read config.json: {exc}"}
     path = Path(rel)
     if not path.is_absolute():
         path = base / path

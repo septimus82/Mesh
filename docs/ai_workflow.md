@@ -21,6 +21,8 @@
   - `link_world_scenes` - link two world scenes, optionally bidirectional.
   - `set_world_start` - set the world start scene and optional spawn. The start scene must be a room the world lists
     (`set_start_room`'s rule and message); any other name is refused and nothing is written; `""` clears it.
+  - The three world ops (and MCP `read_world`) take an optional `world_path`; without one they use the project's world,
+    `config.json`'s `world_file`, else `worlds/main_world.json`.
   - `add_cutscene` - add or replace a cutscene definition.
   - `update_cutscene` - update a cutscene definition.
   - `delete_cutscene` - remove a cutscene definition by id.

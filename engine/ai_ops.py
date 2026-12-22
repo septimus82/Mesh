@@ -30,6 +30,16 @@ def _load_json(path: Path) -> Any:
         raise ValueError(f"Invalid JSON in {path}: {exc}") from exc
 
 
+def default_world_path(base_dir: str | Path) -> str:
+    """The world file the world ops (and MCP ``read_world``) use when given none: the project's own, ``config.json``'s
+    ``world_file`` (TD4 A1), else the older ``worlds/main_world.json``. An unreadable ``config.json`` raises (ValueError):
+    no guessing which world to write."""
+    path = Path(base_dir) / "config.json"
+    config = _load_json(path) if path.is_file() else None
+    world_file = config.get("world_file") if isinstance(config, dict) else None
+    return str(world_file) if world_file else "worlds/main_world.json"
+
+
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
     json_io.write_json_atomic(path, payload)
 
@@ -176,10 +186,11 @@ class AIOps:
 
     # ------------------------------------------------------------------ world helpers
     def _world_path(self, world_path: str | None) -> Path:
-        path = Path(world_path or "worlds/main_world.json")
+        named = world_path or default_world_path(self.base_dir)
+        path = Path(named)
         if not path.is_absolute():
             path = self.base_dir / path
-        return self._contain(path, world_path)
+        return self._contain(path, named)
 
     def _load_world_json(self, world_path: str | None) -> tuple[Path, dict[str, Any]]:
         path = self._world_path(world_path)

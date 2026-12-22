@@ -1073,18 +1073,20 @@ class Studio(InspectorMixin, SoundMixin):
         door_at, self.pending_door_at = self.pending_door_at, None
         origin = self.project.current
         form, kit = self.new_room_form, False
-        try:
-            if form.get("kind") == "hd2d":
-                try:
-                    width_m, depth_m = float(form.get("width", 32)), float(form.get("depth", 24))
-                except ValueError:
-                    raise ops.OpError("Width and depth: numbers of metres.") from None
-                key, kit = self.project.add_hd2d_room(label, width_m, depth_m, outdoor=bool(form.get("outdoor", True)))
-            else:
-                key = self.project.add_room(label)
-            if door_at is not None:
-                # Inside the new room's wall border, with its arrival spot beside the player.
-                self.project.link_rooms(origin, door_at, key, (256.0, 224.0))
+        try:  # (the room and its doors: one undo step, as authoring.apply makes them; a refused door adds no room)
+            with self.project.transaction():
+                if form.get("kind") == "hd2d":
+                    try:
+                        width_m, depth_m = float(form.get("width", 32)), float(form.get("depth", 24))
+                    except ValueError:
+                        raise ops.OpError("Width and depth: numbers of metres.") from None
+                    key, kit = self.project.add_hd2d_room(label, width_m, depth_m,
+                                                          outdoor=bool(form.get("outdoor", True)))
+                else:
+                    key = self.project.add_room(label)
+                if door_at is not None:
+                    # Inside the new room's wall border, with its arrival spot beside the player.
+                    self.project.link_rooms(origin, door_at, key, (256.0, 224.0))
         except ops.OpError as err:
             self.pending_door_at = door_at
             self._say(str(err), ok=False)

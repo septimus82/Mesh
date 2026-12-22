@@ -490,7 +490,8 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
 
 def world_rooms(world: Doc) -> list[tuple[str, str, str]]:
     """``(key, label, path)`` for every room registered in the world, start room first."""
-    scenes = world.get("scenes") or {}
+    listed = world.get("scenes")
+    scenes: Doc = listed if isinstance(listed, dict) else {}  # (the game reads no rooms from any other shape)
     rows = [(k, str(v.get("label") or k), str(v.get("path") or "")) for k, v in scenes.items() if isinstance(v, dict)]
     start = world.get("start_scene")
     return sorted(rows, key=lambda row: (row[0] != start, row[1].lower()))
@@ -515,7 +516,8 @@ def set_start_room(world: Doc, key: Any) -> Doc:
     listed = world.get("scenes")
     scenes: Doc = listed if isinstance(listed, dict) else {}
     if not isinstance(key, str) or not isinstance(scenes.get(key), dict) or not scenes[key].get("path"):
-        raise OpError(f"There's no room {key!r} in this world (its rooms: {', '.join(k for k, _l, _p in world_rooms(world))}).")
+        rooms = ", ".join(k for k, _l, path in world_rooms(world) if path)  # (a room without a file isn't one to start in)
+        raise OpError(f"There's no room {key!r} in this world (its rooms: {rooms}).")
     out = copy.deepcopy(world)
     out["start_scene"] = key
     return out
