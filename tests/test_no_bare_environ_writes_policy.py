@@ -5,6 +5,8 @@ subprocess) are not."""
 from __future__ import annotations
 
 import ast
+import re
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -38,6 +40,23 @@ def bare_environ_writes(source: str) -> list[int]:
     return lines
 
 
+# os.environ then its "[", with only what may stand between two tokens there: blanks, a comment, a backslash or a ")".
+_SUBSCRIPTS_ENVIRON = re.compile(r"environ(?:[\s\\)]|#[^\n]*\n)*\[")
+
+
+def _may_write(source: str) -> bool:
+    """Whether ``source`` can hold what bare_environ_writes finds, so it must be parsed (~20 of ~2,290 files). NFKC, as
+    the parser reads identifiers."""
+    return bool(_SUBSCRIPTS_ENVIRON.search(unicodedata.normalize("NFKC", source)))
+
+
+def test_the_pre_check_flags_every_spelling_the_scan_finds() -> None:
+    for source in ("os.environ['A'] = '1'", "os.environ ['A'] += '1'", "(os.environ)['A'] = '1'", "os.environ\\\n['A'] = '1'",
+                   "((os.environ  # one [\n # two\n ))['A'] = '1'", "os.\uff45nviron['A'] = '1'"):
+        assert bare_environ_writes(source) and _may_write(source), source
+    assert not _may_write("dict(os.environ)\nx = ['A']")
+
+
 def test_the_scan_finds_bare_writes_and_not_the_safe_forms() -> None:
     assert bare_environ_writes("import os\nos.environ['A'] = '1'\nos.environ['B'] += 'x'\n") == [2, 3]
     assert bare_environ_writes("import os\nmonkeypatch.setenv('A', '1')\nx = os.environ['A']\nd['A'] = 1\n"
@@ -50,8 +69,7 @@ def test_no_test_writes_the_environment_bare() -> None:
         if path.name in ALLOWED or path.name in PATCHED_IN_SETUP:
             continue
         source = path.read_text(encoding="utf-8-sig")
-        # (a write to os.environ spells it, unless NFKC-normalised from non-ASCII: ~340 of ~2,250 files are parsed)
-        if source.isascii() and "environ" not in source:
+        if not _may_write(source):
             continue
         lines = bare_environ_writes(source)
         if lines:
