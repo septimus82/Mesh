@@ -402,19 +402,6 @@ class SpriteSheet:
         ]
 
 
-def load_spritesheet_legacy(
-    file_name: str,
-    sprite_width: int,
-    sprite_height: int,
-    columns: int,
-    count: int,
-    margin: int = 0,
-    **kwargs: Any,
-) -> List[Texture]:
-    count = max(0, int(count))
-    return [Texture(f"{file_name}:{idx}", width=sprite_width, height=sprite_height) for idx in range(count)]
-
-
 def make_soft_square_texture(size: int, color: Tuple[int, int, int], alpha: int, border: int) -> Texture:
     return Texture("soft_square", width=size, height=size)
 
@@ -611,10 +598,6 @@ def play_sound(sound: Sound, **kwargs: Any) -> None:
 
 
 def set_mouse_cursor(cursor: Any) -> None:
-    pass
-
-
-def set_system_cursor(cursor: Any) -> None:
     pass
 
 

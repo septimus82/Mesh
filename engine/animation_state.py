@@ -74,18 +74,6 @@ def tick_animation_state(entity: Any, dt: float) -> None:
         meta["priority"] = BASE_PRIORITY
 
 
-def clear_animation_override(entity: Any) -> None:
-    """Reset any priority override immediately."""
-
-    data = _get_entity_data(entity)
-    if data is None:
-        return
-    meta = data.get("_animation_state_meta")
-    if isinstance(meta, dict):
-        meta["priority"] = BASE_PRIORITY
-        meta["timer"] = 0.0
-
-
 def get_animation_state_snapshot(entity: Any) -> Dict[str, Any]:
     """Return a debug-friendly view of movement + animation state metadata."""
 

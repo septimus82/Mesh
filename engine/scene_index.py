@@ -293,15 +293,3 @@ def iter_known_scene_paths() -> list[str]:
                 paths.add(normalize_scene_path(p.strip()))
 
     return sorted(paths)
-
-
-def validate_scene_path_exists(path: str) -> bool:
-    p = str(path or "").strip()
-    if not p:
-        return False
-    resolved = resolve_path(p)
-    try:
-        return Path(resolved).exists()
-    except Exception:  # noqa: BLE001  # REASON: invalid resolved scene paths should fail closed to a missing-scene result
-        _log_swallow("SCIX-005", "engine/scene_index.py blanket swallow", once=True)
-        return False

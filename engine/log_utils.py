@@ -64,13 +64,6 @@ def get_logger(name: str) -> logging.Logger:
     return logger
 
 
-def set_deterministic_logging(enabled: bool) -> None:
-    global _DETERMINISTIC
-    _DETERMINISTIC = bool(enabled)
-    if _HANDLER is not None:
-        _HANDLER.setFormatter(_formatter_for_mode())
-
-
 def is_json_mode() -> bool:
     return bool(_JSON_MODE)
 
