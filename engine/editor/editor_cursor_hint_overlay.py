@@ -12,7 +12,7 @@ import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 
 from ..text_draw import TextCache, draw_text_cached
-from ..ui_overlays.common import UIElement
+from ..ui_element import UIElement
 
 if TYPE_CHECKING:
     from ..game import GameWindow

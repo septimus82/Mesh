@@ -5,14 +5,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 import engine.optional_arcade as optional_arcade
 
-from .common import (
-    INSPECTOR_MAX_LINE_CHARS,
-    INSPECTOR_MAX_LINES,
-    INSPECTOR_MAX_LIST_ITEMS,
-    UIElement,
-    _draw_rectangle_filled,
-    _safe_truncate,
-)
+from ..ui_element import UIElement, _draw_rectangle_filled
+from .common import INSPECTOR_MAX_LINE_CHARS, INSPECTOR_MAX_LINES, INSPECTOR_MAX_LIST_ITEMS, _safe_truncate
 from .theme import EDITOR_THEME
 
 if TYPE_CHECKING:  # pragma: no cover

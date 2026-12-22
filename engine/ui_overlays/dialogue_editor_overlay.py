@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from engine.swallowed_exceptions import _log_swallow
-from engine.ui_overlays.common import UIElement
+from engine.ui_element import UIElement
 from engine.ui_overlays.editor_database_form_helpers import (
     FormColors,
     add_form_buttons,

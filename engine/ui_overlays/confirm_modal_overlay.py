@@ -3,7 +3,8 @@ from typing import List
 import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 from engine.text_draw import TextCache
-from engine.ui_overlays.common import _draw_tb_rectangle_filled, draw_outline_centered, draw_panel_bg
+from engine.ui_element import _draw_tb_rectangle_filled
+from engine.ui_overlays.common import draw_outline_centered, draw_panel_bg
 from engine.ui_overlays.theme import EDITOR_THEME
 from engine.ui_text_cache import UiTextCache, draw_text
 

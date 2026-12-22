@@ -10,10 +10,10 @@ from engine.logging_tools import get_logger
 from engine.window_pause import set_paused
 
 from ..text_draw import TextCache, draw_text_cached
+from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from ..ui_theme import UiStyle
 from . import game_theme
 from ._settings_data import SETTINGS_ROWS, choice_text, cycle_choice, settings_rows, toast_settings_not_saved, toast_settings_saved
-from .common import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from .widgets import Button, DrawInstruction, Label, Padding, Panel, Rect, ScrollList, Slider, Toggle, VStack
 
 if TYPE_CHECKING:  # pragma: no cover

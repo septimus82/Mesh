@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import engine.optional_arcade as optional_arcade
 
-from .common import UIElement
+from ..ui_element import UIElement
 
 if TYPE_CHECKING:
     from engine.game import GameWindow

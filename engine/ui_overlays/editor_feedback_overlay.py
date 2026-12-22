@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..text_draw import TextCache, draw_text_cached
-from .common import UIElement, _draw_tb_rectangle_outline, draw_panel_bg
+from ..ui_element import UIElement, _draw_tb_rectangle_outline
+from .common import draw_panel_bg
 from .theme import EDITOR_THEME
 
 if TYPE_CHECKING:  # pragma: no cover

@@ -80,14 +80,6 @@
    "mesh_cli.release_ship_reporting"
   ],
   [
-   "engine.action_runtime.registry",
-   "engine.actions",
-   "engine.ui",
-   "engine.ui_overlays.help_overlay",
-   "engine.ui_overlays.hud",
-   "engine.ui_overlays.menus"
-  ],
-  [
    "mesh_cli.build",
    "mesh_cli.legacy.dispatch",
    "mesh_cli.legacy.registry",
@@ -150,6 +142,10 @@
    "mesh_cli.verify_reuse"
   ],
   [
+   "engine.action_runtime.registry",
+   "engine.actions"
+  ],
+  [
    "engine.behaviours",
    "engine.behaviours.registry"
   ],
@@ -174,40 +170,8 @@
    "mesh_net.owed"
   ]
  ],
- "largest_import_cycle_with_packages": 30,
+ "largest_import_cycle_with_packages": 25,
  "import_cycles_with_packages": [
-  [
-   "engine.action_runtime",
-   "engine.action_runtime.invoke",
-   "engine.action_runtime.registry",
-   "engine.actions",
-   "engine.game_runtime",
-   "engine.game_runtime.defeat",
-   "engine.game_runtime.input_dispatch",
-   "engine.game_runtime.scene_flow",
-   "engine.game_runtime.tick",
-   "engine.input_bindings",
-   "engine.input_runtime",
-   "engine.input_runtime.capture",
-   "engine.input_runtime.capture_key_router",
-   "engine.input_runtime.capture_key_router_handlers_global",
-   "engine.input_runtime.capture_runtime",
-   "engine.input_runtime.dispatch",
-   "engine.interaction",
-   "engine.projects",
-   "engine.save_manager",
-   "engine.savegame",
-   "engine.scene_runtime.reload_check",
-   "engine.scene_runtime.transitions",
-   "engine.settings",
-   "engine.ui",
-   "engine.ui_overlays.help_overlay",
-   "engine.ui_overlays.hud",
-   "engine.ui_overlays.main_menu_overlay",
-   "engine.ui_overlays.menus",
-   "engine.ui_overlays.pause_menu",
-   "engine.ui_overlays.settings_overlay"
-  ],
   [
    "engine.scene_controller_core",
    "engine.scene_controller_parts.animation_runtime",
@@ -260,6 +224,19 @@
    "engine.editor.scene_opening",
    "engine.scene_index",
    "engine.tooling_runtime.clipboard"
+  ],
+  [
+   "engine.action_runtime",
+   "engine.action_runtime.invoke",
+   "engine.action_runtime.registry",
+   "engine.actions",
+   "engine.game_runtime",
+   "engine.game_runtime.defeat",
+   "engine.game_runtime.input_dispatch",
+   "engine.game_runtime.scene_flow",
+   "engine.game_runtime.tick",
+   "engine.scene_runtime.reload_check",
+   "engine.scene_runtime.transitions"
   ],
   [
    "engine.hd2d.backdrop",
@@ -466,13 +443,11 @@
    "engine.editor.hd2d.hd2d_entity_overrides_model",
    "engine.editor.hd2d.hd2d_look_presets_model",
    "engine.editor.hd2d.hd2d_override_batch_apply_model",
-   "engine.editor.hd2d.hd2d_preview_indicator_model",
    "engine.editor.hd2d.hd2d_settings_panel_model",
    "engine.editor.hd2d_controller_helpers_model",
    "engine.editor.hd2d_entity_overrides_model",
    "engine.editor.hd2d_look_presets_model",
    "engine.editor.hd2d_override_batch_apply_model",
-   "engine.editor.hd2d_preview_indicator_model",
    "engine.editor.hd2d_settings_panel_model",
    "engine.editor.history_label_model",
    "engine.editor.inspector_components_model",
@@ -514,32 +489,7 @@
    "engine.editor_runtime.hover_detection",
    "engine.editor_runtime.input",
    "engine.editor_runtime.ops",
-   "engine.editor_runtime.state",
-   "engine.ui_overlays",
-   "engine.ui_overlays._settings_data",
-   "engine.ui_overlays.ai_chat_overlay",
-   "engine.ui_overlays.character_panel",
-   "engine.ui_overlays.command_palette",
-   "engine.ui_overlays.common",
-   "engine.ui_overlays.debug",
-   "engine.ui_overlays.demo_complete_overlay",
-   "engine.ui_overlays.dev_browser",
-   "engine.ui_overlays.dialogue_box",
-   "engine.ui_overlays.editors",
-   "engine.ui_overlays.game_over_screen",
-   "engine.ui_overlays.game_theme",
-   "engine.ui_overlays.golden_slice",
-   "engine.ui_overlays.hd2d_settings_panel_overlay",
-   "engine.ui_overlays.help_overlay",
-   "engine.ui_overlays.hud",
-   "engine.ui_overlays.inspector",
-   "engine.ui_overlays.main_menu_overlay",
-   "engine.ui_overlays.menus",
-   "engine.ui_overlays.pause_menu",
-   "engine.ui_overlays.settings_overlay",
-   "engine.ui_overlays.shop_panel",
-   "engine.ui_overlays.theme",
-   "engine.ui_overlays.widgets"
+   "engine.editor_runtime.state"
   ],
   "mesh_cli.main": [
    "engine.editor",

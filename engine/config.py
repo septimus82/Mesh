@@ -408,6 +408,17 @@ def existing_config_file(*paths: object) -> Path | None:
     return path if path is not None and path.is_file() else None
 
 
+def load_config_json(config_path: str = "config.json") -> dict[str, Any]:
+    path = Path(str(config_path or "config.json"))
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except Exception:
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
 def save_config(config: EngineConfig, path: str = "config.json") -> None:
     """Serialize EngineConfig to a pretty-printed JSON file."""
     cfg_path = Path(path)

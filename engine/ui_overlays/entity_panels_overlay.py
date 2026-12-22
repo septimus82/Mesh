@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 
-from .common import UIElement, draw_panel_bg
+from ..ui_element import UIElement
+from .common import draw_panel_bg
 
 if TYPE_CHECKING:  # pragma: no cover
     pass

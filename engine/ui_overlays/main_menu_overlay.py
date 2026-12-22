@@ -14,13 +14,9 @@ from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
 from engine.window_pause import set_paused
 
+from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from ._settings_data import choice_text, cycle_choice, settings_rows, toast_settings_not_saved, toast_settings_saved
-from .common import (
-    UIElement,
-    _draw_rectangle_filled,
-    _draw_tb_rectangle_outline,
-    truncate_text_to_width,
-)
+from .common import truncate_text_to_width
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow

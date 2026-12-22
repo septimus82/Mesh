@@ -7,14 +7,9 @@ from typing import TYPE_CHECKING, Any, Sequence
 import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 
-from .common import (
-    INSPECTOR_MAX_LINE_CHARS,
-    UIElement,
-    _draw_rectangle_filled,
-    _draw_tb_rectangle_outline,
-    _safe_truncate,
-    load_config_json,
-)
+from ..config import load_config_json
+from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
+from .common import INSPECTOR_MAX_LINE_CHARS, _safe_truncate
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow

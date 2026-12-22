@@ -86,7 +86,7 @@
    "engine.audio", "engine.audio_loop", "engine.sound_emitters", "engine.sound_occlusion",
    "engine.game_parts.audio_coordinator"]},
   {"name": "ui", "title": "UI, menus & HUD", "modules": [
-   "engine.ui", "engine.ui.*", "engine.ui_contract", "engine.ui_controller", "engine.ui_layer_stack_model",
+   "engine.ui", "engine.ui.*", "engine.ui_contract", "engine.ui_controller", "engine.ui_element", "engine.ui_layer_stack_model",
    "engine.ui_text_cache", "engine.ui_theme", "engine.ui_toasts", "engine.hud_model", "engine.quest_ui",
    "engine.minimap", "engine.room_name_card", "engine.i18n", "engine.damage_numbers_model",
    "engine.window_settings", "engine.runtime_settings", "engine.settings", "engine.runtime_settings_storage",
