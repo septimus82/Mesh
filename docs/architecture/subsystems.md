@@ -344,7 +344,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
 | Monster code in the core runtime: the debug-battle keys' four branches in `engine.game_runtime.input_dispatch` (the rest moved out: `engine.game_state_controller` and `engine.project_scaffold` in TD4-G1; `engine.game`'s battle methods, starters and battle mode, and `engine.console_controller`'s help lines, in TD4-G2) | `input` | 3 | Keep (owner, 2026-12-22: "keep keys, park the move"; a TD2 key test's stand-in window relies on them) |
 | `tooling/build_game.py` and `MeshGame.spec` (a PyInstaller build) | not shipped | gone | None: deleted (group F). `mesh export build` exports a game |
-| Other unreferenced code, for example `engine.tooling.replay_suite._check_expectations`, `engine.editor_prefab_variant_ops.resolve_prefab_base`, parts of `engine.arcade_fallback` and `engine.physics_model` | several | 4 | Delete per subsystem (group G) |
+| Other unreferenced code: `engine.input_runtime.capture_key_router_handlers_global._player_input_blocked` and `._ui_blocks_input`, `engine.ui_overlays.providers.reset_overlay_perf_telemetry` | `input`, `ui` | 4 | Delete (the rest of group G is gone) |
 | `engine.ui_overlays` holds game UI and editor UI | `ui`, `legacy_editor` | 1; 3 | No move (the first game imports game-UI modules by these paths); cut the import edges instead |
 
 ### Legacy-only features: is there a Studio equivalent?
