@@ -68,7 +68,7 @@ PROJECT_SAFE: dict[str, str] = {
     "engine/editor_palette_thumbs.py::_THUMB_META": _EDITOR,
     "engine/editor_palette_thumbs.py::_THUMB_PENDING": _EDITOR,
     "engine/editor_palette_thumbs.py::_THUMB_QUEUE": _EDITOR,
-    "engine/game_runtime/tick.py::_ghosting_cache": _ROOM,
+    "engine/editor/editor_draw_controller.py::_ghosting_cache": _ROOM,
     "engine/hd2d/glb.py::_shared": "bounded LRU keyed by the model's path and content hash: TD0 B-03 checked and fine",
     "engine/hd2d/renderer.py::_baked_rooms": "bounded LRU whose keys include the content: TD0 B-03 checked and fine",
     "engine/hd2d/renderer.py::_kept_grounds": "bounded LRU whose keys include the content: TD0 B-03 checked and fine",

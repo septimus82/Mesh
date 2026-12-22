@@ -14,7 +14,8 @@ the import cycles (strongly connected components) and the largest one's size, an
 launcher, Studio UI; for MCP also the legacy overlays and the command palette) the MCP server and the CLI load
 (FORBIDDEN_REACH); their total reach is reported, not ratcheted. TD4-P0b ratchets what `import engine.game` loads at
 run time, in a child process (GAME_IMPORT_GROUPS: the legacy editor and the monster game, by name; may only fall).
-TD4-L-a holds the authoring modules (AUTHORING_MODULES) to no legacy-editor module, measured the same way.
+TD4-L-a holds the authoring modules (AUTHORING_MODULES) to no legacy-editor module, measured the same way. TD4-L-b3 holds the
+MCP server's static reach to none at all (test_the_mcp_server_reaches_no_legacy_editor: no allowlist, no baseline).
 A-21's boundaries: runtime/core -> legacy editor and -> mesh_cli (core-no-editor, core-no-cli: the runtime modules,
 game.py, game_parts, game_runtime, hd2d and scene_*, are core), mesh_cli and MCP -> legacy editor (cli-no-editor,
 mcp-no-editor), each at both levels. tooling/subsystems.json maps every module to exactly one
@@ -95,21 +96,22 @@ RULES = (
 # ALLOWED_EDGES are module-level imports; ALLOWED_LAZY_EDGES (rules that enforce both levels) may only be lazy.
 _UI_DISPATCHER = "A-11: the GameWindow's UI dispatcher builds the legacy editor overlays"
 # TD4-L-b1 (master ruling, plan L22): these stay. engine.ui is where the game gets its own HUD, menus and dev overlays; they
-# live in engine.ui_overlays, which the pattern counts whole. Only _UI_EDITOR's three modules are the legacy editor's.
+# live in engine.ui_overlays, which the pattern counts whole. _UI_EDITOR's two modules are the legacy editor's alone.
 _UI_GAME = "TD4 L22: not legacy-editor debt: the game's own UI, which lives in engine.ui_overlays"
-_UI_EDITOR = "A-11: engine.ui re-exports the legacy editor's overlay, which the GameWindow's UI dispatcher builds"
+_UI_MIXED = "TD4 L22: mixed: the game's own debug overlays, and two of the legacy editor's (its entity palette and HD-2D preview)"
+_UI_EDITOR = "A-11: legacy editor only: the GameWindow's UI dispatcher takes the overlay from engine.ui; waits for TD4 L-c"
 ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-studio", "engine.authoring", "engine.studio_project"): "A-21: the UI-free Project model (misnamed)",
     ("core-no-studio", "engine.authoring_session", "engine.studio_project"): "A-21: the UI-free Project model",
     ("core-no-studio", "engine.launcher", "engine.studio_ui"): "A-21: the launcher uses Studio's widget kit",
     ("core-no-mcp", "engine.authoring_session", "engine.mcp_server.live_session_client"):
         "A-08: authoring reaches live Studio through the MCP live-session client",
-    ("core-no-editor", "engine.ai_ops", "engine.editor_palette"): "A-11: AIOps reads the legacy palette",
     ("core-no-editor", "engine.game", "engine.editor_controller"): "A-11: the GameWindow builds EditorModeController",
     **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_GAME for m in (
-        "debug", "dev_browser", "golden_slice", "hud", "inspector", "menus")},
+        "dev_browser", "golden_slice", "hud", "inspector", "menus")},
+    ("core-no-editor", "engine.ui", "engine.ui_overlays.debug"): _UI_MIXED,
     **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_EDITOR for m in (
-        "command_palette", "editors", "hd2d_settings_panel_overlay")},
+        "command_palette", "editors")},
     **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.ui_overlays.{m}"): _UI_DISPATCHER for m in (
         "ai_chat_overlay", "asset_browser_overlay", "component_inspector_overlay", "damage_numbers",
         "debug_panels_overlay", "dialogue_editor_overlay", "editor_shell_overlay", "editor_status_bar_overlay",
@@ -129,11 +131,8 @@ ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
         "editor.editor_dialogue_editor_controller", "ui_overlays.perf", "ui_overlays.profiler_overlay",
         "editor.editor_cursor_hint_overlay", "editor.editor_gizmo_overlay", "editor.marquee_select_overlay",
         "editor.selection_outline_overlay", "editor_hover_highlight_overlay", "editor_tooltip_overlay")},
-    ("core-no-editor", "engine.game_runtime.tick", "engine.editor.editor_sprite_ghosting"):
-        "A-11: the frame tick draws the editor's sprite ghosting",
     ("core-no-editor", "engine.public_api.editor", "engine.editor_controller"):
         "A-21: the public editor API opens the legacy editor",
-    ("core-no-editor", "engine.scene_index", "engine.command_palette"): "A-11: the scene index feeds the palette",
     ("core-no-editor", "engine.services.replay_service", "engine.editor.debug_bundle"):
         "A-11: replays read the editor's debug bundle",
     ("cli-no-editor", "mesh_cli.debug", "engine.editor.debug_bundle_diff_model"):
@@ -157,9 +156,7 @@ ALLOWED_COMPUTED_IMPORTS: dict[tuple[str, str], str] = {
 # editor, the launcher, Studio's UI; studio_project is the UI-free Project model). Reported only: the total. Extracting
 # code into a new module legitimately adds a module the CLI loads, so coupling is measured by forbidden reach and by
 # cycles, not by total size (coordinator ruling on #920). The MCP server has no reason to load any UI, so its set also
-# holds the legacy overlays and the command palette; the CLI runs the game, so not its set. T3f's A-12 cut left MCP's
-# set unchanged (other routes, e.g. the engine.monster and engine.input_runtime package inits): its "at most 410" target
-# is carried to TD4 with the monster package move (O5).
+# holds the legacy overlays and the command palette; the CLI runs the game, so not its set. MCP's is empty since TD4-L-b3.
 _EDITOR_LAUNCHER_STUDIO = ("engine.editor*", "engine.launcher", "engine.studio*")
 FORBIDDEN_REACH: dict[str, tuple[str, ...]] = {
     "engine.mcp_server.server": _EDITOR_LAUNCHER_STUDIO + ("engine.ui_overlays*", "engine.command_palette*"),
@@ -313,6 +310,17 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, 
     lazy = {edge: loc for edge, loc in lazy.items() if edge not in top}
     excluded = {edge: lazy.pop(edge) for edge in EXCLUDED_EDGES if edge in lazy}
     return top, lazy, computed, excluded, symbols
+
+
+def test_the_scan_sees_other_spellings_and_match_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What the scan skips for speed must not hide an import: a call spelled with letters the parser reads as import_module,
+    and an import inside a ``match`` of a file with no import call."""
+    (tmp_path / "engine").mkdir()
+    for name, src in {"target": "", "spelled": "importlib.\uff49mport_module('engine.target')\n",
+                      "matched": "match 1:\n    case 1:\n        import engine.target\n"}.items():
+        (tmp_path / "engine" / f"{name}.py").write_text(src, encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "REPO", tmp_path)
+    assert set(_scan.__wrapped__()[0]) == {("engine.spelled", "engine.target"), ("engine.matched", "engine.target")}
 
 
 def _is_type_checking(test: ast.expr) -> bool:
@@ -645,6 +653,21 @@ def test_authoring_modules_load_no_legacy_editor() -> None:
                         "in:\n" + "\n".join(f"  {m}: {static.get(m, 'a computed or runtime import')}" for m in loaded)
                         + "\nMove the shared code to the authoring layer (engine.project_ops_base) and import it from "
                         "there.")
+
+
+def test_the_mcp_server_reaches_no_legacy_editor() -> None:
+    """TD4 Q4(b): statically, nothing the MCP server reaches (lazy imports and package ``__init__`` included) is in its
+    FORBIDDEN_REACH or is a module tooling/subsystems.json gives to legacy_editor (the paint, select and palette modes too).
+    There is no allowlist and no baseline: this stays 0. The import graph can't follow a computed name, so the running
+    server still loads the overlays by one known route: the behaviour loader (ALLOWED_COMPUTED_IMPORTS) imports
+    breeding_shrine_zone, and that engine.monster, its battle_mode and engine.ui. Cutting it is TD4-L-b4."""
+    entry, owner = "engine.mcp_server.server", _subsystem_of()
+    assert "legacy_editor" in owner.values()  # (a renamed subsystem would leave nothing to find)
+    reached = _reach(entry)
+    legacy = {m for m in reached if owner.get(m) == "legacy_editor"} | set(_forbidden(entry, reached))
+    assert not legacy, (f"{entry} reaches the legacy editor again, each module with the import that brings it in:\n"
+                        + "\n".join(f"  {m}: {reached[m]}" for m in sorted(legacy))
+                        + "\nCut that import: move the shared code below the editor, or import the narrower module.")
 
 
 def _subsystems() -> list[dict[str, Any]]:

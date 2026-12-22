@@ -25,9 +25,9 @@ from .behaviours.utils import (
     ZONE_TARGET_TRIGGER,
 )
 from .editor.creator_mode import CreatorModeController
-from .editor_palette import DEFAULT_PREFAB_PATH
 from .editor_runtime import ops as editor_ops
 from .import_tools import repair_package_submodule_attr
+from .prefabs import DEFAULT_PREFAB_PATH
 
 if TYPE_CHECKING:
     from engine.editor.editor_animation_controller import EditorAnimationController
@@ -198,7 +198,7 @@ def load_prefab_palette(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
                 "engine/editor_controller.py pass-only blanket swallow",
                 exc_info=True,
             )
-    from .editor_palette import load_prefab_palette as _impl
+    from .prefabs import load_prefab_palette as _impl
 
     loaded = _coerce_prefab_palette_rows(_impl(*args, **kwargs))
     return loaded if loaded is not None else []

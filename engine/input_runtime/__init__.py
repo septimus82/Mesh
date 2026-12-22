@@ -1,6 +1,2 @@
-from __future__ import annotations
-
-from . import bindings as bindings
-from . import capture as capture
-from . import dispatch as dispatch
-
+"""Input: key bindings, the capture routers and their dispatch. Import the submodule you need. This loads none of them, so
+reading a key's name (``bindings``) doesn't load the capture routers and the legacy paint tools they reach (TD4-L-b3)."""

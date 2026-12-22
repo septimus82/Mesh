@@ -13,11 +13,20 @@ from engine.editor.state import (
     TOOL_MODE_ZONE,
 )
 from engine.editor_light_occluder_ops import snap_world_point
+from engine.swallowed_exceptions import _log_swallow, record_swallowed
 from engine.ui_element import _draw_tb_rectangle_filled
 from engine.ui_overlays.common import draw_outline_centered
 
 if TYPE_CHECKING:
     from engine.editor_controller import EditorModeController
+
+
+# Module-level ghosting cache state
+_ghosting_cache: dict[str, Any] = {
+    "previous_state": None,
+    "snapshots": [],
+    "sprites_by_id": {},
+}
 
 
 def _draw_rectangle_filled(
@@ -42,6 +51,100 @@ class EditorDrawController:
     @property
     def _window(self) -> Any:
         return self._editor.window
+
+    def apply_sprite_ghosting(self) -> tuple[list, dict]:
+        """Apply editor sprite ghosting if alt-drag duplicate is active.
+
+        The frame draw (engine.game_runtime.tick.on_draw) calls it before the world is drawn, and restore_sprite_ghosting after.
+        Uses caching to avoid redundant sprite mutations when state hasn't changed.
+
+        Returns:
+            Tuple of (snapshots, sprites_by_id) for restore, or ([], {}) if inactive.
+        """
+        editor = self._editor
+        if not editor.active:
+            _ghosting_cache["previous_state"] = None
+            return [], {}
+
+        # Get ghost settings from editor controller
+        ghost_enabled = getattr(editor, "get_ghost_originals_enabled", lambda: True)()
+        if not ghost_enabled:
+            _ghosting_cache["previous_state"] = None
+            return [], {}
+
+        alt_dup_active = getattr(editor, "_alt_dup_active", False)
+        if not alt_dup_active:
+            _ghosting_cache["previous_state"] = None
+            return [], {}
+
+        original_ids = getattr(editor, "_alt_dup_original_selection", None)
+        if not original_ids:
+            _ghosting_cache["previous_state"] = None
+            return [], {}
+
+        # Get settings
+        ghost_alpha = getattr(editor, "get_ghost_originals_alpha", lambda: 90)()
+        ghost_dim_scale = getattr(editor, "get_ghost_originals_dim_scale", lambda: 0.65)()
+
+        try:
+            from engine.editor.editor_sprite_ghosting import (
+                apply_ghosting_to_sprites,
+                build_sprite_lookup_for_ghosting,
+                make_ghosting_cache_key,
+                should_reapply_ghosting,
+            )
+
+            # Check if we need to reapply ghosting
+            current_state = make_ghosting_cache_key(
+                ghost_ids=original_ids,
+                alpha=ghost_alpha,
+                dim_scale=ghost_dim_scale,
+                enabled=ghost_enabled,
+                alt_dup_active=alt_dup_active,
+            )
+            previous_state = _ghosting_cache.get("previous_state")
+
+            if not should_reapply_ghosting(current_state, previous_state):
+                # Cache hit - return cached snapshots and sprites
+                return _ghosting_cache["snapshots"], _ghosting_cache["sprites_by_id"]
+
+            # Cache miss - need to reapply ghosting
+            sprites_by_id = build_sprite_lookup_for_ghosting(editor, original_ids)
+            if not sprites_by_id:
+                _ghosting_cache["previous_state"] = None
+                return [], {}
+
+            snapshots = apply_ghosting_to_sprites(
+                sprites_by_entity_id=sprites_by_id,
+                ghost_entity_ids=original_ids,
+                ghost_alpha=ghost_alpha,
+                ghost_color_scale=ghost_dim_scale,
+            )
+
+            # Update cache
+            _ghosting_cache["previous_state"] = current_state
+            _ghosting_cache["snapshots"] = snapshots
+            _ghosting_cache["sprites_by_id"] = sprites_by_id
+
+            return snapshots, sprites_by_id
+        except Exception as exc:  # noqa: BLE001  # REASON: editor ghosting is visual-only and should log without breaking the runtime tick
+            _log_swallow("EDRW-001", "engine/editor/editor_draw_controller.py blanket swallow", once=True)
+            # Ghosting is visual polish only, but we still count swallow sites.
+            record_swallowed("engine.editor.editor_draw_controller.apply_sprite_ghosting", exc)
+            _ghosting_cache["previous_state"] = None
+            return [], {}
+
+    def restore_sprite_ghosting(self, snapshots: list, sprites_by_id: dict) -> None:
+        """Restore sprites after ghosting."""
+        if not snapshots:
+            return
+
+        try:
+            from engine.editor.editor_sprite_ghosting import restore_ghosted_sprites
+            restore_ghosted_sprites(snapshots, sprites_by_id)
+        except Exception as exc:  # noqa: BLE001  # REASON: editor ghosting restoration is visual-only and should log without breaking the runtime tick
+            _log_swallow("EDRW-002", "engine/editor/editor_draw_controller.py blanket swallow", once=True)
+            record_swallowed("engine.editor.editor_draw_controller.restore_sprite_ghosting", exc)
 
     def draw_world(self) -> None:
         """Draws in world space (camera active)."""

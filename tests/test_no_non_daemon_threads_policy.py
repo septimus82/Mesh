@@ -27,6 +27,9 @@ _REPRESENTATIVE_MODULES: tuple[str, ...] = (
     "engine.tooling_runtime",
     "engine.tooling_runtime.clipboard",
     "engine.input_runtime",
+    "engine.input_runtime.bindings",
+    "engine.input_runtime.capture",
+    "engine.input_runtime.dispatch",
     # Editor modules
     "engine.editor",
     "engine.editor.clipboard_capabilities_model",

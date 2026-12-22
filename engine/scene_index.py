@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
 
+from engine.option_filter import filter_options
 from engine.path_norm import normalize_scene_path
 from engine.paths import resolve_path
 from engine.swallowed_exceptions import _log_swallow
@@ -220,8 +221,6 @@ def build_scene_rows(filter_text: str, recent_scene_ids: Iterable[str]) -> list[
     options = [(entry.path, entry.display_name) for entry in listings]
     query = str(filter_text or "").strip()
     if query:
-        from .command_palette import filter_options  # noqa: PLC0415
-
         filtered = filter_options(options, query)
     else:
         filtered = list(options)
