@@ -1,6 +1,8 @@
 """Pure monster battle domain model.
 
-This package intentionally stays independent of the Mesh runtime stack.
+This package intentionally stays independent of the Mesh runtime stack: importing it, as the encounter and breeding
+behaviours do, loads no screen. The battle screen and its ``start_monster_battle`` are ``engine.monster.battle_mode``'s
+(TD4-L-b4).
 """
 
 from __future__ import annotations
@@ -14,15 +16,6 @@ from .battle_controller import (
     MonsterBattleController,
     MoveAction,
     controller_from_catalog,
-)
-from .battle_mode import (
-    MONSTER_BATTLE_CAPTURE_ATTEMPT_EVENT,
-    MONSTER_BATTLE_ENDED_EVENT,
-    MONSTER_BATTLE_RESULT_KEY,
-    MONSTER_BATTLE_RETURN_CONTEXT_KEY,
-    MonsterBattleMode,
-    MonsterBattleOverlay,
-    start_monster_battle,
 )
 from .battle_model import (
     BattleStats,
@@ -90,18 +83,12 @@ __all__ = [
     "CaptureResult",
     "DEFAULT_POCKET_BALL_COUNT",
     "ExperienceResult",
-    "MONSTER_BATTLE_CAPTURE_ATTEMPT_EVENT",
-    "MONSTER_BATTLE_ENDED_EVENT",
-    "MONSTER_BATTLE_RESULT_KEY",
-    "MONSTER_BATTLE_RETURN_CONTEXT_KEY",
     "MAX_PARTY_SIZE",
     "MONSTER_BOX_KEY",
     "MONSTER_INSTANCES_KEY",
     "MONSTER_PARTY_KEY",
     "MonsterCatalog",
     "MonsterBattleController",
-    "MonsterBattleMode",
-    "MonsterBattleOverlay",
     "Move",
     "MoveAction",
     "MoveResolution",
@@ -133,7 +120,6 @@ __all__ = [
     "resolve_move",
     "resolve_capture",
     "serialize_monster_instance",
-    "start_monster_battle",
     "tick_end_of_turn",
     "type_multiplier",
     "validate_referential_integrity",

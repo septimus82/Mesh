@@ -7,7 +7,7 @@ import engine.optional_arcade as optional_arcade
 from ..input_bindings import known_actions, snapshot_bindings
 from ..logging_tools import get_logger
 from ..save_manager import OLDER_SAVES
-from ..ui import UIElement
+from ..ui_element import UIElement
 from .base import Behaviour
 from .registry import register_behaviour
 
