@@ -338,7 +338,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | `engine.tooling` calling back into `mesh_cli` inside functions | `cli_verify` | gone | None: the CLI passes in what a handler needs (TD4-L-d); the `tooling-no-cli` rule covers imports inside functions, with no exception |
 | `engine.public_api.editor.get_editor_controller_class` | `public_api` | 2 | Keep (semver promise) |
 | Old save formats (`saves/save_1.json`, `quick.json`) read by `engine.savegame` and `engine.save_manager`; their two `_classify_save_exception` copies; the `save_1.json` writer `engine.savegame.save_savegame`, called only when a window has no `SaveManager` | `state_save` | 2; duplicate; 4 | Keep the readers; merge the two helpers; delete that writer (group D) |
-| 2D shadows in `engine.lighting`: `MESH_SHADOWS_RENDERER=legacy` (the comparison overlay); `shadows_mode="direct"`; `_draw_hard_shadows` and unreferenced lighting helpers | `render2d` | 3; 5; 4 | Keep the two modes; delete the class-4 code (group E) |
+| 2D shadows in `engine.lighting`: `MESH_SHADOWS_RENDERER=legacy` (the comparison overlay); `shadows_mode="direct"` | `render2d` | 3; 5 | Keep the two modes (the dead `_draw_hard_shadows` and five unused helpers went in group E) |
 | Entity-level `sprite_sheet` / `animations` (`engine.animation.AnimationFactory`) beside the `Animator` behaviour | `entities` | 3 | Keep; no migration in TD4 (the first game's content uses the same keys) |
 | Per-behaviour `validate_*_config` functions, of which production calls only `engine.behaviours.particle_emitter.validate_particle_emitter_config` | `behaviours_events` | 5 | Defer |
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |

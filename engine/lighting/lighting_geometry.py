@@ -14,13 +14,8 @@ from typing import TYPE_CHECKING, Sequence
 from .shadow_geometry import (
     Point,
     Polygon,
-    ShadowGeometryResult,
     ShadowParams,
-    compute_shadow_geometry,
     compute_shadow_hulls,
-)
-from .shadow_geometry_adapter import (
-    occluder_configs_to_polygons,
 )
 
 if TYPE_CHECKING:
@@ -218,26 +213,3 @@ def compute_scene_geometry(
         total_hulls_count=total_hulls,
         combined_digest=combined_digest,
     )
-
-
-def compute_shadow_geometry_for_light(
-    light_pos: tuple[float, float],
-    light_radius: float,
-    occluder_configs: Sequence[dict],
-) -> ShadowGeometryResult:
-    """Compute shadow geometry for a light using dict configs.
-
-    This is a convenience function for integration with existing code
-    that uses dict-style occluder configs.
-
-    Args:
-        light_pos: Light position (x, y).
-        light_radius: Light radius.
-        occluder_configs: Occluder configuration dicts.
-
-    Returns:
-        ShadowGeometryResult from shadow_geometry module.
-    """
-    polygons = occluder_configs_to_polygons(occluder_configs)
-    params = ShadowParams(light_radius=light_radius)
-    return compute_shadow_geometry(polygons, light_pos, params)
