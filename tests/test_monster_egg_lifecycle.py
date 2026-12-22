@@ -26,6 +26,7 @@ from engine.monster.egg_lifecycle import (
     create_breeding_egg,
     tick_monster_eggs,
 )
+from engine.monster.extension import install_monster_extension
 from engine.monster.overworld_egg_steps import OVERWORLD_PIXELS_PER_EGG_STEP
 from engine.save_manager import SaveManager
 from tests._typing import as_any
@@ -144,6 +145,7 @@ def test_hatched_offspring_persists_through_save_roundtrip(tmp_path: Path) -> No
 
 def test_game_state_controller_emits_hatch_notice(tmp_path: Path) -> None:  # noqa: ARG001
     window = _window()
+    install_monster_extension(window)  # (as GameWindow does: the egg steps moved behind it, TD4-G1)
     values = window.game_state_controller.state.values
     offspring, mind = breed_offspring(
         BreedingParent(MonsterInstance(SPROUT, level=1, known_moves=SPROUT.learnset), _mind(50.0, 10.0)),

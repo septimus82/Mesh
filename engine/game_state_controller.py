@@ -17,6 +17,8 @@ from .state_runtime import flags as state_flags
 from .state_runtime import variables as state_variables
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .game import GameWindow
 
 logger = get_logger(__name__)
@@ -108,6 +110,9 @@ class GameStateController:
         self.quests = QuestManager()
         self.perk_manager = PerkManager()
         self.perk_manager.load_perks()
+        # Called with (state values, pixels walked) on each overworld step. The monster game's egg incubation registers
+        # here (engine.monster.extension.install_monster_extension; TD4-G1, owner D5).
+        self.walk_listeners: list[Callable[[dict[str, Any], float], None]] = []
 
     @property
     def _equipment_slots(self) -> tuple[str, ...]:
@@ -561,56 +566,14 @@ class GameStateController:
             return 0.0
 
     def record_overworld_walk_distance(self, distance_px: float) -> None:
-        """Quantize walked overworld distance into egg incubation steps."""
+        """Hand walked overworld distance, with the state's values, to each walk listener (the player controller calls
+        this as the player moves)."""
 
         if distance_px <= 0.0:
             return
         state = self._ensure_game_state()
-        from engine.monster.overworld_egg_steps import record_overworld_walk_distance  # noqa: PLC0415
-
-        steps = record_overworld_walk_distance(state.values, float(distance_px))
-        if steps > 0:
-            self._tick_monster_eggs(steps=steps)
-
-    def _battle_terms(self) -> Any:
-        cached = getattr(self.window, "battle_terms", None)
-        if cached is not None:
-            return cached
-        from engine.monster.data_load import load_battle_terms  # noqa: PLC0415
-        from engine.paths import resolve_monster_data_dir  # noqa: PLC0415
-
-        terms, result = load_battle_terms(resolve_monster_data_dir())
-        resolved = terms if result.ok else terms
-        self.window.battle_terms = resolved
-        return resolved
-
-    def _tick_monster_eggs(self, *, steps: int = 1) -> None:
-        state = self._ensure_game_state()
-        from engine.monster.egg_lifecycle import MONSTER_EGGS_KEY, tick_monster_eggs  # noqa: PLC0415
-
-        eggs = state.values.get(MONSTER_EGGS_KEY)
-        if not isinstance(eggs, list) or not eggs:
-            return
-
-        from engine.monster.data_load import MonsterCatalog, load_monster_catalog  # noqa: PLC0415
-        from engine.paths import resolve_monster_data_dir  # noqa: PLC0415
-
-        catalog = getattr(self.window, "monster_catalog", None)
-        if not isinstance(catalog, MonsterCatalog):
-            loaded, validation = load_monster_catalog(resolve_monster_data_dir())
-            if not validation.ok or loaded is None:
-                return
-            catalog = loaded
-            self.window.monster_catalog = catalog
-
-        events = tick_monster_eggs(state.values, species_by_id=catalog.species, steps=max(1, int(steps)))
-        console_log = getattr(self.window, "console_log", None)
-        if not callable(console_log):
-            return
-        terms = self._battle_terms()
-        for event in events:
-            display_name = str(event.species_id).replace("_", " ").replace("-", " ").title()
-            console_log(terms.format_egg_hatched(name=display_name))
+        for listener in self.walk_listeners:
+            listener(state.values, float(distance_px))
 
     # ------------------------------------------------------------------
     # Persistence helpers

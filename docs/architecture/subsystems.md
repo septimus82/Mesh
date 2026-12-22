@@ -51,7 +51,7 @@ lives and who owns each decision.
   `engine.paths.get_content_roots`, `engine.paths.on_project_changed`, `engine.repo_root.get_repo_root` (alias),
   `engine.repo_root.project_of` (alias), `engine.config.load_config`.
 - **Depends on:** `infra`. Upward today: state_save 3, runtime 1 (T2a); entities 2, authoring 1, hd2d 1 (T2c, T3f);
-  environment 1 (T3b); monster 1 (TD4). T3f removed `engine.singletons`' reads and resets of four other modules' caches
+  environment 1 (T3b). T3f removed `engine.singletons`' reads and resets of four other modules' caches
   (behaviours_events 3, legacy_editor 1): it resets only what it owns, the RNG and the log-once memory.
 - **Known split ownership:**
   - Which project: one rule, `engine.project_context` (T2a-1). Its precedence is in its docstring: an explicit folder,
@@ -338,7 +338,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Entity-level `sprite_sheet` / `animations` (`engine.animation.AnimationFactory`) beside the `Animator` behaviour | `entities` | 3 | Keep; no migration in TD4 (the first game's content uses the same keys) |
 | Per-behaviour `validate_*_config` functions, of which production calls only `engine.behaviours.particle_emitter.validate_particle_emitter_config` | `behaviours_events` | 5 | Defer |
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
-| Monster code in the core runtime (`engine.game`, `engine.game_state_controller`, `engine.project_scaffold`, `engine.game_runtime.input_dispatch`, `engine.console_controller`) | `runtime`, `state_save`, `project_content`, `input`, `console` | 3 | Move it behind one registration call (owner D5) |
+| Monster code in the core runtime (`engine.game`, `engine.game_runtime.input_dispatch`, `engine.console_controller`; `engine.game_state_controller` and `engine.project_scaffold` moved out in TD4-G1) | `runtime`, `input`, `console` | 3 | Move it behind the one registration call, `engine.monster.extension.install_monster_extension` (owner D5; TD4-G2) |
 | `tooling/build_game.py` and `MeshGame.spec` | not shipped | 4 | Delete (group F) |
 | Other unreferenced code, for example `engine.tooling.replay_suite._check_expectations`, `engine.editor_prefab_variant_ops.resolve_prefab_base`, parts of `engine.arcade_fallback` and `engine.physics_model` | several | 4 | Delete per subsystem (group G) |
 | `engine.ui_overlays` holds game UI and editor UI | `ui`, `legacy_editor` | 1; 3 | No move (the first game imports game-UI modules by these paths); cut the import edges instead |
@@ -435,7 +435,7 @@ row when Studio gains the feature.
   `engine.save_runtime.payloads` (a slot's payload is built by `build_slot_payload` and restored by
   `apply_loaded_payload`). Called from outside: `engine.game_state_controller.GameStateController`,
   `engine.game_state_controller.reset_session`, `engine.save_manager.SaveManager`.
-- **Depends on:** `hd2d` and below. Upward today: runtime 5 (T2a), monster 3 (TD4).
+- **Depends on:** `hd2d` and below. Upward today: runtime 5 (T2a).
 - **Known split ownership:** the session is partly window attributes: 13 `_mesh_*` names cleared by
   `reset_session`, 63 in all. A `SessionState` object was deferred to TD4 (owner decision 2026-12-17): the unmodified
   TD2 tests assert the old names on stub windows (`test_save_store_d2`, `test_session_reset`,
@@ -617,9 +617,14 @@ row when Studio gains the feature.
 
 - **Owns:** the monster-battle game, content inside the engine. It is an engine tester; the content is throwaway.
 - **Start here:** `engine.monster`, `engine.monster.battle_mode`. Battle wording:
-  `engine.monster.battle_terms.BattleTerms`.
+  `engine.monster.battle_terms.BattleTerms`. How the game hooks into a `GameWindow`:
+  `engine.monster.extension.install_monster_extension`, the one call `GameWindow.__init__` makes (owner D5, TD4 Q7a); it
+  registers the egg steps as a walk listener on `game_state_controller.walk_listeners`. No plugin framework.
 - **Depends on:** `behaviours_events` and below. Upward today: ui 3 (TD4).
-- **Known split ownership:** monster code also sits in `engine.game` and `engine.game_state_controller` (TD4, O5).
+- **Known split ownership:** the battle methods, debug-battle starters and their keys still sit in `engine.game`,
+  `engine.game_runtime.input_dispatch` and `engine.console_controller` (TD4-G2). `engine.game_state_controller` and
+  `engine.project_scaffold` import no `engine.monster` (TD4-G1; rule `state-scaffold-no-monster` in
+  tests/test_layer_boundaries.py); the monster template's files are listed as data in the scaffold.
 
 ## Developer console (`console`)
 

@@ -93,6 +93,9 @@ def ensure_starter_files(root: Path) -> None:
                 continue
             _copy_engine_asset(rel_path, Path(root))
 
+# The monster template's files, as data: the scaffold doesn't import the monster game (TD4-G1). The audio is
+# engine.monster.battle_audio.default_battle_audio_asset_paths(); tests/test_project_scaffold_contract.py fails if a
+# path it lists isn't copied.
 _MONSTER_STARTER_FILES = (
     "assets/data/monster_species.json",
     "assets/data/monster_moves.json",
@@ -100,6 +103,14 @@ _MONSTER_STARTER_FILES = (
     "assets/sprites/sproutling.png",
     "assets/sprites/shelltide.png",
     "assets/sprites/animated_player.png",
+    "assets/music/dungeon_theme.wav",
+    "assets/sounds/attack.wav",
+    "assets/sounds/die.wav",
+    "assets/sounds/hit.wav",
+    "assets/sounds/ui_click.wav",
+    "assets/sounds/ui_close.wav",
+    "assets/sounds/ui_hover.wav",
+    "assets/sounds/ui_open.wav",
 )
 
 
@@ -158,19 +169,6 @@ def _engine_input_bindings() -> dict[str, Any]:
         return {}
     bindings = data.get("input_bindings") if isinstance(data, dict) else None
     return dict(bindings) if isinstance(bindings, dict) else {}
-
-
-def _copy_monster_starter_pack(root: Path) -> None:
-    from .monster.battle_audio import default_battle_audio_asset_paths
-
-    copied: set[str] = set()
-    for rel_path in _MONSTER_STARTER_FILES:
-        _copy_engine_asset(rel_path, root)
-        copied.add(rel_path)
-    for rel_path in default_battle_audio_asset_paths():
-        if rel_path in copied:
-            continue
-        _copy_engine_asset(rel_path, root)
 
 
 def create_project(root: Path, name: str, template_id: str = "blank") -> None:
@@ -248,6 +246,7 @@ def create_project(root: Path, name: str, template_id: str = "blank") -> None:
         _copy_engine_asset(rel_path, root)
     # The monster game was a test project; only its own template ships its data.
     if template_id == "monster":
-        _copy_monster_starter_pack(root)
+        for rel_path in _MONSTER_STARTER_FILES:
+            _copy_engine_asset(rel_path, root)
 
     _LOG.info("Project created successfully.")
