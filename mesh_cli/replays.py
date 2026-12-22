@@ -47,13 +47,16 @@ _PREVIEW_ITEMS = 3
 # 38th smallest, so it ignores the 2 slowest ticks: an isolated stall cannot fail the budget, while a sustained
 # slowdown (more than 5% of ticks over budget) still does. Below 20 samples p95 is simply the max.
 MIN_TICK_SAMPLES = 40
+PLATFORM_NOT_ENFORCED = "budget enforcement disabled on this platform"
+CAMPAIGN_NOT_ENFORCED = "not enforced: campaign timings are report only until their limits are set (TD4 Q10)"
 
 
 @dataclass(frozen=True, slots=True)
 class ReplayBudgets:
     max_total_ms: float | None = None
     max_tick_ms_p95: float | None = None
-    max_tick_ms_max: float | None = None
+    max_tick_ms_max: float | None = None  # on the clock
+    max_tick_cpu_ms_max: float | None = None  # processor time, all threads (TD4 Q10)
 
     def to_dict(self) -> dict[str, float]:
         payload: dict[str, float] = {}
@@ -63,6 +66,8 @@ class ReplayBudgets:
             payload["max_tick_ms_p95"] = self.max_tick_ms_p95
         if self.max_tick_ms_max is not None:
             payload["max_tick_ms_max"] = self.max_tick_ms_max
+        if self.max_tick_cpu_ms_max is not None:
+            payload["max_tick_cpu_ms_max"] = self.max_tick_cpu_ms_max
         return payload
 
 
@@ -487,8 +492,9 @@ def _run_campaign_case(*, case: ReplaySuiteCase, case_out_dir: Path, seed: int) 
         seed_ignored = True
         script_payload = load_campaign_script_from_path(case.script_path)
 
-        run_1 = run_campaign_replay(script_payload)
-        run_2 = run_campaign_replay(script_payload)
+        with episode_commands._host_heap_frozen():  # (timed as the episodes are: no collection of the host's old heap)
+            run_1 = run_campaign_replay(script_payload)
+            run_2 = run_campaign_replay(script_payload)
 
         trace_1 = run_1.to_trace_dict()
         trace_2 = run_2.to_trace_dict()
@@ -570,8 +576,19 @@ def _run_campaign_case(*, case: ReplaySuiteCase, case_out_dir: Path, seed: int) 
             trailing_newline=True,
         )
 
-        # Stable timing payload for budget checks.
-        tick_ms_list = [0.0 for _ in digest_items]
+        timing_1, timing_2 = _campaign_timing(run_1.ticks), _campaign_timing(run_2.ticks)
+        pooled = episode_commands.pooled_timing_summary(
+            [timing_1["tick_ms_list"], timing_2["tick_ms_list"]],
+            min_samples=MIN_TICK_SAMPLES,
+            tick_details=[run_1.ticks, run_2.ticks],
+        )
+        write_json_atomic(
+            case_out_dir / "timings.json",
+            {"schema_version": 1, "timing": {**timing_1, "tick_ms_p95": pooled["tick_ms_p95"], "pooled": pooled}},
+            indent=2,
+            sort_keys=True,
+            trailing_newline=True,
+        )
         replay_report = {
             "schema_version": 1,
             "ok": overall_ok,
@@ -588,14 +605,7 @@ def _run_campaign_case(*, case: ReplaySuiteCase, case_out_dir: Path, seed: int) 
                 "snapshot_count": len(run_1.milestone_log),
                 "save_actions": 0,
                 "restore_actions": 0,
-                "timing": {
-                    "total_ms": 0.0,
-                    "tick_ms_count": len(tick_ms_list),
-                    "tick_ms_list": tick_ms_list,
-                    "tick_ms_p50": 0.0,
-                    "tick_ms_p95": 0.0,
-                    "tick_ms_max": 0.0,
-                },
+                "timing": timing_1,
             },
             "run_2": {
                 "ok": bool(diff.get("identical")),
@@ -605,14 +615,7 @@ def _run_campaign_case(*, case: ReplaySuiteCase, case_out_dir: Path, seed: int) 
                 "snapshot_count": len(run_2.milestone_log),
                 "save_actions": 0,
                 "restore_actions": 0,
-                "timing": {
-                    "total_ms": 0.0,
-                    "tick_ms_count": 0,
-                    "tick_ms_list": [],
-                    "tick_ms_p50": 0.0,
-                    "tick_ms_p95": 0.0,
-                    "tick_ms_max": 0.0,
-                },
+                "timing": timing_2,
             },
             "artifacts": {
                 "report_json": "replay_report.json",
@@ -620,6 +623,7 @@ def _run_campaign_case(*, case: ReplaySuiteCase, case_out_dir: Path, seed: int) 
                 "events_ndjson": "events.ndjson",
                 "digests_json": "digests.json",
                 "final_state_bundle_json": "final_state_bundle.json",
+                "timings_json": "timings.json",
                 "campaign_run_1_trace_json": "run_1_digest_trace.json",
                 "campaign_run_2_trace_json": "run_2_digest_trace.json",
                 "campaign_diff_json": "digest_diff.json",
@@ -641,6 +645,20 @@ def _run_campaign_case(*, case: ReplaySuiteCase, case_out_dir: Path, seed: int) 
         return 0 if overall_ok else 1
     except Exception:
         return 1
+
+
+def _campaign_timing(ticks: list[dict[str, Any]]) -> dict[str, Any]:
+    tick_ms_list = [float(tick["ms"]) for tick in ticks]
+    percentile = episode_commands._compute_percentile_ms
+    return {
+        "total_ms": _round_ms(sum(tick_ms_list)),
+        "tick_ms_count": len(tick_ms_list),
+        "tick_ms_list": tick_ms_list,
+        "tick_ms_p50": percentile(tick_ms_list, 0.50),
+        "tick_ms_p95": percentile(tick_ms_list, 0.95),
+        "tick_ms_max": max(tick_ms_list, default=0.0),
+        **episode_commands.tick_cpu_timing(ticks),
+    }
 
 
 def _format_campaign_replay_report_text(report: dict[str, Any]) -> str:
@@ -736,7 +754,8 @@ def _run_suite_case(
     budget_result = _evaluate_case_budget(
         budgets=case.budgets,
         performance=actual.get("performance", {}),
-        enforce_budgets=enforce_budgets,
+        enforce_budgets=enforce_budgets and case.mode != "campaign",
+        not_enforced_reason=CAMPAIGN_NOT_ENFORCED if case.mode == "campaign" else PLATFORM_NOT_ENFORCED,
     )
     case_report["budget"] = budget_result
     if budget_result.get("skipped"):
@@ -1041,6 +1060,8 @@ def _extract_performance_metrics(timing_payload: dict[str, Any]) -> dict[str, An
         "tick_ms_p50": tick_ms_p50,
         "tick_ms_p95": tick_ms_p95,
         "tick_ms_max": tick_ms_max,
+        "tick_cpu_ms_max": _number_from_payload(timing_payload, "tick_cpu_ms_max"),
+        "busiest_ticks": timing_payload.get("busiest_ticks") or [],
     }
     pooled = timing_payload.get("pooled")
     if isinstance(pooled, dict):
@@ -1049,7 +1070,7 @@ def _extract_performance_metrics(timing_payload: dict[str, Any]) -> dict[str, An
 
 
 def _ticks_over_threshold(performance: Any, threshold: float) -> list[dict[str, Any]]:
-    """#612 (report-only): which execution (1 = canonical, whose max is the judged ``tick_ms_max``) and tick went over.
+    """#612 (report-only): which execution (1 = canonical, whose max is ``tick_ms_max``) and tick went over on the clock.
 
     Drawn from each execution's 3 slowest ticks, so it lists at most 3 per execution.
     """
@@ -1070,6 +1091,7 @@ def _evaluate_case_budget(
     budgets: ReplayBudgets | None,
     performance: Any,
     enforce_budgets: bool,
+    not_enforced_reason: str = PLATFORM_NOT_ENFORCED,
 ) -> dict[str, Any]:
     if budgets is None:
         return {
@@ -1088,16 +1110,18 @@ def _evaluate_case_budget(
         observed["total_ms"] = _number_from_payload(performance, "total_ms")
         observed["tick_ms_p95"] = _number_from_payload(performance, "tick_ms_p95")
         observed["tick_ms_max"] = _number_from_payload(performance, "tick_ms_max")
+        observed["tick_cpu_ms_max"] = _number_from_payload(performance, "tick_cpu_ms_max")
     else:
         observed["total_ms"] = None
         observed["tick_ms_p95"] = None
         observed["tick_ms_max"] = None
+        observed["tick_cpu_ms_max"] = None
 
     if not enforce_budgets:
         return {
             "ok": True,
             "skipped": True,
-            "reason": "budget enforcement disabled on this platform",
+            "reason": not_enforced_reason,
             "enforced": False,
             "limits": limits,
             "observed": observed,
@@ -1108,6 +1132,7 @@ def _evaluate_case_budget(
         ("total_ms", "max_total_ms", observed.get("total_ms"), budgets.max_total_ms),
         ("tick_ms_p95", "max_tick_ms_p95", observed.get("tick_ms_p95"), budgets.max_tick_ms_p95),
         ("tick_ms_max", "max_tick_ms_max", observed.get("tick_ms_max"), budgets.max_tick_ms_max),
+        ("tick_cpu_ms_max", "max_tick_cpu_ms_max", observed.get("tick_cpu_ms_max"), budgets.max_tick_cpu_ms_max),
     ]
     violations: list[dict[str, Any]] = []
     for metric_name, limit_name, observed_value, limit_value in comparisons:
@@ -1132,8 +1157,15 @@ def _evaluate_case_budget(
             }
             if metric_name.startswith("tick_ms_"):
                 violation["ticks_over_threshold"] = _ticks_over_threshold(performance, limit_value)
+            elif metric_name == "tick_cpu_ms_max":
+                violation["ticks_over_threshold"] = [
+                    {"execution": 1, **tick}
+                    for tick in performance.get("busiest_ticks") or []
+                    if tick["cpu_ms"] > limit_value
+                ]
             violations.append(violation)
 
+    cpu_limit = budgets.max_tick_cpu_ms_max
     return {
         "ok": not violations,
         "skipped": False,
@@ -1142,6 +1174,8 @@ def _evaluate_case_budget(
         "limits": limits,
         "observed": observed,
         "violations": violations,
+        # Report only: ticks over the CPU limit on the clock. One with little CPU time was a stall: it waited.
+        "slow_on_clock": _ticks_over_threshold(performance, cpu_limit) if cpu_limit is not None else [],
     }
 
 
@@ -1298,13 +1332,15 @@ def _parse_case_budgets(raw: Any, *, index: int) -> ReplayBudgets | None:
     max_total_ms = _parse_budget_number(raw, "max_total_ms", index=index)
     max_tick_ms_p95 = _parse_budget_number(raw, "max_tick_ms_p95", index=index)
     max_tick_ms_max = _parse_budget_number(raw, "max_tick_ms_max", index=index)
+    max_tick_cpu_ms_max = _parse_budget_number(raw, "max_tick_cpu_ms_max", index=index)
 
-    if max_total_ms is None and max_tick_ms_p95 is None and max_tick_ms_max is None:
+    if max_total_ms is None and max_tick_ms_p95 is None and max_tick_ms_max is None and max_tick_cpu_ms_max is None:
         raise ValueError(f"suite[{index}].budgets must define at least one threshold")
     return ReplayBudgets(
         max_total_ms=max_total_ms,
         max_tick_ms_p95=max_tick_ms_p95,
         max_tick_ms_max=max_tick_ms_max,
+        max_tick_cpu_ms_max=max_tick_cpu_ms_max,
     )
 
 
@@ -1479,7 +1515,8 @@ def _format_suite_report_text(report: dict[str, Any]) -> str:
             lines.append(
                 f"- {case_id} [{mode}]: OK "
                 f"(events={counts.get('event_count')} digests={counts.get('world_digest_count')} "
-                f"snapshots={counts.get('snapshot_count')} total_ms={perf.get('total_ms')} p95_ms={perf.get('tick_ms_p95')} max_ms={perf.get('tick_ms_max')})"
+                f"snapshots={counts.get('snapshot_count')} total_ms={perf.get('total_ms')} p95_ms={perf.get('tick_ms_p95')} max_ms={perf.get('tick_ms_max')} "
+                f"max_cpu_ms={perf.get('tick_cpu_ms_max')})"
             )
             if budget.get("skipped"):
                 lines.append(f"  * budget: SKIPPED ({budget.get('reason')})")
@@ -1506,6 +1543,11 @@ def _format_suite_report_text(report: dict[str, Any]) -> str:
                             f"at +{tick.get('start_ms')} ms (cpu {tick.get('cpu_ms')} ms, gc {tick.get('gc_ms')} ms, "
                             f"imports {tick.get('modules_imported')}, phases {tick.get('phases_ms')})"
                         )
+        for tick in budget.get("slow_on_clock") or []:
+            lines.append(
+                f"  * slow on the clock (report only): execution {tick.get('execution')} tick {tick.get('tick')}: "
+                f"{tick.get('ms')} ms, {tick.get('cpu_ms')} ms of it CPU"
+            )
     lines.append("")
     return "\n".join(lines) + "\n"
 

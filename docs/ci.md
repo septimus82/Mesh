@@ -83,9 +83,10 @@ reviewed refresh: `python -m mesh_cli replays update-golden --suite replays/suit
 
 Replay timing record (TD4 P0a, report only): after the suite, and after each `pytest` shard (ep05's budget test,
 `tests/test_replay_tick_sample_pooling.py`, the replay budget Windows runs), `tooling/replay_timing_record.py` writes
-each case's tick p95, max and total, next to its budget, to the job summary and a 90-day `replay-timing-*` artifact,
-pass or fail. It reads only numbers already measured, and its steps are `continue-on-error`: it never fails a job, and
-it changes no budget.
+each case's tick p95, largest CPU time and total, next to its budget, and its slowest tick on the clock, to the job summary
+and a 90-day `replay-timing-*-attempt-<n>` artifact, pass or fail; a re-run keeps the failed attempt's. A case whose limits
+aren't judged (the campaigns, `docs/replay_suite.md`) says "not enforced". It reads only numbers already measured, and its steps
+are `continue-on-error`: it never fails a job, and it changes no budget.
 
 ## Baseline Growth (every PR and push)
 
