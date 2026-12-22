@@ -82,9 +82,12 @@ RULES = (
          STUDIO + LEGACY_EDITOR + MCP + CLI + ENGINE_TOOLING, True),
     Rule("core-no-net", "runtime/core must not import mesh_net", ("engine", "engine.*"), NET, True, NOT_CORE),
     Rule("core-no-mcp", "runtime/core must not import MCP", ("engine", "engine.*"), MCP, True, NOT_CORE),
-    # TD4-G1 (D5): the monster game hooks in through engine.monster.extension, not from these modules.
-    Rule("state-scaffold-no-monster", "game state and the project scaffold must not import the monster game",
-         ("engine.game_state_controller", "engine.project_scaffold"), ("engine.monster*",), True),
+    # TD4-G1/G2 (D5): the monster game hooks in through engine.monster.extension, not from these modules; the GameWindow's
+    # one lazy install call is the only edge (ALLOWED_LAZY_EDGES).
+    Rule("core-hosts-no-monster", "the game window, its key dispatch and console, game state and the project scaffold "
+         "must not import the monster game",
+         ("engine.game", "engine.game_runtime.input_dispatch", "engine.console_controller",
+          "engine.game_state_controller", "engine.project_scaffold"), ("engine.monster*",), True),
 )
 
 # Today's violations: (rule, importer, imported) -> reason. Fix one, then delete its line here (a stale line fails).
@@ -118,6 +121,8 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
 }
 _INPUT = "A-11: the capture router reaches the legacy editor's input"
 ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
+    ("core-hosts-no-monster", "engine.game", "engine.monster.extension"):
+        "D5 (TD4-G1/G2): GameWindow.__init__ installs the monster game, its one registration call",
     ("core-no-studio", "engine.game_launch", "engine.studio"): "A-21: the launcher opens Studio, only when asked",
     **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.{m}"): _UI_DISPATCHER for m in (
         "ui_overlays.context_menu_overlay", "ui_overlays.menu_bar_overlay", "ui_overlays.editor_feedback_overlay",

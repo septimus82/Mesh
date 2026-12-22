@@ -29,6 +29,9 @@ class ConsoleController:
         self.history: list[str] = []
         self.history_index: int | None = None
         self._hotkeys_banner_logged: bool = False
+        # Hotkey help lines a game extension adds (the monster game's debug keys, TD4-G2): (the line they follow,
+        # key, what it does); each goes after the last line of that key, else at the end.
+        self.extension_hotkeys: list[tuple[str, str, str]] = []
 
     def toggle(self) -> None:
         from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
@@ -360,7 +363,7 @@ class ConsoleController:
             ),
             (
                 "hotkeys",
-                [
+                self._with_extension_hotkeys([
                     ("F1 / ` / Insert", "Toggle console"),
                     ("Ctrl+F1", "Toggle command palette (debug)"),
                     ("F2", "Toggle capture mode (debug)"),
@@ -372,12 +375,9 @@ class ConsoleController:
                     ("F5", "Quick save (debug)"),
                     ("F6", "Quick load (debug)"),
                     ("F2", "Toggle encounter debug overlay"),
-                    ("F7", "Start debug trainer monster battle (debug)"),
-                    ("F8", "Start debug companion monster battle (debug)"),
                     ("F9", "Quick load (copies the player position in debug mode)"),
                     ("Ctrl+Shift+F9", "Toggle render batching (debug HUD, developer launches)"),
                     ("F11", "Toggle tile paint mode (debug)"),
-                    ("F12", "Start debug wild monster battle (debug)"),
                     ("Ctrl+F12", "Toggle selection lock (debug mode)"),
                     ("Esc", "Toggle settings overlay"),
                     ("Q", "Toggle quest log"),
@@ -386,9 +386,16 @@ class ConsoleController:
                     ("V", "Toggle variant picker"),
                     ("PgUp/PgDn/Home/End", "Scroll console"),
                     ("Up/Down", "Navigate console history"),
-                ],
+                ]),
             ),
         ]
+
+    def _with_extension_hotkeys(self, hotkeys: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        for after, key, what in self.extension_hotkeys:
+            keys = [name for name, _ in hotkeys]
+            at = len(keys) - keys[::-1].index(after) if after in keys else len(keys)
+            hotkeys.insert(at, (key, what))
+        return hotkeys
 
     def _help(self) -> None:
         """Print a short help reference for the dev console."""

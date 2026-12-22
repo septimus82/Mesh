@@ -5,7 +5,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from engine.game import GameWindow
 from engine.game_state_controller import GameStateController
 from engine.monster.companion_mind import (
     FLEE,
@@ -14,6 +13,7 @@ from engine.monster.companion_mind import (
     scold,
     score_behaviors,
 )
+from engine.monster.extension import start_debug_companion_monster_battle
 from tests._typing import as_any
 
 pytestmark = pytest.mark.fast
@@ -40,7 +40,7 @@ def _debug_companion_window() -> types.SimpleNamespace:
 def test_fresh_f8_starter_mind_is_bonded_and_wont_flee_at_low_hp() -> None:
     window = _debug_companion_window()
 
-    GameWindow.start_debug_companion_monster_battle(as_any(window))
+    start_debug_companion_monster_battle(as_any(window))
 
     mind = window._captured_battle_kwargs["companion_mind"]
     assert (mind.trust + mind.bond) / 2.0 >= FLEE_RELATIONSHIP_THRESHOLD
@@ -51,7 +51,7 @@ def test_fresh_f8_starter_mind_is_bonded_and_wont_flee_at_low_hp() -> None:
 def test_scolded_f8_starter_becomes_flee_eligible_at_low_hp() -> None:
     window = _debug_companion_window()
 
-    GameWindow.start_debug_companion_monster_battle(as_any(window))
+    start_debug_companion_monster_battle(as_any(window))
 
     mind = window._captured_battle_kwargs["companion_mind"]
     for _ in range(5):

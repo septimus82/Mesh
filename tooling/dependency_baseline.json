@@ -1096,21 +1096,6 @@
    "engine.editor_ui_layer_stack_controller",
    "engine.entity_paint_mode"
   ],
-  "monster": [
-   "engine.monster",
-   "engine.monster.battle_audio",
-   "engine.monster.battle_controller",
-   "engine.monster.battle_mode",
-   "engine.monster.battle_model",
-   "engine.monster.battle_sound_cues",
-   "engine.monster.battle_sprite_view",
-   "engine.monster.battle_terms",
-   "engine.monster.capture",
-   "engine.monster.collection",
-   "engine.monster.companion_mind",
-   "engine.monster.data_load",
-   "engine.monster.progression",
-   "engine.monster.status"
-  ]
+  "monster": []
  }
 }

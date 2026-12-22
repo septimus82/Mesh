@@ -338,7 +338,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Entity-level `sprite_sheet` / `animations` (`engine.animation.AnimationFactory`) beside the `Animator` behaviour | `entities` | 3 | Keep; no migration in TD4 (the first game's content uses the same keys) |
 | Per-behaviour `validate_*_config` functions, of which production calls only `engine.behaviours.particle_emitter.validate_particle_emitter_config` | `behaviours_events` | 5 | Defer |
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
-| Monster code in the core runtime (`engine.game`, `engine.game_runtime.input_dispatch`, `engine.console_controller`; `engine.game_state_controller` and `engine.project_scaffold` moved out in TD4-G1) | `runtime`, `input`, `console` | 3 | Move it behind the one registration call, `engine.monster.extension.install_monster_extension` (owner D5; TD4-G2) |
+| Monster code in the core runtime: the debug-battle keys' four branches in `engine.game_runtime.input_dispatch` (the rest moved out: `engine.game_state_controller` and `engine.project_scaffold` in TD4-G1; `engine.game`'s battle methods, starters and battle mode, and `engine.console_controller`'s help lines, in TD4-G2) | `input` | 3 | Keep (owner, 2026-12-22: "keep keys, park the move"; a TD2 key test's stand-in window relies on them) |
 | `tooling/build_game.py` and `MeshGame.spec` | not shipped | 4 | Delete (group F) |
 | Other unreferenced code, for example `engine.tooling.replay_suite._check_expectations`, `engine.editor_prefab_variant_ops.resolve_prefab_base`, parts of `engine.arcade_fallback` and `engine.physics_model` | several | 4 | Delete per subsystem (group G) |
 | `engine.ui_overlays` holds game UI and editor UI | `ui`, `legacy_editor` | 1; 3 | No move (the first game imports game-UI modules by these paths); cut the import edges instead |
@@ -618,13 +618,17 @@ row when Studio gains the feature.
 - **Owns:** the monster-battle game, content inside the engine. It is an engine tester; the content is throwaway.
 - **Start here:** `engine.monster`, `engine.monster.battle_mode`. Battle wording:
   `engine.monster.battle_terms.BattleTerms`. How the game hooks into a `GameWindow`:
-  `engine.monster.extension.install_monster_extension`, the one call `GameWindow.__init__` makes (owner D5, TD4 Q7a); it
-  registers the egg steps as a walk listener on `game_state_controller.walk_listeners`. No plugin framework.
+  `engine.monster.extension.install_monster_extension`, the one call `GameWindow.__init__` makes (owner D5, TD4 Q7a). It
+  gives the window its battle mode (`monster_battle_mode`), the battle and party-view methods and the debug-battle
+  starters (`start_debug_*`), registers the egg steps as a walk listener on `game_state_controller.walk_listeners` and
+  adds the debug keys' lines to the console's hotkey help (`ConsoleController.extension_hotkeys`). No plugin framework.
 - **Depends on:** `behaviours_events` and below. Upward today: ui 3 (TD4).
-- **Known split ownership:** the battle methods, debug-battle starters and their keys still sit in `engine.game`,
-  `engine.game_runtime.input_dispatch` and `engine.console_controller` (TD4-G2). `engine.game_state_controller` and
-  `engine.project_scaffold` import no `engine.monster` (TD4-G1; rule `state-scaffold-no-monster` in
-  tests/test_layer_boundaries.py); the monster template's files are listed as data in the scaffold.
+- **Known split ownership:** the debug-battle keys (plain F12, plain F7, F8, Ctrl+M) are still dispatched in
+  `engine.game_runtime.input_dispatch`, by window method name (owner, 2026-12-22: kept there; a TD2 test relies on it).
+  `engine.game`, `engine.game_runtime.input_dispatch`, `engine.console_controller`, `engine.game_state_controller` and
+  `engine.project_scaffold` import no `engine.monster` but the GameWindow's one lazy install call (rule
+  `core-hosts-no-monster` in tests/test_layer_boundaries.py); `import engine.game` loads no monster module (TD4-P0b).
+  The monster template's files are listed as data in the scaffold.
 
 ## Developer console (`console`)
 
