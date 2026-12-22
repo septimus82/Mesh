@@ -146,7 +146,7 @@ def test_a_created_file_named_two_ways_is_gone_after_the_undo(root: Path) -> Non
     assert _tree(root) == before
 
 
-@pytest.mark.skipif(os.name == "nt", reason="making a file link needs a privilege on Windows")
+@pytest.mark.skipif(os.name == "nt", reason="a file link needs a privilege on Windows; the Linux lane runs this on Linux")
 def test_a_link_to_a_file_and_that_file_stay_two_entries(root: Path) -> None:
     """A plan's write replaces the link, not what it points to, so each has its own state from before the plan."""
     (root / "scenes/alias.json").symlink_to(root / CAVE)
@@ -157,7 +157,7 @@ def test_a_link_to_a_file_and_that_file_stay_two_entries(root: Path) -> None:
     assert _tree(root) == before
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows path length limit")
+@pytest.mark.skipif(os.name != "nt", reason="the Windows path length limit; the Windows lane runs this on Windows")
 def test_auto_wire_in_a_deep_project_doesnt_repeat_its_path_in_the_backup(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     deep = tmp_path / ("d" * max(1, 150 - len(str(tmp_path))))
