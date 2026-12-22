@@ -64,9 +64,10 @@ def test_every_member_is_an_attribute_of_the_real_window() -> None:
     os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
     reason="real-GPU window test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)",
 )
-def test_every_member_exists_on_a_freshly_built_game_window() -> None:
+def test_every_member_exists_on_a_freshly_built_game_window(monkeypatch: pytest.MonkeyPatch) -> None:
     from tests._b01_arena import close_window, make_window
 
+    monkeypatch.setenv("MESH_LEGACY_EDITOR", "1")  # (the editor's own members come with the editor: TD4-L-c)
     window: Any = make_window()
     try:
         missing = [name for name in _members() if not hasattr(window, name)]

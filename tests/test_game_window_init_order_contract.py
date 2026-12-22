@@ -79,7 +79,9 @@ def _build_window_with_editor_restore(editor_cls: type) -> GameWindow:
             stack.enter_context(patch(f"engine.game.{class_name}", return_value=SimpleNamespace()))
         for item in patches:
             stack.enter_context(item)
-        return GameWindow(800, 600, "Init Order", config=EngineConfig())
+        config = EngineConfig()
+        setattr(config, "_mesh_launch_mode", "editor")  # (only an editor launch makes the editor: TD4-L-c)
+        return GameWindow(800, 600, "Init Order", config=config)
 
 
 def test_editor_startup_restore_can_load_scene_mid_game_window_init(caplog) -> None:
