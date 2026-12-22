@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import engine.optional_arcade as optional_arcade
 
 from ..logging_tools import get_logger
-from ..ui_overlays.common import UIElement
+from ..ui_element import UIElement
 from .editor_gizmo_feedback import (
     GizmoFeedbackState,
     build_gizmo_feedback_lines,

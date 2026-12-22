@@ -12,9 +12,9 @@ from ..pathfinding import build_nav_grid_from_tilemap_instance
 from ..room_name_card import world_label
 from ..scene_entity_gating import entity_hidden_by_show_when
 from ..text_draw import TextCache, draw_text_cached
+from ..ui_element import _draw_rectangle_filled
 from . import game_theme
 from .combat_events import CombatEventOverlay
-from .common import _draw_rectangle_filled
 from .hud import HUD_GAP, _box
 
 MARGIN = 12.0  # from the window's right and bottom edges

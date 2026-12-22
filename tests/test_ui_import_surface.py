@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 
 def test_ui_overlay_class_identities_match_reexports() -> None:
     import engine.ui as ui
@@ -55,3 +57,20 @@ def test_ui_overlay_class_identities_match_reexports() -> None:
     assert ui.CommandPaletteOverlay is command_palette.CommandPaletteOverlay
     assert ui.format_command_palette_overlay_lines is command_palette.format_command_palette_overlay_lines
 
+
+@pytest.mark.fast
+def test_moved_ui_helpers_keep_their_old_names() -> None:
+    """TD4-L-b1: one definition each in engine.ui_element (and engine.config); engine.ui_overlays.common and engine.ui
+    name the same objects."""
+    import engine.config as config
+    import engine.ui as ui
+    import engine.ui_element as ui_element
+    import engine.ui_overlays.common as common
+
+    drawing = ("UIElement", "_draw_rectangle_filled", "_draw_tb_rectangle_outline", "_sprite_under_cursor")
+    for name in (*drawing, "_draw_tb_rectangle_filled"):
+        assert getattr(ui_element, name).__module__ == "engine.ui_element"
+        assert getattr(common, name) is getattr(ui_element, name), name
+    for name in drawing:
+        assert getattr(ui, name) is getattr(ui_element, name), name
+    assert common.load_config_json is ui.load_config_json is config.load_config_json

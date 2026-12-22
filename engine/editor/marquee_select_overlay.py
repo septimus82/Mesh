@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 import engine.optional_arcade as optional_arcade
 
 from ..logging_tools import get_logger
-from ..ui_overlays.common import UIElement
+from ..ui_element import UIElement
 from .selection_outline import RectF, rect_to_border_segments
 
 if TYPE_CHECKING:

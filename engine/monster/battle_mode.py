@@ -15,7 +15,7 @@ from engine.events import MeshEvent
 from engine.logging_tools import get_logger
 from engine.text_draw import TextCache, draw_text_cached
 from engine.ui.menu_toolkit import MenuStackOverlay, SelectableItem, SelectableListScreen
-from engine.ui_overlays.common import UIElement, _draw_tb_rectangle_filled, _draw_tb_rectangle_outline
+from engine.ui_element import UIElement, _draw_tb_rectangle_filled, _draw_tb_rectangle_outline
 from engine.window_pause import set_paused
 
 from .battle_audio import BattleAudioPlayback

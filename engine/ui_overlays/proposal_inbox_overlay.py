@@ -7,13 +7,8 @@ from typing import TYPE_CHECKING, Any
 import engine.optional_arcade as optional_arcade
 
 from ..text_draw import TextCache, draw_text_cached
-from .common import (
-    UIElement,
-    _draw_tb_rectangle_filled,
-    _draw_tb_rectangle_outline,
-    text_char_capacity_for_width,
-    truncate_text_to_char_limit,
-)
+from ..ui_element import UIElement, _draw_tb_rectangle_filled, _draw_tb_rectangle_outline
+from .common import text_char_capacity_for_width, truncate_text_to_char_limit
 from .theme import EDITOR_THEME
 
 if TYPE_CHECKING:  # pragma: no cover

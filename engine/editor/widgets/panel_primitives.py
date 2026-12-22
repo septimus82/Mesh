@@ -12,7 +12,8 @@ from typing import Callable, Sequence
 
 from engine.text_draw import TextCache, draw_text_cached, get_text_scale
 from engine.ui.widgets import DrawInstruction, LayoutResult, Rect
-from engine.ui_overlays.common import _draw_tb_rectangle_outline, _safe_truncate, draw_panel_bg
+from engine.ui_element import _draw_tb_rectangle_outline
+from engine.ui_overlays.common import _safe_truncate, draw_panel_bg
 
 Color = tuple[int, int, int, int]
 

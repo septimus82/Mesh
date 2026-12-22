@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 import engine.optional_arcade as optional_arcade
 
 from ..logging_tools import get_logger
-from ..ui_overlays.common import UIElement
+from ..ui_element import UIElement
 from .editor_hover_query import get_hovered_entity_id, get_hovered_entity_rect
 from .selection_outline import (
     STYLE_DUPLICATE,

@@ -606,7 +606,9 @@ row when Studio gains the feature.
 
 - **Owns:** the game's UI: HUD, menus, pause, dialogue, title screen, theme, player settings, dev overlays (perf,
   profiler, inspector, dev browser, the debug overlays).
-- **Start here:** `engine.ui_overlays.hud`, `engine.ui_overlays.pause_menu`, `engine.ui.menu_toolkit`. Called from
+- **Start here:** `engine.ui_overlays.hud`, `engine.ui_overlays.pause_menu`, `engine.ui.menu_toolkit`,
+  `engine.ui_element` (the `UIElement` base class and the rectangle helpers every overlay draws with, the legacy
+  editor's and the monster game's included; `engine.ui_overlays.common` still names them). Called from
   outside: `engine.ui_overlays.main_menu_overlay.MainMenuOverlay`, `engine.ui.menu_toolkit.MenuStackOverlay`.
 - **Depends on:** layer 8 and below. Upward today: legacy_editor 8 (TD4), runtime 6, studio 1 (T2a),
   cli_verify 2 (TD4).
@@ -614,6 +616,9 @@ row when Studio gains the feature.
   Game, Continue and the session reset are `engine.game_runtime.scene_flow` / `engine.projects` (T2a-2, T2a-3).
   `engine.ui_overlays` mixes game and legacy-editor overlays; the editor ones belong to
   `legacy_editor` (see the mapping notes), but the CI boundary rules still treat the whole package as the legacy editor.
+  So `engine.ui`'s re-exports of nine overlay modules stay allowlisted: six are the game's own UI; the legacy editor's
+  are `engine.ui_overlays.command_palette`, `engine.ui_overlays.editors` and
+  `engine.ui_overlays.hd2d_settings_panel_overlay` (TD4-L-b1).
 - **Do not:** miss the hidden imports: `engine/ui.py` sets `__path__` so `engine/ui/` is its subpackage, and
   `engine.ui_overlays.widgets` loads `engine/ui/widgets.py` by file path.
 

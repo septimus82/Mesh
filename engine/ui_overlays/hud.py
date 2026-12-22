@@ -9,13 +9,9 @@ import engine.optional_arcade as optional_arcade
 from ..hud_model import HudViewModel, build_hud_view_model, find_player, merge_event_histories
 from engine.swallowed_exceptions import _log_swallow
 from ..text_draw import TextCache, draw_text_cached, get_text_scale
+from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from ..ui_theme import UiStyle
 from . import game_theme
-from .common import (
-    UIElement,
-    _draw_tb_rectangle_outline,
-    _draw_rectangle_filled,
-)
 
 _HUD_PROVIDER_EXCEPTIONS: tuple[type[Exception], ...] = (
     AttributeError,

@@ -94,7 +94,10 @@ RULES = (
 # Today's violations: (rule, importer, imported) -> reason. Fix one, then delete its line here (a stale line fails).
 # ALLOWED_EDGES are module-level imports; ALLOWED_LAZY_EDGES (rules that enforce both levels) may only be lazy.
 _UI_DISPATCHER = "A-11: the GameWindow's UI dispatcher builds the legacy editor overlays"
-_UI = "A-11: engine.ui re-exports the legacy overlays"
+# TD4-L-b1 (master ruling, plan L22): these stay. engine.ui is where the game gets its own HUD, menus and dev overlays; they
+# live in engine.ui_overlays, which the pattern counts whole. Only _UI_EDITOR's three modules are the legacy editor's.
+_UI_GAME = "TD4 L22: not legacy-editor debt: the game's own UI, which lives in engine.ui_overlays"
+_UI_EDITOR = "A-11: engine.ui re-exports the legacy editor's overlay, which the GameWindow's UI dispatcher builds"
 ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-studio", "engine.authoring", "engine.studio_project"): "A-21: the UI-free Project model (misnamed)",
     ("core-no-studio", "engine.authoring_session", "engine.studio_project"): "A-21: the UI-free Project model",
@@ -107,11 +110,10 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
         "A-11: focus check asks the editor panels",
     ("core-no-editor", "engine.input_runtime.capture_key_router_handlers_ui", "engine.command_palette_controller"):
         "A-11: the key router opens the command palette",
-    ("core-no-editor", "engine.monster.battle_mode", "engine.ui_overlays.common"): "A-11: battle UI draws with overlay helpers",
-    ("core-no-editor", "engine.ui.menu_toolkit", "engine.ui_overlays.common"): _UI,
-    **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI for m in (
-        "command_palette", "common", "debug", "dev_browser", "editors", "golden_slice", "hd2d_settings_panel_overlay",
-        "hud", "inspector", "menus")},
+    **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_GAME for m in (
+        "debug", "dev_browser", "golden_slice", "hud", "inspector", "menus")},
+    **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_EDITOR for m in (
+        "command_palette", "editors", "hd2d_settings_panel_overlay")},
     **{("core-no-editor", "engine.game_parts.ui_dispatcher", f"engine.ui_overlays.{m}"): _UI_DISPATCHER for m in (
         "ai_chat_overlay", "asset_browser_overlay", "component_inspector_overlay", "damage_numbers",
         "debug_panels_overlay", "dialogue_editor_overlay", "editor_shell_overlay", "editor_status_bar_overlay",

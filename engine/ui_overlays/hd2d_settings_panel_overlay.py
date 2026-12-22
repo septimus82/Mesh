@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 from engine.swallowed_exceptions import _log_swallow
 
 from ..text_draw import TextCache, draw_text_cached
-from .common import UIElement, _draw_tb_rectangle_filled
+from ..ui_element import UIElement, _draw_tb_rectangle_filled
 
 if TYPE_CHECKING:
     from engine.game import GameWindow

@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 import engine.optional_arcade as optional_arcade
 
 from ..text_draw import TextCache
+from ..ui_element import UIElement, _draw_tb_rectangle_filled, _draw_tb_rectangle_outline
 from ..ui_text_cache import UiTextCache, draw_text
-from .common import UIElement, _draw_tb_rectangle_filled, _draw_tb_rectangle_outline
 from .providers import project_explorer_context_menu_provider
 from .theme import EDITOR_THEME
 

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import engine.optional_arcade as optional_arcade
 
 from .text_draw import TextCache, draw_text_cached
-from .ui_overlays.common import UIElement
+from .ui_element import UIElement
 
 if TYPE_CHECKING:
     from .game import GameWindow

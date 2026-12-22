@@ -9,11 +9,7 @@ from engine.swallowed_exceptions import _log_swallow
 from engine.window_pause import set_paused
 
 from ..text_draw import TextCache, draw_text_cached
-from .common import (
-    UIElement,
-    _draw_rectangle_filled,
-    _draw_tb_rectangle_outline,
-)
+from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from .widgets import DrawInstruction, Label, LayoutResult, Padding, Panel, Rect, Slider, Toggle, VStack, Widget
 
 if TYPE_CHECKING:  # pragma: no cover
