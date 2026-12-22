@@ -11,8 +11,8 @@ from engine.constants import (
     EVENT_QUEST_LOG_OPENED,
 )
 from engine.dpi_bootstrap import native_pixels_active
+from engine.quest_ui import _read_active_quest_entries
 from engine.swallowed_exceptions import _log_swallow
-from engine.ui import maybe_enqueue_lighting_toggle_tip
 from engine.window_pause import set_paused
 
 if TYPE_CHECKING:
@@ -125,6 +125,26 @@ def _toggle_character(window: BehaviourWindow) -> None:
     toggle = window.toggle_character_panel
     if callable(toggle):
         toggle()
+
+
+def maybe_enqueue_lighting_toggle_tip(
+    window: Any,
+    *,
+    seconds: float = 4.0,
+) -> bool:
+    """Enqueue a one-time hint about lighting toggles."""
+    # Check persistence (once per run)
+    store_attr = "_mesh_lighting_toggle_tip_seen"
+    if getattr(window, store_attr, False):
+        return False
+    setattr(window, store_attr, True)
+
+    hud = window.player_hud
+    enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
+    if callable(enqueue):
+        enqueue("Tip: F6 Shadow mask", seconds=float(seconds))
+        return True
+    return False
 
 
 def _toggle_shadowmask(window: BehaviourWindow) -> None:
@@ -315,4 +335,72 @@ def dispatch_action(window: BehaviourWindow, action_name: str) -> bool:
     if handler is None:
         return False
     handler(window)
+    return True
+
+
+def maybe_auto_open_quest_log(window: Any, quest_manager: Any = None) -> bool:
+    """
+    Auto-open the Quest Log once when the first quest becomes active.
+
+    Uses the same action dispatch path as pressing Q ("show_quests").
+    Persists the shown state via the game state's flags when available.
+    """
+    engine_config = window.engine_config
+    if not bool(getattr(engine_config, "auto_open_quest_log", False)):
+        return False
+
+    flag_name = "auto_opened_quest_log"
+    getter = window.get_flag
+    if callable(getter) and getter(flag_name, False):
+        return False
+    if getattr(window, "_mesh_auto_opened_quest_log", False):
+        return False
+
+    is_visible = getattr(window, "is_quest_log_visible", None)
+    if callable(is_visible) and is_visible():
+        setter = window.set_flag
+        if callable(setter):
+            setter(flag_name, True)
+        else:
+            setattr(window, "_mesh_auto_opened_quest_log", True)
+        return False
+
+    qm = quest_manager or window.quest_manager
+    if qm is None:
+        gs = window.game_state_controller
+        qm = getattr(gs, "quest_manager", None) if gs is not None else None
+
+    if qm is None:
+        return False
+
+    entries = _read_active_quest_entries(
+        qm,
+        once_key="ui_auto_open_quest_log",
+        context="Error reading active quests for auto-open",
+    )
+    if entries is None:
+        return False
+    if not isinstance(entries, list) or not entries:
+        return False
+
+    active_statuses = {"active", "in_progress", "started"}
+    has_active = False
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        status = str(entry.get("status") or "").strip().lower()
+        if status in active_statuses and not bool(entry.get("completed")):
+            has_active = True
+            break
+    if not has_active:
+        return False
+
+    if not dispatch_action(window, "show_quests"):
+        return False
+
+    setter = window.set_flag
+    if callable(setter):
+        setter(flag_name, True)
+    else:
+        setattr(window, "_mesh_auto_opened_quest_log", True)
     return True

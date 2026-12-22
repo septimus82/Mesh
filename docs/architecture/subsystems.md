@@ -614,6 +614,9 @@ row when Studio gains the feature.
   cli_verify 2 (TD4).
 - **Known split ownership:** the menus only show game flow: the project switch (`engine.projects.switch_project`), New
   Game, Continue and the session reset are `engine.game_runtime.scene_flow` / `engine.projects` (T2a-2, T2a-3).
+  The toast rules the frame tick and the actions call draw nothing and live outside the overlays (TD4-L-b1): the quest
+  and demo-objective toasts in `engine.quest_ui`, the quest log's auto-open and the F6 tip in
+  `engine.action_runtime.registry`; `engine.ui_overlays.hud` still names them.
   `engine.ui_overlays` mixes game and legacy-editor overlays; the editor ones belong to
   `legacy_editor` (see the mapping notes), but the CI boundary rules still treat the whole package as the legacy editor.
   So `engine.ui`'s re-exports of nine overlay modules stay allowlisted: six are the game's own UI; the legacy editor's

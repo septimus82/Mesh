@@ -5,10 +5,11 @@ from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 from engine import environment, scene_particles, sound_emitters, surface_fx
+from engine.action_runtime.registry import maybe_auto_open_quest_log
 from engine.game_runtime import defeat
 from engine.logging_tools import get_logger
+from engine.quest_ui import maybe_enqueue_demo_interior_hint, maybe_enqueue_quest_progress_toast
 from engine.swallowed_exceptions import _log_swallow, record_swallowed
-from engine.ui import maybe_auto_open_quest_log, maybe_enqueue_demo_interior_hint, maybe_enqueue_quest_progress_toast
 from engine.window_pause import set_paused
 
 if TYPE_CHECKING:
