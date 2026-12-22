@@ -37,9 +37,8 @@ _REPRESENTATIVE_MODULES: tuple[str, ...] = (
     "engine.editor.shortcut_resolver_model",
     "engine.editor.menu_bar_model",
     "engine.editor.problems_controller",
-    # Tooling shim
+    # Tooling
     "engine.tooling",
-    "engine.tooling.clipboard",
 )
 
 
