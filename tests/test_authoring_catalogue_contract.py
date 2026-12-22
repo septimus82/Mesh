@@ -72,7 +72,7 @@ _PLAN = {
     **dict.fromkeys(["PlanExecutor.execute", "PlanExecutor.undo_last", "BackupManager.start_backup",
                      "BackupManager.backup_file", "BackupManager.finish_backup", "BackupManager.restore_last_backup"],
                     "legacy: plan execution writes the files its plan names, with backups and its own undo"),
-    **dict.fromkeys(["PlanExecutor.records_allowed", "BackupManager.fingerprint"], READS),
+    **dict.fromkeys(["PlanExecutor.records_allowed", "BackupManager.fingerprint", "BackupManager.changed_files"], READS),
 }
 _SCENE_CLI = [
     "backgrounds._handle_scene_backgrounds_add_layer", "backgrounds._handle_scene_backgrounds_remove_layer",
