@@ -183,7 +183,7 @@
    "mesh_net.owed"
   ]
  ],
- "largest_import_cycle_with_packages": 34,
+ "largest_import_cycle_with_packages": 30,
  "import_cycles_with_packages": [
   [
    "engine.action_runtime",
@@ -195,7 +195,6 @@
    "engine.game_runtime.input_dispatch",
    "engine.game_runtime.scene_flow",
    "engine.game_runtime.tick",
-   "engine.game_state_controller",
    "engine.input_bindings",
    "engine.input_runtime",
    "engine.input_runtime.capture",
@@ -204,9 +203,6 @@
    "engine.input_runtime.capture_runtime",
    "engine.input_runtime.dispatch",
    "engine.interaction",
-   "engine.monster",
-   "engine.monster.battle_mode",
-   "engine.project_scaffold",
    "engine.projects",
    "engine.save_manager",
    "engine.savegame",

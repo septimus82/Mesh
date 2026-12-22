@@ -82,6 +82,9 @@ RULES = (
          STUDIO + LEGACY_EDITOR + MCP + CLI + ENGINE_TOOLING, True),
     Rule("core-no-net", "runtime/core must not import mesh_net", ("engine", "engine.*"), NET, True, NOT_CORE),
     Rule("core-no-mcp", "runtime/core must not import MCP", ("engine", "engine.*"), MCP, True, NOT_CORE),
+    # TD4-G1 (D5): the monster game hooks in through engine.monster.extension, not from these modules.
+    Rule("state-scaffold-no-monster", "game state and the project scaffold must not import the monster game",
+         ("engine.game_state_controller", "engine.project_scaffold"), ("engine.monster*",), True),
 )
 
 # Today's violations: (rule, importer, imported) -> reason. Fix one, then delete its line here (a stale line fails).

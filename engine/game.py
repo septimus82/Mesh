@@ -697,6 +697,9 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         self.game_over: bool = False
         self.monster_battle_mode = MonsterBattleMode(self)
         self.monster_battle_mode_active: bool = False
+        from engine.monster.extension import install_monster_extension  # noqa: PLC0415  # (import engine.game: no new monster module, TD4-P0b)
+
+        install_monster_extension(self)
         self.world_width: int | None = None
         self.world_height: int | None = None
         from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
