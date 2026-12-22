@@ -265,7 +265,7 @@ editor's route when it is active, the debug route when debug is on and the edito
   `engine.editor_controller.EditorModeController`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 10 (TD4: mostly `engine.tooling_runtime`).
 - **Known split ownership:** the ownership lock and the live-session bridge were moved out (T1a); their old paths here
-  are shims. The runtime, input, authoring, the CLI, UI and the public API import it 95 times (TD4, A-11).
+  are shims. The runtime, input, authoring, the CLI, UI and the public API import it 88 times (TD4, A-11).
 - **Window access (TD3-T2b-2):** every formerly loose `window` parameter here (the 37 already typed `GameWindow` stay) is an `engine.editor_window.EditorWindow`, a Protocol
   of the 90 `GameWindow` members these modules read or write (measured, not guessed; object members are typed `Any` for
   now). It is the editor's own view, not a shared interface: another subsystem gets its own, narrower one. It is
@@ -524,8 +524,12 @@ row when Studio gains the feature.
 - **Start here:** `engine.game_runtime.input_dispatch`, `engine.input_controller`, `engine.input_runtime.bindings`,
   `engine.input_runtime.capture_key_router_model`, `engine.input_hints` (the label shown for an action:
   `get_action_hint`). Called from outside: `engine.input_controller.InputController`, `engine.input.InputManager`.
-- **Depends on:** `behaviours_events` and below. Upward today: legacy_editor 21 (TD4), cli_verify 8 (TD4, T1c), runtime
-  1 (T2a).
+- **Depends on:** `behaviours_events` and below. Upward today: legacy_editor 15 (TD4: only the paint, select and palette
+  mode modules), cli_verify 8 (TD4, T1c), runtime 1 (T2a).
+- **How the legacy editor gets its input (TD4-L-b2):** the capture router imports no `engine.editor*` or
+  `engine.command_palette*` module. It asks and calls the window's `editor_controller`: `panels` (is a modal open),
+  `handle_input`, `on_text`, `handle_mouse_drag`, `handle_mouse_motion`, and `debug_command_palette`
+  (`engine.command_palette_controller.CommandPaletteInput`: the Ctrl+F1 palette's keys and text, editor open or not).
 - **Known split ownership:** 5 binding tables plus direct `key ==` branches in `engine.game_runtime.input_dispatch`,
   and Studio's own keys (B-02, not merged). The capture dev-tools live inside the input package. Action labels have a
   second rule: `engine.interaction.get_interact_next_hint` (`entities`) formats a rebound key's name itself. The

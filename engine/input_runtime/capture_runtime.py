@@ -201,33 +201,7 @@ def handle_mouse_scroll(controller: "InputController", x: float, y: float, scrol
 def handle_text(controller: "InputController", text: str) -> None:
     window = controller.window
     if bool(window.show_debug) and window.command_palette_enabled is True:
-        if bool(window.command_palette_prompt_active):
-            prompt_kind = str(window.command_palette_prompt_kind or "text").strip().lower()
-            attr = "command_palette_prompt_query" if prompt_kind == "pick" else "command_palette_prompt_text"
-            t = str(getattr(window, attr, "") or "")
-            for ch in str(text or ""):
-                if ch in ("\n", "\r"):
-                    continue
-                if ch.isprintable():
-                    t += ch
-            if len(t) > 200:
-                t = t[-200:]
-            setattr(window, attr, t)
-            if prompt_kind == "text":
-                window.command_palette_prompt_index = 0
-                from engine.command_palette_controller import handle_command_palette_prompt_text_changed  # noqa: PLC0415
-
-                handle_command_palette_prompt_text_changed(window)
-            return
-
-        q = str(window.command_palette_query or "")
-        for ch in str(text or ""):
-            if ch.isalnum() or ch == " ":
-                q += ch
-        if len(q) > 80:
-            q = q[-80:]
-        window.command_palette_query = q
-        window.command_palette_index = 0
+        window.editor_controller.debug_command_palette.handle_text(text)
         return
     if window.console_controller.active:
         # Filter out control characters (like backspace \x08) that might be sent
@@ -271,29 +245,7 @@ def handle_mouse_motion(controller: "InputController", x: float, y: float, dx: f
 
     editor_controller = controller.window.editor_controller
     if editor_controller is not None and getattr(editor_controller, "active", False):
-        from engine.editor_runtime.hover_detection import update_hover_state  # noqa: PLC0415
-        from engine.editor_runtime.input import handle_context_menu_motion, handle_menu_bar_motion  # noqa: PLC0415
-
-        handle_menu_bar_motion(editor_controller, x, y)
-        handle_context_menu_motion(editor_controller, x, y)
-
-        window_w = controller.window.width
-        window_h = controller.window.height
-        update_hover_state(editor_controller, x, y, window_w, window_h)
-
-        set_mouse_pos = getattr(editor_controller, "set_last_mouse_pos", None)
-        if callable(set_mouse_pos):
-            set_mouse_pos(x, y)
-
-        try:
-            from engine.editor.editor_cursor_apply import apply_editor_cursor  # noqa: PLC0415
-            get_kind = getattr(editor_controller, "get_cursor_hint_kind", None)
-            if callable(get_kind):
-                cursor_kind = str(get_kind(window_w, window_h) or "")
-                apply_editor_cursor(controller.window, cursor_kind or None)
-        except Exception:  # noqa: BLE001  # REASON: capture runtime fallback isolation
-            _log_swallow("CAPT-004", "engine/input_runtime/capture_runtime.py pass-only blanket swallow")
-            pass
+        editor_controller.handle_mouse_motion(x, y)
 
 
 def handle_mouse_drag(
