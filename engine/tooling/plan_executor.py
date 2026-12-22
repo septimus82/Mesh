@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -59,6 +61,8 @@ class BackupManager:
         can't tell: on Windows it calls ``k`` and the Kelvin sign equal, and NTFS doesn't. Nor can ``samefile``: two
         hard-linked names are two files once a plan writes one.) A file that isn't there keeps the name it was given. A
         link that is itself the file isn't followed: a plan's write replaces the link, not what it points to."""
+        if os.name == "nt":
+            path = Path(os.path.abspath(path))  # (Windows drops the dots and spaces a name ends in)
         return cls._from_here(path.parent.resolve() / path.name if path.is_symlink() else path.resolve())
 
     @staticmethod
@@ -86,7 +90,9 @@ class BackupManager:
             return
         dest = self._copy_of(self.current_backup_path, name)
         if os.path.lexists(dest):  # (another file's copy: a.json and A.json, two files in a case-sensitive folder)
-            name = str(Path("..", Path.cwd().resolve().name, name))  # (the same file, and its copy goes beside ``files``)
+            # The same file, and its copy goes beside ``files``. (The folder's name as it was opened: through a link,
+            # ``..`` goes to the link's folder.)
+            name = str(Path("..", Path.cwd().name, name))
             dest = self._copy_of(self.current_backup_path, name)
             if os.path.lexists(dest):
                 raise FileExistsError(f"'{name}' isn't written: the backup already has another file's copy in its place")
@@ -411,6 +417,8 @@ class PlanExecutor:
         self.backup_mgr = BackupManager()
         self.summary: PlanExecutionSummary = {"files_created": [], "files_modified": [], "actions_executed": 0}
         self.current_plan: Optional[Plan] = None
+        self._listed: Optional[set[str]] = None  # (AI-safe: the files meta.touches lists, by BackupManager._one_name)
+        self._ahead: Optional[dict[str, str]] = None  # (a look-ahead's writes, by the same name: _look_ahead)
 
     def _normalize_captured_path(self, path: Path) -> str:
         text = str(path)
@@ -430,7 +438,50 @@ class PlanExecutor:
             self._writer(path, content)
             return
 
+        name = BackupManager._one_name(path)
+        if self._listed is not None:
+            if name not in self._listed:  # (_look_ahead refuses it before anything is written; this is the backstop)
+                raise PermissionError(f"'{name}' isn't written: this AI-safe plan's meta.touches doesn't list it")
+            self._listed.add(BackupManager._from_here(path.parent.resolve() / path.name))  # (its letter case after this)
+        real = Path(name).name
+        if real.lower() != path.name.lower():  # (a short 8.3 name: writing it would make a second file of that name)
+            path = path.with_name(real)
         json_io.write_text_atomic(path, content, encoding="utf-8")
+
+    def _coming(self, path: Path) -> Optional[str]:
+        """What a look-ahead has written at ``path`` so far, or None (always None in a real run)."""
+        if self._ahead is None:
+            return None
+        name = BackupManager._one_name(path)
+        if name not in self._ahead and not os.path.lexists(path):
+            for other in self._ahead:  # (neither is there yet, so the file system can't say if they are one file)
+                if Path(other) == Path(name):
+                    raise ValueError(f"the plan names '{other}' and '{name}': use one spelling, since they may be one file")
+        return self._ahead.get(name)
+
+    def _read(self, path: Path, list_key: str | None = None) -> dict[str, Any]:
+        coming = self._coming(path)
+        return json_io.read_object(path, list_key) if coming is None else json.loads(coming)
+
+    def _there(self, path: Path) -> bool:
+        return self._coming(path) is not None or path.exists()
+
+    def _look_ahead(self, plan: Plan) -> None:
+        """Refuse an AI-safe plan, before anything is written, that would write a file its ``meta.touches`` doesn't list
+        or replace a room. The plan's own actions run on the real project, at the real paths, with their writes kept in
+        memory (``_ahead``), where the actions after them read them: so this is what the real run writes, auto-wire's
+        rooms too. No action deletes a file."""
+        ahead: dict[str, str] = {}
+        run = PlanExecutor(safe_paths_only=self.safe_paths_only, owner=self.owner,
+                           writer=lambda path, content: ahead.__setitem__(BackupManager._one_name(path), content))
+        run.current_plan, run._listed, run._ahead = plan, self._listed, ahead
+        with contextlib.redirect_stdout(io.StringIO()):
+            for action in plan.actions:
+                run._run_action(action)
+        unlisted = sorted(ahead.keys() - (self._listed or set()))
+        if unlisted:
+            raise ValueError("AI-safe apply refused, nothing was changed: the plan would also write files its "
+                             f"meta.touches doesn't list: {', '.join(unlisted)}. List them if they are meant to change.")
 
     def _dump_json(self, payload: Any) -> str:
         return json_io.dumps_stable(payload) + "\n"
@@ -444,6 +495,7 @@ class PlanExecutor:
         capture_mode = self._writer is not None
         self._captured_write_paths = set()
         self.captured_writes = []
+        self._listed = None
 
         # Enforce meta.touches for AI-safe plans
         if ai_safe:
@@ -457,6 +509,9 @@ class PlanExecutor:
             missing = sorted(list(targets - set(touches)))
             if missing:
                 raise ValueError(f"AI-safe apply requires plan.meta.touches to include all action targets. Missing: {missing}")
+            self._listed = {BackupManager._one_name(Path(entry)) for entry in touches if isinstance(entry, str)}
+            if not capture_mode:
+                self._look_ahead(plan)
 
         if not self.dry_run and not capture_mode:
             for target in sorted(self._collect_action_targets(plan)):  # (before its backup is begun, in _track_file's
@@ -657,8 +712,9 @@ class PlanExecutor:
         self._check_owned(path)
         self._check_safety(path)
         if not self.dry_run:
-            if self._writer is None:
+            if self._writer is None or self._ahead is not None:
                 self._check_records_here(path)
+            if self._writer is None:
                 self.backup_mgr.backup_file(path)
             if path.exists():
                 if str(path) not in self.summary["files_modified"]:
@@ -675,7 +731,7 @@ class PlanExecutor:
         if self._writer is None and not path.exists():
             path.mkdir(parents=True, exist_ok=True)
 
-        if not manifest.exists():
+        if not self._there(manifest):
             content = self._dump_json({
                 "id": args["id"],
                 "name": args["id"],
@@ -685,6 +741,9 @@ class PlanExecutor:
 
     def _create_scene(self, args: Dict[str, Any]):
         path = Path(args["path"])
+        if self._listed is not None and (os.path.lexists(path) or self._there(path)):
+            raise FileExistsError(f"the room '{path}' already exists, and an AI-safe plan can't replace it: give the new "
+                                  "room another name, or change the one that is there")
         self._track_file(path)
         if self._writer is None:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -702,7 +761,7 @@ class PlanExecutor:
         path = Path(args["scene_path"])
         self._track_file(path)
 
-        data = json_io.read_object(path)
+        data = self._read(path)
 
         role = args.get("role", "guard")
         template = scaffold.get_npc_template(role)
@@ -746,7 +805,7 @@ class PlanExecutor:
         if self._writer is None:
             path.parent.mkdir(parents=True, exist_ok=True)
 
-        data = json_io.read_object(path, "quests") if path.exists() else {"quests": []}
+        data = self._read(path, "quests") if self._there(path) else {"quests": []}
 
         if not any(q["id"] == args["id"] for q in data.get("quests", [])):
             data.setdefault("quests", []).append({
@@ -759,12 +818,12 @@ class PlanExecutor:
 
     def _wire_world(self, args: Dict[str, Any]):
         world_path = Path(args["world_path"])
-        if not world_path.exists():
+        if not self._there(world_path):
             print(f"Warning: World '{world_path}' not found, skipping wiring.")
             return
 
         self._track_file(world_path)
-        world = json_io.read_object(world_path)
+        world = self._read(world_path)
 
         scene_id = args["scene_id"]
         scene_path = normalize_scene_path(args["scene_path"])  # a world names scenes with '/', whatever the plan wrote
@@ -796,12 +855,12 @@ class PlanExecutor:
 
         if args.get("compact_only"):
             # Use shared logic
-            compacted = polish.generate_polished_scene_data(path)
+            compacted = polish.generate_polished_scene_data(path, self._coming(path))
             self._write_file(path, self._dump_json(compacted))
         else:
             # We need to polish (compact + validate) but using our writer.
             # 1. Generate data
-            compacted = polish.generate_polished_scene_data(path)
+            compacted = polish.generate_polished_scene_data(path, self._coming(path))
 
             # 2. Write (via seam)
             self._write_file(path, self._dump_json(compacted))
@@ -818,12 +877,14 @@ class PlanExecutor:
             # But wait, if we are not in dry run, we wrote the file (via _write_file -> path.write_text).
             # So we can validate.
 
-            if not self.dry_run:
+            if not self.dry_run and self._ahead is None:  # (a look-ahead has no file to validate; the sandbox did)
                 validator = UnifiedValidator(Path("."))
                 if not validator.validate_scene(path):
                     raise Exception("Polish validation failed")
 
     def _validate(self, args: Dict[str, Any]):
+        if self._ahead is not None:
+            return  # (writes nothing, and there is no file to validate yet)
         check_refs = args.get("check_refs", False)
         validator = UnifiedValidator(Path("."), strict_compact=False, check_refs=check_refs)
         if not validator.validate_scene(Path(args["scene_path"])):
@@ -835,7 +896,8 @@ class PlanExecutor:
         self._track_file(Path(world_path))
 
         # Pass our writer to the controller
-        controller = AutoWireController(world_path, writer=self._write_file)
+        controller = AutoWireController(world_path, writer=self._write_file,
+                                        ahead=self._coming if self._ahead is not None else None)
         controller.load()
 
         # Run dry-run first to see what needs changing
@@ -856,7 +918,7 @@ class PlanExecutor:
         path = Path(args["scene_path"])
         self._track_file(path)
 
-        data = json_io.read_object(path)
+        data = self._read(path)
 
         entities = data.setdefault("entities", [])
 
@@ -926,7 +988,7 @@ class PlanExecutor:
         path = Path(args["scene_path"])
         self._track_file(path)
 
-        data = json_io.read_object(path)
+        data = self._read(path)
 
         entities = data.setdefault("entities", [])
 
@@ -952,7 +1014,7 @@ class PlanExecutor:
         path = Path(args["scene_path"])
         self._track_file(path)
 
-        data = json_io.read_object(path)
+        data = self._read(path)
 
         npc_name = args["npc_name"]
         lines = args["lines"]
@@ -997,7 +1059,8 @@ class PlanExecutor:
             # Common path keys
             for key in ["path", "scene_path", "world_path"]:
                 if key in args and isinstance(args[key], str):
-                    targets.add(args[key].replace("\\", "/"))
+                    target = args[key].replace("\\", "/")
+                    targets.add(target.rstrip("/") + "/manifest.json" if action.type == "init_pack" else target)
 
             # Specific keys
             if action.type == "add_transition" and "target_scene" in args:
