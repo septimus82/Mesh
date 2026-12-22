@@ -67,57 +67,6 @@ def _parse_expect(expect: Any) -> tuple[ReplayExpectation | None, list[str]]:
     )
 
 
-def _check_expectations(final_state: dict[str, Any], expect: ReplayExpectation) -> list[str]:
-    errors: list[str] = []
-
-    flags_count = final_state.get("flags_count", 0)
-    flags_sample = final_state.get("flags_sample", [])
-    if not isinstance(flags_sample, list):
-        flags_sample = []
-
-    flags_true = [str(x) for x in flags_sample if str(x).strip()]
-    flags_set = set(flags_true)
-
-    # Best-effort guard: if the dump's sample is truncated, expectations may be unreliable.
-    try:
-        flags_count_int = int(flags_count)
-    except (TypeError, ValueError):
-        flags_count_int = 0
-
-    if flags_count_int > len(flags_true):
-        errors.append(
-            "flags_sample_limit too low to evaluate expectations (flags_sample is truncated)"
-        )
-        return errors
-
-    missing = sorted(set(expect.flags_has) - flags_set)
-    for flag in missing:
-        errors.append(f"Missing expected flag: {flag}")
-
-    present = sorted(set(expect.flags_lacks) & flags_set)
-    for flag in present:
-        errors.append(f"Unexpected flag present: {flag}")
-
-    if expect.gold_at_least is not None:
-        gold = final_state.get("gold", 0)
-        try:
-            gold_int = int(gold)
-        except (TypeError, ValueError):
-            gold_int = 0
-        if gold_int < expect.gold_at_least:
-            errors.append(f"Gold {gold_int} is less than expected minimum {expect.gold_at_least}")
-
-    if expect.last_zone_id is not None:
-        last_zone = final_state.get("last_zone_id", None)
-        last_zone_str = str(last_zone).strip() if last_zone is not None else None
-        if last_zone_str != expect.last_zone_id:
-            errors.append(
-                f"last_zone_id '{last_zone_str}' does not match expected '{expect.last_zone_id}'"
-            )
-
-    return errors
-
-
 def _collect_true_flags(window: Any) -> set[str]:
     gsc = getattr(window, "game_state_controller", None)
     state = getattr(gsc, "state", None) if gsc is not None else None
@@ -125,43 +74,6 @@ def _collect_true_flags(window: Any) -> set[str]:
     if not isinstance(flags, dict):
         return set()
     return {str(k) for k, v in flags.items() if bool(v) and str(k).strip()}
-
-
-def _check_expectations_against_window(
-    *,
-    window: Any,
-    final_state: dict[str, Any],
-    expect: ReplayExpectation,
-) -> list[str]:
-    errors: list[str] = []
-
-    flags_true = _collect_true_flags(window)
-    missing = sorted(set(expect.flags_has) - flags_true)
-    for flag in missing:
-        errors.append(f"Missing expected flag: {flag}")
-
-    present = sorted(set(expect.flags_lacks) & flags_true)
-    for flag in present:
-        errors.append(f"Unexpected flag present: {flag}")
-
-    if expect.gold_at_least is not None:
-        gold = final_state.get("gold", 0)
-        try:
-            gold_int = int(gold)
-        except (TypeError, ValueError):
-            gold_int = 0
-        if gold_int < expect.gold_at_least:
-            errors.append(f"Gold {gold_int} is less than expected minimum {expect.gold_at_least}")
-
-    if expect.last_zone_id is not None:
-        last_zone = final_state.get("last_zone_id", None)
-        last_zone_str = str(last_zone).strip() if last_zone is not None else None
-        if last_zone_str != expect.last_zone_id:
-            errors.append(
-                f"last_zone_id '{last_zone_str}' does not match expected '{expect.last_zone_id}'"
-            )
-
-    return errors
 
 
 def _single_line_error(message: str) -> str:
