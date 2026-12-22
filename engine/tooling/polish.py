@@ -14,10 +14,9 @@ from engine.tooling.validate_all import UnifiedValidator
 from engine.tooling.world_scenes import WorldSceneError, world_project_roots, world_scene_files
 
 
-def generate_polished_scene_data(path: Path) -> dict:
-    """Load and compact a scene, returning the data dict."""
-    with path.open("r", encoding="utf-8") as f:
-        raw_data = json.load(f)
+def generate_polished_scene_data(path: Path, text: str | None = None) -> dict:
+    """Load and compact a scene, returning the data dict. ``text``: what ``path`` will hold, if it isn't written yet."""
+    raw_data = json.loads(path.read_text(encoding="utf-8") if text is None else text)
 
     loader = SceneLoader()
     full_scene = loader.apply_scene_defaults(raw_data)
