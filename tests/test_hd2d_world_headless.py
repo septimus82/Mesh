@@ -113,12 +113,11 @@ def test_single_player_plays_a_room_whose_structure_cant_be_read_2d(tmp_path: Pa
 
 @pytest.mark.fast
 def test_studios_new_collision_world_comes_from_the_builder_with_the_rooms_ponds() -> None:
-    from engine.studio_hd2d import Hd2dView
+    from engine.hd2d.world import new_world
 
     pond = {"id": "pond", "x": 160, "y": 160, "behaviour_config": {"WaterSurface": {"preset": "pond", "walkable": False}}}
     renderer = SimpleNamespace(settings=parse_hd2d({"ground": {"to": [640, 480]}}), models={}, _resolve=_resolve())
-    view = SimpleNamespace(studio=SimpleNamespace(project=SimpleNamespace(scene=lambda: {"entities": [pond]})))
-    world = Hd2dView._new_world(view, renderer)  # (unbound: only what it reads)
+    world = new_world(renderer, [pond])  # (TD4 A1: moved from Hd2dView._new_world, next to build_world)
     assert isinstance(world, World) and world._models is renderer.models
     assert [p.id for p, _box in world.ponds] == ["pond"], "Studio's collision world has the ponds play has"
 

@@ -235,7 +235,8 @@ editor's route when it is active, the debug route when debug is on and the edito
   the editors in turn use only a unit's public members (the same test): the HD-2D model library
   (`engine.studio_models.ModelLibrary`, `Hd2dView.library`: the Models panel, import, reimport); the patrol-route
   editor (`engine.studio_routes.RouteEditor`, `Studio.routes`: a behaviour's route edited on the map); the ground brush
-  (`engine.studio_brush.TerrainBrush`, `Hd2dView.brush`: sculpt, paint and scatter strokes, one undo step a stroke);
+  (`engine.studio_brush.TerrainBrush`, `Hd2dView.brush`: sculpt, paint and scatter strokes, one undo step a stroke; a
+  room with no collision world gets one from `engine.hd2d.world.new_world`, next to play's `build_world`);
   the lighting editor (`engine.studio_lighting.LightingEditor`, `Studio.lighting`: the Lighting panel, the selected
   light, placing, dragging and deleting lights, HD-2D shadow maps).
 - **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`, `engine.studio_models`,
