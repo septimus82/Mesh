@@ -22,8 +22,7 @@ subsystem (TD3-T0c; checked here, docs/architecture/subsystems.md builds on it).
 Enforced elsewhere, not repeated here: non-tooling engine -> engine.tooling (test_import_boundaries.py, which also
 forbids -> mesh_cli statements; core-no-cli adds import_module) and mesh_net's import-time closure
 (test_mesh_net_scene.py). core-no-editor overlaps test_runtime_editor_import_boundary.py (the runtime dirs -> editor,
-every level); it also covers game.py, game_parts, hd2d, the scene modules and command_palette*, so
-capture_focus_query -> editor_panels_query is allowlisted in both files.
+every level); it also covers game.py, game_parts, hd2d, the scene modules and command_palette*.
 `python tests/test_layer_boundaries.py` prints the measured numbers; `--update-baseline` rewrites the baseline
 after a cut, and refuses one that grows.
 """
@@ -38,6 +37,7 @@ import os
 import subprocess
 import sys
 import types
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -106,10 +106,6 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
     ("core-no-mcp", "engine.authoring_session", "engine.mcp_server.live_session_client"):
         "A-08: authoring reaches live Studio through the MCP live-session client",
     ("core-no-editor", "engine.game", "engine.editor_controller"): "A-11: the GameWindow builds EditorModeController",
-    ("core-no-editor", "engine.input_runtime.capture_focus_query", "engine.editor.editor_panels_query"):
-        "A-11: focus check asks the editor panels",
-    ("core-no-editor", "engine.input_runtime.capture_key_router_handlers_ui", "engine.command_palette_controller"):
-        "A-11: the key router opens the command palette",
     **{("core-no-editor", "engine.ui", f"engine.ui_overlays.{m}"): _UI_GAME for m in (
         "dev_browser", "golden_slice", "hud", "inspector", "menus")},
     ("core-no-editor", "engine.ui", "engine.ui_overlays.debug"): _UI_MIXED,
@@ -123,7 +119,6 @@ ALLOWED_EDGES: dict[tuple[str, str, str], str] = {
         "problems_panel_overlay", "project_explorer_overlay", "proposal_inbox_overlay", "providers", "room_name_card",
         "scene_browser_overlay", "scene_switcher_overlay", "transition_fade", "undo_history_overlay")},
 }
-_INPUT = "A-11: the capture router reaches the legacy editor's input"
 ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
     ("core-hosts-no-monster", "engine.game", "engine.monster.extension"):
         "D5 (TD4-G1/G2): GameWindow.__init__ installs the monster game, its one registration call",
@@ -135,9 +130,6 @@ ALLOWED_LAZY_EDGES: dict[tuple[str, str, str], str] = {
         "editor.editor_dialogue_editor_controller", "ui_overlays.perf", "ui_overlays.profiler_overlay",
         "editor.editor_cursor_hint_overlay", "editor.editor_gizmo_overlay", "editor.marquee_select_overlay",
         "editor.selection_outline_overlay", "editor_hover_highlight_overlay", "editor_tooltip_overlay")},
-    **{("core-no-editor", "engine.input_runtime.capture_runtime", f"engine.{m}"): _INPUT for m in (
-        "command_palette_controller", "editor_runtime.hover_detection", "editor_runtime.input",
-        "editor.editor_cursor_apply")},
     ("core-no-editor", "engine.public_api.editor", "engine.editor_controller"):
         "A-21: the public editor API opens the legacy editor",
     ("core-no-editor", "engine.services.replay_service", "engine.editor.debug_bundle"):
@@ -279,10 +271,11 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, 
         rel = path.relative_to(REPO).as_posix()
         is_pkg = path.name == "__init__.py"
         src = path.read_text(encoding="utf-8-sig")
-        # An import call names import_module or __import__ (_is_import_call): only a file that spells one, or any
-        # non-ASCII file (the parser NFKC-normalises identifiers), has its expressions walked for them (~130 of ~1,150
-        # files; walking every expression of every file cost ~1.5 s). Import statements are visited in every file.
-        has_import_calls = not src.isascii() or any(name in src for name in IMPORT_CALLS)
+        # An import call names import_module or __import__ (_is_import_call): only a file that spells one (NFKC, as the
+        # parser reads identifiers) has its expressions walked for them (~70 of ~1,160 files; walking every expression
+        # of every file cost ~1.5 s). Import statements are visited in every file.
+        spelled = unicodedata.normalize("NFKC", src)
+        has_import_calls = any(name in spelled for name in IMPORT_CALLS)
 
         def add(target: str, in_function: bool, line: int) -> None:
             if target and target != mod:
@@ -297,6 +290,8 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, 
                 elif isinstance(node, ast.If) and _is_type_checking(node.test):
                     visit(node.orelse, in_function)
                 elif isinstance(node, BLOCKS):
+                    if not has_import_calls and not hasattr(node, "body") and not isinstance(node, ast.Match):
+                        continue  # a simple statement holds no other statement: nothing in it to visit
                     function = in_function or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                     children = list(ast.iter_child_nodes(node))
                     expressions = (e for e in children if not isinstance(e, BLOCKS)) if has_import_calls else ()

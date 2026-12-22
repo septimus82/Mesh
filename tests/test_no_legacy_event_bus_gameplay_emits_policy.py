@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import importlib
 import json
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -202,10 +203,11 @@ def scoped_file_findings() -> tuple[FileFindings, ...]:
     for path in _iter_scoped_files():
         source = _read_source(path)
         # Both finders match only the names event_bus / _event_bus / MeshEventBus (_is_legacy_event_bus_target, an
-        # imported MESH_EVENT_BUS_IMPORT_SYMBOL): an ASCII file that never spells them has no finding, so it isn't
-        # parsed (~110 of ~1,040 files are; parsing them all cost ~3.5 s). Non-ASCII files are always parsed: the
-        # parser NFKC-normalises identifiers, so another spelling can be the same name.
-        if source.isascii() and "event_bus" not in source and MESH_EVENT_BUS_IMPORT_SYMBOL not in source:
+        # imported MESH_EVENT_BUS_IMPORT_SYMBOL): a file that never spells them has no finding, so it isn't parsed
+        # (~45 of ~1,060 files are; parsing them all cost ~3.5 s). Looked for in the NFKC text: the parser
+        # NFKC-normalises identifiers, so another spelling can be the same name.
+        spelled = unicodedata.normalize("NFKC", source)
+        if "event_bus" not in spelled and MESH_EVENT_BUS_IMPORT_SYMBOL not in spelled:
             continue
         tree = ast.parse(source, filename=_rel(path))
         findings.append(

@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Any
 
 import engine.optional_arcade as optional_arcade
-from engine.editor.editor_panels_query import panels_is_open
 from engine.input_runtime.capture_runtime_focus_model import CaptureFocusSnapshot
 
 
@@ -29,6 +28,12 @@ def _get_dock_snapshot(editor: Any) -> Any | None:
     return dock
 
 
+def _editor_says(editor: Any, query: str) -> bool:
+    """The editor's own answer to "is this modal open?": ``editor.panels.<query>()``."""
+    ask = getattr(getattr(editor, "panels", None), query, None)
+    return bool(ask()) if callable(ask) else False
+
+
 def get_capture_focus_snapshot(controller: Any, modifiers: int | None = None) -> CaptureFocusSnapshot:
     window = controller.window
     editor = getattr(window, "editor_controller", None)
@@ -37,10 +42,9 @@ def get_capture_focus_snapshot(controller: Any, modifiers: int | None = None) ->
     session_snapshot = _get_session_snapshot(editor)
     dock_snapshot = _get_dock_snapshot(editor) if editor_active else None
 
-    is_confirm_modal_open = bool(editor and panels_is_open(editor, "confirm_modal"))
-    is_context_menu_open = bool(
-        editor
-        and (panels_is_open(editor, "context_menu") or panels_is_open(editor, "project_context_menu"))
+    is_confirm_modal_open = _editor_says(editor, "is_confirm_modal_visible")
+    is_context_menu_open = (
+        _editor_says(editor, "is_context_menu_open") or _editor_says(editor, "is_project_context_menu_open")
     )
 
     keybinds = getattr(editor, "keybinds", None) if editor else None

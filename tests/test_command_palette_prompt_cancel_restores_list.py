@@ -4,6 +4,7 @@ import engine.optional_arcade as optional_arcade
 
 
 def test_command_palette_prompt_cancel_restores_list(monkeypatch) -> None:
+    from engine.command_palette_controller import CommandPaletteInput
     from engine.input_runtime import capture as input_capture
     from engine.palette_mode import get_state
 
@@ -31,6 +32,7 @@ def test_command_palette_prompt_cancel_restores_list(monkeypatch) -> None:
                 raise AssertionError("should not run on cancel")
 
         window = _Window()
+        window.editor_controller.debug_command_palette = CommandPaletteInput(window)  # (as EditorModeController does)
         controller = type("Ctl", (), {"window": window, "manager": type("M", (), {"press": lambda *_a: None})(), "_keys": set()})()
 
         assert input_capture.handle_key_press(controller, optional_arcade.arcade.key.ENTER, 0) is True

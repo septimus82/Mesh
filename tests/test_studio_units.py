@@ -27,6 +27,7 @@ object, or an alias rebound later in the same function are not followed: a guard
 from __future__ import annotations
 
 import ast
+import functools
 import inspect
 from pathlib import Path
 
@@ -62,8 +63,15 @@ UNITS: dict[str, tuple[str, tuple[str, str], dict[str, frozenset[str]]]] = {
 REFS = ("studio", "view")  # self.view.studio is the Studio
 
 
+# The checks below read the same few modules ~30 times: each is parsed or searched once per text (the key is the source
+# itself, so a changed or planted one is read afresh). Trees are read-only here.
+@functools.cache
+def _tree(source: str) -> ast.Module:
+    return ast.parse(source)
+
+
 def _class(path: str, name: str) -> ast.ClassDef:
-    tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
+    tree = _tree((ROOT / path).read_text(encoding="utf-8"))
     found = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == name]
     assert len(found) == 1, f"{path}: one class {name}"
     return found[0]
@@ -237,6 +245,11 @@ def _reach_findings(tree: ast.Module, unit: str) -> list[str]:
     return out
 
 
+@functools.cache  # (as _tree: the 15 plants of a unit check the same unplanted source)
+def _reach_findings_as_written(source: str, unit: str) -> list[str]:
+    return _reach_findings(_tree(source), unit)
+
+
 @pytest.mark.parametrize("module", sorted(UNITS))
 def test_only_the_unit_s_own_self_reaches_its_editor(module: str) -> None:
     assert _reach_findings(ast.parse((ROOT / module).read_text(encoding="utf-8")), UNITS[module][0]) == []
@@ -278,7 +291,7 @@ def test_the_reach_rule_sees_every_other_way_to_the_editor(module: str, plant: s
     code = code.replace("PARAM", init.args.args[1].arg)
     first = None if at is None else min([at.lineno] + [d.lineno for d in getattr(at, "decorator_list", [])]) - 1
     planted = source + "\n\n" + code if first is None else "".join(lines[:first] + [code] + lines[first:])
-    assert _reach_findings(ast.parse(source), name) == [] and planted != source
+    assert _reach_findings_as_written(source, name) == [] and planted != source
     assert _reach_findings(ast.parse(planted), name), f"{plant} in {module} reaches the editor unseen"
 
 
@@ -294,13 +307,18 @@ def _held_as() -> dict[str, str]:
     return out
 
 
+@functools.cache  # (as _tree)
+def _private_reads(source: str) -> list[tuple[int, str, str]]:
+    """(line, text, attribute it is read through) of every ``<...>.attr._x`` in ``source``."""
+    return [(n.lineno, ast.unparse(n), n.value.attr) for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Attribute)
+            and n.attr.startswith("_") and not n.attr.startswith("__") and isinstance(n.value, ast.Attribute)]
+
+
 def _private_reaches(sources: dict[str, str], held: dict[str, str]) -> list[str]:
     out = []
     for path, source in sources.items():
         attrs = {attr for module, attr in held.items() if module != path}
-        out += [f"{path}:{n.lineno}: {ast.unparse(n)}" for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Attribute)
-                and n.attr.startswith("_") and not n.attr.startswith("__")
-                and isinstance(n.value, ast.Attribute) and n.value.attr in attrs]
+        out += [f"{path}:{line}: {text}" for line, text, through in _private_reads(source) if through in attrs]
     return out
 
 
