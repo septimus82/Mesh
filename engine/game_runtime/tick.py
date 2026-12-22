@@ -38,8 +38,8 @@ def on_draw(window: "GameWindow") -> None:
     menu_visible = bool(getattr(main_menu, "visible", False))
 
     # The editor dims the originals of an alt-drag duplicate for this draw (nothing while it is not active)
-    editor_draw = window.editor_controller.draw
-    ghosted = editor_draw.apply_sprite_ghosting()
+    editor = window.editor_controller  # (None: a window without the legacy editor)
+    ghosted = editor.draw.apply_sprite_ghosting() if editor is not None else ([], {})
 
     try:
         lighting = window.lighting
@@ -53,7 +53,8 @@ def on_draw(window: "GameWindow") -> None:
                     window.scene_controller.draw()
                     window.particle_manager.draw()
                     scene_particles.draw_2d(window)
-                    window.editor_controller.draw_world()
+                    if editor is not None:
+                        editor.draw_world()
             # LightLayer draws/composites in screen space; ensure we are on the GUI camera
             # before calling lighting.end() so the lighting output isn't transformed by the
             # world camera projection.
@@ -63,11 +64,12 @@ def on_draw(window: "GameWindow") -> None:
             window.scene_controller.draw()
             window.particle_manager.draw()
             scene_particles.draw_2d(window)
-            window.editor_controller.draw_world()
+            if editor is not None:
+                editor.draw_world()
     finally:
         # Always restore ghosted sprites even if an exception occurs
-        if ghosted[0]:
-            editor_draw.restore_sprite_ghosting(*ghosted)
+        if editor is not None and ghosted[0]:
+            editor.draw.restore_sprite_ghosting(*ghosted)
 
     fog_overlay = window.fog_overlay
     if fog_overlay is not None and not menu_visible:
@@ -92,7 +94,8 @@ def on_draw(window: "GameWindow") -> None:
     if window.show_debug:
         window._draw_debug_overlay()
     window.ui_controller.draw()
-    window.editor_controller.draw_overlay()
+    if editor is not None:
+        editor.draw_overlay()
 
     if window.ai_debug_overlay_enabled:
         window.ai_debug_overlay.draw(window)

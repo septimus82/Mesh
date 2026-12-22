@@ -54,7 +54,8 @@ def dispatch_ui_action(
         return False
 
     if action_id.startswith("capture.command_palette."):
-        return bool(window.editor_controller.debug_command_palette.handle_action(action_id, snapshot))
+        palette = window.debug_command_palette  # (None: not a developer launch)
+        return palette is not None and bool(palette.handle_action(action_id, snapshot))
 
     if action_id.startswith("capture.console."):
         if action_id == "capture.console.toggle":

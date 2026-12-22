@@ -89,6 +89,13 @@ Once verified, apply the plan to your workspace. Use `--ai-safe` to re-run check
 mesh apply-plan --ai-safe my_plan.json
 ```
 
+With `--ai-safe`, both of these are refused before anything is written:
+
+*   **Changing a file the plan doesn't list.** Put every file it creates or changes in `inputs.meta.touches`, for example
+    `"inputs": {"meta": {"touches": ["scenes/dungeon_01.json", "worlds/main_world.json"]}}`. A file an action finds for
+    itself counts too: `auto_wire_transitions` also changes the rooms it adds doors to. The refusal names each missing file.
+*   **Replacing a room.** `create_scene` can't take the path of a room that already exists.
+
 ## Allowed Actions
 
 *   `create_scene`: Create a new scene from a template.

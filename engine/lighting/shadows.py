@@ -326,54 +326,6 @@ def _minus_rect(poly: Polygon, r: Rect) -> list[Polygon]:
         ax * by - bx * ay for (ax, ay), (bx, by) in zip(piece, [*piece[1:], piece[0]]))) > 1e-6]
 
 
-def build_shadow_polygons_for_polys(
-    light_pos: Point,
-    light_radius: float,
-    occluder_polys: Sequence[Polygon],
-) -> list[Polygon]:
-    lx, ly = float(light_pos[0]), float(light_pos[1])
-    radius = float(light_radius)
-    if radius <= 0:
-        return []
-
-    polys_out: list[Polygon] = []
-    for poly in occluder_polys:
-        points = sanitize_poly(poly)
-        if len(points) < 3:
-            continue
-
-        angles: list[tuple[float, Point]] = []
-        for (px, py) in points:
-            angles.append((math.atan2(py - ly, px - lx) % (2 * math.pi), (float(px), float(py))))
-        if len(angles) < 2:
-            continue
-        angles.sort(key=lambda ap: ap[0])
-        angle_values = [a for a, _ in angles]
-
-        max_gap = -1.0
-        gap_start_idx = 0
-        for i in range(len(angle_values)):
-            a0 = angle_values[i]
-            a1 = angle_values[(i + 1) % len(angle_values)]
-            gap = (a1 - a0) % (2 * math.pi)
-            if gap > max_gap:
-                max_gap = gap
-                gap_start_idx = i
-
-        start_idx = (gap_start_idx + 1) % len(angles)
-        end_idx = gap_start_idx
-        near_a = angles[start_idx][1]
-        near_b = angles[end_idx][1]
-
-        poly_out = _shadow_behind(lx, ly, radius, near_a, near_b)
-        polys_out.append([(round(x, 3), round(y, 3)) for x, y in poly_out])
-
-    polys_out.sort(key=lambda p: (p[0][1], p[0][0], p[1][1], p[1][0]))
-    if len(polys_out) > MAX_SHADOW_POLYS_PER_LIGHT:
-        polys_out = polys_out[:MAX_SHADOW_POLYS_PER_LIGHT]
-    return polys_out
-
-
 def render_shadow_mask(
     renderer: Any,
     polygons: Sequence[Polygon],

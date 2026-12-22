@@ -948,7 +948,7 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
             # #612 probes are read outside the timed window; inside it only two phase marks are added.
             gc_ms_before, gc_collections_before = gc_probe.ms, list(gc_probe.collections)
             modules_before = len(sys.modules)
-            cpu_before = time.thread_time()  # coarse (~15.6 ms) on Windows; wall >> cpu means the thread was not running
+            cpu_before = time.process_time()  # every thread of this process; steps of ~15.6 ms on Windows (TD4 Q10)
             tick_start = time.perf_counter()
             for action in actions_by_tick.get(tick_index, []):
                 ctx = _execute_action(
@@ -971,7 +971,7 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
             tick_end = time.perf_counter()
             tick_elapsed_ms = (tick_end - tick_start) * 1000.0
             tick_ms_list.append(_round_ms(tick_elapsed_ms))
-            cpu_ms = (time.thread_time() - cpu_before) * 1000.0
+            cpu_ms = (time.process_time() - cpu_before) * 1000.0
             new_modules = list(sys.modules)[modules_before:] if len(sys.modules) > modules_before else []
             tick_details.append(
                 {
@@ -1156,6 +1156,7 @@ def _summarize_run(run: ReplayRunResult) -> dict[str, Any]:
             "tick_ms_p50": run.tick_ms_p50,
             "tick_ms_p95": run.tick_ms_p95,
             "tick_ms_max": run.tick_ms_max,
+            **tick_cpu_timing(run.tick_details),
         },
         "save_restore_diagnostics": save_restore_counts,
     }
@@ -1205,10 +1206,12 @@ def _write_replay_artifacts(
             "tick_ms_p50": run.tick_ms_p50,
             "tick_ms_p95": run.tick_ms_p95,
             "tick_ms_max": run.tick_ms_max,
+            **tick_cpu_timing(run.tick_details),
         },
     }
     if pooled_timing is not None:
-        # total_ms / tick_ms_max stay the canonical (first) execution's; only p95 is judged over the pooled samples.
+        # The total and both maxima (clock and CPU) stay the canonical (first) execution's; only p95 is judged over the
+        # pooled samples.
         timing_payload["timing"]["tick_ms_p95"] = pooled_timing["tick_ms_p95"]
         timing_payload["timing"]["pooled"] = pooled_timing
     write_json_atomic(out_dir / "timings.json", timing_payload, indent=2, sort_keys=True, trailing_newline=True)
@@ -1276,6 +1279,16 @@ def _format_replay_report_text(report: dict[str, Any]) -> str:
 
 def _round_ms(value: float, *, decimals: int = 3) -> float:
     return float(f"{float(value):.{decimals}f}")
+
+
+def tick_cpu_timing(tick_details: list[dict[str, Any]]) -> dict[str, Any]:
+    """One execution's largest per-tick processor time (what ``max_tick_cpu_ms_max`` judges) and its 3 busiest ticks.
+
+    CPU time counts every thread of this process, gc and native code, but not waiting (a sleep, the disk, a busy machine)
+    nor child processes (TD4 Q10). The busiest tick by CPU need not be the slowest on the clock (``tick_ms_max``).
+    """
+    busiest = sorted(tick_details, key=lambda d: (-float(d["cpu_ms"]), int(d["tick"])))[:3]
+    return {"tick_cpu_ms_max": busiest[0]["cpu_ms"] if busiest else None, "busiest_ticks": busiest}
 
 
 def pooled_timing_summary(

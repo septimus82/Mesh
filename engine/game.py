@@ -94,7 +94,6 @@ from .constants import (
 )
 from .cutscene_controller import CutsceneController
 from .day_night import DayNightCycle
-from .editor_controller import EditorModeController
 from .environment import EnvironmentState, environment_of
 from .events import MeshEvent, MeshEventBus
 from .fx_presets import build_fx_preset_registry
@@ -148,6 +147,9 @@ from .ui import (
 from .ui_controller import UIController
 from .user_dir_guard import mark_automation
 from .world_controller import WorldController
+
+if TYPE_CHECKING:
+    from .command_palette_controller import CommandPaletteInput
 
 _BEHAVIOUR_META_EXPLICIT = "__explicit_behaviour_keys__"
 _OPTIONAL_BEHAVIOUR_DEFAULTS: tuple[tuple[str, str], ...] = ()
@@ -239,6 +241,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             self.window.audio.play_sound("coin_pickup")
     """
 
+    editor_controller: Any  # the legacy editor (engine.editor.extension); None in a window without it
     player_hud: PlayerHUD
     game_over_screen: GameOverScreen
     pause_menu: PauseMenu
@@ -606,7 +609,11 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         # members, which are assigned further down: until then they are None (as the reads' old getattr defaults were).
         for _late_member in ("lighting", "day_night", "player_hud"):
             setattr(self, _late_member, None)
-        self.editor_controller = EditorModeController(self)
+        # The legacy editor's one install (TD4-L-c): None is a window without it.
+        self.editor_controller = None
+        from engine.editor.extension import install_editor_overlays, install_legacy_editor  # noqa: PLC0415
+
+        install_legacy_editor(self)
         self.ai_debug_overlay = AIDebugOverlay()
         self.ai_debug_overlay_enabled = False
 
@@ -685,6 +692,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         )
 
         _init_ui_dispatcher(self)
+        install_editor_overlays(self)  # (the editor's own: they go among the game's, drawn in the same order as ever)
         enqueue_toast = getattr(getattr(self, "player_hud", None), "enqueue_toast", None)
         if self.cutscenes_error and callable(enqueue_toast):
             enqueue_toast(self.cutscenes_error, seconds=10.0)
@@ -702,6 +710,12 @@ class GameWindow(engine.optional_arcade.arcade.Window):
 
         # (a project's debug_on_start ships in its export's config.json: a game launch never starts in debug, #664)
         self.show_debug: bool = bool(self.engine_config.debug_on_start) and dev_tools_allowed(self)
+        # The debug command palette's input (Ctrl+F1 in debug mode): a developer launch's, with or without the editor.
+        self.debug_command_palette: CommandPaletteInput | None = None
+        if dev_tools_allowed(self):
+            from engine.command_palette_controller import CommandPaletteInput  # noqa: PLC0415  # (developer launches only)
+
+            self.debug_command_palette = CommandPaletteInput(self)
         self._debug_text = engine.optional_arcade.arcade.Text(
             text="",
             x=10,

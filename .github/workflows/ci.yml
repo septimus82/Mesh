@@ -327,7 +327,8 @@ jobs:
             artifacts/
 
       # TD4 P0a (Option B): ep05's tick p95/max/total as its budget test measured them (a JUnit property; only the
-      # shard that ran the test has one), to the job summary and a 90-day artifact. Report only: it can't fail the job.
+      # shard that ran the test has one), to the job summary and a 90-day artifact named per attempt: a re-run must not
+      # replace the failed attempt's numbers. Report only: it can't fail the job.
       - name: Record replay timings (report only)
         if: always()
         continue-on-error: true
@@ -338,10 +339,9 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: replay-timing-pytest-${{ matrix.os }}-shard-${{ matrix.shard_index }}
+          name: replay-timing-pytest-${{ matrix.os }}-shard-${{ matrix.shard_index }}-attempt-${{ github.run_attempt }}
           retention-days: 90
           if-no-files-found: ignore
-          overwrite: true  # a re-run attempt's timings replace attempt 1's (the JSON keeps run_attempt)
           path: artifacts/replay_timing/
 
   verify:
@@ -844,10 +844,9 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: replay-timing-replays-${{ matrix.os }}-py${{ matrix.python }}
+          name: replay-timing-replays-${{ matrix.os }}-py${{ matrix.python }}-attempt-${{ github.run_attempt }}  # a re-run keeps attempt 1's
           retention-days: 90
           if-no-files-found: ignore
-          overwrite: true  # a re-run attempt's timings replace attempt 1's (the JSON keeps run_attempt)
           path: artifacts/replay_timing/
 
   baseline-growth:

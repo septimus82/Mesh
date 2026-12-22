@@ -85,14 +85,19 @@ def _default_json_writer(path: Path, payload: Any) -> None:
     )
 
 
+def _editor_debug_bundle(*args: Any, **kwargs: Any) -> Any:
+    """The editor's debug bundle builder, imported when a bundle is asked for: every window makes this service."""
+    from engine.editor.debug_bundle import build_debug_bundle  # noqa: PLC0415
+
+    return build_debug_bundle(*args, **kwargs)
+
+
 def build_replay_service(
     build_debug_bundle: DebugBundleBuilder | None = None,
     json_writer: JsonWriter | None = None,
 ) -> ReplayService:
     if build_debug_bundle is None:
-        from engine.editor.debug_bundle import build_debug_bundle as build_debug_bundle_impl
-
-        build_debug_bundle = build_debug_bundle_impl
+        build_debug_bundle = _editor_debug_bundle
     if json_writer is None:
         json_writer = _default_json_writer
     return ReplayService(

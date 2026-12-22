@@ -40,7 +40,7 @@ def test_command_palette_prompt_save_as_blank_autoname(capsys, monkeypatch) -> N
             save_scene_as = staticmethod(_save_scene_as)
 
         window = _Window()
-        window.editor_controller.debug_command_palette = CommandPaletteInput(window)  # (as EditorModeController does)
+        window.debug_command_palette = CommandPaletteInput(window)  # (as GameWindow does in a developer launch)
         controller = type("Ctl", (), {"window": window, "manager": type("M", (), {"press": lambda *_a: None})(), "_keys": set()})()
 
         # Enter should open prompt for Save As (default empty).

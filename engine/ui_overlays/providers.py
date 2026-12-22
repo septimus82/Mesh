@@ -364,6 +364,8 @@ def tile_paint_provider(window: "EditorWindow") -> dict[str, Any]:
 
     state = window.tile_paint_state
     enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
+    if not enabled:  # (asked every frame: off, it costs nothing)
+        return {"enabled": False}
     layer_id = str(getattr(state, "layer_id", "") or "-")
     tile_id = int(getattr(state, "tile_id", 0)) if state is not None else 0
 
@@ -428,15 +430,15 @@ def entity_paint_provider(window: "EditorWindow") -> dict[str, Any]:
 
     state = window.entity_paint_state
     enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
-    if state is None:
+    if not enabled:
         return {"enabled": False}
 
-    if enabled and not getattr(state, "prefabs", ()):
+    if not getattr(state, "prefabs", ()):
         state.prefabs = load_prefab_infos()
         state.selected_index = 0
 
-    prefab_ids = get_filtered_prefab_ids(state) if enabled else []
-    selected = get_selected_prefab_id(state) if enabled else None
+    prefab_ids = get_filtered_prefab_ids(state)
+    selected = get_selected_prefab_id(state)
     if selected is None and prefab_ids:
         selected = prefab_ids[0]
 
@@ -492,25 +494,24 @@ def entity_paint_provider(window: "EditorWindow") -> dict[str, Any]:
                 tx, ty = int(hit[0]), int(hit[1])
 
     hover_entity: dict[str, Any] = {}
-    if enabled:
-        try:
-            from engine.tooling_runtime.authoring_snippets import (
-                get_effective_hover_payload,
-                get_scene_inspector_payload,
-            )
+    try:
+        from engine.tooling_runtime.authoring_snippets import (
+            get_effective_hover_payload,
+            get_scene_inspector_payload,
+        )
 
-            inspector = get_scene_inspector_payload(window)
-            inspector = get_effective_hover_payload(window, inspector)
-            hover = inspector.get("hover") if isinstance(inspector, dict) and isinstance(inspector.get("hover"), dict) else None
-            if isinstance(hover, dict):
-                hover_entity = {
-                    "id": hover.get("id"),
-                    "prefab_id": hover.get("prefab_id"),
-                    "name": hover.get("mesh_name"),
-                }
-        except _PROVIDER_FALLBACK_EXCEPTIONS:
-            _log_swallow("UOVP-007", "engine.ui_overlays.providers blanket exception fallback")
-            hover_entity = {}
+        inspector = get_scene_inspector_payload(window)
+        inspector = get_effective_hover_payload(window, inspector)
+        hover = inspector.get("hover") if isinstance(inspector, dict) and isinstance(inspector.get("hover"), dict) else None
+        if isinstance(hover, dict):
+            hover_entity = {
+                "id": hover.get("id"),
+                "prefab_id": hover.get("prefab_id"),
+                "name": hover.get("mesh_name"),
+            }
+    except _PROVIDER_FALLBACK_EXCEPTIONS:
+        _log_swallow("UOVP-007", "engine.ui_overlays.providers blanket exception fallback")
+        hover_entity = {}
 
     return {
         "enabled": enabled,
@@ -538,9 +539,9 @@ def capture_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.tile_paint_mode import world_to_tile
 
     state = window.capture_state
-    if state is None:
-        return {"enabled": False}
     enabled = bool(window.show_debug) and bool(getattr(state, "enabled", False))
+    if not enabled:
+        return {"enabled": False}
 
     sc = window.scene_controller
     payload = getattr(sc, "loaded_scene_data", None) if sc is not None else None
@@ -761,6 +762,10 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
         _record_overlay_perf("command_palette_provider", elapsed_ms)
         return payload
 
+    enabled = bool(window.show_debug) and bool(window.command_palette_enabled)
+    if not enabled:
+        return _ret({"enabled": False})
+
     import json
 
     from engine.command_palette import build_default_commands, filter_commands, filter_options
@@ -768,9 +773,6 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
     from engine.command_palette_preview import build_arg_preview, build_arg_suggestions
     from engine.palette_mode import get_state
 
-    enabled = bool(window.show_debug) and bool(window.command_palette_enabled)
-    if not enabled:
-        return _ret({"enabled": False})
     query = str(window.command_palette_query or "")
     idx = int(window.command_palette_index or 0)
 
