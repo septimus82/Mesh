@@ -15,6 +15,10 @@ and point any MCP client (Claude Desktop/Code/Cursor) at that command.
 from __future__ import annotations
 
 import importlib
+import os
+import sys
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 
 from engine.mcp_server import tools
@@ -34,7 +38,30 @@ for _module, _name in (("mcp.server.fastmcp", "FastMCP"), ("mcp.server.mcpserver
 SERVER_NAME = "mesh"
 
 
-def build_server() -> Any:
+@contextmanager
+def _stdout_for_the_protocol() -> Iterator[None]:
+    """Keep the process's stdout for the SDK, which opens ``sys.stdout``'s buffer as it starts: that becomes a private copy,
+    and descriptor 1 (native code, child processes) points at stderr."""
+    wire = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    try:
+        os.dup2(2, 1)
+    except OSError:  # (started with no stderr)
+        nowhere = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(nowhere, 1)
+        os.close(nowhere)
+    sys.stdout = wire
+    yield  # (holds ``wire`` while the server runs: dropped, it would close the stream the SDK writes to)
+
+
+@asynccontextmanager
+async def _prints_go_to_stderr(_server: Any) -> AsyncIterator[dict[str, Any]]:
+    """The server's lifespan: it starts after the SDK has opened its stdout and before the first request, so from here a
+    ``print`` in a tool (the scaffold's "Created new scene", the prefab loader's counts) can't break the JSON-RPC stream."""
+    sys.stdout = sys.stderr
+    yield {}
+
+
+def build_server(lifespan: Any = None) -> Any:
     """Construct the FastMCP server with all Mesh tools and resources.
 
     Raises :class:`RuntimeError` if the optional ``mcp`` SDK is not installed.
@@ -44,7 +71,7 @@ def build_server() -> Any:
             "The 'mcp' SDK is not installed. Install it with: pip install mcp"
         )
 
-    server = FastMCP(SERVER_NAME)
+    server = FastMCP(SERVER_NAME, lifespan=lifespan)
 
     # Read tools (the AI's eyes).
     server.tool()(tools.list_scenes)
@@ -102,8 +129,10 @@ def build_server() -> Any:
 
 
 def main() -> None:
-    """Build the server and serve it over stdio."""
-    build_server().run()
+    """Build the server and serve it over stdio. Stdout carries the protocol and nothing else."""
+    server = build_server(lifespan=_prints_go_to_stderr)
+    with _stdout_for_the_protocol():
+        server.run()
 
 
 if __name__ == "__main__":  # pragma: no cover - manual launch path
