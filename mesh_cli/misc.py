@@ -514,6 +514,7 @@ def _handle_dump_state(args: argparse.Namespace) -> int:
         sys.stdout.write(dumps_json_deterministic(payload, indent=2, sort_keys=True, trailing_newline=True))
         return 0
     except Exception:  # noqa: BLE001  # REASON: dump-state CLI should emit a deterministic failure payload when runtime state export fails unexpectedly
+        _log_swallow("LEGI-019", "mesh_cli.legacy_impl blanket exception fallback")
         payload = {"ok": False, "code": 1, "error": "dump_state.failed"}
         sys.stdout.write(dumps_json_deterministic(payload, indent=2, sort_keys=True, trailing_newline=True))
         return 1

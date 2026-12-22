@@ -44,28 +44,6 @@
    "engine.scene_runtime.scene_load_apply"
   ],
   [
-   "mesh_cli.build",
-   "mesh_cli.demo",
-   "mesh_cli.legacy.dispatch",
-   "mesh_cli.legacy.registry",
-   "mesh_cli.legacy_impl",
-   "mesh_cli.main",
-   "mesh_cli.misc",
-   "mesh_cli.pipeline",
-   "mesh_cli.release",
-   "mesh_cli.release_bundle",
-   "mesh_cli.release_check_pipeline",
-   "mesh_cli.release_promote_packaging",
-   "mesh_cli.release_promote_reporting",
-   "mesh_cli.release_rc_helpers",
-   "mesh_cli.release_ship_reporting",
-   "mesh_cli.reports",
-   "mesh_cli.room",
-   "mesh_cli.ship_check",
-   "mesh_cli.verify",
-   "mesh_cli.verify_reuse"
-  ],
-  [
    "engine.command_palette",
    "engine.command_palette_actions",
    "engine.command_palette_actions._shared",
@@ -93,12 +71,29 @@
    "engine.water"
   ],
   [
+   "mesh_cli.demo",
+   "mesh_cli.release",
+   "mesh_cli.release_bundle",
+   "mesh_cli.release_promote_packaging",
+   "mesh_cli.release_promote_reporting",
+   "mesh_cli.release_rc_helpers",
+   "mesh_cli.release_ship_reporting"
+  ],
+  [
    "engine.action_runtime.registry",
    "engine.actions",
    "engine.ui",
    "engine.ui_overlays.help_overlay",
    "engine.ui_overlays.hud",
    "engine.ui_overlays.menus"
+  ],
+  [
+   "mesh_cli.build",
+   "mesh_cli.legacy.dispatch",
+   "mesh_cli.legacy.registry",
+   "mesh_cli.legacy_impl",
+   "mesh_cli.main",
+   "mesh_cli.pipeline"
   ],
   [
    "engine.console_controller",
@@ -149,6 +144,11 @@
    "engine.runtime_settings",
    "engine.runtime_settings_storage",
    "engine.window_settings"
+  ],
+  [
+   "mesh_cli.release_check_pipeline",
+   "mesh_cli.verify",
+   "mesh_cli.verify_reuse"
   ],
   [
    "engine.behaviours",
@@ -263,29 +263,6 @@
    "engine.tooling_runtime.clipboard"
   ],
   [
-   "mesh_cli.build",
-   "mesh_cli.demo",
-   "mesh_cli.legacy",
-   "mesh_cli.legacy.dispatch",
-   "mesh_cli.legacy.registry",
-   "mesh_cli.legacy_impl",
-   "mesh_cli.main",
-   "mesh_cli.misc",
-   "mesh_cli.pipeline",
-   "mesh_cli.release",
-   "mesh_cli.release_bundle",
-   "mesh_cli.release_check_pipeline",
-   "mesh_cli.release_promote_packaging",
-   "mesh_cli.release_promote_reporting",
-   "mesh_cli.release_rc_helpers",
-   "mesh_cli.release_ship_reporting",
-   "mesh_cli.reports",
-   "mesh_cli.room",
-   "mesh_cli.ship_check",
-   "mesh_cli.verify",
-   "mesh_cli.verify_reuse"
-  ],
-  [
    "engine.hd2d.backdrop",
    "engine.hd2d.haze",
    "engine.hd2d.lighting",
@@ -294,6 +271,24 @@
    "engine.hd2d.scatter",
    "engine.hd2d.settings",
    "engine.water"
+  ],
+  [
+   "mesh_cli.build",
+   "mesh_cli.legacy",
+   "mesh_cli.legacy.dispatch",
+   "mesh_cli.legacy.registry",
+   "mesh_cli.legacy_impl",
+   "mesh_cli.main",
+   "mesh_cli.pipeline"
+  ],
+  [
+   "mesh_cli.demo",
+   "mesh_cli.release",
+   "mesh_cli.release_bundle",
+   "mesh_cli.release_promote_packaging",
+   "mesh_cli.release_promote_reporting",
+   "mesh_cli.release_rc_helpers",
+   "mesh_cli.release_ship_reporting"
   ],
   [
    "engine.authoring_session",
@@ -357,6 +352,11 @@
    "engine.tooling.event_validator",
    "engine.tooling_runtime",
    "engine.tooling_runtime.run"
+  ],
+  [
+   "mesh_cli.release_check_pipeline",
+   "mesh_cli.verify",
+   "mesh_cli.verify_reuse"
   ],
   [
    "engine.behaviours",

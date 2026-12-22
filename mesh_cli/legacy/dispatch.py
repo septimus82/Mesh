@@ -101,7 +101,9 @@ def _dispatch(
         if getattr(args, "demo_command", None) in (None, "", "run"):
             return int(impl._handle_demo(args))
         if getattr(args, "demo_command", None) == "scaffold-objective":
-            return int(impl._handle_demo_scaffold_objective(args))
+            from .. import demo as demo_commands
+
+            return int(demo_commands._handle_demo_scaffold_objective(args))
         if getattr(args, "demo_command", None) == "pipeline":
             from .. import demo as demo_pipeline
 
@@ -133,7 +135,9 @@ def _dispatch(
     if args.command == "new-behaviour":
         return int(impl._handle_new_behaviour(args))
     if args.command == "selftest":
-        return int(impl._handle_selftest(args))
+        from .. import qa as qa_commands
+
+        return int(qa_commands._handle_selftest(args))
     if args.command == "ai-audit":
         from .. import ai as ai_commands
         return int(ai_commands.handle(args))
@@ -155,7 +159,9 @@ def _dispatch(
         return int(room_commands.handle(args))
     if args.command == "tilemap":
         if getattr(args, "tilemap_command", None) == "validate":
-            return int(impl._handle_tilemap_validate(args))
+            from ..scene import tilemap as tilemap_commands
+
+            return int(tilemap_commands._handle_tilemap_validate(args))
         print("[Mesh][CLI] Error: missing tilemap subcommand")
         return 2
     if args.command == "stamp":
@@ -249,12 +255,10 @@ def _dispatch(
         from .. import scene as scene_commands
 
         return int(scene_commands.handle(args))
-    if args.command == "list-worlds":
-        return int(impl._handle_list_worlds(args))
-    if args.command == "list-encounter-presets":
-        return int(impl._handle_list_encounter_presets(args))
-    if args.command == "lint-presets":
-        return int(impl._handle_lint_presets(args))
+    if args.command in {"list-worlds", "list-encounter-presets", "lint-presets"}:
+        from .. import inventory as inventory_commands
+
+        return int(inventory_commands.handle(args))
     if args.command == "doctor-assets":
         return int(impl._handle_doctor_assets(args))
     if args.command == "assets":
@@ -278,7 +282,9 @@ def _dispatch(
 
         return int(debug_commands.handle(args))
     if args.command == "dump-state":
-        return int(impl._handle_dump_state(args))
+        from .. import misc as misc_commands
+
+        return int(misc_commands._handle_dump_state(args))
     if args.command == "replay-script":
         from .. import replay as replay_commands
 

@@ -118,19 +118,8 @@ def register_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
     from engine.tooling import perf_command
     perf_command.add_perf_run_command(subparsers)
 
-    list_worlds_parser = subparsers.add_parser("list-worlds", help="List and analyze world JSON files (no engine load)")
-    list_worlds_parser.add_argument("--out", help="Optional path to write JSON output")
-
-    list_presets_parser = subparsers.add_parser(
-        "list-encounter-presets", help="List available encounter preset ids (no engine load)"
-    )
-    list_presets_parser.add_argument("--out", help="Optional path to write JSON output")
-
-    lint_presets_parser = subparsers.add_parser(
-        "lint-presets",
-        help="Check that all scene encounter_preset_id values exist (no engine load)",
-    )
-    lint_presets_parser.add_argument("--out", help="Optional path to write JSON output")
+    from .. import inventory as inventory_commands
+    inventory_commands.register(subparsers)
 
     # --- Content Management ---
     from .. import assets as asset_commands

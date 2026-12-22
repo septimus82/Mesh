@@ -50,7 +50,6 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
     from engine.tooling.world_scenes import WorldSceneError, world_project_roots, world_scene_resolver
     from engine.tooling_runtime.macro_assets import load_macro_asset, parse_macro_asset, validate_macro_asset
 
-    from . import legacy_impl as legacy_mod
     from . import scene as scene_commands
     from . import world as world_commands
     from .scene.stamp import stamp_prefab_error
@@ -366,12 +365,12 @@ def _handle_room_scaffold(args: argparse.Namespace) -> int:
 
     # 4) Add both scenes into the world (idempotent).
     add_from_ns = argparse.Namespace(world_path=str(resolved_world), key=from_key, path=from_scene)
-    rc = legacy_mod._handle_world_add_scene(add_from_ns)
+    rc = world_commands._handle_world_add_scene(add_from_ns)
     if rc != 0:
         return rc
     _note_changes()
     add_to_ns = argparse.Namespace(world_path=str(resolved_world), key=to_key, path=to_scene)
-    rc = legacy_mod._handle_world_add_scene(add_to_ns)
+    rc = world_commands._handle_world_add_scene(add_to_ns)
     if rc != 0:
         return rc
     _note_changes()
