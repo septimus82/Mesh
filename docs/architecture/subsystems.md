@@ -158,8 +158,8 @@ lives and who owns each decision.
     `editor_palette_thumbs` only under `.mesh/`.
   - Developer scripts, run by hand against a folder the developer names, never started by the engine: the top-level
     `tooling/` writers `import_sprites.py`, `import_rmmz_passability.py`, `create_placeholder.py`, `generate_music.py`,
-    `generate_sounds.py`, `generate_prefab_golden.py`, `update_golden_meta.py`, `capture_*_trace.py` and `build_game.py`
-    (which deletes `dist/`), plus the demo and harness scripts (`hd2d_*`, `lakeside_village`, `watchfire_*`, `m*_study`)
+    `generate_sounds.py`, `generate_prefab_golden.py`, `update_golden_meta.py` and `capture_*_trace.py`,
+    plus the demo and harness scripts (`hd2d_*`, `lakeside_village`, `watchfire_*`, `m*_study`)
     that build their own projects. Run them on a project no editor has open; they take no lock.
 - **Do not:**
   - write creator files without the lock: a new writer of a project's files takes `project_ownership.writing` (no
@@ -337,7 +337,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Older re-export shims: `engine.input_bindings`, `engine.constants`, `engine.input_runtime.capture`, `engine.ui_overlays.menus`, `engine.tooling.verify_demo`, `engine.tooling_runtime.authoring_snippets`, `engine.command_palette_registry_actions_impl`, `engine.editor.editor_palette_constants`, `engine.editor_palette`, `engine.editor.clipboard_capabilities_model`, `mesh_cli/scene.py` | several | 2 | Keep |
 | Shims with no production importer: `engine.tooling_runtime.state_dump`, `engine.tooling.clipboard`, `engine.tooling.path_norm` | `cli_verify` | 4 | Delete; a test that imports one moves to the real path (group B). Not `engine.scene_controller_impl`: TD3 shim, kept through TD4 (Q6); not in group B |
 | The CLI parser and dispatcher `mesh_cli.legacy.dispatch`, `mesh_cli.legacy.registry` | `cli_verify` | 1 | Keep ("legacy" is only the name) |
-| `mesh_cli.legacy_impl` | `cli_verify` | 3 | Its live helpers moved to their owners in TD4-L-d (the old names delegate). Left: the CLI's start-up (arcade stub, logging mode, `mesh_cli.inventory`'s early path) and dead code: delete its unreferenced parsers (group C); it stays while anything imports it |
+| `mesh_cli.legacy_impl` | `cli_verify` | 3 | Its live helpers moved to their owners in TD4-L-d (the old names delegate). Left: the CLI's start-up (arcade stub, logging mode, `mesh_cli.inventory`'s early path) and unused wrappers and helpers (the five unreferenced parsers went in group C); it stays while anything imports it |
 | `mesh_cli`'s module `__getattr__` (old single-file CLI names) | `cli_verify` | 2 | Keep |
 | `engine.tooling` calling back into `mesh_cli` inside functions | `cli_verify` | gone | None: the CLI passes in what a handler needs (TD4-L-d); the `tooling-no-cli` rule covers imports inside functions, with no exception |
 | `engine.public_api.editor.get_editor_controller_class` | `public_api` | 2 | Keep (semver promise) |
@@ -347,7 +347,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Per-behaviour `validate_*_config` functions, of which production calls only `engine.behaviours.particle_emitter.validate_particle_emitter_config` | `behaviours_events` | 5 | Defer |
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
 | Monster code in the core runtime: the debug-battle keys' four branches in `engine.game_runtime.input_dispatch` (the rest moved out: `engine.game_state_controller` and `engine.project_scaffold` in TD4-G1; `engine.game`'s battle methods, starters and battle mode, and `engine.console_controller`'s help lines, in TD4-G2) | `input` | 3 | Keep (owner, 2026-12-22: "keep keys, park the move"; a TD2 key test's stand-in window relies on them) |
-| `tooling/build_game.py` and `MeshGame.spec` | not shipped | 4 | Delete (group F) |
+| `tooling/build_game.py` and `MeshGame.spec` (a PyInstaller build) | not shipped | gone | None: deleted (group F). `mesh export build` exports a game |
 | Other unreferenced code, for example `engine.tooling.replay_suite._check_expectations`, `engine.editor_prefab_variant_ops.resolve_prefab_base`, parts of `engine.arcade_fallback` and `engine.physics_model` | several | 4 | Delete per subsystem (group G) |
 | `engine.ui_overlays` holds game UI and editor UI | `ui`, `legacy_editor` | 1; 3 | No move (the first game imports game-UI modules by these paths); cut the import edges instead |
 
