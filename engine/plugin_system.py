@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from engine.behaviours.registry import BehaviourEntry, behaviour_entries, unregister_behaviours_from
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
@@ -110,7 +111,7 @@ class PluginContext:
 
     @property
     def console(self) -> Any:
-        return getattr(self._window, "console", None)
+        return getattr(self._window, "console_controller", None)
 
     @property
     def audio(self) -> Any:
@@ -122,7 +123,7 @@ class PluginContext:
 
     @property
     def asset_manager(self) -> Any:
-        return getattr(self._window, "asset_manager", None)
+        return getattr(self._window, "assets", None)
 
 
 class MeshPlugin:
@@ -166,6 +167,7 @@ class PluginManager:
         self._mods_dir: Path | None = mods_dir
         self._plugins: Dict[str, _LoadedPlugin] = {}
         self._ctx: Optional[PluginContext] = None
+        self._behaviours_before: dict[str, BehaviourEntry] = {}  # (the registry before the first plugin loaded)
 
     @property
     def loaded_ids(self) -> list[str]:
@@ -207,6 +209,8 @@ class PluginManager:
         Returns plugin ids that were successfully loaded.
         """
         self._ctx = PluginContext(window)
+        if not self._plugins:
+            self._behaviours_before = behaviour_entries()
         search_dir = mods_dir or self._mods_dir
         manifests = self.discover(search_dir)
 
@@ -278,7 +282,7 @@ class PluginManager:
                 _log_swallow("PLSY-003", "engine/plugin_system.py blanket swallow", once=True)
                 logger.warning("[PluginManager] on_load failed for '%s': %s", manifest.id, exc)
 
-        logger.info("[PluginManager] Loaded plugin '%s' v%s", manifest.id, manifest.version)
+        logger.info("[PluginManager] Loaded plugin '%s' v%s from %s", manifest.id, manifest.version, plugin_dir)
         return True
 
     # -- Enable / Disable -------------------------------------------------
@@ -315,7 +319,7 @@ class PluginManager:
         return True
 
     def unload_all(self) -> None:
-        """Disable and unload all plugins (reverse order)."""
+        """Disable and unload all plugins (reverse order), and unregister the behaviours they registered."""
         for pid in reversed(list(self._plugins.keys())):
             self.disable(pid)
             lp = self._plugins.get(pid)
@@ -326,6 +330,7 @@ class PluginManager:
                     _log_swallow("PLSY-006", "engine/plugin_system.py blanket swallow", once=True)
                     logger.warning("[PluginManager] on_unload failed for '%s': %s", pid, exc)
         self._plugins.clear()
+        unregister_behaviours_from("mods", self._behaviours_before)
 
     # -- Helpers ----------------------------------------------------------
 

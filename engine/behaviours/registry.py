@@ -291,8 +291,53 @@ def reset_behaviour_registry() -> None:
     BEHAVIOUR_PARAM_DEFS.clear()
 
 
+BehaviourEntry = tuple[Type[Behaviour], Optional[BehaviourInfo], Any]
+
+
+def behaviour_entries() -> dict[str, BehaviourEntry]:
+    """Every registered behaviour by canonical name: its class, info and param defs."""
+    return {name: (cls, _BEHAVIOUR_INFO.get(name), BEHAVIOUR_PARAM_DEFS.get(name))
+            for name, cls in BEHAVIOUR_REGISTRY.items()}
+
+
+def _put_back(name: str, entry: BehaviourEntry) -> None:
+    cls, info, params = entry
+    BEHAVIOUR_REGISTRY[name] = cls
+    _NAME_ALIASES[name.lower()] = name
+    if info is not None:
+        _BEHAVIOUR_INFO[name] = info
+    if params is not None:
+        BEHAVIOUR_PARAM_DEFS[name] = params
+
+
+def _defined_in(cls: Type[Behaviour], package: str) -> bool:
+    module = str(getattr(cls, "__module__", "") or "")
+    return module == package or module.startswith(package + ".")
+
+
+def unregister_behaviours_from(package: str, earlier: dict[str, BehaviourEntry] | None = None) -> list[str]:
+    """Unregister every behaviour whose class a module in ``package`` defined (a project's mods, ``mods``, as they
+    unload). A name one of them had taken from another behaviour gets that one back, from ``earlier``
+    (``behaviour_entries()`` before they loaded). Returns the names removed."""
+    removed: list[str] = []
+    for name, cls in list(BEHAVIOUR_REGISTRY.items()):
+        if not _defined_in(cls, package):
+            continue
+        del BEHAVIOUR_REGISTRY[name]
+        _BEHAVIOUR_INFO.pop(name, None)
+        BEHAVIOUR_PARAM_DEFS.pop(name, None)
+        if _NAME_ALIASES.get(name.lower()) == name:
+            del _NAME_ALIASES[name.lower()]
+        removed.append(name)
+        before = (earlier or {}).get(name)
+        if before is not None and not _defined_in(before[0], package):
+            _put_back(name, before)
+    return removed
+
+
 def reload_behaviour_modules() -> int:
-    """Reload all behaviour modules and rebuild the registry."""
+    """Reload all behaviour modules and rebuild the registry. Behaviours registered from elsewhere (a project's mods,
+    a game's own code) are kept: their modules aren't reloaded, so nothing would register them again."""
 
     try:
         behaviours_pkg = importlib.import_module("engine.behaviours")
@@ -300,28 +345,37 @@ def reload_behaviour_modules() -> int:
         raise RuntimeError(f"Failed to import behaviour package: {exc}") from exc
 
     module_prefix = behaviours_pkg.__name__ + "."
+    # Never this module (the registry itself) nor base (Behaviour and AUTHORED_PARAMS, which this module imports by
+    # name): reloading either mid-loop gave everything a new, empty registry or a second Behaviour (TD4-M1 D1).
+    shared = {__name__, module_prefix + "base"}
     module_names = [
         name
         for _, name, _ in pkgutil.walk_packages(behaviours_pkg.__path__, module_prefix)
-        if not name.endswith(".__pycache__")
+        if not name.endswith(".__pycache__") and name not in shared
     ]
 
+    kept = {name: entry for name, entry in behaviour_entries().items()
+            if not _defined_in(entry[0], behaviours_pkg.__name__)}
     reset_behaviour_registry()
     reloaded = 0
-    for module_name in module_names:
-        try:
-            if module_name in sys.modules:
-                importlib.reload(sys.modules[module_name])
-            else:
-                importlib.import_module(module_name)
-            reloaded += 1
-        except Exception as exc:  # noqa: BLE001  # REASON: module reload failures should identify the bad behaviour module without hiding the reload loop failure
-            raise RuntimeError(f"Failed to reload '{module_name}': {exc}") from exc
-
     try:
-        importlib.reload(behaviours_pkg)
-    except Exception as exc:  # noqa: BLE001  # REASON: package reload failures should surface with behaviour package context
-        raise RuntimeError(f"Behaviour package reload failed: {exc}") from exc
+        for module_name in module_names:
+            try:
+                if module_name in sys.modules:
+                    importlib.reload(sys.modules[module_name])
+                else:
+                    importlib.import_module(module_name)
+                reloaded += 1
+            except Exception as exc:  # noqa: BLE001  # REASON: module reload failures should identify the bad behaviour module without hiding the reload loop failure
+                raise RuntimeError(f"Failed to reload '{module_name}': {exc}") from exc
+
+        try:
+            importlib.reload(behaviours_pkg)
+        except Exception as exc:  # noqa: BLE001  # REASON: package reload failures should surface with behaviour package context
+            raise RuntimeError(f"Behaviour package reload failed: {exc}") from exc
+    finally:
+        for name, entry in kept.items():
+            _put_back(name, entry)
 
     return reloaded
 

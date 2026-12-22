@@ -1218,6 +1218,10 @@ def build_bundle(
             print(f"  - {err}")
         return 1, None
 
+    mods = repo_root / "mods"
+    if mods.is_dir():
+        print(f"[export-bundle] WARNING: {mods} is not exported, so the exported game runs without its mods")
+
     # The output folder: only ever an empty one or an earlier bundle, replaced once the new one is complete (F4)
     manifest = build_into(output_dir, lambda stage: _stage(plan, repo_root, stage, deterministic=deterministic),
                           protected=(repo_root,))

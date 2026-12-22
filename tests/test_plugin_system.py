@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -65,21 +68,18 @@ class TestPluginManifest:
 
 class TestPluginContext:
     def test_context_properties(self):
-        window = MagicMock()
-        window.event_bus = MagicMock()
-        window.scene_controller = MagicMock()
-        window.console = MagicMock()
-        window.audio = MagicMock()
-        window.engine_config = MagicMock()
-        window.asset_manager = MagicMock()
+        """#646 (TD4-M1): each property is the GameWindow attribute of that name (the window's console is
+        ``console_controller``, its asset manager ``assets``; reading ``console``/``asset_manager`` gave None)."""
+        window = SimpleNamespace(event_bus=object(), scene_controller=object(), console_controller=object(),
+                                 audio=object(), engine_config=object(), assets=object())
 
         ctx = PluginContext(window)
         assert ctx.event_bus is window.event_bus
         assert ctx.scene_controller is window.scene_controller
-        assert ctx.console is window.console
+        assert ctx.console is window.console_controller
         assert ctx.audio is window.audio
         assert ctx.engine_config is window.engine_config
-        assert ctx.asset_manager is window.asset_manager
+        assert ctx.asset_manager is window.assets
 
     def test_context_missing_attrs(self):
         """Context returns None for missing attributes on window."""
@@ -393,3 +393,65 @@ class TestTopoSort:
         ]
         result = PluginManager._topo_sort(manifests)
         assert len(result) == 1  # still returned, loading will fail on dep check
+
+
+# ---------------------------------------------------------------------------
+# TD4-M1 (owner D4): what a project's mods leave behind, and what they say
+# ---------------------------------------------------------------------------
+
+_BEHAVIOUR_MOD = (
+    "from engine.behaviours.base import Behaviour\n"
+    "from engine.behaviours.registry import register_behaviour\n"
+    "from engine.plugin_system import MeshPlugin\n"
+    "\n"
+    "@register_behaviour({name!r}, description='a mod behaviour')\n"
+    "class ModBehaviour(Behaviour):\n"
+    "    pass\n"
+    "\n"
+    "def create_plugin():\n"
+    "    return MeshPlugin()\n"
+)
+
+
+def test_each_loaded_mod_logs_its_id_and_folder(tmp_path):
+    import engine.plugin_system as plugin_system
+
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler(logging.INFO)
+    handler.emit = records.append  # type: ignore[method-assign]
+    level = plugin_system.logger.level
+    plugin_system.logger.setLevel(logging.INFO)
+    plugin_system.logger.addHandler(handler)
+    mod_dir = _create_mod(tmp_path, "logged_mod")
+    try:
+        PluginManager(tmp_path).load_all(MagicMock(), tmp_path)
+    finally:
+        plugin_system.logger.removeHandler(handler)
+        plugin_system.logger.setLevel(level)
+        sys.modules.pop("mods.logged_mod.main", None)
+    lines = [r.getMessage() for r in records if r.levelno == logging.INFO and "logged_mod" in r.getMessage()]
+    assert len(lines) == 1 and str(mod_dir) in lines[0], lines
+
+
+def test_unloading_gives_back_the_behaviour_a_mod_replaced(tmp_path):
+    """A mod that registers a behaviour under a name already taken: after unloading, the name is the earlier one's
+    again (not the mod's, nor gone)."""
+    from engine.behaviours.base import Behaviour
+    from engine.behaviours.registry import BEHAVIOUR_REGISTRY, get_behaviour_info, register_behaviour
+
+    name = "td4_m1_replaced_probe"
+    earlier = register_behaviour(name, description="the earlier one")(type("Earlier", (Behaviour,), {}))
+    try:
+        _create_mod(tmp_path, "replacer", plugin_code=_BEHAVIOUR_MOD.format(name=name))
+        pm = PluginManager(tmp_path)
+        pm.load_all(MagicMock(), tmp_path)
+        assert BEHAVIOUR_REGISTRY[name].__module__ == "mods.replacer.main"
+        pm.unload_all()
+        info = get_behaviour_info(name)
+        assert (BEHAVIOUR_REGISTRY.get(name), info.description if info else None) == (earlier, "the earlier one")
+    finally:
+        from engine.behaviours.registry import unregister_behaviours_from
+
+        unregister_behaviours_from("mods")
+        unregister_behaviours_from(__name__)
+        sys.modules.pop("mods.replacer.main", None)
