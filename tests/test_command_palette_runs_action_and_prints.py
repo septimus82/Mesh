@@ -46,7 +46,7 @@ def test_command_palette_runs_action_and_prints(capsys, monkeypatch) -> None:
             editor_controller = type("E", (), {"active": False})()
 
         window = _Window()
-        window.editor_controller.debug_command_palette = CommandPaletteInput(window)  # (as EditorModeController does)
+        window.debug_command_palette = CommandPaletteInput(window)  # (as GameWindow does in a developer launch)
 
         class _Mgr:
             def press(self, *_a):  # pragma: no cover

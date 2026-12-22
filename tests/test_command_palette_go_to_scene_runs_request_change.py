@@ -35,7 +35,7 @@ def test_command_palette_go_to_scene_runs_request_change(capsys, monkeypatch) ->
             request_scene_change = staticmethod(_request_scene_change)
 
         window = _Window()
-        window.editor_controller.debug_command_palette = CommandPaletteInput(window)  # (as EditorModeController does)
+        window.debug_command_palette = CommandPaletteInput(window)  # (as GameWindow does in a developer launch)
         controller = type("Ctl", (), {"window": window, "manager": type("M", (), {"press": lambda *_a: None})(), "_keys": set()})()
 
         # Enter opens pick prompt for Go To Scene.

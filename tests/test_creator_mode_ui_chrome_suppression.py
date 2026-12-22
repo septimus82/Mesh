@@ -107,5 +107,6 @@ def test_ui_dispatcher_universal_overlays_registered_without_editor_chrome() -> 
     for attr in universal_attrs:
         assert f"register_ui_element(window.{attr}, editor_chrome=False)" in source, attr
 
+    source = Path("engine/editor/extension.py").read_text(encoding="utf-8")  # (the editor's own overlays, TD4-L-c)
     assert "register_ui_element(window.editor_shell_overlay)" in source
     assert "register_ui_element(window.editor_shell_overlay, editor_chrome=False)" not in source
