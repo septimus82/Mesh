@@ -109,29 +109,6 @@ def set_selection(window: EditorWindow, state: EntitySelectState, ids: list[str]
         setter(bool(state.primary_id))
 
 
-def toggle_selected(window: EditorWindow, state: EntitySelectState, entity_id: str, *, make_primary: bool = True) -> None:
-    entity_id = str(entity_id or "").strip()
-    if not entity_id:
-        return
-    ids = list(state.selected_ids or [])
-    if entity_id in ids:
-        ids = [i for i in ids if i != entity_id]
-        set_selection(window, state, ids)
-        return
-    ids.append(entity_id)
-    set_selection(window, state, ids, primary_id=(entity_id if make_primary else None))
-
-
-def add_selected(window: EditorWindow, state: EntitySelectState, entity_id: str, *, make_primary: bool = True) -> None:
-    entity_id = str(entity_id or "").strip()
-    if not entity_id:
-        return
-    ids = list(state.selected_ids or [])
-    if entity_id not in ids:
-        ids.append(entity_id)
-    set_selection(window, state, ids, primary_id=(entity_id if make_primary else None))
-
-
 def clear_drag(state: EntitySelectState) -> None:
     state.dragging = False
     state.drag_dirty_marked = False

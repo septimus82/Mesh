@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Mapping, Sequence
+from typing import Mapping, Sequence
 
 import engine.optional_arcade as optional_arcade
 from engine.editor.shortcut_resolver_model import (
@@ -199,15 +199,6 @@ def build_route_table() -> tuple[RouteSpec, ...]:
     )
 
     return tuple(routes)
-
-
-def _validate_routes(routes: Iterable[RouteSpec]) -> None:
-    seen: set[tuple[str, int, int]] = set()
-    for route in routes:
-        key = (route.scope, route.combo.key, route.combo.mods)
-        if key in seen:
-            raise ValueError(f"Duplicate route for scope/key/mods: {key}")
-        seen.add(key)
 
 
 def resolve_route(
