@@ -490,3 +490,62 @@ def handle_command_palette_toggle(window: EditorWindow) -> bool:
     else:
         window.command_palette_help_enabled = False
     return True
+
+
+class CommandPaletteInput:
+    """The debug command palette's side of the input: EditorModeController keeps one as ``debug_command_palette``, and
+    the capture router hands it the palette's key actions, and the typed text while the palette is open. The router
+    imports nothing from here (TD4-L-b2). (The editor's own palette, ``editor.panels``' "command_palette", is another.)"""
+
+    def __init__(self, window: EditorWindow) -> None:
+        self.window = window
+
+    def handle_action(self, action_id: str, snapshot: "CaptureFocusSnapshot") -> bool:
+        window = self.window
+        if action_id == "capture.command_palette.cancel_or_close":
+            return handle_command_palette_cancel_or_close(window)
+        if action_id == "capture.command_palette.up":
+            return handle_command_palette_navigate(window, -1)
+        if action_id == "capture.command_palette.down":
+            return handle_command_palette_navigate(window, 1)
+        if action_id == "capture.command_palette.history_prev":
+            return handle_command_palette_history_navigate(window, -1)
+        if action_id == "capture.command_palette.history_next":
+            return handle_command_palette_history_navigate(window, 1)
+        if action_id == "capture.command_palette.activate":
+            return handle_command_palette_activate(window, snapshot, repeat=False)
+        if action_id == "capture.command_palette.activate_repeat":
+            return handle_command_palette_activate(window, snapshot, repeat=True)
+        if action_id == "capture.command_palette.toggle":
+            return handle_command_palette_toggle(window)
+        if action_id == "capture.command_palette.help_toggle":
+            return handle_command_palette_toggle_help(window)
+        return False
+
+    def handle_text(self, text: str) -> None:
+        window = self.window
+        if bool(window.command_palette_prompt_active):
+            prompt_kind = str(window.command_palette_prompt_kind or "text").strip().lower()
+            attr = "command_palette_prompt_query" if prompt_kind == "pick" else "command_palette_prompt_text"
+            t = str(getattr(window, attr, "") or "")
+            for ch in str(text or ""):
+                if ch in ("\n", "\r"):
+                    continue
+                if ch.isprintable():
+                    t += ch
+            if len(t) > 200:
+                t = t[-200:]
+            setattr(window, attr, t)
+            if prompt_kind == "text":
+                window.command_palette_prompt_index = 0
+                handle_command_palette_prompt_text_changed(window)
+            return
+
+        q = str(window.command_palette_query or "")
+        for ch in str(text or ""):
+            if ch.isalnum() or ch == " ":
+                q += ch
+        if len(q) > 80:
+            q = q[-80:]
+        window.command_palette_query = q
+        window.command_palette_index = 0

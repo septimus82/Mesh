@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
+from engine.command_palette_controller import CommandPaletteInput
 from engine.game import GameWindow
 
 
@@ -24,6 +25,9 @@ class _StubConsoleController:
 
 class _StubEditorController:
     active = False
+
+    def __init__(self, window: Any) -> None:
+        self.debug_command_palette = CommandPaletteInput(window)  # (as EditorModeController does)
 
 
 class _StubInputController:
@@ -49,7 +53,7 @@ class CommandPaletteWindowStub:
         self.last_macro_args: dict[str, object] = {}
         self.ui_controller = _StubUiController()
         self.console_controller = _StubConsoleController()
-        self.editor_controller = _StubEditorController()
+        self.editor_controller = _StubEditorController(self)
         self.input_controller = _StubInputController()
         for key, value in extra_attrs.items():
             setattr(self, key, value)
