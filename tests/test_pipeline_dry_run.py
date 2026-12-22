@@ -4,7 +4,7 @@ import mesh_cli
 def test_pipeline_dry_run(monkeypatch, capsys):
     calls = []
 
-    def fake_apply(*, plan_path, ai_safe, dry_run, no_lint, run_tests):
+    def fake_apply(*, plan_path, ai_safe, dry_run, no_lint, run_tests, handler):
         calls.append(("apply", dry_run))
         assert dry_run is True
         return 0

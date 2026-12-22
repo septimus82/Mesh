@@ -4,7 +4,7 @@ import mesh_cli
 def test_pipeline_happy_path(monkeypatch, capsys):
     calls = []
 
-    def fake_apply(*, plan_path, ai_safe, dry_run, no_lint, run_tests):
+    def fake_apply(*, plan_path, ai_safe, dry_run, no_lint, run_tests, handler):
         calls.append(("apply", plan_path, ai_safe, dry_run))
         return 0
 
