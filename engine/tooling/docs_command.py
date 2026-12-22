@@ -152,7 +152,8 @@ def docs_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
 
     print("[Mesh][Docs] Done.")
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], cli_parser: argparse.ArgumentParser) -> int:
+    """Document ``cli_parser``, which the CLI passes in (``python -m mesh_cli.docs_pages`` runs this)."""
     parser = argparse.ArgumentParser(description="Generate documentation")
     parser.add_argument("--out", help="Output directory")
     parser.add_argument("--verify", action="store_true", help="Verify docs are up-to-date")
@@ -161,14 +162,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     try:
-        from mesh_cli import create_parser
-        full_parser = create_parser()
-    except ImportError:
-        print("Error: Could not import create_parser from mesh_cli")
-        return 1
-
-    try:
-        docs_command(args, full_parser)
+        docs_command(args, cli_parser)
         return 0
     except SystemExit as e:
         return cast(int, e.code)  # argparse exits with int codes; preserve runtime behavior
@@ -177,4 +171,4 @@ def main(argv: list[str]) -> int:
         return 1
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit("engine.tooling.docs_command documents the CLI's parser: run python -m mesh_cli.docs_pages")

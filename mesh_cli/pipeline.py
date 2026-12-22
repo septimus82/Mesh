@@ -8,6 +8,9 @@ from engine.tooling import (
     recipes_command,
 )
 
+from .ai import _handle_apply_plan
+from .main import main
+
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     # Pipeline
@@ -93,6 +96,8 @@ def _handle_pipeline(args: argparse.Namespace) -> int:
         check_refs=bool(getattr(args, "check_refs", False)),
         demo=bool(getattr(args, "demo", False)),
         preset=getattr(args, "preset", None),
+        apply_handler=_handle_apply_plan,
+        run_cli=main,
     )
     return int(result) if isinstance(result, int) else 0
 
@@ -103,7 +108,7 @@ def _handle_recipes(args: argparse.Namespace) -> int:
 
 
 def _handle_run_preset(args: argparse.Namespace) -> int:
-    preset_commands.run_preset_command(args)
+    preset_commands.run_preset_command(args, main)
     return 0
 
 

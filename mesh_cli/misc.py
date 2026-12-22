@@ -467,7 +467,9 @@ def _handle_wizard(args: argparse.Namespace) -> int:
     if args.with_boss: cmd_args.append("--with-boss")
     if args.with_puzzle: cmd_args.append("--with-puzzle")
 
-    return wizard_command.main(cmd_args)
+    from .ai import _handle_apply_plan
+
+    return wizard_command.main(cmd_args, _handle_apply_plan)
 
 def _handle_docs(args: argparse.Namespace) -> int:
     """Run the documentation generator."""

@@ -6,7 +6,7 @@ import json
 from engine.config import load_config
 from engine.swallowed_exceptions import _log_swallow
 from engine.tooling import preset_commands, validate_all
-from engine.tooling.plan_apply import apply_plan
+from engine.tooling.plan_apply import ApplyPlanHandler, apply_plan
 from engine.tooling.tool_result import Issue, ToolResult
 
 
@@ -38,8 +38,11 @@ def run_pipeline_result(
     check_refs: bool = False,
     demo: bool = False,
     preset: str | None = None,
+    apply_handler: ApplyPlanHandler | None = None,
+    run_cli: preset_commands.CliMain | None = None,
 ) -> ToolResult:
-    """Orchestrate apply-plan -> validate-all -> (optional) demo/preset."""
+    """Orchestrate apply-plan -> validate-all -> (optional) demo/preset. The CLI passes in its apply-plan command
+    (``apply_handler``) and its entry point (``run_cli``, for a preset's mesh-command steps)."""
     issues: list[Issue] = []
 
     # 0. Preset Lint (mirror `mesh check` behavior)
@@ -83,6 +86,7 @@ def run_pipeline_result(
             dry_run=dry_run,
             no_lint=False,
             run_tests=False,
+            handler=apply_handler,
         ),
     )
     if rc != 0:
@@ -135,7 +139,7 @@ def run_pipeline_result(
     if preset:
         preset_args = argparse.Namespace(name=preset)
         def _run_preset() -> int:
-            preset_commands.run_preset_command(preset_args)
+            preset_commands.run_preset_command(preset_args, run_cli)
             return 0
 
         rc = _run_step("preset", _run_preset)
@@ -159,6 +163,8 @@ def run_pipeline(
     check_refs: bool = False,
     demo: bool = False,
     preset: str | None = None,
+    apply_handler: ApplyPlanHandler | None = None,
+    run_cli: preset_commands.CliMain | None = None,
 ) -> int:
     return int(
         run_pipeline_result(
@@ -173,5 +179,7 @@ def run_pipeline(
             check_refs=check_refs,
             demo=demo,
             preset=preset,
+            apply_handler=apply_handler,
+            run_cli=run_cli,
         ).exit_code
     )

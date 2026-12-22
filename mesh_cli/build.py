@@ -13,6 +13,8 @@ from engine.tooling import (
     replay_goldens_command,
 )
 
+from .main import create_parser
+
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     # Register commands from tooling modules
@@ -29,6 +31,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 def handle(args: argparse.Namespace) -> int:
     if args.command == "build-demo":
         return build_demo_command.handle_build_demo(args)
+    if args.command == "cli-snapshot":
+        cli_snapshot_command.cli_snapshot_command(args, create_parser())
+        return 0
+    if args.command == "dist":
+        return dist_command.handle_dist(args, create_parser())
 
     # Handle commands that use set_defaults(func=...)
     if hasattr(args, "func"):

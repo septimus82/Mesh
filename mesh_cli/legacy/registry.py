@@ -171,13 +171,14 @@ def register_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
     load_tooling_bindings().triage_command.add_triage_command(subparsers)
 
     from engine.tooling import assist_command
-    assist_command.add_assist_command(subparsers)
+
+    from .. import ai as ai_commands
+    assist_command.add_assist_command(subparsers, ai_commands._handle_assist)
 
     # --- Planning & AI ---
     from .. import plan as plan_commands
     plan_commands.register(subparsers)
 
-    from .. import ai as ai_commands
     ai_commands.register(subparsers)
 
     from .. import reports as report_commands
