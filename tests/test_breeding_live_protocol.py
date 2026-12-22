@@ -27,6 +27,7 @@ from engine.monster.collection import (
 from engine.monster.companion_mind import CompanionMind, LearnedWeights, Temperament, praise
 from engine.monster.data_load import load_battle_terms, load_monster_catalog
 from engine.monster.egg_lifecycle import MONSTER_EGGS_KEY, STEPS_REMAINING_KEY, create_breeding_egg
+from engine.monster.extension import install_monster_extension
 from engine.monster.overworld_egg_steps import OVERWORLD_PIXELS_PER_EGG_STEP
 from engine.savegame import load_quick_snapshot, save_quick_snapshot
 
@@ -86,6 +87,7 @@ def test_breeding_live_protocol_transcript(
     assert terms_result.ok
 
     window = _window(catalog=catalog)
+    install_monster_extension(window)  # (as GameWindow does: the egg steps moved behind it, TD4-G1)
     window.battle_terms = terms
     values = window.game_state_controller.state.values
     ensure_monster_collection(values)
