@@ -5,6 +5,7 @@ from typing import Any, Mapping
 ELITE_COST_MULT = 2.0
 MINI_BOSS_COST_MULT = 3.0
 BOSS_COST_MULT = 4.0
+_TIER_COST_MULT = {"elite": ELITE_COST_MULT, "mini_boss": MINI_BOSS_COST_MULT, "boss": BOSS_COST_MULT}
 
 
 def _as_mapping(value: Any) -> Mapping[str, Any] | None:
@@ -61,6 +62,15 @@ def is_mini_boss_payload(payload: Mapping[str, Any] | None) -> bool:
     return is_mini_boss_payload(inner) if inner is not None else False
 
 
+def encounter_tier(payload: Mapping[str, Any] | None) -> str | None:
+    """The one tier an enemy counts as: "boss" over "mini_boss" over "elite"; None: an ordinary one."""
+    if is_boss_payload(payload):
+        return "boss"
+    if is_mini_boss_payload(payload):
+        return "mini_boss"
+    return "elite" if is_elite_payload(payload) else None
+
+
 def get_base_encounter_cost(payload: Mapping[str, Any] | None, default: float | None = 1.0) -> float | None:
     payload = _as_mapping(payload)
     if payload is None:
@@ -84,10 +94,5 @@ def get_effective_encounter_cost(payload: Mapping[str, Any] | None, default: flo
     base = get_base_encounter_cost(payload, default=default)
     if base is None:
         base = float(default)
-    if is_boss_payload(payload):
-        return base * BOSS_COST_MULT
-    if is_mini_boss_payload(payload):
-        return base * MINI_BOSS_COST_MULT
-    if is_elite_payload(payload):
-        return base * ELITE_COST_MULT
-    return base
+    tier = encounter_tier(payload)
+    return base * _TIER_COST_MULT[tier] if tier else base

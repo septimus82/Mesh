@@ -76,21 +76,6 @@ def dispatch_global_action(
     return False
 
 
-def _ui_blocks_input(window: Any) -> bool:
-    ui_ctrl = window.ui_controller
-    return bool(ui_ctrl and getattr(ui_ctrl, "input_blocked", False))
-
-
-def _player_input_blocked(window: Any) -> bool:
-    ui_ctrl = window.ui_controller
-    if ui_ctrl and getattr(ui_ctrl, "input_blocked", False):
-        return True
-    dialogue = getattr(window, "dialogue_controller", None)
-    if dialogue and getattr(dialogue, "active", False):
-        return True
-    return False
-
-
 def _handle_interact_action(
     controller: Any,
     snapshot: CaptureFocusSnapshot,
@@ -235,26 +220,8 @@ def _handle_savegame_save(window: Any) -> bool:
     manager = window.save_manager
     if manager is not None:
         manager.save_game(QUICKSAVE_SLOT)
-        return True
-
-    from engine import savegame  # noqa: PLC0415
-
-    save = savegame.capture_savegame_from_window(window)
-    if save is None:
-        logger = window.console_log
-        if callable(logger):
-            logger("[SaveGame] No active scene/player to save.")
-        return True
-    try:
-        save_path = savegame.resolve_savegame_path()
-        savegame.save_savegame(save_path, save)
-        logger = window.console_log
-        if callable(logger):
-            logger(f"[SaveGame] Saved to {save_path}")
-    except Exception as exc:  # noqa: BLE001  # REASON: savegame write failures should report to the runtime console without aborting global action dispatch
-        logger = window.console_log
-        if callable(logger):
-            logger(f"[SaveGame] Save failed: {exc}")
+    elif window.player_hud is not None:  # (every game makes one; a mod can take it away)
+        window.player_hud.enqueue_toast("Couldn't save the game: this game has no save system.")
     return True
 
 
@@ -271,8 +238,7 @@ def _handle_savegame_load_or_play(window: Any) -> bool:
 
     manager = window.save_manager
     if manager is not None:
-        # The quick save F5 writes (F9 loads it too). save_1.json is written only without a SaveManager, so
-        # loading it here brought back a stale or missing save.
+        # The quick save F5 writes (F9 loads it too), never the older save_1.json: the game no longer writes that.
         manager.load_game(QUICKSAVE_SLOT)
         return True
 
