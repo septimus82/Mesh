@@ -39,6 +39,7 @@ from engine.physics_model import entity_aabb
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import play_blocked
 
 if TYPE_CHECKING:
     from arcade import Sprite
@@ -172,14 +173,7 @@ class AutoAttack(Behaviour):
     def blocked(self) -> bool:
         """Paused, game over, a conversation showing or input locked (a cutscene): no input is read and no combat tick runs (Guard stays as it
         was; the enemies' PatternAttacker waits too)."""
-        window = self.window
-        if window.paused or window.game_over:
-            return True
-        is_dialogue = window.is_dialogue_active
-        if callable(is_dialogue) and is_dialogue():
-            return True
-        locked = window.is_input_locked  # a cutscene (SequencePlayer locks input by default)
-        return bool(callable(locked) and locked() is True)
+        return play_blocked(self.window)
 
     def _input(self) -> None:
         inp = self.window.input

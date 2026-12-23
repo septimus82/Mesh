@@ -3,22 +3,12 @@ from __future__ import annotations
 import math
 from typing import Sequence
 
-from engine.geometry_tools import sanitize_poly
+from engine.geometry_tools import polygon_signed_area, sanitize_poly
 
 Point = tuple[float, float]
 Polygon = list[Point]
 
 MAX_SHADOW_POLYS_PER_LIGHT = 512
-
-
-def _polygon_winding(points: Sequence[Point]) -> float:
-    area = 0.0
-    count = len(points)
-    for i in range(count):
-        x0, y0 = points[i]
-        x1, y1 = points[(i + 1) % count]
-        area += (x0 * y1) - (x1 * y0)
-    return area * 0.5
 
 
 def _bbox_intersects_square(points: Sequence[Point], lx: float, ly: float, r: float) -> bool:
@@ -75,7 +65,7 @@ def build_shadow_polygons_v1(
         if not _bbox_intersects_square(points, lx, ly, radius):
             continue
 
-        winding = _polygon_winding(points)
+        winding = polygon_signed_area(points)
         if winding == 0.0:
             continue
         outward_sign = 1.0 if winding > 0.0 else -1.0

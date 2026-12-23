@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, List
+from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import flag_names, merge_entity_data
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from arcade import Sprite
 
     from engine.behaviour_window import BehaviourWindow
 
@@ -49,13 +49,13 @@ class ConditionalActivator(Behaviour):
     }
 
     def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
-        merged = self._merge_entity_data(entity, config)
+        merged = merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
 
         require_source = merged.get("require_flags") or merged.get("flags")
         forbid_source = merged.get("forbid_flags") or merged.get("forbidden_flags")
-        self.require_flags = self._normalize_flag_list(require_source)
-        self.forbid_flags = self._normalize_flag_list(forbid_source)
+        self.require_flags = flag_names(require_source)
+        self.forbid_flags = flag_names(forbid_source)
         self.refresh_rate = max(0.0, float(self.config.get("refresh_rate", 0.0) or 0.0))
         self.config["require_flags"] = list(self.require_flags)
         self.config["forbid_flags"] = list(self.forbid_flags)
@@ -69,13 +69,6 @@ class ConditionalActivator(Behaviour):
         # as well made the scene fail to load, "Sprite already in SpriteList"). The first update sets the solidity.
         self._apply_state(self._requirements_met(), solids=False)
         self._active = None
-
-    @staticmethod
-    def _merge_entity_data(entity: "Sprite", config: Dict[str, Any] | None) -> Dict[str, Any]:
-        data = dict(getattr(entity, "mesh_entity_data", {}) or {})
-        if config:
-            data.update(config)
-        return data
 
     def update(self, dt: float) -> None:  # noqa: D401
         if self.refresh_rate > 0.0:
@@ -134,17 +127,3 @@ class ConditionalActivator(Behaviour):
             solids.remove(self.entity)
         except ValueError:
             pass
-
-    def _normalize_flag_list(self, payload: Any) -> List[str]:
-        values: List[str] = []
-        if isinstance(payload, (list, tuple)):
-            iterable = payload
-        elif isinstance(payload, str):
-            iterable = [part.strip() for part in payload.replace(";", ",").split(",")]
-        else:
-            iterable = []
-        for entry in iterable:
-            name = str(entry or "").strip()
-            if name:
-                values.append(name)
-        return values

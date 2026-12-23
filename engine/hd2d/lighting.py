@@ -34,6 +34,7 @@ import math
 from array import array
 from typing import Any, Callable
 
+from engine.hd2d.camera import _mul
 from engine.hd2d.placement import model_space
 from engine.hd2d.settings import MAX_LIGHTS, MAX_SHADOW_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
 
@@ -177,10 +178,6 @@ out vec4 f_color;
 """ + LIGHTING_GLSL + """
 void main() { f_color = vec4(light_at(v_pos, normalize(v_nrm), v_billboard == 1), 1.0); }
 """
-
-
-def _mul(a: list[list[float]], b: list[list[float]]) -> list[list[float]]:
-    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
 
 
 def _column_major(m: list[list[float]]) -> tuple[float, ...]:
