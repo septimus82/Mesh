@@ -1,6 +1,5 @@
 import argparse
 import json
-from pathlib import Path
 from typing import Any, cast
 
 from engine.paths import resolve_path
