@@ -1,5 +1,6 @@
 import argparse
 import json
+from pathlib import Path
 from typing import Any, cast
 
 from engine.paths import resolve_path
@@ -15,21 +16,25 @@ from mesh_cli.scene.tilemap import _tilemap_validate_scene_payload
 
 def _handle_scene_stamp(args: argparse.Namespace) -> int:
     """Apply a stamp JSON: tile edits + optional prefab entity placements (idempotent)."""
-    return _stamp_scene(args, write=True)
+    code, stamped = _stamped_scene(args)
+    if stamped is not None:
+        path, scene = stamped
+        write_json_atomic(path, scene, indent=2, sort_keys=True, trailing_newline=True)
+    return code
 
 
-def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
-    """Stamp the scene and check the result, saying why not when it can't be. ``write`` False: the file is left alone
-    (``stamp-report`` asks whether the command would refuse)."""
+def _stamped_scene(args: argparse.Namespace) -> tuple[int, tuple[Path, dict[str, Any]] | None]:
+    """The exit code, and the scene as stamped with the file to write it to. None: refused (the code isn't 0, and why is
+    printed) or nothing to change."""
     scene_path_display = str(getattr(args, "scene_path", "") or "").strip()
     if not scene_path_display:
         print("[Mesh][CLI] Error: missing scene_path")
-        return 2
+        return 2, None
 
     stamp_path_raw = str(getattr(args, "stamp", "") or "").strip()
     if not stamp_path_raw:
         print("[Mesh][CLI] Error: missing --stamp")
-        return 2
+        return 2, None
 
     origin_x = int(getattr(args, "x"))
     origin_y = int(getattr(args, "y"))
@@ -37,37 +42,37 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
     resolved_scene = resolve_path(scene_path_display)
     if not resolved_scene.exists():
         print(f"[Mesh][CLI] Error: scene not found: {scene_path_display}")
-        return 1
+        return 1, None
 
     resolved_stamp = resolve_path(stamp_path_raw)
     if not resolved_stamp.exists():
         print(f"[Mesh][CLI] Error: stamp not found: {stamp_path_raw}")
-        return 1
+        return 1, None
 
     try:
         raw_scene = json.loads(resolved_scene.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:  # noqa: BLE001  # REASON: scene stamp command isolation
         _log_swallow("STMP-015", "apply scene JSON parse", once=True)
         print(f"[Mesh][CLI] Error: failed to parse scene JSON: {scene_path_display}: {exc}")
-        return 1
+        return 1, None
     if not isinstance(raw_scene, dict):
         print(f"[Mesh][CLI] Error: scene JSON root must be an object: {scene_path_display}")
-        return 1
+        return 1, None
 
     try:
         stamp = json.loads(resolved_stamp.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:  # noqa: BLE001  # REASON: scene stamp command isolation
         _log_swallow("STMP-016", "apply stamp JSON parse", once=True)
         print(f"[Mesh][CLI] Error: failed to parse stamp JSON: {stamp_path_raw}: {exc}")
-        return 1
+        return 1, None
     if not isinstance(stamp, dict):
         print(f"[Mesh][CLI] Error: stamp JSON root must be an object: {stamp_path_raw}")
-        return 1
+        return 1, None
 
     stamp_id = stamp.get("id")
     if not isinstance(stamp_id, str) or not stamp_id.strip():
         print("[Mesh][CLI] Error: stamp.id must be a non-empty string")
-        return 1
+        return 1, None
     stamp_id = stamp_id.strip()
 
     try:
@@ -79,7 +84,7 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
         stamp_h = 0
     if stamp_w <= 0 or stamp_h <= 0:
         print("[Mesh][CLI] Error: stamp.width/stamp.height must be positive integers")
-        return 1
+        return 1, None
 
     id_prefix = str(getattr(args, "id_prefix", "") or "").strip() or stamp_id
 
@@ -93,16 +98,16 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
     elif isinstance(entities_value, list):
         if any(not isinstance(row, dict) for row in entities_value):
             print(f"[Mesh][CLI] Error: scene.entities entries must be objects: {scene_path_display}")
-            return 1
+            return 1, None
         entities = cast(list[dict[str, Any]], entities_value)
     else:
         print(f"[Mesh][CLI] Error: scene.entities must be a list: {scene_path_display}")
-        return 1
+        return 1, None
 
     tilemap = scene.get("tilemap")
     if not isinstance(tilemap, dict):
         print(f"[Mesh][CLI] Error: scene has no tilemap section: {scene_path_display}")
-        return 1
+        return 1, None
 
     dims_raw = resolve_dims(
         scene_path_display=scene_path_display,
@@ -110,21 +115,21 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
         tilemap=tilemap,
     )
     if dims_raw is None:
-        return 1
+        return 1, None
     dims = TilemapDims(width=dims_raw[0], height=dims_raw[1])
 
     migrate_legacy_layers(tilemap)
     tile_layers = tilemap.get("tile_layers")
     if not isinstance(tile_layers, list):
         print(f"[Mesh][CLI] Error: tilemap.tile_layers must be a list: {scene_path_display}")
-        return 1
+        return 1, None
 
     # Prefab existence: load once and check all entity prefabs before mutating. ``content_roots``: a project's own
     # (room scaffold: the world's project, #900 F2); else the current content roots.
     prefab_error = stamp_prefab_error(stamp, getattr(args, "content_roots", None))
     if prefab_error:
         print(f"[Mesh][CLI] Error: {prefab_error}")
-        return 1
+        return 1, None
     stamp_entities_value = stamp.get("entities") or []
 
     tile_size = resolve_tile_size(scene_path=resolved_scene, tilemap=tilemap)
@@ -136,18 +141,18 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
         stamp_tiles_value = []
     if not isinstance(stamp_tiles_value, list):
         print("[Mesh][CLI] Error: stamp.tiles must be an array when provided")
-        return 1
+        return 1, None
 
     tiles_cache: dict[str, list[int]] = {}
     for idx, entry in enumerate(stamp_tiles_value):
         if not isinstance(entry, dict):
             print(f"[Mesh][CLI] Error: stamp.tiles[{idx}] must be an object")
-            return 1
+            return 1, None
 
         layer_id = entry.get("layer_id")
         if not isinstance(layer_id, str) or not layer_id.strip():
             print(f"[Mesh][CLI] Error: stamp.tiles[{idx}].layer_id must be a non-empty string")
-            return 1
+            return 1, None
         layer_id = layer_id.strip()
 
         x_value = entry.get("x")
@@ -157,7 +162,7 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
         tile_value = entry.get("tile")
         if x_value is None or y_value is None or w_value is None or h_value is None or tile_value is None:
             print(f"[Mesh][CLI] Error: stamp.tiles[{idx}] x/y/w/h/tile must be integers")
-            return 1
+            return 1, None
         try:
             rel_x = int(x_value)
             rel_y = int(y_value)
@@ -167,14 +172,14 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
         except (TypeError, ValueError):  # noqa: BLE001  # REASON: scene stamp command isolation
             _log_swallow("STMP-019", "apply tile coords parse", once=True)
             print(f"[Mesh][CLI] Error: stamp.tiles[{idx}] x/y/w/h/tile must be integers")
-            return 1
+            return 1, None
 
         if w <= 0 or h <= 0:
             print(f"[Mesh][CLI] Error: stamp.tiles[{idx}] w/h must be > 0")
-            return 1
+            return 1, None
         if rel_x < 0 or rel_y < 0 or rel_x + w > stamp_w or rel_y + h > stamp_h:
             print(f"[Mesh][CLI] Error: stamp.tiles[{idx}] rect out of stamp bounds")
-            return 1
+            return 1, None
 
         x0 = origin_x + rel_x
         y0 = origin_y + rel_y
@@ -185,7 +190,7 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
             layer = get_layer_by_id(tile_layers, layer_id)
         except KeyError:
             print(f"[Mesh][CLI] Error: tile layer not found: {layer_id}")
-            return 1
+            return 1, None
 
         if layer_id not in tiles_cache:
             tiles_cache[layer_id] = ensure_tiles_array(layer, dims=dims)
@@ -195,7 +200,7 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
         except (IndexError, ValueError) as exc:  # REASON: scene stamp command isolation
             _log_swallow("STMP-020", "fill_rect bounds", once=True)
             print(f"[Mesh][CLI] Error: stamp tile rect out of bounds for layer '{layer_id}': {exc}")
-            return 1
+            return 1, None
 
     for idx, entry in enumerate(stamp_entities_value):
         if not isinstance(entry, dict):
@@ -204,23 +209,23 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
         id_suffix = entry.get("id_suffix")
         if not isinstance(id_suffix, str) or not id_suffix.strip():
             print(f"[Mesh][CLI] Error: stamp.entities[{idx}].id_suffix must be a non-empty string")
-            return 1
+            return 1, None
         id_suffix = id_suffix.strip()
         x_value = entry.get("x")
         y_value = entry.get("y")
         if x_value is None or y_value is None:
             print(f"[Mesh][CLI] Error: stamp.entities[{idx}].x/y must be integers")
-            return 1
+            return 1, None
         try:
             rel_x = int(x_value)
             rel_y = int(y_value)
         except (TypeError, ValueError):  # noqa: BLE001  # REASON: scene stamp command isolation
             _log_swallow("STMP-021", "apply entity coords parse", once=True)
             print(f"[Mesh][CLI] Error: stamp.entities[{idx}].x/y must be integers")
-            return 1
+            return 1, None
         if rel_x < 0 or rel_y < 0 or rel_x >= stamp_w or rel_y >= stamp_h:
             print(f"[Mesh][CLI] Error: stamp.entities[{idx}] position out of stamp bounds")
-            return 1
+            return 1, None
 
         entity_id = stamp_entity_id(
             scene_path_display,
@@ -257,7 +262,7 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
                 f"[Mesh][CLI] Error: stamp entity id already exists with different prefab: {entity_id} "
                 f"(expected {prefab_id}, got {existing.get('prefab_id')})",
             )
-            return 1
+            return 1, None
 
         if float(existing.get("x", desired_x)) != float(desired_x):
             existing["x"] = float(desired_x)
@@ -267,27 +272,23 @@ def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
             changed = True
 
     if not changed:
-        return 0
+        return 0, None
 
     _normalized_scene_path, errors = _tilemap_validate_scene_payload(scene_path_display, resolved_scene, scene)
     if errors:
         for scene_id, layer_key, field, message in errors:
             layer_label = layer_key or "-"
             print(f"[Mesh][Tilemap] ERROR: {scene_id} :: {layer_label} :: {field} :: {message}")
-        return 1
+        return 1, None
 
     report = loader.validate_scene(scene, strict=False)
     if not report.ok:
         print(f"[Mesh][CLI] Error: scene validation failed after stamp: {scene_path_display}")
         for msg in report.errors:
             print(f"[Mesh][CLI] ERROR: {msg}")
-        return 1
+        return 1, None
 
-    if not write:
-        return 0
-    compacted = compact_scene_payload(scene)
-    write_json_atomic(resolved_scene, compacted, indent=2, sort_keys=True, trailing_newline=True)
-    return 0
+    return 0, (resolved_scene, compact_scene_payload(scene))
 
 
 def _handle_scene_stamp_report(args: argparse.Namespace) -> int:
@@ -349,7 +350,7 @@ def _handle_scene_stamp_report(args: argparse.Namespace) -> int:
     except StampReportError as exc:
         print(f"[Mesh][CLI] Error: {exc.message}")
         return exc.exit_code
-    refused = _stamp_scene(args, write=False)  # (what only the command checks: every object, and the stamped scene)
+    refused, _ = _stamped_scene(args)  # (what only the command checks: every object, and the stamped scene)
     if refused:
         return refused
 
