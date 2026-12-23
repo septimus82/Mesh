@@ -2,7 +2,7 @@ import types
 
 import pytest
 
-from engine.scene_controller import SceneController
+from engine.scene_controller_core import SceneController
 from engine.ui import (
     PERSISTENT_UI_ATTRS,
     GameOverScreen,

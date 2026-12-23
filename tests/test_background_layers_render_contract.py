@@ -362,7 +362,7 @@ def test_scene_controller_draw_composites_background_layer(tmp_path: Path) -> No
     from arcade.future.light import LightLayer
 
     from engine.camera_controller import CameraController
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     arcade = optional_arcade.arcade
     fixture_png = tmp_path / "background_layer_red.png"  # not into the checkout

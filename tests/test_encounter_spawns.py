@@ -14,7 +14,7 @@ import engine.encounter_report as encounter_report
 import engine.scene_controller_core as scene_controller_core
 from engine.encounter_sets import EncounterSet, RegionTheme
 from engine.encounter_spawns import encounter_rules
-from engine.scene_controller import SceneController
+from engine.scene_controller_core import SceneController
 
 pytestmark = [pytest.mark.fast]
 

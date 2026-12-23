@@ -6,7 +6,7 @@ import pytest
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
-from engine.scene_controller import SceneController
+from engine.scene_controller_core import SceneController
 
 
 class _Window:

@@ -6,7 +6,7 @@ from tests._command_palette_window_stub import CommandPaletteWindowStub, as_game
 def test_command_palette_macro_asset_runs_and_is_idempotent(capsys) -> None:
     from engine.command_palette import build_default_commands
     from engine.palette_mode import get_state
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     palette = get_state()
     original_enabled = bool(palette.enabled)

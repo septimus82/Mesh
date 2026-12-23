@@ -25,7 +25,7 @@ pytestmark = [pytest.mark.fast]
 
 def _make_controller() -> Any:
     """Build a SceneController via object.__new__ (skip __init__)."""
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     sc = object.__new__(SceneController)
     # Instance-level trace data so tests don't leak into class state.

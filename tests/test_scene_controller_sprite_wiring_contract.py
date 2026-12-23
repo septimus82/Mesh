@@ -32,7 +32,7 @@ class _RaisingHitBoxSprite(_FakeSprite):
 
 
 def _make_controller() -> Any:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     controller = object.__new__(SceneController)
     controller.layers = {}

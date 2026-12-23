@@ -14,7 +14,7 @@ class _DeterministicRng:
 
 @patch("engine.scene_controller_core.get_prefab_manager")
 def test_preset_by_difficulty_applies_when_present(mock_pm) -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     window = MagicMock()
     window.engine_config.encounter_budget_profiles = {"normal": 1.0}
@@ -53,7 +53,7 @@ def test_preset_by_difficulty_applies_when_present(mock_pm) -> None:
 
 @patch("engine.scene_controller_core.get_prefab_manager")
 def test_explicit_scene_override_beats_preset(mock_pm) -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     window = MagicMock()
     window.engine_config.encounter_budget_profiles = {"normal": 1.0}

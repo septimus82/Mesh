@@ -9,7 +9,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
 
 def _run_spawn_with_preset(preset: dict) -> list[str]:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     window = MagicMock()
     window.engine_config.encounter_budget_profiles = {"normal": 1.0}
