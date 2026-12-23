@@ -87,7 +87,7 @@ def _depth(texture: Any) -> bytes:
 
 def _instrument(hd: Any, rec: dict) -> None:
     """Record the stretch every billboard kind is given this frame, and the character billboards' heights."""
-    from engine.hd2d.renderer import PIXELS_PER_METRE
+    from engine.hd2d.placement import PIXELS_PER_METRE
 
     quads = hd._sprite_quads
 
@@ -374,7 +374,7 @@ def test_a_frame_with_empty_rows_under_its_feet_stands_on_its_frame_only_when_it
     from hd2d_demo import HiddenGame
     from PIL import Image
 
-    from engine.hd2d.renderer import PIXELS_PER_METRE
+    from engine.hd2d.placement import PIXELS_PER_METRE
 
     game = HiddenGame(_project(tmp_path, "start", False), size=(960, 540))
     game.window.audio.set_muted(True)

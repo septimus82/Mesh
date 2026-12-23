@@ -29,7 +29,7 @@ import pytest
 
 import engine.optional_arcade as optional_arcade
 from engine.combat_model import TargetState
-from engine.hd2d.settings import PIXELS_PER_METRE as M
+from engine.hd2d.placement import PIXELS_PER_METRE as M
 from engine.hd2d.settings import parse_hd2d
 from engine.hd2d.world import BODY, World, build_world, same_level
 from engine.physics_model import entity_aabb, entity_shape, shapes_overlap

@@ -17,8 +17,9 @@ import pytest
 
 from engine.hd2d import lighting, picking, world
 from engine.hd2d import renderer as R
+from engine.hd2d.camera import Camera, body_corners
+from engine.hd2d.placement import PIXELS_PER_METRE as PPM
 from engine.hd2d.placement import billboard_cos, billboard_stretch, elevation_px, model_space, place_point, placement, structure_placement
-from engine.hd2d.settings import PIXELS_PER_METRE as PPM
 from engine.hd2d.settings import Structure
 
 pytestmark = pytest.mark.fast
@@ -79,7 +80,7 @@ def _sprite(elevation: object = 0.0) -> SimpleNamespace:
                            mesh_entity_data={"elevation": elevation})
 
 
-def _ray_to(cam: R.Camera, p: tuple[float, float, float]) -> tuple[tuple[float, ...], tuple[float, ...]]:
+def _ray_to(cam: Camera, p: tuple[float, float, float]) -> tuple[tuple[float, ...], tuple[float, ...]]:
     f, _s, _u = cam.basis()
     if cam.ortho:
         return tuple(p[i] - f[i] * 20.0 for i in range(3)), tuple(f)
@@ -93,14 +94,14 @@ def _ray_to(cam: R.Camera, p: tuple[float, float, float]) -> tuple[tuple[float, 
 @pytest.mark.parametrize("pitch", PITCHES)
 @pytest.mark.parametrize("elevation", [0.0, 40.0, True, "48"])
 def test_the_billboard_drawn_is_the_one_picked(pitch: float, ortho: bool, elevation: object) -> None:
-    cam = R.Camera(pitch, 30.0, 15.0, ortho)
+    cam = Camera(pitch, 30.0, 15.0, ortho)
     sprite = _sprite(elevation)
     cam.target = (10.0, 3.0 - 0.8, 0.8)
     stretch = billboard_stretch(pitch)
     verts, _idx, _ranges = R.Hd2dRenderer._sprite_quads(_renderer(), [sprite], False, cam.right(), stretch=stretch)
     drawn = [tuple(verts[i * 9:i * 9 + 3]) for i in range(4)]  # (x0 bottom, x1 bottom, x0 top, x1 top)
     z = elevation_px(sprite) / PPM
-    follow = R.body_corners(sprite.center_x / PPM, sprite.bottom / PPM, z, sprite.width / PPM, sprite.height / PPM, cam)
+    follow = body_corners(sprite.center_x / PPM, sprite.bottom / PPM, z, sprite.width / PPM, sprite.height / PPM, cam)
     for a, b in zip(sorted(drawn), sorted(follow)):  # (the drawn quad is float32)
         assert a == pytest.approx(b, abs=1e-5)
     centre = tuple(sum(c[i] for c in follow) / 4 for i in range(3))
@@ -327,7 +328,7 @@ def test_studio_picks_a_badly_raised_character_on_the_plane_it_is_drawn(elevatio
 
     sprite = _sprite(elevation)
     sprite.mesh_entity_data["id"] = "hero"
-    cam = R.Camera(45.0, 30.0, 15.0, False)
+    cam = Camera(45.0, 30.0, 15.0, False)
     cam.target = (sprite.center_x / PPM, sprite.bottom / PPM, 0.8)
     drawn_z = R.Hd2dRenderer.elevation_of(sprite) / PPM
     middle = (sprite.center_x / PPM, sprite.bottom / PPM, drawn_z + sprite.height / PPM * billboard_stretch(45.0) / 2)

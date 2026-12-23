@@ -11,7 +11,8 @@ from typing import Any
 
 import pytest
 
-from engine.hd2d.renderer import KEEP_MARGIN, Camera, Hd2dRenderer, fit_view
+from engine.hd2d.camera import KEEP_MARGIN, Camera, fit_view
+from engine.hd2d.renderer import Hd2dRenderer
 from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d
 
 pytestmark = pytest.mark.fast

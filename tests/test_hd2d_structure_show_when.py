@@ -10,9 +10,10 @@ from typing import Any
 import pytest
 
 from engine.hd2d.glb import load_glb
+from engine.hd2d.placement import PIXELS_PER_METRE
 from engine.hd2d.runtime import refresh_structures
 from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d
-from engine.hd2d.world import PIXELS_PER_METRE, build_world
+from engine.hd2d.world import build_world
 
 pytestmark = pytest.mark.integration  # (reads the starter kit's models)
 

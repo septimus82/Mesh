@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from engine.hd2d.settings import PIXELS_PER_METRE as PPM
+from engine.hd2d.placement import PIXELS_PER_METRE as PPM
 
 pytestmark = pytest.mark.fast
 
@@ -21,7 +21,7 @@ INPUTS = [x / 4 for x in range(-400, 401)] + [v for v, _ in SNAPS] + [1e6 + 8.0,
 
 
 def test_the_grid_is_16_px() -> None:
-    from engine.studio import GRID
+    from engine.studio_ui import GRID
 
     assert GRID == 16
 
