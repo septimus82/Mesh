@@ -8,6 +8,7 @@ A plan's safety information is in ``inputs.meta``; fix plans used to have it at 
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -252,10 +253,7 @@ NAMES = ["new", "hall", "great", "scenes/hall.json", "scenes/great.json", "attic
 
 @pytest.mark.parametrize("roots", ROOTS)
 @pytest.mark.parametrize("folder", ["scenes", "packs/core/scenes"])
-@pytest.mark.parametrize("name", NAMES)
-@pytest.mark.parametrize("file", ["new", "hall", "attic", "porch"])
-def test_a_plan_is_refused_exactly_when_a_room_reference_would_change(
-        root: Path, roots: str, folder: str, name: str, file: str) -> None:
+def test_a_plan_is_refused_exactly_when_a_room_reference_would_change(root: Path, roots: str, folder: str) -> None:
     """Every way a new room can be named and placed, against what the game then finds: no list of known tricks."""
     (root / "packs/core/scenes").mkdir(parents=True)
     room = (root / CAVE).read_text(encoding="utf-8")
@@ -264,22 +262,30 @@ def test_a_plan_is_refused_exactly_when_a_room_reference_would_change(
     world = json.loads((root / WORLD).read_text(encoding="utf-8"))
     world["scenes"] |= {"Great Hall": {"path": "scenes/great.json"}, "loft": {"path": "packs/core/scenes/attic.json"}}
     (root / WORLD).write_text(json.dumps(world), encoding="utf-8")
-    new = f"{folder}/{file}.json"
-    if (root / new).exists():
-        return  # (a room that is there is never replaced: its own rule)
-    plan = [Action("create_scene", {"path": new, "template": "empty"}, "d"), _wire(name, new)]
+    answers = set()
     with using_content_roots([root / part for part in ROOTS[roots]]):
         tree, before = _tree(root), _meanings(root)
-        try:
-            _ai_safe(*plan)
+        for name, file in itertools.product(NAMES, ["new", "hall", "attic", "porch"]):
+            new = f"{folder}/{file}.json"
+            if new in tree:
+                continue  # (a room that is there is never replaced: its own rule)
+            plan = [Action("create_scene", {"path": new, "template": "empty"}, "d"), _wire(name, new)]
             refused = ""
-        except ValueError as error:
-            refused = str(error)
+            try:
+                _ai_safe(*plan)
+            except ValueError as error:
+                refused = str(error)
+                assert _tree(root) == tree
+                PlanExecutor().execute(Plan("t", 1, {}, plan))  # (without --ai-safe: what it would have done)
+            after = _meanings(root)
+            changed = _changed_meanings(before, after)
+            lost = after.get(new) != (root / new).resolve()  # (the new room's own path finds another file)
+            assert bool(refused) == bool(changed or lost), (name, new, refused, changed)
+            answers.add(bool(refused))
+            (root / new).unlink()
+            (root / WORLD).write_bytes(tree[WORLD])
             assert _tree(root) == tree
-            PlanExecutor().execute(Plan("t", 1, {}, plan))  # (without --ai-safe: what it would have done)
-        changed = _changed_meanings(before, _meanings(root))
-        lost = _meanings(root).get(new) != (root / new).resolve()  # (the new room's own path finds another file)
-    assert bool(refused) == bool(changed or lost), (refused, changed)
+    assert answers == {True, False}
 
 
 @pytest.mark.parametrize("names, changes", [({"annex": {"path": "scenes/attic.json"}}, "annex"), ({}, "attic")],
