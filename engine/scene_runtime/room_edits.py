@@ -540,6 +540,6 @@ class RoomEdits:
 
 
 def _transform(sprite: Any) -> dict[str, Any]:
-    scale = sprite.scale
-    return {"x": sprite.center_x, "y": sprite.center_y, "scale": scale[0] if isinstance(scale, tuple) else scale,
-            "rotation": sprite.angle}
+    scale = getattr(sprite, "scale", 1.0)
+    return {"x": getattr(sprite, "center_x", 0.0), "y": getattr(sprite, "center_y", 0.0), "rotation": getattr(sprite, "angle", 0.0),
+            "scale": scale[0] if isinstance(scale, tuple) else scale}
