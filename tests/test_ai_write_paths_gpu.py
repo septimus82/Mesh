@@ -15,8 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from engine import authoring, optional_arcade
-from engine.editor import project_ownership
+from engine import authoring, optional_arcade, project_ownership
 from engine.project_scaffold import create_project
 from tests.test_ai_write_paths import JOB, _files
 from tests.test_studio_project_ownership import REPO, ROOM

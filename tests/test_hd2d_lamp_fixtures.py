@@ -10,7 +10,7 @@ import pytest
 
 from engine.hd2d.glb import load_glb
 from engine.hd2d.lighting import FIXTURE_MAX_M, FIXTURE_REACH_M, _kept_ranges, lamp_fixtures
-from engine.hd2d.settings import PIXELS_PER_METRE as PX
+from engine.hd2d.placement import PIXELS_PER_METRE as PX
 from engine.hd2d.settings import Structure
 
 pytestmark = [pytest.mark.integration]  # (reads the kit's model files)

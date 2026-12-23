@@ -2,7 +2,7 @@ from __future__ import annotations
 
 
 def test_command_palette_pick_prompt_filters_deterministic() -> None:
-    from engine.command_palette import filter_options
+    from engine.option_filter import filter_options
 
     options = [
         ("scenes/b.json", "scenes/b.json"),

@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 from engine.encounter_cost import BOSS_COST_MULT, MINI_BOSS_COST_MULT, get_effective_encounter_cost
-from engine.scene_controller import SceneController
+from engine.scene_controller_core import SceneController
 
 
 def test_miniboss_cost_mult_applies() -> None:

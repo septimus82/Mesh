@@ -7,7 +7,7 @@ def test_command_palette_selection_set_prefab_multi_skips_player_and_undo_redo(c
     from engine.command_palette import build_default_commands
     from engine.entity_select_mode import EntitySelectState
     from engine.palette_mode import get_state
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     palette = get_state()
     original_enabled = bool(palette.enabled)

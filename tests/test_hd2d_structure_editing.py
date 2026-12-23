@@ -13,9 +13,11 @@ import pytest
 
 from engine import authoring
 from engine import project_ops as ops
+from engine.hd2d.camera import Camera
 from engine.hd2d.glb import load_glb, model_problem
-from engine.hd2d.picking import Picker, ground_point, placement
-from engine.hd2d.renderer import Camera, _placement
+from engine.hd2d.picking import Picker, ground_point
+from engine.hd2d.placement import structure_placement as placement
+from engine.hd2d.renderer import _placement
 from engine.hd2d.settings import parse_hd2d
 
 pytestmark = pytest.mark.fast

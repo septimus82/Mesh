@@ -23,13 +23,13 @@ _SELECTION_METHODS = (
 
 
 def _make_controller() -> Any:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     return object.__new__(SceneController)
 
 
 def test_selection_proxy_methods_are_bound_from_selection_module() -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     for name in _SELECTION_METHODS:
         method = getattr(SceneController, name, None)

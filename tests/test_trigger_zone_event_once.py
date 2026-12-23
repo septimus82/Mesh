@@ -31,7 +31,7 @@ ZONE_X, ZONE_Y = 400.0, 300.0
 def _author(root: Path) -> None:
     """Studio: a "React when someone comes near" zone sending ``open_gate``, two counters, and a quest on entries."""
     from engine import project_ops as ops
-    from engine.editor import project_ownership
+    from engine import project_ownership
     from engine.studio_project import Project
 
     world = json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"]

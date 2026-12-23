@@ -18,9 +18,9 @@ import pytest
 
 from engine.hd2d import lighting
 from engine.hd2d.glb import Material, load_glb
+from engine.hd2d.placement import PIXELS_PER_METRE as PPM
 from engine.hd2d.renderer import Hd2dRenderer
 from engine.hd2d.settings import MAX_LIGHTS, PointLight, Structure
-from engine.hd2d.settings import PIXELS_PER_METRE as PPM
 
 pytestmark = pytest.mark.integration
 

@@ -42,7 +42,7 @@ def _author(root: Path, *, once: bool = False, event_only: bool = False) -> None
     "React when the player presses E" sending ``open_shop``). ``event_only``: the Guide is set to ``open_on: "event"``,
     and a Counter (a Shopkeeper who doesn't talk, shop id "counter") likewise."""
     from engine import project_ops as ops
-    from engine.editor import project_ownership
+    from engine import project_ownership
     from engine.studio_project import Project
 
     start = json.loads((root / START).read_text(encoding="utf-8"))

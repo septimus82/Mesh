@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from engine.ui_controller import UIController, creator_mode_hiding_editor_chrome
-from engine.ui_overlays.common import UIElement
+from engine.ui_element import UIElement
 
 pytestmark = pytest.mark.fast
 

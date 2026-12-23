@@ -11,7 +11,7 @@ pytestmark = [pytest.mark.fast]
 
 
 def test_animation_event_sink_methods_are_bound_from_part_module() -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     for name in (
         "_handle_animation_event",
@@ -28,7 +28,7 @@ def test_animation_event_sink_methods_are_bound_from_part_module() -> None:
 
 
 def _make_controller() -> Any:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     sc = object.__new__(SceneController)
     sc.layers = {}

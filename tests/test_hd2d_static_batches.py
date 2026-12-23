@@ -17,7 +17,8 @@ from PIL import Image
 
 from engine.hd2d import renderer as R
 from engine.hd2d.glb import Collider, Material, Model, Part, load_glb
-from engine.hd2d.settings import PIXELS_PER_METRE, Hd2dSettings, PointLight, Structure
+from engine.hd2d.placement import PIXELS_PER_METRE
+from engine.hd2d.settings import Hd2dSettings, PointLight, Structure
 
 pytestmark = pytest.mark.integration  # (reads the kit's models)
 

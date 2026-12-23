@@ -38,7 +38,7 @@ class _SpyCamera:
 
 
 def _make_controller(events: list[str] | None = None) -> Any:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     log = events if events is not None else []
     controller = object.__new__(SceneController)

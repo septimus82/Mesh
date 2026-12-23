@@ -4,7 +4,7 @@ import json
 import re
 
 import engine.provenance as provenance_mod
-from mesh_cli.version_info import get_tool_version
+from engine.version_info import get_tool_version
 
 
 def test_provenance_uses_canonical_tool_version(monkeypatch) -> None:
