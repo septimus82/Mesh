@@ -50,21 +50,6 @@ def format_param_value(value: Any) -> str:
     return str(value)
 
 
-def param_kind_from_def(raw_type: Any) -> str:
-    """Map a behaviour-parameter type annotation to a short kind label."""
-    if raw_type in {int, "int"}:
-        return "int"
-    if raw_type in {float, "float"}:
-        return "float"
-    if raw_type in {bool, "bool"}:
-        return "bool"
-    if raw_type in {list, tuple, "array"}:
-        return "array"
-    if raw_type in {dict, "object"}:
-        return "object"
-    return "string"
-
-
 def parse_value_for_kind(kind: str, raw_value: str) -> Any:
     """Coerce a raw console string into the appropriate Python value."""
     text = (raw_value or "").strip()

@@ -9,22 +9,12 @@ from engine.swallowed_exceptions import _log_swallow
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import try_rumble as _try_rumble
 
 if TYPE_CHECKING:
     from arcade import Sprite
 
     from engine.behaviour_window import BehaviourWindow
-
-
-def _try_rumble(window: BehaviourWindow, intensity: float, duration_s: float) -> None:
-    input_controller = window.input_controller
-    manager = getattr(input_controller, "manager", None) if input_controller is not None else None
-    rumble = getattr(manager, "rumble", None) if manager is not None else None
-    if callable(rumble):
-        try:
-            rumble(float(intensity), float(duration_s), 0)
-        except Exception:
-            return
 
 
 @register_behaviour(

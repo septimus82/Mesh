@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable, Dict, List
+from typing import TYPE_CHECKING, Any, Callable, Dict
 
 if TYPE_CHECKING:
     from arcade import Sprite
@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import flag_names, merge_entity_data
 
 
 @register_behaviour(
@@ -111,7 +112,7 @@ class SetGameStateOnEvent(Behaviour):
     }
 
     def __init__(self, entity: Sprite, window: BehaviourWindow, **config) -> None:
-        merged = self._merge_entity_data(entity, config)
+        merged = merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.event_type = str(merged.get("event_type", "")).strip()
         self.payload_field = str(merged.get("payload_field", "")).strip()
@@ -122,12 +123,12 @@ class SetGameStateOnEvent(Behaviour):
         self.toast = str(merged.get("toast", ""))
         self.toast_seconds = float(merged.get("toast_seconds", 0.0) or 0.0)
         self.flags_to_set = self._normalize_flag_map(merged.get("set_flags") or merged.get("flags"))
-        self.flags_to_clear = self._normalize_name_list(merged.get("clear_flags"))
+        self.flags_to_clear = flag_names(merged.get("clear_flags"))
         self.counter_increments = self._normalize_counter_map(
             merged.get("inc_counters") or merged.get("add_counters")
         )
-        self.require_flags = self._normalize_name_list(merged.get("require_flags"))
-        self.forbid_flags = self._normalize_name_list(merged.get("forbid_flags") or merged.get("forbidden_flags"))
+        self.require_flags = flag_names(merged.get("require_flags"))
+        self.forbid_flags = flag_names(merged.get("forbid_flags") or merged.get("forbidden_flags"))
         self._consumed = False
         if not self.event_type:
             print("[Mesh][SetGameStateOnEvent] WARNING: event_type is required")
@@ -143,13 +144,6 @@ class SetGameStateOnEvent(Behaviour):
         if self._unsubscribe is not None:
             self._unsubscribe()
             self._unsubscribe = None
-
-    @staticmethod
-    def _merge_entity_data(entity: Sprite, config: Dict[str, Any] | None) -> Dict[str, Any]:
-        data = dict(getattr(entity, "mesh_entity_data", {}) or {})
-        if config:
-            data.update(config)
-        return data
 
     def subscribed_event_types(self) -> frozenset[str] | None:
         # A behaviour on the bus gets each event from the bus; the scene's per-frame delivery of the same events
@@ -238,20 +232,6 @@ class SetGameStateOnEvent(Behaviour):
             if name:
                 result[name] = True
         return result
-
-    def _normalize_name_list(self, payload: Any) -> List[str]:
-        values: List[str] = []
-        if isinstance(payload, (list, tuple)):
-            source = payload
-        elif isinstance(payload, str):
-            source = [part.strip() for part in payload.replace(";", ",").split(",")]
-        else:
-            source = []
-        for entry in source:
-            name = str(entry or "").strip()
-            if name:
-                values.append(name)
-        return values
 
     def _normalize_counter_map(self, payload: Any) -> Dict[str, float]:
         result: Dict[str, float] = {}
