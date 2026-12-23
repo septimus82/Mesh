@@ -63,7 +63,7 @@
    "engine.event_config", "engine.player_actions", "engine.actions", "engine.quests",
    "engine.cutscene_controller", "engine.tweens", "engine.event_runtime", "engine.event_runtime.*",
    "engine.action_runtime", "engine.action_runtime.*", "engine.quest_runtime", "engine.quest_runtime.*",
-   "engine.cutscene_runtime", "engine.cutscene_runtime.*", "engine.encounter_sets", "engine.encounter_cost",
+   "engine.cutscene_runtime", "engine.cutscene_runtime.*", "engine.encounter_sets", "engine.encounter_cost", "engine.encounter_spawns",
    "engine.encounter_presets", "engine.encounter_debug", "engine.elite_labeling", "engine.companion_diagnostics"]},
   {"name": "input", "title": "Input & hotkeys", "modules": [
    "engine.input", "engine.input_bindings", "engine.input_controller", "engine.input_hints", "engine.capture_mode",
