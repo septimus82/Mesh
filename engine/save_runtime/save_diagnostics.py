@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from engine.diagnostics import (
@@ -12,6 +14,61 @@ from engine.diagnostics import (
 )
 from engine.log_utils import normalize_path
 from engine.save_runtime.errors import single_line_error
+from engine.save_runtime.ux_codes import SAVE_IO_PERMISSION, SAVE_SERIALIZE_FAILED, SAVE_WRITE_FAILED
+
+_SLOT_RE = re.compile(r"(\d+)")
+
+
+def save_error_code(exc: Exception) -> str:
+    """Why a save couldn't be written: no permission, a payload that can't be serialized, or the write failed."""
+    if isinstance(exc, PermissionError):
+        return SAVE_IO_PERMISSION
+    return SAVE_SERIALIZE_FAILED if isinstance(exc, (TypeError, ValueError)) else SAVE_WRITE_FAILED
+
+
+def save_context(
+    *,
+    operation: str,
+    save_path: Path | str | None,
+    pointer: str = "$",
+    slot: int | str | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """A save or load diagnostic's context. Its ``slot`` is the number given, the first number in the slot name given, or
+    with neither the first in the file's name; a slot without a number has none."""
+    context: dict[str, Any] = {
+        "operation": str(operation),
+        "pointer": str(pointer),
+        "save_path": save_path.as_posix() if isinstance(save_path, Path) else str(save_path or "").replace("\\", "/"),
+    }
+    if not isinstance(slot, int):
+        found = _SLOT_RE.search(Path(str(save_path or "")).stem if slot is None else slot)
+        slot = int(found.group(1)) if found is not None else None
+    if slot is not None:
+        context["slot"] = slot
+    if extra:
+        context.update((str(key), extra[key]) for key in sorted(extra))
+    return context
+
+
+def save_diagnostic(
+    *,
+    level: DiagnosticLevel,
+    code: str,
+    message: str,
+    source: str = "",
+    file_label: str | None = None,
+    pointer: str = "$",
+    hint: str | None = None,
+    context_extra: dict[str, Any] | None = None,
+) -> Diagnostic:
+    """One finding about a save's contents: where it was found (the ``source``, or the ``file_label`` of a file being read)
+    and at which ``pointer``."""
+    context: dict[str, Any] = {"source": normalize_path(source)} if file_label is None else {"file": file_label}
+    context["pointer"] = pointer
+    if context_extra:
+        context.update((str(key), context_extra[key]) for key in sorted(context_extra))
+    return Diagnostic(level=level, code=code, message=single_line_error(message), context=context, hint=hint)
 
 
 class SaveDiagnosticsAggregator:

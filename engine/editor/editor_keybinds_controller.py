@@ -21,6 +21,7 @@ from engine.editor.keybinds_ui_model import (
     update_recording_preview,
 )
 from engine.editor.persistence_utils import write_atomic_utf8
+from engine.input_runtime.bindings import key_code_to_name
 from engine.repo_root import get_repo_root
 from engine.ui_overlays.widget_overlay_helpers import (
     apply_backspace,
@@ -86,6 +87,14 @@ class EditorKeybindsController:
         reset = getattr(overlay, "reset_for_close", None)
         if callable(reset):
             reset()
+
+    def _close_panel(self) -> None:
+        """Close the panel from one of its own keys: its layer too, or that keeps taking every key."""
+        panels = getattr(self._editor, "panels", None)
+        if panels is not None:
+            panels.close_keybinds()  # (calls close())
+        else:
+            self.close()
 
     def set_scope_filter(self, scope: str) -> None:
         self.state = replace(self.state, scope_filter=scope, selected_index=0)
@@ -183,7 +192,7 @@ class EditorKeybindsController:
             )
 
             # Build string representation for preview
-            k_name = str(optional_arcade.arcade.key.symbol_string(key)).replace("KEY_", "")
+            k_name = key_code_to_name(key).replace("KEY_", "")
 
             mod_str = ""
             parts = []
@@ -223,7 +232,7 @@ class EditorKeybindsController:
         home_key = getattr(optional_arcade.arcade.key, "HOME", None)
         end_key = getattr(optional_arcade.arcade.key, "END", None)
         if key == optional_arcade.arcade.key.ESCAPE:
-            self.close()
+            self._close_panel()
             return True
         if tab_key is not None and key == tab_key:
             overlay = self._get_overlay()
@@ -276,10 +285,6 @@ class EditorKeybindsController:
                 return True
             self.unbind_selected()
             return True
-        if key == optional_arcade.arcade.key.Delete: # Case sensitivity? usually DELETE
-            self.reset_selected()
-            return True
-        # Match DELETE as well just in case
         if key == optional_arcade.arcade.key.DELETE:
             self.reset_selected()
             return True
@@ -289,7 +294,7 @@ class EditorKeybindsController:
             # Check for existing conflicts before applying?
             # V1.1: Just apply for now.
             self.apply_changes()
-            self.close()
+            self._close_panel()
             return True
 
         # Filter Hotkeys

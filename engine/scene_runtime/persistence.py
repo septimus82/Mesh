@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import copy
-from typing import TYPE_CHECKING, Any, Dict, Iterator
+from typing import Container, TYPE_CHECKING, Any, Dict, Iterator
 
 from engine.log_utils import get_logger
 from engine.scene_entity_gating import entity_passes_flag_gates, is_player_entity_payload
@@ -62,7 +62,7 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
     from_save_only = (carried(entities, room_counts, getattr(controller, "_room_file_ids", None))
                       if room_counts is not None else set())
     updated_entity_indexes: set[int] = set()
-    for _sprite, index, live in list(live_objects(controller, entities)):
+    for _sprite, index, live in list(live_objects(controller, entities, from_save_only)):
         if index is None:
             entities.append(live)
         else:
@@ -113,9 +113,11 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
     return snapshot
 
 
-def live_objects(controller: Any, entities: list[dict[str, Any]]) -> Iterator[tuple[Any, int | None, dict[str, Any]]]:
+def live_objects(controller: Any, entities: list[dict[str, Any]],
+                 from_save_only: Container[int] = ()) -> Iterator[tuple[Any, int | None, dict[str, Any]]]:
     """Each live object a save holds: ``(sprite, index, object)``, as it is now. ``entities``: the room's objects, filled
-    in; ``index`` is the one the sprite is (each is one sprite's at most), None for an object play made."""
+    in; ``index`` is the one the sprite is (each is one sprite's at most), None for an object play made.
+    ``from_save_only``: the indexes of those that only a loaded save has (``saved_world.carried``)."""
     def _coerce_scene_float(value: Any, default: float = 0.0) -> float:
         try:
             return float(value)
@@ -158,7 +160,11 @@ def live_objects(controller: Any, entities: list[dict[str, Any]]) -> Iterator[tu
             authored_entity_index = _find_authored_entity_index_for_sprite(
                 entity_data, authored_entity_by_key, updated_entity_indexes | reserved
             )
-        current_data = copy.deepcopy(entities[authored_entity_index]) if authored_entity_index is not None else {}
+        # An entry only a save carries is this object's own, or that of one gone whose id it uses: written from the object
+        # alone, or a chest spawned under a defeated monster's id would come back as the monster.
+        current_data = {}
+        if authored_entity_index is not None and authored_entity_index not in from_save_only:
+            current_data = copy.deepcopy(entities[authored_entity_index])
         _merge_authored_entity_fields(current_data, entity_data)
 
         # Update core transform properties

@@ -784,6 +784,10 @@ class EditorModeController:
     def _keymap_overrides(self) -> "ScopedOverrides":
         return self.keymap.keymap_overrides
 
+    @_keymap_overrides.setter
+    def _keymap_overrides(self, value: "ScopedOverrides") -> None:  # (the key-binding panel's Save)
+        self.keymap.keymap_overrides = value
+
     # -------------------------------------------------------------------------
     # World-Space Drawing
     # DELEGATED to EditorDrawController

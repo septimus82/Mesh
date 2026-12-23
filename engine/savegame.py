@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,7 +18,7 @@ from .save_runtime import io as save_io
 from .save_runtime import payloads as save_payloads
 from .save_runtime import storage as save_storage
 from .save_runtime.restore_policy import SNAPSHOT_POLICY
-from .save_runtime.save_diagnostics import SaveDiagnosticsAggregator
+from .save_runtime.save_diagnostics import SaveDiagnosticsAggregator, save_context, save_error_code
 from .save_runtime.ux_codes import (
     LOAD_APPLY_FAILED,
     LOAD_FALLBACK_TO_START_SCENE,
@@ -32,55 +31,12 @@ from .save_runtime.ux_codes import (
 )
 
 _DIAG_SOURCE = "engine.savegame"
-_SLOT_RE = re.compile(r"(\d+)")
-
-def _classify_save_exception(exc: Exception) -> tuple[str, str]:
-    if isinstance(exc, PermissionError):
-        return SAVE_IO_PERMISSION, "Check write permissions for the target save location."
-    if isinstance(exc, (TypeError, ValueError)):
-        return SAVE_SERIALIZE_FAILED, "The save payload is invalid and could not be serialized."
-    return SAVE_WRITE_FAILED, "Retry after checking disk space and permissions."
-
-
-def _slot_index_from_path(path: str | Path | None) -> int | None:
-    raw = str(path or "").strip()
-    if not raw:
-        return None
-    stem = Path(raw).stem
-    match = _SLOT_RE.search(stem)
-    if match is None:
-        return None
-    try:
-        return int(match.group(1))
-    except (TypeError, ValueError):
-        return None
-
-
-def _diag_context(
-    *,
-    operation: str,
-    save_path: str | Path | None,
-    pointer: str = "$",
-    slot: int | None = None,
-    extra: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    if isinstance(save_path, Path):
-        normalized_path = save_path.as_posix()
-    else:
-        normalized_path = str(save_path or "").replace("\\", "/")
-    context: dict[str, Any] = {
-        "operation": str(operation),
-        "pointer": str(pointer),
-        "save_path": normalized_path,
-    }
-    slot_value = _slot_index_from_path(save_path) if slot is None else slot
-    if slot_value is not None:
-        context["slot"] = int(slot_value)
-    if extra:
-        for key in sorted(extra.keys()):
-            context[str(key)] = extra[key]
-    return context
-
+# What the player can do about a save that failed (save_error_code's codes).
+_SAVE_HINTS = {
+    SAVE_IO_PERMISSION: "Check write permissions for the target save location.",
+    SAVE_SERIALIZE_FAILED: "The save payload is invalid and could not be serialized.",
+    SAVE_WRITE_FAILED: "Retry after checking disk space and permissions.",
+}
 
 def _fallback_to_start_scene(
     window: Any,
@@ -102,7 +58,7 @@ def _fallback_to_start_scene(
             "Load failed. Falling back to start scene.",
             _DIAG_SOURCE,
             location=target_scene,
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=failed_path,
                 pointer="$",
@@ -121,7 +77,7 @@ def _fallback_to_start_scene(
             exc,
             _DIAG_SOURCE,
             location=target_scene,
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=failed_path,
                 pointer="$",
@@ -327,13 +283,14 @@ def save_savegame(path: str | Path | None, save: SaveGameV1) -> None:
     try:
         write_json_atomic(out_path, save.to_payload(), indent=2, sort_keys=True, trailing_newline=True)
     except Exception as exc:  # noqa: BLE001  # REASON: savegame resilience fallback
-        code, hint = _classify_save_exception(exc)
+        code = save_error_code(exc)
+        hint = _SAVE_HINTS[code]
         diag_add_exception(
             code,
             exc,
             _DIAG_SOURCE,
             location=out_path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="save",
                 save_path=out_path,
                 pointer="$",
@@ -354,7 +311,7 @@ def load_savegame(path: str | Path | None) -> SaveGameV1 | None:
             "Save file not found.",
             _DIAG_SOURCE,
             location=in_path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=in_path,
                 pointer="$",
@@ -371,7 +328,7 @@ def load_savegame(path: str | Path | None) -> SaveGameV1 | None:
             exc,
             _DIAG_SOURCE,
             location=in_path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=in_path,
                 pointer="$",
@@ -386,7 +343,7 @@ def load_savegame(path: str | Path | None) -> SaveGameV1 | None:
             "Save payload root must be a JSON object.",
             _DIAG_SOURCE,
             location=in_path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=in_path,
                 pointer="$",
@@ -401,7 +358,7 @@ def load_savegame(path: str | Path | None) -> SaveGameV1 | None:
             "Save payload schema is invalid or unsupported.",
             _DIAG_SOURCE,
             location=in_path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=in_path,
                 pointer="$/version",
@@ -425,7 +382,7 @@ def apply_savegame_to_window(window: Any, save: SaveGameV1) -> None:
                 exc,
                 _DIAG_SOURCE,
                 location=str(save.scene_path or ""),
-                context=_diag_context(
+                context=save_context(
                     operation="load",
                     save_path=str(save.scene_path or ""),
                     pointer="$/flags",
@@ -447,7 +404,7 @@ def apply_savegame_to_window(window: Any, save: SaveGameV1) -> None:
                     exc,
                     _DIAG_SOURCE,
                     location=str(save.scene_path or ""),
-                    context=_diag_context(
+                    context=save_context(
                         operation="load",
                         save_path=str(save.scene_path or ""),
                         pointer="$/quests",
@@ -529,7 +486,7 @@ def apply_savegame(window: Any, payload: dict[str, Any]) -> bool:
             LOAD_SCHEMA_INVALID,
             "Cannot apply savegame payload because schema validation failed.",
             _DIAG_SOURCE,
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path="<memory>",
                 pointer="$",
@@ -608,7 +565,7 @@ def read_snapshot_file(path: Path, *, sidecars: bool = True) -> dict[str, Any] |
             "Snapshot file not found.",
             _DIAG_SOURCE,
             location=path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=path,
                 pointer="$",
@@ -621,7 +578,7 @@ def read_snapshot_file(path: Path, *, sidecars: bool = True) -> dict[str, Any] |
             "Snapshot load failed.",
             _DIAG_SOURCE,
             location=path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=path,
                 pointer="$",
@@ -666,7 +623,7 @@ def save_quick_snapshot(window: object, path: Path | None = None) -> bool:
             "Quick snapshot failed because game_state_controller is missing.",
             _DIAG_SOURCE,
             location=path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="save",
                 save_path=path,
                 pointer="$",
@@ -681,13 +638,14 @@ def save_quick_snapshot(window: object, path: Path | None = None) -> bool:
         sys.stderr.write(f"[Mesh][Snapshot] Saved quick snapshot to '{path}'\n")
         return True
     except Exception as exc:  # noqa: BLE001  # REASON: savegame resilience fallback
-        code, hint = _classify_save_exception(exc)
+        code = save_error_code(exc)
+        hint = _SAVE_HINTS[code]
         diag_add_exception(
             code,
             exc,
             _DIAG_SOURCE,
             location=path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="save",
                 save_path=path,
                 pointer="$",
@@ -719,7 +677,7 @@ def load_quick_snapshot(window: object, path: Path | None = None) -> bool:
             "Quick snapshot load failed because game_state_controller is missing.",
             _DIAG_SOURCE,
             location=path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=path,
                 pointer="$",
@@ -766,7 +724,7 @@ def load_quick_snapshot(window: object, path: Path | None = None) -> bool:
             "Quick snapshot apply failed.",
             _DIAG_SOURCE,
             location=path.as_posix(),
-            context=_diag_context(
+            context=save_context(
                 operation="load",
                 save_path=path,
                 pointer=pointer,
