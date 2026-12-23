@@ -59,3 +59,4 @@ def test_apply_theme_runtime_still_routes_to_bound_budget_resolver() -> None:
 
     assert len(calls) == 1
     assert calls[0][0] is scene_data
+    assert isinstance(calls[0][1], _EncounterSet) and isinstance(calls[0][2], _Theme)  # (what the stub manager resolved)
