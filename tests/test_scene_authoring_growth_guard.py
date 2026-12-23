@@ -3,7 +3,6 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-
 _SCENE_CONTROLLER = ("scene_controller", "scene_controller_core")  # (the old import path, and where the code is)
 
 
