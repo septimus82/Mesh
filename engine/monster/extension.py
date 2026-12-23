@@ -74,9 +74,11 @@ def install_monster_extension(window: MonsterWindow) -> None:
     window.start_debug_monster_battle = partial(start_debug_monster_battle, window)
     window.start_debug_trainer_monster_battle = partial(start_debug_trainer_monster_battle, window)
     window.start_debug_companion_monster_battle = partial(start_debug_companion_monster_battle, window)
-    listeners = getattr(window.game_state_controller, "walk_listeners", None)
-    if isinstance(listeners, list):
-        listeners.append(partial(record_walk, window))
+    for hook, listener in (("walk_listeners", partial(record_walk, window)),
+                           ("session_reset_listeners", window.monster_battle_mode.abandon)):
+        listeners = getattr(window.game_state_controller, hook, None)
+        if isinstance(listeners, list):
+            listeners.append(listener)
     try:
         console = window.console_controller
     except AttributeError:  # (a stand-in window without a console, as some tests build: no help lines)
