@@ -262,17 +262,18 @@ class SceneLoader:
         and given the entity defaults (one that isn't valid is left out), the tilemap normalised."""
         # Normalize entity list after validation messaging.
         normalized_entities = []
-        for index, entity in enumerate(scene.get("entities", [])):
-            entity_report = self.validate_entity(entity, index=index)
-            if log:
-                self._log_validation_report(
-                    entity_report,
-                    context=f"Entity[{index}] {entity.get('name', '<unnamed>')}",
-                )
-            if not entity_report.ok:
-                continue
-            normalized = self._apply_entity_defaults(entity)
-            normalized_entities.append(normalized)
+        with get_prefab_manager().roots_checked():
+            for index, entity in enumerate(scene.get("entities", [])):
+                entity_report = self.validate_entity(entity, index=index)
+                if log:
+                    self._log_validation_report(
+                        entity_report,
+                        context=f"Entity[{index}] {entity.get('name', '<unnamed>')}",
+                    )
+                if not entity_report.ok:
+                    continue
+                normalized = self._apply_entity_defaults(entity)
+                normalized_entities.append(normalized)
 
         scene["entities"] = normalized_entities
 

@@ -4,8 +4,9 @@ import copy
 import json
 import logging
 import os
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, Dict, Iterator, List, Optional, cast
 
 from engine.content_packs import discover_packs
 from engine.logging_tools import get_logger
@@ -90,6 +91,7 @@ class PrefabManager:
         self._prefab_source_chain: Dict[str, list[str]] = {}
         self._loaded = False
         self._loaded_roots: tuple[str, ...] = ()
+        self._roots_checked = False  # (inside roots_checked)
 
     def _maybe_reload_for_roots(self) -> None:
         """Reload prefabs/variants if content roots changed since last load.
@@ -97,7 +99,7 @@ class PrefabManager:
         Pytest and tooling often call `engine.paths.set_content_roots()` or `chdir()`,
         which can otherwise leave this global singleton pointing at the wrong repo.
         """
-        if not self._loaded:
+        if not self._loaded or self._roots_checked:
             return
         # If this instance has never been loaded from disk (e.g. unit tests manually
         # populate `_prefabs`/`_variants` and flip `_loaded=True`), don't auto-reload.
@@ -110,6 +112,17 @@ class PrefabManager:
             return
         if current != self._loaded_roots:
             self.load(force=True)
+
+    @contextmanager
+    def roots_checked(self) -> Iterator[None]:
+        """Compare the content roots once, not again for every prefab resolved inside (each time reads the disk: most
+        of the time it took to fill in a room of many objects)."""
+        self._maybe_reload_for_roots()
+        self._roots_checked = True
+        try:
+            yield
+        finally:
+            self._roots_checked = False
 
     @property
     def prefabs(self) -> Dict[str, Dict[str, Any]]:
