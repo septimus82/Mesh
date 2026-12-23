@@ -11,7 +11,7 @@ from ...index_build import build_scene_index_from_sprites
 from ._shared import _debug_iter_authoring_payloads, debug_find_sprite_by_entity_id
 
 if TYPE_CHECKING:
-    from ....scene_controller import SceneController
+    from ....scene_controller_core import SceneController
 def debug_add_entity_payload(controller: "SceneController", entity_payload: Dict[str, Any]) -> bool:
     """
     Debug-only: add a new entity payload (by id) to the authored + runtime payloads and spawn a sprite.

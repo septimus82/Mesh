@@ -12,9 +12,16 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, TypeAlias
 
 import engine.optional_arcade as optional_arcade
 
+from .action_runtime.registry import maybe_auto_open_quest_log, maybe_enqueue_lighting_toggle_tip
 from .animation_state import get_animation_state_snapshot
 from .config import load_config_json
 from .inventory import Inventory, load_item_database
+from .quest_ui import (
+    DEMO_INTERIOR_HINT_SECONDS,
+    DEMO_INTERIOR_HINT_TOAST,
+    maybe_enqueue_demo_interior_hint,
+    maybe_enqueue_quest_progress_toast,
+)
 from .tooling_runtime.state_dump import dump_state
 
 logger = logging.getLogger(__name__)
@@ -95,8 +102,6 @@ from .ui_overlays.golden_slice import (
     is_golden_slice_demo_context,
 )
 from .ui_overlays.hud import (
-    DEMO_INTERIOR_HINT_SECONDS,
-    DEMO_INTERIOR_HINT_TOAST,
     HealthBar,
     InteractPromptOverlay,
     ObjectiveTrackerOverlay,
@@ -105,17 +110,13 @@ from .ui_overlays.hud import (
     ToastQueue,
     begin_boss_gold_reward_tracking,
     compute_objective_tracker_lines,
-    maybe_auto_open_quest_log,
     maybe_enqueue_boss_defeat_toast,
     maybe_enqueue_boss_spawn_toast,
     maybe_enqueue_controls_hint_toast,
-    maybe_enqueue_demo_interior_hint,
     maybe_enqueue_exit_unlocked_toast,
-    maybe_enqueue_lighting_toggle_tip,
     maybe_enqueue_miniboss_defeat_toast,
     maybe_enqueue_miniboss_spawn_toast,
     maybe_enqueue_preset_mode_toast,
-    maybe_enqueue_quest_progress_toast,
     maybe_enqueue_shadowmask_enabled_toast,
     maybe_finish_boss_gold_reward_toast,
 )

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict
 from . import entity_ops_geometry as _geometry_helpers
 
 if TYPE_CHECKING:
-    from ...scene_controller import SceneController
+    from ...scene_controller_core import SceneController
 
 
 _ALIGN_X_MODES = frozenset({"left", "center", "right"})

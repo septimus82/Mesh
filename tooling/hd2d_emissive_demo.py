@@ -149,7 +149,7 @@ def sampling_glb(path: Path) -> Path:
 
 def panel_at(index: int, count: int, fx: float, fy: float) -> tuple[float, float, float]:
     """The world point (m) ``fx`` across and ``fy`` down panel ``index`` of ``count``, placed at STRUCTURE_PX."""
-    from engine.hd2d.settings import PIXELS_PER_METRE
+    from engine.hd2d.placement import PIXELS_PER_METRE
 
     total = count * WIDTH + (count - 1) * GAP
     x0 = -total / 2 + index * (WIDTH + GAP)
@@ -160,7 +160,7 @@ def panel_at(index: int, count: int, fx: float, fy: float) -> tuple[float, float
 def panel_points(index: int, count: int = len(SWATCHES)) -> dict[str, tuple[float, float, float]]:
     """World points (m) on panel ``index``: its middle, and the middles of its texture's four quarters (texel
     row-major: "t0" top left ... "t3" bottom right), placed at STRUCTURE_PX on the ground."""
-    from engine.hd2d.settings import PIXELS_PER_METRE
+    from engine.hd2d.placement import PIXELS_PER_METRE
 
     total = count * WIDTH + (count - 1) * GAP
     x0 = -total / 2 + index * (WIDTH + GAP)

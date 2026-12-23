@@ -682,9 +682,10 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
 
     import json
 
-    from engine.command_palette import build_default_commands, filter_commands, filter_options
+    from engine.command_palette import build_default_commands, filter_commands
     from engine.command_palette_controller import get_command_palette_recent_command_ids
     from engine.command_palette_preview import build_arg_preview, build_arg_suggestions
+    from engine.option_filter import filter_options
     from engine.palette_mode import get_state
 
     query = str(window.command_palette_query or "")

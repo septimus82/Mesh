@@ -1597,7 +1597,7 @@ def _macro_preview(
 def _macro_audit_case(case: dict[str, Any]) -> dict[str, Any]:
     """One macro case's dry-run report row: the macro checked and parsed, previewed at the room's player."""
     from engine.paths import resolve_path
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
     from engine.tooling_runtime.macro_assets import load_macro_asset, parse_macro_asset, validate_macro_asset
 
     scene_path_raw = str(case["scene_path"])
@@ -1664,7 +1664,7 @@ def _macro_audit(ctx: VerifyStepContext) -> tuple[int, str, str | None]:
     try:
         from engine.paths import resolve_path
         from engine.persistence_io import write_json_atomic
-        from engine.scene_controller import SceneController  # noqa: F401  # (loaded at the step's start, as before its split)
+        from engine.scene_controller_core import SceneController  # noqa: F401  # (loaded at the step's start, as before its split)
         from engine.tooling_runtime.macro_assets import load_macro_asset, parse_macro_asset, validate_macro_asset  # noqa: F401
 
         config = ctx.load_config()
@@ -2155,7 +2155,7 @@ def _doctor_assets(ctx: VerifyStepContext) -> tuple[int, str, str | None]:
 # Step 13: content-audit (cross-registry integrity)
 def _content_audit(ctx: VerifyStepContext) -> tuple[int, str, str | None]:
     try:
-        from mesh_cli import content_integrity
+        from engine import content_integrity
         from engine.persistence_io import write_json_atomic, write_text_atomic
 
         should_run_content_audit = content_integrity.has_required_content_roots(ctx.repo_root)

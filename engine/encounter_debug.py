@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, List
 from .encounter_sets import get_theme_manager
 
 if TYPE_CHECKING:
-    from .scene_controller import SceneController
+    from .scene_controller_core import SceneController
 
 
 def get_encounter_debug_lines(scene_controller: SceneController) -> List[str]:

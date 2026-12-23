@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from engine.version_info import get_tool_version
 from mesh_cli.artifact_io import _safe_read_json
-from mesh_cli.version_info import get_tool_version
 
 GeneratedMode = Literal["deterministic", "normal"]
 

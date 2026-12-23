@@ -13,7 +13,7 @@ from typing import Any
 
 from PIL import Image
 
-from engine.hd2d.settings import PIXELS_PER_METRE
+from engine.hd2d.placement import PIXELS_PER_METRE
 from engine.hd2d.world import BODY, STEP
 
 KEY = "minimap"

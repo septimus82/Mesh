@@ -32,7 +32,7 @@ def build_scene_switcher_rows(
 
     query = str(query or "").strip()
     if query:
-        from engine.command_palette import filter_options  # noqa: PLC0415
+        from engine.option_filter import filter_options  # noqa: PLC0415
         return filter_options(cached_options, query)
 
     # No query - show recents first, then rest
@@ -63,7 +63,7 @@ def apply_scene_switcher_filter(
     query = str(query or "").strip()
     if not query:
         return list(options)
-    from engine.command_palette import filter_options  # noqa: PLC0415
+    from engine.option_filter import filter_options  # noqa: PLC0415
     return filter_options(options, query)
 
 

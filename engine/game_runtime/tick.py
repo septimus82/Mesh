@@ -114,7 +114,7 @@ def shake_hd2d_camera(window: Any, hd2d: Any, delta_time: float) -> None:
     camera_controller = window.camera_controller
     if camera_controller is None:
         return
-    from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415  # REASON: HD-2D rooms only
+    from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415  # REASON: HD-2D rooms only
 
     sx, sy = camera_controller.shake_offset_for_frame(delta_time)
     hd2d.camera.shake = (sx / PIXELS_PER_METRE, sy / PIXELS_PER_METRE)

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from engine.ai_ops import find_prefab_palette_entry
-from engine.entity_paint_mode import make_entity_id
+from engine.project_ops_base import make_entity_id
 
 from .creator_terms import classify_entity_snapshot
 

@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 from engine import project_ops as ops
-from engine.hd2d.settings import PIXELS_PER_METRE as PX
+from engine.hd2d.placement import PIXELS_PER_METRE as PX
 
 if TYPE_CHECKING:
     from engine.studio_hd2d import Hd2dView
