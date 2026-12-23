@@ -8,9 +8,9 @@ import pytest
 
 import engine.optional_arcade as optional_arcade
 from engine.editor.editor_build_controller import EditorBuildController
+from engine.editor.editor_commands_registry import get_all_commands, run_command
 from engine.editor.editor_overlay_controller import EditorOverlayController
 from engine.editor.state import EditorBuildSession
-from engine.editor_commands import get_all_commands, run_command
 from engine.game_runtime import input_dispatch
 from tests._typing import as_any
 

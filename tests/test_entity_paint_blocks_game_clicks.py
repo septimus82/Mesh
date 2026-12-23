@@ -9,7 +9,7 @@ class _Editor:
 
 def test_entity_paint_mode_consumes_mouse_press_when_enabled() -> None:
     from engine.entity_paint_mode import EntityPaintState, load_prefab_infos
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     class _SceneController:
         current_scene_path = "scenes/test.json"

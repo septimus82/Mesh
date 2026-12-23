@@ -5,7 +5,7 @@ import arcade
 
 def test_entity_select_box_select_union_and_subtract() -> None:
     from engine.entity_select_mode import EntitySelectState
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
 
     palette = get_state()

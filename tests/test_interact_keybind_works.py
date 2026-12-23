@@ -37,7 +37,7 @@ class _Controller:
 def test_interact_uses_configured_keybind(monkeypatch) -> None:
     import engine.interaction
     from engine.input import InputManager
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     monkeypatch.setattr(
         engine.interaction,

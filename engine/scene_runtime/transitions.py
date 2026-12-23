@@ -110,6 +110,15 @@ def queue_scene_change(controller: Any, scene_path: str, *, spawn_id: str | None
     print(f"[Mesh][Scene] Queued scene change to '{scene_path}' (spawn={spawn_id})")
 
 
+def drop_queued_changes(controller: Any) -> None:
+    """A new game session (``reset_session``): the last one's room change, door or load that hasn't run yet doesn't
+    happen in it, nor does what that change was to bring (the player's HP, a loaded save's object states)."""
+    controller._pending_scene_path = None
+    controller._pending_scene_change = None
+    controller._carry_player_hp = False
+    controller._pending_saved_entities = None
+
+
 def _try_fade_scene_change(controller: Any, scene_path: str, spawn_id: str | None) -> bool:
     window = getattr(controller, "window", None)
     overlay = window.transition_fade_overlay if window is not None else None

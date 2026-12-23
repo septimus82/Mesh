@@ -36,7 +36,7 @@ class _FakeSceneController:
 
 def test_tile_paint_stroke_deterministic_apply_order(monkeypatch) -> None:
     from engine.game import GameWindow
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
     from engine.tile_paint_mode import TilePaintState
 

@@ -67,7 +67,7 @@ def test_macro_anchor_primary_option_only_when_selection_exists() -> None:
 
 
 def test_command_palette_ctrl_enter_repeats_last_macro_and_is_idempotent(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
     from engine.scene_controller_core import SceneController
 
@@ -142,7 +142,7 @@ def test_command_palette_ctrl_enter_repeats_last_macro_and_is_idempotent(capsys)
 
 
 def test_command_palette_ctrl_enter_macro_no_last_args_prints_reason(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
 
     palette = get_state()

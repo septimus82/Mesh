@@ -4,7 +4,7 @@ import arcade
 
 
 def test_scene_dirty_marked_by_tile_paint_mouse_press() -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.tile_paint_mode import TilePaintState
 
     class _SceneController:
