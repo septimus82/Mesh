@@ -47,8 +47,8 @@ NOTHING = 1.0e9  # the probe target's clear value: no particle here
 def triangles(hd: Any) -> tuple[Any, Any, list[str]]:
     """Every triangle of the room (structures as placed, the ground): (T, 3, 3) and, per triangle, its owner's index
     in ``names`` (the structure's model; "ground")."""
+    from engine.hd2d.placement import PIXELS_PER_METRE as PXM
     from engine.hd2d.renderer import _placement
-    from engine.hd2d.settings import PIXELS_PER_METRE as PXM
 
     tris, owner, names = [], [], []
     for st in hd.settings.structures:

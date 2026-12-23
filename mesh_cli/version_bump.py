@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Literal
 
-from mesh_cli.version_info import get_version_file_path, read_tool_version
+from engine.version_info import get_version_file_path, read_tool_version
 
 BumpKind = Literal["patch", "minor", "major"]
 _SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")

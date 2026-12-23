@@ -4,7 +4,8 @@ import copy
 from dataclasses import dataclass
 from typing import Any
 
-from engine.ai_ops import _deep_merge, build_prefab_entity_definition, find_prefab_palette_entry
+from engine.ai_ops import _deep_merge, find_prefab_palette_entry
+from engine.project_ops_base import build_prefab_entity_definition
 
 
 @dataclass(frozen=True)

@@ -1044,7 +1044,7 @@ class SceneRoom:
         in a 2D room."""
         if self.world is None:
             return 0, None
-        from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415
+        from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415
         from engine.hd2d.world import elevation_of  # noqa: PLC0415
 
         return round(elevation_of(body) * PIXELS_PER_METRE, 3), body.mesh_hd2d_floor
@@ -1063,7 +1063,7 @@ class SceneRoom:
 
     def floors(self, body: Body) -> set[float]:
         """Every elevation (m, to 1 mm) ``body``, centred where it is, could stand at (several under a bridge)."""
-        from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415
+        from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415
 
         assert self.world is not None
         box = entity_aabb(body)
@@ -1071,7 +1071,7 @@ class SceneRoom:
                 if (stood := self._stand(body, h)) is not None}
 
     def _stand(self, body: Body, z: float) -> tuple[float, str] | None:
-        from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415
+        from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415
 
         assert self.world is not None
         box = entity_aabb(body)
@@ -1744,7 +1744,7 @@ def floor_under(room: SceneRoom, body: Body, floor: str, elevation: float) -> bo
     """Whether ``floor`` lies under ``body``'s feet (its movement box's centre: where World.move stands it) within a
     step (World.STEP) of ``elevation`` px, sampled there and at the corners of the wire's 0.01 px rounding, so the
     rounding itself never refuses a floor's own edge (check_levels, check_enemies)."""
-    from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415
+    from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415
     from engine.hd2d.world import STEP  # noqa: PLC0415
 
     assert room.world is not None

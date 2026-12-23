@@ -7,10 +7,11 @@ import argparse
 import sys
 from pathlib import Path
 
+from engine.log_utils import single_line_error as _single_line_error
 from engine.logging_tools import suppress_stdout
 from engine.swallowed_exceptions import _log_swallow
 
-from .common import _configure_stdout_newline_for_json, _single_line_error
+from .common import _configure_stdout_newline_for_json
 
 
 def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

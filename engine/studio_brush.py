@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 from engine import project_ops as ops
-from engine.hd2d.settings import PIXELS_PER_METRE
+from engine.hd2d.placement import PIXELS_PER_METRE
 from engine.logging_tools import get_logger
 from engine.studio_ui import C_MUTED, S_ACTIVE, S_BUTTON, gui
 

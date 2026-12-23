@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict
 from engine.prefabs import with_prefab
 
 if TYPE_CHECKING:
-    from ...scene_controller import SceneController
+    from ...scene_controller_core import SceneController
 
 
 _SNAP_VALID_AXES = frozenset({"x", "y", "xy"})

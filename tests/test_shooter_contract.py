@@ -41,10 +41,12 @@ def test_shooter_emits_projectile_and_attack_events() -> None:
     owner.center_x = 10.0
     owner.center_y = 20.0
 
-    window.scene_controller._create_sprite.return_value = _MockEntity("Projectile")
+    arrow = _MockEntity("Projectile")
+    window.scene_controller.create_sprite.return_value = arrow
 
     shooter = Shooter(owner, window, projectile_speed=250.0, cooldown=0.5, target_tag="player")
     assert shooter.shoot_at(100.0, 75.0) is True
+    assert window.scene_controller.add_sprite_to_layer.call_args.args[0] is arrow, "the made projectile joins the room"
 
     names = window.event_bus.get_recent_event_names(10)
     assert "projectile_fired" in names

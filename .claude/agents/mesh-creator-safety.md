@@ -15,7 +15,7 @@ work.
 In scope: Studio project persistence (`engine/studio_project.py`, `engine/project_save.py`), the `mesh` CLI
 (`mesh_cli/`), MCP tools (`engine/mcp_server/`), authoring operations (`engine/authoring*.py`, `engine/ai_ops.py`),
 plan execution, backups and undo (`engine/tooling/plan_executor.py`), project ownership
-(`engine/editor/project_ownership.py`), scaffolding (`mesh_cli/blank_project.py`, `engine/project_scaffold.py`).
+(`engine/project_ownership.py`), scaffolding (`mesh_cli/blank_project.py`, `engine/project_scaffold.py`).
 
 Out of scope unless the brief reassigns it: runtime save/load, entity identity, tags, behaviours, combat and event buses
 (Lane B), release workflows, `main`, and anything the brief doesn't name. If the fix needs an out-of-scope file, stop

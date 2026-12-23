@@ -84,6 +84,8 @@ def test_spawn_selection_is_deterministic_with_preset_caps() -> None:
     counts = Counter(out1)
     assert counts["mini_enemy"] <= 1
     assert counts["elite_enemy"] <= 1
+    # The caps hold because the prefabs' tiers and the preset were read: with neither, every enemy counts as ordinary.
+    assert counts == {"mini_enemy": 1, "elite_enemy": 1, "grunt_enemy": 2}
 
 
 def test_spawn_selection_is_deterministic_when_preset_disables_tiers() -> None:
@@ -101,3 +103,4 @@ def test_spawn_selection_is_deterministic_when_preset_disables_tiers() -> None:
 
     assert "elite_enemy" not in out1
     assert "mini_enemy" not in out1
+    assert out1 == ["grunt_enemy"] * 4

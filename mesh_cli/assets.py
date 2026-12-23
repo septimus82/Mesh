@@ -8,7 +8,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from engine.log_utils import single_line_error as _single_line_error
 from engine.logging_tools import is_json_mode, suppress_stdout
+from engine.path_norm import normalize_path_for_json as _normalize_path_for_json
 from engine.paths import reset_path_caches, set_content_roots
 from engine.persistence_io import dumps_json_deterministic, write_json_atomic
 from engine.repo_root import get_repo_root
@@ -24,7 +26,7 @@ from engine.tooling import (
     project_index,
     schema_fix_ids,
 )
-from mesh_cli.common import _normalize_path_for_json, _parse_bool, _single_line_error
+from mesh_cli.common import _parse_bool
 
 _SWALLOW_ONCE_TAGS: set[str] = set()
 _ASSETS_REPO_ROOT_FALLBACK_EXCEPTIONS: tuple[type[Exception], ...] = (

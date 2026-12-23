@@ -327,7 +327,7 @@ def check(out: Path, *, pictures: bool = True, timing: bool = True) -> dict[str,
     from hd2d_demo import HiddenGame, _total_pixels
     from hd2d_floors_demo import _feet, hold_key
 
-    from engine.hd2d.renderer import fit_view
+    from engine.hd2d.camera import fit_view
 
     project, pics = out / "game", out / "pictures"
     pics.mkdir(parents=True, exist_ok=True)

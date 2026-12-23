@@ -73,8 +73,8 @@ def room_settings(project: Path, scene_path: str) -> tuple[Any, dict[str, Any]]:
 def heads(project: Path, scene_path: str) -> list[dict[str, Any]]:
     """Per lamp the room draws: where it is and its lamp head (lighting.lamp_head): structure, node, materials."""
     from engine.hd2d.lighting import lamp_head
+    from engine.hd2d.placement import PIXELS_PER_METRE as PPM
     from engine.hd2d.settings import MAX_LIGHTS
-    from engine.hd2d.settings import PIXELS_PER_METRE as PPM
 
     hd2d, models = room_settings(project, scene_path)
     out = []
@@ -107,8 +107,8 @@ def without_lamp_heads() -> Iterator[None]:
 def head_boxes(game: Any) -> list[tuple[int, int, int, int]]:
     """Each lamp head's box on the last frame (px, image rows from the top), a pixel round it."""
     from engine.hd2d.lighting import lamp_head
+    from engine.hd2d.placement import PIXELS_PER_METRE as PPM
     from engine.hd2d.settings import MAX_LIGHTS
-    from engine.hd2d.settings import PIXELS_PER_METRE as PPM
 
     r = game.window.hd2d_renderer
     vp, (w, h) = r.last_vp, game.window.get_framebuffer_size()

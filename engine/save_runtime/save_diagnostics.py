@@ -12,8 +12,7 @@ from engine.diagnostics import (
     diagnostics_to_text,
     sort_diagnostics,
 )
-from engine.log_utils import normalize_path
-from engine.save_runtime.errors import single_line_error
+from engine.log_utils import normalize_path, single_line_error
 from engine.save_runtime.ux_codes import SAVE_IO_PERMISSION, SAVE_SERIALIZE_FAILED, SAVE_WRITE_FAILED
 
 _SLOT_RE = re.compile(r"(\d+)")

@@ -45,8 +45,8 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Protocol
 
-from engine.hd2d.placement import elevation_px, place_point
-from engine.hd2d.settings import PIXELS_PER_METRE, Hd2dSettings
+from engine.hd2d.placement import PIXELS_PER_METRE, elevation_px, place_point
+from engine.hd2d.settings import Hd2dSettings
 from engine.physics_model import entity_aabb, feet_y
 
 if TYPE_CHECKING:  # the reader is only needed where models are loaded (engine.hd2d.runtime)
