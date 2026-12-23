@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -17,7 +16,7 @@ from .save_runtime import payloads as save_payloads
 from .save_runtime import storage as save_storage
 from .save_runtime.entity_state import IDENTITY_DIAGNOSTIC_CODES, PendingSavedEntities, saved_entities_context
 from .save_runtime.restore_policy import SLOT_POLICY, SNAPSHOT_POLICY
-from .save_runtime.save_diagnostics import SaveDiagnosticsAggregator
+from .save_runtime.save_diagnostics import SaveDiagnosticsAggregator, save_context, save_error_code
 from .save_runtime.ux_codes import (
     LOAD_APPLY_FAILED,
     LOAD_FALLBACK_TO_START_SCENE,
@@ -38,6 +37,12 @@ if TYPE_CHECKING:
 
 
 _DIAG_SOURCE = "engine.save_manager"
+# What the player can do about a save that failed (save_error_code's codes).
+_SAVE_HINTS = {
+    SAVE_IO_PERMISSION: "Check write permissions for the save directory.",
+    SAVE_SERIALIZE_FAILED: "The save payload is invalid. Retry after restarting the scene.",
+    SAVE_WRITE_FAILED: "Retry saving after checking disk space and write permissions.",
+}
 
 # D2: the save formats from before slots, saves/save_1.json (engine.savegame.SaveGameV1) and quick.json (the quick
 # snapshot). Nothing writes them now: a Load list shows each one found as a row of its own (these names, never a slot's:
@@ -47,54 +52,6 @@ OLDER_SAVES = {"older:save_1": "Older save (save_1)", "older:quick": "Older quic
 _OLDER_STEMS = frozenset({"save_1", "quick"})
 
 
-def _classify_save_exception(exc: Exception) -> tuple[str, str]:
-    if isinstance(exc, PermissionError):
-        return SAVE_IO_PERMISSION, "Check write permissions for the save directory."
-    if isinstance(exc, (TypeError, ValueError)):
-        return SAVE_SERIALIZE_FAILED, "The save payload is invalid. Retry after restarting the scene."
-    return SAVE_WRITE_FAILED, "Retry saving after checking disk space and write permissions."
-
-
-_SLOT_RE = re.compile(r"(\d+)")
-
-
-def _slot_index(slot_name: str | None) -> int | None:
-    raw = str(slot_name or "").strip()
-    if not raw:
-        return None
-    match = _SLOT_RE.search(raw)
-    if match is None:
-        return None
-    try:
-        return int(match.group(1))
-    except (TypeError, ValueError):
-        return None
-
-
-def _diag_context(
-    *,
-    operation: str,
-    save_path: Path | str | None,
-    slot_name: str | None = None,
-    pointer: str = "$",
-    extra: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    if isinstance(save_path, Path):
-        normalized_path = save_path.as_posix()
-    else:
-        normalized_path = str(save_path or "").replace("\\", "/")
-    context: dict[str, Any] = {
-        "operation": str(operation),
-        "pointer": str(pointer),
-        "save_path": normalized_path,
-    }
-    slot = _slot_index(slot_name)
-    if slot is not None:
-        context["slot"] = int(slot)
-    if extra:
-        for key in sorted(extra.keys()):
-            context[str(key)] = extra[key]
-    return context
 
 
 def _game_root(window: Any) -> Path | None:
@@ -166,7 +123,8 @@ class SaveManager:
             self.save_dir.mkdir(parents=True, exist_ok=True)
             return True
         except OSError as exc:
-            code, hint = _classify_save_exception(exc)
+            code = save_error_code(exc)
+            hint = _SAVE_HINTS[code]
             diag_warn(code, f"The save folder '{self.save_dir}' can't be created: {exc}", _DIAG_SOURCE,
                       location=self.save_dir.as_posix(), hint=hint)
             sys.stderr.write(f"[Mesh][Save] WARNING: can't create the save folder '{self.save_dir}': {exc}\n")
@@ -198,10 +156,10 @@ class SaveManager:
                 SAVE_SLOT_INVALID,
                 f"Invalid save slot '{raw_name}'. Using default slot name 'autosave'.",
                 _DIAG_SOURCE,
-                context=_diag_context(
+                context=save_context(
                     operation="save_or_load",
                     save_path=fallback_path,
-                    slot_name=raw_name,
+                    slot=raw_name,
                     pointer="$/slot",
                 ),
                 hint="Use letters, numbers, '_' or '-' in slot names.",
@@ -212,10 +170,10 @@ class SaveManager:
                 SAVE_SLOT_INVALID,
                 f"Save slot '{raw_name}' was normalized to '{clean_name}'.",
                 _DIAG_SOURCE,
-                context=_diag_context(
+                context=save_context(
                     operation="save_or_load",
                     save_path=fallback_path,
-                    slot_name=raw_name,
+                    slot=raw_name,
                     pointer="$/slot",
                     extra={"normalized_slot": clean_name},
                 ),
@@ -260,7 +218,7 @@ class SaveManager:
                     f"Slot '{slot_name}' was not saved: {exc}.",
                     _DIAG_SOURCE,
                     location=path.as_posix(),
-                    context=_diag_context(operation="save", save_path=path, slot_name=slot_name, pointer="$/save_schema_version"),
+                    context=save_context(operation="save", save_path=path, slot=slot_name, pointer="$/save_schema_version"),
                     hint="The newer save is unchanged. Update the game, or save to another slot.",
                 )
                 sys.stderr.write(f"[Mesh][Save] ERROR: {SAVE_SLOT_NEWER_SCHEMA}: {exc}\n")
@@ -272,7 +230,7 @@ class SaveManager:
                     f"Slot '{slot_name}' was not saved: its older save could not be backed up first ({exc}).",
                     _DIAG_SOURCE,
                     location=path.as_posix(),
-                    context=_diag_context(operation="save", save_path=path, slot_name=slot_name, pointer="$"),
+                    context=save_context(operation="save", save_path=path, slot=slot_name, pointer="$"),
                     hint="The old save is unchanged. Free disk space or save to another slot.",
                 )
                 sys.stderr.write(f"[Mesh][Save] ERROR: {SAVE_V2_BACKUP_FAILED}: {exc}\n")
@@ -292,16 +250,17 @@ class SaveManager:
             sys.stderr.write(f"[Mesh][Save] Game saved to '{path}'\n")
             return True
         except Exception as exc:
-            code, hint = _classify_save_exception(exc)
+            code = save_error_code(exc)
+            hint = _SAVE_HINTS[code]
             diag_error(
                 code,
                 f"Failed to save slot '{slot_name}': {exc}",
                 _DIAG_SOURCE,
                 location=path.as_posix(),
-                context=_diag_context(
+                context=save_context(
                     operation="save",
                     save_path=path,
-                    slot_name=slot_name,
+                    slot=slot_name,
                     pointer="$",
                 ),
                 hint=hint,
@@ -363,10 +322,10 @@ class SaveManager:
                 f"Save slot '{slot_name}' was not found.",
                 _DIAG_SOURCE,
                 location=path.as_posix(),
-                context=_diag_context(
+                context=save_context(
                     operation="load",
                     save_path=path,
-                    slot_name=slot_name,
+                    slot=slot_name,
                     pointer="$",
                 ),
                 hint="Start a new game and save once before using Continue/Load.",
@@ -387,10 +346,10 @@ class SaveManager:
                         f"Load failed for slot '{slot_name}'.",
                         _DIAG_SOURCE,
                         location=path.as_posix(),
-                        context=_diag_context(
+                        context=save_context(
                             operation="load",
                             save_path=path,
-                            slot_name=slot_name,
+                            slot=slot_name,
                             pointer="$",
                             extra={"error": msg},
                         ),
@@ -402,10 +361,10 @@ class SaveManager:
                         f"Load failed for slot '{slot_name}'.",
                         _DIAG_SOURCE,
                         location=path.as_posix(),
-                        context=_diag_context(
+                        context=save_context(
                             operation="load",
                             save_path=path,
-                            slot_name=slot_name,
+                            slot=slot_name,
                             pointer="$",
                             extra={"error": msg},
                         ),
@@ -423,7 +382,7 @@ class SaveManager:
                     f"Save slot '{slot_name}' was made in the room '{missing_room}', which this game no longer has.",
                     _DIAG_SOURCE,
                     location=path.as_posix(),
-                    context=_diag_context(operation="load", save_path=path, slot_name=slot_name,
+                    context=save_context(operation="load", save_path=path, slot=slot_name,
                                           pointer="$.meta.scene_path", extra={"room": missing_room}),
                     hint="Restore the room (or its old name) and load again; the save file is kept unchanged.",
                 )
@@ -466,10 +425,10 @@ class SaveManager:
                     f"Failed to apply loaded save slot '{slot_name}'.",
                     _DIAG_SOURCE,
                     location=path.as_posix(),
-                    context=_diag_context(
+                    context=save_context(
                         operation="load",
                         save_path=path,
-                        slot_name=slot_name,
+                        slot=slot_name,
                         pointer=pointer,
                         extra={"apply_code": inner_code},
                     ),
@@ -521,10 +480,10 @@ class SaveManager:
                 exc,
                 _DIAG_SOURCE,
                 location=path.as_posix(),
-                context=_diag_context(
+                context=save_context(
                     operation="load",
                     save_path=path,
-                    slot_name=slot_name,
+                    slot=slot_name,
                     pointer="$",
                 ),
                 severity="error",
@@ -608,10 +567,10 @@ class SaveManager:
                 f"Load failed for slot '{slot_name}'. Falling back to start scene.",
                 _DIAG_SOURCE,
                 location=target_scene,
-                context=_diag_context(
+                context=save_context(
                     operation="load",
                     save_path=failed_path,
-                    slot_name=slot_name,
+                    slot=slot_name,
                     pointer="$",
                     extra={
                         "reason_code": str(reason_code or ""),
@@ -626,10 +585,10 @@ class SaveManager:
                 exc,
                 _DIAG_SOURCE,
                 location=target_scene,
-                context=_diag_context(
+                context=save_context(
                     operation="load",
                     save_path=failed_path,
-                    slot_name=slot_name,
+                    slot=slot_name,
                     pointer="$",
                     extra={"target_scene": target_scene},
                 ),
