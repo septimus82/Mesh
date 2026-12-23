@@ -124,8 +124,9 @@ class PrefabManager:
         return {key: list(values) for key, values in self._prefab_source_chain.items()}
 
     def load(self, force: bool = False) -> None:
-        """Load prefabs from disk."""
+        """Load prefabs from disk; loaded already, only when the content roots changed since."""
         if self._loaded and not force:
+            self._maybe_reload_for_roots()
             return
 
         self._resolved_cache.clear()
@@ -528,6 +529,37 @@ _instance = PrefabManager()
 
 def get_prefab_manager() -> PrefabManager:
     return _instance
+
+
+def with_prefab(entity: Any) -> Any:
+    """The one rule for a placed object's values: its prefab's (and variant's), unless the room sets its own. ``entity``
+    is the object as its room has it; the result is a view to read, never to change or save (its values may be the
+    prefab's own, and saving them would freeze the prefab into the room). Without a prefab: ``entity`` itself."""
+    return get_prefab_manager().resolve(entity) if isinstance(entity, dict) and entity.get("prefab_id") else entity
+
+
+def value_to_edit(entity: Dict[str, Any], key: str) -> Any:
+    """A copy of the value ``with_prefab`` gives ``key``, for an edit to change and set on ``entity``: adding a tag to
+    an object that only names its prefab keeps the prefab's tags."""
+    return copy.deepcopy(with_prefab(entity).get(key))
+
+
+def config_to_edit(entity: Dict[str, Any], behaviour: str) -> Dict[str, Any]:
+    """A copy of ``entity``'s config for ``behaviour`` (as ``with_prefab`` has it; {} when there is none), to change
+    and give to ``set_config``."""
+    root = with_prefab(entity).get("behaviour_config")
+    config = root.get(behaviour) if isinstance(root, dict) else None
+    return copy.deepcopy(config) if isinstance(config, dict) else {}
+
+
+def set_config(entity: Dict[str, Any], behaviour: str, config: Dict[str, Any]) -> None:
+    """Set ``behaviour``'s config on ``entity``, unless it is what the object has already (its prefab's stays its
+    prefab's). Only that behaviour's: the others still follow the prefab."""
+    if config == config_to_edit(entity, behaviour):
+        return
+    if not isinstance(entity.get("behaviour_config"), dict):
+        entity["behaviour_config"] = {}
+    entity["behaviour_config"][behaviour] = config
 
 
 def _resolve_palette_path(path: str) -> str:

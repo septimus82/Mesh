@@ -91,6 +91,7 @@ def options_behaviours_in_selection(
 ) -> list[tuple[str, str]]:
     """Return behaviours present in selected entities as options."""
     from engine.entity_paint_mode import ensure_entities_list, find_entity_by_id, is_player_entity  # noqa: PLC0415
+    from engine.prefabs import with_prefab  # noqa: PLC0415
 
     authored = (get_authored_payload or _default_get_authored_payload)(w)
     if authored is None:
@@ -103,7 +104,7 @@ def options_behaviours_in_selection(
         ent = find_entity_by_id(entities, entity_id)
         if not isinstance(ent, dict) or is_player_entity(ent):
             continue
-        behaviours = ent.get("behaviours")
+        behaviours = with_prefab(ent).get("behaviours")
         if not isinstance(behaviours, list):
             continue
         for b in behaviours:

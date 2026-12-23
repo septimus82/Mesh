@@ -4,10 +4,34 @@ import copy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict
 
+from engine.prefabs import config_to_edit, set_config, value_to_edit, with_prefab
+
 from .entity_ops import get_authored_scene_payload
 
 if TYPE_CHECKING:
     from ...scene_controller import SceneController
+
+
+def _has_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
+    raw = with_prefab(ent).get("behaviours")
+    if not isinstance(raw, list):
+        return False
+    for b in raw:
+        if isinstance(b, str) and b.strip() == behaviour:
+            return True
+        if isinstance(b, dict):
+            bt = b.get("type")
+            if isinstance(bt, str) and bt.strip() == behaviour:
+                return True
+    return False
+
+
+def _ensure_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
+    if _has_behaviour(ent, behaviour):
+        return False
+    behaviours = value_to_edit(ent, "behaviours")
+    ent["behaviours"] = [*(behaviours if isinstance(behaviours, list) else []), behaviour]
+    return True
 
 
 def debug_build_macro_objective_zone_payload(
@@ -54,40 +78,6 @@ def debug_build_macro_objective_zone_payload(
     created = 0
     updated = 0
 
-    def _has_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
-        raw = ent.get("behaviours")
-        if not isinstance(raw, list):
-            return False
-        for b in raw:
-            if isinstance(b, str) and b.strip() == behaviour:
-                return True
-            if isinstance(b, dict):
-                bt = b.get("type")
-                if isinstance(bt, str) and bt.strip() == behaviour:
-                    return True
-        return False
-
-    def _ensure_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
-        behaviours = ent.get("behaviours")
-        if not isinstance(behaviours, list):
-            behaviours = []
-            ent["behaviours"] = behaviours
-        if _has_behaviour(ent, behaviour):
-            return False
-        behaviours.append(behaviour)
-        return True
-
-    def _ensure_cfg(ent: dict[str, Any], behaviour: str) -> dict[str, Any]:
-        root = ent.get("behaviour_config")
-        if not isinstance(root, dict):
-            root = {}
-            ent["behaviour_config"] = root
-        cfg = root.get(behaviour)
-        if not isinstance(cfg, dict):
-            cfg = {}
-            root[behaviour] = cfg
-        return cfg
-
     def _set_field(ent: dict[str, Any], key: str, value: Any) -> bool:
         if ent.get(key) == value:
             return False
@@ -110,7 +100,7 @@ def debug_build_macro_objective_zone_payload(
         if forbid_flags is not None:
             forb_gate = sorted({str(v).strip() for v in forbid_flags if str(v).strip()})
             changed_any = _set_field(ent, "forbid_flags", forb_gate) or changed_any
-        cfg = _ensure_cfg(ent, "TriggerZone")
+        cfg = config_to_edit(ent, "TriggerZone")
         if cfg.get("zone_id") != zid:
             cfg["zone_id"] = zid
             changed_any = True
@@ -120,6 +110,7 @@ def debug_build_macro_objective_zone_payload(
         if cfg.get("trigger_radius") != float(radius):
             cfg["trigger_radius"] = float(radius)
             changed_any = True
+        set_config(ent, "TriggerZone", cfg)
         return changed_any
 
     def _apply_set_flag(ent: dict[str, Any]) -> bool:
@@ -138,7 +129,7 @@ def debug_build_macro_objective_zone_payload(
         if forbid_flags is not None:
             forb_gate = sorted({str(v).strip() for v in forbid_flags if str(v).strip()})
             changed_any = _set_field(ent, "forbid_flags", forb_gate) or changed_any
-        cfg = _ensure_cfg(ent, "SetGameStateOnEvent")
+        cfg = config_to_edit(ent, "SetGameStateOnEvent")
         if cfg.get("event_type") != "entered_zone":
             cfg["event_type"] = "entered_zone"
             changed_any = True
@@ -186,6 +177,7 @@ def debug_build_macro_objective_zone_payload(
             if cfg.get("toast") not in (None, ""):
                 cfg["toast"] = ""
                 changed_any = True
+        set_config(ent, "SetGameStateOnEvent", cfg)
         return changed_any
 
     trigger_ent = find_entity_by_id(entities, trigger_id)
@@ -260,40 +252,6 @@ def debug_build_macro_door_transition_payload(
     created = 0
     updated = 0
 
-    def _has_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
-        raw = ent.get("behaviours")
-        if not isinstance(raw, list):
-            return False
-        for b in raw:
-            if isinstance(b, str) and b.strip() == behaviour:
-                return True
-            if isinstance(b, dict):
-                bt = b.get("type")
-                if isinstance(bt, str) and bt.strip() == behaviour:
-                    return True
-        return False
-
-    def _ensure_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
-        behaviours = ent.get("behaviours")
-        if not isinstance(behaviours, list):
-            behaviours = []
-            ent["behaviours"] = behaviours
-        if _has_behaviour(ent, behaviour):
-            return False
-        behaviours.append(behaviour)
-        return True
-
-    def _ensure_cfg(ent: dict[str, Any], behaviour: str) -> dict[str, Any]:
-        root = ent.get("behaviour_config")
-        if not isinstance(root, dict):
-            root = {}
-            ent["behaviour_config"] = root
-        cfg = root.get(behaviour)
-        if not isinstance(cfg, dict):
-            cfg = {}
-            root[behaviour] = cfg
-        return cfg
-
     def _set_field(ent: dict[str, Any], key: str, value: Any) -> bool:
         if ent.get(key) == value:
             return False
@@ -307,7 +265,7 @@ def debug_build_macro_door_transition_payload(
         if isinstance(ent, dict) and not is_player_entity(ent) and _has_behaviour(ent, "SceneTransition"):
             changed_any = False
             changed_any = _ensure_behaviour(ent, "SceneTransition") or changed_any
-            cfg = _ensure_cfg(ent, "SceneTransition")
+            cfg = config_to_edit(ent, "SceneTransition")
             if cfg.get("target_scene") != tgt:
                 cfg["target_scene"] = tgt
                 changed_any = True
@@ -317,6 +275,7 @@ def debug_build_macro_door_transition_payload(
             if cfg.get("spawn_point") != sp:
                 cfg["spawn_point"] = sp
                 changed_any = True
+            set_config(ent, "SceneTransition", cfg)
             if require_flags is not None:
                 req_gate = sorted({str(v).strip() for v in require_flags if str(v).strip()})
                 changed_any = _set_field(ent, "require_flags", req_gate) or changed_any
@@ -361,7 +320,7 @@ def debug_build_macro_door_transition_payload(
     if forbid_flags is not None:
         forb_gate = sorted({str(v).strip() for v in forbid_flags if str(v).strip()})
         changed_any = _set_field(ent, "forbid_flags", forb_gate) or changed_any
-    cfg = _ensure_cfg(ent, "SceneTransition")
+    cfg = config_to_edit(ent, "SceneTransition")
     if cfg.get("target_scene") != tgt:
         cfg["target_scene"] = tgt
         changed_any = True
@@ -371,6 +330,7 @@ def debug_build_macro_door_transition_payload(
     if cfg.get("spawn_point") != sp:
         cfg["spawn_point"] = sp
         changed_any = True
+    set_config(ent, "SceneTransition", cfg)
     if changed_any and created == 0:
         updated = 1
     return authored_copy, created, updated
@@ -405,35 +365,11 @@ def debug_build_macro_dialogue_choice_flag_payload(
     created = 0
     updated = 0
 
-    def _has_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
-        raw = ent.get("behaviours")
-        if not isinstance(raw, list):
-            return False
-        for b in raw:
-            if isinstance(b, str) and b.strip() == behaviour:
-                return True
-            if isinstance(b, dict):
-                bt = b.get("type")
-                if isinstance(bt, str) and bt.strip() == behaviour:
-                    return True
-        return False
-
-    def _ensure_cfg(ent: dict[str, Any], behaviour: str) -> dict[str, Any]:
-        root = ent.get("behaviour_config")
-        if not isinstance(root, dict):
-            root = {}
-            ent["behaviour_config"] = root
-        cfg = root.get(behaviour)
-        if not isinstance(cfg, dict):
-            cfg = {}
-            root[behaviour] = cfg
-        return cfg
-
     # Update speaker dialogue choice.
     speaker_ent = find_entity_by_id(entities, sid)
     if isinstance(speaker_ent, dict) and _has_behaviour(speaker_ent, "Dialogue"):
         changed_any = False
-        cfg = _ensure_cfg(speaker_ent, "Dialogue")
+        cfg = config_to_edit(speaker_ent, "Dialogue")
         dialogue = cfg.get("dialogue")
         if not isinstance(dialogue, dict):
             dialogue = {"nodes": {"root": {"text": "", "choices": []}}, "start": "root", "speaker": ""}
@@ -470,6 +406,7 @@ def debug_build_macro_dialogue_choice_flag_payload(
             if "id" not in found:
                 found["id"] = cid
                 changed_any = True
+        set_config(speaker_ent, "Dialogue", cfg)
         if changed_any:
             updated += 1
 
@@ -493,21 +430,8 @@ def debug_build_macro_dialogue_choice_flag_payload(
             ):
                 raise ValueError(f"prefab_mismatch id={hook_id} prefab_id={pid.strip()!r}")
 
-    changed_any = False
-    behaviours = hook_ent.get("behaviours")
-    if not isinstance(behaviours, list):
-        behaviours = []
-        hook_ent["behaviours"] = behaviours
-        changed_any = True
-    if not any(
-        (isinstance(b, str) and b.strip() == "SetGameStateOnEvent")
-        or (isinstance(b, dict) and str(b.get("type") or "").strip() == "SetGameStateOnEvent")
-        for b in behaviours
-    ):
-        behaviours.append("SetGameStateOnEvent")
-        changed_any = True
-
-    cfg = _ensure_cfg(hook_ent, "SetGameStateOnEvent")
+    changed_any = _ensure_behaviour(hook_ent, "SetGameStateOnEvent")
+    cfg = config_to_edit(hook_ent, "SetGameStateOnEvent")
     if cfg.get("event_type") != "dialogue_choice":
         cfg["event_type"] = "dialogue_choice"
         changed_any = True
@@ -539,6 +463,7 @@ def debug_build_macro_dialogue_choice_flag_payload(
         if cfg.get("toast") not in (None, ""):
             cfg["toast"] = ""
             changed_any = True
+    set_config(hook_ent, "SetGameStateOnEvent", cfg)
 
     if changed_any and created == 0:
         updated += 1

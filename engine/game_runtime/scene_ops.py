@@ -2,6 +2,8 @@ from typing import Any
 
 from engine.swallowed_exceptions import _log_swallow
 
+ROOM_UNREADABLE = "its own file can't be read, only this save's copy of it"
+
 
 def mark_scene_dirty(window: Any, reason: str) -> None:
     reason_text = str(reason or "").strip()
@@ -75,18 +77,28 @@ def reload_scene_from_disk(window: Any) -> bool:
             window.hot_reload_error_visible = True
     return ok
 
+def _room_unreadable(sc: Any) -> bool:
+    """After loading a save whose room can't be read: what is running is the save's own copy of it, and a save's world
+    is never written into a room."""
+    from_save = getattr(sc, "_loaded_from_save", None)
+    return isinstance(from_save, dict) and from_save is getattr(sc, "_loaded_scene_source_data", None)
+
 def persist_scene_to_disk(window: Any) -> Any:
     from engine import project_ownership
-    from engine.tooling_runtime.entity_persist import persist_scene_payload
+    from engine.tooling_runtime.entity_persist import PersistResult, persist_scene_payload
 
     scene_path = str(getattr(window.scene_controller, "current_scene_path", "") or "").strip()
     getter = getattr(window.scene_controller, "get_authored_scene_payload", None)
     payload = getter() if callable(getter) else None
     if not isinstance(payload, dict) or not scene_path:
-        return persist_scene_payload(scene_path or "", {}, strict_no_overwrite=False)
+        return PersistResult(ok=False, path=scene_path, wrote=False, errors=["no_scene"])  # (never an empty room)
 
     # (#665: the authored fields only, schema-checked; a payload the loader would reject is refused, never written)
-    result = persist_scene_payload(scene_path, payload, strict_no_overwrite=False, held=project_ownership.held_by(window))
+    if _room_unreadable(window.scene_controller):
+        result = PersistResult(ok=False, path=scene_path, wrote=False, errors=[ROOM_UNREADABLE])
+    else:
+        result = persist_scene_payload(scene_path, payload, strict_no_overwrite=False,
+                                       held=project_ownership.held_by(window))
     window.last_persist_path = str(result.path)
     if result.ok:
         clear_scene_dirty(window)
@@ -119,10 +131,15 @@ def save_scene_as(window: Any, new_scene_path: str) -> Any:
         print("SCENE_SAVE_AS fail path=- reason=no_scene")
         return PersistResult(ok=False, path="-", wrote=False, errors=["no_scene"])
 
+    if _room_unreadable(sc):
+        print(f"SCENE_SAVE_AS fail path=- reason={ROOM_UNREADABLE}")
+        return PersistResult(ok=False, path="-", wrote=False, errors=[ROOM_UNREADABLE])
+
     held = project_ownership.held_by(window)
     requested = str(new_scene_path or "").strip()
     if requested:
-        result = persist_scene_payload(requested, payload, strict_no_overwrite=True, held=held)
+        result = persist_scene_payload(requested, payload, strict_no_overwrite=True, held=held,
+                                       source_path=current_scene_path)
         reason = ",".join(result.errors) if result.errors else "-"
         print(f"SCENE_SAVE_AS {'ok' if result.ok else 'fail'} path={result.path} reason={reason}")
         return result
@@ -133,7 +150,8 @@ def save_scene_as(window: Any, new_scene_path: str) -> Any:
     suffix = "__v"
     for k in range(1, 1000):
         candidate = str(base_dir / f"{stem}{suffix}{k:03d}.json")
-        result = persist_scene_payload(candidate, payload, strict_no_overwrite=True, held=held)
+        result = persist_scene_payload(candidate, payload, strict_no_overwrite=True, held=held,
+                                       source_path=current_scene_path)
         if result.ok:
             reason = ",".join(result.errors) if result.errors else "-"
             print(f"SCENE_SAVE_AS ok path={result.path} reason={reason}")

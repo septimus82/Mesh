@@ -406,6 +406,11 @@ row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
     name with the same behaviour, no longer on this path); `GameWindow` / `SceneController` still get 109 + 13 parts bound
     on at import time. `engine.scene_controller` and `engine.scene_controller_impl` are plain re-export shims of
     `engine.scene_controller_core`: patch the core module, not the shims (`tests/test_scene_controller_shim_patch_guard.py`).
+- **Two copies of the room (TD4-PS):** `loaded_scene_data` is the scene the game builds and changes: every object
+  filled in from its prefab, defaults added. `get_authored_scene_payload()` is the room as its file has it, plus the
+  edits of the room tools, and is what a room save writes; after loading a save it is still the room, not the save.
+  Never copy the first into the second: a filled-in object saved into a room no longer follows its prefab. To read a
+  value of an object in the second, use `engine.prefabs.with_prefab` (its prefab's value, unless the room sets its own).
 - **Window access (TD3-T2b):** `window.paused` is written in the engine only by `engine.window_pause.set_paused(window,
   paused, reason)` (and `GameWindow.__init__`'s default); the reason is only stored, as `window.pause_reason`: nothing
   logs it and nothing reads it yet, and a game that writes `window.paused` itself leaves it stale. Reads stay

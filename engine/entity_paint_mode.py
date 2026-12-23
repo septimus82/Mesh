@@ -6,6 +6,7 @@ from typing import Any, Iterable
 
 from .paths import resolve_path
 from .player_identity import is_player_payload
+from .prefabs import with_prefab
 
 # TD4 L-a: how an object's id is made lives in engine.project_ops_base (the authoring layer); these names stay here as
 # the same objects for the legacy editor, Creator Mode, the paint tools and the scene macros.
@@ -194,8 +195,8 @@ def find_entity_by_id(entities: Iterable[dict[str, Any]], entity_id: str) -> dic
 
 
 def is_player_entity(entity_payload: dict[str, Any]) -> bool:
-    """The player rule for authoring (engine.player_identity.is_player_payload)."""
-    return is_player_payload(entity_payload)
+    """The player rule for authoring (engine.player_identity.is_player_payload), its prefab's tags included."""
+    return is_player_payload(with_prefab(entity_payload))
 
 
 def apply_add_entity(
