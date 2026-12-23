@@ -21,7 +21,8 @@ The objects are reconciled with the room by ``id``:
 - an object the room has and the save doesn't (added since) appears, unless play removed it (room memory);
 - an object that came from the room when the game was saved (``meta.room_entity_ids``) and that the room no longer
   has (deleted since) is left out; saves made before #390 don't record it: theirs are all kept, as they were;
-- an object spawned during play (not from the room) is kept;
+- an object spawned during play (not from the room) is kept (one with the id of an object the creator adds to the
+  room later becomes that object, standing where the save left it: an id is one object);
 - an object without an ``id`` is kept as saved.
 
 A save whose room can't be read any more (renamed, deleted): a save from before #390 loads its own copy of the room,
@@ -98,8 +99,9 @@ def saved_facing(save: dict[str, Any]) -> str | None:
 
 
 def room_ids(controller: Any) -> list[str]:
-    """The ids of the objects that came from the room when it loaded (``meta.room_entity_ids`` of a new save)."""
-    return sorted(str(i) for i in (getattr(controller, "_room_spawned_ids", None) or ()) if isinstance(i, str) and i)
+    """The ids in the room's own file when it loaded (``meta.room_entity_ids`` of a new save): never those of the
+    objects a loaded save brought, spawned in play, which the next load would take for deleted from the room."""
+    return sorted(getattr(controller, "_room_file_ids", None) or ())
 
 
 def _removed(save: dict[str, Any], room: str) -> set[str]:
@@ -132,8 +134,14 @@ def room_idless(room_entities: Any) -> dict[tuple[Any, Any], int]:
     return counts
 
 
-def carried(entities: list[dict[str, Any]], from_room: dict[tuple[Any, Any], int]) -> set[int]:
-    """B-09: the indexes of the id-less ``entities`` that are provably not the room's: the room file has no id-less
+def carried(entities: list[dict[str, Any]], from_room: dict[tuple[Any, Any], int],
+            room_ids: dict[str, int] | None = None) -> set[int]:
+    """The indexes of the ``entities`` that only a save carries, spawned during play: a snapshot drops one whose sprite is
+    gone (defeated, picked up, expired).
+
+    With an ``id``: those beyond as many as the room's file has with it (``room_ids``: id -> how many; None: not told).
+
+    Without one, B-09: the indexes of the id-less ``entities`` that are provably not the room's: the room file has no id-less
     object with their name and prefab, so they were spawned during play (a projectile) and only a save carries them.
     A snapshot drops one whose sprite is gone. Where the room has some of that name and prefab, a save's id-less
     objects can't be told from the room's (not by list order), so none is dropped (warned), as before B-09."""
@@ -145,7 +153,14 @@ def carried(entities: list[dict[str, Any]], from_room: dict[tuple[Any, Any], int
         if 0 < from_room.get(key, 0) < n:
             logger.warning("saved world: %d id-less objects named %r (prefab %r), the room has %d; they can't be told "
                            "apart, so an expired one is kept", n, key[0], key[1], from_room[key])
-    return {i for i, e in enumerate(entities) if not _id(e) and from_room.get(_idless_key(e), 0) == 0}
+    only_saved = {i for i, e in enumerate(entities) if not _id(e) and from_room.get(_idless_key(e), 0) == 0}
+    seen: dict[str, int] = {}
+    for i, e in enumerate(entities if room_ids is not None else []):
+        if (own := _id(e)) is not None:
+            seen[own] = seen.get(own, 0) + 1
+            if seen[own] > (room_ids or {}).get(own, 0):
+                only_saved.add(i)
+    return only_saved
 
 
 def needs_its_room(save: dict[str, Any]) -> bool:

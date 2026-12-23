@@ -45,7 +45,8 @@ The objects are reconciled with the room by `id`:
 | An object in the room and in the save | **the room's, as authored now** (dialogue, picture, behaviours), standing where play left it (`x`, `y`, `elevation`); its inner state (health, a quest hook's, a dialogue's progress) from `saved_entities` |
 | In the room, not in the save (added since) | appears, unless room memory says play removed it |
 | In the save, from the room at save time (`meta.room_entity_ids`), no longer in the room (deleted since) | left out |
-| In the save, not from the room (spawned during play) | kept |
+| In the save, not from the room (spawned during play) | kept, through any number of saves and loads |
+| Spawned during play, its `id` used by an object added to the room since | the room's object, standing where the save left the spawned one |
 | Without an `id` | kept as saved |
 | A save from before #390 (no `room_entity_ids`) | every saved object kept (as before), plus objects added since |
 
@@ -58,7 +59,8 @@ The objects are reconciled with the room by `id`:
 
 ### Saving
 New saves leave out what play doesn't change: the room's settings (only the camera's zoom is kept), its map, lights,
-occluders and backgrounds. They record `meta.room_entity_ids`. Only when the room can be read at save time: a scene
+occluders and backgrounds. They record `meta.room_entity_ids`, the ids in the room's own file. (Before TD4-PS: the ids in
+the scene that was running, which after a load included objects spawned in play; they were gone at the next load.) Only when the room can be read at save time: a scene
 built in memory (no room file) keeps its whole snapshot, a complete save as before #390. The decorated room's save goes from 106 KB to about
 26 KB.
 

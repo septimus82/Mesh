@@ -69,7 +69,8 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
                 continue
             entity_index = len(entities)
             entities.append(copy.deepcopy(entity))
-            for key_name in ("id", "name", "mesh_name", "prefab_id"):
+            has_id = isinstance(entity.get("id"), str) and entity["id"].strip()
+            for key_name in ("id",) if has_id else ("name", "mesh_name", "prefab_id"):
                 value = entity.get(key_name)
                 if isinstance(value, str) and value.strip():
                     authored_entity_by_key.setdefault((key_name, value.strip()), []).append(entity_index)
@@ -77,7 +78,8 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
     from .saved_world import carried
 
     room_counts = getattr(controller, "_room_idless", None)  # (None: not loaded from a save: nothing is save-only)
-    from_save_only = carried(entities, room_counts) if room_counts is not None else set()
+    from_save_only = (carried(entities, room_counts, getattr(controller, "_room_file_ids", None))
+                      if room_counts is not None else set())
     updated_entity_indexes: set[int] = set()
     # A sprite whose own data equals an authored entry is that entry (claimed first, so a clone listed before its
     # original cannot take the original's entry); each entry is claimed by at most one sprite.
@@ -105,7 +107,11 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
             authored_entity_index = _find_authored_entity_index_for_sprite(
                 entity_data, authored_entity_by_key, updated_entity_indexes | reserved
             )
-        current_data = copy.deepcopy(entities[authored_entity_index]) if authored_entity_index is not None else {}
+        # An entry only a save carries is this object's own, or that of one gone whose id it uses: written from the object
+        # alone, or a chest spawned under a defeated monster's id would come back as the monster.
+        current_data = {}
+        if authored_entity_index is not None and authored_entity_index not in from_save_only:
+            current_data = copy.deepcopy(entities[authored_entity_index])
         _merge_authored_entity_fields(current_data, entity_data)
 
         # Update core transform properties
@@ -165,7 +171,7 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
     for index, entity in enumerate(entities):
         if index not in updated_entity_indexes:
             # B-09: an object only the last save carried, with no live sprite, is gone as it is in play (a projectile
-            # that expired); a flag-gated one has no sprite for another reason and stays.
+            # that expired, a monster defeated since: another may use its id); a flag-gated one has no sprite for another reason and stays.
             if index in from_save_only and entity_passes_flag_gates(entity, get_flag=getter if callable(getter) else None):
                 continue
             _remove_runtime_only_entity_fields(entity)
@@ -284,8 +290,13 @@ _PREFAB_OWNED_ENTITY_FIELDS = {"name", "sprite"}
 def _authored_candidates(
     entity_data: dict[str, Any], authored_entity_by_key: dict[tuple[str, str], list[int]]
 ) -> list[int]:
-    """The authored entries sharing the first of id/name/mesh_name/prefab_id that matches any entry (authored order)."""
-    for key_name in ("id", "name", "mesh_name", "prefab_id"):
+    """The authored entries that may be this sprite's (authored order): those with its id; for a sprite without one,
+    those without one that share the first of name/mesh_name/prefab_id that matches any. Never one with another id: that
+    is another object, and the sprite was spawned in play (a dropped potion like the one picked up from the room)."""
+    own_id = entity_data.get("id")
+    if isinstance(own_id, str) and own_id.strip():
+        return authored_entity_by_key.get(("id", own_id.strip()), [])
+    for key_name in ("name", "mesh_name", "prefab_id"):
         value = entity_data.get(key_name)
         if isinstance(value, str) and value.strip():
             candidates = authored_entity_by_key.get((key_name, value.strip()))
