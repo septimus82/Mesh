@@ -250,7 +250,7 @@ class KeybindsOverlay(UIElement):
         bottom = cy - (KEYBINDS_PALETTE_HEIGHT / 2.0)
 
         _draw_tb_rectangle_filled(left + 2.0, right + 2.0, top - 2.0, bottom - 2.0, (0, 0, 0, 120))
-        _draw_tb_rectangle_filled(left, right, top, bottom, optional_arcade.arcade.color.BLACK + (245,))
+        _draw_tb_rectangle_filled(left, right, top, bottom, (0, 0, 0, 245))
         _draw_rectangle_outline(left, right, top, bottom, optional_arcade.arcade.color.GRAY, 2)
 
         LIST_AREA_HEIGHT = KEYBINDS_PALETTE_HEIGHT - HEADER_HEIGHT - FOOTER_HEIGHT

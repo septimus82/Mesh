@@ -331,4 +331,5 @@ Create `keymap.json` in the project root to override editor shortcuts.
 The file format is a flat mapping of `action_id` -> `shortcut` string.
 Set a shortcut to `""` (empty) to unbind it.
 See `docs/keymap.example.json` for a starter template.
+The key-binding panel's "Apply & Save" writes the same file as a list of rows; the editor reads both.
 On editor init, unknown action ids and shortcut conflicts are logged once.
