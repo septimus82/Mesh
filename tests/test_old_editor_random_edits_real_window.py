@@ -351,6 +351,4 @@ def test_what_the_editor_shows_is_in_the_file_or_named(editor: Editor) -> None:
             _run(editor, seed, start)
         except AssertionError as exc:
             failed.append(str(exc)[:900])
-            print("SEED", seed, str(exc)[:600].replace("\n", " | "))
-    print("FAILED SEEDS", len(failed))
     assert not failed, f"{len(failed)} of {runs} runs:\n" + "\n\n".join(failed[:4])

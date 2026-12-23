@@ -422,8 +422,9 @@ class RoomEdits:
                               and thing.in_scene.get(key, _MISSING) != thing.in_scene_was.get(key, _MISSING)
                               and thing.now.get(key, _MISSING) == thing.was.get(key, _MISSING)}
                 thing.in_scene = {**thing.in_scene, **{key: thing.in_scene_was.get(key, _MISSING) for key in only_there}}
-                thing.unsure = {key for key in only_there if not any(
-                    other.now.get(key, _MISSING) == scene_now[id(thing)].get(key, _MISSING) for other in alike)}
+                thing.unsure = {key for key in only_there if not any(  # (it is another's for certain when that changed to it)
+                    other.was.get(key, _MISSING) != other.now.get(key, _MISSING) == scene_now[id(thing)].get(key, _MISSING)
+                    for other in alike)}
         return objects
 
     def _new_entries(self, sc: Any, objects: list[_Object]) -> list[dict[str, Any]]:
