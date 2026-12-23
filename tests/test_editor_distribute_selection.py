@@ -60,7 +60,7 @@ class _FakeSceneController:
         reference: str = "group",
         primary_id: str = "",
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_distribute_selection(
             self, entity_ids, axis, mode, reference=reference, primary_id=primary_id,
         )
@@ -71,7 +71,7 @@ class _FakeSceneController:
 
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
     monkeypatch.setattr(
         _ops, "get_authored_scene_payload",
         lambda controller: controller.get_authored_scene_payload(),
@@ -93,7 +93,7 @@ def _ent_by_id(sc: _FakeSceneController, eid: str) -> dict[str, Any]:
 class TestDistributeCenterX:
     def test_basic_three_entities(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         # Three entities at x=100, 300, 400.  After distribute center:
         # endpoints stay (100, 400), middle goes to 250.
@@ -112,7 +112,7 @@ class TestDistributeCenterX:
 
     def test_four_entities(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         # x = 0, 10, 20, 90.  step = 90/3 = 30.  targets: 0, 30, 60, 90.
         entities = _make_entities(
@@ -132,7 +132,7 @@ class TestDistributeCenterX:
 
     def test_y_not_affected(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 10.0},
@@ -149,7 +149,7 @@ class TestDistributeCenterX:
 class TestDistributeCenterY:
     def test_basic_three_entities(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -171,7 +171,7 @@ class TestDistributeCenterY:
 class TestDistributeGapX:
     def test_equal_size_entities(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         # All default 32x32.  Place at x=16, 48, 200.
         # left-edge of first = 0, right-edge of last = 216, total span = 216.
@@ -191,7 +191,7 @@ class TestDistributeGapX:
 
     def test_different_widths(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         # a: x=20, w=40 -> left=0, right=40
         # b: x=50, w=20 -> left=40, right=60
@@ -217,7 +217,7 @@ class TestDistributeGapX:
 class TestDistributeGapY:
     def test_basic_three_entities(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         # All default 32x32 (hh=16).
         # a: y=16 -> bottom=0, top=32
@@ -247,7 +247,7 @@ class TestDistributeGapY:
 class TestDistributeEdgeCases:
     def test_fewer_than_three_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -259,7 +259,7 @@ class TestDistributeEdgeCases:
 
     def test_single_entity_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         sc = _FakeSceneController(_make_entities({"id": "a", "x": 50.0, "y": 0.0}))
         result = debug_distribute_selection(sc, ["a"], "x", "gap")
@@ -267,7 +267,7 @@ class TestDistributeEdgeCases:
 
     def test_empty_selection_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         sc = _FakeSceneController(_make_entities({"id": "a", "x": 50.0, "y": 0.0}))
         result = debug_distribute_selection(sc, [], "x", "gap")
@@ -275,7 +275,7 @@ class TestDistributeEdgeCases:
 
     def test_skip_entity_without_position(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -292,7 +292,7 @@ class TestDistributeEdgeCases:
 
     def test_skip_player_entity(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -308,7 +308,7 @@ class TestDistributeEdgeCases:
 
     def test_unknown_axis_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -321,7 +321,7 @@ class TestDistributeEdgeCases:
 
     def test_unknown_mode_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -335,7 +335,7 @@ class TestDistributeEdgeCases:
     def test_default_width_height_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Entities without width/height use 32×32 fallback (half=16)."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         # All default 32x32.  Aligned at x=16, 50, 200.
         entities = _make_entities(
@@ -353,7 +353,7 @@ class TestDistributeEdgeCases:
     def test_deterministic_sorted_id_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Entities with same position are processed deterministically by sorted ID."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         entities = _make_entities(
             {"id": "z", "x": 0.0, "y": 0.0},

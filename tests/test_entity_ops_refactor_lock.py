@@ -49,12 +49,12 @@ class _FakeSceneController:
 
 
 # Patch the two free-standing functions that entity_ops imports at module level.
-_AUTHORING_MODULE = "engine.scene_runtime.authoring.entity_ops"
+_AUTHORING_MODULE = "engine.scene_runtime.authoring.entity_ops_core"
 
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
     """Redirect get/apply helpers to our fake."""
-    import engine.scene_runtime.authoring.entity_ops as _mod  # noqa: PLC0415
+    import engine.scene_runtime.authoring.entity_ops_core as _mod  # noqa: PLC0415
 
     monkeypatch.setattr(
         _mod,
@@ -99,7 +99,7 @@ def _poison_find(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestSnapToGridNoFind:
     def test_snap_basic(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities(
             {"id": "a", "x": 7.0, "y": 13.0, "prefab_id": "p"},
@@ -124,7 +124,7 @@ class TestSnapToGridNoFind:
 class TestNudgeNoFind:
     def test_nudge_basic(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities(
             {"id": "a", "x": 10.0, "y": 20.0, "prefab_id": "p"},
@@ -145,7 +145,7 @@ class TestNudgeNoFind:
 class TestRotateNoFind:
     def test_rotate_self(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "rotation": 0.0, "prefab_id": "p"},
@@ -167,7 +167,7 @@ class TestRotateNoFind:
 class TestDuplicateToGridNoFind:
     def test_grid_2x2(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "prefab_id": "p"},
@@ -190,7 +190,7 @@ class TestDuplicateToGridNoFind:
 class TestScatterNoFind:
     def test_scatter_basic(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "prefab_id": "p"},
@@ -213,7 +213,7 @@ class TestScatterNoFind:
 class TestSimpleOpsNoFind:
     def test_set_prefab_id(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_prefab_id
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_prefab_id
 
         entities = _make_entities({"id": "a", "prefab_id": "old"})
         sc = _FakeSceneController(entities)
@@ -224,7 +224,7 @@ class TestSimpleOpsNoFind:
 
     def test_add_tag(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_add_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_add_tag
 
         entities = _make_entities({"id": "a", "tags": []})
         sc = _FakeSceneController(entities)
@@ -234,7 +234,7 @@ class TestSimpleOpsNoFind:
 
     def test_remove_tag(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_remove_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_remove_tag
 
         entities = _make_entities({"id": "a", "tags": ["keep", "remove"]})
         sc = _FakeSceneController(entities)
@@ -244,7 +244,7 @@ class TestSimpleOpsNoFind:
 
     def test_toggle_tag(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_toggle_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_toggle_tag
 
         entities = _make_entities({"id": "a", "tags": ["existing"]})
         sc = _FakeSceneController(entities)
@@ -254,7 +254,7 @@ class TestSimpleOpsNoFind:
 
     def test_batch_rename(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_batch_rename
+        from engine.scene_runtime.authoring.entity_ops_core import debug_batch_rename
 
         entities = _make_entities({"id": "a", "name": "foo"})
         sc = _FakeSceneController(entities)
@@ -264,7 +264,7 @@ class TestSimpleOpsNoFind:
 
     def test_set_names(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         entities = _make_entities(
             {"id": "a", "name": "old1"},
@@ -280,7 +280,7 @@ class TestSimpleOpsNoFind:
 
     def test_add_behaviour(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_add_behaviour
+        from engine.scene_runtime.authoring.entity_ops_core import debug_add_behaviour
 
         entities = _make_entities({"id": "a", "behaviours": []})
         sc = _FakeSceneController(entities)
@@ -289,7 +289,7 @@ class TestSimpleOpsNoFind:
 
     def test_remove_behaviour(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_remove_behaviour
+        from engine.scene_runtime.authoring.entity_ops_core import debug_remove_behaviour
 
         entities = _make_entities({"id": "a", "behaviours": ["Patrol", "Guard"]})
         sc = _FakeSceneController(entities)
@@ -304,7 +304,7 @@ class TestSimpleOpsNoFind:
 class TestSpatialOpsNoFind:
     def test_align(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "prefab_id": "p"},
@@ -316,7 +316,7 @@ class TestSpatialOpsNoFind:
 
     def test_distribute(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_distribute_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_distribute_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "prefab_id": "p"},
@@ -331,7 +331,7 @@ class TestSpatialOpsNoFind:
 
     def test_mirror(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "rotation": 0.0, "prefab_id": "p"},
@@ -343,7 +343,7 @@ class TestSpatialOpsNoFind:
 
     def test_duplicate_along_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "prefab_id": "p"},
@@ -358,7 +358,7 @@ class TestSpatialOpsNoFind:
 
     def test_group_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "prefab_id": "p"},
@@ -371,7 +371,7 @@ class TestSpatialOpsNoFind:
 
     def test_ungroup_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_ungroup_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_ungroup_selection
 
         entities = _make_entities(
             {"id": "group_1", "x": 5.0, "y": 0.0, "is_group": True, "tags": ["group"]},
@@ -392,7 +392,7 @@ class TestSpatialOpsNoFind:
 class TestConfigOpsNoFind:
     def test_config_mutate_for_behaviour(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_config_triggerzone_set_zone_id
+        from engine.scene_runtime.authoring.entity_ops_core import debug_config_triggerzone_set_zone_id
 
         entities = _make_entities({
             "id": "a",
@@ -413,7 +413,7 @@ class TestConfigOpsNoFind:
 class TestScatterDeterminism:
     def test_same_seed_identical_output(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         def _run(seed: int = 99) -> list[Dict[str, Any]]:
             entities = _make_entities(

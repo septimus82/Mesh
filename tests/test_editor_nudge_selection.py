@@ -61,7 +61,7 @@ class _FakeSceneController:
         count: int = 1,
         step: float | None = None,
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_nudge_selection(
             self, entity_ids, dx, dy, count=count, step=step,
         )
@@ -72,7 +72,7 @@ class _FakeSceneController:
 
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
     monkeypatch.setattr(
         _ops, "get_authored_scene_payload",
         lambda controller: controller.get_authored_scene_payload(),
@@ -94,7 +94,7 @@ def _ent_by_id(sc: _FakeSceneController, eid: str) -> dict[str, Any]:
 class TestNudgeBasic:
     def test_nudge_dx_dy(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0},
@@ -113,7 +113,7 @@ class TestNudgeBasic:
 
     def test_nudge_with_count(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -124,7 +124,7 @@ class TestNudgeBasic:
 
     def test_nudge_with_step(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -138,7 +138,7 @@ class TestNudgeBasic:
 
     def test_nudge_negative_direction_step(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities({"id": "a", "x": 100.0, "y": 100.0})
         sc = _FakeSceneController(entities)
@@ -149,7 +149,7 @@ class TestNudgeBasic:
 
     def test_zero_delta_noop(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities({"id": "a", "x": 50.0, "y": 50.0})
         sc = _FakeSceneController(entities)
@@ -167,7 +167,7 @@ class TestNudgeBasic:
 class TestNudgeValidation:
     def test_invalid_count_zero(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities({"id": "a", "x": 50.0, "y": 50.0})
         sc = _FakeSceneController(entities)
@@ -177,7 +177,7 @@ class TestNudgeValidation:
 
     def test_invalid_count_negative(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities({"id": "a", "x": 50.0, "y": 50.0})
         sc = _FakeSceneController(entities)
@@ -186,7 +186,7 @@ class TestNudgeValidation:
 
     def test_invalid_step_zero(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities({"id": "a", "x": 50.0, "y": 50.0})
         sc = _FakeSceneController(entities)
@@ -195,7 +195,7 @@ class TestNudgeValidation:
 
     def test_invalid_step_negative(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities({"id": "a", "x": 50.0, "y": 50.0})
         sc = _FakeSceneController(entities)
@@ -204,7 +204,7 @@ class TestNudgeValidation:
 
     def test_empty_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         sc = _FakeSceneController([])
         result = debug_nudge_selection(sc, [], dx=1.0, dy=0.0)
@@ -218,7 +218,7 @@ class TestNudgeValidation:
 class TestNudgeSkips:
     def test_skip_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities(
             {"id": "a", "x": 50.0, "y": 50.0, "player": True},
@@ -234,7 +234,7 @@ class TestNudgeSkips:
 
     def test_skip_no_position(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities(
             {"id": "a"},  # no x/y
@@ -253,7 +253,7 @@ class TestNudgeSkips:
 class TestNudgeDeterministic:
     def test_sorted_id_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_nudge_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_nudge_selection
 
         entities = _make_entities(
             {"id": "c", "x": 30.0, "y": 0.0},

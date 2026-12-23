@@ -63,7 +63,7 @@ class _FakeSceneController:
         name_mode: str = "none",
         orient: bool = False,
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_duplicate_along_path(
             self, entity_ids, from_x=from_x, from_y=from_y,
             to_x=to_x, to_y=to_y, count=count,
@@ -77,7 +77,7 @@ class _FakeSceneController:
 
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
     monkeypatch.setattr(
         _ops, "get_authored_scene_payload",
         lambda controller: controller.get_authored_scene_payload(),
@@ -107,7 +107,7 @@ class TestDuplicateAlongPathBasic:
     def test_3_points_include_original(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """count=3, include_original → 2 duplicates (skip i=0)."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 10.0, "y": 20.0})
         sc = _FakeSceneController(entities)
@@ -127,7 +127,7 @@ class TestDuplicateAlongPathBasic:
     def test_include_original_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """include_original=False → count duplicates (including at from)."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -145,7 +145,7 @@ class TestDuplicateAlongPathBasic:
     def test_count_1(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """count=1, include_original → skip i=0 → 0 created."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 5.0, "y": 5.0})
         sc = _FakeSceneController(entities)
@@ -158,7 +158,7 @@ class TestDuplicateAlongPathBasic:
     def test_count_1_no_include(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """count=1, include_original=False → 1 duplicate at from."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 5.0, "y": 5.0})
         sc = _FakeSceneController(entities)
@@ -176,7 +176,7 @@ class TestDuplicateAlongPathBasic:
     def test_from_equals_to(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """from==to → all duplicates at same position."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 10.0, "y": 20.0})
         sc = _FakeSceneController(entities)
@@ -192,7 +192,7 @@ class TestDuplicateAlongPathBasic:
     def test_diagonal_segment(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Diagonal segment with count=3 → verify both x and y interpolation."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -215,7 +215,7 @@ class TestDuplicateAlongPathBasic:
 class TestDuplicateAlongPathSkip:
     def test_skip_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities(
             {"id": "p", "x": 0.0, "y": 0.0, "player": True},
@@ -231,7 +231,7 @@ class TestDuplicateAlongPathSkip:
 
     def test_skip_no_position(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a"})
         sc = _FakeSceneController(entities)
@@ -244,7 +244,7 @@ class TestDuplicateAlongPathSkip:
 
     def test_empty_ids(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -255,7 +255,7 @@ class TestDuplicateAlongPathSkip:
 
     def test_invalid_count(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -272,7 +272,7 @@ class TestDuplicateAlongPathSkip:
 class TestDuplicateAlongPathNaming:
     def test_name_mode_numbered(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "tree", "x": 0.0, "y": 0.0, "name": "Oak"})
         sc = _FakeSceneController(entities)
@@ -288,7 +288,7 @@ class TestDuplicateAlongPathNaming:
 
     def test_name_mode_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "name": "Flower"})
         sc = _FakeSceneController(entities)
@@ -309,7 +309,7 @@ class TestDuplicateAlongPathNaming:
 class TestDuplicateAlongPathOrient:
     def test_orient_horizontal(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "rotation": 0.0})
         sc = _FakeSceneController(entities)
@@ -323,7 +323,7 @@ class TestDuplicateAlongPathOrient:
 
     def test_orient_45_degrees(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -337,7 +337,7 @@ class TestDuplicateAlongPathOrient:
 
     def test_orient_vertical(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -357,7 +357,7 @@ class TestDuplicateAlongPathOrient:
 class TestDuplicateAlongPathDeterminism:
     def test_shuffled_ids_produce_same_result(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         base = [
             {"id": "c", "x": 30.0, "y": 0.0},
@@ -389,7 +389,7 @@ class TestDuplicateAlongPathDeterminism:
 class TestDuplicateAlongPathMultiple:
     def test_two_entities_along_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_along_path
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_along_path
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -423,7 +423,7 @@ class TestDuplicateAlongPathParsing:
 
         class _FakeSC(_FakeSceneController):
             def debug_duplicate_along_path(self_inner, entity_ids, **kwargs):
-                import engine.scene_runtime.authoring.entity_ops as _ops
+                import engine.scene_runtime.authoring.entity_ops_core as _ops
                 r = _ops.debug_duplicate_along_path(self_inner, entity_ids, **kwargs)
                 captured.append(r)
                 return r

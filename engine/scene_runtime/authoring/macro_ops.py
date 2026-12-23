@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Dict
 
 from engine.prefabs import config_to_edit, set_config, value_to_edit, with_prefab
 
-from .entity_ops import get_authored_scene_payload
+from .entity_ops_core import get_authored_scene_payload
 
 if TYPE_CHECKING:
     from ...scene_controller_core import SceneController

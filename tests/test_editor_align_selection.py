@@ -67,7 +67,7 @@ class _FakeSceneController:
         reference: str = "primary",
         primary_id: str = "",
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_align_selection(
             self, entity_ids, axis, mode, reference=reference, primary_id=primary_id,
         )
@@ -79,7 +79,7 @@ class _FakeSceneController:
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
     """Wire entity_ops internals to our _FakeSceneController."""
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
 
     monkeypatch.setattr(
         _ops,
@@ -106,7 +106,7 @@ class TestAlignSelectionX:
 
     def test_align_left_to_primary(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         # Entity widths default to 32 (half=16).  left edge = x - 16.
         entities = _make_entities(
@@ -125,7 +125,7 @@ class TestAlignSelectionX:
 
     def test_align_right_to_primary(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0},   # right=116
@@ -140,7 +140,7 @@ class TestAlignSelectionX:
 
     def test_align_center_to_group(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0},
@@ -156,7 +156,7 @@ class TestAlignSelectionX:
 
     def test_align_left_to_group(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         # left edges: a=84, b=184.  group left = min(84,184) = 84 => target x = 100
         entities = _make_entities(
@@ -176,7 +176,7 @@ class TestAlignSelectionY:
 
     def test_align_top_to_primary(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         # top edge = y + 16 (default half-height = 16).
         entities = _make_entities(
@@ -191,7 +191,7 @@ class TestAlignSelectionY:
 
     def test_align_bottom_to_group(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 50.0, "y": 100.0},   # bottom=84
@@ -206,7 +206,7 @@ class TestAlignSelectionY:
 
     def test_align_middle_to_group(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 50.0, "y": 100.0},
@@ -225,7 +225,7 @@ class TestAlignSelectionWithBounds:
 
     def test_align_left_with_different_widths(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0, "width": 40.0},   # left=80
@@ -240,7 +240,7 @@ class TestAlignSelectionWithBounds:
 
     def test_align_top_with_different_heights(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 50.0, "y": 100.0, "height": 40.0},  # top=120
@@ -258,7 +258,7 @@ class TestAlignSelectionEdgeCases:
 
     def test_selection_less_than_two_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         sc = _FakeSceneController(_make_entities({"id": "a", "x": 100.0, "y": 50.0}))
         result = debug_align_selection(sc, ["a"], "x", "left")
@@ -267,7 +267,7 @@ class TestAlignSelectionEdgeCases:
 
     def test_empty_selection_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         sc = _FakeSceneController(_make_entities({"id": "a", "x": 100.0, "y": 50.0}))
         result = debug_align_selection(sc, [], "x", "left")
@@ -275,7 +275,7 @@ class TestAlignSelectionEdgeCases:
 
     def test_skip_entity_without_position(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0},
@@ -290,7 +290,7 @@ class TestAlignSelectionEdgeCases:
 
     def test_skip_player_entity(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0},
@@ -306,7 +306,7 @@ class TestAlignSelectionEdgeCases:
 
     def test_unknown_axis_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0},
@@ -318,7 +318,7 @@ class TestAlignSelectionEdgeCases:
 
     def test_unknown_mode_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0},
@@ -330,7 +330,7 @@ class TestAlignSelectionEdgeCases:
 
     def test_primary_fallback_to_group_when_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0},
@@ -347,7 +347,7 @@ class TestAlignSelectionEdgeCases:
     def test_deterministic_sorted_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Entities are processed in sorted-ID order."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "z", "x": 300.0, "y": 50.0},
@@ -364,7 +364,7 @@ class TestAlignSelectionEdgeCases:
     def test_y_axis_not_affected_by_x_align(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """X-axis alignment must not alter y positions."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_align_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_align_selection
 
         entities = _make_entities(
             {"id": "a", "x": 100.0, "y": 50.0},

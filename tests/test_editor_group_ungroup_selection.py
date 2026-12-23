@@ -54,7 +54,7 @@ class _FakeSceneController:
         about: str = "group",
         primary_id: str = "",
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_group_selection(
             self, entity_ids, name_base=name_base, about=about,
             primary_id=primary_id,
@@ -65,7 +65,7 @@ class _FakeSceneController:
         entity_ids: list[str],
         mode: str = "auto",
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_ungroup_selection(self, entity_ids, mode=mode)
 
     @property
@@ -74,7 +74,7 @@ class _FakeSceneController:
 
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
     monkeypatch.setattr(
         _ops, "get_authored_scene_payload",
         lambda controller: controller.get_authored_scene_payload(),
@@ -103,7 +103,7 @@ def _group_entities(sc: _FakeSceneController) -> list[dict[str, Any]]:
 class TestGroupBasic:
     def test_group_two_entities_at_centroid(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -135,7 +135,7 @@ class TestGroupBasic:
 
     def test_group_three_entities_sorted(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "c", "x": 30.0, "y": 0.0},
@@ -150,7 +150,7 @@ class TestGroupBasic:
 
     def test_custom_name_base(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -169,7 +169,7 @@ class TestGroupBasic:
 class TestGroupNaming:
     def test_name_increments(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         # Pre-existing Group_001.
         entities = _make_entities(
@@ -184,7 +184,7 @@ class TestGroupNaming:
 
     def test_id_increments(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         # Pre-existing group_1.
         entities = _make_entities(
@@ -205,7 +205,7 @@ class TestGroupNaming:
 class TestGroupAboutPrimary:
     def test_primary_pivot(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -223,7 +223,7 @@ class TestGroupAboutPrimary:
 
     def test_primary_missing_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -243,7 +243,7 @@ class TestGroupAboutPrimary:
 class TestGroupEdgeCases:
     def test_fewer_than_two_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -252,7 +252,7 @@ class TestGroupEdgeCases:
 
     def test_empty_selection_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         sc = _FakeSceneController([])
         result = debug_group_selection(sc, [])
@@ -260,7 +260,7 @@ class TestGroupEdgeCases:
 
     def test_skip_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "player": True},
@@ -276,7 +276,7 @@ class TestGroupEdgeCases:
 
     def test_skip_no_position(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "a"},  # no x/y
@@ -291,7 +291,7 @@ class TestGroupEdgeCases:
 
     def test_already_grouped_refuses(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "group_id": "group_1"},
@@ -303,7 +303,7 @@ class TestGroupEdgeCases:
 
     def test_invalid_about(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -316,7 +316,7 @@ class TestGroupEdgeCases:
     def test_group_entities_skipped(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Trying to include a group entity itself as a member is skipped."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection
 
         entities = _make_entities(
             {"id": "g", "x": 0.0, "y": 0.0, "is_group": True, "tags": ["group"]},
@@ -337,7 +337,7 @@ class TestGroupEdgeCases:
 class TestUngroupByGroupEntity:
     def test_ungroup_by_selecting_group(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection, debug_ungroup_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection, debug_ungroup_selection
 
         # First create a group.
         entities = _make_entities(
@@ -371,7 +371,7 @@ class TestUngroupByGroupEntity:
 class TestUngroupByMembers:
     def test_ungroup_by_member_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection, debug_ungroup_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection, debug_ungroup_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -391,7 +391,7 @@ class TestUngroupByMembers:
     def test_ungroup_picks_lowest_group_id(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """When members belong to different groups, lowest group_id wins."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_ungroup_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_ungroup_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "group_id": "group_2"},
@@ -412,7 +412,7 @@ class TestUngroupByMembers:
 class TestUngroupEdgeCases:
     def test_empty_selection_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_ungroup_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_ungroup_selection
 
         sc = _FakeSceneController([])
         result = debug_ungroup_selection(sc, [])
@@ -420,7 +420,7 @@ class TestUngroupEdgeCases:
 
     def test_no_group_found_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_ungroup_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_ungroup_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -429,7 +429,7 @@ class TestUngroupEdgeCases:
 
     def test_player_skipped_in_ungroup(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_ungroup_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_ungroup_selection
 
         entities = _make_entities(
             {"id": "player", "x": 0.0, "y": 0.0, "player": True},
@@ -450,7 +450,7 @@ class TestUngroupEdgeCases:
 class TestGroupUngroupRoundTrip:
     def test_round_trip(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_group_selection, debug_ungroup_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_group_selection, debug_ungroup_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},

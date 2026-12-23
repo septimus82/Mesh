@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import sys
 from pathlib import Path
 
 import pytest
@@ -49,3 +50,14 @@ def test_entity_ops_facade_exports_resolve_from_parts_modules() -> None:
     assert mod.debug_nudge_selection.__module__ == "engine.scene_runtime.authoring.entity_ops_parts.transform_ops"
     assert mod.debug_rotate_selection.__module__ == "engine.scene_runtime.authoring.entity_ops_parts.transform_ops"
     assert mod.debug_mirror_selection.__module__ == "engine.scene_runtime.authoring.entity_ops_parts.transform_ops"
+
+
+def test_a_patch_on_entity_ops_core_reaches_the_parts_without_the_old_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    core = importlib.import_module("engine.scene_runtime.authoring.entity_ops_core")
+    shared = importlib.import_module("engine.scene_runtime.authoring.entity_ops_parts._shared")
+    monkeypatch.delitem(sys.modules, "engine.scene_runtime.authoring.entity_ops", raising=False)
+    monkeypatch.setattr(core, "get_authored_scene_payload", lambda _controller: {"from": "the patch"})
+    monkeypatch.setattr(core, "debug_apply_authored_scene_payload", lambda _controller, payload: payload == {"id": 1})
+
+    assert shared.get_authored_scene_payload(object()) == {"from": "the patch"}
+    assert shared.debug_apply_authored_scene_payload(object(), {"id": 1}) is True

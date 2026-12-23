@@ -9,7 +9,7 @@ from engine.world_controller import room_path
 
 if TYPE_CHECKING:
     from ..game import GameWindow
-    from ..scene_controller import SceneController
+    from ..scene_controller_core import SceneController
 
 logger = logging.getLogger(__name__)
 

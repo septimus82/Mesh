@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .entity_ops import (
+from .entity_ops_core import (
     _debug_config_entity_has_behaviour,
     _debug_config_mutate_for_behaviour,
     _debug_config_set_field_for_behaviour,

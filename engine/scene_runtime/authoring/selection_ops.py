@@ -9,7 +9,7 @@ from engine.prefabs import with_prefab
 from engine.swallowed_exceptions import _log_swallow
 
 from ..index_build import build_scene_index_from_sprites
-from .entity_ops import _debug_iter_authoring_payloads, debug_find_sprite_by_entity_id, get_authored_scene_payload
+from .entity_ops_core import _debug_iter_authoring_payloads, debug_find_sprite_by_entity_id, get_authored_scene_payload
 from .entity_ops_parts._shared import _loaded_save
 
 if TYPE_CHECKING:

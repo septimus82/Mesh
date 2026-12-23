@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-import engine.scene_runtime.authoring.entity_ops as entity_ops
+import engine.scene_runtime.authoring.entity_ops_core as entity_ops
 
 pytestmark = [pytest.mark.fast]
 
