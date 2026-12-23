@@ -491,9 +491,10 @@ class PlanExecutor:
 
     def _look_ahead(self, plan: Plan) -> None:
         """Refuse an AI-safe plan, before anything is written, that would write a file its ``meta.touches`` doesn't list,
-        replace a room, or change which file a room reference means (``room_references``, after each action). The plan's own actions run on the real project, at the real paths, with their writes kept in
-        memory (``_ahead``), where the actions after them read them: so this is what the real run writes, auto-wire's
-        rooms too. No action deletes a file."""
+        replace a room, or change which file a room reference means (``room_references``, after each action). The plan's
+        own actions run on the real project, at the real paths, with their writes kept in memory (``_ahead``), where the
+        actions after them read them: so this is what the real run writes, auto-wire's rooms too. No action deletes a
+        file."""
         ahead: dict[str, str] = {}
         run = PlanExecutor(safe_paths_only=self.safe_paths_only, owner=self.owner,
                            writer=lambda path, content: ahead.__setitem__(BackupManager._one_name(path), content))
