@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import textwrap
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -32,7 +33,7 @@ FONT_SIZE = 12
 LINE_HEIGHT = 18.0
 MIN_WIDTH = 200.0
 MAX_WIDTH = 420.0
-CHAR_WIDTH = 7.0
+CHAR_WIDTH = 8.8  # (one of Consolas, at FONT_SIZE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,17 +142,18 @@ class EditorFeedbackOverlay(UIElement):
             alpha = resolve_feedback_alpha(entry, current_time)
             if alpha <= 0.0:
                 continue
-            text = format_feedback_text(entry)
-            text_width = len(text) * CHAR_WIDTH
+            fits = int((MAX_WIDTH - PADDING_X * 2.0) / CHAR_WIDTH)
+            lines = textwrap.wrap(format_feedback_text(entry), fits, break_on_hyphens=False)
+            text_width = max(map(len, lines), default=0) * CHAR_WIDTH
             box_width = min(MAX_WIDTH, max(MIN_WIDTH, text_width + (PADDING_X * 2.0)))
-            box_height = LINE_HEIGHT + (PADDING_Y * 2.0)
+            box_height = LINE_HEIGHT * max(1, len(lines)) + (PADDING_Y * 2.0)
             left = right - box_width
             bottom = top - box_height
             bg_color, border_color, text_color = resolve_feedback_colors(entry.severity, alpha=alpha)
             items.append(
                 FeedbackRenderItem(
                     entry_id=entry.id,
-                    text=text,
+                    text="\n".join(lines),
                     severity=entry.severity,
                     left=left,
                     right=right,
@@ -176,13 +178,14 @@ class EditorFeedbackOverlay(UIElement):
         for item in items:
             draw_panel_bg(item.left, item.right, item.bottom, item.top, color=item.bg_color)
             _draw_tb_rectangle_outline(item.left, item.right, item.top, item.bottom, item.border_color, 2)
-            draw_text_cached(
-                item.text,
-                item.left + PADDING_X,
-                item.top - PADDING_Y,
-                color=item.text_color,
-                font_size=FONT_SIZE,
-                anchor_y="top",
-                font_name="Consolas",
-                cache=cache,
-            )
+            for row, line in enumerate(item.text.split("\n")):
+                draw_text_cached(
+                    line,
+                    item.left + PADDING_X,
+                    item.top - PADDING_Y - row * LINE_HEIGHT,
+                    color=item.text_color,
+                    font_size=FONT_SIZE,
+                    anchor_y="top",
+                    font_name="Consolas",
+                    cache=cache,
+                )
