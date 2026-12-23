@@ -20,6 +20,11 @@ def enabled_always(_w: Any) -> tuple[bool, str]:
     return True, ""
 
 
+def enabled_has_editor(w: Any) -> tuple[bool, str]:
+    """A command that only changes the legacy editor's own view: a game window has no editor (TD4-L-c)."""
+    return (True, "") if w.editor_controller is not None else (False, "no_editor")
+
+
 def enabled_has_scene(w: Any) -> tuple[bool, str]:
     sc = getattr(w, "scene_controller", None)
     scene_path = str(getattr(sc, "current_scene_path", "") or "").strip() if sc is not None else ""

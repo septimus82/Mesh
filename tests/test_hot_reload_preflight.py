@@ -226,7 +226,12 @@ def test_a_scene_that_fails_while_it_is_built_says_so_and_can_be_reloaded_again(
     assert window.reload_scene() is True and _ids(window) == ["bell", "crate", "hero"]
 
 
-def test_an_ai_reads_the_same_result_in_the_editors_live_read(game) -> None:
+@pytest.fixture()
+def _asked_for_the_editor(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MESH_LEGACY_EDITOR", "1")  # (only then does a window have the legacy editor: TD4-L-c)
+
+
+def test_an_ai_reads_the_same_result_in_the_editors_live_read(_asked_for_the_editor, game) -> None:
     window, path, _unsubscribed = game
     path.write_text("{", encoding="utf-8")
     window.reload_scene()
