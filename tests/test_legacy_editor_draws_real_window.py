@@ -115,6 +115,37 @@ def test_a_shortcut_rebound_and_saved_in_the_panel_works(editor_window: Any, tmp
     assert editor._keymap_overrides == {action: "Ctrl+Shift+F8"}
 
 
+def test_a_damaged_keymap_is_shown_when_the_editor_opens(editor_window: Any, tmp_path: Path) -> None:
+    """The file is read when the window is made, long before F4: a message shown then would be gone. And all of it has to be
+    in its box: it was one line, cut off by the window's edge before it said what was wrong."""
+    from pyglet.font import have_font
+
+    from engine.ui_overlays.editor_feedback_overlay import EditorFeedbackOverlay
+    window, f4 = editor_window, optional_arcade.arcade.key.F4
+    editor, overlay = window.editor_controller, EditorFeedbackOverlay(window)
+    (tmp_path / "keymap.json").write_text('{\n  "undo": "Ctrl+Z",\n  "redo": \n}', encoding="utf-8")
+    editor.load_keymap_overrides()
+    assert editor.feedback.pending() == ()
+    _press(window, f4)
+    (item,) = overlay.get_visible_draw_items()
+    said = item.text.replace("\n", "")
+    assert "not used" in said and "keymap.json" in said and "line 4" in said
+    shown = _frame(window)
+    lines = item.text.split("\n")
+    assert len(lines) > 1 and item.right <= window.width and item.top - item.bottom >= 18 * len(lines)
+    if have_font("Consolas"):  # (Windows: the font the box is measured for)
+        widths = [optional_arcade.arcade.Text(line, 0, 0, font_size=12, font_name="Consolas").content_width for line in lines]
+        assert max(widths) <= item.right - item.left
+    editor.feedback.clear()
+    assert _frame(window) != shown
+
+    (tmp_path / "keymap.json").write_text("{}", encoding="utf-8")  # (mended: nothing to say)
+    editor.load_keymap_overrides()
+    _press(window, f4)
+    _press(window, f4)
+    assert editor.active and editor.feedback.pending() == ()
+
+
 def test_the_hint_beside_the_mouse_has_its_box(editor_window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     from engine.editor import editor_cursor_hint_overlay as hint
 

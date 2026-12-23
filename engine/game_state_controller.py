@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from engine.session_state import SessionState
 from engine.window_pause import set_paused
 
 from .config import EngineConfig
@@ -698,24 +699,12 @@ class GameStateController:
         # e.g. if event.type == "died", self.inc_counter("total_kills")
 
 
-# What one game session leaves on the window, outside the game state (C-06): the HUD's shown-once hints and toasts
-# (the hints' first store is a game-state flag, this their fallback) and the demo's hints. Read where they are set,
-# engine/ui_overlays/hud.py and demo_complete_overlay.py. And an older save's load still waiting for its room (S4-D1:
-# engine/savegame.py apply_savegame_to_window): a New Game must not land in that room, at that spot.
-_SESSION_ATTRS = (
-    "_mesh_pending_savegame_scene_path", "_mesh_pending_savegame_player_pos",
-    "_mesh_auto_opened_quest_log", "_mesh_hint_shown_quest_log", "_mesh_hint_shown_controls",
-    "_mesh_boss_toast_seen", "_mesh_boss_toast_scene_id", "_mesh_boss_reward_pending",
-    "_mesh_demo_complete_endcap_seen", "_mesh_demo_interior_hint_shown", "_mesh_demo_interior_hint_start_time",
-    "_mesh_demo_interior_hint_remaining", "_mesh_demo_interior_hint_started",
-)
-
-
 def reset_session(window: Any) -> None:
     """A new game session: New Game (both main menus), another project, Studio's Play and Stop. A clean game state
     (``replace_state({})``: flags, counters, values, quests restarted, not over) and none of the last session's
-    window state: its shown-once hints and toasts, the events its room queued, a running cutscene, a scene fade, keys
-    held down. (The new game's own events, its quests starting, are queued by ``replace_state`` and kept.)
+    window state: its ``SessionState`` (shown-once hints and toasts, an older save's load still waiting for its room),
+    the events its room queued, a running cutscene, a scene fade, keys held down. (The new game's own events, its
+    quests starting, are queued by ``replace_state`` and kept.)
 
     Continue and loading a save don't come here, by design: they load into the same session (``import_state``).
     Raises if the game state can't be replaced, with the game it found left as it was (its state and queued events);
@@ -736,11 +725,8 @@ def reset_session(window: Any) -> None:
     finally:
         if not replaced and isinstance(queued, list):
             window._mesh_event_queue = queued
-    if isinstance(queued, list):  # (the new game's own events: its room's load keeps them, S4-D4)
-        window._mesh_session_events = list(window._mesh_event_queue)
-    attrs = getattr(window, "__dict__", {})
-    for name in _SESSION_ATTRS:
-        attrs.pop(name, None)
+    # (its own events, queued just now: its room's load keeps them, S4-D4)
+    window.session_state = SessionState(start_events=list(window._mesh_event_queue) if isinstance(queued, list) else [])
     for owner, method in (("cutscene_controller", "stop"), ("transition_fade_overlay", "reset"),
                           ("input", "release_all"), ("player_hud", "clear_toasts")):  # (S4-D3: the last game's toasts)
         call = getattr(getattr(window, owner, None), method, None)

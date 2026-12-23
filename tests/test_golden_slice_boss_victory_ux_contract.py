@@ -9,6 +9,7 @@ from engine.behaviours.drop_table import DropTable
 from engine.config import load_config
 from engine.events import MeshEvent, MeshEventBus
 from engine.game_state_controller import GameStateController
+from engine.session_state import SessionState
 from engine.ui import (
     begin_boss_gold_reward_tracking,
     maybe_enqueue_boss_defeat_toast,
@@ -35,8 +36,7 @@ class StubWindow:
         self.player_hud = StubHUD()
         self.game_state_controller = GameStateController(self)
         self.console_log = None
-        self._mesh_boss_reward_pending = {}
-        self._mesh_boss_toast_store = {}
+        self.session_state = SessionState()
 
     def get_counter(self, name: str, default: float = 0.0) -> float:
         return self.game_state_controller.get_counter(name, default)

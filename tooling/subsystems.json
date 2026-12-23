@@ -46,7 +46,7 @@
   {"name": "mods", "title": "Mods & content packs", "modules": [
    "engine.plugin_system"]},
   {"name": "state_save", "title": "Game state, session reset & save/load", "modules": [
-   "engine.save_manager", "engine.savegame", "engine.persistence_io", "engine.game_state_controller",
+   "engine.save_manager", "engine.savegame", "engine.persistence_io", "engine.game_state_controller", "engine.session_state",
    "engine.scene_controller_save_load", "engine.inventory", "engine.quest_manager", "engine.perks",
    "engine.rng_service", "engine.save_runtime", "engine.save_runtime.*", "engine.state_runtime",
    "engine.state_runtime.*"]},

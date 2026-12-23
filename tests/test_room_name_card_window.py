@@ -206,10 +206,10 @@ def test_a_legacy_continue_into_a_room_without_a_player_leaves_nothing_behind(ar
     empty.write_text(json.dumps({"name": "Empty", "schema_version": 1, "version": 1, "layers": [], "entities": []}),
                      encoding="utf-8")
     _go(arena, yard)
-    window._mesh_pending_savegame_scene_path = str(empty)  # (as apply_savegame_to_window sets it)
-    window._mesh_pending_savegame_player_pos = (10.0, 10.0)
+    window.session_state.older_save.scene_path = str(empty)  # (as apply_savegame_to_window sets it)
+    window.session_state.older_save.player_pos = (10.0, 10.0)
     _go(arena, str(empty))
-    assert arena.controller.room_entered is False and window._mesh_pending_savegame_scene_path is None
+    assert arena.controller.room_entered is False and window.session_state.older_save.scene_path is None
     _go(arena, yard)
     _go(arena, str(empty))
     assert arena.controller.room_entered is True  # (a later door into it is an entry again)

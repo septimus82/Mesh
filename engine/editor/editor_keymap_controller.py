@@ -36,6 +36,13 @@ class EditorKeymapController:
     def __init__(self, editor: Any) -> None:
         self._editor = editor
         self._keymap_overrides: ScopedOverrides = {}
+        self._problem: str | None = None  # why keymap.json isn't used, if it can't be read
+
+    def show_problem(self) -> None:
+        """Say why keymap.json isn't used. The editor calls this when it opens: the file is read long before, when nothing
+        it said would be seen."""
+        if self._problem is not None:
+            self._editor.feedback.error(self._problem)
 
     @property
     def keymap_overrides(self) -> ScopedOverrides:
@@ -53,6 +60,7 @@ class EditorKeymapController:
         and logs any conflicts or unknown entries.
         """
         editor = self._editor
+        self._problem = None
 
         if os.environ.get("PYGBAG") == "1":
             self._keymap_overrides = {}
@@ -73,7 +81,8 @@ class EditorKeymapController:
         try:
             payload = read_keymap_file(keymap_path, repeated_ok=True)
         except (OSError, ValueError) as exc:
-            logger.warning("[Editor] Keymap overrides not used: %s", exc)
+            self._problem = f"Your own shortcuts are not used: {exc}"
+            logger.warning("[Editor] %s", self._problem)
             payload = None
         if payload is None:
             self._keymap_overrides = {}
