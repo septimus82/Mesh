@@ -251,14 +251,14 @@ def test_handoff_module_does_not_import_real_bridge_modules() -> None:
             "import build_creator_proposal_handoff; "
             "blocked = ["
             "'engine.editor.proposal_inbox', "
-            "'engine.editor.live_session_bridge', "
+            "'engine.live_session_bridge', "
             "'engine.editor.editor_live_ops_controller'"
             "]; "
             "print(any(name in sys.modules for name in blocked))"
         ),
         watch=[
             'engine.editor.proposal_inbox',
-            'engine.editor.live_session_bridge',
+            'engine.live_session_bridge',
             'engine.editor.editor_live_ops_controller',
         ],
     )
