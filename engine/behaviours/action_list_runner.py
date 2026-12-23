@@ -30,6 +30,7 @@ from ..player_identity import sprites_changed
 from ..state_runtime import flags as state_flags
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import flag_names, payload_matches
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -154,8 +155,8 @@ class ActionListRunnerBehaviour(Behaviour):
         self.run_once: bool = bool(self.config.get("run_once", False))
         self.cooldown: float = max(0.0, float(self.config.get("cooldown", 0.0)))
         self._enabled = bool(self.config.get("enabled", True))
-        self.require_flags: List[str] = self._normalize_flag_list(self.config.get("require_flags"))
-        self.forbid_flags: List[str] = self._normalize_flag_list(self.config.get("forbid_flags"))
+        self.require_flags: List[str] = flag_names(self.config.get("require_flags"))
+        self.forbid_flags: List[str] = flag_names(self.config.get("forbid_flags"))
 
     @property
     def enabled(self) -> bool:
@@ -175,17 +176,6 @@ class ActionListRunnerBehaviour(Behaviour):
     def run_count(self) -> int:
         """Number of times actions have been triggered."""
         return self._run_count
-
-    def _matches_filter(self, payload: Dict[str, Any]) -> bool:
-        """Check if event payload matches the filter."""
-        if not self.event_filter:
-            return True
-
-        for key, expected in self.event_filter.items():
-            actual = payload.get(key)
-            if actual != expected:
-                return False
-        return True
 
     def _emit_event(self, event_type: str, **kwargs) -> None:
         """Emit a gameplay event."""
@@ -248,21 +238,6 @@ class ActionListRunnerBehaviour(Behaviour):
             return None
         return lambda name, default=False: state_flags.get_flag(state, name, default)
 
-    @staticmethod
-    def _normalize_flag_list(payload: Any) -> List[str]:
-        values: List[str] = []
-        if isinstance(payload, (list, tuple)):
-            source = payload
-        elif isinstance(payload, str):
-            source = [part.strip() for part in payload.replace(";", ",").split(",")]
-        else:
-            source = []
-        for entry in source:
-            name = str(entry or "").strip()
-            if name:
-                values.append(name)
-        return values
-
     def subscribed_event_types(self) -> frozenset[str] | None:
         return frozenset(self.listen_events)
 
@@ -283,7 +258,7 @@ class ActionListRunnerBehaviour(Behaviour):
         """
         if event_type not in self.listen_events:
             return False
-        if not self._matches_filter(payload):
+        if not payload_matches(self.event_filter, payload):
             return False
         if not self._can_trigger():
             return False

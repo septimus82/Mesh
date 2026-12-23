@@ -8,6 +8,15 @@ from engine.render_queue import BatchKey, DrawSpriteCmd, RenderQueueStats, Sprit
 from engine.swallowed_exceptions import _log_swallow
 
 
+def additive_blend_func(ctx: Any) -> tuple[int, int] | None:
+    """dst + src * alpha, or None when the GL context can't blend that way. Arcade's own BLEND_ADDITIVE is (ONE, ONE), which
+    ignores sprite alpha, so fading additive sprites would never dim. (Textures are straight alpha.)"""
+    gl = getattr(optional_arcade.arcade, "gl", None)
+    if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
+        return None
+    return gl.SRC_ALPHA, gl.ONE
+
+
 class ArcadeSpriteBatcher:
     def __init__(self, window: Any) -> None:
         self.window = window
@@ -211,14 +220,11 @@ class ArcadeSpriteBatcher:
         return texture
 
     def _additive_blend(self) -> Any:
-        """dst + src * alpha, or None (normal blend, warned once) when the context can't blend that way. Arcade's own
-        BLEND_ADDITIVE is (ONE, ONE), which ignores sprite alpha, so fading additive sprites would never dim."""
-        gl = getattr(optional_arcade.arcade, "gl", None)
-        ctx = getattr(self.window, "ctx", None)
-        if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
+        """``additive_blend_func``, or None (normal blend, warned once)."""
+        blend = additive_blend_func(getattr(self.window, "ctx", None))
+        if blend is None:
             self._log_additive_unavailable_once()
-            return None
-        return gl.SRC_ALPHA, gl.ONE  # textures are straight alpha: dst + src * alpha
+        return blend
 
     def _log_additive_unavailable_once(self) -> None:
         if self._additive_warned:

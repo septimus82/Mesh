@@ -9,6 +9,7 @@ from ..pathfinding import NavGrid
 from .base import Behaviour, ParamDef
 from .chase_target import ChaseTargetBehaviour
 from .registry import register_behaviour
+from .utils import chased_id, scene_sprites
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -164,26 +165,6 @@ class PatrolChaseBehaviour(Behaviour):
                 continue
         return points
 
-    @staticmethod
-    def _entity_id(sprite: Any) -> str:
-        payload = getattr(sprite, "mesh_entity_data", None)
-        if isinstance(payload, dict):
-            raw = payload.get("id") or payload.get("entity_id")
-            if isinstance(raw, str) and raw.strip():
-                return raw.strip()
-        raw = getattr(sprite, "mesh_name", None)
-        return str(raw).strip() if raw is not None else ""
-
-    def _iter_scene_sprites(self) -> list[Any]:
-        scene = self.window.scene_controller
-        getter = getattr(scene, "get_all_entities", None) if scene is not None else None
-        if callable(getter):
-            return list(getter())
-        all_sprites = getattr(scene, "all_sprites", None) if scene is not None else None
-        if all_sprites is None:
-            return []
-        return list(all_sprites)
-
     def _get_nav_grid(self) -> NavGrid | None:
         scene = self.window.scene_controller
         getter = getattr(scene, "get_nav_grid", None) if scene is not None else None
@@ -207,7 +188,7 @@ class PatrolChaseBehaviour(Behaviour):
         if not self._patrol_tag or self._waypoints_built_from_tag:
             return
         candidates: list[tuple[float, float, str]] = []
-        for sprite in self._iter_scene_sprites():
+        for sprite in scene_sprites(self.window):
             if sprite is self.entity:
                 continue
             tag = getattr(sprite, "mesh_tag", None)
@@ -218,7 +199,7 @@ class PatrolChaseBehaviour(Behaviour):
                 y = float(getattr(sprite, "center_y"))
             except Exception:  # noqa: BLE001  # REASON: malformed tagged waypoint sprites should be skipped without breaking patrol discovery
                 continue
-            candidates.append((y, x, self._entity_id(sprite)))
+            candidates.append((y, x, chased_id(sprite)))
         candidates.sort(key=lambda t: (t[0], t[1], t[2]))
         self._waypoints = [(x, y) for (y, x, _eid) in candidates]
         self._waypoints_built_from_tag = True

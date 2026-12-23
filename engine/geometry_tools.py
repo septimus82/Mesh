@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Iterable
+from typing import Iterable, Sequence
 
 
 def _is_close(a: float, b: float, eps: float) -> bool:
@@ -42,3 +42,12 @@ def sanitize_poly(
     if len(unique) < 3:
         return []
     return unique
+
+
+def polygon_signed_area(points: Sequence[tuple[float, float]]) -> float:
+    """The polygon's area (shoelace), above 0 when its corners go anticlockwise and below 0 clockwise."""
+    area = 0.0
+    for i, (x0, y0) in enumerate(points):
+        x1, y1 = points[(i + 1) % len(points)]
+        area += (x0 * y1) - (x1 * y0)
+    return area * 0.5
