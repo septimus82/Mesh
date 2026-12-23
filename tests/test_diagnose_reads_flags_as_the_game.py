@@ -9,9 +9,7 @@ from typing import Any
 
 import pytest
 
-from engine.behaviours import create_behaviour
-from engine.behaviours.dialogue import Dialogue
-from engine.behaviours.set_game_state_on_event import SetGameStateOnEvent
+from engine.behaviours import create_behaviour, get_behaviour_info
 from engine.behaviours.utils import build_behaviour_config_map, prepare_behaviour_configs
 from engine.runtime_diagnose import _flag_sources
 
@@ -30,16 +28,19 @@ def _sources(entity: dict[str, Any]) -> dict[str, bool]:
 
 
 def _in_game(entity: dict[str, Any]) -> dict[str, bool]:
-    """The same, from the behaviours the game makes for ``entity`` (entity_factory's steps)."""
+    """The same, from the behaviours the game makes for ``entity`` (entity_factory's steps). Each is known by its registered
+    name, not its class: a test that re-imports the behaviours leaves second copies of the classes in the registry."""
     listed = prepare_behaviour_configs(entity.get("behaviours") or [])
     configs = build_behaviour_config_map(entity, listed)
     sprite: Any = SimpleNamespace(mesh_entity_data=entity, mesh_name="Npc")
     out: dict[str, bool] = {}
     for name in (row["type"] for row in listed):
-        made = create_behaviour(name, sprite, WINDOW, config=configs.get(name, {}))
-        if isinstance(made, SetGameStateOnEvent):
+        info = get_behaviour_info(name)
+        made: Any = create_behaviour(name, sprite, WINDOW, config=configs.get(name, {}))
+        assert info is not None and made is not None, name
+        if info.name == "SetGameStateOnEvent":
             out |= {**made.flags_to_set, **dict.fromkeys(made.flags_to_clear, False)}
-        if isinstance(made, Dialogue):
+        if info.name == "Dialogue":
             for node in made._graph_nodes.values():
                 for choice in node["choices"]:
                     out |= {**choice["set_flags"], **dict.fromkeys(choice["clear_flags"], False)}
