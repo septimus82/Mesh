@@ -139,10 +139,13 @@ def test_a_spawned_object_never_takes_the_place_of_a_room_object_of_its_kind(pla
     room = play.read()
     room["entities"] += [{"id": "potion", "name": "Healing Potion", "sprite": PICTURE, "x": 40, "y": 40},
                          {"id": "hidden", "prefab_id": "crab", "x": 48, "y": 48, "require_flags": ["night"]}]
-    play.room.write_text(json.dumps(room), encoding="utf-8")
+    # (an object without an id can't be told from a room object without one, so this one is there for the first only)
+    no_id = {"prefab_id": "crab", "x": 56, "y": 56, "require_flags": ["night"]}
     from engine.behaviours import drop_table
 
     for monster in ({"id": "monster_1"}, {}):
+        entities = room["entities"] + ([no_id] if monster else [])
+        play.room.write_text(json.dumps({**room, "entities": entities}), encoding="utf-8")
         _new_game(play)
         for gone in ("plain", "own", "potion"):
             play.sc.debug_find_sprite_by_entity_id(gone).remove_from_sprite_lists()
@@ -159,5 +162,6 @@ def test_a_spawned_object_never_takes_the_place_of_a_room_object_of_its_kind(pla
         for round_ in range(1, 6):
             saved = play.slot("slot_1")
             assert (_entity(saved, "hidden")["x"], _entity(saved, "hidden")["y"]) == (48.0, 48.0)
+            assert not monster or [e["x"] for e in saved["entities"] if e.get("x") == 56 and "id" not in e] == [56]
             _load(play, "slot_1")
             assert crabs_and_potions() == sorted(expected, key=str), (monster, round_)
