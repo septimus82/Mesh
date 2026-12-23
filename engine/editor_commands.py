@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any, Iterable
-
 from engine.editor.editor_commands_registry import (
     Command,
     filter_commands,
@@ -17,7 +15,3 @@ __all__ = [
     "get_palette_focus_target",
     "run_command",
 ]
-
-
-def iter_commands(_window: Any | None = None) -> Iterable[Command]:
-    return get_all_commands(_window)

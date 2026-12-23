@@ -200,19 +200,3 @@ def _reset_thumb_generation_state_for_tests() -> None:
 
 def _peek_thumb_queue_for_tests() -> list[str]:
     return list(_THUMB_QUEUE)
-
-
-def get_or_create_thumb(
-    sprite_path: str,
-    *,
-    repo_root: Path | None = None,
-    thumb_size: int = DEFAULT_THUMB_SIZE,
-) -> Optional[Path]:
-    computed = _compute_thumb_path(sprite_path, repo_root=repo_root, thumb_size=thumb_size)
-    if computed is None:
-        return None
-    resolved, thumb_path = computed
-    if thumb_path.exists():
-        return thumb_path
-    root = repo_root or get_repo_root(start=Path.cwd(), strict=False)
-    return _create_thumb_sync(resolved, repo_root=root, thumb_size=int(thumb_size))

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
 
 
 class UpdateStep:
@@ -55,12 +54,3 @@ def build_update_plan(inputs: UpdateInputs) -> UpdatePlan:
     )
 
 
-def stable_entity_iteration_order(layers: Iterable[Iterable[object]]) -> list[object]:
-    ordered: list[object] = []
-    for layer in layers:
-        ordered.extend(list(layer))
-    return ordered
-
-
-def plan_queue_ops(_queue_state: object | None) -> list[QueueOp]:
-    return []

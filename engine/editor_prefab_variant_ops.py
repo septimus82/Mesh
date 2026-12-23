@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 _MISSING = object()
 
@@ -14,56 +13,6 @@ class DiffRow:
     base_value: Any
     override_value: Any
     effective_value: Any
-
-
-def resolve_prefab_base(
-    prefab_ref: dict[str, Any] | str | None,
-    repo_root: Path | str | None = None,
-    pack_resolver: Callable[[dict[str, Any] | str | None, Path | str | None], dict[str, Any] | None] | None = None,
-) -> dict[str, Any]:
-    """Resolve prefab base entity data from a prefab reference.
-
-    Args:
-        prefab_ref: Prefab reference (entity dict or prefab id).
-        repo_root: Optional repo root for custom resolvers.
-        pack_resolver: Optional resolver callback for tests/alternate sources.
-
-    Returns:
-        Resolved prefab base entity dict (empty if unresolved).
-    """
-    if callable(pack_resolver):
-        resolved = pack_resolver(prefab_ref, repo_root)
-        if isinstance(resolved, dict):
-            entity = resolved.get("entity")
-            return dict(entity) if isinstance(entity, dict) else dict(resolved)
-        return {}
-
-    prefab_id = None
-    variant_id = None
-    if isinstance(prefab_ref, dict):
-        prefab_id = prefab_ref.get("prefab_id") or prefab_ref.get("prefab_path")
-        variant_id = prefab_ref.get("variant_id")
-    elif isinstance(prefab_ref, str):
-        prefab_id = prefab_ref
-
-    if not isinstance(prefab_id, str) or not prefab_id.strip():
-        return {}
-
-    try:
-        from .prefabs import get_prefab_manager  # noqa: PLC0415
-    except Exception:  # noqa: BLE001  # REASON: prefab manager imports are optional and should fall back to no resolved variant data
-        return {}
-
-    try:
-        manager = get_prefab_manager()
-        resolved = manager.resolve_with_variant(prefab_id.strip(), variant_id)
-    except Exception:  # noqa: BLE001  # REASON: prefab variant resolution failures should fall back to no resolved variant data
-        return {}
-
-    if not isinstance(resolved, dict):
-        return {}
-    entity = resolved.get("entity")
-    return dict(entity) if isinstance(entity, dict) else {}
 
 
 def compute_prefab_override_diff(

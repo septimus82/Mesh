@@ -391,20 +391,6 @@ def _prefab_map(prefabs: list[Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _dialogue_map(dialogues_payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    out: dict[str, dict[str, Any]] = {}
-    entries = dialogues_payload.get("dialogues", [])
-    if not isinstance(entries, list):
-        return out
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        dialogue_id = str(entry.get("id", "")).strip()
-        if dialogue_id:
-            out[dialogue_id] = entry
-    return out
-
-
 def _derive_episode_prefix(
     *,
     scene_payload: dict[str, Any],

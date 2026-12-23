@@ -143,23 +143,6 @@ def _polygon_signed_area(points: Sequence[Point]) -> float:
     return area * 0.5
 
 
-def _polygon_centroid(points: Sequence[Point]) -> Point:
-    """Compute centroid of a polygon."""
-    n = len(points)
-    if n == 0:
-        return (0.0, 0.0)
-    cx = sum(p[0] for p in points) / n
-    cy = sum(p[1] for p in points) / n
-    return (cx, cy)
-
-
-def _angle_from_centroid(point: Point, centroid: Point) -> float:
-    """Compute angle from centroid to point."""
-    dx = point[0] - centroid[0]
-    dy = point[1] - centroid[1]
-    return math.atan2(dy, dx)
-
-
 def normalize_polygon(
     poly: Sequence[Point],
     *,

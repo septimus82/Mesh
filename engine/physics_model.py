@@ -241,16 +241,6 @@ class TileQuery(Protocol):
         """Return list of blocking tile AABBs overlapping the given AABB."""
 
 
-class SensorQuery(Protocol):
-    """Protocol for querying trigger zones/sensors in a region.
-
-    Implementations return (id, aabb) pairs for each sensor overlapping
-    the query region. Used for detecting zone enter/exit events.
-    """
-    def __call__(self, aabb: Aabb) -> List[Tuple[str, Aabb]]:
-        """Return list of (id, Aabb) for sensors overlapping the given AABB."""
-
-
 def fast_move_steps(delta: float, size: float) -> int:
     """Pieces to cut one axis of a move into so no piece exceeds half the mover's size (a thin wall can't be skipped).
 
@@ -577,22 +567,6 @@ def compute_sensor_events(
     exited = sorted(list(prev_set - next_set))
 
     return entered, exited
-
-
-def aabb_at(pos: Tuple[float, float], w: float, h: float) -> Aabb:
-    """Create an AABB centered at the given position.
-
-    Convenience factory for creating collision boxes from entity positions.
-
-    Args:
-        pos: Center position as (x, y).
-        w: Width of the box.
-        h: Height of the box.
-
-    Returns:
-        New Aabb instance centered at pos with given dimensions.
-    """
-    return Aabb(pos[0], pos[1], w, h)
 
 
 # --- Collider shapes of scene objects -------------------------------------------------------------

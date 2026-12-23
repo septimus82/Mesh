@@ -151,14 +151,6 @@ PIPELINE: list[tuple[str, StepFn]] = [
 _REPORT_SCHEMA_VERSION = 1
 
 
-def _file_size(path: Path) -> int | None:
-    """Return file size in bytes, or *None* if it doesn't exist."""
-    try:
-        return path.stat().st_size
-    except OSError:
-        return None
-
-
 def _collect_file_sizes(out_dir: Path) -> dict[str, int]:
     """Walk ``out_dir`` and return ``{relative_path: size}`` for key files."""
     sizes: dict[str, int] = {}

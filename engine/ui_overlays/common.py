@@ -83,27 +83,6 @@ def _draw_rectangle_outline(
     arcade.draw_lrbt_rectangle_outline(left, right, bottom, top, color, border_width)
 
 
-def _draw_rectangle_filled_centered(
-    center_x: float,
-    center_y: float,
-    width: float,
-    height: float,
-    color: Any,
-) -> None:
-    arcade = _get_arcade()
-    fn = getattr(arcade, "draw_rectangle_filled", None)
-    if callable(fn):
-        fn(center_x, center_y, width, height, color)
-        return
-    half_w = width / 2
-    half_h = height / 2
-    left = center_x - half_w
-    right = center_x + half_w
-    bottom = center_y - half_h
-    top = center_y + half_h
-    arcade.draw_lrbt_rectangle_filled(left, right, bottom, top, color)
-
-
 def draw_panel_bg(left: float, right: float, bottom: float, top: float, color: Any = EDITOR_THEME.scrim_dim) -> None:
     """Draw a filled rectangle using lrbt ordering with safety."""
     lo_y, hi_y = (bottom, top) if bottom <= top else (top, bottom)
