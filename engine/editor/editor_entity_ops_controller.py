@@ -39,6 +39,8 @@ class EditorEntityOpsController:
         if sprite:
             layer_name = entity_def.get("layer", "entities")
             editor.window.scene_controller.add_sprite_to_layer(sprite, layer_name)
+            if (edits := getattr(editor, "room_edits", None)) is not None:
+                edits.made(sprite)
         return sprite
 
     def delete_entity_internal(self, sprite: Any) -> None:

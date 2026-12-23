@@ -8,6 +8,14 @@ from engine.ui_element import _draw_rectangle_filled
 from engine.ui_overlays.common import draw_outline_centered, draw_panel_bg
 
 
+def save_went_through(editor: Any) -> bool:
+    """Save the room. False: not all of it is in the file, so the work is lost if the room is left now."""
+    saver = getattr(editor, "save_current_scene", None)
+    if callable(saver):
+        saver()
+    return not getattr(getattr(editor, "dirty_state", None), "is_dirty", False)
+
+
 class EditorUnsavedChangesController:
     """Owns the unsaved-changes confirmation state and rendering."""
 
@@ -83,10 +91,8 @@ class EditorUnsavedChangesController:
             return
 
         if choice_index == 0:
-            saver = getattr(self._editor, "save_current_scene", None)
-            if callable(saver):
-                saver()
-            self.close()
+            saved = save_went_through(self._editor)
+            self.close(clear_pending=not saved)  # (refused: the editor says why, and stays on the room with the work)
             self._run_pending_confirm_action()
             return
         if choice_index == 1:

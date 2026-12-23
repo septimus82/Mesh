@@ -9,7 +9,7 @@ from engine import project_ownership
 from engine.migrations import migrate_payload
 from engine.path_norm import normalize_scene_path
 from engine.paths import resolve_path
-from engine.persistence_io import write_json_atomic
+from engine.persistence_io import write_json_atomic, write_text_atomic
 from engine.prefabs import with_prefab
 from engine.scene_loader import SceneLoader
 from engine.scene_serializer import compact_scene_payload
@@ -91,8 +91,15 @@ def validate_scene_payload(scene_payload: dict[str, Any]) -> list[str]:
 def _read(path: Path) -> Any:
     """``path``'s JSON; None when there is none to compare with."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return _parsed(path.read_bytes())
+    except OSError:
+        return None
+
+
+def _parsed(data: bytes) -> Any:
+    try:
+        return json.loads(data.decode("utf-8"))
+    except ValueError:
         return None
 
 
@@ -103,9 +110,13 @@ def persist_scene_payload(
     strict_no_overwrite: bool = False,
     held: Any = None,
     source_path: str | None = None,
+    allow_unloadable: bool = False,
+    before: bytes | None = None,
 ) -> PersistResult:
     """Write a room: only what was edited changes, and with nothing edited nothing is written. ``source_path``: the file
-    the room was read from, when it is saved under another name.
+    the room was read from, when it is saved under another name. ``allow_unloadable``: write a room the game can't load
+    too, with why in ``errors`` (the legacy editor: its lights and background planes have fields the room format lacks).
+    ``before``: the file before the first of these saves; a room that is that one again is written as those bytes.
 
     ``held``: the lock the window already holds (``window.project_ownership``); with none, the project's lock is taken
     for the write. Either way the room is written as the one owner of its project, or refused (#917 T1c)."""
@@ -116,7 +127,7 @@ def persist_scene_payload(
         return PersistResult(ok=False, path=scene_path_display, wrote=False, errors=["invalid_payload"])
 
     errors = validate_scene_payload(scene_payload)
-    if errors:
+    if errors and not allow_unloadable:
         return PersistResult(ok=False, path=scene_path_display, wrote=False, errors=errors)
 
     try:
@@ -124,12 +135,15 @@ def persist_scene_payload(
             existing = _read(resolved)
             written = _room_as_written(scene_payload, _read(resolve_path(source_path)) if source_path else existing)
             if existing is not None and existing == written:
-                return PersistResult(ok=True, path=scene_path_display, wrote=False, errors=[])
+                return PersistResult(ok=True, path=scene_path_display, wrote=False, errors=errors)
             if strict_no_overwrite and resolved.exists():
                 return PersistResult(ok=False, path=scene_path_display, wrote=False, errors=["exists_different"])
 
-            write_json_atomic(Path(resolved), written, indent=2, sort_keys=True, trailing_newline=True)  # (as Studio)
+            if before is not None and _parsed(before) in (written, scene_payload):
+                write_text_atomic(resolved, before.decode("utf-8"))
+            else:
+                write_json_atomic(Path(resolved), written, indent=2, sort_keys=True, trailing_newline=True)  # (as Studio)
     except (project_ownership.OwnedElsewhere, project_ownership.OwnershipUnavailable) as exc:
         return PersistResult(ok=False, path=scene_path_display, wrote=False,
                              errors=[project_ownership.refused_write("save room", exc)])
-    return PersistResult(ok=True, path=scene_path_display, wrote=True, errors=[])
+    return PersistResult(ok=True, path=scene_path_display, wrote=True, errors=errors)

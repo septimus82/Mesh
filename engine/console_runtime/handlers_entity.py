@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import count
 from typing import TYPE_CHECKING, Any
 
 from engine.animation_state import get_animation_state_snapshot, request_animation_state
@@ -12,6 +13,7 @@ from engine.console_runtime.utils import (
     parse_float,
 )
 from engine.player_identity import sprites_changed
+from engine.scene_runtime import room_edits
 
 if TYPE_CHECKING:
     import arcade
@@ -168,6 +170,7 @@ def handle_spawn(controller: Any, args: list[str]) -> bool:
     if sprite:
         controller.window.scene_controller.layers["entities"].append(sprite)
         sprites_changed()  # (it joined after its behaviours were made: who is the player may change)
+        room_edits.add(controller.window.scene_controller, entity)
         controller.log(f"Spawned {entity['name']} at ({x}, {y})")
     return True
 
@@ -193,6 +196,9 @@ def handle_spawn_like(controller: Any, args: list[str]) -> bool:
     new_entity["x"] = x
     new_entity["y"] = y
     new_entity["name"] = f"{new_entity.get('name', 'entity')}_clone"
+    if new_entity.get("id"):  # (an object of its own: two with one id are one object to a save)
+        used = {getattr(other, "mesh_id", None) for other in controller.window.scene_controller.all_sprites}
+        new_entity["id"] = next(i for k in count(1) if (i := f"{new_entity['id']}__dup{k}") not in used)
 
     new_sprite = controller.window.scene_controller.create_sprite(new_entity)
     if new_sprite:
@@ -202,6 +208,12 @@ def handle_spawn_like(controller: Any, args: list[str]) -> bool:
         else:
             controller.window.scene_controller.layers["entities"].append(new_sprite)
         sprites_changed()  # (it joined after its behaviours were made: who is the player may change)
+        source = room_edits.entry_of(controller.window.scene_controller, sprite)
+        entry = dict(source) if source is not None else room_edits.new_entry(controller.window.scene_controller, new_entity)
+        entry.update({key: new_entity[key] for key in ("id", "x", "y") if key in new_entity})
+        if not entry.get("prefab_id"):  # (a prefab's object is named by its prefab)
+            entry["name"] = new_entity["name"]
+        room_edits.add(controller.window.scene_controller, entry)
         controller.log(f"Spawned clone at ({x}, {y})")
     return True
 
@@ -209,6 +221,12 @@ def handle_spawn_like(controller: Any, args: list[str]) -> bool:
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
+
+def record_edit(controller: Any, sprite: Any, fields: dict[str, Any], settings_of: str = "") -> None:
+    """What was typed (with ``settings_of``: settings of that behaviour) is an edit of the room: ``scene save`` and Ctrl+S write it."""
+    if why := room_edits.record(controller.window.scene_controller, sprite, fields, settings_of):
+        controller.log(f"  (not saved with the room: {why})")
+
 
 def _entity_set(controller: Any, args: list[str]) -> None:
     if len(args) < 3:
@@ -229,6 +247,7 @@ def _entity_set(controller: Any, args: list[str]) -> None:
         if x_value is None:
             return
         controller.window.scene_controller.apply_entity_mutation(sprite, x=x_value)
+        record_edit(controller, sprite, {"x": x_value})
         controller.log(f"Entity [{index}] x set to {x_value:.1f}")
         return
 
@@ -237,6 +256,7 @@ def _entity_set(controller: Any, args: list[str]) -> None:
         if y_value is None:
             return
         controller.window.scene_controller.apply_entity_mutation(sprite, y=y_value)
+        record_edit(controller, sprite, {"y": y_value})
         controller.log(f"Entity [{index}] y set to {y_value:.1f}")
         return
 
@@ -249,12 +269,14 @@ def _entity_set(controller: Any, args: list[str]) -> None:
         if x_value is None or y_value is None:
             return
         controller.window.scene_controller.apply_entity_mutation(sprite, x=x_value, y=y_value)
+        record_edit(controller, sprite, {"x": x_value, "y": y_value})
         controller.log(f"Entity [{index}] position set to ({x_value:.1f}, {y_value:.1f})")
         return
 
     if field == "tag":
         tag_value = normalize_tag_value(values[0])
         controller.window.scene_controller.apply_entity_mutation(sprite, tag=tag_value)
+        record_edit(controller, sprite, {"tag": tag_value or ""})  # (also over a tag its prefab gives)
         display = tag_value if tag_value is not None else "<none>"
         controller.log(f"Entity [{index}] tag set to {display}")
         return
@@ -264,6 +286,7 @@ def _entity_set(controller: Any, args: list[str]) -> None:
         if scale_value is None:
             return
         controller.window.scene_controller.apply_entity_mutation(sprite, scale=scale_value)
+        record_edit(controller, sprite, {"scale": scale_value})
         controller.log(f"Entity [{index}] scale set to {scale_value:.3f}")
         return
 
