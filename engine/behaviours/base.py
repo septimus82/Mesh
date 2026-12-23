@@ -114,6 +114,19 @@ class ParamDef:
     description: str = ""
 
 
+_PARAM_KINDS: dict[str, tuple[type | str, ...]] = {
+    "int": (int, "int"), "float": (float, "float"), "bool": (bool, "bool"), "array": (list, tuple, "array"), "object": (dict, "object"),
+}
+
+
+def param_kind(expected: type | str | None) -> str:
+    """A behaviour parameter's type as one word: "int", "float", "bool", "array", "object", else "string"."""
+    for kind, types in _PARAM_KINDS.items():
+        if expected in types:
+            return kind
+    return "string"
+
+
 class Behaviour:
     """Base class for all entity behaviours in Mesh Engine.
 
@@ -238,7 +251,7 @@ class Behaviour:
         if raw_value is _PARAM_SENTINEL:
             return self._clone_default(definition.default)
         expected = definition.type
-        kind = self._resolve_param_type(expected)
+        kind = param_kind(expected)
         try:
             if kind == "float":
                 return float(raw_value)
@@ -277,20 +290,6 @@ class Behaviour:
         if isinstance(value, (dict, list, set)):  # pragma: no cover - trivial
             return copy.deepcopy(value)
         return value
-
-    @staticmethod
-    def _resolve_param_type(expected: type | str | None) -> str:
-        if expected in {int, "int"}:
-            return "int"
-        if expected in {float, "float"}:
-            return "float"
-        if expected in {bool, "bool"}:
-            return "bool"
-        if expected in {list, tuple, "array"}:
-            return "array"
-        if expected in {dict, "object"}:
-            return "object"
-        return "string"
 
     def pre_update(self, dt: float) -> None:  # pragma: no cover - default no-op
         """Called before physics/movement processing each frame.

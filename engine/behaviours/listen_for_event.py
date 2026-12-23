@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Dict
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import merge_entity_data
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -72,7 +73,7 @@ class ListenForEvent(Behaviour):
     }
 
     def __init__(self, entity, window: BehaviourWindow, **config) -> None:  # noqa: ANN001 - arcade sprite
-        merged = self._merge_entity_data(entity, config)
+        merged = merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.event_type = str(merged.get("event_type", "")).strip()
         self.payload_field = str(merged.get("payload_field", "")).strip()
@@ -94,13 +95,6 @@ class ListenForEvent(Behaviour):
         self._consumed = False
         if not self.event_type:
             print("[Mesh][ListenForEvent] WARNING: event_type is required")
-
-    @staticmethod
-    def _merge_entity_data(entity, config: Dict[str, Any] | None) -> Dict[str, Any]:  # noqa: ANN001 - sprite
-        data = dict(getattr(entity, "mesh_entity_data", {}) or {})
-        if config:
-            data.update(config)
-        return data
 
     def subscribed_event_types(self) -> frozenset[str] | None:
         return frozenset({self.event_type}) if self.event_type else frozenset()

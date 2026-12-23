@@ -196,7 +196,7 @@ class RiverTool:
         rises over the water there (none is drawn) or something drawn solid stands in front of it along the ray (a
         bank, a bridge's deck: the last frame's depth at that pixel). Not the ground under the mouse: the water
         stands above it, so with the view at an angle the ground hit lies beyond the water, outside a narrow river."""
-        from engine.hd2d.river import ribbon  # noqa: PLC0415
+        from engine.hd2d.river import _in_quad, ribbon  # noqa: PLC0415
         from engine.water import LIFT_M  # noqa: PLC0415
 
         renderer, view = self.renderer, self.view
@@ -865,17 +865,6 @@ def _row() -> Any:
     from engine.studio_ui import gui  # noqa: PLC0415
 
     return gui.UIBoxLayout(vertical=False, space_between=4)
-
-
-def _in_quad(quad: tuple[tuple[float, float], ...], p: tuple[float, float]) -> bool:
-    """Whether ``p`` lies in the convex quad (its corners in order, either way round)."""
-    signs = set()
-    for i in range(4):
-        (ax, ay), (bx, by) = quad[i], quad[(i + 1) % 4]
-        c = (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
-        if c != 0.0:
-            signs.add(c > 0)
-    return len(signs) < 2
 
 
 def _box(lo: tuple[float, float, float], hi: tuple[float, float, float]) -> list[tuple[float, float, float]]:

@@ -22,6 +22,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Sequence
 
+from engine.geometry_tools import polygon_signed_area
+
 # =============================================================================
 # Type Definitions
 # =============================================================================
@@ -103,7 +105,7 @@ def validate_polygon(poly: Sequence[Point]) -> PolygonValidationResult:
             warnings.append(f"Consecutive duplicate vertices at index {i}")
 
     # Check for degenerate (zero area) polygon
-    area = _polygon_signed_area(points)
+    area = polygon_signed_area(points)
     if abs(area) < 1e-9:
         errors.append("Polygon has zero area (degenerate)")
         return PolygonValidationResult(valid=False, errors=errors, warnings=warnings)
@@ -128,20 +130,6 @@ def assert_polygon_valid(poly: Sequence[Point], context: str = "") -> None:
 # =============================================================================
 # Polygon Normalization
 # =============================================================================
-
-def _polygon_signed_area(points: Sequence[Point]) -> float:
-    """Compute signed area using shoelace formula.
-    
-    Positive = counter-clockwise, Negative = clockwise.
-    """
-    area = 0.0
-    n = len(points)
-    for i in range(n):
-        x0, y0 = points[i]
-        x1, y1 = points[(i + 1) % n]
-        area += (x0 * y1) - (x1 * y0)
-    return area * 0.5
-
 
 def normalize_polygon(
     poly: Sequence[Point],
@@ -195,7 +183,7 @@ def normalize_polygon(
 
     # Ensure counter-clockwise winding
     if ensure_ccw:
-        area = _polygon_signed_area(cleaned)
+        area = polygon_signed_area(cleaned)
         if area < 0:  # Clockwise, reverse
             cleaned = list(reversed(cleaned))
 
@@ -304,7 +292,7 @@ def _compute_visible_edge_indices(
     lx, ly = light_pos
 
     # Compute winding
-    area = _polygon_signed_area(points)
+    area = polygon_signed_area(points)
     outward_sign = 1.0 if area > 0 else -1.0
 
     edges: list[tuple[int, int]] = []
@@ -672,7 +660,7 @@ def validate_shadow_hulls(hulls: Sequence[Polygon]) -> ShadowGeometryValidationR
             errors.extend(point_errors)
 
         if not errors:
-            area = abs(_polygon_signed_area(hull))
+            area = abs(polygon_signed_area(hull))
             if area < 1e-9:
                 warnings.append(f"hull[{i}]: Near-zero area ({area})")
 

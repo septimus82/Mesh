@@ -23,7 +23,7 @@ from .collection import (
     load_companion_mind_for_instance,
 )
 from .companion_mind import bonded_starter_companion_mind
-from .data_load import MonsterCatalog, load_battle_terms, load_monster_catalog
+from .data_load import MonsterCatalog, battle_terms_of, load_monster_catalog
 from .egg_lifecycle import MONSTER_EGGS_KEY, tick_monster_eggs
 from .overworld_egg_steps import record_overworld_walk_distance
 from .party_menu import open_monster_party_view
@@ -264,16 +264,6 @@ def record_walk(window: MonsterWindow, values: dict[str, Any], distance_px: floa
         _tick_eggs(window, values, steps=steps)
 
 
-def _battle_terms(window: MonsterWindow) -> Any:
-    cached = getattr(window, "battle_terms", None)
-    if cached is not None:
-        return cached
-    terms, result = load_battle_terms(resolve_monster_data_dir())
-    resolved = terms if result.ok else terms
-    window.battle_terms = resolved
-    return resolved
-
-
 def _tick_eggs(window: MonsterWindow, values: dict[str, Any], *, steps: int) -> None:
     eggs = values.get(MONSTER_EGGS_KEY)
     if not isinstance(eggs, list) or not eggs:
@@ -291,7 +281,7 @@ def _tick_eggs(window: MonsterWindow, values: dict[str, Any], *, steps: int) -> 
     console_log = getattr(window, "console_log", None)
     if not callable(console_log):
         return
-    terms = _battle_terms(window)
+    terms = battle_terms_of(window, resolve_monster_data_dir())
     for event in events:
         display_name = str(event.species_id).replace("_", " ").replace("-", " ").title()
         console_log(terms.format_egg_hatched(name=display_name))

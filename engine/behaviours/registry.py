@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Type, TypeVar
 
 from ..diagnostics import error as diag_error
-from .base import AUTHORED_PARAMS, Behaviour, ParamDef
+from .base import AUTHORED_PARAMS, Behaviour, ParamDef, param_kind
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -461,23 +461,9 @@ def _field_spec_from_param(name: str, param: ParamDef) -> dict[str, Any]:
     return {
         "name": name,
         "description": param.description,
-        "type": _param_type_to_schema(param.type),
+        "type": param_kind(param.type),
         "default": _default_for_param(param),
     }
-
-
-def _param_type_to_schema(expected: type | str | None) -> str:
-    if expected in {int, "int"}:
-        return "int"
-    if expected in {float, "float"}:
-        return "float"
-    if expected in {bool, "bool"}:
-        return "bool"
-    if expected in {list, tuple, "array"}:
-        return "array"
-    if expected in {dict, "object"}:
-        return "object"
-    return "string"
 
 
 def _default_for_param(param: ParamDef) -> Any:

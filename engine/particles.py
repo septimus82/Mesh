@@ -10,6 +10,7 @@ from .culling import is_sprite_visible, sprite_bounds
 from .particles_core import ParticleData, ParticleSystem, anchor_of, appearance_key, stamp_anchor
 from .paths import resolve_path
 from .render_queue import DrawSpriteCmd
+from .render_queue_arcade import additive_blend_func
 from .swallowed_exceptions import _log_swallow
 
 if TYPE_CHECKING:
@@ -367,14 +368,11 @@ class ParticleManager:
                 self._draw_normal.append(sprite)
 
     def _additive_blend(self) -> Any:
-        """dst + src * alpha, or None (normal blend, warned once) when the context can't blend that way. Arcade's own
-        BLEND_ADDITIVE is (ONE, ONE), which ignores sprite alpha, so fading additive particles would never dim."""
-        gl = getattr(optional_arcade.arcade, "gl", None)
-        ctx = getattr(self.window, "ctx", None)
-        if gl is None or ctx is None or not hasattr(ctx, "blend_func"):
+        """``additive_blend_func``, or None (normal blend, warned once)."""
+        blend = additive_blend_func(getattr(self.window, "ctx", None))
+        if blend is None:
             self._log_additive_unavailable_once()
-            return None
-        return gl.SRC_ALPHA, gl.ONE  # textures are straight alpha: dst + src * alpha
+        return blend
 
     def _log_additive_unavailable_once(self) -> None:
         if self._additive_blend_warned:
