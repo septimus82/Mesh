@@ -8,8 +8,8 @@ from engine.paths import get_content_roots, set_content_roots
 
 
 def test_palette_apply_last_saved_ctrl_enter(monkeypatch, tmp_path: Path) -> None:
-    from engine import palette_mode
     from engine.input_runtime.capture import handle_key_press
+    from engine.palette_mode import get_state
     from engine.tooling_runtime.capture_persist import persist_capture_payload
 
     original_roots = get_content_roots()
@@ -23,8 +23,8 @@ def test_palette_apply_last_saved_ctrl_enter(monkeypatch, tmp_path: Path) -> Non
         assert result.rel_path == "packs/p/brushes/capture_brush_1x1.json"
 
         # (a state of its own: left on, the palette took E and Space from every later test that presses them)
-        monkeypatch.setattr(palette_mode, "_STATE", palette_mode.PaletteState())
-        state = palette_mode.get_state()
+        monkeypatch.setattr("engine.palette_mode._STATE", type(get_state())())
+        state = get_state()
         state.enabled = True
         state.mode = "BRUSHES"
         state.stamps = []
