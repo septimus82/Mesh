@@ -12,10 +12,13 @@ from tooling import replay_timing_record
 
 pytestmark = pytest.mark.fast
 
-PERF = {"id": "ep05", "performance": {"tick_ms_p95": 3.1, "tick_cpu_ms_max": 256.2, "tick_ms_max": 312.4, "total_ms": 480.0},
+PERF = {"id": "ep05", "performance": {"tick_cpu_ms_p95": 2.9, "tick_ms_p95": 3.1, "tick_cpu_ms_max": 256.2,
+                                        "tick_ms_max": 312.4, "total_ms": 480.0, "saves": [
+            {"execution": 1, "tick": 6, "slot": "a", "ms": 40.0, "cpu_ms": 24.0, "wait_ms": 16.0, "flush_ms": 15.0, "flushes": 2},
+            {"execution": 3, "tick": 6, "slot": "a", "ms": 285.4, "cpu_ms": 23.7, "wait_ms": 261.7, "flush_ms": 260.1, "flushes": 2}]},
         "budget": {"ok": False, "enforced": True,
                    "slow_on_clock": [{"execution": 2, "tick": 4, "ms": 335.0, "cpu_ms": 25.6}],
-                   "limits": {"max_tick_ms_p95": 200.0, "max_tick_cpu_ms_max": 250.0, "max_total_ms": 5000.0}}}
+                   "limits": {"max_tick_cpu_ms_p95": 200.0, "max_tick_cpu_ms_max": 250.0, "max_total_ms": 5000.0}}}
 
 
 def test_performance_json_and_junit_property_give_the_same_row(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -33,12 +36,15 @@ def test_performance_json_and_junit_property_give_the_same_row(tmp_path: Path, m
     assert [c["source"] for c in cases] == ["junit-1.xml", "performance.json"]
     for case in cases:
         assert {k: v for k, v in case.items() if k != "source"} == {
-            "id": "ep05", "tick_ms_p95": 3.1, "max_tick_ms_p95": 200.0, "tick_cpu_ms_max": 256.2, "max_tick_cpu_ms_max": 250.0,
+            "id": "ep05", "tick_cpu_ms_p95": 2.9, "max_tick_cpu_ms_p95": 200.0,
+            "tick_ms_p95": 3.1, "max_tick_ms_p95": None, "tick_cpu_ms_max": 256.2, "max_tick_cpu_ms_max": 250.0,
             "tick_ms_max": 312.4, "max_tick_ms_max": None, "total_ms": 480.0, "max_total_ms": 5000.0,
-            "budget_ok": False, "budget_enforced": True, "slow_on_clock": PERF["budget"]["slow_on_clock"]}
+            "budget_ok": False, "budget_enforced": True, "slow_on_clock": PERF["budget"]["slow_on_clock"],
+            "saves": PERF["performance"]["saves"]}
     text = summary.read_text("utf-8")
-    assert "| ep05 | junit-1.xml | 3.1 (200.0) | 256.2 (250.0) | 312.4 | 480.0 (5000.0) | False |" in text
+    assert "| ep05 | junit-1.xml | 2.9 (200.0) | 3.1 | 256.2 (250.0) | 312.4 | 480.0 (5000.0) | False |" in text
     assert "ep05: execution 2 tick 4 was slow on the clock (report only): 335.0 ms, 25.6 ms of it CPU" in text
+    assert "| ep05 | junit-1.xml | 2 | 6 (execution 3) | 285.4 | 23.7 | 261.7 | 260.1 (2) |" in text  # the longest wait
 
 
 def test_a_case_whose_limits_are_not_enforced_says_so() -> None:

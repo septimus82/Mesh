@@ -2,6 +2,12 @@ import argparse
 from typing import Any, Dict, List
 
 
+def argument_required(action: argparse.Action) -> bool:
+    """``action.required``, the same on every Python: "everything after ``--``" (REMAINDER) is never required, but
+    argparse says so only since 3.13, so pages written on one version were stale on the other."""
+    return bool(action.required) and action.nargs != argparse.REMAINDER
+
+
 def get_command_metadata(parser: argparse.ArgumentParser) -> List[Dict[str, Any]]:
     """Extract metadata from an argparse parser."""
     commands = []
@@ -42,7 +48,7 @@ def get_command_metadata(parser: argparse.ArgumentParser) -> List[Dict[str, Any]
                     "name": action.dest,
                     "flags": action.option_strings,
                     "help": action.help,
-                    "required": action.required,
+                    "required": argument_required(action),
                     "default": str(action.default) if action.default is not None else None,
                     "type": str(action.type.__name__) if action.type else "str"
                 }

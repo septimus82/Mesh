@@ -110,6 +110,7 @@ class ReplayRunResult:
     save_restore_diagnostics: dict[str, Any]
     # #612: report-only per-tick breakdown (never judged, never replay state); see _run_replay_once.
     tick_details: list[dict[str, Any]] = field(default_factory=list)
+    saves: list[dict[str, Any]] = field(default_factory=list)  # timing only: how long each save held the game
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -302,7 +303,8 @@ def _handle_replay_check(args: argparse.Namespace) -> int:
             },
             "provenance": provenance_to_dict(get_provenance(deterministic=True)),
         }
-        _write_replay_artifacts(out_dir=out_dir, report=report, run=run_1, pooled_timing=pooled_timing)
+        saves = saves_per_execution([r.saves for r in timing_runs])
+        _write_replay_artifacts(out_dir=out_dir, report=report, run=run_1, pooled_timing=pooled_timing, saves=saves)
 
         if json_stdout:
             sys.stdout.write(dumps_json_deterministic(report))
@@ -928,6 +930,7 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
         digests: list[dict[str, Any]] = []
         tick_ms_list: list[float] = []
         tick_details: list[dict[str, Any]] = []
+        saves: list[dict[str, Any]] = []
         frame = 0
 
         def _record(label: str, *, tick: int, dt: float) -> None:
@@ -990,6 +993,7 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
                     "first_modules": new_modules[:5],
                 }
             )
+            saves.extend(ctx.slots.take_timings(tick_index))
 
         _settle(ctx)
         _record("final", tick=len(dt_schedule), dt=0.0)
@@ -1020,6 +1024,7 @@ def _run_replay_once(spec: RuntimeSpec, replay_payload: dict[str, Any]) -> Repla
             tick_ms_max=tick_ms_max,
             save_restore_diagnostics=save_restore_diags.to_json(),
             tick_details=tick_details,
+            saves=saves,
         )
     except Exception as exc:  # noqa: BLE001  # REASON: replay runner should convert unexpected execution failures into a deterministic failed result payload
         return ReplayRunResult(
@@ -1163,7 +1168,12 @@ def _summarize_run(run: ReplayRunResult) -> dict[str, Any]:
 
 
 def _write_replay_artifacts(
-    *, out_dir: Path, report: dict[str, Any], run: ReplayRunResult, pooled_timing: dict[str, Any] | None = None
+    *,
+    out_dir: Path,
+    report: dict[str, Any],
+    run: ReplayRunResult,
+    pooled_timing: dict[str, Any] | None = None,
+    saves: list[dict[str, Any]],
 ) -> None:
     write_json_atomic(out_dir / "replay_report.json", report, indent=2, sort_keys=True, trailing_newline=True)
     write_text_atomic(out_dir / "replay_report.txt", _format_replay_report_text(report), encoding="utf-8")
@@ -1207,12 +1217,14 @@ def _write_replay_artifacts(
             "tick_ms_p95": run.tick_ms_p95,
             "tick_ms_max": run.tick_ms_max,
             **tick_cpu_timing(run.tick_details),
+            "saves": saves,
         },
     }
     if pooled_timing is not None:
-        # The total and both maxima (clock and CPU) stay the canonical (first) execution's; only p95 is judged over the
-        # pooled samples.
+        # The total and both maxima (clock and CPU) stay the canonical (first) execution's; only the p95s (clock and CPU)
+        # are taken over the pooled samples.
         timing_payload["timing"]["tick_ms_p95"] = pooled_timing["tick_ms_p95"]
+        timing_payload["timing"]["tick_cpu_ms_p95"] = pooled_timing.get("tick_cpu_ms_p95")
         timing_payload["timing"]["pooled"] = pooled_timing
     write_json_atomic(out_dir / "timings.json", timing_payload, indent=2, sort_keys=True, trailing_newline=True)
 
@@ -1281,10 +1293,15 @@ def _round_ms(value: float, *, decimals: int = 3) -> float:
     return float(f"{float(value):.{decimals}f}")
 
 
+def saves_per_execution(saves: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Every execution's saves in one list, each naming its execution (1 = canonical). Report only (TD4 Q10)."""
+    return [{"execution": execution, **save} for execution, run in enumerate(saves, start=1) for save in run]
+
+
 def tick_cpu_timing(tick_details: list[dict[str, Any]]) -> dict[str, Any]:
     """One execution's largest per-tick processor time (what ``max_tick_cpu_ms_max`` judges) and its 3 busiest ticks.
 
-    CPU time counts every thread of this process, gc and native code, but not waiting (a sleep, the disk, a busy machine)
+    CPU time counts every thread of this process, gc and native code, but not waiting (a sleep, the disk, another process)
     nor child processes (TD4 Q10). The busiest tick by CPU need not be the slowest on the clock (``tick_ms_max``).
     """
     busiest = sorted(tick_details, key=lambda d: (-float(d["cpu_ms"]), int(d["tick"])))[:3]
@@ -1296,7 +1313,8 @@ def pooled_timing_summary(
 ) -> dict[str, Any]:
     """Pool comparable tick samples from several executions of one replay (timing-only; never replay state).
 
-    ``tick_details`` (#612, report-only) adds each execution's 3 slowest ticks; it never changes any judged number.
+    ``tick_details`` adds each execution's 3 slowest ticks (#612, report only) and, when they carry CPU times, the pooled
+    p95 of those (what ``max_tick_cpu_ms_p95`` judges); it never changes a clock figure.
     """
     pooled = [float(v) for ticks in tick_lists for v in ticks]
     summary: dict[str, Any] = {
@@ -1315,6 +1333,9 @@ def pooled_timing_summary(
         summary["slowest_ticks_per_execution"] = [
             sorted(details, key=lambda d: (-float(d["ms"]), int(d["tick"])))[:3] for details in tick_details
         ]
+        ticks = [d for details in tick_details for d in details]
+        if ticks and all("cpu_ms" in d for d in ticks):
+            summary["tick_cpu_ms_p95"] = _compute_percentile_ms([float(d["cpu_ms"]) for d in ticks], 0.95)
     return summary
 
 
