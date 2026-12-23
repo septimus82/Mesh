@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, cast
 from unittest.mock import MagicMock
 
+from engine.config import EngineConfig
 from engine.encounter_cost import encounter_tier, get_effective_encounter_cost
 from engine.encounter_sets import get_theme_manager
 from engine.encounter_spawns import budget_multiplier, encounter_rules, group_budget, resolve_budgeted_spawns, room_encounter
@@ -103,20 +104,9 @@ def generate_encounter_report(
     if difficulties is None:
         difficulties = ["easy", "normal", "hard"]
 
-    # We need to know the profiles to set up the controller
-    # In a real run, these come from config.py or config.json
-    # For now, we'll assume standard defaults if not loaded,
-    # but ideally we should load them from the actual config.
-    # Let's try to load from engine.config if available, or default.
-
-    # We can't easily instantiate EngineConfig without a lot of context,
-    # but we can check if there's a way to get defaults.
-    # For this report, we will assume the standard multipliers:
-    # easy: 0.5, normal: 1.0, hard: 1.5 (or whatever is in config.json)
-
-    # Actually, we should load config.json to be accurate.
+    # The multipliers of the project's config.json, else the ones the game starts with.
     config_path = Path("config.json")
-    profiles = {"easy": 0.5, "normal": 1.0, "hard": 1.5}  # Fallback
+    profiles = EngineConfig().encounter_budget_profiles
     if config_path.exists():
         try:
             with open(config_path, "r") as f:
