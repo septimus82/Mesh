@@ -26,8 +26,10 @@ from engine.scene_runtime.persistence import live_objects
 from engine.schema_validation import schema_errors
 
 _MISSING: Any = object()
+_PLACE = {"x", "y", "scale", "rotation"}  # (an object is where its sprite is: the running scene's entry only follows)
 MADE_IN_PLAY = "it was made during play: the room has no such object"
 NO_ID = "it has no id, so after loading a save it can't be told from others like it"
+TWO = "more than one object has this id or name, so it can't be told whose it is"
 NOT_KEPT = "can't be saved with the room"
 
 
@@ -135,7 +137,7 @@ def _put(entry: dict[str, Any], key: str, was: Any, value: Any) -> None:
             if key == "components" and isinstance(kept, dict) and "transform" in kept:
                 entry[key]["transform"] = kept["transform"]
         elif key in with_prefab(entry):  # (over the prefab's own)
-            entry[key] = copy.deepcopy(DEFAULT_ENTITY.get(key, [] if key == "tags" else ""))
+            entry[key] = copy.deepcopy(DEFAULT_ENTITY.get(key, ""))
     if len(schema_errors(entry, "entity.schema.json")) > faults:
         entry.clear()
         entry.update(before)
@@ -240,7 +242,7 @@ def _record(sc: Any, sprite: Any, settings_of: str, fields: dict[str, Any]) -> s
         if at is None:
             return NO_ID if not _entries(source)[place].get("id") else MADE_IN_PLAY
         entry = _entries(room)[at]
-        was, shown = _as_shown(with_prefab(entry)), dict(fields)
+        before, was, shown = copy.deepcopy(entry), _as_shown(with_prefab(entry)), dict(fields)
         if settings_of:
             config = was.get("behaviour_config", {})
             shown = {"behaviour_config": {**config, settings_of: {**config.get(settings_of, {}), **fields}}}
@@ -250,6 +252,9 @@ def _record(sc: Any, sprite: Any, settings_of: str, fields: dict[str, Any]) -> s
         has = _filled(sc, room)[1].get(at, {})
         wanted = _as_shown({**has, **shown})
         why = NOT_KEPT if any(_differences(_MISSING, wanted.get(key, _MISSING), _MISSING, has.get(key, _MISSING)) for key in shown) else ""
+        if why:
+            entry.clear()
+            entry.update(before)
     return why
 
 
@@ -298,13 +303,14 @@ class _Object:
         self.was, self.now = was, was
         self.in_scene_was: dict[str, Any] = {}
         self.in_scene: dict[str, Any] = {}
+        self.unsure: set[str] = set()  # what a tool changed there that may be another object's with its id
 
     def shown(self) -> dict[str, Any]:
         """What the editor shows: the live object, and what a tool changed only in the running scene."""
         out = dict(self.now)
         if not self.in_scene:
             return out  # (the scene that runs has no entry for it)
-        for key in self.in_scene.keys() if self.new else self.in_scene_was.keys() | self.in_scene.keys():
+        for key in self.in_scene.keys() - _PLACE if self.new else (self.in_scene_was.keys() | self.in_scene.keys()) - _PLACE:
             value = self.in_scene.get(key, _MISSING)
             if value != self.in_scene_was.get(key, _MISSING) and self.now.get(key, _MISSING) == self.was.get(key, _MISSING):
                 out[key] = value
@@ -404,16 +410,20 @@ class RoomEdits:
         who_was, who_is = _turns(self._scene), _turns(scene)
         if len(scene) >= len(self._scene) and sum(a != b for a, b in zip(who_was, who_is)) <= 1:
             who_is = [*who_was, *who_is[len(who_was):]]  # (in its place it is the same one, whatever its name is now)
-        entries = dict(zip(who_is, scene))
+        entries, scene_now = dict(zip(who_is, scene)), {}
         for thing, who in zip(objects, _turns([thing.was for thing in objects])):
-            thing.in_scene = entries.get(who, {})
+            thing.in_scene = scene_now[id(thing)] = entries.get(who, {})
             if thing.new:
                 thing.in_scene_was = thing.was
-        for thing in objects:  # (a tool given an id that two have edits the first one's entry, whichever was meant)
-            for other in objects:
-                if other is not thing and _label(other.was) == _label(thing.was):
-                    thing.in_scene = {key: thing.in_scene_was.get(key, _MISSING) if value == other.now.get(key, _MISSING) != other.was.get(
-                        key, _MISSING) else value for key, value in thing.in_scene.items()}
+        for thing in objects:  # (a tool given an id that two have edits the first one's entry, whichever was meant: nobody's)
+            alike = [other for other in objects if other is not thing and _label(other.was) == _label(thing.was)]
+            if any(other.sprite is not None for other in alike):
+                only_there = {key for key in thing.in_scene.keys() | thing.in_scene_was.keys() if thing.in_scene and key not in _PLACE
+                              and thing.in_scene.get(key, _MISSING) != thing.in_scene_was.get(key, _MISSING)
+                              and thing.now.get(key, _MISSING) == thing.was.get(key, _MISSING)}
+                thing.in_scene = {**thing.in_scene, **{key: thing.in_scene_was.get(key, _MISSING) for key in only_there}}
+                thing.unsure = {key for key in only_there if not any(
+                    other.now.get(key, _MISSING) == scene_now[id(thing)].get(key, _MISSING) for other in alike)}
         return objects
 
     def _new_entries(self, sc: Any, objects: list[_Object]) -> list[dict[str, Any]]:
@@ -461,6 +471,8 @@ class RoomEdits:
         new = first_new
         for number, thing in enumerate(objects):
             shown = thing.shown()
+            if thing.unsure:
+                out.append(f"{_label(thing.now)}: {', '.join(sorted(thing.unsure))} ({TWO})")
             if thing.new:
                 paths, why = _differences({}, shown, {}, has.get(new, {})), NOT_KEPT
                 new += 1

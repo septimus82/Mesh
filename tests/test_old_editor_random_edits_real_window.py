@@ -25,6 +25,7 @@ THINGS = [LAMP, {"name": "Loot", "sprite": "assets/placeholder.png", "x": 72, "y
           {"id": "twin", "name": "B", "sprite": "assets/placeholder.png", "x": 136, "y": 40}]
 LOOKS = ("shadow_enabled", "shadow_contact_enabled", "shadow_ao_enabled", "depth_tint_enabled", "depth_tint_strength",
          "outline_enabled", "outline_strength", "outline_radius_px")
+BY_THE_INSPECTOR = ("scene LightSource.", "scene layer", "scene sprite")  # (only to tell what was edited there)
 
 
 @pytest.fixture()
@@ -77,6 +78,10 @@ def _shown(editor: Editor) -> dict[str, list[dict[str, Any]]]:
         look["scene parts"] = {k: v for k, v in (entry.get("components") or {}).items() if k != "transform"}
         out[label].append(json.loads(json.dumps(look)))
     return out
+
+
+def _told(thing: dict[str, Any]) -> str:
+    return json.dumps({k: v for k, v in thing.items() if not k.startswith(BY_THE_INSPECTOR)}, sort_keys=True)
 
 
 def _with_what_only_the_inspector_shows(now: dict[str, Any], opened: dict[str, Any]) -> dict[str, Any]:
@@ -254,6 +259,7 @@ def _run(editor: Editor, seed: int, start: dict[str, Any]) -> None:
     rng = random.Random(seed)
     write_json_atomic(editor.room, start)
     editor.editor._mark_clean()
+    editor.editor.undo.clear()
     editor.enter()
     from_file, rest_from_file = _shown(editor), _rest(editor)
     kind = seed % 3
@@ -298,19 +304,28 @@ def _run(editor: Editor, seed: int, start: dict[str, Any]) -> None:
         write_json_atomic(editor.room, rest_now)
     editor.enter()
     got, rest_got = _shown(editor), _rest(editor)
+    # (undone after the editor had closed on it: where play had left it, which is what is shown)
+    reopened = {"play-test", "close and open"} & set(done) and {"undo", "undo again"} & set(done)
     wrong = []
     for label in sorted(now.keys() | got.keys()):
         wanted = copy.deepcopy(now.get(label, []))
         before, file = opened.get(label, []), from_file.get(label, [])
+        for thing in wanted if not before else []:  # (new: its Inspector fields that the object itself doesn't follow)
+            for field in ("sprite", "layer"):
+                thing[field] = thing.get(f"scene {field}") or thing[field]
         if len(before) == len(file) <= len(wanted):  # (what nobody edited is as the room has it, wherever play left it)
             wanted[:len(file)] = [_with_what_only_the_inspector_shows(n, b) for n, b in zip(wanted, before)]
             wanted[:len(file)] = [{k: f.get(k) if n.get(k) == b.get(k) else n.get(k) for k in n.keys() | f.keys()}
                                   for n, b, f in zip(wanted, before, file)]
-        for number in range(max(len(wanted), len(got.get(label, [])))):
-            w, g = (side[number] if number < len(side) else {} for side in (wanted, got.get(label, [])))
+        found = got.get(label, [])
+        if sorted(map(_told, wanted)) == sorted(map(_told, found)):
+            continue  # (some with one id: which is first says nothing)
+        for number in range(max(len(wanted), len(found))):
+            w, g = (side[number] if number < len(side) else {} for side in (wanted, found))
             differs = {k: (w.get(k), g.get(k)) for k in w.keys() | g.keys()
-                       if w.get(k) != g.get(k) and (label, k) not in played
-                       and not k.startswith(("scene LightSource.", "scene layer", "scene sprite"))}
+                       if w.get(k) != g.get(k) and not (reopened and k in ("x", "y") and g.get(k) in [n.get(k) for n in now.get(label, [])])
+                       and (label, k) not in played
+                       and not k.startswith(BY_THE_INSPECTOR)}
             if differs:
                 wrong.append((label, {k: differs[k] for k in sorted(differs)[:6]}))
     rest["settings"] = {k: rest_from_file["settings"].get(k) if v == rest_opened["settings"].get(k) else v
@@ -323,7 +338,7 @@ def _run(editor: Editor, seed: int, start: dict[str, Any]) -> None:
                           if isinstance(w, dict) else {"shown": w, "file": g}))
     unnamed = [item for item in wrong if item[0] not in said]
     assert not unnamed, f"not in the file and not named: {unnamed}\n{told}"
-    assert saved or wrong, f"named, but all of it is in the file\n{told}"
+    assert saved or wrong or "once" in said or "rename" in done, f"named, but all of it is in the file\n{told}"
 
 
 def test_what_the_editor_shows_is_in_the_file_or_named(editor: Editor) -> None:

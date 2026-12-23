@@ -552,10 +552,11 @@ def test_an_edit_that_cannot_be_saved_is_named_for_a_new_object_too_and_not_for_
 
     _by_ai(editor, type="add_entity_from_prefab", prefab_id="crab", id="new_crab", x=60.0, y=60.0)
     label = "new_crab"
+    _console(editor, "entity", "set", str(list(editor.sc.all_sprites).index(editor.select(label))), "tag", "friend")
     setattr(editor.editor, "_primary_selected_id", label)
     hd2d_actions._action_toggle_entity_shadow_contact_enabled(editor.window)
     saved = editor.save(all_of_it=False)
-    assert f"{label}: shadow_contact_enabled" in editor.said() and _entity(saved, label)["tag"] == "enemy"
+    assert f"{label}: shadow_contact_enabled" in editor.said() and _entity(saved, label)["tag"] == "friend"
     editor.select(label)
     ops.delete_selected(editor.editor)
     assert label not in [e.get("id") for e in editor.save()["entities"]]
@@ -591,6 +592,31 @@ def test_an_undone_look_leaves_a_room_without_settings_as_it_was(editor: Editor)
     editor.undo()
     editor.save()
     assert editor.room.read_bytes() == before
+
+
+def test_what_only_the_screen_or_only_the_room_has_is_named(editor: Editor) -> None:
+    """No tool is known to leave this: the comparison itself, for the one that does."""
+    before = editor.room.read_bytes()
+    editor.sc.loaded_scene_data["occluders"] = [{"id": "o", "points": [[0, 0], [8, 0], [8, 8]]}]
+    editor.save(all_of_it=False)
+    assert "Room saved without these changes: occluders (" in editor.said() and editor.room.read_bytes() == before
+    editor.enter()
+    editor.editor.feedback.clear()
+    _entity(editor.sc._loaded_scene_source_data, "own")["tag"] = "nobody saw this"
+    editor.save(all_of_it=False)
+    assert "Room saved without these changes: own: tag (" in editor.said()
+
+
+def test_a_prefabs_object_keeps_a_name_and_a_cleared_value_of_its_own(editor: Editor) -> None:
+    expected = editor.read()
+    editor.editor._apply_entity_rename(editor.select("plain"), "Bob")
+    setattr(editor.editor, "_primary_entity_id", "plain")
+    assert editor.editor.entity_panels_controller.entity_panels_apply_field_update("rotation", 0) is True
+    _entity(expected, "plain").update(mesh_name="Bob", rotation=0)  # (its ``name`` is the prefab's to give)
+    assert editor.save() == expected
+    editor.enter()
+    crab = editor.sc.debug_find_sprite_by_entity_id("plain")
+    assert crab.mesh_name == "Bob" and crab.angle == 0.0
 
 
 def test_a_save_that_fails_is_told_on_the_screen_and_the_room_is_not_left(editor: Editor, monkeypatch: Any) -> None:
@@ -691,6 +717,38 @@ def test_after_loading_a_save_an_edit_reaches_its_own_object_or_is_named(editor:
     editor.undo()
     editor.save()
     assert editor.room.read_bytes() == before
+
+
+def test_a_tool_given_an_id_that_two_objects_have_changes_only_the_one_that_was_meant(editor: Editor) -> None:
+    from engine.json_io import write_json_atomic
+
+    start = _a_loaded_save(editor)
+    write_json_atomic(editor.room, start)
+    editor.enter()
+    editor.editor.selected_entity = _named(editor, "B")
+    setattr(editor.editor, "_primary_entity_id", "twin")
+    assert editor.editor.entity_panels_controller.entity_panels_apply_field_update("tags_add", ["new"]) is True
+    expected = copy.deepcopy(start)
+    expected["entities"][-1]["tags"] = ["new"]
+    assert editor.save() == expected
+    # What only the Inspector shows can be either's: written to neither, and named, also when the first is gone.
+    from engine.editor_runtime import ops
+
+    def elevate() -> None:
+        data = copy.deepcopy(editor.editor.inspector.get_selected_entity_json_for_inspector())
+        editor.editor.inspector.apply_inspector_entity_update({**data, "elevation": 2.0}, "elevation")
+
+    elevate()
+    assert editor.save(all_of_it=False) == expected and "twin: elevation (more than one object has this id" in editor.said()
+    write_json_atomic(editor.room, start)
+    editor.enter()
+    editor.editor.selected_entity = _named(editor, "A")
+    ops.delete_selected(editor.editor)
+    editor.editor.selected_entity = _named(editor, "B")
+    elevate()
+    editor.editor.feedback.clear()
+    saved = editor.save(all_of_it=False)
+    assert "twin: elevation (more than one object has this id" in editor.said() and "elevation" not in _entity(saved, "twin")
 
 
 def test_after_loading_a_save_an_edit_is_in_the_next_save_too(editor: Editor) -> None:
@@ -813,7 +871,12 @@ def test_the_console_says_when_an_object_cannot_be_told_after_loading_a_save(pla
     _console(play, "entity", "set", str(list(play.sc.all_sprites).index(_named(play, "Loot"))), "x", "64")
     assert any("not saved with the room: it has no id" in line for line in said)
     _console(play, "scene save")
-    assert play.room.read_bytes() == before
+    assert play.room.read_bytes() == before and "saved without these changes: Loot: x (it has no id" in said[-1]
+    play.window.reload_scene_from_disk()
+    _console(play, "entity", "set", str(list(play.sc.all_sprites).index(play.sc.debug_find_sprite_by_entity_id("plain"))), "scale", "nan")
+    assert any("not saved with the room: can't be saved" in line for line in said)
+    _console(play, "scene save")
+    assert play.room.read_bytes() == before and "plain: scale" in said[-1] and "Loot" not in said[-1]
 
 
 def test_the_consoles_scene_save_knows_the_room_by_any_path(play: Play) -> None:  # noqa: F811
