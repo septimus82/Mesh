@@ -452,17 +452,17 @@ row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
   `apply_loaded_payload`). Called from outside: `engine.game_state_controller.GameStateController`,
   `engine.game_state_controller.reset_session`, `engine.save_manager.SaveManager`.
 - **Depends on:** `hd2d` and below. Upward today: runtime 5 (T2a).
-- **Known split ownership:** the session is partly window attributes: 13 `_mesh_*` names cleared by
-  `reset_session`, 63 in all. A `SessionState` object was deferred to TD4 (owner decision 2026-12-17): the unmodified
-  TD2 tests assert the old names on stub windows (`test_save_store_d2`, `test_session_reset`,
-  `test_ui_theme_defaults_unchanged`, `test_room_entry_transactional`, `test_room_name_card_window`, the boss-toast
-  tests). Flags have 4 access paths. "Persistence" also names the
+- **The session's own state** that a save doesn't keep is `engine.session_state.SessionState` (`window.session_state`,
+  TD4 X-d; it was 13 `_mesh_*` window attributes): an older save's load waiting for its room, the boss toasts, the
+  shown-once hints, the interior hint, the events a reset queued. `reset_session` replaces the whole of it. Each part
+  has one user; the old attribute names are gone (no compatibility layer, owner decision 2026-12-17).
+- **Known split ownership:** flags have 4 access paths. "Persistence" also names the
   runtime's room writes (`engine.services.persistence_service`, runtime) and room memory.
   Room memory has two owners: `engine.scene_runtime.room_memory` and the room builder that applies it
   (`engine.scene_lifecycle_controller._build_room`) are `runtime`'s; `build_slot_payload` also writes it at save time;
   it is kept in the game state's variables.
-- **Do not:** add a `_mesh_*` window flag without adding it to `engine.game_state_controller._SESSION_ATTRS`, or a new
-  game won't clear it. Don't read save internals (`mesh_cli.saves` does; TD4).
+- **Do not:** keep a session's state in a new `_mesh_*` window attribute: a new game won't clear it. Give it a field in
+  `SessionState`. Don't read save internals (`mesh_cli.saves` does; TD4).
 
 ## Player identity & entities (`entities`)
 

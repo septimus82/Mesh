@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable
 
+from engine.session_state import session_state_of
 from engine.swallowed_exceptions import _log_swallow
 
 
@@ -201,29 +202,16 @@ def maybe_enqueue_demo_interior_hint(
 
     started = bool(getter("demo.objective_started", False))
     reached_interior = bool(getter("demo.reached_interior", False))
-    already_shown = bool(getter("demo.interior_hint_shown", False)) or bool(
-        getattr(window, "_mesh_demo_interior_hint_shown", False)
-    )
-
-    if already_shown:
+    hint = session_state_of(window).interior_hint
+    if bool(getter("demo.interior_hint_shown", False)) or hint.shown:
         return False
 
     if not started or reached_interior:
-        setattr(window, "_mesh_demo_interior_hint_remaining", None)
-        setattr(window, "_mesh_demo_interior_hint_started", False)
+        hint.remaining = None
         return False
 
-    if not bool(getattr(window, "_mesh_demo_interior_hint_started", False)):
-        setattr(window, "_mesh_demo_interior_hint_started", True)
-        setattr(window, "_mesh_demo_interior_hint_remaining", float(seconds))
-
-    remaining = getattr(window, "_mesh_demo_interior_hint_remaining", None)
-    if not isinstance(remaining, (int, float)) or isinstance(remaining, bool):
-        remaining = float(seconds)
-    remaining = float(remaining) - float(dt)
-    setattr(window, "_mesh_demo_interior_hint_remaining", remaining)
-
-    if remaining > 0.0:
+    hint.remaining = (float(seconds) if hint.remaining is None else hint.remaining) - float(dt)
+    if hint.remaining > 0.0:
         return False
 
     hud = window.player_hud
@@ -232,7 +220,7 @@ def maybe_enqueue_demo_interior_hint(
         return False
 
     enqueue(str(toast), seconds=4.0)
-    setattr(window, "_mesh_demo_interior_hint_shown", True)
+    hint.shown = True
     if callable(setter):
         setter("demo.interior_hint_shown", True)
     return True

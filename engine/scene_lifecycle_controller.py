@@ -20,6 +20,7 @@ from engine.scene_particles import release as release_particles
 from engine.scene_runtime import room_memory
 from engine.scene_runtime.index_build import build_scene_index_from_sprites
 from engine.scene_runtime.persistence import restore_player_state, snapshot_player_state
+from engine.session_state import OlderSave, session_state_of
 from engine.sound_emitters import reset as reset_sounds
 from engine.sprite_outline_model import parse_outline_settings
 from engine.surface_fx import release as release_surface_fx
@@ -359,7 +360,7 @@ def _from_save(window: Any, scene_path: str) -> bool:
     """Whether this entry loads a save (a slot, or the legacy Continue that names its room), whose game state has
     replaced this game's already."""
     return (room_memory.is_save_slot(window, scene_path)
-            or getattr(window, "_mesh_pending_savegame_scene_path", None) is not None)
+            or session_state_of(window).older_save.scene_path is not None)
 
 
 def _other_game(controller: Any, scene_path: str, room_session: Any) -> bool:
@@ -398,9 +399,7 @@ def _drop_entry_requests(controller: Any) -> None:
     if callable(set_spawn):
         set_spawn(None)
     controller._pending_saved_entities = None
-    for name in ("_mesh_pending_savegame_player_pos", "_mesh_pending_savegame_scene_path"):
-        if getattr(window, name, None) is not None:
-            setattr(window, name, None)
+    session_state_of(window).older_save = OlderSave()
 
 
 def _undo_entry(controller: Any, scene_path: str, before: _Before, exc: Exception, strict: bool) -> Exception:
@@ -521,10 +520,9 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     # never a save loading, a hot reload, the same room again (a reload, a respawn where the player fell).
     # A new game wins: New Game from the menu into the room behind it is queued as a reload of that room.
     # (engine.savegame's legacy Continue names its room just before asking for it: read once, by this very load; its
-    # player position, _mesh_pending_savegame_player_pos, is applied further down, as before)
-    legacy_continue = getattr(controller.window, "_mesh_pending_savegame_scene_path", None)
-    if legacy_continue is not None:
-        controller.window._mesh_pending_savegame_scene_path = None
+    # player position, ``older_save.player_pos``, is applied further down, as before)
+    older_save = session_state_of(controller.window).older_save
+    legacy_continue, older_save.scene_path = older_save.scene_path, None
     controller.room_entered = not from_save and not (legacy_continue and _same_room(legacy_continue, scene_path)) and (
         left_session is not room_memory.session(controller.window)
         or (checked is None and not _same_room(left_room, controller.room_path)))

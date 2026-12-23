@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
+from engine.session_state import session_state_of
 
 from ..text_draw import TextCache, draw_text_cached
 from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
@@ -97,9 +98,10 @@ def maybe_trigger_demo_complete_endcap(
     if not bool(current):
         return False
 
-    if bool(getattr(window, "_mesh_demo_complete_endcap_seen", False)):
+    shown = session_state_of(window).shown
+    if shown.demo_endcap:
         return False
-    setattr(window, "_mesh_demo_complete_endcap_seen", True)
+    shown.demo_endcap = True
 
     overlay = getattr(window, "demo_complete_overlay", None)
     show = getattr(overlay, "show", None) if overlay is not None else None

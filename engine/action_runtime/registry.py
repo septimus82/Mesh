@@ -12,6 +12,7 @@ from engine.constants import (
 )
 from engine.dpi_bootstrap import native_pixels_active
 from engine.quest_ui import _read_active_quest_entries
+from engine.session_state import session_state_of
 from engine.swallowed_exceptions import _log_swallow
 from engine.window_pause import set_paused
 
@@ -353,7 +354,7 @@ def maybe_auto_open_quest_log(window: Any, quest_manager: Any = None) -> bool:
     getter = window.get_flag
     if callable(getter) and getter(flag_name, False):
         return False
-    if getattr(window, "_mesh_auto_opened_quest_log", False):
+    if session_state_of(window).shown.quest_log_opened:
         return False
 
     is_visible = getattr(window, "is_quest_log_visible", None)
@@ -362,7 +363,7 @@ def maybe_auto_open_quest_log(window: Any, quest_manager: Any = None) -> bool:
         if callable(setter):
             setter(flag_name, True)
         else:
-            setattr(window, "_mesh_auto_opened_quest_log", True)
+            session_state_of(window).shown.quest_log_opened = True
         return False
 
     qm = quest_manager or window.quest_manager
@@ -404,5 +405,5 @@ def maybe_auto_open_quest_log(window: Any, quest_manager: Any = None) -> bool:
     if callable(setter):
         setter(flag_name, True)
     else:
-        setattr(window, "_mesh_auto_opened_quest_log", True)
+        session_state_of(window).shown.quest_log_opened = True
     return True
