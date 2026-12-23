@@ -49,6 +49,7 @@ class _StubWindow:
             toggle=lambda: None,
         )
         self.settings_overlay = None
+        self.save_manager: object = None
 
         self.capture_state = None
         self.tile_paint_state = None
@@ -175,16 +176,20 @@ def test_save_game_is_ctrl_f5_routed_action_and_plain_f5_remains_quick_save() ->
     assert "save_game" in get_required_actions()
 
 
-def test_ctrl_f5_dispatches_save_game_once_without_plain_quick_save(monkeypatch: pytest.MonkeyPatch) -> None:
+class _NoPlainQuickSave:
+    """The save manager of a window where plain F5's handler must not run."""
+
+    def save_game(self, slot: str) -> bool:
+        raise AssertionError(f"Ctrl+F5 must not execute the plain F5 quick-save path (slot {slot!r})")
+
+
+def test_ctrl_f5_dispatches_save_game_once_without_plain_quick_save() -> None:
     window = _StubWindow(input_bindings={"save_game": [], "quick_save": ["F5"]}, show_debug=False)
     controller = InputController(as_any(window))
     key = optional_arcade.arcade.key
     dispatched: list[str] = []
 
-    def _plain_quick_save_called(_window: object) -> object:
-        raise AssertionError("Ctrl+F5 must not execute the plain F5 quick-save path")
-
-    monkeypatch.setattr("engine.savegame.capture_savegame_from_window", _plain_quick_save_called)
+    window.save_manager = _NoPlainQuickSave()
     with patch("engine.actions.dispatch_action", side_effect=lambda _w, action: dispatched.append(str(action)) or True):
         assert controller.on_key_press(key.F5, key.MOD_CTRL) is True
         controller.on_key_release(key.F5, key.MOD_CTRL)
@@ -192,7 +197,7 @@ def test_ctrl_f5_dispatches_save_game_once_without_plain_quick_save(monkeypatch:
     assert dispatched == ["save_game"]
 
 
-def test_ctrl_f5_route_ignores_lock_key_modifiers(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ctrl_f5_route_ignores_lock_key_modifiers() -> None:
     window = _StubWindow(input_bindings={"save_game": []}, show_debug=False)
     controller = InputController(as_any(window))
     key = optional_arcade.arcade.key
@@ -203,10 +208,7 @@ def test_ctrl_f5_route_ignores_lock_key_modifiers(monkeypatch: pytest.MonkeyPatc
         | getattr(key, "MOD_SCROLLLOCK", 0)
     )
 
-    monkeypatch.setattr(
-        "engine.savegame.capture_savegame_from_window",
-        lambda _window: (_ for _ in ()).throw(AssertionError("plain quick-save path should not run")),
-    )
+    window.save_manager = _NoPlainQuickSave()
     with patch("engine.actions.dispatch_action", side_effect=lambda _w, action: dispatched.append(str(action)) or True):
         assert controller.on_key_press(key.F5, key.MOD_CTRL | lock_mods) is True
 

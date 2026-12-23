@@ -4,15 +4,10 @@ from typing import TYPE_CHECKING, Mapping
 
 from engine.action_runtime import constants
 from engine.action_runtime.registry import get_actions
+from engine.log_utils import single_line_error
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
-
-
-def single_line_error(text: str) -> str:
-    cleaned = str(text).replace("\r\n", "\n").replace("\r", "\n")
-    cleaned = " ".join(cleaned.splitlines())
-    return " ".join(cleaned.split())
 
 
 def invoke(
