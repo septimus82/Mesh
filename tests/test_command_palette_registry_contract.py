@@ -394,7 +394,7 @@ class TestFilterOptions:
 
     def test_empty_query_returns_all(self) -> None:
         """An empty query returns all options."""
-        from engine.command_palette import filter_options
+        from engine.option_filter import filter_options
 
         options = [("a", "Apple"), ("b", "Banana"), ("c", "Cherry")]
         result = filter_options(options, "")
@@ -402,7 +402,7 @@ class TestFilterOptions:
 
     def test_query_filters_by_label(self) -> None:
         """Query matches on label."""
-        from engine.command_palette import filter_options
+        from engine.option_filter import filter_options
 
         options = [("a", "Apple"), ("b", "Banana"), ("c", "Cherry")]
         result = filter_options(options, "ban")
@@ -411,7 +411,7 @@ class TestFilterOptions:
 
     def test_query_filters_by_value(self) -> None:
         """Query matches on value."""
-        from engine.command_palette import filter_options
+        from engine.option_filter import filter_options
 
         options = [("apple", "Fruit A"), ("banana", "Fruit B")]
         result = filter_options(options, "apple")

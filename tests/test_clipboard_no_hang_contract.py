@@ -38,28 +38,28 @@ class TestClipboardCapabilitiesModel:
 
     def test_should_attempt_clipboard_returns_false_for_web(self) -> None:
         """Web environments have no clipboard access."""
-        from engine.editor.clipboard_capabilities_model import should_attempt_clipboard
+        from engine.tooling_runtime.clipboard import should_attempt_clipboard
 
         result = should_attempt_clipboard({}, is_web=True)
         assert result is False
 
     def test_should_attempt_clipboard_returns_false_for_headless(self) -> None:
         """Headless environments have no display for tkinter."""
-        from engine.editor.clipboard_capabilities_model import should_attempt_clipboard
+        from engine.tooling_runtime.clipboard import should_attempt_clipboard
 
         result = should_attempt_clipboard({}, is_headless=True)
         assert result is False
 
     def test_should_attempt_clipboard_returns_false_for_pytest(self) -> None:
         """Test environments should not touch system clipboard."""
-        from engine.editor.clipboard_capabilities_model import should_attempt_clipboard
+        from engine.tooling_runtime.clipboard import should_attempt_clipboard
 
         result = should_attempt_clipboard({"PYTEST_CURRENT_TEST": "test_foo.py"})
         assert result is False
 
     def test_should_attempt_clipboard_returns_false_for_ci(self) -> None:
         """CI environments should not touch system clipboard."""
-        from engine.editor.clipboard_capabilities_model import should_attempt_clipboard
+        from engine.tooling_runtime.clipboard import should_attempt_clipboard
 
         for ci_var in ["CI", "GITHUB_ACTIONS", "GITLAB_CI", "TRAVIS"]:
             result = should_attempt_clipboard({ci_var: "true"})
@@ -67,14 +67,14 @@ class TestClipboardCapabilitiesModel:
 
     def test_should_attempt_clipboard_returns_true_for_clean_env(self) -> None:
         """Normal interactive environments should allow clipboard."""
-        from engine.editor.clipboard_capabilities_model import should_attempt_clipboard
+        from engine.tooling_runtime.clipboard import should_attempt_clipboard
 
         result = should_attempt_clipboard({})
         assert result is True
 
     def test_is_ci_environment_detects_ci_vars(self) -> None:
         """is_ci_environment should detect CI environment variables."""
-        from engine.editor.clipboard_capabilities_model import is_ci_environment
+        from engine.tooling_runtime.clipboard import is_ci_environment
 
         assert is_ci_environment({}) is False
         assert is_ci_environment({"CI": "true"}) is True
@@ -82,7 +82,7 @@ class TestClipboardCapabilitiesModel:
 
     def test_is_test_environment_detects_test_vars(self) -> None:
         """is_test_environment should detect test environment variables."""
-        from engine.editor.clipboard_capabilities_model import is_test_environment
+        from engine.tooling_runtime.clipboard import is_test_environment
 
         assert is_test_environment({}) is False
         assert is_test_environment({"PYTEST_CURRENT_TEST": "test.py"}) is True

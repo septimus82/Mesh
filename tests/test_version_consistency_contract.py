@@ -5,7 +5,7 @@ from pathlib import Path
 
 from engine import __version__ as engine_init_version
 from engine.version import ENGINE_VERSION
-from mesh_cli.version_info import get_tool_version
+from engine.version_info import get_tool_version
 
 
 def test_engine_version_constant_matches_canonical_accessor() -> None:

@@ -198,7 +198,7 @@ def test_the_mcp_quest_ops_refuse_a_reward_the_game_would_drop(tmp_path: Path,
 
 @pytest.mark.integration  # (a content tree in a temporary folder)
 def test_the_content_audit_warns_about_a_reward_the_game_would_drop(tmp_path: Path) -> None:
-    from mesh_cli.content_integrity import run_content_audit
+    from engine.content_integrity import run_content_audit
     from tests.test_content_integrity_audit import _build_valid_content_fixture, _make_minimums, _write_json
 
     _build_valid_content_fixture(tmp_path)
