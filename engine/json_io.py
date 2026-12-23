@@ -159,13 +159,26 @@ def read_json(path: str | Path) -> Any:
     return json.loads(text)
 
 
+_LEFT = "so it was left as it is"
+
+
 def read_object(path: str | Path, list_key: str | None = None, *, repeated_ok: bool = False) -> dict[str, Any]:
-    """The JSON object in ``path``, for a caller that will write it back: a file that isn't one (a syntax error, an empty
-    file, another top-level type, not UTF-8) is a ValueError that names it and the line, never an empty object, which
-    would be written over it. ``list_key``: what is under it, if anything, must be a list. A BOM is read past, as
-    ``read_json`` does. An object that names a key twice is refused too, since only the last would be written back
-    (``repeated_ok``: a caller that only reads). No file: FileNotFoundError."""
-    left = "so it was left as it is"
+    """The JSON object in ``path``, for a caller that will write it back: ``read_document``, and any other top-level type
+    is a ValueError too. ``list_key``: what is under it, if anything, must be a list."""
+    payload = read_document(path, repeated_ok=repeated_ok)
+    if not isinstance(payload, dict):
+        raise ValueError(f"{path} isn't a JSON object ({{...}}), {_LEFT}")
+    if list_key is not None and not isinstance(payload.get(list_key, []), list):
+        raise ValueError(f"{path}: its \"{list_key}\" isn't a list, {_LEFT}")
+    return payload
+
+
+def read_document(path: str | Path, *, repeated_ok: bool = False) -> Any:
+    """What ``path`` holds, for a caller that will write it back: a file that isn't JSON (a syntax error, an empty file, not
+    UTF-8) is a ValueError that names it and the line, never an empty document, which would be written over it. A BOM is
+    read past, as ``read_json`` does. An object that names a key twice is refused too, since only the last would be
+    written back (``repeated_ok``: a caller that only reads). No file: FileNotFoundError."""
+    left = _LEFT
     if Path(path).is_dir():
         raise ValueError(f"{path} is a folder, not a file, {left}")
 
@@ -179,16 +192,11 @@ def read_object(path: str | Path, list_key: str | None = None, *, repeated_ok: b
 
     try:
         text = _strip_bom(Path(path).read_text(encoding="utf-8"), source=str(path))
-        payload = json.loads(text, object_pairs_hook=once)
+        return json.loads(text, object_pairs_hook=once)
     except json.JSONDecodeError as exc:
         raise ValueError(f"{path} isn't valid JSON, {left}: line {exc.lineno}, column {exc.colno}: {exc.msg}") from exc
     except UnicodeDecodeError as exc:
         raise ValueError(f"{path} isn't UTF-8 text, {left}: byte {exc.start + 1}: {exc.reason}") from exc
-    if not isinstance(payload, dict):
-        raise ValueError(f"{path} isn't a JSON object ({{...}}), {left}")
-    if list_key is not None and not isinstance(payload.get(list_key, []), list):
-        raise ValueError(f"{path}: its \"{list_key}\" isn't a list, {left}")
-    return payload
 
 
 def loads_safe(text: str, *, source: str = "") -> Any:
