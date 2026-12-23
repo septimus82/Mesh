@@ -18,6 +18,7 @@ from engine.save_runtime.restore_policy import (
     RestorePolicy,
 )
 from engine.save_runtime.save_diagnostics import SaveDiagnosticsAggregator
+from engine.save_runtime.save_diagnostics import save_diagnostic as _diagnostic
 from engine.save_runtime.schema import SAVE_SCHEMA_VERSION, SaveValidationError, migrate_save, validate_save
 from engine.swallowed_exceptions import _log_swallow
 
@@ -260,32 +261,6 @@ def write_json_pretty_atomic(path: Path, payload: Any, extra_diagnostics: Iterab
                 exc=sidecar_exc,
             )
         raise
-
-
-def _diagnostic(
-    *,
-    level: DiagnosticLevel,
-    code: str,
-    message: str,
-    file_label: str,
-    pointer: str = "$",
-    hint: str | None = None,
-    context_extra: dict[str, Any] | None = None,
-) -> Diagnostic:
-    context: dict[str, Any] = {
-        "file": file_label,
-        "pointer": pointer,
-    }
-    if context_extra:
-        for key in sorted(context_extra.keys()):
-            context[str(key)] = context_extra[key]
-    return Diagnostic(
-        level=level,
-        code=code,
-        message=single_line_error(message),
-        context=context,
-        hint=hint,
-    )
 
 
 def _source_label(source: str, payload_input: Any) -> str:

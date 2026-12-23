@@ -160,3 +160,21 @@ def test_a_cancelled_start_room_cant_happen_the_switch_is_refused_before_it_asks
         _assert_a_untouched_and_saves_a(window, a, b)
     finally:
         _close(window)
+
+
+def test_plain_f5_writes_the_quicksave_and_says_so_when_it_cant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F5 has one way to save: the window's SaveManager. A mod can take that away; F5 then says so and doesn't raise."""
+    window, a, _b = _launch(tmp_path, monkeypatch, editor=False)
+    saved = a / "saves" / "quicksave.json"
+    try:
+        assert not saved.exists()
+        _press(window, "F5")
+        assert json.loads(saved.read_text(encoding="utf-8")), "F5 wrote no quicksave"
+        assert not (a / "saves" / "save_1.json").exists()  # (the older format)
+        saved.unlink()
+        window.save_manager = None
+        _press(window, "F5")
+        assert any("Couldn't save the game" in toast for toast in window.player_hud.active_toasts())
+        assert not saved.exists() and not (a / "saves" / "save_1.json").exists()
+    finally:
+        _close(window)

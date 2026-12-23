@@ -422,28 +422,6 @@ def create_inline_rename_state(path: str, is_dir: bool = False) -> Optional[Inli
     )
 
 
-def update_rename_text(state: InlineRenameState, new_text: str) -> InlineRenameState:
-    """Update the rename state with new text (replaces selection or appends).
-    
-    Args:
-        state: The current rename state.
-        new_text: The new text to set.
-        
-    Returns:
-        New InlineRenameState with updated text.
-    """
-    sanitized = sanitize_rename_input(new_text)
-    return InlineRenameState(
-        original_path=state.original_path,
-        original_basename=state.original_basename,
-        original_stem=state.original_stem,
-        original_ext=state.original_ext,
-        current_text=sanitized,
-        selection_start=len(sanitized),
-        selection_end=len(sanitized),
-    )
-
-
 def append_rename_text(state: InlineRenameState, text: str) -> InlineRenameState:
     """Append text to the current rename text.
     
@@ -571,19 +549,6 @@ def get_final_rename_name(state: InlineRenameState) -> str:
         The final filename (stem + extension).
     """
     return apply_extension_preservation(state.current_text, state.original_ext)
-
-
-def get_final_rename_path(state: InlineRenameState) -> str:
-    """Get the final relative path from current state.
-    
-    Args:
-        state: The current rename state.
-        
-    Returns:
-        The final relative path.
-    """
-    new_name = get_final_rename_name(state)
-    return build_new_path(state.original_path, new_name)
 
 
 def _get_caret_position(state: InlineRenameState) -> int:

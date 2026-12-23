@@ -26,8 +26,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel
-from engine.log_utils import normalize_path
 from engine.player_identity import sprites_changed
+from engine.save_runtime.save_diagnostics import save_diagnostic as _diagnostic
 
 
 class SaveSerializationError(Exception):
@@ -52,32 +52,6 @@ IDENTITY_DIAGNOSTIC_CODES = frozenset({
     "save.restore.entities_wrong_room",
     "save.restore.primary_tag_guessed",
 })
-
-
-def _diagnostic(
-    *,
-    level: DiagnosticLevel,
-    code: str,
-    message: str,
-    source: str,
-    pointer: str,
-    hint: str | None = None,
-    context_extra: dict[str, Any] | None = None,
-) -> Diagnostic:
-    context: dict[str, Any] = {
-        "source": normalize_path(source),
-        "pointer": pointer,
-    }
-    if context_extra:
-        for key in sorted(context_extra.keys()):
-            context[str(key)] = context_extra[key]
-    return Diagnostic(
-        level=level,
-        code=code,
-        message=str(message),
-        context=context,
-        hint=hint,
-    )
 
 
 def _append_diagnostic(

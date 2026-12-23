@@ -15,40 +15,14 @@ from engine.save_runtime.entity_state import (
     saved_entities_context,
     serialize_saved_entities,
 )
-from engine.save_runtime.errors import single_line_error
 from engine.save_runtime.normalize import normalize_save_payload
 from engine.save_runtime.quest_state import apply_quests, serialize_quests
 from engine.save_runtime.restore_policy import SLOT_POLICY, SNAPSHOT_POLICY, RestorePolicy
 from engine.save_runtime.save_diagnostics import SaveDiagnosticsAggregator
+from engine.save_runtime.save_diagnostics import save_diagnostic as _diagnostic
 from engine.save_runtime.schema import SAVE_SCHEMA_VERSION
 from engine.swallowed_exceptions import _log_swallow
 from engine.world_controller import WorldController
-
-
-def _diagnostic(
-    *,
-    level: DiagnosticLevel,
-    code: str,
-    message: str,
-    source: str,
-    pointer: str = "$",
-    hint: str | None = None,
-    context_extra: dict[str, Any] | None = None,
-) -> Diagnostic:
-    context: dict[str, Any] = {
-        "source": normalize_path(source),
-        "pointer": pointer,
-    }
-    if context_extra:
-        for key in sorted(context_extra.keys()):
-            context[str(key)] = context_extra[key]
-    return Diagnostic(
-        level=level,
-        code=code,
-        message=single_line_error(message),
-        context=context,
-        hint=hint,
-    )
 
 
 def _append_diagnostic(diagnostics: list[Diagnostic], diagnostic: Diagnostic) -> None:

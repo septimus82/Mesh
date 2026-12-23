@@ -24,12 +24,9 @@ from engine.tooling import (
     project_index,
     schema_fix_ids,
 )
+from mesh_cli.common import _normalize_path_for_json, _parse_bool, _single_line_error
 
 _SWALLOW_ONCE_TAGS: set[str] = set()
-_ASSETS_PATH_FALLBACK_EXCEPTIONS: tuple[type[Exception], ...] = (
-    OSError,
-    RuntimeError,
-)
 _ASSETS_REPO_ROOT_FALLBACK_EXCEPTIONS: tuple[type[Exception], ...] = (
     OSError,
     RuntimeError,
@@ -39,51 +36,6 @@ _ASSETS_NUMERIC_PARSE_EXCEPTIONS: tuple[type[Exception], ...] = (
     TypeError,
     ValueError,
 )
-
-def _single_line_error(text: str) -> str:
-    raw = str(text or "")
-    raw = raw.replace("\r\n", "\n").replace("\r", "\n")
-    raw = " ".join(raw.split())
-    return raw
-
-
-def _parse_bool(value: object, *, default: bool | None = None) -> bool | None:
-    if isinstance(value, bool):
-        return value
-    if value is None:
-        return default
-    text = str(value).strip().lower()
-    if text in {"1", "true", "yes", "on"}:
-        return True
-    if text in {"0", "false", "no", "off"}:
-        return False
-    return default
-
-
-def _normalize_path_for_json(path: Path | str, *, repo_root: Path | None = None) -> str:
-    p = Path(path) if not isinstance(path, Path) else path
-    if repo_root is not None and not p.is_absolute():
-        p = Path(repo_root) / p
-    try:
-        p = p.resolve()
-    except _ASSETS_PATH_FALLBACK_EXCEPTIONS:
-        _log_swallow("ASST-001", "mesh_cli.assets blanket exception fallback")
-        pass
-
-    root = repo_root
-    if root is not None:
-        try:
-            root = Path(root).resolve()
-        except _ASSETS_PATH_FALLBACK_EXCEPTIONS:
-            _log_swallow("ASST-002", "mesh_cli.assets blanket exception fallback")
-            root = Path(root)
-        try:
-            return p.relative_to(root).as_posix()
-        except ValueError:
-            _log_swallow("ASST-003", "mesh_cli.assets blanket exception fallback")
-            pass
-    return p.as_posix()
-
 
 def handle(args: argparse.Namespace) -> int:
     if args.command == "assets":
