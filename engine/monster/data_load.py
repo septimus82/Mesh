@@ -684,18 +684,18 @@ def load_battle_terms(data_dir: Path | str | None = None) -> tuple[BattleTerms, 
     return terms, _merge_results(read_result, parse_result)
 
 
-class BattleTermsHolder(Protocol):
-    """Where the battle labels are kept once read (a GameWindow)."""
+class BattleTermsWindow(Protocol):
+    """What ``battle_terms_of`` uses of a GameWindow: where the battle labels are kept once read."""
 
     battle_terms: Any
 
 
-def battle_terms_of(holder: BattleTermsHolder, data_dir: Path | str | None) -> Any:
-    """The holder's battle labels, read from the project's file the first time (the defaults when it can't be read)."""
-    kept = getattr(holder, "battle_terms", None)
+def battle_terms_of(window: BattleTermsWindow, data_dir: Path | str | None) -> Any:
+    """The window's battle labels, read from the project's file the first time (the defaults when it can't be read)."""
+    kept = getattr(window, "battle_terms", None)
     if kept is None:
         kept, _result = load_battle_terms(data_dir)
-        holder.battle_terms = kept
+        window.battle_terms = kept
     return kept
 
 

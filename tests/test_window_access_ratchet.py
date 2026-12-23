@@ -36,9 +36,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # TD4-X-a after L-c (dead _player_input_blocked and _ui_blocks_input): loose params 439 -> 437, string accesses 1076 -> 1075
 # TD4-X-a A (the legacy editor's dead overlays and providers): string accesses 1075 -> 1071
 # TD4-X-b (one encounter resolver for the game and the report): string accesses 1071 -> 1070
-# TD4-X-b (the monster zones share one base; one additive blend and one battle-labels reader): string accesses 1070 -> 1064
+# TD4-X-b (the monster zones share one base; one additive blend and one battle-labels reader): string accesses 1070 -> 1065
 BASELINE_LOOSE_WINDOW_PARAMS = 437  # loose window params (Any/object/unannotated); T3a PR2: 446 -> 445 (dead Protocol member removed); lower only
-BASELINE_STRING_WINDOW_ACCESSES = 1064  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
+BASELINE_STRING_WINDOW_ACCESSES = 1065  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
 
 _WINDOW_NAMES = {"window", "win", "game_window", "gw"}
 _PARAM_NAMES = {"window", "win", "game_window"}

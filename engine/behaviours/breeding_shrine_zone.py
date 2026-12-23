@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from engine.log_utils import get_logger
 from engine.monster.breeding_shrine import attempt_breeding_at_shrine
-from engine.monster.data_load import BattleTermsHolder, battle_terms_of
+from engine.monster.data_load import BattleTermsWindow, battle_terms_of
 from engine.paths import resolve_monster_data_dir
 
 from .base import ParamDef
@@ -139,7 +139,7 @@ class BreedingShrineZoneBehaviour(MonsterZone):
             self._log_line(terms.breeding_not_enough_bonded)
 
     def _terms(self) -> Any:
-        return battle_terms_of(cast(BattleTermsHolder, self.window), resolve_monster_data_dir())
+        return battle_terms_of(cast(BattleTermsWindow, self.window), resolve_monster_data_dir())
 
     def _log_terms_line(self, field_name: str) -> None:
         terms = self._terms()
