@@ -7,14 +7,27 @@ loading, parsing, and application.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from engine import json_io
 from engine.logging_tools import get_logger
 
 if TYPE_CHECKING:
     from engine.editor.keymap_override_model import ScopedOverrides
 
 logger = get_logger(__name__)
+
+
+def read_keymap_file(path: Path, *, repeated_ok: bool = False) -> dict[str, Any] | list[Any] | None:
+    """What keymap.json holds: an object, or a list as the key-binding panel saves it. None: there is no such file. One that
+    can't be read is a ValueError that says why (json_io.read_document): saving over it would lose what is in it."""
+    if not os.path.exists(str(path)):
+        return None
+    payload = json_io.read_document(path, repeated_ok=repeated_ok)
+    if not isinstance(payload, (dict, list)):
+        raise ValueError(f"{path} isn't a JSON object or list, so it was left as it is")
+    return payload
 
 
 class EditorKeymapController:
@@ -48,7 +61,6 @@ class EditorKeymapController:
             self._keymap_overrides = {}
             return
 
-        from engine import json_io  # noqa: PLC0415
         from engine.editor.editor_actions import get_editor_actions  # noqa: PLC0415
         from engine.editor.keymap_override_model import (  # noqa: PLC0415
             apply_keymap_overrides,
@@ -58,15 +70,12 @@ class EditorKeymapController:
         )
 
         keymap_path = editor._get_repo_root() / "keymap.json"
-        if not keymap_path.exists():
-            self._keymap_overrides = {}
-            return
         try:
-            payload = json_io.read_json(keymap_path)
-        except Exception:
-            self._keymap_overrides = {}
-            return
-        if not isinstance(payload, (dict, list)):  # (a list: as the key-binding panel saves it)
+            payload = read_keymap_file(keymap_path, repeated_ok=True)
+        except (OSError, ValueError) as exc:
+            logger.warning("[Editor] Keymap overrides not used: %s", exc)
+            payload = None
+        if payload is None:
             self._keymap_overrides = {}
             return
         self._keymap_overrides = parse_keymap_overrides(payload)

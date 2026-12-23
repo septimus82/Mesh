@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 from engine.swallowed_exceptions import _log_swallow
 
 from .behaviours import load_builtin_behaviours
+from .behaviours.base import param_kind
 from .behaviours.dialogue import choice_item_errors
 from .behaviours.registry import get_behaviour_info, get_behaviour_param_defs
 from .diagnostics import error as diag_error
@@ -1070,7 +1071,7 @@ class SceneLoader:
                 detail += ")"
                 report.add_behaviour_detail(entity_label, behaviour_type, detail)
                 continue
-            expected = self._param_kind_from_def(spec)
+            expected = param_kind(getattr(spec, "type", None))
             if not self._value_matches_type(value, expected):
                 report.add_error(
                     f"{entry_label}: param '{key}' must be of type {expected}, got {self._type_name(value)}",
@@ -1269,20 +1270,6 @@ class SceneLoader:
         names = list(param_defs.keys())
         matches = difflib.get_close_matches(candidate, names, n=1, cutoff=0.7)
         return matches[0] if matches else None
-
-    def _param_kind_from_def(self, spec: Any) -> str:
-        raw_type = getattr(spec, "type", None)
-        if raw_type in {int, "int"}:
-            return "int"
-        if raw_type in {float, "float"}:
-            return "float"
-        if raw_type in {bool, "bool"}:
-            return "bool"
-        if raw_type in {list, tuple, "array"}:
-            return "array"
-        if raw_type in {dict, "object"}:
-            return "object"
-        return "string"
 
 
 def environment_problems(scene: Dict[str, Any]) -> list[str]:

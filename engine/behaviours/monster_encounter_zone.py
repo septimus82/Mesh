@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import math
-import random
 from typing import TYPE_CHECKING, Any
 
 from engine.monster.battle_model import MonsterInstance
-from engine.monster.data_load import MonsterCatalog, load_monster_catalog
+from engine.monster.data_load import MonsterCatalog
 from engine.monster.encounter import EncounterRollResult, roll_monster_encounter
-from engine.paths import resolve_monster_data_dir
 
-from .base import Behaviour, ParamDef
+from .base import ParamDef
+from .monster_zone import MonsterZone, zone_rng
 from .registry import register_behaviour
 
 if TYPE_CHECKING:
@@ -35,7 +33,7 @@ if TYPE_CHECKING:
         {"name": "companion_mode", "description": "Start a companion battle (auto-acting monster + Praise/Scold/Wait)", "type": "bool", "default": False},
     ],
 )
-class MonsterEncounterZoneBehaviour(Behaviour):
+class MonsterEncounterZoneBehaviour(MonsterZone):
     """Detect a player entering a zone and start MON-0d battle mode."""
 
     PARAM_DEFS = {
@@ -65,7 +63,7 @@ class MonsterEncounterZoneBehaviour(Behaviour):
         self.player_level = max(1, int(self.config.get("player_level", 5) or 5))
         self.encounter_table = list(self.config.get("encounter_table", []) or [])
         self.companion_mode = bool(self.config.get("companion_mode", False))
-        self.rng = self._build_rng(config)
+        self.rng = zone_rng(config, "encounter_seed")
         self.cooldown_remaining = 0.0
         self.last_roll: EncounterRollResult | None = None
         self.last_error: str = ""
@@ -136,41 +134,6 @@ class MonsterEncounterZoneBehaviour(Behaviour):
         )
         self.cooldown_remaining = self.cooldown_seconds
 
-    def _eligible(self) -> bool:
-        if not self.enabled:
-            return False
-        if getattr(getattr(self.window, "monster_battle_mode", None), "active", False):
-            return False
-        if not self.enabled_flag:
-            return True
-        getter = self.window.get_flag
-        if callable(getter):
-            return bool(getter(self.enabled_flag, False))
-        controller = self.window.game_state_controller
-        getter = getattr(controller, "get_flag", None)
-        if callable(getter):
-            return bool(getter(self.enabled_flag, False))
-        return False
-
-    def _contains(self, target: Any) -> bool:
-        dx = float(getattr(target, "center_x", 0.0)) - float(getattr(self.entity, "center_x", 0.0))
-        dy = float(getattr(target, "center_y", 0.0)) - float(getattr(self.entity, "center_y", 0.0))
-        return math.hypot(dx, dy) <= self.radius
-
-    def _catalog(self) -> MonsterCatalog | None:
-        catalog = getattr(self.window, "monster_catalog", None)
-        if isinstance(catalog, MonsterCatalog):
-            return catalog
-        data_dir = self.config.get("catalog_data_dir")
-        loaded, validation = load_monster_catalog(
-            data_dir if data_dir else resolve_monster_data_dir(),
-        )
-        if not validation.ok or loaded is None:
-            self.last_error = "; ".join(validation.errors)
-            return None
-        setattr(self.window, "monster_catalog", loaded)  # (state the monster game adds to the window)
-        return loaded
-
     def _player_monster(self, catalog: MonsterCatalog) -> MonsterInstance | None:
         species_id = self.player_species_id
         if not species_id:
@@ -180,15 +143,6 @@ class MonsterEncounterZoneBehaviour(Behaviour):
             return None
         species = catalog.species[species_id]
         return MonsterInstance(species, level=self.player_level, known_moves=species.learnset)
-
-    def _state_values(self) -> dict[str, Any]:
-        values: dict[str, Any] = {}
-        controller = self.window.game_state_controller
-        state = getattr(controller, "state", None)
-        state_values = getattr(state, "values", None)
-        if isinstance(state_values, dict):
-            values = state_values
-        return values
 
     def _resolve_companion_party(
         self,
@@ -260,10 +214,3 @@ class MonsterEncounterZoneBehaviour(Behaviour):
             "species_id": roll.species_id,
             "level": roll.level,
         }
-
-    def _build_rng(self, raw_config: dict[str, Any]) -> Any:
-        injected = raw_config.get("rng")
-        if hasattr(injected, "random"):
-            return injected
-        seed = raw_config.get("seed", raw_config.get("encounter_seed"))
-        return random.Random() if seed is None or seed == "" else random.Random(int(seed))

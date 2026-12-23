@@ -14,6 +14,7 @@ from ..game_state_controller import GameStateController
 from ..perks import PerkManager
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import merge_entity_data
 
 
 @register_behaviour(
@@ -71,7 +72,7 @@ class OfferPerkChoice(Behaviour):
     }
 
     def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
-        merged = self._merge_entity_data(entity, config)
+        merged = merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.start_event = str(merged.get("start_event", "")).strip()
         self.interact_trigger = bool(merged.get("interact", True))
@@ -85,13 +86,6 @@ class OfferPerkChoice(Behaviour):
         self._owner_id = f"offer_perk::{id(self)}"
         self._game_state: GameStateController = window.game_state_controller
         self._perk_manager: PerkManager = self._game_state.perk_manager
-
-    @staticmethod
-    def _merge_entity_data(entity: Sprite, config: Dict[str, Any] | None) -> Dict[str, Any]:
-        data = dict(getattr(entity, "mesh_entity_data", {}) or {})
-        if config:
-            data.update(config)
-        return data
 
     def subscribed_event_types(self) -> frozenset[str] | None:
         return frozenset({self.start_event}) if self.start_event else frozenset()

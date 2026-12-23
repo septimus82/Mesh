@@ -16,13 +16,14 @@ Save/restore:
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, Dict, Optional, cast
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from ..event_emit import emit_gameplay_event
 from ..pathfinding import NavGrid, line_of_sight_clear
 from .base import Behaviour, ParamDef
 from .follow_path import FollowPathBehaviour
 from .registry import register_behaviour
+from .utils import chased_id, path_grid, scene_sprites
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -211,7 +212,7 @@ class ChaseTargetBehaviour(Behaviour):
         if self.speed <= 0:
             return
 
-        grid = self._get_nav_grid()
+        grid = path_grid(self.window)
         if grid is None:
             return
 
@@ -267,40 +268,6 @@ class ChaseTargetBehaviour(Behaviour):
         else:
             self._no_path_ticks = 0
 
-    def _get_nav_grid(self) -> NavGrid | None:
-        scene = self.window.scene_controller
-        getter = getattr(scene, "get_nav_grid", None) if scene is not None else None
-        if callable(getter):
-            grid = getter()
-            if isinstance(grid, NavGrid):
-                return grid
-            if (
-                callable(getattr(grid, "world_to_tile", None))
-                and callable(getattr(grid, "tile_center_world", None))
-            ):
-                return cast(NavGrid, grid)
-        return None
-
-    @staticmethod
-    def _entity_id(sprite: Any) -> str:
-        payload = getattr(sprite, "mesh_entity_data", None)
-        if isinstance(payload, dict):
-            raw = payload.get("id") or payload.get("entity_id")
-            if isinstance(raw, str) and raw.strip():
-                return raw.strip()
-        raw = getattr(sprite, "mesh_name", None)
-        return str(raw).strip() if raw is not None else ""
-
-    def _iter_candidates(self) -> list[Any]:
-        scene = self.window.scene_controller
-        getter = getattr(scene, "get_all_entities", None) if scene is not None else None
-        if callable(getter):
-            return list(getter())
-        all_sprites = getattr(scene, "all_sprites", None) if scene is not None else None
-        if all_sprites is None:
-            return []
-        return list(all_sprites)
-
     def _resolve_target_by_id(self, entity_id: str) -> Any | None:
         scene = self.window.scene_controller
         ensure = getattr(scene, "_ensure_scene_index", None) if scene is not None else None
@@ -311,8 +278,8 @@ class ChaseTargetBehaviour(Behaviour):
                 sprite = getter(entity_id)
                 if sprite is not None:
                     return sprite
-        for sprite in self._iter_candidates():
-            if self._entity_id(sprite) == entity_id:
+        for sprite in scene_sprites(self.window):
+            if chased_id(sprite) == entity_id:
                 return sprite
         return None
 
@@ -340,7 +307,7 @@ class ChaseTargetBehaviour(Behaviour):
         best_dist: float | None = None
         best_id = ""
 
-        for sprite in self._iter_candidates():
+        for sprite in scene_sprites(self.window):
             if sprite is self.entity:
                 continue
             tag = getattr(sprite, "mesh_tag", None)
@@ -351,7 +318,7 @@ class ChaseTargetBehaviour(Behaviour):
                 continue
             if self.los_required and not self._has_los_to(sprite, grid):
                 continue
-            eid = self._entity_id(sprite)
+            eid = chased_id(sprite)
             if best is None or (best_dist is not None and dist < best_dist) or (best_dist is not None and dist == best_dist and eid < best_id):
                 best = sprite
                 best_dist = dist
@@ -367,7 +334,7 @@ class ChaseTargetBehaviour(Behaviour):
     def _enter_chase(self, target: Any) -> None:
         self.state = "chase"
         self._target = target
-        self._target_id = self._entity_id(target)
+        self._target_id = chased_id(target)
         self._no_path_ticks = 0
         self._follow = FollowPathBehaviour(
             self.entity,

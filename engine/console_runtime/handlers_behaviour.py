@@ -9,11 +9,11 @@ from engine.behaviours import (
     get_behaviour_param_defs,
     reload_behaviour_modules,
 )
+from engine.behaviours.base import param_kind
 from engine.behaviours.utils import ensure_behaviour_config_root
 from engine.console_runtime.handlers_entity import resolve_entity_reference
 from engine.console_runtime.utils import (
     format_param_value,
-    param_kind_from_def,
     parse_value_for_kind,
     suggest_param_name,
 )
@@ -204,7 +204,7 @@ def entity_beh_set(
     value = _coerce_behaviour_field_input(behaviour_name, field_name, raw_value)
     value_repr = format_param_value(value)
     if spec is not None:
-        kind_detail = f" [{param_kind_from_def(spec.type)}]"
+        kind_detail = f" [{param_kind(spec.type)}]"
     elif field_name in info_fields:
         field_spec = info_fields[field_name]
         field_type = str(field_spec.get("type", "string"))
@@ -338,7 +338,7 @@ def _beh_get(controller: Any, ref: str, behaviour_ref: str, field: str) -> None:
 
     value_repr = format_param_value(value)
     if spec is not None:
-        kind = param_kind_from_def(spec.type)
+        kind = param_kind(spec.type)
         detail = f"[{kind}; {state}]"
     elif explicit:
         detail = "[custom]"
@@ -409,7 +409,7 @@ def _describe_behaviour_params(
         spec = param_defs[name]
         explicit = name in overrides
         value = overrides[name] if explicit else spec.default
-        kind = param_kind_from_def(spec.type)
+        kind = param_kind(spec.type)
         state = "set" if explicit else "default"
         value_repr = format_param_value(value)
         lines.append(f"{name} = {value_repr} [{kind}; {state}]")
@@ -430,7 +430,7 @@ def _coerce_behaviour_field_input(
     param_defs = get_behaviour_param_defs(behaviour_name)
     spec = param_defs.get(field_name)
     if spec is not None:
-        expected = param_kind_from_def(spec.type)
+        expected = param_kind(spec.type)
     else:
         info = get_behaviour_info(behaviour_name)
         expected = "string"

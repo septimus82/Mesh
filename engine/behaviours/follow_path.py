@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from ..pathfinding import NavGrid, astar
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import path_grid
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -136,7 +137,7 @@ class FollowPathBehaviour(Behaviour):
             return
 
         self._repath_timer = max(0.0, self._repath_timer - dt)
-        grid = self._get_nav_grid()
+        grid = path_grid(self.window)
         if grid is None:
             return
         goal_tile = grid.world_to_tile(gx, gy)
@@ -204,20 +205,6 @@ class FollowPathBehaviour(Behaviour):
         else:
             self.entity.center_x = ex + move_x
             self.entity.center_y = ey + move_y
-
-    def _get_nav_grid(self) -> NavGrid | None:
-        scene = self.window.scene_controller
-        getter = getattr(scene, "get_nav_grid", None) if scene is not None else None
-        if callable(getter):
-            grid = getter()
-            if isinstance(grid, NavGrid):
-                return grid
-            if (
-                callable(getattr(grid, "world_to_tile", None))
-                and callable(getattr(grid, "tile_center_world", None))
-            ):
-                return cast(NavGrid, grid)
-        return None
 
     def _resolve_goal_world(self) -> tuple[float, float] | None:
         if self.target_name:

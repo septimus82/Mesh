@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
+from ..pathfinding import NavGrid
 from .registry import get_behaviour_info
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 BEHAVIOUR_META_EXPLICIT = "__explicit_behaviour_keys__"
 
@@ -164,3 +168,76 @@ def parse_flag_list(text: str) -> list[str]:
         if cleaned:
             entries.append(cleaned)
     return entries
+
+
+def merge_entity_data(entity: Any, config: dict[str, Any] | None) -> dict[str, Any]:
+    """A behaviour's settings: the entity's own fields, then what its behaviour config says."""
+    return {**(getattr(entity, "mesh_entity_data", {}) or {}), **(config or {})}
+
+
+def flag_names(value: Any) -> list[str]:
+    """The flags a behaviour's setting names: a list's items, or text split on "," and ";"; blanks dropped. (An object's
+    own ``require_flags`` is read by scene_entity_gating, which takes text as one flag.)"""
+    if isinstance(value, str):
+        value = value.replace(";", ",").split(",")
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [name for entry in value if (name := str(entry or "").strip())]
+
+
+def payload_matches(wanted: dict[str, Any], payload: dict[str, Any]) -> bool:
+    """Whether an event's payload has every value an event filter asks for (an empty filter asks for none)."""
+    return all(payload.get(key) == value for key, value in wanted.items())
+
+
+def try_rumble(window: BehaviourWindow, intensity: float, duration_s: float) -> None:
+    """Shake the pad, if there is one: a pad that fails is no reason to stop the game."""
+    manager = getattr(window.input_controller, "manager", None)
+    rumble = getattr(manager, "rumble", None)
+    if callable(rumble):
+        try:
+            rumble(float(intensity), float(duration_s), 0)
+        except Exception:
+            return
+
+
+def play_blocked(window: BehaviourWindow) -> bool:
+    """Whether combat waits: paused, game over, a conversation showing or input locked (a cutscene: SequencePlayer locks
+    input by default)."""
+    if window.paused or window.game_over:
+        return True
+    is_dialogue = window.is_dialogue_active
+    if callable(is_dialogue) and is_dialogue():
+        return True
+    locked = window.is_input_locked
+    return bool(callable(locked) and locked() is True)
+
+
+def scene_sprites(window: BehaviourWindow) -> list[Any]:
+    """Every object in the room."""
+    scene = window.scene_controller
+    getter = getattr(scene, "get_all_entities", None)
+    if callable(getter):
+        return list(getter())
+    sprites = getattr(scene, "all_sprites", None)
+    return [] if sprites is None else list(sprites)
+
+
+def chased_id(sprite: Any) -> str:
+    """How ChaseTarget and PatrolChase name a target: its authored id, else its name."""
+    data = getattr(sprite, "mesh_entity_data", None)
+    if isinstance(data, dict):
+        raw = data.get("id") or data.get("entity_id")
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    raw = getattr(sprite, "mesh_name", None)
+    return str(raw).strip() if raw is not None else ""
+
+
+def path_grid(window: BehaviourWindow) -> NavGrid | None:
+    """The room's walkable grid, or None when it has no tilemap to make one from."""
+    getter = getattr(window.scene_controller, "get_nav_grid", None)
+    grid = getter() if callable(getter) else None
+    if isinstance(grid, NavGrid) or all(callable(getattr(grid, name, None)) for name in ("world_to_tile", "tile_center_world")):
+        return cast(NavGrid, grid)
+    return None

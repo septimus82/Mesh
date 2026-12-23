@@ -332,4 +332,5 @@ The file format is a flat mapping of `action_id` -> `shortcut` string.
 Set a shortcut to `""` (empty) to unbind it.
 See `docs/keymap.example.json` for a starter template.
 The key-binding panel's "Apply & Save" writes the same file as a list of rows; the editor reads both.
-On editor init, unknown action ids and shortcut conflicts are logged once.
+On editor init, unknown action ids and shortcut conflicts are logged once. So is a file the editor can't read, which it
+never writes over: "Apply & Save" then says what is wrong and in which line.

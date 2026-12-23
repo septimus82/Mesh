@@ -64,3 +64,18 @@ def test_a_finding_is_one_line_and_says_where(module: object) -> None:
 def test_a_finding_in_a_file_being_read_names_the_file() -> None:
     found = io._diagnostic(level=DiagnosticLevel.ERROR, code="C", message="cut off", file_label="slot.json")
     assert found.context == {"file": "slot.json", "pointer": "$"}
+
+
+def test_what_a_player_is_told_when_a_save_fails() -> None:
+    """The slots' hints are shown in the game ("Couldn't save the game: ..."), so their words are pinned; so are the other
+    saver's, which the log and the diagnostics show."""
+    assert save_manager._SAVE_HINTS == {
+        "SAVE_IO_PERMISSION": "Check write permissions for the save directory.",
+        "SAVE_SERIALIZE_FAILED": "The save payload is invalid. Retry after restarting the scene.",
+        "SAVE_WRITE_FAILED": "Retry saving after checking disk space and write permissions.",
+    }
+    assert savegame._SAVE_HINTS == {
+        "SAVE_IO_PERMISSION": "Check write permissions for the target save location.",
+        "SAVE_SERIALIZE_FAILED": "The save payload is invalid and could not be serialized.",
+        "SAVE_WRITE_FAILED": "Retry after checking disk space and permissions.",
+    }

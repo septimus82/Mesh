@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Protocol
 
 from .battle_model import BattleSprite, BattleSpriteClip, BattleStats, Move, MoveStatusInflict, Species, TypeChart
 from .battle_terms import DEFAULT_BATTLE_TERMS, BattleTerms
@@ -682,6 +682,21 @@ def load_battle_terms(data_dir: Path | str | None = None) -> tuple[BattleTerms, 
         return DEFAULT_BATTLE_TERMS, read_result
     terms, parse_result = parse_battle_terms(payload, source=str(path))
     return terms, _merge_results(read_result, parse_result)
+
+
+class BattleTermsWindow(Protocol):
+    """What ``battle_terms_of`` uses of a GameWindow: where the battle labels are kept once read."""
+
+    battle_terms: Any
+
+
+def battle_terms_of(window: BattleTermsWindow, data_dir: Path | str | None) -> Any:
+    """The window's battle labels, read from the project's file the first time (the defaults when it can't be read)."""
+    kept = getattr(window, "battle_terms", None)
+    if kept is None:
+        kept, _result = load_battle_terms(data_dir)
+        window.battle_terms = kept
+    return kept
 
 
 def load_monster_catalog(data_dir: Path | str | None = None) -> tuple[MonsterCatalog | None, ValidationResult]:
