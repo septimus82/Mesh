@@ -46,7 +46,7 @@ def only_scenes_git_tracks(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def test_the_committed_pages_are_what_their_generator_writes(command: str, only_scenes_git_tracks: list[str],
                                                              monkeypatch: pytest.MonkeyPatch,
                                                              capsys: pytest.CaptureFixture[str]) -> None:
-    """docs/generated/ (but mypy_island.md, a page written by hand) and docs/{behaviours,input,console,scenes}.md: nothing
+    """docs/generated/ and docs/{behaviours,input,console,scenes}.md: nothing
     else compared them, and five had gone stale (TD4 H5). A page edited by hand differs from its generator too: change the
     generator's text."""
     monkeypatch.chdir(REPO)
