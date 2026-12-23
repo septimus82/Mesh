@@ -11,6 +11,7 @@ from engine.scene_serializer import compact_scene_payload
 from engine.swallowed_exceptions import _log_swallow
 from engine.tilemap_brush import apply_brush, validate_brush
 from engine.tilemap_flood_fill import FloodFillMaxTilesExceeded, apply_flood_fill, flood_fill_indices
+from engine.tooling_runtime.scene_tilemap import map_file_pair, migrate_legacy_layers, resolve_dims
 
 
 class BrushLoader:
@@ -56,33 +57,9 @@ def _tilemap_validate_scene_payload(
     width: int | None = tilemap.get("width") if isinstance(tilemap.get("width"), int) else None
     height: int | None = tilemap.get("height") if isinstance(tilemap.get("height"), int) else None
     if width is None or height is None or width <= 0 or height <= 0:
-        map_path_value = tilemap.get("resolved_path") or tilemap.get("path")
-        if isinstance(map_path_value, str) and map_path_value.strip():
-            raw_map_path = map_path_value.strip()
-            candidate_path = Path(raw_map_path)
-            map_candidates: list[Path] = []
-            if candidate_path.is_absolute():
-                map_candidates.append(candidate_path)
-            else:
-                map_candidates.append((scene_path.parent / candidate_path).resolve())
-                map_candidates.append((Path.cwd() / candidate_path).resolve())
-
-            chosen_map_path = map_candidates[-1] if map_candidates else candidate_path
-            for candidate in map_candidates:
-                if candidate.exists():
-                    chosen_map_path = candidate
-                    break
-
-            try:
-                tiled = json.loads(chosen_map_path.read_text(encoding="utf-8"))
-                width_val = int(tiled.get("width", 0))
-                height_val = int(tiled.get("height", 0))
-                if width_val > 0 and height_val > 0:
-                    width = width_val
-                    height = height_val
-            except Exception:
-                _log_swallow("TILE-015", "mesh_cli/scene/tilemap.py pass-only blanket swallow")
-                pass
+        from_map = map_file_pair(scene_path, tilemap, "width", "height")
+        if from_map is not None:
+            width, height = from_map
 
     if width is None or height is None or width <= 0 or height <= 0:
         return normalized_scene_path, [(normalized_scene_path, "", "dims", "cannot determine tilemap width/height")]
@@ -228,7 +205,7 @@ def _handle_scene_tilemap_add_layer(args: argparse.Namespace) -> int:
         print(f"[Mesh][CLI] Error: tilemap must be an object: {scene_path}")
         return 1
 
-    _scene_tilemap_maybe_migrate_layers(tilemap)
+    migrate_legacy_layers(tilemap)
 
     layers = tilemap.get("tile_layers")
     if layers is None:
@@ -699,12 +676,12 @@ def _handle_scene_tilemap_fill_rect(args: argparse.Namespace) -> int:
         print("[Mesh][CLI] Error: tilemap missing")
         return 1
 
-    dims = _tilemap_resolve_dims_for_edit(scene_path_display=scene_path, scene_path=resolved, tilemap=tilemap)
+    dims = resolve_dims(scene_path_display=scene_path, scene_path=resolved, tilemap=tilemap)
     if dims is None:
         return 1
     width, height = dims
 
-    _scene_tilemap_maybe_migrate_layers(tilemap)
+    migrate_legacy_layers(tilemap)
     layers = tilemap.get("tile_layers", [])
 
     layer = next((L for L in layers if isinstance(L, dict) and L.get("id") == layer_id), None)
@@ -770,12 +747,12 @@ def _handle_scene_tilemap_paint(args: argparse.Namespace) -> int:
         print("[Mesh][CLI] Error: tilemap missing")
         return 1
 
-    dims = _tilemap_resolve_dims_for_edit(scene_path_display=scene_path, scene_path=resolved, tilemap=tilemap)
+    dims = resolve_dims(scene_path_display=scene_path, scene_path=resolved, tilemap=tilemap)
     if dims is None:
         return 1
     width, height = dims
 
-    _scene_tilemap_maybe_migrate_layers(tilemap)
+    migrate_legacy_layers(tilemap)
     layers = tilemap.get("tile_layers", [])
 
     layer = next((L for L in layers if isinstance(L, dict) and L.get("id") == layer_id), None)
@@ -869,150 +846,6 @@ def _handle_scene_tilemap_brush(args: argparse.Namespace) -> int:
     compacted = compact_scene_payload(data)
     write_json_atomic(resolved, compacted, indent=2, sort_keys=False, trailing_newline=True)
     return 0
-
-
-def _scene_tilemap_maybe_migrate_layers(tilemap: dict) -> None:
-    if "tile_layers" in tilemap:
-        return
-    legacy = tilemap.get("layers")
-    if legacy is None:
-        tilemap["tile_layers"] = []
-        return
-
-    def iter_legacy_layers(raw: Any) -> list[dict]:
-        out: list[dict] = []
-        if isinstance(raw, dict):
-            for name, cfg in raw.items():
-                if not isinstance(name, str) or not name.strip() or not isinstance(cfg, dict):
-                    continue
-                out.append({"name": name.strip(), **cfg})
-        elif isinstance(raw, list):
-            for entry in raw:
-                if isinstance(entry, dict):
-                    out.append(entry)
-        return out
-
-    def parse_legacy_z(value: Any) -> int:
-        if isinstance(value, int):
-            return int(value)
-        text = str(value or "").strip().lower()
-        if text == "foreground":
-            return 100
-        return -100
-
-    migrated: list[dict[str, Any]] = []
-    for entry in iter_legacy_layers(legacy):
-        name = entry.get("name")
-        if not isinstance(name, str) or not name.strip():
-            continue
-        migrated.append(
-            {
-                "id": name.strip(),
-                "z": parse_legacy_z(entry.get("z", "background")),
-                "parallax": float(entry.get("parallax", 1.0)),
-                "draw": bool(entry.get("draw", True)),
-                "collision": bool(entry.get("collision", False)),
-            }
-        )
-    tilemap["tile_layers"] = migrated
-
-
-def _tilemap_resolve_dims_for_edit(
-    *,
-    scene_path_display: str,
-    scene_path: Path,
-    tilemap: dict,
-) -> tuple[int, int] | None:
-    map_path_value = tilemap.get("resolved_path") or tilemap.get("path")
-    if isinstance(map_path_value, str) and map_path_value.strip():
-        raw_map_path = map_path_value.strip()
-        candidate_path = Path(raw_map_path)
-        map_candidates: list[Path] = []
-        if candidate_path.is_absolute():
-            map_candidates.append(candidate_path)
-        else:
-            map_candidates.append((scene_path.parent / candidate_path).resolve())
-            map_candidates.append((Path.cwd() / candidate_path).resolve())
-
-        chosen_map_path = map_candidates[-1] if map_candidates else candidate_path
-        for candidate in map_candidates:
-            if candidate.exists():
-                chosen_map_path = candidate
-                break
-
-        try:
-            tiled = json.loads(chosen_map_path.read_text(encoding="utf-8"))
-            w = int(tiled.get("width", 0))
-            h = int(tiled.get("height", 0))
-            if w > 0 and h > 0:
-                return w, h
-        except Exception:
-            _log_swallow("TILE-002", "mesh_cli/scene/tilemap.py pass-only blanket swallow")
-            pass
-
-    w_value = tilemap.get("width")
-    h_value = tilemap.get("height")
-    if w_value is None or h_value is None:
-        print(f"[Mesh][CLI] Error: cannot determine tilemap dimensions for {scene_path_display}")
-        print("[Mesh][CLI] Provide a valid tilemap.path (with width/height) or scene.tilemap.width/height.")
-        return None
-    try:
-        w = int(w_value)
-        h = int(h_value)
-    except Exception:
-        _log_swallow("TILE-012", f"cannot determine tilemap dims for {scene_path_display}", once=False)
-        print(f"[Mesh][CLI] Error: cannot determine tilemap dimensions for {scene_path_display}")
-        print("[Mesh][CLI] Provide a valid tilemap.path (with width/height) or scene.tilemap.width/height.")
-        return None
-    if w <= 0 or h <= 0:
-        print(f"[Mesh][CLI] Error: invalid tilemap.width/height for {scene_path_display}: {w}x{h}")
-        return None
-    return w, h
-
-
-def _tilemap_try_resolve_tile_size_for_stamp(
-    *,
-    scene_path: Path,
-    tilemap: dict,
-) -> tuple[int, int] | None:
-    tw_scene = tilemap.get("tilewidth")
-    th_scene = tilemap.get("tileheight")
-    if isinstance(tw_scene, int) and isinstance(th_scene, int) and int(tw_scene) > 0 and int(th_scene) > 0:
-        return int(tw_scene), int(th_scene)
-
-    map_path_value = tilemap.get("resolved_path") or tilemap.get("path")
-    if not isinstance(map_path_value, str) or not map_path_value.strip():
-        return None
-
-    raw_map_path = map_path_value.strip()
-    candidate_path = Path(raw_map_path)
-    map_candidates: list[Path] = []
-    if candidate_path.is_absolute():
-        map_candidates.append(candidate_path)
-    else:
-        map_candidates.append((scene_path.parent / candidate_path).resolve())
-        map_candidates.append((Path.cwd() / candidate_path).resolve())
-
-    chosen_map_path = map_candidates[-1] if map_candidates else candidate_path
-    for candidate in map_candidates:
-        if candidate.exists():
-            chosen_map_path = candidate
-            break
-
-    try:
-        tiled = json.loads(chosen_map_path.read_text(encoding="utf-8"))
-    except Exception:
-        _log_swallow("TILE-013", f"tile size: failed to parse map: {chosen_map_path}")
-        return None
-    try:
-        tw = int(tiled.get("tilewidth", 0))
-        th = int(tiled.get("tileheight", 0))
-    except Exception:
-        _log_swallow("TILE-014", f"tile size: int conversion failed for map: {chosen_map_path}")
-        return None
-    if tw > 0 and th > 0:
-        return tw, th
-    return None
 
 
 def _handle_tilemap_validate(args: argparse.Namespace) -> int:
