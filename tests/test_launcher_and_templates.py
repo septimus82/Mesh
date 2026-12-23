@@ -163,8 +163,8 @@ def test_a_new_log_keeps_the_last_runs_log(tmp_path) -> None:
 
 
 def test_a_studio_crash_names_its_log_when_started_from_the_launcher(monkeypatch, tmp_path) -> None:
-    import engine.launcher  # noqa: PLC0415
     import engine.optional_arcade  # noqa: PLC0415
+    import engine.startup_errors  # noqa: PLC0415
     from engine.game import GameWindow  # noqa: PLC0415
 
     def boom() -> None:
@@ -172,7 +172,7 @@ def test_a_studio_crash_names_its_log_when_started_from_the_launcher(monkeypatch
 
     shown: list[tuple[str, str]] = []
     monkeypatch.setattr(engine.optional_arcade.arcade, "run", boom)
-    monkeypatch.setattr(engine.launcher, "show_crash", lambda what, log: shown.append((what, str(log))))
+    monkeypatch.setattr(engine.startup_errors, "show_crash", lambda what, log: shown.append((what, str(log))))
     monkeypatch.setenv("MESH_CRASH_LOG", str(tmp_path / "studio.log"))
     with pytest.raises(SystemExit):
         GameWindow.run(None)  # type: ignore[arg-type]
