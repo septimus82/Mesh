@@ -34,6 +34,8 @@ from typing import Any
 
 from PIL import Image
 
+from engine.hd2d.placement import matmul
+
 GL_NEAREST, GL_CLAMP_TO_EDGE = 9728, 33071
 GL_REPEAT, GL_MIRRORED_REPEAT = 10497, 33648
 WRAP_MODES = (GL_REPEAT, GL_CLAMP_TO_EDGE, GL_MIRRORED_REPEAT)  # glTF's sampler wrapS / wrapT (OpenGL's values)
@@ -115,10 +117,6 @@ class Model:
                     lo[k], hi[k] = min(chain((lo[k],), column)), max(chain((hi[k],), column))
             self._bounds = (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])
         return self._bounds
-
-
-def _mul(a: Matrix, b: Matrix) -> Matrix:
-    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
 
 
 def _node_matrix(node: dict) -> Matrix:
@@ -473,7 +471,7 @@ def _load_glb(path: str | Path, data: bytes | None = None) -> Model:
         if depth > 64:
             raise reader.fail("node hierarchy too deep (a cycle?)")
         node = doc["nodes"][index]
-        world = _mul(parent, _node_matrix(node))
+        world = matmul(parent, _node_matrix(node))
         kind = (node.get("extras") or {}).get("mesh_collision") if isinstance(node.get("extras"), dict) else None
         if kind is not None and "mesh" in node:
             model.colliders.append(_collider(reader, doc, node, index, world, kind))
