@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 from engine.encounter_cost import encounter_tier, get_effective_encounter_cost
 from engine.encounter_sets import get_theme_manager
-from engine.encounter_spawns import encounter_rules, resolve_budgeted_spawns, room_encounter
+from engine.encounter_spawns import encounter_rules, group_budget, resolve_budgeted_spawns, room_encounter
 from engine.path_norm import normalize_scene_path
 from engine.prefabs import get_prefab_manager
 from engine.scene_loader import SceneLoader
@@ -275,19 +275,11 @@ def _extract_stats(scene_data: Dict[str, Any], path: str, difficulty: str, contr
     # Fill in budget info from settings
     base_budget = float(rules.budget or 0.0)
 
-    # We need to calculate the effective budget per group to report it accurately
-    # This logic duplicates some of _resolve_budgeted_spawns but is needed for reporting
-    # unless we capture it during resolution.
-    # For now, we'll just report the configured budgets.
-    group_budgets = settings.get("encounter_group_budgets", {})
-
-    # Update group objects with configured budgets
-    # Note: This doesn't account for the multiplier!
+    # Each group's configured budget, as the game counts it but before the boss reserve comes off.
     multiplier = controller.window.engine_config.encounter_budget_profiles.get(difficulty, 1.0)
 
     for g_id, g_report in groups.items():
-        raw_budget = group_budgets.get(g_id, base_budget)
-        g_report.budget = float(raw_budget) * multiplier
+        g_report.budget = group_budget(settings, rules, g_id) * multiplier
         if g_report.cost > 0.0:
             g_report.mini_boss_cost_share = g_report.mini_boss_cost / g_report.cost
             g_report.elite_cost_share = g_report.elite_cost / g_report.cost

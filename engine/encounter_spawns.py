@@ -60,6 +60,20 @@ def encounter_rules(settings: Mapping[str, Any], find_preset: Callable[[str], di
     )
 
 
+def budget_multiplier(settings: Mapping[str, Any], profiles: Callable[[], Mapping[str, float] | None]) -> float:
+    """What the room's budgets are multiplied by: its profile's number in the config's table, else 1."""
+    profile = settings.get("encounter_budget_profile")
+    return (profiles() or {}).get(profile, 1.0) if profile else 1.0
+
+
+def group_budget(settings: Mapping[str, Any], rules: EncounterRules, group: str) -> float:
+    """The group's own budget, else the room's, before the multiplier and the boss reserve."""
+    own = settings.get("encounter_group_budgets", {}).get(group)
+    if own is None:
+        own = rules.budget if rules.budget is not None else 0.0
+    return float(own)
+
+
 def _text(value: Any) -> str | None:
     return value.strip() or None if isinstance(value, str) else None
 
@@ -148,13 +162,12 @@ def resolve_budgeted_spawns(
     is removed (each group gets at least one). ``profiles``: the config's budget multiplier per difficulty."""
     settings = scene_data.get("settings", {})
     rules = encounter_rules(settings, find_preset)
-    group_budgets = settings.get("encounter_group_budgets", {})
-    if rules.budget is None and not group_budgets:
+    if rules.budget is None and not settings.get("encounter_group_budgets", {}):
         resolve_legacy_spawns(scene_data, encounter_set, theme, scene_path=scene_path)
         return
 
     profile = settings.get("encounter_budget_profile")
-    multiplier = (profiles() or {}).get(profile, 1.0) if profile else 1.0
+    multiplier = budget_multiplier(settings, profiles)
     boss_reserve = float(rules.boss_reserve or 0.0)
     group_elite_caps = settings.get("encounter_group_elite_caps", {})
     group_allow_elites = settings.get("encounter_group_allow_elites", {})
@@ -176,12 +189,7 @@ def resolve_budgeted_spawns(
     for group in groups:
         rng.shuffle(spots[group])
 
-    budgets: dict[str, float] = {}
-    for group in groups:
-        own_budget = group_budgets.get(group)
-        if own_budget is None:
-            own_budget = rules.budget if rules.budget is not None else 0.0
-        budgets[group] = float(own_budget) * multiplier
+    budgets = {group: group_budget(settings, rules, group) * multiplier for group in groups}
     if boss_reserve > 0:
         target = "boss_guard" if "boss_guard" in spots else "default"
         if target in budgets:
