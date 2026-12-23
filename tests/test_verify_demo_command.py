@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import engine.tooling_runtime.verify_demo as runtime_verify_demo
-from engine.tooling.verify_demo import build_verify_demo_pytest_cmd, run_verify_demo
+from engine.tooling_runtime.verify_demo import build_verify_demo_pytest_cmd, run_verify_demo
 
 pytestmark = [pytest.mark.fast]
 
@@ -20,7 +20,7 @@ def test_verify_demo_builds_deterministic_pytest_cmd(monkeypatch) -> None:
         captured["cwd"] = cwd
         return MagicMock(returncode=0)
 
-    monkeypatch.setattr("engine.tooling.verify_demo.subprocess.run", _fake_run)
+    monkeypatch.setattr("engine.tooling_runtime.verify_demo.subprocess.run", _fake_run)
 
     rc = run_verify_demo()
     assert rc == 0
@@ -38,7 +38,7 @@ def test_verify_demo_appends_pytest_passthrough_args(monkeypatch) -> None:
         captured["cwd"] = cwd
         return MagicMock(returncode=0)
 
-    monkeypatch.setattr("engine.tooling.verify_demo.subprocess.run", _fake_run)
+    monkeypatch.setattr("engine.tooling_runtime.verify_demo.subprocess.run", _fake_run)
 
     extra = ["--maxfail=1"]
     rc = run_verify_demo(extra)
@@ -60,7 +60,7 @@ def test_verify_demo_uses_artifacts_scoped_pytest_scratch_when_log_path_provided
         captured["cwd"] = cwd
         return MagicMock(returncode=0)
 
-    monkeypatch.setattr("engine.tooling.verify_demo.subprocess.run", _fake_run)
+    monkeypatch.setattr("engine.tooling_runtime.verify_demo.subprocess.run", _fake_run)
 
     artifacts_dir = tmp_path / "artifacts"
     log_path = artifacts_dir / "verify_demo.log"
@@ -94,7 +94,7 @@ def test_verify_demo_run_paths_are_distinct_across_back_to_back_runs(monkeypatch
         captured.append(list(cmd))
         return MagicMock(returncode=0)
 
-    monkeypatch.setattr("engine.tooling.verify_demo.subprocess.run", _fake_run)
+    monkeypatch.setattr("engine.tooling_runtime.verify_demo.subprocess.run", _fake_run)
 
     scratch_dir = tmp_path / "artifacts" / "verify_demo_pytest"
     assert run_verify_demo(capture_output=True, quiet=True, scratch_dir=scratch_dir) == 0
@@ -115,7 +115,7 @@ def test_verify_demo_success_does_not_require_or_create_shared_tests_temp_dirs(m
     def _fake_run(cmd, capture_output=False, text=False, cwd=None):  # noqa: ARG001
         return MagicMock(returncode=0)
 
-    monkeypatch.setattr("engine.tooling.verify_demo.subprocess.run", _fake_run)
+    monkeypatch.setattr("engine.tooling_runtime.verify_demo.subprocess.run", _fake_run)
 
     shared_dirs = [
         tmp_path / "tests" / "temp_trend",
@@ -138,7 +138,7 @@ def test_verify_demo_strict_guard_rejects_selection_changing_flags(monkeypatch, 
 
     # Should fail before attempting to spawn pytest.
     monkeypatch.setattr(
-        "engine.tooling.verify_demo.subprocess.run",
+        "engine.tooling_runtime.verify_demo.subprocess.run",
         lambda *a, **k: MagicMock(returncode=0),
     )
 
@@ -172,7 +172,7 @@ def test_verify_demo_too_long_basetemp_gets_a_short_folder_unique_to_each_run(mo
                      "pointer": pointer.read_text(encoding="utf-8").strip() if pointer.exists() else None})
         return MagicMock(returncode=0)
 
-    monkeypatch.setattr("engine.tooling.verify_demo.subprocess.run", _fake_run)
+    monkeypatch.setattr("engine.tooling_runtime.verify_demo.subprocess.run", _fake_run)
     scratch_dir = tmp_path / "artifacts" / "verify_demo_pytest"
     assert run_verify_demo(capture_output=True, quiet=True, scratch_dir=scratch_dir) == 0
     assert run_verify_demo(capture_output=True, quiet=True, scratch_dir=scratch_dir) == 0
@@ -205,7 +205,7 @@ def test_verify_demo_failed_run_keeps_its_short_basetemp_and_reports_it_redacted
     monkeypatch.setenv("MESH_CI_SEED", "123")
     for name in ("PYTHONPATH", "PYTHONHOME", "PYTEST_ADDOPTS", "MESH_REPO_ROOT"):  # (paths and free-form options)
         monkeypatch.setenv(name, f"C:/Users/someone-private/{name}-value")
-    monkeypatch.setattr("engine.tooling.verify_demo.subprocess.run",
+    monkeypatch.setattr("engine.tooling_runtime.verify_demo.subprocess.run",
                         lambda *a, **k: MagicMock(returncode=1, stdout="1 failed", stderr=""))
     artifacts_dir = tmp_path / "artifacts"
     assert run_verify_demo(capture_output=True, quiet=True, log_path=artifacts_dir / "verify_demo.log") == 1

@@ -3,8 +3,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, List
 
 import engine.optional_arcade as optional_arcade
+from engine.editor.editor_commands_registry import get_all_commands
 from engine.editor.find_everything_model import build_find_items
-from engine.editor_commands import get_all_commands
 from engine.editor_entity_ops import list_entities
 from engine.scene_index import build_scene_rows
 from engine.swallowed_exceptions import _log_swallow

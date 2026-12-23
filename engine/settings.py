@@ -153,7 +153,7 @@ def apply_settings(window: Any, settings: SettingsV1) -> None:
     if optional_arcade.arcade is None:
         return
     try:
-        from engine.input_bindings import snapshot_bindings
+        from engine.input_runtime.bindings import snapshot_bindings
 
         snapshot = snapshot_bindings(manager, arcade_module=optional_arcade.arcade)
         if cfg is not None:

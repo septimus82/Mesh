@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 import engine.optional_arcade as optional_arcade
 
-from ..input_bindings import known_actions, snapshot_bindings
+from ..input_runtime.bindings import known_actions, snapshot_bindings
 from ..logging_tools import get_logger
 from ..save_manager import OLDER_SAVES
 from ..ui_element import UIElement

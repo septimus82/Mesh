@@ -1,6 +1,7 @@
 import fnmatch
 import importlib.abc
 import inspect
+import itertools
 import os
 import sys
 from unittest.mock import MagicMock, patch
@@ -224,6 +225,18 @@ def _private_recent_projects(tmp_path_factory, pytestconfig):
     for key in added:
         os.environ.pop(key, None)
     os.environ.update(replaced)
+
+
+_save_folders = itertools.count(1)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _saves_of_its_own_per_module(tmp_path_factory, _private_recent_projects):
+    # Each test module saves to a folder of its own (made when something is saved): one shared by the session, or
+    # inherited from the shell, still held another module's saves, and the title menu offered Continue for them.
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("MESH_SAVE_DIR", str(tmp_path_factory.getbasetemp() / "module_saves" / str(next(_save_folders))))
+        yield
 
 
 @pytest.fixture(scope="session", autouse=True)

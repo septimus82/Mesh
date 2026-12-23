@@ -53,10 +53,10 @@ def test_verify_all_help_text_is_stable() -> None:
 
 
 def test_verify_demo_output_is_stable(monkeypatch, capsys) -> None:
-    import engine.tooling.verify_demo
+    import engine.tooling_runtime.verify_demo
     import mesh_cli
 
-    monkeypatch.setattr(engine.tooling.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
+    monkeypatch.setattr(engine.tooling_runtime.verify_demo, "run_verify_demo", lambda *_a, **_k: 0)
 
     rc = mesh_cli.main(["verify-demo"])
     assert rc == 0

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from engine.editor_commands import Command, filter_commands, get_all_commands
+from engine.editor.editor_commands_registry import Command, filter_commands, get_all_commands
 from engine.ui import format_command_palette_overlay_lines
 from engine.ui_overlays.providers import editor_command_palette_provider
 
@@ -49,9 +49,9 @@ def _palette_payload(hotkey_hint: str | None) -> dict[str, object]:
 
 
 def _provider_payload(monkeypatch: pytest.MonkeyPatch, command: Command) -> dict[str, object]:
-    monkeypatch.setattr("engine.editor_commands.get_all_commands", lambda _window: [command])
-    monkeypatch.setattr("engine.editor_commands.filter_commands", lambda commands, _query, focus_target=None: list(commands))
-    monkeypatch.setattr("engine.editor_commands.get_palette_focus_target", lambda _window: None)
+    monkeypatch.setattr("engine.editor.editor_commands_registry.get_all_commands", lambda _window: [command])
+    monkeypatch.setattr("engine.editor.editor_commands_registry.filter_commands", lambda commands, _query, focus_target=None: list(commands))
+    monkeypatch.setattr("engine.editor.editor_commands_registry.get_palette_focus_target", lambda _window: None)
     monkeypatch.setattr("engine.editor.editor_panels_query.panels_is_open", lambda _editor, _panel: True)
     window = SimpleNamespace(
         editor_controller=SimpleNamespace(

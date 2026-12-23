@@ -71,14 +71,15 @@ from engine.log_once import log_once_with_counter
 from engine.swallowed_exceptions import _log_swallow
 
 from .actions import dispatch_action
-from .input_runtime import capture as input_capture
+from .input_runtime import capture_models
+from .input_runtime import capture_runtime as input_capture
 from .input_runtime import dispatch as input_dispatch
 from .logging_tools import get_logger
 
 logger = logging.getLogger(__name__)
 _stderr_logger = get_logger(__name__)
 from .input import InputManager
-from .input_bindings import ACTION_SHOW_CHARACTER, apply_config_bindings, known_actions, snapshot_bindings
+from .input_runtime.bindings import ACTION_SHOW_CHARACTER, apply_config_bindings, known_actions, snapshot_bindings
 
 if TYPE_CHECKING:
     from .game import GameWindow
@@ -232,8 +233,8 @@ def map_gamepad_state(
     source_active = bool(actions_down)
     return actions_down, axis_values, source_active
 
-ACTIONS_ALLOWED_WHEN_BLOCKED = input_capture.ACTIONS_ALLOWED_WHEN_BLOCKED
-GAMEPLAY_ACTIONS = input_capture.GAMEPLAY_ACTIONS
+ACTIONS_ALLOWED_WHEN_BLOCKED = capture_models.ACTIONS_ALLOWED_WHEN_BLOCKED
+GAMEPLAY_ACTIONS = capture_models.GAMEPLAY_ACTIONS
 
 
 class InputController:
