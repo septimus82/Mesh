@@ -257,3 +257,44 @@ def test_trends_update_reads_pytest_fast_budget_metrics_when_present(
     assert isinstance(row, dict)
     assert row.get("pytest_fast_ms") == 11234
     assert row.get("pytest_fast_threshold_ms") == 25000
+
+
+def _history(entries: int) -> str:
+    return json.dumps({"schema_version": 1, "entries": [{"week": n} for n in range(entries)]})
+
+
+def _update(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, history: bytes) -> tuple[int, Path]:
+    import mesh_cli.trends_update as trends
+
+    repo = _make_repo(tmp_path)
+    artifacts = _make_artifacts(repo)
+    monkeypatch.setattr(trends, "_repo_root_from_module", lambda: repo)
+    trend = repo / "trends.json"
+    trend.write_bytes(history)
+    return trends.main(["--artifacts", str(artifacts), "--trend-file", str(trend)]), trend
+
+
+@pytest.mark.parametrize(
+    ("damaged", "says"),
+    [
+        (_history(5)[:-3].encode(), "isn't valid JSON"),
+        (_history(5).replace("week", "wéek").encode("latin-1"), "isn't UTF-8 text"),
+        (b"[]", "isn't a JSON object"),
+        (b'{"entries": 5}', "isn't a list"),
+    ],
+    ids=["cut off", "not UTF-8", "a list", "entries that are no list"],
+)
+def test_a_damaged_history_is_left_as_it_is_and_named(
+    damaged: bytes, says: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It was read as empty and written over with the new entry alone (TD4 X-b)."""
+    code, trend = _update(tmp_path, monkeypatch, damaged)
+    out = capsys.readouterr().out
+    assert trend.read_bytes() == damaged
+    assert code == 0 and "warning: update failed" in out and trend.name in out and says in out
+
+
+def test_a_history_with_a_bom_keeps_its_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code, trend = _update(tmp_path, monkeypatch, b"\xef\xbb\xbf" + _history(5).encode())
+    entries = json.loads(trend.read_text(encoding="utf-8"))["entries"]
+    assert (code, len(entries), entries[:5]) == (0, 6, [{"week": n} for n in range(5)])
