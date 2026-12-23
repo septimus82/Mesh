@@ -16,7 +16,7 @@ from ...index_build import build_scene_index_from_sprites
 from .. import entity_ops_geometry as _geometry_helpers
 
 if TYPE_CHECKING:
-    from ....scene_controller import SceneController
+    from ....scene_controller_core import SceneController
 
 def _sorted_dedup_ids(raw_ids: list[str] | None) -> list[str]:
     """Return sorted, deduplicated, stripped, non-empty entity IDs."""
@@ -97,7 +97,7 @@ def get_authored_scene_payload(controller: "SceneController") -> Dict[str, Any]:
     payload = getattr(controller, "_loaded_scene_source_data", None)
     if isinstance(payload, dict):
         return payload
-    public_mod = sys.modules.get("engine.scene_runtime.authoring.entity_ops")
+    public_mod = sys.modules.get("engine.scene_runtime.authoring.entity_ops_core")
     if public_mod is not None:
         hook = getattr(public_mod, "get_authored_scene_payload", None)
         if callable(hook) and hook is not get_authored_scene_payload:
@@ -128,7 +128,7 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
     if not isinstance(authored_payload, dict):
         return False
     if not hasattr(controller, "_loaded_scene_source_data"):
-        public_mod = sys.modules.get("engine.scene_runtime.authoring.entity_ops")
+        public_mod = sys.modules.get("engine.scene_runtime.authoring.entity_ops_core")
         if public_mod is not None:
             hook = getattr(public_mod, "debug_apply_authored_scene_payload", None)
             if callable(hook) and hook is not debug_apply_authored_scene_payload:

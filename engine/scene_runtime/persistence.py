@@ -10,7 +10,7 @@ from engine.swallowed_exceptions import _log_swallow
 logger = get_logger(__name__)
 
 if TYPE_CHECKING:
-    from ..scene_controller import SceneController
+    from ..scene_controller_core import SceneController
 
 
 def build_scene_snapshot(controller: SceneController, compact: bool = False) -> Dict[str, Any]:
