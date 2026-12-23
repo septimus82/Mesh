@@ -7,7 +7,7 @@ def test_selection_config_scene_transition_target_scene_pick_prompt(monkeypatch,
     from engine.command_palette import build_default_commands
     from engine.entity_select_mode import EntitySelectState
     from engine.palette_mode import get_state
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     palette = get_state()
     original_enabled = bool(palette.enabled)

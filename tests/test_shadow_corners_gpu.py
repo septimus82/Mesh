@@ -41,10 +41,11 @@ SCENES = {  # lamps, rectangle walls
 def bench():
     from shadow_bench import Bench
 
-    os.environ.pop("MESH_SHADOWS_RENDERER", None)
-    b = Bench()
-    yield b
-    b.close()
+    with pytest.MonkeyPatch.context() as env:
+        env.delenv("MESH_SHADOWS_RENDERER", raising=False)
+        b = Bench()
+        yield b
+        b.close()
 
 
 def _wrong(bench, lamps, rects, preset: str) -> tuple[int, int]:

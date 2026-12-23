@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock
 
 import engine.optional_arcade as optional_arcade
-from engine.scene_controller import SceneController
+from engine.scene_controller_core import SceneController
 
 
 def test_arcade_window_harness_guard(mock_arcade_window, mock_arcade_background):

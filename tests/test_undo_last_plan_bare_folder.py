@@ -40,7 +40,7 @@ def test_undo_in_a_bare_folder_refuses_the_file_of_a_project_studio_holds(tmp_pa
     nested = bare / "scenes" / "sub"
     (nested / "config.json").write_text("{}", encoding="utf-8")  # the folder becomes a project ...
     studio = subprocess.Popen([sys.executable, "-c", (
-        "import sys, time; sys.path.insert(0, sys.argv[1]); from engine.editor import project_ownership as o; "
+        "import sys, time; sys.path.insert(0, sys.argv[1]); from engine import project_ownership as o; "
         "h = o.acquire(sys.argv[2], o.STUDIO); print('held', flush=True); time.sleep(120)"), str(REPO), str(nested)],
         stdout=subprocess.PIPE, text=True)  # ... that Mesh Studio holds, in another process
     try:

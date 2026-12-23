@@ -5,7 +5,7 @@ import pytest
 
 from engine.behaviours.scene_exit import SceneExit
 from engine.events import MeshEventBus
-from engine.scene_controller import SceneController
+from engine.scene_controller_core import SceneController
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
 

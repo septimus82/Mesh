@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from engine import json_io
+from engine.tooling.metadata import argument_required
 
 
 def _type_label(type_: object) -> str | None:
@@ -17,9 +18,11 @@ def _type_label(type_: object) -> str | None:
     return f"<function {getattr(type_, '__qualname__')}>"
 
 
-def extract_parser_info(parser: argparse.ArgumentParser) -> Dict[str, Any]:
-    """Extract structure from an ArgumentParser."""
-    usage = parser.format_usage().strip()
+def extract_parser_info(parser: argparse.ArgumentParser, prog: str | None = None) -> Dict[str, Any]:
+    """Extract structure from an ArgumentParser. ``prog``: the name the root parser took from how Python was started
+    (``__main__.py``, ``mesh_cli.py``...), written as ``mesh``: otherwise the snapshot only matched the same launcher."""
+    prog = prog or parser.prog
+    usage = parser.format_usage().strip().replace(f"usage: {prog}", "usage: mesh", 1)
     # Normalize usage string to avoid terminal width wrapping issues
     usage = re.sub(r'\n\s+', ' ', usage)
 
@@ -38,14 +41,14 @@ def extract_parser_info(parser: argparse.ArgumentParser) -> Dict[str, Any]:
 
         if isinstance(action, argparse._SubParsersAction):
             for name, subparser in action.choices.items():
-                subcommands[name] = extract_parser_info(subparser)
+                subcommands[name] = extract_parser_info(subparser, prog)
             continue
 
         arg_info = {
             "option_strings": action.option_strings,
             "dest": action.dest,
             "help": action.help,
-            "required": action.required,
+            "required": argument_required(action),
             "default": str(action.default) if action.default is not argparse.SUPPRESS else None,
             "type": _type_label(action.type),
             "choices": list(action.choices) if action.choices else None,

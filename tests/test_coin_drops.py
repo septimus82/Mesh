@@ -13,7 +13,8 @@ import pytest
 
 from engine import optional_arcade
 from engine.behaviours.coin_pickup import HALF, HOPS, REST, SCATTER, STAGGER, hop, land, parse_scatter, split
-from engine.hd2d.settings import PIXELS_PER_METRE, parse_hd2d
+from engine.hd2d.placement import PIXELS_PER_METRE
+from engine.hd2d.settings import parse_hd2d
 from engine.hd2d.world import World
 
 GOLD, SILVER, COPPER = 100, 10, 1

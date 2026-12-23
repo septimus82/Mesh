@@ -7,7 +7,7 @@ import types
 import pytest
 
 from engine.config import load_config
-from engine.tooling import preset_commands
+from engine.tooling import preset_commands, preset_policy
 
 
 def test_run_preset_invalid_env_json_error(tmp_path, monkeypatch, capsys):
@@ -30,7 +30,7 @@ def test_run_preset_invalid_env_json_error(tmp_path, monkeypatch, capsys):
     )
     monkeypatch.chdir(tmp_path)
 
-    expected = preset_commands.build_preset_lint_stage_result(load_config())
+    expected = preset_policy.build_preset_lint_stage_result(load_config())
     expected_line = json.dumps(expected, sort_keys=True) + "\n"
 
     def _unexpected(*_args, **_kwargs):

@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from engine import authoring_session
-from engine.editor.live_session_bridge import LiveSessionInfo, session_file_path, write_live_session_file
+from engine.live_session_bridge import LiveSessionInfo, session_file_path, write_live_session_file
 from engine.mcp_server import live_session_client, tools
 
 pytestmark = pytest.mark.fast

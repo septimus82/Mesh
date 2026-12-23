@@ -9,7 +9,7 @@ pytestmark = [pytest.mark.fast]
 
 
 def _make_controller() -> Any:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     sc = object.__new__(SceneController)
     sc.layers = {}
@@ -18,7 +18,7 @@ def _make_controller() -> Any:
 
 
 def test_runtime_hook_methods_are_bound_from_part_module() -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     for name in (
         "_layer_update_order",

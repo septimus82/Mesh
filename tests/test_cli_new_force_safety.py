@@ -127,7 +127,7 @@ def test_valid_new_and_force_over_a_mesh_project_still_work(tmp_path, layout, cm
 
 
 # --- RV-3: --force never deletes a project another process owns -------------------------------------------------
-_HOLDER = ("import sys, time; sys.path.insert(0, sys.argv[1]); from engine.editor import project_ownership as o; "
+_HOLDER = ("import sys, time; sys.path.insert(0, sys.argv[1]); from engine import project_ownership as o; "
            "h = o.acquire(sys.argv[2], o.STUDIO); print('held', flush=True); time.sleep(120)")
 
 

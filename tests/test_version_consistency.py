@@ -5,7 +5,7 @@ from pathlib import Path
 from engine import __version__ as ENGINE_INIT_VERSION
 from engine.tooling.project_index import build_project_index
 from engine.version import ENGINE_VERSION
-from mesh_cli.version_info import get_tool_version
+from engine.version_info import get_tool_version
 
 
 class TestVersionConsistency(unittest.TestCase):

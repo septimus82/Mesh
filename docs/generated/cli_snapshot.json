@@ -153,7 +153,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py add-puzzle [-h] --scene-path SCENE_PATH --prefix PREFIX --switch-x SWITCH_X --switch-y SWITCH_Y --door-x DOOR_X --door-y DOOR_Y --reward-x REWARD_X --reward-y REWARD_Y --item ITEM [--gold GOLD]"
+      "usage": "usage: mesh add-puzzle [-h] --scene-path SCENE_PATH --prefix PREFIX --switch-x SWITCH_X --switch-y SWITCH_Y --door-x DOOR_X --door-y DOOR_Y --reward-x REWARD_X --reward-y REWARD_Y --item ITEM [--gold GOLD]"
     },
     "ai-audit": {
       "arguments": [
@@ -172,7 +172,7 @@
       ],
       "description": "Audit scenes and quests for AI completeness",
       "subcommands": {},
-      "usage": "usage: __main__.py ai-audit [-h] [--json]"
+      "usage": "usage: mesh ai-audit [-h] [--json]"
     },
     "ai-bundle": {
       "arguments": [
@@ -215,7 +215,7 @@
       ],
       "description": "Create AI bundle",
       "subcommands": {},
-      "usage": "usage: __main__.py ai-bundle [-h] --scenes SCENES [SCENES ...] --goal GOAL --out OUT"
+      "usage": "usage: mesh ai-bundle [-h] --scenes SCENES [SCENES ...] --goal GOAL --out OUT"
     },
     "ai-export-context": {
       "arguments": [
@@ -244,7 +244,7 @@
       ],
       "description": "Export scene context for AI",
       "subcommands": {},
-      "usage": "usage: __main__.py ai-export-context [-h] [--out OUT] scene_paths [scene_paths ...]"
+      "usage": "usage: mesh ai-export-context [-h] [--out OUT] scene_paths [scene_paths ...]"
     },
     "ai-generate-plan": {
       "arguments": [
@@ -285,7 +285,7 @@
       ],
       "description": "Generate plan from prompt",
       "subcommands": {},
-      "usage": "usage: __main__.py ai-generate-plan [-h] --out OUT [--allow-todos] prompt"
+      "usage": "usage: mesh ai-generate-plan [-h] --out OUT [--allow-todos] prompt"
     },
     "ai-history": {
       "arguments": [
@@ -340,7 +340,7 @@
       ],
       "description": "Show AI plan history",
       "subcommands": {},
-      "usage": "usage: __main__.py ai-history [-h] [--scene SCENE] [--plan PLAN] [--limit LIMIT] [--json]"
+      "usage": "usage: mesh ai-history [-h] [--scene SCENE] [--plan PLAN] [--limit LIMIT] [--json]"
     },
     "apply-plan": {
       "arguments": [
@@ -417,7 +417,7 @@
       ],
       "description": "Apply a content plan",
       "subcommands": {},
-      "usage": "usage: __main__.py apply-plan [-h] [--from-triage] [--no-lint] [--dry-run] [--run-tests] [--ai-safe] [plan_path]"
+      "usage": "usage: mesh apply-plan [-h] [--from-triage] [--no-lint] [--dry-run] [--run-tests] [--ai-safe] [plan_path]"
     },
     "artifacts-diff": {
       "arguments": [
@@ -500,7 +500,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py artifacts-diff [-h] --base BASE --curr CURR [--format {text,markdown,json}] [--out OUT] [--fail-on-regression] [--update-baseline]"
+      "usage": "usage: mesh artifacts-diff [-h] --base BASE --curr CURR [--format {text,markdown,json}] [--out OUT] [--fail-on-regression] [--update-baseline]"
     },
     "artifacts-validate": {
       "arguments": [
@@ -519,7 +519,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py artifacts-validate [-h] [--artifacts ARTIFACTS]"
+      "usage": "usage: mesh artifacts-validate [-h] [--artifacts ARTIFACTS]"
     },
     "assets": {
       "arguments": [],
@@ -662,7 +662,7 @@
           ],
           "description": "Scan asset references deterministically (headless-safe)",
           "subcommands": {},
-          "usage": "usage: __main__.py assets audit [-h] [--repo-root REPO_ROOT] [--out OUT] [--pack PACK] [--strict] [--with-orphans] [--with-duplicates] [--with-ownership WITH_OWNERSHIP] [--warn-duplicates WARN_DUPLICATES] [--fail-missing FAIL_MISSING] [--fail-orphans FAIL_ORPHANS] [--fail-duplicates FAIL_DUPLICATES]"
+          "usage": "usage: mesh assets audit [-h] [--repo-root REPO_ROOT] [--out OUT] [--pack PACK] [--strict] [--with-orphans] [--with-duplicates] [--with-ownership WITH_OWNERSHIP] [--warn-duplicates WARN_DUPLICATES] [--fail-missing FAIL_MISSING] [--fail-orphans FAIL_ORPHANS] [--fail-duplicates FAIL_DUPLICATES]"
         },
         "audit-deps": {
           "arguments": [
@@ -705,7 +705,7 @@
           ],
           "description": "Parse scenes and prefabs to extract asset references and detect missing dependencies with blame chain",
           "subcommands": {},
-          "usage": "usage: __main__.py assets audit-deps [-h] [--repo-root REPO_ROOT] [--out OUT] [--strict]"
+          "usage": "usage: mesh assets audit-deps [-h] [--repo-root REPO_ROOT] [--out OUT] [--strict]"
         },
         "build-manifest": {
           "arguments": [
@@ -736,7 +736,7 @@
           ],
           "description": "Scan asset roots and generate a manifest with asset IDs, types, SHA256 hashes, sizes, and mtimes",
           "subcommands": {},
-          "usage": "usage: __main__.py assets build-manifest [-h] [--repo-root REPO_ROOT] [--out OUT]"
+          "usage": "usage: mesh assets build-manifest [-h] [--repo-root REPO_ROOT] [--out OUT]"
         },
         "fix-missing": {
           "arguments": [
@@ -806,7 +806,7 @@
           ],
           "description": "Create stub files for missing sprite references based on asset audit output",
           "subcommands": {},
-          "usage": "usage: __main__.py assets fix-missing [-h] [--repo-root REPO_ROOT] [--audit AUDIT] [--out OUT] [--mode {stub,rewrite}] [--placeholder PLACEHOLDER]"
+          "usage": "usage: mesh assets fix-missing [-h] [--repo-root REPO_ROOT] [--audit AUDIT] [--out OUT] [--mode {stub,rewrite}] [--placeholder PLACEHOLDER]"
         },
         "import-sprites": {
           "arguments": [
@@ -885,7 +885,7 @@
           ],
           "description": "Scan assets/sprites and append new prefab entries",
           "subcommands": {},
-          "usage": "usage: __main__.py assets import-sprites [-h] [--dry-run] [--default-solid DEFAULT_SOLID] [--default-layer DEFAULT_LAYER] [--out OUT] [--sprites-dir SPRITES_DIR] [--tag TAG]"
+          "usage": "usage: mesh assets import-sprites [-h] [--dry-run] [--default-solid DEFAULT_SOLID] [--default-layer DEFAULT_LAYER] [--out OUT] [--sprites-dir SPRITES_DIR] [--tag TAG]"
         },
         "reload": {
           "arguments": [
@@ -904,10 +904,10 @@
           ],
           "description": "Reload lightweight asset metadata caches (headless)",
           "subcommands": {},
-          "usage": "usage: __main__.py assets reload [-h] [--repo-root REPO_ROOT]"
+          "usage": "usage: mesh assets reload [-h] [--repo-root REPO_ROOT]"
         }
       },
-      "usage": "usage: __main__.py assets [-h] {import-sprites,audit,fix-missing,reload,build-manifest,audit-deps} ..."
+      "usage": "usage: mesh assets [-h] {import-sprites,audit,fix-missing,reload,build-manifest,audit-deps} ..."
     },
     "assist": {
       "arguments": [
@@ -986,7 +986,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py assist [-h] --world WORLD [--dry-run] [--diff] [--summary-json] [--also-text] [--max-diff-lines MAX_DIFF_LINES]"
+      "usage": "usage: mesh assist [-h] --world WORLD [--dry-run] [--diff] [--summary-json] [--also-text] [--max-diff-lines MAX_DIFF_LINES]"
     },
     "audit-content": {
       "arguments": [
@@ -1171,7 +1171,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py audit-content [-h] [--json] [--output OUTPUT] [--ignore IGNORE] [--allow-packs ALLOW_PACKS] [--fail-on-unused] [--max-unused-assets MAX_UNUSED_ASSETS] [--max-unused-prefabs MAX_UNUSED_PREFABS] [--max-unused-items MAX_UNUSED_ITEMS] [--max-unused-quests MAX_UNUSED_QUESTS] [--max-unused-textures MAX_UNUSED_TEXTURES] [--max-unused-audio MAX_UNUSED_AUDIO] [--max-unused-data MAX_UNUSED_DATA] [--baseline BASELINE] [--max-unused-delta MAX_UNUSED_DELTA] world_path"
+      "usage": "usage: mesh audit-content [-h] [--json] [--output OUTPUT] [--ignore IGNORE] [--allow-packs ALLOW_PACKS] [--fail-on-unused] [--max-unused-assets MAX_UNUSED_ASSETS] [--max-unused-prefabs MAX_UNUSED_PREFABS] [--max-unused-items MAX_UNUSED_ITEMS] [--max-unused-quests MAX_UNUSED_QUESTS] [--max-unused-textures MAX_UNUSED_TEXTURES] [--max-unused-audio MAX_UNUSED_AUDIO] [--max-unused-data MAX_UNUSED_DATA] [--baseline BASELINE] [--max-unused-delta MAX_UNUSED_DELTA] world_path"
     },
     "audit-trend": {
       "arguments": [
@@ -1200,7 +1200,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py audit-trend [-h] [--json] locks"
+      "usage": "usage: mesh audit-trend [-h] [--json] locks"
     },
     "author": {
       "arguments": [],
@@ -1245,13 +1245,13 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py author apply [-h] [--dry-run] [--project PROJECT] changes"
+          "usage": "usage: mesh author apply [-h] [--dry-run] [--project PROJECT] changes"
         },
         "ops": {
           "arguments": [],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py author ops [-h]"
+          "usage": "usage: mesh author ops [-h]"
         },
         "propose": {
           "arguments": [
@@ -1259,13 +1259,25 @@
               "choices": null,
               "default": "None",
               "dest": "base_revision",
-              "help": "The revision your changes are based on (from read)",
+              "help": "A bare revision number: refused without --base-revision-id (it can't say which Studio session it was read in)",
               "nargs": null,
               "option_strings": [
                 "--base-revision"
               ],
               "required": false,
               "type": "<class 'int'>"
+            },
+            {
+              "choices": null,
+              "default": "None",
+              "dest": "base_revision_id",
+              "help": "The revision_id your changes are based on (from read)",
+              "nargs": null,
+              "option_strings": [
+                "--base-revision-id"
+              ],
+              "required": false,
+              "type": null
             },
             {
               "choices": null,
@@ -1304,7 +1316,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py author propose [-h] [--title TITLE] [--base-revision BASE_REVISION] [--project PROJECT] changes"
+          "usage": "usage: mesh author propose [-h] [--title TITLE] [--base-revision-id BASE_REVISION_ID] [--base-revision BASE_REVISION] [--project PROJECT] changes"
         },
         "read": {
           "arguments": [
@@ -1323,7 +1335,26 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py author read [-h] [--project PROJECT]"
+          "usage": "usage: mesh author read [-h] [--project PROJECT]"
+        },
+        "recover": {
+          "arguments": [
+            {
+              "choices": null,
+              "default": ".",
+              "dest": "project",
+              "help": "The project folder (default: here)",
+              "nargs": null,
+              "option_strings": [
+                "--project"
+              ],
+              "required": false,
+              "type": null
+            }
+          ],
+          "description": null,
+          "subcommands": {},
+          "usage": "usage: mesh author recover [-h] [--project PROJECT]"
         },
         "status": {
           "arguments": [
@@ -1352,10 +1383,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py author status [-h] [--project PROJECT] proposal_id"
+          "usage": "usage: mesh author status [-h] [--project PROJECT] proposal_id"
         }
       },
-      "usage": "usage: __main__.py author [-h] {ops,read,apply,propose,status} ..."
+      "usage": "usage: mesh author [-h] {ops,read,apply,propose,status,recover} ..."
     },
     "auto-wire-transitions": {
       "arguments": [
@@ -1384,7 +1415,7 @@
       ],
       "description": "Auto-wire scene transitions",
       "subcommands": {},
-      "usage": "usage: __main__.py auto-wire-transitions [-h] [--apply] world_path"
+      "usage": "usage: mesh auto-wire-transitions [-h] [--apply] world_path"
     },
     "baseline-update": {
       "arguments": [
@@ -1439,7 +1470,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py baseline-update [-h] [--baseline-dir BASELINE_DIR] [--artifacts ARTIFACTS] [--keep-temp] [--no-verify-all]"
+      "usage": "usage: mesh baseline-update [-h] [--baseline-dir BASELINE_DIR] [--artifacts ARTIFACTS] [--keep-temp] [--no-verify-all]"
     },
     "brush": {
       "arguments": [],
@@ -1477,7 +1508,7 @@
           ],
           "description": "List available brushes under packs/*/brushes",
           "subcommands": {},
-          "usage": "usage: __main__.py brush list [-h] [--pack PACK] [--format {text,json}]"
+          "usage": "usage: mesh brush list [-h] [--pack PACK] [--format {text,json}]"
         },
         "preview": {
           "arguments": [
@@ -1533,7 +1564,7 @@
           ],
           "description": "Render an ASCII preview of a brush",
           "subcommands": {},
-          "usage": "usage: __main__.py brush preview [-h] [--layer LAYER] [--tile TILE] [--format {text,json}] brush_path"
+          "usage": "usage: mesh brush preview [-h] [--layer LAYER] [--tile TILE] [--format {text,json}] brush_path"
         },
         "validate-all": {
           "arguments": [
@@ -1552,10 +1583,10 @@
           ],
           "description": "Validate all brushes (quality gate)",
           "subcommands": {},
-          "usage": "usage: __main__.py brush validate-all [-h] [--pack PACK]"
+          "usage": "usage: mesh brush validate-all [-h] [--pack PACK]"
         }
       },
-      "usage": "usage: __main__.py brush [-h] {list,validate-all,preview} ..."
+      "usage": "usage: mesh brush [-h] {list,validate-all,preview} ..."
     },
     "build-demo": {
       "arguments": [
@@ -1586,7 +1617,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py build-demo [-h] [--diff-from DIFF_FROM] [--strict-audit]"
+      "usage": "usage: mesh build-demo [-h] [--diff-from DIFF_FROM] [--strict-audit]"
     },
     "build-web": {
       "arguments": [
@@ -1642,7 +1673,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py build-web [-h] [--entrypoint ENTRYPOINT] [--out OUT] [--extra-arg EXTRA_ARG] [--disable-sound-format-error | --no-disable-sound-format-error]"
+      "usage": "usage: mesh build-web [-h] [--entrypoint ENTRYPOINT] [--out OUT] [--extra-arg EXTRA_ARG] [--disable-sound-format-error | --no-disable-sound-format-error]"
     },
     "bundle": {
       "arguments": [],
@@ -1711,10 +1742,10 @@
           ],
           "description": "Check manifest hashes, paths, and structure",
           "subcommands": {},
-          "usage": "usage: __main__.py bundle verify [-h] [--zip ZIP_OPT] [--strict] [--no-strict] [--json] [zip]"
+          "usage": "usage: mesh bundle verify [-h] [--zip ZIP_OPT] [--strict] [--no-strict] [--json] [zip]"
         }
       },
-      "usage": "usage: __main__.py bundle [-h] {verify} ..."
+      "usage": "usage: mesh bundle [-h] {verify} ..."
     },
     "campaign": {
       "arguments": [],
@@ -1761,10 +1792,10 @@
           ],
           "description": "Execute two scripted headless playthroughs, record digest traces and checkpoint snapshots, then diff the runs.  Exit 0 if identical.",
           "subcommands": {},
-          "usage": "usage: __main__.py campaign replay-check [-h] [--campaign CAMPAIGN] [--out-dir OUT_DIR] [--json]"
+          "usage": "usage: mesh campaign replay-check [-h] [--campaign CAMPAIGN] [--out-dir OUT_DIR] [--json]"
         }
       },
-      "usage": "usage: __main__.py campaign [-h] {replay-check} ..."
+      "usage": "usage: mesh campaign [-h] {replay-check} ..."
     },
     "capture": {
       "arguments": [],
@@ -1802,7 +1833,7 @@
           ],
           "description": "List captured stamps/brushes under packs/*",
           "subcommands": {},
-          "usage": "usage: __main__.py capture list [-h] [--pack PACK] [--format {text,json}]"
+          "usage": "usage: mesh capture list [-h] [--pack PACK] [--format {text,json}]"
         },
         "validate-all": {
           "arguments": [
@@ -1821,10 +1852,10 @@
           ],
           "description": "Validate all captured stamps/brushes (quality gate)",
           "subcommands": {},
-          "usage": "usage: __main__.py capture validate-all [-h] [--pack PACK]"
+          "usage": "usage: mesh capture validate-all [-h] [--pack PACK]"
         }
       },
-      "usage": "usage: __main__.py capture [-h] {list,validate-all} ..."
+      "usage": "usage: mesh capture [-h] {list,validate-all} ..."
     },
     "changelog": {
       "arguments": [
@@ -1867,7 +1898,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py changelog [-h] --from OLD_LOCK --to NEW_LOCK --out OUT"
+      "usage": "usage: mesh changelog [-h] --from OLD_LOCK --to NEW_LOCK --out OUT"
     },
     "check": {
       "arguments": [
@@ -1922,13 +1953,13 @@
       ],
       "description": "Run quality checks",
       "subcommands": {},
-      "usage": "usage: __main__.py check [-h] [--world WORLD] [--full] [--replay-trace REPLAY_TRACE] [--frozen]"
+      "usage": "usage: mesh check [-h] [--world WORLD] [--full] [--replay-trace REPLAY_TRACE] [--frozen]"
     },
     "cli-smoke": {
       "arguments": [],
       "description": "Run CLI smoke tests",
       "subcommands": {},
-      "usage": "usage: __main__.py cli-smoke [-h]"
+      "usage": "usage: mesh cli-smoke [-h]"
     },
     "cli-snapshot": {
       "arguments": [
@@ -1959,7 +1990,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py cli-snapshot [-h] [--out OUT] [--verify]"
+      "usage": "usage: mesh cli-snapshot [-h] [--out OUT] [--verify]"
     },
     "content": {
       "arguments": [],
@@ -2006,7 +2037,7 @@
           ],
           "description": "Validate content registries and cross-file references deterministically",
           "subcommands": {},
-          "usage": "usage: __main__.py content audit [-h] --out-dir OUT_DIR [--json] [--quiet]"
+          "usage": "usage: mesh content audit [-h] --out-dir OUT_DIR [--json] [--quiet]"
         },
         "episode": {
           "arguments": [],
@@ -2077,13 +2108,13 @@
               ],
               "description": "Generate scene, docs, tests, and registry stubs for a new episode",
               "subcommands": {},
-              "usage": "usage: __main__.py content episode new [-h] --id EPISODE_ID --title TITLE --out-dir OUT_DIR [--seed SEED] [--dry-run]"
+              "usage": "usage: mesh content episode new [-h] --id EPISODE_ID --title TITLE --out-dir OUT_DIR [--seed SEED] [--dry-run]"
             }
           },
-          "usage": "usage: __main__.py content episode [-h] {new} ..."
+          "usage": "usage: mesh content episode [-h] {new} ..."
         }
       },
-      "usage": "usage: __main__.py content [-h] {audit,episode} ..."
+      "usage": "usage: mesh content [-h] {audit,episode} ..."
     },
     "content-contract": {
       "arguments": [
@@ -2150,7 +2181,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py content-contract [-h] [--paths PATHS] [--repo-root REPO_ROOT] [--log LOG] [--with-prefabs] [--with-behaviours]"
+      "usage": "usage: mesh content-contract [-h] [--paths PATHS] [--repo-root REPO_ROOT] [--log LOG] [--with-prefabs] [--with-behaviours]"
     },
     "cutscene-simulate": {
       "arguments": [
@@ -2229,7 +2260,7 @@
       ],
       "description": "Run a deterministic cutscene simulation with a dt schedule",
       "subcommands": {},
-      "usage": "usage: __main__.py cutscene-simulate [-h] --script SCRIPT [--dt DT] [--dt-repeat DT_REPEAT] [--flags FLAGS] [--out OUT] [--verbose]"
+      "usage": "usage: mesh cutscene-simulate [-h] --script SCRIPT [--dt DT] [--dt-repeat DT_REPEAT] [--flags FLAGS] [--out OUT] [--verbose]"
     },
     "cutscene-validate": {
       "arguments": [
@@ -2258,7 +2289,7 @@
       ],
       "description": "Validate cutscene script JSON file",
       "subcommands": {},
-      "usage": "usage: __main__.py cutscene-validate [-h] [--out OUT] path"
+      "usage": "usage: mesh cutscene-validate [-h] [--out OUT] path"
     },
     "debug": {
       "arguments": [],
@@ -2344,7 +2375,7 @@
           ],
           "description": "Compare debug bundle JSON outputs",
           "subcommands": {},
-          "usage": "usage: __main__.py debug diff [-h] --a A --b B [--format {text,json}] [--json] [--no-fail] [--quiet]"
+          "usage": "usage: mesh debug diff [-h] --a A --b B [--format {text,json}] [--json] [--no-fail] [--quiet]"
         },
         "export": {
           "arguments": [
@@ -2375,10 +2406,10 @@
           ],
           "description": "Capture a debug bundle snapshot (deterministic optional)",
           "subcommands": {},
-          "usage": "usage: __main__.py debug export [-h] [--out OUT] [--deterministic]"
+          "usage": "usage: mesh debug export [-h] [--out OUT] [--deterministic]"
         }
       },
-      "usage": "usage: __main__.py debug [-h] {export,diff} ..."
+      "usage": "usage: mesh debug [-h] {export,diff} ..."
     },
     "debug-report": {
       "arguments": [
@@ -2409,7 +2440,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py debug-report [-h] [--artifacts ARTIFACTS] [--json-out JSON_OUT]"
+      "usage": "usage: mesh debug-report [-h] [--artifacts ARTIFACTS] [--json-out JSON_OUT]"
     },
     "demo": {
       "arguments": [
@@ -2505,7 +2536,7 @@
           ],
           "description": "Orchestrates release check, new-game, campaign replay-check, debug export, and export build in one fail-fast sequence.",
           "subcommands": {},
-          "usage": "usage: __main__.py demo pipeline [-h] --out-dir OUT_DIR [--seed SEED] [--campaign CAMPAIGN] [--quiet] [--json] [--no-fail]"
+          "usage": "usage: mesh demo pipeline [-h] --out-dir OUT_DIR [--seed SEED] [--campaign CAMPAIGN] [--quiet] [--json] [--no-fail]"
         },
         "run": {
           "arguments": [
@@ -2524,7 +2555,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py demo run [-h] [--scene SCENE_OVERRIDE]"
+          "usage": "usage: mesh demo run [-h] [--scene SCENE_OVERRIDE]"
         },
         "scaffold-objective": {
           "arguments": [
@@ -2711,10 +2742,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py demo scaffold-objective [-h] --start-scene START_SCENE --speaker-id SPEAKER_ID --choice-id CHOICE_ID --choice-text CHOICE_TEXT --interior-scene INTERIOR_SCENE --interior-x INTERIOR_X --interior-y INTERIOR_Y --interior-radius INTERIOR_RADIUS --cellar-scene CELLAR_SCENE --cellar-x CELLAR_X --cellar-y CELLAR_Y --cellar-radius CELLAR_RADIUS --flag-started FLAG_STARTED --flag-mid FLAG_MID --flag-done FLAG_DONE"
+          "usage": "usage: mesh demo scaffold-objective [-h] --start-scene START_SCENE --speaker-id SPEAKER_ID --choice-id CHOICE_ID --choice-text CHOICE_TEXT --interior-scene INTERIOR_SCENE --interior-x INTERIOR_X --interior-y INTERIOR_Y --interior-radius INTERIOR_RADIUS --cellar-scene CELLAR_SCENE --cellar-x CELLAR_X --cellar-y CELLAR_Y --cellar-radius CELLAR_RADIUS --flag-started FLAG_STARTED --flag-mid FLAG_MID --flag-done FLAG_DONE"
         }
       },
-      "usage": "usage: __main__.py demo [-h] [--scene SCENE_OVERRIDE] {run,scaffold-objective,pipeline} ..."
+      "usage": "usage: mesh demo [-h] [--scene SCENE_OVERRIDE] {run,scaffold-objective,pipeline} ..."
     },
     "diff-content": {
       "arguments": [
@@ -2757,7 +2788,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py diff-content [-h] --from OLD_LOCK [--to NEW_LOCK] [--json]"
+      "usage": "usage: mesh diff-content [-h] --from OLD_LOCK [--to NEW_LOCK] [--json]"
     },
     "dist": {
       "arguments": [
@@ -2800,7 +2831,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py dist [-h] --profile PROFILE --world WORLD [--out OUT]"
+      "usage": "usage: mesh dist [-h] --profile PROFILE --world WORLD [--out OUT]"
     },
     "docs": {
       "arguments": [
@@ -2831,7 +2862,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py docs [-h] [--out-dir OUT_DIR] [--verify]"
+      "usage": "usage: mesh docs [-h] [--out-dir OUT_DIR] [--verify]"
     },
     "doctor": {
       "arguments": [
@@ -2843,6 +2874,18 @@
           "nargs": null,
           "option_strings": [
             "--explain"
+          ],
+          "required": false,
+          "type": null
+        },
+        {
+          "choices": null,
+          "default": "False",
+          "dest": "fix_health_defaults",
+          "help": "Drop the Health/Combat settings Mesh's tools wrote before #651 (doctor lists them; backups under .mesh/backups/)",
+          "nargs": null,
+          "option_strings": [
+            "--fix-health-defaults"
           ],
           "required": false,
           "type": null
@@ -2886,7 +2929,7 @@
       ],
       "description": "Diagnose project health",
       "subcommands": {},
-      "usage": "usage: __main__.py doctor [-h] [--world WORLD] [--quiet] [--explain] [--json]"
+      "usage": "usage: mesh doctor [-h] [--world WORLD] [--quiet] [--explain] [--json] [--fix-health-defaults]"
     },
     "doctor-assets": {
       "arguments": [
@@ -2953,7 +2996,7 @@
       ],
       "description": "Inventory content/assets deterministically and optionally apply safe fixes (no engine load)",
       "subcommands": {},
-      "usage": "usage: __main__.py doctor-assets [-h] [--out OUT] [--fix] [--strict] [--json] [--pack PACK]"
+      "usage": "usage: mesh doctor-assets [-h] [--out OUT] [--fix] [--strict] [--json] [--pack PACK]"
     },
     "drift-check": {
       "arguments": [
@@ -3014,7 +3057,7 @@
       ],
       "description": "Run encounter drift check with presets",
       "subcommands": {},
-      "usage": "usage: __main__.py drift-check [-h] [--json] [--out OUT] preset old_path new_path"
+      "usage": "usage: mesh drift-check [-h] [--json] [--out OUT] preset old_path new_path"
     },
     "dump-state": {
       "arguments": [
@@ -3033,7 +3076,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py dump-state [-h] [--out OUT]"
+      "usage": "usage: mesh dump-state [-h] [--out OUT]"
     },
     "edit": {
       "arguments": [
@@ -3062,7 +3105,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py edit [-h] [--scene SCENE_PATH] [project_path]"
+      "usage": "usage: mesh edit [-h] [--scene SCENE_PATH] [project_path]"
     },
     "edit-scene": {
       "arguments": [
@@ -3166,7 +3209,7 @@
       ],
       "description": "Edit scene properties",
       "subcommands": {},
-      "usage": "usage: __main__.py edit-scene [-h] [--budget BUDGET] [--elite-cap ELITE_CAP] [--allow-elites {true,false}] [--boss-reserve BOSS_RESERVE] [--add-transition ADD_TRANSITION] [--at AT] [--spawn-id SPAWN_ID] path"
+      "usage": "usage: mesh edit-scene [-h] [--budget BUDGET] [--elite-cap ELITE_CAP] [--allow-elites {true,false}] [--boss-reserve BOSS_RESERVE] [--add-transition ADD_TRANSITION] [--at AT] [--spawn-id SPAWN_ID] path"
     },
     "encounter-report": {
       "arguments": [
@@ -3291,7 +3334,7 @@
       ],
       "description": "Generate encounter balance report",
       "subcommands": {},
-      "usage": "usage: __main__.py encounter-report [-h] [--json] [--out OUT] [--themes THEMES] [--difficulty DIFFICULTY] [--only-dungeons] [--max-elite-delta MAX_ELITE_DELTA] [--max-spawn-delta MAX_SPAWN_DELTA] [--max-cost-overrun MAX_COST_OVERRUN] [--fail-on-overrun] path [path ...]"
+      "usage": "usage: mesh encounter-report [-h] [--json] [--out OUT] [--themes THEMES] [--difficulty DIFFICULTY] [--only-dungeons] [--max-elite-delta MAX_ELITE_DELTA] [--max-spawn-delta MAX_SPAWN_DELTA] [--max-cost-overrun MAX_COST_OVERRUN] [--fail-on-overrun] path [path ...]"
     },
     "episode": {
       "arguments": [],
@@ -3374,10 +3417,10 @@
           ],
           "description": "Loads an episode scene, executes scripted actions on a deterministic dt schedule, captures events/digests/state snapshots, and verifies run-to-run determinism.",
           "subcommands": {},
-          "usage": "usage: __main__.py episode replay-check [-h] --scene SCENE --script SCRIPT --out-dir OUT_DIR [--seed SEED] [--json] [--quiet]"
+          "usage": "usage: mesh episode replay-check [-h] --scene SCENE --script SCRIPT --out-dir OUT_DIR [--seed SEED] [--json] [--quiet]"
         }
       },
-      "usage": "usage: __main__.py episode [-h] {replay-check} ..."
+      "usage": "usage: mesh episode [-h] {replay-check} ..."
     },
     "explain": {
       "arguments": [
@@ -3420,7 +3463,7 @@
       ],
       "description": "Explain doctor/validation failures",
       "subcommands": {},
-      "usage": "usage: __main__.py explain [-h] [--world WORLD | --last] [--json]"
+      "usage": "usage: mesh explain [-h] [--world WORLD | --last] [--json]"
     },
     "export": {
       "arguments": [],
@@ -3491,7 +3534,7 @@
           ],
           "description": "Build a deterministic export bundle with only required assets",
           "subcommands": {},
-          "usage": "usage: __main__.py export build [-h] [--repo-root REPO_ROOT] [--out OUT] [--include-unused] [--allow-missing] [--deterministic]"
+          "usage": "usage: mesh export build [-h] [--repo-root REPO_ROOT] [--out OUT] [--include-unused] [--allow-missing] [--deterministic]"
         },
         "diff": {
           "arguments": [
@@ -3546,7 +3589,7 @@
           ],
           "description": "Compare two export bundles and show differences",
           "subcommands": {},
-          "usage": "usage: __main__.py export diff [-h] --bundle-a BUNDLE_A --bundle-b BUNDLE_B [--json] [--out OUT]"
+          "usage": "usage: mesh export diff [-h] --bundle-a BUNDLE_A --bundle-b BUNDLE_B [--json] [--out OUT]"
         },
         "plan": {
           "arguments": [
@@ -3625,10 +3668,10 @@
           ],
           "description": "Print what would be included in the bundle without building",
           "subcommands": {},
-          "usage": "usage: __main__.py export plan [-h] [--repo-root REPO_ROOT] [--include-unused] [--json] [--list-files] [--list-excluded] [--out OUT]"
+          "usage": "usage: mesh export plan [-h] [--repo-root REPO_ROOT] [--include-unused] [--json] [--list-files] [--list-excluded] [--out OUT]"
         }
       },
-      "usage": "usage: __main__.py export [-h] {build,plan,diff} ..."
+      "usage": "usage: mesh export [-h] {build,plan,diff} ..."
     },
     "fx": {
       "arguments": [],
@@ -3638,10 +3681,10 @@
           "arguments": [],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py fx validate [-h]"
+          "usage": "usage: mesh fx validate [-h]"
         }
       },
-      "usage": "usage: __main__.py fx [-h] {validate} ..."
+      "usage": "usage: mesh fx [-h] {validate} ..."
     },
     "golden-slice": {
       "arguments": [],
@@ -3728,10 +3771,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py golden-slice scaffold [-h] --location LOCATION --kind {linear,branching_choice,puzzle_lite} --variant VARIANT --gold GOLD [--dry-run] [--register]"
+          "usage": "usage: mesh golden-slice scaffold [-h] --location LOCATION --kind {linear,branching_choice,puzzle_lite} --variant VARIANT --gold GOLD [--dry-run] [--register]"
         }
       },
-      "usage": "usage: __main__.py golden-slice [-h] {scaffold} ..."
+      "usage": "usage: mesh golden-slice [-h] {scaffold} ..."
     },
     "health-report": {
       "arguments": [
@@ -3750,13 +3793,13 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py health-report [-h] [--artifacts ARTIFACTS]"
+      "usage": "usage: mesh health-report [-h] [--artifacts ARTIFACTS]"
     },
     "index": {
       "arguments": [],
       "description": "Rebuild project index",
       "subcommands": {},
-      "usage": "usage: __main__.py index [-h]"
+      "usage": "usage: mesh index [-h]"
     },
     "index-content": {
       "arguments": [
@@ -3775,7 +3818,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py index-content [-h] [--refresh]"
+      "usage": "usage: mesh index-content [-h] [--refresh]"
     },
     "init-content-pack": {
       "arguments": [
@@ -3821,7 +3864,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py init-content-pack [-h] [--type {mod,dlc,demo,test}] [--wip] pack_id"
+      "usage": "usage: mesh init-content-pack [-h] [--type {mod,dlc,demo,test}] [--wip] pack_id"
     },
     "lint-presets": {
       "arguments": [
@@ -3840,7 +3883,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py lint-presets [-h] [--out OUT]"
+      "usage": "usage: mesh lint-presets [-h] [--out OUT]"
     },
     "list-encounter-presets": {
       "arguments": [
@@ -3859,13 +3902,13 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py list-encounter-presets [-h] [--out OUT]"
+      "usage": "usage: mesh list-encounter-presets [-h] [--out OUT]"
     },
     "list-overrides": {
       "arguments": [],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py list-overrides [-h]"
+      "usage": "usage: mesh list-overrides [-h]"
     },
     "list-scenes": {
       "arguments": [
@@ -3884,7 +3927,7 @@
       ],
       "description": "List all scenes in the project",
       "subcommands": {},
-      "usage": "usage: __main__.py list-scenes [-h] [--out OUT]"
+      "usage": "usage: mesh list-scenes [-h] [--out OUT]"
     },
     "list-worlds": {
       "arguments": [
@@ -3903,7 +3946,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py list-worlds [-h] [--out OUT]"
+      "usage": "usage: mesh list-worlds [-h] [--out OUT]"
     },
     "lock-packs": {
       "arguments": [
@@ -3934,7 +3977,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py lock-packs [-h] [--out OUT] [--update-audit-snapshot]"
+      "usage": "usage: mesh lock-packs [-h] [--out OUT] [--update-audit-snapshot]"
     },
     "macro": {
       "arguments": [],
@@ -3972,7 +4015,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py macro list [-h] [--pack PACK] [--format {text,json}]"
+          "usage": "usage: mesh macro list [-h] [--pack PACK] [--format {text,json}]"
         },
         "preview": {
           "arguments": [
@@ -4004,7 +4047,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py macro preview [-h] [--format {text,json}] macro_path"
+          "usage": "usage: mesh macro preview [-h] [--format {text,json}] macro_path"
         },
         "validate-all": {
           "arguments": [
@@ -4023,10 +4066,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py macro validate-all [-h] [--pack PACK]"
+          "usage": "usage: mesh macro validate-all [-h] [--pack PACK]"
         }
       },
-      "usage": "usage: __main__.py macro [-h] {list,validate-all,preview} ..."
+      "usage": "usage: mesh macro [-h] {list,validate-all,preview} ..."
     },
     "mcp": {
       "arguments": [],
@@ -4036,7 +4079,7 @@
           "arguments": [],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py mcp config [-h]"
+          "usage": "usage: mesh mcp config [-h]"
         },
         "install": {
           "arguments": [
@@ -4069,10 +4112,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py mcp install [-h] [--client {claude-desktop}]"
+          "usage": "usage: mesh mcp install [-h] [--client {claude-desktop}]"
         }
       },
-      "usage": "usage: __main__.py mcp [-h] {config,install} ..."
+      "usage": "usage: mesh mcp [-h] {config,install} ..."
     },
     "migrate": {
       "arguments": [
@@ -4101,7 +4144,7 @@
       ],
       "description": "Migrate content to latest version",
       "subcommands": {},
-      "usage": "usage: __main__.py migrate [-h] [--write] path"
+      "usage": "usage: mesh migrate [-h] [--write] path"
     },
     "new": {
       "arguments": [
@@ -4154,7 +4197,7 @@
       ],
       "description": "Create a playable Mesh project in a new folder.\nExample: mesh new my_game",
       "subcommands": {},
-      "usage": "usage: __main__.py new [-h] [--force] [--dest DEST] [--template TEMPLATE] name"
+      "usage": "usage: mesh new [-h] [--force] [--dest DEST] [--template TEMPLATE] name"
     },
     "new-behaviour": {
       "arguments": [
@@ -4171,7 +4214,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py new-behaviour [-h] name"
+      "usage": "usage: mesh new-behaviour [-h] name"
     },
     "new-game": {
       "arguments": [
@@ -4250,7 +4293,7 @@
       ],
       "description": "Generates a fresh save file for a campaign start.  The output is deterministic: same arguments always produce byte-identical JSON.",
       "subcommands": {},
-      "usage": "usage: __main__.py new-game [-h] --out OUT [--campaign CAMPAIGN] [--scene SCENE] [--seed SEED] [--force] [--json]"
+      "usage": "usage: mesh new-game [-h] --out OUT [--campaign CAMPAIGN] [--scene SCENE] [--seed SEED] [--force] [--json]"
     },
     "new-npc": {
       "arguments": [
@@ -4303,7 +4346,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py new-npc [-h] --into INTO [--x X] [--y Y] role"
+      "usage": "usage: mesh new-npc [-h] --into INTO [--x X] [--y Y] role"
     },
     "new-prefab": {
       "arguments": [
@@ -4358,7 +4401,7 @@
       ],
       "description": "Extract prefab from scene",
       "subcommands": {},
-      "usage": "usage: __main__.py new-prefab [-h] --prefab-id PREFAB_ID --from-scene FROM_SCENE --entity-name ENTITY_NAME [--remove-source]"
+      "usage": "usage: mesh new-prefab [-h] --prefab-id PREFAB_ID --from-scene FROM_SCENE --entity-name ENTITY_NAME [--remove-source]"
     },
     "new-quest": {
       "arguments": [
@@ -4376,7 +4419,7 @@
           "choices": null,
           "default": "None",
           "dest": "target",
-          "help": "Target entity/location",
+          "help": "Quest file to add it to (default: assets/data/quests.json)",
           "nargs": null,
           "option_strings": [
             "--target"
@@ -4387,7 +4430,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py new-quest [-h] [--target TARGET] name"
+      "usage": "usage: mesh new-quest [-h] [--target TARGET] name"
     },
     "new-scene": {
       "arguments": [
@@ -4432,7 +4475,7 @@
       ],
       "description": "Create a new scene",
       "subcommands": {},
-      "usage": "usage: __main__.py new-scene [-h] [--template TEMPLATE] [--encounter-layout {standard,bossed,gauntlet}] name"
+      "usage": "usage: mesh new-scene [-h] [--template TEMPLATE] [--encounter-layout {standard,bossed,gauntlet}] name"
     },
     "new_project": {
       "arguments": [
@@ -4483,7 +4526,7 @@
       ],
       "description": "Scaffold a schema-valid blank project using engine.project_scaffold.\nExample: python -m mesh_cli new_project my_game C:/Games",
       "subcommands": {},
-      "usage": "usage: __main__.py new_project [-h] [--template TEMPLATE] [--force] name [dest]"
+      "usage": "usage: mesh new_project [-h] [--template TEMPLATE] [--force] name [dest]"
     },
     "pack": {
       "arguments": [],
@@ -4518,7 +4561,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py pack build-registry [-h] --out OUT [--include-unused]"
+          "usage": "usage: mesh pack build-registry [-h] --out OUT [--include-unused]"
         },
         "graph": {
           "arguments": [
@@ -4540,7 +4583,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py pack graph [-h] [--format {text,json}]"
+          "usage": "usage: mesh pack graph [-h] [--format {text,json}]"
         },
         "list": {
           "arguments": [
@@ -4562,7 +4605,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py pack list [-h] [--format {text,json}]"
+          "usage": "usage: mesh pack list [-h] [--format {text,json}]"
         },
         "validate": {
           "arguments": [
@@ -4596,10 +4639,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py pack validate [-h] [--format {text,json}] [--with-fx]"
+          "usage": "usage: mesh pack validate [-h] [--format {text,json}] [--with-fx]"
         }
       },
-      "usage": "usage: __main__.py pack [-h] {list,validate,build-registry,graph} ..."
+      "usage": "usage: mesh pack [-h] {list,validate,build-registry,graph} ..."
     },
     "package-player": {
       "arguments": [
@@ -4654,13 +4697,13 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py package-player [-h] --out OUT [--smoke] [--manifest MANIFEST] [--diagnostics-artifact DIAGNOSTICS_ARTIFACT]"
+      "usage": "usage: mesh package-player [-h] --out OUT [--smoke] [--manifest MANIFEST] [--diagnostics-artifact DIAGNOSTICS_ARTIFACT]"
     },
     "packs": {
       "arguments": [],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py packs [-h]"
+      "usage": "usage: mesh packs [-h]"
     },
     "perf-compare": {
       "arguments": [
@@ -4703,7 +4746,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py perf-compare [-h] --run RUN --baseline BASELINE --out OUT"
+      "usage": "usage: mesh perf-compare [-h] --run RUN --baseline BASELINE --out OUT"
     },
     "perf-run": {
       "arguments": [
@@ -4866,7 +4909,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py perf-run [-h] [--replay REPLAY] [--scenes SCENES] [--ticks TICKS] [--frames FRAMES] [--warmup WARMUP] [--out OUT] [--headless] [--perf-baseline PERF_BASELINE] [--compare-out COMPARE_OUT] [--fail-p95-frame-ms FAIL_P95_FRAME_MS] [--fail-p95-update-ms FAIL_P95_UPDATE_MS] [--fail-p95-draw-ms FAIL_P95_DRAW_MS] [--fail-max-frame-ms FAIL_MAX_FRAME_MS]"
+      "usage": "usage: mesh perf-run [-h] [--replay REPLAY] [--scenes SCENES] [--ticks TICKS] [--frames FRAMES] [--warmup WARMUP] [--out OUT] [--headless] [--perf-baseline PERF_BASELINE] [--compare-out COMPARE_OUT] [--fail-p95-frame-ms FAIL_P95_FRAME_MS] [--fail-p95-update-ms FAIL_P95_UPDATE_MS] [--fail-p95-draw-ms FAIL_P95_DRAW_MS] [--fail-max-frame-ms FAIL_MAX_FRAME_MS]"
     },
     "perf-stage-bench": {
       "arguments": [
@@ -4909,7 +4952,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py perf-stage-bench [-h] [--sprites SPRITES] [--behaviours BEHAVIOURS] [--events EVENTS]"
+      "usage": "usage: mesh perf-stage-bench [-h] [--sprites SPRITES] [--behaviours BEHAVIOURS] [--events EVENTS]"
     },
     "pipeline": {
       "arguments": [
@@ -5068,7 +5111,7 @@
       ],
       "description": "Apply plan, validate, and optionally run demo/preset",
       "subcommands": {},
-      "usage": "usage: __main__.py pipeline [-h] [--plan PLAN_PATH_OPT] [--world PATH_OPT] [--ai-safe] [--dry-run] [--strict] [--strict-compact] [--check-reachability] [--check-orphans] [--check-refs] [--demo | --preset PRESET] [plan_path] [path]"
+      "usage": "usage: mesh pipeline [-h] [--plan PLAN_PATH_OPT] [--world PATH_OPT] [--ai-safe] [--dry-run] [--strict] [--strict-compact] [--check-reachability] [--check-orphans] [--check-refs] [--demo | --preset PRESET] [plan_path] [path]"
     },
     "place-npc": {
       "arguments": [
@@ -5121,7 +5164,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py place-npc [-h] --into INTO [--x X] [--y Y] role"
+      "usage": "usage: mesh place-npc [-h] --into INTO [--x X] [--y Y] role"
     },
     "place-prefab": {
       "arguments": [
@@ -5200,7 +5243,7 @@
       ],
       "description": "Place prefab in scene",
       "subcommands": {},
-      "usage": "usage: __main__.py place-prefab [-h] [--prefab-id PREFAB_ID] --into INTO [--x X] [--y Y] [--from-encounter-set FROM_ENCOUNTER_SET] [--as-placeholder]"
+      "usage": "usage: mesh place-prefab [-h] [--prefab-id PREFAB_ID] --into INTO [--x X] [--y Y] [--from-encounter-set FROM_ENCOUNTER_SET] [--as-placeholder]"
     },
     "plan": {
       "arguments": [],
@@ -5243,7 +5286,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan diff [-h] [--json] plan_a plan_b"
+          "usage": "usage: mesh plan diff [-h] [--json] plan_a plan_b"
         },
         "fix-from-doctor": {
           "arguments": [
@@ -5286,13 +5329,13 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan fix-from-doctor [-h] [--last] [--path PATH] --out OUT"
+          "usage": "usage: mesh plan fix-from-doctor [-h] [--last] [--path PATH] --out OUT"
         },
         "history": {
           "arguments": [],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan history [-h]"
+          "usage": "usage: mesh plan history [-h]"
         },
         "lint": {
           "arguments": [
@@ -5321,7 +5364,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan lint [-h] [--json] plan_path"
+          "usage": "usage: mesh plan lint [-h] [--json] plan_path"
         },
         "lint-ai": {
           "arguments": [
@@ -5350,7 +5393,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan lint-ai [-h] [--json] plan_path"
+          "usage": "usage: mesh plan lint-ai [-h] [--json] plan_path"
         },
         "schema": {
           "arguments": [
@@ -5393,7 +5436,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan schema [-h] [--out OUT] [--ai-out AI_OUT] [--verify]"
+          "usage": "usage: mesh plan schema [-h] [--out OUT] [--ai-out AI_OUT] [--verify]"
         },
         "show": {
           "arguments": [
@@ -5410,7 +5453,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan show [-h] id"
+          "usage": "usage: mesh plan show [-h] id"
         },
         "summarize": {
           "arguments": [
@@ -5427,7 +5470,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan summarize [-h] plan_path"
+          "usage": "usage: mesh plan summarize [-h] plan_path"
         },
         "test": {
           "arguments": [
@@ -5504,7 +5547,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan test [-h] [--sandbox] [--sandbox-full] [--out OUT] [--junit JUNIT] [--min-coverage MIN_COVERAGE] plan_path"
+          "usage": "usage: mesh plan test [-h] [--sandbox] [--sandbox-full] [--out OUT] [--junit JUNIT] [--min-coverage MIN_COVERAGE] plan_path"
         },
         "test-ai": {
           "arguments": [
@@ -5545,10 +5588,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py plan test-ai [-h] [--out OUT] [--junit JUNIT] plan_path"
+          "usage": "usage: mesh plan test-ai [-h] [--out OUT] [--junit JUNIT] plan_path"
         }
       },
-      "usage": "usage: __main__.py plan [-h] {fix-from-doctor,lint,lint-ai,diff,history,show,test,test-ai,summarize,schema} ..."
+      "usage": "usage: mesh plan [-h] {fix-from-doctor,lint,lint-ai,diff,history,show,test,test-ai,summarize,schema} ..."
     },
     "play": {
       "arguments": [
@@ -5565,7 +5608,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py play [-h] [scene_path]"
+      "usage": "usage: mesh play [-h] [scene_path]"
     },
     "play-runtime": {
       "arguments": [
@@ -5654,7 +5697,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py play-runtime [-h] [--headless-smoke] [--smoke-scene SMOKE_SCENE] [--smoke-ticks SMOKE_TICKS] [--smoke-artifact SMOKE_ARTIFACT] [--diagnostics-artifact DIAGNOSTICS_ARTIFACT] [--print-diagnostics-on-exit] [scene_path]"
+      "usage": "usage: mesh play-runtime [-h] [--headless-smoke] [--smoke-scene SMOKE_SCENE] [--smoke-ticks SMOKE_TICKS] [--smoke-artifact SMOKE_ARTIFACT] [--diagnostics-artifact DIAGNOSTICS_ARTIFACT] [--print-diagnostics-on-exit] [scene_path]"
     },
     "polish": {
       "arguments": [
@@ -5707,7 +5750,7 @@
       ],
       "description": "Polish content",
       "subcommands": {},
-      "usage": "usage: __main__.py polish [-h] [--compact-scenes] [--export-graph [PATH]] [--update-lock-audit] path"
+      "usage": "usage: mesh polish [-h] [--compact-scenes] [--export-graph [PATH]] [--update-lock-audit] path"
     },
     "prefab": {
       "arguments": [
@@ -5724,7 +5767,7 @@
       ],
       "description": "Manage prefabs",
       "subcommands": {},
-      "usage": "usage: __main__.py prefab [-h] ..."
+      "usage": "usage: mesh prefab [-h] ..."
     },
     "preset": {
       "arguments": [],
@@ -5734,16 +5777,16 @@
           "arguments": [],
           "description": "Lint presets in config",
           "subcommands": {},
-          "usage": "usage: __main__.py preset lint [-h]"
+          "usage": "usage: mesh preset lint [-h]"
         }
       },
-      "usage": "usage: __main__.py preset [-h] {lint} ..."
+      "usage": "usage: mesh preset [-h] {lint} ..."
     },
     "recipes": {
       "arguments": [],
       "description": "Show workflow recipes",
       "subcommands": {},
-      "usage": "usage: __main__.py recipes [-h]"
+      "usage": "usage: mesh recipes [-h]"
     },
     "release": {
       "arguments": [],
@@ -5816,6 +5859,18 @@
             },
             {
               "choices": null,
+              "default": "None",
+              "dest": "reuse_verify_all",
+              "help": "CI: let the release check reuse the verify-all that wrote DIR (run with --reuse-evidence), only if its evidence proves it passed on this exact clean commit, with the same versions and environment, and its reports are unchanged; otherwise the release check runs verify-all itself (F13-B).",
+              "nargs": null,
+              "option_strings": [
+                "--reuse-verify-all"
+              ],
+              "required": false,
+              "type": null
+            },
+            {
+              "choices": null,
               "default": "42",
               "dest": "seed",
               "help": "RNG seed for deterministic runs (default: 42).",
@@ -5829,7 +5884,7 @@
           ],
           "description": "Runs release check, demo pipeline, export build, and audit collection, then packages everything into a single deterministic ZIP with a package manifest.",
           "subcommands": {},
-          "usage": "usage: __main__.py release bundle [-h] --out OUT [--seed SEED] [--campaign CAMPAIGN] [--format {json,text}] [--quiet] [--deterministic-timestamp DETERMINISTIC_TIMESTAMP]"
+          "usage": "usage: mesh release bundle [-h] --out OUT [--seed SEED] [--campaign CAMPAIGN] [--format {json,text}] [--quiet] [--reuse-verify-all DIR] [--deterministic-timestamp DETERMINISTIC_TIMESTAMP]"
         },
         "check": {
           "arguments": [
@@ -5884,7 +5939,7 @@
           ],
           "description": "Run verify-all, asset audit, export build, and debug bundle export",
           "subcommands": {},
-          "usage": "usage: __main__.py release check [-h] [--repo-root REPO_ROOT] [--artifacts ARTIFACTS] [--report REPORT] [--summary SUMMARY]"
+          "usage": "usage: mesh release check [-h] [--repo-root REPO_ROOT] [--artifacts ARTIFACTS] [--report REPORT] [--summary SUMMARY]"
         },
         "notes": {
           "arguments": [
@@ -5951,7 +6006,7 @@
           ],
           "description": "Generate deterministic or normal release notes from commit subjects",
           "subcommands": {},
-          "usage": "usage: __main__.py release notes [-h] [--since SINCE] [--until UNTIL] [--out OUT] [--json] [--deterministic]"
+          "usage": "usage: mesh release notes [-h] [--since SINCE] [--until UNTIL] [--out OUT] [--json] [--deterministic]"
         },
         "promote": {
           "arguments": [
@@ -6054,7 +6109,7 @@
           ],
           "description": "Strictly verify an RC ZIP, optionally tag the version, rebuild a deterministic final ZIP with embedded promotion reports, and strictly verify the result.",
           "subcommands": {},
-          "usage": "usage: __main__.py release promote [-h] --rc RC --out OUT [--version PROMOTE_VERSION] [--tag] [--notes-since NOTES_SINCE] [--quiet] [--json] [--dry-run]"
+          "usage": "usage: mesh release promote [-h] --rc RC --out OUT [--version PROMOTE_VERSION] [--tag] [--notes-since NOTES_SINCE] [--quiet] [--json] [--dry-run]"
         },
         "rc": {
           "arguments": [
@@ -6185,7 +6240,7 @@
           ],
           "description": "Generate deterministic release notes, optionally create a local tag, build a release bundle, strictly verify it, and emit unified RC reports.",
           "subcommands": {},
-          "usage": "usage: __main__.py release rc [-h] --out OUT [--seed SEED] [--version RC_VERSION | --bump {patch,minor,major}] [--since SINCE] [--no-write-version] [--no-rollback] [--quiet] [--json] [--dry-run]"
+          "usage": "usage: mesh release rc [-h] --out OUT [--seed SEED] [--version RC_VERSION | --bump {patch,minor,major}] [--since SINCE] [--no-write-version] [--no-rollback] [--quiet] [--json] [--dry-run]"
         },
         "ship": {
           "arguments": [
@@ -6292,7 +6347,7 @@
           ],
           "description": "Deterministically run RC build and promotion, verify both artifacts, and emit a unified ship report.",
           "subcommands": {},
-          "usage": "usage: __main__.py release ship [-h] --out-dir OUT_DIR [--seed SEED] [--bump {patch,minor,major}] [--tag] [--since SINCE] [--quiet] [--json] [--dry-run]"
+          "usage": "usage: mesh release ship [-h] --out-dir OUT_DIR [--seed SEED] [--bump {patch,minor,major}] [--tag] [--since SINCE] [--quiet] [--json] [--dry-run]"
         },
         "tag": {
           "arguments": [
@@ -6347,10 +6402,10 @@
           ],
           "description": "Create a local annotated release tag without pushing",
           "subcommands": {},
-          "usage": "usage: __main__.py release tag [-h] (--name NAME | --auto) [--message MESSAGE] [--dry-run]"
+          "usage": "usage: mesh release tag [-h] (--name NAME | --auto) [--message MESSAGE] [--dry-run]"
         }
       },
-      "usage": "usage: __main__.py release [-h] {check,notes,tag,rc,promote,ship,bundle} ..."
+      "usage": "usage: mesh release [-h] {check,notes,tag,rc,promote,ship,bundle} ..."
     },
     "release-check": {
       "arguments": [
@@ -6511,7 +6566,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py release-check [-h] [--profile PROFILE] [--max-unused-assets MAX_UNUSED_ASSETS] [--max-unused-prefabs MAX_UNUSED_PREFABS] [--max-unused-items MAX_UNUSED_ITEMS] [--max-unused-quests MAX_UNUSED_QUESTS] [--ignore IGNORE] [--allow-packs ALLOW_PACKS] [--baseline BASELINE] [--max-unused-delta MAX_UNUSED_DELTA] [--diff-from DIFF_FROM] [--emit-changelog EMIT_CHANGELOG] [--require-golden_replays] world_path"
+      "usage": "usage: mesh release-check [-h] [--profile PROFILE] [--max-unused-assets MAX_UNUSED_ASSETS] [--max-unused-prefabs MAX_UNUSED_PREFABS] [--max-unused-items MAX_UNUSED_ITEMS] [--max-unused-quests MAX_UNUSED_QUESTS] [--ignore IGNORE] [--allow-packs ALLOW_PACKS] [--baseline BASELINE] [--max-unused-delta MAX_UNUSED_DELTA] [--diff-from DIFF_FROM] [--emit-changelog EMIT_CHANGELOG] [--require-golden_replays] world_path"
     },
     "release-contract": {
       "arguments": [
@@ -6626,7 +6681,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py release-contract [-h] [--artifacts ARTIFACTS] [--repo-root REPO_ROOT] [--report REPORT] [--with-asset-audit WITH_ASSET_AUDIT] [--asset-audit-orphans] [--asset-audit-duplicates ASSET_AUDIT_DUPLICATES] [--asset-audit-warn-duplicates ASSET_AUDIT_WARN_DUPLICATES] [--asset-audit-strict] [--strict]"
+      "usage": "usage: mesh release-contract [-h] [--artifacts ARTIFACTS] [--repo-root REPO_ROOT] [--report REPORT] [--with-asset-audit WITH_ASSET_AUDIT] [--asset-audit-orphans] [--asset-audit-duplicates ASSET_AUDIT_DUPLICATES] [--asset-audit-warn-duplicates ASSET_AUDIT_WARN_DUPLICATES] [--asset-audit-strict] [--strict]"
     },
     "release-notes": {
       "arguments": [
@@ -6693,7 +6748,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py release-notes [-h] [--artifacts ARTIFACTS] [--out OUT] [--title TITLE] [--max-sites MAX_SITES] [--max-steps MAX_STEPS]"
+      "usage": "usage: mesh release-notes [-h] [--artifacts ARTIFACTS] [--out OUT] [--title TITLE] [--max-sites MAX_SITES] [--max-steps MAX_STEPS]"
     },
     "release-preflight": {
       "arguments": [
@@ -6748,7 +6803,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py release-preflight [-h] [--tag TAG] [--keep-temp] [--artifacts ARTIFACTS] [--no-verify-all]"
+      "usage": "usage: mesh release-preflight [-h] [--tag TAG] [--keep-temp] [--artifacts ARTIFACTS] [--no-verify-all]"
     },
     "replay-goldens": {
       "arguments": [
@@ -6779,7 +6834,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py replay-goldens [-h] [--world WORLD] [--strict]"
+      "usage": "usage: mesh replay-goldens [-h] [--world WORLD] [--strict]"
     },
     "replay-hash": {
       "arguments": [
@@ -6858,7 +6913,7 @@
       ],
       "description": "Run a deterministic replay script and write a hash report",
       "subcommands": {},
-      "usage": "usage: __main__.py replay-hash [-h] --replay REPLAY [--frames FRAMES] [--warmup WARMUP] [--float-round FLOAT_ROUND] --out OUT [--expect EXPECT]"
+      "usage": "usage: mesh replay-hash [-h] --replay REPLAY [--frames FRAMES] [--warmup WARMUP] [--float-round FLOAT_ROUND] --out OUT [--expect EXPECT]"
     },
     "replay-script": {
       "arguments": [
@@ -6887,7 +6942,7 @@
       ],
       "description": "Run a deterministic replay script",
       "subcommands": {},
-      "usage": "usage: __main__.py replay-script [-h] [--out OUT] path"
+      "usage": "usage: mesh replay-script [-h] [--out OUT] path"
     },
     "replay-suite": {
       "arguments": [
@@ -6916,7 +6971,7 @@
       ],
       "description": "Run all deterministic replay scripts in a folder and print a summary",
       "subcommands": {},
-      "usage": "usage: __main__.py replay-suite [-h] [--out OUT] folder"
+      "usage": "usage: mesh replay-suite [-h] [--out OUT] folder"
     },
     "replays": {
       "arguments": [],
@@ -7016,7 +7071,7 @@
           ],
           "description": "Runs episode replay-check cases from a suite file, compares outputs against golden digests, optionally updates goldens, and can enforce per-case perf budgets.",
           "subcommands": {},
-          "usage": "usage: __main__.py replays run [-h] --suite SUITE --out-dir OUT_DIR [--seed SEED] [--update-golden] [--budgets-only-on {all,linux,windows,none}] [--json] [--quiet]"
+          "usage": "usage: mesh replays run [-h] --suite SUITE --out-dir OUT_DIR [--seed SEED] [--update-golden] [--budgets-only-on {all,linux,windows,none}] [--json] [--quiet]"
         },
         "update-golden": {
           "arguments": [
@@ -7155,10 +7210,10 @@
           ],
           "description": "Runs replay suite cases and writes updated golden digests for all or one case. Writes deterministic diff reports for review.",
           "subcommands": {},
-          "usage": "usage: __main__.py replays update-golden [-h] --suite SUITE --out-dir OUT_DIR [--seed SEED] [--case CASE_ID] [--allow-unknown-mode] [--reason REASON] [--allow-no-reason] [--max-changed MAX_CHANGED] [--dry-run] [--json] [--quiet]"
+          "usage": "usage: mesh replays update-golden [-h] --suite SUITE --out-dir OUT_DIR [--seed SEED] [--case CASE_ID] [--allow-unknown-mode] [--reason REASON] [--allow-no-reason] [--max-changed MAX_CHANGED] [--dry-run] [--json] [--quiet]"
         }
       },
-      "usage": "usage: __main__.py replays [-h] {run,update-golden} ..."
+      "usage": "usage: mesh replays [-h] {run,update-golden} ..."
     },
     "room": {
       "arguments": [],
@@ -7341,10 +7396,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py room scaffold [-h] --world WORLD --from-scene FROM_SCENE --door-macro DOOR_MACRO --to-scene TO_SCENE --to-stamp TO_STAMP --grid GRID --tile TILE --layers LAYERS [--collision-layer COLLISION_LAYER] [--stamp-origin STAMP_ORIGIN] [--spawn-id SPAWN_ID] [--anchor {primary,cursor,player}] [--id-prefix ID_PREFIX] [--arg ARG]"
+          "usage": "usage: mesh room scaffold [-h] --world WORLD --from-scene FROM_SCENE --door-macro DOOR_MACRO --to-scene TO_SCENE --to-stamp TO_STAMP --grid GRID --tile TILE --layers LAYERS [--collision-layer COLLISION_LAYER] [--stamp-origin STAMP_ORIGIN] [--spawn-id SPAWN_ID] [--anchor {primary,cursor,player}] [--id-prefix ID_PREFIX] [--arg ARG]"
         }
       },
-      "usage": "usage: __main__.py room [-h] {scaffold} ..."
+      "usage": "usage: mesh room [-h] {scaffold} ..."
     },
     "run-preset": {
       "arguments": [
@@ -7361,7 +7416,43 @@
       ],
       "description": "Run a command preset",
       "subcommands": {},
-      "usage": "usage: __main__.py run-preset [-h] name"
+      "usage": "usage: mesh run-preset [-h] name"
+    },
+    "saves": {
+      "arguments": [],
+      "description": "Save tools for a project.",
+      "subcommands": {
+        "import": {
+          "arguments": [
+            {
+              "choices": null,
+              "default": "None",
+              "dest": "folder",
+              "help": "The folder holding the saves (e.g. another project's saves folder)",
+              "nargs": null,
+              "option_strings": [],
+              "required": true,
+              "type": null
+            },
+            {
+              "choices": null,
+              "default": "None",
+              "dest": "project",
+              "help": "The project to import into (default: the project of the current folder)",
+              "nargs": null,
+              "option_strings": [
+                "--project"
+              ],
+              "required": false,
+              "type": null
+            }
+          ],
+          "description": "Copy every save in FOLDER that loads into the project's save folder, one line per file. Copy only: FOLDER is left as it is, and a name the project already has gets the next free one (<name>_2...). Files that are not saves, don't load, or are already in the project (the same bytes) are skipped and named.",
+          "subcommands": {},
+          "usage": "usage: mesh saves import [-h] [--project PROJECT] folder"
+        }
+      },
+      "usage": "usage: mesh saves [-h] {import} ..."
     },
     "scene": {
       "arguments": [],
@@ -7478,7 +7569,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene add-dialogue-choice-flag [-h] --speaker-id SPEAKER_ID --choice-id CHOICE_ID --choice-text CHOICE_TEXT --set-flag SET_FLAG [--require REQUIRE] [--forbid FORBID] [--toast TOAST] [--toast-seconds TOAST_SECONDS] scene_path"
+          "usage": "usage: mesh scene add-dialogue-choice-flag [-h] --speaker-id SPEAKER_ID --choice-id CHOICE_ID --choice-text CHOICE_TEXT --set-flag SET_FLAG [--require REQUIRE] [--forbid FORBID] [--toast TOAST] [--toast-seconds TOAST_SECONDS] scene_path"
         },
         "add-entity": {
           "arguments": [
@@ -7603,7 +7694,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene add-entity [-h] --prefab-id PREFAB_ID --x X --y Y [--id ID] [--name NAME] [--layer LAYER] [--tags TAGS] [--behaviour BEHAVIOUR] [--behaviour-json BEHAVIOUR_JSON] scene_path"
+          "usage": "usage: mesh scene add-entity [-h] --prefab-id PREFAB_ID --x X --y Y [--id ID] [--name NAME] [--layer LAYER] [--tags TAGS] [--behaviour BEHAVIOUR] [--behaviour-json BEHAVIOUR_JSON] scene_path"
         },
         "add-placeholder": {
           "arguments": [
@@ -7656,7 +7747,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene add-placeholder [-h] --x X --y Y [--id ID] scene_path"
+          "usage": "usage: mesh scene add-placeholder [-h] --x X --y Y [--id ID] scene_path"
         },
         "add-triggerzone-objective": {
           "arguments": [
@@ -7781,7 +7872,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene add-triggerzone-objective [-h] --x X --y Y --radius RADIUS --zone-id ZONE_ID --set-flag SET_FLAG [--require REQUIRE] [--forbid FORBID] [--toast TOAST] [--toast-seconds TOAST_SECONDS] scene_path"
+          "usage": "usage: mesh scene add-triggerzone-objective [-h] --x X --y Y --radius RADIUS --zone-id ZONE_ID --set-flag SET_FLAG [--require REQUIRE] [--forbid FORBID] [--toast TOAST] [--toast-seconds TOAST_SECONDS] scene_path"
         },
         "backgrounds": {
           "arguments": [],
@@ -7874,7 +7965,7 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene backgrounds add-layer [-h] --id ID --path PATH --z Z [--parallax PARALLAX] [--repeat-x] [--repeat-y] scene_path"
+              "usage": "usage: mesh scene backgrounds add-layer [-h] --id ID --path PATH --z Z [--parallax PARALLAX] [--repeat-x] [--repeat-y] scene_path"
             },
             "remove-layer": {
               "arguments": [
@@ -7903,10 +7994,10 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene backgrounds remove-layer [-h] --id ID scene_path"
+              "usage": "usage: mesh scene backgrounds remove-layer [-h] --id ID scene_path"
             }
           },
-          "usage": "usage: __main__.py scene backgrounds [-h] {add-layer,remove-layer} ..."
+          "usage": "usage: mesh scene backgrounds [-h] {add-layer,remove-layer} ..."
         },
         "create": {
           "arguments": [
@@ -8019,7 +8110,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene create [-h] --width WIDTH --height HEIGHT --tile-w TILE_W --tile-h TILE_H [--layer LAYER] [--collision-layer COLLISION_LAYER] [--bg BG] [--spawn SPAWN] scene_path"
+          "usage": "usage: mesh scene create [-h] --width WIDTH --height HEIGHT --tile-w TILE_W --tile-h TILE_H [--layer LAYER] [--collision-layer COLLISION_LAYER] [--bg BG] [--spawn SPAWN] scene_path"
         },
         "macro-apply": {
           "arguments": [
@@ -8076,7 +8167,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene macro-apply [-h] --macro MACRO [--arg ARG] [--anchor {primary,cursor,player}] scene_path"
+          "usage": "usage: mesh scene macro-apply [-h] --macro MACRO [--arg ARG] [--anchor {primary,cursor,player}] scene_path"
         },
         "macro-report": {
           "arguments": [
@@ -8148,7 +8239,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene macro-report [-h] --macro MACRO [--arg ARG] [--anchor {primary,cursor,player}] [--format {json,text}] scene_path"
+          "usage": "usage: mesh scene macro-report [-h] --macro MACRO [--arg ARG] [--anchor {primary,cursor,player}] [--format {json,text}] scene_path"
         },
         "prefab-diff": {
           "arguments": [
@@ -8194,7 +8285,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene prefab-diff [-h] --scene SCENE --entity ENTITY [--format {text,json}]"
+          "usage": "usage: mesh scene prefab-diff [-h] --scene SCENE --entity ENTITY [--format {text,json}]"
         },
         "prefab-reset": {
           "arguments": [
@@ -8249,7 +8340,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene prefab-reset [-h] --scene SCENE --entity ENTITY (--field FIELD | --all)"
+          "usage": "usage: mesh scene prefab-reset [-h] --scene SCENE --entity ENTITY (--field FIELD | --all)"
         },
         "stamp": {
           "arguments": [
@@ -8314,7 +8405,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene stamp [-h] --stamp STAMP --x X --y Y [--id-prefix ID_PREFIX] scene_path"
+          "usage": "usage: mesh scene stamp [-h] --stamp STAMP --x X --y Y [--id-prefix ID_PREFIX] scene_path"
         },
         "stamp-report": {
           "arguments": [
@@ -8394,7 +8485,7 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene stamp-report [-h] --stamp STAMP --x X --y Y [--id-prefix ID_PREFIX] [--format {json,text}] scene_path"
+          "usage": "usage: mesh scene stamp-report [-h] --stamp STAMP --x X --y Y [--id-prefix ID_PREFIX] [--format {json,text}] scene_path"
         },
         "tilemap": {
           "arguments": [],
@@ -8463,7 +8554,7 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene tilemap add-layer [-h] --id ID --z Z [--parallax PARALLAX] [--collision] scene_path"
+              "usage": "usage: mesh scene tilemap add-layer [-h] --id ID --z Z [--parallax PARALLAX] [--collision] scene_path"
             },
             "brush": {
               "arguments": [
@@ -8557,7 +8648,7 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene tilemap brush [-h] --layer-id LAYER_ID --brush BRUSH --x X --y Y [--anchor {tl,tr,bl,br}] [--clip] scene_path"
+              "usage": "usage: mesh scene tilemap brush [-h] --layer-id LAYER_ID --brush BRUSH --x X --y Y [--anchor {tl,tr,bl,br}] [--clip] scene_path"
             },
             "clear-rect": {
               "arguments": [
@@ -8634,7 +8725,7 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene tilemap clear-rect [-h] --layer-id LAYER_ID --x0 X0 --y0 Y0 --x1 X1 --y1 Y1 scene_path"
+              "usage": "usage: mesh scene tilemap clear-rect [-h] --layer-id LAYER_ID --x0 X0 --y0 Y0 --x1 X1 --y1 Y1 scene_path"
             },
             "fill-rect": {
               "arguments": [
@@ -8723,7 +8814,7 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene tilemap fill-rect [-h] --layer-id LAYER_ID --x0 X0 --y0 Y0 --x1 X1 --y1 Y1 --tile TILE scene_path"
+              "usage": "usage: mesh scene tilemap fill-rect [-h] --layer-id LAYER_ID --x0 X0 --y0 Y0 --x1 X1 --y1 Y1 --tile TILE scene_path"
             },
             "flood-fill": {
               "arguments": [
@@ -8836,7 +8927,7 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene tilemap flood-fill [-h] --layer-id LAYER_ID --x X --y Y --tile TILE [--target TARGET] [--max-tiles MAX_TILES] [--diag] [--clip] scene_path"
+              "usage": "usage: mesh scene tilemap flood-fill [-h] --layer-id LAYER_ID --x X --y Y --tile TILE [--target TARGET] [--max-tiles MAX_TILES] [--diag] [--clip] scene_path"
             },
             "init": {
               "arguments": [
@@ -8937,7 +9028,7 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene tilemap init [-h] --width WIDTH --height HEIGHT --tile-w TILE_W --tile-h TILE_H [--layer LAYER] [--collision-layer COLLISION_LAYER] [--fill FILL] scene_path"
+              "usage": "usage: mesh scene tilemap init [-h] --width WIDTH --height HEIGHT --tile-w TILE_W --tile-h TILE_H [--layer LAYER] [--collision-layer COLLISION_LAYER] [--fill FILL] scene_path"
             },
             "paint": {
               "arguments": [
@@ -9002,7 +9093,7 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene tilemap paint [-h] --layer-id LAYER_ID --x X --y Y --tile TILE scene_path"
+              "usage": "usage: mesh scene tilemap paint [-h] --layer-id LAYER_ID --x X --y Y --tile TILE scene_path"
             },
             "remove-layer": {
               "arguments": [
@@ -9031,7 +9122,7 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene tilemap remove-layer [-h] --id ID scene_path"
+              "usage": "usage: mesh scene tilemap remove-layer [-h] --id ID scene_path"
             },
             "resize": {
               "arguments": [
@@ -9113,10 +9204,10 @@
               ],
               "description": null,
               "subcommands": {},
-              "usage": "usage: __main__.py scene tilemap resize [-h] --width WIDTH --height HEIGHT [--anchor {tl,tr,bl,br}] [--fill-tile FILL_TILE] [--only-layer ONLY_LAYER] scene_path"
+              "usage": "usage: mesh scene tilemap resize [-h] --width WIDTH --height HEIGHT [--anchor {tl,tr,bl,br}] [--fill-tile FILL_TILE] [--only-layer ONLY_LAYER] scene_path"
             }
           },
-          "usage": "usage: __main__.py scene tilemap [-h] {add-layer,remove-layer,init,resize,flood-fill,fill-rect,clear-rect,paint,brush} ..."
+          "usage": "usage: mesh scene tilemap [-h] {add-layer,remove-layer,init,resize,flood-fill,fill-rect,clear-rect,paint,brush} ..."
         },
         "validate-backgrounds": {
           "arguments": [
@@ -9133,10 +9224,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py scene validate-backgrounds [-h] scene_path"
+          "usage": "usage: mesh scene validate-backgrounds [-h] scene_path"
         }
       },
-      "usage": "usage: __main__.py scene [-h] {create,validate-backgrounds,tilemap,backgrounds,add-placeholder,add-entity,add-triggerzone-objective,add-dialogue-choice-flag,stamp,stamp-report,macro-apply,macro-report,prefab-diff,prefab-reset} ..."
+      "usage": "usage: mesh scene [-h] {create,validate-backgrounds,tilemap,backgrounds,add-placeholder,add-entity,add-triggerzone-objective,add-dialogue-choice-flag,stamp,stamp-report,macro-apply,macro-report,prefab-diff,prefab-reset} ..."
     },
     "schema-fix-ids": {
       "arguments": [
@@ -9167,13 +9258,13 @@
       ],
       "description": "Deterministically add missing entity ids (and TriggerZone.zone_id) to scene JSON",
       "subcommands": {},
-      "usage": "usage: __main__.py schema-fix-ids [-h] [--dry-run] [--paths [PATHS ...]]"
+      "usage": "usage: mesh schema-fix-ids [-h] [--dry-run] [--paths [PATHS ...]]"
     },
     "selftest": {
       "arguments": [],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py selftest [-h]"
+      "usage": "usage: mesh selftest [-h]"
     },
     "ship-check": {
       "arguments": [
@@ -9264,7 +9355,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py ship-check [-h] [--artifacts ARTIFACTS] [--skip-package] [--skip-web] [--skip-perf] [--skip-verify] [--continue-on-web-fail] [--quiet]"
+      "usage": "usage: mesh ship-check [-h] [--artifacts ARTIFACTS] [--skip-package] [--skip-web] [--skip-perf] [--skip-verify] [--continue-on-web-fail] [--quiet]"
     },
     "sprite": {
       "arguments": [],
@@ -9345,7 +9436,7 @@
           ],
           "description": "Import Aseprite JSON and generate/update a sprite-sheet prefab",
           "subcommands": {},
-          "usage": "usage: __main__.py sprite import-aseprite [-h] --prefab-id PREFAB_ID [--image IMAGE] [--anchor ANCHOR] [--hitbox HITBOX] --out OUT json_path"
+          "usage": "usage: mesh sprite import-aseprite [-h] --prefab-id PREFAB_ID [--image IMAGE] [--anchor ANCHOR] [--hitbox HITBOX] --out OUT json_path"
         },
         "import-sheet": {
           "arguments": [
@@ -9470,10 +9561,10 @@
           ],
           "description": "Import a spritesheet and generate/update a sprite-sheet prefab",
           "subcommands": {},
-          "usage": "usage: __main__.py sprite import-sheet [-h] --prefab-id PREFAB_ID --frame-w FRAME_W --frame-h FRAME_H [--margin MARGIN] [--spacing SPACING] [--anchor ANCHOR] [--hitbox HITBOX] --anim ANIM --out OUT image_path"
+          "usage": "usage: mesh sprite import-sheet [-h] --prefab-id PREFAB_ID --frame-w FRAME_W --frame-h FRAME_H [--margin MARGIN] [--spacing SPACING] [--anchor ANCHOR] [--hitbox HITBOX] --anim ANIM --out OUT image_path"
         }
       },
-      "usage": "usage: __main__.py sprite [-h] {import-sheet,import-aseprite} ..."
+      "usage": "usage: mesh sprite [-h] {import-sheet,import-aseprite} ..."
     },
     "stamp": {
       "arguments": [],
@@ -9511,7 +9602,7 @@
           ],
           "description": "List available stamps under packs/*/stamps",
           "subcommands": {},
-          "usage": "usage: __main__.py stamp list [-h] [--pack PACK] [--format {text,json}]"
+          "usage": "usage: mesh stamp list [-h] [--pack PACK] [--format {text,json}]"
         },
         "preview": {
           "arguments": [
@@ -9567,7 +9658,7 @@
           ],
           "description": "Render an ASCII preview of a stamp layer",
           "subcommands": {},
-          "usage": "usage: __main__.py stamp preview [-h] [--layer LAYER] [--tile TILE] [--format {text,json}] stamp_path"
+          "usage": "usage: mesh stamp preview [-h] [--layer LAYER] [--tile TILE] [--format {text,json}] stamp_path"
         },
         "validate-all": {
           "arguments": [
@@ -9586,10 +9677,10 @@
           ],
           "description": "Validate all stamps (quality gate)",
           "subcommands": {},
-          "usage": "usage: __main__.py stamp validate-all [-h] [--pack PACK]"
+          "usage": "usage: mesh stamp validate-all [-h] [--pack PACK]"
         }
       },
-      "usage": "usage: __main__.py stamp [-h] {list,validate-all,preview} ..."
+      "usage": "usage: mesh stamp [-h] {list,validate-all,preview} ..."
     },
     "tidy-scene": {
       "arguments": [
@@ -9606,7 +9697,7 @@
       ],
       "description": "Format and compact scene file",
       "subcommands": {},
-      "usage": "usage: __main__.py tidy-scene [-h] scene_path"
+      "usage": "usage: mesh tidy-scene [-h] scene_path"
     },
     "tilemap": {
       "arguments": [],
@@ -9627,10 +9718,10 @@
           ],
           "description": null,
           "subcommands": {},
-          "usage": "usage: __main__.py tilemap validate [-h] scene_path"
+          "usage": "usage: mesh tilemap validate [-h] scene_path"
         }
       },
-      "usage": "usage: __main__.py tilemap [-h] {validate} ..."
+      "usage": "usage: mesh tilemap [-h] {validate} ..."
     },
     "trace": {
       "arguments": [
@@ -9697,7 +9788,7 @@
       ],
       "description": "Record or replay traces",
       "subcommands": {},
-      "usage": "usage: __main__.py trace [-h] [--record RECORD] [--replay REPLAY] [--world WORLD] [--overlay] [--assert-file ASSERT_FILE]"
+      "usage": "usage: mesh trace [-h] [--record RECORD] [--replay REPLAY] [--world WORLD] [--overlay] [--assert-file ASSERT_FILE]"
     },
     "trends-report": {
       "arguments": [
@@ -9755,7 +9846,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py trends-report [-h] [--trend-file TREND_FILE] [--last LAST] [--out OUT] [--format {markdown,json}]"
+      "usage": "usage: mesh trends-report [-h] [--trend-file TREND_FILE] [--last LAST] [--out OUT] [--format {markdown,json}]"
     },
     "trends-update": {
       "arguments": [
@@ -9786,7 +9877,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py trends-update [-h] --artifacts ARTIFACTS [--trend-file TREND_FILE]"
+      "usage": "usage: mesh trends-update [-h] --artifacts ARTIFACTS [--trend-file TREND_FILE]"
     },
     "triage": {
       "arguments": [
@@ -9829,13 +9920,13 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py triage [-h] [--world WORLD] --out OUT [--write-artifacts]"
+      "usage": "usage: mesh triage [-h] [--world WORLD] --out OUT [--write-artifacts]"
     },
     "undo-last-plan": {
       "arguments": [],
       "description": "Undo last applied plan",
       "subcommands": {},
-      "usage": "usage: __main__.py undo-last-plan [-h]"
+      "usage": "usage: mesh undo-last-plan [-h]"
     },
     "validate": {
       "arguments": [
@@ -9852,7 +9943,7 @@
       ],
       "description": "Validate a scene",
       "subcommands": {},
-      "usage": "usage: __main__.py validate [-h] scene_path"
+      "usage": "usage: mesh validate [-h] scene_path"
     },
     "validate-all": {
       "arguments": [
@@ -9943,13 +10034,13 @@
       ],
       "description": "Run all validators",
       "subcommands": {},
-      "usage": "usage: __main__.py validate-all [-h] [--path PATH] [--strict] [--schema-strict] [--strict-compact] [--check-reachability] [--check-orphans] [--check-refs]"
+      "usage": "usage: mesh validate-all [-h] [--path PATH] [--strict] [--schema-strict] [--strict-compact] [--check-reachability] [--check-orphans] [--check-refs]"
     },
     "validate-events": {
       "arguments": [],
       "description": "Validate event definitions",
       "subcommands": {},
-      "usage": "usage: __main__.py validate-events [-h]"
+      "usage": "usage: mesh validate-events [-h]"
     },
     "validate-packs": {
       "arguments": [
@@ -9968,7 +10059,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py validate-packs [-h] [--strict-overrides]"
+      "usage": "usage: mesh validate-packs [-h] [--strict-overrides]"
     },
     "validate-refs": {
       "arguments": [
@@ -9997,7 +10088,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py validate-refs [-h] [--strict-overrides] world_path"
+      "usage": "usage: mesh validate-refs [-h] [--strict-overrides] world_path"
     },
     "validate-world": {
       "arguments": [
@@ -10026,7 +10117,7 @@
       ],
       "description": "Validate world structure",
       "subcommands": {},
-      "usage": "usage: __main__.py validate-world [-h] [--no-events] world_path"
+      "usage": "usage: mesh validate-world [-h] [--no-events] world_path"
     },
     "verify-all": {
       "arguments": [
@@ -10151,6 +10242,18 @@
         {
           "choices": null,
           "default": "False",
+          "dest": "reuse_evidence",
+          "help": "Write verify_all_evidence.json last to the artifacts directory (exit code, steps, commit, clean tree, versions, environment, file hashes), for `mesh release bundle --reuse-verify-all` (F13-B)",
+          "nargs": null,
+          "option_strings": [
+            "--reuse-evidence"
+          ],
+          "required": false,
+          "type": null
+        },
+        {
+          "choices": null,
+          "default": "False",
           "dest": "skip_web_smoke",
           "help": "Skip the web build + web smoke shipping gate",
           "nargs": null,
@@ -10163,7 +10266,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py verify-all [-h] [--out-dir OUT_DIR] [--artifacts ARTIFACTS] [--no-index] [--report] [--report-json] [--report-json-artifact] [--artifact-index] [--ci-bundle] [--release-notes-artifact] [--skip-web-smoke] ..."
+      "usage": "usage: mesh verify-all [-h] [--out-dir OUT_DIR] [--artifacts ARTIFACTS] [--no-index] [--report] [--report-json] [--report-json-artifact] [--artifact-index] [--ci-bundle] [--release-notes-artifact] [--skip-web-smoke] [--reuse-evidence] ..."
     },
     "verify-demo": {
       "arguments": [
@@ -10204,7 +10307,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py verify-demo [-h] [--artifacts ARTIFACTS] [--ci-bundle] ..."
+      "usage": "usage: mesh verify-demo [-h] [--artifacts ARTIFACTS] [--ci-bundle] ..."
     },
     "verify-local": {
       "arguments": [
@@ -10223,7 +10326,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py verify-local [-h] [--artifacts ARTIFACTS]"
+      "usage": "usage: mesh verify-local [-h] [--artifacts ARTIFACTS]"
     },
     "verify-replays": {
       "arguments": [
@@ -10254,7 +10357,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py verify-replays [-h] [--folder FOLDER] [--out OUT]"
+      "usage": "usage: mesh verify-replays [-h] [--folder FOLDER] [--out OUT]"
     },
     "verify-report": {
       "arguments": [
@@ -10273,7 +10376,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py verify-report [-h] [--artifacts ARTIFACTS]"
+      "usage": "usage: mesh verify-report [-h] [--artifacts ARTIFACTS]"
     },
     "verify-strict": {
       "arguments": [
@@ -10292,7 +10395,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py verify-strict [-h] [--world WORLD]"
+      "usage": "usage: mesh verify-strict [-h] [--world WORLD]"
     },
     "version": {
       "arguments": [
@@ -10366,10 +10469,10 @@
           ],
           "description": "Safely bump canonical semantic version in-place",
           "subcommands": {},
-          "usage": "usage: __main__.py version bump [-h] [--dry-run] [--json] [--quiet] {patch,minor,major}"
+          "usage": "usage: mesh version bump [-h] [--dry-run] [--json] [--quiet] {patch,minor,major}"
         }
       },
-      "usage": "usage: __main__.py version [-h] [--json] {bump} ..."
+      "usage": "usage: mesh version [-h] [--json] {bump} ..."
     },
     "version-bump": {
       "arguments": [
@@ -10412,7 +10515,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py version-bump [-h] --to TO [--public-api PUBLIC_API] [--dry-run]"
+      "usage": "usage: mesh version-bump [-h] --to TO [--public-api PUBLIC_API] [--dry-run]"
     },
     "web-smoke": {
       "arguments": [
@@ -10443,7 +10546,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py web-smoke [-h] [--build-dir BUILD_DIR] [--artifact ARTIFACT]"
+      "usage": "usage: mesh web-smoke [-h] [--build-dir BUILD_DIR] [--artifact ARTIFACT]"
     },
     "where": {
       "arguments": [
@@ -10460,7 +10563,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py where [-h] asset_key"
+      "usage": "usage: mesh where [-h] asset_key"
     },
     "wizard": {
       "arguments": [
@@ -10776,7 +10879,7 @@
       ],
       "description": null,
       "subcommands": {},
-      "usage": "usage: __main__.py wizard [-h] [--name-prefix NAME_PREFIX] [--name NAME] [--perks PERKS] [--apply] [--scene SCENE] [--pack PACK] [--plan PLAN] [--dry-run] [--into-world INTO_WORLD] [--world WORLD] [--link-from LINK_FROM] [--profile PROFILE] [--npc-role NPC_ROLE] [--quest-type QUEST_TYPE] [--vars [VARS ...]] [--run [RUN]] [--list] [--with-boss] [--with-puzzle] [--template TEMPLATE] [--theme THEME] [--encounter-set ENCOUNTER_SET] [--preset PRESET] [--difficulty {easy,normal,hard}] {new-region,macro,shrine,new-perk-shrine,new-questline,new-puzzle}"
+      "usage": "usage: mesh wizard [-h] [--name-prefix NAME_PREFIX] [--name NAME] [--perks PERKS] [--apply] [--scene SCENE] [--pack PACK] [--plan PLAN] [--dry-run] [--into-world INTO_WORLD] [--world WORLD] [--link-from LINK_FROM] [--profile PROFILE] [--npc-role NPC_ROLE] [--quest-type QUEST_TYPE] [--vars [VARS ...]] [--run [RUN]] [--list] [--with-boss] [--with-puzzle] [--template TEMPLATE] [--theme THEME] [--encounter-set ENCOUNTER_SET] [--preset PRESET] [--difficulty {easy,normal,hard}] {new-region,macro,shrine,new-perk-shrine,new-questline,new-puzzle}"
     },
     "world": {
       "arguments": [],
@@ -10821,7 +10924,7 @@
           ],
           "description": "Add or update a scene entry in a world file",
           "subcommands": {},
-          "usage": "usage: __main__.py world add-scene [-h] --key KEY --path PATH world_path"
+          "usage": "usage: mesh world add-scene [-h] --key KEY --path PATH world_path"
         },
         "link-scenes": {
           "arguments": [
@@ -10970,10 +11073,10 @@
           ],
           "description": "Insert SceneTransition entities linking two scenes (idempotent; validates after edit)",
           "subcommands": {},
-          "usage": "usage: __main__.py world link-scenes [-h] --from-key FROM_KEY --to-key TO_KEY --from-scene FROM_SCENE --to-scene TO_SCENE --from-x FROM_X --from-y FROM_Y --to-x TO_X --to-y TO_Y --from-spawn FROM_SPAWN --to-spawn TO_SPAWN [--bidirectional] world_path"
+          "usage": "usage: mesh world link-scenes [-h] --from-key FROM_KEY --to-key TO_KEY --from-scene FROM_SCENE --to-scene TO_SCENE --from-x FROM_X --from-y FROM_Y --to-x TO_X --to-y TO_Y --from-spawn FROM_SPAWN --to-spawn TO_SPAWN [--bidirectional] world_path"
         }
       },
-      "usage": "usage: __main__.py world [-h] {add-scene,link-scenes} ..."
+      "usage": "usage: mesh world [-h] {add-scene,link-scenes} ..."
     },
     "world-graph": {
       "arguments": [
@@ -11000,8 +11103,8 @@
       ],
       "description": "Export world graph",
       "subcommands": {},
-      "usage": "usage: __main__.py world-graph [-h] world_path output"
+      "usage": "usage: mesh world-graph [-h] world_path output"
     }
   },
-  "usage": "usage: __main__.py [-h] [--help-all] [--version] {play,edit,play-runtime,build-web,web-smoke,package-player,demo,wizard,docs,mcp,author,dump-state,ship-check,debug,debug-report,health-report,release-preflight,release-notes,verify-report,verify-demo,verify-strict,verify-replays,verify-all,verify-local,pack,fx,new,new_project,release-contract,release,version,version-bump,bundle,artifacts-validate,artifacts-diff,baseline-update,trends-update,trends-report,perf-run,perf-compare,perf-stage-bench,list-worlds,list-encounter-presets,lint-presets,index,doctor-assets,schema-fix-ids,polish,migrate,sprite,assets,new-npc,place-npc,new-quest,new-behaviour,add-puzzle,new-scene,edit-scene,tidy-scene,list-scenes,validate,scene,world,validate-world,auto-wire-transitions,world-graph,room,tilemap,macro,check,validate-all,validate-events,doctor,explain,cli-smoke,selftest,pipeline,recipes,run-preset,preset,triage,assist,plan,apply-plan,undo-last-plan,ai-generate-plan,ai-export-context,ai-bundle,ai-history,ai-audit,encounter-report,drift-check,stamp,brush,capture,new-prefab,place-prefab,prefab,replay-script,replay-suite,trace,replay-hash,cutscene-simulate,cutscene-validate,build-demo,index-content,list-overrides,where,validate-refs,diff-content,changelog,audit-content,audit-trend,content-contract,golden-slice,validate-packs,packs,lock-packs,init-content-pack,release-check,cli-snapshot,dist,replay-goldens,export,campaign,new-game,content,episode,replays} ..."
+  "usage": "usage: mesh [-h] [--help-all] [--version] {play,edit,play-runtime,build-web,web-smoke,package-player,demo,wizard,docs,mcp,author,dump-state,ship-check,debug,debug-report,health-report,release-preflight,release-notes,verify-report,verify-demo,verify-strict,verify-replays,verify-all,verify-local,pack,fx,new,new_project,release-contract,release,version,version-bump,bundle,artifacts-validate,artifacts-diff,baseline-update,trends-update,trends-report,perf-run,perf-compare,perf-stage-bench,list-worlds,list-encounter-presets,lint-presets,index,doctor-assets,schema-fix-ids,polish,migrate,sprite,assets,new-npc,place-npc,new-quest,new-behaviour,add-puzzle,new-scene,edit-scene,tidy-scene,list-scenes,validate,scene,world,validate-world,auto-wire-transitions,world-graph,room,tilemap,macro,check,validate-all,validate-events,doctor,explain,cli-smoke,selftest,pipeline,recipes,run-preset,preset,triage,assist,plan,apply-plan,undo-last-plan,ai-generate-plan,ai-export-context,ai-bundle,ai-history,ai-audit,encounter-report,drift-check,stamp,brush,capture,new-prefab,place-prefab,prefab,replay-script,replay-suite,trace,replay-hash,cutscene-simulate,cutscene-validate,build-demo,index-content,list-overrides,where,validate-refs,diff-content,changelog,audit-content,audit-trend,content-contract,golden-slice,validate-packs,packs,lock-packs,init-content-pack,release-check,cli-snapshot,dist,replay-goldens,export,campaign,saves,new-game,content,episode,replays} ..."
 }

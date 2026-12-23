@@ -119,7 +119,7 @@ def _with_player(scene: dict, x: float, y: float) -> dict:
 def test_see_it_keeps_the_game_camera_inside_the_room_near_its_edge() -> None:
     """Studio's "See it" shows what play shows: the follow camera's own ``fit_view`` at the preview's shape, inside the
     room's bounds, which give way only where the player (its Animator's frame, else a tile) would leave the picture."""
-    from engine.hd2d.renderer import KEEP_MARGIN, body_corners
+    from engine.hd2d.camera import KEEP_MARGIN, body_corners
     from engine.studio_hd2d import game_view
 
     aspect = 1.6
@@ -146,7 +146,8 @@ def test_see_it_matches_play_for_a_prefab_referenced_player_at_the_north_edge(mo
     from types import SimpleNamespace
 
     import engine.studio_hd2d as studio_hd2d
-    from engine.hd2d.renderer import Camera, Hd2dRenderer
+    from engine.hd2d.camera import Camera
+    from engine.hd2d.renderer import Hd2dRenderer
     from engine.prefabs import PrefabManager
 
     clip = {"frame_width": 32, "frame_height": 48, "frames": 1, "sheet": "hero.png", "start": 0, "fps": 2.0}

@@ -10,8 +10,8 @@ import pytest
 
 from engine.camera_controller import CameraController
 from engine.game_runtime.tick import shake_hd2d_camera
-from engine.hd2d.renderer import Camera
-from engine.hd2d.settings import PIXELS_PER_METRE
+from engine.hd2d.camera import Camera
+from engine.hd2d.placement import PIXELS_PER_METRE
 
 pytestmark = [pytest.mark.integration]
 

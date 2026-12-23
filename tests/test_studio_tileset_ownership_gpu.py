@@ -22,8 +22,7 @@ from typing import Any
 
 import pytest
 
-from engine import optional_arcade
-from engine.editor import project_ownership
+from engine import optional_arcade, project_ownership
 from engine.project_scaffold import create_project
 from tests.test_studio_project_ownership import REPO, StudioProcess, _files
 

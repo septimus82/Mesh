@@ -31,9 +31,9 @@ from typing import Any
 import pytest
 
 import engine.console_runtime.handlers_ai as handlers_ai
+from engine import project_ownership
 from engine.ai_ops import AIOps
 from engine.console_controller import ConsoleController
-from engine.editor import project_ownership
 from engine.project_scaffold import create_project
 from engine.tooling.plan_executor import PlanExecutor
 from mesh_cli import ai as ai_cli
@@ -171,7 +171,7 @@ def test_a_competing_writer_or_an_editor_holding_the_project_stops_the_plan(root
     for kind, said in ((project_ownership.AUTHORING, "Another tool is writing this project's files right now"),
                        (project_ownership.EDITOR, "Another Mesh editor has this project open")):
         holder = subprocess.Popen([sys.executable, "-c", (
-            "import sys,time; sys.path.insert(0, sys.argv[1]); from engine.editor import project_ownership as o; "
+            "import sys,time; sys.path.insert(0, sys.argv[1]); from engine import project_ownership as o; "
             "h = o.acquire(sys.argv[2], sys.argv[3]); print('held', flush=True); time.sleep(60)"),
             str(REPO), str(root), kind], stdout=subprocess.PIPE, text=True)
         try:
@@ -232,7 +232,7 @@ def test_studio_and_a_plan_starting_at_once_never_both_have_the_project(root: Pa
             "import sys, time, argparse, pathlib; sys.path.insert(0, sys.argv[1]); from mesh_cli import ai; "
             "from engine.tooling.plan_executor import PlanExecutor; run = PlanExecutor._run_action; "
             "PlanExecutor._run_action = lambda self, action: (time.sleep(2.5), run(self, action))[1]; "
-            "from engine.editor import project_ownership; gate = pathlib.Path(sys.argv[3]); print('ready', flush=True)\n"
+            "from engine import project_ownership; gate = pathlib.Path(sys.argv[3]); print('ready', flush=True)\n"
             "while not gate.exists(): time.sleep(0.005)\n"
             "print('exit', ai._handle_apply_plan(argparse.Namespace(command='apply-plan', plan_path=sys.argv[2], "
             "from_triage=False, no_lint=False, dry_run=False, run_tests=False, ai_safe=False)), flush=True)"),

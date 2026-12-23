@@ -110,7 +110,7 @@ def test_authoring_macro_objective_zone_idempotent_and_undo_redo(capsys) -> None
     from engine.command_palette import build_default_commands
     from engine.entity_select_mode import EntitySelectState
     from engine.palette_mode import get_state
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     palette = get_state()
     original_enabled = bool(palette.enabled)
@@ -180,7 +180,7 @@ def test_authoring_macro_door_transition_patches_selected_transition_and_undo_re
     from engine.command_palette import build_default_commands
     from engine.entity_select_mode import EntitySelectState
     from engine.palette_mode import get_state
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     palette = get_state()
     original_enabled = bool(palette.enabled)
@@ -242,7 +242,7 @@ def test_authoring_macro_door_transition_patches_selected_transition_and_undo_re
 def test_authoring_macro_dialogue_choice_flag_idempotent_and_undo_redo(capsys) -> None:
     from engine.command_palette import build_default_commands
     from engine.palette_mode import get_state
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     palette = get_state()
     original_enabled = bool(palette.enabled)

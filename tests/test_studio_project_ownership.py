@@ -25,9 +25,8 @@ from typing import Any
 
 import pytest
 
-from engine import authoring_session
-from engine.editor import project_ownership
-from engine.editor.live_session_bridge import session_file_path
+from engine import authoring_session, project_ownership
+from engine.live_session_bridge import session_file_path
 from engine.project_scaffold import create_project
 
 pytestmark = pytest.mark.integration  # (F13-A, #422: bridges, subprocesses; every default run has it)
@@ -653,7 +652,7 @@ def test_a_project_whose_ownership_cant_be_established_is_not_taken_as_free(root
 
 
 def test_a_session_that_fails_to_publish_leaves_nothing_behind(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from engine.editor import live_session_bridge
+    from engine import live_session_bridge
 
     def disk_full(*_args: Any) -> Any:
         raise OSError(28, "No space left on device")
@@ -674,7 +673,7 @@ def test_a_session_that_fails_to_publish_leaves_nothing_behind(root: Path, monke
 
 
 def test_a_second_session_in_the_same_process_is_refused_and_touches_nothing(root: Path) -> None:
-    from engine.editor.live_session_bridge import EditorLiveSessionBridge
+    from engine.live_session_bridge import EditorLiveSessionBridge
 
     first = EditorLiveSessionBridge(SimpleNamespace(host_kind="mesh_studio"), root)
     first.start()
@@ -691,7 +690,7 @@ def test_a_second_session_in_the_same_process_is_refused_and_touches_nothing(roo
 
 def test_letting_go_never_fails_and_a_bridge_keeps_a_hold_it_was_given(root: Path,
                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
-    from engine.editor.live_session_bridge import EditorLiveSessionBridge
+    from engine.live_session_bridge import EditorLiveSessionBridge
 
     studios_hold = project_ownership.acquire(root, project_ownership.STUDIO)  # (as Mesh Studio's own)
     bridge = EditorLiveSessionBridge(SimpleNamespace(host_kind="mesh_studio"), root, ownership=studios_hold)

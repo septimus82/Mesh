@@ -222,7 +222,7 @@ class TestHd2dPreviewIndicatorOverlay:
 
     def test_inherits_from_ui_element(self) -> None:
         """Overlay inherits from UIElement."""
-        from engine.ui_overlays.common import UIElement
+        from engine.ui_element import UIElement
         from engine.ui_overlays.debug import HD2DPreviewIndicatorOverlay
 
         assert issubclass(HD2DPreviewIndicatorOverlay, UIElement)

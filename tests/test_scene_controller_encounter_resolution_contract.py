@@ -8,7 +8,7 @@ pytestmark = [pytest.mark.fast]
 
 
 def test_encounter_resolution_methods_are_bound_from_part_module() -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     for name in (
         "_apply_theme_runtime",
@@ -21,7 +21,7 @@ def test_encounter_resolution_methods_are_bound_from_part_module() -> None:
 
 
 def test_apply_theme_runtime_still_routes_to_bound_budget_resolver() -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     controller = object.__new__(SceneController)
     calls: list[tuple[dict[str, Any], Any, Any]] = []

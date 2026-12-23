@@ -17,7 +17,7 @@ import pytest
 from engine import authoring
 from engine import project_ops as ops
 from engine.hd2d.backdrop import Backdrop, BackdropError, default_span, layout, parse_backdrop, stored, texel, view_direction
-from engine.hd2d.renderer import Camera
+from engine.hd2d.camera import Camera
 from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d
 
 ROOM: dict[str, Any] = {"settings": {"hd2d": {"structures": [], "camera": {"pitch": 30}}}, "entities": []}

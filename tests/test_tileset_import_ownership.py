@@ -16,9 +16,8 @@ from typing import Any
 
 import pytest
 
-from engine import authoring
+from engine import authoring, project_ownership
 from engine import project_ops as ops
-from engine.editor import project_ownership
 from engine.project_scaffold import create_project
 from engine.studio_project import Project
 from tests.test_studio_project_ownership import StudioProcess

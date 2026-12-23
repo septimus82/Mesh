@@ -2,7 +2,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 200.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_cpu_ms_p95": 50.0,
       "max_total_ms": 5000.0
     },
     "golden": "replays/golden/campaign02_golden.json",
@@ -14,7 +14,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 200.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_cpu_ms_p95": 50.0,
       "max_total_ms": 6000.0
     },
     "golden": "replays/golden/campaign03_help_golden.json",
@@ -26,7 +26,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 200.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_cpu_ms_p95": 50.0,
       "max_total_ms": 6000.0
     },
     "golden": "replays/golden/campaign03_silent_golden.json",
@@ -38,7 +38,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 200.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_cpu_ms_p95": 50.0,
       "max_total_ms": 9000.0
     },
     "golden": "replays/golden/campaign04_bonus_golden.json",
@@ -50,7 +50,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 200.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_cpu_ms_p95": 50.0,
       "max_total_ms": 9000.0
     },
     "golden": "replays/golden/campaign04_standard_golden.json",
@@ -62,7 +62,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 250.0,
-      "max_tick_ms_p95": 200.0,
+      "max_tick_cpu_ms_p95": 200.0,
       "max_total_ms": 1500.0
     },
     "golden": "replays/golden/ep01_golden.json",
@@ -73,7 +73,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 250.0,
-      "max_tick_ms_p95": 200.0,
+      "max_tick_cpu_ms_p95": 200.0,
       "max_total_ms": 2000.0
     },
     "golden": "replays/golden/ep02_golden.json",
@@ -84,7 +84,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 250.0,
-      "max_tick_ms_p95": 200.0,
+      "max_tick_cpu_ms_p95": 200.0,
       "max_total_ms": 2500.0
     },
     "golden": "replays/golden/ep03_golden.json",
@@ -95,7 +95,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 250.0,
-      "max_tick_ms_p95": 200.0,
+      "max_tick_cpu_ms_p95": 200.0,
       "max_total_ms": 3000.0
     },
     "golden": "replays/golden/ep04_golden.json",
@@ -106,7 +106,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 250.0,
-      "max_tick_ms_p95": 200.0,
+      "max_tick_cpu_ms_p95": 200.0,
       "max_total_ms": 3000.0
     },
     "golden": "replays/golden/ep05_golden.json",
@@ -117,7 +117,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 200.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_cpu_ms_p95": 50.0,
       "max_total_ms": 12000.0
     },
     "golden": "replays/golden/campaign05_standard_golden.json",
@@ -129,7 +129,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 200.0,
-      "max_tick_ms_p95": 50.0,
+      "max_tick_cpu_ms_p95": 50.0,
       "max_total_ms": 12500.0
     },
     "golden": "replays/golden/campaign05_variant_golden.json",
@@ -141,7 +141,7 @@
   {
     "budgets": {
       "max_tick_cpu_ms_max": 250.0,
-      "max_tick_ms_p95": 200.0,
+      "max_tick_cpu_ms_p95": 200.0,
       "max_total_ms": 3500.0
     },
     "golden": "replays/golden/ep06_golden.json",

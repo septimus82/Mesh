@@ -20,8 +20,8 @@ from typing import Any
 
 import pytest
 
+from engine import project_ownership
 from engine.ai_ops import AIOps
-from engine.editor import project_ownership
 from engine.mcp_server import tools
 from engine.project_scaffold import create_project
 from tests.test_studio_project_ownership import REPO, StudioProcess
@@ -34,7 +34,7 @@ TOOLS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "create_scene": lambda root: tools.create_scene("scenes/attic", root=str(root)),
 }
 TARGET = {"apply_ops": f"{REGION}/worlds/main.json", "create_scene": f"{REGION}/scenes/attic.json"}
-HOLD = ("import sys, time; sys.path.insert(0, sys.argv[1]); from engine.editor import project_ownership as o; "
+HOLD = ("import sys, time; sys.path.insert(0, sys.argv[1]); from engine import project_ownership as o; "
         "h = o.acquire(sys.argv[2], sys.argv[3]); print('held', flush=True); time.sleep(120)")
 
 

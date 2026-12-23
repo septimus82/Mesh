@@ -3,6 +3,14 @@
     "add_npc": {
       "args": {
         "name": {
+          "required": false,
+          "type": "string"
+        },
+        "quest_id": {
+          "required": false,
+          "type": "string"
+        },
+        "role": {
           "required": true,
           "type": "string"
         },
@@ -10,16 +18,126 @@
           "required": true,
           "type": "string"
         },
+        "tags": {
+          "required": false,
+          "type": "list[string]"
+        },
         "x": {
           "default": 300,
+          "required": false,
           "type": "integer"
         },
         "y": {
           "default": 300,
+          "required": false,
           "type": "integer"
         }
       },
       "description": "Add an NPC to a scene"
+    },
+    "add_npc_dialogue": {
+      "args": {
+        "dialogue_id": {
+          "required": false,
+          "type": "string"
+        },
+        "lines": {
+          "required": true,
+          "type": "list[string]"
+        },
+        "npc_name": {
+          "required": true,
+          "type": "string"
+        },
+        "scene_path": {
+          "required": true,
+          "type": "string"
+        },
+        "speaker_alias": {
+          "required": false,
+          "type": "string"
+        }
+      },
+      "description": "Add dialogue to an NPC"
+    },
+    "add_puzzle_switch_door": {
+      "args": {
+        "door": {
+          "required": false,
+          "type": "string"
+        },
+        "event_id": {
+          "required": false,
+          "type": "string"
+        },
+        "id_prefix": {
+          "required": false,
+          "type": "string"
+        },
+        "reward": {
+          "required": false,
+          "type": "string"
+        },
+        "scene_path": {
+          "required": true,
+          "type": "string"
+        },
+        "switch": {
+          "required": false,
+          "type": "string"
+        }
+      },
+      "description": "Add a puzzle switch and door to a scene"
+    },
+    "add_transition": {
+      "args": {
+        "allow_interact": {
+          "required": false,
+          "type": "boolean"
+        },
+        "name": {
+          "required": false,
+          "type": "string"
+        },
+        "scene_path": {
+          "required": true,
+          "type": "string"
+        },
+        "spawn_id": {
+          "required": false,
+          "type": "string"
+        },
+        "sprite": {
+          "required": false,
+          "type": "string"
+        },
+        "target_scene": {
+          "required": true,
+          "type": "string"
+        },
+        "x": {
+          "required": false,
+          "type": "integer"
+        },
+        "y": {
+          "required": false,
+          "type": "integer"
+        }
+      },
+      "description": "Add a transition trigger to a scene"
+    },
+    "auto_wire_transitions": {
+      "args": {
+        "scene_ids": {
+          "required": false,
+          "type": "list[string]"
+        },
+        "world_path": {
+          "required": true,
+          "type": "string"
+        }
+      },
+      "description": "Automatically wire transitions between scenes"
     },
     "create_quest": {
       "args": {
@@ -72,6 +190,7 @@
         },
         "wip": {
           "default": true,
+          "required": false,
           "type": "boolean"
         }
       },
@@ -81,6 +200,7 @@
       "args": {
         "compact_only": {
           "default": false,
+          "required": false,
           "type": "boolean"
         },
         "path": {
@@ -94,6 +214,7 @@
       "args": {
         "check_refs": {
           "default": false,
+          "required": false,
           "type": "boolean"
         },
         "scene_path": {
@@ -101,7 +222,8 @@
           "type": "string"
         }
       },
-      "description": "Validate a scene"
+      "description": "Validate a scene",
+      "writes_files": false
     },
     "wire_world": {
       "args": {

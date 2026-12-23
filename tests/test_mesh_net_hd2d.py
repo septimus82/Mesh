@@ -627,7 +627,7 @@ def test_a_client_can_never_place_a_body(crossing: dict[str, bytes]) -> None:
 def test_a_row_within_its_rounding_of_a_floors_edge_is_accepted(crossing: dict[str, bytes]) -> None:
     """x/y travel rounded to 0.01 px: a body just inside the deck's edge can arrive just outside it. Within the
     rounding (0.005 px) the row stands on the deck; beyond it, it does not."""
-    from engine.hd2d.settings import PIXELS_PER_METRE
+    from engine.hd2d.placement import PIXELS_PER_METRE
 
     room = make_room(crossing)
     deck, _under = deck_and_under(room)

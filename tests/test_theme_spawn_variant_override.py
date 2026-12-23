@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 def _make_controller():
     from engine.prefabs import get_prefab_manager
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     class _StubController(SceneController):
         def __init__(self) -> None:
