@@ -280,13 +280,6 @@ class EditorDialogueEditorController(EditorDatabaseFormController):
         return []
 
 
-def _choice_delete_index(action: object) -> int | None:
-    parts = _choice_action_parts(action)
-    if parts is None or parts[1] != "delete":
-        return None
-    return parts[0]
-
-
 def _choice_action_parts(action: object) -> tuple[int, str] | None:
     text = str(action or "")
     if not text.startswith(_CHOICE_ACTION_PREFIX):

@@ -128,11 +128,6 @@ def _when_alt(snapshot: CaptureFocusSnapshot) -> bool:
     return snapshot.alt
 
 
-def _when_ctrl_shift(snapshot: CaptureFocusSnapshot) -> bool:
-    """Enabled when CTRL+SHIFT is held."""
-    return snapshot.ctrl and snapshot.shift
-
-
 def _when_debug(snapshot: CaptureFocusSnapshot) -> bool:
     """Enabled when debug mode is on."""
     return snapshot.show_debug
@@ -158,26 +153,6 @@ def _when_debug_not_ui_blocked(snapshot: CaptureFocusSnapshot) -> bool:
     return snapshot.show_debug and not snapshot.ui_blocked
 
 
-def _when_debug_ctrl(snapshot: CaptureFocusSnapshot) -> bool:
-    """Enabled when debug mode is on and CTRL is held."""
-    return snapshot.show_debug and snapshot.ctrl
-
-
-def _when_debug_ctrl_shift(snapshot: CaptureFocusSnapshot) -> bool:
-    """Enabled when debug mode is on and CTRL+SHIFT is held."""
-    return snapshot.show_debug and snapshot.ctrl and snapshot.shift
-
-
-def _when_debug_editor_not_active(snapshot: CaptureFocusSnapshot) -> bool:
-    """Enabled when debug mode is on and editor is not active."""
-    return snapshot.show_debug and not snapshot.editor_active
-
-
-def _when_debug_editor_active(snapshot: CaptureFocusSnapshot) -> bool:
-    """Enabled when debug mode is on and editor is active."""
-    return snapshot.show_debug and snapshot.editor_active
-
-
 def _when_editor_ctrl(snapshot: CaptureFocusSnapshot) -> bool:
     """Enabled for editor undo/redo when editor is active and CTRL is held."""
     return snapshot.editor_active and snapshot.ctrl
@@ -190,16 +165,6 @@ def _when_debug_undo(snapshot: CaptureFocusSnapshot) -> bool:
         and not snapshot.ui_blocked
         and snapshot.ctrl
     )
-
-
-def _when_persist_armed(snapshot: CaptureFocusSnapshot) -> bool:
-    """Enabled when scene persist is armed."""
-    return snapshot.scene_persist_armed
-
-
-def _when_debug_persist_armed(snapshot: CaptureFocusSnapshot) -> bool:
-    """Enabled when debug mode is on and scene persist is armed."""
-    return snapshot.show_debug and snapshot.scene_persist_armed
 
 
 # ---------------------------------------------------------------------------

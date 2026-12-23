@@ -120,22 +120,6 @@ def build_save_payload(snapshot: WorkspaceSnapshot) -> dict[str, Any]:
     return asdict(snapshot.settings)
 
 
-def build_projects_payload(payload: ProjectsPayload) -> dict[str, Any]:
-    return {
-        "version": int(payload.version),
-        "recent_roots": list(payload.recent_roots),
-        "last_root": payload.last_root,
-    }
-
-
-def build_user_settings_payload(payload: UserSettingsPayload) -> dict[str, Any]:
-    settings = payload.settings if isinstance(payload.settings, dict) else {}
-    return {
-        "version": int(payload.version),
-        **settings,
-    }
-
-
 def apply_loaded_payload(
     current_snapshot: WorkspaceSnapshot,
     payload: Mapping[str, Any] | None,
