@@ -40,6 +40,7 @@ def test_the_pre_check_flags_every_spelling_the_scan_finds() -> None:
                    "from os import environ as e\ne['A'] = '1'", "env = os.environ\nenv['A'] = '1'",
                    "env = (os.environ)\nenv.setdefault('A', '1')", "from os import putenv as p\np('A', '1')",
                    "e: dict = os.environ\ne['A'] = '1'", "a, e = 1, os.environ\ne['A'] = '1'", "f(e := os.environ)\ne['A'] = '1'",
+                   "(e := os.environ)['A'] = '1'", "(e := os.environ).pop('A')", "del (e := os.environ)['A']",
                    "os.environ['A'], x = '1', 2", "for os.environ['A'] in 'xy': pass", "os.environb[b'A'] = b'1'",
                    "x = 'A' in os.environ.pop('A')", "x = dict(os.environ.setdefault('A', '1'))"):
         assert raw_env_writes(source) and may_write_env(source), source
@@ -81,6 +82,8 @@ LEAKS = {  # each stays set after the test: patch.dict is there, but doesn't cov
     "decorated fixture that yields": f"@pytest.fixture\n@patch.dict(os.environ)\ndef env():\n    {WRITE}\n    yield\n",
     "decorated coroutine": f"@patch.dict(os.environ)\nasync def test():\n    {WRITE}\n",
     "a decorator's own argument": "@patch.dict(os.environ, {'B': os.environ.pop('A')})\ndef test():\n    pass\n",
+    "setUp of a class that is no TestCase": SETUP.replace("(TestCase)", ""),
+    "a second setUp": SETUP + "\n    def setUp(self):\n        pass\n",
     "setUpClass": SETUP + f"\n    @classmethod\n    def setUpClass(cls):\n        {WRITE}\n",
     "tearDownClass": SETUP + f"\n    @classmethod\n    def tearDownClass(cls):\n        {WRITE}\n",
     "setUp before the start": SETUP.replace("        held.start()\n", f"        {WRITE}\n        held.start()\n"),

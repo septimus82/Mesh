@@ -161,8 +161,11 @@ from engine.game import GameWindow
 facts = {"engine": engine.__file__}
 def drive(window):
     try:
+        window._allow_dispatch_event = True  # (pyglet only queues a window's events outside its own loop)
+        clock = window.motion_time
         for _ in range(5):
             window.dispatch_event("on_update", 1 / 60)
+        facts["frames"] = round((window.motion_time - clock) * 60)
         facts["room"] = window.scene_controller.current_scene_path
         facts["objects"] = sorted(str(getattr(s, "mesh_name", "")) for s in window.scene_controller.all_sprites)
     finally:
@@ -190,6 +193,7 @@ def test_a_game_kept_in_chapters_starts_in_its_opening_room_from_source_and_from
     elsewhere.mkdir()
     dev = {**_env(), "PYTHONPATH": str(REPO)}
     source = _boot(game, dev, elsewhere)
+    assert source["frames"] == 5, "the game ran"
     assert source["room"] == "chapters/scenes/start.json"
     assert source["objects"] == ["Door to Cellar", "Guide", "Player"]
 
@@ -197,6 +201,7 @@ def test_a_game_kept_in_chapters_starts_in_its_opening_room_from_source_and_from
     bundle = Path(shutil.copytree(tmp_path / "bundle", tmp_path / "shipped"))
     shutil.rmtree(game)
     exported = _boot(bundle, _env(), elsewhere)
+    assert exported["frames"] == 5, "the exported game ran"
     assert Path(exported["engine"]).resolve().is_relative_to(bundle.resolve()), "the bundle's own engine"
     assert (exported["room"], exported["objects"]) == (source["room"], source["objects"])
 

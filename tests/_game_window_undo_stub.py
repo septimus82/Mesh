@@ -6,6 +6,13 @@ from tests._typing import as_any
 
 
 def as_game_window(window: object) -> Any:
+    """``window`` for a SceneController, whose first one in a session loads the prefabs and says so: loaded here,
+    quietly, so a test that reads the exact output passes alone and first too."""
+    from engine.logging_tools import suppress_stdout
+    from engine.prefabs import get_prefab_manager
+
+    with suppress_stdout():
+        get_prefab_manager().load()
     return as_any(window)
 
 

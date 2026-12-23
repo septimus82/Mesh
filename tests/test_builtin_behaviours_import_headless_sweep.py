@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 
 import engine.behaviours
+from engine.behaviours import registry
+from tests._fresh_import import modules_put_back
 
 
 class ArcadeBlocker(importlib.abc.MetaPathFinder):
@@ -66,7 +68,21 @@ def test_builtin_modules_cover_every_register_behaviour_module() -> None:
     assert missing == set()
 
 
-def test_builtin_behaviours_import_headless_sweep():
+@pytest.fixture
+def first_behaviour_classes_put_back():
+    """The sweep makes a second copy of every behaviour module and class. Later tests spawned those from the registry
+    while the modules they import hold the first ones (it broke #1025 on Linux only)."""
+    engine.behaviours.load_builtin_behaviours()  # (the first copies, if no test before this one loaded them)
+    tables = [(table, dict(table)) for table in (registry.BEHAVIOUR_REGISTRY, registry.BEHAVIOUR_PARAM_DEFS,
+                                                 registry._BEHAVIOUR_INFO, registry._NAME_ALIASES)]
+    with modules_put_back(engine.behaviours._BUILTIN_MODULES):
+        yield
+    for table, before in tables:
+        table.clear()
+        table.update(before)
+
+
+def test_builtin_behaviours_import_headless_sweep(first_behaviour_classes_put_back):
     """
     Verifies that ALL builtin behaviours can be imported when 'arcade' is missing.
     This ensures that tooling (like verify-all) can inspect behaviour metadata
@@ -146,3 +162,14 @@ def test_builtin_behaviours_import_headless_sweep():
         # Ideally we restore the exact dictionary:
         sys.modules.clear()
         sys.modules.update(original_modules)
+
+
+@pytest.mark.integration
+def test_every_registered_behaviour_is_its_modules_own_class():
+    """Right after the sweep (and alone): one copy of each class, in the registry, in ``sys.modules`` and on the package."""
+    engine.behaviours.load_builtin_behaviours()
+    modules = engine.behaviours._BUILTIN_MODULES
+    builtin = {name: cls for name, cls in registry.BEHAVIOUR_REGISTRY.items() if cls.__module__ in modules}
+    assert len(builtin) > 60
+    assert [name for name, cls in builtin.items() if getattr(sys.modules[cls.__module__], cls.__name__) is not cls] == []
+    assert [name for name in modules if getattr(engine.behaviours, name.rpartition(".")[2]) is not sys.modules[name]] == []

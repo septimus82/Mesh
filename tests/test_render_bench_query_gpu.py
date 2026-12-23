@@ -34,6 +34,7 @@ def window() -> Iterator[Any]:
 
         no_activate()  # hidden and never activated: no focus or keys taken from the person
         win = optional_arcade.arcade.Window(64, 64, "Mesh render_bench query check", visible=False, vsync=False)
+        win._allow_dispatch_event = True  # (the probe draws a frame; pyglet only queues it outside its own loop)
         try:
             yield win
         finally:

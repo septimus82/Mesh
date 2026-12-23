@@ -653,6 +653,7 @@ row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
   `engine.monster.extension.install_monster_extension`, the one call `GameWindow.__init__` makes (owner D5, TD4 Q7a). It
   gives the window its battle mode (`monster_battle_mode`), the battle and party-view methods and the debug-battle
   starters (`start_debug_*`), registers the egg steps as a walk listener on `game_state_controller.walk_listeners` and
+  the end of a running battle on `session_reset_listeners` (a new game session: no result, no event), and
   adds the debug keys' lines to the console's hotkey help (`ConsoleController.extension_hotkeys`). No plugin framework.
 - **Depends on:** `behaviours_events` and below. Upward today: ui 3 (TD4).
 - **Known split ownership:** the debug-battle keys (plain F12, plain F7, F8, Ctrl+M) are still dispatched in

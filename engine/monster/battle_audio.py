@@ -154,6 +154,14 @@ class BattleAudioPlayback:
         self._cue_elapsed = 0.0
         self._restore_music_once()
 
+    def abandon_battle(self) -> None:
+        """The battle is gone with its game session. The music it replaced comes back only while the battle's own
+        still plays (a New Game goes on with it, as without a battle); music stopped or changed since stays as it is
+        (Mesh Studio's Stop silences the play-test first)."""
+        if getattr(self._audio, "music_path", None) != BATTLE_MUSIC_PATH:
+            self._music_override_active = False
+        self.end_battle()
+
     def _dispatch_cues(self, cues: tuple[str, ...]) -> None:
         if not cues:
             return

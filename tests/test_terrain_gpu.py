@@ -32,6 +32,11 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tooling"))
 
 
+@pytest.fixture(autouse=True)
+def _studies_env_put_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")  # (as the Studio studies set it, for good)
+
+
 def test_the_player_walks_the_sculpted_ground_and_its_cliff_stops_him(tmp_path: Path) -> None:
     import m20a_terrain_study as study
 
