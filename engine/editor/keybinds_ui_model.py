@@ -250,10 +250,6 @@ def cancel_recording(state: KeybindsState) -> KeybindsState:
         pending_conflicts=()
     )
 
-def should_enable_apply(state: KeybindsState) -> bool:
-    """Return True if there are staged changes."""
-    return True
-
 def commit_recorded_key(
     state: KeybindsState,
     key_name: str,
