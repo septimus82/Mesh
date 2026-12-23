@@ -9,6 +9,7 @@ from engine.tooling import plan_fix_command
 from engine.tooling.doctor import DoctorRunner
 from engine.tooling.explain import ExplainRunner
 from engine.tooling.plan_executor import PlanExecutor
+from engine.tooling.plan_types import Plan
 
 
 def add_triage_command(subparsers: argparse._SubParsersAction) -> None:
@@ -119,41 +120,10 @@ def run_triage_command(args: argparse.Namespace) -> int:
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Serialize plan (reusing logic from plan_fix_command would be nice, but it's embedded in run_plan_fix_command)
-    # I should probably extract the serialization logic in plan_fix_command to reuse it,
-    # or just duplicate the simple serialization here.
-    # Given "Minimal diffs", I will duplicate the serialization if it's small,
-    # or better: refactor plan_fix_command to expose save_plan.
-
-    # Let's duplicate for now to avoid touching plan_fix_command again unless necessary,
-    # as I just finished it. It's just a few lines.
-
-    plan_data = {
-        "wizard": plan.wizard,
-        "version": plan.version,
-        "meta": plan.inputs.get("meta", {}),
-        "inputs": {k: v for k, v in plan.inputs.items() if k != "meta"},
-        "actions": [
-            {
-                "type": a.type,
-                "args": a.args,
-                "description": a.description
-            }
-            for a in plan.actions
-        ]
-    }
-
-    # Handle meta field placement
-    plan_data["meta"] = plan.inputs["meta"]
-    if "meta" in plan_data["inputs"]:
-        del plan_data["inputs"]["meta"]
-
-    # Ensure deterministic output
-    # Sort touches in meta
-    if "touches" in plan_data["meta"]:
-        plan_data["meta"]["touches"] = sorted(plan_data["meta"]["touches"])
-    if "unfixable" in plan_data["meta"]:
-        plan_data["meta"]["unfixable"] = sorted(plan_data["meta"]["unfixable"])
+    meta = plan.inputs["meta"]
+    for listed in {"touches", "unfixable"} & meta.keys():  # (the same file every time)
+        meta[listed] = sorted(meta[listed])
+    plan_data = Plan.to_data(plan)
 
     json_io.write_json_atomic(out_path, plan_data)
 

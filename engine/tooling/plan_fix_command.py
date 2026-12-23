@@ -45,23 +45,7 @@ def run_plan_fix_command(args: argparse.Namespace) -> int:
 
     out_path = Path(args.out)
 
-    # Serialize manually to match expected JSON format
-    plan_data = {
-        "wizard": plan.wizard,
-        "version": plan.version,
-        "meta": plan.inputs.get("meta", {}),  # Store meta in inputs for now as Plan dataclass might not have meta field yet
-        "inputs": {k: v for k, v in plan.inputs.items() if k != "meta"},
-        "actions": [
-            {
-                "type": a.type,
-                "args": a.args,
-                "description": a.description
-            }
-            for a in plan.actions
-        ]
-    }
-
-    json_io.write_json_atomic(out_path, plan_data)
+    json_io.write_json_atomic(out_path, plan.to_data())
     print(f"Generated fix plan: {out_path}")
     return 0
 
