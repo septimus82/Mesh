@@ -192,32 +192,6 @@ def build_entity_behaviour_summary(
     return sections
 
 
-def format_behaviour_summary_text(
-    sections: List[BehaviourInspectorSection],
-) -> str:
-    """Format behaviour sections as plain text for debugging.
-    
-    Args:
-        sections: List of inspector sections.
-        
-    Returns:
-        Formatted text string.
-    """
-    lines = []
-
-    for section in sections:
-        lines.append(f"[{section.behaviour_type}]")
-
-        if section.is_expanded:
-            for row in section.rows:
-                if row.kind == "field":
-                    lines.append(f"  {row.label}: {row.value}")
-
-        lines.append("")
-
-    return "\n".join(lines)
-
-
 # =============================================================================
 # Event Log Inspector
 # =============================================================================
@@ -279,69 +253,3 @@ def build_event_log_rows(
     return rows
 
 
-def build_event_log_section(
-    event_bus,
-    entity_id: str = "",
-    limit: int = 10,
-    is_expanded: bool = True,
-) -> Optional[EventLogSection]:
-    """Build event log inspector section.
-    
-    Args:
-        event_bus: the event bus instance.
-        entity_id: Entity ID for entity-specific log (empty for global).
-        limit: Maximum events to show.
-        is_expanded: Whether section is expanded.
-        
-    Returns:
-        Event log section or None if no events.
-    """
-    if event_bus is None:
-        return None
-
-    if entity_id:
-        if hasattr(event_bus, "get_entity_history"):
-            events = event_bus.get_entity_history(entity_id, limit)
-        else:
-            return None
-        title = f"Events ({entity_id[:16]})"
-    else:
-        if hasattr(event_bus, "get_history"):
-            events = event_bus.get_history(limit)
-        else:
-            return None
-        title = "Event Log (Global)"
-
-    if not events:
-        return None
-
-    rows = build_event_log_rows(events, limit)
-
-    return EventLogSection(
-        title=title,
-        entity_id=entity_id,
-        rows=tuple(rows),
-        is_expanded=is_expanded,
-    )
-
-
-def format_event_log_text(
-    section: EventLogSection,
-) -> str:
-    """Format event log section as plain text.
-    
-    Args:
-        section: Event log section.
-        
-    Returns:
-        Formatted text string.
-    """
-    lines = [f"[{section.title}]"]
-
-    if section.is_expanded:
-        for row in section.rows:
-            src = f"{row.source_entity}:{row.source_behaviour}" if row.source_entity else row.source_behaviour
-            lines.append(f"  #{row.sequence} {row.event_type} <- {src}")
-            lines.append(f"       {row.payload_preview}")
-
-    return "\n".join(lines)
