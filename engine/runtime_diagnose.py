@@ -45,7 +45,7 @@ from engine.behaviours.set_game_state_on_event import SetGameStateOnEvent
 from engine.behaviours.utils import build_behaviour_config_map, merge_entity_data, prepare_behaviour_configs
 from engine.hd2d.world import World as Hd2dWorld
 from engine.hd2d.world import elevation_of, same_level
-from engine.prefabs import get_prefab_manager
+from engine.prefabs import with_prefab
 from engine.runtime_debug import _ROOTS, plain, playtest_view
 from engine.scene_entity_gating import _normalize_flag_list, is_player_entity_payload
 from engine.scene_runtime import room_memory
@@ -90,7 +90,7 @@ def _authored(project: Any, entity_id: str) -> list[tuple[str, str, Doc]]:
 def _behaviour_settings(entity: Doc) -> Iterator[tuple[str, Doc]]:
     """Each behaviour the game gives an object placed in a room, with the settings it is built from (as entity_factory
     does): the object filled in from its prefab, only the behaviours it lists, their config over its own fields."""
-    entity = get_prefab_manager().resolve(entity)
+    entity = with_prefab(entity)
     listed = entity.get("behaviours")
     configs = prepare_behaviour_configs(listed) if isinstance(listed, list) else []
     by_name = build_behaviour_config_map(entity, configs)
