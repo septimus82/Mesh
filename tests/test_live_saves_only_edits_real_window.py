@@ -579,6 +579,20 @@ def test_a_copy_has_the_name_and_the_edits_it_is_shown_with(editor: Editor) -> N
     assert copy_.mesh_entity_data["behaviour_config"]["LightSource"]["offset_x"] == 5.0
 
 
+def test_a_dragged_copy_moved_back_is_saved_where_it_stands(editor: Editor) -> None:
+    """The running scene's entry stays where the drag had left it: that place was saved."""
+    editor.select("own")
+    setattr(editor.editor, "_selected_entity_ids", ["own"])
+    editor.editor.duplicate.begin(160.0, 96.0)
+    copy_ = next(s for s in editor.sc.all_sprites if str(s.mesh_entity_data.get("id")).startswith("own_copy"))
+    x = copy_.center_x
+    editor.editor.duplicate.update(192.0, 96.0)
+    editor.editor.duplicate.end()
+    assert copy_.center_x == x + 32.0
+    _nudge(editor, copy_.mesh_entity_data["id"], -32)
+    assert copy_.center_x == x and _entity(editor.save(), copy_.mesh_entity_data["id"])["x"] == x
+
+
 def test_an_undone_look_leaves_a_room_without_settings_as_it_was(editor: Editor) -> None:
     from engine.json_io import write_json_atomic
 
