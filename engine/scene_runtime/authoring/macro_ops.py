@@ -10,50 +10,6 @@ if TYPE_CHECKING:
     from ...scene_controller import SceneController
 
 
-def _has_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
-    raw = ent.get("behaviours")
-    if not isinstance(raw, list):
-        return False
-    for b in raw:
-        if isinstance(b, str) and b.strip() == behaviour:
-            return True
-        if isinstance(b, dict):
-            bt = b.get("type")
-            if isinstance(bt, str) and bt.strip() == behaviour:
-                return True
-    return False
-
-
-def _ensure_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
-    behaviours = ent.get("behaviours")
-    if not isinstance(behaviours, list):
-        behaviours = []
-        ent["behaviours"] = behaviours
-    if _has_behaviour(ent, behaviour):
-        return False
-    behaviours.append(behaviour)
-    return True
-
-
-def _ensure_cfg(ent: dict[str, Any], behaviour: str) -> dict[str, Any]:
-    root = ent.get("behaviour_config")
-    if not isinstance(root, dict):
-        root = {}
-        ent["behaviour_config"] = root
-    cfg = root.get(behaviour)
-    if not isinstance(cfg, dict):
-        cfg = {}
-        root[behaviour] = cfg
-    return cfg
-
-
-def _set_field(ent: dict[str, Any], key: str, value: Any) -> bool:
-    if ent.get(key) == value:
-        return False
-    ent[key] = value
-    return True
-
-
 def debug_build_macro_objective_zone_payload(
     controller: "SceneController",
     *,
@@ -97,6 +53,46 @@ def debug_build_macro_objective_zone_payload(
 
     created = 0
     updated = 0
+
+    def _has_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
+        raw = ent.get("behaviours")
+        if not isinstance(raw, list):
+            return False
+        for b in raw:
+            if isinstance(b, str) and b.strip() == behaviour:
+                return True
+            if isinstance(b, dict):
+                bt = b.get("type")
+                if isinstance(bt, str) and bt.strip() == behaviour:
+                    return True
+        return False
+
+    def _ensure_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
+        behaviours = ent.get("behaviours")
+        if not isinstance(behaviours, list):
+            behaviours = []
+            ent["behaviours"] = behaviours
+        if _has_behaviour(ent, behaviour):
+            return False
+        behaviours.append(behaviour)
+        return True
+
+    def _ensure_cfg(ent: dict[str, Any], behaviour: str) -> dict[str, Any]:
+        root = ent.get("behaviour_config")
+        if not isinstance(root, dict):
+            root = {}
+            ent["behaviour_config"] = root
+        cfg = root.get(behaviour)
+        if not isinstance(cfg, dict):
+            cfg = {}
+            root[behaviour] = cfg
+        return cfg
+
+    def _set_field(ent: dict[str, Any], key: str, value: Any) -> bool:
+        if ent.get(key) == value:
+            return False
+        ent[key] = value
+        return True
 
     def _apply_triggerzone(ent: dict[str, Any]) -> bool:
         changed_any = False
@@ -264,6 +260,46 @@ def debug_build_macro_door_transition_payload(
     created = 0
     updated = 0
 
+    def _has_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
+        raw = ent.get("behaviours")
+        if not isinstance(raw, list):
+            return False
+        for b in raw:
+            if isinstance(b, str) and b.strip() == behaviour:
+                return True
+            if isinstance(b, dict):
+                bt = b.get("type")
+                if isinstance(bt, str) and bt.strip() == behaviour:
+                    return True
+        return False
+
+    def _ensure_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
+        behaviours = ent.get("behaviours")
+        if not isinstance(behaviours, list):
+            behaviours = []
+            ent["behaviours"] = behaviours
+        if _has_behaviour(ent, behaviour):
+            return False
+        behaviours.append(behaviour)
+        return True
+
+    def _ensure_cfg(ent: dict[str, Any], behaviour: str) -> dict[str, Any]:
+        root = ent.get("behaviour_config")
+        if not isinstance(root, dict):
+            root = {}
+            ent["behaviour_config"] = root
+        cfg = root.get(behaviour)
+        if not isinstance(cfg, dict):
+            cfg = {}
+            root[behaviour] = cfg
+        return cfg
+
+    def _set_field(ent: dict[str, Any], key: str, value: Any) -> bool:
+        if ent.get(key) == value:
+            return False
+        ent[key] = value
+        return True
+
     # If primary is a SceneTransition, patch it in-place.
     pid = str(primary_id or "").strip()
     if pid:
@@ -368,6 +404,30 @@ def debug_build_macro_dialogue_choice_flag_payload(
 
     created = 0
     updated = 0
+
+    def _has_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
+        raw = ent.get("behaviours")
+        if not isinstance(raw, list):
+            return False
+        for b in raw:
+            if isinstance(b, str) and b.strip() == behaviour:
+                return True
+            if isinstance(b, dict):
+                bt = b.get("type")
+                if isinstance(bt, str) and bt.strip() == behaviour:
+                    return True
+        return False
+
+    def _ensure_cfg(ent: dict[str, Any], behaviour: str) -> dict[str, Any]:
+        root = ent.get("behaviour_config")
+        if not isinstance(root, dict):
+            root = {}
+            ent["behaviour_config"] = root
+        cfg = root.get(behaviour)
+        if not isinstance(cfg, dict):
+            cfg = {}
+            root[behaviour] = cfg
+        return cfg
 
     # Update speaker dialogue choice.
     speaker_ent = find_entity_by_id(entities, sid)
