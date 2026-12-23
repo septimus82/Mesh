@@ -12,9 +12,14 @@ class Action:
 def place_meta(data: Dict[str, Any]) -> Dict[str, Any]:
     """A plan file's data with its safety information where every reader looks for it, ``inputs["meta"]`` (``touches``: the
     files the plan changes; a fix plan's ``notes`` and ``unfixable``). Fix plans used to have it at the top level: it is
-    moved. What ``inputs`` says wins."""
+    moved. A file that says it in both places, and not the same, is an error: neither may allow what the other doesn't."""
     if "meta" not in data:
         return data
+    inner, top = (data.get("inputs") or {}).get("meta", data["meta"]), data["meta"]
+    if inner != top:
+        touches = [meta.get("touches") if isinstance(meta, dict) else meta for meta in (inner, top)]
+        raise ValueError(f"the plan says which files it changes in two places, and they differ: inputs.meta {touches[0]} and "
+                         f"meta {touches[1]}. Keep the one in inputs.meta")
     rest = {key: value for key, value in data.items() if key != "meta"}
     return {**rest, "inputs": {"meta": data["meta"], **(data.get("inputs") or {})}}
 

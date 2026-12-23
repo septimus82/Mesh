@@ -21,6 +21,7 @@ BACKUP_DIR = Path(".mesh/plan_backups")
 # 2 (#462 P1): the manifest records what the plan left at each file (``after``); an undo restores nothing unless every
 # file is still exactly that. A manifest without a version predates the record and is never restored.
 MANIFEST_VERSION = 2
+MADE_FOLDERS = "made_folders.json"  # (a file in a backup: the folders the plan made, which an undo removes if empty)
 UNDO_STARTED = "undo_started"  # (a file in a backup whose undo began and isn't finished: the next one carries on)
 # Each action that reads a file, and the argument that names it (it writes the same file back; ``validate`` only reads).
 READS = {**dict.fromkeys(["add_npc", "add_npc_dialogue", "add_transition", "add_puzzle_switch_door", "validate"], "scene_path"),
@@ -38,6 +39,7 @@ class BackupManager:
         self.backup_root = BACKUP_DIR
         self.current_backup_path: Optional[Path] = None
         self.manifest: Dict[str, List[str]] = {"modified": [], "created": []}
+        self._folders: list[str] = []  # (those the plan makes for its new files: MADE_FOLDERS)
         self._names: set[str] = set()  # (every name the plan's files have, or get when they are written: backup_file)
 
     def start_backup(self, plan_id: str):
@@ -47,6 +49,7 @@ class BackupManager:
         self.current_backup_path.mkdir(parents=True, exist_ok=True)
         self.manifest = {"modified": [], "created": []}
         self._names = set()
+        self._folders = []
 
     @staticmethod
     def _from_here(real: Path) -> str:
@@ -87,6 +90,7 @@ class BackupManager:
                     raise FileNotFoundError(f"'{entry}', which this plan changed, is gone, and '{name}' may be the same "
                                             "file: it isn't written, since an undo couldn't tell them apart")
             self.manifest["created"].append(name)
+            self._folders += [str(folder) for folder in Path(name).parents if not folder.exists() and str(folder) not in self._folders]
             return
         dest = self._copy_of(self.current_backup_path, name)
         if os.path.lexists(dest):  # (another file's copy: a.json and A.json, two files in a case-sensitive folder)
@@ -110,6 +114,8 @@ class BackupManager:
         with an error (what it left before it stopped is recorded the same way)."""
         if self.current_backup_path:
             manifest_path = self.current_backup_path / "manifest.json"
+            if self._folders:
+                json_io.write_json_atomic(self.current_backup_path / MADE_FOLDERS, self._folders)
             entries = [*self.manifest["created"], *self.manifest["modified"]]
             json_io.write_json_atomic(manifest_path, {
                 "version": MANIFEST_VERSION, "completed": completed, **self.manifest,
@@ -271,6 +277,21 @@ class BackupManager:
                         problems.append(f"the backup has no copy of {entry} (or its copy isn't a file)")
         return problems
 
+    @classmethod
+    def _remove_folders(cls, backup: Path, owner: Any) -> None:
+        """Remove the folders the plan made (``MADE_FOLDERS``) that are empty now, and no other: not one that holds
+        anything, was there before, is a link now, or isn't this project's. A backup without the record: none."""
+        try:
+            folders = json_io.read_json(backup / MADE_FOLDERS)
+        except (OSError, ValueError):
+            return
+        named = [Path(entry) for entry in folders if isinstance(entry, str)] if isinstance(folders, list) else []
+        for folder in sorted(named, key=lambda path: len(path.parts), reverse=True):  # (the innermost first)
+            if (folder.is_dir() and not folder.is_symlink() and cls._one_name(folder) == str(folder)
+                    and (owner is None or owner.owns(folder))):
+                with contextlib.suppress(OSError):  # (rmdir removes only an empty folder)
+                    folder.rmdir()
+
     def restore_last_backup(self, owner: Any = None) -> bool:
         """Restore the newest backup. ``owner``: the ``Ownership`` its caller holds (#462 R4). Every entry is checked
         first: the manifest must record what the plan left at each file (``_unverified``; one without that record, from
@@ -387,6 +408,7 @@ class BackupManager:
                 print(f"[Mesh][Undo] Not fully restored: these files aren't as they were before the plan: "
                       f"{', '.join(wrong)}. Their copies from before it are in {copies}, to take back by hand.")
                 return False
+            self._remove_folders(target, owner)
             started.unlink()
             print("[Mesh][Undo] Restore complete.")
             # Optionally delete the backup folder or mark as restored?
@@ -730,10 +752,7 @@ class PlanExecutor:
         manifest = path / "manifest.json"
 
         self._track_file(manifest)  # (checked before its folder is made)
-        if self._writer is None and not path.exists():
-            path.mkdir(parents=True, exist_ok=True)
-
-        if not self._there(manifest):
+        if not self._there(manifest):  # (writing it makes its folder)
             content = self._dump_json({
                 "id": args["id"],
                 "name": args["id"],
@@ -743,8 +762,10 @@ class PlanExecutor:
 
     def _create_scene(self, args: Dict[str, Any]):
         path = Path(args["path"])
-        if self._listed is not None and (os.path.lexists(path) or self._there(path)):
-            raise FileExistsError(f"the room '{path}' already exists, and an AI-safe plan can't replace it: give the new "
+        found = resolve_path(args["path"])  # (in another content root, the same reference: the game would load only one)
+        if self._listed is not None and (os.path.lexists(path) or self._there(path) or found.exists()):
+            there = path if os.path.lexists(path) or self._there(path) else found
+            raise FileExistsError(f"the room '{there}' already exists, and an AI-safe plan can't replace it: give the new "
                                   "room another name, or change the one that is there")
         self._track_file(path)
         if self._writer is None:
@@ -833,7 +854,15 @@ class PlanExecutor:
         # Add scene
         if "scenes" not in world:
             world["scenes"] = {}
-        world["scenes"][scene_id] = {"path": scene_path}
+        entry = world["scenes"].get(scene_id)
+        if self._listed is None or entry is None:
+            world["scenes"][scene_id] = {"path": scene_path}
+        else:  # (AI-safe: the same room keeps its entry; another would take its place in the game, the start room's too)
+            named = str((entry.get("path") if isinstance(entry, dict) else entry) or "")
+            if named != scene_path and BackupManager._one_name(resolve_path(named)) != BackupManager._one_name(resolve_path(scene_path)):
+                raise FileExistsError(f"the world '{world_path}' already has a room named '{scene_id}' ({named or 'no file'}), and "
+                                      f"an AI-safe plan can't put '{scene_path}' in its place: use another name (for a wizard, "
+                                      "another --name-prefix or --name)")
 
         # Link
         link_from = args.get("link_from")

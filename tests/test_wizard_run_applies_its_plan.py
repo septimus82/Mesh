@@ -130,6 +130,138 @@ def test_a_wizard_never_replaces_a_room(root: Path, capsys: pytest.CaptureFixtur
     assert "already exists" in capsys.readouterr().out and _tree(root) == before
 
 
+# --------------------------------------------------------------------------------------- a room's name in the world
+def _wire(scene_id: str, path: str) -> Action:
+    return Action("wire_world", {"world_path": WORLD, "scene_id": scene_id, "scene_path": path}, "wires it")
+
+
+def _ai_safe(*actions: Action) -> None:
+    listed = sorted(PlanExecutor()._collect_action_targets(Plan("t", 1, {}, list(actions))))
+    PlanExecutor().execute(Plan("t", 1, {"meta": {"touches": listed}}, list(actions)), ai_safe=True)
+
+
+@pytest.mark.parametrize("asked", [["new-questline", "--name-prefix", "start"], ["shrine", "--name", "start", "--perks", "a"]],
+                         ids=lambda asked: asked[0])
+def test_a_wizard_never_takes_over_the_room_a_new_project_starts_in(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    from engine.project_scaffold import create_project
+
+    path = tmp_path / "new"
+    create_project(path, "New", template_id="blank")
+    monkeypatch.chdir(path)
+    before = _tree(path)
+    with using_content_roots([path]):
+        assert mesh_cli.main(["wizard", *asked, "--into-world", MAIN, "--run"]) == 1
+    out = capsys.readouterr().out
+    assert "already has a room named 'start' (packs/core_regions/scenes/start.json)" in out and "--name-prefix" in out
+    assert _tree(path) == before
+
+
+def test_a_second_region_never_takes_over_the_firsts_rooms(root: Path) -> None:
+    assert _wizard(*WIZARDS["region"][0]) == 0
+    before = _tree(root)
+    assert _wizard(*WIZARDS["region"][0], "--pack", "other") == 1
+    assert _tree(root) == before
+
+
+def test_the_same_room_can_be_wired_again_and_keeps_what_its_entry_says(root: Path) -> None:
+    world = json.loads((root / WORLD).read_text(encoding="utf-8"))
+    world["scenes"]["hall"] |= {"label": "The Hall", "tags": ["start"]}
+    (root / WORLD).write_text(json.dumps(world), encoding="utf-8")
+    _ai_safe(_wire("hall", HALL), _wire("hall", "scenes\\hall.json"), _wire("hall", (root / HALL).as_posix()))
+    assert json.loads((root / WORLD).read_text(encoding="utf-8"))["scenes"]["hall"] == world["scenes"]["hall"]
+
+
+def test_one_plan_cant_give_two_rooms_one_name(root: Path) -> None:
+    before = _tree(root)
+    with pytest.raises(FileExistsError, match="already has a room named 'new'"):
+        _ai_safe(_wire("new", HALL), _wire("new", CAVE))
+    assert _tree(root) == before
+
+
+def test_names_are_compared_as_the_game_compares_them(root: Path) -> None:
+    """Letter for letter: ``Hall`` is another room than ``hall`` to the game."""
+    from engine.world_controller import WorldController
+
+    _ai_safe(_wire("Hall", CAVE))
+    world = WorldController(json.loads((root / WORLD).read_text(encoding="utf-8")))
+    assert (world.get_scene_path("hall"), world.get_scene_path("Hall")) == (HALL, CAVE)
+
+
+def test_without_ai_safe_a_name_can_still_be_pointed_elsewhere(root: Path) -> None:
+    PlanExecutor().execute(Plan("t", 1, {}, [_wire("hall", CAVE)]))
+    assert json.loads((root / WORLD).read_text(encoding="utf-8"))["scenes"]["hall"] == {"path": CAVE}
+
+
+@pytest.mark.parametrize("roots", [[".", "packs/core"], ["packs/core", "."]], ids=["project first", "pack first"])
+def test_a_new_room_never_stands_in_front_of_one_in_another_content_root(root: Path, roots: list[str],
+                                                                         capsys: pytest.CaptureFixture[str]) -> None:
+    """The world's ``scenes/cave.json`` is the pack's; a new file of that name in the project would be loaded instead."""
+    (root / "packs/core/scenes").mkdir(parents=True)
+    (root / CAVE).rename(root / "packs/core/scenes/cave.json")
+    before = _tree(root)
+    with using_content_roots([root / folder for folder in roots]):
+        assert _wizard("shrine", "--name", "cave", "--perks", "a") == 1
+    assert "already exists" in capsys.readouterr().out and _tree(root) == before
+
+
+# --------------------------------------------------------------------------------------- folders
+def _folders(root: Path) -> set[str]:
+    return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_dir() and ".mesh" not in p.parts and "artifacts" not in p.parts}
+
+
+def test_an_undo_removes_the_folders_the_plan_made_and_the_pack_can_be_made_again(root: Path) -> None:
+    asked, files = WIZARDS["region in a new pack"]
+    before, folders = _tree(root), _folders(root)
+    for _ in range(2):
+        assert _wizard(*asked) == 0
+        assert _changed(before, _tree(root)) == set(files)  # (the manifest too, the second time)
+        assert mesh_cli.main(["undo-last-plan"]) == 0
+        assert _tree(root) == before and _folders(root) == folders
+
+
+def test_an_undo_leaves_every_folder_that_isnt_the_plans_or_isnt_empty(root: Path) -> None:
+    (root / "packs/old/scenes").mkdir(parents=True)  # (empty, and there before)
+    before = _folders(root)
+    make = Action("create_scene", {"path": "packs/mine/scenes/new.json", "template": "empty"}, "d")
+    inside = Action("create_scene", {"path": "packs/old/scenes/new.json", "template": "empty"}, "d")
+    PlanExecutor().execute(Plan("t", 1, {}, [make, inside]))
+    (root / "packs/mine/notes.txt").write_text("the maker's own", encoding="utf-8")
+    assert PlanExecutor().undo_last() is True
+    assert _folders(root) == before | {"packs/mine"} and (root / "packs/mine/notes.txt").is_file()
+
+
+def test_a_folder_that_is_a_link_now_is_left(root: Path, tmp_path: Path) -> None:
+    from tests.test_plan_undo_one_entry_per_file import _link_folder
+
+    PlanExecutor().execute(Plan("t", 1, {}, [Action("create_scene", {"path": "rooms/sub/new.json", "template": "empty"}, "d")]))
+    text = (root / "rooms/sub/new.json").read_bytes()
+    (root / "rooms/sub/new.json").unlink()
+    (root / "rooms/sub").rmdir()
+    (root / "rooms").rmdir()
+    _link_folder(root)  # (``rooms`` now leads to ``scenes``)
+    (root / "scenes/sub").mkdir()
+    (root / "scenes/sub/new.json").write_bytes(text)
+    PlanExecutor().undo_last()
+    assert (root / "rooms/hall.json").is_file() and (root / HALL).is_file()
+
+
+def test_an_empty_folder_is_no_pack_yet(root: Path) -> None:
+    """What an older Mesh's undo left of one: the pack is made whole, not without its manifest."""
+    (root / "packs/mine/scenes").mkdir(parents=True)
+    assert _wizard(*WIZARDS["region in a new pack"][0]) == 0
+    assert (root / "packs/mine/manifest.json").is_file()
+
+
+def test_a_pack_that_is_there_without_a_manifest_isnt_given_one(root: Path) -> None:
+    """Every new project's own pack is one."""
+    (root / "packs/core/scenes").mkdir(parents=True)
+    (root / "packs/core/scenes/start.json").write_text((root / CAVE).read_text(encoding="utf-8"), encoding="utf-8")
+    before = _tree(root)
+    assert _wizard("new-puzzle", "--scene", "start", "--pack", "core") == 0
+    assert _changed(before, _tree(root)) == {"packs/core/scenes/start.json"}
+
+
 def test_auto_wire_asked_for_some_rooms_changes_no_other(root: Path) -> None:
     everywhere, here = AutoWireController(WORLD), AutoWireController(WORLD, only=["hall"])
     for controller in (everywhere, here):
@@ -162,11 +294,23 @@ def test_a_plan_file_from_before_with_meta_at_the_top_still_applies(root: Path) 
     assert (root / "scenes/new.json").is_file()
 
 
-def test_inputs_wins_over_the_top_level(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    plan = _plan_file(root, meta={"touches": ["scenes/new.json"]}, inputs={"meta": {"touches": ["scenes/other.json"]}})
+@pytest.mark.parametrize("inputs, top", [(["scenes/new.json", HALL], ["scenes/new.json"]), (["scenes/new.json"], ["scenes/new.json", HALL])])
+@pytest.mark.parametrize("command", [["apply-plan", "--ai-safe"], ["plan", "lint-ai"], ["plan", "test-ai"], ["plan", "lint"]],
+                         ids=lambda command: command[-1])
+def test_a_plan_that_lists_its_files_in_two_places_is_refused(
+        root: Path, inputs: list[str], top: list[str], command: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    """Neither list wins: the wider one would allow what the other doesn't."""
+    plan = _plan_file(root, meta={"touches": top}, inputs={"meta": {"touches": inputs}})
     before = _tree(root)
-    assert mesh_cli.main(["apply-plan", "--ai-safe", plan]) == 1
-    assert "Missing: ['scenes/new.json']" in capsys.readouterr().out and _tree(root) == before
+    assert mesh_cli.main([*command, plan]) == 1
+    out = capsys.readouterr().out
+    assert "in two places" in out and f"inputs.meta {inputs}" in out and f"meta {top}" in out
+    assert _tree(root) == before
+
+
+def test_the_same_list_in_both_places_is_one_list(root: Path) -> None:
+    listed = {"touches": ["scenes/new.json"]}
+    assert mesh_cli.main(["apply-plan", "--ai-safe", _plan_file(root, meta=listed, inputs={"meta": listed})]) == 0
 
 
 def test_an_unknown_key_in_a_plan_file_is_still_an_error(root: Path) -> None:
@@ -196,7 +340,9 @@ def test_assist_never_applies_a_fix_plan(root: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(triage_command, "run_triage_command", triage)
     before = _tree(root)
     assert mesh_cli.main(["assist", "--world", WORLD]) == 1
-    assert "can't apply fixes yet" in capsys.readouterr().out and _tree(root) == before
+    out = capsys.readouterr().out
+    assert "can't apply fixes yet" in out and "undo-last-plan" not in out  # (that would undo some earlier plan)
+    assert _tree(root) == before
 
 
 # --------------------------------------------------------------------------------------- a key named twice

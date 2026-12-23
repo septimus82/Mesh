@@ -49,8 +49,8 @@ def wizard_command(args: argparse.Namespace, apply_handler: ApplyPlanHandler | N
 
     ctx = WizardContext(args)
 
-    # 0. Init Pack if needed
-    if ctx.pack_id and not ctx.root.exists():
+    # 0. Init Pack if needed (a pack is there once it holds a file: a manifest is optional, and an empty folder is no pack)
+    if ctx.pack_id and not any(path.is_file() for path in ctx.root.rglob("*")):
         is_wip = args.profile != "release-ready"
         ctx.add_action("init_pack", {
             "path": ctx.to_posix(ctx.root),

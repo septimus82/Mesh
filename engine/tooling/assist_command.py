@@ -363,8 +363,8 @@ def run_assist_command(args: argparse.Namespace, apply_handler: plan_apply.Apply
     )
 
     if apply_exit != 0:
+        # (no advice to undo: apply-plan says so itself if it changed something; else that would undo an earlier plan)
         print("[ASSIST] Stopped at: apply-plan")
-        print("[ASSIST] Next: mesh undo-last-plan") # Suggestion
         return apply_exit
 
     # 4. Run AI Plan Tests
