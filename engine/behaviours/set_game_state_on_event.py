@@ -122,8 +122,7 @@ class SetGameStateOnEvent(Behaviour):
         self.message = str(merged.get("message", ""))
         self.toast = str(merged.get("toast", ""))
         self.toast_seconds = float(merged.get("toast_seconds", 0.0) or 0.0)
-        self.flags_to_set = self._normalize_flag_map(merged.get("set_flags") or merged.get("flags"))
-        self.flags_to_clear = flag_names(merged.get("clear_flags"))
+        self.flags_to_set, self.flags_to_clear = self.flags_changed(merged)
         self.counter_increments = self._normalize_counter_map(
             merged.get("inc_counters") or merged.get("add_counters")
         )
@@ -214,7 +213,13 @@ class SetGameStateOnEvent(Behaviour):
                 seconds = float(self.toast_seconds) if self.toast_seconds > 0.0 else 4.0
                 enqueue(str(self.toast).format_map(_SafeMap(payload)), seconds=seconds)
 
-    def _normalize_flag_map(self, payload: Any) -> Dict[str, bool]:
+    @classmethod
+    def flags_changed(cls, settings: Dict[str, Any]) -> tuple[Dict[str, bool], list[str]]:
+        """The flags these settings set, and those they clear, when the event comes."""
+        return cls._normalize_flag_map(settings.get("set_flags") or settings.get("flags")), flag_names(settings.get("clear_flags"))
+
+    @staticmethod
+    def _normalize_flag_map(payload: Any) -> Dict[str, bool]:
         result: Dict[str, bool] = {}
         if isinstance(payload, dict):
             for key, value in payload.items():

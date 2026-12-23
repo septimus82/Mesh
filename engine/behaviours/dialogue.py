@@ -395,13 +395,14 @@ class Dialogue(Behaviour):
             if not choice_id:
                 choice_id = f"{node_id}_choice_{auto_index}"
                 auto_index += 1
+            set_flags, clear_flags = self.choice_flags(choice_data)
             choice = {
                 "id": choice_id,
                 "text": choice_data["text"],
                 "next": str(choice_data.get("next", "")).strip() or None,
                 "end": bool(choice_data.get("end") or choice_data.get("close")),
-                "set_flags": self._normalize_flag_map(choice_data.get("set_flags")),
-                "clear_flags": self._normalize_flag_list(choice_data.get("clear_flags")),
+                "set_flags": set_flags,
+                "clear_flags": clear_flags,
                 "inc_counters": self._normalize_counter_map(choice_data.get("inc_counters")),
                 "event": self._normalize_event_spec(choice_data.get("event") or choice_data.get("emit_event")),
                 "event_payload": self._normalize_payload(choice_data.get("event_payload")),
@@ -427,7 +428,13 @@ class Dialogue(Behaviour):
         identity = ["id", own] if own else ["text", str(choice_data.get("text", ""))]
         return hashlib.sha256(json.dumps([node_id, *identity]).encode("utf-8")).hexdigest()[:16]
 
-    def _normalize_flag_map(self, value: Any) -> dict[str, bool]:
+    @classmethod
+    def choice_flags(cls, choice: dict[str, Any]) -> tuple[dict[str, bool], list[str]]:
+        """The flags an authored choice sets, and those it clears, when it is picked."""
+        return cls._normalize_flag_map(choice.get("set_flags")), cls._normalize_flag_list(choice.get("clear_flags"))
+
+    @staticmethod
+    def _normalize_flag_map(value: Any) -> dict[str, bool]:
         if not isinstance(value, dict):
             return {}
         result: dict[str, bool] = {}
@@ -438,7 +445,8 @@ class Dialogue(Behaviour):
             result[name] = bool(raw)
         return result
 
-    def _normalize_flag_list(self, value: Any) -> list[str]:
+    @staticmethod
+    def _normalize_flag_list(value: Any) -> list[str]:
         result: list[str] = []
         if value is None:
             return result

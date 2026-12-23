@@ -37,6 +37,8 @@ from pathlib import Path
 from typing import Any
 
 from engine import interaction
+from engine.behaviours.dialogue import Dialogue
+from engine.behaviours.set_game_state_on_event import SetGameStateOnEvent
 from engine.hd2d.world import World as Hd2dWorld
 from engine.hd2d.world import elevation_of, same_level
 from engine.runtime_debug import _ROOTS, plain, playtest_view
@@ -88,6 +90,10 @@ def _flag_sources(project: Any, window: Any, flags: set[str]) -> dict[str, list[
         if flag in out and len(out[flag]) < SOURCES_MAX:
             out[flag].append({"sets_to": value, **where})
 
+    def add_all(changed: tuple[dict[str, bool], list[str]], where: Doc) -> None:
+        for flag, value in (*changed[0].items(), *((flag, False) for flag in changed[1])):
+            add(flag, value, where)
+
     for key, label, _path in project.rooms():
         for entity in (project.scene(key) or {}).get("entities", []) or []:
             if not isinstance(entity, dict):
@@ -101,19 +107,11 @@ def _flag_sources(project: Any, window: Any, flags: set[str]) -> dict[str, list[
                     if not isinstance(choice, dict):
                         continue
                     via = {**who, "via": "dialogue choice", "node": node_id, "choice": choice.get("text")}
-                    sets = choice.get("set_flags") or {}
-                    for flag, value in (sets.items() if isinstance(sets, dict) else ((f, True) for f in sets)):
-                        add(str(flag), bool(value), via)
-                    for flag in _normalize_flag_list(choice.get("clear_flags")):
-                        add(flag, False, via)
+                    add_all(Dialogue.choice_flags(choice), via)
             state = config.get("SetGameStateOnEvent")
             if isinstance(state, dict):
                 via = {**who, "via": "SetGameStateOnEvent", "on_event": state.get("event_type")}
-                sets = state.get("set_flags") or {}
-                for flag, value in (sets.items() if isinstance(sets, dict) else ((f, True) for f in sets)):
-                    add(str(flag), bool(value), via)
-                for flag in _normalize_flag_list(state.get("clear_flags")):
-                    add(flag, False, via)
+                add_all(SetGameStateOnEvent.flags_changed(state), via)
     quests = getattr(getattr(window, "quest_manager", None), "_definitions", None)
     for quest_id, quest in (quests or {}).items() if isinstance(quests, dict) else ():
         reward = (quest or {}).get("reward") or {} if isinstance(quest, dict) else {}
