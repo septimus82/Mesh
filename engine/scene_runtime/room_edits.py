@@ -227,7 +227,9 @@ class RoomEdits:
         """Bring what was edited to the room. ``unsaved`` names what it couldn't be given."""
         if not has_room(sc):
             return
-        if self._room is not sc._loaded_scene_source_data:
+        entries = {id(e) for e in _entries(_rooms(sc)[-1])}
+        if self._room is not sc._loaded_scene_source_data or any(
+                False for _sprite, entry, _was in self._objects):
             self.unsaved = ["what was edited since the editor lost sight of the room (load the room again)"]
             return
         self._restore_deleted(sc)

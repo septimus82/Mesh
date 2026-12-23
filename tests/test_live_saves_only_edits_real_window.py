@@ -23,15 +23,17 @@ from tests.test_room_save_only_edits_real_window import (
     _entity,
     play,  # noqa: F401  # (a fixture)
     project,  # noqa: F401  # (a fixture)
-    pytestmark,  # noqa: F401  # (integration, the gpu lane)
 )
+from tests.test_room_save_only_edits_real_window import pytestmark as _gpu_lane
+
+pytestmark = [*_gpu_lane, pytest.mark.filterwarnings("ignore:.*draw_text is an extremely slow function.*")]  # (as main.py does)
 
 
 class Editor(Play):
     """The legacy editor (``mesh edit`` on a project without a world), open on the room."""
 
     MODE = "editor"
-    SIZE = (1280, 720)  # (its panels don't fit in less)
+    SIZE = (900, 600)  # (its panels need more than 640, and CI's desktops may be 1024 by 768)
 
     def __init__(self, root: Path) -> None:
         super().__init__(root)
@@ -333,11 +335,22 @@ def test_edits_are_saved_after_a_tool_that_rebuilds_the_room_and_never_dropped_i
     _entity(expected, "plain").update(x=128.0)
     _entity(expected, "own").update(x=192.0)
     assert editor.save() == expected
-    # Something put another room in the place of the one the edits are brought to: the editor can't, and says so.
-    editor.sc._loaded_scene_source_data = copy.deepcopy(editor.sc._loaded_scene_source_data)
+    # A tool that edits the room's objects themselves (a renamed asset does): the next edit still finds its own.
+    editor.sc.apply_authored_edit("entities", lambda entries: [{**e, "tag": "hero"} for e in entries], only="authored")
     _nudge(editor, "plain")
-    assert editor.save(all_of_it=False) == expected
-    assert "Room saved without these changes" in editor.said()
+    _entity(expected, "plain").update(x=160.0)
+    for entity in expected["entities"]:
+        entity["tag"] = "hero"
+    assert editor.save() == expected
+    # Something put other objects, or another room, in the place of those the edits are brought to: the editor says so.
+    room = editor.sc._loaded_scene_source_data
+    for lost in (lambda: room.update(entities=copy.deepcopy(room["entities"])),
+                 lambda: setattr(editor.sc, "_loaded_scene_source_data", copy.deepcopy(room))):
+        lost()
+        _nudge(editor, "plain")
+        editor.editor.feedback.clear()
+        assert editor.save(all_of_it=False) == expected
+        assert "Room saved without these changes" in editor.said()
 
 
 def test_a_renamed_object_is_saved_and_an_undone_edit_leaves_the_file_as_it_was(editor: Editor) -> None:
