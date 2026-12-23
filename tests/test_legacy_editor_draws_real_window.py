@@ -26,10 +26,10 @@ pytestmark = [pytest.mark.integration,
 @pytest.fixture()
 def editor_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.delenv("MESH_LEGACY_EDITOR", raising=False)
-    window = _window(tmp_path, monkeypatch, "editor", tour_completed=True)  # (the first-launch tour takes Enter, Escape)
+    # (Made at its size: a hidden window resized later keeps its small surface on Linux. The editor's side panels need more
+    # than 640 pixels, and CI's desktops may be 1024 by 768. The first-launch tour would take Enter and Escape.)
+    window = _window(tmp_path, monkeypatch, "editor", size=(900, 600), tour_completed=True)
     try:
-        window.set_size(1280, 720)  # (the editor's side panels don't fit the helper's small window)
-        window.dispatch_event("on_resize", 1280, 720)
         yield window
     finally:
         dispose_game_window(window)
@@ -94,7 +94,7 @@ def test_a_shortcut_can_be_rebound_in_the_panel(editor_window: Any) -> None:
 def test_the_hint_beside_the_mouse_has_its_box(editor_window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     from engine.editor import editor_cursor_hint_overlay as hint
 
-    window, x, y = editor_window, 640, 360
+    window, x, y = editor_window, 450, 300
     _press(window, optional_arcade.arcade.key.F4)
     window.dispatch_event("on_mouse_motion", x, y, 1, 0)
     monkeypatch.setattr(window.editor_controller, "get_cursor_hint_text", lambda _w, _h: "Cursor: Drag Entity")
@@ -112,7 +112,7 @@ def test_an_asset_being_placed_shows_under_the_mouse(editor_window: Any, tmp_pat
     window, editor = editor_window, editor_window.editor_controller
     Image.new("RGBA", (64, 64), (0, 255, 0, 255)).save(tmp_path / "assets/ghost.png")
     _press(window, optional_arcade.arcade.key.F4)
-    window._mouse_x, window._mouse_y = 640, 360
+    window._mouse_x, window._mouse_y = 450, 300
     before = _frame(window)
     editor.asset_place_active, editor.asset_place_path = True, picture  # (as picking it in the asset browser does)
     after = _frame(window)
