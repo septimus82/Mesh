@@ -1,5 +1,6 @@
 """``mesh diagnose`` says which places set or clear a flag. An object's flags are read as the game reads them when it builds the
-object (TD4 X-b): its listed behaviours only, their settings merged over the object's own fields, by the behaviours' readers."""
+object (TD4 X-b): its listed behaviours only, each setting made its declared type and merged over the object's own fields, by the
+behaviours' readers."""
 
 from __future__ import annotations
 
@@ -8,8 +9,7 @@ from typing import Any
 
 import pytest
 
-from engine.behaviours.dialogue import Dialogue
-from engine.behaviours.set_game_state_on_event import SetGameStateOnEvent
+from engine.behaviours import create_behaviour, get_behaviour_info
 from engine.behaviours.utils import build_behaviour_config_map, prepare_behaviour_configs
 from engine.runtime_diagnose import _flag_sources
 
@@ -28,17 +28,20 @@ def _sources(entity: dict[str, Any]) -> dict[str, bool]:
 
 
 def _in_game(entity: dict[str, Any]) -> dict[str, bool]:
-    """The same, from the behaviours the game makes for ``entity`` (as entity_factory does)."""
+    """The same, from the behaviours the game makes for ``entity`` (entity_factory's steps). Each is known by its registered
+    name, not its class: a test that re-imports the behaviours leaves second copies of the classes in the registry."""
     listed = prepare_behaviour_configs(entity.get("behaviours") or [])
     configs = build_behaviour_config_map(entity, listed)
     sprite: Any = SimpleNamespace(mesh_entity_data=entity, mesh_name="Npc")
     out: dict[str, bool] = {}
-    for kind in (row["type"] for row in listed):
-        if kind == "SetGameStateOnEvent":
-            event = SetGameStateOnEvent(sprite, WINDOW, **configs.get(kind, {}))
-            out |= {**event.flags_to_set, **dict.fromkeys(event.flags_to_clear, False)}
-        if kind == "Dialogue":
-            for node in Dialogue(sprite, WINDOW, **configs.get(kind, {}))._graph_nodes.values():
+    for name in (row["type"] for row in listed):
+        info = get_behaviour_info(name)
+        made: Any = create_behaviour(name, sprite, WINDOW, config=configs.get(name, {}))
+        assert info is not None and made is not None, name
+        if info.name == "SetGameStateOnEvent":
+            out |= {**made.flags_to_set, **dict.fromkeys(made.flags_to_clear, False)}
+        if info.name == "Dialogue":
+            for node in made._graph_nodes.values():
                 for choice in node["choices"]:
                     out |= {**choice["set_flags"], **dict.fromkeys(choice["clear_flags"], False)}
     return {flag: value for flag, value in out.items() if flag in FLAGS}
@@ -59,6 +62,9 @@ OBJECTS = {
     "event, older name on the object": {**EVENT, "flags": {"b": True}},
     "event, the config wins": {**EVENT, "set_flags": {"a": True}, "behaviour_config": {"SetGameStateOnEvent": {"set_flags": {"a": False}}}},
     "event, in the list": {"behaviours": [{"type": "SetGameStateOnEvent", "params": {"set_flags": {"a": True}}, "clear_flags": ["b"]}]},
+    "event, a list as flags on the object": {**EVENT, "set_flags": ["a"], "clear_flags": "a;b"},
+    "event, by its name in small letters": {"behaviours": ["setgamestateonevent"], "clear_flags": "a,b"},
+    "talk, a list as the conversation": {**DIALOGUE, "dialogue": [{"text": "?", "choices": [{"text": "Yes", "clear_flags": ["a"]}]}]},
     "event, not listed": {"behaviours": [], "set_flags": {"a": True}, "behaviour_config": {"SetGameStateOnEvent": {"clear_flags": ["b"]}}},
     "talk, on the object": {**DIALOGUE, "dialogue": _talk(set_flags={"a": True}, clear_flags="b")},
     "talk, older field": {**DIALOGUE, "dialogue_nodes": _talk(set_flags={"a": True})["nodes"]},
@@ -78,11 +84,14 @@ def test_what_those_objects_set() -> None:
     assert said == {
         "event, on the object": {"a": True, "b": False}, "event, older name on the object": {"b": True},
         "event, the config wins": {"a": False},
+        "event, a list as flags on the object": {"a;b": False}, "event, by its name in small letters": {"a": False, "b": False},
+        "talk, a list as the conversation": {},
         "event, in the list": {"a": True, "b": False}, "event, not listed": {},
         "talk, on the object": {"a": True, "b": False}, "talk, older field": {"a": True},
         "talk, nodes in a list": {"a": False}, "talk, a line without text": {}}
     assert _sources(OBJECTS["event {'flags': {'a': True}}"]) == {"a": True}
-    assert _sources(OBJECTS["event {'set_flags': 'a,b'}"]) == {"a,b": True}
+    assert _sources(OBJECTS["event {'set_flags': 'a,b'}"]) == {}  # (text isn't an object of flags: the game sets none)
+    assert _sources(OBJECTS["event {'clear_flags': 'a;b'}"]) == {"a;b": False}
     assert _sources(OBJECTS["event {'clear_flags': 'a,b'}"]) == {"a": False, "b": False}
 
 

@@ -98,6 +98,7 @@ def _enable_editor_mode(self: Any) -> None:
     self.active = True
     _EDITOR_LOGGER.info("[Editor] Mode ENABLED")
     set_paused(self.window, True, "legacy editor opened")
+    self.keymap.show_problem()
     frame_scene = getattr(self, "frame_scene_on_canvas", None)
     if callable(frame_scene):
         frame_scene()

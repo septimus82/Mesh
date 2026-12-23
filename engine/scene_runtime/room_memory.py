@@ -67,6 +67,15 @@ def spawned_ids(entities: list[Any]) -> set[str]:
     return {str(e["id"]) for e in entities if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"]}
 
 
+def id_counts(entities: list[Any]) -> dict[str, int]:
+    """The ids of ``entities``, and how many of them have each."""
+    counts: dict[str, int] = {}
+    for e in entities:
+        if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"]:
+            counts[e["id"]] = counts.get(e["id"], 0) + 1
+    return counts
+
+
 def respawn_ids(entities: Any) -> set[str]:
     """The ids of a room's objects that ``respawn`` (an ordinary monster): back each time the room is entered, so
     never remembered as removed. They stay among the room's ids (a save's ``meta.room_entity_ids``)."""
@@ -128,10 +137,7 @@ def remember_removed(controller: Any) -> None:
 
 def fact_ids(entities: list[Any]) -> set[str]:
     """The ids in a room's file that may carry facts: those exactly one object has (warned for the others)."""
-    counts: dict[str, int] = {}
-    for e in entities:
-        if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"]:
-            counts[e["id"]] = counts.get(e["id"], 0) + 1
+    counts = id_counts(entities)
     shared = sorted(i for i, n in counts.items() if n > 1)
     if shared:
         logger.warning("room memory: objects share the id(s) %s in one room; they get no facts (fix the ids)",
