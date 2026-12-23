@@ -11,8 +11,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from tests.test_room_save_only_edits_real_window import (
     ROOM,
     Play,
