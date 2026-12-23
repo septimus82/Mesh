@@ -6,9 +6,9 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
-from typing import Any
+
+from mesh_cli.artifact_io import _safe_read_toml
 
 
 def _repo_root_from_module() -> Path:
@@ -22,16 +22,6 @@ def _run_cmd(args: list[str], *, cwd: Path | None = None) -> subprocess.Complete
         capture_output=True,
         text=True,
     )
-
-
-def _safe_read_toml(path: Path) -> dict[str, Any] | None:
-    if not path.exists() or not path.is_file():
-        return None
-    try:
-        payload = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
 
 
 def _read_package_version_from_pyproject(repo_root: Path) -> str:

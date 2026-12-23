@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from mesh_cli.artifact_io import _safe_read_json, _safe_read_toml
+from mesh_cli.trends_report import _read_entries
 
 _DEFAULT_TREND_FILE = "tooling/metrics/weekly_trends.json"
 _MAX_ENTRIES = 26
@@ -20,26 +22,6 @@ def _resolve_path(repo_root: Path, raw: str) -> Path:
     if path.is_absolute():
         return path
     return (repo_root / path).resolve()
-
-
-def _safe_read_json(path: Path) -> dict[str, Any] | None:
-    if not path.exists() or not path.is_file():
-        return None
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
-
-
-def _safe_read_toml(path: Path) -> dict[str, Any] | None:
-    if not path.exists() or not path.is_file():
-        return None
-    try:
-        payload = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
 
 
 def _as_bool_or_unknown(value: object) -> bool | str:
@@ -291,20 +273,6 @@ def _build_entry(repo_root: Path, artifacts_dir: Path) -> dict[str, Any]:
     }
 
 
-def _read_trend_entries(path: Path) -> list[dict[str, Any]]:
-    payload = _safe_read_json(path)
-    if not isinstance(payload, dict):
-        return []
-    raw_entries = payload.get("entries")
-    if not isinstance(raw_entries, list):
-        return []
-    entries: list[dict[str, Any]] = []
-    for row in raw_entries:
-        if isinstance(row, dict):
-            entries.append(dict(row))
-    return entries
-
-
 def _write_trends(path: Path, entries: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -326,7 +294,7 @@ def _handle_trends_update(args: argparse.Namespace) -> int:
 
     trend_path = _resolve_path(repo_root, trend_raw)
     try:
-        entries = _read_trend_entries(trend_path)
+        entries = _read_entries(trend_path)
         entries.append(_build_entry(repo_root, artifacts_dir))
         if len(entries) > _MAX_ENTRIES:
             entries = entries[-_MAX_ENTRIES:]

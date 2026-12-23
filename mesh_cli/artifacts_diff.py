@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from mesh_cli.artifact_io import _safe_read_json
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -33,18 +35,6 @@ class ArtifactsDiffError(Exception):
 # ---------------------------------------------------------------------------
 # I/O helpers
 # ---------------------------------------------------------------------------
-
-
-def _safe_read_json(path: Path) -> dict[str, Any] | None:
-    """Read a JSON file; return *None* on missing/corrupt/non-dict."""
-    if not path.exists() or not path.is_file():
-        return None
-    try:
-        raw = path.read_text(encoding="utf-8")
-        data = json.loads(raw)
-    except (OSError, json.JSONDecodeError):
-        return None
-    return data if isinstance(data, dict) else None
 
 
 def _locate_report(artifacts_dir: Path) -> dict[str, Any] | None:
