@@ -27,13 +27,15 @@ def _map_file(scene_path: Path, tilemap: dict) -> Path | None:
 
 def map_file_pair(scene_path: Path, tilemap: dict, width_key: str, height_key: str) -> tuple[int, int] | None:
     """Two numbers of the map file (its ``width``/``height`` or ``tilewidth``/``tileheight``). None: no map file, it
-    can't be read, or they aren't both above 0."""
+    can't be read (logged), or they aren't both above 0."""
     path = _map_file(scene_path, tilemap)
     if path is None:
         return None
     try:
         tiled = json.loads(path.read_text(encoding="utf-8"))
         width, height = int(tiled.get(width_key, 0)), int(tiled.get(height_key, 0))
+    except FileNotFoundError:
+        return None
     except Exception:  # noqa: BLE001  # REASON: an unreadable map file means the scene's own numbers are used, never a crash
         _log_swallow("SCTM-001", f"can't read {width_key}/{height_key} from the map file {path}")
         return None

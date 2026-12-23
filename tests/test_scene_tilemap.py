@@ -53,3 +53,15 @@ def test_older_layers_become_tile_layers_once() -> None:
     kept = {"layers": [{"name": "a"}], "tile_layers": []}
     migrate_legacy_layers(kept)
     assert kept["tile_layers"] == []
+
+
+def test_only_a_map_file_that_is_there_but_unreadable_is_logged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A scene may name a map file it doesn't have: its own numbers are used, and that is no problem to report."""
+    logged: list[str] = []
+    monkeypatch.setattr("engine.tooling_runtime.scene_tilemap._log_swallow", lambda _tag, context: logged.append(context))
+    (tmp_path / "bad.tmj").write_text("{", encoding="utf-8")
+    for path in ("none.tmj", "bad.tmj"):
+        tilemap = {"path": path, "width": 3, "height": 4}
+        assert _dims(tmp_path, tilemap) == (3, 4)
+        assert resolve_tile_size(scene_path=tmp_path / "s.json", tilemap=tilemap) is None
+    assert len(logged) == 2 and all("bad.tmj" in context for context in logged)
