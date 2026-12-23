@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 from urllib import request
 
-from engine.editor.live_session_bridge import read_live_session_file
+from engine.live_session_bridge import read_live_session_file
 from tests.test_cocreative_live_ops import _make_controller
 
 
@@ -98,7 +98,7 @@ def test_bridge_start_failure_is_swallowed_and_editor_still_activates(tmp_path: 
     def fail_start(self: Any) -> None:  # noqa: ANN001
         raise OSError("bind failed")
 
-    monkeypatch.setattr("engine.editor.live_session_bridge.EditorLiveSessionBridge.start", fail_start)
+    monkeypatch.setattr("engine.live_session_bridge.EditorLiveSessionBridge.start", fail_start)
 
     controller._enable_editor_mode()
     try:

@@ -120,7 +120,8 @@ def _opening_px(hd: Any, player: Any, size: tuple[int, int]) -> tuple[float, flo
     size, across and up the line of sight, through the frame's own view-projection."""
     import math
 
-    from engine.hd2d.renderer import PIXELS_PER_METRE, cutaway_box
+    from engine.hd2d.placement import PIXELS_PER_METRE
+    from engine.hd2d.renderer import cutaway_box
 
     middle, half = cutaway_box(player, hd.elevation_of(player) / PIXELS_PER_METRE, hd.camera.pitch)
     eye, right = hd.camera.eye(), hd.camera.right()

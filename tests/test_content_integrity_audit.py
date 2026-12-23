@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import mesh_cli
-from mesh_cli.content_integrity import content_audit_report_to_json, run_content_audit
+from engine.content_integrity import content_audit_report_to_json, run_content_audit
 
 
 def _write_json(path: Path, payload: object) -> None:

@@ -152,7 +152,7 @@ def test_mesh_new_inside_the_engine_goes_to_the_projects_folder(tmp_path, monkey
 
 
 def test_a_new_log_keeps_the_last_runs_log(tmp_path) -> None:
-    from engine.launcher import fresh_log  # noqa: PLC0415
+    from engine.startup_errors import fresh_log  # noqa: PLC0415
 
     log = tmp_path / "logs" / "studio.log"
     assert fresh_log(log) == log and log.parent.is_dir()

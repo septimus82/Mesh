@@ -85,7 +85,8 @@ def _on_screen(hd: Any, p: tuple[float, float, float], size: tuple[int, int]) ->
 def seen(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     import hd2d_demo
 
-    from engine.hd2d.renderer import PARTICLE_NUDGE, PIXELS_PER_METRE
+    from engine.hd2d.placement import PIXELS_PER_METRE
+    from engine.hd2d.renderer import PARTICLE_NUDGE
 
     project = hd2d_demo.build(tmp_path_factory.mktemp("hd2d") / "HD-2D particles")
     hd2d_demo._write_2d_room(project)

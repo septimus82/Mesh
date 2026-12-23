@@ -2,7 +2,7 @@ import argparse
 import json
 
 from engine.config import load_config
-from engine.tooling import preset_commands
+from engine.tooling import preset_commands, preset_policy
 
 
 def test_mesh_preset_lint_matches_builder_and_is_deterministic(tmp_path, monkeypatch, capsys):
@@ -38,7 +38,7 @@ def test_mesh_preset_lint_matches_builder_and_is_deterministic(tmp_path, monkeyp
     monkeypatch.chdir(tmp_path)
 
     config = load_config()
-    expected = preset_commands.build_preset_lint_stage_result(config)
+    expected = preset_policy.build_preset_lint_stage_result(config)
 
     args = argparse.Namespace()
     ret1 = preset_commands.run_preset_lint_command(args)

@@ -42,7 +42,8 @@ Vec = tuple[float, float, float]
 def _scene(pitch: float = 30.0, ortho: bool = False) -> tuple[Any, Vec, Vec, tuple[float, float], Vec, Vec]:
     from types import SimpleNamespace
 
-    from engine.hd2d.renderer import Camera, cutaway_box
+    from engine.hd2d.camera import Camera
+    from engine.hd2d.renderer import cutaway_box
 
     sprite = SimpleNamespace(width=32.0, height=48.0, center_x=320.0, bottom=320.0)  # 1 m x 1.5 m at (10, 10) m
     middle, half = cutaway_box(sprite, 0.0, pitch)

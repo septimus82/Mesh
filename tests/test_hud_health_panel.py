@@ -33,7 +33,7 @@ NO_PLAYER_ROOM = "packs/core_regions/scenes/no_player.json"
 def project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The start room's player has Health (Studio's "Has health"); two copies: without Health, without a player."""
     from engine import project_ops as ops
-    from engine.editor import project_ownership
+    from engine import project_ownership
     from engine.studio_project import Project
     from mesh_cli.main import main as mesh
 

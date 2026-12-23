@@ -122,7 +122,7 @@ def _make_controller() -> Any:
     and only setting the attributes that _call_authoring needs (none beyond
     ``self``).
     """
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     sc = object.__new__(SceneController)
     return sc
@@ -138,7 +138,7 @@ def _make_controller() -> Any:
 )
 def test_proxy_dispatches_to_authoring_runtime(method_name: str, fn_name: str) -> None:
     """_call_authoring resolves *fn_name* on _authoring_runtime and calls it."""
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     sc = _make_controller()
     sentinel = object()

@@ -17,7 +17,7 @@ from engine.editor.creator_mode.creator_add_person import (
 )
 from engine.editor.creator_mode.creator_overlay import build_creator_overlay_model
 from engine.editor.creator_mode.creator_overlay_renderer import build_creator_overlay_draw_commands
-from engine.editor.live_session_bridge import EditorLiveSessionBridge
+from engine.live_session_bridge import EditorLiveSessionBridge
 from engine.scene_runtime.persistence import build_scene_snapshot
 from engine.schema_validation import validate
 from tests._headless_editor import headless_editor

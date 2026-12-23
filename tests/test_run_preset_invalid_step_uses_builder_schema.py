@@ -7,7 +7,7 @@ import types
 import pytest
 
 from engine.config import load_config
-from engine.tooling import preset_commands
+from engine.tooling import preset_commands, preset_policy
 
 
 def test_run_preset_invalid_step_uses_builder_schema(tmp_path, monkeypatch, capsys):
@@ -28,7 +28,7 @@ def test_run_preset_invalid_step_uses_builder_schema(tmp_path, monkeypatch, caps
     monkeypatch.chdir(tmp_path)
 
     config = load_config()
-    expected = preset_commands.build_preset_lint_stage_result(config)
+    expected = preset_policy.build_preset_lint_stage_result(config)
     expected_line = json.dumps(expected, sort_keys=True) + "\n"
     assert expected["ok"] is False
 

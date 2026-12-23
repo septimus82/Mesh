@@ -4,7 +4,7 @@
 
 It opens the project at ROOT as Mesh Studio does. By default without a window: Studio's own project documents
 (``engine.studio_project.Project``), its own AI host and live-session bridge (``engine.studio_ai.StudioAIHost``,
-``engine.editor.live_session_bridge``), drained as Studio's update drains them, the project owned first as
+``engine.live_session_bridge``), drained as Studio's update drains them, the project owned first as
 ``engine.studio.open_studio`` owns it. ``real``: Mesh Studio itself, in a hidden window (``open_studio``; needs a GL
 context). ``nobridge``: started with its live session turned off: it holds the project, with no bridge and no
 session record (for ``real``, the test starts this process with ``MESH_STUDIO_NO_AI_BRIDGE`` set, as a person would
@@ -89,7 +89,7 @@ class _Windowless:
         from engine.studio_project import Project
 
         try:
-            from engine.editor import project_ownership  # the fix (absent before it: the session then opens as it did)
+            from engine import project_ownership  # the fix (absent before it: the session then opens as it did)
         except ImportError:
             project_ownership = None  # type: ignore[assignment]
         wait = float(os.environ.get("MESH_TEST_OWNER_WAIT", "2.0"))

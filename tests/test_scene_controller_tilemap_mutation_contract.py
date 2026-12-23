@@ -24,7 +24,7 @@ class _Tileset:
 
 
 def _make_controller() -> Any:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     controller = object.__new__(SceneController)
     controller._tilemap_batch_state = None
@@ -46,7 +46,7 @@ def _make_controller() -> Any:
 
 
 def test_tilemap_state_methods_are_bound_from_part_module() -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     for name in (
         "_load_tilemap_layers",

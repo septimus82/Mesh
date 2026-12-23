@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
-from engine.hd2d.settings import PIXELS_PER_METRE as M
+from engine.hd2d.placement import PIXELS_PER_METRE as M
 
 pytestmark = [
     pytest.mark.integration,

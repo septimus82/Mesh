@@ -5,8 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import engine.editor_controller as editor_module
-from engine.command_palette import filter_options
 from engine.editor_controller import EditorModeController
+from engine.option_filter import filter_options
 from engine.scene_index import list_pack_scene_listings
 from tests._typing import as_any
 

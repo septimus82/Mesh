@@ -83,7 +83,7 @@ def _game_camera(name: str) -> dict:
 
 
 def _studio_camera(yaw: float, pitch: float = 10.0) -> Any:
-    from engine.hd2d.renderer import Camera
+    from engine.hd2d.camera import Camera
 
     cam = Camera(pitch, 30.0, 10.0, False, yaw=yaw)
     cam.target = (GROUND_M / 2, GROUND_M / 2, 0.0)

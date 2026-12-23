@@ -5,7 +5,7 @@ import pytest
 
 from engine.config import EngineConfig
 from engine.game import GameWindow
-from engine.scene_controller import SceneController
+from engine.scene_controller_core import SceneController
 
 
 @pytest.fixture

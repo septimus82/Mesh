@@ -7,7 +7,7 @@ from tests._command_palette_window_stub import CommandPaletteWindowStub, as_game
 
 
 def test_macro_preview_objective_zone_does_not_mutate_and_counts_stable() -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     window = CommandPaletteWindowStub()
     sc = SceneController(as_game_window(window))
@@ -69,7 +69,7 @@ def test_macro_anchor_primary_option_only_when_selection_exists() -> None:
 def test_command_palette_ctrl_enter_repeats_last_macro_and_is_idempotent(capsys) -> None:
     from engine.input_runtime import capture as input_capture
     from engine.palette_mode import get_state
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     palette = get_state()
     original_enabled = bool(palette.enabled)

@@ -191,7 +191,7 @@ def test_a_themed_game_draws_its_hud_in_the_frames(tmp_path: Path, monkeypatch: 
             real_draw(window, frame, 10, 10, 10 + 200 + 2 * game_theme.FRAME_CACHE_SIZE - 1, 70)
         window.ctx.finish()
         cached = (time.perf_counter() - started) / 200
-        from engine.ui_overlays.common import _draw_rectangle_filled, _draw_tb_rectangle_outline
+        from engine.ui_element import _draw_rectangle_filled, _draw_tb_rectangle_outline
 
         started = time.perf_counter()
         for _ in range(200):  # (the plain box it replaces: fill and outline)

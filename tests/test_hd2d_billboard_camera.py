@@ -10,7 +10,9 @@ from types import SimpleNamespace
 import pytest
 
 from engine.hd2d import dof as d
-from engine.hd2d.renderer import PIXELS_PER_METRE, Camera, Hd2dRenderer
+from engine.hd2d.camera import Camera
+from engine.hd2d.placement import PIXELS_PER_METRE
+from engine.hd2d.renderer import Hd2dRenderer
 
 pytestmark = pytest.mark.fast
 

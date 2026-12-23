@@ -27,9 +27,8 @@ from urllib import error
 
 import pytest
 
-from engine import authoring, authoring_session
-from engine.editor import project_ownership
-from engine.editor.live_session_bridge import session_file_path
+from engine import authoring, authoring_session, project_ownership
+from engine.live_session_bridge import session_file_path
 from engine.mcp_server import live_session_client, tools
 from engine.project_scaffold import create_project
 from engine.studio_ai import StudioAIHost
@@ -335,7 +334,7 @@ def test_an_editor_opening_between_the_check_and_the_write_stops_the_write(root:
 def legacy_editor(root: Path) -> Iterator[Any]:
     """The legacy editor with the project open on its own live session (a real, verified bridge), holding an object
     only it has (an unsaved edit, made through its live tools)."""
-    from engine.editor.live_session_bridge import EditorLiveSessionBridge
+    from engine.live_session_bridge import EditorLiveSessionBridge
     from tests.test_cocreative_live_ops import _make_controller
 
     controller = _make_controller()

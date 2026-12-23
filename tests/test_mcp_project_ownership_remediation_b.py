@@ -24,9 +24,8 @@ from typing import Any
 
 import pytest
 
-from engine import authoring, authoring_session
+from engine import authoring, authoring_session, project_ownership
 from engine.ai_ops import AIOps
-from engine.editor import project_ownership
 from engine.mcp_server import tools
 from engine.project_scaffold import create_project
 from tests.test_studio_project_ownership import StudioProcess

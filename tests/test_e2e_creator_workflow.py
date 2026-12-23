@@ -132,7 +132,7 @@ def _ok(facts: dict[str, Any], name: str) -> None:
 def _author(root: Path) -> dict[str, Any]:
     """The game, through Studio's project model and ops, ``mesh author apply``, ``mesh new-quest`` and MCP."""
     from engine import project_ops as ops
-    from engine.editor import project_ownership
+    from engine import project_ownership
     from engine.mcp_server import tools
     from engine.studio_project import Project
 
@@ -409,7 +409,7 @@ def test_hd2d_template_starts_walks_and_draws(tmp_path: Path) -> None:
 def test_door_into_an_hd2d_room_walk_draw_and_return(tmp_path: Path) -> None:
     """A 2D game (``mesh new``) gets an HD-2D room through Studio and a door to it through ``mesh author``; through the
     door the room renders, the player walks, a frame draws, and its door leads back to the 2D room, which draws."""
-    from engine.editor import project_ownership
+    from engine import project_ownership
     from engine.studio_project import Project
 
     assert _mesh("new", "game", "--template", "starter", "--dest", str(tmp_path))[0] == 0

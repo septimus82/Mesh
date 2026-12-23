@@ -26,9 +26,9 @@ from typing import Any
 import pytest
 
 import engine.console_runtime.handlers_ai as handlers_ai
+from engine import project_ownership
 from engine.ai_ops import AIOps
 from engine.console_controller import ConsoleController
-from engine.editor import project_ownership
 from engine.project_scaffold import create_project
 from mesh_cli import ai as ai_cli
 from tests.test_studio_project_ownership import REPO, StudioProcess
@@ -37,7 +37,7 @@ pytestmark = pytest.mark.integration  # (F13-A: subprocesses, OS locks)
 REGION = "packs/core_regions"
 ROOM = f"{REGION}/scenes/start.json"
 LIGHT = {"x": 1, "y": 1, "radius": 9}
-HOLD = ("import sys, time; sys.path.insert(0, sys.argv[1]); from engine.editor import project_ownership as o; "
+HOLD = ("import sys, time; sys.path.insert(0, sys.argv[1]); from engine import project_ownership as o; "
         "h = o.acquire(sys.argv[2], sys.argv[3]); print('held', flush=True); time.sleep(120)")
 
 
