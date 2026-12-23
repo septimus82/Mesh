@@ -338,7 +338,9 @@ def _run(editor: Editor, seed: int, start: dict[str, Any]) -> None:
                           if isinstance(w, dict) else {"shown": w, "file": g}))
     unnamed = [item for item in wrong if item[0] not in said]
     assert not unnamed, f"not in the file and not named: {unnamed}\n{told}"
-    assert saved or wrong or "once" in said or "rename" in done or "another value" in said, f"named, but all of it is in the file\n{told}"
+    # (what is named because it can't be told whose it is, or what only the Inspector shows, isn't seen in the objects above)
+    assert saved or wrong or "rename" in done or any(
+        why in said for why in ("once", "another value", "more than one object")), f"named, but all of it is in the file\n{told}"
 
 
 def test_what_the_editor_shows_is_in_the_file_or_named(editor: Editor) -> None:
