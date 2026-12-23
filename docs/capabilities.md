@@ -461,11 +461,16 @@ without a line here.
 ## Making and checking games
 
 - **Mesh Studio** - the editor: rooms, objects, behaviours, dialogue, lighting, sound, HD-2D tools, undo, save.
+- **Legacy editor** - the old in-game editor (HD-2D look presets, parallax planes, asset renames). Only `mesh edit` on a
+  project without a world, or any launch with `MESH_LEGACY_EDITOR=1` set before it starts; F4 opens and closes it. A game,
+  `mesh play` and an export don't have it: `window.editor_controller` is `None`. [developer_guide.md](developer_guide.md)
 - **AI authoring** - checked room edits from an AI, with previews and undo: `mesh author`, MCP server.
   [mcp_server.md](mcp_server.md), [ai_authoring.md](ai_authoring.md)
 - **Runtime debugger** - an AI reads a running play-test's state. [runtime_debugger.md](runtime_debugger.md)
 - **AI playtesting** - an AI plays a running play-test. [ai_playtesting.md](ai_playtesting.md)
 - **Dev console** - in-game commands. [console.md](console.md)
+- **Debug mode** - `mesh play`, then Shift+F3: the command palette (Ctrl+F1), tile paint (F11), entity paint (Home) and
+  capture (F2), without the legacy editor. Changes stay in memory until the room is saved. Not in a game as players run it.
 - **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9;
   `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)

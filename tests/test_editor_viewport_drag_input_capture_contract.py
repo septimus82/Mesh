@@ -18,7 +18,7 @@ pytestmark = [
 ]
 
 
-def test_editor_viewport_drag_moves_entity_through_input_capture() -> None:
+def test_editor_viewport_drag_moves_entity_through_input_capture(monkeypatch: pytest.MonkeyPatch) -> None:
     """Press → drag → release on a viewport entity must move it (real input path)."""
     cfg = EngineConfig(
         width=1280,
@@ -31,6 +31,7 @@ def test_editor_viewport_drag_moves_entity_through_input_capture() -> None:
         world_file=None,
         cocreative_live_bridge_enabled=False,  # (else the editor locks the checkout and serves a port: D-07)
     )
+    monkeypatch.setenv("MESH_LEGACY_EDITOR", "1")  # the window has the editor, and F4 may open it (#660, TD4-L-c)
     window = GameWindow(width=1280, height=720, title=cfg.title, vsync=False, config=cfg)
     try:
         window.scene_controller.load_scene("scenes/showcase_hub.json")
@@ -39,7 +40,6 @@ def test_editor_viewport_drag_moves_entity_through_input_capture() -> None:
             main_menu.close()
 
         editor = window.editor_controller
-        setattr(window.engine_config, "_mesh_launch_mode", "editor")  # an editor launch: F4 may open the editor (#660)
         editor.toggle()
         assert editor.active is True
 
@@ -89,7 +89,7 @@ def test_editor_viewport_drag_moves_entity_through_input_capture() -> None:
         dispose_game_window(window)
 
 
-def test_ai_chat_overlay_does_not_consume_viewport_clicks_when_inactive_tab() -> None:
+def test_ai_chat_overlay_does_not_consume_viewport_clicks_when_inactive_tab(monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = EngineConfig(
         width=1280,
         height=720,
@@ -101,11 +101,11 @@ def test_ai_chat_overlay_does_not_consume_viewport_clicks_when_inactive_tab() ->
         world_file=None,
         cocreative_live_bridge_enabled=False,
     )
+    monkeypatch.setenv("MESH_LEGACY_EDITOR", "1")  # the window has the editor, and F4 may open it (#660, TD4-L-c)
     window = GameWindow(width=1280, height=720, title=cfg.title, vsync=False, config=cfg)
     try:
         window.scene_controller.load_scene("scenes/showcase_hub.json")
         editor = window.editor_controller
-        setattr(window.engine_config, "_mesh_launch_mode", "editor")  # an editor launch: F4 may open the editor (#660)
         editor.toggle()
         overlay = window.ai_chat_overlay
         assert overlay.on_mouse_press(680.0, 400.0, optional_arcade.arcade.MOUSE_BUTTON_LEFT, 0) is False

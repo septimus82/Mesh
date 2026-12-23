@@ -126,13 +126,13 @@ Command reference generated from GameWindow help sections.
 
 ## hotkeys
 - **F1 / ` / Insert** -- Toggle console
-- **Ctrl+F1** -- Toggle command palette (debug)
+- **Ctrl+F1** -- Toggle command palette (debug mode, developer launches)
 - **F2** -- Toggle capture mode (debug)
 - **H** -- Toggle help overlay
 - **F3** -- Toggle debug HUD
 - **Shift+F3** -- Toggle debug mode (developer launches)
 - **Ctrl+F3** -- Toggle palette mode (editor)
-- **F4** -- Toggle editor mode
+- **F4** -- Toggle the legacy editor (mesh edit on a project without a world, or MESH_LEGACY_EDITOR=1)
 - **F5** -- Quick save (debug)
 - **F6** -- Quick load (debug)
 - **F2** -- Toggle encounter debug overlay
