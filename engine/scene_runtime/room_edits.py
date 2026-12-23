@@ -30,6 +30,7 @@ _PLACE = {"x", "y", "scale", "rotation"}  # (an object is where its sprite is: t
 MADE_IN_PLAY = "it was made during play: the room has no such object"
 NO_ID = "it has no id, so after loading a save it can't be told from others like it"
 TWO = "more than one object has this id or name, so it can't be told whose it is"
+OTHER = "the object itself was changed to another value, which is saved"
 NOT_KEPT = "can't be saved with the room"
 
 
@@ -274,8 +275,26 @@ def _in_scene(sc: Any) -> list[dict[str, Any]]:
     return [_as_shown(e) for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
 
 
-def _all_but_place(shown: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in shown.items() if key not in _PLACE}
+def _flat(shown: dict[str, Any]) -> dict[str, Any]:
+    """``shown`` with each setting of a behaviour as a field of its own ("behaviour_config/LightSource/offset_x"), without the
+    object's place: two tools may each have changed one of them."""
+    flat = {key: value for key, value in shown.items() if key not in _PLACE and key != "behaviour_config"}
+    for name, settings in shown.get("behaviour_config", {}).items():
+        flat.update({f"behaviour_config/{name}/{key}": value for key, value in settings.items()})
+    return flat
+
+
+def _with(shown: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    """``shown`` with some of its ``_flat`` fields changed."""
+    out = copy.deepcopy(shown)
+    for key, value in changes.items():
+        where, *path = out, *key.split("/", 2)
+        for part in path[:-1]:
+            where = where.setdefault(part, {})
+        where.pop(path[-1], None)
+        if value is not _MISSING:
+            where[path[-1]] = value
+    return out
 
 
 def _turns(shown: list[dict[str, Any]]) -> list[tuple[str, int]]:
@@ -305,20 +324,20 @@ class _Object:
     def __init__(self, sprite: Any, place: int | None, was: dict[str, Any], *, new: bool = False) -> None:
         self.sprite, self.place, self.new = sprite, place, new
         self.was, self.now = was, was
-        self.in_scene_was: dict[str, Any] = {}
+        self.in_scene_was: dict[str, Any] = {}  # its entry in the scene that runs (``_flat``)
         self.in_scene: dict[str, Any] = {}
-        self.unsure: set[str] = set()  # what a tool changed there that may be another object's with its id
+        self.unsure: dict[str, str] = {}  # what a tool changed there that isn't written, and why
 
     def shown(self) -> dict[str, Any]:
         """What the editor shows: the live object, and what a tool changed only in the running scene."""
-        out = dict(self.now)
+        return _with(self.now, {key: value for key, value in self.changed_in_scene().items() if key not in self.unsure})
+
+    def changed_in_scene(self) -> dict[str, Any]:
         if not self.in_scene:
-            return out  # (the scene that runs has no entry for it)
-        for key in self.in_scene.keys() - _PLACE if self.new else (self.in_scene_was.keys() | self.in_scene.keys()) - _PLACE:
-            value = self.in_scene.get(key, _MISSING)
-            if value != self.in_scene_was.get(key, _MISSING) and self.now.get(key, _MISSING) == self.was.get(key, _MISSING):
-                out[key] = value
-        return {key: value for key, value in out.items() if value is not _MISSING}
+            return {}  # (the scene that runs has no entry for it)
+        keys = self.in_scene.keys() if self.new else self.in_scene_was.keys() | self.in_scene.keys()
+        return {key: self.in_scene.get(key, _MISSING) for key in keys
+                if self.in_scene.get(key, _MISSING) != self.in_scene_was.get(key, _MISSING)}
 
 
 class RoomEdits:
@@ -344,7 +363,7 @@ class RoomEdits:
         self._scene = _in_scene(sc)
         entries = dict(zip(_turns(self._scene), self._scene))
         for thing, who in zip(self._objects, _turns([thing.was for thing in self._objects])):
-            thing.in_scene_was = entries.get(who, {})
+            thing.in_scene_was = _flat(entries.get(who, {}))
         self._parts, self._tiles = _other_parts(sc), _tiles(sc)
         self._had_settings = "settings" in sc._loaded_scene_source_data
 
@@ -414,23 +433,26 @@ class RoomEdits:
         who_was, who_is = _turns(self._scene), _turns(scene)
         if len(scene) >= len(self._scene) and sum(a != b for a, b in zip(who_was, who_is)) <= 1:
             who_is = [*who_was, *who_is[len(who_was):]]  # (in its place it is the same one, whatever its name is now)
-        entries, scene_now = dict(zip(who_is, scene)), {}
+        entries = dict(zip(who_is, scene))
         for thing, who in zip(objects, _turns([thing.was for thing in objects])):
-            thing.in_scene = scene_now[id(thing)] = entries.get(who, {})
+            thing.in_scene = _flat(entries.get(who, {}))
             if thing.new:
-                thing.in_scene_was = thing.was
-        for thing in objects:  # (a tool given an id that two have edits the first one's entry, whichever was meant: nobody's)
+                thing.in_scene_was = _flat(thing.was)
+        flat = {id(thing): (_flat(thing.was), _flat(thing.now)) for thing in objects}
+        for thing in objects:
             alike = [other for other in objects if other is not thing and _label(other.was) == _label(thing.was)]
-            if any(other.new and _all_but_place(other.was) == _all_but_place(thing.in_scene) for other in alike):
+            if any(other.new and flat[id(other)][0] == thing.in_scene for other in alike):
                 thing.in_scene = {}  # (a redone copy takes the entry of the object whose id it has: this is all the copy's)
-            elif any(other.sprite is not None for other in alike):
-                only_there = {key for key in thing.in_scene.keys() | thing.in_scene_was.keys() if thing.in_scene and key not in _PLACE
-                              and thing.in_scene.get(key, _MISSING) != thing.in_scene_was.get(key, _MISSING)
-                              and thing.now.get(key, _MISSING) == thing.was.get(key, _MISSING)}
-                thing.in_scene = {**thing.in_scene, **{key: thing.in_scene_was.get(key, _MISSING) for key in only_there}}
-                thing.unsure = {key for key in only_there if not any(  # (it is another's for certain when that changed to it)
-                    other.was.get(key, _MISSING) != other.now.get(key, _MISSING) == scene_now[id(thing)].get(key, _MISSING)
-                    for other in alike)}
+            was, now = flat[id(thing)]
+            shared = any(other.sprite is not None for other in alike)
+            for key, value in thing.changed_in_scene().items():
+                if now.get(key, _MISSING) == value or any(
+                        flat[id(other)][0].get(key, _MISSING) != flat[id(other)][1].get(key, _MISSING) == value for other in alike):
+                    thing.unsure[key] = ""  # (the object itself has it, or another with this id was changed to it)
+                elif shared:  # (a tool given an id that two have edits the first one's entry, whichever was meant)
+                    thing.unsure[key] = TWO
+                elif now.get(key, _MISSING) != was.get(key, _MISSING):
+                    thing.unsure[key] = OTHER
         return objects
 
     def _new_entries(self, sc: Any, objects: list[_Object]) -> list[dict[str, Any]]:
@@ -478,8 +500,9 @@ class RoomEdits:
         new = first_new
         for number, thing in enumerate(objects):
             shown = thing.shown()
-            if thing.unsure:
-                out.append(f"{_label(thing.now)}: {', '.join(sorted(thing.unsure))} ({TWO})")
+            for why in sorted({*thing.unsure.values()} - {""}) if thing.sprite is not None or TWO in thing.unsure.values() else []:
+                keys = sorted(key.replace("/", ".") for key, reason in thing.unsure.items() if reason == why)
+                out.append(f"{_label(thing.now)}: {', '.join(keys)} ({why})")
             if thing.new:
                 paths, why = _differences({}, shown, {}, has.get(new, {})), NOT_KEPT
                 new += 1

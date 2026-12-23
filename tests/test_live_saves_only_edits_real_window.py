@@ -546,6 +546,29 @@ def test_the_inspectors_edits_are_in_the_file(editor: Editor) -> None:
     assert light.config["offset_x"] == saved["behaviour_config"]["LightSource"]["offset_x"] and lamp.center_x == x
 
 
+def test_two_tools_that_each_changed_a_setting_of_one_behaviour_are_both_saved(editor: Editor) -> None:
+    """One changes the object, the other only its entry in the running scene: the second's was dropped in silence."""
+    from engine.editor.inspector_components_model import _set_nested_value
+
+    def by_the_inspector(field: str, value: Any) -> None:
+        sprite = editor.select("lamp")
+        setattr(editor.editor, "_primary_entity_id", sprite.mesh_entity_data["id"])
+        inspector = editor.editor.inspector
+        data = copy.deepcopy(inspector.get_selected_entity_json_for_inspector())
+        inspector.apply_inspector_entity_update(_set_nested_value(data, field, value), field)
+
+    _with_a_lamp(editor)
+    editor.select("lamp")
+    editor.editor.inspector.update_param("LightSource", "radius", 162.0)
+    by_the_inspector("behaviour_config.LightSource.offset_x", 9.0)
+    saved = _entity(editor.save(), "lamp")
+    assert saved["behaviour_config"] == {"LightSource": {"radius": 162.0, "offset_x": 9.0}}
+    # Both changed the same one, to two values: the object's is saved, and the Inspector's is named.
+    by_the_inspector("behaviour_config.LightSource.radius", 50.0)
+    assert _entity(editor.save(all_of_it=False), "lamp") == saved
+    assert "lamp: behaviour_config.LightSource.radius (the object itself was changed to another value" in editor.said()
+
+
 def test_an_edit_that_cannot_be_saved_is_named_for_a_new_object_too_and_not_for_a_deleted_one(editor: Editor) -> None:
     from engine.editor.editor_actions_parts import hd2d_actions
     from engine.editor_runtime import ops

@@ -70,7 +70,7 @@ def _shown(editor: Editor) -> dict[str, list[dict[str, Any]]]:
         number = len(out.setdefault(label, []))
         entries = in_scene.get(label, [])
         entry = entries[number] if number < len(entries) else data
-        for key in (*LOOKS, "layer", "sprite", "render_layer", "depth_z", "dialogue"):
+        for key in (*LOOKS, "layer", "sprite", "render_layer", "depth_z", "dialogue", "solid"):
             look[f"scene {key}"] = entry.get(key) or None
         for key, value in ((entry.get("behaviour_config") or {}).get("LightSource") or {}).items():
             look[f"scene LightSource.{key}"] = value
@@ -338,7 +338,7 @@ def _run(editor: Editor, seed: int, start: dict[str, Any]) -> None:
                           if isinstance(w, dict) else {"shown": w, "file": g}))
     unnamed = [item for item in wrong if item[0] not in said]
     assert not unnamed, f"not in the file and not named: {unnamed}\n{told}"
-    assert saved or wrong or "once" in said or "rename" in done, f"named, but all of it is in the file\n{told}"
+    assert saved or wrong or "once" in said or "rename" in done or "another value" in said, f"named, but all of it is in the file\n{told}"
 
 
 def test_what_the_editor_shows_is_in_the_file_or_named(editor: Editor) -> None:
