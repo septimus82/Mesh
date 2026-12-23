@@ -159,14 +159,27 @@ def read_json(path: str | Path) -> Any:
     return json.loads(text)
 
 
-def read_object(path: str | Path, list_key: str | None = None) -> dict[str, Any]:
+def read_object(path: str | Path, list_key: str | None = None, *, repeated_ok: bool = False) -> dict[str, Any]:
     """The JSON object in ``path``, for a caller that will write it back: a file that isn't one (a syntax error, an empty
     file, another top-level type, not UTF-8) is a ValueError that names it and the line, never an empty object, which
     would be written over it. ``list_key``: what is under it, if anything, must be a list. A BOM is read past, as
-    ``read_json`` does. No file: FileNotFoundError."""
+    ``read_json`` does. An object that names a key twice is refused too, since only the last would be written back
+    (``repeated_ok``: a caller that only reads). No file: FileNotFoundError."""
     left = "so it was left as it is"
+    if Path(path).is_dir():
+        raise ValueError(f"{path} is a folder, not a file, {left}")
+
+    def once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        found = dict(pairs)
+        if len(found) != len(pairs) and not repeated_ok:
+            keys = [key for key, _ in pairs]
+            twice = next(key for key in keys if keys.count(key) > 1)
+            raise ValueError(f"{path} has \"{twice}\" twice in one object, and only the last would be kept, {left}")
+        return found
+
     try:
-        payload = read_json(path)
+        text = _strip_bom(Path(path).read_text(encoding="utf-8"), source=str(path))
+        payload = json.loads(text, object_pairs_hook=once)
     except json.JSONDecodeError as exc:
         raise ValueError(f"{path} isn't valid JSON, {left}: line {exc.lineno}, column {exc.colno}: {exc.msg}") from exc
     except UnicodeDecodeError as exc:
