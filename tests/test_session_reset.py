@@ -9,6 +9,7 @@ test_session_reset_studio_real_window.py.
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -20,6 +21,7 @@ import engine.optional_arcade as optional_arcade
 from engine.cutscene_controller import CutsceneController
 from engine.game_state_controller import GameStateController
 from engine.input import InputManager
+from engine.session_state import SessionState
 from engine.ui_overlays import hud
 from engine.ui_overlays.transition_fade import TransitionFadeOverlay
 from tests._typing import as_any
@@ -111,17 +113,25 @@ def test_a_fade_left_running_no_longer_blocks_input_or_loads_its_room() -> None:
     assert loads == [] and not overlay.blocks_input
 
 
+def _leaves(part: Any) -> list[tuple[Any, str]]:
+    """Every value of a ``SessionState``, its parts' included: found by itself, so a field added later is checked too."""
+    out: list[tuple[Any, str]] = []
+    for field in dataclasses.fields(part):
+        value = getattr(part, field.name)
+        out += _leaves(value) if dataclasses.is_dataclass(value) else [(part, field.name)]
+    return out
+
+
 def test_every_session_attribute_is_reset() -> None:
-    names = ("_mesh_auto_opened_quest_log", "_mesh_hint_shown_quest_log", "_mesh_hint_shown_controls",
-             "_mesh_boss_toast_seen", "_mesh_boss_toast_scene_id", "_mesh_boss_reward_pending",
-             "_mesh_demo_complete_endcap_seen", "_mesh_demo_interior_hint_shown",
-             "_mesh_demo_interior_hint_start_time", "_mesh_demo_interior_hint_remaining",
-             "_mesh_demo_interior_hint_started")
     window = _window()
-    for name in names:
-        setattr(window, name, "from the last session")
+    window.session_state = SessionState()
+    leaves = _leaves(window.session_state)
+    for part, name in leaves:
+        setattr(part, name, "from the last session")
     gsc.reset_session(window)
-    assert [name for name in names if hasattr(window, name)] == []
+    assert [(type(part).__name__, name) for part, name in _leaves(window.session_state)
+            if getattr(part, name) == "from the last session"] == []
+    assert leaves and window.session_state == SessionState()  # (each back to its starting value)
 
 
 def test_the_old_rooms_events_dont_reach_the_new_game_but_its_quests_start_events_do() -> None:

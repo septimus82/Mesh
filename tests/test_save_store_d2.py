@@ -174,8 +174,8 @@ def test_each_older_save_loads_with_its_own_loader(saves: Path) -> None:
     assert window.save_manager.load_game("older:save_1") is True
     state = window.game_state_controller.state
     assert state.flags.get("legacy.save1_flag") is True
-    assert window._mesh_pending_savegame_scene_path == "scenes/legacy_room.json"  # type: ignore[attr-defined]
-    assert window._mesh_pending_savegame_player_pos == (64.0, 96.0)  # type: ignore[attr-defined]
+    assert window.session_state.older_save.scene_path == "scenes/legacy_room.json"  # type: ignore[attr-defined]
+    assert window.session_state.older_save.player_pos == (64.0, 96.0)  # type: ignore[attr-defined]
 
     window = Window(saves)
     assert window.save_manager.load_game("older:quick") is True
@@ -406,10 +406,10 @@ def test_new_game_drops_an_older_saves_pending_load(saves: Path) -> None:
     window = Window(saves)
     apply_savegame_to_window(window, SaveGameV1(scene_path="scenes/legacy_room.json", player_x=1.0, player_y=2.0,
                                                  flags={}))
-    assert window._mesh_pending_savegame_scene_path  # type: ignore[attr-defined]  # (what an older save's load leaves)
+    assert window.session_state.older_save.scene_path  # type: ignore[attr-defined]  # (what an older save's load leaves)
     reset_session(window)
-    assert getattr(window, "_mesh_pending_savegame_scene_path", None) is None
-    assert getattr(window, "_mesh_pending_savegame_player_pos", None) is None
+    assert window.session_state.older_save.scene_path is None  # type: ignore[attr-defined]
+    assert window.session_state.older_save.player_pos is None  # type: ignore[attr-defined]
 
 
 def test_a_save_whose_room_is_gone_cant_be_loaded_rather_than_doesnt_exist(saves: Path) -> None:

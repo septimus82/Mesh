@@ -15,6 +15,7 @@ from ..quest_ui import _read_active_quest_entries
 from ..quest_ui import maybe_enqueue_demo_interior_hint as maybe_enqueue_demo_interior_hint
 from ..quest_ui import maybe_enqueue_quest_progress_toast as maybe_enqueue_quest_progress_toast
 from engine.swallowed_exceptions import _log_swallow
+from ..session_state import BossToasts, session_state_of
 from ..text_draw import TextCache, draw_text_cached, get_text_scale
 from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from ..ui_theme import UiStyle
@@ -848,7 +849,7 @@ class PlayerHUD(UIElement):
         getter = getattr(window, "get_flag", None)
         if callable(getter) and getter(flag_name, False):
             return None
-        if getattr(window, "_mesh_hint_shown_quest_log", False):
+        if session_state_of(window).shown.quest_log_hint:
             return None
 
         qm = quest_manager or getattr(window, "quest_manager", None)
@@ -883,7 +884,7 @@ class PlayerHUD(UIElement):
         if callable(setter):
             setter(flag_name, True)
         else:
-            setattr(window, "_mesh_hint_shown_quest_log", True)
+            session_state_of(window).shown.quest_log_hint = True
         return hint
 
     @staticmethod
@@ -899,7 +900,7 @@ class PlayerHUD(UIElement):
         getter = getattr(window, "get_flag", None)
         if callable(getter) and getter(flag_name, False):
             return None
-        if getattr(window, "_mesh_hint_shown_controls", False):
+        if session_state_of(window).shown.controls_hint:
             return None
 
         sid = scene_id or getattr(getattr(window, "scene_controller", None), "current_scene_path", None)
@@ -922,7 +923,7 @@ class PlayerHUD(UIElement):
         if callable(setter):
             setter(flag_name, True)
         else:
-            setattr(window, "_mesh_hint_shown_controls", True)
+            session_state_of(window).shown.controls_hint = True
         return hint
 
     def enqueue_toast(self, message: str, *, seconds: float = 4.0) -> None:
@@ -1283,17 +1284,11 @@ def maybe_enqueue_controls_hint_toast(
     return True
 
 
-def _boss_toast_scene_store(window: Any, scene_id: str | None) -> tuple[set[str], str]:
+def _boss_toast_scene_store(toasts: BossToasts, scene_id: str | None) -> tuple[set[str], str]:
     sid = str(scene_id or "").strip() or "<unknown>"
-    prev = getattr(window, "_mesh_boss_toast_scene_id", None)
-    if prev != sid:
-        setattr(window, "_mesh_boss_toast_scene_id", sid)
-        setattr(window, "_mesh_boss_toast_seen", set())
-    store = getattr(window, "_mesh_boss_toast_seen", None)
-    if not isinstance(store, set):
-        store = set()
-        setattr(window, "_mesh_boss_toast_seen", store)
-    return store, sid
+    if toasts.scene_id != sid:
+        toasts.scene_id, toasts.seen = sid, set()
+    return toasts.seen, sid
 
 
 def _boss_toast_entity_id(entity: Any, payload: dict[str, Any]) -> str:
@@ -1340,7 +1335,7 @@ def maybe_enqueue_boss_spawn_toast(
     if not is_boss_entity(payload):
         return False
 
-    store, sid = _boss_toast_scene_store(window, scene_id)
+    store, sid = _boss_toast_scene_store(session_state_of(window).boss_toasts, scene_id)
     boss_id = _boss_toast_entity_id(entity_dict_or_resolved, payload)
     key = f"boss_toast_spawned:{sid}:{boss_id}"
     if key in store:
@@ -1377,7 +1372,7 @@ def maybe_enqueue_boss_defeat_toast(
     if not is_boss_entity(payload):
         return False
 
-    store, sid = _boss_toast_scene_store(window, scene_id)
+    store, sid = _boss_toast_scene_store(session_state_of(window).boss_toasts, scene_id)
     boss_id = _boss_toast_entity_id(entity_name_or_resolved, payload)
     key = f"boss_toast_defeated:{sid}:{boss_id}"
     if key in store:
@@ -1416,7 +1411,7 @@ def maybe_enqueue_miniboss_spawn_toast(
     if not is_mini_boss_entity(payload):
         return False
 
-    store, sid = _boss_toast_scene_store(window, scene_id)
+    store, sid = _boss_toast_scene_store(session_state_of(window).boss_toasts, scene_id)
     entity_id = _boss_toast_entity_id(entity_dict_or_resolved, payload)
     key = f"miniboss_toast_spawned:{sid}:{entity_id}"
     if key in store:
@@ -1455,7 +1450,7 @@ def maybe_enqueue_miniboss_defeat_toast(
     if not is_mini_boss_entity(payload):
         return False
 
-    store, sid = _boss_toast_scene_store(window, scene_id)
+    store, sid = _boss_toast_scene_store(session_state_of(window).boss_toasts, scene_id)
     entity_id = _boss_toast_entity_id(entity_name_or_resolved, payload)
     key = f"miniboss_toast_defeated:{sid}:{entity_id}"
     if key in store:
@@ -1570,15 +1565,12 @@ def begin_boss_gold_reward_tracking(
     if not is_boss_entity(payload):
         return False
 
-    _, sid = _boss_toast_scene_store(window, scene_id)
+    toasts = session_state_of(window).boss_toasts
+    _, sid = _boss_toast_scene_store(toasts, scene_id)
     boss_id = _boss_toast_entity_id(entity_name_or_resolved, payload)
     pending_key = f"boss_reward_gold_pending:{sid}:{boss_id}"
 
-    pending = getattr(window, "_mesh_boss_reward_pending", None)
-    if not isinstance(pending, dict):
-        pending = {}
-
-    if pending_key in pending:
+    if pending_key in toasts.gold_before:
         return False
 
     getter = window.get_counter
@@ -1588,8 +1580,7 @@ def begin_boss_gold_reward_tracking(
         gs = window.game_state_controller
         gold_before = float(getattr(gs, "get_counter", lambda *_a, **_k: 0.0)("gold", 0.0)) if gs is not None else 0.0
 
-    pending[pending_key] = gold_before
-    setattr(window, "_mesh_boss_reward_pending", pending)
+    toasts.gold_before[pending_key] = gold_before
     return True
 
 
@@ -1608,7 +1599,7 @@ def maybe_enqueue_exit_unlocked_toast(
         return False
 
     # Check idempotency
-    store, sid = _boss_toast_scene_store(window, scene_id)
+    store, sid = _boss_toast_scene_store(session_state_of(window).boss_toasts, scene_id)
     key = f"exit_unlocked:{sid}"
     if key in store:
         return False
@@ -1676,19 +1667,16 @@ def maybe_finish_boss_gold_reward_toast(
     if not is_boss_entity(payload):
         return False
 
-    store, sid = _boss_toast_scene_store(window, scene_id)
+    toasts = session_state_of(window).boss_toasts
+    store, sid = _boss_toast_scene_store(toasts, scene_id)
     boss_id = _boss_toast_entity_id(entity_name_or_resolved, payload)
     toast_key = f"boss_reward_gold:{sid}:{boss_id}"
     if toast_key in store:
         return False
 
     pending_key = f"boss_reward_gold_pending:{sid}:{boss_id}"
-    pending = getattr(window, "_mesh_boss_reward_pending", None)
-    if not isinstance(pending, dict) or pending_key not in pending:
-        return False
-    try:
-        gold_before = float(pending.pop(pending_key))
-    except (TypeError, ValueError):
+    gold_before = toasts.gold_before.pop(pending_key, None)
+    if gold_before is None:
         return False
 
     getter = window.get_counter

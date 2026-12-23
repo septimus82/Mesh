@@ -29,6 +29,7 @@ from .save_runtime.ux_codes import (
     SAVE_SERIALIZE_FAILED,
     SAVE_WRITE_FAILED,
 )
+from .session_state import OlderSave, session_state_of
 
 _DIAG_SOURCE = "engine.savegame"
 # What the player can do about a save that failed (save_error_code's codes).
@@ -415,8 +416,7 @@ def apply_savegame_to_window(window: Any, save: SaveGameV1) -> None:
                 pass
 
     # Teleport after scene load (SceneController will consume this if wired).
-    setattr(window, "_mesh_pending_savegame_scene_path", str(save.scene_path))
-    setattr(window, "_mesh_pending_savegame_player_pos", (float(save.player_x), float(save.player_y)))
+    session_state_of(window).older_save = OlderSave(str(save.scene_path), (float(save.player_x), float(save.player_y)))
 
     # If already in the desired scene, apply immediately as well.
     scene = getattr(window, "scene_controller", None)
@@ -430,7 +430,8 @@ def apply_savegame_to_window(window: Any, save: SaveGameV1) -> None:
 
 
 def _apply_pending_savegame_player_pos(window: Any) -> bool:
-    pos = getattr(window, "_mesh_pending_savegame_player_pos", None)
+    session = session_state_of(window)
+    pos = session.older_save.player_pos
     if not isinstance(pos, (tuple, list)) or len(pos) != 2:
         return False
 
@@ -467,8 +468,7 @@ def _apply_pending_savegame_player_pos(window: Any) -> bool:
         entity_data["x"] = float(x)
         entity_data["y"] = float(y)
 
-    setattr(window, "_mesh_pending_savegame_player_pos", None)
-    setattr(window, "_mesh_pending_savegame_scene_path", None)
+    session.older_save = OlderSave()
     return True
 
 

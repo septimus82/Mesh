@@ -16,6 +16,7 @@ from typing import Any, Callable
 import pytest
 
 import engine.optional_arcade as optional_arcade
+from engine.session_state import SessionState, ShownOnce
 from engine.text_draw import TextCache, set_text_scale
 
 pytestmark = [pytest.mark.fast]
@@ -122,7 +123,7 @@ def _window(*, width: int = 800, height: int = 600, player: Any = None, counter:
         text_cache=TextCache(),
         ui_controller=SimpleNamespace(is_quest_log_visible=lambda: False, quest_log=None),
         assets=SimpleNamespace(get_texture=lambda path: f"<texture {path}>") if icon else None,
-        _mesh_hint_shown_quest_log=True,
+        session_state=SessionState(shown=ShownOnce(quest_log_hint=True)),
     )
 
 

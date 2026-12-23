@@ -743,8 +743,8 @@ def test_the_legacy_continue_whose_room_fails_is_never_mixed_with_the_room_left(
     save too, though its room is a real room path. Nothing of it is left for a later room either (refused, its room
     and position are never read by the build that would have consumed them)."""
     game.window.game_state_controller.set_flag("saved_progress", True)  # (as savegame.load applies its flags)
-    game.window._mesh_pending_savegame_scene_path = game.path("field")
-    game.window._mesh_pending_savegame_player_pos = (40.0, 40.0)
+    game.window.session_state.older_save.scene_path = game.path("field")
+    game.window.session_state.older_save.player_pos = (40.0, 40.0)
     if failure == "construction":
         _fail_create_sprite(game, monkeypatch)
     else:
@@ -753,6 +753,6 @@ def test_the_legacy_continue_whose_room_fails_is_never_mixed_with_the_room_left(
     game.request("field")
 
     assert game.count() == 0 and game.controller.current_scene_path is None
-    assert game.window._mesh_pending_savegame_scene_path is None
-    assert game.window._mesh_pending_savegame_player_pos is None
+    assert game.window.session_state.older_save.scene_path is None
+    assert game.window.session_state.older_save.player_pos is None
     assert not game.manager.save_game("slot2", quiet=True)

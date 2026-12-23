@@ -4,6 +4,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from engine.paths import resolve_path
+from engine.session_state import session_state_of
 from engine.world_controller import room_path
 
 if TYPE_CHECKING:
@@ -75,13 +76,13 @@ def new_game_fade_running(controller: Any) -> bool:
 
 def drop_old_room_events(window: GameWindow | None) -> list[Any] | None:
     """Before a room loads: the events the room being left queued are dropped; a new game's own (the session reset's,
-    ``window._mesh_session_events``: its quests starting) are kept for the new room (S4-D4). Both the queued change and a
+    ``SessionState.start_events``: its quests starting) are kept for the new room (S4-D4). Both the queued change and a
     menu New Game's fade-out end here (S12-D2)."""
     if window is None:
         return None
     waiting = window._mesh_event_queue
-    kept = getattr(window, "_mesh_session_events", None) or []
-    window._mesh_session_events = None
+    session = session_state_of(window)
+    kept, session.start_events = session.start_events, []
     window._mesh_event_queue = [event for event in waiting or [] if any(event is k for k in kept)]
     return waiting if isinstance(waiting, list) else None
 

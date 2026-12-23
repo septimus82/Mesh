@@ -131,6 +131,7 @@ from .services import (
     build_persistence_service,
     build_replay_service,
 )
+from .session_state import SessionState
 from .swallowed_exceptions import _log_swallow, record_swallowed
 from .tilemap import TilemapManager
 from .ui import (
@@ -597,6 +598,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         self.ui_controller = UIController(self)
         self.event_bus = MeshEventBus()
         self._mesh_event_queue: list[MeshEvent] = []
+        self.session_state = SessionState()  # (a new game session replaces it: game_state_controller.reset_session)
         self._scene_event_unsubscribes: list[Callable[[], None]] = []
         self.game_state_controller = GameStateController(self)
         self.save_manager = SaveManager(self)

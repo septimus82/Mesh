@@ -15,6 +15,7 @@ from typing import Any, Iterator
 
 import pytest
 
+from engine.session_state import SessionState
 from tests._typing import as_any
 
 pytestmark = [pytest.mark.integration]
@@ -205,6 +206,6 @@ def test_the_controls_hint_shows_in_the_worlds_start_room_not_the_configs(projec
     from engine.ui_overlays.hud import PlayerHUD
 
     window = _world_window(project)
-    window._mesh_hint_shown_controls = False
+    window.session_state = SessionState()
     assert PlayerHUD.maybe_show_controls_hint(window, scene_id=A) is None
     assert PlayerHUD.maybe_show_controls_hint(window, scene_id=B) is not None
