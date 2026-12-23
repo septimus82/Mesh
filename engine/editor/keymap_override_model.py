@@ -45,12 +45,15 @@ def parse_override_key(key: str) -> tuple[str, str]:
     return SHORTCUT_SCOPE_GLOBAL, key.strip()
 
 
-def parse_keymap_overrides(payload: dict) -> ScopedOverrides:
+def parse_keymap_overrides(payload: dict | list) -> ScopedOverrides:
     """Parse keymap.json payload into scoped overrides.
 
     Returns dict mapping (scope, action_id) -> shortcut string (or empty to unbind).
     """
     overrides: ScopedOverrides = {}
+    if isinstance(payload, list):  # as the key-binding panel saves it: rows of scope, action_id, shortcut
+        payload = {f"{row['scope']}:{row['action_id']}": row["shortcut"] for row in payload
+                   if isinstance(row, dict) and row.keys() >= {"scope", "action_id", "shortcut"}}
     if not isinstance(payload, dict):
         return overrides
     for key, value in payload.items():

@@ -88,6 +88,14 @@ class EditorKeybindsController:
         if callable(reset):
             reset()
 
+    def _close_panel(self) -> None:
+        """Close the panel from one of its own keys: its layer too, or that keeps taking every key."""
+        panels = getattr(self._editor, "panels", None)
+        if panels is not None:
+            panels.close_keybinds()  # (calls close())
+        else:
+            self.close()
+
     def set_scope_filter(self, scope: str) -> None:
         self.state = replace(self.state, scope_filter=scope, selected_index=0)
         self._rows_dirty = True
@@ -224,7 +232,7 @@ class EditorKeybindsController:
         home_key = getattr(optional_arcade.arcade.key, "HOME", None)
         end_key = getattr(optional_arcade.arcade.key, "END", None)
         if key == optional_arcade.arcade.key.ESCAPE:
-            self.close()
+            self._close_panel()
             return True
         if tab_key is not None and key == tab_key:
             overlay = self._get_overlay()
@@ -286,7 +294,7 @@ class EditorKeybindsController:
             # Check for existing conflicts before applying?
             # V1.1: Just apply for now.
             self.apply_changes()
-            self.close()
+            self._close_panel()
             return True
 
         # Filter Hotkeys

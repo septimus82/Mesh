@@ -26,6 +26,8 @@ pytestmark = [pytest.mark.integration,
 @pytest.fixture()
 def editor_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.delenv("MESH_LEGACY_EDITOR", raising=False)
+    # (Saving shortcuts writes keymap.json into the engine's own folder: never the real one from a test.)
+    monkeypatch.setattr("engine.editor.editor_keybinds_controller.get_repo_root", lambda: tmp_path)
     # (Made at its size: a hidden window resized later keeps its small surface on Linux. The editor's side panels need more
     # than 640 pixels, and CI's desktops may be 1024 by 768. The first-launch tour would take Enter and Escape.)
     window = _window(tmp_path, monkeypatch, "editor", size=(900, 600), tour_completed=True)
@@ -35,9 +37,9 @@ def editor_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[A
         dispose_game_window(window)
 
 
-def _press(window: Any, key: int) -> None:
-    window.dispatch_event("on_key_press", key, 0)
-    window.dispatch_event("on_key_release", key, 0)
+def _press(window: Any, key: int, modifiers: int = 0) -> None:
+    window.dispatch_event("on_key_press", key, modifiers)
+    window.dispatch_event("on_key_release", key, modifiers)
 
 
 def _frame(window: Any) -> bytes:
@@ -75,20 +77,42 @@ def test_the_key_binding_panel_draws_and_takes_every_key(editor_window: Any) -> 
         _frame(window)  # (a frame with it closed: the next opening starts afresh, on the search box)
 
 
-def test_a_shortcut_can_be_rebound_in_the_panel(editor_window: Any) -> None:
+def test_a_shortcut_rebound_and_saved_in_the_panel_works(editor_window: Any, tmp_path: Path) -> None:
     window, keys = editor_window, optional_arcade.arcade.key
-    editor = window.editor_controller
+    editor, action = window.editor_controller, ("global", "editor.asset_browser.toggle")
+    ctrl_shift = keys.MOD_CTRL | keys.MOD_SHIFT
     _press(window, keys.F4)
+
+    def shown() -> str:
+        return next(row.shortcut_effective for row in editor.keybinds.visible_rows if row.action_id == action[1])
+
     editor.panels.open_keybinds()
     _frame(window)
-    _press(window, keys.TAB)  # (from the search box to the list)
+    window.dispatch_event("on_text", action[1])  # (the search box has the keys first)
+    _frame(window)
+    assert [row.action_id for row in editor.keybinds.visible_rows] == [action[1]]
+    _press(window, keys.TAB)  # to the list, then Enter to record
     _press(window, keys.ENTER)
     assert editor.keybinds.state.recording
     _frame(window)
-    _press(window, keys.K)
+    _press(window, keys.F8, ctrl_shift)
     _frame(window)
-    assert not editor.keybinds.state.recording
-    assert editor.keybinds.visible_rows[0].shortcut_effective == "K"
+    assert not editor.keybinds.state.recording and shown() == "Ctrl+Shift+F8"
+    _press(window, keys.S, keys.MOD_CTRL)  # "Ctrl+S: Apply & Save"
+    assert not editor.panels.is_keybinds_visible()
+
+    browser_open = editor.asset_browser_active
+    _press(window, keys.F8, ctrl_shift)
+    assert editor.asset_browser_active is not browser_open, "the new shortcut does nothing"
+    editor.panels.open_keybinds()
+    assert shown() == "Ctrl+Shift+F8"
+    _press(window, keys.ESCAPE)
+    assert not editor.panels.is_keybinds_visible() and editor.active
+
+    assert (tmp_path / "keymap.json").is_file()
+    editor._keymap_overrides = {}
+    editor.load_keymap_overrides()  # (as the next start does)
+    assert editor._keymap_overrides == {action: "Ctrl+Shift+F8"}
 
 
 def test_the_hint_beside_the_mouse_has_its_box(editor_window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
