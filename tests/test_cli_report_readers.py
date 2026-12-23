@@ -1,4 +1,5 @@
-"""The one reader of the artifact files `mesh`'s reports are made from (TD4 X-b): mesh_cli.artifact_io."""
+"""What the reports of `mesh` share (TD4 X-b): the reader of the artifact files they are made from (mesh_cli.artifact_io), and
+how they print a path and an error."""
 
 from __future__ import annotations
 
@@ -8,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from engine.log_utils import single_line_error
+from engine.path_norm import normalize_path_for_json
 from mesh_cli import (
     artifact_io,
     artifacts_diff,
@@ -65,3 +68,18 @@ def test_every_report_reads_a_file_as_the_game_does(tmp_path: Path) -> None:
         assert module._safe_read_json(tmp_path / "bom.json") == {"ok": True}, module.__name__
         assert module._safe_read_json(tmp_path / "latin.json") is None, module.__name__
     assert artifact_io._safe_read_toml(tmp_path / "latin.toml") is None
+
+
+def test_a_reports_path_is_relative_to_the_repo_when_inside_it(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert normalize_path_for_json("assets/../art/a.png", repo_root=repo) == "art/a.png"
+    assert normalize_path_for_json(repo / "art" / "a.png", repo_root=repo) == "art/a.png"
+    outside = tmp_path / "other" / "a.png"
+    assert normalize_path_for_json(outside, repo_root=repo) == outside.resolve().as_posix()
+    assert normalize_path_for_json("a.png") == (Path.cwd() / "a.png").resolve().as_posix()
+
+
+def test_an_errors_text_is_one_line() -> None:
+    assert single_line_error(" cut\r\noff\tat  line\r2\n") == "cut off at line 2"
+    assert single_line_error("") == ""
