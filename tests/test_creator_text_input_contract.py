@@ -14,7 +14,7 @@ import pytest
 from engine.editor.creator_mode.creator_add_person import ADD_PERSON_LINE_ACTION_ID
 from engine.editor.creator_mode.creator_overlay import build_creator_overlay_model
 from engine.editor.creator_mode.creator_overlay_renderer import build_creator_overlay_draw_commands
-from engine.editor.live_session_bridge import EditorLiveSessionBridge
+from engine.live_session_bridge import EditorLiveSessionBridge
 from tests._headless_editor import headless_editor
 
 pytestmark = [pytest.mark.fast]

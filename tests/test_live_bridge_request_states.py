@@ -7,7 +7,7 @@ play-test said not started started. A request the main thread had started but no
 too, though it went on to change the project.
 
 Now each request is queued, started, finished or cancelled, one lock deciding each change (the table in
-``engine.editor.live_session_bridge``): at the deadline a queued one is cancelled and never runs, and a started one is
+``engine.live_session_bridge``): at the deadline a queued one is cancelled and never runs, and a started one is
 answered ``outcome_unknown`` with its ``request_id``, which ``request_status`` answers once it has finished. The same
 id again is the same request, never run twice. Stopping the editor cancels only what hasn't started.
 
@@ -30,8 +30,7 @@ from urllib import error
 
 import pytest
 
-from engine import authoring, authoring_session, runtime_debug, runtime_play
-from engine.editor import live_session_bridge
+from engine import authoring, authoring_session, live_session_bridge, runtime_debug, runtime_play
 from engine.mcp_server import live_session_client, tools
 from engine.mcp_server.live_session_client import _request_json
 from engine.project_scaffold import create_project

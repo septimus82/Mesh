@@ -22,9 +22,9 @@ from urllib import error, request
 import pytest
 
 from engine import runtime_play
-from engine.editor.live_session_bridge import read_live_session_file
 from engine.events import MeshEventBus
 from engine.game_state_controller import GameState
+from engine.live_session_bridge import read_live_session_file
 from engine.mcp_server import tools
 from engine.project_scaffold import create_project
 from engine.studio_ai import StudioAIHost

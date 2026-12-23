@@ -17,9 +17,9 @@ from pathlib import Path
 
 import pytest
 
+from engine import project_ownership
 from engine.ai_ops import AIOps
-from engine.editor import project_ownership
-from engine.editor.project_ownership import in_project, ownership_root, project_root
+from engine.project_ownership import in_project, ownership_root, project_root
 from engine.project_scaffold import create_project
 
 pytestmark = pytest.mark.integration  # (F13-A: real files, a second process)

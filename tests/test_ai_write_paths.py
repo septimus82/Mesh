@@ -31,9 +31,9 @@ from typing import Any
 import pytest
 
 import engine.console_runtime.handlers_ai as handlers_ai
+from engine import project_ownership
 from engine.ai_ops import AIOps
 from engine.console_controller import ConsoleController
-from engine.editor import project_ownership
 from engine.project_scaffold import create_project
 from engine.tooling.plan_executor import PlanExecutor
 from mesh_cli import ai as ai_cli
