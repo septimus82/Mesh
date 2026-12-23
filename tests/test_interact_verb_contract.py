@@ -236,7 +236,7 @@ def test_player_controller_owns_keyboard_and_gamepad_interaction_edges() -> None
 
 def test_keyboard_router_records_interact_without_direct_execution(monkeypatch: pytest.MonkeyPatch) -> None:
     import engine.interaction as interaction
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     def _direct_call(*_args: Any, **_kwargs: Any) -> bool:
         raise AssertionError("router must not perform world interaction")
@@ -267,7 +267,7 @@ def test_custom_key_capture_to_player_controller_executes_once_without_router_ex
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import engine.interaction as interaction
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     calls: list[str] = []
     actor = _sprite("player", 0, 0, [], facing="right", tag="player")

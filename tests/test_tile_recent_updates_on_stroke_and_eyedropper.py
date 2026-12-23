@@ -9,7 +9,7 @@ def _world_for_tile(*, tx: int, ty: int, map_h: int, tile_w: int, tile_h: int) -
 
 
 def test_tile_recent_updates_on_stroke_and_eyedropper(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
     from engine.tile_paint_mode import TilePaintState
 

@@ -79,7 +79,7 @@ def _make_window(scene_controller: _FakeSceneController):
 
 
 def test_undo_redo_entity_select_duplicate(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
 
     palette = get_state()

@@ -60,7 +60,7 @@ def _make_window(scene_controller: _FakeSceneController):
 
 
 def test_undo_redo_clears_redo_on_new_action(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
 
     palette = get_state()

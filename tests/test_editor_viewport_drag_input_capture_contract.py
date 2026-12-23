@@ -7,7 +7,7 @@ import pytest
 import engine.optional_arcade as optional_arcade
 from engine.config import EngineConfig
 from engine.game import GameWindow
-from engine.input_runtime import capture as input_capture
+from engine.input_runtime import capture_runtime as input_capture
 from tests._game_window_live import dispose_game_window
 
 # (real windows: the gpu lane runs them, where a missing GL context fails instead of skipping; TD0 D-05)

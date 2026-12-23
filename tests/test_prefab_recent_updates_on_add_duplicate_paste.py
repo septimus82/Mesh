@@ -6,7 +6,7 @@ import arcade
 def test_prefab_recent_updates_on_add_duplicate_paste(capsys) -> None:
     from engine.entity_paint_mode import EntityPaintState, PrefabInfo
     from engine.entity_select_mode import EntitySelectState
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
 
     palette = get_state()

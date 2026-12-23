@@ -4,7 +4,7 @@ import arcade
 
 
 def test_scene_reload_hotkey_clears_dirty(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     class _Console:
         active = False

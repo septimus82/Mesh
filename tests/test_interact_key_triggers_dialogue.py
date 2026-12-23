@@ -6,7 +6,7 @@ import arcade
 def test_interact_key_triggers_nearest_dialogue_entity() -> None:
     from engine.behaviours.player_controller import PlayerController
     from engine.input import InputManager
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     calls: list[str] = []
 

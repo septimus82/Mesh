@@ -8,7 +8,7 @@ from engine.paths import get_content_roots, set_content_roots
 
 
 def test_palette_apply_last_saved_ctrl_enter(monkeypatch, tmp_path: Path) -> None:
-    from engine.input_runtime.capture import handle_key_press
+    from engine.input_runtime.capture_runtime import handle_key_press
     from engine.palette_mode import get_state
     from engine.tooling_runtime.capture_persist import persist_capture_payload
 

@@ -6,7 +6,7 @@ import engine.optional_arcade as optional_arcade
 
 
 def test_authoring_copy_coords_hotkey_player_pos(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     class _Console:
         active = False
@@ -35,7 +35,7 @@ def test_authoring_copy_coords_hotkey_player_pos(capsys) -> None:
 
 
 def test_authoring_copy_coords_hotkey_hover_pos_shift_f9(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     class _Console:
         active = False
@@ -67,7 +67,7 @@ def test_authoring_copy_coords_hotkey_hover_pos_shift_f9(capsys) -> None:
 
 
 def test_authoring_copy_coords_hotkey_hover_pos_missing_entity(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     class _Console:
         active = False
@@ -97,7 +97,7 @@ def test_authoring_copy_coords_hotkey_hover_pos_missing_entity(capsys) -> None:
 
 @pytest.mark.fast
 def test_f9_quick_loads_when_debug_off(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     class _Console:
         active = False
