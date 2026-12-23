@@ -86,14 +86,14 @@ def test_writers_starting_in_different_folders_of_one_project_take_one_lock(oute
     held = project_ownership.acquire(ownership_root(outer), project_ownership.AUTHORING)
     try:
         other = subprocess.run([sys.executable, "-c", (
-            "import sys; sys.path.insert(0, sys.argv[1]); from engine.editor import project_ownership as o\n"
+            "import sys; sys.path.insert(0, sys.argv[1]); from engine import project_ownership as o\n"
             "try:\n    o.acquire(o.ownership_root(sys.argv[2]), o.AUTHORING, wait=0.2); print('ACQUIRED')\n"
             "except o.OwnedElsewhere as e:\n    print('REFUSED', e.holder.get('kind'))"),
             str(REPO), str(outer / REGION / "scenes")], capture_output=True, text=True, timeout=120)
         assert other.stdout.strip().splitlines()[-1] == "REFUSED authoring", other.stdout + other.stderr
         assert not (outer / REGION / "scenes/.mesh").exists()  # no second lock identity for an inner folder
         nested = subprocess.run([sys.executable, "-c", (
-            "import sys; sys.path.insert(0, sys.argv[1]); from engine.editor import project_ownership as o\n"
+            "import sys; sys.path.insert(0, sys.argv[1]); from engine import project_ownership as o\n"
             "h = o.acquire(o.ownership_root(sys.argv[2]), o.AUTHORING, wait=0.2); print('ACQUIRED', h.root.name)"),
             str(REPO), str(outer / "inner" / REGION)], capture_output=True, text=True, timeout=120)
         assert nested.stdout.strip().splitlines()[-1] == "ACQUIRED inner", nested.stdout + nested.stderr  # its own owner
@@ -132,7 +132,7 @@ def test_a_lock_never_covers_another_project_after_a_marker_changes(outer: Path,
     try:
         assert held.project == inner.resolve() and held.owns(room)
         outer_studio = subprocess.Popen([sys.executable, "-c", (  # Mesh Studio has the outer project (another process)
-            "import sys, time; sys.path.insert(0, sys.argv[1]); from engine.editor import project_ownership as o; "
+            "import sys, time; sys.path.insert(0, sys.argv[1]); from engine import project_ownership as o; "
             "h = o.acquire(sys.argv[2], o.STUDIO); print('held', flush=True); time.sleep(60)"), str(REPO), str(outer)],
             stdout=subprocess.PIPE, text=True)
         assert outer_studio.stdout is not None and outer_studio.stdout.readline().strip() == "held"
