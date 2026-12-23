@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from engine.json_io import read_object
 from mesh_cli.artifact_io import _safe_read_json, _safe_read_toml
-from mesh_cli.trends_report import _read_entries
 
 _DEFAULT_TREND_FILE = "tooling/metrics/weekly_trends.json"
 _MAX_ENTRIES = 26
@@ -273,6 +273,14 @@ def _build_entry(repo_root: Path, artifacts_dir: Path) -> dict[str, Any]:
     }
 
 
+def _read_history(path: Path) -> list[dict[str, Any]]:
+    """The entries the new one is added to. No file: none yet. A damaged file raises ValueError (it names the file and what
+    is wrong) and is left as it is: read as empty, it would be written over with the new entry alone."""
+    if not path.exists():
+        return []
+    return [dict(row) for row in read_object(path, "entries").get("entries", []) if isinstance(row, dict)]
+
+
 def _write_trends(path: Path, entries: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -294,7 +302,7 @@ def _handle_trends_update(args: argparse.Namespace) -> int:
 
     trend_path = _resolve_path(repo_root, trend_raw)
     try:
-        entries = _read_entries(trend_path)
+        entries = _read_history(trend_path)
         entries.append(_build_entry(repo_root, artifacts_dir))
         if len(entries) > _MAX_ENTRIES:
             entries = entries[-_MAX_ENTRIES:]
