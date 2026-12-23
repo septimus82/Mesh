@@ -44,3 +44,11 @@ def test_a_choices_flags_are_the_ones_it_sets_in_the_game(settings: dict[str, An
     (kept,) = reader._normalize_choices("root", [choice])
     in_game = {**kept["set_flags"], **dict.fromkeys(kept["clear_flags"], False)}
     assert _sources({"Dialogue": {"dialogue": {"nodes": {"root": {"text": "?", "choices": [choice]}}}}}) == in_game
+
+
+def test_what_those_readers_say() -> None:
+    """The tests above compare two callers of one reader; this pins the reader."""
+    assert _sources({"SetGameStateOnEvent": {"flags": {"a": True}, "clear_flags": "b"}}) == {"a": True, "b": False}
+    assert _sources({"SetGameStateOnEvent": {"set_flags": "a,b"}}) == {"a,b": True}
+    talk = {"nodes": {"root": {"choices": [{"set_flags": {"a": True}, "clear_flags": "b"}]}}}
+    assert _sources({"Dialogue": {"dialogue": talk}}) == {"a": True, "b": False}
