@@ -1099,7 +1099,9 @@ class MonsterBattleMode:
         """A new game session began (``reset_session``): the last one's battle is gone, with no result, event or change
         to the new game's party. Nothing when no battle runs."""
         if self.active:
-            self._close_battle_audio()
+            if self._battle_audio is not None:
+                self._battle_audio.abandon_battle()
+                self._battle_audio = None
             self._leave()
 
     def _leave(self) -> None:

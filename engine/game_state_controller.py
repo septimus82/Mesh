@@ -730,11 +730,11 @@ def reset_session(window: Any) -> None:
             window._mesh_event_queue = queued
     # (its own events, queued just now: its room's load keeps them, S4-D4)
     window.session_state = SessionState(start_events=list(window._mesh_event_queue) if isinstance(queued, list) else [])
-    for listener in getattr(controller, "session_reset_listeners", ()):
-        listener()
     for owner, method in (("scene_controller", "drop_queued_changes"),
                           ("cutscene_controller", "stop"), ("transition_fade_overlay", "reset"),
                           ("input", "release_all"), ("player_hud", "clear_toasts")):  # (S4-D3: the last game's toasts)
         call = getattr(getattr(window, owner, None), method, None)
         if callable(call):
             call()
+    for listener in getattr(controller, "session_reset_listeners", ()):  # (last: one that raises skips nothing above)
+        listener()

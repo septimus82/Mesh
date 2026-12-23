@@ -15,6 +15,7 @@ import pytest
 
 import engine.game_state_controller as gsc
 from engine import optional_arcade
+from engine.monster.battle_audio import BATTLE_MUSIC_PATH
 from tests.test_new_game_events_real_window import START
 from tests.test_new_game_events_real_window import window as window  # (a pytest fixture)
 from tests.test_session_reset_studio_real_window import studio as studio  # (a pytest fixture)
@@ -25,6 +26,7 @@ pytestmark = [pytest.mark.integration,
               pytest.mark.filterwarnings("ignore:UIInputText is now a UIStyledWidget:DeprecationWarning")]
 
 SECOND = START.replace("start.json", "second.json")
+ROOM_MUSIC = "assets/music/forest_theme.wav"
 
 
 def _second_room() -> str:
@@ -41,23 +43,61 @@ def _room(window: Any) -> str:
     return str(window.scene_controller.current_scene_path).replace("\\", "/")
 
 
-def test_a_play_test_stopped_in_a_monster_battle_leaves_none_for_the_next(studio: Any) -> None:
-    window = studio.window
+def _battle(window: Any) -> list[str]:
+    """A track plays (on the test run's silent driver), then a battle starts. Returns the battle events from now on."""
+    from pyglet.media import get_audio_driver
+
+    assert type(get_audio_driver()).__name__ == "SilentDriver"
+    window.audio.play_music(ROOM_MUSIC)
     window.engine_config._mesh_launch_mode = "play"  # (a developer launch: the debug battle is allowed)
-    studio.play()
-    _frames(window)
     window.start_debug_monster_battle()
     assert window.monster_battle_mode.active and window.monster_battle_mode_active
-    studio.stop()
-    assert not window.monster_battle_mode.active and not window.monster_battle_mode_active and window.paused
+    assert window.audio.music_path == BATTLE_MUSIC_PATH
+    events: list[str] = []
+    window.event_bus.subscribe("monster_battle_ended", lambda event: events.append(event.type))
+    return events
+
+
+def _assert_abandoned(window: Any, events: list[str]) -> None:
+    assert not window.monster_battle_mode.active and not window.monster_battle_mode_active
+    assert [key for key in window.game_state_controller.state.values if "battle" in key] == []  # (no result)
+    assert events == [] and "monster_battle_ended" not in [event.type for event in window._mesh_event_queue]
+
+
+def test_a_play_test_stopped_in_a_monster_battle_leaves_none_for_the_next(studio: Any) -> None:
+    window = studio.window
     studio.play()
     _frames(window)
-    assert not window.monster_battle_mode.active and not window.paused
-    values = window.game_state_controller.state.values
-    assert [key for key in values if "battle" in key] == []  # (abandoned: no result in the new game)
+    events = _battle(window)
+    studio.stop()
+    _assert_abandoned(window, events)
+    assert window.paused and window.audio.music_path is None  # (the editor is silent)
+    _frames(window)
+    assert window.audio.music_path is None
+    studio.play()
+    _frames(window)
+    _assert_abandoned(window, events)
+    assert not window.paused and window.audio.music_path is None
     window.start_debug_monster_battle()
     assert window.monster_battle_mode.active
     studio.stop()
+
+
+@pytest.mark.parametrize("in_battle", [False, True])
+def test_a_new_game_has_the_same_music_whether_or_not_it_began_in_a_battle(window: Any, in_battle: bool) -> None:
+    """Its start room sets no music, so the track of the room left plays on; never the battle's."""
+    from engine.game_runtime.scene_flow import new_game
+
+    events: list[str] = []
+    if in_battle:
+        events = _battle(window)
+    else:
+        window.audio.play_music(ROOM_MUSIC)
+    assert new_game(window).started
+    _assert_abandoned(window, events)
+    _frames(window)
+    _assert_abandoned(window, events)
+    assert window.audio.music_path == ROOM_MUSIC and not window.paused
 
 
 def test_a_door_taken_as_stop_came_doesnt_open_in_the_next_play_test(studio: Any) -> None:
