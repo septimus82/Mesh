@@ -5,6 +5,8 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any, Callable
 
+from engine.prefabs import config_to_edit, set_config, with_prefab
+
 from ._shared import _build_entity_index, _sorted_dedup_ids, debug_apply_authored_scene_payload, get_authored_scene_payload
 
 if TYPE_CHECKING:
@@ -195,7 +197,7 @@ def debug_config_scene_transition_set_spawn_id(controller: "SceneController", se
 
 
 def _debug_config_entity_has_behaviour(controller: "SceneController", entity_payload: dict[str, Any], behaviour_name: str) -> bool:
-    behaviours = entity_payload.get("behaviours")
+    behaviours = with_prefab(entity_payload).get("behaviours")
     if not isinstance(behaviours, list):
         return False
     wanted = str(behaviour_name or "").strip()
@@ -248,19 +250,13 @@ def _debug_config_mutate_for_behaviour(
         if not _debug_config_entity_has_behaviour(controller, ent, wanted_behaviour):
             skipped_no_behaviour += 1
             continue
-        root = ent.get("behaviour_config")
-        if not isinstance(root, dict):
-            root = {}
-            ent["behaviour_config"] = root
-        cfg = root.get(wanted_behaviour)
-        if not isinstance(cfg, dict):
-            cfg = {}
-            root[wanted_behaviour] = cfg
+        cfg = config_to_edit(ent, wanted_behaviour)
         try:
             did = bool(mutate(cfg))
         except Exception:  # noqa: BLE001  # REASON: per-entity debug config mutation failures should skip only that entity update
             did = False
         if did:
+            set_config(ent, wanted_behaviour, cfg)
             changed += 1
 
     if changed > 0:

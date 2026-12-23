@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Dict
 
 import engine.optional_arcade as optional_arcade
 from engine.player_identity import sprites_changed
+from engine.prefabs import with_prefab
 
 from ...index_build import build_scene_index_from_sprites
 from ._shared import (
@@ -16,6 +17,7 @@ from ._shared import (
     _build_used_id_set,
     _debug_iter_authoring_payloads,
     _is_group_entity,
+    _loaded_save,
     _next_group_id,
     _next_group_name,
     _next_unique_dup_id,
@@ -100,7 +102,7 @@ def debug_duplicate_entities_by_ids(controller: "SceneController", ids: list[str
             k += 1
         used_ids.add(new_id)
 
-        clone: Dict[str, Any] = dict(orig)
+        clone: Dict[str, Any] = copy.deepcopy(orig)
         clone["id"] = new_id
         try:
             clone["x"] = float(clone.get("x", 0.0)) + float(dx)
@@ -112,16 +114,18 @@ def debug_duplicate_entities_by_ids(controller: "SceneController", ids: list[str
             clone["y"] = float(dy)
 
         authored_entities.append(clone)
+        if (from_save := _loaded_save(controller)) is not None:
+            ensure_entities_list(from_save).append(copy.deepcopy(clone))
         mapping[orig_id] = new_id
         created_any = True
 
         sprite = None
         try:
-            sprite = controller.create_sprite(dict(clone))
+            sprite = controller.create_sprite(copy.deepcopy(clone))
         except Exception:  # noqa: BLE001  # REASON: sprite creation failures should skip only the live preview sprite for that duplicated entity
             sprite = None
         if sprite is not None:
-            layer_name = str(clone.get("layer") or "entities")
+            layer_name = str(with_prefab(clone).get("layer") or "entities")
             if layer_name not in controller.layers:
                 controller.layers[layer_name] = optional_arcade.arcade.SpriteList()
             controller.layers[layer_name].append(sprite)
@@ -480,7 +484,7 @@ def debug_duplicate_to_grid(
                     clone["y"] = cell_dy
 
                 if nm == "numbered":
-                    orig_name = orig_ent.get("name")
+                    orig_name = with_prefab(orig_ent).get("name")
                     if isinstance(orig_name, str) and orig_name.strip():
                         clone["name"] = f"{orig_name.strip()}_r{r}_c{c}"
 
@@ -636,7 +640,7 @@ def debug_duplicate_along_path(
                 clone["rotation"] = seg_angle
 
             if nm == "numbered":
-                orig_name = orig_ent.get("name")
+                orig_name = with_prefab(orig_ent).get("name")
                 if isinstance(orig_name, str) and orig_name.strip():
                     clone["name"] = f"{orig_name.strip()}_p{i:03d}"
 
@@ -864,14 +868,14 @@ def debug_scatter_selection(
             jitter_val = rot_jitters[i]
             if jitter_rot_deg > 0:
                 try:
-                    cur_rot = float(orig_ent.get("rotation", 0.0))
+                    cur_rot = float(with_prefab(orig_ent).get("rotation", 0.0))
                 except (TypeError, ValueError):
                     cur_rot = 0.0
                 clone["rotation"] = (cur_rot + jitter_val) % 360.0
 
             # Naming.
             if nm == "numbered":
-                orig_name = orig_ent.get("name")
+                orig_name = with_prefab(orig_ent).get("name")
                 if isinstance(orig_name, str) and orig_name.strip():
                     clone["name"] = f"{orig_name.strip()}_s{i:03d}"
 

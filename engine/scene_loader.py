@@ -167,6 +167,7 @@ class SceneLoader:
         self.last_saved_from: str | None = None  # the room the last loaded save slot was made in
         self.last_room_idless: dict[tuple[Any, Any], int] | None = None
         self.last_player_facing: str | None = None  # the way the last loaded save slot's player faced (E18)
+        self._last_as_read: tuple[Any, Dict[str, Any] | None, Dict[str, Any] | None] | None = None  # (take_as_read)
 
     def apply_scene_defaults(self, raw_scene: Dict[str, Any]) -> Dict[str, Any]:
         """Public wrapper so tooling can reuse the defaulting logic."""
@@ -196,6 +197,7 @@ class SceneLoader:
             raise FileNotFoundError(f"Scene file not found: {scene_path}")
         else:
             raw_scene = json.loads(full_path.read_text(encoding="utf-8"))
+        room_as_read: Dict[str, Any] | None = raw_scene  # (a room is its own; for a save slot, set below)
         saved_from: str | None = None  # the room a save slot was made in
         self.last_room_idless = None  # (B-09) set below for a save slot: its room's id-less objects, by name and prefab
         self.last_player_facing = None  # (E18) set below for a save slot that recorded it (in its meta)
@@ -207,7 +209,7 @@ class SceneLoader:
             from engine.scene_runtime.saved_world import saved_facing  # noqa: PLC0415
 
             self.last_player_facing = saved_facing(raw_scene)
-            room = self.saved_room(saved_from)
+            room = room_as_read = self.saved_room(saved_from)
             if room is None and isinstance(raw_scene, dict):
                 from engine.scene_runtime.saved_world import needs_its_room  # noqa: PLC0415
 
@@ -242,36 +244,60 @@ class SceneLoader:
             )
             return self._default_scene()
 
-        # Normalize entity list after validation messaging.
-        normalized_entities = []
-        for index, entity in enumerate(scene.get("entities", [])):
-            entity_report = self.validate_entity(entity, index=index)
-            self._log_validation_report(
-                entity_report,
-                context=f"Entity[{index}] {entity.get('name', '<unnamed>')}",
-            )
-            if not entity_report.ok:
-                continue
-            normalized = self._apply_entity_defaults(entity)
-            normalized_entities.append(normalized)
-
-        scene["entities"] = normalized_entities
-
         # A save slot lives in saves/, but its map path is relative to the room it was saved
         # from; resolving it from saves/ lost the map on every load.
         has_origin = isinstance(saved_from, str) and saved_from.strip()
         tilemap_base = resolve_path(str(saved_from)).parent if has_origin else full_path.parent
+        self._fill_in(scene, tilemap_base)
+
+        print(
+            "[Mesh][SceneLoader] Loaded scene "
+            f"'{scene.get('name', '<unnamed>')}' with {len(scene['entities'])} entities",
+        )
+        from_save = raw_scene if room_as_read is not raw_scene else None
+        self._last_as_read = (scene, room_as_read, from_save)
+        return scene
+
+    def _fill_in(self, scene: Dict[str, Any], tilemap_base: Path, *, log: bool = True) -> None:
+        """Make ``scene``, its scene defaults applied, what the game builds: each object resolved against its prefab
+        and given the entity defaults (one that isn't valid is left out), the tilemap normalised."""
+        # Normalize entity list after validation messaging.
+        normalized_entities = []
+        with get_prefab_manager().roots_checked():
+            for index, entity in enumerate(scene.get("entities", [])):
+                entity_report = self.validate_entity(entity, index=index)
+                if log:
+                    self._log_validation_report(
+                        entity_report,
+                        context=f"Entity[{index}] {entity.get('name', '<unnamed>')}",
+                    )
+                if not entity_report.ok:
+                    continue
+                normalized = self._apply_entity_defaults(entity)
+                normalized_entities.append(normalized)
+
+        scene["entities"] = normalized_entities
+
         normalized_tilemap = self._normalize_tilemap_section(scene.get("tilemap"), base_path=tilemap_base)
         if normalized_tilemap is not None:
             scene["tilemap"] = normalized_tilemap
         else:
             scene.pop("tilemap", None)
 
-        print(
-            "[Mesh][SceneLoader] Loaded scene "
-            f"'{scene.get('name', '<unnamed>')}' with {len(normalized_entities)} entities",
-        )
+    def filled_in(self, as_read: Dict[str, Any], room_path: str) -> Dict[str, Any]:
+        """The scene the game builds from ``as_read``, a scene as its file has it (the room's at ``room_path``):
+        prefabs and defaults filled in, as ``load_scene`` does. A new scene; ``as_read`` is left as it is."""
+        scene = self._apply_scene_defaults(as_read)
+        self._fill_in(scene, resolve_path(room_path).parent, log=False)
         return scene
+
+    def take_as_read(self, scene: Any) -> tuple[Dict[str, Any] | None, Dict[str, Any] | None] | None:
+        """What the last load read for ``scene``, the filled-in scene it returned: ``(room, from_save)``, before any
+        prefab or default was filled in. ``room`` is the room as its file has it (None: a save whose room can't be
+        read); ``from_save`` is, for a save slot only, that room with what play changed. Once; None for a scene the
+        last load didn't return."""
+        held, self._last_as_read = self._last_as_read, None
+        return held[1:] if held is not None and held[0] is scene else None
 
     def saved_room(self, saved_from: Any, *, warn: bool = True) -> Dict[str, Any] | None:
         """The room a save was made in, as it is now (an open document, else its file); None (with a warning) if it

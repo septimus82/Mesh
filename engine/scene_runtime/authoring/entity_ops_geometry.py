@@ -3,6 +3,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from engine.prefabs import with_prefab
+
 
 def _entity_bounds(ent: dict[str, Any]) -> tuple[float, float, float, float] | None:
     """Return (cx, cy, half_w, half_h) from authored entity data, or *None* if no position."""
@@ -15,6 +17,7 @@ def _entity_bounds(ent: dict[str, Any]) -> tuple[float, float, float, float] | N
         cy = float(raw_y)
     except (TypeError, ValueError):
         return None
+    ent = with_prefab(ent)
     w_val = ent.get("width", ent.get("w"))
     h_val = ent.get("height", ent.get("h"))
     try:

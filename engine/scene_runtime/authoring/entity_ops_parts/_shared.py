@@ -92,7 +92,8 @@ def _next_unique_dup_id(orig_id: str, used_ids: set[str]) -> str:
 
 
 def get_authored_scene_payload(controller: "SceneController") -> Dict[str, Any]:
-    """Return a copy of the scene payload before runtime-only mutations (e.g., themed spawn resolution)."""
+    """The room as its file has it, with the edits made to it: no prefab, default or runtime value filled in (read an
+    object's value with ``engine.prefabs.with_prefab``)."""
     payload = getattr(controller, "_loaded_scene_source_data", None)
     if isinstance(payload, dict):
         return payload
@@ -157,8 +158,15 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
     if not scene_path:
         return False
 
+    window = getattr(controller, "window", None)
+    loader = getattr(window, "scene_loader", None)
+    unreadable_room = getattr(controller, "_loaded_from_save", None) is controller._loaded_scene_source_data
     controller._loaded_scene_source_data = copy.deepcopy(authored_payload)
-    runtime_scene: Dict[str, Any] = copy.deepcopy(authored_payload)
+    # (rebuilt from the room below: what a loaded save had changed is gone from the scene, and from the next save)
+    controller._loaded_from_save = controller._loaded_scene_source_data if unreadable_room else None
+    fill = getattr(loader, "filled_in", None)
+    filled = fill(authored_payload, scene_path) if callable(fill) else None
+    runtime_scene: Dict[str, Any] = filled if isinstance(filled, dict) else copy.deepcopy(authored_payload)
     controller._background_layers = parse_background_layers(runtime_scene)
     controller._apply_theme_runtime(runtime_scene)
     controller.loaded_scene_data = runtime_scene
@@ -166,8 +174,7 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
 
     controller._scene_index = None
 
-    window = getattr(controller, "window", None)
-    if window is None or getattr(window, "assets", None) is None or getattr(window, "scene_loader", None) is None:
+    if window is None or getattr(window, "assets", None) is None or loader is None:
         return True
 
     controller._clear_scene_event_subscriptions()
@@ -226,6 +233,13 @@ def debug_find_sprite_by_entity_id(controller: "SceneController", entity_id: str
     return sprite if isinstance(sprite, optional_arcade.arcade.Sprite) else None
 
 
+def _loaded_save(controller: "SceneController") -> Dict[str, Any] | None:
+    """After loading a save, the scene its next save starts from, where that isn't the authored room: an edit of the
+    room is made there too."""
+    from_save = getattr(controller, "_loaded_from_save", None)
+    return from_save if isinstance(from_save, dict) and from_save is not controller._loaded_scene_source_data else None
+
+
 def _debug_iter_authoring_payloads(controller: "SceneController") -> list[Dict[str, Any]]:
     out: list[Dict[str, Any]] = []
     loaded_scene = getattr(controller, "_loaded_scene_data", None)  # (TD2-S5 test test_player_identity_memo.py stubs the private name: T3a keeps it here)
@@ -234,6 +248,8 @@ def _debug_iter_authoring_payloads(controller: "SceneController") -> list[Dict[s
     authored_scene = getattr(controller, "_loaded_scene_source_data", None)
     if isinstance(authored_scene, dict):
         out.append(authored_scene)
+    if (from_save := _loaded_save(controller)) is not None:
+        out.append(from_save)
     if not out:
         getter = getattr(controller, "get_authored_scene_payload", None)
         if callable(getter):
