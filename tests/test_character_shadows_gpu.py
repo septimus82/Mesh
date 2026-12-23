@@ -33,10 +33,11 @@ HERO = (300.0, 240.0)  # the sprite's centre; its feet are 24 px lower
 def bench():
     from shadow_bench import Bench
 
-    os.environ.pop("MESH_SHADOWS_RENDERER", None)
-    b = Bench()
-    yield b
-    b.close()
+    with pytest.MonkeyPatch.context() as env:
+        env.delenv("MESH_SHADOWS_RENDERER", raising=False)
+        b = Bench()
+        yield b
+        b.close()
 
 
 def _shot(bench, **scene):
