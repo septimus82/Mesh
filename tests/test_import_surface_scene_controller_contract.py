@@ -36,6 +36,14 @@ def test_scene_controller_runtime_helpers_are_importable() -> None:
         assert hasattr(mod, name), f"missing runtime helper {name}"
 
 
+@pytest.mark.parametrize("old", ["engine.scene_controller", "engine.scene_controller_impl"])
+def test_the_old_paths_give_the_core_module_s_objects(old: str) -> None:
+    core = importlib.import_module("engine.scene_controller_core")
+    names = [n for n in vars(importlib.import_module(old)) if not n.startswith("__")]
+    assert "SceneController" in names and "_reload_scene_runtime" in names
+    assert [n for n in names if getattr(importlib.import_module(old), n) is not getattr(core, n)] == []
+
+
 def test_scene_controller_parts_modules_importable() -> None:
     for name in (
         "engine.scene_controller_parts",
