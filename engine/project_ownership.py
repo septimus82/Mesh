@@ -227,8 +227,11 @@ def acquire(root: str | Path, kind: str, *, wait: float = 0.0) -> Ownership:
 
 def held_by(window: Any) -> Ownership | None:
     """The hold a game window already has on its project, or None: the launch's (``window.project_ownership``), else the
-    one its Mesh Studio took itself (``open_studio`` keeps it on ``Studio.ownership``). Only a hold still held counts."""
-    for held in (getattr(window, "project_ownership", None), getattr(getattr(window, "studio", None), "ownership", None)):
+    one its Mesh Studio took itself (``open_studio`` keeps it on ``Studio.ownership``), else its legacy editor's live
+    bridge's (opened in a launch that took none). Only a hold still held counts."""
+    bridge = getattr(getattr(window, "editor_controller", None), "live_bridge", None)
+    for held in (getattr(window, "project_ownership", None), getattr(getattr(window, "studio", None), "ownership", None),
+                 getattr(bridge, "ownership", None)):
         if isinstance(held, Ownership) and held.held:
             return held
     return None

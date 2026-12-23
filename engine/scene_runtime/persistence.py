@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import copy
-from typing import TYPE_CHECKING, Any, Dict
+from typing import TYPE_CHECKING, Any, Dict, Iterator
 
 from engine.log_utils import get_logger
 from engine.scene_entity_gating import entity_passes_flag_gates, is_player_entity_payload
@@ -53,6 +53,67 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
     else:
         snapshot["state"] = controller.window.game_state.snapshot()
 
+    authored_entities = snapshot.get("entities")
+    entities = [copy.deepcopy(e) for e in authored_entities if isinstance(e, dict)] if isinstance(authored_entities, list) else []
+
+    from .saved_world import carried
+
+    room_counts = getattr(controller, "_room_idless", None)  # (None: not loaded from a save: nothing is save-only)
+    from_save_only = carried(entities, room_counts) if room_counts is not None else set()
+    updated_entity_indexes: set[int] = set()
+    for _sprite, index, live in list(live_objects(controller, entities)):
+        if index is None:
+            entities.append(live)
+        else:
+            entities[index] = live
+            updated_entity_indexes.add(index)
+
+    getter = getattr(controller.window, "get_flag", None)
+    kept_entities: list[dict[str, Any]] = []
+    for place, entity in enumerate(entities):
+        if place not in updated_entity_indexes:
+            # B-09: an object only the last save carried, with no live sprite, is gone as it is in play (a projectile
+            # that expired); a flag-gated one has no sprite for another reason and stays.
+            if index in from_save_only and entity_passes_flag_gates(entity, get_flag=getter if callable(getter) else None):
+                continue
+            _remove_runtime_only_entity_fields(entity)
+        kept_entities.append(entity)
+
+    snapshot["entities"] = kept_entities
+
+    # Tilemap overrides (inline painted tiles)
+    if controller.tilemap_instance and controller.tilemap_instance.layer_data:
+        tilemap = snapshot.get("tilemap") or {}
+        if not isinstance(tilemap, dict):
+            tilemap = {}
+        if isinstance(tilemap.get("tile_layers"), list):
+            # The inline-layers format has no "overrides": its tiles are the painted data.
+            for entry in tilemap["tile_layers"]:
+                tiles = controller.tilemap_instance.layer_data.get(str(entry.get("id"))) if isinstance(entry, dict) else None
+                if tiles is not None:
+                    entry["tiles"] = list(tiles)
+        else:
+            overrides = tilemap.get("overrides") or {}
+            if not isinstance(overrides, dict):
+                overrides = {}
+            overrides["layers"] = dict(controller.tilemap_instance.layer_data)
+            tilemap["overrides"] = overrides
+        snapshot["tilemap"] = tilemap
+    strip_runtime_tilemap_fields(snapshot)
+
+    # Normalize using SceneLoader to ensure valid schema
+    # We use a temporary loader instance or the existing one
+    snapshot = controller.window.scene_loader.apply_scene_defaults(snapshot)
+
+    if compact:
+        snapshot = compact_scene_payload(snapshot)
+
+    return snapshot
+
+
+def live_objects(controller: Any, entities: list[dict[str, Any]]) -> Iterator[tuple[Any, int | None, dict[str, Any]]]:
+    """Each live object a save holds: ``(sprite, index, object)``, as it is now. ``entities``: the room's objects, filled
+    in; ``index`` is the one the sprite is (each is one sprite's at most), None for an object play made."""
     def _coerce_scene_float(value: Any, default: float = 0.0) -> float:
         try:
             return float(value)
@@ -60,25 +121,14 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
             _log_swallow("scene_snapshot_float", "Error coercing scene float")
             return float(default)
 
-    authored_entities = snapshot.get("entities")
-    entities: list[dict[str, Any]] = []
     authored_entity_by_key: dict[tuple[str, str], list[int]] = {}
-    if isinstance(authored_entities, list):
-        for entity in authored_entities:
-            if not isinstance(entity, dict):
-                continue
-            entity_index = len(entities)
-            entities.append(copy.deepcopy(entity))
-            has_id = isinstance(entity.get("id"), str) and entity["id"].strip()
-            for key_name in ("id",) if has_id else ("name", "mesh_name", "prefab_id"):
-                value = entity.get(key_name)
-                if isinstance(value, str) and value.strip():
-                    authored_entity_by_key.setdefault((key_name, value.strip()), []).append(entity_index)
+    for entity_index, entity in enumerate(entities):
+        has_id = isinstance(entity.get("id"), str) and entity["id"].strip()
+        for key_name in ("id",) if has_id else ("name", "mesh_name", "prefab_id"):
+            value = entity.get(key_name)
+            if isinstance(value, str) and value.strip():
+                authored_entity_by_key.setdefault((key_name, value.strip()), []).append(entity_index)
 
-    from .saved_world import carried
-
-    room_counts = getattr(controller, "_room_idless", None)  # (None: not loaded from a save: nothing is save-only)
-    from_save_only = carried(entities, room_counts) if room_counts is not None else set()
     updated_entity_indexes: set[int] = set()
     # A sprite whose own data equals an authored entry is that entry (claimed first, so a clone listed before its
     # original cannot take the original's entry); each entry is claimed by at most one sprite.
@@ -155,53 +205,9 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
 
         _remove_runtime_only_entity_fields(current_data)
 
-        if authored_entity_index is None:
-            entities.append(current_data)
-        else:
-            entities[authored_entity_index] = current_data
+        if authored_entity_index is not None:
             updated_entity_indexes.add(authored_entity_index)
-
-    getter = getattr(controller.window, "get_flag", None)
-    kept_entities: list[dict[str, Any]] = []
-    for index, entity in enumerate(entities):
-        if index not in updated_entity_indexes:
-            # B-09: an object only the last save carried, with no live sprite, is gone as it is in play (a projectile
-            # that expired); a flag-gated one has no sprite for another reason and stays.
-            if index in from_save_only and entity_passes_flag_gates(entity, get_flag=getter if callable(getter) else None):
-                continue
-            _remove_runtime_only_entity_fields(entity)
-        kept_entities.append(entity)
-
-    snapshot["entities"] = kept_entities
-
-    # Tilemap overrides (inline painted tiles)
-    if controller.tilemap_instance and controller.tilemap_instance.layer_data:
-        tilemap = snapshot.get("tilemap") or {}
-        if not isinstance(tilemap, dict):
-            tilemap = {}
-        if isinstance(tilemap.get("tile_layers"), list):
-            # The inline-layers format has no "overrides": its tiles are the painted data.
-            for entry in tilemap["tile_layers"]:
-                tiles = controller.tilemap_instance.layer_data.get(str(entry.get("id"))) if isinstance(entry, dict) else None
-                if tiles is not None:
-                    entry["tiles"] = list(tiles)
-        else:
-            overrides = tilemap.get("overrides") or {}
-            if not isinstance(overrides, dict):
-                overrides = {}
-            overrides["layers"] = dict(controller.tilemap_instance.layer_data)
-            tilemap["overrides"] = overrides
-        snapshot["tilemap"] = tilemap
-    strip_runtime_tilemap_fields(snapshot)
-
-    # Normalize using SceneLoader to ensure valid schema
-    # We use a temporary loader instance or the existing one
-    snapshot = controller.window.scene_loader.apply_scene_defaults(snapshot)
-
-    if compact:
-        snapshot = compact_scene_payload(snapshot)
-
-    return snapshot
+        yield sprite, authored_entity_index, current_data
 
 
 _AUTHORED_ENTITY_FIELDS = {

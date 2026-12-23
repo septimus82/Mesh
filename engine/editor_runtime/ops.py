@@ -6,6 +6,7 @@ from engine.swallowed_exceptions import _log_swallow
 
 from .. import json_io
 from ..logging_tools import get_logger
+from ..scene_runtime.room_edits import has_room
 
 logger = get_logger(__name__)
 
@@ -47,8 +48,14 @@ def save_current_scene(controller: Any) -> None:
         return
 
     try:
-        snapshot = controller.window.scene_controller.build_scene_snapshot()
-        json_io.write_json_atomic(path, snapshot)
+        if has_room(controller.window.scene_controller):  # (the room, and what was edited in it)
+            controller.room_edits.absorb(controller.window.scene_controller)
+            result = controller.window.persist_scene_to_disk()  # (says why, when the room can't be written)
+            if not result.ok:
+                logger.info("[Editor] Error saving scene: %s", "; ".join(result.errors))
+                return
+        else:  # (a stand-in scene controller)
+            json_io.write_json_atomic(path, controller.window.scene_controller.build_scene_snapshot())
         logger.info("[Editor] Scene saved to '%s'", path)
         mark_clean = getattr(controller, "_mark_clean", None)
         if callable(mark_clean):

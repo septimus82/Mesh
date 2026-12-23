@@ -251,7 +251,7 @@ class ConsoleController:
                     ("reload", "Reload the current scene"),
                     ("reload_scene [path]", "Reload the current scene or a specific path"),
                     ("scene <path>", "Load a different scene JSON"),
-                    ("scene save [path]", "Save current state to JSON (default: overwrite)"),
+                    ("scene save [path]", "Save the room with what was edited in it (as Ctrl+S); to another path: a copy of the running scene"),
                     ("scene dump [path]", "Dump raw scene state to JSON (debug)"),
                 ],
             ),

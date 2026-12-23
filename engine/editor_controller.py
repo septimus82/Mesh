@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from .editor.editor_undo_controller import EditorUndoController
     from .editor.keymap_override_model import ScopedOverrides
     from .game import GameWindow
+    from .scene_runtime.room_edits import RoomEdits
 
 # Import from extracted modules
 from .editor import state as _editor_state
@@ -260,6 +261,7 @@ class EditorModeController:
     inspector: EditorInspectorController
     entity_panels_controller: EditorEntityPanelsController
     undo: EditorUndoController
+    room_edits: RoomEdits
     lights: EditorLightsController
     live_ops: EditorLiveOpsController
     play: EditorPlayController
@@ -971,7 +973,8 @@ class EditorModeController:
         return dict(submit(text))
 
     def refresh_live_bridge_scene(self) -> None:
-        """Refresh live-session discovery after the current scene changes."""
+        """Refresh live-session discovery after the current scene changes, and start on its room's edits."""
+        self.room_edits.start(self.window.scene_controller)
         from engine.editor.live_bridge_lifecycle import refresh_live_bridge_scene  # noqa: PLC0415
 
         refresh_live_bridge_scene(self)

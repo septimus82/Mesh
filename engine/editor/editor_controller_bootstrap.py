@@ -6,6 +6,7 @@ import engine.optional_arcade as optional_arcade
 
 from ..behaviours.utils import ZONE_TARGET_TRIGGER
 from ..editor_light_occluder_ops import COOKIE_PRESETS, LIGHT_COLOR_PRESETS
+from ..scene_runtime.room_edits import RoomEdits
 from .chat_session_controller import ChatSessionController
 from .editor_align_controller import EditorAlignController
 from .editor_animation_controller import EditorAnimationController
@@ -80,6 +81,7 @@ def bootstrap_dependencies(controller: Any) -> None:
     controller._selection_ctl = EditorSelectionController(controller)
     controller._scene_ops = EditorSceneOpsController(controller)
     controller.undo = EditorUndoController(controller, max_history=50)
+    controller.room_edits = RoomEdits()
     controller.feedback = EditorFeedbackController(controller)
     controller._ui_flow_ctl = EditorUIFlowController(controller)
     controller.search = EditorSearchController(controller, controller._ui_flow_ctl)
