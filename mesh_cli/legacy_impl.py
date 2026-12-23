@@ -33,9 +33,7 @@ if TYPE_CHECKING:
     from engine.tooling import (
         validate_all as validate_all,
     )
-    from engine.tooling import (
-        verify_demo as verify_demo,
-    )
+    from engine.tooling_runtime import verify_demo as verify_demo
 
 _JSON_COMMANDS: set[str] = {
     "verify-demo",

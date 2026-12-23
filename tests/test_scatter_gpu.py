@@ -27,6 +27,11 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tooling"))
 
 
+@pytest.fixture(autouse=True)
+def _studies_env_put_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")  # (as the Studio studies set it, for good)
+
+
 def test_the_decorated_room_draws_in_batches_and_leaves_nothing_behind(tmp_path: Path) -> None:
     import hd2d_visual_study as visual
     import m20a_terrain_study as m20a

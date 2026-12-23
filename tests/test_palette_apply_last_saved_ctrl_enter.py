@@ -22,8 +22,9 @@ def test_palette_apply_last_saved_ctrl_enter(monkeypatch, tmp_path: Path) -> Non
         assert result.ok is True
         assert result.rel_path == "packs/p/brushes/capture_brush_1x1.json"
 
+        # (a state of its own: left on, the palette took E and Space from every later test that presses them)
+        monkeypatch.setattr("engine.palette_mode._STATE", type(get_state())())
         state = get_state()
-        state.reset()
         state.enabled = True
         state.mode = "BRUSHES"
         state.stamps = []

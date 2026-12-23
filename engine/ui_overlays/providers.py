@@ -1070,7 +1070,7 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
 
 
 def editor_command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
-    from engine.editor_commands import (
+    from engine.editor.editor_commands_registry import (
         filter_commands,
         get_all_commands,
         get_palette_focus_target,

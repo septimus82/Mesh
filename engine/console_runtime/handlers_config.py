@@ -5,12 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from engine.console_runtime.utils import parse_float
-from engine.input_bindings import (
-    key_code_to_name,
-    key_name_to_code,
-    known_actions,
-    snapshot_bindings,
-)
+from engine.input_runtime.bindings import key_code_to_name, key_name_to_code, known_actions, snapshot_bindings
 
 # ---------------------------------------------------------------------------
 # Dispatch-compatible handlers  (controller, args) -> bool
