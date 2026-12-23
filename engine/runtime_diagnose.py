@@ -33,14 +33,19 @@ It only reads. No frame advances, no key is pressed, and nothing is set, saved o
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from engine import interaction
 from engine.behaviours.dialogue import Dialogue
+from engine.behaviours.registry import get_behaviour_info
 from engine.behaviours.set_game_state_on_event import SetGameStateOnEvent
+from engine.behaviours.utils import build_behaviour_config_map, merge_entity_data, prepare_behaviour_configs
 from engine.hd2d.world import World as Hd2dWorld
 from engine.hd2d.world import elevation_of, same_level
+from engine.prefabs import get_prefab_manager
 from engine.runtime_debug import _ROOTS, plain, playtest_view
 from engine.scene_entity_gating import _normalize_flag_list, is_player_entity_payload
 from engine.scene_runtime import room_memory
@@ -82,6 +87,19 @@ def _authored(project: Any, entity_id: str) -> list[tuple[str, str, Doc]]:
     return found
 
 
+def _behaviour_settings(entity: Doc) -> Iterator[tuple[str, Doc]]:
+    """Each behaviour the game gives an object placed in a room, with the settings it is built from (as entity_factory
+    does): the object filled in from its prefab, only the behaviours it lists, their config over its own fields."""
+    entity = get_prefab_manager().resolve(entity)
+    listed = entity.get("behaviours")
+    configs = prepare_behaviour_configs(listed) if isinstance(listed, list) else []
+    by_name = build_behaviour_config_map(entity, configs)
+    for name in (config["type"] for config in configs):
+        info = get_behaviour_info(name)
+        if info is not None:
+            yield info.name, merge_entity_data(SimpleNamespace(mesh_entity_data=entity), by_name.get(name))
+
+
 def _flag_sources(project: Any, window: Any, flags: set[str]) -> dict[str, list[Doc]]:
     """Where the project sets (or clears) each of ``flags``: the places listed in ``SEARCHED``."""
     out: dict[str, list[Doc]] = {flag: [] for flag in flags}
@@ -98,20 +116,16 @@ def _flag_sources(project: Any, window: Any, flags: set[str]) -> dict[str, list[
         for entity in (project.scene(key) or {}).get("entities", []) or []:
             if not isinstance(entity, dict):
                 continue
-            config = entity.get("behaviour_config") or {}
             who = {"room": key, "room_label": label, "entity_id": entity.get("id"), "entity": entity.get("name")}
-            talk = (config.get("Dialogue") or {}).get("dialogue") if isinstance(config.get("Dialogue"), dict) else None
-            nodes = talk.get("nodes") if isinstance(talk, dict) else None
-            for node_id, node in (nodes or {}).items() if isinstance(nodes, dict) else ():
-                for choice in (node or {}).get("choices") or [] if isinstance(node, dict) else []:
-                    if not isinstance(choice, dict):
-                        continue
-                    via = {**who, "via": "dialogue choice", "node": node_id, "choice": choice.get("text")}
-                    add_all(Dialogue.choice_flags(choice), via)
-            state = config.get("SetGameStateOnEvent")
-            if isinstance(state, dict):
-                via = {**who, "via": "SetGameStateOnEvent", "on_event": state.get("event_type")}
-                add_all(SetGameStateOnEvent.flags_changed(state), via)
+            for kind, settings in _behaviour_settings(entity):
+                if kind == "Dialogue":
+                    for node_id, node in Dialogue.lines_of(settings, str(entity.get("name"))).items():
+                        for choice in node["choices"]:
+                            via = {**who, "via": "dialogue choice", "node": node_id, "choice": choice["text"]}
+                            add_all((choice["set_flags"], choice["clear_flags"]), via)
+                elif kind == "SetGameStateOnEvent":
+                    via = {**who, "via": "SetGameStateOnEvent", "on_event": settings.get("event_type")}
+                    add_all(SetGameStateOnEvent.flags_changed(settings), via)
     quests = getattr(getattr(window, "quest_manager", None), "_definitions", None)
     for quest_id, quest in (quests or {}).items() if isinstance(quests, dict) else ():
         reward = (quest or {}).get("reward") or {} if isinstance(quest, dict) else {}
