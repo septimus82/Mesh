@@ -62,6 +62,8 @@ def raw_env_writes(source: str, names: Collection[str] | None = None, *, scoped:
         return isinstance(node, ast.Name) and node.id in os_names
 
     def is_environ(node: ast.AST) -> bool:
+        if isinstance(node, ast.NamedExpr):  # ((e := os.environ)["A"]: used where it is named)
+            return is_environ(node.value)
         return (isinstance(node, ast.Attribute) and node.attr in ("environ", "environb") and is_os(node.value)) or (
             isinstance(node, ast.Name) and node.id in environ_names)
 
@@ -110,7 +112,9 @@ def _own(body: Collection[ast.AST]) -> list[ast.AST]:
 def _undone(nodes: list[ast.AST], is_environ: Callable[[ast.AST], bool]) -> set[int]:
     """The nodes (by id) whose writes ``patch.dict(os.environ)`` certainly puts back: the body of its ``with``, of a plain
     function it decorates, of the ``test*`` methods of a class it decorates (it wraps no others), and of a TestCase whose
-    ``setUp`` starts it: what follows the start, the ``test*`` methods and ``tearDown``."""
+    ``setUp`` starts it: what follows the start, the ``test*`` methods and ``tearDown``. Not noticed: the patch ended early
+    by ``patch.stopall()``, ``doCleanups()`` or another name for it, a ``setUp`` replaced in a subclass or after the class,
+    and a generator left open inside the ``with``."""
 
     def patches(node: ast.AST | None) -> bool:
         return isinstance(node, ast.Call) and ast.unparse(node.func) in (
@@ -123,12 +127,14 @@ def _undone(nodes: list[ast.AST], is_environ: Callable[[ast.AST], bool]) -> set[
             isinstance(n, ast.Yield | ast.YieldFrom) for n in _own(function.body))
 
     def after_start(cls: ast.ClassDef) -> list[ast.stmt] | None:
-        """What follows ``held.start()`` in ``setUp``, for a ``held = patch.dict(os.environ)`` that ``addCleanup`` stops; None
-        otherwise. Only statements of ``setUp`` itself count (one in an ``if`` may not run), and ``held`` must be bound once
-        and stopped by nothing else in the class."""
-        setup = next((m for m in cls.body if isinstance(m, ast.FunctionDef) and m.name == "setUp"), None)
-        if setup is None or any(isinstance(n, ast.Return) for n in _own(setup.body)):
+        """What follows ``held.start()`` in a TestCase's one ``setUp`` (pytest never calls a plain class's), for a
+        ``held = patch.dict(os.environ)`` that ``addCleanup`` stops; None otherwise. Only statements of ``setUp`` itself
+        count (one in an ``if`` may not run), and ``held`` must be bound once and stopped by nothing else in the class."""
+        setups = [m for m in cls.body if isinstance(m, ast.FunctionDef) and m.name == "setUp"]
+        case = any(ast.unparse(base).endswith("TestCase") for base in cls.bases)
+        if not case or len(setups) != 1 or any(isinstance(n, ast.Return) for n in _own(setups[0].body)):
             return None
+        setup = setups[0]
         inside = list(ast.walk(cls))
         for made in setup.body:
             if not (isinstance(made, ast.Assign) and len(made.targets) == 1 and patches(made.value)):

@@ -154,10 +154,13 @@ def test_tool_authored_health_starts_full_and_the_player_uses_its_stats(tmp_path
                            "damage": behaviours["Combat"].damage,
                            "hp": {n: (health(n).hp, health(n).max_hp) for n in ("WolfS", "WolfA", "WolfM", "Bear", "Elk")}}
             if phase == "first":
+                window._allow_dispatch_event = True  # (pyglet only queues a window's events outside its own loop)
                 for name in ("WolfS", "WolfA", "WolfM", "Bear"):
                     health(name).apply_damage(1.0, source_entity="player")
+                clock = window.motion_time
                 for _ in range(5):
                     window.dispatch_event("on_update", 1 / 60)
+                assert window.motion_time == pytest.approx(clock + 5 / 60), "the game ran five frames"
                 seen["after_one_damage"] = {n: health(n).hp if health(n) else None
                                             for n in ("WolfS", "WolfA", "WolfM", "Bear")}
                 assert window.save_manager.save_game("quicksave")

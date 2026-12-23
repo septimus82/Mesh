@@ -3,7 +3,8 @@ from __future__ import annotations
 import builtins
 import importlib
 import os
-import sys
+
+from tests._fresh_import import modules_put_back
 
 
 def test_importing_editor_controller_has_no_side_effects_and_exports_surface(monkeypatch) -> None:
@@ -36,19 +37,9 @@ def test_importing_editor_controller_has_no_side_effects_and_exports_surface(mon
         "engine.editor_controller_core",
         "engine.editor_controller",
     ]
-    saved_modules = {name: sys.modules.get(name) for name in module_names}
-    try:
-        for name in module_names:
-            sys.modules.pop(name, None)
-
+    with modules_put_back(module_names):
         with suppress_stdout() as buf:
             mod = importlib.import_module("engine.editor_controller")
-    finally:
-        for name in module_names:
-            sys.modules.pop(name, None)
-        for name, module in saved_modules.items():
-            if module is not None:
-                sys.modules[name] = module
 
     assert buf.getvalue() == ""
     assert getattr(mod, "PREFAB_PALETTE") is None
