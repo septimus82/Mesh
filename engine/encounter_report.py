@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 from engine.encounter_cost import encounter_tier, get_effective_encounter_cost
 from engine.encounter_sets import get_theme_manager
-from engine.encounter_spawns import encounter_rules, group_budget, resolve_budgeted_spawns, room_encounter
+from engine.encounter_spawns import budget_multiplier, encounter_rules, group_budget, resolve_budgeted_spawns, room_encounter
 from engine.path_norm import normalize_scene_path
 from engine.prefabs import get_prefab_manager
 from engine.scene_loader import SceneLoader
@@ -276,7 +276,7 @@ def _extract_stats(scene_data: Dict[str, Any], path: str, difficulty: str, contr
     base_budget = float(rules.budget or 0.0)
 
     # Each group's configured budget, as the game counts it but before the boss reserve comes off.
-    multiplier = controller.window.engine_config.encounter_budget_profiles.get(difficulty, 1.0)
+    multiplier = budget_multiplier(settings, lambda: controller.window.engine_config.encounter_budget_profiles)
 
     for g_id, g_report in groups.items():
         g_report.budget = group_budget(settings, rules, g_id) * multiplier
