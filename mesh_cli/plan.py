@@ -50,13 +50,12 @@ def handle(args: argparse.Namespace) -> int:
 
 def _handle_plan_lint(args: argparse.Namespace) -> int:
     from engine.tooling import plan_linter
-    from engine.tooling.plan_types import Action, Plan
+    from engine.tooling.plan_types import Plan
 
     try:
         with open(args.plan_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        actions = [Action(**a) for a in data.pop("actions")]
-        plan = Plan(actions=actions, **data)
+        plan = Plan.read(data)
 
         issues = plan_linter.lint_plan(plan)
 
@@ -76,13 +75,12 @@ def _handle_plan_lint(args: argparse.Namespace) -> int:
 
 def _handle_plan_lint_ai(args: argparse.Namespace) -> int:
     from engine.tooling import plan_linter
-    from engine.tooling.plan_types import Action, Plan
+    from engine.tooling.plan_types import Plan
 
     try:
         with open(args.plan_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        actions = [Action(**a) for a in data.pop("actions")]
-        plan = Plan(actions=actions, **data)
+        plan = Plan.read(data)
 
         issues = plan_linter.lint_ai_plan(plan)
 
@@ -103,7 +101,7 @@ def _handle_plan_lint_ai(args: argparse.Namespace) -> int:
 def _handle_plan_test_ai(args: argparse.Namespace) -> int:
     from engine.test_reports.junit_writer import write_junit_report
     from engine.tooling.plan_tester import PlanTester
-    from engine.tooling.plan_types import Action, Plan
+    from engine.tooling.plan_types import Plan
 
     try:
         plan_path = Path(args.plan_path)
@@ -112,8 +110,7 @@ def _handle_plan_test_ai(args: argparse.Namespace) -> int:
             return 1
 
         data = json.loads(plan_path.read_text(encoding="utf-8"))
-        actions = [Action(**a) for a in data.pop("actions", [])]
-        plan = Plan(actions=actions, **data)
+        plan = Plan.read({"actions": [], **data})
 
         tester = PlanTester(Path("."))
         report = tester.run_ai_tests(plan)
@@ -139,16 +136,16 @@ def _handle_plan_test_ai(args: argparse.Namespace) -> int:
 
 def _handle_plan_diff(args: argparse.Namespace) -> int:
     from engine.tooling import plan_diff
-    from engine.tooling.plan_types import Action, Plan
+    from engine.tooling.plan_types import Plan
 
     try:
         with open(args.plan_a, "r", encoding="utf-8") as f:
             data_a = json.load(f)
-        plan_a = Plan(actions=[Action(**a) for a in data_a.pop("actions")], **data_a)
+        plan_a = Plan.read(data_a)
 
         with open(args.plan_b, "r", encoding="utf-8") as f:
             data_b = json.load(f)
-        plan_b = Plan(actions=[Action(**a) for a in data_b.pop("actions")], **data_b)
+        plan_b = Plan.read(data_b)
 
         diff = plan_diff.diff_plans(plan_a, plan_b)
 
@@ -185,8 +182,7 @@ def _handle_plan_test(args: argparse.Namespace) -> int:
             actions = [Action(**a) for a in data]
             plan = Plan(actions=actions, wizard="unknown", version=1, inputs={})
         else:
-            actions = [Action(**a) for a in data.pop("actions", [])]
-            plan = Plan(actions=actions, **data)
+            plan = Plan.read({"actions": [], **data})
 
         tester = PlanTester(Path("."))
 

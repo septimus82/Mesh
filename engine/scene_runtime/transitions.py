@@ -4,6 +4,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from engine.paths import resolve_path
+from engine.world_controller import room_path
 
 if TYPE_CHECKING:
     from ..game import GameWindow
@@ -14,25 +15,8 @@ logger = logging.getLogger(__name__)
 
 def _resolve_scene_path(controller: Any, scene_path: str) -> str:
     """Resolve world scene keys before queueing a runtime scene load."""
-    candidate = str(scene_path or "").strip()
-    if not candidate:
-        return candidate
-
-    wc = getattr(getattr(controller, "window", None), "world_controller", None)
-    getter = getattr(wc, "get_scene_path", None)
-    if callable(getter):
-        mapped = getter(candidate)
-        if mapped:
-            return str(mapped)
-
-    # Some authored content historically used bare scene stems. Keep that
-    # compatibility local to runtime scene switching, where the intent is clear.
-    if "/" not in candidate and "\\" not in candidate and not candidate.endswith(".json"):
-        fallback = f"scenes/{candidate}.json"
-        if resolve_path(fallback).exists():
-            return fallback
-
-    return candidate
+    getter = getattr(getattr(getattr(controller, "window", None), "world_controller", None), "get_scene_path", None)
+    return room_path(scene_path, getter if callable(getter) else None, lambda path: resolve_path(path).exists())
 
 
 def request_scene_reload(controller: Any, *, clear_assets: bool = False) -> None:

@@ -104,6 +104,9 @@ ALLOWED_AI_ACTIONS: dict[str, dict[str, Any]] = {
         "required_args": {
             "world_path": "string (path to world file)"
         },
+        "optional_args": {
+            "scene_ids": "list[string] (scene ids in the world: add transitions in these scenes only)"
+        },
     },
     "polish_scene": {
         "description": "Apply compact/polish pass to a scene.",
