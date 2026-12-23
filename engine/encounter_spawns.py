@@ -41,7 +41,7 @@ def encounter_rules(settings: Mapping[str, Any], find_preset: Callable[[str], di
     if preset_id:
         try:
             preset = find_preset(preset_id)
-        except Exception:  # noqa: BLE001  # REASON: a broken preset file leaves the room its own settings
+        except Exception:  # (a broken preset file leaves the room its own settings)
             _log_swallow("ENSP-001", f"encounter preset '{preset_id}' can't be looked up")
 
     def value(key: str) -> Any:
