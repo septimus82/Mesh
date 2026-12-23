@@ -71,11 +71,12 @@ def _resolve(room: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> list[str]
         ({}, ["ogre", "ogre", "ogre", "slime", "captain", "ogre"]),
         ({"encounter_budget": 4}, ["captain", "slime", "slime", "slime", "slime", "captain"]),
         ({"encounter_budget": 4, "encounter_budget_profile": "hard", "encounter_seed": 7}, ["slime", "slime", "slime", "orc", "slime", "captain"]),
+        ({"encounter_budget": 9, "encounter_budget_profile": "hard", "encounter_seed": 1}, ["ogre", "slime", "ogre", "ogre", "ogre", "captain"]),
         ({"encounter_preset_id": "tough"}, ["captain", "slime", "slime", "slime", "slime", "captain"]),
         ({"encounter_budget": 9, "allow_elites": False, "encounter_group_budgets": {"a": 1, "boss_guard": None}}, ["slime", "slime", "slime", "slime"]),
         ({"encounter_budget": 20, "elite_cap": 1, "mini_boss_cap": 0, "encounter_seed": 3}, ["slime", "orc", "captain", "slime", "orc", "captain"]),
     ],
-    ids=["no budget", "budget", "hard, seeded", "preset", "group budgets", "caps"],
+    ids=["no budget", "budget", "hard, seeded", "hard: a boss's guards may be elite", "preset", "group budgets", "caps"],
 )
 def test_a_rooms_enemies_never_change(settings: dict[str, Any], enemies: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
     assert _resolve(_room(**settings), monkeypatch) == enemies
