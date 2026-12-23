@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Sequence
 
 from .battle_model import MonsterInstance, RandomLike
 from .companion_mind import (
@@ -12,6 +11,7 @@ from .companion_mind import (
     LearnedWeights,
     Temperament,
     TraitId,
+    _traits_conflict,
 )
 
 TEMPERAMENT_JITTER = 4.0
@@ -32,19 +32,6 @@ class BreedingParent:
 
 def _clamp_stat(value: float, *, minimum: float = 0.0, maximum: float = 100.0) -> float:
     return max(minimum, min(maximum, float(value)))
-
-
-def _traits_conflict(candidate: TraitId, selected: Sequence[TraitId]) -> bool:
-    definition = TRAIT_REGISTRY.get(candidate)
-    if definition is None:
-        return True
-    for trait_id in selected:
-        if trait_id in definition.conflicts:
-            return True
-        other = TRAIT_REGISTRY.get(trait_id)
-        if other is not None and candidate in other.conflicts:
-            return True
-    return False
 
 
 def _inherit_temperament(parent_a: CompanionMind, parent_b: CompanionMind, rng: RandomLike) -> Temperament:

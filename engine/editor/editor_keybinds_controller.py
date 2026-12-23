@@ -10,6 +10,7 @@ from dataclasses import replace
 from typing import Any, Tuple
 
 from engine.editor.editor_actions import get_editor_actions
+from engine.editor.editor_keymap_controller import read_keymap_file
 from engine.editor.keybinds_ui_model import (
     KeybindRow,
     KeybindsState,
@@ -22,6 +23,7 @@ from engine.editor.keybinds_ui_model import (
 )
 from engine.editor.persistence_utils import write_atomic_utf8
 from engine.input_runtime.bindings import key_code_to_name
+from engine.logging_tools import get_logger
 from engine.repo_root import get_repo_root
 from engine.ui_overlays.widget_overlay_helpers import (
     apply_backspace,
@@ -34,6 +36,7 @@ from engine.ui_overlays.widget_overlay_helpers import (
 )
 
 KEYMAP_FILENAME = "keymap.json"
+logger = get_logger(__name__)
 
 class EditorKeybindsController:
     def __init__(self, editor: Any):
@@ -334,7 +337,7 @@ class EditorKeybindsController:
             self.set_query(self.state.query[:-1])
 
     def apply_changes(self) -> None:
-        """Persist changes to editor and disk."""
+        """Use the changes, and save them; a keymap.json that can't be read is left alone, and why is said."""
         # 1. Update Editor
         self._editor._keymap_overrides = dict(self.state.staged_overrides)
         if hasattr(self._editor, "_shortcut_map_cache"):
@@ -346,6 +349,15 @@ class EditorKeybindsController:
             return
 
         path = repo_root / KEYMAP_FILENAME
+        try:
+            read_keymap_file(path)
+        except (OSError, ValueError) as exc:
+            message = f"Shortcuts not saved, only used until the editor closes: {exc}"
+            logger.warning("[Editor] %s", message)
+            feedback = getattr(self._editor, "feedback", None)
+            if feedback is not None:
+                feedback.error(message)
+            return
 
         data = []
         # Sort for determinism

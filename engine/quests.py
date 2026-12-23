@@ -6,7 +6,7 @@ import json
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, cast
+from typing import Any, Iterable
 
 from .events import MeshEvent
 from .paths import resolve_path
@@ -24,16 +24,6 @@ class _QuestStateView:
 
     id: str
     state: str
-
-
-def _lookup_stage(quest: dict[str, Any], stage_id: object) -> dict[str, Any] | None:
-    if not isinstance(stage_id, str) or not stage_id:
-        return None
-    stage_lookup = quest.get("stage_lookup")
-    if not isinstance(stage_lookup, dict):
-        return None
-    stage = stage_lookup.get(stage_id)
-    return cast(dict[str, Any] | None, stage if isinstance(stage, dict) else None)
 
 
 class QuestManager:
@@ -264,7 +254,7 @@ class QuestManager:
         current_id = state.get("current_stage")
         if not current_id:
             return None
-        return _lookup_stage(quest, current_id)
+        return quest_progress._lookup_stage(quest, current_id)
 
     def get_pending_stage(self, quest_id: str) -> dict[str, Any] | None:
         """Return the next stage waiting for its start trigger (if any)."""
@@ -278,7 +268,7 @@ class QuestManager:
         pending_id = state.get("awaiting_stage")
         if not pending_id:
             return None
-        return _lookup_stage(quest, pending_id)
+        return quest_progress._lookup_stage(quest, pending_id)
 
     def get_state_snapshot(self, quest_id: str | None = None) -> dict[str, Any] | None:
         """Return a copy of the quest state for debugging/UI purposes."""

@@ -17,6 +17,7 @@ from ..inventory import Inventory, get_or_create_inventory, load_item_database, 
 from ..log_utils import get_logger
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import merge_entity_data
 
 _LOG = get_logger(__name__)
 
@@ -186,7 +187,7 @@ class Dialogue(Behaviour):
     }
 
     def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
-        merged = self._merge_entity_data(entity, config)
+        merged = merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.entity_name = getattr(entity, "mesh_name", "<unnamed>")
         self.start_event = str(merged.get("start_event", "")).strip()
@@ -225,7 +226,7 @@ class Dialogue(Behaviour):
             return
         if param_name not in {"dialogue", "dialogue_lines", "dialogue_speaker"}:
             return
-        merged = self._merge_entity_data(self.entity, self.config)
+        merged = merge_entity_data(self.entity, self.config)
         self._script = self._build_script(merged)
         self._graph_nodes, self._graph_start = self._build_graph(merged)
         self._graph_starts = self._build_starts(merged)
@@ -251,13 +252,6 @@ class Dialogue(Behaviour):
         if not callable(getter):
             return not require
         return all(getter(flag) for flag in require) and not any(getter(flag) for flag in forbid)
-
-    @staticmethod
-    def _merge_entity_data(entity: Sprite, config: Dict[str, Any] | None) -> Dict[str, Any]:
-        data = dict(getattr(entity, "mesh_entity_data", {}) or {})
-        if config:
-            data.update(config)
-        return data
 
     # --- linear dialogue helpers -------------------------------------------
 
@@ -303,6 +297,14 @@ class Dialogue(Behaviour):
         return normalized
 
     # --- dialogue graph parsing --------------------------------------------
+
+    @classmethod
+    def lines_of(cls, settings: Dict[str, Any], name: str) -> dict[str, dict[str, Any]]:
+        """The conversation ``settings`` make for the object called ``name``, as the game reads it: line id -> line, with its
+        choices (and the flags each sets and clears). Nothing is built or shown."""
+        reader = cls.__new__(cls)
+        reader.entity_name = name
+        return reader._build_graph(settings)[0]
 
     def _build_graph(self, data: Dict[str, Any]) -> Tuple[dict[str, dict[str, Any]], str | None]:
         dialogue_root = data.get("dialogue")
@@ -433,7 +435,8 @@ class Dialogue(Behaviour):
         identity = ["id", own] if own else ["text", str(choice_data.get("text", ""))]
         return hashlib.sha256(json.dumps([node_id, *identity]).encode("utf-8")).hexdigest()[:16]
 
-    def _normalize_flag_map(self, value: Any) -> dict[str, bool]:
+    @staticmethod
+    def _normalize_flag_map(value: Any) -> dict[str, bool]:
         if not isinstance(value, dict):
             return {}
         result: dict[str, bool] = {}
@@ -444,7 +447,8 @@ class Dialogue(Behaviour):
             result[name] = bool(raw)
         return result
 
-    def _normalize_flag_list(self, value: Any) -> list[str]:
+    @staticmethod
+    def _normalize_flag_list(value: Any) -> list[str]:
         result: list[str] = []
         if value is None:
             return result

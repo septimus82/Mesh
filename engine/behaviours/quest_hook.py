@@ -20,6 +20,7 @@ from ..event_config import EventConfigError, validate_event_type
 from ..event_emit import emit_gameplay_event
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import payload_matches
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -180,18 +181,6 @@ class QuestHookBehaviour(Behaviour):
         if getattr(event, "type", None) in self.listen_events:
             self._on_event(event)
 
-
-    def _matches_filter(self, payload: Dict[str, Any]) -> bool:
-        """Check if event payload matches the filter."""
-        if not self.event_filter:
-            return True
-
-        for key, expected in self.event_filter.items():
-            actual = payload.get(key)
-            if actual != expected:
-                return False
-        return True
-
     def _emit_event(
         self,
         event_type: str,
@@ -264,7 +253,7 @@ class QuestHookBehaviour(Behaviour):
             return False
 
         # Check filter
-        if not self._matches_filter(payload):
+        if not payload_matches(self.event_filter, payload):
             return False
 
         # Update counter

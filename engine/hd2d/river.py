@@ -990,6 +990,7 @@ def _to_segment(p: tuple[float, float], a: tuple[float, float], b: tuple[float, 
 
 
 def _in_quad(quad: tuple[tuple[float, float], ...], p: tuple[float, float]) -> bool:
+    """Whether ``p`` lies in the convex quad (its corners in order, either way round)."""
     signs = set()
     for i in range(4):
         (ax, ay), (bx, by) = quad[i], quad[(i + 1) % 4]

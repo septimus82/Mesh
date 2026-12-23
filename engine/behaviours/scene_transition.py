@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, Dict
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from arcade import Sprite
@@ -17,6 +17,7 @@ from ..events import MeshEvent
 from ..scene_entity_gating import entity_hidden_by_show_when
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import merge_entity_data
 
 
 @register_behaviour(
@@ -94,7 +95,7 @@ class SceneTransition(Behaviour):
     }
 
     def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
-        merged = self._merge_entity_data(entity, config)
+        merged = merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.entity_name = getattr(entity, "mesh_name", "<unnamed>")
         self.target_scene = str(
@@ -142,13 +143,6 @@ class SceneTransition(Behaviour):
         self._looked = False  # a touch door has had an update with touch on (whoever is in its doorway then came in there)
         if not self.target_scene:
             self._log("SceneTransition has no target_scene configured")
-
-    @staticmethod
-    def _merge_entity_data(entity: Sprite, config: Dict[str, Any] | None) -> Dict[str, Any]:
-        data = dict(getattr(entity, "mesh_entity_data", {}) or {})
-        if config:
-            data.update(config)
-        return data
 
     def update(self, dt: float) -> None:
         if not self.trigger_on_touch or self._triggered:

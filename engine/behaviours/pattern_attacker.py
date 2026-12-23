@@ -45,6 +45,7 @@ from engine.swallowed_exceptions import _log_swallow
 from .auto_attack import PX, alive, behaviour_named, centre_m, line_clear, pad_m
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import play_blocked
 
 if TYPE_CHECKING:
     from arcade import Sprite
@@ -247,14 +248,7 @@ class PatternAttacker(Behaviour):
     # ------------------------------------------------------------------ per frame
     def blocked(self) -> bool:
         """Paused, game over, a conversation showing or input locked (a cutscene): it waits (as the player's AutoAttack does)."""
-        window = self.window
-        if window.paused or window.game_over:
-            return True
-        is_dialogue = window.is_dialogue_active
-        if callable(is_dialogue) and is_dialogue():
-            return True
-        locked = window.is_input_locked  # a cutscene (SequencePlayer locks input by default)
-        return bool(callable(locked) and locked() is True)
+        return play_blocked(self.window)
 
     def update(self, dt: float) -> None:
         if not alive(self.entity):  # hidden or beaten: an attack under way is dropped, nothing left on the ground
