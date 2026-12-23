@@ -56,6 +56,7 @@ OBJECTS = {
     **{f"event {s}": {**EVENT, "behaviour_config": {"SetGameStateOnEvent": s}} for s in FLAG_SETTINGS},
     **{f"choice {s}": {**DIALOGUE, "behaviour_config": {"Dialogue": {"dialogue": _talk(**s)}}} for s in FLAG_SETTINGS},
     "event, on the object": {**EVENT, "set_flags": {"a": True}, "clear_flags": "b", "behaviour_config": {"SetGameStateOnEvent": {"event_type": "e"}}},
+    "event, older name on the object": {**EVENT, "flags": {"b": True}},
     "event, the config wins": {**EVENT, "set_flags": {"a": True}, "behaviour_config": {"SetGameStateOnEvent": {"set_flags": {"a": False}}}},
     "event, in the list": {"behaviours": [{"type": "SetGameStateOnEvent", "params": {"set_flags": {"a": True}}, "clear_flags": ["b"]}]},
     "event, not listed": {"behaviours": [], "set_flags": {"a": True}, "behaviour_config": {"SetGameStateOnEvent": {"clear_flags": ["b"]}}},
@@ -75,7 +76,8 @@ def test_what_those_objects_set() -> None:
     """The test above compares two users of the same readers; this pins what they say."""
     said = {name: _sources(OBJECTS[name]) for name in OBJECTS if not name.startswith(("event {", "choice {"))}
     assert said == {
-        "event, on the object": {"a": True, "b": False}, "event, the config wins": {"a": False},
+        "event, on the object": {"a": True, "b": False}, "event, older name on the object": {"b": True},
+        "event, the config wins": {"a": False},
         "event, in the list": {"a": True, "b": False}, "event, not listed": {},
         "talk, on the object": {"a": True, "b": False}, "talk, older field": {"a": True},
         "talk, nodes in a list": {"a": False}, "talk, a line without text": {}}
