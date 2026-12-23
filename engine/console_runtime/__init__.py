@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from ..log_utils import single_line_error
 from .commands import ParsedCommand, dispatch_command, parse_command_line
-from .errors import single_line_error
 from .history import history_next, history_previous, history_push, history_reset_cursor
 from .render import (
     get_scroll_state,

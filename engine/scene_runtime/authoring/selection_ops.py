@@ -13,7 +13,7 @@ from .entity_ops import _debug_iter_authoring_payloads, debug_find_sprite_by_ent
 from .entity_ops_parts._shared import _loaded_save
 
 if TYPE_CHECKING:
-    from ...scene_controller import SceneController
+    from ...scene_controller_core import SceneController
 
 
 def debug_copy_entities_by_ids(

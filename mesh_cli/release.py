@@ -19,6 +19,7 @@ from engine.provenance import (
     provenance_to_dict,
 )
 from engine.swallowed_exceptions import _log_swallow
+from engine.version_info import get_tool_version
 from mesh_cli.release_check_pipeline import (
     _normalize_outputs,
     _resolve_path,
@@ -38,7 +39,6 @@ from mesh_cli.release_notes import (
     release_notes_to_dict,
 )
 from mesh_cli.version_bump import BumpKind, bump_semver, bump_version_file
-from mesh_cli.version_info import get_tool_version
 
 from . import release_promote_packaging as _release_promote_packaging
 from . import release_promote_reporting as _release_promote_reporting
@@ -921,17 +921,17 @@ def _load_json_if_exists(path: Path) -> dict[str, Any] | None:
 
 
 def _handle_ship(args: argparse.Namespace) -> int:
+    from engine.content_integrity import (
+        format_content_audit_text,
+        has_required_content_roots,
+        run_content_audit,
+    )
     from engine.repo_root import get_repo_root
     from engine.version_info import get_version_file_path
     from mesh_cli.bundle_verify import (
         DEFAULT_EXCLUDE_RULES,
         VerifyOptions,
         verify_zip,
-    )
-    from mesh_cli.content_integrity import (
-        format_content_audit_text,
-        has_required_content_roots,
-        run_content_audit,
     )
 
     repo_root = get_repo_root(start=Path.cwd(), strict=False)

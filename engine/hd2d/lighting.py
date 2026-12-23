@@ -35,8 +35,8 @@ from array import array
 from typing import Any, Callable
 
 from engine.hd2d.camera import _mul
-from engine.hd2d.placement import model_space
-from engine.hd2d.settings import MAX_LIGHTS, MAX_SHADOW_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
+from engine.hd2d.placement import PIXELS_PER_METRE, model_space
+from engine.hd2d.settings import MAX_LIGHTS, MAX_SHADOW_LIGHTS, Hd2dSettings
 
 POINT_FACE = 512  # px: one face of a lamp's shadow map
 POINT_NEAR = 0.05  # m

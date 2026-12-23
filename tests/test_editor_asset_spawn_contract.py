@@ -45,7 +45,7 @@ def test_editor_controller_integration(monkeypatch):
     window.camera.position = (50.0, 50.0)
 
     scene_data = {"entities": {}}
-    window.scene_controller._loaded_scene_data = scene_data
+    window.scene_controller.loaded_scene_data = scene_data  # (the name the editor reads)
 
     # Mock AssetRow
     row = AssetRow(rel_path="assets/test.png", kind="image", display_name="test.png")
@@ -63,7 +63,8 @@ def test_editor_controller_integration(monkeypatch):
     assert controller.asset_place_active is True
     # Check toast
     window.player_hud.enqueue_toast.assert_called_with("Placement Mode: test.png")
-    # Check NO scene reload yet
+    # Nothing placed in the room yet, and no reload
+    assert scene_data == {"entities": {}}
     window.scene_controller.reload_scene.assert_not_called()
 
 
@@ -74,7 +75,7 @@ def test_editor_controller_non_image(monkeypatch):
 
     window = MagicMock()
     scene_data = {"entities": {}}
-    window.scene_controller._loaded_scene_data = scene_data
+    window.scene_controller.loaded_scene_data = scene_data  # (the name the editor reads)
 
     row = AssetRow(rel_path="assets/sound.wav", kind="audio", display_name="sound.wav")
 

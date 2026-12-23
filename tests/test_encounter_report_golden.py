@@ -50,10 +50,9 @@ class TestEncounterReportGolden(unittest.TestCase):
 
         mock_prefab = {"encounter_cost": 1, "tags": ["enemy", "mini_boss"]}
         self.mock_pm.get_prefab.return_value = mock_prefab
+        self.mock_tm.get_encounter_preset.return_value = {"id": "normal", "elite_cap": 3, "mini_boss_cap": 2}
 
-        with patch("engine.scene_controller_core.get_prefab_manager", return_value=self.mock_pm), \
-             patch("engine.scene_controller_core.get_theme_manager", return_value=self.mock_tm), \
-             patch("os.path.exists", return_value=True):
+        with patch("os.path.exists", return_value=True):
 
             report = generate_encounter_report([fixture_path], difficulties=["normal"])
             output = asdict(report)
@@ -74,23 +73,10 @@ class TestEncounterReportGolden(unittest.TestCase):
             }
             self.assertTrue(expected_keys.issubset(scene.keys()))
 
-            # Verify values (assuming mocks worked)
-            # We have 2 placeholders, budget 10.
-            # If logic runs, they get replaced by goblins (cost 2).
-            # Total cost should be 4.
-            # But wait, HeadlessSceneController calls _resolve_budgeted_spawns.
-            # Does _resolve_budgeted_spawns actually modify the entities list in the mock setup?
-            # It relies on `get_prefab_manager().resolve_with_variant` or similar?
-            # No, it picks from `encounter_set.enemy_prefab_ids`.
-            # And it modifies `entity["prefab_id"]`.
-            # So yes, it should work if the base class method is called.
-
-            # However, we need to make sure `_resolve_budgeted_spawns` doesn't crash.
-            # It uses `random.Random(seed)`.
-
-            # Let's just assert the schema is correct for now, as requested.
-            # "Assert the report schema version and key fields exist"
-
+            # The fixture's two goblins are placed already (no placeholder to fill); each costs its mini-boss price (3),
+            # from the mock prefab, and the room's caps come from the mock theme manager's preset.
+            self.assertEqual((scene["spawn_count"], scene["total_spawn_cost"]), (2, 6.0))
+            self.assertEqual((scene["elite_cap"], scene["mini_boss_cap"]), (3, 2))
             self.assertEqual(scene["difficulty"], "normal")
             self.assertEqual(scene["encounter_seed"], 12345)
             self.assertEqual(scene["elite_count"], 0)

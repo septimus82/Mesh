@@ -10,7 +10,7 @@ from engine.prefabs import config_to_edit, set_config, with_prefab
 from ._shared import _build_entity_index, _sorted_dedup_ids, debug_apply_authored_scene_payload, get_authored_scene_payload
 
 if TYPE_CHECKING:
-    from ....scene_controller import SceneController
+    from ....scene_controller_core import SceneController
 def debug_config_triggerzone_set_zone_id(controller: "SceneController", selected_ids: list[str], zone_id: str) -> tuple[int, int, int]:
     """
     Debug-only: set behaviour_config.TriggerZone.zone_id for selected entities that have TriggerZone.

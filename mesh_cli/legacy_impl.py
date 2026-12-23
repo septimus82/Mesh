@@ -6,9 +6,10 @@ import argparse
 import sys
 from typing import TYPE_CHECKING, Any
 
+from engine.log_utils import single_line_error as _single_line_error  # noqa: F401  # (one of the old single-file CLI's names)
+from engine.path_norm import normalize_path_for_json as _normalize_path_for_json  # noqa: F401  # (the same)
+
 from .common import _configure_stdout_newline_for_json
-from .common import _normalize_path_for_json as _normalize_path_for_json
-from .common import _single_line_error as _single_line_error
 from .inventory import _maybe_run_content_inventory_early
 from .legacy.dispatch import build_parser as _build_parser
 from .legacy.dispatch import main as _dispatch_main

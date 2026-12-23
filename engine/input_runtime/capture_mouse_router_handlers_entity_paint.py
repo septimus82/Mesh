@@ -31,8 +31,8 @@ def _handle_entity_paint_mouse_press(window: Any, event: MouseEvent) -> bool:
         build_add_snippet,
         get_selected_prefab_id,
         load_prefab_infos,
-        make_entity_id,
     )
+    from engine.project_ops_base import make_entity_id  # noqa: PLC0415
 
     entity_state = getattr(window, "entity_paint_state", None)
     if not (

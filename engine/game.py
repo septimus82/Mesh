@@ -120,7 +120,7 @@ from .render_queue import SpriteRenderQueue
 from .render_queue_arcade import ArcadeSpriteBatcher
 from .repo_root import is_standalone_project_root, pin_launched_project_root
 from .save_manager import SaveManager
-from .scene_controller import SceneController
+from .scene_controller_core import SceneController
 from .scene_loader import SceneLoader
 from .schema_validation import SchemaValidationError
 from .services import (
@@ -836,7 +836,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             if crash_log:
                 import traceback  # noqa: PLC0415
 
-                from engine.launcher import show_crash  # noqa: PLC0415
+                from engine.startup_errors import show_crash  # noqa: PLC0415
 
                 traceback.print_exc()  # into the log now, so it's there while the message is up
                 sys.stderr.flush()

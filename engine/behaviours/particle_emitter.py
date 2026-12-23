@@ -7,7 +7,7 @@ import random
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..hd2d.settings import PIXELS_PER_METRE
+from ..hd2d.placement import PIXELS_PER_METRE
 from ..particles_core import (
     ParticleSystem,
     RateAccumulator,

@@ -1,7 +1,7 @@
 """TD3-T3d PR-0 (characterisation of A-13): Studio's 16 px object grid as it snaps today, so moving it to
-``engine.studio_ui`` (T3d PR-1) can be shown to change no snapped position. Two copies of the rule: ``studio._snap``
-(the 2D paste, place, drag and context-menu spots) and ``Hd2dView.object_spot``'s own ``snap`` (an HD-2D object's feet,
-in metres). Both round half to even (Python's ``round``)."""
+``engine.studio_ui`` (T3d PR-1) can be shown to change no snapped position. One rule since T3d PR-1, ``studio_ui.snap_to_grid``, at two
+places: ``studio._snap`` (the 2D paste, place, drag and context-menu spots) and ``Hd2dView.object_spot`` (an HD-2D
+object's feet, in metres). Both round half to even (Python's ``round``)."""
 
 from __future__ import annotations
 

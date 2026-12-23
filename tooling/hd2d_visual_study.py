@@ -78,7 +78,7 @@ def _bbox_rows(data: bytes, width: int) -> tuple[int, int] | None:
 def distortion(camera: dict[str, Any], aspect: float) -> float:
     """How much larger a character at the bottom edge of the picture looks than one at the top edge (1 = none):
     the ratio of their depths along the view, for characters standing on the player's floor."""
-    from engine.hd2d.renderer import Camera
+    from engine.hd2d.camera import Camera
 
     if camera["ortho"]:
         return 1.0

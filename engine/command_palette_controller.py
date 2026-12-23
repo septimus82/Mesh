@@ -256,8 +256,8 @@ def handle_command_palette_activate(window: EditorWindow, snapshot: "CaptureFocu
     from engine.command_palette import (  # noqa: PLC0415
         build_default_commands,
         filter_commands,
-        filter_options,
     )
+    from engine.option_filter import filter_options  # noqa: PLC0415
 
     commands = build_default_commands(window)
     by_id = {c.id: c for c in commands}

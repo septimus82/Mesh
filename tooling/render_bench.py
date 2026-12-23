@@ -532,8 +532,7 @@ def _gl_stats(ctx: Any) -> dict[str, tuple[int, int]]:
 
 def _hd2d_on_screen(hd: Any) -> int:
     """Billboards the HD-2D renderer drew last frame with a corner inside its view-projection's clip volume."""
-    from engine.hd2d.placement import billboard_stretch
-    from engine.hd2d.settings import PIXELS_PER_METRE
+    from engine.hd2d.placement import PIXELS_PER_METRE, billboard_stretch
     from engine.physics_model import feet_y
 
     m = hd.last_vp

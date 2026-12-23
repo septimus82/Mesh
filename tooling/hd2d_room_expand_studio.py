@@ -72,7 +72,7 @@ def walk_east(project: Path, room: str, *, start_x: float, frames: int = 300) ->
     """The game itself (not Studio): the player put at ``start_x`` on a lane clear of structures, holding Right."""
     from hd2d_demo import HiddenGame
 
-    from engine.hd2d.settings import PIXELS_PER_METRE
+    from engine.hd2d.placement import PIXELS_PER_METRE
     from engine.physics_runtime import _sprite_to_aabb
 
     game = HiddenGame(project)

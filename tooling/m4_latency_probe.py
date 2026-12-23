@@ -349,7 +349,7 @@ def place(room: SceneRoom, eid: int, x: float, y: float, facing: int, elevation:
     body.center_x, body.center_y = x, y
     room.players[eid].facing = facing
     if elevation is not None:
-        from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415
+        from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415
 
         body.mesh_entity_data["elevation"] = elevation
         stood = room._stand(body, elevation / PIXELS_PER_METRE)

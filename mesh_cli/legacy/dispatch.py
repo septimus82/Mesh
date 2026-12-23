@@ -5,7 +5,8 @@ import sys
 from types import ModuleType
 from typing import Any, cast
 
-from ..version_info import get_tool_version
+from engine.version_info import get_tool_version
+
 from .registry import register_commands
 
 GETTING_STARTED = (

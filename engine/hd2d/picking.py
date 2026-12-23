@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from engine.hd2d.glb import Model
-from engine.hd2d.placement import elevation_px, structure_placement
-from engine.hd2d.settings import PIXELS_PER_METRE, Structure
+from engine.hd2d.placement import PIXELS_PER_METRE, elevation_px, structure_placement
+from engine.hd2d.settings import Structure
 from engine.physics_model import feet_y
 
 Vec = tuple[float, float, float]

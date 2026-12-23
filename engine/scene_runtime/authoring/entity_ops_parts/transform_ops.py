@@ -9,7 +9,7 @@ from .. import entity_ops_transform as _transform_helpers
 from ._shared import _anchor_value, _build_entity_index, _entity_bounds, _snap_value, _sorted_dedup_ids, debug_apply_authored_scene_payload, get_authored_scene_payload
 
 if TYPE_CHECKING:
-    from ....scene_controller import SceneController
+    from ....scene_controller_core import SceneController
 def debug_align_selection(
     controller: "SceneController",
     entity_ids: list[str],
