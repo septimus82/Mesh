@@ -21,7 +21,11 @@ COMMANDS = {
     "_handle_dump_state": "mesh_cli.misc",
     "_handle_demo_scaffold_objective": "mesh_cli.demo",
 }
-HELPERS = ("_configure_stdout_newline_for_json", "_normalize_path_for_json", "_single_line_error")
+HELPERS = {
+    "_configure_stdout_newline_for_json": "mesh_cli.common",
+    "_normalize_path_for_json": "engine.path_norm",
+    "_single_line_error": "engine.log_utils",
+}
 
 
 @pytest.mark.parametrize("name", COMMANDS)
@@ -36,6 +40,6 @@ def test_the_old_name_runs_the_owner(name: str, monkeypatch: pytest.MonkeyPatch)
 def test_the_json_helpers_are_the_same_objects() -> None:
     legacy = importlib.import_module("mesh_cli.legacy_impl")
     common = importlib.import_module("mesh_cli.common")
-    for name in HELPERS:
-        assert getattr(common, name).__module__ == "mesh_cli.common"
+    for name, owner in HELPERS.items():
+        assert getattr(common, name).__module__ == owner
         assert getattr(mesh_cli, name) is getattr(legacy, name) is getattr(common, name), name

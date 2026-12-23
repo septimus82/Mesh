@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 from typing import Any
 
-from engine.persistence_io import dumps_json_deterministic, read_json, write_json_atomic
+from engine.persistence_io import dumps_json_deterministic, write_json_atomic
+from mesh_cli.artifact_io import _safe_read_json
 
 _SCANNED_DIRS: tuple[str, ...] = ("engine", "mesh_cli", "tooling")
 _HOTSPOT_LIMIT = 10
@@ -20,18 +20,6 @@ def _resolve_artifacts_dir(repo_root: Path, raw: str) -> Path:
     if path.is_absolute():
         return path
     return (repo_root / path).resolve()
-
-
-def _safe_read_json(path: Path) -> dict[str, Any] | None:
-    if not path.exists():
-        return None
-    try:
-        payload = read_json(path)
-    except (OSError, json.JSONDecodeError, ValueError):
-        return None
-    if isinstance(payload, dict):
-        return payload
-    return None
 
 
 def _read_int_file(path: Path) -> int | None:
