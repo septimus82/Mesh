@@ -1,7 +1,9 @@
-"""The legacy editor's key-binding panel opens, draws and takes every key, in a real (hidden) window.
+"""Parts of the legacy editor that called arcade names the installed arcade lacks, in a real (hidden) window.
 
-Opening it made every frame raise (a five-part colour), almost any key pressed in it raised too (``arcade.key`` has
-``DELETE``, not ``Delete``), and so did the key of a new shortcut (``arcade.key`` has no ``symbol_string``).
+The key-binding panel: opening it made every frame raise (a five-part colour), almost any key pressed in it raised too
+(``arcade.key`` has ``DELETE``, not ``Delete``), and so did the key of a new shortcut (``arcade.key`` has no
+``symbol_string``). The hint beside the mouse: its text had no box behind it (``arcade`` has no ``draw_rectangle_filled``;
+the error was swallowed).
 """
 
 from __future__ import annotations
@@ -86,3 +88,16 @@ def test_a_shortcut_can_be_rebound_in_the_panel(editor_window: Any) -> None:
     _frame(window)
     assert not editor.keybinds.state.recording
     assert editor.keybinds.visible_rows[0].shortcut_effective == "K"
+
+
+def test_the_hint_beside_the_mouse_has_its_box(editor_window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.editor import editor_cursor_hint_overlay as hint
+
+    window, x, y = editor_window, 640, 360
+    _press(window, optional_arcade.arcade.key.F4)
+    window.dispatch_event("on_mouse_motion", x, y, 1, 0)
+    monkeypatch.setattr(window.editor_controller, "get_cursor_hint_text", lambda _w, _h: "Cursor: Drag Entity")
+    _frame(window)
+    box = int(x + hint.HINT_OFFSET_X) + 2, window.height - int(y + hint.HINT_OFFSET_Y) - 2  # (its bottom left corner)
+    red, green, blue = optional_arcade.arcade.get_image(0, 0, window.width, window.height).convert("RGB").getpixel(box)
+    assert min(red, green, blue) >= 20 and max(red, green, blue) <= 40, (red, green, blue)  # (dark grey on black)
