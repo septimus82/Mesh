@@ -118,7 +118,8 @@ def test_an_asset_being_placed_shows_under_the_mouse(editor_window: Any, tmp_pat
     after = _frame(window)
     drawn = [after[i:i + 3] for i in range(0, len(after), 4) if after[i:i + 3] != before[i:i + 3]]
     if picture.endswith("ghost.png"):
-        assert len(drawn) == 64 * 64 and all(green > red for red, green, _blue in drawn)  # (dark: the room is unlit)
+        # (dark: the room is unlit; on a small desktop a side panel can cover an edge of it)
+        assert 64 * 32 <= len(drawn) <= 64 * 64 and all(green > red for red, green, _blue in drawn)
     else:
         assert 0 < len(drawn) < 32 * 32 and all(red > green for red, green, _blue in drawn)  # (an outline)
 
