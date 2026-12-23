@@ -107,7 +107,10 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
             authored_entity_index = _find_authored_entity_index_for_sprite(
                 entity_data, authored_entity_by_key, updated_entity_indexes | reserved
             )
-        current_data = copy.deepcopy(entities[authored_entity_index]) if authored_entity_index is not None else {}
+        # An entry only a save carries is this object's own, or that of one gone whose id it uses: written from the object
+        # alone, or a chest spawned under a defeated monster's id would come back as the monster.
+        merges = authored_entity_index is not None and authored_entity_index not in from_save_only
+        current_data = copy.deepcopy(entities[authored_entity_index]) if merges else {}
         _merge_authored_entity_fields(current_data, entity_data)
 
         # Update core transform properties

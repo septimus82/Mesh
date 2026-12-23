@@ -167,6 +167,47 @@ def test_a_spawned_object_never_takes_the_place_of_a_room_object_of_its_kind(pla
             assert crabs_and_potions() == sorted(expected, key=str), (monster, round_)
 
 
+def test_a_different_object_under_a_used_id_or_name_comes_back_as_itself(play: Play) -> None:  # noqa: F811
+    """A monster defeated after a load, then another kind of object spawned under its id: it came back as the monster. The
+    same for objects without an id that share a name: the second had the first one's picture."""
+    picture = next((play.root / "assets/sprites").rglob("*.png")).relative_to(play.root).as_posix()
+    old = {"name": "Old man", "sprite": PICTURE, "behaviours": ["Dialogue"], "dialogue_lines": ["I was here first."]}
+    chest = {"name": "Chest", "sprite": picture, "tag": "chest", "dialogue_lines": ["Creak."]}
+    loot, other = {"name": "Loot", "sprite": PICTURE}, {"name": "Loot", "sprite": picture}
+    cases = [({"id": "m", "prefab_id": "crab"}, {"id": "m", **chest}), ({"id": "m", **old}, {"id": "m", "prefab_id": "crab"}),
+             ({"id": "m", **old}, {"id": "m", **chest}), (loot, other)]
+
+    def there(kind: dict[str, Any]) -> list[Any]:
+        name = "Crab" if "prefab_id" in kind else kind["name"]
+        return [s for s in play.sc.all_sprites if getattr(s, "mesh_name", None) == name and s.center_x == 240.0]
+
+    for first, second in cases:
+        _new_game(play)
+        for kind in (first, second):
+            for sprite in there(first) if kind is second else ():
+                sprite.remove_from_sprite_lists()
+            made = play.sc.create_sprite({"x": 240.0, "y": 60.0, "layer": "entities", **kind})
+            play.sc.add_sprite_to_layer(made, "entities")
+            for round_ in range(3):
+                play.slot("slot_1")
+                _load(play, "slot_1")
+                (sprite,) = there(kind)
+                data = sprite.mesh_entity_data
+                assert {k: data.get(k) for k in kind if k != "behaviours"} == {
+                    k: v for k, v in kind.items() if k != "behaviours"}, (first, second, round_)
+                assert ("dialogue_lines" in kind) == bool(data.get("dialogue_lines")), (first, second, round_)
+
+
+def test_of_several_objects_with_one_id_as_many_are_the_rooms_as_its_file_has() -> None:
+    from engine.scene_runtime.room_memory import id_counts
+    from engine.scene_runtime.saved_world import carried
+
+    assert id_counts([{"id": "x"}, {"id": "y"}, {"id": "x"}, {"name": "no id"}]) == {"x": 2, "y": 1}
+    entities = [{"id": "x", "n": 0}, {"id": "y"}, {"id": "x", "n": 1}, {"id": "x", "n": 2}, {"id": "spawned"}]
+    assert carried(entities, {}, {"x": 2, "y": 1}) == {3, 4}
+    assert carried(entities, {}, {"x": 1, "y": 1}) == {2, 3, 4}
+
+
 def test_a_defeated_spawned_object_stays_gone_and_a_new_one_with_its_id_stays(play: Play, request: Any) -> None:  # noqa: F811
     """Defeated after a load, a spawned object doesn't come back at a later one: a plain object, a monster whose prefab
     respawns (the room's own do, one spawned in play isn't the room's), and a second object with a room object's id. Its
