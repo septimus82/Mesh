@@ -1,9 +1,10 @@
-"""Parts of the legacy editor that called arcade names the installed arcade lacks, in a real (hidden) window.
+"""Places that called arcade names the installed arcade lacks, in a real (hidden) window.
 
 The key-binding panel: opening it made every frame raise (a five-part colour), almost any key pressed in it raised too
 (``arcade.key`` has ``DELETE``, not ``Delete``), and so did the key of a new shortcut (``arcade.key`` has no
 ``symbol_string``). The hint beside the mouse: its text had no box behind it (``arcade`` has no ``draw_rectangle_filled``;
-the error was swallowed).
+the error was swallowed). Placing an asset: every frame raised. And the settings screen named keys by number.
+``test_engine_arcade_names_exist.py`` keeps such names out of the engine.
 """
 
 from __future__ import annotations
@@ -101,3 +102,27 @@ def test_the_hint_beside_the_mouse_has_its_box(editor_window: Any, monkeypatch: 
     box = int(x + hint.HINT_OFFSET_X) + 2, window.height - int(y + hint.HINT_OFFSET_Y) - 2  # (its bottom left corner)
     red, green, blue = optional_arcade.arcade.get_image(0, 0, window.width, window.height).convert("RGB").getpixel(box)
     assert min(red, green, blue) >= 20 and max(red, green, blue) <= 40, (red, green, blue)  # (dark grey on black)
+
+
+@pytest.mark.parametrize("picture", ["assets/ghost.png", "assets/not_there.png"])
+def test_an_asset_being_placed_shows_under_the_mouse(editor_window: Any, tmp_path: Path, picture: str) -> None:
+    """A half-transparent copy of the picture; a red square when it can't be loaded."""
+    from PIL import Image
+
+    window, editor = editor_window, editor_window.editor_controller
+    Image.new("RGBA", (64, 64), (0, 255, 0, 255)).save(tmp_path / "assets/ghost.png")
+    _press(window, optional_arcade.arcade.key.F4)
+    window._mouse_x, window._mouse_y = 640, 360
+    before = _frame(window)
+    editor.asset_place_active, editor.asset_place_path = True, picture  # (as picking it in the asset browser does)
+    after = _frame(window)
+    drawn = [after[i:i + 3] for i in range(0, len(after), 4) if after[i:i + 3] != before[i:i + 3]]
+    if picture.endswith("ghost.png"):
+        assert len(drawn) == 64 * 64 and all(green > red for red, green, _blue in drawn)  # (dark: the room is unlit)
+    else:
+        assert 0 < len(drawn) < 32 * 32 and all(red > green for red, green, _blue in drawn)  # (an outline)
+
+
+def test_the_settings_screen_names_its_keys(editor_window: Any) -> None:
+    lines = editor_window.settings_overlay.get_lines()
+    assert any(line.endswith("move_up: W") for line in lines), lines
