@@ -11,7 +11,8 @@ def test_console_allows_mesh_shadows_trace_assignment(monkeypatch) -> None:
         def log(self, message: str) -> None:
             self.lines.append(message)
 
-    monkeypatch.delenv("MESH_SHADOWS_TRACE", raising=False)
+    monkeypatch.setenv("MESH_SHADOWS_TRACE", "")  # (set first: put back after even when it was absent before)
+    monkeypatch.delenv("MESH_SHADOWS_TRACE")
     console = _Console()
     ok = dispatch_command(console, "mesh_shadows_trace=1", [])
     assert ok is True

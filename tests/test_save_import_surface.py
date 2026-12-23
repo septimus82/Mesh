@@ -3,7 +3,8 @@ from __future__ import annotations
 import builtins
 import importlib
 import os
-import sys
+
+from tests._fresh_import import modules_put_back
 
 
 def test_importing_save_modules_has_no_side_effects_and_exports_surface(monkeypatch) -> None:
@@ -29,21 +30,11 @@ def test_importing_save_modules_has_no_side_effects_and_exports_surface(monkeypa
         "engine.savegame",
         "engine.save_manager",
     ]
-    saved_modules = {name: sys.modules.get(name) for name in module_names}
-    try:
-        for name in module_names:
-            sys.modules.pop(name, None)
-
+    with modules_put_back(module_names):
         with suppress_stdout() as buf:
             savegame = importlib.import_module("engine.savegame")
             savemgr = importlib.import_module("engine.save_manager")
             save_rt = importlib.import_module("engine.save_runtime")
-    finally:
-        for name in module_names:
-            sys.modules.pop(name, None)
-        for name, module in saved_modules.items():
-            if module is not None:
-                sys.modules[name] = module
 
     assert buf.getvalue() == ""
     assert hasattr(savegame, "save_quick_snapshot")
