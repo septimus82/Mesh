@@ -35,9 +35,6 @@ class _StubSceneController:
     def ensure_entity_data_dict(self, sprite: _StubSprite) -> dict[str, Any]:
         return sprite.mesh_entity_data
 
-    def _ensure_behaviour_config_root(self, entity_data: dict[str, Any]) -> dict[str, Any]:
-        return entity_data.setdefault("behaviour_config", {})
-
 
 def test_inspector_param_order_is_sorted_deterministically(monkeypatch) -> None:
     monkeypatch.setattr(editor_module, "PREFAB_PALETTE", [])
