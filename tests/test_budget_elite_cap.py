@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-from engine.scene_controller import SceneController
+from engine.scene_controller_core import SceneController
 
 
 class TestBudgetEliteCap(unittest.TestCase):

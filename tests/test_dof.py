@@ -73,7 +73,7 @@ def test_software_renderers_are_named_and_hardware_is_not() -> None:
 
 # ---------------------------------------------------------------------- the shader's twins
 def test_depth_linearises_as_the_renderer_s_own_camera_projects_it() -> None:
-    from engine.hd2d.renderer import Camera
+    from engine.hd2d.camera import Camera
 
     for ortho in (False, True):
         cam = Camera(30.0, 12.0, 53.5, ortho)
@@ -117,7 +117,8 @@ def test_the_sharp_band_covers_the_followed_character_s_own_depth() -> None:
 
 
 def test_the_renderer_focuses_on_the_followed_character_not_the_camera_distance() -> None:
-    from engine.hd2d.renderer import Camera, Hd2dRenderer
+    from engine.hd2d.camera import Camera
+    from engine.hd2d.renderer import Hd2dRenderer
 
     sprite = SimpleNamespace(mesh_tag="player", center_x=320.0, bottom=96.0, height=48.0, width=32.0)
     cam = Camera(30.0, 12.0, 53.5, False)

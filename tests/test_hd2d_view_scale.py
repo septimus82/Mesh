@@ -13,18 +13,18 @@ from typing import Any
 import pytest
 
 import engine.project_ops as ops
-from engine.hd2d.dof import DepthOfField, blur_radius
-from engine.hd2d.renderer import (
+from engine.hd2d.camera import (
     HORIZON_MARGIN,
     VIEW_SCALE_LINES,
     Camera,
-    Hd2dRenderer,
     body_corners,
     fit_view,
     keep_shown,
     room_fit_fov,
     window_fov,
 )
+from engine.hd2d.dof import DepthOfField, blur_radius
+from engine.hd2d.renderer import Hd2dRenderer
 from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d
 
 pytestmark = pytest.mark.fast

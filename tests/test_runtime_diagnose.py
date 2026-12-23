@@ -30,7 +30,7 @@ import pytest
 import engine.optional_arcade as optional_arcade
 from engine import interaction, runtime_diagnose
 from engine.config import EngineConfig
-from engine.editor.live_session_bridge import read_live_session_file
+from engine.live_session_bridge import read_live_session_file
 from engine.mcp_server import tools
 from engine.project_scaffold import create_project
 from engine.studio_ai import StudioAIHost

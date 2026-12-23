@@ -46,7 +46,7 @@ POTIONS = [{"item_id": "healing_potion", "price": 5, "quantity": 3}]
 
 def _edit(root: Path, *changes: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
     """Edits to the Village through Mesh Studio's project model, saved as Studio saves them."""
-    from engine.editor import project_ownership
+    from engine import project_ownership
     from engine.studio_project import Project
 
     world = json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"]

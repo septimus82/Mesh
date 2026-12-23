@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 
 import engine.optional_arcade as optional_arcade
-from engine.hd2d.settings import PIXELS_PER_METRE as M
+from engine.hd2d.placement import PIXELS_PER_METRE as M
 from engine.scene_runtime.spawn import arrive
 from tests._real_game import HALL, RealGame, author, new_project, real_game
 

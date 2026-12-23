@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from engine.behaviours.scene_transition import SceneTransition
-from engine.hd2d.settings import PIXELS_PER_METRE as M
+from engine.hd2d.placement import PIXELS_PER_METRE as M
 
 pytestmark = pytest.mark.fast
 

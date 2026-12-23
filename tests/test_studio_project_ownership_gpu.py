@@ -15,9 +15,8 @@ from typing import Any
 
 import pytest
 
-from engine import authoring_session, optional_arcade
-from engine.editor import project_ownership
-from engine.editor.live_session_bridge import session_file_path
+from engine import authoring_session, optional_arcade, project_ownership
+from engine.live_session_bridge import session_file_path
 from engine.project_scaffold import create_project
 from tests.test_studio_project_ownership import ADD_SEXTON, REPO, ROOM, StudioProcess, _files, _on_disk
 

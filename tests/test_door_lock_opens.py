@@ -35,7 +35,7 @@ def _author(root: Path) -> None:
     """East of the player on its row: a solid gate locked until "gate_open", with the Button that sends it just before
     the gate. On a row of its own further south: a solid door that starts unlocked (its open picture's file missing)."""
     from engine import project_ops as ops
-    from engine.editor import project_ownership
+    from engine import project_ownership
     from engine.studio_project import Project
     from mesh_cli.main import main as mesh
 

@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from engine.editor.live_session_bridge import (
+from engine.live_session_bridge import (
     EditorLiveSessionBridge,
     LiveSessionInfo,
     session_file_path,

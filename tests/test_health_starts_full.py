@@ -43,7 +43,7 @@ def _mesh(argv: list[str]) -> tuple[int, str]:
 def _author(root: Path) -> None:
     """A "Health 50" enemy by each tool, the player given Health and Combat in Studio, and hand-written configs."""
     from engine import project_ops as ops
-    from engine.editor import project_ownership
+    from engine import project_ownership
     from engine.mcp_server import tools
     from engine.studio_project import Project
 

@@ -133,7 +133,7 @@ def test_hd2d_first_frame_and_game_over_and_subscribe_once() -> None:
 
 
 def test_overlay_survives_the_scene_ui_rebuild_in_order(monkeypatch: pytest.MonkeyPatch) -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
     from engine.ui import PERSISTENT_UI_ATTRS
     from engine.ui_controller import UIController
 

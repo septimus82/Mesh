@@ -11,7 +11,8 @@ import pytest
 
 from engine import minimap as mm
 from engine.hd2d.glb import Collider, Model
-from engine.hd2d.settings import PIXELS_PER_METRE, parse_hd2d
+from engine.hd2d.placement import PIXELS_PER_METRE
+from engine.hd2d.settings import parse_hd2d
 from engine.hd2d.world import World
 from engine.pathfinding import NavGrid
 from engine.ui_overlays.minimap import MinimapOverlay

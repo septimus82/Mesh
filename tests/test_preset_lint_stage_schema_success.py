@@ -1,7 +1,7 @@
 import json
 
 from engine.config import load_config
-from engine.tooling import preset_commands
+from engine.tooling import preset_policy
 
 
 def test_preset_lint_stage_schema_success_is_stable(tmp_path, monkeypatch):
@@ -28,8 +28,8 @@ def test_preset_lint_stage_schema_success_is_stable(tmp_path, monkeypatch):
 
     config = load_config()
 
-    stage1 = preset_commands.build_preset_lint_stage_result(config)
-    stage2 = preset_commands.build_preset_lint_stage_result(config)
+    stage1 = preset_policy.build_preset_lint_stage_result(config)
+    stage2 = preset_policy.build_preset_lint_stage_result(config)
 
     for stage in (stage1, stage2):
         assert set(["version", "ok", "stage", "policy", "issues", "presets_checked"]).issubset(stage.keys())

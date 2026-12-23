@@ -14,7 +14,7 @@ class _DeterministicRng:
 
 @patch("engine.scene_controller_core.get_prefab_manager")
 def test_mini_boss_separate_cap_does_not_consume_elite_cap(mock_pm) -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     window = MagicMock()
     window.engine_config.encounter_budget_profiles = {"normal": 1.0}
@@ -66,7 +66,7 @@ def test_mini_boss_separate_cap_does_not_consume_elite_cap(mock_pm) -> None:
 
 @patch("engine.scene_controller_core.get_prefab_manager")
 def test_allow_mini_bosses_false_blocks_only_mini_boss(mock_pm) -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     window = MagicMock()
     window.engine_config.encounter_budget_profiles = {"normal": 1.0}

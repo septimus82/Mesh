@@ -24,7 +24,7 @@ from typing import Any
 
 import pytest
 
-from engine.hd2d.settings import PIXELS_PER_METRE as M
+from engine.hd2d.placement import PIXELS_PER_METRE as M
 from engine.hd2d.world import World, door_level, same_level
 from mesh_net import protocol as wire
 from mesh_net.scene_room import Body, Unsupported, disposable_project

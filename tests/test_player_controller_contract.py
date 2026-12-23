@@ -156,7 +156,7 @@ def test_player_controller_publishes_velocity_for_animators() -> None:
 
 @pytest.mark.integration
 def test_player_controller_does_not_double_move_in_runtime_movement_stage() -> None:
-    from engine.scene_controller import SceneController
+    from engine.scene_controller_core import SceneController
 
     class RuntimeSprite(SimpleNamespace):
         def update(self) -> None:

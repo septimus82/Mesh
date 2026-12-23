@@ -97,7 +97,7 @@ def _measure(root: Path, scene: str) -> dict[tuple[int, int], dict[str, Any]]:
 
 
 def test_a_window_scaled_room_shows_more_world_at_the_same_pixel_density(project: tuple[Path, dict[str, str]]) -> None:
-    from engine.hd2d.renderer import window_fov
+    from engine.hd2d.camera import window_fov
 
     root, scenes = project
     run = _measure(root, scenes["window"])
@@ -127,7 +127,7 @@ def test_studios_camera_never_changes_the_game_cameras_lens(project: tuple[Path,
     passed in as it was."""
     from hd2d_demo import HiddenGame
 
-    from engine.hd2d.renderer import Camera, window_fov
+    from engine.hd2d.camera import Camera, window_fov
 
     root, scenes = project
     game = HiddenGame(root, size=(1280, 720))
