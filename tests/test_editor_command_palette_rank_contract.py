@@ -1,8 +1,8 @@
 """Contract tests for editor command palette ranking with focus."""
 from __future__ import annotations
 
+from engine.editor.editor_commands_registry import Command, filter_commands
 from engine.editor.editor_focus_model import FOCUS_PROJECT_EXPLORER
-from engine.editor_commands import Command, filter_commands
 
 
 def _noop(_w) -> None:
