@@ -1,8 +1,12 @@
-"""Shared settings row definitions used by multiple menu overlays."""
+"""What the title and pause menus share of their settings page: the rows, their choices, and keeping what was chosen."""
 
 from __future__ import annotations
 
 from typing import Any
+
+from ..runtime_settings import ensure_runtime_settings
+from ..runtime_settings_storage import save_runtime_settings
+from ..ui_element import UIElement
 
 SETTINGS_ROWS: tuple[tuple[str, str, str], ...] = (
     ("music_volume", "Music Volume", "slider"),
@@ -99,3 +103,14 @@ def _toast_once(window: Any, key: str) -> None:
     if callable(showing) and text in showing():
         return
     enqueue(text, seconds=2.0)
+
+
+class SettingsMenu(UIElement):
+    """A menu with a settings page."""
+
+    def _runtime_settings(self) -> Any:
+        return ensure_runtime_settings(self.window)
+
+    def _save_runtime_settings(self) -> None:
+        saved = save_runtime_settings(getattr(self.window, "runtime_settings_path", None), self._runtime_settings())
+        (toast_settings_saved if saved else toast_settings_not_saved)(self.window)

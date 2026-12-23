@@ -10,10 +10,10 @@ from engine.logging_tools import get_logger
 from engine.window_pause import set_paused
 
 from ..text_draw import TextCache, draw_text_cached
-from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
+from ..ui_element import _draw_rectangle_filled, _draw_tb_rectangle_outline, ask_about_unsaved_edits
 from ..ui_theme import UiStyle
 from . import game_theme
-from ._settings_data import SETTINGS_ROWS, choice_text, cycle_choice, settings_rows, toast_settings_not_saved, toast_settings_saved
+from ._settings_data import SETTINGS_ROWS, SettingsMenu, choice_text, cycle_choice, settings_rows
 from .widgets import Button, DrawInstruction, Label, Padding, Panel, Rect, ScrollList, Slider, Toggle, VStack
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -79,7 +79,7 @@ class PauseMenuLayout:
         return tuple(target.action_id for target in self.hit_targets)
 
 
-class PauseMenu(UIElement):
+class PauseMenu(SettingsMenu):
     """Menu displayed when the game is paused."""
 
     _SETTINGS_ROWS = SETTINGS_ROWS
@@ -142,11 +142,6 @@ class PauseMenu(UIElement):
         if audio is not None:
             audio.play_sound(path)
 
-    def _runtime_settings(self):
-        from ..runtime_settings import ensure_runtime_settings  # noqa: PLC0415
-
-        return ensure_runtime_settings(self.window)
-
     def _apply_runtime_settings(self) -> None:
         settings = self._runtime_settings()
         settings.apply(self.window)
@@ -154,17 +149,6 @@ class PauseMenu(UIElement):
         if callable(saver):
             saver()
         self._invalidate_layout()
-
-    def _save_runtime_settings(self) -> None:
-        from ..runtime_settings_storage import save_runtime_settings  # noqa: PLC0415
-
-        path = getattr(self.window, "runtime_settings_path", None)
-        settings = self._runtime_settings()
-        saved = save_runtime_settings(path, settings)
-        if saved:
-            toast_settings_saved(self.window)
-        else:
-            toast_settings_not_saved(self.window)
 
     def _window_size(self) -> tuple[int, int]:
         return (int(self.window.width or 800), int(self.window.height or 600))
@@ -775,22 +759,12 @@ class PauseMenu(UIElement):
     def _load_slot(self, slot_name: str) -> bool:
         from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
 
-        if self._confirm_unsaved_action("Load Game", lambda: continue_game(self.window.save_manager, slot_name)):
+        if ask_about_unsaved_edits(self.window, "Load Game", lambda: continue_game(self.window.save_manager, slot_name)):
             return True
         continue_game(self.window.save_manager, slot_name)
         set_paused(self.window, False, "pause menu resume")
         self.visible = False
         return True
-
-    def _confirm_unsaved_action(self, reason: str, action: Any) -> bool:
-        editor = getattr(self.window, "editor_controller", None)
-        if editor is None or not getattr(editor, "active", False):
-            return False
-        blocker = getattr(editor, "confirm_unsaved_changes", None)
-        if callable(blocker):
-            blocked = blocker(reason, action)
-            return isinstance(blocked, bool) and blocked
-        return False
 
     def _adjust_setting(self, delta: float) -> bool:
         key, _label, kind = self._SETTINGS_ROWS[self._settings_index]

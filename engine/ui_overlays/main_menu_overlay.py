@@ -14,8 +14,8 @@ from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
 from engine.window_pause import set_paused
 
-from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
-from ._settings_data import choice_text, cycle_choice, settings_rows, toast_settings_not_saved, toast_settings_saved
+from ..ui_element import _draw_rectangle_filled, _draw_tb_rectangle_outline, ask_about_unsaved_edits
+from ._settings_data import SettingsMenu, choice_text, cycle_choice, settings_rows
 from .common import truncate_text_to_width
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -145,7 +145,7 @@ def get_menu_legend(input_source: str) -> str:
     return "Enter Select  Esc Back  Up/Down Navigate"
 
 
-class MainMenuOverlay(UIElement):
+class MainMenuOverlay(SettingsMenu):
     def __init__(self, window: "GameWindow") -> None:
         super().__init__(window)
         self.visible = False
@@ -673,7 +673,7 @@ class MainMenuOverlay(UIElement):
         from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
 
         try:
-            if self._confirm_unsaved_action("Load Game", lambda: continue_game(manager, slot)):
+            if ask_about_unsaved_edits(self.window, "Load Game", lambda: continue_game(manager, slot)):
                 return
             loaded = continue_game(manager, slot)
         except Exception as exc:
@@ -687,19 +687,9 @@ class MainMenuOverlay(UIElement):
         self._continue_found, self._cache_valid = False, False
 
     def _handle_start_game(self) -> None:
-        if self._confirm_unsaved_action("Start Game", self._handle_start_game_impl):
+        if ask_about_unsaved_edits(self.window, "Start Game", self._handle_start_game_impl):
             return
         self._handle_start_game_impl()
-
-    def _confirm_unsaved_action(self, reason: str, action) -> bool:
-        editor = getattr(self.window, "editor_controller", None)
-        if editor is None or not getattr(editor, "active", False):
-            return False
-        blocker = getattr(editor, "confirm_unsaved_changes", None)
-        if callable(blocker):
-            blocked = blocker(reason, action)
-            return isinstance(blocked, bool) and blocked
-        return False
 
     def _handle_start_game_impl(self) -> None:
         from ..game_runtime.scene_flow import new_game  # noqa: PLC0415
@@ -1188,28 +1178,12 @@ class MainMenuOverlay(UIElement):
             if callable(enqueue):
                 enqueue(f"Preview Failed: {e}", seconds=4.0)
 
-    def _runtime_settings(self):
-        from ..runtime_settings import ensure_runtime_settings  # noqa: PLC0415
-
-        return ensure_runtime_settings(self.window)
-
     def _apply_runtime_settings(self) -> None:
         settings = self._runtime_settings()
         settings.apply(self.window)
         saver = getattr(self, "_save_runtime_settings", None)
         if callable(saver):
             saver()
-
-    def _save_runtime_settings(self) -> None:
-        from ..runtime_settings_storage import save_runtime_settings  # noqa: PLC0415
-
-        path = self.window.runtime_settings_path
-        settings = self._runtime_settings()
-        saved = save_runtime_settings(path, settings)
-        if saved:
-            toast_settings_saved(self.window)
-        else:
-            toast_settings_not_saved(self.window)
 
     def _handle_settings_action(self, action: str, *, large_step: bool = False) -> bool:
         action = str(action)

@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
-from ..pathfinding import NavGrid
 from .base import Behaviour, ParamDef
 from .chase_target import ChaseTargetBehaviour
 from .registry import register_behaviour
-from .utils import chased_id, scene_sprites
+from .utils import chased_id, path_grid, scene_sprites
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -165,23 +164,6 @@ class PatrolChaseBehaviour(Behaviour):
                 continue
         return points
 
-    def _get_nav_grid(self) -> NavGrid | None:
-        scene = self.window.scene_controller
-        getter = getattr(scene, "get_nav_grid", None) if scene is not None else None
-        if callable(getter):
-            grid = getter()
-            if isinstance(grid, NavGrid):
-                return grid
-            if (
-                callable(getattr(grid, "world_to_tile", None))
-                and callable(getattr(grid, "tile_to_world_center", None))
-                and callable(getattr(grid, "find_path", None))
-                and callable(getattr(grid, "has_line_of_sight", None))
-                and callable(getattr(grid, "is_walkable", None))
-            ):
-                return cast(NavGrid, grid)
-        return None
-
     def _ensure_waypoints(self) -> None:
         if self._waypoints:
             return
@@ -225,7 +207,7 @@ class PatrolChaseBehaviour(Behaviour):
             self._tick_patrol_motion(dt)
             return
 
-        grid = self._get_nav_grid()
+        grid = path_grid(self.window)
         if grid is None:
             self._tick_patrol_motion(dt)
             return
