@@ -7,7 +7,7 @@ import pytest
 from engine.editor import command_palette_rank_model as rank_model
 from engine.editor.command_palette_rank_model import score_command
 from engine.editor.editor_command_palette_controller import activate
-from engine.editor_commands import Command, filter_commands
+from engine.editor.editor_commands_registry import Command, filter_commands
 
 pytestmark = pytest.mark.fast
 
@@ -93,9 +93,9 @@ def test_palette_activation_records_selected_command(monkeypatch: pytest.MonkeyP
         panels=SimpleNamespace(close_command_palette=lambda: None),
     )
 
-    monkeypatch.setattr("engine.editor_commands.get_all_commands", lambda _window: commands)
-    monkeypatch.setattr("engine.editor_commands.filter_commands", lambda commands, _query, focus_target=None: list(commands))
-    monkeypatch.setattr("engine.editor_commands.get_palette_focus_target", lambda _editor: None)
+    monkeypatch.setattr("engine.editor.editor_commands_registry.get_all_commands", lambda _window: commands)
+    monkeypatch.setattr("engine.editor.editor_commands_registry.filter_commands", lambda commands, _query, focus_target=None: list(commands))
+    monkeypatch.setattr("engine.editor.editor_commands_registry.get_palette_focus_target", lambda _editor: None)
 
     assert activate(editor) is True
     assert calls == ["beta"]
