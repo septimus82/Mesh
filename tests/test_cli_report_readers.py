@@ -8,13 +8,23 @@ from pathlib import Path
 
 import pytest
 
-from mesh_cli import artifact_io, artifacts_diff, release_notes, release_preflight, trends_report, trends_update, verify_report
+from mesh_cli import (
+    artifact_io,
+    artifacts_diff,
+    debug_report,
+    health_report,
+    release_notes,
+    release_preflight,
+    trends_report,
+    trends_update,
+    verify_report,
+)
 
 pytestmark = [pytest.mark.fast]
 
 
 def test_every_report_uses_it() -> None:
-    for module in (release_notes, trends_report, trends_update, artifacts_diff, verify_report):
+    for module in (release_notes, trends_report, trends_update, artifacts_diff, verify_report, debug_report, health_report):
         assert module._safe_read_json is artifact_io._safe_read_json
     for module in (release_preflight, trends_update):
         assert module._safe_read_toml is artifact_io._safe_read_toml
@@ -44,3 +54,14 @@ def test_it_reads_an_object_and_a_table(tmp_path: Path) -> None:
     assert artifact_io._safe_read_json(tmp_path / "a.json") == {"ok": True}
     assert artifact_io._safe_read_toml(tmp_path / "a.toml") == {"project": {"version": "1"}}
     assert artifact_io._safe_read_toml(tmp_path / "bad.toml") is None
+
+
+def test_every_report_reads_a_file_as_the_game_does(tmp_path: Path) -> None:
+    """A BOM is read past; a file that isn't UTF-8 is no data, where some reports crashed and others found nothing."""
+    (tmp_path / "bom.json").write_bytes(b'\xef\xbb\xbf{"ok": true}')
+    (tmp_path / "latin.json").write_bytes(b'{"ok": "\xe9"}')
+    (tmp_path / "latin.toml").write_bytes(b'version = "\xe9"')
+    for module in (release_notes, trends_report, trends_update, artifacts_diff, verify_report, debug_report, health_report):
+        assert module._safe_read_json(tmp_path / "bom.json") == {"ok": True}, module.__name__
+        assert module._safe_read_json(tmp_path / "latin.json") is None, module.__name__
+    assert artifact_io._safe_read_toml(tmp_path / "latin.toml") is None
