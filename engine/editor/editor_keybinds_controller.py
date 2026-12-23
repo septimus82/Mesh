@@ -21,6 +21,7 @@ from engine.editor.keybinds_ui_model import (
     update_recording_preview,
 )
 from engine.editor.persistence_utils import write_atomic_utf8
+from engine.input_runtime.bindings import key_code_to_name
 from engine.repo_root import get_repo_root
 from engine.ui_overlays.widget_overlay_helpers import (
     apply_backspace,
@@ -183,7 +184,7 @@ class EditorKeybindsController:
             )
 
             # Build string representation for preview
-            k_name = str(optional_arcade.arcade.key.symbol_string(key)).replace("KEY_", "")
+            k_name = key_code_to_name(key).replace("KEY_", "")
 
             mod_str = ""
             parts = []
@@ -276,10 +277,6 @@ class EditorKeybindsController:
                 return True
             self.unbind_selected()
             return True
-        if key == optional_arcade.arcade.key.Delete: # Case sensitivity? usually DELETE
-            self.reset_selected()
-            return True
-        # Match DELETE as well just in case
         if key == optional_arcade.arcade.key.DELETE:
             self.reset_selected()
             return True

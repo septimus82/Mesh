@@ -1,0 +1,88 @@
+"""The legacy editor's key-binding panel opens, draws and takes every key, in a real (hidden) window.
+
+Opening it made every frame raise (a five-part colour), almost any key pressed in it raised too (``arcade.key`` has
+``DELETE``, not ``Delete``), and so did the key of a new shortcut (``arcade.key`` has no ``symbol_string``).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Iterator
+
+import pytest
+
+import engine.optional_arcade as optional_arcade
+from tests._game_window_live import dispose_game_window
+from tests.test_legacy_editor_gate_real_window import _window
+
+pytestmark = [pytest.mark.integration,
+              pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)"),
+              pytest.mark.filterwarnings("ignore:.*draw_text is an extremely slow function.*")]  # (as main.py does)
+
+
+@pytest.fixture()
+def editor_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    monkeypatch.delenv("MESH_LEGACY_EDITOR", raising=False)
+    window = _window(tmp_path, monkeypatch, "editor", tour_completed=True)  # (the first-launch tour takes Enter, Escape)
+    try:
+        window.set_size(1280, 720)  # (the editor's side panels don't fit the helper's small window)
+        window.dispatch_event("on_resize", 1280, 720)
+        yield window
+    finally:
+        dispose_game_window(window)
+
+
+def _press(window: Any, key: int) -> None:
+    window.dispatch_event("on_key_press", key, 0)
+    window.dispatch_event("on_key_release", key, 0)
+
+
+def _frame(window: Any) -> bytes:
+    window.on_update(1 / 60)
+    window.switch_to()
+    window.on_draw()
+    return bytes(optional_arcade.arcade.get_image(0, 0, window.width, window.height).tobytes())
+
+
+def test_the_key_binding_panel_draws_and_takes_every_key(editor_window: Any) -> None:
+    from engine.editor.editor_commands_registry import run_command
+
+    window, keys = editor_window, optional_arcade.arcade.key
+    editor, panels = window.editor_controller, window.editor_controller.panels
+    _press(window, keys.F4)
+    assert editor.active
+    before = _frame(window)
+    assert run_command("editor.keybinds.open", window) and panels.is_keybinds_visible()
+    assert _frame(window) != before, "the open panel drew nothing"
+
+    codes = {value: name for name, value in vars(keys).items()
+             if isinstance(value, int) and not name.startswith(("_", "MOD_"))}
+    assert {keys.DELETE, keys.A, keys.F12, keys.UP} <= set(codes)
+    for code, name in sorted(codes.items()):
+        if not editor.active:  # (F4 closes the editor)
+            _press(window, keys.F4)
+        assert editor.active
+        panels.open_keybinds()  # (Escape closes it, Enter starts recording a key: each key meets the open panel)
+        try:
+            _press(window, code)
+            _frame(window)
+        except Exception as exc:
+            pytest.fail(f"{name} in the open panel: {type(exc).__name__}: {exc}")
+        panels.close_keybinds()
+        _frame(window)  # (a frame with it closed: the next opening starts afresh, on the search box)
+
+
+def test_a_shortcut_can_be_rebound_in_the_panel(editor_window: Any) -> None:
+    window, keys = editor_window, optional_arcade.arcade.key
+    editor = window.editor_controller
+    _press(window, keys.F4)
+    editor.panels.open_keybinds()
+    _frame(window)
+    _press(window, keys.TAB)  # (from the search box to the list)
+    _press(window, keys.ENTER)
+    assert editor.keybinds.state.recording
+    _frame(window)
+    _press(window, keys.K)
+    _frame(window)
+    assert not editor.keybinds.state.recording
+    assert editor.keybinds.visible_rows[0].shortcut_effective == "K"
