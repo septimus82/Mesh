@@ -23,11 +23,6 @@ PIXELS_PER_METRE = 32.0  # px per metre: the room's px coordinates over its metr
 Vec3 = tuple[float, float, float]
 
 
-def matmul(a: list[list[float]], b: list[list[float]]) -> list[list[float]]:
-    """The product of two 4x4 matrices (rows of columns)."""
-    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
-
-
 def placement(x: float, y: float, z: float, rotation_deg: float, scale: float) -> list[list[float]]:
     """A structure's model matrix: scale, turn about the vertical axis, move (metres)."""
     c, s = math.cos(math.radians(rotation_deg)), math.sin(math.radians(rotation_deg))

@@ -12,7 +12,7 @@ from engine.behaviours import utils
 from engine.behaviours.base import param_kind
 from engine.behaviours.monster_zone import MonsterZone, zone_rng
 from engine.geometry_tools import polygon_signed_area
-from engine.hd2d.placement import matmul
+from engine.hd2d.camera import _mul
 from engine.monster import data_load
 
 pytestmark = [pytest.mark.fast]
@@ -117,4 +117,4 @@ def test_the_maths() -> None:
     assert (polygon_signed_area(square), polygon_signed_area(square[::-1]), polygon_signed_area([])) == (4.0, -4.0, 0.0)
     move = [[1.0, 0.0, 0.0, 5.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
     double = [[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 2.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
-    assert matmul(move, double)[0] == [2.0, 0.0, 0.0, 5.0] and matmul(double, move)[0] == [2.0, 0.0, 0.0, 10.0]
+    assert _mul(move, double)[0] == [2.0, 0.0, 0.0, 5.0] and _mul(double, move)[0] == [2.0, 0.0, 0.0, 10.0]

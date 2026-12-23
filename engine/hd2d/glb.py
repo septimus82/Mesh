@@ -34,7 +34,7 @@ from typing import Any
 
 from PIL import Image
 
-from engine.hd2d.placement import matmul
+from engine.hd2d.camera import _mul
 
 GL_NEAREST, GL_CLAMP_TO_EDGE = 9728, 33071
 GL_REPEAT, GL_MIRRORED_REPEAT = 10497, 33648
@@ -471,7 +471,7 @@ def _load_glb(path: str | Path, data: bytes | None = None) -> Model:
         if depth > 64:
             raise reader.fail("node hierarchy too deep (a cycle?)")
         node = doc["nodes"][index]
-        world = matmul(parent, _node_matrix(node))
+        world = _mul(parent, _node_matrix(node))
         kind = (node.get("extras") or {}).get("mesh_collision") if isinstance(node.get("extras"), dict) else None
         if kind is not None and "mesh" in node:
             model.colliders.append(_collider(reader, doc, node, index, world, kind))

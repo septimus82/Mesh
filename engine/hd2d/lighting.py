@@ -34,7 +34,8 @@ import math
 from array import array
 from typing import Any, Callable
 
-from engine.hd2d.placement import matmul, model_space
+from engine.hd2d.camera import _mul
+from engine.hd2d.placement import model_space
 from engine.hd2d.settings import MAX_LIGHTS, MAX_SHADOW_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
 
 POINT_FACE = 512  # px: one face of a lamp's shadow map
@@ -226,7 +227,7 @@ def sun_matrix(direction: tuple[float, float, float], lo: tuple[float, float, fl
     x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
     y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
     near, far = -max(p[2] for p in pts) - 0.5, -min(p[2] for p in pts) + 0.5
-    return matmul(_ortho(x0, x1, y0, y1, max(0.01, near), far), view)
+    return _mul(_ortho(x0, x1, y0, y1, max(0.01, near), far), view)
 
 
 def _node_boxes(model: Any) -> list[tuple[tuple[float, float, float], tuple[float, float, float]]]:
@@ -321,7 +322,7 @@ def _kept_ranges(spans: Any, skip: frozenset[str]) -> list[tuple[int, int]] | No
 
 def face_matrices(lamp: tuple[float, float, float], radius: float) -> list[list[list[float]]]:
     proj = _perspective90(POINT_NEAR, radius)
-    return [matmul(proj, _view(lamp, f, u)) for f, u in FACES]
+    return [_mul(proj, _view(lamp, f, u)) for f, u in FACES]
 
 
 class Lighting:

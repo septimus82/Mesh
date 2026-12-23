@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from typing import Iterable
 
-from engine.hd2d.placement import billboard_cos, matmul
+from engine.hd2d.placement import billboard_cos
 
 
 # ---------------------------------------------------------------------- small linear algebra (column-major out)
@@ -36,6 +36,10 @@ def _look_at(eye: tuple[float, float, float], target: tuple[float, float, float]
     for r in range(3):
         m[r][3] = -sum(m[r][c] * eye[c] for c in range(3))
     return m
+
+
+def _mul(a: list[list[float]], b: list[list[float]]) -> list[list[float]]:
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
 
 
 VIEW_SCALE_LINES = 720  # px: the window height that shows a view_scale "window" room's camera as authored
@@ -134,7 +138,7 @@ class Camera:
             d = [s[i] * self.shake[0] + u[i] * self.shake[1] for i in range(3)]
             eye = (eye[0] + d[0], eye[1] + d[1], eye[2] + d[2])
             target = (target[0] + d[0], target[1] + d[1], target[2] + d[2])
-        return matmul(proj, _look_at(eye, target))
+        return _mul(proj, _look_at(eye, target))
 
 
 KEEP_MARGIN = 0.1  # NDC: the followed character stays this far inside the picture's edges (5% of it each side)
