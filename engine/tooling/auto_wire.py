@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, cast
 
 from engine import json_io
-from engine.paths import get_content_roots, resolve_path
+from engine.paths import resolve_path
+from engine.tooling.room_references import find_file
 from engine.tooling.world_scenes import world_project_roots, world_scene_files
 
 
@@ -36,15 +37,7 @@ class AutoWireController:
 
     def _find(self, ref: str) -> Path:
         """``resolve_path``, counting the files a look-ahead has not written yet as there."""
-        found = resolve_path(ref)
-        path = Path(ref.replace("\\", "/"))
-        if self._ahead is not None and not path.is_absolute():
-            for candidate in (root / path for root in get_content_roots()):  # (the first root that has it wins)
-                if candidate == found and found.exists():
-                    return found
-                if self._ahead(candidate) is not None:
-                    return candidate
-        return found
+        return find_file(ref, self._ahead)
 
     def _read(self, path: Path) -> Optional[Dict[str, Any]]:
         """The JSON at ``path``, or None if there is no file."""

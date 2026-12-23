@@ -17,9 +17,10 @@ def place_meta(data: Dict[str, Any]) -> Dict[str, Any]:
         return data
     inner, top = (data.get("inputs") or {}).get("meta", data["meta"]), data["meta"]
     if inner != top:
-        touches = [meta.get("touches") if isinstance(meta, dict) else meta for meta in (inner, top)]
-        raise ValueError(f"the plan says which files it changes in two places, and they differ: inputs.meta {touches[0]} and "
-                         f"meta {touches[1]}. Keep the one in inputs.meta")
+        said = [meta.get("touches") if isinstance(meta, dict) else meta for meta in (inner, top)]
+        said = [inner, top] if said[0] == said[1] else said  # (only something else differs, such as the notes)
+        raise ValueError("the plan has its safety information in two places, and they differ: inputs.meta "
+                         f"{said[0]} and meta {said[1]}. Keep the right one, in inputs.meta")
     rest = {key: value for key, value in data.items() if key != "meta"}
     return {**rest, "inputs": {"meta": data["meta"], **(data.get("inputs") or {})}}
 

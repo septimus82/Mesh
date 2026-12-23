@@ -15,6 +15,7 @@ from engine.path_norm import normalize_scene_path
 from engine.paths import resolve_path
 from engine.tooling import plan_history, polish, scaffold
 from engine.tooling.plan_types import Action, Plan
+from engine.tooling.room_references import Rooms, changed_meaning
 from engine.tooling.validate_all import UnifiedValidator
 
 BACKUP_DIR = Path(".mesh/plan_backups")
@@ -489,8 +490,8 @@ class PlanExecutor:
         return self._coming(path) is not None or path.exists()
 
     def _look_ahead(self, plan: Plan) -> None:
-        """Refuse an AI-safe plan, before anything is written, that would write a file its ``meta.touches`` doesn't list
-        or replace a room. The plan's own actions run on the real project, at the real paths, with their writes kept in
+        """Refuse an AI-safe plan, before anything is written, that would write a file its ``meta.touches`` doesn't list,
+        replace a room, or change which file a room reference means (``room_references``, after each action). The plan's own actions run on the real project, at the real paths, with their writes kept in
         memory (``_ahead``), where the actions after them read them: so this is what the real run writes, auto-wire's
         rooms too. No action deletes a file."""
         ahead: dict[str, str] = {}
@@ -499,7 +500,17 @@ class PlanExecutor:
         run.current_plan, run._listed, run._ahead = plan, self._listed, ahead
         with contextlib.redirect_stdout(io.StringIO()):
             for action in plan.actions:
+                before = PlanExecutor()
+                before._ahead = dict(ahead)
                 run._run_action(action)
+                made = [name for name in ahead.keys() - before._ahead.keys() if not os.path.lexists(name)]
+                world = action.args.get("world_path") if action.type == "wire_world" else None  # (None: the game's own)
+                if made or world:
+                    why = changed_meaning(Rooms(before._coming, BackupManager._one_name, world),
+                                          Rooms(run._coming, BackupManager._one_name, world), made)
+                    if why:
+                        raise ValueError(f"AI-safe apply refused, nothing was changed: {why}. A plan can't put one room in "
+                                         "another's place: use another name (for a wizard, another --name-prefix or --name)")
         unlisted = sorted(ahead.keys() - (self._listed or set()))
         if unlisted:
             raise ValueError("AI-safe apply refused, nothing was changed: the plan would also write files its "
@@ -762,10 +773,8 @@ class PlanExecutor:
 
     def _create_scene(self, args: Dict[str, Any]):
         path = Path(args["path"])
-        found = resolve_path(args["path"])  # (in another content root, the same reference: the game would load only one)
-        if self._listed is not None and (os.path.lexists(path) or self._there(path) or found.exists()):
-            there = path if os.path.lexists(path) or self._there(path) else found
-            raise FileExistsError(f"the room '{there}' already exists, and an AI-safe plan can't replace it: give the new "
+        if self._listed is not None and (os.path.lexists(path) or self._there(path)):
+            raise FileExistsError(f"the room '{path}' already exists, and an AI-safe plan can't replace it: give the new "
                                   "room another name, or change the one that is there")
         self._track_file(path)
         if self._writer is None:
@@ -854,15 +863,12 @@ class PlanExecutor:
         # Add scene
         if "scenes" not in world:
             world["scenes"] = {}
-        entry = world["scenes"].get(scene_id)
-        if self._listed is None or entry is None:
+        named = world["scenes"].get(scene_id)
+        named = str(named.get("path") or "") if isinstance(named, dict) else ""
+        # (AI-safe: the same room keeps its entry, label and tags too; another room's name is refused, see _look_ahead)
+        if self._listed is None or not named or (
+                BackupManager._one_name(resolve_path(named)) != BackupManager._one_name(resolve_path(scene_path))):
             world["scenes"][scene_id] = {"path": scene_path}
-        else:  # (AI-safe: the same room keeps its entry; another would take its place in the game, the start room's too)
-            named = str((entry.get("path") if isinstance(entry, dict) else entry) or "")
-            if named != scene_path and BackupManager._one_name(resolve_path(named)) != BackupManager._one_name(resolve_path(scene_path)):
-                raise FileExistsError(f"the world '{world_path}' already has a room named '{scene_id}' ({named or 'no file'}), and "
-                                      f"an AI-safe plan can't put '{scene_path}' in its place: use another name (for a wizard, "
-                                      "another --name-prefix or --name)")
 
         # Link
         link_from = args.get("link_from")

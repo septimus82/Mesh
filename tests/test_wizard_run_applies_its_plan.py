@@ -9,7 +9,10 @@ A plan's safety information is in ``inputs.meta``; fix plans used to have it at 
 from __future__ import annotations
 
 import json
+import os
+import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Iterator
 
 import pytest
@@ -86,8 +89,9 @@ WIZARDS: dict[str, tuple[list[str], list[str]]] = {  # (what is asked, the files
 @pytest.mark.parametrize("wizard", WIZARDS)
 def test_a_wizard_applies_exactly_what_its_plan_lists_and_can_be_undone(root: Path, wizard: str) -> None:
     asked, files = WIZARDS[wizard]
-    before = _tree(root)
+    before, meanings = _tree(root), _meanings(root)
     assert _wizard(*asked) == 0
+    assert not _changed_meanings(meanings, _meanings(root))
     plan = _plan(root)
     assert plan["inputs"]["meta"] == {"touches": sorted(files)} and "meta" not in plan
     assert _changed(before, _tree(root)) == set(files)  # (the cave's one-way door is as its maker left it)
@@ -153,7 +157,7 @@ def test_a_wizard_never_takes_over_the_room_a_new_project_starts_in(
     with using_content_roots([path]):
         assert mesh_cli.main(["wizard", *asked, "--into-world", MAIN, "--run"]) == 1
     out = capsys.readouterr().out
-    assert "already has a room named 'start' (packs/core_regions/scenes/start.json)" in out and "--name-prefix" in out
+    assert "'start' means" in out and "start.json in the game now, and would mean scenes" in out and "--name-prefix" in out
     assert _tree(path) == before
 
 
@@ -174,18 +178,22 @@ def test_the_same_room_can_be_wired_again_and_keeps_what_its_entry_says(root: Pa
 
 def test_one_plan_cant_give_two_rooms_one_name(root: Path) -> None:
     before = _tree(root)
-    with pytest.raises(FileExistsError, match="already has a room named 'new'"):
+    with pytest.raises(ValueError, match="'new' means .*hall.json in the game now, and would mean .*cave.json"):
         _ai_safe(_wire("new", HALL), _wire("new", CAVE))
     assert _tree(root) == before
 
 
 def test_names_are_compared_as_the_game_compares_them(root: Path) -> None:
-    """Letter for letter: ``Hall`` is another room than ``hall`` to the game."""
-    from engine.world_controller import WorldController
-
-    _ai_safe(_wire("Hall", CAVE))
-    world = WorldController(json.loads((root / WORLD).read_text(encoding="utf-8")))
-    assert (world.get_scene_path("hall"), world.get_scene_path("Hall")) == (HALL, CAVE)
+    """A world's names letter for letter; a name it doesn't have, as the file system finds ``scenes/<name>.json``."""
+    _ai_safe(_wire("Great", CAVE))
+    _ai_safe(_wire("great", HALL))
+    world = json.loads((root / WORLD).read_text(encoding="utf-8"))["scenes"]
+    assert (world["Great"]["path"], world["great"]["path"]) == (CAVE, HALL)
+    if os.name == "nt":  # (a door that says ``Hall`` finds scenes/hall.json there today)
+        with pytest.raises(ValueError, match="'Hall' means .*hall.json"):
+            _ai_safe(_wire("Hall", CAVE))
+    else:
+        _ai_safe(_wire("Hall", CAVE))
 
 
 def test_without_ai_safe_a_name_can_still_be_pointed_elsewhere(root: Path) -> None:
@@ -202,7 +210,137 @@ def test_a_new_room_never_stands_in_front_of_one_in_another_content_root(root: P
     before = _tree(root)
     with using_content_roots([root / folder for folder in roots]):
         assert _wizard("shrine", "--name", "cave", "--perks", "a") == 1
-    assert "already exists" in capsys.readouterr().out and _tree(root) == before
+    out = capsys.readouterr().out
+    assert "cave' means" in out or "'scenes/cave.json' means" in out
+    assert _tree(root) == before
+
+
+# --------------------------------------------------------------------------------------- THE rule: what a room reference means
+def _meanings(root: Path) -> dict[str, Path | None]:
+    """The file each room reference loads, asked of the game's own room change (``scene_runtime.transitions``): every name
+    in the world, every JSON file as each content root sees it, the bare name of each, every door's target, and the room
+    the game starts in."""
+    from engine.game_runtime.scene_flow import resolve_game_start_scene
+    from engine.paths import get_content_roots, resolve_path
+    from engine.scene_runtime.transitions import _resolve_scene_path
+    from engine.world_controller import WorldController
+
+    world = WorldController(json.loads((root / WORLD).read_text(encoding="utf-8")))
+    game = SimpleNamespace(window=SimpleNamespace(world_controller=world))
+    refs = set(world._scenes)
+    for folder in get_content_roots():
+        for path in (path for path in folder.rglob("*.json") if ".mesh" not in path.parts):
+            refs |= {path.relative_to(folder).as_posix(), path.stem}
+            refs |= set(re.findall(r'"target_scene": "([^"]+)"', path.read_text(encoding="utf-8")))
+
+    def loads(ref: str | None) -> Path | None:
+        path = resolve_path(_resolve_scene_path(game, ref)) if ref else None
+        return path.resolve() if path and path.is_file() else None
+
+    config = SimpleNamespace(**json.loads((root / "config.json").read_text(encoding="utf-8")))
+    return {**{ref: loads(ref) for ref in refs},
+            "(start)": loads(resolve_game_start_scene(engine_config=config, world_controller=world))}
+
+
+def _changed_meanings(before: dict[str, Path | None], after: dict[str, Path | None]) -> set[str]:
+    return {ref for ref, file in before.items() if file is not None and after.get(ref) != file}
+
+
+ROOTS = {"project": ["."], "project, pack": [".", "packs/core"], "two packs, project": ["packs/other", "packs/core", "."]}
+NAMES = ["new", "hall", "great", "scenes/hall.json", "scenes/great.json", "attic"]
+
+
+@pytest.mark.parametrize("roots", ROOTS)
+@pytest.mark.parametrize("folder", ["scenes", "packs/core/scenes"])
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("file", ["new", "hall", "attic", "porch"])
+def test_a_plan_is_refused_exactly_when_a_room_reference_would_change(
+        root: Path, roots: str, folder: str, name: str, file: str) -> None:
+    """Every way a new room can be named and placed, against what the game then finds: no list of known tricks."""
+    (root / "packs/core/scenes").mkdir(parents=True)
+    room = (root / CAVE).read_text(encoding="utf-8")
+    for path in ("scenes/great.json", "packs/core/scenes/attic.json", "scenes/porch.json"):  # (the porch: in no world)
+        (root / path).write_text(room, encoding="utf-8")
+    world = json.loads((root / WORLD).read_text(encoding="utf-8"))
+    world["scenes"] |= {"Great Hall": {"path": "scenes/great.json"}, "loft": {"path": "packs/core/scenes/attic.json"}}
+    (root / WORLD).write_text(json.dumps(world), encoding="utf-8")
+    new = f"{folder}/{file}.json"
+    if (root / new).exists():
+        return  # (a room that is there is never replaced: its own rule)
+    plan = [Action("create_scene", {"path": new, "template": "empty"}, "d"), _wire(name, new)]
+    with using_content_roots([root / part for part in ROOTS[roots]]):
+        tree, before = _tree(root), _meanings(root)
+        try:
+            _ai_safe(*plan)
+            refused = ""
+        except ValueError as error:
+            refused = str(error)
+            assert _tree(root) == tree
+            PlanExecutor().execute(Plan("t", 1, {}, plan))  # (without --ai-safe: what it would have done)
+        changed = _changed_meanings(before, _meanings(root))
+        lost = _meanings(root).get(new) != (root / new).resolve()  # (the new room's own path finds another file)
+    assert bool(refused) == bool(changed or lost), (refused, changed)
+
+
+@pytest.mark.parametrize("names, changes", [({"annex": {"path": "scenes/attic.json"}}, "annex"), ({}, "attic")],
+                         ids=["a world's name", "a bare name"])
+def test_what_changes_is_found_even_when_its_path_is_another_rooms_name(
+        root: Path, names: dict[str, Any], changes: str) -> None:
+    """``scenes/attic.json`` is a name for the hall here, so the path itself means the hall before and after; what is
+    found *by* that path (a name with it, the bare ``attic``) would still change."""
+    (root / "packs/core/scenes").mkdir(parents=True)
+    (root / CAVE).rename(root / "packs/core/scenes/attic.json")
+    world = json.loads((root / WORLD).read_text(encoding="utf-8"))
+    world["scenes"] = {"hall": {"path": HALL}, "scenes/attic.json": {"path": HALL}, **names}
+    (root / WORLD).write_text(json.dumps(world), encoding="utf-8")
+    before = _tree(root)
+    with using_content_roots([root, root / "packs/core"]):
+        with pytest.raises(ValueError, match=f"'{changes}' means .*attic.json"):
+            _ai_safe(Action("create_scene", {"path": "scenes/attic.json", "template": "empty"}, "d"))
+    assert _tree(root) == before
+
+
+def test_a_name_in_another_world_of_the_project_isnt_taken_either(root: Path) -> None:
+    (root / "worlds/second.json").write_text(json.dumps({"scenes": {"attic": {"path": CAVE}}}), encoding="utf-8")
+    before = _tree(root)
+    with pytest.raises(ValueError, match="'attic' means .*cave.json in the game now, and would mean .*hall.json"):
+        _ai_safe(Action("wire_world", {"world_path": "worlds/second.json", "scene_id": "attic", "scene_path": HALL}, "d"))
+    assert _tree(root) == before
+
+
+@pytest.mark.parametrize("ref, loads", [("hall", "a/hall.json"), ("scenes/hall.json", "b.json"), ("cave", "scenes/cave.json"),
+                                        ("attic", "attic"), ("scenes/cave.json", "scenes/cave.json"), (" hall ", "a/hall.json"), ("", "")])
+def test_the_games_room_lookup_is_names_then_bare_names_then_paths(ref: str, loads: str) -> None:
+    from engine.world_controller import room_path
+
+    names = {"hall": "a/hall.json", "scenes/hall.json": "b.json"}
+    assert room_path(ref, names.get, {"scenes/cave.json", "scenes/hall.json"}.__contains__) == loads
+
+
+def test_naming_the_room_a_world_starts_in_never_moves_the_start(root: Path) -> None:
+    """The world names a start room it doesn't have, so the game starts in config.json's: making it would move the start."""
+    world = json.loads((root / WORLD).read_text(encoding="utf-8")) | {"start_scene": "intro"}
+    (root / WORLD).write_text(json.dumps(world), encoding="utf-8")
+    before = _tree(root)
+    with pytest.raises(ValueError, match="the room the game starts in is .*hall.json now, and would be .*intro.json"):
+        _ai_safe(Action("create_scene", {"path": "scenes/intro.json", "template": "empty"}, "d"), _wire("intro", "scenes/intro.json"))
+    assert _tree(root) == before
+
+
+def test_a_room_that_is_edited_is_still_the_same_room(root: Path) -> None:
+    before = _meanings(root)
+    _ai_safe(Action("add_npc", {"scene_path": HALL, "role": "guard"}, "d"), Action("polish_scene", {"path": HALL}, "d"),
+             Action("auto_wire_transitions", {"world_path": WORLD, "scene_ids": ["hall"]}, "d"))
+    assert not _changed_meanings(before, _meanings(root))
+
+
+def test_a_new_packs_quests_never_hide_the_projects(root: Path) -> None:
+    """Not a room, but found the same way: with the pack first, the game would read the pack's quests instead."""
+    (root / "packs/core").mkdir(parents=True)
+    before = _tree(root)
+    with using_content_roots([root / "packs/core", root]):
+        assert _wizard("new-region", "--name-prefix", "demo", "--pack", "core", *INTO) == 1
+    assert _tree(root) == before
 
 
 # --------------------------------------------------------------------------------------- folders
@@ -229,6 +367,17 @@ def test_an_undo_leaves_every_folder_that_isnt_the_plans_or_isnt_empty(root: Pat
     (root / "packs/mine/notes.txt").write_text("the maker's own", encoding="utf-8")
     assert PlanExecutor().undo_last() is True
     assert _folders(root) == before | {"packs/mine"} and (root / "packs/mine/notes.txt").is_file()
+
+
+def test_an_undo_never_removes_a_folder_outside_the_project(root: Path, tmp_path: Path) -> None:
+    from engine.tooling.plan_executor import MADE_FOLDERS
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    assert _wizard("shrine", "--name", "demo", "--perks", "a") == 0
+    json_io.write_json_atomic(next((root / ".mesh/plan_backups").iterdir()) / MADE_FOLDERS, [str(outside.resolve())])
+    assert mesh_cli.main(["undo-last-plan"]) == 0
+    assert outside.is_dir()
 
 
 def test_a_folder_that_is_a_link_now_is_left(root: Path, tmp_path: Path) -> None:
@@ -304,8 +453,17 @@ def test_a_plan_that_lists_its_files_in_two_places_is_refused(
     before = _tree(root)
     assert mesh_cli.main([*command, plan]) == 1
     out = capsys.readouterr().out
-    assert "in two places" in out and f"inputs.meta {inputs}" in out and f"meta {top}" in out
+    assert "in two places" in out and f"inputs.meta {inputs}" in out and f"meta {top}" in out and "Keep the right one" in out
     assert _tree(root) == before
+
+
+def test_two_places_that_list_the_same_files_and_differ_otherwise_are_shown_whole(
+        root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    listed = {"touches": ["scenes/new.json"]}
+    plan = _plan_file(root, meta={**listed, "notes": ["old"]}, inputs={"meta": {**listed, "notes": ["new"]}})
+    assert mesh_cli.main(["apply-plan", "--ai-safe", plan]) == 1
+    out = capsys.readouterr().out
+    assert "'notes': ['new']" in out and "'notes': ['old']" in out
 
 
 def test_the_same_list_in_both_places_is_one_list(root: Path) -> None:
