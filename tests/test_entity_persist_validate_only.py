@@ -5,7 +5,7 @@ import arcade
 
 def test_entity_paint_validate_only_does_not_write(tmp_path, capsys) -> None:
     from engine.entity_paint_mode import EntityPaintState
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     class _Console:
         active = False

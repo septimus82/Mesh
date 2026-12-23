@@ -6,7 +6,7 @@ import pytest
 
 import engine.optional_arcade as optional_arcade
 from engine.input import InputManager
-from engine.ui_overlays.menus import PauseMenu
+from engine.ui_overlays.pause_menu import PauseMenu
 from tests._typing import as_any
 
 

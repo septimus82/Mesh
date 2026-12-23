@@ -6,8 +6,8 @@ import pytest
 
 import engine.optional_arcade as optional_arcade
 from engine import runtime_settings
+from engine.editor.editor_commands_registry import filter_commands, get_all_commands, run_command
 from engine.editor.editor_focus_model import FOCUS_PROJECT_EXPLORER
-from engine.editor_commands import filter_commands, get_all_commands, run_command
 from engine.editor_runtime import input as editor_input
 from tests._session_stub import make_session_stub
 

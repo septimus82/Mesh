@@ -5,7 +5,7 @@ import engine.optional_arcade as optional_arcade
 
 def test_command_palette_prompt_save_as_blank_autoname(capsys, monkeypatch) -> None:
     from engine.command_palette_controller import CommandPaletteInput
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
 
     palette = get_state()

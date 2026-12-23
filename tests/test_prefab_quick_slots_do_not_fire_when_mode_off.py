@@ -5,7 +5,7 @@ import arcade
 
 def test_prefab_quick_slots_do_not_fire_when_mode_off(capsys) -> None:
     from engine.entity_paint_mode import EntityPaintState
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
 
     palette = get_state()

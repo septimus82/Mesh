@@ -9,8 +9,8 @@ import pytest
 
 import engine.editor_controller as editor_module
 import engine.optional_arcade as optional_arcade
+from engine.editor.editor_commands_registry import run_command
 from engine.editor.editor_overlay_controller import EditorOverlayController
-from engine.editor_commands import run_command
 from engine.editor_controller import EditorModeController
 from engine.game_runtime import input_dispatch
 from tests._typing import as_any

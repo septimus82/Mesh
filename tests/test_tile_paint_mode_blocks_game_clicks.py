@@ -27,7 +27,7 @@ class _SceneController:
 
 
 def test_tile_paint_mode_consumes_mouse_press_when_enabled() -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.tile_paint_mode import TilePaintState
 
     class _Window:
@@ -45,7 +45,7 @@ def test_tile_paint_mode_consumes_mouse_press_when_enabled() -> None:
 
 
 def test_tile_paint_mode_does_not_consume_mouse_press_when_disabled() -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.tile_paint_mode import TilePaintState
 
     class _Window:

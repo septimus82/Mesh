@@ -35,7 +35,7 @@ def test_format_encounter_debug_text_is_stable() -> None:
 
 
 def test_encounter_debug_overlay_toggle_key() -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
 
     class _Console:
         active = False

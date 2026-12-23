@@ -4,7 +4,7 @@ import arcade
 
 
 def test_tile_quick_slots_assign_and_select(capsys) -> None:
-    from engine.input_runtime import capture as input_capture
+    from engine.input_runtime import capture_runtime as input_capture
     from engine.palette_mode import get_state
     from engine.tile_paint_mode import TilePaintState
 

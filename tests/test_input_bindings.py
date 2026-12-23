@@ -5,7 +5,7 @@ import arcade
 from engine.config import EngineConfig
 from engine.console_controller import ConsoleController
 from engine.input import InputManager
-from engine.input_bindings import apply_config_bindings
+from engine.input_runtime.bindings import apply_config_bindings
 
 
 class DummyWindow:
