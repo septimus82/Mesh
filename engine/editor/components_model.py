@@ -250,15 +250,6 @@ def _hex_to_rgba(hex_color: str) -> List[int]:
     return [255, 255, 255, 255]
 
 
-def _rgba_to_hex(rgba: List[int]) -> str:
-    """Convert RGBA list to hex color string."""
-    if len(rgba) >= 4:
-        return f"#{rgba[0]:02x}{rgba[1]:02x}{rgba[2]:02x}{rgba[3]:02x}"
-    if len(rgba) >= 3:
-        return f"#{rgba[0]:02x}{rgba[1]:02x}{rgba[2]:02x}"
-    return "#ffffff"
-
-
 # -----------------------------------------------------------------------------
 # Field Definitions
 # -----------------------------------------------------------------------------

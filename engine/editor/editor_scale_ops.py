@@ -326,22 +326,3 @@ def create_scale_entities_command_from_drag(
         )
 
     return ScaleEntitiesCommand(scales=tuple(scales))
-
-
-def get_entity_scale_from_scene(
-    scene_json: Dict[str, Any],
-    entity_id: str,
-) -> float:
-    """Get entity scale from scene JSON.
-
-    Args:
-        scene_json: Scene data dictionary.
-        entity_id: Entity ID to find.
-
-    Returns:
-        Scale factor, or 1.0 if not found.
-    """
-    entity = _find_entity_by_id(scene_json, entity_id)
-    if entity is None:
-        return 1.0
-    return _get_entity_scale(entity)
