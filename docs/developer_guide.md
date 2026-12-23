@@ -443,7 +443,7 @@ Edit `assets/data/quests.json` to add new quests.
 
 The engine includes a lightweight in-game editor for tweaking scenes.
 
-**Note:** this is the legacy editor. A window has it only when it is started with `MESH_LEGACY_EDITOR=1`, or by `mesh edit` on a project without a world (a project with one opens Mesh Studio). A game and `mesh play` have none: there `window.editor_controller` is `None`, `F4` does nothing, and the editor's `workspace.json` is not read.
+**Note:** this is the legacy editor. A window has it only when it is started with `MESH_LEGACY_EDITOR=1`, or by `mesh edit` on a project without a world (a project with one opens Mesh Studio; the launch says in one line why it didn't, and how to add a world). A game and `mesh play` have none: there `window.editor_controller` is `None`, `F4` does nothing, and the editor's `workspace.json` is not read.
 
 ### Controls
 

@@ -332,7 +332,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Area | Subsystem | Class | Action |
 |---|---|---|---|
 | The legacy editor: `engine.editor_controller`, `engine.editor`, `engine.command_palette`, the editor half of `engine.ui_overlays` | `legacy_editor` | 3 | Keep as an explicit opt-in tool; cut it out of the game runtime and MCP paths; no retirement in TD4 (games no longer have it: TD4-L-c). Its features are the checklist below |
-| `mesh edit` on a project without a world opens it (`engine.game_launch._run_owned_editor`) | `runtime` | 2 | Keep; say in one line that it is the legacy editor and why |
+| `mesh edit` on a project without a world opens it (`engine.game_launch._run_owned_editor`) | `runtime` | 2 | Keep; the launch says in one line that the old editor opened, why, and how to get Studio (`engine.game_launch._why_not_studio`) |
 | Automatic fallback to it when Studio fails | `runtime` | gone | None: `engine.game_launch._run_owned_editor` prints the error and exits 1 |
 | Every `GameWindow` built an `EditorModeController` | `runtime` | gone | None: only an editor launch or `MESH_LEGACY_EDITOR=1` does (owner, 2026-12-22; TD4-L-c). `import engine.game` loads none of it, and a running game only the debug paint, select and palette modes' state and overlays |
 | The legacy editor's dead parts: two overlays that were never made (the per-object HD-2D panel, the depth debug), three overlay providers, 12 `engine.editor` functions, 7 `_when_*` predicates of `engine.input_runtime.capture_key_router_model` | `legacy_editor`, `ui`, `input` | gone | None: deleted (group A). The editor itself stays |
