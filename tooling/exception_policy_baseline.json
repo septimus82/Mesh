@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "ble001_count_total": 720,
-  "broad_catch_count_total": 1241,
+  "ble001_count_total": 718,
+  "broad_catch_count_total": 1240,
   "except_pass_count_total": 0,
   "silent_broad_catch_count_total": 492,
   "silent_broad_catch_max": 492,

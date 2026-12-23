@@ -10,49 +10,18 @@ from engine.scene_serializer import compact_scene_payload
 from engine.swallowed_exceptions import _log_swallow
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, fill_rect, get_layer_by_id
 from engine.tooling_runtime.scene_tilemap import migrate_legacy_layers, resolve_dims, resolve_tile_size
-from engine.tooling_runtime.stamp_report import StampReportError, compute_scene_stamp_report, stamp_entity_id
+from engine.tooling_runtime.stamp_report import StampReportError, compute_scene_stamp_report, stamp_entity_id, stamp_prefab_error
 from mesh_cli.scene.tilemap import _tilemap_validate_scene_payload
-
-
-def stamp_prefab_error(stamp: dict[str, Any], roots: list[Path] | None = None) -> str | None:
-    """Why the stamp's entities can't be placed, or None: a prefab id not in ``assets/prefabs.json`` (found through
-    ``roots``, a project's content roots; None: the current ones), an unreadable prefab list, a malformed entity. A stamp
-    with no entities places no prefab: the list isn't read."""
-    stamp_entities_value = stamp.get("entities", [])
-    if stamp_entities_value is None:
-        stamp_entities_value = []
-    if not isinstance(stamp_entities_value, list):
-        return "stamp.entities must be an array when provided"
-    if not stamp_entities_value:
-        return None
-
-    prefabs_path = resolve_path("assets/prefabs.json", roots=roots)
-    try:
-        prefabs_payload = json.loads(prefabs_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:  # noqa: BLE001  # REASON: scene stamp command isolation
-        _log_swallow("STMP-018", "prefabs JSON parse", once=True)
-        return f"failed to read prefabs: {prefabs_path}: {exc}"
-    if not isinstance(prefabs_payload, list):
-        return f"prefabs payload must be a list: {prefabs_path}"
-    known_prefabs: set[str] = {
-        str(entry.get("id"))
-        for entry in prefabs_payload
-        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
-    }
-
-    for idx, entry in enumerate(stamp_entities_value):
-        if not isinstance(entry, dict):
-            return f"stamp.entities[{idx}] must be an object"
-        prefab_id = entry.get("prefab_id")
-        if not isinstance(prefab_id, str) or not prefab_id.strip():
-            return f"stamp.entities[{idx}].prefab_id must be a non-empty string"
-        if prefab_id.strip() not in known_prefabs:
-            return f"stamp.entities[{idx}] prefab_id not found: {prefab_id}"
-    return None
 
 
 def _handle_scene_stamp(args: argparse.Namespace) -> int:
     """Apply a stamp JSON: tile edits + optional prefab entity placements (idempotent)."""
+    return _stamp_scene(args, write=True)
+
+
+def _stamp_scene(args: argparse.Namespace, *, write: bool) -> int:
+    """Stamp the scene and check the result, saying why not when it can't be. ``write`` False: the file is left alone
+    (``stamp-report`` asks whether the command would refuse)."""
     scene_path_display = str(getattr(args, "scene_path", "") or "").strip()
     if not scene_path_display:
         print("[Mesh][CLI] Error: missing scene_path")
@@ -315,6 +284,8 @@ def _handle_scene_stamp(args: argparse.Namespace) -> int:
             print(f"[Mesh][CLI] ERROR: {msg}")
         return 1
 
+    if not write:
+        return 0
     compacted = compact_scene_payload(scene)
     write_json_atomic(resolved_scene, compacted, indent=2, sort_keys=True, trailing_newline=True)
     return 0
@@ -379,6 +350,9 @@ def _handle_scene_stamp_report(args: argparse.Namespace) -> int:
     except StampReportError as exc:
         print(f"[Mesh][CLI] Error: {exc.message}")
         return exc.exit_code
+    refused = _stamp_scene(args, write=False)  # (what only the command checks: every object, and the stamped scene)
+    if refused:
+        return refused
 
     if format_value == "json":
         print(json.dumps(payload, indent=2, sort_keys=True))

@@ -8,6 +8,7 @@ from engine.path_norm import normalize_scene_path
 from engine.paths import resolve_path
 from engine.project_ops_base import _sanitize_entity_id_token
 from engine.scene_loader import SceneLoader
+from engine.swallowed_exceptions import _log_swallow
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id
 from engine.tooling_runtime.scene_tilemap import migrate_legacy_layers, resolve_dims, resolve_tile_size
 
@@ -32,6 +33,43 @@ def stamp_entity_id(
     prefix = _sanitize_entity_id_token(id_prefix)
     suffix = _sanitize_entity_id_token(id_suffix)
     return f"{stem}_{prefix}_{suffix}_{origin_x}_{origin_y}_0_0"
+
+
+def stamp_prefab_error(stamp: dict[str, Any], roots: list[Path] | None = None) -> str | None:
+    """Why the stamp's entities can't be placed, or None: a prefab id not in ``assets/prefabs.json`` (found through
+    ``roots``, a project's content roots; None: the current ones), an unreadable prefab list, a malformed entity. A stamp
+    with no entities places no prefab: the list isn't read."""
+    stamp_entities_value = stamp.get("entities", [])
+    if stamp_entities_value is None:
+        stamp_entities_value = []
+    if not isinstance(stamp_entities_value, list):
+        return "stamp.entities must be an array when provided"
+    if not stamp_entities_value:
+        return None
+
+    prefabs_path = resolve_path("assets/prefabs.json", roots=roots)
+    try:
+        prefabs_payload = json.loads(prefabs_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:  # (missing, not JSON, not UTF-8)
+        _log_swallow("STMP-018", "prefabs JSON parse", once=True)
+        return f"failed to read prefabs: {prefabs_path}: {exc}"
+    if not isinstance(prefabs_payload, list):
+        return f"prefabs payload must be a list: {prefabs_path}"
+    known_prefabs: set[str] = {
+        str(entry.get("id"))
+        for entry in prefabs_payload
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    }
+
+    for idx, entry in enumerate(stamp_entities_value):
+        if not isinstance(entry, dict):
+            return f"stamp.entities[{idx}] must be an object"
+        prefab_id = entry.get("prefab_id")
+        if not isinstance(prefab_id, str) or not prefab_id.strip():
+            return f"stamp.entities[{idx}].prefab_id must be a non-empty string"
+        if prefab_id.strip() not in known_prefabs:
+            return f"stamp.entities[{idx}] prefab_id not found: {prefab_id}"
+    return None
 
 
 def compute_scene_stamp_report(
@@ -98,31 +136,10 @@ def compute_scene_stamp_report(
     if not isinstance(tile_layers, list):
         raise StampReportError(f"tilemap.tile_layers must be a list: {scene_path_display}")
 
-    prefabs_path = resolve_path("assets/prefabs.json")
-    try:
-        prefabs_payload = json.loads(prefabs_path.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001  # REASON: stamp report should surface prefab JSON read failures as a single deterministic report error
-        raise StampReportError(f"failed to read prefabs: {prefabs_path}: {exc}") from exc
-    if not isinstance(prefabs_payload, list):
-        raise StampReportError(f"prefabs payload must be a list: {prefabs_path}")
-    known_prefabs: set[str] = {
-        str(entry.get("id")) for entry in prefabs_payload if isinstance(entry, dict) and isinstance(entry.get("id"), str)
-    }
-
-    stamp_entities_value = stamp_payload.get("entities", [])
-    if stamp_entities_value is None:
-        stamp_entities_value = []
-    if not isinstance(stamp_entities_value, list):
-        raise StampReportError("stamp.entities must be an array when provided")
-
-    for idx, entry in enumerate(stamp_entities_value):
-        if not isinstance(entry, dict):
-            raise StampReportError(f"stamp.entities[{idx}] must be an object")
-        prefab_id = entry.get("prefab_id")
-        if not isinstance(prefab_id, str) or not prefab_id.strip():
-            raise StampReportError(f"stamp.entities[{idx}].prefab_id must be a non-empty string")
-        if prefab_id.strip() not in known_prefabs:
-            raise StampReportError(f"stamp.entities[{idx}] prefab_id not found: {prefab_id}")
+    prefab_error = stamp_prefab_error(stamp_payload)
+    if prefab_error:
+        raise StampReportError(prefab_error)
+    stamp_entities_value = stamp_payload.get("entities") or []
 
     tile_size = resolve_tile_size(scene_path=resolved_scene_path, tilemap=tilemap)
 
