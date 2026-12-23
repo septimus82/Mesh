@@ -260,9 +260,3 @@ def build_add_snippet(*, prefab_id: str, entity_id: str, x: float, y: float) -> 
     return f"ENTITY_ADD --prefab-id {prefab_id} --x {float(x):.1f} --y {float(y):.1f} --id {entity_id}"
 
 
-def build_remove_snippet(*, entity_id: str) -> str:
-    return f"ENTITY_REMOVE --id {entity_id}"
-
-
-def build_move_snippet(*, entity_id: str, x: float, y: float) -> str:
-    return f"ENTITY_MOVE --id {entity_id} --x {float(x):.1f} --y {float(y):.1f}"

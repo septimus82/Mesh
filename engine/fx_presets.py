@@ -58,14 +58,6 @@ def load_presets_from_pack(pack_root: Path) -> dict[str, dict[str, Any]]:
     return presets
 
 
-def iter_all_presets(
-    pack_roots: Iterable[Path],
-    pack_order: Iterable[Any] | None,
-) -> Iterable[PresetRecord]:
-    records, _ = collect_presets_and_errors(pack_roots, pack_order)
-    return records
-
-
 def collect_presets_and_errors(
     pack_roots: Iterable[Path],
     pack_order: Iterable[Any] | None,

@@ -611,22 +611,6 @@ def format_interact_prompt_text(
     return base
 
 
-def get_interaction_candidate_info(entity: Any | None) -> InteractionCandidate | None:
-    if isinstance(entity, InteractionCandidate):
-        return entity
-    if entity is None:
-        return None
-    return InteractionCandidate(
-        entity=entity,
-        entity_id=_entity_id(entity),
-        label=_resolve_interact_label(entity),
-        distance=0.0,
-        facing_alignment=0.0,
-        priority=0,
-        behaviours=tuple(_behaviour_list(entity)),
-    )
-
-
 def get_interact_prompt(window: Any, payload: Any | None = None) -> str | None:
     if payload is not None and not isinstance(payload, InteractionCandidate) and not is_interactable(payload):
         return None

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
@@ -570,11 +569,6 @@ def load_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
 def apply_snapshot_to_game_state(game_state: object, payload: dict[str, Any]) -> None:
     """Apply a minimal snapshot update onto a GameStateController-like object."""
     save_payloads.apply_snapshot_to_game_state(game_state, payload)
-
-
-def _json_dumps_deterministic(payload: dict[str, Any]) -> str:
-    # Backwards-compatible wrapper for older callers/tests.
-    return json.dumps(payload, indent=2, sort_keys=True) + "\n"
 
 
 def write_snapshot_file(path: Path, payload: dict[str, Any]) -> None:

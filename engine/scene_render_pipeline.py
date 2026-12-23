@@ -377,19 +377,6 @@ def _compute_sprite_ops(ctx: RenderContext, sorted_sprites: List[Any]) -> List[S
     return ops
 
 
-def execute_draw_plan(
-    plan: DrawPlan,
-    texture_lookup: Callable[[str], Optional[Any]],
-    render_queue: Optional[Any] = None,
-    use_batching: bool = False,
-    camera_rect: Optional[Rect] = None,
-    use_culling: bool = False,
-) -> None:
-    """Execute the full plan. Consider using granular methods if camera switching is needed."""
-    execute_background_plan(plan, texture_lookup)
-    execute_scene_plan(plan, render_queue, use_batching, camera_rect, use_culling)
-
-
 def compute_background_tile_ranges(
     base_x: float,
     base_y: float,
