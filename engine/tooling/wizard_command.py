@@ -10,6 +10,7 @@ from engine.tooling.doctor import DoctorRunner
 from engine.tooling.explain import ExplainRunner
 from engine.tooling.pipeline_runner import run_pipeline_result
 from engine.tooling.plan_apply import ApplyPlanHandler
+from engine.tooling.plan_executor import PlanExecutor
 from engine.tooling.plan_types import Action, Plan
 
 
@@ -48,8 +49,8 @@ def wizard_command(args: argparse.Namespace, apply_handler: ApplyPlanHandler | N
 
     ctx = WizardContext(args)
 
-    # 0. Init Pack if needed
-    if ctx.pack_id and not ctx.root.exists():
+    # 0. Init Pack if needed (a pack is there once it holds a file: a manifest is optional, and an empty folder is no pack)
+    if ctx.pack_id and not any(path.is_file() for path in ctx.root.rglob("*")):
         is_wip = args.profile != "release-ready"
         ctx.add_action("init_pack", {
             "path": ctx.to_posix(ctx.root),
@@ -73,9 +74,11 @@ def wizard_command(args: argparse.Namespace, apply_handler: ApplyPlanHandler | N
     plan = Plan(
         wizard=args.subcommand,
         version=1,
-        inputs=vars(args),
+        inputs=dict(vars(args)),
         actions=ctx.plan_actions
     )
+    # (what its actions write, which --ai-safe holds it to: each names its file, and auto-wire keeps to the region's rooms)
+    plan.inputs["meta"] = {"touches": sorted(PlanExecutor()._collect_action_targets(plan))}
 
     # Write plan (always; wizard is an author, not an executor).
     plan_path = args.plan or str(_default_plan_path(args))
@@ -85,7 +88,8 @@ def wizard_command(args: argparse.Namespace, apply_handler: ApplyPlanHandler | N
     if args.dry_run:
         _print_plan(plan)
 
-    world_path = getattr(args, "world", None) or getattr(args, "into_world", None) or "worlds/main_world.json"
+    world_path = getattr(args, "world", None) or getattr(args, "into_world", None) or (
+        _load_config().get("world_file") or "worlds/main_world.json")  # (the project's own world, as config.json names it)
     pipeline_cmd = f"mesh pipeline --plan {plan_path} --world {world_path} --ai-safe"
     print("Next step:")
     print(f"  {pipeline_cmd}")
@@ -113,6 +117,9 @@ def wizard_command(args: argparse.Namespace, apply_handler: ApplyPlanHandler | N
     )
     if pipeline_result.exit_code == 0:
         return 0
+    if any(issue.code == "validate-all" for issue in pipeline_result.issues):  # (the step after applying)
+        print("[Mesh][Wizard] The plan was applied; the check of the whole project after it found the problems below "
+              "(some may be older than the plan). To undo the plan: mesh undo-last-plan")
 
     doctor = DoctorRunner()
     doctor_result = doctor.run_result(world=world_path)
@@ -451,8 +458,10 @@ def _plan_new_region(ctx: WizardContext) -> None:
 
         # Auto-wire transitions (if profile is safe or release-ready)
         if args.profile in ["safe", "release-ready"]:
+            # (only in the rooms made here: another room's one-way door may be meant)
             ctx.add_action("auto_wire_transitions", {
-                "world_path": ctx.to_posix(args.into_world)
+                "world_path": ctx.to_posix(args.into_world),
+                "scene_ids": sorted(scenes.values())
             }, "Auto-wire transitions")
 
     # 5. Polish

@@ -13,7 +13,7 @@ from engine.ai_bundle import build_ai_bundle
 from engine.tooling import ai_plan_command, assist_command, plan_history, plan_linter
 from engine.tooling.ai_context_exporter import export_ai_context
 from engine.tooling.plan_executor import PlanExecutor
-from engine.tooling.plan_types import Action, Plan
+from engine.tooling.plan_types import Plan
 
 
 def handle(args: argparse.Namespace) -> int:
@@ -111,8 +111,19 @@ def _handle_apply_plan(args: argparse.Namespace) -> int:
 
 
 def _handle_assist(args: argparse.Namespace) -> int:
-    """Triage, apply and test fixes: the plan is applied by this CLI's apply-plan command."""
-    return assist_command.run_assist_command(args, _handle_apply_plan)
+    """Say what is wrong and what would fix it. Applying the fixes isn't possible yet (owner, 2026-12-22: doctor's findings
+    don't name their files, so no fix can be planned), and says so; exit codes as before."""
+    code = assist_command.run_assist_command(args, _assist_cant_apply)
+    if code == 2 and not args.dry_run:  # (no fix was planned: the only end a real run has)
+        _assist_cant_apply(args)
+    return code
+
+
+def _assist_cant_apply(args: argparse.Namespace) -> int:
+    world = getattr(args, "world", None)
+    print("[ASSIST] mesh assist can't apply fixes yet, so nothing was changed. To see what is wrong: mesh doctor"
+          + (f" --world {world}" if world else "") + ". To apply a plan you have: mesh apply-plan --ai-safe <plan file>.")
+    return 1
 
 
 def _apply_plan(args: argparse.Namespace, owner: Any) -> int:
@@ -135,9 +146,7 @@ def _apply_plan(args: argparse.Namespace, owner: Any) -> int:
         with open(args.plan_path, "r", encoding="utf-8") as f:
             data = json.load(f)
 
-        # Convert actions dicts to Action objects
-        actions = [Action(**a) for a in data.pop("actions")]
-        plan = Plan(actions=actions, **data)
+        plan = Plan.read(data)
 
         # AI Safety Checks
         if args.ai_safe:
