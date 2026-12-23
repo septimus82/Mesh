@@ -21,7 +21,8 @@ The objects are reconciled with the room by ``id``:
 - an object the room has and the save doesn't (added since) appears, unless play removed it (room memory);
 - an object that came from the room when the game was saved (``meta.room_entity_ids``) and that the room no longer
   has (deleted since) is left out; saves made before #390 don't record it: theirs are all kept, as they were;
-- an object spawned during play (not from the room) is kept;
+- an object spawned during play (not from the room) is kept (one with the id of an object the creator adds to the
+  room later becomes that object, standing where the save left it: an id is one object);
 - an object without an ``id`` is kept as saved.
 
 A save whose room can't be read any more (renamed, deleted): a save from before #390 loads its own copy of the room,
@@ -98,8 +99,9 @@ def saved_facing(save: dict[str, Any]) -> str | None:
 
 
 def room_ids(controller: Any) -> list[str]:
-    """The ids of the objects that came from the room when it loaded (``meta.room_entity_ids`` of a new save)."""
-    return sorted(str(i) for i in (getattr(controller, "_room_spawned_ids", None) or ()) if isinstance(i, str) and i)
+    """The ids in the room's own file when it loaded (``meta.room_entity_ids`` of a new save): never those of the
+    objects a loaded save brought, spawned in play, which the next load would take for deleted from the room."""
+    return sorted(getattr(controller, "_room_file_ids", None) or ())
 
 
 def _removed(save: dict[str, Any], room: str) -> set[str]:

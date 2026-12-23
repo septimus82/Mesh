@@ -90,6 +90,11 @@ def _entity_sprite_class(base: type) -> type:
 
 
 def create_sprite(self, entity: dict[str, Any]) -> Any | None:
+    """Make the object ``entity`` describes (a room object's fields; ``prefab_id`` is filled in), or None. A game that
+    spawns one during play puts it in the room with ``add_sprite_to_layer``. It lasts while the player stays in the
+    room, through any number of saves and loads there (``sprite.mesh_unsaved = True`` keeps it out of saves); leaving
+    the room ends it, and coming back builds the room from its file: remember it in a flag or variable to spawn it
+    again. An ``id`` of its own must not be one the room uses."""
     import engine.scene_controller_core as scene_controller_module
 
     if entity.get("prefab_id"):
@@ -324,6 +329,7 @@ def _ensure_behaviour_config_root(self, entity_data: dict[str, Any]) -> dict[str
 
 
 def add_sprite_to_layer(self, sprite: Any, layer_name: str = "entities") -> None:
+    """Put a sprite ``create_sprite`` made into the room (how long it stays: see there)."""
     import engine.scene_controller_core as scene_controller_module
 
     if layer_name not in self.layers:

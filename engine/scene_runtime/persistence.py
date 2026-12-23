@@ -69,7 +69,8 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
                 continue
             entity_index = len(entities)
             entities.append(copy.deepcopy(entity))
-            for key_name in ("id", "name", "mesh_name", "prefab_id"):
+            has_id = isinstance(entity.get("id"), str) and entity["id"].strip()
+            for key_name in ("id",) if has_id else ("name", "mesh_name", "prefab_id"):
                 value = entity.get(key_name)
                 if isinstance(value, str) and value.strip():
                     authored_entity_by_key.setdefault((key_name, value.strip()), []).append(entity_index)
@@ -284,8 +285,13 @@ _PREFAB_OWNED_ENTITY_FIELDS = {"name", "sprite"}
 def _authored_candidates(
     entity_data: dict[str, Any], authored_entity_by_key: dict[tuple[str, str], list[int]]
 ) -> list[int]:
-    """The authored entries sharing the first of id/name/mesh_name/prefab_id that matches any entry (authored order)."""
-    for key_name in ("id", "name", "mesh_name", "prefab_id"):
+    """The authored entries that may be this sprite's (authored order): those with its id; for a sprite without one,
+    those without one that share the first of name/mesh_name/prefab_id that matches any. Never one with another id: that
+    is another object, and the sprite was spawned in play (a dropped potion like the one picked up from the room)."""
+    own_id = entity_data.get("id")
+    if isinstance(own_id, str) and own_id.strip():
+        return authored_entity_by_key.get(("id", own_id.strip()), [])
+    for key_name in ("name", "mesh_name", "prefab_id"):
         value = entity_data.get(key_name)
         if isinstance(value, str) and value.strip():
             candidates = authored_entity_by_key.get((key_name, value.strip()))

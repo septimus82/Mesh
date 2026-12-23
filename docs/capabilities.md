@@ -374,6 +374,8 @@ without a line here.
   [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can
   skip the "Game saved" toast: `window.save_manager.save_game(slot, quiet=True)` (a failed save still says so).
+  An object a game spawns during play (`scene_controller.create_sprite`, then `add_sprite_to_layer`; a dropped item)
+  stays through saves and loads in that room, but is gone once the player leaves the room and comes back.
   One save store: save slots (F5/F9 and the `quick_save`/`quick_load` actions use the `quicksave` slot). The title
   menu's Continue loads the newest slot that loads (by the time saved in it, then the file's), passing over damaged,
   newer-version or room-missing ones. Older `saves/save_1.json` and `quick.json` saves still load, as their own rows
