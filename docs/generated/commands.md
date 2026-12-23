@@ -90,7 +90,7 @@ Compare two verify artifact bundles and summarise regressions
 | `--curr` | `curr` | `str` | Yes | - | Current artifacts directory to compare against base |
 | `--format` | `format` | `str` | No | `text` | Output format (default: text) |
 | `--out` | `out` | `str` | No | - | Optional output path to write formatted diff content |
-| `--fail-on-regression` | `fail_on_regression` | `bool` | No | `False` | Exit 2 if any regression detected |
+| `--fail-on-regression` | `fail_on_regression` | `bool` | No | `False` | Exit 2 if any regression is detected (informational differences never fail; a broken bundle always exits 2) |
 | `--update-baseline` | `update_baseline` | `bool` | No | `False` | Copy minimal baseline files from --curr into --base (overwrites) |
 
 ## `mesh artifacts-validate`
@@ -152,6 +152,14 @@ Analyze audit trends across lockfiles
 |---|---|---|---|---|---|
 | `` | `locks` | `str` | Yes | - | Comma-separated list of lockfiles or patterns |
 | `--json` | `json` | `bool` | No | `False` | Output JSON |
+
+## `mesh author`
+Change a project through Mesh's authoring operations (JSON in, JSON out)
+
+### Arguments
+| Flag | Name | Type | Required | Default | Help |
+|---|---|---|---|---|---|
+| `` | `author_command` | `str` | No | - | author subcommand |
 
 ## `mesh auto-wire-transitions`
 Auto-wire scene transitions
@@ -365,6 +373,7 @@ Diagnose project health
 | `--quiet` | `quiet` | `bool` | No | `False` | Only summary + suggested commands |
 | `--explain` | `explain` | `bool` | No | `False` | Output explain format (same as mesh explain) |
 | `--json` | `json` | `bool` | No | `False` | Machine-readable output |
+| `--fix-health-defaults` | `fix_health_defaults` | `bool` | No | `False` | Drop the Health/Combat settings Mesh's tools wrote before #651 (doctor lists them; backups under .mesh/backups/) |
 
 ## `mesh doctor-assets`
 Inventory content/assets deterministically and optionally apply safe fixes (no engine load)
@@ -588,7 +597,7 @@ Example: mesh new my_game
 |---|---|---|---|---|---|
 | `` | `name` | `str` | Yes | - | Project name (also used as the folder name) |
 | `--force` | `force` | `bool` | No | `False` | Overwrite the target directory if it already exists |
-| `--dest` | `dest` | `str` | No | `.` | Parent directory to create the project in (default: current directory) |
+| `--dest` | `dest` | `str` | No | `.` | Parent directory to create the project in (default: the current directory, or Documents/Mesh Projects when run inside the engine folder) |
 | `--template` | `template` | `str` | No | `starter` | Template id from engine.project_templates (default: starter) |
 
 ## `mesh new-behaviour`
@@ -641,7 +650,7 @@ Create a new quest
 | Flag | Name | Type | Required | Default | Help |
 |---|---|---|---|---|---|
 | `` | `name` | `str` | Yes | - | Quest name |
-| `--target` | `target` | `str` | No | - | Target entity/location |
+| `--target` | `target` | `str` | No | - | Quest file to add it to (default: assets/data/quests.json) |
 
 ## `mesh new-scene`
 Create a new scene
@@ -962,6 +971,14 @@ Run a command preset
 |---|---|---|---|---|---|
 | `` | `name` | `str` | Yes | - | Preset name |
 
+## `mesh saves`
+Save tools for a project.
+
+### Arguments
+| Flag | Name | Type | Required | Default | Help |
+|---|---|---|---|---|---|
+| `` | `saves_command` | `str` | No | - | Saves subcommand |
+
 ## `mesh scene`
 Scene authoring commands
 
@@ -1140,6 +1157,7 @@ Run core verification gates in order and print a deterministic JSON summary
 | `--ci-bundle` | `ci_bundle` | `bool` | No | `False` | Convenience flag: implies --report-json-artifact and --artifact-index |
 | `--release-notes-artifact` | `release_notes_artifact` | `bool` | No | `False` | Write release_notes.json and release_notes.md to the artifacts directory |
 | `--skip-web-smoke` | `skip_web_smoke` | `bool` | No | `False` | Skip the web build + web smoke shipping gate |
+| `--reuse-evidence` | `reuse_evidence` | `bool` | No | `False` | Write verify_all_evidence.json last to the artifacts directory (exit code, steps, commit, clean tree, versions, environment, file hashes), for `mesh release bundle --reuse-verify-all` (F13-B) |
 | `` | `pytest_args` | `str` | No | - | Optional pytest args after `--` for verify-demo only (selection-changing args are blocked) |
 
 ## `mesh verify-demo`
