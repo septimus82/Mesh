@@ -150,6 +150,7 @@ from .world_controller import WorldController
 
 if TYPE_CHECKING:
     from .command_palette_controller import CommandPaletteInput
+    from .editor_controller import EditorModeController
 
 _BEHAVIOUR_META_EXPLICIT = "__explicit_behaviour_keys__"
 _OPTIONAL_BEHAVIOUR_DEFAULTS: tuple[tuple[str, str], ...] = ()
@@ -208,7 +209,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         camera_controller: Viewport, zoom, shake
         input_controller: Input handling and action dispatch
         ui_controller: UI overlays and HUD
-        editor_controller: In-game editor (dev mode)
+        editor_controller: The legacy editor (editor launches only; None in a game)
         console_controller: Developer console
         lighting: Dynamic lighting system
         audio: Music and sound effects
@@ -241,7 +242,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             self.window.audio.play_sound("coin_pickup")
     """
 
-    editor_controller: Any  # the legacy editor (engine.editor.extension); None in a window without it
+    editor_controller: EditorModeController | None  # the legacy editor (engine.editor.extension); a game has none
     player_hud: PlayerHUD
     game_over_screen: GameOverScreen
     pause_menu: PauseMenu
@@ -609,11 +610,14 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         # members, which are assigned further down: until then they are None (as the reads' old getattr defaults were).
         for _late_member in ("lighting", "day_night", "player_hud"):
             setattr(self, _late_member, None)
-        # The legacy editor's one install (TD4-L-c): None is a window without it.
+        # The legacy editor, where F4 may open it: an editor launch, or MESH_LEGACY_EDITOR=1. A game has none (TD4-L-c).
         self.editor_controller = None
-        from engine.editor.extension import install_editor_overlays, install_legacy_editor  # noqa: PLC0415
+        from engine.action_runtime.registry import dev_tools_allowed, legacy_editor_allowed  # noqa: PLC0415
 
-        install_legacy_editor(self)
+        if legacy_editor_allowed(self):
+            from engine.editor.extension import install_editor_overlays, install_legacy_editor  # noqa: PLC0415
+
+            install_legacy_editor(self)
         self.ai_debug_overlay = AIDebugOverlay()
         self.ai_debug_overlay_enabled = False
 
@@ -692,7 +696,8 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         )
 
         _init_ui_dispatcher(self)
-        install_editor_overlays(self)  # (the editor's own: they go among the game's, drawn in the same order as ever)
+        if self.editor_controller is not None:
+            install_editor_overlays(self)  # (the editor's own: they go among the game's, drawn in the same order as ever)
         enqueue_toast = getattr(getattr(self, "player_hud", None), "enqueue_toast", None)
         if self.cutscenes_error and callable(enqueue_toast):
             enqueue_toast(self.cutscenes_error, seconds=10.0)
@@ -706,8 +711,6 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         install_monster_extension(self)
         self.world_width: int | None = None
         self.world_height: int | None = None
-        from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
-
         # (a project's debug_on_start ships in its export's config.json: a game launch never starts in debug, #664)
         self.show_debug: bool = bool(self.engine_config.debug_on_start) and dev_tools_allowed(self)
         # The debug command palette's input (Ctrl+F1 in debug mode): a developer launch's, with or without the editor.

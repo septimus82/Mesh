@@ -155,9 +155,10 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
         return 1
     editor = window.editor_controller
     if studio is None:
+        assert editor is not None  # (an editor launch's window always has one)
         editor._enable_editor_mode()
 
-    if studio is None and open_tile_paint:
+    if studio is None and editor is not None and open_tile_paint:
         tile_ctrl = editor.tile
         if tile_ctrl.tilemap_available():
             tilemap = scene_data.get("tilemap") if isinstance(scene_data, dict) else None

@@ -443,7 +443,7 @@ Edit `assets/data/quests.json` to add new quests.
 
 The engine includes a lightweight in-game editor for tweaking scenes.
 
-**Note:** Editor Mode is only available when Debug Mode is enabled (toggle with `Shift+F3` or set `debug_on_start: true` in `config.json`).
+**Note:** this is the legacy editor. A window has it only when it is started with `MESH_LEGACY_EDITOR=1`, or by `mesh edit` on a project without a world (a project with one opens Mesh Studio). A game and `mesh play` have none: there `window.editor_controller` is `None`, `F4` does nothing, and the editor's `workspace.json` is not read.
 
 ### Controls
 
@@ -602,7 +602,7 @@ Toxic horror fog (scene settings):
 - When a target tagged `target_tag` enters `detection_radius`, the enemy chases; within `attack_radius` it attacks (emits `attack_event` and/or calls Combat/Shooter behaviours). If health falls below `flee_below_health` (fraction of max), it flees until clear.
 
 ### Workflow
-1.  Enable Debug Mode (`Shift+F3`).
+1.  Start with `MESH_LEGACY_EDITOR=1` (or `mesh edit` on a project without a world).
 2.  Enter Editor Mode (`F4`). Game logic will pause.
 3.  **Selection**: Click an entity to select it. Move with Arrow Keys.
 4.  **Inspector**: Press `TAB` to view/edit properties. Use Arrows to navigate/edit.

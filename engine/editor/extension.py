@@ -1,7 +1,8 @@
 """The legacy editor's install on a window (TD4-L-c), as engine.monster.extension is the monster game's. engine.game imports
 this module in one place and nothing else does, so what the editor needs loads only with a window that gets the editor.
 
-Without an install ``window.editor_controller`` is None, and the frame, the input router and the game's UI ask for that.
+A game has none (engine.action_runtime.registry.legacy_editor_allowed says which launches do): ``window.editor_controller``
+is None, and the frame, the input router and the game's UI ask for that.
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ def install_editor_overlays(window: "GameWindow") -> None:
     dispatcher used to make it, so what draws over what is as it was until the first room loads; from then on it is
     PERSISTENT_UI_ATTRS' order. The debug palette's and the paint modes' overlays are not here: `mesh play` uses them
     with the editor closed, and the dispatcher makes them."""
-    editor_controller = window.editor_controller
+    editor_controller: Any = window.editor_controller
     made = len(window.ui_controller.ui_elements)
     window.hd2d_preview_indicator_overlay = HD2DPreviewIndicatorOverlay(window, provider=ui_providers.hd2d_preview_indicator_provider)
     window.register_ui_element(window.hd2d_preview_indicator_overlay)
