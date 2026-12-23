@@ -74,6 +74,10 @@ class Play:
     def read(self) -> dict[str, Any]:
         return json.loads(self.room.read_text(encoding="utf-8"))
 
+    def slot(self, name: str) -> dict[str, Any]:
+        assert self.window.save_manager.save_game(name) is True
+        return json.loads(Path(self.window.save_manager.get_save_path(name)).read_text(encoding="utf-8"))
+
     def edit(self, change: Callable[[], Any]) -> None:
         self.window.push_undo_frame("test")
         assert change()
@@ -181,6 +185,7 @@ def test_a_file_written_by_hand_keeps_its_comments_and_spelled_out_defaults_and_
 
 def test_each_edit_changes_only_its_own_data_and_undo_takes_it_out_again(play: Play) -> None:
     start, before = play.read(), play.room.read_bytes()
+    built = copy.deepcopy(play.sc.loaded_scene_data)
 
     # one tile, with the real tool (F11 and a click)
     play.press(play.key.F11)
@@ -224,6 +229,7 @@ def test_each_edit_changes_only_its_own_data_and_undo_takes_it_out_again(play: P
         play.press(play.key.Z, play.key.MOD_CTRL)
         play.save()
         assert play.room.read_bytes() == before, f"{name}: undone"
+        assert play.sc.loaded_scene_data == built, f"{name}: undone, the running room is as it was entered"
 
 
 def test_the_paint_tools_own_save_and_save_as_write_the_same_unfilled_room(play: Play) -> None:
@@ -269,7 +275,7 @@ def test_a_room_saved_after_play_or_after_loading_a_save_takes_nothing_from_play
         play.sc.apply_entity_mutation(play.sc._find_player_sprite(), x=140.0, y=140.0)
         play.window.set_flag("met_the_guide", True)
         play.sc.layers["entities"].append(play.sc.create_sprite({"id": "arrow", "sprite": "assets/placeholder.png",
-                                                                 "x": 10, "y": 10}))
+                                                                 "x": 10, "y": 10, "require_flags": ["night"]}))
         play.sc.debug_find_sprite_by_entity_id("own").remove_from_sprite_lists()
         play.window.on_update(1 / 60)
 
@@ -289,9 +295,10 @@ def test_a_room_saved_after_play_or_after_loading_a_save_takes_nothing_from_play
     start["entities"].append({**OWN, "id": "own__dup1", "x": 192.0, "y": 96.0})
     assert play.save() == start, "the edit, and nothing of the save"
     # and the next save still has both: where play left things, and the object just added
-    assert play.window.save_manager.save_game("slot_2") is True
-    slot = json.loads(Path(play.window.save_manager.get_save_path("slot_2")).read_text(encoding="utf-8"))
+    slot = play.slot("slot_2")
     assert _entity(slot, "plain")["x"] == 222.0 and _entity(slot, "own__dup1")
+    # and an object only the save has, though a flag keeps it out of the room for now
+    assert play.sc.debug_find_sprite_by_entity_id("arrow") is None and _entity(slot, "arrow")["x"] == 10.0
 
 
 def test_a_save_whose_room_is_gone_never_becomes_a_room(play: Play, capsys: Any) -> None:
