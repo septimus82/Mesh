@@ -217,7 +217,11 @@ QUICKSAVE_SLOT = "quicksave"
 def _handle_savegame_save(window: Any) -> bool:
     # One save system: the quick save is a SaveManager slot, so it also appears under
     # the pause menu's Load Game (SaveManager shows the "Game Saved" toast).
-    window.save_manager.save_game(QUICKSAVE_SLOT)
+    manager = window.save_manager
+    if manager is not None:
+        manager.save_game(QUICKSAVE_SLOT)
+    elif window.player_hud is not None:  # (every game makes one; a mod can take it away)
+        window.player_hud.enqueue_toast("Couldn't save the game: this game has no save system.")
     return True
 
 
