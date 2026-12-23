@@ -89,6 +89,7 @@ LEAKS = {  # each stays set after the test: patch.dict is there, but doesn't cov
     "setUp may return first": SETUP.replace("        held.start()", "        if x:\n            return\n        held.start()"),
     "the name holds another patch": SETUP.replace("        held.start()", "        held = other\n        held.start()"),
     "a test stops it": SETUP.replace("held", "self.held") + f"\n    def test_b(self):\n        self.held.stop()\n        {WRITE}\n",
+    "before the with's patch starts": "with f(os.environ.pop('A')), patch.dict(os.environ):\n    pass\n",
     "a function made in the with": f"with patch.dict(os.environ):\n    def later():\n        {WRITE}\nlater()\n",
     "a lambda made in the with": "with patch.dict(os.environ):\n    later = lambda: os.environ.pop('A')\nlater()\n",
 }
