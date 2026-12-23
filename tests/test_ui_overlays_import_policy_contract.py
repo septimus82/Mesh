@@ -13,6 +13,7 @@ _FORBIDDEN_PREFIXES = (
     "engine.editor",
     "engine.scene_runtime",
     "engine.scene_controller",
+    "engine.scene_controller_core",
 )
 
 # Keep explicit in case a narrow compatibility exception is needed later.

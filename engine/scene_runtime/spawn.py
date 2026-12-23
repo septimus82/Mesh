@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Iterable
 
-from ..hd2d.settings import PIXELS_PER_METRE
+from ..hd2d.placement import PIXELS_PER_METRE
 from ..hd2d.world import World, elevation_of, floor_near
 from ..log_utils import get_logger
 from ..physics_model import entity_aabb

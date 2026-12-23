@@ -77,7 +77,7 @@ from .entity_ops_parts._shared import (
 )
 
 if TYPE_CHECKING:
-    from ...scene_controller import SceneController
+    from ...scene_controller_core import SceneController
 
 
 # ---------------------------------------------------------------------------

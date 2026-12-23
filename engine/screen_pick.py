@@ -11,7 +11,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from engine.hd2d.world import PIXELS_PER_METRE, elevation_of
+from engine.hd2d.placement import PIXELS_PER_METRE
+from engine.hd2d.world import elevation_of
 from engine.physics_model import feet_y
 
 PICK_PAD = 6.0  # px of grace round a picture: small characters are easy to click

@@ -279,7 +279,7 @@ def _landing(proto: SceneRoom, marker: dict[str, Any]) -> float | None:
     elevation. None in a 2D room (the template's own, as before)."""
     if proto.world is None:
         return None
-    from engine.hd2d.settings import PIXELS_PER_METRE  # noqa: PLC0415
+    from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415
     from engine.hd2d.world import elevation_of, floor_near  # noqa: PLC0415
     from engine.physics_model import entity_aabb  # noqa: PLC0415
 

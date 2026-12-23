@@ -259,7 +259,7 @@ def occluded(game: Any, scene: str) -> dict[str, Any]:
     import copy  # noqa: PLC0415
 
     from engine.hd2d.lighting import lamp_head  # noqa: PLC0415
-    from engine.hd2d.settings import PIXELS_PER_METRE as PPM  # noqa: PLC0415
+    from engine.hd2d.placement import PIXELS_PER_METRE as PPM  # noqa: PLC0415
 
     np = _np()
     hd = settle(game, scene)

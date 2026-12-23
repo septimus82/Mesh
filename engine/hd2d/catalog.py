@@ -452,7 +452,8 @@ def impact(root: str | Path, rooms: dict[str, dict[str, Any]], model_rel: str, o
     import dataclasses  # noqa: PLC0415
 
     from engine.hd2d import world as hd2d_world  # noqa: PLC0415
-    from engine.hd2d.settings import PIXELS_PER_METRE, parse_hd2d  # noqa: PLC0415
+    from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415
+    from engine.hd2d.settings import parse_hd2d  # noqa: PLC0415
 
     base = Path(root)
     others: dict[str, Model | None] = {}

@@ -47,7 +47,8 @@ def _contained(resolve: Any) -> Any:
 
 def _floor_m(world: Any, x: float, y: float, z: float) -> float:
     """The floor (m) at (x, y) m nearest ``z`` m (engine.hd2d.world.floor_near, which takes the point in px)."""
-    from engine.hd2d.world import PIXELS_PER_METRE, floor_near  # noqa: PLC0415  (built only for HD-2D rooms)
+    from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415  (built only for HD-2D rooms)
+    from engine.hd2d.world import floor_near  # noqa: PLC0415  (built only for HD-2D rooms)
 
     return floor_near(world, x * PIXELS_PER_METRE, y * PIXELS_PER_METRE, z)
 

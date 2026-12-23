@@ -8,9 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel, sort_diagnostics
-from engine.log_utils import normalize_path
+from engine.log_utils import normalize_path, single_line_error
 from engine.persistence_io import migrate_save_payload, read_json, write_json_atomic
-from engine.save_runtime.errors import single_line_error
 from engine.save_runtime.normalize import normalize_save_payload
 from engine.save_runtime.restore_policy import (
     SLOT_POLICY,
