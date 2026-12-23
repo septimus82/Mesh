@@ -15,9 +15,10 @@ from engine.logging_tools import suppress_stdout
 from engine.path_norm import normalize_path_for_json as _normalize_path_for_json
 from engine.project_context import working_in
 from engine.swallowed_exceptions import _log_swallow
-from engine.tooling import replay_suite, validate_all, verify_demo
+from engine.tooling import replay_suite, validate_all
 from engine.tooling.content_inventory import list_scenes as _inventory_list_scenes
 from engine.tooling.content_inventory import list_worlds as _inventory_list_worlds
+from engine.tooling_runtime import verify_demo
 from mesh_cli.reports import _resolve_scene_paths
 from mesh_cli.scene.entities import _default_transition_entity_id
 from mesh_cli.shipping_policy import build_verify_summary_key_artifacts
@@ -3060,7 +3061,7 @@ def handle(args: argparse.Namespace) -> int:
 
         from engine.logging_tools import suppress_stdout
         from engine.persistence_io import dumps_json_deterministic
-        from engine.tooling import verify_demo
+        from engine.tooling_runtime import verify_demo
 
         pytest_args = list(getattr(args, "pytest_args", None) or [])
         artifacts_arg = str(getattr(args, "artifacts", "") or "").strip()

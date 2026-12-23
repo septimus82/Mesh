@@ -22,10 +22,10 @@ def load_tooling_bindings() -> SimpleNamespace:
         state_dump,
         triage_command,
         validate_all,
-        verify_demo,
     )
     from engine.tooling.content_inventory import list_scenes as _inventory_list_scenes
     from engine.tooling.content_inventory import list_worlds as _inventory_list_worlds
+    from engine.tooling_runtime import verify_demo
 
     _TOOLING_BINDINGS = SimpleNamespace(
         load_config=load_config,

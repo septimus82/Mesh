@@ -614,7 +614,6 @@
    "engine.editor.widgets.panel_primitives",
    "engine.editor.workspace_autosave_model",
    "engine.editor_asset_ops",
-   "engine.editor_commands",
    "engine.editor_controller",
    "engine.editor_entity_ops",
    "engine.editor_hover_highlight_model",

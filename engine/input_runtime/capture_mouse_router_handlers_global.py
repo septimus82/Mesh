@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from engine.input_runtime import capture_mouse_router_handlers_ui as ui_handlers
+from engine.input_runtime.capture_mouse_router_handlers_modal_base import maybe_handle_editor_mouse_press, maybe_handle_editor_mouse_release
 from engine.input_runtime.capture_mouse_router_model import MouseEvent
 from engine.swallowed_exceptions import _log_swallow
 
@@ -14,14 +14,14 @@ def dispatch_global_mouse(controller: Any, event: MouseEvent, action_id: str) ->
 
     if event.kind == "press":
         # First try editor (if active)
-        if ui_handlers.maybe_handle_editor_mouse_press(window, event):
+        if maybe_handle_editor_mouse_press(window, event):
             return True
         # Fall back to entity selection in debug mode (even if editor not active)
         return _maybe_handle_debug_entity_select_press(window, event)
 
     if event.kind == "release":
         # First try editor (if active)
-        if ui_handlers.maybe_handle_editor_mouse_release(window, event):
+        if maybe_handle_editor_mouse_release(window, event):
             return True
         # Fall back to entity selection in debug mode (even if editor not active)
         return _maybe_handle_debug_entity_select_release(window, event)
