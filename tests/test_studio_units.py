@@ -13,9 +13,9 @@ exactly which of that editor's members it uses. Owner: "a subsystem receives onl
   its ``__init__`` makes is still set there.
 - **Only the unit's own ``self`` reaches the editor** (REVIEW_978 P3-1, REVIEW_979 P3-2, REVIEW_981/982 P3-3). Anywhere
   in the unit's module, a ``.studio`` / ``.view`` read is ``self.studio``, ``self.view`` or ``self.view.studio`` (or,
-  in ``__init__``, ``<its editor parameter>.studio``), and no function or lambda but the unit's methods takes a
+  in ``__init__``, ``<its editor parameter>.studio``; ``<...>.window.view`` is arcade's own current view, no editor), and no function or lambda but the unit's methods takes a
   parameter named ``self``, nor is ``self`` bound anywhere; the unit's class body holds only plain methods (and
-  staticmethods). A module helper, a class-body property, a nested helper or a lambda handed the unit would otherwise
+  staticmethods), so a unit's constants live at module level. A module helper, a class-body property, a nested helper or a lambda handed the unit would otherwise
   reach members unseen by the pins above.
 - **The editors keep out of a unit's private parts** (REVIEW_981 P3-1, REVIEW_982 P3-1). No other ``engine/studio*.py``
   module reads a ``_``-prefixed member of a unit through the attribute its editor holds it in (``self.brush._x``,
@@ -240,6 +240,7 @@ def _reach_findings(tree: ast.Module, unit: str) -> list[str]:
             own = isinstance(base, ast.Name) and (base.id == "self" or (node.attr == "studio" and init.get(id(node)) == base.id))
             own |= node.attr == "studio" and isinstance(base, ast.Attribute) and base.attr == "view" and (
                 isinstance(base.value, ast.Name) and base.value.id == "self")
+            own |= node.attr == "view" and isinstance(base, ast.Attribute) and base.attr == "window"  # arcade's Window.view
             if not own:
                 out.append(f"{node.lineno}: {ast.unparse(node)} (not the unit's own self.{node.attr})")
     return out
@@ -293,6 +294,14 @@ def test_the_reach_rule_sees_every_other_way_to_the_editor(module: str, plant: s
     planted = source + "\n\n" + code if first is None else "".join(lines[:first] + [code] + lines[first:])
     assert _reach_findings_as_written(source, name) == [] and planted != source
     assert _reach_findings(ast.parse(planted), name), f"{plant} in {module} reaches the editor unseen"
+
+
+def test_the_window_s_own_view_is_not_the_editor() -> None:
+    """T3d #1: ``window.view`` is arcade's current view. Anything read past it that names an editor is still found."""
+    unit = "class U:\n    def draw(self):\n        return {}\n"
+    assert _reach_findings(ast.parse(unit.format("self.studio.window.view")), "U") == []
+    for past in ("self.studio.window.view.studio", "self.studio.hd2d.view", "window.view", "self.studio.window.studio"):
+        assert _reach_findings(ast.parse(unit.format(past)), "U"), past
 
 
 def _held_as() -> dict[str, str]:
