@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import math
-import random
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from engine.log_utils import get_logger
 from engine.monster.breeding_shrine import attempt_breeding_at_shrine
-from engine.monster.data_load import MonsterCatalog, load_battle_terms, load_monster_catalog
+from engine.monster.data_load import BattleTermsHolder, battle_terms_of
 from engine.paths import resolve_monster_data_dir
 
-from .base import Behaviour, ParamDef
+from .base import ParamDef
+from .monster_zone import MonsterZone, zone_rng
 from .registry import register_behaviour
 
 if TYPE_CHECKING:
@@ -52,7 +52,7 @@ def _rng_state_from_json(value: Any) -> Any:
         {"name": "hatch_steps", "description": "Egg steps required before hatching", "type": "int", "default": 200},
     ],
 )
-class BreedingShrineZoneBehaviour(Behaviour):
+class BreedingShrineZoneBehaviour(MonsterZone):
     """Detect a player entering a shrine zone and attempt companion breeding."""
 
     PARAM_DEFS = {
@@ -76,7 +76,7 @@ class BreedingShrineZoneBehaviour(Behaviour):
         self.bond_threshold = float(self.config.get("bond_threshold", 50.0) or 50.0)
         self.max_eggs = max(1, int(self.config.get("max_eggs", 1) or 1))
         self.hatch_steps = max(1, int(self.config.get("hatch_steps", 200) or 200))
-        self.rng = self._build_rng(config)
+        self.rng = zone_rng(config, "breeding_seed")
         self.cooldown_remaining = 0.0
         self._was_inside = False
         self.last_outcome: str = ""
@@ -138,57 +138,8 @@ class BreedingShrineZoneBehaviour(Behaviour):
         if result.outcome == "party_error":
             self._log_line(terms.breeding_not_enough_bonded)
 
-    def _eligible(self) -> bool:
-        if not self.enabled:
-            return False
-        if getattr(getattr(self.window, "monster_battle_mode", None), "active", False):
-            return False
-        if not self.enabled_flag:
-            return True
-        getter = self.window.get_flag
-        if callable(getter):
-            return bool(getter(self.enabled_flag, False))
-        controller = self.window.game_state_controller
-        getter = getattr(controller, "get_flag", None)
-        if callable(getter):
-            return bool(getter(self.enabled_flag, False))
-        return False
-
-    def _contains(self, target: Any) -> bool:
-        dx = float(getattr(target, "center_x", 0.0)) - float(getattr(self.entity, "center_x", 0.0))
-        dy = float(getattr(target, "center_y", 0.0)) - float(getattr(self.entity, "center_y", 0.0))
-        return math.hypot(dx, dy) <= self.radius
-
-    def _catalog(self) -> MonsterCatalog | None:
-        catalog = getattr(self.window, "monster_catalog", None)
-        if isinstance(catalog, MonsterCatalog):
-            return catalog
-        data_dir = self.config.get("catalog_data_dir")
-        loaded, validation = load_monster_catalog(
-            data_dir if data_dir else resolve_monster_data_dir(),
-        )
-        if not validation.ok or loaded is None:
-            return None
-        setattr(self.window, "monster_catalog", loaded)  # (state the monster game adds to the window)
-        return loaded
-
-    def _state_values(self) -> dict[str, Any]:
-        values: dict[str, Any] = {}
-        controller = self.window.game_state_controller
-        state = getattr(controller, "state", None)
-        state_values = getattr(state, "values", None)
-        if isinstance(state_values, dict):
-            values = state_values
-        return values
-
     def _terms(self) -> Any:
-        cached = getattr(self.window, "battle_terms", None)
-        if cached is not None:
-            return cached
-        terms, result = load_battle_terms(resolve_monster_data_dir())
-        resolved = terms if result.ok else terms
-        setattr(self.window, "battle_terms", resolved)  # (state the monster game adds to the window)
-        return resolved
+        return battle_terms_of(cast(BattleTermsHolder, self.window), resolve_monster_data_dir())
 
     def _log_terms_line(self, field_name: str) -> None:
         terms = self._terms()
@@ -202,13 +153,6 @@ class BreedingShrineZoneBehaviour(Behaviour):
             logger(line)
             return
         print(f"[Mesh][BreedingShrine] {line}")
-
-    def _build_rng(self, raw_config: dict[str, Any]) -> Any:
-        injected = raw_config.get("rng")
-        if hasattr(injected, "random"):
-            return injected
-        seed = raw_config.get("seed", raw_config.get("breeding_seed"))
-        return random.Random() if seed is None or seed == "" else random.Random(int(seed))
 
     def saveable_state(self) -> dict[str, Any]:
         state = {
