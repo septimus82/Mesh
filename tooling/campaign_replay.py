@@ -153,6 +153,7 @@ class CampaignReplayResult:
         self.final_flags: Dict[str, Any] = {}
         self.tick = 0
         self.ticks: List[Dict[str, Any]] = []  # timing only, never in the trace: one per room load and scripted step
+        self.saves: List[Dict[str, Any]] = []  # timing only: how long each save held the game
 
     @contextmanager
     def timed(self, step: str) -> Iterator[None]:
@@ -208,6 +209,7 @@ def run_campaign_replay(script: Dict[str, Any]) -> CampaignReplayResult:
             for step in scene_def.get("steps", []):
                 with result.timed(str(step["action"])):
                     _execute_step(step, game, result)
+                result.saves.extend(game.slots.take_timings(len(result.ticks) - 1))
             result.event_types.extend(game.new_event_types())
 
         result.final_flags = game.flags()
