@@ -117,6 +117,9 @@ def wizard_command(args: argparse.Namespace, apply_handler: ApplyPlanHandler | N
     )
     if pipeline_result.exit_code == 0:
         return 0
+    if any(issue.code == "validate-all" for issue in pipeline_result.issues):  # (the step after applying)
+        print("[Mesh][Wizard] The plan was applied; the check of the whole project after it found the problems below "
+              "(some may be older than the plan). To undo the plan: mesh undo-last-plan")
 
     doctor = DoctorRunner()
     doctor_result = doctor.run_result(world=world_path)

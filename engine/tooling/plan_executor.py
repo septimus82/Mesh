@@ -15,7 +15,7 @@ from engine.path_norm import normalize_scene_path
 from engine.paths import resolve_path
 from engine.tooling import plan_history, polish, scaffold
 from engine.tooling.plan_types import Action, Plan
-from engine.tooling.room_references import Rooms, changed_meaning
+from engine.tooling.room_references import RENAME, ROOTS, Rooms, changed_names, changed_paths
 from engine.tooling.validate_all import UnifiedValidator
 
 BACKUP_DIR = Path(".mesh/plan_backups")
@@ -503,15 +503,20 @@ class PlanExecutor:
             for action in plan.actions:
                 before = PlanExecutor()
                 before._ahead = dict(ahead)
+                world = Path(action.args["world_path"]) if action.type == "wire_world" else None
+                if world is not None and not run._there(world):  # (the action would say so and carry on, wiring nothing)
+                    raise ValueError(f"AI-safe apply refused, nothing was changed: the world '{world.as_posix()}' isn't there")
                 run._run_action(action)
+                # (what the action names a room in is read as the action reads it, never looked up another way)
+                was, now = (Rooms(state._coming, BackupManager._one_name, None if world is None else state._read(world))
+                            for state in (before, run))
                 made = [name for name in ahead.keys() - before._ahead.keys() if not os.path.lexists(name)]
-                world = action.args.get("world_path") if action.type == "wire_world" else None  # (None: the game's own)
-                if made or world:
-                    why = changed_meaning(Rooms(before._coming, BackupManager._one_name, world),
-                                          Rooms(run._coming, BackupManager._one_name, world), made)
-                    if why:
-                        raise ValueError(f"AI-safe apply refused, nothing was changed: {why}. A plan can't put one room in "
-                                         "another's place: use another name (for a wizard, another --name-prefix or --name)")
+                if action.type == "init_pack":  # (a manifest is read in its pack's folder, never found through the roots)
+                    made = []
+                why = changed_names(was, now) if world is not None else changed_paths(
+                    was, now, made, ROOTS if action.type == "create_quest" else RENAME) if made else None
+                if why:
+                    raise ValueError(f"AI-safe apply refused, nothing was changed: {why}")
         unlisted = sorted(ahead.keys() - (self._listed or set()))
         if unlisted:
             raise ValueError("AI-safe apply refused, nothing was changed: the plan would also write files its "
