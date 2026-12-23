@@ -8,19 +8,7 @@ from engine import json_io
 from engine.paths import reset_path_caches, set_content_roots
 from engine.tooling.content_commands import content_contract_command
 from mesh_cli import pack as pack_commands
-
-
-def _parse_bool(value: object, *, default: bool | None = None) -> bool | None:
-    if isinstance(value, bool):
-        return value
-    if value is None:
-        return default
-    text = str(value).strip().lower()
-    if text in {"1", "true", "yes", "on"}:
-        return True
-    if text in {"0", "false", "no", "off"}:
-        return False
-    return default
+from mesh_cli.common import _parse_bool
 
 
 def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

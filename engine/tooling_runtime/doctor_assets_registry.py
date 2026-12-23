@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Literal
 
+from engine.log_utils import single_line_error
+from engine.path_norm import normalize_path_for_json
 from engine.persistence_io import dumps_json_deterministic, write_json_atomic
 from engine.swallowed_exceptions import _log_swallow
 
@@ -52,28 +54,6 @@ class DoctorContext:
     cache_stats: dict[str, int]
 
 
-def _single_line(text: str) -> str:
-    raw = str(text or "")
-    raw = raw.replace("\r\n", "\n").replace("\r", "\n")
-    return " ".join(raw.split())
-
-
-def _normalize_path_for_json(path: Path | str, *, repo_root: Path) -> str:
-    p = Path(path) if not isinstance(path, Path) else path
-    if not p.is_absolute():
-        p = repo_root / p
-    try:
-        p = p.resolve()
-    except Exception:
-        _log_swallow("DARG-001", "engine.tooling_runtime.doctor_assets_registry blanket exception fallback")
-        pass
-    try:
-        return p.relative_to(repo_root.resolve()).as_posix()
-    except Exception:
-        _log_swallow("DARG-002", "engine.tooling_runtime.doctor_assets_registry blanket exception fallback")
-        return p.as_posix()
-
-
 def _is_missing_text(value: object) -> bool:
     if value is None:
         return True
@@ -116,7 +96,7 @@ def _discover_scene_paths(repo_root: Path) -> list[Path]:
                 if p.is_file():
                     paths.add(p)
 
-    return sorted(paths, key=lambda p: _normalize_path_for_json(p, repo_root=repo_root))
+    return sorted(paths, key=lambda p: normalize_path_for_json(p, repo_root=repo_root))
 
 
 def _discover_world_paths(repo_root: Path) -> list[Path]:
@@ -132,7 +112,7 @@ def _try_read_json(path: Path) -> tuple[bool, Any | None, str]:
             return True, json.load(handle), ""
     except Exception as exc:  # noqa: BLE001  # REASON: asset doctor records any registry JSON read failure as a per-file diagnostic instead of aborting the full audit
         _log_swallow("DARG-003", "engine.tooling_runtime.doctor_assets_registry blanket exception fallback")
-        return False, None, _single_line(f"{type(exc).__name__}: {exc}")
+        return False, None, single_line_error(f"{type(exc).__name__}: {exc}")
 
 
 def _load_image_cache(path: Path) -> tuple[dict[str, dict[str, int]], bool]:
@@ -191,7 +171,7 @@ def _maybe_fix_trailing_newline(path: Path, *, payload: Any, fixes: list[_Entry]
     fixes.append(
         _Entry(
             code="json.trailing_newline.added",
-            path=_normalize_path_for_json(path, repo_root=repo_root),
+            path=normalize_path_for_json(path, repo_root=repo_root),
             message="added trailing newline",
         )
     )
@@ -202,7 +182,7 @@ def _issue_severity(ctx: DoctorContext) -> str:
 
 
 def _add_issue(ctx: DoctorContext, severity: str, code: str, path: Path | str, message: str) -> None:
-    entry = _Entry(code=code, path=_normalize_path_for_json(path, repo_root=ctx.repo_root), message=_single_line(message))
+    entry = _Entry(code=code, path=normalize_path_for_json(path, repo_root=ctx.repo_root), message=single_line_error(message))
     if severity == "error":
         ctx.errors.append(entry)
     else:
@@ -211,7 +191,7 @@ def _add_issue(ctx: DoctorContext, severity: str, code: str, path: Path | str, m
 
 def _add_fix(ctx: DoctorContext, code: str, path: Path | str, message: str) -> None:
     ctx.fixes.append(
-        _Entry(code=code, path=_normalize_path_for_json(path, repo_root=ctx.repo_root), message=_single_line(message))
+        _Entry(code=code, path=normalize_path_for_json(path, repo_root=ctx.repo_root), message=single_line_error(message))
     )
 
 
@@ -327,7 +307,7 @@ def run_world_cross_refs(ctx: DoctorContext) -> None:
                     "error",
                     "world.scene.file.missing",
                     str(scene_ref),
-                    f"referenced by {_normalize_path_for_json(world_path, repo_root=ctx.repo_root)} (scene id {scene_id!r})",
+                    f"referenced by {normalize_path_for_json(world_path, repo_root=ctx.repo_root)} (scene id {scene_id!r})",
                 )
 
 
@@ -410,7 +390,7 @@ def run_scene_entity_checks(ctx: DoctorContext) -> None:
                                 "warning",
                                 "scene_transition.target_scene.missing",
                                 target_str,
-                                f"referenced by {_normalize_path_for_json(scene_path, repo_root=ctx.repo_root)} (entity index {idx})",
+                                f"referenced by {normalize_path_for_json(scene_path, repo_root=ctx.repo_root)} (entity index {idx})",
                             )
                         else:
                             ok, target_payload, err = _try_read_json(target_path)
@@ -420,7 +400,7 @@ def run_scene_entity_checks(ctx: DoctorContext) -> None:
                                     _issue_severity(ctx),
                                     "scene_transition.target_scene.invalid_json",
                                     target_path,
-                                    f"referenced by {_normalize_path_for_json(scene_path, repo_root=ctx.repo_root)} (entity index {idx}): {err}",
+                                    f"referenced by {normalize_path_for_json(scene_path, repo_root=ctx.repo_root)} (entity index {idx}): {err}",
                                 )
                             else:
                                 ctx.parsed_json[target_path] = target_payload
@@ -524,7 +504,7 @@ def run_duplicate_ids(ctx: DoctorContext) -> None:
 
 
 def run_trailing_newline_fixes(ctx: DoctorContext) -> None:
-    for path in sorted(ctx.parsed_json.keys(), key=lambda p: _normalize_path_for_json(p, repo_root=ctx.repo_root)):
+    for path in sorted(ctx.parsed_json.keys(), key=lambda p: normalize_path_for_json(p, repo_root=ctx.repo_root)):
         _maybe_fix_trailing_newline(path, payload=ctx.parsed_json[path], fixes=ctx.fixes, repo_root=ctx.repo_root)
 
 
@@ -549,7 +529,7 @@ def run_prefab_asset_checks(ctx: DoctorContext) -> None:
         cache_entries_written = 0
 
         def _normalize_asset_path(path_value: str | Path) -> str:
-            return _normalize_path_for_json(path_value, repo_root=ctx.repo_root)
+            return normalize_path_for_json(path_value, repo_root=ctx.repo_root)
 
         def check_asset(prefab_id: str, source: str, field: str, path_value: object) -> Path | None:
             if not isinstance(path_value, str):
@@ -587,7 +567,7 @@ def run_prefab_asset_checks(ctx: DoctorContext) -> None:
                     "source": source,
                     "field": field,
                     "path": _normalize_asset_path(path_value),
-                    "warning": _single_line(warning),
+                    "warning": single_line_error(warning),
                 }
             )
 

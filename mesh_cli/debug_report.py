@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 from typing import Any
 
-from engine.persistence_io import read_json, write_json_atomic
+from engine.persistence_io import write_json_atomic
+from mesh_cli.artifact_io import _safe_read_json
 
 
 def _repo_root_from_module() -> Path:
@@ -17,16 +17,6 @@ def _resolve_artifacts_dir(repo_root: Path, raw: str) -> Path:
     if path.is_absolute():
         return path
     return (repo_root / path).resolve()
-
-
-def _safe_read_json(path: Path) -> dict[str, Any] | None:
-    if not path.exists() or not path.is_file():
-        return None
-    try:
-        payload = read_json(path)
-    except (OSError, json.JSONDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
 
 
 def _as_int(value: object) -> int | None:
