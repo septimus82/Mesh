@@ -344,14 +344,14 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | `mesh_cli`'s module `__getattr__` (old single-file CLI names) | `cli_verify` | 2 | Keep |
 | `engine.tooling` calling back into `mesh_cli` inside functions | `cli_verify` | gone | None: the CLI passes in what a handler needs (TD4-L-d); the `tooling-no-cli` rule covers imports inside functions, with no exception |
 | `engine.public_api.editor.get_editor_controller_class` | `public_api` | 2 | Keep (semver promise) |
-| Old save formats (`saves/save_1.json`, `quick.json`) read by `engine.savegame` and `engine.save_manager`; their two `_classify_save_exception` copies; the `save_1.json` writer `engine.savegame.save_savegame`, called only when a window has no `SaveManager` | `state_save` | 2; duplicate; 4 | Keep the readers; merge the two helpers; delete that writer (group D) |
+| Old save formats (`saves/save_1.json`, `quick.json`) read by `engine.savegame` and `engine.save_manager`; their two `_classify_save_exception` copies; the `save_1.json` writer `engine.savegame.save_savegame`, which only tests call, to make older saves | `state_save` | 2; duplicate; 2 | Keep the readers and the writer; merge the two helpers (F5's fallback to the writer went in group D) |
 | 2D shadows in `engine.lighting`: `MESH_SHADOWS_RENDERER=legacy` (the comparison overlay); `shadows_mode="direct"` | `render2d` | 3; 5 | Keep the two modes (the dead `_draw_hard_shadows` and five unused helpers went in group E) |
 | Entity-level `sprite_sheet` / `animations` (`engine.animation.AnimationFactory`) beside the `Animator` behaviour | `entities` | 3 | Keep; no migration in TD4 (the first game's content uses the same keys) |
 | Per-behaviour `validate_*_config` functions, of which production calls only `engine.behaviours.particle_emitter.validate_particle_emitter_config` | `behaviours_events` | 5 | Defer |
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
 | Monster code in the core runtime: the debug-battle keys' four branches in `engine.game_runtime.input_dispatch` (the rest moved out: `engine.game_state_controller` and `engine.project_scaffold` in TD4-G1; `engine.game`'s battle methods, starters and battle mode, and `engine.console_controller`'s help lines, in TD4-G2) | `input` | 3 | Keep (owner, 2026-12-22: "keep keys, park the move"; a TD2 key test's stand-in window relies on them) |
 | `tooling/build_game.py` and `MeshGame.spec` (a PyInstaller build) | not shipped | gone | None: deleted (group F). `mesh export build` exports a game |
-| Other unreferenced code: `engine.input_runtime.capture_key_router_handlers_global._player_input_blocked` and `._ui_blocks_input`, `engine.ui_overlays.providers.reset_overlay_perf_telemetry` | `input`, `ui` | 4 | Delete (the rest of group G is gone, except `engine.log_utils.set_deterministic_logging`: unused, kept, because a test names its global) |
+| Other unreferenced code | several | gone | None: deleted (group G), except `engine.log_utils.set_deterministic_logging`: unused, kept, because a test names its global |
 | `engine.ui_overlays` holds game UI and editor UI | `ui`, `legacy_editor` | 1; 3 | No move (the first game imports game-UI modules by these paths); cut the import edges instead |
 
 ### Legacy-only features: is there a Studio equivalent?

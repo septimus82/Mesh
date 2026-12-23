@@ -470,7 +470,12 @@ without a line here.
 - **AI playtesting** - an AI plays a running play-test. [ai_playtesting.md](ai_playtesting.md)
 - **Dev console** - in-game commands. [console.md](console.md)
 - **Debug mode** - `mesh play`, then Shift+F3: the command palette (Ctrl+F1), tile paint (F11), entity paint (Home) and
-  capture (F2), without the legacy editor. Changes stay in memory until the room is saved. Not in a game as players run it.
+  capture (F2), without the legacy editor. Not in a game as players run it. Changes stay in memory until the room is
+  saved: Ctrl+Shift+S arms saving, then Ctrl+S writes the room's file. Ctrl+Z undoes a tile stroke. Adding an
+  entity has no undo of its own: Ctrl+Z goes back to before the last tile stroke or removal, and takes entities added
+  since with it.
+  **Warning, until this is fixed:** saving from `mesh play` also writes the player's shared data into the room, so later
+  changes to the shared player don't reach it. Save rooms in Mesh Studio instead.
 - **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9;
   `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)
