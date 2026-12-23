@@ -40,8 +40,10 @@ def nudge_selected(controller: Any, dx: float, dy: float) -> None:
 
 def _save_room(controller: Any, path: str) -> bool:
     from ..game_runtime.scene_ops import ROOM_UNREADABLE, room_unreadable  # noqa: PLC0415  # (lazy: only when writing)
+    from ..migrations import migrate_payload  # noqa: PLC0415
     from ..project_ownership import held_by  # noqa: PLC0415
-    from ..tooling_runtime.entity_persist import PersistResult, not_in_the_format, persist_scene_payload  # noqa: PLC0415
+    from ..schema_validation import not_in_the_format  # noqa: PLC0415
+    from ..tooling_runtime.entity_persist import PersistResult, persist_scene_payload  # noqa: PLC0415
 
     window, scene_controller = controller.window, controller.window.scene_controller
     controller.room_edits.absorb(scene_controller)
@@ -55,7 +57,8 @@ def _save_room(controller: Any, path: str) -> bool:
     if not result.ok:
         problem = f"Room not saved: {'; '.join(result.errors)}"
     elif result.errors:  # (its lights and background planes have fields the room format doesn't: saved, as ever)
-        problem = f"Room saved, but it won't open in the game until these are removed: {not_in_the_format(room)}"
+        fields = not_in_the_format(migrate_payload("scene", room), "scene.schema.json")
+        problem = f"Room saved, but it won't open in the game until these are removed: {fields}"
     if problem:
         logger.warning("[Editor] %s", problem)
         if window.player_hud is not None:
