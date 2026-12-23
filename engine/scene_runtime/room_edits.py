@@ -15,6 +15,7 @@ import copy
 from typing import Any
 
 from engine.behaviours.utils import prepare_behaviour_configs
+from engine.paths import resolve_path
 from engine.prefabs import with_prefab
 from engine.scene_runtime.persistence import _remove_runtime_only_entity_fields, live_objects
 
@@ -110,9 +111,21 @@ class RoomEdits:
         self._scene: Any = None  # the running scene ``start`` saw: another one (a room loaded, a rebuild) starts again
         self._objects: list[tuple[Any, dict[str, Any] | None, dict[str, Any]]] = []
         self._tiles: dict[str, list[int]] = {}
+        self._file: bytes | None = None  # the room's file before the first save of these edits
         self._deleted: list[tuple[int, dict[str, Any], dict[str, Any]]] = []  # (place, entry, object): for an undo
 
+    def file_before(self, path: str) -> bytes | None:
+        """The room's file as it was before its first save since ``start``: when every edit is undone, a save writes these
+        bytes again, not the same data in another layout."""
+        if self._file is None:
+            try:
+                self._file = resolve_path(path).read_bytes()
+            except OSError:
+                return None  # (a room that isn't on disk yet)
+        return self._file
+
     def start(self, sc: Any) -> None:
+        self._file = None
         if not has_room(sc):
             self._scene = None
             return

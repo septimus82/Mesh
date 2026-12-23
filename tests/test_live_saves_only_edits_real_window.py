@@ -161,6 +161,68 @@ def test_an_object_deleted_in_the_editor_is_gone_from_the_file(editor: Editor) -
         assert entity_id not in [e.get("id") for e in editor.save()["entities"]]
 
 
+def test_a_play_test_in_the_editor_does_not_move_the_rooms_player(editor: Editor) -> None:
+    """It starts at the camera: the next Ctrl+S wrote that as the player's place in the room."""
+    player = next(e for e in editor.read()["entities"] if e.get("prefab_id") == "player")
+    assert editor.editor.play_from_here() is True
+    editor.window.on_update(1 / 60)
+    live = editor.sc._find_player_sprite()
+    assert (live.center_x, live.center_y) != (player["x"], player["y"]), "the play-test moved nobody: nothing proved"
+    editor.press(editor.key.F4)
+    assert editor.editor.active is True
+    saved = _entity(editor.save(), player["id"])
+    assert (saved["x"], saved["y"]) == (player["x"], player["y"])
+    assert saved == player
+
+
+def test_the_editor_in_a_launch_without_a_hold_does_not_lock_its_own_window_out(
+        project: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    """MESH_LEGACY_EDITOR=1 with ``mesh play``: the launch holds no lock, F4's live bridge takes the project's, and the
+    window's room saves were refused as another editor's."""
+    from engine import project_ownership
+    from engine.editor.live_bridge_lifecycle import stop_live_bridge
+
+    monkeypatch.setenv("MESH_LEGACY_EDITOR", "1")
+    game = Play(project)
+    try:
+        assert project_ownership.held_by(game.window) is None
+        game.press(game.key.F3, game.key.MOD_SHIFT)
+        game.press(game.key.F4)
+        assert game.window.editor_controller.active is True and project_ownership.owned(project) is not None
+        said: list[str] = []
+        monkeypatch.setattr(game.window.console_controller, "log", said.append)
+        plain = next(i for i, s in enumerate(game.sc.all_sprites) if getattr(s, "mesh_id", None) == "plain")
+        _console(game, "entity", "set", str(plain), "x", "64")
+        _console(game, "scene save")
+        assert not [line for line in said if "Another Mesh editor has this project open" in line]
+        assert _entity(game.read(), "plain")["x"] == 64.0
+        stop_live_bridge(game.window.editor_controller)
+        assert project_ownership.owned(project) is None and project_ownership.held_by(game.window) is None
+        _console(game, "entity", "set", str(plain), "x", "32")
+        _console(game, "scene save")  # (under a lock of its own again)
+        assert _entity(game.read(), "plain")["x"] == 32.0
+    finally:
+        stop_live_bridge(game.window.editor_controller)
+        dispose_game_window(game.window)
+
+
+def test_a_room_the_game_cannot_open_is_saved_and_the_message_names_the_fields(editor: Editor) -> None:
+    """The editor's lights and background planes have fields the room format lacks. It has always saved such rooms: the
+    work isn't lost, and now it says what to take out."""
+    from engine.editor.editor_actions import run_editor_action
+
+    said: list[str] = []
+    editor.window.player_hud.enqueue_toast = lambda text, **_kw: said.append(text)
+    run_editor_action("editor.background_planes.add", editor.editor, editor.window)
+    editor.editor._toggle_lights_mode(True)
+    editor.editor.lights.handle_lights_mouse_press(120.0, 90.0)
+    saved = editor.save()
+    assert saved["background_planes"] and "color_rgba" in saved["lights"][-1]
+    message = next(text for text in said if text.startswith("Room saved, but"))
+    assert "won't open in the game until these are removed" in message
+    assert "background_planes" in message and "color_rgba, cookie_id" in message and "(in lights)" in message
+
+
 def test_an_edit_is_kept_when_the_editor_closes_and_a_play_test_starts_before_the_save(editor: Editor) -> None:
     from engine.editor_runtime import ops
 

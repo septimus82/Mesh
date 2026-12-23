@@ -77,7 +77,7 @@ def reload_scene_from_disk(window: Any) -> bool:
             window.hot_reload_error_visible = True
     return ok
 
-def _room_unreadable(sc: Any) -> bool:
+def room_unreadable(sc: Any) -> bool:
     """After loading a save whose room can't be read: what is running is the save's own copy of it, and a save's world
     is never written into a room."""
     from_save = getattr(sc, "_loaded_from_save", None)
@@ -94,7 +94,7 @@ def persist_scene_to_disk(window: Any) -> Any:
         return PersistResult(ok=False, path=scene_path, wrote=False, errors=["no_scene"])  # (never an empty room)
 
     # (#665: the authored fields only, schema-checked; a payload the loader would reject is refused, never written)
-    if _room_unreadable(window.scene_controller):
+    if room_unreadable(window.scene_controller):
         result = PersistResult(ok=False, path=scene_path, wrote=False, errors=[ROOM_UNREADABLE])
     else:
         result = persist_scene_payload(scene_path, payload, strict_no_overwrite=False,
@@ -131,7 +131,7 @@ def save_scene_as(window: Any, new_scene_path: str) -> Any:
         print("SCENE_SAVE_AS fail path=- reason=no_scene")
         return PersistResult(ok=False, path="-", wrote=False, errors=["no_scene"])
 
-    if _room_unreadable(sc):
+    if room_unreadable(sc):
         print(f"SCENE_SAVE_AS fail path=- reason={ROOM_UNREADABLE}")
         return PersistResult(ok=False, path="-", wrote=False, errors=[ROOM_UNREADABLE])
 

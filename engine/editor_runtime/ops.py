@@ -38,6 +38,31 @@ def nudge_selected(controller: Any, dx: float, dy: float) -> None:
     )
 
 
+def _save_room(controller: Any, path: str) -> bool:
+    from ..game_runtime.scene_ops import ROOM_UNREADABLE, room_unreadable  # noqa: PLC0415  # (lazy: only when writing)
+    from ..project_ownership import held_by  # noqa: PLC0415
+    from ..tooling_runtime.entity_persist import PersistResult, not_in_the_format, persist_scene_payload  # noqa: PLC0415
+
+    window, scene_controller = controller.window, controller.window.scene_controller
+    controller.room_edits.absorb(scene_controller)
+    room = scene_controller.get_authored_scene_payload()
+    if room_unreadable(scene_controller):
+        result = PersistResult(ok=False, path=path, wrote=False, errors=[ROOM_UNREADABLE])
+    else:
+        result = persist_scene_payload(path, room, held=held_by(window), allow_unloadable=True,
+                                       before=controller.room_edits.file_before(path))
+    problem = ""
+    if not result.ok:
+        problem = f"Room not saved: {'; '.join(result.errors)}"
+    elif result.errors:  # (its lights and background planes have fields the room format doesn't: saved, as ever)
+        problem = f"Room saved, but it won't open in the game until these are removed: {not_in_the_format(room)}"
+    if problem:
+        logger.warning("[Editor] %s", problem)
+        if window.player_hud is not None:
+            window.player_hud.enqueue_toast(problem, seconds=8.0)
+    return result.ok
+
+
 def save_current_scene(controller: Any) -> None:
     if not controller.active:
         return
@@ -49,10 +74,7 @@ def save_current_scene(controller: Any) -> None:
 
     try:
         if has_room(controller.window.scene_controller):  # (the room, and what was edited in it)
-            controller.room_edits.absorb(controller.window.scene_controller)
-            result = controller.window.persist_scene_to_disk()  # (says why, when the room can't be written)
-            if not result.ok:
-                logger.info("[Editor] Error saving scene: %s", "; ".join(result.errors))
+            if not _save_room(controller, path):
                 return
         else:  # (a stand-in scene controller)
             json_io.write_json_atomic(path, controller.window.scene_controller.build_scene_snapshot())

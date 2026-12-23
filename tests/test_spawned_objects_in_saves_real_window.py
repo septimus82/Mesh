@@ -53,7 +53,7 @@ def _spawned(game: Play) -> dict[str, int]:
     return {"projectile": sum(n.startswith("proj_") for n in names),
             "dropped item": sum("PickupCollectible" in s.mesh_behaviours for s in sprites),
             "console spawn": sum(n.startswith("spawned_") for n in names),
-            "console spawn_like": sum(ids.count(i) - 1 for i in ("plain", "own")),
+            "console spawn_like": sum(ids.count(f"{i}__dup1") for i in ("plain", "own")),
             "game code, no id": names.count("Summoned"),
             **{f"id {i}": ids.count(i) for i in ("summon_1", "monster_1", "painted_1")}}
 

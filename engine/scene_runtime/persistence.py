@@ -74,7 +74,7 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
         if place not in updated_entity_indexes:
             # B-09: an object only the last save carried, with no live sprite, is gone as it is in play (a projectile
             # that expired); a flag-gated one has no sprite for another reason and stays.
-            if index in from_save_only and entity_passes_flag_gates(entity, get_flag=getter if callable(getter) else None):
+            if place in from_save_only and entity_passes_flag_gates(entity, get_flag=getter if callable(getter) else None):
                 continue
             _remove_runtime_only_entity_fields(entity)
         kept_entities.append(entity)
