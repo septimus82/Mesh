@@ -34,7 +34,7 @@ class EditorFindActionsController:
             return False
 
         # Normal command execution
-        from engine.editor_commands import run_command  # noqa: PLC0415
+        from engine.editor.editor_commands_registry import run_command  # noqa: PLC0415
 
         return bool(run_command(command_id, editor.window))
 

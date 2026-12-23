@@ -48,7 +48,7 @@ def move_down(editor: Any) -> bool:
 
 
 def activate(editor: Any) -> bool:
-    from engine.editor_commands import (  # noqa: PLC0415
+    from engine.editor.editor_commands_registry import (  # noqa: PLC0415
         filter_commands,
         get_all_commands,
         get_palette_focus_target,
