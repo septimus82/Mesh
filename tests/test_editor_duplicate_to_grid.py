@@ -68,7 +68,7 @@ class _FakeSceneController:
         include_original: bool = True,
         name_mode: str = "none",
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_duplicate_to_grid(
             self, entity_ids, rows=rows, cols=cols, dx=dx, dy=dy,
             origin=origin, include_original=include_original,
@@ -81,7 +81,7 @@ class _FakeSceneController:
 
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
     monkeypatch.setattr(
         _ops, "get_authored_scene_payload",
         lambda controller: controller.get_authored_scene_payload(),
@@ -110,7 +110,7 @@ def _duplicates(sc: _FakeSceneController) -> list[dict[str, Any]]:
 class TestDuplicateToGridBasic:
     def test_2x2_single_entity(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 10.0, "y": 20.0})
         sc = _FakeSceneController(entities)
@@ -132,7 +132,7 @@ class TestDuplicateToGridBasic:
 
     def test_3x1_vertical_strip(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -145,7 +145,7 @@ class TestDuplicateToGridBasic:
 
     def test_1x4_horizontal_strip(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -155,7 +155,7 @@ class TestDuplicateToGridBasic:
 
     def test_multiple_entities_in_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -175,7 +175,7 @@ class TestDuplicateToGridBasic:
 class TestIncludeOriginalFalse:
     def test_creates_at_0_0_too(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 10.0, "y": 20.0})
         sc = _FakeSceneController(entities)
@@ -205,7 +205,7 @@ class TestIncludeOriginalFalse:
 class TestPlacementOrder:
     def test_row_major_offsets(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -232,7 +232,7 @@ class TestPlacementOrder:
 class TestDeterministic:
     def test_shuffled_selection_same_result(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         spec = [
             {"id": "c", "x": 20.0, "y": 0.0},
@@ -260,7 +260,7 @@ class TestDeterministic:
 class TestSkips:
     def test_skip_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities(
             {"id": "p", "x": 0.0, "y": 0.0, "player": True},
@@ -277,7 +277,7 @@ class TestSkips:
 
     def test_skip_no_position(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities(
             {"id": "a"},  # no x/y
@@ -290,7 +290,7 @@ class TestSkips:
 
     def test_empty_selection_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         sc = _FakeSceneController([])
         result = debug_duplicate_to_grid(sc, [], rows=2, cols=2, dx=10.0, dy=10.0)
@@ -304,7 +304,7 @@ class TestSkips:
 class TestNameMode:
     def test_numbered_suffix(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "name": "Tree"})
         sc = _FakeSceneController(entities)
@@ -320,7 +320,7 @@ class TestNameMode:
 
     def test_original_name_unchanged(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "name": "Tree"})
         sc = _FakeSceneController(entities)
@@ -333,7 +333,7 @@ class TestNameMode:
 
     def test_none_mode_keeps_cloned_name(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "name": "Tree"})
         sc = _FakeSceneController(entities)
@@ -351,7 +351,7 @@ class TestNameMode:
 class TestValidation:
     def test_invalid_rows_zero(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -360,7 +360,7 @@ class TestValidation:
 
     def test_invalid_cols_negative(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -369,7 +369,7 @@ class TestValidation:
 
     def test_1x1_include_original_noop(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -379,7 +379,7 @@ class TestValidation:
 
     def test_1x1_include_false_creates_one(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -392,7 +392,7 @@ class TestValidation:
     def test_overlapping_allowed(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """dx=0 dy=0 with grid>1 creates overlapping duplicates."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_duplicate_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_duplicate_to_grid
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)

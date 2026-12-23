@@ -66,7 +66,7 @@ class _FakeSceneController:
         axes: str = "xy",
         mode: str = "nearest",
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_snap_to_grid(
             self, entity_ids, step, axes=axes, mode=mode,
         )
@@ -78,7 +78,7 @@ class _FakeSceneController:
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
     """Wire entity_ops internals to our _FakeSceneController."""
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
 
     monkeypatch.setattr(
         _ops,
@@ -105,7 +105,7 @@ class TestSnapNearest:
 
     def test_snap_xy_nearest(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities(
             {"id": "a", "x": 17.0, "y": 23.0},
@@ -123,7 +123,7 @@ class TestSnapNearest:
 
     def test_snap_x_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": 17.0, "y": 23.0})
         sc = _FakeSceneController(entities)
@@ -134,7 +134,7 @@ class TestSnapNearest:
 
     def test_snap_y_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": 17.0, "y": 23.0})
         sc = _FakeSceneController(entities)
@@ -146,7 +146,7 @@ class TestSnapNearest:
     def test_half_up_tie_positive(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Tie at exactly half-step rounds UP (away from zero) for positive."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         # 8 is exactly halfway between 0 and 16 → should round to 16 (away from zero)
         entities = _make_entities({"id": "a", "x": 8.0, "y": 0.0})
@@ -158,7 +158,7 @@ class TestSnapNearest:
     def test_half_up_tie_negative(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Tie at exactly half-step rounds AWAY from zero for negative."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         # -8 is exactly halfway between -16 and 0 → should round to -16 (away from zero)
         entities = _make_entities({"id": "a", "x": -8.0, "y": 0.0})
@@ -177,7 +177,7 @@ class TestSnapFloorCeil:
 
     def test_floor_x(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": 25.0, "y": 50.0})
         sc = _FakeSceneController(entities)
@@ -188,7 +188,7 @@ class TestSnapFloorCeil:
 
     def test_ceil_y(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": 50.0, "y": 25.0})
         sc = _FakeSceneController(entities)
@@ -199,7 +199,7 @@ class TestSnapFloorCeil:
 
     def test_floor_negative(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": -25.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -209,7 +209,7 @@ class TestSnapFloorCeil:
 
     def test_ceil_negative(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": -25.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -227,7 +227,7 @@ class TestSnapEdgeCases:
 
     def test_skip_player_entity(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities(
             {"id": "a", "x": 17.0, "y": 23.0, "player": True},
@@ -243,7 +243,7 @@ class TestSnapEdgeCases:
 
     def test_skip_no_position(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities(
             {"id": "a"},  # no x/y
@@ -256,7 +256,7 @@ class TestSnapEdgeCases:
 
     def test_empty_selection_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         sc = _FakeSceneController([])
         result = debug_snap_to_grid(sc, [], step=16)
@@ -264,7 +264,7 @@ class TestSnapEdgeCases:
 
     def test_zero_step_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": 17.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -273,7 +273,7 @@ class TestSnapEdgeCases:
 
     def test_negative_step_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": 17.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -282,7 +282,7 @@ class TestSnapEdgeCases:
 
     def test_invalid_axes_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": 17.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -291,7 +291,7 @@ class TestSnapEdgeCases:
 
     def test_invalid_mode_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": 17.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -300,7 +300,7 @@ class TestSnapEdgeCases:
 
     def test_already_on_grid_no_move(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         entities = _make_entities({"id": "a", "x": 32.0, "y": 64.0})
         sc = _FakeSceneController(entities)
@@ -318,7 +318,7 @@ class TestSnapDeterministic:
 
     def test_sorted_id_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_snap_to_grid
+        from engine.scene_runtime.authoring.entity_ops_core import debug_snap_to_grid
 
         # Insert entities out of alphabetical order
         entities = _make_entities(

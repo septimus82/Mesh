@@ -67,7 +67,7 @@ class _FakeSceneController:
         include_original: bool = True,
         name_mode: str = "none",
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_scatter_selection(
             self, entity_ids, n=n, shape=shape,
             radius=radius, width=width, height=height,
@@ -83,7 +83,7 @@ class _FakeSceneController:
 
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
     monkeypatch.setattr(
         _ops, "get_authored_scene_payload",
         lambda controller: controller.get_authored_scene_payload(),
@@ -112,7 +112,7 @@ def _duplicates(sc: _FakeSceneController) -> list[dict[str, Any]]:
 class TestScatterDeterminism:
     def test_same_seed_same_result(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         base = [{"id": "a", "x": 10.0, "y": 20.0}]
         sc1 = _FakeSceneController(_make_entities(*base))
@@ -128,7 +128,7 @@ class TestScatterDeterminism:
 
     def test_different_seed_different_result(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         base = [{"id": "a", "x": 0.0, "y": 0.0}]
         sc1 = _FakeSceneController(_make_entities(*base))
@@ -143,7 +143,7 @@ class TestScatterDeterminism:
 
     def test_shuffled_ids_same_result(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         base = [
             {"id": "c", "x": 30.0, "y": 0.0},
@@ -169,7 +169,7 @@ class TestScatterDeterminism:
 class TestScatterCircle:
     def test_within_radius(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -185,7 +185,7 @@ class TestScatterCircle:
 
     def test_created_count_include_original(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -201,7 +201,7 @@ class TestScatterCircle:
 
     def test_no_include_original(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -219,7 +219,7 @@ class TestScatterCircle:
 class TestScatterRect:
     def test_within_bounds(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -241,7 +241,7 @@ class TestScatterRect:
 class TestScatterSnap:
     def test_snap_applied(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -262,7 +262,7 @@ class TestScatterSnap:
 class TestScatterRotation:
     def test_zero_jitter_preserves_rotation(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "rotation": 45.0})
         sc = _FakeSceneController(entities)
@@ -276,7 +276,7 @@ class TestScatterRotation:
 
     def test_nonzero_jitter_deterministic(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         base = [{"id": "a", "x": 0.0, "y": 0.0, "rotation": 90.0}]
         sc1 = _FakeSceneController(_make_entities(*base))
@@ -293,7 +293,7 @@ class TestScatterRotation:
 
     def test_jitter_within_bounds(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "rotation": 180.0})
         sc = _FakeSceneController(entities)
@@ -315,7 +315,7 @@ class TestScatterRotation:
 class TestScatterValidation:
     def test_skip_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities(
             {"id": "p", "x": 0.0, "y": 0.0, "player": True},
@@ -329,7 +329,7 @@ class TestScatterValidation:
 
     def test_skip_no_position(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a"})
         sc = _FakeSceneController(entities)
@@ -340,7 +340,7 @@ class TestScatterValidation:
 
     def test_empty_ids(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -349,7 +349,7 @@ class TestScatterValidation:
 
     def test_n_zero(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -358,7 +358,7 @@ class TestScatterValidation:
 
     def test_negative_radius(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -369,7 +369,7 @@ class TestScatterValidation:
 
     def test_zero_width_rect(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -380,7 +380,7 @@ class TestScatterValidation:
 
     def test_invalid_shape(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -391,7 +391,7 @@ class TestScatterValidation:
 
     def test_invalid_center(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -408,7 +408,7 @@ class TestScatterValidation:
 class TestScatterNaming:
     def test_name_mode_numbered(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "tree", "x": 0.0, "y": 0.0, "name": "Oak"})
         sc = _FakeSceneController(entities)
@@ -423,7 +423,7 @@ class TestScatterNaming:
 
     def test_name_mode_none_preserves(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "name": "Flower"})
         sc = _FakeSceneController(entities)
@@ -440,7 +440,7 @@ class TestScatterCenter:
     def test_center_origin(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """With center=origin and seed giving known offsets, pivot is (0,0)."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities({"id": "a", "x": 50.0, "y": 50.0})
         sc = _FakeSceneController(entities)
@@ -458,7 +458,7 @@ class TestScatterCenter:
 
     def test_center_group(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -490,7 +490,7 @@ class TestScatterGroupShape:
     def test_relative_positions_preserved(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Two entities 10 apart should stay 10 apart in each scatter group."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_scatter_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_scatter_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0},
@@ -531,7 +531,7 @@ class TestScatterParsing:
 
         class _FakeSC(_FakeSceneController):
             def debug_scatter_selection(self_inner, entity_ids, **kwargs):
-                import engine.scene_runtime.authoring.entity_ops as _ops
+                import engine.scene_runtime.authoring.entity_ops_core as _ops
                 r = _ops.debug_scatter_selection(self_inner, entity_ids, **kwargs)
                 captured.append(r)
                 return r

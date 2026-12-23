@@ -57,23 +57,23 @@ class _FakeSceneController:
 
     # Proxy methods matching SceneController interface.
     def debug_add_tag(self, selected_ids: list[str], tag: str) -> tuple[int, int]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_add_tag(self, selected_ids, tag)
 
     def debug_remove_tag(self, selected_ids: list[str], tag: str) -> tuple[int, int]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_remove_tag(self, selected_ids, tag)
 
     def debug_batch_rename(self, selected_ids: list[str], prefix: str = "", suffix: str = "") -> tuple[int, int]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_batch_rename(self, selected_ids, prefix=prefix, suffix=suffix)
 
     def debug_toggle_tag(self, selected_ids: list[str], tag: str) -> tuple[int, int, int]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_toggle_tag(self, selected_ids, tag)
 
     def debug_set_names(self, entity_ids: list[str], base: str, start: int = 1, width: int = 3) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_set_names(self, entity_ids, base, start=start, width=width)
 
     @property
@@ -84,7 +84,7 @@ class _FakeSceneController:
 # Patch the authoring helpers so they route through our fake controller.
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
     """Wire entity_ops internals to our _FakeSceneController."""
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
 
     monkeypatch.setattr(
         _ops,
@@ -105,7 +105,7 @@ def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestBatchAddTag:
     def test_add_tag_deterministic_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_add_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_add_tag
 
         entities = _make_entities(
             {"id": "c", "name": "C", "tags": []},
@@ -122,7 +122,7 @@ class TestBatchAddTag:
 
     def test_add_tag_skips_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_add_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_add_tag
 
         entities = _make_entities(
             {"id": "player1", "name": "Player", "tags": [], "player": True},
@@ -137,7 +137,7 @@ class TestBatchAddTag:
 
     def test_add_tag_empty_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_add_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_add_tag
 
         sc = _FakeSceneController(_make_entities({"id": "a", "name": "A", "tags": []}))
         changed, skipped = debug_add_tag(sc, [], "x")
@@ -146,7 +146,7 @@ class TestBatchAddTag:
 
     def test_add_tag_idempotent(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_add_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_add_tag
 
         entities = _make_entities({"id": "a", "name": "A", "tags": ["existing"]})
         sc = _FakeSceneController(entities)
@@ -161,7 +161,7 @@ class TestBatchAddTag:
 class TestBatchRemoveTag:
     def test_remove_tag_deterministic_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_remove_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_remove_tag
 
         entities = _make_entities(
             {"id": "c", "name": "C", "tags": ["enemy"]},
@@ -180,7 +180,7 @@ class TestBatchRemoveTag:
 
     def test_remove_tag_skips_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_remove_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_remove_tag
 
         entities = _make_entities(
             {"id": "player1", "name": "Player", "tags": ["enemy"], "player": True},
@@ -193,7 +193,7 @@ class TestBatchRemoveTag:
 
     def test_remove_tag_empty_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_remove_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_remove_tag
 
         sc = _FakeSceneController(_make_entities({"id": "a", "name": "A", "tags": ["x"]}))
         changed, skipped = debug_remove_tag(sc, [], "x")
@@ -202,7 +202,7 @@ class TestBatchRemoveTag:
 
     def test_remove_tag_not_present_is_noop(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_remove_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_remove_tag
 
         entities = _make_entities({"id": "a", "name": "A", "tags": ["other"]})
         sc = _FakeSceneController(entities)
@@ -211,7 +211,7 @@ class TestBatchRemoveTag:
 
     def test_remove_tag_no_tags_field(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_remove_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_remove_tag
 
         entities = _make_entities({"id": "a", "name": "A"})
         sc = _FakeSceneController(entities)
@@ -226,7 +226,7 @@ class TestBatchRemoveTag:
 class TestBatchRename:
     def test_rename_prefix_suffix(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_batch_rename
+        from engine.scene_runtime.authoring.entity_ops_core import debug_batch_rename
 
         entities = _make_entities(
             {"id": "b", "name": "Beta"},
@@ -242,7 +242,7 @@ class TestBatchRename:
 
     def test_rename_prefix_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_batch_rename
+        from engine.scene_runtime.authoring.entity_ops_core import debug_batch_rename
 
         entities = _make_entities({"id": "a", "name": "Guard"})
         sc = _FakeSceneController(entities)
@@ -252,7 +252,7 @@ class TestBatchRename:
 
     def test_rename_suffix_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_batch_rename
+        from engine.scene_runtime.authoring.entity_ops_core import debug_batch_rename
 
         entities = _make_entities({"id": "a", "name": "Guard"})
         sc = _FakeSceneController(entities)
@@ -262,7 +262,7 @@ class TestBatchRename:
 
     def test_rename_skips_entities_without_name(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_batch_rename
+        from engine.scene_runtime.authoring.entity_ops_core import debug_batch_rename
 
         entities = _make_entities(
             {"id": "a", "name": "HasName"},
@@ -276,7 +276,7 @@ class TestBatchRename:
 
     def test_rename_skips_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_batch_rename
+        from engine.scene_runtime.authoring.entity_ops_core import debug_batch_rename
 
         entities = _make_entities(
             {"id": "player1", "name": "Hero", "player": True},
@@ -289,7 +289,7 @@ class TestBatchRename:
 
     def test_rename_empty_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_batch_rename
+        from engine.scene_runtime.authoring.entity_ops_core import debug_batch_rename
 
         sc = _FakeSceneController(_make_entities({"id": "a", "name": "X"}))
         changed, _ = debug_batch_rename(sc, [], prefix="Y_")
@@ -297,7 +297,7 @@ class TestBatchRename:
 
     def test_rename_no_prefix_no_suffix_is_noop(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_batch_rename
+        from engine.scene_runtime.authoring.entity_ops_core import debug_batch_rename
 
         sc = _FakeSceneController(_make_entities({"id": "a", "name": "X"}))
         changed, _ = debug_batch_rename(sc, ["a"], prefix="", suffix="")
@@ -306,7 +306,7 @@ class TestBatchRename:
     def test_rename_deterministic_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Mutations happen in sorted entity-ID order."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_batch_rename
+        from engine.scene_runtime.authoring.entity_ops_core import debug_batch_rename
 
         call_order: list[str] = []
         entities = _make_entities(
@@ -331,7 +331,7 @@ class TestBatchRename:
 class TestBatchToggleTag:
     def test_toggle_adds_when_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_toggle_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_toggle_tag
 
         entities = _make_entities(
             {"id": "a", "name": "A", "tags": []},
@@ -347,7 +347,7 @@ class TestBatchToggleTag:
 
     def test_toggle_removes_when_present(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_toggle_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_toggle_tag
 
         entities = _make_entities(
             {"id": "a", "name": "A", "tags": ["enemy"]},
@@ -365,7 +365,7 @@ class TestBatchToggleTag:
 
     def test_toggle_mixed_adds_and_removes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_toggle_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_toggle_tag
 
         entities = _make_entities(
             {"id": "a", "name": "A", "tags": ["enemy"]},
@@ -386,7 +386,7 @@ class TestBatchToggleTag:
 
     def test_toggle_skips_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_toggle_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_toggle_tag
 
         entities = _make_entities(
             {"id": "player1", "name": "Player", "player": True},
@@ -400,7 +400,7 @@ class TestBatchToggleTag:
 
     def test_toggle_empty_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_toggle_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_toggle_tag
 
         sc = _FakeSceneController(_make_entities({"id": "a", "name": "A", "tags": []}))
         added, removed, skipped = debug_toggle_tag(sc, [], "x")
@@ -410,7 +410,7 @@ class TestBatchToggleTag:
 
     def test_toggle_deterministic_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_toggle_tag
+        from engine.scene_runtime.authoring.entity_ops_core import debug_toggle_tag
 
         entities = _make_entities(
             {"id": "z", "name": "Z", "tags": ["x"]},
@@ -529,7 +529,7 @@ class TestCommandPaletteActions:
 class TestSetNames:
     def test_set_names_basic(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         entities = _make_entities(
             {"id": "c", "name": "OldC"},
@@ -549,7 +549,7 @@ class TestSetNames:
 
     def test_set_names_custom_start_and_width(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         entities = _make_entities(
             {"id": "b", "name": "B"},
@@ -565,7 +565,7 @@ class TestSetNames:
 
     def test_set_names_skips_entities_without_name(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         entities = _make_entities(
             {"id": "a", "name": "HasName"},
@@ -580,7 +580,7 @@ class TestSetNames:
 
     def test_set_names_skips_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         entities = _make_entities(
             {"id": "player1", "name": "Hero", "player": True},
@@ -596,7 +596,7 @@ class TestSetNames:
 
     def test_set_names_empty_selection_returns_zero(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         sc = _FakeSceneController(_make_entities({"id": "a", "name": "X"}))
         result = debug_set_names(sc, [], "NPC")
@@ -605,7 +605,7 @@ class TestSetNames:
 
     def test_set_names_empty_base_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         entities = _make_entities({"id": "a", "name": "X"})
         sc = _FakeSceneController(entities)
@@ -617,7 +617,7 @@ class TestSetNames:
 
     def test_set_names_invalid_width_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         sc = _FakeSceneController(_make_entities({"id": "a", "name": "X"}))
         result = debug_set_names(sc, ["a"], "NPC", width=0)
@@ -627,7 +627,7 @@ class TestSetNames:
 
     def test_set_names_invalid_start_returns_not_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         sc = _FakeSceneController(_make_entities({"id": "a", "name": "X"}))
         result = debug_set_names(sc, ["a"], "NPC", start=-1)
@@ -636,7 +636,7 @@ class TestSetNames:
     def test_set_names_deterministic_numbering_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Numbering must follow sorted entity-ID order."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_set_names
+        from engine.scene_runtime.authoring.entity_ops_core import debug_set_names
 
         entities = _make_entities(
             {"id": "z", "name": "Z"},

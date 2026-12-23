@@ -59,7 +59,7 @@ class _FakeSceneController:
         primary_id: str = "",
         include_rotation: bool = True,
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_mirror_selection(
             self, entity_ids, axis, about=about, primary_id=primary_id,
             include_rotation=include_rotation,
@@ -71,7 +71,7 @@ class _FakeSceneController:
 
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
     monkeypatch.setattr(
         _ops, "get_authored_scene_payload",
         lambda controller: controller.get_authored_scene_payload(),
@@ -93,7 +93,7 @@ def _ent_by_id(sc: _FakeSceneController, eid: str) -> dict[str, Any]:
 class TestMirrorAxisX:
     def test_mirror_x_group_two_entities(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         # centroid x = (0+100)/2 = 50
         entities = _make_entities(
@@ -113,7 +113,7 @@ class TestMirrorAxisX:
 
     def test_mirror_x_three_entities(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         # centroid x = (0+50+100)/3 = 50
         entities = _make_entities(
@@ -137,7 +137,7 @@ class TestMirrorAxisX:
 class TestMirrorAxisY:
     def test_mirror_y_group(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         # centroid y = (0+100)/2 = 50
         entities = _make_entities(
@@ -160,7 +160,7 @@ class TestMirrorAxisY:
 class TestMirrorRotation:
     def test_axis_x_rotation_30_becomes_330(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "rotation": 30.0},
@@ -174,7 +174,7 @@ class TestMirrorRotation:
 
     def test_axis_y_rotation_30_becomes_150(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "rotation": 30.0},
@@ -189,7 +189,7 @@ class TestMirrorRotation:
     def test_axis_x_rotation_0_becomes_0(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """rot=0 → (360-0)%360 = 0, no change counted."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "rotation": 0.0},
@@ -201,7 +201,7 @@ class TestMirrorRotation:
 
     def test_include_rotation_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "rotation": 30.0},
@@ -222,7 +222,7 @@ class TestMirrorRotation:
 class TestMirrorAboutPrimary:
     def test_mirror_x_about_primary(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         # Primary = a at (0,0). b at (100,0).
         entities = _make_entities(
@@ -241,7 +241,7 @@ class TestMirrorAboutPrimary:
 
     def test_primary_missing_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -256,7 +256,7 @@ class TestMirrorAboutPrimary:
 class TestMirrorSkips:
     def test_skip_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "player": True},
@@ -270,7 +270,7 @@ class TestMirrorSkips:
 
     def test_skip_no_position(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities(
             {"id": "a"},  # no x/y
@@ -282,7 +282,7 @@ class TestMirrorSkips:
 
     def test_empty_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         sc = _FakeSceneController([])
         result = debug_mirror_selection(sc, [], axis="x")
@@ -291,7 +291,7 @@ class TestMirrorSkips:
 
     def test_invalid_axis(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -300,7 +300,7 @@ class TestMirrorSkips:
 
     def test_invalid_about(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})
         sc = _FakeSceneController(entities)
@@ -315,7 +315,7 @@ class TestMirrorSkips:
 class TestMirrorDeterministic:
     def test_sorted_ids(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_mirror_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_mirror_selection
 
         entities = _make_entities(
             {"id": "c", "x": 0.0, "y": 0.0},

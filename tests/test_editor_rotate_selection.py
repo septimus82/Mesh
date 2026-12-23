@@ -58,7 +58,7 @@ class _FakeSceneController:
         about: str = "self",
         primary_id: str = "",
     ) -> dict[str, Any]:
-        import engine.scene_runtime.authoring.entity_ops as _ops
+        import engine.scene_runtime.authoring.entity_ops_core as _ops
         return _ops.debug_rotate_selection(
             self, entity_ids, deg, about=about, primary_id=primary_id,
         )
@@ -69,7 +69,7 @@ class _FakeSceneController:
 
 
 def _patch_authoring(monkeypatch: pytest.MonkeyPatch) -> None:
-    import engine.scene_runtime.authoring.entity_ops as _ops
+    import engine.scene_runtime.authoring.entity_ops_core as _ops
     monkeypatch.setattr(
         _ops, "get_authored_scene_payload",
         lambda controller: controller.get_authored_scene_payload(),
@@ -91,7 +91,7 @@ def _ent_by_id(sc: _FakeSceneController, eid: str) -> dict[str, Any]:
 class TestRotateSelf:
     def test_rotate_90_cw(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities(
             {"id": "a", "x": 10.0, "y": 20.0, "rotation": 0.0},
@@ -109,7 +109,7 @@ class TestRotateSelf:
 
     def test_rotate_ccw(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "rotation": 30.0})
         sc = _FakeSceneController(entities)
@@ -121,7 +121,7 @@ class TestRotateSelf:
 
     def test_normalize_wraps_360(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "rotation": 350.0})
         sc = _FakeSceneController(entities)
@@ -131,7 +131,7 @@ class TestRotateSelf:
     def test_entity_without_rotation_gets_field(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Entities without an existing rotation field get it set (defaults to 0)."""
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0})  # no rotation key
         sc = _FakeSceneController(entities)
@@ -142,7 +142,7 @@ class TestRotateSelf:
 
     def test_skip_player(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "rotation": 0.0, "player": True},
@@ -163,7 +163,7 @@ class TestRotateSelf:
 class TestRotateEdgeCases:
     def test_zero_deg_noop(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "rotation": 45.0})
         sc = _FakeSceneController(entities)
@@ -174,7 +174,7 @@ class TestRotateEdgeCases:
 
     def test_empty_selection_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         sc = _FakeSceneController([])
         result = debug_rotate_selection(sc, [], deg=90.0)
@@ -183,7 +183,7 @@ class TestRotateEdgeCases:
 
     def test_invalid_about(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "rotation": 0.0})
         sc = _FakeSceneController(entities)
@@ -192,7 +192,7 @@ class TestRotateEdgeCases:
 
     def test_primary_no_pivot_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities({"id": "a", "x": 0.0, "y": 0.0, "rotation": 0.0})
         sc = _FakeSceneController(entities)
@@ -208,7 +208,7 @@ class TestRotateEdgeCases:
 class TestRotateDeterministic:
     def test_sorted_id_order(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities(
             {"id": "c", "x": 0.0, "y": 0.0, "rotation": 0.0},
@@ -231,7 +231,7 @@ class TestRotateDeterministic:
 class TestRotateAboutGroup:
     def test_rotate_90_about_group(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         # Two entities: centroid = (50, 50)
         entities = _make_entities(
@@ -254,7 +254,7 @@ class TestRotateAboutGroup:
 
     def test_rotate_180_about_group(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         entities = _make_entities(
             {"id": "a", "x": 0.0, "y": 0.0, "rotation": 0.0},
@@ -275,7 +275,7 @@ class TestRotateAboutGroup:
 class TestRotateAboutPrimary:
     def test_rotate_90_about_primary(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_authoring(monkeypatch)
-        from engine.scene_runtime.authoring.entity_ops import debug_rotate_selection
+        from engine.scene_runtime.authoring.entity_ops_core import debug_rotate_selection
 
         # Primary = a at (0,0). b at (100,0).
         entities = _make_entities(
