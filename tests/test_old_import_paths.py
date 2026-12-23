@@ -9,6 +9,8 @@ test_entity_ops_facade_policy_contract and test_verify_demo_facade_matches_runti
 from __future__ import annotations
 
 import importlib
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -53,9 +55,11 @@ OLD_PATHS: dict[str, dict[str, str]] = {
             "handle_key_press", "handle_key_release", "handle_mouse_drag", "handle_mouse_motion", "handle_mouse_press",
             "handle_mouse_release", "handle_mouse_scroll", "handle_text", "player_input_blocked", "ui_blocks_input")},
     },
-    "engine.input_runtime.capture_mouse_router_handlers_ui": {
-        n: f"engine.input_runtime.capture_mouse_router_handlers_modal_base:{n}" for n in (
-            "maybe_handle_editor_mouse_press", "maybe_handle_editor_mouse_release")},
+    "engine.input_runtime.capture_mouse_router_handlers_ui": {  # (dispatch_ui_mouse is its own: tested below)
+        "MouseEvent": "engine.input_runtime.capture_mouse_router_model:MouseEvent",
+        **{n: f"engine.input_runtime.capture_mouse_router_handlers_modal_base:{n}" for n in (
+            "dispatch_modal_mouse_base", "maybe_handle_editor_mouse_press", "maybe_handle_editor_mouse_release")},
+    },
     "engine.ui_overlays.menus": {
         "CharacterPanel": "engine.ui_overlays.character_panel:CharacterPanel",
         "DialogueBox": "engine.ui_overlays.dialogue_box:DialogueBox",
@@ -83,3 +87,45 @@ def test_the_old_path_gives_the_same_objects(old: str) -> None:
     for name, real in OLD_PATHS[old].items():
         module, _, its_name = real.partition(":")
         assert getattr(shim, name) is getattr(importlib.import_module(module), its_name), f"{old}.{name} is not {real}"
+
+
+def test_the_old_ui_mouse_dispatcher_hands_on_to_the_modal_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.input_runtime import capture_mouse_router_handlers_ui as old
+
+    seen: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(old, "dispatch_modal_mouse_base", lambda *args: seen.append(args) or True)
+    controller, event = object(), old.MouseEvent(kind="press", button=1, x=1.0, y=2.0)
+    assert old.dispatch_ui_mouse(controller, event, "mouse.ui") is True
+    assert seen == [(controller, event, "mouse.ui")]
+
+
+def test_a_patch_on_the_real_module_reaches_its_callers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The callers look these names up at each call, as they did through the old modules."""
+    from engine.input_runtime import capture_models, capture_runtime, dispatch
+    from engine.input_runtime import capture_mouse_router_handlers_global as global_mouse
+    from engine.input_runtime import capture_mouse_router_handlers_modal_base as modal_base
+    from engine.tooling import pipeline_runner, preset_policy
+
+    calls: list[str] = []
+
+    def fake(module: Any, name: str, answer: Any) -> None:
+        monkeypatch.setattr(module, name, lambda *_args: calls.append(name) or answer)
+
+    fake(capture_runtime, "ui_blocks_input", True)
+    fake(capture_models, "should_dispatch_action_when_blocked", False)
+    fake(modal_base, "maybe_handle_editor_mouse_press", True)
+    fake(modal_base, "maybe_handle_editor_mouse_release", True)
+    fake(preset_policy, "build_preset_lint_stage_result", {"ok": True})
+
+    manager = SimpleNamespace(was_action_pressed=lambda _name: True, get_bound_action_names=lambda: ["interact"])
+    dispatched: list[str] = []
+    dispatch.update(SimpleNamespace(manager=manager), 0.1, dispatch_action=lambda _w, name: bool(dispatched.append(name)),
+                    log_once_with_counter=lambda *_args: None)
+    for kind in ("press", "release"):
+        event = modal_base.MouseEvent(kind=kind, button=1, x=0.0, y=0.0)
+        assert global_mouse.dispatch_global_mouse(SimpleNamespace(window=object()), event, "mouse.global") is True
+    assert pipeline_runner._preset_lint_or_exit(None) == (True, {"ok": True})
+
+    assert dispatched == []
+    assert calls == ["ui_blocks_input", "should_dispatch_action_when_blocked", "maybe_handle_editor_mouse_press",
+                     "maybe_handle_editor_mouse_release", "build_preset_lint_stage_result"]
