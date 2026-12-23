@@ -53,6 +53,7 @@ SHARDS = 2  # (the default split; a plan with another count says so in PLAN_SHAR
 # tree collects about 16,050, and the figures above describe the older floor.
 # 15,600 -> 16,000 with TD2-S5b's tests (#908): the default lane collects 16,430 (16,406 before them).
 # 16,000 -> 16,700 with the Windows ceiling's real-run tests (#950): the default lane collects 16,874 (CI at e5758268).
+# 16,700 -> 17,350 with TD4-X-b's tests: the default lane collects 17,540, and 17,591 with the branches stacked on it.
 DEFAULT_MIN_SELECTED = 17_350
 SCHEME = "f13c-2"  # (bump when the assignment rule changes: records of another scheme are refused; 2: S1 5.9's re-pin)
 RECORD_SCHEMA = 1
