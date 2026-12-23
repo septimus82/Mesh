@@ -567,22 +567,6 @@ class LightManager:
     def _select_shadow_light(self) -> tuple[str, tuple[float, float], float, Any] | None:
         return _shadow_selection.select_shadow_light(self)
 
-    def _draw_hard_shadows(self) -> None:
-        from .shadows import Viewport, build_shadow_polygons, cull_occluders_for_light, render_shadow_mask  # noqa: PLC0415
-        rects = _occluder_utils.build_rect_occluders(self._static_occluders)
-
-        selected = self._select_shadow_light_params()
-        if selected is None:
-            return
-        lx, ly, radius = selected
-        if radius <= 0:
-            return
-
-        culled = cull_occluders_for_light(lx, ly, radius, rects)
-        polys = build_shadow_polygons((lx, ly), radius, culled)
-        viewport = Viewport(x=0.0, y=0.0, width=float(getattr(self.window, "width", 0) or 0), height=float(getattr(self.window, "height", 0) or 0))
-        render_shadow_mask(self.window, polys, viewport)
-
     def _draw_debug_geometry(self) -> None:
         from .debug import draw_occluder_rects, draw_shadow_polygons  # noqa: PLC0415
         from .shadows import build_shadow_polygons  # noqa: PLC0415

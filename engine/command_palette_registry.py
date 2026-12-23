@@ -37,6 +37,7 @@ _list_behaviour_names_cached = _options._list_behaviour_names_cached
 
 
 enabled_always = _support.enabled_always
+enabled_has_editor = _support.enabled_has_editor
 enabled_has_scene = _support.enabled_has_scene
 enabled_has_scene_and_authored_payload = _support.enabled_has_scene_and_authored_payload
 enabled_scene_persist_armed = _support.enabled_scene_persist_armed
