@@ -1092,7 +1092,18 @@ class MonsterBattleMode:
             )
 
         self._emit_ended(payload)
+        self._leave()
+        return final_result
 
+    def abandon(self) -> None:
+        """A new game session began (``reset_session``): the last one's battle is gone, with no result, event or change
+        to the new game's party. Nothing when no battle runs."""
+        if self.active:
+            self._close_battle_audio()
+            self._leave()
+
+    def _leave(self) -> None:
+        """Remove the overlay, clear the mode and restore the prior pause."""
         if self.overlay is not None:
             self.overlay.hide()
             self._unregister_overlay(self.overlay)
@@ -1112,7 +1123,6 @@ class MonsterBattleMode:
         self.active = False
         self.window.monster_battle_mode_active = False
         set_paused(self.window, self._prior_paused, "monster battle end")
-        return final_result
 
     def _register_overlay(self, overlay: MonsterBattleOverlay) -> None:
         ui_controller = getattr(self.window, "ui_controller", None)

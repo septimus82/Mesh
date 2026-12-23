@@ -114,6 +114,8 @@ class GameStateController:
         # Called with (state values, pixels walked) on each overworld step. The monster game's egg incubation registers
         # here (engine.monster.extension.install_monster_extension; TD4-G1, owner D5).
         self.walk_listeners: list[Callable[[dict[str, Any], float], None]] = []
+        # Called when a new game session begins (``reset_session``): the monster game abandons the last one's battle.
+        self.session_reset_listeners: list[Callable[[], None]] = []
 
     @property
     def _equipment_slots(self) -> tuple[str, ...]:
@@ -703,8 +705,9 @@ def reset_session(window: Any) -> None:
     """A new game session: New Game (both main menus), another project, Studio's Play and Stop. A clean game state
     (``replace_state({})``: flags, counters, values, quests restarted, not over) and none of the last session's
     window state: its ``SessionState`` (shown-once hints and toasts, an older save's load still waiting for its room),
-    the events its room queued, a running cutscene, a scene fade, keys held down. (The new game's own events, its
-    quests starting, are queued by ``replace_state`` and kept.)
+    the events its room queued, a room change it asked for that hasn't run yet, a running cutscene, a scene fade, keys
+    held down, a monster battle (a ``session_reset_listeners`` entry). (The new game's own events, its quests starting,
+    are queued by ``replace_state`` and kept.)
 
     Continue and loading a save don't come here, by design: they load into the same session (``import_state``).
     Raises if the game state can't be replaced, with the game it found left as it was (its state and queued events);
@@ -727,7 +730,10 @@ def reset_session(window: Any) -> None:
             window._mesh_event_queue = queued
     # (its own events, queued just now: its room's load keeps them, S4-D4)
     window.session_state = SessionState(start_events=list(window._mesh_event_queue) if isinstance(queued, list) else [])
-    for owner, method in (("cutscene_controller", "stop"), ("transition_fade_overlay", "reset"),
+    for listener in getattr(controller, "session_reset_listeners", ()):
+        listener()
+    for owner, method in (("scene_controller", "drop_queued_changes"),
+                          ("cutscene_controller", "stop"), ("transition_fade_overlay", "reset"),
                           ("input", "release_all"), ("player_hud", "clear_toasts")):  # (S4-D3: the last game's toasts)
         call = getattr(getattr(window, owner, None), method, None)
         if callable(call):
