@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -155,6 +156,8 @@ def test_build_web_wrapper_reports_tooling_failure_diagnostic_for_mp3_error(
 ) -> None:
     import tooling.build_web as build_web
 
+    waits: list[float] = []
+
     class _Result:
         returncode = 1
         stdout = ""
@@ -170,10 +173,12 @@ def test_build_web_wrapper_reports_tooling_failure_diagnostic_for_mp3_error(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(build_web, "_copy_stage_tree", lambda **_kwargs: None)
     monkeypatch.setattr(build_web.subprocess, "run", _fake_run)
+    monkeypatch.setattr(build_web, "time", SimpleNamespace(sleep=waits.append))  # (the waits between the smoke retries, 2 s in all)
     rc = build_web.main(["web_main.py"])
     out = capsys.readouterr()
 
     assert rc == 1
+    assert waits == [0.5] * 4  # the staged output was retried before the failure was believed
     assert "WEB_BUILD_TOOLING_FAILED" in out.err
     assert "--disable-sound-format-error" in out.err
 
