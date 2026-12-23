@@ -60,7 +60,9 @@ def parse_float(text: str) -> float | None:
 
 def entity_has_behaviour(ent: dict[str, Any], behaviour: str) -> bool:
     """Check if an entity has a behaviour of given type."""
-    behaviours = ent.get("behaviours")
+    from engine.prefabs import with_prefab  # noqa: PLC0415
+
+    behaviours = with_prefab(ent).get("behaviours")
     if not isinstance(behaviours, list):
         return False
     for b in behaviours:

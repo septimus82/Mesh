@@ -217,6 +217,7 @@ class SceneController:
         def add_sprite_to_layer(self, sprite: optional_arcade.arcade.Sprite, layer_name: str = "entities") -> None: ...
         def apply_spawn(self, spawn_id: str | None) -> None: ...
         def build_scene_snapshot(self, compact: bool = False) -> Dict[str, Any]: ...
+        def filled_in_room(self) -> Any: ...
         def debug_build_macro_dialogue_choice_flag_payload(
             self, *, speaker_id: str, choice_id: str, choice_text: str, set_flag: str, toast: str | None,
         ) -> tuple[Dict[str, Any], int, int]: ...
@@ -317,7 +318,11 @@ class SceneController:
         self._clear_assets_on_next_load: bool = False
         self._suppress_spawn_toasts: bool = False
         self.loaded_scene_data: Dict[str, Any] = {}
+        # The room as its file has it, no prefab or default filled in, with the edits made to it: what a save writes.
         self._loaded_scene_source_data: Dict[str, Any] = {}
+        # After loading a save: that room with what play changed (what the next save starts from), as its file has it.
+        # The same dict as the room above when the room itself couldn't be read: then there is no room to write.
+        self._loaded_from_save: Dict[str, Any] | None = None
         self._scene_index: SceneIndex | None = None
         self._preserved_camera_state: Dict[str, Any] | None = None
         self._last_hot_reload_error_message: str = ""
@@ -494,7 +499,7 @@ class SceneController:
         return _save_load_proxy.get_loaded_scene_payload(self, scene_load_apply_runtime=_scene_load_apply_runtime)
 
     def get_authored_scene_payload(self) -> Dict[str, Any]:
-        """Return a copy of the scene payload before runtime-only mutations (e.g., themed spawn resolution)."""
+        """The room as its file has it, with the edits made to it (no prefab or default filled in; not a copy)."""
         return _save_load_proxy.get_authored_scene_payload(self, scene_load_apply_runtime=_scene_load_apply_runtime, authoring_runtime=_authoring_runtime)
 
     def debug_apply_authored_scene_payload(self, authored_payload: Dict[str, Any]) -> bool:

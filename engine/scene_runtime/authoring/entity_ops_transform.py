@@ -3,6 +3,8 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any, Callable, Dict
 
+from engine.prefabs import with_prefab
+
 if TYPE_CHECKING:
     from ...scene_controller import SceneController
 
@@ -287,7 +289,7 @@ def debug_rotate_selection(
     moved = 0
     for _eid, ent in participants:
         # Rotate the entity's own rotation field.
-        old_rot = float(ent.get("rotation", 0.0))
+        old_rot = float(with_prefab(ent).get("rotation", 0.0))
         new_rot = (old_rot + d) % 360.0
         ent["rotation"] = new_rot
         rotated += 1
@@ -417,7 +419,7 @@ def debug_mirror_selection(
                 moved += 1
 
         if inc_rot:
-            old_rot = float(ent.get("rotation", 0.0))
+            old_rot = float(with_prefab(ent).get("rotation", 0.0))
             if ax == "x":
                 new_rot = (360.0 - old_rot) % 360.0
             else:

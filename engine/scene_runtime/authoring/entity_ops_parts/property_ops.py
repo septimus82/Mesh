@@ -5,6 +5,8 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any
 
+from engine.prefabs import value_to_edit, with_prefab
+
 from ._shared import _build_entity_index, _sorted_dedup_ids, debug_apply_authored_scene_payload, get_authored_scene_payload
 
 if TYPE_CHECKING:
@@ -77,10 +79,9 @@ def debug_add_behaviour(controller: "SceneController", selected_ids: list[str], 
         if is_player_entity(ent):
             skipped_player += 1
             continue
-        behaviours = ent.get("behaviours")
+        behaviours = value_to_edit(ent, "behaviours")
         if not isinstance(behaviours, list):
             behaviours = []
-            ent["behaviours"] = behaviours
         existing: set[str] = set()
         for b in behaviours:
             if isinstance(b, str) and b.strip():
@@ -91,6 +92,7 @@ def debug_add_behaviour(controller: "SceneController", selected_ids: list[str], 
                     existing.add(bt.strip())
         if wanted not in existing:
             behaviours.append(wanted)
+            ent["behaviours"] = behaviours
             changed += 1
 
     if changed > 0:
@@ -127,7 +129,7 @@ def debug_remove_behaviour(controller: "SceneController", selected_ids: list[str
         if is_player_entity(ent):
             skipped_player += 1
             continue
-        behaviours = ent.get("behaviours")
+        behaviours = value_to_edit(ent, "behaviours")
         if not isinstance(behaviours, list) or not behaviours:
             continue
 
@@ -179,7 +181,7 @@ def debug_set_name(controller: "SceneController", primary_id: str, name: str) ->
     if is_player_entity(ent):
         return (0, 1)
 
-    before = ent.get("name")
+    before = with_prefab(ent).get("name")
     if before == wanted:
         return (0, 0)
     ent["name"] = wanted
@@ -216,13 +218,13 @@ def debug_add_tag(controller: "SceneController", selected_ids: list[str], tag: s
         if is_player_entity(ent):
             skipped_player += 1
             continue
-        tags = ent.get("tags")
+        tags = value_to_edit(ent, "tags")
         if not isinstance(tags, list):
             tags = []
-            ent["tags"] = tags
         existing = {str(t).strip() for t in tags if isinstance(t, str) and str(t).strip()}
         if wanted not in existing:
             tags.append(wanted)
+            ent["tags"] = tags
             changed += 1
 
     if changed > 0:
@@ -259,7 +261,7 @@ def debug_remove_tag(controller: "SceneController", selected_ids: list[str], tag
         if is_player_entity(ent):
             skipped_player += 1
             continue
-        tags = ent.get("tags")
+        tags = value_to_edit(ent, "tags")
         if not isinstance(tags, list):
             continue
         existing = [str(t).strip() for t in tags if isinstance(t, str) and str(t).strip()]
@@ -303,18 +305,15 @@ def debug_toggle_tag(controller: "SceneController", selected_ids: list[str], tag
         if is_player_entity(ent):
             skipped_player += 1
             continue
-        tags = ent.get("tags")
+        tags = value_to_edit(ent, "tags")
         if not isinstance(tags, list):
             tags = []
-            ent["tags"] = tags
         existing = [str(t).strip() for t in tags if isinstance(t, str) and str(t).strip()]
         if wanted in existing:
             ent["tags"] = [t for t in existing if t != wanted]
             removed += 1
         else:
-            tags.clear()
-            tags.extend(existing)
-            tags.append(wanted)
+            ent["tags"] = [*existing, wanted]
             added += 1
 
     if added > 0 or removed > 0:
@@ -353,7 +352,7 @@ def debug_batch_rename(controller: "SceneController", selected_ids: list[str], p
         if is_player_entity(ent):
             skipped_player += 1
             continue
-        old_name = ent.get("name")
+        old_name = with_prefab(ent).get("name")
         if not isinstance(old_name, str):
             continue
         new_name = pfx + old_name + sfx
@@ -412,7 +411,7 @@ def debug_set_names(
         if is_player_entity(ent):
             skipped += 1
             continue
-        if "name" not in ent:
+        if "name" not in with_prefab(ent):
             skipped += 1
             continue
         new_name = f"{cleaned_base}_{start + idx:0{width}d}"

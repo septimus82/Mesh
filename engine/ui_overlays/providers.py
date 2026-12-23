@@ -6,6 +6,7 @@ import engine.optional_arcade as optional_arcade
 from engine.asset_hot_reload_watcher import is_hot_reload_enabled
 from engine.logging_tools import get_logger
 from engine.player_identity import primary_player_payload
+from engine.prefabs import with_prefab
 from engine.swallowed_exceptions import _log_swallow
 
 if TYPE_CHECKING:
@@ -937,6 +938,7 @@ def command_palette_provider(window: "EditorWindow") -> dict[str, Any]:
                     player_pos = None
                     if isinstance(authored, dict):
                         ents = authored.get("entities")
+                        ents = [with_prefab(ent) for ent in ents] if isinstance(ents, list) else None
                         # (engine.player_identity, in the runtime finder's order: a tagged player first)
                         e = primary_player_payload(ents) if isinstance(ents, list) else None
                         if e is not None:

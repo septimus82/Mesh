@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from engine.prefabs import with_prefab
+
 from ._shared import (
     _get_authored_payload,
     _get_selection_ids_and_primary,
@@ -88,7 +90,7 @@ def action_props_add_behaviour(w: Any, arg: str | None) -> None:
         ent = find_entity_by_id(entities, entity_id)
         if not isinstance(ent, dict) or is_player_entity(ent):
             continue
-        behaviours = ent.get("behaviours")
+        behaviours = with_prefab(ent).get("behaviours")
         existing: set[str] = set()
         if isinstance(behaviours, list):
             for b in behaviours:
@@ -144,7 +146,7 @@ def action_props_remove_behaviour(w: Any, arg: str | None) -> None:
         ent = find_entity_by_id(entities, entity_id)
         if not isinstance(ent, dict) or is_player_entity(ent):
             continue
-        behaviours = ent.get("behaviours")
+        behaviours = with_prefab(ent).get("behaviours")
         if not isinstance(behaviours, list):
             continue
         for b in behaviours:
@@ -207,7 +209,7 @@ def action_props_set_name(w: Any, arg: str | None) -> None:
     if not primary_id or not isinstance(primary_ent, dict):
         print("ENTITY_PROPS noop reason=only_player")
         return
-    if primary_ent.get("name") == wanted:
+    if with_prefab(primary_ent).get("name") == wanted:
         print("ENTITY_PROPS noop reason=no_changes")
         return
     pusher = getattr(w, "push_undo_frame", None)
@@ -251,7 +253,7 @@ def action_props_add_tag(w: Any, arg: str | None) -> None:
         ent = find_entity_by_id(entities, entity_id)
         if not isinstance(ent, dict) or is_player_entity(ent):
             continue
-        tags = ent.get("tags")
+        tags = with_prefab(ent).get("tags")
         existing = {str(t).strip() for t in tags if isinstance(t, str) and str(t).strip()} if isinstance(tags, list) else set()
         if wanted not in existing:
             change_count += 1
@@ -299,7 +301,7 @@ def action_props_remove_tag(w: Any, arg: str | None) -> None:
         ent = find_entity_by_id(entities, entity_id)
         if not isinstance(ent, dict) or is_player_entity(ent):
             continue
-        tags = ent.get("tags")
+        tags = with_prefab(ent).get("tags")
         existing = {str(t).strip() for t in tags if isinstance(t, str) and str(t).strip()} if isinstance(tags, list) else set()
         if wanted in existing:
             change_count += 1
@@ -384,7 +386,7 @@ def action_config_tz_set_zone_id(w: Any, arg: str | None) -> None:
             continue
         if not getattr(w.scene_controller, "_debug_config_entity_has_behaviour", lambda *_a: False)(ent, "TriggerZone"):
             continue
-        root_value = ent.get("behaviour_config")
+        root_value = with_prefab(ent).get("behaviour_config")
         root = root_value if isinstance(root_value, dict) else {}
         cfg_value = root.get("TriggerZone")
         cfg = cfg_value if isinstance(cfg_value, dict) else {}
@@ -442,7 +444,7 @@ def action_config_tz_set_radius(w: Any, arg: str | None) -> None:
             continue
         if not getattr(w.scene_controller, "_debug_config_entity_has_behaviour", lambda *_a: False)(ent, "TriggerZone"):
             continue
-        root_value = ent.get("behaviour_config")
+        root_value = with_prefab(ent).get("behaviour_config")
         root = root_value if isinstance(root_value, dict) else {}
         cfg_value = root.get("TriggerZone")
         cfg = cfg_value if isinstance(cfg_value, dict) else {}
@@ -501,7 +503,7 @@ def action_config_sgs_set_toast(w: Any, arg: str | None) -> None:
             continue
         if not getattr(w.scene_controller, "_debug_config_entity_has_behaviour", lambda *_a: False)(ent, "SetGameStateOnEvent"):
             continue
-        root_value = ent.get("behaviour_config")
+        root_value = with_prefab(ent).get("behaviour_config")
         root = root_value if isinstance(root_value, dict) else {}
         cfg_value = root.get("SetGameStateOnEvent")
         cfg = cfg_value if isinstance(cfg_value, dict) else {}
@@ -573,7 +575,7 @@ def action_config_sgs_add_require_flag(w: Any, arg: str | None) -> None:
             continue
         if not getattr(w.scene_controller, "_debug_config_entity_has_behaviour", lambda *_a: False)(ent, "SetGameStateOnEvent"):
             continue
-        root_value = ent.get("behaviour_config")
+        root_value = with_prefab(ent).get("behaviour_config")
         root = root_value if isinstance(root_value, dict) else {}
         cfg_value = root.get("SetGameStateOnEvent")
         cfg = cfg_value if isinstance(cfg_value, dict) else {}
@@ -632,7 +634,7 @@ def action_config_sgs_add_forbid_flag(w: Any, arg: str | None) -> None:
             continue
         if not getattr(w.scene_controller, "_debug_config_entity_has_behaviour", lambda *_a: False)(ent, "SetGameStateOnEvent"):
             continue
-        root_value = ent.get("behaviour_config")
+        root_value = with_prefab(ent).get("behaviour_config")
         root = root_value if isinstance(root_value, dict) else {}
         cfg_value = root.get("SetGameStateOnEvent")
         cfg = cfg_value if isinstance(cfg_value, dict) else {}
@@ -691,7 +693,7 @@ def action_config_sgs_set_flag_true(w: Any, arg: str | None) -> None:
             continue
         if not getattr(w.scene_controller, "_debug_config_entity_has_behaviour", lambda *_a: False)(ent, "SetGameStateOnEvent"):
             continue
-        root_value = ent.get("behaviour_config")
+        root_value = with_prefab(ent).get("behaviour_config")
         root = root_value if isinstance(root_value, dict) else {}
         cfg_value = root.get("SetGameStateOnEvent")
         cfg = cfg_value if isinstance(cfg_value, dict) else {}
@@ -750,7 +752,7 @@ def action_config_st_set_target_scene(w: Any, arg: str | None) -> None:
             continue
         if not getattr(w.scene_controller, "_debug_config_entity_has_behaviour", lambda *_a: False)(ent, "SceneTransition"):
             continue
-        root_value = ent.get("behaviour_config")
+        root_value = with_prefab(ent).get("behaviour_config")
         root = root_value if isinstance(root_value, dict) else {}
         cfg_value = root.get("SceneTransition")
         cfg = cfg_value if isinstance(cfg_value, dict) else {}
@@ -807,7 +809,7 @@ def action_config_st_set_spawn_id(w: Any, arg: str | None) -> None:
             continue
         if not getattr(w.scene_controller, "_debug_config_entity_has_behaviour", lambda *_a: False)(ent, "SceneTransition"):
             continue
-        root_value = ent.get("behaviour_config")
+        root_value = with_prefab(ent).get("behaviour_config")
         root = root_value if isinstance(root_value, dict) else {}
         cfg_value = root.get("SceneTransition")
         cfg = cfg_value if isinstance(cfg_value, dict) else {}

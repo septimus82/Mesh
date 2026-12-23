@@ -154,7 +154,8 @@ def test_mesh_play_still_dumps_state_and_saves_the_room(tmp_path: Path, monkeypa
     before = room.read_bytes()
     try:
         assert window.show_debug is True
-        _persist(window)
+        window.scene_controller.apply_authored_edit("settings", lambda s: s.update(music_volume=0.5), default={})
+        _persist(window)  # (an edit first: with nothing edited a save writes nothing, TD4-PS)
         assert room.read_bytes() != before and json.loads(room.read_text(encoding="utf-8"))["name"] == "Room"
         _console(window, "dumpstate dump.json")
         assert (tmp_path / "dump.json").is_file()

@@ -17,7 +17,8 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
     """Build a JSON-serializable snapshot of the current scene state."""
     from ..scene_serializer import compact_scene_payload, strip_runtime_tilemap_fields
 
-    authored_payload = getattr(controller, "_loaded_scene_source_data", None)
+    filled_in_room = getattr(controller, "filled_in_room", None)
+    authored_payload = filled_in_room() if callable(filled_in_room) else getattr(controller, "_loaded_scene_source_data", None)
     if not isinstance(authored_payload, dict):
         authored_payload = getattr(controller, "loaded_scene_data", {})
 

@@ -288,7 +288,7 @@ def _same_room(a: str | None, b: str) -> bool:
 
 # What a room entry changes on the controller before its objects are built: put back as it was when the build fails.
 _ROOM_STATE = ("current_scene_path", "loaded_scene_file", "room_path", "_room_session", "_room_idless",
-               "loaded_scene_data", "_loaded_scene_source_data")
+               "loaded_scene_data", "_loaded_scene_source_data", "_loaded_from_save")
 # What a room's top-level ``state`` block replaces (GameStateController.import_state): put back if the room fails.
 _IMPORTED_STATE = ("flags", "counters", "variables", "values", "chapter", "main_quest_id", "playtime_seconds", "level",
                    "xp", "equipment", "perks")
@@ -530,8 +530,16 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
         or (checked is None and not _same_room(left_room, controller.room_path)))
     controller.loaded_scene_data = scene
     controller.sensors_runtime.reset()
-    # Keep a stable authored copy for debug authoring tools (avoid persisting runtime-only mutations).
-    controller._loaded_scene_source_data = copy.deepcopy(scene) if isinstance(scene, dict) else {}
+    # The room as its file has it, apart from the scene the game builds and changes: what the room tools edit and save
+    # (the filled-in scene, saved, would freeze every prefab into the room). After a save: the room, not the save.
+    take = getattr(controller.window.scene_loader, "take_as_read", None)
+    as_read = take(scene) if callable(take) else None
+    if isinstance(as_read, tuple):
+        room_as_read, controller._loaded_from_save = as_read
+        controller._loaded_scene_source_data = room_as_read if room_as_read is not None else controller._loaded_from_save
+    else:  # (a stand-in loader)
+        controller._loaded_scene_source_data = copy.deepcopy(scene) if isinstance(scene, dict) else {}
+        controller._loaded_from_save = None
     controller._background_layers = parse_background_layers(scene)
     controller._foreground_layers = parse_foreground_layers(scene)
     controller._background_planes = parse_background_planes(scene)

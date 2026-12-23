@@ -32,6 +32,15 @@ def _current_scene_data(self: SceneController) -> Dict[str, Any] | None:
     return None
 
 
+def _filled_in_room(self: Any) -> Any:
+    """What a snapshot (a save) starts from: the room as its file has it, after loading a save with what play had changed,
+    its prefabs and defaults filled in as when the game built it."""
+    source = self._loaded_from_save if isinstance(self._loaded_from_save, dict) else self._loaded_scene_source_data
+    fill = getattr(self.window.scene_loader, "filled_in", None)
+    filled = fill(source, str(self.current_scene_path or "")) if callable(fill) and isinstance(source, dict) else None
+    return filled if isinstance(filled, dict) else source  # (None: a stand-in loader, or no room)
+
+
 def _apply_authored_edit(self: Any, key: str, mutate: Callable[[Any], Any], *, default: Any = None,
                          only: str | None = None) -> Any:
     """The one way an editor edit reaches both scene dicts: the runtime scene (what the editor shows) and the authored
@@ -75,4 +84,5 @@ def bind_loading_methods(cls: Any) -> None:
     cls.load_scene = _load_scene_runtime
     cls.get_nav_grid = get_nav_grid
     cls.apply_authored_edit = _apply_authored_edit
+    cls.filled_in_room = _filled_in_room
     cls.current_scene_data = property(_current_scene_data)
