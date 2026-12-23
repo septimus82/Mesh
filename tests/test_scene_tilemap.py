@@ -21,9 +21,10 @@ def _dims(tmp_path: Path, tilemap: dict[str, Any]) -> tuple[int, int] | None:
 def test_the_map_file_beside_the_scene_gives_the_size_else_the_scene_does(tmp_path: Path) -> None:
     (tmp_path / "m.tmj").write_text(json.dumps({"width": 7, "height": 5, "tilewidth": 16, "tileheight": 8}), encoding="utf-8")
     (tmp_path / "bad.tmj").write_text("{", encoding="utf-8")
+    (tmp_path / "zero.tmj").write_text('{"width": 0, "height": 5}', encoding="utf-8")
     assert _dims(tmp_path, {"path": "m.tmj", "width": 3, "height": 4}) == (7, 5)
     assert _dims(tmp_path, {"path": "bad.tmj", "resolved_path": str(tmp_path / "m.tmj")}) == (7, 5)
-    for path in ("bad.tmj", "none.tmj", "  ", None):
+    for path in ("bad.tmj", "zero.tmj", "none.tmj", "  ", None):
         assert _dims(tmp_path, {"path": path, "width": 3, "height": "4"}) == (3, 4)
 
 
