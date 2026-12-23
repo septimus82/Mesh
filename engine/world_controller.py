@@ -12,6 +12,23 @@ def choose_start_scene(world_scene: str | None, config_scene: str | None) -> str
     return world_scene or config_scene
 
 
+def room_path(ref: str, named: Callable[[str], str | None] | None, is_there: Callable[[str], bool]) -> str:
+    """THE room lookup: the path a room reference (a door's target, a menu's or script's room) loads. The world's name for
+    a room (``named``: ``WorldController.get_scene_path``) comes first; then a bare name is ``scenes/<name>.json`` when that
+    is there (``is_there``: under the project's content roots; some authored content used bare scene stems); else ``ref``
+    is the path. Room changes use it (``scene_runtime.transitions``), and the rule that a plan may not change what a
+    reference means (``engine.tooling.room_references``)."""
+    ref = str(ref or "").strip()
+    mapped = named(ref) if ref and named is not None else None
+    if mapped:
+        return str(mapped)
+    if ref and "/" not in ref and "\\" not in ref and not ref.endswith(".json"):
+        fallback = f"scenes/{ref}.json"
+        if is_there(fallback):
+            return fallback
+    return ref
+
+
 def real_start_scene(world: Any | None, is_real: Callable[[str], bool]) -> str | None:
     """The world's start room's path when ``is_real(path)`` says a room is there (the caller's test: it exists under the
     project's content roots), else None: no world, no start room named, or a room that isn't there."""
