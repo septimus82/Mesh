@@ -19,36 +19,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel
-from engine.log_utils import normalize_path
+from engine.save_runtime.save_diagnostics import save_diagnostic as _diagnostic
 
 # Schema version for quest state serialization
 QUEST_STATE_SCHEMA_VERSION = 1
-
-
-def _diagnostic(
-    *,
-    level: DiagnosticLevel,
-    code: str,
-    message: str,
-    source: str,
-    pointer: str,
-    hint: str | None = None,
-    context_extra: dict[str, Any] | None = None,
-) -> Diagnostic:
-    context: dict[str, Any] = {
-        "source": normalize_path(source),
-        "pointer": pointer,
-    }
-    if context_extra:
-        for key in sorted(context_extra.keys()):
-            context[str(key)] = context_extra[key]
-    return Diagnostic(
-        level=level,
-        code=code,
-        message=str(message),
-        context=context,
-        hint=hint,
-    )
 
 
 def _append_diagnostic(diagnostics: list[Diagnostic] | None, diagnostic: Diagnostic) -> None:
