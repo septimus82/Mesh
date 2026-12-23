@@ -4,15 +4,22 @@ import ast
 from pathlib import Path
 
 
+_SCENE_CONTROLLER = ("scene_controller", "scene_controller_core")  # (the old import path, and where the code is)
+
+
+def _names_scene_controller(module: str) -> bool:
+    return module.rpartition(".")[2] in _SCENE_CONTROLLER
+
+
 def _is_scene_controller_import(node: ast.stmt) -> bool:
     if isinstance(node, ast.Import):
         for alias in node.names:
-            if alias.name == "engine.scene_controller" or alias.name.endswith(".scene_controller"):
+            if _names_scene_controller(alias.name):
                 return True
         return False
     if isinstance(node, ast.ImportFrom):
         module = node.module or ""
-        if module == "engine.scene_controller" or module.endswith(".scene_controller"):
+        if _names_scene_controller(module):
             return True
         return False
     return False

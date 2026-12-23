@@ -237,3 +237,4 @@ def test_profiler_provider_disabled_path_is_empty_and_side_effect_free() -> None
     assert not any(name.startswith("engine.editor") for name in loaded)
     assert not any(name.startswith("engine.scene_runtime") for name in loaded)
     assert "engine.scene_controller" not in loaded
+    assert "engine.scene_controller_core" not in loaded
