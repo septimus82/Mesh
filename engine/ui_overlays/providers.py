@@ -66,11 +66,6 @@ def read_overlay_perf_telemetry(*, reset: bool = False) -> dict[str, dict[str, f
     }
 
 
-def reset_overlay_perf_telemetry() -> None:
-    with _OVERLAY_PERF_LOCK:
-        _OVERLAY_PERF.clear()
-
-
 def _selected_plane_id_for_suggestions(window: "EditorWindow") -> str:
     state = getattr(window, "background_plane_editor_state", None) if window is not None else None
     selected = getattr(state, "selected_plane_id", "") if state is not None else ""
