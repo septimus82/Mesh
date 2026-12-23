@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Sequence, cast
 
 import engine.optional_arcade as optional_arcade
+from engine.input_runtime.bindings import key_code_to_name
 from engine.swallowed_exceptions import _log_swallow
 from engine.window_pause import set_paused
 
@@ -535,7 +536,7 @@ class SettingsOverlay(UIElement):
         if code is None:
             return "-"
         try:
-            return str(optional_arcade.arcade.key.key_string(int(code)))
+            return key_code_to_name(code)
         except Exception:  # noqa: BLE001  # REASON: settings overlay fallback isolation
             _log_swallow("SETT-009", "key name lookup", once=True)
             return str(code)

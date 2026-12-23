@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import engine.optional_arcade as optional_arcade
 
 from ..logging_tools import get_logger
-from ..ui_element import UIElement
+from ..ui_element import UIElement, _draw_rectangle_filled
 from .editor_gizmo_feedback import (
     GizmoFeedbackState,
     build_gizmo_feedback_lines,
@@ -138,14 +138,13 @@ class EditorGizmoOverlay(UIElement):
 
         layout = compute_feedback_box_layout(screen_width, screen_height, lines)
 
-        arcade = optional_arcade.arcade
         draw_text = self._get_draw_text_cached()
 
         # Draw background box
         try:
             box_cx = layout["box_x"] + layout["box_width"] / 2
             box_cy = layout["box_y"] + layout["box_height"] / 2
-            arcade.draw_rectangle_filled(
+            _draw_rectangle_filled(
                 box_cx, box_cy,
                 layout["box_width"], layout["box_height"],
                 FEEDBACK_BOX_BG

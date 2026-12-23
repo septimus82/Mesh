@@ -29,6 +29,10 @@ class EditorKeymapController:
         """The current keymap overrides."""
         return self._keymap_overrides
 
+    @keymap_overrides.setter
+    def keymap_overrides(self, value: ScopedOverrides) -> None:
+        self._keymap_overrides = value
+
     def load_overrides(self) -> None:
         """Load keymap overrides from keymap.json.
 
@@ -62,7 +66,7 @@ class EditorKeymapController:
         except Exception:
             self._keymap_overrides = {}
             return
-        if not isinstance(payload, dict):
+        if not isinstance(payload, (dict, list)):  # (a list: as the key-binding panel saves it)
             self._keymap_overrides = {}
             return
         self._keymap_overrides = parse_keymap_overrides(payload)

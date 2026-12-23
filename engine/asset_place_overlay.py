@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from engine import optional_arcade
+from engine.ui_element import _draw_tb_rectangle_outline
 
 
 def draw_asset_placement_ghost(
@@ -21,13 +22,9 @@ def draw_asset_placement_ghost(
         # If loading fails (e.g. headless or bad path), we might draw a fallback or skip
         # In editor context, we normally expect valid paths.
         # Draw a placeholder square
-        optional_arcade.arcade.draw_rectangle_outline(
-            x, y, 32, 32, optional_arcade.arcade.color.RED, 2
-        )
+        _draw_tb_rectangle_outline(x - 16, x + 16, y + 16, y - 16, optional_arcade.arcade.color.RED, 2)
         return
 
     # Draw semi-transparent
     # alpha=128 is ~50% opacity
-    texture.draw_scaled(
-        x, y, 1.0, 0.0, 128
-    )
+    optional_arcade.draw_texture_rect_compat(x, y, texture.width, texture.height, texture, alpha=128)
