@@ -151,8 +151,3 @@ def _handle_add_puzzle(args: argparse.Namespace) -> int:
     except Exception as e:
         print(f"Error adding puzzle: {e}")
         return 1
-
-def _sanitize_entity_id_token(token: str) -> str:
-    """Sanitize a string for use in an entity ID."""
-    return "".join(c for c in token if c.isalnum() or c == "_")
-

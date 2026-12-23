@@ -6,9 +6,10 @@ from typing import Any, cast
 
 from engine.path_norm import normalize_scene_path
 from engine.paths import resolve_path
+from engine.project_ops_base import _sanitize_entity_id_token
 from engine.scene_loader import SceneLoader
-from engine.swallowed_exceptions import _log_swallow
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id
+from engine.tooling_runtime.scene_tilemap import migrate_legacy_layers, resolve_dims, resolve_tile_size
 
 
 class StampReportError(Exception):
@@ -18,162 +19,7 @@ class StampReportError(Exception):
         self.exit_code = int(exit_code)
 
 
-def _sanitize_entity_id_token(value: str) -> str:
-    text = str(value or "").strip()
-    if not text:
-        return "x"
-    out: list[str] = []
-    for ch in text:
-        if ch.isalnum() or ch in {"_"}:
-            out.append(ch)
-        elif ch in {".", "-", ":", "/", "\\", " "}:
-            out.append("_")
-        else:
-            out.append("_")
-    collapsed = "".join(out)
-    while "__" in collapsed:
-        collapsed = collapsed.replace("__", "_")
-    return collapsed.strip("_") or "x"
-
-
-def _scene_tilemap_maybe_migrate_layers(tilemap: dict) -> None:
-    if "tile_layers" in tilemap:
-        return
-    legacy = tilemap.get("layers")
-    if legacy is None:
-        tilemap["tile_layers"] = []
-        return
-
-    def iter_legacy_layers(raw: Any) -> list[dict]:
-        out: list[dict] = []
-        if isinstance(raw, dict):
-            for name, cfg in raw.items():
-                if not isinstance(name, str) or not name.strip() or not isinstance(cfg, dict):
-                    continue
-                out.append({"name": name.strip(), **cfg})
-        elif isinstance(raw, list):
-            for entry in raw:
-                if isinstance(entry, dict):
-                    out.append(entry)
-        return out
-
-    def parse_legacy_z(value: Any) -> int:
-        if isinstance(value, int):
-            return int(value)
-        text = str(value or "").strip().lower()
-        if text == "foreground":
-            return 100
-        return -100
-
-    migrated: list[dict[str, Any]] = []
-    for entry in iter_legacy_layers(legacy):
-        name = entry.get("name")
-        if not isinstance(name, str) or not name.strip():
-            continue
-        migrated.append(
-            {
-                "id": name.strip(),
-                "z": parse_legacy_z(entry.get("z", "background")),
-                "parallax": float(entry.get("parallax", 1.0)),
-                "draw": bool(entry.get("draw", True)),
-                "collision": bool(entry.get("collision", False)),
-            }
-        )
-    tilemap["tile_layers"] = migrated
-
-
-def _tilemap_resolve_dims_for_edit(
-    *,
-    scene_path_display: str,
-    scene_path: Path,
-    tilemap: dict,
-) -> tuple[int, int] | None:
-    map_path_value = tilemap.get("resolved_path") or tilemap.get("path")
-    if isinstance(map_path_value, str) and map_path_value.strip():
-        raw_map_path = map_path_value.strip()
-        candidate_path = Path(raw_map_path)
-        map_candidates: list[Path] = []
-        if candidate_path.is_absolute():
-            map_candidates.append(candidate_path)
-        else:
-            map_candidates.append((scene_path.parent / candidate_path).resolve())
-            map_candidates.append((Path.cwd() / candidate_path).resolve())
-
-        chosen_map_path = map_candidates[-1] if map_candidates else candidate_path
-        for candidate in map_candidates:
-            if candidate.exists():
-                chosen_map_path = candidate
-                break
-
-        try:
-            tiled = json.loads(chosen_map_path.read_text(encoding="utf-8"))
-            w = int(tiled.get("width", 0))
-            h = int(tiled.get("height", 0))
-            if w > 0 and h > 0:
-                return w, h
-        except Exception:
-            _log_swallow("STAM-001", "engine/tooling_runtime/stamp_report.py pass-only blanket swallow")
-            pass
-
-    w_value = tilemap.get("width")
-    h_value = tilemap.get("height")
-    try:
-        w = int(cast(Any, w_value))
-        h = int(cast(Any, h_value))
-    except Exception:
-        print(f"[Mesh][CLI] Error: cannot determine tilemap dimensions for {scene_path_display}")
-        print("[Mesh][CLI] Provide a valid tilemap.path (with width/height) or scene.tilemap.width/height.")
-        return None
-    if w <= 0 or h <= 0:
-        print(f"[Mesh][CLI] Error: invalid tilemap.width/height for {scene_path_display}: {w}x{h}")
-        return None
-    return w, h
-
-
-def _tilemap_try_resolve_tile_size_for_stamp(
-    *,
-    scene_path: Path,
-    tilemap: dict,
-) -> tuple[int, int] | None:
-    tw_scene = tilemap.get("tilewidth")
-    th_scene = tilemap.get("tileheight")
-    if isinstance(tw_scene, int) and isinstance(th_scene, int) and int(tw_scene) > 0 and int(th_scene) > 0:
-        return int(tw_scene), int(th_scene)
-
-    map_path_value = tilemap.get("resolved_path") or tilemap.get("path")
-    if not isinstance(map_path_value, str) or not map_path_value.strip():
-        return None
-
-    raw_map_path = map_path_value.strip()
-    candidate_path = Path(raw_map_path)
-    map_candidates: list[Path] = []
-    if candidate_path.is_absolute():
-        map_candidates.append(candidate_path)
-    else:
-        map_candidates.append((scene_path.parent / candidate_path).resolve())
-        map_candidates.append((Path.cwd() / candidate_path).resolve())
-
-    chosen_map_path = map_candidates[-1] if map_candidates else candidate_path
-    for candidate in map_candidates:
-        if candidate.exists():
-            chosen_map_path = candidate
-            break
-
-    try:
-        tiled = json.loads(chosen_map_path.read_text(encoding="utf-8"))
-    except Exception:
-        return None
-    try:
-        tw = int(tiled.get("tilewidth", 0))
-        th = int(tiled.get("tileheight", 0))
-    except Exception:
-        return None
-    if tw > 0 and th > 0:
-        return tw, th
-    return None
-
-
-def _default_stamp_entity_id(
+def stamp_entity_id(
     scene_path: str,
     *,
     id_prefix: str,
@@ -238,7 +84,7 @@ def compute_scene_stamp_report(
 
     resolved_scene_path = resolve_path(scene_path_display) if scene_path_display else Path.cwd()
 
-    dims_raw = _tilemap_resolve_dims_for_edit(
+    dims_raw = resolve_dims(
         scene_path_display=scene_path_display,
         scene_path=resolved_scene_path,
         tilemap=tilemap,
@@ -247,7 +93,7 @@ def compute_scene_stamp_report(
         raise StampReportError("tilemap dims missing", exit_code=1)
     dims = TilemapDims(width=dims_raw[0], height=dims_raw[1])
 
-    _scene_tilemap_maybe_migrate_layers(tilemap)
+    migrate_legacy_layers(tilemap)
     tile_layers = tilemap.get("tile_layers")
     if not isinstance(tile_layers, list):
         raise StampReportError(f"tilemap.tile_layers must be a list: {scene_path_display}")
@@ -278,7 +124,7 @@ def compute_scene_stamp_report(
         if prefab_id.strip() not in known_prefabs:
             raise StampReportError(f"stamp.entities[{idx}] prefab_id not found: {prefab_id}")
 
-    tile_size = _tilemap_try_resolve_tile_size_for_stamp(scene_path=resolved_scene_path, tilemap=tilemap)
+    tile_size = resolve_tile_size(scene_path=resolved_scene_path, tilemap=tilemap)
 
     tile_changes_by_layer: dict[str, dict[int, tuple[int, int]]] = {}
 
@@ -359,7 +205,7 @@ def compute_scene_stamp_report(
         if rel_x < 0 or rel_y < 0 or rel_x >= stamp_w or rel_y >= stamp_h:
             raise StampReportError(f"stamp.entities[{idx}] position out of stamp bounds")
 
-        entity_id = _default_stamp_entity_id(
+        entity_id = stamp_entity_id(
             scene_path_display,
             id_prefix=resolved_id_prefix,
             id_suffix=id_suffix,
