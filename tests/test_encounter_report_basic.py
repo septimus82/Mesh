@@ -45,48 +45,33 @@ class TestEncounterReportBasic(unittest.TestCase):
 
         # Setup mock theme
         mock_theme = MagicMock()
-        mock_theme.default_variant_id = "default"
+        mock_theme.default_variant_id = None  # (a variant would be asked of the prefab mock, which has none to give)
         self.mock_tm.get_theme.return_value = mock_theme
 
         # Setup mock encounter set
         mock_set = MagicMock()
         mock_set.enemy_prefab_ids = ["goblin"]
+        mock_set.variant_id = None
         self.mock_tm.resolve_encounter_set_for_theme.return_value = mock_set
 
         # Setup mock prefab
         mock_prefab = {"encounter_cost": 2, "tags": ["enemy"]}
         self.mock_pm.get_prefab.return_value = mock_prefab
+        self.mock_tm.get_encounter_preset.return_value = None  # (no preset: a mock one would set caps of its own)
 
-        # We need to mock HeadlessSceneController._resolve_budgeted_spawns to actually do something
-        # or we can rely on the fact that we are mocking the dependencies it uses.
-        # However, HeadlessSceneController inherits from SceneController, which we imported.
-        # The real _resolve_budgeted_spawns will run.
-        # It will use the mocked get_prefab_manager inside SceneController (which we haven't mocked globally there, only in encounter_report)
-        # Wait, SceneController imports get_prefab_manager from .prefabs.
-        # If I patch engine.encounter_report.get_prefab_manager, it only affects that module.
-        # But HeadlessSceneController is defined in encounter_report.py, so it uses the imported SceneController.
-        # SceneController uses `from .prefabs import get_prefab_manager`.
-        # So I need to patch `engine.scene_controller.get_prefab_manager` as well if I want the base class to use the mock.
-
-        with patch("engine.scene_controller_core.get_prefab_manager", return_value=self.mock_pm), \
-             patch("engine.scene_controller_core.get_theme_manager", return_value=self.mock_tm), \
-             patch("os.path.exists", return_value=True):
-
-            # We also need to ensure _resolve_budgeted_spawns actually modifies the entities list
-            # The real implementation does this.
-
+        with patch("os.path.exists", return_value=True):
             report = generate_encounter_report(["test_scene.json"], difficulties=["normal"])
 
             self.assertEqual(len(report.scenes), 1)
             scene_report = report.scenes[0]
             self.assertEqual(scene_report.scene_path, "test_scene.json")
             self.assertEqual(scene_report.difficulty, "normal")
-            # Since we mocked everything, the real logic might not have run exactly as expected if we didn't set up enough state.
-            # But let's assume it did.
-
-            # Actually, without a real prefab manager returning real prefabs, the logic might fail to resolve.
-            # Let's verify that at least the structure is correct.
             self.assertIsNotNone(scene_report)
+
+            # The placeholder became the encounter set's goblin, at the cost its prefab gives.
+            self.assertEqual((scene_report.spawn_count, scene_report.total_spawn_cost), (1, 2.0))
+            self.mock_tm.resolve_encounter_set_for_theme.assert_called_once_with("forest")
+            self.mock_pm.get_prefab.assert_called_with("goblin")
 
     def test_report_skips_invalid_scenes(self):
         self.mock_loader.load_scene.side_effect = Exception("Load failed")
