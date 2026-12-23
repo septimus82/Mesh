@@ -13,10 +13,11 @@ exactly which of that editor's members it uses. Owner: "a subsystem receives onl
   its ``__init__`` makes is still set there.
 - **Only the unit's own ``self`` reaches the editor** (REVIEW_978 P3-1, REVIEW_979 P3-2, REVIEW_981/982 P3-3). Anywhere
   in the unit's module, a ``.studio`` / ``.view`` read is ``self.studio``, ``self.view`` or ``self.view.studio`` (or,
-  in ``__init__``, ``<its editor parameter>.studio``; ``<...>.window.view`` is arcade's own current view, no editor), and no function or lambda but the unit's methods takes a
-  parameter named ``self``, nor is ``self`` bound anywhere; the unit's class body holds only plain methods (and
-  staticmethods), so a unit's constants live at module level. A module helper, a class-body property, a nested helper or a lambda handed the unit would otherwise
-  reach members unseen by the pins above.
+  in ``__init__``, ``<its editor parameter>.studio``; ``<...>.window.view`` is arcade's own current view, no editor), and
+  no function or lambda but the unit's methods takes a parameter named ``self``, nor is ``self`` bound anywhere; the
+  unit's class body holds only plain methods (and staticmethods), so a unit's constants live at module level. A module
+  helper, a class-body property, a nested helper or a lambda handed the unit would otherwise reach members unseen by
+  the pins above.
 - **The editors keep out of a unit's private parts** (REVIEW_981 P3-1, REVIEW_982 P3-1). No other ``engine/studio*.py``
   module reads a ``_``-prefixed member of a unit through the attribute its editor holds it in (``self.brush._x``,
   ``self.hd2d.brush._x``, ``self.lighting._x``).
