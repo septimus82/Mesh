@@ -164,6 +164,7 @@ def test_builtin_behaviours_import_headless_sweep(first_behaviour_classes_put_ba
         sys.modules.update(original_modules)
 
 
+@pytest.mark.integration
 def test_every_registered_behaviour_is_its_modules_own_class():
     """Right after the sweep (and alone): one copy of each class, in the registry, in ``sys.modules`` and on the package."""
     engine.behaviours.load_builtin_behaviours()
