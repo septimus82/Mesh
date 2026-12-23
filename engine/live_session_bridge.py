@@ -178,6 +178,11 @@ class EditorLiveSessionBridge:
             raise RuntimeError("Live bridge is not started")
         return self._info
 
+    @property
+    def ownership(self) -> project_ownership.Ownership | None:
+        """The hold on the project this bridge serves under, its editor's or its own (None before it starts)."""
+        return self._ownership
+
     def start(self, *, write_discovery: bool = True) -> LiveSessionInfo:
         """Own the project, then serve and publish the session record. Raises ``project_ownership.OwnedElsewhere``
         if another editor has the project (nothing is started, and its record is left as it is). If anything after

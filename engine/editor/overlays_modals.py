@@ -98,6 +98,7 @@ def _enable_editor_mode(self: Any) -> None:
     self.active = True
     _EDITOR_LOGGER.info("[Editor] Mode ENABLED")
     set_paused(self.window, True, "legacy editor opened")
+    self.room_edits.start(self.window.scene_controller)
     self.keymap.show_problem()
     frame_scene = getattr(self, "frame_scene_on_canvas", None)
     if callable(frame_scene):
@@ -118,6 +119,7 @@ def _disable_editor_mode(self: Any) -> None:
 
     stop_live_bridge(self)
     self._flush_workspace_autosave()
+    self.room_edits.close(self.window.scene_controller)
     self.active = False
     _EDITOR_LOGGER.info("[Editor] Mode DISABLED")
     self.selected_entity = None

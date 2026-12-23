@@ -11,12 +11,13 @@ from engine.behaviours import (
 )
 from engine.behaviours.base import param_kind
 from engine.behaviours.utils import ensure_behaviour_config_root
-from engine.console_runtime.handlers_entity import resolve_entity_reference
+from engine.console_runtime.handlers_entity import record_edit, resolve_entity_reference
 from engine.console_runtime.utils import (
     format_param_value,
     parse_value_for_kind,
     suggest_param_name,
 )
+from engine.scene_loader import KNOWN_ENTITY_FIELDS
 
 if TYPE_CHECKING:
     import arcade
@@ -226,7 +227,9 @@ def entity_beh_set(
         entity_data["behaviours"] = entries
         setattr(sprite, "mesh_behaviour_configs", entries)
 
-    entity_data[field_name] = value
+    if field_name in KNOWN_ENTITY_FIELDS:  # (else no object has such a field: it would be gone with the next load)
+        entity_data[field_name] = value
+    record_edit(controller, sprite, {field_name: value}, behaviour_name)
 
     updated_runtime = _apply_behaviour_runtime_update(
         sprite,

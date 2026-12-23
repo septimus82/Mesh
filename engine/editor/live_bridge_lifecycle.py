@@ -31,6 +31,10 @@ def maybe_start_live_bridge(editor: Any) -> None:
         usable = held is not None and held.held and Path(held.root) == project_ownership.ownership_root(workspace_root)
         bridge = EditorLiveSessionBridge(editor, workspace_root, ownership=held if usable else None)
         bridge.start()
+        # A launch that took no hold (F4 in ``mesh play`` with MESH_LEGACY_EDITOR=1): the bridge's is the window's from
+        # here, or its own room saves are refused as another editor's. It ends with the bridge (``held_by`` asks).
+        if held is None or not held.held:
+            editor.window.project_ownership = bridge.ownership
     except Exception as exc:  # noqa: BLE001  # REASON: live bridge startup is optional and must not block editor boot
         logger.warning("[Editor][LiveBridge] Live session bridge unavailable: %s", exc, exc_info=True)
         if getattr(editor, "live_bridge", None) is not None:
