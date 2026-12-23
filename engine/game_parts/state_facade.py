@@ -114,7 +114,7 @@ def save_scene_as(self: "GameWindow", new_scene_path: str) -> Any:
 
 def _with_the_open_editors_edits(self: "GameWindow", save: Callable[[], Any]) -> Any:
     """A room save from the console or a hotkey while the legacy editor is open: its edits are in it, or named."""
-    editor = self.editor_controller
+    editor = getattr(self, "editor_controller", None)
     if editor is None or not editor.active:
         return save()
     editor.room_edits.absorb(self.scene_controller)
