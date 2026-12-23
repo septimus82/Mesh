@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import engine.optional_arcade as optional_arcade
-from engine import projects
+from engine import projects, user_dir_guard
 from engine.project_templates import Template, list_templates
 from engine.repo_root import bundled_file
 from engine.startup_errors import fresh_log, show_crash
@@ -57,7 +57,6 @@ from engine.studio_ui import (
     make_button,
     set_app_icon,
 )
-from engine.user_dir_guard import user_data_dir
 
 ENGINE_ROOT = Path(__file__).resolve().parents[1]
 WIDTH, HEIGHT = 960, 640
@@ -235,7 +234,7 @@ class Launcher:
             return
         projects.add_recent_project(str(root))
         command, env = studio_command(root)
-        log_path = fresh_log(user_data_dir() / "logs" / "studio.log")
+        log_path = fresh_log(user_dir_guard.user_data_dir() / "logs" / "studio.log")
         env["MESH_CRASH_LOG"] = str(log_path)  # the Studio names it if it crashes
         log = open(log_path, "w", encoding="utf-8")
         try:
@@ -495,7 +494,7 @@ class Launcher:
 
 def main() -> int:
     if sys.stdout is None:  # started without a console (pythonw): keep a log instead
-        log_path = fresh_log(user_data_dir() / "logs" / "launcher.log")
+        log_path = fresh_log(user_dir_guard.user_data_dir() / "logs" / "launcher.log")
         sys.stdout = sys.stderr = open(log_path, "w", encoding="utf-8", buffering=1)
 
         def crashed(kind, value, tb) -> None:

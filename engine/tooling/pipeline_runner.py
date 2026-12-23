@@ -5,9 +5,8 @@ import json
 
 from engine.config import load_config
 from engine.swallowed_exceptions import _log_swallow
-from engine.tooling import preset_commands, validate_all
+from engine.tooling import preset_commands, preset_policy, validate_all
 from engine.tooling.plan_apply import ApplyPlanHandler, apply_plan
-from engine.tooling.preset_policy import build_preset_lint_stage_result
 from engine.tooling.tool_result import Issue, ToolResult
 
 
@@ -19,7 +18,7 @@ def launch_demo(start_scene: str | None = None, world_path: str | None = None) -
 
 
 def _preset_lint_or_exit(config) -> tuple[bool, dict]:
-    lint_stage = build_preset_lint_stage_result(config)
+    lint_stage = preset_policy.build_preset_lint_stage_result(config)
     if not lint_stage["ok"]:
         print(json.dumps(lint_stage, sort_keys=True))
         return False, lint_stage
