@@ -94,7 +94,7 @@ def create_sprite(self, entity: dict[str, Any]) -> Any | None:
     spawns one during play puts it in the room with ``add_sprite_to_layer``. It lasts while the player stays in the
     room, through any number of saves and loads there (``sprite.mesh_unsaved = True`` keeps it out of saves); leaving
     the room ends it, and coming back builds the room from its file: remember it in a flag or variable to spawn it
-    again. An ``id`` of its own must not be one the room uses."""
+    again. An ``id`` of its own must not be one the room uses; once the object is gone, another may have it."""
     import engine.scene_controller_core as scene_controller_module
 
     if entity.get("prefab_id"):

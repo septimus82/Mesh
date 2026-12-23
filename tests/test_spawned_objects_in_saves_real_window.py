@@ -165,3 +165,54 @@ def test_a_spawned_object_never_takes_the_place_of_a_room_object_of_its_kind(pla
             assert not monster or [e["x"] for e in saved["entities"] if e.get("x") == 56 and "id" not in e] == [56]
             _load(play, "slot_1")
             assert crabs_and_potions() == sorted(expected, key=str), (monster, round_)
+
+
+def test_a_defeated_spawned_object_stays_gone_and_a_new_one_with_its_id_stays(play: Play, request: Any) -> None:  # noqa: F811
+    """Defeated after a load, a spawned object doesn't come back at a later one: a plain object, a monster whose prefab
+    respawns (the room's own do, one spawned in play isn't the room's), and a second object with a room object's id. Its
+    id is free then: another object spawned with it is as new as any, also after a room change."""
+    from engine.json_io import write_json_atomic
+    from engine.prefabs import get_prefab_manager
+
+    catalogue = play.root / "assets/prefabs.json"
+    boar = {"id": "boar", "display_name": "Boar", "tags": [], "entity": {"sprite": PICTURE, "respawn": True}}
+    write_json_atomic(catalogue, [*json.loads(catalogue.read_text(encoding="utf-8")), boar])
+    get_prefab_manager().load(force=True)
+    other = str(Path(ROOM).with_name(OTHER[request.node.callspec.params["project"]]).as_posix())
+
+    def spawn(entity_id: str, x: float, **kind: Any) -> None:
+        sprite = play.sc.create_sprite({"id": entity_id, "x": x, "y": 60.0, "layer": "entities", **kind})
+        play.sc.add_sprite_to_layer(sprite, "entities")
+
+    def at(entity_id: str) -> list[float]:
+        return sorted(s.center_x for s in play.sc.all_sprites if getattr(s, "mesh_id", None) == entity_id)
+
+    def rounds(how_many: int) -> None:
+        for _ in range(how_many):
+            play.slot("slot_1")
+            _load(play, "slot_1")
+
+    kinds: dict[str, dict[str, Any]] = {"summon": {"sprite": PICTURE}, "boar_1": {"prefab_id": "boar"},
+                                        "plain": {"prefab_id": "crab"}}
+    for entity_id, kind in kinds.items():
+        rooms_own = [96.0] if entity_id == "plain" else []
+        for change_room in (False, True):
+            _new_game(play)
+            spawn(entity_id, 240.0, **kind)
+            rounds(2)
+            assert at(entity_id) == [*rooms_own, 240.0], entity_id
+            next(s for s in play.sc.all_sprites if getattr(s, "mesh_id", None) == entity_id
+                 and s.center_x == 240.0).remove_from_sprite_lists()
+            for _ in range(3):
+                rounds(1)
+                assert at(entity_id) == rooms_own, (entity_id, "defeated")
+            for room in (other, ROOM) if change_room else ():
+                play.window.request_scene_change(room)
+                for _ in range(90):
+                    play.window.on_update(1 / 60)
+                assert play.sc.current_scene_path == room
+            assert at(entity_id) == rooms_own, (entity_id, change_room)
+            spawn(entity_id, 250.0, **kind)
+            for _ in range(3):
+                rounds(1)
+                assert at(entity_id) == [*rooms_own, 250.0], (entity_id, "spawned again", change_room)

@@ -78,7 +78,8 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
     from .saved_world import carried
 
     room_counts = getattr(controller, "_room_idless", None)  # (None: not loaded from a save: nothing is save-only)
-    from_save_only = carried(entities, room_counts) if room_counts is not None else set()
+    from_save_only = (carried(entities, room_counts, getattr(controller, "_room_file_ids", None))
+                      if room_counts is not None else set())
     updated_entity_indexes: set[int] = set()
     # A sprite whose own data equals an authored entry is that entry (claimed first, so a clone listed before its
     # original cannot take the original's entry); each entry is claimed by at most one sprite.
@@ -166,7 +167,7 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
     for index, entity in enumerate(entities):
         if index not in updated_entity_indexes:
             # B-09: an object only the last save carried, with no live sprite, is gone as it is in play (a projectile
-            # that expired); a flag-gated one has no sprite for another reason and stays.
+            # that expired, a monster defeated since: another may use its id); a flag-gated one has no sprite for another reason and stays.
             if index in from_save_only and entity_passes_flag_gates(entity, get_flag=getter if callable(getter) else None):
                 continue
             _remove_runtime_only_entity_fields(entity)
