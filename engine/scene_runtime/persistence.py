@@ -109,8 +109,9 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
             )
         # An entry only a save carries is this object's own, or that of one gone whose id it uses: written from the object
         # alone, or a chest spawned under a defeated monster's id would come back as the monster.
-        merges = authored_entity_index is not None and authored_entity_index not in from_save_only
-        current_data = copy.deepcopy(entities[authored_entity_index]) if merges else {}
+        current_data = {}
+        if authored_entity_index is not None and authored_entity_index not in from_save_only:
+            current_data = copy.deepcopy(entities[authored_entity_index])
         _merge_authored_entity_fields(current_data, entity_data)
 
         # Update core transform properties
