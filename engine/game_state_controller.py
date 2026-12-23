@@ -703,7 +703,8 @@ def reset_session(window: Any) -> None:
     """A new game session: New Game (both main menus), another project, Studio's Play and Stop. A clean game state
     (``replace_state({})``: flags, counters, values, quests restarted, not over) and none of the last session's
     window state: its ``SessionState`` (shown-once hints and toasts, an older save's load still waiting for its room),
-    the events its room queued, a running cutscene, a scene fade, keys held down. (The new game's own events, its quests starting, are queued by ``replace_state`` and kept.)
+    the events its room queued, a running cutscene, a scene fade, keys held down. (The new game's own events, its
+    quests starting, are queued by ``replace_state`` and kept.)
 
     Continue and loading a save don't come here, by design: they load into the same session (``import_state``).
     Raises if the game state can't be replaced, with the game it found left as it was (its state and queued events);
