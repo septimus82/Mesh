@@ -101,10 +101,11 @@ MOVING = [((140.0 + 30 * i, 120.0 + 18 * i), 220.0, [(300.0, 200.0, 40.0, 40.0)]
 def bench():
     from shadow_bench import Bench
 
-    os.environ.pop("MESH_SHADOWS_RENDERER", None)
-    b = Bench()
-    yield b
-    b.close()
+    with pytest.MonkeyPatch.context() as env:
+        env.delenv("MESH_SHADOWS_RENDERER", raising=False)
+        b = Bench()
+        yield b
+        b.close()
 
 
 def _mismatches(bench, light: Point, radius: float, rects: list, polys: list) -> tuple[int, int, list]:

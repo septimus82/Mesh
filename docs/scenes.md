@@ -37,7 +37,7 @@ Engine version: 0.5.0
   - Entity 'SentryArcher' uses prefab_id 'sentry_archer' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'RewardChest' uses prefab_id 'chest_reward_cv' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'CombatVignetteInit' uses prefab_id 'cv_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'CombatVignetteOnEnemyDead' uses prefab_id 'cv_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'CombatVignetteOnEnemyDead' uses prefab_id 'cv_enemy_dead_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'CombatVignetteOnReward' uses prefab_id 'cv_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'CampaignCombatDone' uses prefab_id 'campaign_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
 
@@ -69,12 +69,12 @@ Engine version: 0.5.0
   - Entity 'Episode01Mentor' uses prefab_id 'npc_mentor' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode01Journal' uses prefab_id 'ep01_reward' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode01ExitDoor' uses prefab_id 'ep01_door' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode01IntroStart' uses prefab_id 'ep01_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode01IntroStart' uses prefab_id 'ep01_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode01ChoiceHelp' uses prefab_id 'ep01_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode01ChoiceSolo' uses prefab_id 'ep01_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode01UnlockHelp' uses prefab_id 'ep01_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode01UnlockSolo' uses prefab_id 'ep01_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode01OutroStart' uses prefab_id 'ep01_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode01OutroStart' uses prefab_id 'ep01_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode01Complete' uses prefab_id 'ep01_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode01Campaign02Start' uses prefab_id 'campaign_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode01Campaign02Done' uses prefab_id 'campaign_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -101,7 +101,7 @@ Engine version: 0.5.0
   - Entity 'Episode02RelayC' uses prefab_id 'ep02_reward' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02Breaker' uses prefab_id 'ep02_reward' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02ExitDoor' uses prefab_id 'ep02_door' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode02IntroStart' uses prefab_id 'ep02_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode02IntroStart' uses prefab_id 'ep02_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02ChoiceStabilize' uses prefab_id 'ep02_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02ChoiceShutdown' uses prefab_id 'ep02_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02TerminalTouch' uses prefab_id 'ep02_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -111,7 +111,7 @@ Engine version: 0.5.0
   - Entity 'Episode02ShutdownController' uses prefab_id 'ep02_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02UnlockStable' uses prefab_id 'ep02_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02UnlockShutdown' uses prefab_id 'ep02_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode02OutroStart' uses prefab_id 'ep02_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode02OutroStart' uses prefab_id 'ep02_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02Complete' uses prefab_id 'ep02_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02Campaign02Done' uses prefab_id 'campaign_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode02ExitToEpisode03' uses prefab_id 'campaign_portal' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -133,7 +133,7 @@ Engine version: 0.5.0
   - Entity 'Episode03SigilC' uses prefab_id 'ep03_sigil_c' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03HintPlaque' uses prefab_id 'ep03_hint_plaque' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03ExitDoor' uses prefab_id 'ep03_door' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode03IntroStart' uses prefab_id 'ep03_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode03IntroStart' uses prefab_id 'ep03_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03ChoiceHelp' uses prefab_id 'ep03_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03ChoiceSilent' uses prefab_id 'ep03_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03HintController' uses prefab_id 'ep03_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -144,7 +144,7 @@ Engine version: 0.5.0
   - Entity 'Episode03WrongOrderC' uses prefab_id 'ep03_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03WrongOrderReset' uses prefab_id 'ep03_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03UnlockController' uses prefab_id 'ep03_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode03OutroController' uses prefab_id 'ep03_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode03OutroController' uses prefab_id 'ep03_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03CompleteController' uses prefab_id 'ep03_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03Campaign02Done' uses prefab_id 'campaign_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode03Campaign03Done' uses prefab_id 'campaign_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -167,7 +167,7 @@ Engine version: 0.5.0
   - Entity 'Episode04SentryHardB' uses prefab_id 'ep04_sentry_hard' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04RewardCache' uses prefab_id 'ep04_reward' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04ExitDoor' uses prefab_id 'ep04_door' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode04IntroStart' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode04IntroStart' uses prefab_id 'ep04_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04ChoiceSafe' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04ChoiceHard' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04CombatStartSafe' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -177,7 +177,7 @@ Engine version: 0.5.0
   - Entity 'Episode04HardBDead' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04HardCompleteFromA' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04HardCompleteFromB' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode04RewardCtrl' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode04RewardCtrl' uses prefab_id 'ep04_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04Complete' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04RewardBonusCache' uses prefab_id 'ep04_reward_bonus' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04RewardBonusCtrl' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -202,7 +202,7 @@ Engine version: 0.5.0
   - Entity 'Episode05RewardCache' uses prefab_id 'ep05_reward' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05RewardBonusCache' uses prefab_id 'ep05_reward_bonus' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05ExitDoor' uses prefab_id 'ep05_door' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode05IntroStart' uses prefab_id 'ep05_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode05IntroStart' uses prefab_id 'ep05_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05ChoiceRumors' uses prefab_id 'ep05_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05ChoiceMove' uses prefab_id 'ep05_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05VendorOpen' uses prefab_id 'ep05_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -213,7 +213,7 @@ Engine version: 0.5.0
   - Entity 'Episode05TavernMeet' uses prefab_id 'ep05_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05RewardStandard' uses prefab_id 'ep05_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05RewardBonus' uses prefab_id 'ep05_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode05OutroStart' uses prefab_id 'ep05_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode05OutroStart' uses prefab_id 'ep05_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05Complete' uses prefab_id 'ep05_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05Campaign04BonusReward' uses prefab_id 'campaign_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode05Campaign04Done' uses prefab_id 'campaign_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -237,7 +237,7 @@ Engine version: 0.5.0
   - Entity 'Episode06RewardCache' uses prefab_id 'ep06_reward' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06RewardBonusCache' uses prefab_id 'ep06_reward_bonus' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06ExitDoor' uses prefab_id 'ep06_door' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode06IntroStart' uses prefab_id 'ep06_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode06IntroStart' uses prefab_id 'ep06_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06ChoiceFight' uses prefab_id 'ep06_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06ChoicePuzzle' uses prefab_id 'ep06_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06FightDead' uses prefab_id 'ep06_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -249,7 +249,7 @@ Engine version: 0.5.0
   - Entity 'Episode06UnlockController' uses prefab_id 'ep06_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06RewardStandard' uses prefab_id 'ep06_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06RewardBonus' uses prefab_id 'ep06_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode06OutroStart' uses prefab_id 'ep06_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode06OutroStart' uses prefab_id 'ep06_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06Complete' uses prefab_id 'ep06_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06Campaign05Done' uses prefab_id 'campaign_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
 
