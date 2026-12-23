@@ -50,6 +50,8 @@ def _apply_theme_runtime(self, scene_data: Dict[str, Any]) -> None:
 
 
 def _resolve_legacy_spawns(self, scene_data: Dict[str, Any], encounter_set: Any, theme: Any) -> None:
+    """The free resolver on its own. A room without a budget reaches it through ``_resolve_budgeted_spawns``, which calls
+    the shared function, not this method: overriding this changes nothing there."""
     resolve_legacy_spawns(scene_data, encounter_set, theme, scene_path=self.current_scene_path)
 
 
