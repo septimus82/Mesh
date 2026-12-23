@@ -14,8 +14,10 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from unittest.mock import patch
 
 from engine.user_dir_guard import MARKER
 
@@ -73,8 +75,6 @@ class _ReplayHome:
 
 def open_replay_window() -> GameWindow:
     """A hidden GameWindow that never activates, never plays a sound, and has no scene yet."""
-    from unittest.mock import patch
-
     import engine.optional_arcade as optional_arcade  # first: DPI-unaware, as the engine runs
     from engine.config import EngineConfig
     from engine.game import GameWindow
@@ -172,6 +172,7 @@ class SaveSlots:
 
         self._tap = tap  # (given: loading a slot takes the event log back to where that save was made)
         self._marks: dict[str, int] = {}
+        self._timings: list[dict[str, Any]] = []
 
         self.dir = Path(tempfile.mkdtemp(prefix="mesh_replay_saves_"))
         self.window = window
@@ -181,7 +182,31 @@ class SaveSlots:
     def save(self, slot: str) -> bool:
         if self._tap is not None:
             self._marks[slot] = len(self._tap.events)
-        return bool(self.manager.save_game(slot))
+        flushes: list[float] = []
+        flush = os.fsync
+
+        def timed_flush(fd: Any) -> None:
+            begun = time.perf_counter()
+            try:
+                flush(fd)
+            finally:
+                flushes.append((time.perf_counter() - begun) * 1000.0)
+
+        with patch.object(os, "fsync", timed_flush):  # (the save's own flushes, unchanged: only timed)
+            cpu, start = time.process_time(), time.perf_counter()
+            saved = bool(self.manager.save_game(slot))
+            ms = (time.perf_counter() - start) * 1000.0
+            cpu_ms = (time.process_time() - cpu) * 1000.0
+        self._timings.append({"slot": slot, "ms": round(ms, 3), "cpu_ms": round(cpu_ms, 3),
+                              "wait_ms": round(max(0.0, ms - cpu_ms), 3), "flush_ms": round(sum(flushes), 3),
+                              "flushes": len(flushes)})
+        return saved
+
+    def take_timings(self, tick: int) -> list[dict[str, Any]]:
+        """How long each save since the last call held the game (report only, TD4 Q10): on the clock, in this process's
+        CPU time, waiting (the difference), and in its disk flushes. ``tick``: the replay tick they ran in."""
+        taken, self._timings = [{"tick": tick, **timing} for timing in self._timings], []
+        return taken
 
     def load(self, slot: str) -> bool:
         """Continue from the slot: the production load, then the queued scene change one frame later."""
