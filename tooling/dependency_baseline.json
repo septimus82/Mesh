@@ -15,7 +15,7 @@
   "game_import (TD4-P0b): the modules of each GAME_IMPORT_GROUPS group (the legacy editor without engine.ui_overlays;",
   "the monster game) that `import engine.game` loads, run in a child process. Each may only fall."
  ],
- "largest_lazy_import_cycle": 24,
+ "largest_lazy_import_cycle": 22,
  "lazy_import_cycles": [
   [
    "engine.scene_controller_core",
@@ -29,9 +29,7 @@
    "engine.scene_controller_parts.ui_runtime",
    "engine.scene_entity_store_controller",
    "engine.scene_runtime.authoring",
-   "engine.scene_runtime.authoring.entity_ops",
    "engine.scene_runtime.authoring.entity_ops_core",
-   "engine.scene_runtime.authoring.entity_ops_impl",
    "engine.scene_runtime.authoring.entity_ops_parts._shared",
    "engine.scene_runtime.authoring.entity_ops_parts.debug_ops",
    "engine.scene_runtime.authoring.entity_ops_parts.delete_ops",
@@ -168,7 +166,7 @@
    "mesh_net.owed"
   ]
  ],
- "largest_import_cycle_with_packages": 25,
+ "largest_import_cycle_with_packages": 23,
  "import_cycles_with_packages": [
   [
    "engine.scene_controller_core",
@@ -182,9 +180,7 @@
    "engine.scene_controller_parts.ui_runtime",
    "engine.scene_entity_store_controller",
    "engine.scene_runtime.authoring",
-   "engine.scene_runtime.authoring.entity_ops",
    "engine.scene_runtime.authoring.entity_ops_core",
-   "engine.scene_runtime.authoring.entity_ops_impl",
    "engine.scene_runtime.authoring.entity_ops_parts",
    "engine.scene_runtime.authoring.entity_ops_parts._shared",
    "engine.scene_runtime.authoring.entity_ops_parts.debug_ops",
