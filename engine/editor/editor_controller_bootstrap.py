@@ -81,7 +81,7 @@ def bootstrap_dependencies(controller: Any) -> None:
     controller._selection_ctl = EditorSelectionController(controller)
     controller._scene_ops = EditorSceneOpsController(controller)
     controller.undo = EditorUndoController(controller, max_history=50)
-    controller.room_edits = RoomEdits()
+    controller.room_edits = RoomEdits(lambda: controller.hd2d.cancel_preview())
     controller.feedback = EditorFeedbackController(controller)
     controller._ui_flow_ctl = EditorUIFlowController(controller)
     controller.search = EditorSearchController(controller, controller._ui_flow_ctl)

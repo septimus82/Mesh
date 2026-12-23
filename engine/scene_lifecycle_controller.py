@@ -288,7 +288,7 @@ def _same_room(a: str | None, b: str) -> bool:
 
 # What a room entry changes on the controller before its objects are built: put back as it was when the build fails.
 _ROOM_STATE = ("current_scene_path", "loaded_scene_file", "room_path", "_room_session", "_room_idless",
-               "loaded_scene_data", "_loaded_scene_source_data", "_loaded_from_save")
+               "loaded_scene_data", "_loaded_scene_source_data", "_loaded_from_save", "open_edits", "unsaved_edits")
 # What a room's top-level ``state`` block replaces (GameStateController.import_state): put back if the room fails.
 _IMPORTED_STATE = ("flags", "counters", "variables", "values", "chapter", "main_quest_id", "playtime_seconds", "level",
                    "xp", "equipment", "perks")
@@ -540,6 +540,7 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     else:  # (a stand-in loader)
         controller._loaded_scene_source_data = copy.deepcopy(scene) if isinstance(scene, dict) else {}
         controller._loaded_from_save = None
+    controller.open_edits, controller.unsaved_edits = None, []
     controller._background_layers = parse_background_layers(scene)
     controller._foreground_layers = parse_foreground_layers(scene)
     controller._background_planes = parse_background_planes(scene)

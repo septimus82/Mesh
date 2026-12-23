@@ -48,8 +48,8 @@ def _save_room(controller: Any, path: str) -> str:
     from ..tooling_runtime.entity_persist import PersistResult, persist_scene_payload  # noqa: PLC0415
 
     window, scene_controller = controller.window, controller.window.scene_controller
-    controller.room_edits.absorb(scene_controller)
-    room = scene_controller.get_authored_scene_payload()
+    edits = scene_controller.open_edits
+    room = edits.room(scene_controller) if edits is not None else scene_controller.get_authored_scene_payload()
     if room_unreadable(scene_controller):
         result = PersistResult(ok=False, path=path, wrote=False, errors=[ROOM_UNREADABLE])
     else:
@@ -61,7 +61,7 @@ def _save_room(controller: Any, path: str) -> str:
     if result.errors:  # (its lights and background planes have fields the room format doesn't: saved, as ever)
         fields = not_in_the_format(migrate_payload("scene", room), "scene.schema.json")
         _say(controller, f"Room saved, but it won't open in the game until this is put right: {fields}", "warning")
-    if unsaved := controller.room_edits.unsaved:
+    if unsaved := edits.unsaved if edits is not None else scene_controller.unsaved_edits:
         _say(controller, f"Room saved without these changes: {'; '.join(unsaved)}", "error")
         return ""
     return tr("UI_SCENE_SAVED") if result.wrote else "Nothing to save: the room is as its file has it"
@@ -112,7 +112,8 @@ def save_current_scene(controller: Any) -> None:
             _log_swallow("OPSX-001", "engine/editor_runtime/ops.py pass-only blanket swallow")
             pass
     except Exception as exc:  # noqa: BLE001  # REASON: scene save failures should log without crashing editor runtime commands
-        _say(controller, f"Room not saved: {exc}", "error")
+        _say(controller, f"Room not saved: {type(exc).__name__}: {exc}. In the console, scene save copy.json still saves a copy "
+                         "of what runs", "error")
 
 
 def toggle_palette(controller: Any) -> None:

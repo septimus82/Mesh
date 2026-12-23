@@ -323,6 +323,8 @@ class SceneController:
         # After loading a save: that room with what play changed (what the next save starts from), as its file has it.
         # The same dict as the room above when the room itself couldn't be read: then there is no room to write.
         self._loaded_from_save: Dict[str, Any] | None = None
+        self.open_edits: Any = None  # (engine.scene_runtime.room_edits: the open legacy editor's)
+        self.unsaved_edits: list[str] = []  # (and what was edited here that the room couldn't be given)
         self._scene_index: SceneIndex | None = None
         self._preserved_camera_state: Dict[str, Any] | None = None
         self._last_hot_reload_error_message: str = ""

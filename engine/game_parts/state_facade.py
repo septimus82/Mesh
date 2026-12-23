@@ -8,8 +8,10 @@ from engine.camera_controller import CameraArea
 from engine.event_runtime.emit import emit_event as emit_event_normalized
 from engine.events import MeshEvent
 from engine.game_runtime import events as game_events
+from engine.game_runtime.scene_ops import room_unreadable
 from engine.game_state_controller import GameState
 from engine.logging_tools import get_logger
+from engine.scene_runtime import room_edits
 from engine.swallowed_exceptions import _log_swallow
 from engine.ui import maybe_trigger_demo_complete_endcap
 
@@ -113,13 +115,19 @@ def save_scene_as(self: "GameWindow", new_scene_path: str) -> Any:
 
 
 def _with_the_open_editors_edits(self: "GameWindow", save: Callable[[], Any]) -> Any:
-    """A room save from the console or a hotkey while the legacy editor is open: its edits are in it, or named."""
-    editor = getattr(self, "editor_controller", None)
-    if editor is None or not editor.active:
-        return save()
-    editor.room_edits.absorb(self.scene_controller)
-    result, unsaved = save(), editor.room_edits.unsaved
-    if result.ok and unsaved:
+    """A room save from the console or a hotkey: with the legacy editor open its edits are in it. What was edited and isn't
+    in the file is named."""
+    sc = self.scene_controller
+    edits, authored = getattr(sc, "open_edits", None), sc._loaded_scene_source_data if room_edits.has_room(sc) else {}
+    if edits is None or room_unreadable(sc):
+        result, unsaved = save(), getattr(sc, "unsaved_edits", [])
+    else:
+        sc._loaded_scene_source_data = edits.room(sc)
+        try:
+            result, unsaved = save(), edits.unsaved
+        finally:
+            sc._loaded_scene_source_data = authored
+    if unsaved and result.ok:
         return replace(result, ok=False, errors=[f"saved without these changes: {'; '.join(unsaved)}"])
     return result
 

@@ -70,7 +70,7 @@ class EditorPlayController:
         session = editor.play_session
         session.is_playing = True
         scene_controller = editor.window.scene_controller
-        editor.room_edits.absorb(scene_controller)  # (what the play-test changes from here is not an edit)
+        editor.room_edits.close(scene_controller)  # (what the play-test changes from here is not an edit)
         session.return_scene_id = getattr(scene_controller, "current_scene_path", None) if scene_controller is not None else None
         session.return_camera_pos = self._get_camera_center()
         session.return_selection = editor.selected_entity

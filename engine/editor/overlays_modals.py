@@ -118,7 +118,7 @@ def _disable_editor_mode(self: Any) -> None:
 
     stop_live_bridge(self)
     self._flush_workspace_autosave()
-    self.room_edits.absorb(self.window.scene_controller)
+    self.room_edits.close(self.window.scene_controller)
     self.active = False
     _EDITOR_LOGGER.info("[Editor] Mode DISABLED")
     self.selected_entity = None

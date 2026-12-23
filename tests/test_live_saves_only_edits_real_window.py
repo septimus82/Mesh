@@ -328,29 +328,29 @@ def test_a_change_the_editor_cannot_save_is_named_until_the_room_is_loaded_again
 
 def test_edits_are_saved_after_a_tool_that_rebuilds_the_room_and_never_dropped_in_silence(editor: Editor) -> None:
     expected = editor.read()
-    _nudge(editor, "own")
-    editor.save()
     assert editor.sc.debug_apply_authored_scene_payload(copy.deepcopy(editor.sc.get_authored_scene_payload())) is True
     _nudge(editor, "plain")
     _entity(expected, "plain").update(x=128.0)
-    _entity(expected, "own").update(x=192.0)
     assert editor.save() == expected
     # A tool that edits the room's objects themselves (a renamed asset does): the next edit still finds its own.
-    editor.sc.apply_authored_edit("entities", lambda entries: [{**e, "tag": "hero"} for e in entries], only="authored")
+    def heroes(scene: dict[str, Any]) -> None:
+        scene["entities"] = [{**e, "tag": "hero"} for e in scene["entities"]]
+
+    for scene in (editor.sc.loaded_scene_data, editor.sc._loaded_scene_source_data):
+        heroes(scene)
     _nudge(editor, "plain")
     _entity(expected, "plain").update(x=160.0)
     for entity in expected["entities"]:
         entity["tag"] = "hero"
     assert editor.save() == expected
-    # Something put other objects, or another room, in the place of those the edits are brought to: the editor says so.
+    # Something put other objects, or another room, in the place of the ones that were there.
     room = editor.sc._loaded_scene_source_data
     for lost in (lambda: room.update(entities=copy.deepcopy(room["entities"])),
                  lambda: setattr(editor.sc, "_loaded_scene_source_data", copy.deepcopy(room))):
         lost()
         _nudge(editor, "plain")
-        editor.editor.feedback.clear()
-        assert editor.save(all_of_it=False) == expected
-        assert "Room saved without these changes" in editor.said()
+        _entity(expected, "plain")["x"] += 32.0
+        assert editor.save() == expected
 
 
 def test_a_renamed_object_is_saved_and_an_undone_edit_leaves_the_file_as_it_was(editor: Editor) -> None:
@@ -428,6 +428,166 @@ def test_a_behaviours_setting_is_saved_alone_and_undone_without_a_trace(editor: 
     editor.select("plain")
     editor.editor.inspector.update_param("Health", "max_hp", 7)
     editor.save()
+    editor.undo()
+    editor.save()
+    assert editor.room.read_bytes() == before
+
+
+def _by_ai(editor: Editor, **op: Any) -> None:
+    done = editor.editor.live_ops.apply_live_op(op)
+    assert done["ok"] is True, done
+
+
+def _inspector(editor: Editor, entity_id: str, field: str, *symbols: int) -> None:
+    """Keys pressed on a row of the Inspector."""
+    from engine.editor.components_model import build_components
+    from engine.editor.entity_panels import get_component_inspector_row_count, resolve_component_inspector_selection
+
+    sprite = editor.select(entity_id)
+    setattr(editor.editor, "_primary_entity_id", entity_id)
+    editor.editor.panels.right_tab = "Inspector"
+    inspector = editor.editor.inspector
+    components = build_components(inspector.get_selected_entity_json_for_inspector(), sprite)
+    for row in range(get_component_inspector_row_count(components, include_add_row=True)):
+        if (resolve_component_inspector_selection(components, row) or {}).get("field_key") == field:
+            setattr(editor.editor, "_component_inspector_index", row)
+            break
+    else:
+        raise AssertionError(f"the Inspector has no {field} for {entity_id}")
+    for symbol in symbols:
+        assert inspector.handle_component_inspector_v1_input(symbol, 0) is True
+
+
+def _with_a_lamp(editor: Editor) -> dict[str, Any]:
+    from engine.json_io import write_json_atomic
+
+    start = editor.read()
+    start["entities"].append({"id": "lamp", "name": "Lamp", "sprite": "assets/placeholder.png", "x": 40, "y": 40,
+                              "behaviours": ["LightSource"]})
+    write_json_atomic(editor.room, start)
+    editor.enter()
+    return start
+
+
+def test_a_shape_or_opacity_that_was_undone_or_taken_off_is_not_in_the_file(editor: Editor) -> None:
+    """The undone shape stayed in the file: an invisible wall in the game, and "Nothing to save"."""
+    from engine.json_io import write_json_atomic
+
+    start, shape = editor.read(), [[0.0, 0.0], [8.0, 0.0], [8.0, 8.0]]
+
+    def draw(field: str, points: list[Any]) -> Callable[[], None]:
+        def tool() -> None:
+            sprite = editor.select("plain")
+            before = sprite.mesh_entity_data.get(field)
+            editor.editor.shape.apply_shape_payload(sprite, field, points)
+            editor.editor._push_command({"type": "EditShapes", "entity_id": "plain", "entity_name": "Crab",
+                                         "before": {field: before}, "after": {field: points}})
+        return tool
+
+    before = editor.room.read_bytes()
+    edits: list[tuple[str, Any, Callable[[], None]]] = [
+        ("collision_poly", shape, draw("collision_poly", shape)), ("occluder_poly", shape, draw("occluder_poly", shape)),
+        ("alpha", 0.5, lambda: _by_ai(editor, type="set_entity_alpha", entity_id="plain", alpha=0.5,
+                                      expected_current_alpha={"present": False, "effective": 1.0}))]
+    for field, value, tool in edits:
+        editor.enter()
+        tool()
+        assert _entity(editor.save(), "plain")[field] == value
+        editor.undo()
+        editor.save()
+        assert editor.room.read_bytes() == before, field
+    with_shape = copy.deepcopy(start)
+    _entity(with_shape, "plain")["collision_poly"] = shape
+    write_json_atomic(editor.room, with_shape)
+    editor.enter()
+    draw("collision_poly", [])()
+    assert editor.save() == start, "a shape the room had"
+
+
+def test_a_room_is_saved_after_one_of_its_pictures_was_renamed(editor: Editor) -> None:
+    """After that no save went through ("Room not saved: 2140236586816"), and the file kept the old path."""
+    from engine.json_io import write_json_atomic
+
+    start = editor.read()
+    picture = editor.root / "assets/sprites/chest.png"
+    picture.write_bytes(next((editor.root / "assets/sprites").rglob("*.png")).read_bytes())
+    start["entities"].append({"id": "chest", "name": "Chest", "sprite": "assets/sprites/chest.png", "x": 40, "y": 40})
+    write_json_atomic(editor.room, start)
+    editor.enter()
+    expected = copy.deepcopy(start)
+    for x, name in ((72.0, "box.png"), (104.0, "crate.png")):
+        _nudge(editor, "chest")
+        assert editor.editor.project_explorer_actions.reveal_path(_entity(editor.read(), "chest")["sprite"])
+        assert editor.editor.file_ops.safe_rename_selected_asset(name)
+        _entity(expected, "chest").update(x=x, sprite=f"assets/sprites/{name}")
+        assert editor.save() == expected
+
+
+def test_the_inspectors_edits_are_in_the_file(editor: Editor) -> None:
+    """A light's offset was lost and the editor said it was saved; a place typed there was saved and it said it wasn't."""
+    from engine.editor.inspector_components_model import _set_nested_value
+
+    start, key = _with_a_lamp(editor), editor.key
+    _inspector(editor, "lamp", "x", key.RIGHT)
+    x = editor.sc.debug_find_sprite_by_entity_id("lamp").center_x
+    assert x != 40.0
+    expected = copy.deepcopy(start)
+    _entity(expected, "lamp").update(x=x)
+    assert editor.save() == expected
+    inspector = editor.editor.inspector  # (the other of its two lists of fields)
+    data = copy.deepcopy(inspector.get_selected_entity_json_for_inspector())
+    inspector.apply_inspector_entity_update(
+        _set_nested_value(data, "behaviour_config.LightSource.offset_x", 3.0), "behaviour_config.LightSource.offset_x")
+    saved = _entity(editor.save(), "lamp")
+    assert saved["behaviour_config"]["LightSource"]["offset_x"] == 3.0
+    editor.enter()
+    lamp = editor.sc.debug_find_sprite_by_entity_id("lamp")
+    light = next(b for b in lamp.mesh_behaviours_runtime if b.mesh_behaviour_type == "LightSource")
+    assert light.config["offset_x"] == saved["behaviour_config"]["LightSource"]["offset_x"] and lamp.center_x == x
+
+
+def test_an_edit_that_cannot_be_saved_is_named_for_a_new_object_too_and_not_for_a_deleted_one(editor: Editor) -> None:
+    from engine.editor.editor_actions_parts import hd2d_actions
+    from engine.editor_runtime import ops
+
+    _by_ai(editor, type="add_entity_from_prefab", prefab_id="crab", id="new_crab", x=60.0, y=60.0)
+    label = "new_crab"
+    setattr(editor.editor, "_primary_selected_id", label)
+    hd2d_actions._action_toggle_entity_shadow_contact_enabled(editor.window)
+    saved = editor.save(all_of_it=False)
+    assert f"{label}: shadow_contact_enabled" in editor.said() and _entity(saved, label)["tag"] == "enemy"
+    editor.select(label)
+    ops.delete_selected(editor.editor)
+    assert label not in [e.get("id") for e in editor.save()["entities"]]
+
+
+def test_a_copy_has_the_name_and_the_edits_it_is_shown_with(editor: Editor) -> None:
+    from engine.editor_runtime import ops
+
+    _with_a_lamp(editor)
+    editor.editor._apply_entity_rename(editor.select("lamp"), "Lantern")
+    editor.editor.inspector.update_param("LightSource", "offset_x", 5.0)
+    _console(editor, "spawn_like", str(list(editor.sc.all_sprites).index(editor.sc.debug_find_sprite_by_entity_id("lamp"))), "90", "90")
+    editor.select("plain")
+    ops.duplicate_selected(editor.editor)
+    editor.save()
+    shown = sorted((s.mesh_name, s.center_x) for s in editor.sc.all_sprites)
+    editor.enter()
+    assert sorted((s.mesh_name, s.center_x) for s in editor.sc.all_sprites) == shown
+    copy_ = editor.sc.debug_find_sprite_by_entity_id("lamp__dup1")
+    assert copy_.mesh_entity_data["behaviour_config"]["LightSource"]["offset_x"] == 5.0
+
+
+def test_an_undone_look_leaves_a_room_without_settings_as_it_was(editor: Editor) -> None:
+    from engine.json_io import write_json_atomic
+
+    start = editor.read()
+    start.pop("settings", None)
+    write_json_atomic(editor.room, start)
+    before = editor.room.read_bytes()
+    editor.enter()
+    assert editor.editor.hd2d.commit_preset("soft") is True
+    assert editor.save()["settings"]
     editor.undo()
     editor.save()
     assert editor.room.read_bytes() == before
@@ -518,14 +678,16 @@ def test_after_loading_a_save_an_edit_reaches_its_own_object_or_is_named(editor:
     editor.save()
     assert editor.room.read_bytes() == before, "both undone: the room's own object, not the save's"
     for change, said in ((lambda: ops.nudge_selected(editor.editor, 8, 0), "Loot (it has no id"),
-                         (lambda: ops.delete_selected(editor.editor), "Loot, deleted (it has no id")):
+                         (lambda: ops.delete_selected(editor.editor), "Loot: deleted (it has no id")):
         editor.editor.selected_entity = _named(editor, "Loot")
         change()
         for _ in range(2):
             editor.editor.feedback.clear()
             editor.save(all_of_it=False)
             assert editor.room.read_bytes() == before and said in editor.said()
-    editor.undo()
+    editor.undo()  # (it is there again, moved: still an edit the room can't be given)
+    editor.save(all_of_it=False)
+    assert editor.room.read_bytes() == before, "not a second one"
     editor.undo()
     editor.save()
     assert editor.room.read_bytes() == before
@@ -536,6 +698,8 @@ def test_after_loading_a_save_an_edit_is_in_the_next_save_too(editor: Editor) ->
     editor.editor.selected_entity = _named(editor, "Loot")
     editor.editor._apply_entity_rename(editor.editor.selected_entity, "Chest")
     editor.save(all_of_it=False)
+    editor.editor._mark_clean()
+    editor.press(editor.key.F4)
     names = [e.get("name") for e in editor.slot("slot_2")["entities"]]
     assert "Chest" in names and "Loot" not in names
 
@@ -548,20 +712,28 @@ def test_a_save_from_the_console_with_the_editor_open_has_the_editors_edits(edit
     _entity(expected, "plain").update(x=128.0)
     _console(editor, "scene save")
     assert editor.read() == expected and said[-1].startswith("Scene saved")
+    _console(editor, "beh set", str(list(editor.sc.all_sprites).index(editor.sc.debug_find_sprite_by_entity_id("plain"))),
+             "Health", "max_hp", "8")
+    assert _entity(editor.save(), "plain")["behaviour_config"] == {"Health": {"max_hp": 8}}
     _contact_shadow(editor)
     _console(editor, "scene save")
     assert "saved without these changes: own: shadow_contact_enabled" in said[-1]
+    editor.editor._mark_clean()
+    editor.press(editor.key.F4)
+    _console(editor, "scene save")
+    assert "saved without these changes: own: shadow_contact_enabled" in said[-1], "the editor is closed: it still isn't there"
 
 
 # ------------------------------------------------------------------------------------------------ the game's console
 
 
 def _console(game: Play, *command: str) -> None:
-    from engine.console_runtime import handlers_entity, handlers_scene
+    from engine.console_runtime import handlers_behaviour, handlers_entity, handlers_scene
 
     name, args = command[0], list(command[1:])
     handler = {"entity": handlers_entity.handle_entity, "spawn": handlers_entity.handle_spawn,
-               "spawn_like": handlers_entity.handle_spawn_like, "scene save": handlers_scene.handle_save_scene}[name]
+               "spawn_like": handlers_entity.handle_spawn_like, "scene save": handlers_scene.handle_save_scene,
+               "beh set": lambda console, rest: handlers_behaviour.handle_beh(console, ["set", *rest])}[name]
     handler(game.window.console_controller, args)
 
 
@@ -614,6 +786,17 @@ def test_the_consoles_scene_save_after_loading_a_save_writes_the_room(play: Play
     _console(play, "scene save")
     expected = {**OWN, "x": 50.0}
     assert _entity(play.read(), "own") == expected and _entity(play.read(), "plain") == PLAIN
+
+
+def test_the_consoles_beh_set_is_in_the_file(play: Play) -> None:  # noqa: F811
+    """The console said that it was set, and "Scene saved": the file didn't have it."""
+    expected = play.read()
+    _plays_on(play)
+    _console(play, "beh set", str(list(play.sc.all_sprites).index(play.sc.debug_find_sprite_by_entity_id("plain"))),
+             "Health", "max_hp", "8")
+    _console(play, "scene save")
+    _entity(expected, "plain")["behaviour_config"] = {"Health": {"max_hp": 8}}
+    assert play.read() == expected
 
 
 def test_the_console_says_when_an_object_cannot_be_told_after_loading_a_save(play: Play, monkeypatch: Any) -> None:  # noqa: F811

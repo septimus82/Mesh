@@ -978,7 +978,8 @@ class EditorModeController:
 
     def refresh_live_bridge_scene(self) -> None:
         """Refresh live-session discovery after the current scene changes, and start on its room's edits."""
-        self.room_edits.start(self.window.scene_controller)
+        if self.active:
+            self.room_edits.start(self.window.scene_controller)
         from engine.editor.live_bridge_lifecycle import refresh_live_bridge_scene  # noqa: PLC0415
 
         refresh_live_bridge_scene(self)

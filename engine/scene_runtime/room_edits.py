@@ -1,28 +1,34 @@
-"""Edits made on a running room's live objects, brought to the room a save writes.
+"""Edits made on a running room's live objects, brought to the room a save writes, and checked there.
 
 The room as its file has it (``SceneController.get_authored_scene_payload``) is what every room save writes; the scene
 that runs is filled in from prefabs and changed by play. The room tools of ``mesh play`` edit both. The legacy editor
-and the console's ``entity set``, ``spawn`` and ``spawn_like`` edit the live objects only: this module finds the room's
-own entry for a live object and puts just the edit there, never what the prefab gives or play changed.
+and the console's ``entity set``, ``entity beh set``, ``spawn`` and ``spawn_like`` edit what runs: this module puts just the
+edit in the room, never what the prefab gives or play changed.
 
 - ``record`` / ``add``: one edit, by the console, which knows what was typed.
-- ``RoomEdits``: the legacy editor's. The game is paused while it is open, so what differs between ``start`` (it opened,
-  or a room loaded while it was open) and ``absorb`` (it saves, closes or starts a play-test) was edited there.
+- ``RoomEdits``: the legacy editor's. **What is an edit:** the game is paused while the editor is open, so what changed since
+  it opened (or the room loaded, or a play-test ended) is one, and everything else must be as the room had it.
+
+**What the file must hold** is checked, not assumed: the room to write is filled in by the loader, as the game would, and
+compared with what the editor shows. Each difference is named in ``unsaved``, and nobody may say that it is saved.
 """
 from __future__ import annotations
 
 import copy
-from typing import Any, Iterable
+import json
+from typing import Any, Callable
 
-from engine.behaviours.utils import prepare_behaviour_configs
+from engine.behaviours.utils import build_behaviour_config_map, prepare_behaviour_configs
 from engine.paths import resolve_path
 from engine.prefabs import with_prefab
-from engine.scene_runtime.persistence import _remove_runtime_only_entity_fields, live_objects
+from engine.scene_loader import DEFAULT_ENTITY
+from engine.scene_runtime.persistence import live_objects
+from engine.schema_validation import schema_errors
 
-_MISSING = object()
+_MISSING: Any = object()
 MADE_IN_PLAY = "it was made during play: the room has no such object"
 NO_ID = "it has no id, so after loading a save it can't be told from others like it"
-NOT_KEPT = "the editor can't save this change"
+NOT_KEPT = "can't be saved with the room"
 
 
 def has_room(sc: Any) -> bool:
@@ -44,157 +50,297 @@ def _entries(room: dict[str, Any]) -> list[Any]:
     return entries
 
 
-def _live(sc: Any, known: Iterable[tuple[Any, dict[str, Any] | None, Any]] = ()) -> list[
-        tuple[Any, dict[str, Any] | None, dict[str, Any]]]:
-    """Each live object that a save would hold: ``(sprite, its entry in the room or None, the object as it is now)``.
-    ``known``: what this returned before; an object keeps its entry, whatever its name is now."""
-    filled = sc.filled_in_room()
-    source = _rooms(sc)[-1]  # (what ``filled_in_room`` fills in; an entry that isn't valid is left out there)
-    valid = [e for e in _entries(source) if isinstance(e, dict) and sc.window.scene_loader.validate_entity(e).ok]
-    places = {id(e): place for place, e in enumerate(valid)}
-    found = []
-    for sprite, index, entity in live_objects(
-            sc, filled.get("entities"), known={id(sprite): places.get(id(entry)) for sprite, entry, _was in known}):
-        name = getattr(sprite, "mesh_entity_data", {}).get("name")
-        if isinstance(name, str) and name:
-            entity["name"] = name  # (a save leaves it to the room)
-        found.append((sprite, valid[index] if index is not None and index < len(valid) else None, entity))
-    return found
-
-
 def _label(entity: dict[str, Any]) -> str:
-    return next((str(entity[key]) for key in ("id", "name", "mesh_name", "prefab_id") if entity.get(key)), "an object")
+    return next((str(entity[key]) for key in ("id", "mesh_name", "name", "prefab_id") if entity.get(key)), "an object")
 
 
-def _in_room(sc: Any, entry: dict[str, Any]) -> dict[str, Any] | None:
-    """The authored room's own entry for ``entry``, which after loading a save is that save's. Of several with its id the
-    one in its place, as ``saved_world.compose`` pairs them. None: the room has none, or it can't be told (no id)."""
-    room, source = _entries(_rooms(sc)[0]), _entries(_rooms(sc)[-1])
-    if any(e is entry for e in room):
-        return entry
+# ------------------------------------------------------------------------------ an object, as it can be compared
+
+
+def _nothing(value: Any) -> bool:
+    """No value and an empty one are the same: a behaviour gives itself the settings it wasn't given."""
+    return value is _MISSING or value is None or value in ("", [], {})
+
+
+def _plain(value: Any) -> Any:
+    """``value`` as a file would give it back."""
+    return json.loads(json.dumps(value, default=str))
+
+
+def _as_shown(entity: dict[str, Any]) -> dict[str, Any]:
+    """``entity`` (filled in, or a live object's data) in the one form both are compared in: its name is the one the game
+    calls it by, a behaviour's settings are those it gets (``create_sprite``), a default or empty value is left out."""
+    shown: dict[str, Any] = _plain({key: value for key, value in entity.items() if key[:1] != "_"})
+    rows = prepare_behaviour_configs(shown.get("behaviours") or [])
+    names = [shown.pop(key, None) for key in ("mesh_name", "name")] + [shown.get("prefab_id")]
+    shown["name"] = next((name for name in names if name), None)
+    shown["behaviours"] = [row["type"] for row in rows]
+    shown["behaviour_config"] = {key: value for key, value in build_behaviour_config_map(shown, rows).items() if value}
+    if isinstance(shown.get("components"), dict):
+        shown["components"].pop("transform", None)  # (the Inspector's copy of x, y and rotation)
+    shown.pop("default_animation", None)  # (the animator's note)
+    return {key: value for key, value in shown.items()
+            if not _nothing(value) and value != DEFAULT_ENTITY.get(key, _MISSING)}
+
+
+def _live(sprite: Any, entity: dict[str, Any]) -> dict[str, Any]:
+    """The live object as it is now: its own data, with its place, name and behaviours as the game has them."""
+    data = getattr(sprite, "mesh_entity_data", None)
+    return {**(data if isinstance(data, dict) else {}), "mesh_name": getattr(sprite, "mesh_name", None),
+            **{key: entity[key] for key in ("x", "y", "scale", "rotation", "layer", "behaviours") if key in entity}}
+
+
+def _filled(sc: Any, room: dict[str, Any]) -> tuple[dict[str, Any], dict[int, dict[str, Any]]]:
+    """``room`` as the game would build it, and its objects as shown, by their place in it (one that isn't valid has none)."""
+    scene = sc.window.scene_loader.filled_in(room, str(sc.current_scene_path or ""))
+    valid = [at for at, e in enumerate(_entries(room)) if isinstance(e, dict) and sc.window.scene_loader.validate_entity(e).ok]
+    return scene, {at: _as_shown(entity) for at, entity in zip(valid, scene["entities"])}
+
+
+def _differences(was: Any, now: Any, had: Any, has: Any) -> list[str]:
+    """Where a filled-in file (it ``had`` a value, now it ``has`` one) isn't what is shown (it ``was``, and is ``now``).
+    What didn't change must be as it was in the file: play and the game's own additions make the two differ."""
+    if now == has or (was == now and had == has) or (has is _MISSING and _nothing(now)):
+        return []
+    if isinstance(now, dict) and isinstance(has, dict):
+        parts = [part if isinstance(part, dict) else {} for part in (was, now, had, has)]
+        return [f"{key}{'.' if rest else ''}{rest}" for key in sorted({key for part in parts for key in part})
+                for rest in _differences(*(part.get(key, _MISSING) for part in parts))]
+    if isinstance(now, list) and isinstance(was, list) and isinstance(had, list):
+        added = [item for item in was if item not in had]  # (by the game: a theme's light)
+        if [item for item in now if item not in added] == has:
+            return []
+    return [""]
+
+
+# ----------------------------------------------------------------------------------------- an edit, put on an entry
+
+
+def _put(entry: dict[str, Any], key: str, was: Any, value: Any) -> None:
+    """Give ``entry`` the shown ``value`` of ``key``, which ``was`` another, unless the room format doesn't take it (then the check names it)."""
+    before, faults = copy.deepcopy(entry), len(schema_errors(entry, "entity.schema.json"))
+    if key == "behaviour_config":
+        _put_settings(entry, *(part if isinstance(part, dict) else {} for part in (was, value)))
+    elif key == "behaviours":
+        given = prepare_behaviour_configs(with_prefab(entry).get(key) or [])
+        entry[key] = [next((copy.deepcopy(row) for row in given if row["type"] == name), name)
+                      for name in (value if isinstance(value, list) else [])]
+    elif key == "name":
+        entry["mesh_name" if entry.get("prefab_id") or "mesh_name" in entry else key] = value  # (a prefab owns the name)
+    else:
+        kept = entry.get(key)
+        entry.pop(key, None)
+        if value is not _MISSING:
+            entry[key] = copy.deepcopy(value)
+            if key == "components" and isinstance(kept, dict) and "transform" in kept:
+                entry[key]["transform"] = kept["transform"]
+        elif key in with_prefab(entry):  # (over the prefab's own)
+            entry[key] = copy.deepcopy(DEFAULT_ENTITY.get(key, [] if key == "tags" else ""))
+    if len(schema_errors(entry, "entity.schema.json")) > faults:
+        entry.clear()
+        entry.update(before)
+
+
+def _put_settings(entry: dict[str, Any], was: dict[str, Any], now: dict[str, Any]) -> None:
+    """The settings that differ, behaviour by behaviour: the others still follow the prefab. (The room format replaces a
+    behaviour's settings as a whole, so its other ones go along.) A setting in the list of behaviours, the room's or the
+    prefab's, wins over ``behaviour_config``: where one is in the way, the room needs the list."""
+    given = _as_shown(with_prefab(entry)).get("behaviour_config", {})
+    for name in sorted(name for name in was.keys() | now.keys() if was.get(name, {}) != now.get(name, {})):
+        before, after, settings = was.get(name, {}), now.get(name, {}), dict(given.get(name, {}))
+        for key in before.keys() | after.keys():
+            if after.get(key, _MISSING) == before.get(key, _MISSING):
+                continue
+            if key not in after:
+                settings.pop(key, None)
+            elif key in settings or not _nothing(after[key]):
+                settings[key] = copy.deepcopy(after[key])
+        if settings == given.get(name, {}):
+            continue
+        entry.setdefault("behaviour_config", {})[name] = settings
+        rows = copy.deepcopy(prepare_behaviour_configs(with_prefab(entry).get("behaviours") or []))
+        mine = [row for row in rows if row["type"] == name]
+        if any(settings.get(key, _MISSING) != value for row in mine for key, value in row["params"].items()):
+            for row in mine:
+                row["params"] = copy.deepcopy(settings)
+            entry["behaviours"] = rows
+
+
+def _put_all(sc: Any, entry: dict[str, Any], was: dict[str, Any], now: dict[str, Any]) -> dict[str, Any]:
+    """Give ``entry`` what differs between two shown forms of its object."""
+    for key in sorted(was.keys() | now.keys(), key=lambda name: (name == "behaviour_config", name)):
+        if was.get(key, _MISSING) != now.get(key, _MISSING):
+            _put(entry, key, was.get(key, _MISSING), now.get(key, _MISSING))
+    return entry
+
+
+def new_entry(sc: Any, entity: dict[str, Any]) -> dict[str, Any]:
+    """The room's entry for a new object: what its prefab doesn't give it already."""
+    entry = {key: entity[key] for key in ("id", "prefab_id", "variant_id", "x", "y") if entity.get(key) is not None}
+    return _put_all(sc, entry, _filled(sc, {"entities": [entry]})[1].get(0, {}), _as_shown(entity))
+
+
+# ----------------------------------------------------------------------------------------------------- the console
+
+
+def _found(sc: Any, sprite: Any) -> int | None:
+    """The place in the room (after loading a save, in that save's) of the entry ``sprite`` is; None: play made it."""
+    return next((index for live, index, _entity in _objects(sc) if live is sprite), None)
+
+
+def _objects(sc: Any) -> list[tuple[Any, int | None, dict[str, Any]]]:
+    """Each live object that a save would hold: ``(sprite, the place of its entry in the room or None, as it is now)``."""
+    scene, had = _filled(sc, _rooms(sc)[-1])
+    places = list(had)
+    return [(sprite, places[index] if index is not None and index < len(places) else None, _as_shown(_live(sprite, entity)))
+            for sprite, index, entity in live_objects(sc, scene["entities"])]
+
+
+def _place_in(room: dict[str, Any], source: dict[str, Any], place: int) -> int | None:
+    """Where ``room`` has the object at ``place`` in ``source``, which after loading a save is that save's. Of several with
+    its id the one in its turn, as ``saved_world.compose`` pairs them. None: it has none, or it can't be told (no id)."""
+    if room is source:
+        return place
+    entry = _entries(source)[place]
+    for at, other in enumerate(_entries(room)):
+        if other is entry:
+            return at
     if not entry.get("id"):
         return None
-    room, source = ([e for e in entries if isinstance(e, dict) and e.get("id") == entry["id"]] for entries in (room, source))
-    place = next((i for i, e in enumerate(source) if e is entry), len(room))
-    return room[place] if place < len(room) else None
-
-
-def _targets(sc: Any, entry: dict[str, Any]) -> list[dict[str, Any]]:
-    """``entry`` and, after loading a save, the authored room's own."""
-    own = _in_room(sc, entry)
-    return [entry] if own is None or own is entry else [entry, own]
-
-
-def _why_not(entry: dict[str, Any]) -> str:
-    return MADE_IN_PLAY if entry.get("id") else NO_ID
-
-
-def _apply(entry: dict[str, Any], was: dict[str, Any], now: dict[str, Any],
-           first: dict[str, Any], kept: dict[str, Any]) -> None:
-    """Put on ``entry`` what differs between the object as it ``was`` and is ``now``. What is again as it was at ``first``
-    is as the entry had it then (``kept``): an undone edit leaves nothing behind."""
-    for key in sorted(was.keys() | now.keys()):
-        before, value = was.get(key, _MISSING), now.get(key, _MISSING)
-        if value == before:
-            continue
-        if value == first.get(key, _MISSING):
-            value = kept.get(key, _MISSING)
-        elif key == "behaviours" and _same_kinds(before, value):
-            _apply_params(entry, before, value)
-            continue
-        elif key == "behaviour_config" and isinstance(before, dict) and isinstance(value, dict):
-            _apply(entry.setdefault(key, {}), before, value, first.get(key) or {}, kept.get(key) or {})
-            continue  # (behaviour by behaviour: the others still follow the prefab)
-        if value is _MISSING:
-            entry.pop(key, None)
-        else:
-            entry[key] = copy.deepcopy(value)
-
-
-def _same_kinds(was: Any, now: Any) -> bool:
-    return isinstance(was, list) and isinstance(now, list) and [b["type"] for b in was] == [b["type"] for b in now]
-
-
-def _apply_params(entry: dict[str, Any], was: list[dict[str, Any]], now: list[dict[str, Any]]) -> None:
-    """A behaviour's setting changed. The live object has it in ``behaviour_config`` too, and there is where the room gets
-    it, unless the list it comes from sets it: that one wins, so then the room gets the list."""
-    given = prepare_behaviour_configs(with_prefab(entry).get("behaviours") or [])
-    for at, (before, after) in enumerate(zip(was, now)):
-        params = given[at]["params"] if at < len(given) and given[at]["type"] == after["type"] else {}
-        if any(key in params and value != before["params"].get(key, _MISSING) for key, value in after["params"].items()):
-            own = entry.get("behaviours")
-            if not isinstance(own, list) or len(own) != len(given):
-                own = entry["behaviours"] = copy.deepcopy(given)
-            own[at] = copy.deepcopy(after)
-
-
-def new_entry(entity: dict[str, Any]) -> dict[str, Any]:
-    """The room's entry for a new object: what its prefab doesn't give it already."""
-    entity = dict(entity)
-    _remove_runtime_only_entity_fields(entity)
-    thin = {key: entity[key] for key in ("prefab_id", "variant_id") if key in entity}
-    given = dict(with_prefab(thin)) if thin else {}
-    if "behaviours" in given:
-        given["behaviours"] = prepare_behaviour_configs(given["behaviours"])
-    given = {key: value for key, value in given.items() if key not in thin}
-    return {key: copy.deepcopy(value) for key, value in entity.items() if given.get(key, _MISSING) != value}
+    mine, others = ([at for at, e in enumerate(_entries(r)) if isinstance(e, dict) and e.get("id") == entry["id"]]
+                    for r in (source, room))
+    turn = mine.index(place)
+    return others[turn] if turn < len(others) else None
 
 
 def entry_of(sc: Any, sprite: Any) -> dict[str, Any] | None:
     """The room's own entry for ``sprite``; None for an object play made."""
-    return next((entry for live, entry, _entity in _live(sc) if live is sprite), None) if has_room(sc) else None
+    place = _found(sc, sprite) if has_room(sc) else None
+    return _entries(_rooms(sc)[-1])[place] if place is not None else None
 
 
-def record(sc: Any, sprite: Any, **fields: Any) -> str:
-    """Set ``fields`` on the room's entry for ``sprite``. Returns why the room doesn't get them, or ""."""
-    entry = entry_of(sc, sprite)
-    if entry is None:
+def record(sc: Any, sprite: Any, fields: dict[str, Any], settings_of: str = "") -> str:
+    """Put what was typed on the room's entry for ``sprite``: ``fields``, or with ``settings_of`` those settings of that
+    behaviour. Returns why the room doesn't have it now, or ""."""
+    if not has_room(sc) or sc.open_edits is not None:
+        return ""  # (the open editor saves what runs)
+    why = _record(sc, sprite, settings_of, fields)
+    if why:
+        sc.unsaved_edits.append(f"{_label(getattr(sprite, 'mesh_entity_data', {}))}: {', '.join(fields)} ({why})")
+    return why
+
+
+def _record(sc: Any, sprite: Any, settings_of: str, fields: dict[str, Any]) -> str:
+    place = _found(sc, sprite)
+    if place is None:
         return MADE_IN_PLAY
-    for target in _targets(sc, entry):
-        target.update(fields)
-    return "" if _in_room(sc, entry) is not None else _why_not(entry)
+    source, why = _rooms(sc)[-1], ""
+    for room in reversed(_rooms(sc)):
+        at = _place_in(room, source, place)
+        if at is None:
+            return NO_ID if not _entries(source)[place].get("id") else MADE_IN_PLAY
+        entry = _entries(room)[at]
+        was, shown = _as_shown(with_prefab(entry)), dict(fields)
+        if settings_of:
+            config = was.get("behaviour_config", {})
+            shown = {"behaviour_config": {**config, settings_of: {**config.get(settings_of, {}), **fields}}}
+        shown = _plain(shown)
+        for key, value in shown.items():
+            _put(entry, key, was.get(key, _MISSING), value)
+        has = _filled(sc, room)[1].get(at, {})
+        wanted = _as_shown({**has, **shown})
+        why = NOT_KEPT if any(_differences(_MISSING, wanted.get(key, _MISSING), _MISSING, has.get(key, _MISSING)) for key in shown) else ""
+    return why
 
 
 def add(sc: Any, entry: dict[str, Any]) -> None:
     """Add an object to the room."""
     entry = copy.deepcopy(entry)
-    for room in _rooms(sc) if has_room(sc) else []:
+    for room in _rooms(sc) if has_room(sc) and sc.open_edits is None else []:
         _entries(room).append(entry)  # (the same one in both: it is one object, with an id or without)
 
 
-def _fields(sc: Any) -> dict[str, list[dict[str, Any]]]:
-    """Every object's data where the editor's tools leave edits that ``live_objects`` doesn't read: its entry in the scene
-    that runs and its sprite's own data."""
-    scene = sc.loaded_scene_data.get("entities") if isinstance(sc.loaded_scene_data, dict) else None
-    found: dict[str, list[dict[str, Any]]] = {}
-    for data in [*(scene if isinstance(scene, list) else []), *(getattr(s, "mesh_entity_data", None) for s in sc.all_sprites)]:
-        if isinstance(data, dict):
-            found.setdefault(_label(data), []).append(copy.deepcopy(
-                {key: value for key, value in data.items() if key[:1] != "_" and key not in ("behaviours", "behaviour_config")}))
-    return found
+# ----------------------------------------------------------------------------------------------- the legacy editor
+
+
+def _in_scene(sc: Any) -> list[dict[str, Any]]:
+    """The objects' entries in the scene that runs: some of the editor's tools edit only those."""
+    entries = sc.loaded_scene_data.get("entities") if isinstance(sc.loaded_scene_data, dict) else None
+    return [_as_shown(e) for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+
+
+def _turns(shown: list[dict[str, Any]]) -> list[tuple[str, int]]:
+    """Who each of ``shown`` is: its label, and which of those with it."""
+    seen: dict[str, int] = {}
+    out = []
+    for label in map(_label, shown):
+        out.append((label, seen.get(label, 0)))
+        seen[label] = seen.get(label, 0) + 1
+    return out
 
 
 def _other_parts(sc: Any) -> dict[str, Any]:
-    """The rest of the scene that runs, and of the room: lights, planes, .. (Not ``settings``: an edit of those reaches the
-    room as it is made (``authored_settings_edit``), and a look that is only previewed is in the running scene alone.)"""
-    scene, room = sc.loaded_scene_data, sc._loaded_scene_source_data
-    return {key: copy.deepcopy((scene[key], room.get(key))) for key in scene.keys() - {"entities", "settings"}}
+    """The rest of the scene that runs: settings, lights, planes, .. (Its map's tiles: ``_tiles``.)"""
+    parts: dict[str, Any] = _plain({key: value for key, value in sc.loaded_scene_data.items() if key not in ("entities", "tilemap")})
+    return parts
+
+
+def _tiles(sc: Any) -> dict[str, list[int]]:
+    data = getattr(sc.tilemap_instance, "layer_data", None)
+    return {name: list(tiles) for name, tiles in data.items()} if isinstance(data, dict) else {}
+
+
+class _Object:
+    """An object in the editor: as it was when the editor opened (or made it), and as it is."""
+
+    def __init__(self, sprite: Any, place: int | None, was: dict[str, Any], *, new: bool = False) -> None:
+        self.sprite, self.place, self.new = sprite, place, new
+        self.was, self.now = was, was
+        self.in_scene_was: dict[str, Any] = {}
+        self.in_scene: dict[str, Any] = {}
+
+    def shown(self) -> dict[str, Any]:
+        """What the editor shows: the live object, and what a tool changed only in the running scene."""
+        out = dict(self.now)
+        if not self.in_scene:
+            return out  # (the scene that runs has no entry for it)
+        for key in self.in_scene.keys() if self.new else self.in_scene_was.keys() | self.in_scene.keys():
+            value = self.in_scene.get(key, _MISSING)
+            if value != self.in_scene_was.get(key, _MISSING) and self.now.get(key, _MISSING) == self.was.get(key, _MISSING):
+                out[key] = value
+        return {key: value for key, value in out.items() if value is not _MISSING}
 
 
 class RoomEdits:
-    def __init__(self) -> None:
-        self.unsaved: list[str] = []  # the edits that the room couldn't be given: nobody may say that they are saved
-        self._lasting: list[str] = []  # (those of them that are only seen once)
-        self._room: Any = None  # the authored room ``start`` saw. (Not the scene that runs: tools put a new dict there)
-        self._objects: list[tuple[Any, dict[str, Any] | None, dict[str, Any]]] = []
-        # each object as it was at first and its entry in each room then; by its entry, or its sprite when play made it
-        self._first: dict[int, tuple[Any, dict[str, Any], list[dict[str, Any]]]] = {}
-        self._fields: dict[str, list[dict[str, Any]]] = {}
-        self._parts: dict[str, Any] = {}
-        self._tiles: dict[str, list[int]] = {}
+    """The edits since the editor opened. Nothing is carried from one save to the next: each builds the room anew from the
+    authored one, which stays as it is until the editor closes, so what is undone was never there."""
+
+    def __init__(self, end_preview: Callable[[], Any]) -> None:
+        self._end_preview = end_preview  # (a look that is only tried on is not the room's)
+        self.unsaved: list[str] = []  # what ``room`` couldn't give the file of what is shown
+        self._objects: list[_Object] = []
+        self._made: dict[int, tuple[Any, dict[str, Any]]] = {}
         self._file: bytes | None = None  # the room's file before the first save of these edits
-        # for an undo: the object, and (room, place, entry) for each room that had it
-        self._deleted: list[tuple[dict[str, Any], list[tuple[dict[str, Any], int, dict[str, Any]]]]] = []
+
+    def start(self, sc: Any) -> None:
+        """The editor opened, or shows a room anew: what changes from here is an edit."""
+        self._file, self.unsaved, self._made, self._objects = None, [], {}, []
+        if not has_room(sc):
+            return
+        sc.open_edits = self
+        self._entries = _turns([e if isinstance(e, dict) else {} for e in _entries(_rooms(sc)[-1])])
+        self._scene_had, self._had = _filled(sc, sc._loaded_scene_source_data)
+        self._objects = [_Object(sprite, place, shown) for sprite, place, shown in _objects(sc)]
+        self._scene = _in_scene(sc)
+        entries = dict(zip(_turns(self._scene), self._scene))
+        for thing, who in zip(self._objects, _turns([thing.was for thing in self._objects])):
+            thing.in_scene_was = entries.get(who, {})
+        self._parts, self._tiles = _other_parts(sc), _tiles(sc)
+        self._had_settings = "settings" in sc._loaded_scene_source_data
+
+    def made(self, sprite: Any) -> None:
+        """The editor made ``sprite``."""
+        self._made[id(sprite)] = sprite, _as_shown(_live(sprite, _transform(sprite)))
 
     def file_before(self, path: str) -> bytes | None:
         """The room's file as it was before its first save since ``start``: when every edit is undone, a save writes these
@@ -206,115 +352,140 @@ class RoomEdits:
                 return None  # (a room that isn't on disk yet)
         return self._file
 
-    def start(self, sc: Any) -> None:
-        room = sc._loaded_scene_source_data if has_room(sc) else None
-        self._lasting = self.unsaved if room is not None and room is self._room else []  # (closed and opened again)
-        self.unsaved, self._file, self._room = self._lasting, None, room
-        self._objects, self._deleted, self._first = [], [], {}
-        if room is not None:
-            self._remember(sc)
-            self._fields, self._parts = _fields(sc), _other_parts(sc)
+    def room(self, sc: Any) -> dict[str, Any]:
+        """The room to write: the authored one and what was edited. ``unsaved`` says what of that it couldn't be given."""
+        objects = self._look(sc)
+        news = self._new_entries(sc, objects)
+        self.unsaved = [*sc.unsaved_edits]
+        return self._built(sc, 0, objects, news)
 
-    def _remember(self, sc: Any) -> None:
-        self._objects = _live(sc, self._objects)
-        self._tiles = {name: list(data) for name, data in _layer_data(sc).items()}
-        for sprite, entry, now in self._objects:
-            thing = sprite if entry is None else entry
-            if id(thing) not in self._first:
-                self._first[id(thing)] = thing, now, copy.deepcopy([] if entry is None else _targets(sc, entry))
-
-    def absorb(self, sc: Any) -> None:
-        """Bring what was edited to the room. ``unsaved`` names what it couldn't be given."""
-        if not has_room(sc):
+    def close(self, sc: Any) -> None:
+        """The editor closed, or a play-test starts: the edits are the room's from here, and what changes now is play."""
+        if getattr(sc, "open_edits", None) is not self:
             return
-        entries = {id(e) for e in _entries(_rooms(sc)[-1])}
-        if self._room is not sc._loaded_scene_source_data or any(
-                entry is not None and id(entry) not in entries for _sprite, entry, _was in self._objects):
-            self.unsaved = ["what was edited since the editor lost sight of the room (load the room again)"]
-            return
-        self._restore_deleted(sc)
-        by_entry = {id(entry): was for _sprite, entry, was in self._objects if entry is not None}
-        known = {id(sprite) for sprite, _entry, _was in self._objects}
-        here: set[int] = set()
-        unsaved: list[str] = []
-        for sprite, entry, now in _live(sc, self._objects):
-            if entry is None and id(sprite) not in known:
-                add(sc, new_entry(now))
-            elif entry is None:
-                if now != self._first[id(sprite)][1]:
-                    unsaved.append(f"{_label(now)} ({MADE_IN_PLAY})")
-            elif id(entry) in by_entry:
-                here.add(id(entry))
-                _entry, first, kept = self._first[id(entry)]
-                for target, held in zip(_targets(sc, entry), kept):
-                    _apply(target, by_entry[id(entry)], now, first, held)
-                if now != first and _in_room(sc, entry) is None:
-                    unsaved.append(f"{_label(now)} ({_why_not(entry)})")
-        for _sprite, entry, was in self._objects:
-            if entry is not None and id(entry) not in here:
-                self._delete(sc, entry, was)
-        unsaved += [f"{_label(was)}, deleted ({_why_not(places[-1][2])})" for was, places in self._deleted
-                    if not any(room is self._room for room, _at, _entry in places)]
-        self._lasting += self._absorb_tiles(sc)
-        self._remember(sc)
-        self.unsaved = list(dict.fromkeys([*self._lasting, *unsaved, *self._unseen(sc)]))
+        self.unsaved, objects = [], self._look(sc)
+        news = self._new_entries(sc, objects)
+        built = [self._built(sc, at, objects, news) for at in reversed(range(len(_rooms(sc))))]
+        for room, new in zip(reversed(_rooms(sc)), built):
+            room.clear()
+            room.update(new)
+        sc.unsaved_edits = list(dict.fromkeys([*sc.unsaved_edits, *self.unsaved]))
+        sc.open_edits = None
 
-    def _unseen(self, sc: Any) -> list[str]:
-        """What a tool changed where only the scene that runs has it: the room neither has it nor gets it."""
-        held: dict[str, list[dict[str, Any]]] = {}
-        for entity in [*(e for e in _entries(self._room) if isinstance(e, dict)), *(now for _s, _e, now in self._objects)]:
-            held.setdefault(_label(entity), []).append(entity)
-        unseen = []
-        for label, all_now in _fields(sc).items():
-            all_was = self._fields.get(label, [])
-            for now in all_now if all_was else []:  # (else it is new)
-                if now in all_was:
-                    continue
-                was = next((w for w in all_was if w not in all_now), all_was[0])
-                keys = [key for key in sorted(was.keys() | now.keys())
-                        if (value := now.get(key, _MISSING)) != was.get(key, _MISSING)
-                        and not any(entity.get(key, _MISSING) == value for entity in held.get(label, []))]
-                if keys:
-                    unseen.append(f"{label}: {', '.join(keys)} ({NOT_KEPT})")
-        for key, (now, in_room) in _other_parts(sc).items():
-            was, was_in_room = self._parts.get(key, (None, None))
-            if now != was and in_room == was_in_room and now != in_room:
-                unseen.append(f"{key} ({NOT_KEPT})")
-        return unseen
+    # ---- what is shown now
 
-    def _delete(self, sc: Any, entry: dict[str, Any], was: dict[str, Any]) -> None:
-        places = []
-        targets = _targets(sc, entry)
-        for room in _rooms(sc):
-            entries = _entries(room)
-            places += [(room, at, e) for at, e in enumerate(entries) if any(e is target for target in targets)]
-            room["entities"] = [e for e in entries if not any(e is target for target in targets)]
-        self._deleted.append((was, places))
+    def _look(self, sc: Any) -> list[_Object]:
+        """Every object there is, or was: ``sprite`` None when it is gone."""
+        self._end_preview()
+        live = {id(sprite): (sprite, shown) for sprite, _place, shown in _objects(sc)}
+        objects = [_Object(thing.sprite, thing.place, thing.was) for thing in self._objects]
+        gone = []
+        for thing, before in zip(objects, self._objects):
+            thing.in_scene_was = before.in_scene_was
+            if id(thing.sprite) in live:
+                thing.now = live.pop(id(thing.sprite))[1]
+            else:
+                thing.sprite = None
+                gone.append(thing)
+        same = [thing.was for thing in gone]
+        for sprite, shown in sorted(live.values(), key=lambda item: item[1] not in same):
+            # (an undone delete makes the object again: it is that one)
+            alike = [thing for thing in gone if thing.was.get("id") == shown.get("id") and (
+                shown.get("id") or thing.was.get("name") == shown.get("name"))]
+            back = next((thing for thing in alike if thing.was == shown), alike[0] if alike else None)
+            if back is not None:
+                gone.remove(back)
+                back.sprite, back.now = sprite, shown
+            else:
+                new = _Object(sprite, None, self._made.get(id(sprite), (None, shown))[1], new=True)
+                new.now = shown
+                objects.append(new)
+        scene = _in_scene(sc)
+        who_was, who_is = _turns(self._scene), _turns(scene)
+        if len(scene) >= len(self._scene) and sum(a != b for a, b in zip(who_was, who_is)) <= 1:
+            who_is = [*who_was, *who_is[len(who_was):]]  # (in its place it is the same one, whatever its name is now)
+        entries = dict(zip(who_is, scene))
+        for thing, who in zip(objects, _turns([thing.was for thing in objects])):
+            thing.in_scene = entries.get(who, {})
+            if thing.new:
+                thing.in_scene_was = thing.was
+        for thing in objects:  # (a tool given an id that two have edits the first one's entry, whichever was meant)
+            for other in objects:
+                if other is not thing and _label(other.was) == _label(thing.was):
+                    thing.in_scene = {key: thing.in_scene_was.get(key, _MISSING) if value == other.now.get(key, _MISSING) != other.was.get(
+                        key, _MISSING) else value for key, value in thing.in_scene.items()}
+        return objects
 
-    def _restore_deleted(self, sc: Any) -> None:
-        """An undone delete: the room's own entry again, where it was."""
-        if not self._deleted:
-            return
-        known = {id(sprite) for sprite, _entry, _was in self._objects}
-        new = [(sprite, now) for sprite, entry, now in _live(sc, self._objects) if entry is None and id(sprite) not in known]
-        for deleted in reversed(self._deleted):
-            was, places = deleted
-            back = next((sprite for key in ("id", "name") for sprite, now in new if now.get(key) and now[key] == was.get(key)), None)
-            if back is None:
+    def _new_entries(self, sc: Any, objects: list[_Object]) -> list[dict[str, Any]]:
+        return [new_entry(sc, thing.shown()) for thing in objects if thing.new]
+
+    # ---- the room, and what it doesn't hold
+
+    def _built(self, sc: Any, which: int, objects: list[_Object], news: list[dict[str, Any]]) -> dict[str, Any]:
+        authored, source = _rooms(sc)[which], _rooms(sc)[-1]
+        out: dict[str, Any] = copy.deepcopy(authored)
+        entries = _entries(out)
+        places: dict[int, int | None] = {}
+        here = {who: at for at, who in enumerate(_turns([e if isinstance(e, dict) else {} for e in _entries(source)]))}
+        for number, thing in enumerate(objects):
+            if thing.place is not None:
+                now_at = here.get(self._entries[thing.place])  # (another tool may have changed the list)
+                places[number] = _place_in(authored, source, now_at) if now_at is not None else None
+        deleted = set()
+        for number, thing in enumerate(objects):
+            at = places.get(number)
+            if at is None:
                 continue
-            for room, at, entry in places:
-                _entries(room).insert(at, entry)
-            self._objects.append((back, places[-1][2], was))
-            new = [(sprite, now) for sprite, now in new if sprite is not back]
-            self._deleted = [item for item in self._deleted if item is not deleted]
+            if thing.sprite is None:
+                deleted.add(at)
+            else:
+                _put_all(sc, entries[at], thing.was, thing.shown())
+        kept = [at for at in range(len(entries)) if at not in deleted]
+        out["entities"] = [entries[at] for at in kept] + news
+        if out.get("settings") == {} and not self._had_settings:
+            del out["settings"]
+        painted = self._paint(sc, out)
+        if which == 0:
+            filled, shown = _filled(sc, out)
+            place_now = {at: place for place, at in enumerate(kept)}
+            self.unsaved += self._missing(objects, places, place_now, shown, len(kept)) + painted + [
+                f"{path} ({NOT_KEPT})" for path in _differences(self._parts, _other_parts(sc), *(
+                    _plain({key: value for key, value in scene.items() if key not in ("entities", "tilemap")})
+                    for scene in (self._scene_had, filled)))]
+        return out
 
-    def _absorb_tiles(self, sc: Any) -> list[str]:
-        painted = {name: list(data) for name, data in _layer_data(sc).items() if self._tiles.get(name) != list(data)}
+    def _missing(self, objects: list[_Object], places: dict[int, int | None], now_at: dict[int, int],
+                 has: dict[int, dict[str, Any]], first_new: int) -> list[str]:
+        """What the built room, filled in, doesn't have of the objects."""
+        out = []
+        new = first_new
+        for number, thing in enumerate(objects):
+            shown = thing.shown()
+            if thing.new:
+                paths, why = _differences({}, shown, {}, has.get(new, {})), NOT_KEPT
+                new += 1
+            elif thing.place is None or places[number] is None:  # (not this room's, or it can't be told)
+                edited = thing.sprite is None or shown != thing.was
+                why = MADE_IN_PLAY if thing.place is None or thing.was.get("id") else NO_ID
+                paths = ["deleted" if thing.sprite is None else ""] if edited and not (
+                    thing.place is None and thing.sprite is None) else []
+            elif thing.sprite is None:
+                continue
+            else:
+                at = places[number]
+                assert at is not None
+                paths, why = _differences(thing.was, shown, self._had.get(at, {}), has.get(now_at[at], {})), NOT_KEPT
+            if paths:
+                what, name, before = ", ".join(path for path in paths if path), _label(thing.now), _label(thing.was)
+                out.append(f"{name}{f', once {before},' if name != before else ''}{': ' if what else ''}{what} ({why})")
+        return out
+
+    def _paint(self, sc: Any, room: dict[str, Any]) -> list[str]:
+        """Give ``room`` the painted tiles. Returns the layers it has no place for."""
+        painted = {name: tiles for name, tiles in _tiles(sc).items() if self._tiles.get(name) != tiles}
         placed: set[str] = set()
-        for room in reversed(_rooms(sc)) if painted else []:  # (the authored room last: what is ``placed`` there counts)
-            tilemap, placed = room.get("tilemap"), set()
-            if not isinstance(tilemap, dict):
-                continue
+        tilemap = room.get("tilemap")
+        if painted and isinstance(tilemap, dict):
             if isinstance(tilemap.get("tile_layers"), list):  # (its tiles are in the room; else the map file's, overridden)
                 for layer in tilemap["tile_layers"]:
                     if isinstance(layer, dict) and layer.get("id") in painted:
@@ -326,6 +497,7 @@ class RoomEdits:
         return [f"tiles of layer {name} ({NOT_KEPT})" for name in sorted(painted.keys() - placed)]
 
 
-def _layer_data(sc: Any) -> dict[str, list[int]]:
-    data = getattr(sc.tilemap_instance, "layer_data", None)
-    return data if isinstance(data, dict) else {}
+def _transform(sprite: Any) -> dict[str, Any]:
+    scale = sprite.scale
+    return {"x": sprite.center_x, "y": sprite.center_y, "scale": scale[0] if isinstance(scale, tuple) else scale,
+            "rotation": sprite.angle}
