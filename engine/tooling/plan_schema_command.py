@@ -39,7 +39,7 @@ METADATA = {
     },
     "auto_wire_transitions": {
         "description": "Automatically wire transitions between scenes",
-        "arg_types": {"world_path": "string"}
+        "arg_types": {"world_path": "string", "scene_ids": "list[string]"}
     },
     "add_transition": {
         "description": "Add a transition trigger to a scene",

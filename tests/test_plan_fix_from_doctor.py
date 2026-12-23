@@ -46,12 +46,12 @@ def test_plan_fix_from_doctor_end_to_end(tmp_path):
 
     assert plan_data["wizard"] == "fix-from-doctor"
     assert plan_data["version"] == 1
-    assert plan_data["meta"]["source"] == "doctor"
+    assert plan_data["inputs"]["meta"]["source"] == "doctor"
     # Normalize path separators for comparison
-    assert Path(plan_data["meta"]["artifact"]).as_posix() == report_path.as_posix()
+    assert Path(plan_data["inputs"]["meta"]["artifact"]).as_posix() == report_path.as_posix()
 
     # Check touches
-    touches = plan_data["meta"].get("touches", [])
+    touches = plan_data["inputs"]["meta"].get("touches", [])
     assert "scenes/broken_scene.json" in touches
     assert "scenes/missing_scene.json" in touches
     assert len(touches) == 2
@@ -109,9 +109,9 @@ def test_plan_fix_from_doctor_outside_roots(tmp_path):
 
     # Should be unfixable
     assert len(plan_data["actions"]) == 0
-    assert "engine/bad_file.py" in plan_data["meta"]["unfixable"]
-    assert len(plan_data["meta"]["notes"]) > 0
-    assert "outside allowed roots" in plan_data["meta"]["notes"][0]
+    assert "engine/bad_file.py" in plan_data["inputs"]["meta"]["unfixable"]
+    assert len(plan_data["inputs"]["meta"]["notes"]) > 0
+    assert "outside allowed roots" in plan_data["inputs"]["meta"]["notes"][0]
 
 def test_plan_fix_policy_sync():
     """Ensure fix-from-doctor and lint-ai share the exact same allowed path policy."""
@@ -201,7 +201,7 @@ def test_plan_fix_from_doctor_unmapped_issues(tmp_path):
     plan_data = json.loads(out_plan_path.read_text(encoding="utf-8"))
     assert len(plan_data["actions"]) == 0
 
-    notes = plan_data["meta"]["notes"]
+    notes = plan_data["inputs"]["meta"]["notes"]
     assert len(notes) == 1
     assert "Unfixable unknown_source: Some weird error" in notes[0]
 

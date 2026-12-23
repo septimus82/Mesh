@@ -81,7 +81,7 @@ def _manifest(root: Path) -> dict[str, Any]:
 
 
 def _region_plan(root: Path) -> list[Action]:
-    """The actions ``mesh wizard new-region`` really writes, into this project's world."""
+    """The actions ``mesh wizard new-region`` writes, into this project's world, auto-wiring all of it."""
     import argparse
 
     from engine.tooling import wizard_command
@@ -92,6 +92,8 @@ def _region_plan(root: Path) -> list[Action]:
     assert wizard_command.wizard_command(parser.parse_args(
         ["new-region", "--name-prefix", "demo", "--into-world", WORLD, "--plan", str(out)])) == 0
     actions = [Action(**a) for a in json.loads(out.read_text(encoding="utf-8"))["actions"]]
+    for action in actions:
+        action.args.pop("scene_ids", None)  # (auto-wire the whole world, as a plan may, not only the region's rooms)
     assert "auto_wire_transitions" in [a.type for a in actions]
     return actions
 

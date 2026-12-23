@@ -53,8 +53,8 @@ def test_a_wizard_macro_applies_with_the_cli_apply_plan_command(applied: list[ar
     assert [a.plan_path for a in applied] == ["m.json"]
 
 
-def test_assist_applies_with_the_cli_apply_plan_command(applied: list[argparse.Namespace],
-                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_assist_passes_a_handler_that_never_applies(applied: list[argparse.Namespace], monkeypatch: pytest.MonkeyPatch,
+                                                    capsys: pytest.CaptureFixture[str]) -> None:
     def triage(args: argparse.Namespace) -> int:
         Path(args.out).parent.mkdir(exist_ok=True)
         Path(args.out).write_text(json.dumps({"meta": {"touches": ["scenes/a.json"]}, "actions": [
@@ -62,8 +62,8 @@ def test_assist_applies_with_the_cli_apply_plan_command(applied: list[argparse.N
         return 0
 
     monkeypatch.setattr(triage_command, "run_triage_command", triage)
-    assert mesh_cli.main(["assist", "--world", "w.json"]) == 7
-    assert [Path(a.plan_path).as_posix() for a in applied] == ["artifacts/assist_plan.json"]
+    assert mesh_cli.main(["assist", "--world", "w.json"]) == 1
+    assert applied == [] and "mesh assist can't apply fixes yet" in capsys.readouterr().out  # (owner, 2026-12-22)
 
 
 def test_a_preset_runs_its_steps_through_the_cli(applied: list[argparse.Namespace], monkeypatch: pytest.MonkeyPatch,

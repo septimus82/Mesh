@@ -82,7 +82,7 @@ def test_mesh_triage_artifacts_deterministic(tmp_path, monkeypatch):
         assert "version" in explain_json
 
         plan_json = json.loads(plan1)
-        assert "meta" in plan_json
-        assert "touches" in plan_json["meta"]
+        assert "meta" in plan_json["inputs"]
+        assert "touches" in plan_json["inputs"]["meta"]
         # Check touches sorted
-        assert plan_json["meta"]["touches"] == sorted(plan_json["meta"]["touches"])
+        assert plan_json["inputs"]["meta"]["touches"] == sorted(plan_json["inputs"]["meta"]["touches"])
