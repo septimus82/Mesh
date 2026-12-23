@@ -269,6 +269,64 @@ def test_an_edit_of_a_prefabs_list_keeps_the_prefabs_entries_and_its_own_values(
     assert sprite.mesh_behaviours_runtime[0].max_hp == 5, "the running object is still the prefab's"
 
 
+def test_an_edited_setting_keeps_the_prefabs_other_values_and_an_unchanged_one_is_not_written(play: Play) -> None:
+    from engine.json_io import write_json_atomic
+    from engine.prefabs import get_prefab_manager
+
+    catalogue = play.root / "assets/prefabs.json"
+    door = {"target_scene": ROOM, "spawn_id": "here", "spawn_point": "here"}
+    gate = {"id": "gate", "display_name": "Gate", "tags": [], "entity": {
+        "sprite": "assets/placeholder.png", "behaviours": ["SceneTransition", "TriggerZone"],
+        "behaviour_config": {"SceneTransition": door, "TriggerZone": {"zone_id": "gate", "trigger_radius": 40.0}}}}
+    write_json_atomic(catalogue, [*json.loads(catalogue.read_text(encoding="utf-8")), gate])
+    get_prefab_manager().load(force=True)
+    start = play.read()
+    start["entities"].append({"id": "gate_1", "prefab_id": "gate", "x": 64, "y": 64})
+    write_json_atomic(play.room, start)
+    assert play.window.reload_scene_from_disk() is True
+
+    play.edit(lambda: play.sc.debug_config_triggerzone_set_radius(["gate_1"], 64.0)[0])
+    expected = copy.deepcopy(start)
+    _entity(expected, "gate_1")["behaviour_config"] = {"TriggerZone": {"zone_id": "gate", "trigger_radius": 64.0}}
+    assert play.save() == expected, "the zone's own id is still there, the door still the prefab's"
+
+    room, _created, updated = play.sc.debug_build_macro_door_transition_payload(
+        center_x=0.0, center_y=0.0, target_scene=ROOM, spawn_id="here", primary_id="gate_1", require_flags=["night"])
+    assert updated == 1
+    play.edit(lambda: play.sc.debug_apply_authored_scene_payload(room))
+    _entity(expected, "gate_1")["require_flags"] = ["night"]
+    assert play.save() == expected, "the door leads where it did: not written"
+
+
+def test_the_tile_tool_and_a_save_leave_a_room_alone_whose_tiles_are_in_a_map_file(
+        play: Play, capsys: pytest.CaptureFixture[str]) -> None:
+    """The tool paints tiles the room file holds. With all of them in a separate map file there is nothing of the room's to
+    paint: the stroke does nothing, and neither file changes."""
+    from engine.json_io import write_json_atomic
+
+    room = play.read()
+    tiles = room["tilemap"].pop("tile_layers")
+    room["tilemap"].pop("collision_layer_id", None)
+    room["tilemap"]["layers"] = [{"name": layer["id"]} for layer in tiles]
+    map_file = play.room.parent / room["tilemap"]["path"]
+    size = {key: room["tilemap"][key] for key in ("width", "height")}
+    write_json_atomic(map_file, {**json.loads(map_file.read_text(encoding="utf-8")), "layers": [
+        {"name": layer["id"], "type": "tilelayer", "data": layer["tiles"], **size} for layer in tiles]})
+    write_json_atomic(play.room, room)
+    assert play.window.reload_scene_from_disk() is True
+    assert play.sc.tilemap_instance is not None and play.sc.tilemap_instance.layer_data[tiles[0]["id"]] == tiles[0]["tiles"]
+    before = play.room.read_bytes(), map_file.read_bytes()
+    play.press(play.key.F11)
+    state = play.window.tile_paint_state
+    state.layer_id, state.tile_id = tiles[0]["id"], 3
+    capsys.readouterr()
+    play.click(200, 120)
+    assert "TILE_STROKE noop" in capsys.readouterr().out
+    play.press(play.key.F11)
+    play.save()
+    assert (play.room.read_bytes(), map_file.read_bytes()) == before
+
+
 def test_a_room_saved_after_play_or_after_loading_a_save_takes_nothing_from_play(play: Play) -> None:
     """Not where things walked, what was spawned, collected or remembered; the edits made since are saved."""
     before, start = play.room.read_bytes(), play.read()

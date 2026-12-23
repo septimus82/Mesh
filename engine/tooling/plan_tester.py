@@ -12,6 +12,7 @@ from engine.quest_runtime.normalize import quest_entries
 from engine.scene_loader import SceneLoader
 from engine.swallowed_exceptions import _log_swallow
 from engine.tooling.plan_types import Plan
+from engine.tooling.scaffold import get_npc_template
 
 
 @dataclass
@@ -86,7 +87,9 @@ class PlanTester:
                 role = action.args.get("role") or action.args.get("name")
                 if scene_path and role:
                     test = TestSpec(name=f"NPC Presence: {role} in {Path(scene_path).name}", type="npc")
-                    test.assertions.append({"type": "npc_present", "scene_path": scene_path, "role": role})
+                    # (by the name it is given: an NPC made from a role's template doesn't say its role)
+                    test.assertions.append({"type": "npc_present", "scene_path": scene_path,
+                                            "role": action.args.get("name") or role})
                     tests.append(test)
 
             elif action.type in ("wire_world", "add_world_link"):
@@ -290,9 +293,10 @@ class PlanTester:
                     data = json.load(f)
 
                 found = False
+                named = (role, (get_npc_template(role) or {}).get("name"))  # (one given no name has its template's)
                 for entity in data.get("entities", []):
                     # Check name or role/tag
-                    if entity.get("name") == role or role in entity.get("tags", []):
+                    if entity.get("name") in named or role in entity.get("tags", []):
                         found = True
                         break
                     # Check behaviour config for role
@@ -318,8 +322,8 @@ class PlanTester:
                 # Or just check if the file is valid JSON and has links
                 if "scenes" not in data:
                     raise AssertionError("World file missing 'scenes'")
-                if "links" not in data:
-                    raise AssertionError("World file missing 'links'")
+                if not isinstance(data.get("links", []), list):  # (a world needs none: a new project's has none)
+                    raise AssertionError("World file's 'links' isn't a list")
 
     def _run_prefab_test(self, test: TestSpec):
         # Check if prefab exists in assets/prefabs.json

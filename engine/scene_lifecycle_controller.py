@@ -460,7 +460,7 @@ def _leave_nothing(controller: Any, room: dict[str, Any]) -> None:
     # Room memory: nothing of this room's (leaving the empty room must not note its objects as collected); the room
     # that was left was noted as it was left.
     controller._room_spawned_ids, controller._room_respawn_ids = set(), set()
-    controller._room_player_ids, controller._room_fact_ids, controller._room_file_ids = set(), set(), set()
+    controller._room_player_ids, controller._room_fact_ids, controller._room_file_ids = set(), set(), {}
     controller.scene_settings = {}
     controller._background_layers = parse_background_layers({})
     controller._foreground_layers = parse_foreground_layers({})
@@ -608,9 +608,11 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     entities_payload = [e for e in entities_payload
                         if not (isinstance(e, dict) and e.get("id") in gone and not is_player_entity_payload(e)
                                 and e.get("respawn") is not True)]  # (#750; one that respawns is always back)
-    controller._room_spawned_ids = room_memory.spawned_ids(entities_payload)
     in_file = controller._loaded_scene_source_data.get("entities")  # (never what a loaded save adds)
-    controller._room_file_ids = room_memory.spawned_ids(in_file if isinstance(in_file, list) else [])
+    controller._room_file_ids = room_memory.id_counts(in_file if isinstance(in_file, list) else [])
+    # Room memory is of the room's own objects: one spawned in play is gone from the next save once it is defeated, and
+    # its id is free for another.
+    controller._room_spawned_ids = room_memory.spawned_ids(entities_payload) & controller._room_file_ids.keys()
     controller._room_respawn_ids = room_memory.respawn_ids(entities_payload)  # (never remembered as removed)
     controller._room_session = room_memory.session(controller.window)  # (what it records belongs to this game)
     all_entities = scene.get("entities")  # (all of them: an id shared with a gated or removed object still is)
