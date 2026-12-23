@@ -19,7 +19,6 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
                        reason="real-GPU render test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)"),
-    pytest.mark.filterwarnings("ignore::DeprecationWarning"), pytest.mark.filterwarnings("ignore::UserWarning"),
 ]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tooling"))
 

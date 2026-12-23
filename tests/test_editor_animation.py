@@ -21,12 +21,9 @@ class DummySceneController:
             sprite.mesh_entity_data = {}
         return sprite.mesh_entity_data
 
-    def _ensure_behaviour_config_root(self, entity_data):
-        return entity_data.setdefault("behaviour_config", {})
-
     def _get_behaviour_configs_for_sprite(self, sprite):
         entity_data = self.ensure_entity_data_dict(sprite)
-        cfg_root = self._ensure_behaviour_config_root(entity_data)
+        cfg_root = entity_data.setdefault("behaviour_config", {})
         result = []
         for behaviour_name, params in cfg_root.items():
             if isinstance(params, dict):

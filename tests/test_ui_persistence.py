@@ -18,8 +18,10 @@ pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
 
 class _StubPrefabManager:
+    loads = 0
+
     def load(self) -> None:
-        return
+        self.loads += 1
 
 
 def test_persistent_ui_attr_list_includes_help_overlay() -> None:
@@ -29,7 +31,8 @@ def test_persistent_ui_attr_list_includes_help_overlay() -> None:
 
 
 def test_help_overlay_persists_across_scene_ui_rebuild(monkeypatch) -> None:
-    monkeypatch.setattr("engine.scene_controller_core.get_prefab_manager", lambda: _StubPrefabManager())
+    prefabs = _StubPrefabManager()
+    monkeypatch.setattr("engine.scene_controller_core.get_prefab_manager", lambda: prefabs)
 
     window = types.SimpleNamespace()
     window.width = 800
@@ -48,6 +51,7 @@ def test_help_overlay_persists_across_scene_ui_rebuild(monkeypatch) -> None:
     window.help_overlay = HelpOverlay(as_any(window))
 
     controller = SceneController(as_any(window))
+    assert prefabs.loads == 1  # (the stub was used: the checkout's own prefabs weren't loaded)
     window.scene_controller = controller
 
     controller._rebuild_ui_for_scene()

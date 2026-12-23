@@ -5,7 +5,11 @@ renderers draw one ordinary Texture. Tiny sheets are generated here; arcade Text
 
 from __future__ import annotations
 
+import sys
+import time
 import tracemalloc
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -194,6 +198,19 @@ def test_a_missing_layer_sheet_warns_once_and_shows_no_layer(world: _World, monk
     assert [c.args[1] for c in warning.call_args_list] == [str(Path(world.body).parent / "missing.png")]
 
 
+@contextmanager
+def _controller_polling_held() -> Iterator[None]:
+    """pyglet's gamepad thread (Windows, ~60 times a second) held still: tracemalloc counts every thread's memory, so
+    what it allocated in between read as the Animator's. It takes this lock each round."""
+    xinput = sys.modules.get("pyglet.input.win32.xinput")
+    if xinput is None:
+        yield
+        return
+    with xinput._device_manager._dev_lock:
+        time.sleep(0.05)  # (three of its rounds: it is waiting for the lock by now)
+        yield
+
+
 def test_nothing_with_layers_equipped_allocates_nothing_per_frame(world: _World,
                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
     """The fast path: equipment unchanged and nothing layered. No byte counts (a 3.11 frame allocates and frees a
@@ -216,13 +233,14 @@ def test_nothing_with_layers_equipped_allocates_nothing_per_frame(world: _World,
         return current - base, peak - base
 
     short, long_ = [None] * 20, [None] * 2000
-    tracemalloc.start()
-    try:
-        run(short)  # (warm)
-        kept_short, peak_short = run(short)
-        kept_long, peak_long = run(long_)
-    finally:
-        tracemalloc.stop()
+    with _controller_polling_held():
+        tracemalloc.start()
+        try:
+            run(short)  # (warm)
+            kept_short, peak_short = run(short)
+            kept_long, peak_long = run(long_)
+        finally:
+            tracemalloc.stop()
     assert world.anim._equipment_seen is seen  # the last equipment isn't copied again while it is unchanged
     assert kept_short == 0 and kept_long == 0  # nothing retained
     assert peak_long <= peak_short  # whatever a frame borrows doesn't grow with the number of frames
