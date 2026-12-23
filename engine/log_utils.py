@@ -75,6 +75,11 @@ def is_json_mode() -> bool:
     return bool(_JSON_MODE)
 
 
+def single_line_error(text: str) -> str:
+    """Error text on one line, each run of whitespace one space, so logs, saves and JSON stay stable."""
+    return " ".join(str(text or "").split())
+
+
 def normalize_path(path: str | Path | PurePosixPath) -> str:
     raw = str(path).replace("\\", "/")
     if not raw:
