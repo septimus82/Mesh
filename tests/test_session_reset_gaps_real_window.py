@@ -8,6 +8,7 @@ Real hidden windows, GL-gated (MESH_GL_SMOKE=1, the gpu lane), as tests/test_ses
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ pytestmark = [pytest.mark.integration,
 
 SECOND = START.replace("start.json", "second.json")
 ROOM_MUSIC = "assets/music/forest_theme.wav"
+REPO = Path(__file__).resolve().parents[1]
 
 
 def _second_room() -> str:
@@ -43,12 +45,21 @@ def _room(window: Any) -> str:
     return str(window.scene_controller.current_scene_path).replace("\\", "/")
 
 
-def _battle(window: Any) -> list[str]:
-    """A track plays (on the test run's silent driver), then a battle starts. Returns the battle events from now on."""
+def _room_music(window: Any) -> None:
+    """The room's track plays, on the test run's silent driver. (A blank project has no music: it gets Mesh's two.)"""
     from pyglet.media import get_audio_driver
 
     assert type(get_audio_driver()).__name__ == "SilentDriver"
+    Path("assets/music").mkdir(parents=True, exist_ok=True)
+    for track in (ROOM_MUSIC, BATTLE_MUSIC_PATH):
+        shutil.copyfile(REPO / track, track)
     window.audio.play_music(ROOM_MUSIC)
+    assert window.audio.music_path == ROOM_MUSIC
+
+
+def _battle(window: Any) -> list[str]:
+    """A battle starts, over the room's track. Returns the battle events from now on."""
+    _room_music(window)
     window.engine_config._mesh_launch_mode = "play"  # (a developer launch: the debug battle is allowed)
     window.start_debug_monster_battle()
     assert window.monster_battle_mode.active and window.monster_battle_mode_active
@@ -92,7 +103,7 @@ def test_a_new_game_has_the_same_music_whether_or_not_it_began_in_a_battle(windo
     if in_battle:
         events = _battle(window)
     else:
-        window.audio.play_music(ROOM_MUSIC)
+        _room_music(window)
     assert new_game(window).started
     _assert_abandoned(window, events)
     _frames(window)
