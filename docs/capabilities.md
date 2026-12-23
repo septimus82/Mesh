@@ -474,6 +474,8 @@ without a line here.
   saved: Ctrl+Shift+S arms saving, then Ctrl+S writes the room's file. Ctrl+Z undoes a tile stroke. Adding or
   removing an entity has no undo of its own: Ctrl+Z goes back to before the last tile stroke, and takes entities
   painted since with it.
+  **Warning, until this is fixed:** saving from `mesh play` also writes the player's shared data into the room, so later
+  changes to the shared player don't reach it. Save rooms in Mesh Studio instead.
 - **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9;
   `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)
