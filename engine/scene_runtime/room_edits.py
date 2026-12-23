@@ -274,6 +274,10 @@ def _in_scene(sc: Any) -> list[dict[str, Any]]:
     return [_as_shown(e) for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
 
 
+def _all_but_place(shown: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in shown.items() if key not in _PLACE}
+
+
 def _turns(shown: list[dict[str, Any]]) -> list[tuple[str, int]]:
     """Who each of ``shown`` is: its label, and which of those with it."""
     seen: dict[str, int] = {}
@@ -417,7 +421,9 @@ class RoomEdits:
                 thing.in_scene_was = thing.was
         for thing in objects:  # (a tool given an id that two have edits the first one's entry, whichever was meant: nobody's)
             alike = [other for other in objects if other is not thing and _label(other.was) == _label(thing.was)]
-            if any(other.sprite is not None for other in alike):
+            if any(other.new and _all_but_place(other.was) == _all_but_place(thing.in_scene) for other in alike):
+                thing.in_scene = {}  # (a redone copy takes the entry of the object whose id it has: this is all the copy's)
+            elif any(other.sprite is not None for other in alike):
                 only_there = {key for key in thing.in_scene.keys() | thing.in_scene_was.keys() if thing.in_scene and key not in _PLACE
                               and thing.in_scene.get(key, _MISSING) != thing.in_scene_was.get(key, _MISSING)
                               and thing.now.get(key, _MISSING) == thing.was.get(key, _MISSING)}

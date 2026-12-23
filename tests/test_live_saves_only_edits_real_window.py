@@ -593,6 +593,20 @@ def test_a_dragged_copy_moved_back_is_saved_where_it_stands(editor: Editor) -> N
     assert copy_.center_x == x and _entity(editor.save(), copy_.mesh_entity_data["id"])["x"] == x
 
 
+def test_a_copy_that_was_undone_and_made_again_is_saved_with_nothing_to_name(editor: Editor) -> None:
+    from engine.editor_runtime import ops
+
+    expected = _with_a_lamp(editor)
+    editor.select("lamp")
+    ops.duplicate_selected(editor.editor)
+    editor.undo()
+    assert editor.editor.undo.redo() is True
+    lamp = {k: v for k, v in _entity(expected, "lamp").items() if k not in ("x", "y", "name")}
+    saved = [e for e in editor.save()["entities"] if e.get("id") == "lamp"]
+    assert [(e.pop("name"), e.pop("x"), e.pop("y")) for e in saved] == [("Lamp", 40, 40), ("Lamp_copy", 56.0, 24.0)]
+    assert saved[0] == lamp
+
+
 def test_an_undone_look_leaves_a_room_without_settings_as_it_was(editor: Editor) -> None:
     from engine.json_io import write_json_atomic
 
