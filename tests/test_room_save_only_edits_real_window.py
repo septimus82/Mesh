@@ -38,6 +38,7 @@ class Play:
     """``mesh play`` on a new project, debug mode on and saving armed."""
 
     MODE = "play"
+    SIZE = (320, 200)
 
     def __init__(self, root: Path) -> None:
         from engine.config import load_config
@@ -47,10 +48,10 @@ class Play:
         get_prefab_manager().load(force=True)
         self.root, self.room = root, root / ROOM
         cfg = load_config("config.json")
-        cfg.width, cfg.height, cfg.vsync = 320, 200, False
+        (cfg.width, cfg.height), cfg.vsync = self.SIZE, False
         cfg.tour_completed = True  # (the legacy editor's tour takes the keys)
         setattr(cfg, "_mesh_launch_mode", self.MODE)
-        self.window = GameWindow(width=320, height=200, title="room save", vsync=False, config=cfg)
+        self.window = GameWindow(width=self.SIZE[0], height=self.SIZE[1], title="room save", vsync=False, config=cfg)
         self.window._allow_dispatch_event = True
         self.window.load_scene(ROOM)
         if self.window.main_menu_overlay is not None and self.window.main_menu_overlay.visible:

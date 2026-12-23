@@ -224,6 +224,9 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
         sprites_changed()  # (cleared and refilled: each sprite joined its layer after its behaviours were made)
 
     controller._scene_index = build_scene_index_from_sprites(controller.all_sprites)
+    editor = window.editor_controller
+    if editor is not None and editor.active:
+        editor.room_edits.start(controller)  # (another room object, and every sprite made anew: edits start from here)
     return True
 
 

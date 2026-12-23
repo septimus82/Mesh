@@ -28,7 +28,7 @@ def handle_save_scene(controller: Any, args: list[str]) -> bool:
         target_path = clean_args[0]
 
     current = controller.window.scene_controller.current_scene_path
-    if current and resolve_path(target_path) == resolve_path(current):
+    if current and resolve_path(target_path).resolve() == resolve_path(current).resolve():
         result = controller.window.persist_scene_to_disk()
         controller.log(f"Scene saved to '{target_path}'" if result.ok else f"Error saving scene: {'; '.join(result.errors)}")
         return True

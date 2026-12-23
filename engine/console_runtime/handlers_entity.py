@@ -224,8 +224,8 @@ def handle_spawn_like(controller: Any, args: list[str]) -> bool:
 
 def _record(controller: Any, sprite: Any, **fields: Any) -> None:
     """What was typed is an edit of the room: ``scene save`` and Ctrl+S write it."""
-    if not room_edits.record(controller.window.scene_controller, sprite, **fields):
-        controller.log("  (this object was made during play: it isn't saved with the room)")
+    if why := room_edits.record(controller.window.scene_controller, sprite, **fields):
+        controller.log(f"  (not saved with the room: {why})")
 
 
 def _entity_set(controller: Any, args: list[str]) -> None:

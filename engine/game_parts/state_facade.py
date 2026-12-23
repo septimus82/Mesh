@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator
 
 import engine.optional_arcade
@@ -104,11 +105,23 @@ def reload_scene_from_disk(self: "GameWindow") -> bool:
 
 
 def persist_scene_to_disk(self: "GameWindow") -> Any:
-    return _resolve_persistence_service(self).persist_scene_to_disk(self)
+    return _with_the_open_editors_edits(self, lambda: _resolve_persistence_service(self).persist_scene_to_disk(self))
 
 
 def save_scene_as(self: "GameWindow", new_scene_path: str) -> Any:
-    return _resolve_persistence_service(self).save_scene_as(self, new_scene_path)
+    return _with_the_open_editors_edits(self, lambda: _resolve_persistence_service(self).save_scene_as(self, new_scene_path))
+
+
+def _with_the_open_editors_edits(self: "GameWindow", save: Callable[[], Any]) -> Any:
+    """A room save from the console or a hotkey while the legacy editor is open: its edits are in it, or named."""
+    editor = self.editor_controller
+    if editor is None or not editor.active:
+        return save()
+    editor.room_edits.absorb(self.scene_controller)
+    result, unsaved = save(), editor.room_edits.unsaved
+    if result.ok and unsaved:
+        return replace(result, ok=False, errors=[f"saved without these changes: {'; '.join(unsaved)}"])
+    return result
 
 
 def reload_scene(self: "GameWindow", new_path: str | None = None) -> bool:

@@ -31,6 +31,7 @@ class Editor(Play):
     """The legacy editor (``mesh edit`` on a project without a world), open on the room."""
 
     MODE = "editor"
+    SIZE = (1280, 720)  # (its panels don't fit in less)
 
     def __init__(self, root: Path) -> None:
         super().__init__(root)
@@ -42,11 +43,24 @@ class Editor(Play):
         self.press(self.key.F4)
         assert self.editor.active is True
 
-    def save(self) -> dict[str, Any]:
+    def save(self, *, all_of_it: bool = True) -> dict[str, Any]:
         self.editor._mark_dirty()
         self.press(self.key.S, self.key.MOD_CTRL)
-        assert self.editor.scene_dirty is False, "the editor said it did not save"
+        assert self.editor.scene_dirty is not all_of_it, f"the editor said: {self.said()}"
         return self.read()
+
+    def said(self) -> str:
+        """The messages the editor draws now, as they stand on the screen (a long one on several lines)."""
+        from engine.ui_overlays import editor_feedback_overlay as overlay
+
+        drawn: list[str] = []
+        real = overlay.draw_text_cached
+        try:
+            setattr(overlay, "draw_text_cached", lambda text, *a, **kw: (drawn.append(text), real(text, *a, **kw)))
+            self.window.dispatch_event("on_draw")
+        finally:
+            setattr(overlay, "draw_text_cached", real)
+        return " ".join(drawn)
 
     def enter(self) -> None:
         """The room as its file has it, in a new game (room memory would leave out what was removed before)."""
@@ -211,16 +225,15 @@ def test_a_room_the_game_cannot_open_is_saved_and_the_message_names_the_fields(e
     work isn't lost, and now it says what to take out."""
     from engine.editor.editor_actions import run_editor_action
 
-    said: list[str] = []
-    editor.window.player_hud.enqueue_toast = lambda text, **_kw: said.append(text)
     run_editor_action("editor.background_planes.add", editor.editor, editor.window)
     editor.editor._toggle_lights_mode(True)
     editor.editor.lights.handle_lights_mouse_press(120.0, 90.0)
     saved = editor.save()
     assert saved["background_planes"] and "color_rgba" in saved["lights"][-1]
-    message = next(text for text in said if text.startswith("Room saved, but"))
-    assert "won't open in the game until these are removed" in message
+    message = editor.said()
+    assert "Room saved, but it won't open in the game until this is put right" in message
     assert "background_planes" in message and "color_rgba, cookie_id" in message and "(in lights)" in message
+    assert "Scene saved" in message, "both are on the screen"
 
 
 def test_an_edit_is_kept_when_the_editor_closes_and_a_play_test_starts_before_the_save(editor: Editor) -> None:
@@ -236,6 +249,295 @@ def test_an_edit_is_kept_when_the_editor_closes_and_a_play_test_starts_before_th
     editor.open()
     _entity(expected, "plain").update(x=128.0)
     assert editor.save() == expected
+
+
+def _nudge(editor: Editor, entity_id: str, dx: float = 32) -> None:
+    from engine.editor_runtime import ops
+
+    editor.select(entity_id)
+    ops.nudge_selected(editor.editor, dx, 0)
+
+
+def _contact_shadow(editor: Editor) -> None:
+    from engine.editor.editor_actions_parts import hd2d_actions
+
+    editor.select("own")
+    setattr(editor.editor, "_primary_selected_id", "own")
+    hd2d_actions._action_toggle_entity_shadow_contact_enabled(editor.window)
+
+
+def test_edits_are_saved_after_a_tool_that_replaces_the_running_scene(editor: Editor) -> None:
+    """A look that was previewed, or one object's: every later save left everything out, and said "Scene saved"."""
+    from engine.editor_runtime import ops
+    from engine.json_io import write_json_atomic
+
+    start = editor.read()
+
+    def preview() -> None:
+        assert editor.editor.hd2d.preview_preset("soft") is True
+        editor.editor.hd2d.cancel_preview()
+
+    for tool, all_of_it in ((preview, True), (lambda: _contact_shadow(editor), False)):
+        write_json_atomic(editor.room, start)
+        editor.enter()
+        expected = copy.deepcopy(start)
+        _nudge(editor, "plain")
+        scene = editor.sc.loaded_scene_data
+        tool()
+        assert editor.sc.loaded_scene_data is not scene, "the tool replaces nothing: nothing proved"
+        _nudge(editor, "plain")
+        name = start["tilemap"]["tile_layers"][0]["id"]
+        assert editor.sc.set_tile(name, 3, 2, 3) is not None
+        _entity(expected, "plain").update(x=160.0)
+        expected["tilemap"]["tile_layers"][0]["tiles"][2 * start["tilemap"]["width"] + 3] = 3
+        assert editor.save(all_of_it=all_of_it) == expected
+        editor.select("plain")
+        ops.delete_selected(editor.editor)
+        expected["entities"].remove(_entity(expected, "plain"))
+        assert editor.save(all_of_it=all_of_it) == expected
+
+
+def test_a_change_the_editor_cannot_save_is_named_until_the_room_is_loaded_again(editor: Editor) -> None:
+    before = editor.room.read_bytes()
+    _contact_shadow(editor)
+
+    def names_it() -> None:
+        editor.editor.feedback.clear()
+        editor.save(all_of_it=False)
+        assert "Room saved without these changes: own: shadow_contact_enabled" in editor.said()
+        assert "Scene saved" not in editor.said() and editor.room.read_bytes() == before
+
+    names_it()
+    names_it()  # (again: it is still not in the file)
+    editor.editor._mark_clean()
+    editor.editor.play_from_here()
+    editor.press(editor.key.F4)
+    names_it()
+    editor.editor._mark_clean()
+    editor.press(editor.key.F4)
+    editor.open()
+    names_it()
+    editor.enter()
+    editor.editor.feedback.clear()
+    editor.save()
+    assert "without these changes" not in editor.said()
+    assert "Nothing to save" in editor.said(), "nor does it say that something was saved"
+
+
+def test_edits_are_saved_after_a_tool_that_rebuilds_the_room_and_never_dropped_in_silence(editor: Editor) -> None:
+    expected = editor.read()
+    _nudge(editor, "own")
+    editor.save()
+    assert editor.sc.debug_apply_authored_scene_payload(copy.deepcopy(editor.sc.get_authored_scene_payload())) is True
+    _nudge(editor, "plain")
+    _entity(expected, "plain").update(x=128.0)
+    _entity(expected, "own").update(x=192.0)
+    assert editor.save() == expected
+    # Something put another room in the place of the one the edits are brought to: the editor can't, and says so.
+    editor.sc._loaded_scene_source_data = copy.deepcopy(editor.sc._loaded_scene_source_data)
+    _nudge(editor, "plain")
+    assert editor.save(all_of_it=False) == expected
+    assert "Room saved without these changes" in editor.said()
+
+
+def test_a_renamed_object_is_saved_and_an_undone_edit_leaves_the_file_as_it_was(editor: Editor) -> None:
+    from engine.editor_runtime import ops
+    from engine.json_io import write_json_atomic
+
+    start = editor.read()
+    loot = [{"name": "Loot", "sprite": "assets/placeholder.png", "x": x, "y": 40, "scale": 1.0, "tag": tag}
+            for x, tag in ((40, "gold"), (72, "silver"))]
+    start["entities"] += loot
+    write_json_atomic(editor.room, start)
+    before = editor.room.read_bytes()
+    editor.enter()
+    expected = copy.deepcopy(start)
+    sprite = next(s for s in editor.sc.all_sprites if s.center_x == 40.0)
+    editor.editor.selected_entity = sprite
+    editor.editor.hierarchy_active = True
+    assert editor.editor.hierarchy.begin_hierarchy_rename() is True
+    editor.editor.hierarchy_rename_buffer = "Chest"
+    assert editor.editor.hierarchy.commit_hierarchy_rename() is True
+    gold = next(e for e in expected["entities"] if e.get("tag") == "gold")
+    gold["name"] = "Chest"
+    del gold["scale"]  # (a room is written without defaults, where it changes)
+    assert editor.save() == expected
+    editor.undo()
+    editor.save()
+    assert editor.room.read_bytes() == before
+    # Two deletes, both undone: each is back in its place, with what the room had written out.
+    for x, y in ((160.0, 96.0), (40.0, 40.0)):
+        editor.editor.selected_entity = next(s for s in editor.sc.all_sprites if (s.center_x, s.center_y) == (x, y))
+        ops.delete_selected(editor.editor)
+    editor.save()
+    assert editor.read()["entities"] == [*start["entities"][:-3], start["entities"][-1]]
+    editor.undo()
+    editor.undo()
+    editor.save()
+    assert editor.room.read_bytes() == before
+
+
+def _prefabs(root: Path, change: Callable[[dict[str, Any]], Any]) -> None:
+    import json
+
+    from engine.prefabs import get_prefab_manager
+
+    path = root / "assets/prefabs.json"
+    prefabs = json.loads(path.read_text(encoding="utf-8"))
+    change(next(p for p in prefabs if p["id"] == "crab")["entity"])
+    path.write_text(json.dumps(prefabs), encoding="utf-8")
+    get_prefab_manager().load(force=True)
+
+
+@pytest.mark.parametrize("in_the_list", [False, True])
+def test_a_behaviours_setting_is_saved_alone_and_undone_without_a_trace(editor: Editor, in_the_list: bool) -> None:
+    """The room got the prefab's whole behaviour list with it, and kept that and the prefab's own value after an undo. It
+    needs the list only where the prefab's list sets that very setting (the list wins over ``behaviour_config``)."""
+    behaviours: list[Any] = ["Health", "Dialogue"]
+    if in_the_list:
+        behaviours[0] = {"type": "Health", "params": {"max_hp": 5}}
+    _prefabs(editor.root, lambda crab: crab.update(behaviours=behaviours, behaviour_config={
+        **({} if in_the_list else {"Health": {"max_hp": 5}}), "Dialogue": {"lines": ["Clack."]}}))
+    start, before = editor.read(), editor.room.read_bytes()
+    editor.enter()
+    editor.select("plain")
+    editor.editor.inspector.update_param("Health", "max_hp", 7)
+    saved = editor.save()
+    plain = _entity(saved, "plain")
+    assert plain.pop("behaviour_config") == {"Health": {"max_hp": 7}}, "only this one: the others follow the prefab"
+    given = plain.pop("behaviours", None)
+    assert (given is not None) is in_the_list and plain == _entity(start, "plain")
+    editor.enter()
+    crab = editor.sc.debug_find_sprite_by_entity_id("plain")
+    assert next(b for b in crab.mesh_behaviours_runtime if type(b).__name__ == "Health").max_hp == 7, "and it takes effect"
+    editor.room.write_bytes(before)
+    editor.enter()
+    editor.select("plain")
+    editor.editor.inspector.update_param("Health", "max_hp", 7)
+    editor.save()
+    editor.undo()
+    editor.save()
+    assert editor.room.read_bytes() == before
+
+
+def test_a_save_that_fails_is_told_on_the_screen_and_the_room_is_not_left(editor: Editor, monkeypatch: Any) -> None:
+    """A refused save was told in the log alone, and "Save" in the question about unsaved changes went to the next room all
+    the same: the work was gone."""
+    from engine import project_ownership
+    from engine.tooling_runtime import entity_persist
+
+    before = editor.room.read_bytes()
+    went: list[str] = []
+
+    def refused(*_a: Any, **_kw: Any) -> Any:
+        return entity_persist.PersistResult(ok=False, path=str(editor.room), wrote=False,
+                                            errors=[project_ownership.refused_write("save", OSError("held by Studio"))])
+
+    def broken(*_a: Any, **_kw: Any) -> Any:
+        raise OSError("the disk is full")
+
+    real = entity_persist.persist_scene_payload
+    for write in (refused, broken):
+        monkeypatch.setattr(entity_persist, "persist_scene_payload", write)
+        editor.editor.feedback.clear()
+        _nudge(editor, "plain")
+        editor.save(all_of_it=False)
+        assert "Room not saved: " in editor.said() and "Scene saved" not in editor.said()
+        assert editor.editor.confirm_unsaved_changes("Open another room", lambda: went.append("left")) is True
+        editor.editor.unsaved_confirm.apply_choice(0)
+        assert went == [] and editor.editor.unsaved_confirm.is_open is False
+        assert editor.editor.play_from_here() is False
+        editor.editor.unsaved_confirm.apply_choice(0)
+        assert editor.editor.play_session.is_playing is False
+        assert editor.editor.scene_dirty is True and editor.room.read_bytes() == before
+    monkeypatch.setattr(entity_persist, "persist_scene_payload", real)
+    assert editor.editor.confirm_unsaved_changes("Open another room", lambda: went.append("left")) is True
+    editor.editor.unsaved_confirm.apply_choice(0)
+    assert went == ["left"] and _entity(editor.read(), "plain")["x"] == 160.0
+
+
+# --------------------------------------------------------------------------------- after loading a save, in the editor
+
+
+def _a_loaded_save(editor: Editor) -> dict[str, Any]:
+    """The room with objects that aren't told by an id of their own, played, saved and loaded. Returns the room."""
+    from engine.json_io import write_json_atomic
+
+    start = editor.read()
+    start["entities"] += [{"name": "Loot", "sprite": "assets/placeholder.png", "x": 40, "y": 40},
+                          {"id": "twin", "name": "A", "sprite": "assets/placeholder.png", "x": 72, "y": 40},
+                          {"id": "twin", "name": "B", "sprite": "assets/placeholder.png", "x": 104, "y": 40}]
+    write_json_atomic(editor.room, start)
+    editor.enter()
+    editor.press(editor.key.F4)
+    for sprite in editor.sc.all_sprites:
+        if getattr(sprite, "mesh_name", None) in ("Loot", "A", "B"):
+            editor.sc.apply_entity_mutation(sprite, y=56.0)
+    _load(editor, "slot_1")
+    editor.open()
+    return start
+
+
+def _load(game: Play, name: str) -> None:
+    game.slot(name)
+    assert game.window.save_manager.load_game(name) is True
+    game.window.on_update(1 / 60)
+
+
+def _named(game: Play, name: str) -> Any:
+    return next(s for s in game.sc.all_sprites if getattr(s, "mesh_name", None) == name)
+
+
+def test_after_loading_a_save_an_edit_reaches_its_own_object_or_is_named(editor: Editor) -> None:
+    from engine.editor_runtime import ops
+
+    start = _a_loaded_save(editor)
+    before = editor.room.read_bytes()
+    editor.editor.selected_entity = _named(editor, "B")
+    ops.nudge_selected(editor.editor, 8, 0)
+    expected = copy.deepcopy(start)
+    expected["entities"][-1].update(x=112.0)
+    assert editor.save() == expected, "the second of two with one id"
+    ops.delete_selected(editor.editor)
+    assert editor.save()["entities"] == start["entities"][:-1]
+    editor.undo()
+    editor.undo()
+    editor.save()
+    assert editor.room.read_bytes() == before, "both undone: the room's own object, not the save's"
+    for change, said in ((lambda: ops.nudge_selected(editor.editor, 8, 0), "Loot (it has no id"),
+                         (lambda: ops.delete_selected(editor.editor), "Loot, deleted (it has no id")):
+        editor.editor.selected_entity = _named(editor, "Loot")
+        change()
+        for _ in range(2):
+            editor.editor.feedback.clear()
+            editor.save(all_of_it=False)
+            assert editor.room.read_bytes() == before and said in editor.said()
+    editor.undo()
+    editor.undo()
+    editor.save()
+    assert editor.room.read_bytes() == before
+
+
+def test_after_loading_a_save_an_edit_is_in_the_next_save_too(editor: Editor) -> None:
+    _a_loaded_save(editor)
+    editor.editor.selected_entity = _named(editor, "Loot")
+    editor.editor._apply_entity_rename(editor.editor.selected_entity, "Chest")
+    editor.save(all_of_it=False)
+    names = [e.get("name") for e in editor.slot("slot_2")["entities"]]
+    assert "Chest" in names and "Loot" not in names
+
+
+def test_a_save_from_the_console_with_the_editor_open_has_the_editors_edits(editor: Editor, monkeypatch: Any) -> None:
+    said: list[str] = []
+    monkeypatch.setattr(editor.window.console_controller, "log", said.append)
+    expected = editor.read()
+    _nudge(editor, "plain")
+    _entity(expected, "plain").update(x=128.0)
+    _console(editor, "scene save")
+    assert editor.read() == expected and said[-1].startswith("Scene saved")
+    _contact_shadow(editor)
+    _console(editor, "scene save")
+    assert "saved without these changes: own: shadow_contact_enabled" in said[-1]
 
 
 # ------------------------------------------------------------------------------------------------ the game's console
@@ -299,6 +601,30 @@ def test_the_consoles_scene_save_after_loading_a_save_writes_the_room(play: Play
     _console(play, "scene save")
     expected = {**OWN, "x": 50.0}
     assert _entity(play.read(), "own") == expected and _entity(play.read(), "plain") == PLAIN
+
+
+def test_the_console_says_when_an_object_cannot_be_told_after_loading_a_save(play: Play, monkeypatch: Any) -> None:  # noqa: F811
+    from engine.json_io import write_json_atomic
+
+    start = play.read()
+    start["entities"].append({"name": "Loot", "sprite": "assets/placeholder.png", "x": 40, "y": 40})
+    write_json_atomic(play.room, start)
+    play.window.reload_scene_from_disk()
+    said: list[str] = []
+    monkeypatch.setattr(play.window.console_controller, "log", said.append)
+    before = play.room.read_bytes()
+    _load(play, "slot_1")
+    _console(play, "entity", "set", str(list(play.sc.all_sprites).index(_named(play, "Loot"))), "x", "64")
+    assert any("not saved with the room: it has no id" in line for line in said)
+    _console(play, "scene save")
+    assert play.room.read_bytes() == before
+
+
+def test_the_consoles_scene_save_knows_the_room_by_any_path(play: Play) -> None:  # noqa: F811
+    before = play.room.read_bytes()
+    _plays_on(play)
+    _console(play, "scene save", "packs/core_regions/scenes/../scenes/start.json")
+    assert play.room.read_bytes() == before
 
 
 def test_the_consoles_scene_save_to_another_path_is_still_a_copy_of_the_running_scene(play: Play) -> None:  # noqa: F811

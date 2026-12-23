@@ -139,7 +139,7 @@ def persist_scene_payload(
             if strict_no_overwrite and resolved.exists():
                 return PersistResult(ok=False, path=scene_path_display, wrote=False, errors=["exists_different"])
 
-            if before is not None and _parsed(before) == written:
+            if before is not None and _parsed(before) in (written, scene_payload):
                 write_text_atomic(resolved, before.decode("utf-8"))
             else:
                 write_json_atomic(Path(resolved), written, indent=2, sort_keys=True, trailing_newline=True)  # (as Studio)

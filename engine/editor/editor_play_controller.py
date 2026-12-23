@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Tuple
 
+from engine.editor.editor_unsaved_changes_controller import save_went_through
 from engine.logging_tools import get_logger
 from engine.swallowed_exceptions import _log_swallow
 from engine.window_pause import set_paused
@@ -38,10 +39,8 @@ class EditorPlayController:
             self.start_session()
 
         def _save_and_play() -> None:
-            saver = getattr(editor, "save_current_scene", None)
-            if callable(saver):
-                saver()
-            self.start_session()
+            if save_went_through(editor):
+                self.start_session()
 
         if editor.confirm_unsaved_changes(
             "Play From Here",

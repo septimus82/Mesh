@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import copy
-from typing import Container, TYPE_CHECKING, Any, Dict, Iterator
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Container, Dict, Iterator, Mapping
 
 from engine.log_utils import get_logger
 from engine.scene_entity_gating import entity_passes_flag_gates, is_player_entity_payload
@@ -114,10 +115,12 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
 
 
 def live_objects(controller: Any, entities: list[dict[str, Any]],
-                 from_save_only: Container[int] = ()) -> Iterator[tuple[Any, int | None, dict[str, Any]]]:
+                 from_save_only: Container[int] = (),
+                 known: Mapping[int, int | None] = MappingProxyType({})) -> Iterator[tuple[Any, int | None, dict[str, Any]]]:
     """Each live object a save holds: ``(sprite, index, object)``, as it is now. ``entities``: the room's objects, filled
     in; ``index`` is the one the sprite is (each is one sprite's at most), None for an object play made.
-    ``from_save_only``: the indexes of those that only a loaded save has (``saved_world.carried``)."""
+    ``from_save_only``: the indexes of those that only a loaded save has (``saved_world.carried``). ``known``: ``index`` by
+    ``id(sprite)`` where the caller has it already (a renamed object is still the same one)."""
     def _coerce_scene_float(value: Any, default: float = 0.0) -> float:
         try:
             return float(value)
@@ -136,11 +139,11 @@ def live_objects(controller: Any, entities: list[dict[str, Any]],
     updated_entity_indexes: set[int] = set()
     # A sprite whose own data equals an authored entry is that entry (claimed first, so a clone listed before its
     # original cannot take the original's entry); each entry is claimed by at most one sprite.
-    exact_entry: dict[int, int] = {}
-    reserved: set[int] = set()
+    exact_entry: dict[int, int | None] = dict(known)
+    reserved: set[int] = {index for index in known.values() if index is not None}
     for sprite in controller.all_sprites:
         own = getattr(sprite, "mesh_entity_data", None)
-        if isinstance(own, dict):
+        if isinstance(own, dict) and id(sprite) not in known:
             index = next((i for i in _authored_candidates(own, authored_entity_by_key)
                           if i not in reserved and entities[i] == own), None)
             if index is not None:
@@ -156,7 +159,7 @@ def live_objects(controller: Any, entities: list[dict[str, Any]],
             entity_data = {}
 
         authored_entity_index = exact_entry.get(id(sprite))
-        if authored_entity_index is None:
+        if authored_entity_index is None and id(sprite) not in known:
             authored_entity_index = _find_authored_entity_index_for_sprite(
                 entity_data, authored_entity_by_key, updated_entity_indexes | reserved
             )
