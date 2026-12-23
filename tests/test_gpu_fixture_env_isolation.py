@@ -18,7 +18,6 @@ end keep every test module off raw writes of these two variables, with no except
 
 from __future__ import annotations
 
-import ast
 import importlib
 import inspect
 import os
@@ -31,6 +30,7 @@ import pytest
 
 import tests.test_dialogue_reopen_gpu as dialogue_gpu
 import tests.test_hd2d_lighting_controls_gpu as lighting_gpu
+from tests._env_writes import raw_env_writes
 
 pytestmark = pytest.mark.fast
 
@@ -427,62 +427,8 @@ TESTS = Path(__file__).resolve().parent
 
 
 def _raw_writes(source: str) -> list[int]:
-    """Lines that write either variable straight into the process environment: ``os.environ`` item assignment or
-    deletion, any of its methods but ``get`` given the name (``setdefault``, ``pop``, ``update`` with a dict or a
-    keyword...), ``os.putenv`` and ``os.unsetenv``. Seen through the usual disguises: ``import os as o``, ``from os
-    import environ``, ``env = os.environ``, and the name held in a module constant.
-
-    Not seen: a name that only reaches the write through other data (a dict built elsewhere and passed to
-    ``update``, a loop variable). The suite's own session default, ``tests/conftest.py::_private_recent_projects``,
-    is written that way: it sets what is absent for the whole run and takes back exactly what it set."""
-    tree = ast.parse(source)
-    names = {SETTINGS, BRIDGE}
-    constants: dict[str, str] = {}  # module-level NAME = "MESH_..." (also from a tuple assignment)
-    os_names, environ_names, direct = {"os"}, set(), {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            os_names |= {a.asname or a.name for a in node.names if a.name == "os"}
-        elif isinstance(node, ast.ImportFrom) and node.module == "os":
-            environ_names |= {a.asname or a.name for a in node.names if a.name == "environ"}
-            direct.update({a.asname or a.name: a.name for a in node.names if a.name in ("putenv", "unsetenv")})
-        elif isinstance(node, ast.Assign):
-            for target in node.targets:
-                pairs = (zip(target.elts, node.value.elts)
-                         if isinstance(target, ast.Tuple) and isinstance(node.value, ast.Tuple) else [(target, node.value)])
-                for name, value in pairs:
-                    if isinstance(name, ast.Name) and isinstance(value, ast.Constant) and value.value in names:
-                        constants[name.id] = value.value
-
-    def is_os(node: ast.AST) -> bool:
-        return isinstance(node, ast.Name) and node.id in os_names
-
-    def is_environ(node: ast.AST) -> bool:
-        return (isinstance(node, ast.Attribute) and node.attr == "environ" and is_os(node.value)) or (
-            isinstance(node, ast.Name) and node.id in environ_names)
-
-    for node in ast.walk(tree):  # (env = os.environ: another name for it)
-        if isinstance(node, ast.Assign) and is_environ(node.value):
-            environ_names |= {t.id for t in node.targets if isinstance(t, ast.Name)}
-
-    def named(node: ast.AST) -> bool:
-        return any((isinstance(n, ast.Constant) and n.value in names) or (isinstance(n, ast.Name) and n.id in constants)
-                   for n in ast.walk(node))
-
-    lines = []
-    for node in ast.walk(tree):
-        targets = (node.targets if isinstance(node, (ast.Assign, ast.Delete))
-                   else [node.target] if isinstance(node, (ast.AugAssign, ast.AnnAssign)) else [])
-        if any(isinstance(t, ast.Subscript) and is_environ(t.value) and named(t.slice) for t in targets):
-            lines.append(node.lineno)
-        if isinstance(node, ast.Call):
-            func = node.func
-            method = isinstance(func, ast.Attribute) and is_environ(func.value) and func.attr != "get"
-            putenv = (isinstance(func, ast.Attribute) and is_os(func.value) and func.attr in ("putenv", "unsetenv")) or (
-                isinstance(func, ast.Name) and func.id in direct)
-            given = any(named(a) for a in node.args) or any(k.arg in names or named(k.value) for k in node.keywords)
-            if (method or putenv) and given:
-                lines.append(node.lineno)
-    return sorted(set(lines))
+    """Lines that write either variable straight into the process environment, put back or not (tests/_env_writes.py)."""
+    return raw_env_writes(source, (SETTINGS, BRIDGE))
 
 
 def _modules_writing_raw() -> dict[str, list[int]]:

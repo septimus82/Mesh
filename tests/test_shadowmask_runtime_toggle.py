@@ -32,10 +32,10 @@ def test_shadowmask_default_from_env(mock_window, mock_arcade_lighting):
         assert lm.shadowmask_enabled is False
 
     # Default off if missing
-    if "MESH_SHADOWCAST_MASK" in os.environ:
-        del os.environ["MESH_SHADOWCAST_MASK"]
-    lm = LightManager(mock_window)
-    assert lm.shadowmask_enabled is False
+    with patch.dict(os.environ):
+        os.environ.pop("MESH_SHADOWCAST_MASK", None)
+        lm = LightManager(mock_window)
+        assert lm.shadowmask_enabled is False
 
 def test_toggle_shadowmask_action(light_manager, mock_window):
     # Start disabled

@@ -94,7 +94,6 @@ def test_preset_overwrites_and_restores(mock_config, mock_mesh_cli_module, monke
 
         # Verify it is restored
         assert os.environ["TEST_VAR"] == "original"
-        del os.environ["TEST_VAR"]
 
 def test_lighting_shadowmask_demo_config_exists():
     # Verify the actual config has the preset and it has the correct env vars
