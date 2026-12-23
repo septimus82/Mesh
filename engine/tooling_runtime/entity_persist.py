@@ -14,7 +14,7 @@ from engine.persistence_io import write_json_atomic, write_text_atomic
 from engine.prefabs import with_prefab
 from engine.scene_loader import SceneLoader
 from engine.scene_serializer import compact_scene_payload
-from engine.schema_validation import SchemaValidationError, schema_errors, validate
+from engine.schema_validation import SchemaValidationError, validate
 
 
 @dataclass(slots=True)
@@ -95,21 +95,6 @@ def _read(path: Path) -> Any:
         return _parsed(path.read_bytes())
     except OSError:
         return None
-
-
-def not_in_the_format(room: dict[str, Any]) -> str:
-    """What the game refuses in ``room``: the fields the room format doesn't have, by where they are ("cookie_id (in
-    lights)"), and anything else it says."""
-    fields: dict[str, list[str]] = {}
-    other: list[str] = []
-    for error in schema_errors(migrate_payload("scene", room), "scene.schema.json"):
-        extra = re.fullmatch(r"at '(.*?)': Additional properties are not allowed \((.*) (?:was|were) unexpected\)", error)
-        if extra is None:
-            other.append(error)
-            continue
-        found = fields.setdefault(extra[1].split("/")[1] if extra[1] else "", [])
-        found += [name for name in re.findall(r"'([^']+)'", extra[2]) if name not in found]
-    return "; ".join([", ".join(names) + (f" (in {where})" if where else "") for where, names in fields.items()] + other)
 
 
 def _parsed(data: bytes) -> Any:

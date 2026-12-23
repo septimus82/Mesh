@@ -66,6 +66,21 @@ def schema_errors(data: Any, schema_name: str) -> list[str]:
     return [f"at '{_json_pointer(e.absolute_path)}': {e.message}" for e in picked]
 
 
+def not_in_the_format(data: Any, schema_name: str) -> str:
+    """What the named schema refuses in *data*, for a person: the fields it doesn't have, by the part of *data* they are
+    in ("cookie_id (in lights)"), then any other error."""
+    fields: dict[str, list[str]] = {}
+    other: list[str] = []
+    for error in schema_errors(data, schema_name):
+        extra = re.fullmatch(r"at '(.*?)': Additional properties are not allowed \((.*) (?:was|were) unexpected\)", error)
+        if extra is None:
+            other.append(error)
+            continue
+        found = fields.setdefault(extra[1].split("/")[1] if extra[1] else "", [])
+        found += [name for name in re.findall(r"'([^']+)'", extra[2]) if name not in found]
+    return "; ".join([", ".join(names) + (f" (in {where})" if where else "") for where, names in fields.items()] + other)
+
+
 def _get_validator(schema_name: str) -> Draft202012Validator:
     validator = _SCHEMA_CACHE.get(schema_name)
     if validator is not None:
