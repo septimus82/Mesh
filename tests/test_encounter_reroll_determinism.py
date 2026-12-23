@@ -27,7 +27,9 @@ class TestEncounterRerollDeterminism(unittest.TestCase):
 
             mock_es = MagicMock()
             mock_es.enemy_prefab_ids = ["enemy1"]
+            mock_es.variant_id = None  # (no variant: enemy1 itself is looked up)
             mock_theme = MagicMock()
+            mock_theme.default_variant_id = None
 
             mock_pm_instance = MagicMock()
             mock_pm.return_value = mock_pm_instance
@@ -41,3 +43,4 @@ class TestEncounterRerollDeterminism(unittest.TestCase):
                 controller._resolve_budgeted_spawns(scene_data, mock_es, mock_theme)
 
                 mock_random_cls.assert_called_with(12345)
+                mock_pm_instance.get_prefab.assert_called_with("enemy1")  # (looked up in the mock, not the checkout's prefabs)

@@ -59,13 +59,6 @@ class _StubSceneController:
     def ensure_entity_data_dict(self, sprite: _StubSprite) -> dict[str, Any]:
         return sprite.mesh_entity_data
 
-    def _ensure_behaviour_config_root(self, entity_data: dict[str, Any]) -> dict[str, Any]:
-        root = entity_data.get("behaviour_config")
-        if not isinstance(root, dict):
-            root = {}
-            entity_data["behaviour_config"] = root
-        return root
-
     def _get_behaviour_configs_for_sprite(self, _sprite: _StubSprite) -> list[dict[str, Any]]:
         return []
 

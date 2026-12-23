@@ -91,13 +91,6 @@ class _FakeSceneController:
     def ensure_entity_data_dict(self, sprite: _FakeSprite) -> dict[str, Any]:
         return sprite.mesh_entity_data
 
-    def _ensure_behaviour_config_root(self, entity_data: dict[str, Any]) -> dict[str, dict[str, Any]]:
-        root = entity_data.setdefault("behaviour_config", {})
-        if not isinstance(root, dict):
-            entity_data["behaviour_config"] = {}
-            root = entity_data["behaviour_config"]
-        return root
-
     def _get_behaviour_configs_for_sprite(self, sprite: _FakeSprite) -> list[dict[str, Any]]:
         return sprite.mesh_behaviour_configs
 
