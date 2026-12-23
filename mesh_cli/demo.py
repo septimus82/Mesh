@@ -25,6 +25,7 @@ from engine.persistence_io import (
     write_json_atomic,
     write_text_atomic,
 )
+from engine.project_ops_base import _sanitize_entity_id_token
 from engine.provenance import (
     get_provenance,
     provenance_to_dict,
@@ -407,7 +408,6 @@ def _handle_demo_scaffold_objective(args: argparse.Namespace) -> int:
 
     Composes existing scene authoring handlers (no JSON mutation duplicated here).
     """
-    from .scene.common import _sanitize_entity_id_token
     from .scene.entities import _handle_scene_add_dialogue_choice_flag, _handle_scene_add_triggerzone_objective
 
     started_toast = "Objective: Enter the cellar"

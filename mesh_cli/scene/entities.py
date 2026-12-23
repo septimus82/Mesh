@@ -5,40 +5,30 @@ from typing import Any
 
 from engine.paths import resolve_path
 from engine.persistence_io import write_json_atomic
+from engine.project_ops_base import _format_id_number, _sanitize_entity_id_token, make_entity_id
 from engine.scene_loader import SceneLoader
 from engine.scene_serializer import compact_scene_payload
 from engine.swallowed_exceptions import _log_swallow
-from mesh_cli.scene.common import (
-    _dict_diffs,
-    _format_placeholder_id_number,
-    _sanitize_entity_id_token,
-)
+from mesh_cli.scene.common import _dict_diffs
 
 
 def _default_spawn_entity_id(scene_path: str, spawn_id: str, x: float, y: float) -> str:
     stem = Path(str(scene_path)).stem
     stem = _sanitize_entity_id_token(stem)
     sid = _sanitize_entity_id_token(spawn_id)
-    return f"{stem}_spawn_{sid}_{_format_placeholder_id_number(x)}_{_format_placeholder_id_number(y)}_0_0"
+    return f"{stem}_spawn_{sid}_{_format_id_number(x)}_{_format_id_number(y)}_0_0"
 
 
 def _default_placeholder_entity_id(scene_path: str, x: float, y: float) -> str:
     stem = Path(str(scene_path)).stem
-    return f"{stem}_themedenemy_{_format_placeholder_id_number(x)}_{_format_placeholder_id_number(y)}_0_0"
-
-
-def _default_prefab_entity_id(scene_path: str, prefab_id: str, x: float, y: float) -> str:
-    stem = Path(str(scene_path)).stem
-    stem = _sanitize_entity_id_token(stem)
-    pid = _sanitize_entity_id_token(prefab_id)
-    return f"{stem}_{pid}_{_format_placeholder_id_number(x)}_{_format_placeholder_id_number(y)}_0_0"
+    return f"{stem}_themedenemy_{_format_id_number(x)}_{_format_id_number(y)}_0_0"
 
 
 def _default_transition_entity_id(scene_path: str, to_key: str, x: float, y: float) -> str:
     stem = Path(str(scene_path)).stem
     stem = _sanitize_entity_id_token(stem)
     to_token = _sanitize_entity_id_token(to_key)
-    return f"{stem}_transition_{to_token}_{_format_placeholder_id_number(x)}_{_format_placeholder_id_number(y)}_0_0"
+    return f"{stem}_transition_{to_token}_{_format_id_number(x)}_{_format_id_number(y)}_0_0"
 
 
 def _handle_scene_add_placeholder(args: argparse.Namespace) -> int:
@@ -133,7 +123,7 @@ def _handle_scene_add_entity(args: argparse.Namespace) -> int:
     requested_id = getattr(args, "id", None)
     entity_id = str(requested_id).strip() if isinstance(requested_id, str) and requested_id.strip() else None
     if entity_id is None:
-        entity_id = _default_prefab_entity_id(scene_path, prefab_id, x, y)
+        entity_id = make_entity_id(scene_path, prefab_id, x, y)
 
     resolved = resolve_path(scene_path)
     if not resolved.exists():
@@ -410,8 +400,8 @@ def _handle_scene_add_triggerzone_objective(args: argparse.Namespace) -> int:
     zid_token = _sanitize_entity_id_token(zone_id)
     flag_token = _sanitize_entity_id_token(set_flag)
 
-    trigger_id = f"{stem}_triggerzone_{zid_token}_{_format_placeholder_id_number(x)}_{_format_placeholder_id_number(y)}_0_0"
-    setter_id = f"{stem}_setflag_{flag_token}_{zid_token}_{_format_placeholder_id_number(x)}_{_format_placeholder_id_number(y)}_0_0"
+    trigger_id = f"{stem}_triggerzone_{zid_token}_{_format_id_number(x)}_{_format_id_number(y)}_0_0"
+    setter_id = f"{stem}_setflag_{flag_token}_{zid_token}_{_format_id_number(x)}_{_format_id_number(y)}_0_0"
 
     expected_trigger = {
         "behaviour_config": {
