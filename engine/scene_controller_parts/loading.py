@@ -49,7 +49,8 @@ def _apply_authored_edit(self: Any, key: str, mutate: Callable[[Any], Any], *, d
     ``mutate`` gets a deep copy of ``scene[key]`` (of ``default`` when the key is missing), once for each dict, and edits
     it in place or returns a replacement. So the authored value is the authored one plus the edit, never copied from the
     runtime dict: values only the runtime has (an injected theme light, an ``encounter_budget``) cannot ride along.
-    ``settings`` is updated in place, as ``scene_settings`` is the same dict; so is each of the room's objects. Returns the new runtime value.
+    ``settings`` is updated in place, as ``scene_settings`` is the same dict; so is each of the room's objects.
+    Returns the new runtime value.
 
     ``only="runtime"`` or ``only="authored"`` edits just that dict: undo/redo restore each from its own snapshot, and a
     caller that already changed the runtime scene brings the authored copy along.
