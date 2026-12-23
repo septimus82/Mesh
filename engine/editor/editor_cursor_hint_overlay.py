@@ -8,11 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 
 from ..text_draw import TextCache, draw_text_cached
-from ..ui_element import UIElement
+from ..ui_element import UIElement, _draw_rectangle_filled
 
 if TYPE_CHECKING:
     from ..game import GameWindow
@@ -91,9 +90,7 @@ class EditorCursorHintOverlay(UIElement):
         box_cy = hint_y + box_height / 2
 
         try:
-            optional_arcade.arcade.draw_rectangle_filled(
-                box_cx, box_cy, box_width, box_height, HINT_BG_COLOR
-            )
+            _draw_rectangle_filled(box_cx, box_cy, box_width, box_height, HINT_BG_COLOR)
         except Exception:  # noqa: BLE001  # REASON: hint background drawing failures should not break the editor overlay pass
             _log_swallow("EDIT-001", "engine/editor/editor_cursor_hint_overlay.py pass-only blanket swallow")
             pass
