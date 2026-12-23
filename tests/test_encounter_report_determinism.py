@@ -34,29 +34,30 @@ class TestEncounterReportDeterminism(unittest.TestCase):
             "settings": {
                 "region_theme": "forest",
                 "use_theme_spawns": True,
-                "encounter_budget": 10,
+                "encounter_budget": 1000,
                 "encounter_seed": 12345
             },
             "entities": [
-                {"prefab_id": "theme_enemy_placeholder", "encounter_group": "default"}
+                {"prefab_id": "theme_enemy_placeholder", "encounter_group": "default"} for _ in range(12)
             ]
         }
         self.mock_loader.load_scene.return_value = scene_data
 
         mock_theme = MagicMock()
-        mock_theme.default_variant_id = "default"
+        mock_theme.default_variant_id = None
         self.mock_tm.get_theme.return_value = mock_theme
 
         mock_set = MagicMock()
-        mock_set.enemy_prefab_ids = ["goblin"]
+        # Twelve spots and six enemies, each at its own cost: an unseeded draw would give another total.
+        costs = {f"enemy_{n}": 2 ** n for n in range(6)}
+        mock_set.enemy_prefab_ids = list(costs)
+        mock_set.variant_id = None
         self.mock_tm.resolve_encounter_set_for_theme.return_value = mock_set
 
-        mock_prefab = {"encounter_cost": 2, "tags": ["enemy"]}
-        self.mock_pm.get_prefab.return_value = mock_prefab
+        self.mock_pm.get_prefab.side_effect = lambda pid: {"encounter_cost": costs[pid], "tags": ["enemy"]}
+        self.mock_tm.get_encounter_preset.return_value = None
 
-        with patch("engine.scene_controller_core.get_prefab_manager", return_value=self.mock_pm), \
-             patch("engine.scene_controller_core.get_theme_manager", return_value=self.mock_tm), \
-             patch("os.path.exists", return_value=True):
+        with patch("os.path.exists", return_value=True):
 
             report1 = generate_encounter_report(["scene1.json"], difficulties=["normal"])
             report2 = generate_encounter_report(["scene1.json"], difficulties=["normal"])
@@ -71,3 +72,6 @@ class TestEncounterReportDeterminism(unittest.TestCase):
             self.assertEqual(s1.encounter_seed, s2.encounter_seed)
             self.assertEqual(s1.spawn_count, s2.spawn_count)
             self.assertEqual(s1.total_spawn_cost, s2.total_spawn_cost)
+            self.assertEqual(s1, s2)
+            self.assertEqual(s1.spawn_count, 12)
+            self.assertGreater(s1.total_spawn_cost, 12.0)  # (the mock prefabs' costs, not the 1.0 of an unknown one)
