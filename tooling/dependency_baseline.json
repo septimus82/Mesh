@@ -210,9 +210,7 @@
    "engine.command_palette_registry",
    "engine.command_palette_registry_actions",
    "engine.command_palette_registry_actions_impl",
-   "engine.command_palette_registry_options",
-   "engine.editor",
-   "engine.editor.scene_opening"
+   "engine.command_palette_registry_options"
   ],
   [
    "engine.action_runtime",
@@ -645,7 +643,6 @@
    "engine.editor_tooltip_overlay",
    "engine.editor_tooltips_model",
    "engine.editor_ui_layer_stack_controller",
-   "engine.launcher",
    "engine.studio",
    "engine.studio_ai",
    "engine.studio_brush",

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence, cast
 
 import engine.optional_arcade as optional_arcade
-from engine.hd2d.settings import PIXELS_PER_METRE
+from engine.hd2d.placement import PIXELS_PER_METRE
 from engine.hd2d.world import World, _on_level, same_level
 from engine.hud_model import find_player
 from engine.i18n import tr

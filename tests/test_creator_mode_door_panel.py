@@ -217,14 +217,14 @@ def test_module_does_not_import_real_bridge_modules() -> None:
             "from engine.editor.creator_mode.creator_door_panel "
             "import build_creator_door_panel; "
             "blocked = ["
-            "'engine.editor.live_session_bridge', "
+            "'engine.live_session_bridge', "
             "'engine.editor.editor_live_ops_controller', "
             "'engine.editor.proposal_inbox'"
             "]; "
             "print(any(name in sys.modules for name in blocked))"
         ),
         watch=[
-            'engine.editor.live_session_bridge',
+            'engine.live_session_bridge',
             'engine.editor.editor_live_ops_controller',
             'engine.editor.proposal_inbox',
         ],

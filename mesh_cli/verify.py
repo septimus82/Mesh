@@ -10,13 +10,14 @@ from typing import Any, Callable, NamedTuple, TypedDict
 
 from engine.config import load_config
 from engine.encounter_report import generate_encounter_report
+from engine.log_utils import single_line_error as _single_line_error
 from engine.logging_tools import suppress_stdout
+from engine.path_norm import normalize_path_for_json as _normalize_path_for_json
 from engine.project_context import working_in
 from engine.swallowed_exceptions import _log_swallow
 from engine.tooling import replay_suite, validate_all, verify_demo
 from engine.tooling.content_inventory import list_scenes as _inventory_list_scenes
 from engine.tooling.content_inventory import list_worlds as _inventory_list_worlds
-from mesh_cli.common import _normalize_path_for_json, _single_line_error
 from mesh_cli.reports import _resolve_scene_paths
 from mesh_cli.scene.entities import _default_transition_entity_id
 from mesh_cli.shipping_policy import build_verify_summary_key_artifacts
@@ -986,7 +987,7 @@ def _fetch_authoring_trace_snapshot() -> dict[str, object] | None:
     # engine run.  In typical verify-all this will be empty because the
     # engine is never booted — that's fine; we still write the artifact.
     try:
-        from engine.scene_controller import SceneController  # noqa: PLC0415
+        from engine.scene_controller_core import SceneController  # noqa: PLC0415
 
         sc = object.__new__(SceneController)
         sc._authoring_trace_enabled = False

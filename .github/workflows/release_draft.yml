@@ -155,7 +155,7 @@ jobs:
             exit 1
           fi
           version="$(python - <<'PY'
-          from mesh_cli.version_info import get_tool_version
+          from engine.version_info import get_tool_version
           print(get_tool_version())
           PY
           )"

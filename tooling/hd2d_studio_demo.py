@@ -323,7 +323,8 @@ def check(project: Path, out: Path) -> dict[str, Any]:
         renderer = d.renderer
         st = view.find("crossing")
         assert st is not None
-        from engine.hd2d.picking import Picker, placement
+        from engine.hd2d.picking import Picker
+        from engine.hd2d.placement import structure_placement as placement
         from engine.hd2d.renderer import _placement
 
         # the same transform for what is drawn (renderer), what is picked (picking) and what collides (world)

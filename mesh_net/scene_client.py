@@ -17,7 +17,7 @@ from typing import Any
 
 from engine import environment, scene_particles, surface_fx
 from engine.animation_state import request_animation_state
-from engine.behaviours.combat import _try_rumble
+from engine.behaviours.utils import try_rumble as _try_rumble
 from engine.interaction import DEFAULT_INTERACT_MAX_DIST
 from engine.player_identity import REMOTE_AVATAR, is_player_payload
 

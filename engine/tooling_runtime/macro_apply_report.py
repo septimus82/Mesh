@@ -8,7 +8,7 @@ from typing import Any, TypedDict, cast
 from engine.macro_specs import get_builtin_macro_spec
 from engine.path_norm import normalize_scene_path
 from engine.player_identity import primary_player_payload
-from engine.scene_controller import SceneController
+from engine.scene_controller_core import SceneController
 from engine.tooling_runtime.macro_assets import load_macro_asset, parse_macro_asset, validate_macro_asset
 
 

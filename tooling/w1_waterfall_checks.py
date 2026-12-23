@@ -44,7 +44,7 @@ def _np() -> Any:
 
 
 def camera(spec: tuple[Any, ...]) -> Any:
-    from engine.hd2d.renderer import Camera  # noqa: PLC0415
+    from engine.hd2d.camera import Camera  # noqa: PLC0415
 
     target, distance, pitch, yaw = spec
     cam = Camera(pitch, 12.0, distance, False, yaw)

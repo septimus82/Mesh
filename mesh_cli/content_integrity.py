@@ -1,7 +1,6 @@
 """The content-integrity audit moved to engine.content_integrity (TD3-T3f). These names are the same objects.
 
-mesh_cli.verify_steps.pipeline calls through this module (``from mesh_cli import content_integrity``), so a patch of a
-name here still reaches the verify step.
+Mesh's own code imports the audit from engine.content_integrity: patch a name there, not here.
 """
 
 from engine.content_integrity import AuditIssue as AuditIssue

@@ -55,9 +55,9 @@ from engine.hd2d.haze import light_of
 from engine.hd2d.haze import onset as haze_onset
 from engine.hd2d.haze import uniforms as haze_uniforms
 from engine.hd2d.lighting import LIGHTING_GLSL, Lighting, lamp_head
-from engine.hd2d.placement import billboard_stretch, elevation_px, placement
+from engine.hd2d.placement import PIXELS_PER_METRE, billboard_stretch, elevation_px, placement
 from engine.hd2d.precipitation import PrecipitationMaps, key_for
-from engine.hd2d.settings import MAX_LIGHTS, PIXELS_PER_METRE, Hd2dSettings
+from engine.hd2d.settings import MAX_LIGHTS, Hd2dSettings
 from engine.hd2d.telegraph import TelegraphPass, ring_of
 from engine.logging_tools import get_logger
 from engine.physics_model import feet_y

@@ -10,7 +10,7 @@ from engine.prefabs import value_to_edit, with_prefab
 from ._shared import _build_entity_index, _sorted_dedup_ids, debug_apply_authored_scene_payload, get_authored_scene_payload
 
 if TYPE_CHECKING:
-    from ....scene_controller import SceneController
+    from ....scene_controller_core import SceneController
 def debug_set_prefab_id(controller: "SceneController", selected_ids: list[str], prefab_id: str) -> tuple[int, int]:
     """
     Debug-only: set prefab_id for all selected authored entities (skips player).

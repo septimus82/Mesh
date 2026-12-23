@@ -138,7 +138,8 @@ def test_overlay_survives_the_scene_ui_rebuild_in_order(monkeypatch: pytest.Monk
     from engine.ui_controller import UIController
 
     assert PERSISTENT_UI_ATTRS.index("damage_numbers_overlay") < PERSISTENT_UI_ATTRS.index("pause_menu")
-    monkeypatch.setattr(scene_controller_module, "get_prefab_manager", lambda: SimpleNamespace(load=lambda: None))
+    loads: list[int] = []
+    monkeypatch.setattr(scene_controller_module, "get_prefab_manager", lambda: SimpleNamespace(load=lambda: loads.append(1)))
     w: Any = SimpleNamespace(width=800, height=600, show_debug=False, engine_config=SimpleNamespace())
     w.ui_controller = UIController(w)
     w.clear_ui_elements = w.ui_controller.clear_ui_elements
@@ -147,6 +148,7 @@ def test_overlay_survives_the_scene_ui_rebuild_in_order(monkeypatch: pytest.Monk
     w.damage_numbers_overlay = overlay
     w.register_ui_element(overlay)
     controller: Any = SceneController(w)
+    assert loads == [1]  # (the stub was used: the checkout's own prefabs weren't loaded)
     w.scene_controller = controller
     controller._rebuild_ui_for_scene()
     assert w.ui_controller.ui_elements.count(overlay) == 1

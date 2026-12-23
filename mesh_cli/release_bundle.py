@@ -47,12 +47,12 @@ from engine.provenance import (
     provenance_to_dict,
 )
 from engine.swallowed_exceptions import _log_swallow
+from engine.version_info import get_tool_version
 from mesh_cli.release_notes import (
     format_release_notes_text,
     generate_release_notes,
     release_notes_to_dict,
 )
-from mesh_cli.version_info import get_tool_version
 
 # Fixed timestamp for deterministic ZIPs: 1980-01-01 00:00:00
 _ZIP_FIXED_DATE = (1980, 1, 1, 0, 0, 0)
