@@ -153,18 +153,17 @@ def test_every_save_records_how_long_it_held_the_game_and_its_flushes(
 
 
 @pytest.mark.integration
-def test_campaign_timings_are_real_and_cannot_fail_the_run(tmp_path: Path) -> None:
+def test_campaign_timings_are_real_and_judged(tmp_path: Path) -> None:
     tiny = {"max_total_ms": 0.001, "max_tick_cpu_ms_p95": 0.001, "max_tick_cpu_ms_max": 0.001}
     code, perf = _run(tmp_path, {**_repo_case("campaign02"), "budgets": tiny})
-    assert code == 0, perf["budget"]
+    assert code == 1, perf["budget"]
     measured = perf["performance"]
     assert measured["total_ms"] == pytest.approx(sum(measured["tick_ms_list"]), abs=0.01)
     assert 0.001 < measured["tick_ms_p95"] <= measured["pooled"]["tick_ms_max"]
     assert 0.0 < measured["tick_cpu_ms_p95"] == measured["pooled"]["tick_cpu_ms_p95"]
     assert measured["tick_cpu_ms_max"] > 0.001 and measured["tick_ms_max"] == max(measured["tick_ms_list"])
-    assert (perf["budget"]["enforced"], perf["budget"]["limits"]) == (False, tiny)
-    report = (tmp_path / "out" / "suite_report.txt").read_text(encoding="utf-8")
-    assert "budget: SKIPPED (not enforced: campaign timings are report only" in report
+    assert (perf["budget"]["enforced"], perf["budget"]["limits"]) == (True, tiny)
+    assert [v["metric"] for v in perf["budget"]["violations"]] == ["total_ms", "tick_cpu_ms_p95", "tick_cpu_ms_max"]
 
 
 @pytest.mark.integration
