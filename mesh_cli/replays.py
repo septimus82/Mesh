@@ -48,8 +48,6 @@ _PREVIEW_ITEMS = 3
 # a save), so with three executions (ep05: 3 of 18 ticks) it is in effect the best of their three slowest ticks, not a
 # typical one: a tick that is slow in every execution fails it. Below 20 samples p95 is simply the max.
 MIN_TICK_SAMPLES = 40
-PLATFORM_NOT_ENFORCED = "budget enforcement disabled on this platform"
-CAMPAIGN_NOT_ENFORCED = "not enforced: campaign timings are report only until their limits are set (TD4 Q10)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -767,8 +765,7 @@ def _run_suite_case(
     budget_result = _evaluate_case_budget(
         budgets=case.budgets,
         performance=actual.get("performance", {}),
-        enforce_budgets=enforce_budgets and case.mode != "campaign",
-        not_enforced_reason=CAMPAIGN_NOT_ENFORCED if case.mode == "campaign" else PLATFORM_NOT_ENFORCED,
+        enforce_budgets=enforce_budgets,
     )
     case_report["budget"] = budget_result
     if budget_result.get("skipped"):
@@ -1107,7 +1104,6 @@ def _evaluate_case_budget(
     budgets: ReplayBudgets | None,
     performance: Any,
     enforce_budgets: bool,
-    not_enforced_reason: str = PLATFORM_NOT_ENFORCED,
 ) -> dict[str, Any]:
     if budgets is None:
         return {
@@ -1139,7 +1135,7 @@ def _evaluate_case_budget(
         return {
             "ok": True,
             "skipped": True,
-            "reason": not_enforced_reason,
+            "reason": "budget enforcement disabled on this platform",
             "enforced": False,
             "limits": limits,
             "observed": observed,
@@ -1562,6 +1558,12 @@ def _format_suite_report_text(report: dict[str, Any]) -> str:
                         f"threshold={violation.get('threshold')} observed={violation.get('observed')}"
                     )
                     for tick in violation.get("ticks_over_threshold") or []:
+                        if "step" in tick:  # (a campaign's tick: a room load or a scripted step)
+                            lines.append(
+                                f"    - execution {tick.get('execution')} tick {tick.get('tick')} ({tick.get('step')}): "
+                                f"{tick.get('ms')} ms (cpu {tick.get('cpu_ms')} ms)"
+                            )
+                            continue
                         lines.append(
                             f"    - execution {tick.get('execution')} tick {tick.get('tick')}: {tick.get('ms')} ms "
                             f"at +{tick.get('start_ms')} ms (cpu {tick.get('cpu_ms')} ms, gc {tick.get('gc_ms')} ms, "
