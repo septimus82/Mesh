@@ -126,7 +126,7 @@ def test_the_declared_range_is_the_one_mesh_says_and_ci_tests() -> None:
     assert "shell: bash\n" in step  # (-e: a failed install stops it; pwsh would go on and test the newest again)
     assert 'MESH_REQUIRE_MCP: "1"' in step
     assert f'python -m pip install "mcp=={oldest}"\n' in step
-    assert "python -m pytest -q tests/test_mcp_sdk.py -k round_trip" in step
+    assert "xvfb-run -a python -m pytest -q tests/test_mcp_sdk.py -k round_trip" in step
     assert not any(soft in step for soft in ("||", "exit 0", "continue-on-error"))
     assert f"`mcp` {oldest} or newer" in (REPO / "docs" / "mcp_server.md").read_text(encoding="utf-8")
 

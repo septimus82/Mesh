@@ -309,7 +309,7 @@ jobs:
           MESH_REQUIRE_MCP: "1"
         run: |
           python -m pip install "mcp==1.21.1"
-          python -m pytest -q tests/test_mcp_sdk.py -k round_trip
+          xvfb-run -a python -m pytest -q tests/test_mcp_sdk.py -k round_trip
 
       # The shard's record and JUnit report, for the fan-in (whatever happened: a missing or incomplete one is refused
       # there). ``overwrite``: a re-run attempt of the shard replaces its earlier record.
