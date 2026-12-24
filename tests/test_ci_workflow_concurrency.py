@@ -61,7 +61,8 @@ def _concurrency(workflow: str, github: dict[str, Any]) -> tuple[str, bool]:
 @BOTH
 def test_no_run_can_cancel_or_replace_a_trunk_push(workflow: str) -> None:
     pushes = [_push(run_id, branch, sha) for run_id, (branch, sha) in enumerate(
-        [(b, s * 40) for b in TRUNKS for s in "abc"] + [(TRUNKS[0], "a" * 40)], start=51_000_000_000)]  # (one sha twice)
+        [(b, s * 40) for b in (*TRUNKS, "release/1") for s in "abc"] + [(TRUNKS[0], "a" * 40)],  # (one sha twice)
+        start=51_000_000_000)]
     others = [_on_branch("workflow_dispatch", 52_000_000_000), _on_branch("workflow_dispatch", 52_000_000_001, "main"),
               _on_branch("schedule", 52_000_000_002), _pull_request(52_000_000_003, 344)]
     groups = [_concurrency(workflow, run)[0] for run in pushes]
