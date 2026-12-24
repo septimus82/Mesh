@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gc
 import json
+import math
 import os
 import threading
 import time
@@ -75,18 +76,57 @@ def _plant_in_steps(monkeypatch: pytest.MonkeyPatch, work: Callable[[], None], s
     monkeypatch.setattr(campaign_replay, "_execute_step", execute)
 
 
+def _record_ticks(monkeypatch: pytest.MonkeyPatch) -> list[list[dict[str, Any]]]:
+    """Every tick of every execution, filled in by the run. The reports keep 3 per execution, and which 3 depends on the
+    machine: a save that stalls on a slow runner pushes a planted tick out (run 51552467957)."""
+    real, record = episode_module.pooled_timing_summary, []
+
+    def pooled(tick_lists: Any, *, tick_details: Any, **kwargs: Any) -> Any:
+        record[:] = tick_details
+        return real(tick_lists, tick_details=tick_details, **kwargs)
+
+    monkeypatch.setattr(episode_module, "pooled_timing_summary", pooled)
+    return record
+
+
+def _check_ticks_judged_in_cpu_time(perf: dict[str, Any], ticks: list[list[dict[str, Any]]]) -> None:
+    """The tick limits judged this run's own CPU times, and the reports name exactly the ticks they should, whatever else
+    was slow on this machine."""
+    budget, limits = perf["budget"], perf["budget"]["limits"]
+    assert budget["enforced"] is True
+    slowest = [(n, t) for n, run in enumerate(ticks, start=1) for t in sorted(run, key=lambda t: (-t["ms"], t["tick"]))[:3]]
+    busiest = [(1, t) for t in sorted(ticks[0], key=lambda t: (-t["cpu_ms"], t["tick"]))[:3]]
+    cpu = sorted(t["cpu_ms"] for run in ticks for t in run)
+    p95 = cpu[math.ceil(0.95 * len(cpu)) - 1]
+    expected = {}
+    for metric, value, shown in (("tick_cpu_ms_p95", p95, slowest), ("tick_cpu_ms_max", busiest[0][1]["cpu_ms"], busiest)):
+        limit = limits[f"max_{metric}"]
+        if value > limit:
+            expected[metric] = (value, [(n, t["tick"]) for n, t in shown if t["cpu_ms"] > limit])
+    assert {v["metric"]: (v["observed"], [(t["execution"], t["tick"]) for t in v["ticks_over_threshold"]])
+            for v in budget["violations"] if v["metric"] != "total_ms"} == expected
+    limit = min(limits["max_tick_cpu_ms_p95"], limits["max_tick_cpu_ms_max"])
+    assert [(t["execution"], t["tick"]) for t in budget["slow_on_clock"]] == [(n, t["tick"]) for n, t in slowest if t["ms"] > limit]
+
+
+def _check_waited(tick: dict[str, Any], seconds: float) -> None:
+    """The planted wait is in the tick's clock time and not in its CPU time."""
+    assert tick["ms"] >= seconds * 1000.0 - 10.0 and tick["ms"] - tick["cpu_ms"] > seconds * 500.0, tick
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize("work", [_busy, _busy_in_a_thread_the_tick_waits_for])
 def test_one_tick_of_slow_code_fails_ep05s_own_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, work: Callable[[], None]
 ) -> None:
     _plant(monkeypatch, work)
+    ticks = _record_ticks(monkeypatch)
     code, perf = _run(tmp_path, _repo_case("ep05"))
     assert code == 1, perf["budget"]
     violation = next(v for v in perf["budget"]["violations"] if v["metric"] == "tick_cpu_ms_max")
-    assert "tick_cpu_ms_p95" not in [v["metric"] for v in perf["budget"]["violations"]]  # (one tick of 54: not the p95's)
     assert violation["threshold"] == LIMIT_MS < violation["observed"]
-    assert [(t["execution"], t["tick"]) for t in violation["ticks_over_threshold"]] == [(1, PLANTED_TICK)]
+    assert ticks[0][PLANTED_TICK]["cpu_ms"] > LIMIT_MS
+    _check_ticks_judged_in_cpu_time(perf, ticks)  # (one busy tick of 54 is not the p95's business)
 
 
 @pytest.mark.integration
@@ -94,25 +134,28 @@ def test_one_tick_that_only_waited_passes_the_slowest_tick_limit_and_is_reported
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _plant(monkeypatch, lambda: time.sleep(PLANT_S))
+    ticks = _record_ticks(monkeypatch)
     _, perf = _run(tmp_path, _repo_case("ep05"))
-    # (only this rule: the total is on the clock, so a slow runner may trip it here)
-    assert perf["budget"]["enforced"] is True
-    assert "tick_cpu_ms_max" not in [v["metric"] for v in perf["budget"]["violations"]], perf["budget"]
     assert perf["performance"]["tick_ms_max"] > LIMIT_MS
-    stall = next(t for t in perf["budget"]["slow_on_clock"] if (t["execution"], t["tick"]) == (1, PLANTED_TICK))
-    assert stall["ms"] > LIMIT_MS > stall["cpu_ms"]
+    _check_waited(ticks[0][PLANTED_TICK], PLANT_S)
+    _check_ticks_judged_in_cpu_time(perf, ticks)
     report = (tmp_path / "out" / "suite_report.txt").read_text(encoding="utf-8")
-    assert f"slow on the clock (report only): execution 1 tick {PLANTED_TICK}: {stall['ms']} ms" in report
+    assert perf["budget"]["slow_on_clock"]
+    for stall in perf["budget"]["slow_on_clock"]:
+        assert (f"slow on the clock (report only): execution {stall['execution']} tick {stall['tick']}: {stall['ms']} ms, "
+                f"{stall['cpu_ms']} ms of it CPU") in report
 
 
 @pytest.mark.integration
 def test_slow_code_in_the_same_tick_of_every_run_fails_ep05s_p95(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _plant(monkeypatch, lambda: _busy(0.21), every_run_at=(PLANTED_TICK,))  # 3 of 54 samples: more than p95 ignores
+    ticks = _record_ticks(monkeypatch)
     code, perf = _run(tmp_path, _repo_case("ep05"))
     assert code == 1, perf["budget"]
     violation = next(v for v in perf["budget"]["violations"] if v["metric"] == "tick_cpu_ms_p95")
     assert violation["threshold"] == P95_LIMIT_MS < violation["observed"]
-    assert [(t["execution"], t["tick"]) for t in violation["ticks_over_threshold"]] == [(n, PLANTED_TICK) for n in (1, 2, 3)]
+    assert [run[PLANTED_TICK]["cpu_ms"] > P95_LIMIT_MS for run in ticks] == [True] * 3
+    _check_ticks_judged_in_cpu_time(perf, ticks)
 
 
 @pytest.mark.integration
@@ -121,12 +164,14 @@ def test_waits_in_two_ticks_of_every_run_pass_both_cpu_limits_and_are_reported(
 ) -> None:
     """The owner's ruling, and its price: repeated waits this long are caught only by the total."""
     _plant(monkeypatch, lambda: time.sleep(0.21), every_run_at=(PLANTED_TICK, 10))
+    ticks = _record_ticks(monkeypatch)
     _, perf = _run(tmp_path, _repo_case("ep05"))
-    assert perf["performance"]["tick_ms_p95"] > P95_LIMIT_MS > perf["performance"]["tick_cpu_ms_p95"] > 0.0
-    assert perf["budget"]["enforced"] is True
-    assert {v["metric"] for v in perf["budget"]["violations"]} <= {"total_ms"}, perf["budget"]
-    slow = {(t["execution"], t["tick"]) for t in perf["budget"]["slow_on_clock"]}
-    assert slow >= {(n, tick) for n in (1, 2, 3) for tick in (PLANTED_TICK, 10)}
+    assert perf["performance"]["tick_ms_p95"] > P95_LIMIT_MS and perf["performance"]["tick_cpu_ms_p95"] > 0.0
+    assert len(ticks) == 3
+    for run in ticks:
+        for planted in (PLANTED_TICK, 10):
+            _check_waited(run[planted], 0.21)
+    _check_ticks_judged_in_cpu_time(perf, ticks)
 
 
 @pytest.mark.integration
@@ -195,6 +240,7 @@ def test_a_campaign_over_one_of_its_own_limits_fails_and_says_which(
     metric: str, limit: float, work: Callable[[], None], steps: tuple[int, ...], runs: int,
 ) -> None:
     _plant_in_steps(monkeypatch, work, steps, runs)
+    ticks = _record_ticks(monkeypatch)
     code, perf = _run(tmp_path, _repo_case("campaign02"))
     assert code == 1, perf["budget"]
     violation = next(v for v in perf["budget"]["violations"] if v["metric"] == metric)
@@ -202,24 +248,31 @@ def test_a_campaign_over_one_of_its_own_limits_fails_and_says_which(
     printed = capsys.readouterr().out  # (what CI's log shows: the job runs with --quiet)
     assert "- campaign02 [campaign]: FAILED (budget exceeded)" in printed
     assert f"* budget {metric}: threshold={limit} observed={violation['observed']}" in printed
-    if metric == "tick_cpu_ms_max":
-        assert "execution 1 tick 15 (emit): " in printed and "None" not in printed
+    if metric != "total_ms":
+        assert all(run[step]["cpu_ms"] > limit for run in ticks[:runs] for step in steps)
+    _check_ticks_judged_in_cpu_time(perf, ticks)
+    for tick in violation.get("ticks_over_threshold", []):
+        name = ticks[tick["execution"] - 1][tick["tick"]]["step"]
+        assert f"execution {tick['execution']} tick {tick['tick']} ({name}): {tick['ms']} ms (cpu {tick['cpu_ms']} ms)" in printed
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("slower", [(), (12, 34)])  # (12, 34: the saves, which outlasted the planted waits on a CI runner)
 def test_campaign_steps_that_only_waited_break_no_step_limit_and_are_reported(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slower: tuple[int, ...]
 ) -> None:
     steps = (1, 15, 37)
     _plant_in_steps(monkeypatch, lambda: time.sleep(0.3), steps, runs=2)
+    _plant_in_steps(monkeypatch, lambda: time.sleep(0.6), slower, runs=2)
+    ticks = _record_ticks(monkeypatch)
     _, perf = _run(tmp_path, _repo_case("campaign02"))
     assert perf["performance"]["tick_ms_p95"] > 100.0 and perf["performance"]["tick_ms_max"] > 250.0
-    assert perf["budget"]["enforced"] is True
-    # (only the planted steps: how fast the rest of the replay runs here is not this test's business)
-    blamed = {t["tick"] for v in perf["budget"]["violations"] for t in v.get("ticks_over_threshold", [])}
-    assert not blamed & set(steps), perf["budget"]
-    slow = {(t["execution"], t["tick"]) for t in perf["budget"]["slow_on_clock"]}
-    assert slow == {(n, step) for n in (1, 2) for step in steps}
+    assert len(ticks) == 2
+    for run in ticks:
+        for step in steps:
+            _check_waited(run[step], 0.3)
+    _check_ticks_judged_in_cpu_time(perf, ticks)
+    assert len(perf["budget"]["slow_on_clock"]) == 6  # (3 of each run's steps waited longer than the 100 ms limit)
 
 
 @pytest.mark.integration
@@ -244,6 +297,7 @@ def test_every_campaign_load_and_step_is_a_tick_and_a_wait_in_one_is_clock_not_c
 
         return wait
 
+    ticks = _record_ticks(monkeypatch)
     monkeypatch.setattr(campaign_replay._Game, "load_scene", waiting(campaign_replay._Game.load_scene))
     monkeypatch.setattr(campaign_replay, "_execute_step", waiting(campaign_replay._execute_step))
     code, perf = _run(tmp_path, case, "--budgets-only-on", "none")
@@ -251,9 +305,10 @@ def test_every_campaign_load_and_step_is_a_tick_and_a_wait_in_one_is_clock_not_c
     measured = perf["performance"]
     assert measured["tick_ms_count"] == len(measured["tick_ms_list"]) == len(kinds)
     assert measured["pooled"]["samples_per_execution"] == [len(kinds)] * 2 and calls["n"] == 2 * len(kinds)
-    slowest = {tick["tick"]: tick for tick in measured["pooled"]["slowest_ticks_per_execution"][0]}
+    assert measured["tick_ms_list"] == [tick["ms"] for tick in ticks[0]]
+    assert measured["pooled"]["slowest_ticks_per_execution"][0] == sorted(ticks[0], key=lambda t: (-t["ms"], t["tick"]))[:3]
     for planted in (load, load + 1):
-        assert slowest[planted]["ms"] >= 490.0 and slowest[planted]["ms"] - slowest[planted]["cpu_ms"] > 250.0
+        assert ticks[0][planted]["ms"] >= 490.0 and ticks[0][planted]["ms"] - ticks[0][planted]["cpu_ms"] > 250.0
     assert all(frozen)  # the host's old heap stays out of the timed runs, as for the episodes
 
 
