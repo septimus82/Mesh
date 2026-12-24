@@ -119,9 +119,13 @@ def test_a_game_finds_the_engines_interface_text(monkeypatch: pytest.MonkeyPatch
 @pytest.mark.parametrize("menu_module", ["pause_menu", "main_menu_overlay"])
 def test_both_menus_save_through_the_once_only_message(menu_module: str) -> None:
     import importlib
+    import inspect
 
-    source = Path(importlib.import_module(f"engine.ui_overlays.{menu_module}").__file__ or "").read_text(encoding="utf-8")
-    assert "toast_settings_saved(self.window)" in source and 'tr("UI_SETTINGS_SAVED")' not in source
+    module = importlib.import_module(f"engine.ui_overlays.{menu_module}")
+    source = Path(module.__file__ or "").read_text(encoding="utf-8")
+    menu = {"pause_menu": "PauseMenu", "main_menu_overlay": "MainMenuOverlay"}[menu_module]
+    save = inspect.getsource(getattr(module, menu)._save_runtime_settings)  # (both menus': SettingsMenu's, TD4-Z)
+    assert "toast_settings_saved(self.window)" in save and 'tr("UI_SETTINGS_SAVED")' not in source + save
 
 
 @pytest.mark.parametrize("size", [(640, 480), (800, 600), (1280, 720), (1920, 1080)])
