@@ -59,11 +59,9 @@ For CI/dev validation, prefer the first-class `verify-all` pipeline:
 python -m mesh_cli verify-all --artifacts artifacts
 ```
 
-### Arcade 3 migration notes
+### Arcade 3
 
-Arcade 3 migration status, shim ownership (long-term vs temporary), and sign-off checklist:
-
-- `docs/arcade3_migration.md`
+Mesh needs Arcade 3. How it moved there (historical): `docs/arcade3_migration.md`.
 
 ### pytest-fast durations guard
 
@@ -236,11 +234,11 @@ python -m mesh_cli prefab explain p_tree --json
 ### Migrations
 Upgrade content files (scenes, saves, etc.) to the latest schema version.
 ```bash
-# Check for needed migrations (dry run)
-python mesh_cli.py migrate scenes/my_scene.json --dry-run
+# Check for needed migrations (writes nothing)
+python mesh_cli.py migrate scenes/my_scene.json
 
 # Apply migrations
-python mesh_cli.py migrate scenes/my_scene.json
+python mesh_cli.py migrate scenes/my_scene.json --write
 ```
 
 ### Build Demo
@@ -259,10 +257,10 @@ python mesh_cli.py edit-scene scenes/town.json --add-transition scenes/dungeon.j
 # (--budget, --elite-cap, --allow-elites and --boss-reserve are not supported: edit-scene refuses them, changing nothing)
 
 # Place an NPC
-python mesh_cli.py place-npc --role merchant --into scenes/town.json --x 300 --y 400
+python mesh_cli.py place-npc merchant --into scenes/town.json --x 300 --y 400
 
 # Add a puzzle
-python mesh_cli.py add-puzzle scenes/dungeon.json --prefix dungeon_puzzle --switch-x 100 --switch-y 100 --door-x 200 --door-y 200 --item potion
+python mesh_cli.py add-puzzle --scene-path scenes/dungeon.json --prefix dungeon_puzzle --switch-x 100 --switch-y 100 --door-x 200 --door-y 200 --reward-x 300 --reward-y 200 --item potion
 ```
 
 ### Replay scripts
@@ -551,7 +549,7 @@ The editor runtime is split into focused controllers to keep `editor_controller.
 - `EditorHierarchyController` encapsulates hierarchy panel open/close, list/rename, input handling, and panel drawing.
 - `EditorAssetBrowserController` encapsulates asset browser filtering/selection/placement flow.
 - `EditorSearchController` encapsulates command palette + find-everything + panel-search orchestration.
-- `CommandPaletteController` encapsulates debug command palette prompt/selection handling.
+- `engine/command_palette_controller.py` holds the debug command palette's prompt, selection and history.
 - `ProblemsController` encapsulates Problems panel state, scans, input routing, and preview/solve logic.
 
 ### Narrative Editing (Dialogue & Quests)
@@ -724,44 +722,28 @@ To add a prefab, append a new object with those fields to `assets/prefabs.json`.
 
 ## Zero-Hand-Edit Demo Flow
 
-This workflow demonstrates how to build a complete, playable region using only the CLI tools, without manually editing JSON files.
+Three rooms with people, quests and a puzzle, made with commands alone. Run the commands in a project's folder:
 
-### Steps
-
-1.  **Create Region**:
+1.  **Make the rooms:** a hub, an interior and a dungeon, with a merchant, a guard, an elder and two quests. It checks the
+    project at the end.
     ```bash
-    mesh wizard region --name demo_region --template hub-interior-dungeon
+    mesh wizard new-region --name-prefix demo_region --template hub-interior-dungeon --run
     ```
 
-2.  **Wire Scenes**:
+2.  **Join them:** the doors the template puts in lead to rooms that don't exist, so add your own.
     ```bash
-    # Connect Hub to Interior
-    mesh edit-scene scenes/demo_region_hub.json --add-transition demo_region_interior --at 10,10
-
-    # Connect Interior to Dungeon
-    mesh edit-scene scenes/demo_region_interior.json --add-transition demo_region_dungeon --at 5,5
+    mesh edit-scene scenes/demo_region_hub.json --add-transition scenes/demo_region_interior.json --at 100,200
+    mesh edit-scene scenes/demo_region_interior.json --add-transition scenes/demo_region_dungeon.json --at 100,200
     ```
 
-3.  **Add Content**:
+3.  **Add more:**
     ```bash
-    # Add a Quest
-    mesh new-quest demo_quest --title 'Explore the Dungeon' --objective 'Enter the dungeon'
-
-    # Add a Vendor NPC
-    mesh place-npc --scene scenes/demo_region_hub.json --role vendor --name 'Merchant'
-
-    # Add a Puzzle
-    mesh add-puzzle --scene scenes/demo_region_dungeon.json --type switch-door
+    mesh new-quest demo_quest
+    mesh place-npc vendor --into scenes/demo_region_hub.json --x 300 --y 400
+    mesh add-puzzle --scene-path scenes/demo_region_dungeon.json --prefix demo_puzzle --switch-x 100 --switch-y 100 --door-x 200 --door-y 200 --reward-x 300 --reward-y 200 --item potion
     ```
 
-4.  **Polish & Validate**:
+4.  **Check:**
     ```bash
-    # Auto-wire any missing return transitions
-    mesh auto-wire-transitions worlds/demo_region.json --apply
-
-    # Polish assets and validate
-    mesh polish worlds/demo_region.json
-    mesh validate-all worlds/demo_region.json --strict
+    mesh validate-all --strict
     ```
-
-This flow ensures that all content is structurally valid and linked correctly.

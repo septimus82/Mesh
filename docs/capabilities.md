@@ -448,7 +448,7 @@ without a line here.
   screen's work area with its title bar, or the game's own size). Applied when the game starts; windowed/fullscreen
   and the size also at once; borderless (a borderless window at screen size) at the next start. Fullscreen covers the
   screen at the desktop resolution (no display-mode change). Only a game's own window: its `main.py` makes it with
-  `GameWindow(..., player_window=True)` (new projects' and Mesh's do; an older project adds it). Tools (`mesh perf`,
+  `GameWindow(..., player_window=True)` (new projects' and Mesh's do; an older project adds it). Tools (`mesh perf-run`,
   `mesh trace`, the public runtime API), `mesh play`, Mesh Studio and its play-tests keep the window they ask for (no
   window rows there). Older settings files load and save unchanged. Limit: the primary monitor's work area.
 - **Text size** - Settings **Text Size** (75% to 200%): the player's `text_scale` for engine text (not in Studio's

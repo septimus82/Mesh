@@ -55,7 +55,7 @@
 
 ## Test Scenarios
 
-`tests/test_episode_03_ep03_integration.py` covers:
+`tests/test_episode_paths_real_window.py` covers:
 
 - happy path with hints enabled
 - happy path with no hints
