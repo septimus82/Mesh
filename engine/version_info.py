@@ -57,7 +57,7 @@ def run_git(folder: Path, *args: str) -> str | None:
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
     try:
         done = subprocess.run(["git", "--no-optional-locks", *args], cwd=folder, env=env, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=5)
+                              text=True, encoding="utf-8", errors="replace", timeout=15)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout.strip() if done.returncode == 0 else None

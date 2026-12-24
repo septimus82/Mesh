@@ -779,7 +779,9 @@ row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
 ## Infrastructure (`infra`)
 
 - **Owns:** logging, swallowed-exception records, arcade shims, diagnostics, the engine version and its reader
-  (`engine.version_info.get_tool_version`; `mesh_cli.version_info` re-exports it, the same objects, T3f A-09).
+  (`engine.version_info.get_tool_version`; `mesh_cli.version_info` re-exports it, the same objects, T3f A-09), and the
+  one place that says which Mesh this is (`engine.version_info.about`: version, the engine's own commit, Python, arcade,
+  pyglet, system). A game's start calls it, so it runs no git there (`check_changes=False`).
 - **Start here:** `engine.logging_tools`, `engine.swallowed_exceptions`, `engine.optional_arcade`. Called from outside:
   `engine.logging_tools.get_logger`, `engine.swallowed_exceptions._log_swallow`.
 - **Depends on:** nothing. Upward today: project_content 1 (`engine.log_utils` imports `engine.singletons` for the

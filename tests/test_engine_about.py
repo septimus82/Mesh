@@ -60,25 +60,28 @@ def test_an_exported_games_manifest_names_the_engines_commit_and_the_games(
     assert made_with["tool_name"] == "Mesh Engine"
     assert made_with["git_commit"] == _git(REPO, "rev-parse", "HEAD") != games_commit
     assert made_with["game_git_commit"] == games_commit and made_with["game_git_dirty"] is False
-    assert made_with["git_dirty"] is bool(_git(REPO, "status", "--porcelain"))
+    assert isinstance(made_with["git_dirty"], bool)  # (which: the checkout's, and other tests may be writing in it)
     # the exported game says the same of itself, from its manifest: the game's own repository around it doesn't matter
     commit, changes = vi.engine_state(bundle, check_changes=False)
     assert commit == made_with["git_commit"] and changes == ("yes" if made_with["git_dirty"] else "no")
 
 
-@pytest.mark.fast
-def test_a_manifest_writes_unknown_for_a_wheels_engine_and_a_game_outside_git(
+@pytest.mark.integration
+def test_a_manifest_writes_unknown_for_a_wheels_engine_and_a_game_git_doesnt_hold(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Both lie in somebody's repository, whose commit names neither."""
     from engine import provenance
     from engine.tooling import export_bundle
 
     site_packages = _engine(tmp_path / "site-packages")
     for module in (vi, provenance):
         monkeypatch.setattr(module, "engine_root", lambda: site_packages)
-    staging = tmp_path / "staging"
-    staging.mkdir()
+    _commit(tmp_path)
+    game, staging = tmp_path / "game", tmp_path / "staging"
+    for folder in (game, staging):
+        folder.mkdir()
     monkeypatch.setattr(export_bundle, "_validate_staged", lambda *_args: None)
-    made_with = export_bundle._stage(export_bundle.ExportPlan(), tmp_path, staging, deterministic=True).provenance
+    made_with = export_bundle._stage(export_bundle.ExportPlan(), game, staging, deterministic=True).provenance
     assert made_with is not None
     assert {k: v for k, v in made_with.items() if "git" in k} == {
         "git_commit": "unknown", "git_dirty": "unknown", "game_git_commit": "unknown", "game_git_dirty": "unknown"}
@@ -123,7 +126,7 @@ def test_an_engine_whose_commit_cant_be_known_says_unknown(tmp_path: Path, case:
         (game_repository / ".git" / "HEAD").write_text(SHA + "\n", encoding="utf-8")
     if case.startswith("an exported"):
         (root / "bundle_manifest.json").write_text("[" if "broken" in case else '{"files": []}', encoding="utf-8")
-    assert vi.engine_state(root) == (None, "unknown")
+    assert vi.engine_state(root) == (None, "unknown") and not vi.is_mesh_checkout(root)
 
 
 @pytest.mark.integration
@@ -195,16 +198,30 @@ def test_a_game_without_a_console_starts_its_log_with_it(tmp_path: Path, monkeyp
     for name in ("excepthook", "stdout", "stderr"):
         monkeypatch.setattr(sys, name, getattr(sys, name))
     se.install_no_console_reporting()
+    log = tmp_path / "logs" / "game-game.log"
+    first = log.read_text(encoding="utf-8")
     vi.log_about()  # (its window's: the line is there once)
     sys.stderr.close()
-    [line] = (tmp_path / "logs" / "game-game.log").read_text(encoding="utf-8").splitlines()
-    assert line == f"INFO:engine.version_info:[Mesh] {vi.about_line(vi.about(check_changes=False))}"
+    assert first == f"INFO:engine.version_info:[Mesh] {vi.about_line(vi.about(check_changes=False))}\n"
+    assert log.read_text(encoding="utf-8") == first
 
 
 @pytest.mark.fast
-def test_studios_log_starts_with_it_and_a_window_adds_its_graphics_driver(
+def test_studios_log_has_it_even_when_no_window_opens(tmp_path: Path, capsys: pytest.CaptureFixture[str],
+                                                      fresh_log: None) -> None:
+    from engine.game_launch import launch_editor
+
+    assert launch_editor(project_root=tmp_path) == 1  # (not a project)
+    assert vi.about_line(vi.about(check_changes=False)) in capsys.readouterr().err
+
+
+@pytest.mark.fast
+def test_a_windows_log_starts_with_it_and_adds_its_graphics_driver(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fresh_log: None) -> None:
+    from engine import game_launch
     from tests import _headless_editor
+
+    monkeypatch.setattr(game_launch, "log_about", lambda: None)  # (as a game's main.py: the window's own is the first)
 
     info = SimpleNamespace(get_vendor=lambda: "ACME", get_renderer=lambda: "Card 9", get_version_string=lambda: "3.3 drv 1")
     monkeypatch.setattr(_headless_editor._DummyWindow, "context", SimpleNamespace(get_info=lambda: info), raising=False)
