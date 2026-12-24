@@ -481,7 +481,7 @@ def _jobs() -> dict[str, str]:
 def test_each_os_s_gpu_lane_runs_as_its_plan_s_shards_and_every_other_lane_as_before() -> None:
     jobs = _jobs()
     # (quarantine: D10, report-only; default: the default suite on Python 3.13, tests/test_ci_tested_versions.py)
-    assert set(jobs) == {"dedup", "lane", "gpu-shards", "default", "default-shards", "quarantine"}
+    assert set(jobs) == {"lane", "gpu-shards", "default", "default-shards", "quarantine"}
     lane = jobs["lane"]
     legs = re.findall(r"^          - \{ (.*) \}$", lane, re.M)
     assert legs == ["os: ubuntu-latest, lane: extended", "os: windows-latest, lane: extended",
@@ -496,7 +496,7 @@ def test_each_os_s_gpu_lane_runs_as_its_plan_s_shards_and_every_other_lane_as_be
     # Unsharded legs keep their names; shards are "gpu (windows-latest, py3.11, shard K/2)".
     assert ("    name: ${{ matrix.lane }} (${{ matrix.os }}, py3.11${{ matrix.shard && "
             "format(', shard {0}', matrix.shard) || '' }})\n") in lane
-    assert "    needs: dedup\n    # " in lane and "    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}\n" in lane
+    assert not re.search(r"^    (?:needs|if):", lane, re.M)  # (it waits for nothing and always runs)
     assert '$shard = @(); if ("${{ matrix.shard }}") { $shard = @("--shard", "${{ matrix.shard }}") }' in lane
     assert "python -m tooling.test_tiers @shard ${{ matrix.lane }}" in lane
     # Both shards get the desktop contract (it's per lane and OS) and upload their record, replacing a re-run's.
@@ -511,7 +511,7 @@ def test_each_os_s_gpu_lane_runs_as_its_plan_s_shards_and_every_other_lane_as_be
 def test_the_fan_in_keeps_the_lanes_check_name_and_fails_closed() -> None:
     fanin = _jobs()["gpu-shards"]
     # One leg per OS: run, it's "gpu (<os>, py3.11)", the name each lane's check had (Linux's unsharded lane until
-    # CI-422B); left out by #344's duplicate check, it's unexpanded. Not fail-fast: one OS's red never cancels the other.
+    # CI-422B). Not fail-fast: one OS's red never cancels the other.
     assert "    name: gpu (${{ matrix.os }}, py3.11)\n" in fanin
     fanin_legs = re.findall(r"^          - \{ (.*) \}$", fanin, re.M)
     assert fanin_legs == ["os: windows-latest, plan: gpu, shards: 3", "os: ubuntu-latest, plan: gpu-linux, shards: 2"]
@@ -527,8 +527,8 @@ def test_the_fan_in_keeps_the_lanes_check_name_and_fails_closed() -> None:
         _jobs()["lane"], re.M)}
     assert lane_plans == {leg.split(",")[0].split(": ")[1]: leg.split("plan: ")[1].split(",")[0] for leg in fanin_legs}
     assert set(lane_plans.values()) <= set(ci_shards.PLANS)
-    assert "    needs: [dedup, lane]\n" in fanin
-    assert "    if: ${{ always() && needs.dedup.outputs.skip != 'true' }}\n" in fanin
+    assert "    needs: lane\n" in fanin
+    assert "    if: ${{ always() }}\n" in fanin
     assert "permissions:\n      actions: read\n      contents: read" in fanin
     assert "pattern: lane-gpu-${{ matrix.os }}-py3.11-shard-*" in fanin
     # Its checks run whatever happened before (a failed download, a cancelled run): then they refuse. Never
