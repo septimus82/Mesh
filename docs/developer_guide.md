@@ -266,7 +266,44 @@ python mesh_cli.py place-npc --role merchant --into scenes/town.json --x 300 --y
 python mesh_cli.py add-puzzle scenes/dungeon.json --prefix dungeon_puzzle --switch-x 100 --switch-y 100 --door-x 200 --door-y 200 --item potion
 ```
 
+### Replay scripts
+`replay-script` runs a JSON script without a window and writes the final state; `dump-state` writes the start room's (it
+opens a game window for a moment).
+```bash
+python -m mesh_cli replay-script replays/00_smoke_dump_state.json --out final_state.json
+python -m mesh_cli dump-state --out state_dump.json
+```
+
+A script can check its own final state with `expect_state`, a partial match against the last `dump_state`:
+
+```json
+{
+    "steps": [
+        {"emit": "entered_zone", "zone_id": "ZoneOK"},
+        {"dump_state": true}
+    ],
+    "expect_state": {
+        "last_zone_id": "ZoneOK",
+        "gold": 0
+    }
+}
+```
+
+`expect_state` supports `str`, `int`, `bool` and `list[str]` values; a list must match exactly, order included. A long
+one can live in its own file: `"expect_state_file": "expected_state.json"`, relative to the script.
+
 ## Configuration
+
+### Running commands from another folder
+A command works on the project it is run in. To work on another one, set `MESH_REPO_ROOT` to its folder. What wins, first
+to last: a command's own option for it, where it has one; `MESH_REPO_ROOT`; the current folder or the nearest one above it
+that is a project or a Mesh checkout. More in [the project context](architecture/subsystems.md).
+
+### Editor shortcuts
+A `keymap.json` in the project's root changes the legacy editor's shortcuts: `action_id` to `shortcut`, `""` to unbind
+one. Start from `docs/keymap.example.json`. The key-binding panel's "Apply & Save" writes the same file as a list of rows;
+the editor reads both. Unknown ids and conflicts are logged once. So is a file the editor can't read, which it never
+writes over.
 
 ### Content Roots
 The engine supports loading assets from multiple directories (e.g., for mods or DLC).
