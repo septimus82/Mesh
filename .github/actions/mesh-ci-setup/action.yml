@@ -25,6 +25,7 @@ runs:
         cache-dependency-path: |
           pyproject.toml
           pytest.ini
+          tooling/ci_constraints.txt
 
     - name: Install dependencies
       if: inputs.install-project == 'true'

@@ -480,7 +480,8 @@ def _jobs() -> dict[str, str]:
 
 def test_each_os_s_gpu_lane_runs_as_its_plan_s_shards_and_every_other_lane_as_before() -> None:
     jobs = _jobs()
-    assert set(jobs) == {"dedup", "lane", "gpu-shards", "quarantine"}  # (quarantine: D10, report-only)
+    # (quarantine: D10, report-only; default: the default suite on Python 3.13, tests/test_ci_tested_versions.py)
+    assert set(jobs) == {"dedup", "lane", "gpu-shards", "default", "default-shards", "quarantine"}
     lane = jobs["lane"]
     legs = re.findall(r"^          - \{ (.*) \}$", lane, re.M)
     assert legs == ["os: ubuntu-latest, lane: extended", "os: windows-latest, lane: extended",

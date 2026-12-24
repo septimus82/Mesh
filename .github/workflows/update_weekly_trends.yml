@@ -21,6 +21,11 @@ on:
         default: ""
         type: string
 
+# Every version pip installs here (docs/ci.md, "Tested Versions"). A step that wants another one empties PIP_CONSTRAINT.
+env:
+  PIP_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
+  PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
+
 jobs:
   update-weekly-trends:
     runs-on: ubuntu-latest
@@ -43,6 +48,7 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             pytest.ini
+            tooling/ci_constraints.txt
 
       - name: Install dependencies
         run: |

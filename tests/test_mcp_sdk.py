@@ -152,7 +152,7 @@ def test_the_printed_command_runs_mesh_python_when_pasted_into_a_shell(tmp_path:
         shells = [(["sh"], *lines)]
     for shell, line in shells:
         done = subprocess.run(shell, input=line.replace("-m pip", "-m echo") + "\n", capture_output=True, text=True, timeout=120,
-                              check=False, cwd=tmp_path, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                              errors="replace", check=False, cwd=tmp_path, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         assert '["' in done.stdout, (shell, done.stdout, done.stderr)
         prefix, *arguments = json.JSONDecoder().raw_decode(done.stdout[done.stdout.index('["'):])[0]
         assert Path(prefix).samefile(folder) and arguments == ["install", "--upgrade", server.SDK_REQUIREMENT], shell
