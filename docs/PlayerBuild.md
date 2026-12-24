@@ -1,6 +1,13 @@
-# How to ship a player build (runtime-only)
+# Shipping a game, and the engine's own player package
 
-This repo ships "player builds" as a deterministic runtime-only package that excludes all editor code. The package is validated by `verify-all` via the `player-package-gate` step and includes a runtime smoke artifact.
+**To ship a game you made, run `mesh export build` in the game's folder.** It writes the whole game to `dist/bundle`,
+played with `python main.py`: see [packaging.md](packaging.md).
+
+The rest of this page is about `package-player`, a check for people working on Mesh itself. It packs the engine without
+its editor, with one small test room from this repository, to prove that a game can run on that much. It isn't a way to
+ship a game, and it stops with an error in a game's own project, which doesn't have that room.
+
+The package is deterministic and excludes all editor code. It is validated by `verify-all` via the `player-package-gate` step and includes a runtime smoke artifact.
 
 ## Quick start
 
@@ -40,7 +47,7 @@ This additionally writes:
 
 A player package must:
 
-- include only runtime Python sources and the minimal content needed to boot
+- include only runtime Python sources and the minimal content needed to boot (that one test room)
 - exclude all editor code paths and editor-only UI/actions
 - be deterministic (stable file ordering + stable manifest)
 - be runnable via runtime-only entry points
@@ -94,7 +101,7 @@ Includes:
 - validates cleanliness + manifest determinism
 - runs packaged runtime smoke
 
-If this step fails, the build is not considered shippable.
+If this step fails, the engine is not considered shippable.
 
 ## Troubleshooting
 
@@ -115,7 +122,7 @@ Inspect `artifacts/player_pkg/runtime_smoke.json`:
 
 Ensure required smoke scene/content is included in the package.
 
-## Suggested release workflow
+## Before a release of Mesh
 
 1. Ensure working tree is clean.
 2. Run:
@@ -130,4 +137,4 @@ python -m mesh_cli verify-all --artifacts artifacts --ci-bundle
 python -m mesh_cli package-player --out artifacts/player_pkg --smoke
 ```
 
-4. Distribute `artifacts/player_pkg/` as the player build artifact.
+4. Check `artifacts/player_pkg/runtime_smoke.json`: `ok` must be `true`.

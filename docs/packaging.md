@@ -1,6 +1,6 @@
 # Packaging: what a pip-installed Mesh carries
 
-A wheel only contains files inside its Python packages (`engine`, `mesh_cli`); `MANIFEST.in` lists the source
+A wheel only contains files inside its Python packages (`engine`, `mesh_cli`, `mesh_net`); `MANIFEST.in` lists the source
 distribution's data, and none of it reached the wheel. Since Milestone 16 Stage 6B a pip-installed Mesh carries exactly
 the engine's own files that installed workflows need, and nothing else. It was ported and extended from the earlier
 packaging change (PR #345), which was built on an older `main`.
@@ -27,28 +27,29 @@ repository, where creating projects, Mesh Studio, play and export were all exerc
 
 ## The allow-list
 
-`pyproject.toml`'s `[tool.setuptools.data-files]` names **178 files** (1.07 MB) by path, so nothing goes in by accident.
+`pyproject.toml`'s `[tool.setuptools.data-files]` names every file by path, so nothing goes in by accident.
 pip installs them under `<prefix>/share/mesh-engine/`, the conventional place for an application's shared data.
 
-| Group | Files | Size |
-|---|---|---|
-| `config.json` | 1 | 35 KB |
-| Monster data (`assets/data/monster_*.json`) | 3 | 2 KB |
-| Sounds (`attack`, `die`, `hit`, `ui_*`) and music (`dungeon_theme`) | 8 | 468 KB |
-| Sprites: starter hero, villager, sign; HD-2D hero, villager, merchant; door | 7 | 12 KB |
-| Starter tileset | 2 | 9 KB |
-| Launcher template pictures (Blank, Top-down Adventure, HD-2D RPG Preview) | 3 | 86 KB |
-| The HD-2D RPG (Preview)'s creator help (`docs/hd2d_preview.md`, copied into new HD-2D projects) | 1 | 6 KB |
-| HD-2D starter kit: 14 models, 14 previews, 2 textures, catalogue, provenance | 32 | 272 KB |
-| Mesh Studio branding, with its notice | 10 | 122 KB |
-| Mesh Studio icons: PNGs, the Lucide SVGs, `NOTICE.md` and the ISC `LICENSE` | 110 | 61 KB |
-| `assets/NOTICE.md`: provenance and licence of every bundled file | 1 | 2 KB |
+What is on it (that list has the exact files; this one has no counts or sizes, because they went stale):
+
+- `config.json`, and the engine's interface text (`locales/en.json`)
+- monster data (`assets/data/monster_*.json`)
+- sounds (`attack`, `die`, `hit`, `ui_*`), music (`dungeon_theme`) and Mesh Studio's ambience library
+- sprites: starter hero, villager, sign; HD-2D hero, villager, merchant; door
+- the starter tileset
+- the launcher's template pictures (Blank, Top-down Adventure, HD-2D RPG Preview)
+- the HD-2D RPG (Preview)'s creator help (`docs/hd2d_preview.md`, copied into new HD-2D projects)
+- the HD-2D starter kit: models, previews, textures, scatter pieces (rocks, a tree, foliage), catalogue, provenance
+- Mesh Studio's branding, with its notice
+- Mesh Studio's icons: PNGs, the Lucide SVGs, `NOTICE.md` and the ISC `LICENSE`
+- `assets/NOTICE.md`: provenance and licence of every bundled file
 
 **Licences:** see `assets/NOTICE.md`.
 
-- Everything is Mesh's own work, except two groups:
+- Everything is Mesh's own work, except three groups:
   - **The branding** is © MeshMind Studios and not covered by the code licence (`assets/branding/NOTICE.md`).
   - **The icons** are Lucide's, under ISC. The licence text is shipped with them, as ISC requires.
+  - **Four of the ambience loops** are cut from CC0 recordings, each named in `assets/NOTICE.md`.
 - **Not bundled:** `animated_player.png`, `sproutling.png` and `shelltide.png`. Their origin was unknown until
   `tooling/make_sample_sprites.py`'s own drawings replaced them (2026-12-24); the allow-list hasn't changed since.
   - No template's new project uses `animated_player.png`, so new projects no longer get it, from a checkout or an
@@ -56,8 +57,7 @@ pip installs them under `<prefix>/share/mesh-engine/`, the conventional place fo
   - The developer-only monster template names the other two. In a pip install its creatures fall back to the
     placeholder (PR #311).
 
-**Size:** the wheel is 2.55 MB without the bundled files and **3.24 MB** with them. `packs/` is not bundled, and
-isn't needed.
+`packs/` is not bundled, and isn't needed.
 
 **To bundle another file:**
 
@@ -215,7 +215,7 @@ wheel.
 
 | Test | What it checks |
 |---|---|
-| `tests/test_wheel_bundles_engine_data.py` (slow; builds a wheel; **required in CI** as `installed (<os>, py3.11)`, H5) | The wheel bundles exactly the allow-list, plus the schemas. Installed with its declared dependencies in a fresh environment and run isolated (`python -I`, no PYTHONPATH or MESH_*) from an empty folder, via `tooling/installed_product_check.py`: every `engine`/`mesh_cli` module and bundled file comes from the installation, `tooling` is absent, a blank and an HD-2D RPG project get everything they use (starter files, input bindings, the 14-model kit, no unverified sprite), and the installed `mesh new` / `mesh doctor` work. It also proves the check fails on a wheel missing a module, with a broken module, or missing an asset the checkout still has, and that the old way of running (from the checkout, not isolated) is caught. |
+| `tests/test_wheel_bundles_engine_data.py` (slow; builds a wheel; **required in CI** as `installed (<os>, py3.11)`, H5) | The wheel bundles exactly the allow-list, plus the schemas. Installed with its declared dependencies in a fresh environment and run isolated (`python -I`, no PYTHONPATH or MESH_*) from an empty folder, via `tooling/installed_product_check.py`: every `engine`/`mesh_cli` module and bundled file comes from the installation, `tooling` is absent, a blank and an HD-2D RPG project get everything they use (starter files, input bindings, the whole starter kit, no unverified sprite), and the installed `mesh new` / `mesh doctor` work. It also proves the check fails on a wheel missing a module, with a broken module, or missing an asset the checkout still has, and that the old way of running (from the checkout, not isolated) is caught. |
 | `tests/test_bundled_data_roots.py` (fast) | The source tree comes first, then an install's `share/mesh-engine`, for files and folders |
 | `tests/test_export_bundle.py` (fast) | A project exports as a standalone game; an export never replaces a folder that isn't an earlier bundle |
 | `tests/test_export_bundle_replacement.py` (integration, F4) | A failed copy (first or later file), manifest write or check, a file changed mid-export, a failed handover, a failed rollback (both copies kept and named, then recovered), a failed cleanup, an interrupt, and an export killed between the renames (a real child process): none loses the earlier export. Absent, empty and earlier-export folders are filled or replaced; a changed (same length), missing or truncated file, a malformed or duplicate manifest entry, saves, foreign files, unlisted bytecode and links or junctions are never replaced or followed; folders named like an export's working folders but without its owner file (or with anything else in them), even the very folder emptied, and a changed backup, are never deleted; an extra empty folder stops a replacement; a save or a same-length edit made while the export runs (during the build, after the earlier one is moved aside, or during its deletion) is never lost; a replacement is byte for byte a fresh export |
