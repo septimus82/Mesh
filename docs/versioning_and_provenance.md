@@ -38,15 +38,38 @@ flag, and `pyproject.toml` (via `version = attr:engine.version.ENGINE_VERSION`).
 | `build_timestamp_utc`| `str \| None` | ISO-8601 UTC; `None` in deterministic  |
 | `python_version`     | `str`         | e.g. `"3.13.3"`                        |
 | `platform`           | `str`         | `sys.platform` value                   |
-| `git_commit`         | `str \| None` | Full SHA; `None` outside a git repo    |
-| `git_dirty`          | `bool \| None`| `True` if uncommitted changes          |
-| `git_describe`       | `str \| None` | `git describe --always --dirty`        |
+| `git_commit`         | `str \| None` | The engine's own commit, full SHA      |
+| `git_dirty`          | `bool \| None`| `True` if the engine's checkout had uncommitted changes (any file in it) |
+| `git_describe`       | `str \| None` | `git describe --always --dirty`, there |
 
-### Git safety
+### Whose commit
 
-All git helpers wrap `subprocess.run` in `try/except` and return `None`
-on failure.  Provenance works correctly outside a git repository — the
-git fields are simply omitted from the output dict.
+The git fields are the **engine's own**, whatever folder the command ran in
+(`engine.version_info.engine_state`):
+
+- a checkout of Mesh (or an editable install of one): its checked-out commit;
+- an exported game: what its `bundle_manifest.json` says;
+- anything else, such as a pip-installed wheel, or an `engine` folder copied
+  into another project's repository: unknown (`None`). The commit of a
+  repository around the engine is never taken for Mesh's.
+
+`None` fields are omitted from the output dict; the text says `Git: unknown`.
+The commit is read from git's files, so it is known without git installed; only
+`git_dirty` and `git_describe` need git.
+
+### Export bundle manifest
+
+`mesh export build` writes the same block with two fields more, and writes
+`"unknown"` instead of leaving a git field out:
+
+| Field             | Notes                                                       |
+|-------------------|-------------------------------------------------------------|
+| `git_commit`, `git_dirty` | The engine's, as above                              |
+| `game_git_commit` | The commit that holds the game's folder; `"unknown"` outside git, or when the repository around it doesn't track it |
+| `game_git_dirty`  | Whether anything in the game's folder differs from it       |
+
+In a build made before this (no `game_git_commit`), `git_commit` is the commit of
+the folder the export was run in: the game's.
 
 ## Artifacts with provenance
 
@@ -86,6 +109,15 @@ Describe: v0.4.0-7-ga1b2c3d
 ```
 
 ## CLI commands
+
+### `mesh_cli --version`
+
+One line for a bug report, the same as at the top of `mesh_cli doctor` and in a
+game's or Studio's log (`engine.version_info.about_line`):
+
+```
+Mesh Engine 0.5.0, commit a1b2c3d4e5f6 (uncommitted changes: no), Python 3.13.3, arcade 3.3.3, pyglet 2.1.11, Windows 11 (10.0.26300)
+```
 
 ### `mesh_cli version`
 
@@ -159,4 +191,5 @@ use `get_provenance(deterministic=True)` to omit the timestamp.
 |----------------------------------------|---------------------------|
 | `test_provenance_contract.py`           | Dataclass, dict, text     |
 | `test_cli_version_command.py`           | `mesh_cli version`        |
+| `test_engine_about.py`                  | Whose commit, the export manifest, `--version`, doctor, the logs |
 | `test_cli_bundle_verify_command.py`     | `mesh_cli bundle verify`  |
