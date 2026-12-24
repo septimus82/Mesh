@@ -129,13 +129,12 @@ def test_the_guard_refuses_generated_unlisted_and_stray_files() -> None:
 
 def media_files() -> list[str]:
     """Every tracked binary, picture and model outside docs/ and tests/."""
-    listing = subprocess.run(["git", "ls-files", "--eol", "-z"], cwd=REPO, capture_output=True, encoding="utf-8",
-                             check=True).stdout
+    listing = subprocess.run(["git", "ls-files", "--eol", "-z", "--", ":!docs", ":!tests"], cwd=REPO,
+                             capture_output=True, encoding="utf-8", check=True).stdout
     found = []
     for entry in filter(None, listing.split("\0")):
         info, _, path = entry.partition("\t")
-        binary = info.startswith("i/-text")
-        if (binary or Path(path).suffix.lower() in TEXT_FORMATS) and not path.startswith(("docs/", "tests/")):
+        if info.startswith("i/-text") or Path(path).suffix.lower() in TEXT_FORMATS:
             found.append(path)
     return found
 

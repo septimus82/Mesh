@@ -64,13 +64,13 @@ the Terms. The earlier review (PR #371) read the version updated 2025-11-23; the
   - CC0 recordings in the ambience library;
   - Lucide's icons (ISC);
   - the MeshMind Studios brand.
-- **None of them is AI-generated.** "Made by Mesh's own scripts" describes only files whose provenance names the
+- **None of them is known to be AI-generated.** "Made by Mesh's own scripts" describes only files whose provenance names the
   script that makes them. It never describes a generated file, edited or not.
 - **The kit's cottage.** It was refined in Milestone 17 using the existing starter textures only, so it is still
   Mesh's own work.
 
-**No PixelLab-generated or other AI-generated asset is in the starter kit or the package allow-list**. None is in the
-repository either. The records name two uses of PixelLab for Mesh, and no picture from either was ever merged:
+**No PixelLab-generated or other AI-generated asset is known to be in the starter kit, the package allow-list or the rest
+of the repository.** The records name two uses of PixelLab for Mesh, and no picture from either was ever merged:
 
 - **Milestone 17's pilot outputs.** PR #370 and PR #371 held them. Both were closed unmerged and their branches removed
   from this repository (2026-12-24). Under D6, any that are kept belong in the private development project.
@@ -80,7 +80,8 @@ repository either. The records name two uses of PixelLab for Mesh, and no pictur
 
 **Pictures without a proven origin.** The sample game's `sproutling.png`, `shelltide.png`, `goblin.png` and
 `animated_player.png`, the demonstration map's `basic_tiles.png` and the door, `door.png`, had none. On 2026-12-24
-`tooling/make_sample_sprites.py`'s own drawings replaced them; the old ones remain only in the history.
+`tooling/make_sample_sprites.py`'s own drawings replaced them. The old files remain in the history. The old door is also still in one zip, the project
+kept as evidence in `docs/reviews/lakeside_village_evidence/`, and older pictures in `docs/reviews/` show some of them.
 
 ## Open requirements, to settle before any third-party or AI-generated asset is distributed
 

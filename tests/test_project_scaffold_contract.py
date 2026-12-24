@@ -113,7 +113,7 @@ def test_create_project_keeps_monster_starter_json_and_sprites(tmp_path: Path) -
         assert (target / rel_path).stat().st_size > 0
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (it creates a project)
 def test_an_existing_project_keeps_its_own_door(tmp_path: Path) -> None:
     """Mesh redrew its door (TD5 D1): what Mesh Studio does to a project it opens never replaces the one it has."""
     create_project(tmp_path / "game", "Game", "blank")
