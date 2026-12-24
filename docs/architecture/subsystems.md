@@ -63,7 +63,8 @@ lives and who owns each decision.
     (the folder a caller named). Not an alias, on purpose: MCP's `_root_path` (the folder a tool is given). Only
     `project_context.selection` reads `MESH_REPO_ROOT`. Four things stay apart: selection (`current`), content (`base`,
     then `engine.paths.get_content_roots`), save location (`base()`) and lock ownership (`owner_of`): a lock shared with
-    another folder never moves a project's content or saves.
+    another folder never moves a project's content or saves. What a command says when there is no project here is
+    `project_context.no_project_here` (`mesh play`, `mesh doctor`) and `not_a_project` (`mesh edit`): the same rule.
   - Where the selection is written: only `project_context.select` (`source="launch"`: pins it; `"switch"`: the main menu;
     `"default"`: the web runtime), `selected` (a scoped override, `run_game(project_root=)`) and `deselect`; the folder only
     by `project_context.working_in`. `tests/test_project_context_contract.py` fails on a new raw write of

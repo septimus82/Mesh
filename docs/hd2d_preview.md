@@ -9,8 +9,8 @@ starter art rather than finished game art.
 
 ## Start a project
 
-- **In the launcher:** start it with `Mesh Engine.bat` in the engine folder, or `python -m engine.launcher` with a
-  pip-installed Mesh. Choose **New Project**, then **HD-2D RPG (Preview)**, give it a name and press
+- **In the launcher:** start it with `Mesh Engine.bat` in the engine folder (Windows; Python 3.11 to 3.13: it says what
+  is missing), or `python -m engine.launcher` with a pip-installed Mesh. Choose **New Project**, then **HD-2D RPG (Preview)**, give it a name and press
   **Create & Open**.
 - **From a terminal:** `mesh new MyGame --template hd2d_rpg`, then `mesh edit` in its folder.
 
