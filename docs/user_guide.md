@@ -1,37 +1,50 @@
-# Mesh Engine Demo - User Guide
+# Playing the sample game
 
-## Introduction
-Welcome to the Mesh Engine Demo! This is a demonstration of a 2D game engine built with Python and Arcade.
-Explore the world, fight enemies, complete quests, and discover secrets.
+The Mesh repository contains a sample game: a gallery of small rooms that show what the engine does. This page is for
+playing it. To make a game of your own, start with the [README](../README.md).
+
+## Starting it
+
+1. Install Mesh as the [README](../README.md) says, and go to the Mesh folder with the `.venv` active.
+2. Run `python main.py`.
+3. A Project Browser opens. Press Enter on **Use current repo**, then choose **Start Game**.
+
+You start in the gallery's hub. Signs and people tell you what is where. Walk into a portal to visit a room.
 
 ## Controls
 
 | Action | Key | Description |
 | :--- | :--- | :--- |
-| **Move** | `W`, `A`, `S`, `D` | Move your character around the world. |
-| **Interact** | `E` | Talk to NPCs, open doors, or pick up items. |
-| **Attack** | `SPACE` | Attack enemies with your equipped weapon. |
-| **Inventory** | `I` | Open/Close the inventory screen. Use Arrow keys to navigate, Enter to use items. |
-| **Quest Log** | `Q` | Open/Close the quest log to see your current objectives. |
-| **Pause** | `ESC` | Pause the game and open the menu (Save/Load/Quit). |
-| **Debug HUD** | `F3` | Toggle the read-only debug HUD. |
-| **Debug mode** | `Shift+F3` | Toggle debug mode (developer launches: `mesh play`, `mesh edit`). |
-| **Console** | `` ` `` (Backtick) | Open developer console. |
+| **Move** | `W`, `A`, `S`, `D` or the arrow keys | Walk around. |
+| **Interact** | `E` | Talk, open doors, pick up items. |
+| **Attack** | `SPACE` | Hit what is in front of you, in the rooms where your character can fight. |
+| **Inventory** | `TAB` | Open or close the inventory. Choose an item with the arrow keys. |
+| **Quest log** | `Q` | Open or close the quest log. |
+| **Character** | `C` | Open or close the character page. |
+| **Help** | `H` | Show the keys. |
+| **Quick save, quick load** | `F5`, `F9` | Save now; go back to that save. |
+| **Pause** | `ESC` | Open the menu: Resume, Settings, Save Game, Load Game, Quit. |
+| **Debug HUD** | `F3` | Show or hide some information for developers. |
 
-## Gameplay
+The developer console and debug mode are for making a game, not for playing one: they work in `mesh play` in your own
+project. See [console.md](console.md) and [input.md](input.md).
 
-### Quests
-Talk to NPCs to receive quests. Your current quests are tracked in the Quest Log (`Q`).
-Follow the objectives to complete quests and earn rewards.
+## Quests
 
-### Combat
-Enemies will attack you if you get too close. Use `SPACE` to attack them.
-Watch your health bar in the top left corner. If it reaches zero, it's Game Over.
-Use **Healing Potions** from your inventory (`I`) to restore health.
+The quest log (`Q`) shows every quest and what to do next. Some start when you talk to someone, others as soon as the
+game begins.
 
-### Saving and Loading
-You can save your progress at any time from the Pause Menu (`ESC`).
-Load your saved games from the Main Menu or the Pause Menu.
+## Health
 
-## Troubleshooting
-If the game crashes or behaves unexpectedly, please check the `console.log` or report the issue to the developer.
+Where your character can be hurt, your health is in the top left corner. At zero, press `SPACE` to try the room again.
+
+## Saving and loading
+
+- `F5` saves at once and `F9` loads that save. The pause menu saves and loads as many saves as you like, and the title
+  screen's **Continue** loads the newest.
+- The files are in the `saves` folder, inside the Mesh folder. The quick save is `saves/quicksave.json`.
+
+## If something goes wrong
+
+What went wrong is in the terminal you started the game from. The README says
+[how to report a bug and what to send](../README.md#if-something-goes-wrong).
