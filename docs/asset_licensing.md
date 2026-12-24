@@ -60,7 +60,7 @@ the Terms. The earlier review (PR #371) read the version updated 2025-11-23; the
   `docs/packaging.md` describes the bundling allow-list.
 - **Where those files come from.** They are:
   - Mesh's own work: made by Mesh's scripts, such as the HD-2D starter kit (`assets/hd2d_starter`, see its
-    `PROVENANCE.md`) and the template's characters and sounds, or drawn for Mesh, like the door;
+    `PROVENANCE.md`), the templates' characters and sounds, and the door;
   - CC0 recordings in the ambience library;
   - Lucide's icons (ISC);
   - the MeshMind Studios brand.
@@ -69,13 +69,18 @@ the Terms. The earlier review (PR #371) read the version updated 2025-11-23; the
 - **The kit's cottage.** It was refined in Milestone 17 using the existing starter textures only, so it is still
   Mesh's own work.
 
-**No PixelLab-generated or other AI-generated asset is in the starter kit or the package allow-list**. The only PixelLab
-outputs known to the project, Milestone 17's, were never merged. (The sample game's `sproutling.png`, `shelltide.png`,
-`goblin.png` and `animated_player.png`, and the demonstration map's `basic_tiles.png`, had no known origin. On
-2026-12-24 `tooling/make_sample_sprites.py`'s own drawings replaced them; the old ones remain only in the history.) The
-Milestone 17 pilot outputs stay review records: PR #370, PR #371, and `tooling/hd2d_assets/pilot_m17/` on those
-branches, with their provenance and licence review. They are not merged.
-Under D6, any that are kept belong in the private development project.
+**No PixelLab-generated or other AI-generated asset is in the starter kit or the package allow-list**. None is in the
+repository either. The records name two uses of PixelLab for Mesh, and no picture from either was ever merged:
+
+- **Milestone 17's pilot outputs.** PR #370 and PR #371 held them. Both were closed unmerged and their branches removed
+  from this repository (2026-12-24). Under D6, any that are kept belong in the private development project.
+- **One reference picture for the eight-direction character** (M2-2, 2026-11-22). The picture never came into the
+  repository, but nine colour values were read off it. Since 2026-12-24 `tooling/hd2d_assets/character_8dir.png` uses
+  the starter characters' colours instead, and nothing in the current files comes from the picture.
+
+**Pictures without a proven origin.** The sample game's `sproutling.png`, `shelltide.png`, `goblin.png` and
+`animated_player.png`, the demonstration map's `basic_tiles.png` and the door, `door.png`, had none. On 2026-12-24
+`tooling/make_sample_sprites.py`'s own drawings replaced them; the old ones remain only in the history.
 
 ## Open requirements, to settle before any third-party or AI-generated asset is distributed
 

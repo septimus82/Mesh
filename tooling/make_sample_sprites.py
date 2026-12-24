@@ -1,12 +1,13 @@
-"""Draw the sample game's stand-in pictures: two monsters, a goblin, the old placeholder player and the
-demonstration map's tiles (original, drawn here; no third-party art, no generator).
+"""Draw the door every new project gets, and the sample game's stand-in pictures: two monsters, a goblin, the old
+placeholder player and the demonstration map's tiles (original, drawn here; no third-party art, no generator).
 
     py -3.13 tooling/make_sample_sprites.py [OUT_DIR]
 
-Writes assets/sprites/sproutling.png (7 frames of 107 x 109), shelltide.png (7 of 128 x 128), goblin.png (64 x 64) and
-animated_player.png (4 x 2 tiles of 64 x 64: standing, then walking), and assets/tilemaps/basic_tiles.png (4 tiles of
-32 x 32: three kinds of ground, then the hazard). OUT_DIR stands for assets/. They replace pictures whose origin nobody could
-name, at the same sizes and frame layouts, so no room, prefab or species changed (assets/NOTICE.md).
+Writes assets/sprites/door.png (64 x 64), sproutling.png (7 frames of 107 x 109), shelltide.png (7 of 128 x 128),
+goblin.png (64 x 64) and animated_player.png (4 x 2 tiles of 64 x 64: standing, then walking), and
+assets/tilemaps/basic_tiles.png (4 tiles of 32 x 32: three kinds of ground, then the hazard). OUT_DIR stands for
+assets/. They replace pictures whose origin nobody could prove, at the same sizes and frame layouts, so no room, prefab
+or species changed (assets/NOTICE.md).
 
 Deterministic to the byte: the figures are Pillow's, but the PNGs are packed here, because the zlib inside Pillow and
 Python differs between versions and systems and packs the same pixels differently.
@@ -124,6 +125,29 @@ def map_tile(index: int) -> Image.Image:
     return img
 
 
+def door() -> Image.Image:
+    """A closed door of upright planks in a dark frame, with two iron straps and a ring to pull. Mesh Studio's doors
+    and every new project use it. It fills the same 48 x 62 px as the door it replaced, so rooms made with either
+    behave alike."""
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    iron, shine = (62, 66, 78, 255), (120, 126, 142, 255)
+    d.rectangle((8, 2, 55, 63), fill=(58, 42, 34, 255))  # frame
+    for i, wood in enumerate(((124, 78, 42), (136, 88, 50), (116, 72, 38), (130, 82, 46))):  # planks
+        x = 12 + 10 * i
+        d.rectangle((x, 6, x + 9, 63), fill=(*wood, 255))
+        d.line((x + 9, 6, x + 9, 63), fill=(80, 50, 30, 255))
+    d.line((12, 6, 51, 6), fill=(80, 50, 30, 255))  # the frame's shadow
+    for y in (15, 49):  # straps, from the hinges on the left
+        d.rectangle((10, y, 43, y + 4), fill=iron)
+        d.line((10, y, 43, y), fill=shine)
+        for x in (16, 26, 36):
+            d.point((x, y + 2), fill=shine)
+    d.ellipse((42, 30, 50, 40), outline=iron, width=2)  # ring
+    d.rectangle((45, 28, 47, 31), fill=shine)
+    return img
+
+
 def sheet(draw: Callable[[int], Image.Image], columns: int, rows: int = 1) -> Image.Image:
     frames = [draw(i) for i in range(columns * rows)]
     w, h = frames[0].size
@@ -171,6 +195,7 @@ def pictures() -> dict[str, bytes]:
             "sprites/shelltide.png": png_bytes(sheet(shelltide, 7)),
             "sprites/goblin.png": png_bytes(goblin()),
             "sprites/animated_player.png": png_bytes(sheet(player_tile, 4, 2)),
+            "sprites/door.png": png_bytes(door()),
             "tilemaps/basic_tiles.png": png_bytes(sheet(map_tile, 4))}
 
 

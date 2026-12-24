@@ -9,7 +9,8 @@ Development assets made with PixelLab live in a separate private project, never 
 
 TD5 D1: the same holds for every picture, model, font, music and sound file in the repository, not only the
 distributed ones, except docs/ (assets/NOTICE.md says what its pictures are) and test data. tooling/'s own files are
-recorded in tooling/hd2d_assets/PROVENANCE.md.
+recorded in tooling/hd2d_assets/PROVENANCE.md. A record names a file, not its content: another picture saved under a
+recorded name passes here, except for the ones tooling/make_sample_sprites.py draws, which are compared with it.
 """
 
 from __future__ import annotations
@@ -41,13 +42,12 @@ AI_GENERATOR = re.compile(
     re.IGNORECASE,
 )
 TOOLING_RECORD = "tooling/hd2d_assets/PROVENANCE.md"
-TEXT_MODELS_AND_PICTURES = {".svg", ".gltf", ".obj", ".dae", ".stl", ".ply"}  # the formats git doesn't call binary
+# The formats that can be plain text, which git doesn't call binary.
+TEXT_FORMATS = {".svg", ".gltf", ".obj", ".dae", ".stl", ".ply", ".fbx", ".bdf", ".ppm", ".xpm"}
 # The records name each file, so a new one needs a record of its own. Only these rows speak for a folder: the starter
 # kit (its files are named in the allow-list, which ``refusals`` checks) and the 108 icons (``stray_icons``).
 FOLDER_ROWS = {"assets/hd2d_starter/**", "assets/icons/*.png", "assets/icons/lucide/*.svg"}
 ICONS = "assets/icons/"
-# Its nine colour values were read off one PixelLab picture; it holds no generated pixel (the row says so).
-COLOURS_FROM_A_GENERATOR = ["tooling/hd2d_assets/character_8dir.png"]
 
 
 def notice_rows(text: str) -> list[tuple[list[str], str]]:
@@ -135,7 +135,7 @@ def media_files() -> list[str]:
     for entry in filter(None, listing.split("\0")):
         info, _, path = entry.partition("\t")
         binary = info.startswith("i/-text")
-        if (binary or Path(path).suffix.lower() in TEXT_MODELS_AND_PICTURES) and not path.startswith(("docs/", "tests/")):
+        if (binary or Path(path).suffix.lower() in TEXT_FORMATS) and not path.startswith(("docs/", "tests/")):
             found.append(path)
     return found
 
@@ -173,7 +173,7 @@ def test_every_picture_model_and_sound_in_the_repository_has_a_recorded_origin()
     assert folders == FOLDER_ROWS, "name the files in the record"
     assert stray_icons(files, _icon_texts(files)) == []
     generated = [patterns for patterns, rest in rows if AI_GENERATOR.search(rest)]
-    assert generated == [COLOURS_FROM_A_GENERATOR], "no generated file is in this public repository (D6)"
+    assert generated == [], "no generated file is in this public repository (D6)"
 
 
 def test_a_file_nobody_recorded_is_named() -> None:
@@ -191,7 +191,7 @@ def test_a_file_nobody_recorded_is_named() -> None:
 def test_the_sample_pictures_are_what_their_script_draws() -> None:
     """Byte for byte, on every system: the script packs its PNGs itself."""
     drawn = make_sample_sprites.pictures()
-    assert len(drawn) == 5
+    assert len(drawn) == 6
     for name, data in drawn.items():
         assert (REPO / "assets" / name).read_bytes() == data, f"{name}: run tooling/make_sample_sprites.py"
     noise = random.Random(5)

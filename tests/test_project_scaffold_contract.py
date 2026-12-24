@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from engine.project_scaffold import create_project, validate_new_project_target
+from engine.project_scaffold import create_project, ensure_starter_files, validate_new_project_target
 
 
 def test_validate_new_project_target(tmp_path: Path) -> None:
@@ -111,3 +111,13 @@ def test_create_project_keeps_monster_starter_json_and_sprites(tmp_path: Path) -
     ):
         assert (target / rel_path).is_file()
         assert (target / rel_path).stat().st_size > 0
+
+
+@pytest.mark.fast
+def test_an_existing_project_keeps_its_own_door(tmp_path: Path) -> None:
+    """Mesh redrew its door (TD5 D1): what Mesh Studio does to a project it opens never replaces the one it has."""
+    create_project(tmp_path / "game", "Game", "blank")
+    door = tmp_path / "game" / "assets/sprites/door.png"
+    door.write_bytes(b"the project's own door")
+    ensure_starter_files(tmp_path / "game")
+    assert door.read_bytes() == b"the project's own door"
