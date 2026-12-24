@@ -11,7 +11,7 @@ python -m mesh_cli replays run --suite replays/suite.json --out-dir artifacts/re
 Options:
 
 - `--budgets-only-on all|linux|windows|none`: enforce case budgets only on selected platform kind (default `all`). CI passes `linux`, where
-  the limits were set; with `all`, a Windows PC may break the campaigns' p95 limit with nothing wrong.
+  the limits were set; with `all`, a Windows PC may break the campaigns' p95 or slowest-step limit with nothing wrong.
 - `--json`: print `suite_report.json` payload to stdout.
 - `--quiet`: suppress normal text output.
 
@@ -203,9 +203,10 @@ slow tick used to fail the p95 limit. The budget values are unchanged; the measu
   `tick_ms_count` / `tick_ms_list` remain the canonical execution's.
 - Campaign cases are timed too, over their two runs: a campaign's tick is one room load or one scripted step, with the frames
   it runs. Their limits are judged as the episodes' are: p95 100 ms and slowest step 250 ms in CPU time, the whole replay
-  3,000 ms on the clock. They were set from 49 CI runs on Linux (worst seen: 50 ms, 144 ms and 1,655 ms); the older ones never
-  judged anything, because campaigns recorded 0 ms. Most steps take about 1 ms, so the p95 is in effect a room load or a save,
-  not a typical step.
+  3,000 ms on the clock. They were set from 49 passing CI runs on Linux (worst seen: 50 ms, 144 ms and 1,655 ms): their
+  `replay-timing-replays-*` artifacts (`docs/ci.md`), from run 51276425731 (2026-12-23) to 51470835822 (2026-12-24). The older
+  limits never judged anything, because campaigns recorded 0 ms. Most steps take about 1 ms, so the p95 is in effect a room
+  load or a save, not a typical step.
 - The timed executions (`run_1`, `run_2`, every repeat, both campaign runs) run with the host process's existing heap collected and then
   frozen (`gc.collect()` + `gc.freeze()`, `gc.unfreeze()` afterwards, even on an exception), so a full collection of an
   unrelated heap (the pytest process's, #612) can't land inside a timed tick. Collections of what the replay itself
