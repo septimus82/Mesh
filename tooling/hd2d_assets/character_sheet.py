@@ -31,7 +31,7 @@ FACINGS = ("down", "down_left", "left", "up_left", "up", "up_right", "right", "d
 COMPASS = ("S", "SW", "W", "NW", "N", "NE", "E", "SE")
 ANIMATIONS = {"idle": (2, 2), "walk": (8, 10)}  # frames, fps
 FRAME_W, FRAME_H, PIVOT, PITCH, PX_PER_M = 32, 52, (16, 45), 32, 32
-OUTLINE = (27, 24, 20, 255)  # the PixelLab reference's outline colour (build_character.py)
+OUTLINE = (34, 28, 40, 255)  # the starter characters' (tooling/make_starter_art.py)
 
 
 def render(blender: Path, frames: Path) -> str:

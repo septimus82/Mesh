@@ -3,6 +3,10 @@
 Plan: `docs/plans/hd2d_online_investigation.md` §5 (M2-2). Base `75601584`. Engine and Studio import (opt-in 8-way
 facing) is M2-3, a later PR. No engine code changes here.
 
+**Recoloured on 2026-12-24.** The character's nine colours were first read off a PixelLab picture ("PixelLab" below).
+They are now those of Mesh's own starter characters (`tooling/make_starter_art.py`). Shape, frames, layout and sidecar
+are unchanged. The sheet, the two pictures here and the first, third and fourth hashes below were made again.
+
 ## Pipeline
 
 1. `tooling/hd2d_assets/build_character.py` runs in headless Blender. It builds one low-poly villager, 1.4 m tall,
@@ -46,15 +50,15 @@ Then it assembles the sheet. `--frames DIR` assembles frames that were already r
 
 ## Reproducibility
 
-The full pipeline ran **three times** into scratch folders. All three runs gave byte-identical outputs, and those
-match the committed files.
+The full pipeline ran **three times** into scratch folders (twice more for the new colours). All runs gave
+byte-identical outputs, and those match the committed files.
 
 | File | SHA-256 |
 |---|---|
-| `character_8dir.png` | `5c0ad71fa732fa9eae13eedbfa4cb46674007a940512301b975a8a4ce4d3a091` |
+| `character_8dir.png` | `0df5de5dbf7b34365abae7045522c89c53af63d114aba98277b1c8b8ed9800f5` |
 | `character_8dir.json` | `4d1a33abbc7d957f24727a6099429c6040b2458c207ae909c1e16f6f9ca99751` |
-| `contact_sheet.png` | `9b41ec52a8206b4e889f5b0653c1baec77f6cb7987c29602279ba4e8b7a101c5` |
-| `walk_8_facings.gif` | `9917b7b06a032bef0d82305674deccdede1134f793713c2085dd9b4e8126bd74` |
+| `contact_sheet.png` | `a4ba001de25e9015556b143d34b865add7a61cdf086311db720dfca8caded16d` |
+| `walk_8_facings.gif` | `093704173e1c407bfd909daec9d526ebe85d6d200281a3d949353199b4165960` |
 
 **One Blender non-determinism, handled.** Blender's own frame PNGs differ between runs as files. Their pixels are
 identical: 80 of 80 frames compared. The difference is the metadata Blender writes into each PNG:
@@ -105,8 +109,8 @@ active, USD credits 0.0) and 4999 of 5000 after (USD credits 0.0). Both balances
   the repository, in a scratch path, with an approved budget of 10 and agent `character` capped at 10. The
   generation is `settled` with `used` = 1 and no overrun.
 - **What it was used for:** colour values only. Nine sRGB values were picked from the reference: skin, hair, eyes,
-  tunic, belt, trousers, boots, satchel and the outline. They are the `PALETTE` in `build_character.py` and the
-  `OUTLINE` in `character_sheet.py`.
+  tunic, belt, trousers, boots, satchel and the outline. They were the `PALETTE` in `build_character.py` and the
+  `OUTLINE` in `character_sheet.py` until 2026-12-24.
 - **What was not shipped:** no PixelLab pixels are in the sheet, the evidence or the repository. That follows
   `docs/asset_licensing.md` (no AI-generated asset ships until its open requirements are settled). The reference
   image stays outside the repository.
