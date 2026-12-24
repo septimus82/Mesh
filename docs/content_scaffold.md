@@ -21,6 +21,8 @@ Options:
 - `docs/episode_02_ep02.md`
 - `tests/test_episode_02_ep02_integration.py`
 
+In this repository, add a line for the new page to [README.md](README.md): `tests/test_readme_claims.py` fails until it is there.
+
 And deterministic registry updates:
 - `assets/data/events.json`
 - `assets/data/quests.json`
