@@ -684,7 +684,7 @@ The Prefab Palette (toggled with **P**) reads from `assets/prefabs.json`. Each e
         "sprite": "assets/sprites/crate.png",
         "layer": "entities",
         "solid": true,
-        "behaviours": ["hitbox"]
+        "behaviours": ["Hitbox"]
     }
 }
 ```

@@ -104,13 +104,16 @@ With `--ai-safe`, each of these is refused before anything is written:
 
 *   `create_scene`: Create a new scene from a template.
 *   `add_npc`: Add an NPC to a scene.
+*   `add_npc_dialogue`: Give an NPC its lines.
 *   `add_transition`: Add a transition trigger.
-*   `add_puzzle`: Add a puzzle element.
-*   `add_quest`: Define a new quest.
+*   `add_puzzle_switch_door`: Add a switch that opens a door.
+*   `create_quest`: Define a new quest.
 
-See `docs/plan_ai_schema.json` for details.
+See `docs/plan_ai_schema.json` for their arguments.
 
 ## Examples
+
+Each lists the files it changes in `touches`, so that `--ai-safe` accepts it.
 
 ### Example 1: Add a Vendor to a Hub
 
@@ -119,17 +122,18 @@ See `docs/plan_ai_schema.json` for details.
   "wizard": "ai-generated",
   "version": 1,
   "inputs": {
-    "prompt": "Add a vendor to the hub"
+    "prompt": "Add a vendor to the hub",
+    "meta": {"touches": ["scenes/hub_town.json"]}
   },
   "actions": [
     {
       "type": "add_npc",
       "args": {
-        "scene": "scenes/hub_town.json",
-        "npc_id": "market_vendor",
-        "prefab_id": "npc_merchant",
-        "x": 15,
-        "y": 20
+        "scene_path": "scenes/hub_town.json",
+        "role": "merchant",
+        "name": "Market Vendor",
+        "x": 240,
+        "y": 320
       },
       "description": "Add the market vendor"
     }
@@ -137,35 +141,41 @@ See `docs/plan_ai_schema.json` for details.
 }
 ```
 
-### Example 2: Add a Puzzle and Transition to a Dungeon
+### Example 2: Add a Puzzle and a New Floor to a Dungeon
 
 ```json
 {
   "wizard": "ai-generated",
   "version": 1,
   "inputs": {
-    "prompt": "Add puzzle and transition to dungeon"
+    "prompt": "Add a puzzle and a new floor to the dungeon",
+    "meta": {"touches": ["scenes/dungeon_entrance.json", "scenes/dungeon_floor1.json"]}
   },
   "actions": [
     {
-      "type": "add_puzzle",
+      "type": "create_scene",
       "args": {
-        "scene": "scenes/dungeon_entrance.json",
-        "puzzle_type": "lever_gate",
-        "x": 40,
-        "y": 10
+        "path": "scenes/dungeon_floor1.json",
+        "template": "dungeon"
       },
-      "description": "Add a lever puzzle to open the gate"
+      "description": "Create the next floor"
+    },
+    {
+      "type": "add_puzzle_switch_door",
+      "args": {
+        "scene_path": "scenes/dungeon_entrance.json",
+        "switch": {"x": 320, "y": 160},
+        "door": {"x": 640, "y": 160}
+      },
+      "description": "Add a switch that opens the gate"
     },
     {
       "type": "add_transition",
       "args": {
-        "scene": "scenes/dungeon_entrance.json",
+        "scene_path": "scenes/dungeon_entrance.json",
         "target_scene": "scenes/dungeon_floor1.json",
-        "x": 42,
-        "y": 10,
-        "width": 2,
-        "height": 2
+        "x": 672,
+        "y": 160
       },
       "description": "Add transition to the next floor"
     }
