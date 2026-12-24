@@ -60,6 +60,7 @@ def test_cli_replays_run_supports_campaign_mode_case(tmp_path: Path) -> None:
             str(out_dir),
             "--seed",
             "123",
+            "--budgets-only-on", "none",  # campaign mode and the golden only: speed is judged by CI's replays job
             "--quiet",
         ]
     )
