@@ -18,7 +18,13 @@ The `mcp` SDK is an *optional* dependency — the engine never requires it:
 pip install -e .[mcp]
 ```
 
-Both `mcp` 1.x and 2.x work (2.x renamed `FastMCP` to `MCPServer`; the server takes either).
+Mesh needs `mcp` 1.21.1 or newer; 2.x works too (it renamed `FastMCP` to `MCPServer`; the server takes either). Older
+versions don't load beside a current `pydantic`. CI starts the server, lists its tools and calls one on the oldest
+allowed version and on the newest.
+
+If the server can't start, it says why on stderr (Claude Desktop keeps that in its log), and `mesh mcp install` and
+`mesh mcp config` say the same: either the package is not installed, or it is installed but won't load, with the error
+and the command that repairs it.
 
 ## Quickstart
 
@@ -32,7 +38,8 @@ configuration.
 
 `mesh mcp install` writes the Claude Desktop config for the current project. It
 backs up any existing config to `claude_desktop_config.json.bak`, preserves other
-servers, and overwrites only the `mcpServers.mesh` entry.
+servers, and overwrites only the `mcpServers.mesh` entry. If the `mcp` package is missing or broken, it still writes
+the config, and says that the server can't start until you run the command it prints.
 
 ## Editing a project together with Mesh Studio
 

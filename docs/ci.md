@@ -53,7 +53,9 @@ the same way by its own `tests` fan-in, with that plan and count.
   test that didn't pass; and a JUnit report that is missing or disagrees with its record. Test ids that embed the
   checkout's path are written `<repo>`; a module skipped at collection is reported by both shards and counted once.
 - **The suite's MCP test (#649).** Both Linux shards install `.[mcp]` and set `MESH_REQUIRE_MCP=1`, so the real
-  FastMCP server build fails, never skips, in whichever shard holds it.
+  FastMCP server build fails, never skips, in whichever shard holds it. The suite's round trip (tests/test_mcp_sdk.py:
+  start the server, list its tools, call one) runs there on the newest SDK; Linux's shard 1 then installs the oldest
+  allowed one and runs it again (TD5 A4).
 - **Lane floors (#648).** Both OSes' checks pass `--min-selected` with the default suite's floor
   (`tooling/ci_shards.py` `DEFAULT_MIN_SELECTED`), and refuse a suite that collects fewer tests: a conftest, marker or
   collection change that drops most of the suite turns CI red instead of green. Extended's gpu fan-ins do the same

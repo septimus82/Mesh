@@ -29,8 +29,9 @@ dev = [
 # Optional: enables the Mesh MCP server (engine.mcp_server) so MCP-capable
 # AI clients can drive the engine. The engine never hard-requires this; the
 # server module imports it behind a guard. Install with: pip install -e .[mcp]
+# The range is also SDK_REQUIREMENT in engine/mcp_server/server.py, and CI runs its oldest version (tests/test_mcp_sdk.py).
 mcp = [
-    "mcp>=1.0",
+    "mcp>=1.21.1",
 ]
 # Optional: enables the native in-editor Claude chatbox. The engine imports it
 # behind a guard and keeps editor startup safe without this extra. Install with:

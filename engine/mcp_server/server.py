@@ -15,6 +15,7 @@ and point any MCP client (Claude Desktop/Code/Cursor) at that command.
 from __future__ import annotations
 
 import importlib
+import importlib.metadata
 import os
 import sys
 from collections.abc import AsyncIterator, Iterator
@@ -23,16 +24,34 @@ from typing import Any
 
 from engine.mcp_server import tools
 
-HAS_MCP = False
-FastMCP: Any = None
-# The optional SDK: mcp 1.x has FastMCP; 2.x renamed it MCPServer (tool(), resource() and run() are unchanged).
-for _module, _name in (("mcp.server.fastmcp", "FastMCP"), ("mcp.server.mcpserver", "MCPServer")):
-    try:  # pragma: no cover - exercised only when the optional SDK is installed
-        FastMCP = getattr(importlib.import_module(_module), _name)
-        HAS_MCP = True
-        break
-    except (ImportError, AttributeError):  # pragma: no cover - the import-guard path
-        continue
+SDK_REQUIREMENT = "mcp>=1.21.1"  # pyproject.toml's `mcp` extra; the oldest version that loads beside a current pydantic
+
+
+def load_sdk() -> tuple[Any, str]:
+    """The optional SDK's server class and "", or None and what is wrong and what to do about it: the one place that
+    decides, for the server and `mesh mcp`."""
+    reason: Exception | None = None
+    # mcp 1.x has FastMCP; 2.x renamed it MCPServer (tool(), resource() and run() are unchanged).
+    for _module, _name in (("mcp.server.fastmcp", "FastMCP"), ("mcp.server.mcpserver", "MCPServer")):
+        try:
+            return getattr(importlib.import_module(_module), _name), ""
+        except Exception as exc:  # (a package that doesn't fit the ones beside it fails with any error)
+            # The path a version doesn't have says nothing; the error inside the one it has does.
+            if reason is None or getattr(reason, "name", None) == "mcp.server.fastmcp":
+                reason = exc
+    where = f"(with the Python that runs Mesh: {sys.executable})"
+    try:
+        version = importlib.metadata.version("mcp")
+    except importlib.metadata.PackageNotFoundError:
+        return None, f"The 'mcp' package is not installed. To install it, run: python -m pip install \"{SDK_REQUIREMENT}\" {where}"
+    error = f"{type(reason).__name__}: {reason}".splitlines()[0].rstrip(".")
+    return None, (f"The 'mcp' package is installed (version {version}) but won't load, because of this error: {error}. "
+                  f"Mesh needs version {SDK_REQUIREMENT.removeprefix('mcp>=')} or newer, and working. To repair it, run: "
+                  f"python -m pip install --upgrade --force-reinstall \"{SDK_REQUIREMENT}\" {where}")
+
+
+FastMCP, SDK_PROBLEM = load_sdk()
+HAS_MCP = FastMCP is not None
 
 
 SERVER_NAME = "mesh"
@@ -64,12 +83,10 @@ async def _prints_go_to_stderr(_server: Any) -> AsyncIterator[dict[str, Any]]:
 def build_server(lifespan: Any = None) -> Any:
     """Construct the FastMCP server with all Mesh tools and resources.
 
-    Raises :class:`RuntimeError` if the optional ``mcp`` SDK is not installed.
+    Raises :class:`RuntimeError` if the optional ``mcp`` SDK is not installed or won't load.
     """
     if not HAS_MCP or FastMCP is None:
-        raise RuntimeError(
-            "The 'mcp' SDK is not installed. Install it with: pip install mcp"
-        )
+        raise RuntimeError(f"The Mesh MCP server can't start without the 'mcp' package. {SDK_PROBLEM}")
 
     server = FastMCP(SERVER_NAME, lifespan=lifespan)
 
@@ -130,6 +147,8 @@ def build_server(lifespan: Any = None) -> Any:
 
 def main() -> None:
     """Build the server and serve it over stdio. Stdout carries the protocol and nothing else."""
+    if not HAS_MCP:
+        sys.exit(f"[Mesh][MCP] The server can't start. {SDK_PROBLEM}")  # (on stderr, which a client keeps in its log)
     server = build_server(lifespan=_prints_go_to_stderr)
     with _stdout_for_the_protocol():
         server.run()

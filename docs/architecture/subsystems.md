@@ -767,6 +767,9 @@ row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
   overlay, no `engine.ui` (TD4-L-b4). A behaviour that draws takes `UIElement` from `engine.ui_element`.
 - **Stdout is the protocol.** `engine.mcp_server.server.main` keeps it for the SDK and sends everything else (a tool's
   `print`, native code, a child process) to stderr.
+- **The optional `mcp` package:** `engine.mcp_server.server.load_sdk` alone decides whether it is missing, broken or fine,
+  and words both messages; the server and `mesh mcp install` / `config` show its `SDK_PROBLEM`. Oldest allowed version:
+  `SDK_REQUIREMENT`, the same as pyproject.toml's `mcp` extra and ci.yml's round trip (tests/test_mcp_sdk.py).
 
 ## Public API for games (`public_api`)
 
