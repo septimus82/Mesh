@@ -1589,8 +1589,8 @@ def _apply_rule_f(
     Measured with the committed advisory model on 24 current-code CI runs per OS (#400): failing runs 12 -> 9 (Linux:
     the model sees the fast tier's growth as slow) and 13 -> 2 (Windows); an isolated pytest-fast x1.25 slowdown is
     caught in 21/24 Linux runs but only 9/24 on Windows, where detection is reliable only from about x1.5 (22/24).
-    Gradual growth is seen only by the rolling check (ci_timing_analysis.py --rolling, a report-only CI job on
-    integration pushes), not by any per-run rule.
+    Gradual growth is seen only by the rolling check (ci_timing_analysis.py --rolling, run by hand: docs/ci.md), not by
+    any per-run rule.
     """
     raw_offenders = budget_payload.get("offenders")
     offender_rows = [o for o in raw_offenders if isinstance(o, dict)] if isinstance(raw_offenders, list) else []

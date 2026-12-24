@@ -8,8 +8,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A pushed commit (a merge) gets a group of its own, so a later push neither cancels nor replaces its run (TD5 A2). A new
+# push to a pull request still cancels that request's older run, and a manual run the branch's older manual one.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # #422: a pull request from the integration branch itself (#344, into main) whose tested tree is the push-tested head's
@@ -350,7 +352,6 @@ jobs:
     if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     permissions:
       contents: read
-      pull-requests: write
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -481,7 +482,6 @@ jobs:
             mode = "none"
 
           summary_lines: list[str] = []
-          comment_lines: list[str] = []
           if mode == "delta":
             summary_lines.append("## Mesh CI baseline diff")
             summary_lines.append("")
@@ -495,23 +495,8 @@ jobs:
               current = item.get("current", "?")
               summary_lines.append(f"- `{field}`: `{base}` -> `{current}`")
 
-            comment_lines.append("<!-- mesh-baseline-diff -->")
-            comment_lines.append("## Mesh baseline diff (CI)")
-            comment_lines.append("")
-            comment_lines.append(f"No regressions. Improvements: {improvements}, Changed: {changed}, Informational: {informational}")
-            comment_lines.append("")
-            comment_lines.append("Top changes:")
-            comment_lines.append("")
-            for item in items[:10]:
-              field = str(item.get("field", "?"))
-              base = item.get("base", "?")
-              current = item.get("current", "?")
-              comment_lines.append(f"- `{field}`: `{base}` -> `{current}`")
-
           summary_path = Path("artifacts/baseline_diff_summary.md")
-          comment_path = Path("artifacts/baseline_diff_comment.md")
           summary_path.write_text("\n".join(summary_lines).rstrip() + ("\n" if summary_lines else ""), encoding="utf-8")
-          comment_path.write_text("\n".join(comment_lines).rstrip() + ("\n" if comment_lines else ""), encoding="utf-8")
 
           output_path = Path(os.environ["GITHUB_OUTPUT"])
           with output_path.open("a", encoding="utf-8") as fh:
@@ -527,34 +512,6 @@ jobs:
         shell: bash
         run: |
           cat artifacts/baseline_diff_summary.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Find existing baseline diff comment
-        id: find_baseline_diff_comment
-        if: always() && github.event_name == 'pull_request' && runner.os != 'Windows'
-        continue-on-error: true
-        uses: peter-evans/find-comment@v3
-        with:
-          issue-number: ${{ github.event.pull_request.number }}
-          comment-author: "github-actions[bot]"
-          body-includes: "<!-- mesh-baseline-diff -->"
-
-      - name: Upsert baseline diff PR comment
-        if: always() && github.event_name == 'pull_request' && runner.os != 'Windows' && steps.baseline_diff_insights.outputs.mode == 'delta'
-        continue-on-error: true
-        uses: peter-evans/create-or-update-comment@v4
-        with:
-          issue-number: ${{ github.event.pull_request.number }}
-          comment-id: ${{ steps.find_baseline_diff_comment.outputs.comment-id }}
-          edit-mode: replace
-          body-path: artifacts/baseline_diff_comment.md
-
-      - name: Delete baseline diff PR comment when no diffs
-        if: always() && github.event_name == 'pull_request' && runner.os != 'Windows' && steps.baseline_diff_insights.outputs.mode == 'none' && steps.find_baseline_diff_comment.outputs.comment-id != ''
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api -X DELETE "repos/${{ github.repository }}/issues/comments/${{ steps.find_baseline_diff_comment.outputs.comment-id }}"
 
       - name: Release notes to Step Summary (Linux)
         if: always() && runner.os != 'Windows'
@@ -928,39 +885,6 @@ jobs:
       - name: The shards together ran the whole suite, each test once
         if: always()  # (also when the download failed: then it refuses, red)
         run: python3 tooling/ci_shards.py check shard-records --plan ${{ matrix.plan }} --shards ${{ matrix.shards }} --min-selected 17400 --commit "${{ github.sha }}"
-
-  timing-rolling:
-    # Report-only (#373, #400): the integration branch's recent CI timings against the committed advisory model, so a
-    # gradual slowdown no per-run rule can see stays visible. Never fails: the job summary, and a warning on a finding.
-    name: timing rolling check (report only)
-    if: github.event_name == 'push' && github.ref_name == 'redesign/visual-editor'
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Collect recent CI timings
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python tooling/ci_timing_collect.py --branch redesign/visual-editor --runs 30 --out ci_timing
-
-      - name: Rolling check
-        run: |
-          python tooling/ci_timing_analysis.py --index ci_timing/index.json --durations-dir ci_timing/durations --write-data ci_timing/data.json
-          python tooling/ci_timing_analysis.py --data ci_timing/data.json --model tooling/metrics/verify_step_speed_model.json --rolling 24 | tee rolling.md
-          cat rolling.md >> "$GITHUB_STEP_SUMMARY"
-          if grep -q "PERSISTENT REGRESSION" rolling.md; then
-            echo "::warning title=CI timing::persistent slowdown against the advisory model (job summary; #373)"
-          fi
 
   ship:
     name: ship (release branches)
