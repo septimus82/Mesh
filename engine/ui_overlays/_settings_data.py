@@ -113,4 +113,7 @@ class SettingsMenu(UIElement):
 
     def _save_runtime_settings(self) -> None:
         saved = save_runtime_settings(getattr(self.window, "runtime_settings_path", None), self._runtime_settings())
-        (toast_settings_saved if saved else toast_settings_not_saved)(self.window)
+        if saved:
+            toast_settings_saved(self.window)
+        else:
+            toast_settings_not_saved(self.window)
