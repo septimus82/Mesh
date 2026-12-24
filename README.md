@@ -1,336 +1,160 @@
-# Mesh Engine
+# Mesh
 
-Mesh is a 2D Arcade game engine with an embedded editor, data-driven content, and AI-first authoring tools. It is built around JSON scenes, content packs, prefabs, worlds, behaviours, and a verification pipeline that keeps runtime, editor, and tooling changes shippable.
+Mesh is an engine and an editor for making games, written in Python. You can build flat 2D games, and HD-2D games: 3D
+rooms with pixel-art characters walking through them.
 
-## Quickstart
+| 2D | HD-2D (preview) |
+|---|---|
+| ![A small village from above: a house, paths, a pond and trees](assets/templates/adventure.png) | ![A 3D village street with stairs, stalls, lamps and shadows, and a pixel-art hero](assets/templates/hd2d_rpg.png) |
 
-1. **Requirements:** Python 3.11 or newer.
-2. **Install** (this gives you the `mesh` command):
+*The first rooms of two of the starter projects.*
 
-   ```
-   git clone https://github.com/septimus82/Mesh.git
+- **Mesh Studio** is the editor. You build rooms, place objects, write conversations, set lights, weather and sound, and
+  play the room you are working on.
+- **Common game parts are there already:** walking, talking, doors, quests, items, combat, menus and saves.
+  [What Mesh can do](docs/capabilities.md) lists them, with their limits.
+- **An AI assistant can work with you.** It can read your rooms and suggest changes. While Mesh Studio is open, nothing
+  changes until you accept it.
+- **A game can be exported** to a folder that runs without Mesh Studio. It still needs Python: Mesh makes no `.exe`.
+
+## Status
+
+- Mesh is under active development. The version is 0.5.0 and **there is no release yet**, so things can still change.
+- HD-2D is a preview: it works and is tested, but parts of it are experimental.
+- Windows is used and tested the most. The tests also run on Linux (Ubuntu). macOS is not tested.
+
+## Licence
+
+**No licence has been granted for Mesh yet.** You can read the code here, but beyond what GitHub's own terms allow,
+there is no permission to use, copy or distribute Mesh, or games made with it. If you would like to, please ask first:
+[open an issue](https://github.com/septimus82/Mesh/issues). The steps below show how Mesh is set up and run; they don't
+change this.
+
+A few files in this repository were made by others and keep their own licences: see [assets/NOTICE.md](assets/NOTICE.md).
+
+## Quickstart (Windows)
+
+1. **What you need:** [Git](https://git-scm.com/downloads), and [Python](https://www.python.org/downloads/) 3.13, 3.12 or
+   3.11 with its `py` launcher. The automatic tests run on 3.11. The Windows launcher below picks 3.13 first.
+2. **Install Mesh.** Open the **Command Prompt** (PowerShell may refuse the `activate` line) in the folder where you keep
+   your projects:
+
+   ```bat
+   git clone --depth 1 https://github.com/septimus82/Mesh.git
    cd Mesh
-   pip install -e .
+   py -3.13 -m venv .venv
+   .venv\Scripts\activate
+   python -m pip install -e .
+   cd ..
    ```
 
+   `--depth 1` leaves out the project's long history: about 120 MB to download instead of 640 MB. With another Python,
+   change `3.13`.
+   Every new Command Prompt needs the `activate` line once before `mesh` works: `Mesh\.venv\Scripts\activate` from the
+   folder you are in now.
 3. **Make a game and play it:**
 
-   ```
+   ```bat
    mesh new my_game
    cd my_game
    mesh play
    ```
 
-   Walk with WASD and press E next to the Guide to talk.
-4. **Edit it:** run `mesh edit` in the same folder to open Mesh Studio: click an object to edit it, right-click for actions, and press **F4** (or the Play button) to play-test the room you are editing, then F4 again to stop. Save with Ctrl+S.
-5. **Optional, connect an AI assistant:** `mesh mcp install` sets Mesh up in Claude Desktop (`mesh mcp config` prints a snippet for other MCP clients). Your assistant can then inspect, edit and validate your project's scenes for you.
+   Walk with WASD, press E next to the Guide to talk, and press Esc for the menu.
+4. **Edit it:** close the game and open Mesh Studio, in the same folder:
 
-`mesh --help` lists the getting-started commands; `mesh --help-all` lists everything.
+   ```bat
+   mesh edit
+   ```
 
-## Layout
+   Click an object to edit it, right-click for more actions. Press **F4** (or the Play button) to play the room, and F4
+   again to stop. Save with Ctrl+S.
+5. **Export it:**
 
-```
-Mesh/
-|-- main.py
-|-- mesh_cli.py
-|-- mesh.bat
-|-- config.json
-|-- engine/
-|-- mesh_cli/
-|-- assets/
-|-- packs/
-|-- scenes/
-|-- worlds/
-|-- replays/
-|-- jobs/
-|-- plans/
-|-- presets/
-|-- locales/
-|-- examples/
-|-- tools/
-|-- tooling/
-|-- tests/
-`-- docs/
-```
-## Editor & Tooling
+   ```bat
+   mesh export build
+   cd dist\bundle
+   python main.py
+   ```
 
-The engine includes an embedded editor with robust refactoring capabilities:
+   `dist\bundle` is the whole game. To run it, a computer needs Python and three packages: `arcade`, `pillow` and
+   `jsonschema`. Read [Licence](#licence) before you share it.
 
--   **Project Explorer**: File management with direct asset manipulation.
--   **Safe Refactoring**: Rename, Move, and Delete operations automatically update references across all loaded scenes and assets.
--   **Safe Delete**: Checks for incoming references before deletion.
--   **Two-Phase Commit**: Preview changes in a modal dialog before applying them to the filesystem (`Del`, `F6`, `Enter` in rename).
-## Architecture
+**Other starting points.** Go back to the folder that holds `my_game` first. `mesh new my_village --template hd2d_rpg`
+makes the 3D village ([its guide](docs/hd2d_preview.md)), `--template adventure` the 2D village, and `--template blank` an
+empty map. `mesh --help` lists the first commands, `mesh --help-all` all of them.
 
-The engine uses a component-based architecture where `GameWindow` acts as a Facade, delegating responsibilities to specialized controllers:
+**Without a terminal:** double-click `Mesh Engine.bat` in the Mesh folder. It opens a window where you make or open a
+game. It uses the Python you installed, not the `.venv` from step 2; if a package is missing there, it says which, and
+what to type.
 
-- **GameWindow**: Main entry point and service container.
-- **SceneController**: Manages entities, layers, and physics/collisions.
-- **CameraController**: Handles camera movement, zoom, shake, and bounds.
-- **UIController**: Manages UI overlays (Inventory, Quest Log, Dialogue).
-- **GameStateController**: Manages global state (flags, counters, values).
-- **InputController**: Handles keyboard and mouse input.
-- **ConsoleController**: Manages the developer console.
-- **SaveManager**: Handles saving and loading of game state.
-- **Content packs, prefabs, and worlds**: Data lives in root assets plus pack folders, with prefabs and worlds providing reusable scene building blocks.
-- **Behaviour registry**: Built-in behaviours register through `engine.behaviours` and are attached to entities by name through scene/prefab `behaviours` and `behaviour_config` data.
-- **Verify-all gate**: `python -m mesh_cli verify-all --artifacts artifacts` runs the canonical local/CI validation pipeline, including pytest, type/lint gates, runtime smoke, content audits, and packaging checks.
-- **EditorController**: Editor-mode facade that delegates to focused sub-controllers
-  (panels/providers/session/dock/unsaved-changes confirm). Modal visibility is owned by
-  `EditorPanelsController` for deterministic UI state.
-- **Editor database controllers**: Item, prefab, quest, and dialogue editors use split controller/model/overlay surfaces so mutation, rendering, and validation stay testable.
-- **EditorDockController**: Owns dock tabs, sizing/collapse, and focus sync for
-  panel visibility; UI/layout/tooltips read widths via `editor_dock_query`.
-- **Dock width policy**: runtime/editor code should not read `left_dock_width` /
-  `right_dock_width` directly; use `editor_dock_query` helpers.
-- **Tooltip policy**: editor tooltips must use `editor_dock_query` for dock widths
-  (ratcheted by contract tests).
-- **Test policy**: tests should use `tests/_dock_stub.py` for dock widths; direct
-  `left/right_dock_width` usage is ratcheted.
-- **Hover policy**: hover dock-tab reads are centralized in
-  `editor_hover_dock_tab_query` (ratcheted).
-- **Hover fields policy**: splitter/inspector/entity hover fields are read via
-  `editor_hover_query` (ratcheted).
-- **Menu hover policy**: menu/context hover reads are centralized in
-  `editor_menu_hover_query` (ratcheted).
-- **EditorHistoryController**: Manages undo history state, filtering, and input handling,
-  keeping history UI logic out of EditorController.
+### On Linux
 
-## Scene format
+Only the installation differs; then go on with step 3 (and write `dist/bundle` in step 5):
 
-Scenes are JSON documents with explicit versioning, settings, layers, and entities. Example (`scenes/test_scene.json`):
-
-```json
-{
-    "name": "Test Scene",
-    "version": 1,
-    "description": "A simple test scene with a few entities",
-    "settings": {
-        "background_color": "dark_blue_gray",
-        "world_width": 1600,
-        "world_height": 900
-    },
-    "layers": [
-        { "name": "background" },
-        { "name": "entities" },
-        { "name": "foreground" }
-    ],
-    "entities": [
-        {
-            "name": "Player",
-            "x": 400,
-            "y": 300,
-            "sprite": "assets/placeholder.png",
-            "scale": 1.0,
-            "layer": "entities",
-            "behaviours": ["PlayerController", "Animator"],
-            "patrol_points": [{"x": 200, "y": 300}, {"x": 600, "y": 300}],
-            "follow_target": "Player",
-            "animations": {
-                "idle": ["assets/player_idle_1.png", "assets/player_idle_2.png"],
-                "walk": ["assets/player_walk_1.png", "assets/player_walk_2.png"]
-            },
-            "animation_state": "idle",
-            "trigger_radius": 80,
-            "trigger_target": "Player",
-            "on_trigger": "SomeCustomEvent"
-        }
-    ]
-}
+```bash
+git clone --depth 1 https://github.com/septimus82/Mesh.git
+cd Mesh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+cd ..
 ```
 
-### Scene settings
+The automatic tests install Mesh, make projects and run games on Ubuntu, on a virtual screen.
 
-- `version`: Schema version for future migrations.
-- `settings.background_color`: Name of an `arcade.color` constant (case-insensitive, underscores). Defaults to `dark_blue_gray`.
-- `settings.world_width` / `settings.world_height`: Optional world bounds. When provided, the camera will be clamped within these limits; otherwise it moves freely.
-- `settings.camera`: Advanced camera tuning (lerp speed, padding, zoom defaults, optional bounds, and trigger areas).
-- `settings.render_sort_mode`: HD-2D render ordering mode (`"y_sort"` or `"explicit_z"`). See [docs/mesh_scene_spec.md](docs/mesh_scene_spec.md) for details.
+## Connect an AI assistant
 
-### HD-2D Rendering
+This needs one more package. In the Mesh folder, with the `.venv` active:
 
-The engine supports HD-2D style rendering with:
-
-- **Deterministic entity sorting** via `render_layer` and `depth_z` fields on entities.
-- **Parallax background planes** (`background_planes`) for layered depth.
-- **Sprite drop shadows** that scale with depth (nearer = larger/darker).
-- **Depth-based sprite tinting** for atmospheric depth shading (farther = darker/blue-shifted).
-- **Faux sprite outlines** (rim light) for readability when enabled.
-- **Two sort modes**: `y_sort` (classic top-down) and `explicit_z` (manual depth control).
-
-Press `F3` in-game to toggle the debug HUD (the room, the player's position, recent events). `Shift+F3` toggles debug
-mode, with its FPS/camera overlay; `Ctrl+F3` toggles the editor's palette mode.
-
-### Layers
-
-Layers are declared up front and mapped to `arcade.SpriteList` instances inside the engine (`background`, `entities`, `foreground`). Entities select a layer via `layer`; unknown layers are auto-created (with a warning) which keeps the format flexible.
-
-### Entities & behaviours
-
-- Required: `x`, `y` coordinates.
-- Optional: `sprite`, `scale`, `rotation`, `layer`, `behaviours` (list of strings).
-- Optional data helpers for behaviours (all default safely):
-    - `patrol_points`, `patrol_speed`
-    - `follow_target`, `follow_speed`
-    - `animations`, `animation_state`, `animation_frame_rate`
-    - `trigger_radius`, `trigger_target`, `on_trigger`
-- Behaviours are implemented via `engine/behaviours`. Built-ins include `PlayerController`, `CameraFollow`, `Patrol`, `FollowTarget`, `Animator`, and `TriggerZone`. Unknown behaviour names emit a warning but won't crash the scene.
-
-## Running the engine
-
-```powershell
-python -m pip install arcade pillow
-python .\tooling\create_placeholder.py   # creates assets/placeholder.png (optional)
-python .\main.py
+```bat
+python -m pip install -e ".[mcp]"
 ```
 
-On boot, the engine loads `main_menu_scene` if it is set in `config.json`; otherwise it loads `start_scene`. The current config starts in `packs/core_regions/scenes/Ridge Outpost_hub.json`.
+Then, in your game's folder, `mesh mcp install` adds Mesh to Claude Desktop, and `mesh mcp config` prints the settings
+for other assistants that support MCP. What the assistant can do is in [docs/mcp_server.md](docs/mcp_server.md).
 
-The window should display the configured start scene, the player sprite can be moved with WASD, and the camera follows the player (clamped to the scene's world bounds when defined). Press `F3` to toggle the debug HUD, and `Shift+F3` to toggle debug mode and its FPS/camera overlay.
+## If something goes wrong
 
-## Save & Load System
+Run `mesh doctor` in your game's folder: it checks the project and names what is wrong. To report a bug,
+[open an issue](https://github.com/septimus82/Mesh/issues) with:
 
-- **Save**: Open the console (`F1`) and type `save <slot>` (e.g., `save 1`). This creates a snapshot of the current scene, player position, and global game state in `saves/slot_<slot>.json`.
-- **Load**: Type `load <slot>` (e.g., `load 1`) to restore the state.
-- **Main Menu**: If a main menu scene is configured, the "Load Game" option looks for `saves/slot_1.json`.
+- what you did, what you expected, and what happened instead;
+- everything `mesh doctor` printed. Its first line says which Mesh, Python and system you have;
+- the log. If you started from a terminal, that is the text in the terminal. Started any other way, it is a file in
+  `%APPDATA%\Mesh\logs` on Windows: `launcher.log`, `studio.log`, or `game-` and the name of the game's folder. The run
+  before is kept as `.previous.log`.
 
-## Quest & Journal quickstart
+Issues are public, and both can contain folder names, so read them through first.
 
-- Quest data lives in `assets/data/quests.json`. Each entry defines ordered stages, optional event triggers, and reward payloads that flip flags or increment counters.
-- `GameWindow.quest_manager` exposes helpers like `start_quest`, `set_stage`, `complete_stage`, and `get_state_snapshot` so behaviours can manipulate or inspect progress without touching the JSON file. See `docs/quests.md` for the full schema.
-- Press `Q` (the default `show_quests` action) to open the Quest Log overlay. It lists every quest plus the active objective text and an `X/Y objectives complete` counter.
-- Press `TAB` (the `show_inventory` action) to open the Inventory overlay. It renders `game_state.values.inventory` using `assets/data/items.json`, so you can verify pickup rewards or console tweaks without leaving the scene.
-- To try the demo, point `config.json.start_scene` at `scenes/door_field.json`, run `python main.py`, accept FieldWarden's errand, pick up the crate, and turn it in. The overlay, quest events, and reward hooks will update live as you progress.
+## Documentation
 
-## CLI Tools
-
-The `mesh` CLI provides tools for running the game, validating scenes, and generating content.
-
-```powershell
-# Run the game (defaults to config.start_scene)
-python mesh_cli.py play
-
-# Run a specific scene
-python mesh_cli.py play scenes/my_scene.json
-
-# Validate a scene file
-python mesh_cli.py validate scenes/my_scene.json
-
-# Create a new scene
-python mesh_cli.py new-scene level_2 --template topdown
-
-# Create a new behaviour
-python mesh_cli.py new-behaviour MyCustomBehaviour
-
-# Rebuild the project index
-python mesh_cli.py index
-
-# Regenerate the AI context bundle
-python mesh_cli.py ai-bundle
-```
-
-By default `index` scans the `scenes/` directory and writes `mesh_index.json` in the repository root. The in-game console also exposes `index [output] [scenes]` so you can rebuild the index without leaving the runtime.
+| | |
+|---|---|
+| [docs/capabilities.md](docs/capabilities.md) | Everything Mesh can do, one line each, and how to turn it on |
+| [docs/hd2d_preview.md](docs/hd2d_preview.md) | Working on an HD-2D game |
+| [docs/behaviours.md](docs/behaviours.md) | Every behaviour you can give an object, with its settings |
+| [docs/quests.md](docs/quests.md) | Quests and the quest log |
+| [docs/mesh_scene_spec.md](docs/mesh_scene_spec.md) | The room file format |
+| [docs/packaging.md](docs/packaging.md) | What an export contains, and where players' saves go |
+| [docs/user_guide.md](docs/user_guide.md) | Playing the sample game in this repository |
+| [docs/developer_guide.md](docs/developer_guide.md) | Working on Mesh itself |
 
 ## Contributing
 
-See [AGENT_RULES.md](AGENT_RULES.md) for non-negotiable rules and check instructions.
+There is no licence yet, so please open an issue and ask before you write code. Then:
 
-## Running tests
+- **Branch:** start from `redesign/visual-editor` and open your pull request against it. `main` is an old version.
+- **Read first:** [AGENT_RULES.md](AGENT_RULES.md), the rules every change follows, and
+  [docs/architecture/subsystems.md](docs/architecture/subsystems.md), which says where things live.
+- **Test what you changed.** In the Mesh folder:
 
-All JSON CLI commands guarantee stdout is machine-readable JSON; logs and incidental noise go to stderr (or are suppressed during execution).
+  ```bat
+  python -m pip install -e ".[dev]"
+  python -m pytest tests/test_project_scaffold_contract.py
+  ```
 
-```powershell
-python -m pip install -e ".[dev]"
-# When installed, `mesh` is available:
-mesh verify-all
-mesh verify-all --artifacts artifacts
-mesh verify-all --out-dir artifacts
-mesh verify-demo
-mesh verify-demo -- --maxfail=1
-mesh verify-replays
-
-# Fallback when console scripts aren't on PATH (repo checkout):
-python -m mesh_cli verify-all
-python -m mesh_cli verify-all --out-dir artifacts
-python -m mesh_cli verify-all --artifacts artifacts
-python -m mesh_cli verify-all -- --maxfail=1
-python -m mesh_cli verify-demo
-python -m mesh_cli verify-demo -- --maxfail=1
-python -m mesh_cli verify-replays
-
-`verify-all --artifacts artifacts` is the canonical CI-friendly mode: it always writes `artifacts/verify_all_summary.json`, and writes other artifacts only when their corresponding step succeeds (and indexing is enabled). If both `--out-dir` and `--artifacts` are provided, `--artifacts` is the canonical sink and indices are not duplicated.
-
-`verify-all` outputs a single deterministic JSON object with:
-- `ok`: overall success boolean
-- `steps`: ordered step results; each step includes `code`, `error` (empty on success), and `artifact` (path or null). Skipped steps use `code=2` and `error="skipped: previous step failed"`.
-- `artifacts`: the artifacts directory and the paths actually written (null when not written)
-
-## Running from any directory (installed wheel)
-
-If you installed the wheel and want to run CLI commands from outside the repo tree, set `MESH_REPO_ROOT` to the repo checkout path.
-
-Precedence (highest -> lowest): explicit `--config` / `--content-root` flags (when a command supports them), then `MESH_REPO_ROOT`, then repo-root discovery (walk up from `cwd` for `pyproject.toml` / `config.json`), then `cwd`.
-
-Examples:
-- `MESH_REPO_ROOT=/path/to/repo python -m mesh_cli verify-all --artifacts artifacts`
-- `MESH_REPO_ROOT=/path/to/repo python -m mesh_cli list-worlds --out artifacts/worlds_index.json`
-
-Windows (PowerShell):
-- `$env:MESH_REPO_ROOT = "D:\\path\\to\\repo"; python -m mesh_cli verify-all --artifacts artifacts`
-
-python -m pytest -q -W error
-
-# Deterministic replay suite (runs all scripts in replays/)
-mesh verify-replays
-python -m mesh_cli verify-replays
-
-# A smoke replay is included at replays/00_smoke_dump_state.json.
-# Add more scripts by dropping additional *.json files into replays/.
-
-# Deterministic debug snapshot (prints JSON or writes to a file)
-python -m mesh_cli dump-state --out state_dump.json
-
-# Deterministic replay runner (runs a JSON script and prints/finalizes state)
-python -m mesh_cli replay-script path/to/script.json --out final_state.json
-
-Replay scripts can optionally assert final state without writing pytest, via `expect_state` (partial match against the final `dump_state`).
-
-For larger expectation payloads, you can put expectations in a separate file using `expect_state_file`. If the path is relative, it is resolved relative to the replay script file.
-
-```json
-{
-    "steps": [
-        {"emit": "entered_zone", "zone_id": "ZoneOK"},
-        {"dump_state": true}
-    ],
-    "expect_state": {
-        "last_zone_id": "ZoneOK",
-        "gold": 0,
-        "active_quest_ids": []
-    }
-}
-```
-
-```json
-{
-    "steps": [
-        {"dump_state": true}
-    ],
-    "expect_state_file": "expected_state.json"
-}
-```
-
-Notes:
-- `expect_state` only supports `str`/`int`/`bool` and `list[str]` values.
-- `list[str]` uses exact list match (order + contents).
-```
-
-## Keymap overrides (editor)
-
-Create `keymap.json` in the project root to override editor shortcuts.
-The file format is a flat mapping of `action_id` -> `shortcut` string.
-Set a shortcut to `""` (empty) to unbind it.
-See `docs/keymap.example.json` for a starter template.
-The key-binding panel's "Apply & Save" writes the same file as a list of rows; the editor reads both.
-On editor init, unknown action ids and shortcut conflicts are logged once. So is a file the editor can't read, which it
-never writes over: "Apply & Save" then says what is wrong and in which line.
+- **The whole suite is long.** `python -m pytest` runs over 17,000 tests; our CI splits them over two or three machines
+  that each need about 13 minutes. You can leave that to CI, which runs them on Windows and Linux for each pull request.
+- **What your PC skips:** plain `pytest` leaves out the slowest tests, and skips those that draw in a real window. CI runs
+  these after a merge. [The developer guide](docs/developer_guide.md) says how to run them yourself.

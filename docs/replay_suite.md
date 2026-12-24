@@ -54,9 +54,9 @@ Safety behavior:
     "script": "replays/ep01.json",
     "golden": "replays/golden/ep01_golden.json",
     "budgets": {
-      "max_total_ms": 1200,
-      "max_tick_cpu_ms_p95": 10,
-      "max_tick_cpu_ms_max": 25
+      "max_total_ms": 1500,
+      "max_tick_cpu_ms_p95": 200,
+      "max_tick_cpu_ms_max": 250
     }
   }
 ]
