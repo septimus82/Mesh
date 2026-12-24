@@ -49,7 +49,8 @@ def test_an_exported_games_manifest_names_the_engines_commit_and_the_games(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from engine.project_scaffold import create_project
 
-    game, bundle = tmp_path / "game", tmp_path / "bundle"
+    game = tmp_path / "game"
+    bundle = game / "dist" / "bundle"  # (where ``mesh export build`` puts it: the export's own folder is no change)
     create_project(game, "Game", "blank")
     games_commit = _commit(game)
     monkeypatch.chdir(game)  # (as ``mesh export build`` is run)
@@ -81,10 +82,35 @@ def test_a_manifest_writes_unknown_for_a_wheels_engine_and_a_game_git_doesnt_hol
     for folder in (game, staging):
         folder.mkdir()
     monkeypatch.setattr(export_bundle, "_validate_staged", lambda *_args: None)
-    made_with = export_bundle._stage(export_bundle.ExportPlan(), game, staging, deterministic=True).provenance
+    made_with = export_bundle._stage(export_bundle.ExportPlan(), game, staging, tmp_path / "out", deterministic=True).provenance
     assert made_with is not None
     assert {k: v for k, v in made_with.items() if "git" in k} == {
         "git_commit": "unknown", "git_dirty": "unknown", "game_git_commit": "unknown", "game_git_dirty": "unknown"}
+
+
+@pytest.mark.integration
+def test_an_exports_own_folders_are_no_change_to_the_game_and_all_else_is(tmp_path: Path) -> None:
+    from engine.tooling import export_bundle
+
+    game, out, staging = tmp_path / "game", tmp_path / "game" / "dist" / "bundle", tmp_path / "staging"
+    for folder in (game, staging):
+        folder.mkdir()
+    (game / "config.json").write_text("{}", encoding="utf-8")
+    _commit(game)
+    # an export over an earlier one: that one, its two working folders and its journal
+    for path in (out / "main.py", *(p / "b" / "main.py" for p in export_bundle._staging_paths(out)),
+                 export_bundle._journal_path(out)):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+
+    def dirty() -> object:
+        made_with = export_bundle._stage(export_bundle.ExportPlan(), game, staging, out, deterministic=True).provenance
+        assert made_with is not None
+        return made_with["game_git_dirty"]
+
+    assert dirty() is False
+    (game / "dist" / "notes.txt").write_text("mine", encoding="utf-8")
+    assert dirty() is True
 
 
 # --------------------------------------------------------------------- the engine's own commit
@@ -103,7 +129,14 @@ def test_the_commit_is_read_as_git_says_it_without_running_git(tmp_path: Path, m
         assert vi.engine_state(tmp_path / "side", check_changes=False) == (second, "not checked")
     _git(root, "pack-refs", "--all")
     assert not list((root / ".git" / "refs" / "heads").iterdir())
+    # (as a submodule's .git says it: relative to its own folder, not the current one)
+    (tmp_path / "side" / ".git").unlink()  # (git hides it on Windows, and a hidden file can't be opened to write)
+    (tmp_path / "side" / ".git").write_text("gitdir: ../mesh/.git/worktrees/side\n", encoding="utf-8")
     assert vi.engine_state(root) == (first, "no") and vi.engine_state(tmp_path / "side") == (second, "no")
+    _git(root, "commit", "-q", "--allow-empty", "-m", "after pack-refs")  # (the packed entry of its branch is now old)
+    packed, first = first, _git(root, "rev-parse", "HEAD")
+    assert packed in (root / ".git" / "packed-refs").read_text(encoding="utf-8") and packed != first
+    assert vi.engine_state(root) == (first, "no")
     _git(root, "checkout", "-q", "--detach")
     (root / "engine" / "version.py").write_text('ENGINE_VERSION = "9"\n', encoding="utf-8")
     assert vi.engine_state(root) == (first, "yes")
@@ -138,6 +171,56 @@ def test_a_folder_its_repository_doesnt_track_has_no_commit(tmp_path: Path) -> N
     (tmp_path / "mine" / "config.json").write_text("{}", encoding="utf-8")
     assert vi.git_state(tmp_path / "kept") == (commit, False)  # (what lies beside it is not its change)
     assert vi.git_state(tmp_path / "mine") == (None, None) and vi.git_state(tmp_path) == (commit, True)
+    from mesh_cli import verify_reuse
+
+    assert verify_reuse.state(tmp_path)["git_commit"] == commit  # (the repository named, not the current folder's)
+
+
+@pytest.mark.integration
+def test_only_changes_that_can_end_up_in_a_build_are_the_engines(tmp_path: Path) -> None:
+    root = _engine(tmp_path / "mesh")
+    with (root / "pyproject.toml").open("a", encoding="utf-8") as handle:
+        handle.write('[tool.setuptools.data-files]\n"share/mesh-engine/assets" = ["assets/door.png"]\n')
+    for name in ("assets/door.png", "user_settings.json"):
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text("1", encoding="utf-8")
+    commit = _commit(root)
+    for name in ("NOTES.md", "mygame/config.json", "assets/sample.png", "user_settings.json"):
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text("mine", encoding="utf-8")
+    assert vi.engine_state(root) == (commit, "no"), "loose notes, a game kept in the checkout, unshipped files"
+    for name in ("engine/new.py", "assets/door.png"):  # (an untracked module; a data file the wheel ships)
+        path = root / name
+        before = path.read_bytes() if path.exists() else None
+        path.write_text("changed", encoding="utf-8")
+        assert vi.engine_state(root) == (commit, "yes"), name
+        path.unlink() if before is None else path.write_bytes(before)
+    assert vi.engine_state(root) == (commit, "no")
+
+
+@pytest.mark.fast
+def test_a_git_that_hangs_costs_one_short_wait_in_all(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine import provenance
+
+    root = _engine(tmp_path / "mesh")
+    (root / ".git").mkdir()
+    (root / ".git" / "HEAD").write_text(SHA + "\n", encoding="utf-8")
+    clock = [100.0]
+
+    def hangs(command: list[str], *, timeout: float, **_kwargs: Any) -> None:
+        clock[0] += timeout
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    for module in (vi, provenance):
+        monkeypatch.setattr(module, "engine_root", lambda: root)
+    monkeypatch.setattr(vi, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(subprocess, "run", hangs)
+    with vi.git_limit():  # (as an export asks: about the engine, then the game)
+        made_with = provenance.get_provenance(deterministic=True)
+        assert vi.git_state(tmp_path) == (None, None)
+    assert (made_with.git_commit, made_with.git_dirty, made_with.git_describe) == (SHA, None, None)
+    assert clock[0] - 100 == vi.GIT_SECONDS <= 5
+    assert vi.engine_state(root) == (SHA, "unknown") and clock[0] - 100 == 2 * vi.GIT_SECONDS  # (a new question)
 
 
 # --------------------------------------------------------------------- the line, and who shows it
@@ -204,6 +287,18 @@ def test_a_game_without_a_console_starts_its_log_with_it(tmp_path: Path, monkeyp
     sys.stderr.close()
     assert first == f"INFO:engine.version_info:[Mesh] {vi.about_line(vi.about(check_changes=False))}\n"
     assert log.read_text(encoding="utf-8") == first
+
+
+@pytest.mark.fast
+def test_a_driver_that_fails_to_say_what_it_is_stops_nothing(capsys: pytest.CaptureFixture[str]) -> None:
+    from pyglet.gl import GLException
+
+    def fails() -> str:
+        raise GLException("lost")
+
+    info = SimpleNamespace(get_vendor=lambda: "ACME", get_renderer=fails, get_version_string=lambda: "3.3")
+    vi.log_graphics(SimpleNamespace(get_info=lambda: info))
+    assert "[Mesh] Graphics: unknown, unknown, OpenGL unknown" in capsys.readouterr().err
 
 
 @pytest.mark.fast

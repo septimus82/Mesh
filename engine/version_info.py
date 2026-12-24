@@ -15,6 +15,11 @@ import platform
 import re
 import subprocess
 import sys
+import time
+import tomllib
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +30,8 @@ _LOGGED = "engine.version_info.about"
 _MANIFEST = "bundle_manifest.json"  # an exported game's mark (engine.repo_root.EXPORTED_GAME_MARKER, a higher layer)
 
 UNKNOWN = "unknown"
+GIT_SECONDS = 5.0  # all of one question's git calls together: a git that hangs costs this once, then "unknown"
+_git_until: ContextVar[float | None] = ContextVar("mesh_git_until", default=None)
 
 
 def get_version_file_path() -> Path:
@@ -51,25 +58,44 @@ def get_tool_version() -> str:
 
 
 # --------------------------------------------------------------------- git
+@contextmanager
+def git_limit() -> Iterator[None]:
+    """The git calls inside share one ``GIT_SECONDS`` (an outer ``git_limit``'s, when there is one)."""
+    token = _git_until.set(_git_until.get() or time.monotonic() + GIT_SECONDS)
+    try:
+        yield
+    finally:
+        _git_until.reset(token)
+
+
 def run_git(folder: Path, *args: str) -> str | None:
-    """What ``git <args>`` prints in ``folder``, or None (no git, no repository, an error). A git hook's own
-    ``GIT_DIR`` and the like don't send it to another repository, and it takes no lock there."""
+    """What ``git <args>`` prints in ``folder``, or None (no git, no repository, an error, no time left: ``git_limit``).
+    A git hook's own ``GIT_DIR`` and the like don't send it to another repository, and it takes no lock there."""
+    until = _git_until.get()
+    seconds = GIT_SECONDS if until is None else until - time.monotonic()
+    if seconds <= 0:
+        return None
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
     try:
         done = subprocess.run(["git", "--no-optional-locks", *args], cwd=folder, env=env, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=15)
+                              text=True, encoding="utf-8", errors="replace", timeout=seconds)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout.strip() if done.returncode == 0 else None
 
 
-def git_state(folder: Path) -> tuple[str | None, bool | None]:
-    """The commit that holds ``folder``, and whether anything in ``folder`` differs from it. (None, None) outside git,
-    and for a folder a repository around it doesn't track (that commit says nothing about it)."""
+@git_limit()
+def git_state(folder: Path, *, without: Iterable[Path] = ()) -> tuple[str | None, bool | None]:
+    """The commit that holds ``folder``, and whether anything in ``folder``, but for the paths ``without``, differs from
+    it. (None, None) outside git, and for a folder a repository around it doesn't track (that commit says nothing about
+    it)."""
     found = run_git(folder, "rev-parse", "HEAD", "HEAD:./")
     if found is None:
         return None, None
-    status = run_git(folder, "status", "--porcelain", "--", ".")
+    top = folder.resolve()
+    left_out = [p.relative_to(top).as_posix() for p in (path.resolve() for path in without) if p.is_relative_to(top)]
+    status = run_git(folder, "status", "--porcelain", "--untracked-files=all", "--", ".",
+                     *(f":(exclude,literal){path}" for path in left_out))
     return found.split()[0], None if status is None else bool(status)
 
 
@@ -111,9 +137,21 @@ def is_mesh_checkout(root: Path) -> bool:
         return False
 
 
+def _shipped(root: Path) -> list[str]:
+    """What of a Mesh checkout can end up in a build or a wheel: the packages, and the data files ``pyproject.toml``
+    lists. Notes, tests, tools and a game kept in the checkout can't."""
+    try:
+        listed = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["data-files"]
+        data = [str(path) for paths in listed.values() for path in paths]
+    except (OSError, ValueError, KeyError):
+        data = []
+    return ["engine", "mesh_cli", "mesh_net", "pyproject.toml", *data]
+
+
 def engine_state(root: Path | None = None, *, check_changes: bool = True) -> tuple[str | None, str]:
-    """The engine's own commit (None: unknown), and whether it had uncommitted changes: ``yes``, ``no``, ``unknown``
-    or ``not checked`` (``check_changes=False``: only git can say, and a game's start doesn't run it).
+    """The engine's own commit (None: unknown), and whether what it ships (``_shipped``) had uncommitted changes:
+    ``yes``, ``no``, ``unknown`` or ``not checked`` (``check_changes=False``: only git can say, and a game's start
+    doesn't run it).
 
     A checkout's is its own; an exported game's is the one its manifest names; anything else is unknown."""
     root = root or engine_root()
@@ -130,7 +168,7 @@ def engine_state(root: Path | None = None, *, check_changes: bool = True) -> tup
         return None, UNKNOWN
     if not check_changes:
         return commit_here, "not checked"
-    status = run_git(root, "status", "--porcelain")
+    status = run_git(root, "status", "--porcelain", "--", *_shipped(root))
     return commit_here, UNKNOWN if status is None else "yes" if status else "no"
 
 
@@ -187,10 +225,19 @@ def log_about() -> None:
 
 
 def log_graphics(gl_context: Any) -> None:
-    """The graphics card and driver of a window's OpenGL context, in the log (nothing without a real window)."""
-    from engine.log_utils import get_logger  # noqa: PLC0415
+    """The graphics card and driver of a window's OpenGL context, in the log (nothing without a real window). A driver
+    that fails to say is no reason to stop a start: ``unknown``."""
+    if not hasattr(gl_context, "get_info"):
+        return
+    from pyglet.gl import GLException  # noqa: PLC0415  # (a context: pyglet is loaded)
 
-    if hasattr(gl_context, "get_info"):
+    from engine.log_utils import get_logger  # noqa: PLC0415
+    from engine.swallowed_exceptions import _log_swallow  # noqa: PLC0415
+
+    try:
         info = gl_context.get_info()
-        get_logger("engine.version_info").info("[Mesh] Graphics: %s, %s, OpenGL %s", info.get_vendor() or UNKNOWN,
-                                               info.get_renderer() or UNKNOWN, info.get_version_string() or UNKNOWN)
+        said = [info.get_vendor(), info.get_renderer(), info.get_version_string()]
+    except (GLException, OSError, ValueError):
+        _log_swallow("VERSION-001", "engine.version_info: the graphics driver didn't say what it is")
+        said = [None, None, None]
+    get_logger("engine.version_info").info("[Mesh] Graphics: %s, %s, OpenGL %s", *(text or UNKNOWN for text in said))

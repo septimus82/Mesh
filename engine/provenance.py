@@ -20,7 +20,7 @@ import sys
 from dataclasses import dataclass
 from typing import Any
 
-from engine.version_info import engine_root, engine_state, is_mesh_checkout, run_git
+from engine.version_info import engine_root, engine_state, git_limit, is_mesh_checkout, run_git
 
 # ---------------------------------------------------------------------------
 # Version — single source of truth
@@ -50,7 +50,7 @@ def _git_dirty() -> bool | None:
 
 def _git_describe() -> str | None:
     root = engine_root()
-    return run_git(root, "describe", "--always", "--dirty") if is_mesh_checkout(root) else None
+    return run_git(root, "describe", "--always") if is_mesh_checkout(root) else None
 
 
 def _utc_iso() -> str:
@@ -77,12 +77,14 @@ class Provenance:
     git_describe: str | None = None
 
 
+@git_limit()
 def get_provenance(*, deterministic: bool = False) -> Provenance:
     """Build a ``Provenance`` snapshot.
 
     When *deterministic* is True, volatile fields (timestamps) are
     omitted so that outputs are reproducible.
     """
+    describe, dirty = _git_describe(), _git_dirty()
     return Provenance(
         tool_name="Mesh Engine",
         tool_version=_engine_version(),
@@ -90,8 +92,8 @@ def get_provenance(*, deterministic: bool = False) -> Provenance:
         python_version=_platform.python_version(),
         platform=sys.platform,
         git_commit=_git_commit(),
-        git_dirty=_git_dirty(),
-        git_describe=_git_describe(),
+        git_dirty=dirty,
+        git_describe=f"{describe}-dirty" if describe and dirty else describe,
     )
 
 

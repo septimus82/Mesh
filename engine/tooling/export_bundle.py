@@ -1223,7 +1223,7 @@ def build_bundle(
         print(f"[export-bundle] WARNING: {mods} is not exported, so the exported game runs without its mods")
 
     # The output folder: only ever an empty one or an earlier bundle, replaced once the new one is complete (F4)
-    manifest = build_into(output_dir, lambda stage: _stage(plan, repo_root, stage, deterministic=deterministic),
+    manifest = build_into(output_dir, lambda stage: _stage(plan, repo_root, stage, output_dir, deterministic=deterministic),
                           protected=(repo_root,))
     return (0, manifest) if manifest is not None else (1, None)
 
@@ -1392,8 +1392,9 @@ def build_into(output_dir: Path, build: Callable[[Path], T], *, tag: str = "[exp
     return result
 
 
-def _stage(plan: ExportPlan, repo_root: Path, staging: Path, *, deterministic: bool) -> BundleManifest:
-    """Build the whole bundle in ``staging``: copy, write the manifest, check it. Raises OSError or ExportError."""
+def _stage(plan: ExportPlan, repo_root: Path, staging: Path, output_dir: Path, *, deterministic: bool) -> BundleManifest:
+    """Build the whole bundle for ``output_dir`` in ``staging``: copy, write the manifest, check it. Raises OSError or
+    ExportError."""
     # Copy files
     copied_files: list[dict[str, Any]] = []
     for export_file in plan.files:
@@ -1408,17 +1409,18 @@ def _stage(plan: ExportPlan, repo_root: Path, staging: Path, *, deterministic: b
 
     # Create bundle manifest
     from engine.provenance import get_provenance, provenance_to_dict
-    from engine.version_info import UNKNOWN, git_state
+    from engine.version_info import UNKNOWN, git_limit, git_state
 
     if deterministic:
         created_at = "1980-01-01T00:00:00Z"
         repo_root_field = "."
-        provenance = provenance_to_dict(get_provenance(deterministic=True))
     else:
         created_at = datetime.now(timezone.utc).isoformat()
         repo_root_field = "." if is_project(repo_root) else repo_root.resolve().as_posix()  # no path of the maker's
-        provenance = provenance_to_dict(get_provenance())
-    game_commit, game_dirty = git_state(repo_root)
+    with git_limit():
+        provenance = provenance_to_dict(get_provenance(deterministic=deterministic))
+        game_commit, game_dirty = git_state(  # (this export's own folders are no change to the game)
+            repo_root, without=(output_dir, *_staging_paths(output_dir), _journal_path(output_dir)))
     provenance = {"git_commit": UNKNOWN, "git_dirty": UNKNOWN, **provenance,  # (the engine's: engine.provenance)
                   "game_git_commit": game_commit or UNKNOWN,
                   "game_git_dirty": UNKNOWN if game_dirty is None else game_dirty}
