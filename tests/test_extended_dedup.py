@@ -192,7 +192,7 @@ CI = EXTENDED.with_name("ci.yml")
 GATE = "    needs: dedup\n    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}\n"
 # Every ci.yml job, by what the duplicate check does to it. A new job must be put in one of these on purpose.
 CI_GATED = {"arcade3-canary", "web-smoke", "pytest", "verify", "installed", "acceptance", "replays", "baseline-growth"}
-CI_UNGATED = {"dedup", "timing-rolling", "ship"}  # the check itself; push-only; release-only (never on #344)
+CI_UNGATED = {"dedup", "ship"}  # the check itself; release-only (never on #344)
 
 
 def _ci_jobs() -> dict[str, str]:
@@ -229,7 +229,6 @@ def test_ci_leaves_out_every_test_job_of_a_duplicate_344_run_and_only_then() -> 
     assert "    name: tests (${{ matrix.os }}, py${{ matrix.python }})\n" in fanin
     for name in CI_UNGATED - {"dedup"}:
         assert "needs:" not in jobs[name] and "dedup" not in jobs[name], name
-    assert "if: github.event_name == 'push' && github.ref_name == 'redesign/visual-editor'" in jobs["timing-rolling"]
 
 
 def test_a_skipped_check_on_push_runs_every_gated_job() -> None:

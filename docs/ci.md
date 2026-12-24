@@ -2,7 +2,8 @@
 
 ## What Runs
 
-The GitHub Actions workflow at `.github/workflows/ci.yml` runs on every push and pull request with this matrix:
+The GitHub Actions workflow at `.github/workflows/ci.yml` runs on every pull request, on every push to
+`redesign/visual-editor`, `main` or a `release/**` branch, and on demand, with this matrix:
 
 - `ubuntu-latest`, Python `3.11`
 - `windows-latest`, Python `3.11`
@@ -26,6 +27,38 @@ Artifact names follow this pattern:
 - `mesh_release_bundle_<os>_py<python>`
 
 Retention is 7 days.
+
+## Which Runs Finish (TD5 A2)
+
+Every merge gets its own finished CI and Extended result. GitHub keeps one running and one waiting run per concurrency
+group: a newer run cancels the running one where the workflow asks for it, and always replaces the waiting one.
+
+| Run | Group | A newer run |
+|---|---|---|
+| a push (a merge), CI and Extended | its own, by run id | never cancels or replaces it |
+| a pull request, CI and Extended | the pull request | cancels it: only the newest push to the request counts |
+| by hand, CI | the branch | a newer run by hand cancels it |
+| by hand or scheduled, Extended | the branch | waits for it; a third one replaces the waiting one |
+
+`tests/test_ci_workflow_concurrency.py` works these out from the workflows' own expressions. Merges close together now
+all run, so some of their jobs wait for a runner: the account runs about 20 jobs at once, and one merge starts 24. The
+duplicate check of #344's pull-request run (`tooling/extended_dedup.py`) links the push run as its evidence, and that
+run now always finishes unless somebody cancels it.
+
+## CI Timing by Hand
+
+No CI job watches for gradual slowdown. To compare the integration branch's recent runs with the advisory speed model
+(needs `gh`; the timings are kept 7 days):
+
+```bash
+python tooling/ci_timing_collect.py --branch redesign/visual-editor --runs 30 --out ci_timing
+python tooling/ci_timing_analysis.py --index ci_timing/index.json --durations-dir ci_timing/durations --write-data ci_timing/data.json
+python tooling/ci_timing_analysis.py --data ci_timing/data.json --model tooling/metrics/verify_step_speed_model.json --rolling 24
+```
+
+The comparison with the committed CI baseline (`tooling/metrics/ci_baseline_artifacts`) still runs in each `verify` job
+and fails it on a regression. Its report is in the job summary (Linux) and in the `mesh-artifacts-*` artifact
+(`baseline_diff.md`, `baseline_diff.json`), no longer in a pull request comment.
 
 ## Test Shards (F13-C; Linux since S1 5.9; Windows in three since its follow-up)
 
