@@ -1,15 +1,21 @@
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from engine import project_context
 from engine.config import load_config
 from engine.content_lock import build_lock, compute_content_fingerprint, read_lock
+from engine.paths import get_content_index
+from engine.schema_validation import SchemaValidationError
 from engine.tooling import check, health_defaults, validate_all
 from engine.tooling.tool_result import Issue, ToolResult
+
+NO_WORLD = "No world provided and config has no world_file."
 
 
 @dataclass(frozen=True)
@@ -25,13 +31,18 @@ class DoctorRunner:
 
     def run_result(self, *, world: Optional[str]) -> ToolResult:
         target_path, target_err = self._resolve_target_path(world)
+        if world:
+            target_err = self._load_config()[1]  # (every check reads the config: none can run without it)
         issues: list[Issue] = []
         suggested: list[str] = []
         runs: list[ToolRun] = []
 
         if target_err:
             issues.append(Issue(code="doctor", message=target_err, severity="error"))
-            suggested.append("mesh doctor --world worlds/main_world.json")
+            if target_err == NO_WORLD:
+                suggested.append("mesh doctor --world worlds/main_world.json")
+            elif project_context.no_project_here("mesh doctor"):
+                suggested.append("mesh new my_game")
             return ToolResult.from_issues(
                 issues,
                 suggestions=suggested,
@@ -61,6 +72,8 @@ class DoctorRunner:
         issues.extend(Issue(code="validate-all", message=msg, severity="error") for msg in v_errs)
         issues.extend(Issue(code="validate-all", message=msg, severity="warn") for msg in v_warns)
         if v_run.exit_code != 0:
+            if not v_errs:  # (it failed before it validated anything: never a failure without an error)
+                issues.append(Issue(code="validate-all", message=self._why_it_failed(v_run), severity="error"))
             suggested.append(f"mesh validate-all {target_path}")
             return ToolResult.failure(
                 exit_code=1,
@@ -121,17 +134,27 @@ class DoctorRunner:
         if world:
             return world, None
 
-        cfg = load_config()
+        problem = project_context.no_project_here("mesh doctor")
+        if problem:
+            return None, problem
+        cfg, unreadable = self._load_config()
+        if unreadable:
+            return None, unreadable
         if getattr(cfg, "world_file", None):
             return str(cfg.world_file), None
 
-        return None, "No world provided and config has no world_file."
+        return None, NO_WORLD
+
+    def _load_config(self) -> tuple[Any, Optional[str]]:
+        """The config, or its file and what is wrong where in it."""
+        try:
+            return load_config(), None
+        except (OSError, ValueError, SchemaValidationError) as exc:
+            return None, f"{(project_context.find() or Path.cwd()) / 'config.json'} can't be read: {exc}"
 
     def _run_tool(self, name: str, runner: Callable[[], int]) -> ToolRun:
         buf = io.StringIO()
         try:
-            import contextlib
-
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
                 code = int(runner())
         except SystemExit as e:  # noqa: BLE001  # REASON: embedded tooling commands may terminate via SystemExit and should be converted into doctor tool exit codes
@@ -140,6 +163,16 @@ class DoctorRunner:
             code = 1
             buf.write(f"[DOCTOR][{name}] exception: {e}\n")
         return ToolRun(name=name, exit_code=code, output=buf.getvalue())
+
+    def _why_it_failed(self, run: ToolRun) -> str:
+        """A failed run's own words (a crash's, else its first line), and where to run doctor if that isn't here: the
+        checks read the world from the current folder."""
+        lines = [line.strip() for line in run.output.splitlines() if line.strip()] or [f"{run.name} failed"]
+        why = next((line for line in lines if "exception:" in line), lines[0]).removeprefix("[Mesh][ValidateAll] ")
+        project = project_context.find()
+        if project is None or project == Path.cwd().resolve():
+            return why
+        return f"{why}. Run `mesh doctor` in the project's own folder: {project}"
 
     def _run_to_dict(self, run: ToolRun) -> dict[str, Any]:
         return {"name": run.name, "exit_code": run.exit_code, "output": run.output}
@@ -150,7 +183,12 @@ class DoctorRunner:
 
         buf = io.StringIO()
         if not self.lock_path.exists():
-            buf.write("[Mesh][Lock] WARN: content.lock.json not found\n")
+            # It pins the packs' versions and order: one pack without a manifest, as in every new project, has neither
+            # (one whose manifest can't be read may)
+            packs = get_content_index().packs
+            to_lock = len(packs) > 1 or any((pack.root / "manifest.json").exists() for pack in packs)
+            buf.write("[Mesh][Lock] " + ("WARN: content.lock.json not found\n" if to_lock
+                                         else "OK: one pack without a version, nothing for content.lock.json to pin\n"))
             return ToolRun(name="lock", exit_code=0, output=buf.getvalue())
 
         try:
