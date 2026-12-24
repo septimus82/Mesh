@@ -4,6 +4,7 @@ name: Extended acceptance
 # and CI alike:
 #   extended  the slow/e2e tests (no GL), which the default run deselects;
 #   gpu       every test that needs a GL context (the `gl` marker, by capability), which the default run skips.
+# And the default suite again, on Windows with Python 3.13 (TD5 C1): ci.yml runs it on 3.11.
 # Here the GL context is Mesa's llvmpipe SOFTWARE renderer (Xvfb on Linux, Mesa's opengl32 on Windows): a pass is
 # evidence on a software renderer, not of compatibility with physical GPUs (no GitHub-hosted runner has one).
 #
@@ -28,12 +29,18 @@ on:
   schedule:
     - cron: "30 2 * * *"
   workflow_dispatch:
+    inputs:
+      python313:
+        description: "Also run the default suite on Python 3.13 (Windows)"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - ".github/workflows/extended.yml"
       - "tooling/test_tiers.py"
       - "tests/conftest.py"
       - "pytest.ini"
+      - "tooling/ci_constraints.txt"
       - "tests/baselines/never_runs.txt"
       - "tests/baselines/quarantine.txt"
       - "tooling/quarantine.py"
@@ -46,6 +53,11 @@ concurrency:
 
 permissions:
   contents: read
+
+# Every version pip installs here (docs/ci.md, "Tested Versions"). A step that wants another one empties PIP_CONSTRAINT.
+env:
+  PIP_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
+  PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
 
 jobs:
   dedup:
@@ -229,6 +241,100 @@ jobs:
         run: |
           jobs=(); for k in $(seq 1 ${{ matrix.shards }}); do jobs+=(--job "gpu (${{ matrix.os }}, py3.11, shard $k/${{ matrix.shards }})"); done
           python3 tooling/ci_require_jobs.py --name "gpu (${{ matrix.os }}, py3.11)" "${jobs[@]}"
+
+  default:
+    # The default suite on the Python most people start Mesh with (TD5 C1): `Mesh Engine.bat` picks 3.13 first, and CI
+    # runs 3.11. Windows only, with ci.yml's Windows shards (plan default-windows); the MCP SDK is installed too.
+    # A run by hand leaves it out unless asked: every PR gets one of those, and three more jobs in each would keep the
+    # slowest tenth of CI results waiting about 25 minutes longer (a queue model over 12 days of runs).
+    name: default (${{ matrix.os }}, py${{ matrix.python }}, shard ${{ matrix.shard }}/3)
+    needs: dedup
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.python313) && !cancelled() && needs.dedup.outputs.skip != 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        python: ["3.13"]
+        shard: [1, 2, 3]
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+      MESH_CI_SEED: "123"
+      MESH_REQUIRE_MCP: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python, the project and a display
+        uses: ./.github/actions/mesh-ci-setup
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install the optional MCP SDK
+        run: python -m pip install -e ".[mcp]"
+
+      - name: Compile Python sources
+        run: python -m compileall -q engine mesh_cli tooling tests
+
+      - name: Run pytest (one shard)
+        run: |
+          python -m pytest -q -p no:cacheprovider -p tooling.ci_shards_plugin --mesh-shard ${{ matrix.shard }}/3 --mesh-shard-plan default-windows --mesh-shard-record artifacts/shards/shard-${{ matrix.shard }}.json --junitxml=artifacts/shards/junit-${{ matrix.shard }}.xml
+
+      - name: Upload the shard's record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: default-shard-${{ matrix.shard }}-${{ matrix.os }}-py${{ matrix.python }}
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true  # (a re-run attempt replaces its earlier record)
+          path: artifacts/shards/
+
+  default-shards:
+    # Its fan-in, as ci.yml's `tests`: green only when every shard job succeeded and their records show the whole suite
+    # ran exactly once, on this commit, with at least the default suite's floor.
+    name: default (${{ matrix.os }}, py${{ matrix.python }})
+    needs: [dedup, default]
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.python313) && always() && needs.dedup.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      matrix:  # one leg; a matrix so that, left out by the duplicate check, it never reports a skipped real check
+        os: [windows-latest]
+        python: ["3.13"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: tooling
+
+      - name: Every shard job succeeded
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS_RESULTS: ${{ toJSON(needs.*.result) }}  # (the engine's word when the jobs list lags)
+        run: |
+          name="default (${{ matrix.os }}, py${{ matrix.python }}"
+          python3 tooling/ci_require_jobs.py --name "$name)" --job "$name, shard 1/3)" --job "$name, shard 2/3)" --job "$name, shard 3/3)"
+
+      - name: Download the shards' records
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          pattern: default-shard-*-${{ matrix.os }}-py${{ matrix.python }}
+          path: shard-records
+          merge-multiple: true
+
+      - name: The shards together ran the whole suite, each test once
+        if: always()  # (also when the download failed: then it refuses, red)
+        run: python3 tooling/ci_shards.py check shard-records --plan default-windows --shards 3 --min-selected 17400 --commit "${{ github.sha }}"
 
   quarantine:
     # D10 (S1 5.3): the tests in tests/baselines/quarantine.txt, which every required lane deselects (tests/conftest.py),

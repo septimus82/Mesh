@@ -21,6 +21,11 @@ concurrency:
 # runs unless the check positively said skip; a skipped check (push, dispatch) or a failed one runs them. Each of
 # those jobs is a matrix job, so a left-out one reports no check name of its own: a job-level `if` is evaluated
 # before the matrix expands, and the job shows as its unexpanded name, never as a skipped `tests (<os>, py3.11)`.
+# Every version pip installs here (docs/ci.md, "Tested Versions"). A step that wants another one empties PIP_CONSTRAINT.
+env:
+  PIP_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
+  PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
+
 jobs:
   dedup:
     name: duplicate check (pull request)
@@ -76,12 +81,14 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             pytest.ini
+            tooling/ci_constraints.txt
 
       - name: Install dependencies (Arcade 3.x canary)
         run: |
           python -m pip install -U pip
           python -m pip install -e ".[dev]"
-          python -m pip install "arcade>=3,<4"
+          # (the canary's point: the newest Arcade 3, not the one tooling/ci_constraints.txt names)
+          PIP_CONSTRAINT= python -m pip install "arcade>=3,<4" --upgrade
           python -m pip show arcade
 
       - name: Install Xvfb
@@ -149,7 +156,8 @@ jobs:
           python -m venv .venv_arcade3_wheel
           source .venv_arcade3_wheel/bin/activate
           python -m pip install -U pip
-          python -m pip install dist/*.whl "arcade>=3,<4"
+          python -m pip install dist/*.whl
+          PIP_CONSTRAINT= python -m pip install "arcade>=3,<4" --upgrade
           # -I: from the checkout, a plain `python -m mesh_cli` imported the checkout's engine instead of the wheel's
           # (H5, #422). The replay is checkout content; the code must be the installed wheel's, and is checked to be.
           python -I -c "import sys, engine, mesh_cli; from pathlib import Path; v = Path(sys.prefix).resolve(); bad = [m.__file__ for m in (engine, mesh_cli) if not Path(m.__file__).resolve().is_relative_to(v)]; assert not bad, f'not the installed wheel: {bad}'; print('installed engine:', engine.__file__)"
@@ -202,6 +210,7 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             pytest.ini
+            tooling/ci_constraints.txt
 
       - name: Install dependencies (web smoke)
         run: |
@@ -309,6 +318,7 @@ jobs:
         shell: bash
         env:
           MESH_REQUIRE_MCP: "1"
+          PIP_CONSTRAINT: ""  # (it names the newest)
         run: |
           python -m pip install "mcp==1.21.1"
           xvfb-run -a python -m pytest -q tests/test_mcp_sdk.py -k round_trip
@@ -929,6 +939,7 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             pytest.ini
+            tooling/ci_constraints.txt
 
       - name: Install Xvfb
         run: |

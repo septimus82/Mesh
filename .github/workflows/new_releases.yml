@@ -1,0 +1,87 @@
+name: New releases of what Mesh depends on
+
+# Once a week, Mesh on the newest release of everything pyproject.toml allows: what a person who installs Mesh that day
+# gets (TD5 C1). Every other workflow installs the versions in tooling/ci_constraints.txt, so a release that breaks Mesh
+# shows up here, not in somebody's pull request. What to do about a red run: docs/ci.md, "Tested Versions".
+#
+# A failure is a red run under this name in the Actions list, and GitHub mails it to whoever last changed the cron line
+# below (or, for a run started by hand, to whoever started it), if their notification settings for Actions say so.
+# GitHub runs schedules only from the default branch.
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"  # Mondays, 04:00 UTC
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/new_releases.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  newest:
+    name: newest releases (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11" }
+          - { os: windows-latest, python: "3.13" }
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+      MESH_CI_SEED: "123"
+      MESH_REQUIRE_MCP: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python, the project and a display
+        uses: ./.github/actions/mesh-ci-setup
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install the optional MCP SDK
+        run: python -m pip install -e ".[mcp]"
+
+      - name: What is newer here than in the other workflows
+        shell: python
+        run: |
+          import os, re, subprocess, sys
+          pinned = {}
+          for line in open("tooling/ci_constraints.txt", encoding="utf-8"):
+              if "==" in line and not line.startswith("#"):
+                  name, version = line.split(";")[0].strip().split("==")
+                  pinned.setdefault(name, []).append(version)
+          listed = subprocess.check_output([sys.executable, "-m", "pip", "list", "--exclude-editable", "--format=freeze"], text=True)
+          lines = ["## Different from tooling/ci_constraints.txt", ""]
+          for name, version in (line.split("==") for line in listed.split()):
+              known = pinned.get(re.sub(r"[-_.]+", "-", name).lower(), ["not listed"])
+              if version not in known:
+                  lines.append(f"- {name} {version} (there: {', '.join(known)})")
+          text = "\n".join(lines if len(lines) > 2 else [*lines, "- nothing"]) + "\n"
+          print(text)
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write(text)
+
+      # Each part runs whatever the one before it did: one run shows everything a release breaks. The default suite
+      # checks its own floor (tests/test_test_lanes_contract.py, which never skips in CI).
+      - name: Default suite
+        run: |
+          if ($IsLinux) { xvfb-run -a python -m pytest -q -p no:cacheprovider } else { python -m pytest -q -p no:cacheprovider }
+
+      - name: Creator-workflow acceptance (OpenGL)
+        if: ${{ !cancelled() }}
+        run: |
+          if ($IsLinux) { xvfb-run -a python -m tooling.test_tiers acceptance } else { python -m tooling.test_tiers acceptance }
+
+      - name: The installed product and the games it exports
+        if: ${{ !cancelled() }}
+        run: |
+          $run, $runArgs = if ($IsLinux) { "xvfb-run", @("-a", "python") } else { "python", @() }
+          & $run @runArgs -m pytest -o addopts= --noconftest -p no:cacheprovider -q -W error `
+            --basetemp "$env:RUNNER_TEMP/installed" tests/test_wheel_bundles_engine_data.py

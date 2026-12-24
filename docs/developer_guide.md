@@ -116,7 +116,8 @@ Tier summary (`python -m tooling.test_tiers <tier>`; the same lanes CI runs, #42
 - **acceptance**: the creator-workflow GL tests (`ACCEPTANCE` in `tooling/test_tiers.py`), a subset of gpu
 
 Each lane writes `artifacts/pytest_<tier>.xml` and `pytest_<tier>_summary.json` and fails when it selects or runs no test,
-or fewer than its `min_selected`. `.github/workflows/extended.yml` runs the extended and gpu lanes on Linux and Windows
+or fewer than its `min_selected`. `.github/workflows/extended.yml` runs the extended and gpu lanes on Linux and Windows,
+and the default suite on Windows with Python 3.13 (CI runs it on 3.11: [docs/ci.md](ci.md), Tested Versions),
 after every integration merge, nightly (once on main), on demand and on PRs that change the selection policy; its GL is
 Mesa's software renderer, not a physical GPU, so its times depend on the runner: the gpu lane's summary records the
 runner's calibration before and after its tests (CPU, vCPUs, a fixed CPU loop and llvmpipe frame:

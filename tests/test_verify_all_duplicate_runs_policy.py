@@ -288,6 +288,7 @@ def _steps_running(job: str, command: str) -> dict[str, list[str]]:
 VERIFY_ALL_STEPS = {
     "ci.yml": {"verify": ["Run verify-all (Windows)", "Run verify-all (Linux)"]},
     "extended.yml": {},
+    "new_releases.yml": {},
     "release_draft.yml": {},  # (its release-preflight runs one itself, on the commit being released)
     "update_ci_baseline.yml": {"update-baseline": ["Generate verify artifacts"]},
     "update_weekly_trends.yml": {"update-weekly-trends": ["Generate verify artifacts"]},
