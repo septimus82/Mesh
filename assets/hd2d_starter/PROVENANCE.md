@@ -28,4 +28,4 @@ py -3.13 tooling/hd2d_assets/make_starter_kit.py --blender D:/program/blender.ex
 - **Interface sounds:** `assets/sounds/ui_open.wav`, `ui_close.wav`, `ui_click.wav` and `ui_hover.wav`. These are
   tones synthesised by `tooling/generate_sounds.py`, and the shipped files are byte-identical to its output.
 
-It does not use the unverified legacy sprites (`animated_player.png`, `sproutling.png`, `shelltide.png`).
+It does not use the sample game's sprites (`animated_player.png`, `sproutling.png`, `shelltide.png`).

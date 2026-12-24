@@ -29,5 +29,6 @@ Why: `docs/reviews/milestone16_hd2d_visual_direction.md`.
 To change the art, edit the palettes or shapes in that script and rerun it. Then rerun
 `tooling/make_template_previews.py` for the launcher's template pictures.
 
-`assets/sprites/animated_player.png` (eight coloured "no picture" frames) is still copied into new projects:
-projects made before Milestone 11 point their player and Person at it.
+`assets/sprites/animated_player.png` (eight placeholder frames, drawn by `tooling/make_sample_sprites.py`) is copied only
+into a project that names it: projects made before Milestone 11 point their player and Person at it. The same script
+draws the sample game's `sproutling.png`, `shelltide.png` and `goblin.png` (`assets/NOTICE.md`).

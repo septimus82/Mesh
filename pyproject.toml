@@ -69,7 +69,7 @@ mesh_net = ["sample_room.json", "behaviours.json", "coop/*.json", "expedition/*.
 # branding and icons, the launcher's template pictures, the default config and monster data) are installed under
 # <prefix>/share/mesh-engine and found by engine.repo_root.bundled_file / bundled_dir.
 # An explicit allow-list: only redistributable files, with their licence notices (docs/packaging.md).
-# Never add animated_player.png, sproutling.png or shelltide.png: their provenance is unverified.
+# Not animated_player.png, sproutling.png or shelltide.png: only the sample game and the monster template use them.
 [tool.setuptools.data-files]
 "share/mesh-engine" = ["config.json"]
 "share/mesh-engine/assets" = ["assets/NOTICE.md"]
