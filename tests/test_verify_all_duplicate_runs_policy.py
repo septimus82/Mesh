@@ -291,8 +291,6 @@ VERIFY_ALL_STEPS = {
     "new_releases.yml": {},
     "release_draft.yml": {},  # (its release-preflight runs one itself, on the commit being released)
     "update_ci_baseline.yml": {"update-baseline": ["Generate verify artifacts"]},
-    "update_weekly_trends.yml": {"update-weekly-trends": ["Generate verify artifacts"]},
-    "weekly_health.yml": {"health": ["Verify-all + CI bundle"]},
 }
 
 

@@ -146,14 +146,12 @@ def test_the_workflow_fans_every_job_into_the_tests_check() -> None:
     assert "name: acceptance (${{ matrix.os }}, py${{ matrix.python }})" in acceptance_job
     assert "name: tests (${{ matrix.os }}, py${{ matrix.python }})" in tests_job
     # It always runs after both (never left pending or skipped) and asks the jobs list (needs.*.result only settles a
-    # stale "running" entry: ci_require_jobs.observe); the one exception is a run #422's duplicate check positively left
-    # out (tests/test_extended_dedup.py).
-    assert "needs: [dedup, pytest, verify, installed, acceptance, replays, baseline-growth]" in tests_job
+    # stale "running" entry: ci_require_jobs.observe).
+    assert "needs: [pytest, verify, installed, acceptance, replays, baseline-growth]" in tests_job
     # R-2: the replay suite runs on every PR/push, only compares, and is required via the fan-in (ubuntu only).
     replays_job = _job_block(text, "replays")
     assert "name: replays (${{ matrix.os }}, py${{ matrix.python }})" in replays_job
     assert "os: [ubuntu-latest]" in replays_job
-    assert "if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}" in replays_job
     assert "python -m mesh_cli replays run --suite replays/suite.json --out-dir artifacts/replay_suite" in replays_job
     assert "$LASTEXITCODE -ne 0" in replays_job and "upload-artifact" in replays_job
     code = chr(10).join(ln for ln in replays_job.splitlines() if not ln.lstrip().startswith("#"))
@@ -162,12 +160,10 @@ def test_the_workflow_fans_every_job_into_the_tests_check() -> None:
     growth_job = _job_block(text, "baseline-growth")
     assert "name: baseline-growth (${{ matrix.os }}, py${{ matrix.python }})" in growth_job
     assert "os: [ubuntu-latest]" in growth_job
-    assert "if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}" in growth_job
     assert "fetch-depth: 0" in growth_job and "filter: tree:0" in growth_job
     assert 'python -m tooling.baseline_growth --base "$base"' in growth_job
     assert 'base="origin/$BASE_REF"' in growth_job and 'base="$BEFORE"' in growth_job
-    assert re.findall(r"^    (?:if|continue-on-error):.*$", growth_job, re.M) == [
-        "    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}"]
+    assert re.findall(r"^    (?:if|continue-on-error):.*$", f"{replays_job}\n{growth_job}", re.M) == []
     # Its result is the check's own exit code: the step's last line, exactly, with nothing that could swallow a failure
     # ("|| true", "|| :", "; exit 0", "set +e", a step-level continue-on-error or condition, another shell).
     growth_step = growth_job[growth_job.index("- name: No baseline grew without a reason"):]
@@ -175,7 +171,7 @@ def test_the_workflow_fans_every_job_into_the_tests_check() -> None:
     assert run_lines[-1] == '          python -m tooling.baseline_growth --base "$base"'
     for forbidden in ("||", "exit 0", "set +e", "continue-on-error", "shell:", "\n        if:"):
         assert forbidden not in growth_step, forbidden
-    assert "if: ${{ always() && needs.dedup.outputs.skip != 'true' }}" in tests_job
+    assert "    if: ${{ always() }}\n" in tests_job
     assert "tooling/ci_require_jobs.py --os \"${{ matrix.os }}\"" in tests_job
     assert "NEEDS_RESULTS: ${{ toJSON(needs.*.result) }}" in tests_job
     assert "actions: read" in tests_job
@@ -232,11 +228,9 @@ def test_the_workflow_fans_every_job_into_the_tests_check() -> None:
         assert ci_shards.PLAN_SHARDS[plan] == SHARDED[os_name] == shards
         assert sum(f"os: {os_name}," in pytest_leg for pytest_leg in legs) == shards
     # Neither component may be skipped by a condition of its own, or soften its result (job-level keys only; verify's
-    # PR-comment steps may fail softly, as before the split). The one job-level condition is #422's duplicate gate,
-    # which leaves a job out only when the duplicate check positively said so (tests/test_extended_dedup.py).
-    gate = "    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}"
+    # PR-comment steps may fail softly, as before the split).
     for block in (pytest_job, verify_job, installed_job, acceptance_job):
-        assert re.findall(r"^    (?:if|continue-on-error):.*$", block, re.M) == [gate]
+        assert re.findall(r"^    (?:if|continue-on-error):.*$", block, re.M) == []
     # acceptance (H6): the canonical creator-workflow lane, failing if it can't run its GL tests.
     assert "python -m tooling.test_tiers acceptance" in acceptance_job and "$LASTEXITCODE -ne 0" in acceptance_job
     # installed (H5): this commit's wheel, tested by the file that proves the check catches broken wheels; nothing in
