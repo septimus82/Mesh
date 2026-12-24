@@ -18,7 +18,8 @@ Notes:
 
 ### Open the picker
 
-- Press `V` to open the **Variant Picker**.
+- Press `V` to open the **Variant Picker**. It is a developer tool: set `MESH_LEGACY_EDITOR=1` before you run the preset,
+  or `V` does nothing.
 
 Keys:
 - `Left/Right`: switch tabs

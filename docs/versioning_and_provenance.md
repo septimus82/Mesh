@@ -11,11 +11,12 @@ environment.
 The canonical version lives in `engine/version.py`:
 
 ```python
-ENGINE_VERSION = "0.4.0"
+ENGINE_VERSION = "X.Y.Z"
 ```
 
-This value is imported by the provenance module, the CLI `--version`
-flag, and `pyproject.toml` (via `version = attr:engine.version.ENGINE_VERSION`).
+The provenance module and the CLI `--version` flag import it. `pyproject.toml`
+repeats the number, and `tests/test_version_consistency.py` fails when the two
+differ.
 
 ## Provenance module
 

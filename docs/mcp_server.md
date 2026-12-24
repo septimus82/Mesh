@@ -6,10 +6,6 @@ inspect engine state, build content, and have its writes validated — the
 foundation for "describe a scene and the AI builds it, you refine it in the
 editor."
 
-This is **MVP slice-1**: a minimal, connectable server proving the round-trip
-(connect → read state → build → validate). The full op surface lands in later
-slices.
-
 ## Install
 
 The `mcp` SDK is an *optional* dependency — the engine never requires it:

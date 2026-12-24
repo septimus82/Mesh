@@ -1,3 +1,5 @@
+> **Historical since 2026-10-27.** A log of finished work. What Mesh does today: [docs/capabilities.md](docs/capabilities.md). Later work: the reports in [docs/reviews/](docs/reviews/).
+
 # Mesh — Rebuild Log
 
 Branch: `redesign/visual-editor` (from `52d43a4`; original preserved as tag `archive/pre-redesign-2026-10`). Not merged to `main`; it awaits review.

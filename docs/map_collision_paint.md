@@ -1,3 +1,5 @@
+> **Historical since 2026-10-22.** It describes the old editor and a test room that is gone. In Mesh Studio, paint on the **Walls** layer instead.
+
 # Paintable passability (collision tilemap)
 
 Use a **collision-only tilemap** over a parallax scene to block walkable areas without replacing background art.

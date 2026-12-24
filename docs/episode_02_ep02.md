@@ -70,7 +70,7 @@ Entity count: `21` (<= 25 target).
 
 ## Test Scenarios
 
-`tests/test_episode_02_ep02_integration.py` covers:
+`tests/test_episode_paths_real_window.py` and `tests/test_episode_state_real_window.py` cover:
 
 - stabilize path happy flow.
 - shutdown path happy flow.

@@ -1,3 +1,5 @@
+> **Historical since 2026-10-25.** The aims the redesign started from, before Mesh had 3D rooms. What Mesh is today: [README.md](README.md).
+
 # Mesh Engine — Vision
 
 Mesh is a flexible, visual-first 2D game creation engine. It aims for RPG Maker's accessibility without RPG Maker's restrictions.
