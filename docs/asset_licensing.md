@@ -29,7 +29,6 @@ Approved, with separate rules for development and for distribution. The owner ho
   of the kit's `PROVENANCE.md` or a value in its `catalog.json` names an AI generator.
 - The same test covers every other picture, model, font, music and sound file in this repository, outside `docs/` and
   test data: each needs a row in `assets/NOTICE.md` or `tooling/hd2d_assets/PROVENANCE.md` that names no AI generator.
-  One file's origin isn't known; the notice lists it.
 
 ## What PixelLab's Terms of Service say
 
@@ -72,10 +71,10 @@ the Terms. The earlier review (PR #371) read the version updated 2025-11-23; the
 
 **No PixelLab-generated or other AI-generated asset is in the starter kit or the package allow-list**. The only PixelLab
 outputs known to the project, Milestone 17's, were never merged. (The sample game's `sproutling.png`, `shelltide.png`,
-`goblin.png` and `animated_player.png` had no known origin. On 2026-12-24 `tooling/make_sample_sprites.py`'s own
-drawings replaced them; the old ones remain only in the history.) The Milestone 17 pilot outputs stay review records:
-PR #370, PR #371, and `tooling/hd2d_assets/pilot_m17/` on those branches, with their provenance and licence review.
-They are not merged.
+`goblin.png` and `animated_player.png`, and the demonstration map's `basic_tiles.png`, had no known origin. On
+2026-12-24 `tooling/make_sample_sprites.py`'s own drawings replaced them; the old ones remain only in the history.) The
+Milestone 17 pilot outputs stay review records: PR #370, PR #371, and `tooling/hd2d_assets/pilot_m17/` on those
+branches, with their provenance and licence review. They are not merged.
 Under D6, any that are kept belong in the private development project.
 
 ## Open requirements, to settle before any third-party or AI-generated asset is distributed

@@ -6,7 +6,7 @@ here. It contains no third-party art or models, and it is licensed like the rest
 
 | File | Made by | How |
 |---|---|---|
-| `textures/*.png` (timber, plaster, shingles, floorboards, cobbles; grass, dirt, rock, crate, barrel, iron, awning, lantern for the starter kit) | `pixel_textures.py` | Drawn in code with PIL from small palettes: 32 x 32 px, one tile per metre, seamless, deterministic (fixed seeds) |
+| `textures/timber.png`, `plaster.png`, `shingles.png`, `floorboards.png`, `cobbles.png`; for the starter kit `grass.png`, `dirt.png`, `rock.png`, `crate.png`, `barrel.png`, `iron.png`, `awning.png`, `lantern.png`, `stone.png`, `mud.png`, `sand.png`, `boulder.png`, `bark.png` | `pixel_textures.py` | Drawn in code with PIL from small palettes: 32 x 32 px, one tile per metre, seamless, deterministic (fixed seeds) |
 | `cottage.glb` | `build_cottage.py` | Built and exported by Blender (headless) from those textures; collision objects tagged `mesh_collision` |
 | `cottage_v2.glb` | `build_cottage.py --v2` | The same cottage after an edit: a porch, a hearth and a chimney (Stage 5B's reimport demonstration) |
 | `stairs.glb` | `build_stairs.py` | A modular staircase section; its textures are deliberately left at Blender's default Linear interpolation |

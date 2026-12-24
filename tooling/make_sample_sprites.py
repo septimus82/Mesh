@@ -1,10 +1,11 @@
-"""Draw the sample game's stand-in pictures: two monsters, a goblin and the old placeholder player (original, drawn
-here; no third-party art, no generator).
+"""Draw the sample game's stand-in pictures: two monsters, a goblin, the old placeholder player and the
+demonstration map's tiles (original, drawn here; no third-party art, no generator).
 
     py -3.13 tooling/make_sample_sprites.py [OUT_DIR]
 
 Writes assets/sprites/sproutling.png (7 frames of 107 x 109), shelltide.png (7 of 128 x 128), goblin.png (64 x 64) and
-animated_player.png (4 x 2 tiles of 64 x 64: standing, then walking). They replace pictures whose origin nobody could
+animated_player.png (4 x 2 tiles of 64 x 64: standing, then walking), and assets/tilemaps/basic_tiles.png (4 tiles of
+32 x 32: three kinds of ground, then the hazard). OUT_DIR stands for assets/. They replace pictures whose origin nobody could
 name, at the same sizes and frame layouts, so no room, prefab or species changed (assets/NOTICE.md).
 
 Deterministic to the byte: the figures are Pillow's, but the PNGs are packed here, because the zlib inside Pillow and
@@ -21,7 +22,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-OUT = Path(__file__).resolve().parent.parent / "assets/sprites"
+OUT = Path(__file__).resolve().parent.parent / "assets"
 OUTLINE, WHITE, EYE = (34, 28, 40, 255), (250, 250, 246, 255), (30, 26, 44, 255)
 BOB = (0, 1, 2, 3, 2, 1, 0)  # how far the body sinks in each of the seven idle frames
 
@@ -115,6 +116,14 @@ def player_tile(frame: int) -> Image.Image:
     return img
 
 
+def map_tile(index: int) -> Image.Image:
+    """A plain, solid tile with a darker edge: slate, moss, sand, and orange for the hazard."""
+    colour = ((104, 116, 138), (118, 146, 86), (206, 184, 134), (224, 112, 40))[index]
+    img = Image.new("RGBA", (32, 32), (*colour, 255))
+    ImageDraw.Draw(img).rectangle((0, 0, 31, 31), outline=(*(c * 2 // 3 for c in colour), 255), width=2)
+    return img
+
+
 def sheet(draw: Callable[[int], Image.Image], columns: int, rows: int = 1) -> Image.Image:
     frames = [draw(i) for i in range(columns * rows)]
     w, h = frames[0].size
@@ -157,13 +166,18 @@ def png_bytes(img: Image.Image) -> bytes:
 
 
 def pictures() -> dict[str, bytes]:
-    return {"sproutling.png": png_bytes(sheet(sproutling, 7)), "shelltide.png": png_bytes(sheet(shelltide, 7)),
-            "goblin.png": png_bytes(goblin()), "animated_player.png": png_bytes(sheet(player_tile, 4, 2))}
+    """Each file's bytes, by its path under assets/."""
+    return {"sprites/sproutling.png": png_bytes(sheet(sproutling, 7)),
+            "sprites/shelltide.png": png_bytes(sheet(shelltide, 7)),
+            "sprites/goblin.png": png_bytes(goblin()),
+            "sprites/animated_player.png": png_bytes(sheet(player_tile, 4, 2)),
+            "tilemaps/basic_tiles.png": png_bytes(sheet(map_tile, 4))}
 
 
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
     for name, data in pictures().items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
         (out / name).write_bytes(data)
     print("wrote " + ", ".join(pictures()))
 

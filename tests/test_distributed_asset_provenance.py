@@ -21,7 +21,7 @@ import posixpath
 import random
 import re
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -42,8 +42,10 @@ AI_GENERATOR = re.compile(
 )
 TOOLING_RECORD = "tooling/hd2d_assets/PROVENANCE.md"
 TEXT_MODELS_AND_PICTURES = {".svg", ".gltf", ".obj", ".dae", ".stl", ".ply"}  # the formats git doesn't call binary
-# Nobody knows where these came from: listed in assets/NOTICE.md for the owner. Never add one; record it or replace it.
-UNKNOWN_ORIGIN = ["assets/tilemaps/basic_tiles.png"]
+# The records name each file, so a new one needs a record of its own. Only these rows speak for a folder: the starter
+# kit (its files are named in the allow-list, which ``refusals`` checks) and the 108 icons (``stray_icons``).
+FOLDER_ROWS = {"assets/hd2d_starter/**", "assets/icons/*.png", "assets/icons/lucide/*.svg"}
+ICONS = "assets/icons/"
 # Its nine colour values were read off one PixelLab picture; it holds no generated pixel (the row says so).
 COLOURS_FROM_A_GENERATOR = ["tooling/hd2d_assets/character_8dir.png"]
 
@@ -151,12 +153,25 @@ def unrecorded(files: Iterable[str], rows: list[tuple[list[str], str]]) -> list[
     return [f for f in files if not any(fnmatch.fnmatchcase(f, p) for patterns, _ in rows for p in patterns)]
 
 
+def stray_icons(files: Iterable[str], texts: Mapping[str, str]) -> list[str]:
+    """The files in the icons' folder that aren't Lucide's: an SVG without Lucide's own licence line, or a picture that
+    isn't one of those SVGs at 16 or 32 px (tooling/make_icons.py). ``texts``: each SVG's content."""
+    lucide = [Path(f).stem for f, text in texts.items() if "@license lucide-static" in text]
+    theirs = {ICONS + name for n in lucide for name in (f"lucide/{n}.svg", f"{n}_16.png", f"{n}_32.png")}
+    return [f for f in files if f.startswith(ICONS) and f not in theirs]
+
+
+def _icon_texts(files: Iterable[str]) -> dict[str, str]:
+    return {f: (REPO / f).read_text(encoding="utf-8") for f in files if f.startswith(ICONS) and f.endswith(".svg")}
+
+
 def test_every_picture_model_and_sound_in_the_repository_has_a_recorded_origin() -> None:
     files, rows = media_files(), repository_rows()
     assert {".png", ".glb", ".wav", ".svg"} <= {Path(f).suffix for f in files}
-    assert unrecorded(files, rows) == UNKNOWN_ORIGIN
-    notice = (REPO / "assets/NOTICE.md").read_text(encoding="utf-8")
-    assert all(f"`{f}`" in notice for f in UNKNOWN_ORIGIN), "the owner can read about it in the notice"
+    assert unrecorded(files, rows) == []
+    folders = {p for patterns, _ in rows for p in patterns if "*" in p and any(fnmatch.fnmatchcase(f, p) for f in files)}
+    assert folders == FOLDER_ROWS, "name the files in the record"
+    assert stray_icons(files, _icon_texts(files)) == []
     generated = [patterns for patterns, rest in rows if AI_GENERATOR.search(rest)]
     assert generated == [COLOURS_FROM_A_GENERATOR], "no generated file is in this public repository (D6)"
 
@@ -164,16 +179,21 @@ def test_every_picture_model_and_sound_in_the_repository_has_a_recorded_origin()
 def test_a_file_nobody_recorded_is_named() -> None:
     rows = repository_rows()
     strays = ["assets/sprites/knight.png", "assets/sounds/bell.wav", "assets/music/tavern.ogg", "assets/fonts/title.ttf",
-              "packs/core_regions/assets/tree.glb", "tooling/hd2d_assets/barn.glb", "tooling/hd2d_lab/assets/moss.png"]
+              "packs/core_regions/assets/tree.glb", "tooling/hd2d_assets/barn.glb", "tooling/hd2d_lab/assets/moss.png",
+              "assets/templates/puzzle.png", "assets/branding/logo.png", "tooling/hd2d_assets/textures/moss.png"]
     assert unrecorded(["assets/sprites/goblin.png", *strays], rows) == strays
+    svgs = {"assets/icons/lucide/box.svg": "<!-- @license lucide-static v1 -->", "assets/icons/lucide/mine.svg": "<svg/>"}
+    icons = [*svgs, "assets/icons/box_16.png", "assets/icons/box.png", "assets/icons/box_64.png", "assets/icons/logo_16.png"]
+    assert stray_icons(icons, svgs) == ["assets/icons/lucide/mine.svg", "assets/icons/box.png", "assets/icons/box_64.png",
+                                        "assets/icons/logo_16.png"]
 
 
 def test_the_sample_pictures_are_what_their_script_draws() -> None:
     """Byte for byte, on every system: the script packs its PNGs itself."""
     drawn = make_sample_sprites.pictures()
-    assert len(drawn) == 4
+    assert len(drawn) == 5
     for name, data in drawn.items():
-        assert (REPO / "assets/sprites" / name).read_bytes() == data, f"{name}: run tooling/make_sample_sprites.py"
+        assert (REPO / "assets" / name).read_bytes() == data, f"{name}: run tooling/make_sample_sprites.py"
     noise = random.Random(5)
     pixels = b"".join(bytes([noise.randrange(256)]) * noise.randrange(1, 600) for _ in range(200))
     picture = Image.frombytes("RGBA", (64, 128), pixels[:64 * 128 * 4])
