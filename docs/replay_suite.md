@@ -5,12 +5,13 @@
 ## Command
 
 ```powershell
-python -m mesh_cli replays run --suite replays/suite.json --out-dir artifacts/replay_suite --seed 123
+python -m mesh_cli replays run --suite replays/suite.json --out-dir artifacts/replay_suite --seed 123 --budgets-only-on linux
 ```
 
 Options:
 
-- `--budgets-only-on all|linux|windows|none`: enforce case budgets only on selected platform kind.
+- `--budgets-only-on all|linux|windows|none`: enforce case budgets only on selected platform kind (default `all`). CI passes `linux`, where
+  the limits were set; with `all`, a Windows PC may break the campaigns' p95 limit with nothing wrong.
 - `--json`: print `suite_report.json` payload to stdout.
 - `--quiet`: suppress normal text output.
 
@@ -142,7 +143,7 @@ This keeps digest-relevant fields reviewable and prevents silent drift where rep
 Recommended workflow:
 
 ```powershell
-python -m mesh_cli replays run --suite replays/suite.json --out-dir artifacts/replay_suite --seed 123
+python -m mesh_cli replays run --suite replays/suite.json --out-dir artifacts/replay_suite --seed 123 --budgets-only-on linux
 python -m mesh_cli replays update-golden --suite replays/suite.json --out-dir artifacts/replay_suite --seed 123 --case ep02 --dry-run
 python -m mesh_cli replays update-golden --suite replays/suite.json --out-dir artifacts/replay_suite --seed 123 --case ep02 --reason "Adjusted ep02 scripted interactions"
 ```
@@ -174,7 +175,7 @@ time over the pooled ticks (next section). Only the total stays on the clock:
   (`flush_ms`, `flushes`). A `wait_ms` close to `flush_ms` waited for the disk. The job summary shows each case's longest wait.
 - On Windows the CPU clock moves in steps of about 15.6 ms, so a figure there can be that much off.
 - The tick with the most CPU time need not be the slowest on the clock. `tick_ms_p95` and `tick_ms_max` stay in every report,
-  and a tick that is over the lower CPU limit (the p95's, 200 ms) on the clock is listed, from each
+  and a tick that is over the lower CPU limit (the p95's: 200 ms for an episode, 100 ms for a campaign) on the clock is listed, from each
   execution's 3 slowest, under `slow_on_clock` with both figures. It is report only.
 
 ## Pooled tick timing (T-07)
@@ -201,8 +202,10 @@ slow tick used to fail the p95 limit. The budget values are unchanged; the measu
   `tick_ms_p50`, `tick_ms_p95`, `tick_ms_max`, `tick_cpu_ms_p95`.
   `tick_ms_count` / `tick_ms_list` remain the canonical execution's.
 - Campaign cases are timed too, over their two runs: a campaign's tick is one room load or one scripted step, with the frames
-  it runs. **Their limits are not enforced** (TD4 Q10): until limits are set from real timings, the case's budget is
-  `skipped` with the reason `not enforced: ...` and can't fail a run.
+  it runs. Their limits are judged as the episodes' are: p95 100 ms and slowest step 250 ms in CPU time, the whole replay
+  3,000 ms on the clock. They were set from 49 CI runs on Linux (worst seen: 50 ms, 144 ms and 1,655 ms); the older ones never
+  judged anything, because campaigns recorded 0 ms. Most steps take about 1 ms, so the p95 is in effect a room load or a save,
+  not a typical step.
 - The timed executions (`run_1`, `run_2`, every repeat, both campaign runs) run with the host process's existing heap collected and then
   frozen (`gc.collect()` + `gc.freeze()`, `gc.unfreeze()` afterwards, even on an exception), so a full collection of an
   unrelated heap (the pytest process's, #612) can't land inside a timed tick. Collections of what the replay itself
@@ -212,7 +215,7 @@ slow tick used to fail the p95 limit. The budget values are unchanged; the measu
 
 ## CI Budget Notes
 
-The CI replay jobs enforce the episodes' budgets on Linux only (the campaigns' are not enforced, see above):
+The CI replay jobs enforce the budgets, the episodes' and the campaigns', on Linux only:
 
 ```powershell
 python -m mesh_cli replays run --suite replays/suite.json --out-dir artifacts/replay_suite --seed 123 --budgets-only-on linux --quiet

@@ -85,7 +85,7 @@ Replay timing record (TD4 P0a, report only): after the suite, and after each `py
 `tests/test_replay_tick_sample_pooling.py`, the replay budget Windows runs), `tooling/replay_timing_record.py` writes
 each case's tick p95 and maximum in CPU time and its total, next to their budgets, and the p95 and maximum on the clock, and
 how long its saves held the game, to the job summary and a 90-day `replay-timing-*-attempt-<n>` artifact, pass or
-fail; a re-run keeps the failed attempt's. A case whose limits aren't judged (the campaigns, `docs/replay_suite.md`) says
+fail; a re-run keeps the failed attempt's. A case whose limits aren't judged (`--budgets-only-on`, `docs/replay_suite.md`) says
 "not enforced". It reads only numbers already measured, and its steps are `continue-on-error`: it never fails a job, and it changes no budget.
 
 ## Baseline Growth (every PR and push)
