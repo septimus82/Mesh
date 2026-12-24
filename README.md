@@ -35,7 +35,7 @@ A few files in this repository were made by others and keep their own licences: 
 ## Quickstart (Windows)
 
 1. **What you need:** [Git](https://git-scm.com/downloads), and [Python](https://www.python.org/downloads/) 3.13, 3.12 or
-   3.11 with its `py` launcher. The automatic tests run on 3.11. The Windows launcher below picks 3.13 first.
+   3.11 with its `py` launcher. The automatic tests run on 3.11 and 3.13. The Windows launcher below picks 3.13 first.
 2. **Install Mesh.** Open the **Command Prompt** (PowerShell may refuse the `activate` line) in the folder where you keep
    your projects:
 

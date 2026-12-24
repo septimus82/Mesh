@@ -245,8 +245,8 @@ jobs:
   default:
     # The default suite on the Python most people start Mesh with (TD5 C1): `Mesh Engine.bat` picks 3.13 first, and CI
     # runs 3.11. Windows only, with ci.yml's Windows shards (plan default-windows); the MCP SDK is installed too.
-    # A run by hand leaves it out unless asked: every PR gets one of those, and three more jobs in each made the slowest
-    # tenth of all CI results wait about 15 minutes longer (a queue model over 12 days of runs).
+    # A run by hand leaves it out unless asked: every PR gets one of those, and three more jobs in each would keep the
+    # slowest tenth of CI results waiting about 25 minutes longer (a queue model over 12 days of runs).
     name: default (${{ matrix.os }}, py${{ matrix.python }}, shard ${{ matrix.shard }}/3)
     needs: dedup
     if: ${{ (github.event_name != 'workflow_dispatch' || inputs.python313) && !cancelled() && needs.dedup.outputs.skip != 'true' }}

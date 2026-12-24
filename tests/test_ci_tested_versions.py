@@ -86,6 +86,7 @@ def test_the_named_python_versions_are_the_tested_ones() -> None:
     ci = set(re.findall(r'python: \[?"([\d.]+)"', _text("ci.yml")))
     extended = set(re.findall(r'python: \[?"([\d.]+)"', _text("extended.yml")))
     assert tuple(named) == TESTED and ci | extended == set(TESTED)
+    assert f"The automatic tests run on {' and '.join(TESTED)}." in (REPO / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_default_suite_runs_on_python_313_as_ci_runs_it_on_311() -> None:
