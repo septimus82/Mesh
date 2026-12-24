@@ -466,13 +466,12 @@ without a line here.
 
 - **Starting Mesh** - `Mesh Engine.bat` (Windows) opens the launcher with Python 3.13, 3.12 or 3.11, the first one that
   has the packages Mesh needs; if none has, it names what is missing or damaged and the command that installs or
-  repairs it. `mesh play`,
-  `mesh edit` and `mesh doctor` in a folder that isn't a Mesh project say so in one line, before any window, and exit
-  with status 1 (`mesh play ROOM.json` still plays a room file on its own). `mesh play` also works from a folder inside
-  the project; `mesh edit` and `mesh doctor` then name the project's own folder.
-- **Checking a project** - `mesh doctor`: every failure names an error (a `config.json` it can't read: the file and the place
-  in it). A missing `content.lock.json` is a warning only
-  when there are packs to lock: more than one content root, or one with a `manifest.json`.
+  repairs it. `mesh play`, `mesh edit` and `mesh doctor` in a folder that isn't a Mesh project say so in one line, before
+  any window, and exit with status 1 (`mesh play ROOM.json` still plays a room file on its own). `mesh play` also works
+  from a folder inside the project; `mesh edit` and `mesh doctor` then name the project's own folder.
+- **Checking a project** - `mesh doctor`: every failure names an error (for a `config.json` it can't read, the file and
+  the place in it). A missing `content.lock.json` is a warning only when there are packs to lock: more than one content
+  root, or one with a `manifest.json`.
 - **Mesh Studio** - the editor: rooms, objects, behaviours, dialogue, lighting, sound, HD-2D tools, undo, save.
 - **Legacy editor** - the old in-game editor (HD-2D look presets, parallax planes, asset renames). Only `mesh edit` on a
   project without a world, or any launch with `MESH_LEGACY_EDITOR=1` set before it starts; F4 opens and closes it. A game,
