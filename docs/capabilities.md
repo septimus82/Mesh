@@ -486,7 +486,11 @@ without a line here.
   [input.md](input.md)
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
-- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
+- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read. Its `bundle_manifest.json` names the engine's own git commit (`git_commit`) and the game's (`game_git_commit`): [versioning_and_provenance.md](versioning_and_provenance.md).
+- **Which Mesh is this** - one line with Mesh's version and git commit, Python, arcade, pyglet and the system (no path or
+  name): `mesh --version`, the top of `mesh doctor` (`engine` in its `--json`), and the first line a game's or Studio's
+  log gets from Mesh (`engine/version_info.py`). The log adds the graphics card and driver once the window is there. What
+  can't be known is `unknown`; the log leaves uncommitted changes `not checked`, since asking git would slow the start.
 - **A game that can't start, with no console** - a game started with `pythonw` (or a shortcut or file association to
   it, or a frozen `--windowed` build: Windows, no `sys.stderr`) that fails before its loop runs (its config, its window,
   its first room) shows one message box: the reason, its log (`<Mesh's user folder>\logs\game-<game folder>.log`, with

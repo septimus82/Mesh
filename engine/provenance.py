@@ -6,6 +6,9 @@ git state, Python version, and platform info.  Every major CLI artifact
 (demo report, release report, bundle manifest, export manifest) embeds
 a provenance block produced by ``get_provenance()``.
 
+The git fields are the engine's own (``engine.version_info.engine_state``), whatever folder the
+command ran in: they stand beside the tool's name and version. None: unknown.
+
 Deterministic mode (``deterministic=True``) omits volatile fields like
 timestamps so that repeated runs with the same inputs produce
 byte-identical output.
@@ -16,6 +19,8 @@ import platform as _platform
 import sys
 from dataclasses import dataclass
 from typing import Any
+
+from engine.version_info import engine_root, engine_state, git_limit, is_mesh_checkout, run_git
 
 # ---------------------------------------------------------------------------
 # Version — single source of truth
@@ -32,54 +37,20 @@ def _engine_version() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Git helpers (safe: never crash)
+# The engine's git state (None: unknown)
 # ---------------------------------------------------------------------------
 
 def _git_commit() -> str | None:
-    try:
-        import subprocess
-
-        r = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        return r.stdout.strip() if r.returncode == 0 else None
-    except Exception:
-        return None
+    return engine_state(check_changes=False)[0]
 
 
 def _git_dirty() -> bool | None:
-    try:
-        import subprocess
-
-        r = subprocess.run(
-            ["git", "status", "--porcelain"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if r.returncode != 0:
-            return None
-        return len(r.stdout.strip()) > 0
-    except Exception:
-        return None
+    return {"yes": True, "no": False}.get(engine_state()[1])
 
 
 def _git_describe() -> str | None:
-    try:
-        import subprocess
-
-        r = subprocess.run(
-            ["git", "describe", "--always", "--dirty"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        return r.stdout.strip() if r.returncode == 0 else None
-    except Exception:
-        return None
+    root = engine_root()
+    return run_git(root, "describe", "--always") if is_mesh_checkout(root) else None
 
 
 def _utc_iso() -> str:
@@ -106,12 +77,15 @@ class Provenance:
     git_describe: str | None = None
 
 
+@git_limit()
 def get_provenance(*, deterministic: bool = False) -> Provenance:
     """Build a ``Provenance`` snapshot.
 
     When *deterministic* is True, volatile fields (timestamps) are
     omitted so that outputs are reproducible.
     """
+    dirty = _git_dirty()
+    describe = None if dirty is None else _git_describe()  # (without "-dirty" it would read as clean)
     return Provenance(
         tool_name="Mesh Engine",
         tool_version=_engine_version(),
@@ -119,8 +93,8 @@ def get_provenance(*, deterministic: bool = False) -> Provenance:
         python_version=_platform.python_version(),
         platform=sys.platform,
         git_commit=_git_commit(),
-        git_dirty=_git_dirty(),
-        git_describe=_git_describe(),
+        git_dirty=dirty,
+        git_describe=f"{describe}-dirty" if describe and dirty else describe,
     )
 
 
@@ -153,8 +127,10 @@ def format_provenance_text(prov: Provenance) -> str:
     if prov.build_timestamp_utc:
         lines.append(f"Timestamp: {prov.build_timestamp_utc}")
     if prov.git_commit:
-        dirty = " (dirty)" if prov.git_dirty else ""
+        dirty = " (dirty)" if prov.git_dirty else " (uncommitted changes: unknown)" if prov.git_dirty is None else ""
         lines.append(f"Git: {prov.git_commit}{dirty}")
+    else:
+        lines.append("Git: unknown")
     if prov.git_describe:
         lines.append(f"Describe: {prov.git_describe}")
     return "\n".join(lines)

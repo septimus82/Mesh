@@ -39,7 +39,6 @@ CHDIR = "chdir"
 _DEMO = "a developer script that runs a demo project as the current folder"
 ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
     ("mesh_cli/release_check_pipeline.py", CHDIR): (1, "release-check's step runs git/pytest in the repo being checked"),
-    ("mesh_cli/verify_reuse.py", CHDIR): (1, "provenance asks git in the repo being verified (contextlib.chdir)"),
     ("mesh_net/scene_room.py", CHDIR): (1, "the headless server's disposable room runs as its own current folder (it selects "
                                           "the project through project_context.selected, so only the chdir is left)"),
     ("tooling/audio_smoke.py", CHDIR): (2, _DEMO),
