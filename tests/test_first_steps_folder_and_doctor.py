@@ -173,11 +173,10 @@ def test_a_config_that_cant_be_read_is_an_error_with_file_and_place(mesh: Any, p
     assert code == 1 and out.startswith(f"[DOCTOR] {project / 'config.json'} can't be read: "), out
 
 
-def test_what_loading_the_config_says_stays_out_of_the_json(mesh: Any, project: Path) -> None:
-    config = json.loads((project / "config.json").read_text(encoding="utf-8"))
-    (project / "config.json").write_text(json.dumps({**config, "my_own_key": 1}), encoding="utf-8")
-    code, out = mesh(project, "doctor", "--json")
-    assert code == 0 and json.loads(out)["world"] == config["world_file"]
+def test_what_loading_the_config_says_stays_out_of_the_json(mesh: Any, tmp_path: Path) -> None:
+    (tmp_path / "packs").mkdir()  # (a project without a config.json: loading it says the defaults are used)
+    code, out = mesh(tmp_path, "doctor", "--json")
+    assert code == 1 and json.loads(out)["world"] == "worlds/main_world.json"
 
 
 # ------------------------------------------------------------------------------------------------------ the lock file
