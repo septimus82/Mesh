@@ -201,8 +201,10 @@ def test_only_changes_that_can_end_up_in_a_build_are_the_engines(tmp_path: Path)
 @pytest.mark.fast
 def test_a_git_that_hangs_costs_one_short_wait_in_all(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from engine import provenance
+    from engine.tooling import export_bundle
 
-    root = _engine(tmp_path / "mesh")
+    root, staging = _engine(tmp_path / "mesh"), tmp_path / "staging"
+    staging.mkdir()
     (root / ".git").mkdir()
     (root / ".git" / "HEAD").write_text(SHA + "\n", encoding="utf-8")
     clock = [100.0]
@@ -215,12 +217,15 @@ def test_a_git_that_hangs_costs_one_short_wait_in_all(tmp_path: Path, monkeypatc
         monkeypatch.setattr(module, "engine_root", lambda: root)
     monkeypatch.setattr(vi, "time", SimpleNamespace(monotonic=lambda: clock[0]))
     monkeypatch.setattr(subprocess, "run", hangs)
-    with vi.git_limit():  # (as an export asks: about the engine, then the game)
-        made_with = provenance.get_provenance(deterministic=True)
-        assert vi.git_state(tmp_path) == (None, None)
-    assert (made_with.git_commit, made_with.git_dirty, made_with.git_describe) == (SHA, None, None)
+    # an export asks about the engine, then the game
+    export = export_bundle._stage(export_bundle.ExportPlan(), tmp_path, staging, tmp_path / "out", deterministic=True)
+    assert export.provenance is not None
+    assert {k: v for k, v in export.provenance.items() if "git" in k} == {
+        "git_commit": SHA, "git_dirty": "unknown", "game_git_commit": "unknown", "game_git_dirty": "unknown"}
     assert clock[0] - 100 == vi.GIT_SECONDS <= 5
-    assert vi.engine_state(root) == (SHA, "unknown") and clock[0] - 100 == 2 * vi.GIT_SECONDS  # (a new question)
+    provenance.get_provenance()  # (a new question: a limit of its own)
+    assert clock[0] - 100 == 2 * vi.GIT_SECONDS
+    assert vi.engine_state(root) == (SHA, "unknown") and clock[0] - 100 == 3 * vi.GIT_SECONDS
 
 
 # --------------------------------------------------------------------- the line, and who shows it

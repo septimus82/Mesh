@@ -39,8 +39,8 @@ flag, and `pyproject.toml` (via `version = attr:engine.version.ENGINE_VERSION`).
 | `python_version`     | `str`         | e.g. `"3.13.3"`                        |
 | `platform`           | `str`         | `sys.platform` value                   |
 | `git_commit`         | `str \| None` | The engine's own commit, full SHA      |
-| `git_dirty`          | `bool \| None`| `True` if the engine's checkout had uncommitted changes (any file in it) |
-| `git_describe`       | `str \| None` | `git describe --always --dirty`, there |
+| `git_dirty`          | `bool \| None`| `True` if what the engine ships had uncommitted changes (below) |
+| `git_describe`       | `str \| None` | `git describe --always`, and `-dirty` when `git_dirty` |
 
 ### Whose commit
 
@@ -55,7 +55,13 @@ The git fields are the **engine's own**, whatever folder the command ran in
 
 `None` fields are omitted from the output dict; the text says `Git: unknown`.
 The commit is read from git's files, so it is known without git installed; only
-`git_dirty` and `git_describe` need git.
+`git_dirty` and `git_describe` need git. All the git calls of one export, report
+or `--version` share a limit of 5 seconds; after that the answer is unknown.
+
+`git_dirty` is about what can end up in a build or a wheel: `engine/`,
+`mesh_cli/`, `mesh_net/`, `pyproject.toml` and the data files it lists. An
+untracked file in those folders counts. Notes, tests, or a game kept in the
+checkout don't.
 
 ### Export bundle manifest
 
@@ -66,7 +72,7 @@ The commit is read from git's files, so it is known without git installed; only
 |-------------------|-------------------------------------------------------------|
 | `git_commit`, `git_dirty` | The engine's, as above                              |
 | `game_git_commit` | The commit that holds the game's folder; `"unknown"` outside git, or when the repository around it doesn't track it |
-| `game_git_dirty`  | Whether anything in the game's folder differs from it       |
+| `game_git_dirty`  | Whether anything in the game's folder differs from it, untracked files included; the export's own output folder doesn't count |
 
 In a build made before this (no `game_git_commit`), `git_commit` is the commit of
 the folder the export was run in: the game's.
