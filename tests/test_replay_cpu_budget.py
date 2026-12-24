@@ -29,10 +29,10 @@ def _repo_case(case_id: str) -> dict[str, Any]:
     return next(case for case in cases if case["id"] == case_id)
 
 
-def _run(tmp_path: Path, case: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+def _run(tmp_path: Path, case: dict[str, Any], *args: str) -> tuple[int, dict[str, Any]]:
     suite = tmp_path / "suite.json"
     suite.write_text(json.dumps([case]), encoding="utf-8")
-    code = mesh_cli.main(["replays", "run", "--suite", str(suite), "--out-dir", str(tmp_path / "out"), "--quiet"])
+    code = mesh_cli.main(["replays", "run", "--suite", str(suite), "--out-dir", str(tmp_path / "out"), "--quiet", *args])
     return code, json.loads((tmp_path / "out" / case["id"] / "performance.json").read_text(encoding="utf-8"))
 
 
@@ -170,7 +170,7 @@ def test_campaign_timings_are_real_and_judged(tmp_path: Path) -> None:
 def test_every_campaign_load_and_step_is_a_tick_and_a_wait_in_one_is_clock_not_cpu(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The campaign limits will be set from these numbers: nothing scripted goes untimed, and CPU isn't the clock."""
+    """The campaign limits judge these numbers: nothing scripted goes untimed, and CPU isn't the clock."""
     case = _repo_case("campaign02")
     script = json.loads(Path(case["script"]).read_text(encoding="utf-8"))
     kinds = [kind for scene in script["scenes"] for kind in ("load", *("step" for _ in scene.get("steps", [])))]
@@ -190,7 +190,7 @@ def test_every_campaign_load_and_step_is_a_tick_and_a_wait_in_one_is_clock_not_c
 
     monkeypatch.setattr(campaign_replay._Game, "load_scene", waiting(campaign_replay._Game.load_scene))
     monkeypatch.setattr(campaign_replay, "_execute_step", waiting(campaign_replay._execute_step))
-    code, perf = _run(tmp_path, case)
+    code, perf = _run(tmp_path, case, "--budgets-only-on", "none")
     assert code == 0
     measured = perf["performance"]
     assert measured["tick_ms_count"] == len(measured["tick_ms_list"]) == len(kinds)
