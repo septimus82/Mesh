@@ -32,20 +32,22 @@ SDK_REQUIREMENT = "mcp>=1.21.1"  # pyproject.toml's `mcp` extra; the oldest vers
 
 
 def pip_command(python: str, *options: str) -> str:
-    """The line that installs the SDK for ``python``, to paste as it is into a shell: on Windows PowerShell or cmd."""
+    """What installs the SDK for ``python``, to paste as it is into a shell: a line alone, and on Windows, when the path
+    needs quotes, a line for PowerShell and one for cmd."""
     if sys.platform != "win32":
         return shlex.join([python, "-m", "pip", "install", *options, SDK_REQUIREMENT])
-    if not re.fullmatch(r"[\w.:\\~-]+", python):
-        # Quoted from after the drive on, C:\"a folder\python.exe": the one form both shells run (PowerShell takes a line
-        # that starts with a quote for a text, and cmd has no `&`). A $ or % in the path would still be expanded.
-        drive, rest = os.path.splitdrive(python)
-        python = f'{drive}\\"{rest[1:]}"'
-    return " ".join([python, "-m pip install", *options, f'"{SDK_REQUIREMENT}"'])
+    install = " ".join(["-m pip install", *options, f'"{SDK_REQUIREMENT}"'])
+    if re.fullmatch(r"[\w.:\\~-]+", python):
+        return f"{python} {install}"  # (both shells run it)
+    # No quoted form runs in both: PowerShell takes a line that starts with a quote for a text, cmd has no `&`, and quotes
+    # that start later (C:\"a folder\python.exe") break in cmd for a virtual environment made by Python 3.12 or older.
+    escaped = python.replace("'", "''")
+    return f"in PowerShell:\n& '{escaped}' {install}\nor in cmd:\n\"{python}\" {install}"
 
 
 def load_sdk() -> tuple[Any, str]:
     """The optional SDK's server class and "", or None and what is wrong and what to do about it: the one place that
-    decides, for the server and `mesh mcp`. A command to run is the message's last line, alone on it."""
+    decides, for the server and `mesh mcp`. A command to run stands alone on its line."""
     reason: Exception | None = None
     # mcp 1.x has FastMCP; 2.x renamed it MCPServer (tool(), resource() and run() are unchanged).
     for _module, _name in (("mcp.server.fastmcp", "FastMCP"), ("mcp.server.mcpserver", "MCPServer")):

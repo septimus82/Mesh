@@ -24,8 +24,8 @@ allowed version and on the newest.
 
 If the server can't start, it says why on stderr (Claude Desktop keeps that in its log), and `mesh mcp install` and
 `mesh mcp config` say the same: either the package is not installed, or it is installed but won't load, with the error
-and the command that repairs it. That command names the Python that runs Mesh; paste it as it is into PowerShell, cmd or a
-Linux shell.
+and the command that repairs it. That command names the Python that runs Mesh; paste it as it is. On Windows, if that
+path needs quotes, there is one line for PowerShell and one for cmd.
 
 A file `mcp.py`, or a package `mcp`, in the project's folder hides the real package from the server, which is started
 there. The server names that file. `mesh mcp install` may not notice, because the `mesh` command doesn't look for modules

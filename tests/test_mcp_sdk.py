@@ -137,24 +137,28 @@ def test_install_writes_nothing_when_the_servers_own_code_fails(tmp_path: Path, 
 
 
 def test_the_printed_command_runs_mesh_python_when_pasted_into_a_shell(tmp_path: Path) -> None:
-    """Its path has spaces and brackets; what follows is what the shell passes on (pip itself isn't run here)."""
-    folder = tmp_path / "a folder (x86)"
+    """Its path has a space, brackets, a quote and a $; what follows is what the shell passes on (pip itself isn't run here)."""
+    folder = tmp_path / "it's a $HOME folder (x86)"
     venv.create(folder, with_pip=False)
     python = folder / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-    line = server.pip_command(str(python), "--upgrade")
-    assert "\n" not in line and " -m pip install --upgrade " in line
+    lines = server.pip_command(str(python), "--upgrade").splitlines()
     echo = tmp_path / "echo.py"
     echo.write_text("import json, sys\nprint(json.dumps([sys.prefix, *sys.argv[1:]]))\n", encoding="utf-8")
     env = {**os.environ, "PYTHONPATH": str(tmp_path)}
-    shells = [["powershell", "-NoProfile", "-Command", "-"], ["cmd", "/d", "/q"]] if sys.platform == "win32" else [["sh"]]
-    for shell in shells:
+    if sys.platform == "win32":
+        assert lines[::2] == ["in PowerShell:", "or in cmd:"]
+        shells = [(["powershell", "-NoProfile", "-Command", "-"], lines[1]), (["cmd", "/d", "/q"], lines[3])]
+    else:
+        shells = [(["sh"], *lines)]
+    for shell, line in shells:
         done = subprocess.run(shell, input=line.replace("-m pip", "-m echo") + "\n", capture_output=True, text=True, timeout=120,
                               check=False, cwd=tmp_path, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         assert '["' in done.stdout, (shell, done.stdout, done.stderr)
         prefix, *arguments = json.JSONDecoder().raw_decode(done.stdout[done.stdout.index('["'):])[0]
         assert Path(prefix).samefile(folder) and arguments == ["install", "--upgrade", server.SDK_REQUIREMENT], shell
     plain = "C:\\Users\\me\\Python313\\python.exe" if sys.platform == "win32" else "/usr/bin/python3"
-    assert server.pip_command(plain).startswith(plain + " -m pip install ")
+    command = server.pip_command(plain)
+    assert command.startswith(plain + " -m pip install ") and "\n" not in command
 
 
 def test_the_declared_range_is_the_one_mesh_says_and_ci_tests() -> None:
