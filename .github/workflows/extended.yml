@@ -38,8 +38,10 @@ on:
       - "tests/baselines/quarantine.txt"
       - "tooling/quarantine.py"
 
+# A pushed commit (a merge) gets a group of its own (TD5 A2). Not cancelling was not enough: GitHub keeps one waiting run
+# per group, so in a shared one a third push replaced the second's. Manual and scheduled runs still wait for their branch's.
 concurrency:
-  group: extended-${{ github.ref }}
+  group: extended-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
