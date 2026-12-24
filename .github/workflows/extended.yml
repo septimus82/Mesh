@@ -29,6 +29,11 @@ on:
   schedule:
     - cron: "30 2 * * *"
   workflow_dispatch:
+    inputs:
+      python313:
+        description: "Also run the default suite on Python 3.13 (Windows)"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - ".github/workflows/extended.yml"
@@ -240,10 +245,11 @@ jobs:
   default:
     # The default suite on the Python most people start Mesh with (TD5 C1): `Mesh Engine.bat` picks 3.13 first, and CI
     # runs 3.11. Windows only, with ci.yml's Windows shards (plan default-windows); the MCP SDK is installed too.
+    # A run by hand leaves it out unless asked: every PR gets one of those, and three more jobs in each made the slowest
+    # tenth of all CI results wait about 15 minutes longer (a queue model over 12 days of runs).
     name: default (${{ matrix.os }}, py${{ matrix.python }}, shard ${{ matrix.shard }}/3)
     needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
-    continue-on-error: true  # REPORT ONLY until its first run is understood
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.python313) && !cancelled() && needs.dedup.outputs.skip != 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -294,8 +300,7 @@ jobs:
     # ran exactly once, on this commit, with at least the default suite's floor.
     name: default (${{ matrix.os }}, py${{ matrix.python }})
     needs: [dedup, default]
-    if: ${{ always() && needs.dedup.outputs.skip != 'true' }}
-    continue-on-error: true  # REPORT ONLY until its first run is understood
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.python313) && always() && needs.dedup.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

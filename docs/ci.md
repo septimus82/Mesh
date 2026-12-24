@@ -28,6 +28,34 @@ Artifact names follow this pattern:
 
 Retention is 7 days.
 
+## Tested Versions (TD5 C1)
+
+**Python.** The whole default suite runs on 3.11 (Linux and Windows, in CI) and on 3.13 (Windows, in Extended: like any
+other lane, its failure turns the run red). `pyproject.toml`'s classifiers name these two; 3.12 is allowed but not tested.
+Everything else, the time limits included, runs on 3.11.
+
+The 3.13 jobs run after every merge and on a pull request that starts Extended by itself (one that changes the constraints
+file, for example). Extended started by hand leaves them out, because runners are scarce; to include them:
+`gh workflow run extended.yml --ref <branch> -f python313=true`.
+
+**Packages.** Every workflow installs the versions in `tooling/ci_constraints.txt`: one file for 3.11 and 3.13, Linux and
+Windows, with everything the `dev` and `mcp` extras bring in, plus pip and the build tools. pip gets it through
+`PIP_CONSTRAINT` and `PIP_BUILD_CONSTRAINT` at the top of each workflow, so an install inside a test follows it too. Two steps
+want another version on purpose: the Arcade 3 canary takes the newest Arcade 3, and the last MCP round trip the oldest
+SDK Mesh allows. The file changes nothing for users: they get the ranges in `pyproject.toml`.
+
+Renew it with one command, the one on its second line (it needs `python -m pip install uv`), in a pull request of its own:
+that runs CI and Extended on the new versions. A change to a range in `pyproject.toml` that the file doesn't fit fails
+`tests/test_ci_tested_versions.py`.
+
+**New releases.** `.github/workflows/new_releases.yml` runs every Monday without the file, on the newest release of
+everything: the default suite, the creator-workflow acceptance and the installed product, on Linux with 3.11 and on Windows
+with 3.13. Its summary lists what is newer than in the file. A failure is a red run named "New releases of what Mesh
+depends on", which GitHub mails to the person who last changed its schedule, if their GitHub settings ask for it
+(Settings > Notifications > Actions). Then either fix Mesh, or keep the release out with a range in `pyproject.toml`,
+because people who install Mesh get it too. After a green run the file can be renewed. By hand:
+`gh workflow run new_releases.yml --ref <branch>`.
+
 ## Which Runs Finish (TD5 A2)
 
 Every merge gets its own finished CI and Extended result. GitHub keeps one running and one waiting run per concurrency
@@ -41,7 +69,7 @@ group: a newer run cancels the running one where the workflow asks for it, and a
 | by hand or scheduled, Extended | the branch | waits for it; a third one replaces the waiting one |
 
 `tests/test_ci_workflow_concurrency.py` works these out from the workflows' own expressions. Merges close together now
-all run, so some of their jobs wait for a runner: the account runs about 20 jobs at once, and one merge starts 24. The
+all run, so some of their jobs wait for a runner: the account runs about 20 jobs at once, and one merge starts 27. The
 duplicate check of #344's pull-request run (`tooling/extended_dedup.py`) links the push run as its evidence, and that
 run now always finishes unless somebody cancels it.
 
@@ -57,8 +85,8 @@ python tooling/ci_timing_analysis.py --data ci_timing/data.json --model tooling/
 ```
 
 The comparison with the committed CI baseline (`tooling/metrics/ci_baseline_artifacts`) still runs in each `verify` job
-and fails it on a regression. Its report is in the job summary (Linux) and in the `mesh-artifacts-*` artifact
-(`baseline_diff.md`, `baseline_diff.json`), no longer in a pull request comment.
+and fails it on a regression. Its report is in the `mesh-artifacts-*` artifact (`baseline_diff.md`, `baseline_diff.json`);
+after a regression also in the job's log, after any other change also in the job summary (Linux).
 
 ## Test Shards (F13-C; Linux since S1 5.9; Windows in three since its follow-up)
 
