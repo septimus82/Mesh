@@ -6,7 +6,7 @@ on:
       target_ref:
         description: "Target branch/ref to refresh baseline against"
         required: false
-        default: "main"
+        default: "redesign/visual-editor"
         type: string
       python_version:
         description: "Python version for baseline refresh"

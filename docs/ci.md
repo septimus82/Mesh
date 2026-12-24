@@ -44,6 +44,10 @@ Windows, with everything the `dev` and `mcp` extras bring in, plus pip and the b
 want another version on purpose: the Arcade 3 canary takes the newest Arcade 3, and the last MCP round trip the oldest
 SDK Mesh allows. The file changes nothing for users: they get the ranges in `pyproject.toml`.
 
+`tooling/ci_pins_check.py` compares what is installed with the file: in the set-up most jobs share
+(`.github/actions/mesh-ci-setup`), and again where a job adds the MCP SDK. Another version than the file names, or a
+package it doesn't name, fails the job.
+
 Renew it with one command, the one on its second line (it needs `python -m pip install uv`), in a pull request of its own:
 that runs CI and Extended on the new versions. A change to a range in `pyproject.toml` that the file doesn't fit fails
 `tests/test_ci_tested_versions.py`.
@@ -66,12 +70,11 @@ group: a newer run cancels the running one where the workflow asks for it, and a
 | a push (a merge), CI and Extended | its own, by run id | never cancels or replaces it |
 | a pull request, CI and Extended | the pull request | cancels it: only the newest push to the request counts |
 | by hand, CI | the branch | a newer run by hand cancels it |
-| by hand or scheduled, Extended | the branch | waits for it; a third one replaces the waiting one |
+| by hand or scheduled (Thursdays), Extended | the branch | waits for it; a third one replaces the waiting one |
 
 `tests/test_ci_workflow_concurrency.py` works these out from the workflows' own expressions. Merges close together now
-all run, so some of their jobs wait for a runner: the account runs about 20 jobs at once, and one merge starts 27. The
-duplicate check of #344's pull-request run (`tooling/extended_dedup.py`) links the push run as its evidence, and that
-run now always finishes unless somebody cancels it.
+all run, so some of their jobs wait for a runner: the account runs about 20 jobs at once, and one merge starts 27 test
+jobs (and 5 short fan-ins).
 
 ## CI Timing by Hand
 
@@ -192,7 +195,7 @@ That's the node id, the issue number, the date it was added and the expiry date 
 - **Effect.** `tests/conftest.py` deselects a listed test from every run: CI's pytest jobs, the fast tier and
   verify-all, and every `tooling/test_tiers.py` lane. Only `pytest --mesh-quarantined` runs it, and that runs nothing
   else (`python -m tooling.test_tiers quarantine`). Extended's `quarantine (<os>, py3.11, report-only)` job runs it on
-  both OSes after every merge, nightly and on dispatch. It lists each entry and the outcome in its job summary, and
+  both OSes after every merge, weekly and on dispatch. It lists each entry and the outcome in its job summary, and
   raises a warning annotation for each failure. It passes whatever the tests do: it reports, it doesn't gate.
 - **Floors.** Each lane's floor counts only the tests the lane runs, not quarantined ones. `ci_shards.py check
   --min-selected` and `test_tiers` `min_selected` see the suite after the quarantine is deselected, and so does

@@ -118,7 +118,7 @@ Tier summary (`python -m tooling.test_tiers <tier>`; the same lanes CI runs, #42
 Each lane writes `artifacts/pytest_<tier>.xml` and `pytest_<tier>_summary.json` and fails when it selects or runs no test,
 or fewer than its `min_selected`. `.github/workflows/extended.yml` runs the extended and gpu lanes on Linux and Windows,
 and the default suite on Windows with Python 3.13 (CI runs it on 3.11: [docs/ci.md](ci.md), Tested Versions),
-after every integration merge, nightly (once on main), on demand and on PRs that change the selection policy; its GL is
+after every integration merge, weekly, on demand and on PRs that change the selection policy; its GL is
 Mesa's software renderer, not a physical GPU, so its times depend on the runner: the gpu lane's summary records the
 runner's calibration before and after its tests (CPU, vCPUs, a fixed CPU loop and llvmpipe frame:
 `tooling/runner_calibration.py`), where it ran (runner OS and image, GL vendor/renderer/version, Mesa and LLVM
@@ -130,11 +130,7 @@ NOT VALIDATED (measured and recorded, functional checks still asserted). Each OS
 whole modules: Windows' by the gpu plan in `tooling/ci_shards.py` (`python -m tooling.test_tiers --shard K/2 gpu`),
 Linux's by its own, measured on Linux (`--shard K/2 --shard-plan gpu-linux gpu`). Each fan-in, `gpu (<os>, py3.11)`, is
 green only when both of its shards succeeded and together ran the whole `gl` selection once, on that commit, with at
-least the lane's `min_selected`. A pull request from the integration branch itself (#344) leaves its lanes
-out when `tooling/extended_dedup.py` finds it would test the same tree as that commit's push run, and links the push run
-as the evidence; any doubt runs them. Required CI (`ci.yml`) does the same with the same check: #344's duplicate run
-leaves every test job and both `tests (<os>, py3.11)` fan-ins out, and the integration push run is the result that
-counts. `tests/test_test_lanes_contract.py` fails when a test runs in no lane
+least the lane's `min_selected`. `tests/test_test_lanes_contract.py` fails when a test runs in no lane
 (`tests/baselines/never_runs.txt` lists the deliberate exceptions).
 
 Fast vs integration tests (headless contract):

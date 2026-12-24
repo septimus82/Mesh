@@ -105,7 +105,7 @@ def test_the_acceptance_lane_is_creator_workflow_gl_tests_that_exist() -> None:
 @pytest.mark.fast
 def test_the_extended_workflow_runs_both_lanes_by_the_canonical_selection() -> None:
     text = (REPO / ".github" / "workflows" / "extended.yml").read_text(encoding="utf-8")
-    # Regular and on demand, with the same selection: after each integration merge, nightly, by hand, and on a PR
+    # Regular and on demand, with the same selection: after each integration merge, weekly, by hand, and on a PR
     # that changes the selection policy.
     for trigger in ("push:\n    branches: [redesign/visual-editor]", "schedule:", "workflow_dispatch:", "pull_request:"):
         assert trigger in text

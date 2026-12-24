@@ -31,8 +31,14 @@ runs:
       if: inputs.install-project == 'true'
       shell: pwsh
       run: |
-        python -m pip install -U pip
+        python -m pip install -U pip "setuptools; python_version < '3.12'"  # (GitHub's 3.11 brings an older setuptools)
         python -m pip install -e ".[dev]"
+
+    # pip takes a package the constraints file doesn't name at its newest version, without a word (TD5 C2).
+    - name: Every installed package is the pinned version
+      if: inputs.install-project == 'true'
+      shell: pwsh
+      run: python tooling/ci_pins_check.py
 
     - name: Install Xvfb (Linux)
       if: runner.os != 'Windows'
@@ -57,8 +63,8 @@ runs:
     # downloads it), and the hash check below runs again before 7z. On a miss the bounded-retry download runs, and the
     # save step runs only after that file passed both checks (a failed step skips it); only that one file is saved,
     # never a .part. Cache scope (GitHub's rule): a run restores caches made on its own ref, its pull request's base
-    # branch, or the default branch (main); a pull request's cache (refs/pull/N/merge) is only for that pull request,
-    # so redesign/visual-editor gets its own entry from its first push run.
+    # branch, or the default branch (redesign/visual-editor, whose push runs save one for everybody); a pull request's
+    # cache (refs/pull/N/merge) is only for that pull request.
     - name: Mesa pin (Windows)
       id: mesa
       if: runner.os == 'Windows'

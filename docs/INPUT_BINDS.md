@@ -21,7 +21,7 @@ Source of truth:
 
 ### UI overlays
 - `toggle_help`: `H`
-- `toggle_variant_picker`: `V`
+- `toggle_variant_picker`: `V` (developer launches only; in a player's game it does nothing)
 - `toggle_inspector`: `I`
 - `show_quests`: `Q`
 - `show_inventory`: `TAB`
