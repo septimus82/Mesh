@@ -26,10 +26,10 @@ it says why, records it, and runs verify-all itself as it always did. ``verify_a
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import sys
@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from engine.persistence_io import write_json_atomic
+from engine.version_info import get_tool_version, git_state
 
 EVIDENCE = "verify_all_evidence.json"
 RECORD = "verify_all_reuse.json"
@@ -77,12 +78,9 @@ _BUDGET_ENV = "MESH_VERIFY_BUDGET_ENFORCE"  # (CI enforces the step budgets in i
 
 def state(repo_root: Path) -> dict[str, Any]:
     """The checkout and runtime a verify-all's result depends on, as they are now."""
-    from engine.provenance import get_provenance
-
-    with contextlib.chdir(repo_root):  # (provenance asks git in the current folder)
-        prov = get_provenance(deterministic=True)
-    return {"git_commit": prov.git_commit, "git_dirty": prov.git_dirty, "tool_version": prov.tool_version,
-            "python": prov.python_version, "platform": prov.platform,
+    commit, dirty = git_state(repo_root)
+    return {"git_commit": commit, "git_dirty": dirty, "tool_version": get_tool_version(),
+            "python": platform.python_version(), "platform": sys.platform,
             "env": {k: v for k, v in sorted(os.environ.items()) if k.startswith("MESH_")}}
 
 

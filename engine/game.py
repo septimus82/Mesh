@@ -147,6 +147,7 @@ from .ui import (
 )
 from .ui_controller import UIController
 from .user_dir_guard import mark_automation
+from .version_info import log_about, log_graphics
 from .world_controller import WorldController
 
 if TYPE_CHECKING:
@@ -483,6 +484,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             player_window: A game's own window (its main.py): made, and changed, as the player's window settings say
                 (engine.window_settings). Tools, ``mesh play`` and Studio leave it off: their window is the size asked.
         """
+        log_about()  # (before the window: a graphics driver that can't make one is a reason to need it)
         resolved_resizable = (
             resizable
             if resizable is not None
@@ -509,6 +511,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             resizable=resolved_resizable,
             **({"style": style} if style else {}),
         )
+        log_graphics(getattr(self, "context", None))
         if style:
             self.set_location(0, 0)  # (borderless at screen size: over the whole screen)
         if not getattr(self, "visible", True):  # a hidden window is a test or tool's, never a person's

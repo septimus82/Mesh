@@ -78,7 +78,7 @@ isn't needed.
   tilesets and their pictures;
 - the installed `engine` package as its runtime;
 - the engine's interface text, `share/mesh-engine/locales/*.json` (the installed Mesh's allow-listed copy);
-- `bundle_manifest.json`, with each file's hash and no path of the maker's machine.
+- `bundle_manifest.json`, with each file's hash, the engine's commit and the game's, and no path of the maker's machine.
 
 It runs with `python main.py` wherever Mesh's dependencies (arcade, pillow, jsonschema) are installed, without Mesh.
 It replaces only an earlier bundle or an empty folder, never other files.
