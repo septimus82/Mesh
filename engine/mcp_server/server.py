@@ -16,10 +16,14 @@ from __future__ import annotations
 
 import importlib
 import importlib.metadata
+import importlib.util
 import os
+import re
+import shlex
 import sys
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from pathlib import Path
 from typing import Any
 
 from engine.mcp_server import tools
@@ -27,9 +31,21 @@ from engine.mcp_server import tools
 SDK_REQUIREMENT = "mcp>=1.21.1"  # pyproject.toml's `mcp` extra; the oldest version that loads beside a current pydantic
 
 
+def pip_command(python: str, *options: str) -> str:
+    """The line that installs the SDK for ``python``, to paste as it is into a shell: on Windows PowerShell or cmd."""
+    if sys.platform != "win32":
+        return shlex.join([python, "-m", "pip", "install", *options, SDK_REQUIREMENT])
+    if not re.fullmatch(r"[\w.:\\~-]+", python):
+        # Quoted from after the drive on, C:\"a folder\python.exe": the one form both shells run (PowerShell takes a line
+        # that starts with a quote for a text, and cmd has no `&`). A $ or % in the path would still be expanded.
+        drive, rest = os.path.splitdrive(python)
+        python = f'{drive}\\"{rest[1:]}"'
+    return " ".join([python, "-m pip install", *options, f'"{SDK_REQUIREMENT}"'])
+
+
 def load_sdk() -> tuple[Any, str]:
     """The optional SDK's server class and "", or None and what is wrong and what to do about it: the one place that
-    decides, for the server and `mesh mcp`."""
+    decides, for the server and `mesh mcp`. A command to run is the message's last line, alone on it."""
     reason: Exception | None = None
     # mcp 1.x has FastMCP; 2.x renamed it MCPServer (tool(), resource() and run() are unchanged).
     for _module, _name in (("mcp.server.fastmcp", "FastMCP"), ("mcp.server.mcpserver", "MCPServer")):
@@ -39,15 +55,18 @@ def load_sdk() -> tuple[Any, str]:
             # The path a version doesn't have says nothing; the error inside the one it has does.
             if reason is None or getattr(reason, "name", None) == "mcp.server.fastmcp":
                 reason = exc
-    where = f"(with the Python that runs Mesh: {sys.executable})"
     try:
-        version = importlib.metadata.version("mcp")
+        package = importlib.metadata.distribution("mcp")
     except importlib.metadata.PackageNotFoundError:
-        return None, f"The 'mcp' package is not installed. To install it, run: python -m pip install \"{SDK_REQUIREMENT}\" {where}"
+        return None, f"The 'mcp' package is not installed. To install it, run:\n{pip_command(sys.executable)}"
+    found, folder = importlib.util.find_spec("mcp"), Path(str(package.locate_file("mcp"))).resolve()
+    if found and found.origin and folder.is_dir() and not Path(found.origin).resolve().is_relative_to(folder):
+        return None, (f"The 'mcp' package is installed (version {package.version}), but Python finds another 'mcp' before it: "
+                      f"{found.origin}. Rename that file, or its folder if the folder is named mcp.")
     error = f"{type(reason).__name__}: {reason}".splitlines()[0].rstrip(".")
-    return None, (f"The 'mcp' package is installed (version {version}) but won't load, because of this error: {error}. "
-                  f"Mesh needs version {SDK_REQUIREMENT.removeprefix('mcp>=')} or newer, and working. To repair it, run: "
-                  f"python -m pip install --upgrade --force-reinstall \"{SDK_REQUIREMENT}\" {where}")
+    return None, (f"The 'mcp' package is installed (version {package.version}) but won't load, because of this error: {error}. "
+                  f"Mesh needs version {SDK_REQUIREMENT.removeprefix('mcp>=')} or newer, and working. To repair it, run:\n"
+                  f"{pip_command(sys.executable, '--upgrade', '--force-reinstall')}")
 
 
 FastMCP, SDK_PROBLEM = load_sdk()

@@ -24,7 +24,12 @@ allowed version and on the newest.
 
 If the server can't start, it says why on stderr (Claude Desktop keeps that in its log), and `mesh mcp install` and
 `mesh mcp config` say the same: either the package is not installed, or it is installed but won't load, with the error
-and the command that repairs it.
+and the command that repairs it. That command names the Python that runs Mesh; paste it as it is into PowerShell, cmd or a
+Linux shell.
+
+A file `mcp.py`, or a package `mcp`, in the project's folder hides the real package from the server, which is started
+there. The server names that file. `mesh mcp install` may not notice, because the `mesh` command doesn't look for modules
+in the current folder.
 
 ## Quickstart
 
@@ -39,7 +44,7 @@ configuration.
 `mesh mcp install` writes the Claude Desktop config for the current project. It
 backs up any existing config to `claude_desktop_config.json.bak`, preserves other
 servers, and overwrites only the `mcpServers.mesh` entry. If the `mcp` package is missing or broken, it still writes
-the config, and says that the server can't start until you run the command it prints.
+the config, and says that the server can't start until you do what it says.
 
 ## Editing a project together with Mesh Studio
 

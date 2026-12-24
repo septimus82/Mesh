@@ -101,8 +101,9 @@ def _resolve_client_config_path(client: str) -> Path:
 def handle_mcp_config(args: argparse.Namespace, *, project_root: Path | None = None, python_exe: str | None = None) -> int:
     root = Path.cwd() if project_root is None else Path(project_root)
     exe = sys.executable if python_exe is None else python_exe
+    problem = _sdk_problem()
     sys.stdout.write(_json_dumps(build_mesh_mcp_config(root, exe)))
-    if problem := _sdk_problem():
+    if problem:
         print(f"[Mesh][MCP] The server can't start yet. {problem}", file=sys.stderr)
     return 0
 
@@ -118,11 +119,12 @@ def install_mcp_config(
     root = Path.cwd() if project_root is None else Path(project_root)
     exe = sys.executable if python_exe is None else python_exe
     entry = build_mesh_server_entry(root, exe)
+    problem = _sdk_problem()  # (first: an error in the server's own code stops this before anything is written)
     existing = _read_config(target_path)
     merged = merge_mcp_server(existing, MESH_SERVER_NAME, entry)
     backup_path = _backup_existing(target_path)
     _write_config(target_path, merged)
-    return target_path, backup_path, merged, _sdk_problem()
+    return target_path, backup_path, merged, problem
 
 
 def handle_mcp_install(args: argparse.Namespace, *, project_root: Path | None = None, python_exe: str | None = None) -> int:
@@ -145,7 +147,7 @@ def handle_mcp_install(args: argparse.Namespace, *, project_root: Path | None = 
         print(f"[Mesh][MCP] Backup written to {backup_path}")
     if problem:
         print(f"[Mesh][MCP] The server can't start yet. {problem}")
-        print("[Mesh][MCP] Next steps: run that command, fully restart Claude Desktop, then enable the Mesh server.")
+        print("[Mesh][MCP] Next steps: do that, fully restart Claude Desktop, then enable the Mesh server.")
         return 0
     print("[Mesh][MCP] Next steps: fully restart Claude Desktop, then enable the Mesh server.")
     return 0

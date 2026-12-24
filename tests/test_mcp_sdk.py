@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import tomllib
+import venv
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -20,21 +21,25 @@ from typing import Any
 import pytest
 
 from engine.mcp_server import server
-from mesh_cli import main
+from mesh_cli import main, mcp_setup
 from mesh_cli.mcp_setup import build_mesh_server_entry
 
 pytestmark = pytest.mark.integration
 
 REPO = Path(__file__).resolve().parents[1]
-WITH = f"(with the Python that runs Mesh: {sys.executable})"
-MISSING = f"The 'mcp' package is not installed. To install it, run: python -m pip install \"mcp>=1.21.1\" {WITH}"
+MISSING = f"The 'mcp' package is not installed. To install it, run:\n{server.pip_command(sys.executable)}"
 BROKEN = (
-    "The 'mcp' package is installed (version 1.19.0) but won't load, because of this error: ImportError: cannot import "
-    "name 'eval_type_backport'. Mesh needs version 1.21.1 or newer, and working. To repair it, run: "
-    f"python -m pip install --upgrade --force-reinstall \"mcp>=1.21.1\" {WITH}")
-MESSAGES = {"missing": MISSING, "broken": BROKEN, "broken 2.x": BROKEN, "working": ""}
-RAISES = 'raise ImportError("cannot import name \'eval_type_backport\'.\\nand a second line")\n'
-SERVER = {"broken": ("fastmcp", RAISES), "broken 2.x": ("mcpserver", RAISES), "working": ("fastmcp", "class FastMCP: ...\n")}
+    "The 'mcp' package is installed (version 1.19.0) but won't load, because of this error: {}: cannot import "
+    "name 'eval_type_backport'. Mesh needs version 1.21.1 or newer, and working. To repair it, run:\n"
+    + server.pip_command(sys.executable, "--upgrade", "--force-reinstall"))
+SHADOWED = ("The 'mcp' package is installed (version 1.19.0), but Python finds another 'mcp' before it: {}. Rename that file, or "
+            "its folder if the folder is named mcp.")
+RAISES = 'raise {}("cannot import name \'eval_type_backport\'.\\nand a second line")\n'
+MESSAGES = {"missing": MISSING, "broken": BROKEN.format("ImportError"), "broken 2.x": BROKEN.format("ImportError"),
+            "wrong pydantic-core": BROKEN.format("SystemError"), "shadowed": SHADOWED, "working": ""}
+SERVER = {"broken": ("fastmcp", RAISES.format("ImportError")), "broken 2.x": ("mcpserver", RAISES.format("ImportError")),
+          "wrong pydantic-core": ("mcpserver", RAISES.format("SystemError")),
+          "shadowed": ("fastmcp", "class FastMCP: ...\n"), "working": ("fastmcp", "class FastMCP: ...\n")}
 
 
 def _fake_package(site: Path, state: str) -> Path:
@@ -47,49 +52,54 @@ def _fake_package(site: Path, state: str) -> Path:
 
 
 @pytest.fixture(params=MESSAGES)
-def package(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    """This process with the ``mcp`` package missing, broken or working, whatever this environment has."""
+def message(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """This process with the ``mcp`` package missing, broken, hidden by a project's own mcp.py or working, whatever this
+    environment has: the message that belongs to it ("" for a working one)."""
     def loaded() -> list[str]:
         return [name for name in sys.modules if name.split(".")[0] == "mcp"]
 
     real = {name: sys.modules.pop(name) for name in loaded()}
     if request.param == "missing":
-        def version(name: str) -> str:
+        def distribution(name: str) -> None:
             raise importlib.metadata.PackageNotFoundError(name)
 
         monkeypatch.setitem(sys.modules, "mcp", None)  # (an import of it raises ModuleNotFoundError)
-        monkeypatch.setattr(importlib.metadata, "version", version)
+        monkeypatch.setattr(importlib.metadata, "distribution", distribution)
     else:
         monkeypatch.syspath_prepend(str(_fake_package(tmp_path / "site", request.param)))
+    if request.param == "shadowed":
+        (tmp_path / "game").mkdir()
+        (tmp_path / "game" / "mcp.py").write_text("", encoding="utf-8")
+        monkeypatch.syspath_prepend(str(tmp_path / "game"))
     sdk, problem = server.load_sdk()
     monkeypatch.setattr(server, "FastMCP", sdk)
     monkeypatch.setattr(server, "HAS_MCP", sdk is not None)
     monkeypatch.setattr(server, "SDK_PROBLEM", problem)
-    yield request.param
+    yield MESSAGES[request.param].format(tmp_path / "game" / "mcp.py")
     for name in loaded():
         del sys.modules[name]
     sys.modules.update(real)
 
 
-def test_each_state_has_its_own_message(package: str) -> None:
-    assert server.SDK_PROBLEM == MESSAGES[package]
-    assert server.HAS_MCP is (package == "working")
+def test_each_state_has_its_own_message(message: str) -> None:
+    assert server.SDK_PROBLEM == message
+    assert server.HAS_MCP is (message == "")
 
 
-def test_the_server_says_what_is_wrong_and_nothing_on_stdout(package: str, capfd: pytest.CaptureFixture[str]) -> None:
-    if package == "working":
+def test_the_server_says_what_is_wrong_and_nothing_on_stdout(message: str, capfd: pytest.CaptureFixture[str]) -> None:
+    if not message:
         return  # (it starts: the round trip below)
     with pytest.raises(SystemExit) as stopped:
         server.main()
-    assert str(stopped.value).endswith(MESSAGES[package])
+    assert str(stopped.value).endswith(message)
     with pytest.raises(RuntimeError) as refused:
         server.build_server()
-    assert str(refused.value).endswith(MESSAGES[package])
+    assert str(refused.value).endswith(message)
     assert capfd.readouterr().out == ""
 
 
 def test_install_and_config_say_when_the_server_cannot_start(
-        package: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+        message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.chdir(tmp_path)
     config = tmp_path / "client.json"
     assert main(["mcp", "install", "--config-path", str(config)]) == 0
@@ -98,12 +108,12 @@ def test_install_and_config_say_when_the_server_cannot_start(
     assert main(["mcp", "config"]) == 0
     printed = capsys.readouterr()
     assert "mesh" in json.loads(printed.out)["mcpServers"]  # (stdout stays a snippet to paste)
-    if package == "working":
+    if not message:
         assert "package" not in said and "can't start" not in said and printed.err == ""
         return
-    assert MESSAGES[package] in said and "The server can't start yet" in said
-    assert said.index(MESSAGES[package]) < said.index("restart Claude Desktop")
-    assert MESSAGES[package] in printed.err
+    assert message + "\n" in said and "The server can't start yet" in said
+    assert said.index(message) < said.index("restart Claude Desktop")
+    assert printed.err.endswith(message + "\n")
 
 
 def test_a_client_that_starts_a_broken_server_gets_the_message_on_stderr_only(tmp_path: Path) -> None:
@@ -113,7 +123,38 @@ def test_a_client_that_starts_a_broken_server_gets_the_message_on_stderr_only(tm
                           text=True, timeout=120, check=False,
                           env={**os.environ, "PYTHONPATH": f"{site}{os.pathsep}{REPO}"})
     assert (done.returncode, done.stdout) == (1, "")
-    assert done.stderr.strip().endswith(BROKEN) and "Traceback" not in done.stderr
+    assert done.stderr.strip().endswith(BROKEN.format("ImportError")) and "Traceback" not in done.stderr
+
+
+def test_install_writes_nothing_when_the_servers_own_code_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken() -> str:
+        raise ImportError("a bug in the server's own code")
+
+    monkeypatch.setattr(mcp_setup, "_sdk_problem", broken)
+    with pytest.raises(ImportError, match="own code"):
+        main(["mcp", "install", "--config-path", str(tmp_path / "client.json")])
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_printed_command_runs_mesh_python_when_pasted_into_a_shell(tmp_path: Path) -> None:
+    """Its path has spaces and brackets; what follows is what the shell passes on (pip itself isn't run here)."""
+    folder = tmp_path / "a folder (x86)"
+    venv.create(folder, with_pip=False)
+    python = folder / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    line = server.pip_command(str(python), "--upgrade")
+    assert "\n" not in line and " -m pip install --upgrade " in line
+    echo = tmp_path / "echo.py"
+    echo.write_text("import json, sys\nprint(json.dumps([sys.prefix, *sys.argv[1:]]))\n", encoding="utf-8")
+    env = {**os.environ, "PYTHONPATH": str(tmp_path)}
+    shells = [["powershell", "-NoProfile", "-Command", "-"], ["cmd", "/d", "/q"]] if sys.platform == "win32" else [["sh"]]
+    for shell in shells:
+        done = subprocess.run(shell, input=line.replace("-m pip", "-m echo") + "\n", capture_output=True, text=True, timeout=120,
+                              check=False, cwd=tmp_path, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        assert '["' in done.stdout, (shell, done.stdout, done.stderr)
+        prefix, *arguments = json.JSONDecoder().raw_decode(done.stdout[done.stdout.index('["'):])[0]
+        assert Path(prefix).samefile(folder) and arguments == ["install", "--upgrade", server.SDK_REQUIREMENT], shell
+    plain = "C:\\Users\\me\\Python313\\python.exe" if sys.platform == "win32" else "/usr/bin/python3"
+    assert server.pip_command(plain).startswith(plain + " -m pip install ")
 
 
 def test_the_declared_range_is_the_one_mesh_says_and_ci_tests() -> None:
