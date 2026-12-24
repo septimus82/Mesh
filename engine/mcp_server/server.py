@@ -15,24 +15,64 @@ and point any MCP client (Claude Desktop/Code/Cursor) at that command.
 from __future__ import annotations
 
 import importlib
+import importlib.metadata
+import importlib.util
 import os
+import re
+import shlex
 import sys
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from pathlib import Path
 from typing import Any
 
 from engine.mcp_server import tools
 
-HAS_MCP = False
-FastMCP: Any = None
-# The optional SDK: mcp 1.x has FastMCP; 2.x renamed it MCPServer (tool(), resource() and run() are unchanged).
-for _module, _name in (("mcp.server.fastmcp", "FastMCP"), ("mcp.server.mcpserver", "MCPServer")):
-    try:  # pragma: no cover - exercised only when the optional SDK is installed
-        FastMCP = getattr(importlib.import_module(_module), _name)
-        HAS_MCP = True
-        break
-    except (ImportError, AttributeError):  # pragma: no cover - the import-guard path
-        continue
+SDK_REQUIREMENT = "mcp>=1.21.1"  # pyproject.toml's `mcp` extra; the oldest version that loads beside a current pydantic
+
+
+def pip_command(python: str, *options: str) -> str:
+    """What installs the SDK for ``python``, to paste as it is into a shell: a line alone, and on Windows, when the path
+    needs quotes, a line for PowerShell and one for cmd."""
+    if sys.platform != "win32":
+        return shlex.join([python, "-m", "pip", "install", *options, SDK_REQUIREMENT])
+    install = " ".join(["-m pip install", *options, f'"{SDK_REQUIREMENT}"'])
+    if re.fullmatch(r"[\w.:\\~-]+", python):
+        return f"{python} {install}"  # (both shells run it)
+    # No quoted form runs in both: PowerShell takes a line that starts with a quote for a text, cmd has no `&`, and quotes
+    # that start later (C:\"a folder\python.exe") break in cmd for a virtual environment made by Python 3.12 or older.
+    escaped = python.replace("'", "''")
+    return f"in PowerShell:\n& '{escaped}' {install}\nor in cmd:\n\"{python}\" {install}"
+
+
+def load_sdk() -> tuple[Any, str]:
+    """The optional SDK's server class and "", or None and what is wrong and what to do about it: the one place that
+    decides, for the server and `mesh mcp`. A command to run stands alone on its line."""
+    reason: Exception | None = None
+    # mcp 1.x has FastMCP; 2.x renamed it MCPServer (tool(), resource() and run() are unchanged).
+    for _module, _name in (("mcp.server.fastmcp", "FastMCP"), ("mcp.server.mcpserver", "MCPServer")):
+        try:
+            return getattr(importlib.import_module(_module), _name), ""
+        except Exception as exc:  # (a package that doesn't fit the ones beside it fails with any error)
+            # The path a version doesn't have says nothing; the error inside the one it has does.
+            if reason is None or getattr(reason, "name", None) == "mcp.server.fastmcp":
+                reason = exc
+    try:
+        package = importlib.metadata.distribution("mcp")
+    except importlib.metadata.PackageNotFoundError:
+        return None, f"The 'mcp' package is not installed. To install it, run:\n{pip_command(sys.executable)}"
+    found, folder = importlib.util.find_spec("mcp"), Path(str(package.locate_file("mcp"))).resolve()
+    if found and found.origin and folder.is_dir() and not Path(found.origin).resolve().is_relative_to(folder):
+        return None, (f"The 'mcp' package is installed (version {package.version}), but Python finds another 'mcp' before it: "
+                      f"{found.origin}. Rename that file, or its folder if the folder is named mcp.")
+    error = f"{type(reason).__name__}: {reason}".splitlines()[0].rstrip(".")
+    return None, (f"The 'mcp' package is installed (version {package.version}) but won't load, because of this error: {error}. "
+                  f"Mesh needs version {SDK_REQUIREMENT.removeprefix('mcp>=')} or newer, and working. To repair it, run:\n"
+                  f"{pip_command(sys.executable, '--upgrade', '--force-reinstall')}")
+
+
+FastMCP, SDK_PROBLEM = load_sdk()
+HAS_MCP = FastMCP is not None
 
 
 SERVER_NAME = "mesh"
@@ -64,12 +104,10 @@ async def _prints_go_to_stderr(_server: Any) -> AsyncIterator[dict[str, Any]]:
 def build_server(lifespan: Any = None) -> Any:
     """Construct the FastMCP server with all Mesh tools and resources.
 
-    Raises :class:`RuntimeError` if the optional ``mcp`` SDK is not installed.
+    Raises :class:`RuntimeError` if the optional ``mcp`` SDK is not installed or won't load.
     """
     if not HAS_MCP or FastMCP is None:
-        raise RuntimeError(
-            "The 'mcp' SDK is not installed. Install it with: pip install mcp"
-        )
+        raise RuntimeError(f"The Mesh MCP server can't start without the 'mcp' package. {SDK_PROBLEM}")
 
     server = FastMCP(SERVER_NAME, lifespan=lifespan)
 
@@ -130,6 +168,8 @@ def build_server(lifespan: Any = None) -> Any:
 
 def main() -> None:
     """Build the server and serve it over stdio. Stdout carries the protocol and nothing else."""
+    if not HAS_MCP:
+        sys.exit(f"[Mesh][MCP] The server can't start. {SDK_PROBLEM}")  # (on stderr, which a client keeps in its log)
     server = build_server(lifespan=_prints_go_to_stderr)
     with _stdout_for_the_protocol():
         server.run()
