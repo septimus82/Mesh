@@ -13,6 +13,7 @@ import shlex
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -105,7 +106,8 @@ def test_a_named_start_room_is_the_one_the_game_starts_in(page: str) -> None:
 @pytest.mark.parametrize("page", PAGES)
 def test_named_saves_and_logs_are_the_ones_mesh_writes(page: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     lines, spans = _code(page)
-    quick = SaveManager(SimpleNamespace(), tmp_path / "saves").get_save_path("quicksave").relative_to(tmp_path).as_posix()
+    window: Any = SimpleNamespace()  # (only its paths are asked for)
+    quick = SaveManager(window, tmp_path / "saves").get_save_path("quicksave").relative_to(tmp_path).as_posix()
     logs = "".join((ROOT / "engine" / name).read_text(encoding="utf-8") for name in ("launcher.py", "startup_errors.py"))
     monkeypatch.setattr(user_dir_guard, "require_override", lambda *_: None)
     monkeypatch.setattr("sys.platform", "win32")
