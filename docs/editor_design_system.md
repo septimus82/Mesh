@@ -1,3 +1,5 @@
+> **Historical since 2026-10-22.** It describes the old editor, and the lines of code it names have moved. The editor today is Mesh Studio; its look: [reviews/milestone15_stage2_theme.md](reviews/milestone15_stage2_theme.md).
+
 # Editor Design System v1 (Extracted)
 
 ## 1) Purpose & scope

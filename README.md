@@ -141,6 +141,7 @@ Issues are public, and both can contain folder names, so read them through first
 | [docs/packaging.md](docs/packaging.md) | What an export contains, and where players' saves go |
 | [docs/user_guide.md](docs/user_guide.md) | Playing the sample game in this repository |
 | [docs/developer_guide.md](docs/developer_guide.md) | Working on Mesh itself |
+| [docs/README.md](docs/README.md) | All documents, and which of them describe Mesh today |
 
 ## Contributing
 
