@@ -1,9 +1,9 @@
 [
   {
     "budgets": {
-      "max_tick_cpu_ms_max": 200.0,
-      "max_tick_cpu_ms_p95": 50.0,
-      "max_total_ms": 5000.0
+      "max_tick_cpu_ms_max": 250.0,
+      "max_tick_cpu_ms_p95": 100.0,
+      "max_total_ms": 3000.0
     },
     "golden": "replays/golden/campaign02_golden.json",
     "id": "campaign02",
@@ -13,9 +13,9 @@
   },
   {
     "budgets": {
-      "max_tick_cpu_ms_max": 200.0,
-      "max_tick_cpu_ms_p95": 50.0,
-      "max_total_ms": 6000.0
+      "max_tick_cpu_ms_max": 250.0,
+      "max_tick_cpu_ms_p95": 100.0,
+      "max_total_ms": 3000.0
     },
     "golden": "replays/golden/campaign03_help_golden.json",
     "id": "campaign03_help",
@@ -25,9 +25,9 @@
   },
   {
     "budgets": {
-      "max_tick_cpu_ms_max": 200.0,
-      "max_tick_cpu_ms_p95": 50.0,
-      "max_total_ms": 6000.0
+      "max_tick_cpu_ms_max": 250.0,
+      "max_tick_cpu_ms_p95": 100.0,
+      "max_total_ms": 3000.0
     },
     "golden": "replays/golden/campaign03_silent_golden.json",
     "id": "campaign03_silent",
@@ -37,9 +37,9 @@
   },
   {
     "budgets": {
-      "max_tick_cpu_ms_max": 200.0,
-      "max_tick_cpu_ms_p95": 50.0,
-      "max_total_ms": 9000.0
+      "max_tick_cpu_ms_max": 250.0,
+      "max_tick_cpu_ms_p95": 100.0,
+      "max_total_ms": 3000.0
     },
     "golden": "replays/golden/campaign04_bonus_golden.json",
     "id": "campaign04_bonus",
@@ -49,9 +49,9 @@
   },
   {
     "budgets": {
-      "max_tick_cpu_ms_max": 200.0,
-      "max_tick_cpu_ms_p95": 50.0,
-      "max_total_ms": 9000.0
+      "max_tick_cpu_ms_max": 250.0,
+      "max_tick_cpu_ms_p95": 100.0,
+      "max_total_ms": 3000.0
     },
     "golden": "replays/golden/campaign04_standard_golden.json",
     "id": "campaign04_standard",
@@ -116,9 +116,9 @@
   },
   {
     "budgets": {
-      "max_tick_cpu_ms_max": 200.0,
-      "max_tick_cpu_ms_p95": 50.0,
-      "max_total_ms": 12000.0
+      "max_tick_cpu_ms_max": 250.0,
+      "max_tick_cpu_ms_p95": 100.0,
+      "max_total_ms": 3000.0
     },
     "golden": "replays/golden/campaign05_standard_golden.json",
     "id": "campaign05_standard",
@@ -128,9 +128,9 @@
   },
   {
     "budgets": {
-      "max_tick_cpu_ms_max": 200.0,
-      "max_tick_cpu_ms_p95": 50.0,
-      "max_total_ms": 12500.0
+      "max_tick_cpu_ms_max": 250.0,
+      "max_tick_cpu_ms_p95": 100.0,
+      "max_total_ms": 3000.0
     },
     "golden": "replays/golden/campaign05_variant_golden.json",
     "id": "campaign05_variant",

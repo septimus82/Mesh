@@ -47,7 +47,7 @@ All campaign03 controllers require `campaign03.active` for deterministic activat
 - `replays/campaign03_help.json`
 - `replays/campaign03_silent.json`
 
-Both are registered in `replays/suite.json` with campaign mode. Their timings are recorded, but their time budgets are not enforced on any platform yet (`docs/replay_suite.md`).
+Both are registered in `replays/suite.json` with campaign mode. Their time budgets are enforced on Linux, in the CI replays job (`docs/replay_suite.md`).
 
 ## Tests
 
