@@ -30,6 +30,7 @@ _MANIFEST = "bundle_manifest.json"  # an exported game's mark (engine.repo_root.
 
 UNKNOWN = "unknown"
 GIT_SECONDS = 5.0  # all of one question's git calls together: a git that hangs costs this once, then "unknown"
+CACHE_DIRS = ("__pycache__", ".pytest_cache", ".mypy_cache")
 _git_until: ContextVar[float | None] = ContextVar("mesh_git_until", default=None)
 
 
@@ -136,6 +137,23 @@ def is_mesh_checkout(root: Path) -> bool:
         return False
 
 
+def is_cache(rel_path: str) -> bool:
+    """Whether an export leaves a file of the engine's folder out (``engine.tooling.export_bundle`` asks this): only
+    caches. Everything else there ships, also what git ignores."""
+    return rel_path.endswith((".pyc", ".pyo")) or any(part in CACHE_DIRS for part in rel_path.split("/")[:-1])
+
+
+def _changed(root: Path) -> bool | None:
+    """Whether what ``root`` ships differs from its commit (None: git didn't say). A file git ignores is no change to
+    git, but an export copies it, so it is one here."""
+    shipped = _shipped(root)
+    status = run_git(root, "status", "--porcelain", "--", *shipped)
+    if status is None or status:
+        return None if status is None else True
+    ignored = run_git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", *shipped)
+    return None if ignored is None else any(path and not is_cache(path) for path in ignored.split("\0"))
+
+
 def _shipped(root: Path) -> list[str]:
     """What of a Mesh checkout can end up in a build or a wheel: the packages, and the data files ``pyproject.toml``
     lists. Notes, tests, tools and a game kept in the checkout can't."""
@@ -169,8 +187,8 @@ def engine_state(root: Path | None = None, *, check_changes: bool = True) -> tup
         return None, UNKNOWN
     if not check_changes:
         return commit_here, "not checked"
-    status = run_git(root, "status", "--porcelain", "--", *_shipped(root))
-    return commit_here, UNKNOWN if status is None else "yes" if status else "no"
+    changed = _changed(root)
+    return commit_here, UNKNOWN if changed is None else "yes" if changed else "no"
 
 
 def _package_version(name: str) -> str:

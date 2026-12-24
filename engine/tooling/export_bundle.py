@@ -69,6 +69,7 @@ from engine.tooling.asset_manifest import (
     build_manifest,
     compute_sha256,
 )
+from engine.version_info import CACHE_DIRS, is_cache
 
 # --------------------------------------------------------------------------- #
 # Constants
@@ -344,7 +345,7 @@ def _collect_runtime_files(repo_root: Path) -> list[ExportFile]:
 
         for root, dirs, filenames in os.walk(dir_path, topdown=True):
             # Filter directories in-place
-            dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", ".pytest_cache", ".mypy_cache"))
+            dirs[:] = sorted(d for d in dirs if d not in CACHE_DIRS)
 
             for filename in sorted(filenames):
                 file_path = Path(root) / filename
@@ -352,8 +353,7 @@ def _collect_runtime_files(repo_root: Path) -> list[ExportFile]:
 
                 # The installed engine package goes whole (minus caches): it holds no tests, and modules such as
                 # engine/self_test.py are part of it.
-                cache = "__pycache__" in rel_path or filename.endswith((".pyc", ".pyo"))
-                if cache if project else _should_exclude_runtime(rel_path, filename):
+                if is_cache(rel_path) if project else _should_exclude_runtime(rel_path, filename):
                     continue
 
                 try:

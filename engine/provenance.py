@@ -84,7 +84,8 @@ def get_provenance(*, deterministic: bool = False) -> Provenance:
     When *deterministic* is True, volatile fields (timestamps) are
     omitted so that outputs are reproducible.
     """
-    describe, dirty = _git_describe(), _git_dirty()
+    dirty = _git_dirty()
+    describe = None if dirty is None else _git_describe()  # (without "-dirty" it would read as clean)
     return Provenance(
         tool_name="Mesh Engine",
         tool_version=_engine_version(),
@@ -126,7 +127,7 @@ def format_provenance_text(prov: Provenance) -> str:
     if prov.build_timestamp_utc:
         lines.append(f"Timestamp: {prov.build_timestamp_utc}")
     if prov.git_commit:
-        dirty = " (dirty)" if prov.git_dirty else ""
+        dirty = " (dirty)" if prov.git_dirty else " (uncommitted changes: unknown)" if prov.git_dirty is None else ""
         lines.append(f"Git: {prov.git_commit}{dirty}")
     else:
         lines.append("Git: unknown")

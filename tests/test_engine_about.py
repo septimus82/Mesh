@@ -198,6 +198,57 @@ def test_only_changes_that_can_end_up_in_a_build_are_the_engines(tmp_path: Path)
     assert vi.engine_state(root) == (commit, "no")
 
 
+@pytest.mark.integration
+def test_a_file_git_ignores_counts_exactly_when_an_export_would_ship_it(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import engine
+    from engine.tooling import export_bundle
+
+    root, game = _engine(tmp_path / "mesh"), tmp_path / "game"
+    (root / ".gitignore").write_text((REPO / ".gitignore").read_text(encoding="utf-8"), encoding="utf-8")
+    commit = _commit(root)
+    (game / "packs").mkdir(parents=True)
+    (game / "config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(engine, "__file__", str(root / "engine" / "__init__.py"))  # (the engine an export copies)
+    for name, ships in (("engine/build/x.py", True), ("engine/x.log", True), ("engine/__pycache__/x.cpython-313.pyc", False),
+                        ("engine/__pycache__/x.nbi", False), ("engine/x.pyc", False), ("engine/.mypy_cache/x.json", False)):
+        path = root / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("", encoding="utf-8")
+        assert _git(root, "status", "--porcelain") == "", f"git ignores {name}"
+        assert (name in {f.rel_path for f in export_bundle._collect_runtime_files(game)}) is ships, name
+        assert vi.engine_state(root) == (commit, "yes" if ships else "no"), name
+        path.unlink()
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("delay, dirty, describe", [(1.0, False, "v1-2-gabc"), (3.0, None, None), (6.0, None, None),
+                                                    (0.0, None, None)])  # (0: its status fails, as on a broken index)
+def test_a_slow_or_failing_git_never_gives_half_an_answer_that_reads_as_clean(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delay: float, dirty: bool | None, describe: str | None) -> None:
+    from engine import provenance
+
+    root = _engine(tmp_path / "mesh")
+    (root / ".git").mkdir()
+    (root / ".git" / "HEAD").write_text(SHA + "\n", encoding="utf-8")
+    clock = [100.0]
+
+    def slow(command: list[str], *, timeout: float, **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        clock[0] += min(delay, timeout)
+        if delay > timeout:
+            raise subprocess.TimeoutExpired(command, timeout)
+        return subprocess.CompletedProcess(command, 128 if not delay and "status" in command else 0, "v1-2-gabc\n" if "describe" in command else "", "")
+
+    for module in (vi, provenance):
+        monkeypatch.setattr(module, "engine_root", lambda: root)
+    monkeypatch.setattr(vi, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(subprocess, "run", slow)
+    prov = provenance.get_provenance()
+    assert (prov.git_commit, prov.git_dirty, prov.git_describe) == (SHA, dirty, describe)
+    text = provenance.format_provenance_text(prov).splitlines()  # (what ``mesh version`` prints)
+    assert (f"Git: {SHA}" if dirty is False else f"Git: {SHA} (uncommitted changes: unknown)") in text
+
+
 @pytest.mark.fast
 def test_a_git_that_hangs_costs_one_short_wait_in_all(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from engine import provenance

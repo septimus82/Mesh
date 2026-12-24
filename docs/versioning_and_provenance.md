@@ -40,7 +40,7 @@ flag, and `pyproject.toml` (via `version = attr:engine.version.ENGINE_VERSION`).
 | `platform`           | `str`         | `sys.platform` value                   |
 | `git_commit`         | `str \| None` | The engine's own commit, full SHA      |
 | `git_dirty`          | `bool \| None`| `True` if what the engine ships had uncommitted changes (below) |
-| `git_describe`       | `str \| None` | `git describe --always`, and `-dirty` when `git_dirty` |
+| `git_describe`       | `str \| None` | `git describe --always`, and `-dirty` when `git_dirty`; `None` when that is unknown |
 
 ### Whose commit
 
@@ -60,8 +60,10 @@ or `--version` share a limit of 5 seconds; after that the answer is unknown.
 
 `git_dirty` is about what can end up in a build or a wheel: `engine/`,
 `mesh_cli/`, `mesh_net/`, `pyproject.toml` and the data files it lists. An
-untracked file in those folders counts. Notes, tests, or a game kept in the
-checkout don't.
+untracked file in those folders counts, and so does one git ignores, except
+the caches an export leaves out. Notes, tests, or a game kept in the checkout
+don't. Neither do `README.md` and other files that only give the package its
+metadata.
 
 ### Export bundle manifest
 
