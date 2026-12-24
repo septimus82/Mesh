@@ -61,6 +61,20 @@ def _plant(monkeypatch: pytest.MonkeyPatch, work: Callable[[], None], every_run_
     monkeypatch.setattr(episode_module, "_advance", advance)
 
 
+def _plant_in_steps(monkeypatch: pytest.MonkeyPatch, work: Callable[[], None], steps: tuple[int, ...], runs: int) -> None:
+    """Run ``work`` inside these scripted steps (tick numbers) of campaign02's first ``runs`` runs."""
+    real, seen = campaign_replay._execute_step, []
+
+    def execute(step: Any, game: Any, result: Any) -> None:
+        if result not in seen:
+            seen.append(result)
+        if len(result.ticks) in steps and len(seen) <= runs:
+            work()
+        real(step, game, result)
+
+    monkeypatch.setattr(campaign_replay, "_execute_step", execute)
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize("work", [_busy, _busy_in_a_thread_the_tick_waits_for])
 def test_one_tick_of_slow_code_fails_ep05s_own_budget(
@@ -167,6 +181,48 @@ def test_campaign_timings_are_real_and_judged(tmp_path: Path) -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("metric", "limit", "work", "steps", "runs"),
+    [
+        # 3 emits of each run: 6 of 110 samples, one more than the p95 ignores
+        ("tick_cpu_ms_p95", 100.0, lambda: _busy(0.15), (1, 15, 37), 2),
+        ("tick_cpu_ms_max", 250.0, _busy, (15,), 1),
+        ("total_ms", 3000.0, lambda: time.sleep(3.05), (15,), 1),
+    ],
+)
+def test_a_campaign_over_one_of_its_own_limits_fails_and_says_which(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    metric: str, limit: float, work: Callable[[], None], steps: tuple[int, ...], runs: int,
+) -> None:
+    _plant_in_steps(monkeypatch, work, steps, runs)
+    code, perf = _run(tmp_path, _repo_case("campaign02"))
+    assert code == 1, perf["budget"]
+    violation = next(v for v in perf["budget"]["violations"] if v["metric"] == metric)
+    assert violation["threshold"] == limit < violation["observed"]
+    printed = capsys.readouterr().out  # (what CI's log shows: the job runs with --quiet)
+    assert "- campaign02 [campaign]: FAILED (budget exceeded)" in printed
+    assert f"* budget {metric}: threshold={limit} observed={violation['observed']}" in printed
+    if metric == "tick_cpu_ms_max":
+        assert "execution 1 tick 15 (emit): " in printed and "None" not in printed
+
+
+@pytest.mark.integration
+def test_campaign_steps_that_only_waited_break_no_step_limit_and_are_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps = (1, 15, 37)
+    _plant_in_steps(monkeypatch, lambda: time.sleep(0.3), steps, runs=2)
+    _, perf = _run(tmp_path, _repo_case("campaign02"))
+    assert perf["performance"]["tick_ms_p95"] > 100.0 and perf["performance"]["tick_ms_max"] > 250.0
+    assert perf["budget"]["enforced"] is True
+    # (only the planted steps: how fast the rest of the replay runs here is not this test's business)
+    blamed = {t["tick"] for v in perf["budget"]["violations"] for t in v.get("ticks_over_threshold", [])}
+    assert not blamed & set(steps), perf["budget"]
+    slow = {(t["execution"], t["tick"]) for t in perf["budget"]["slow_on_clock"]}
+    assert slow == {(n, step) for n in (1, 2) for step in steps}
+
+
+@pytest.mark.integration
 def test_every_campaign_load_and_step_is_a_tick_and_a_wait_in_one_is_clock_not_cpu(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -229,6 +285,29 @@ def test_ep05s_limits_judge_cpu_for_the_ticks_and_the_clock_for_the_total(
     budgets = replays_module._parse_case_budgets(_repo_case("ep05")["budgets"], index=0)
     result = replays_module._evaluate_case_budget(budgets=budgets, performance=performance, enforce_budgets=True)
     assert [v["metric"] for v in result["violations"]] == violated
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(
+    ("change", "violated"),
+    [
+        ({}, []),
+        ({"tick_ms_max": 900.0, "tick_ms_p95": 900.0}, []),
+        ({"tick_cpu_ms_p95": 100.1}, ["tick_cpu_ms_p95"]),
+        ({"tick_cpu_ms_max": 250.1}, ["tick_cpu_ms_max"]),
+        ({"total_ms": 3000.1}, ["total_ms"]),
+    ],
+)
+def test_every_campaign_passes_at_its_limits_and_fails_over_one(change: dict[str, float], violated: list[str]) -> None:
+    performance = {"total_ms": 3000.0, "tick_ms_p95": 99.0, "tick_ms_max": 249.0,
+                   "tick_cpu_ms_p95": 100.0, "tick_cpu_ms_max": 250.0, **change}
+    cases = json.loads(Path("replays/suite.json").read_text(encoding="utf-8"))
+    campaigns = [case for case in cases if case.get("mode") == "campaign"]
+    assert len(campaigns) == 7
+    for case in campaigns:
+        budgets = replays_module._parse_case_budgets(case["budgets"], index=0)
+        result = replays_module._evaluate_case_budget(budgets=budgets, performance=performance, enforce_budgets=True)
+        assert [v["metric"] for v in result["violations"]] == violated, case["id"]
 
 
 @pytest.mark.fast
