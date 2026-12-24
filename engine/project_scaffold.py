@@ -75,7 +75,7 @@ _STARTER_FILES = (
 _UI_SOUNDS = tuple(f"assets/sounds/ui_{name}.wav" for name in ("open", "close", "click", "hover"))
 
 
-# The placeholder sheet of projects made before Milestone 11 (provenance unverified): only those projects need it,
+# The placeholder sheet of projects made before Milestone 11: only those projects need it,
 # so a project that never names it (an HD-2D starter) never gets it.
 _LEGACY_PLACEHOLDER = "assets/sprites/animated_player.png"
 

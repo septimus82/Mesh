@@ -88,5 +88,5 @@ prune .ruff_cache
 # ----------------------------------------------------------------------------
 recursive-include assets *.glb *.md *.svg
 include assets/icons/lucide/LICENSE
-# Never distributed: their provenance is unverified (docs/packaging.md).
+# Not distributed: only the sample game and the developers' monster template use them (docs/packaging.md).
 exclude assets/sprites/animated_player.png assets/sprites/sproutling.png assets/sprites/shelltide.png

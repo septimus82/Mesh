@@ -27,6 +27,8 @@ Approved, with separate rules for development and for distribution. The owner ho
 - For bundled files this is enforced: `tests/test_distributed_asset_provenance.py` (fast tier) fails when a bundled
   file has no row in `assets/NOTICE.md`, when a starter-kit file is not on the allow-list, or when a NOTICE row, a row
   of the kit's `PROVENANCE.md` or a value in its `catalog.json` names an AI generator.
+- The same test covers every other picture, model, font, music and sound file in this repository, outside `docs/` and
+  test data: each needs a row in `assets/NOTICE.md` or `tooling/hd2d_assets/PROVENANCE.md` that names no AI generator.
 
 ## What PixelLab's Terms of Service say
 
@@ -58,21 +60,29 @@ the Terms. The earlier review (PR #371) read the version updated 2025-11-23; the
   `docs/packaging.md` describes the bundling allow-list.
 - **Where those files come from.** They are:
   - Mesh's own work: made by Mesh's scripts, such as the HD-2D starter kit (`assets/hd2d_starter`, see its
-    `PROVENANCE.md`) and the template's characters and sounds, or drawn for Mesh, like the door;
+    `PROVENANCE.md`), the templates' characters and sounds, and the door;
   - CC0 recordings in the ambience library;
   - Lucide's icons (ISC);
   - the MeshMind Studios brand.
-- **None of them is AI-generated.** "Made by Mesh's own scripts" describes only files whose provenance names the
-  script that makes them. It never describes a generated file, edited or not.
+- **None of them is known to be AI-generated.** "Made by Mesh's own scripts" describes only files whose provenance names
+  the script that makes them. It never describes a generated file, edited or not.
 - **The kit's cottage.** It was refined in Milestone 17 using the existing starter textures only, so it is still
   Mesh's own work.
 
-**No PixelLab-generated or other AI-generated asset is in the starter kit or the package allow-list**. The only PixelLab
-outputs known to the project, Milestone 17's, were never merged. (The legacy sprites `animated_player.png`, `sproutling.png` and
-`shelltide.png` are tracked but have unverified provenance, which is why they are never bundled.) The Milestone 17
-pilot outputs stay review records: PR #370, PR #371, and
-`tooling/hd2d_assets/pilot_m17/` on those branches, with their provenance and licence review. They are not merged.
-Under D6, any that are kept belong in the private development project.
+**No PixelLab-generated or other AI-generated asset is known to be in the starter kit, the package allow-list or the rest
+of the repository.** The records name two uses of PixelLab for Mesh, and no picture from either was ever merged:
+
+- **Milestone 17's pilot outputs.** PR #370 and PR #371 held them. Both were closed unmerged and their branches removed
+  from this repository (2026-12-24). Under D6, any that are kept belong in the private development project.
+- **One reference picture for the eight-direction character** (M2-2, 2026-11-22). The picture never came into the
+  repository, but nine colour values were read off it. Since 2026-12-24 `tooling/hd2d_assets/character_8dir.png` uses
+  the starter characters' colours instead, and nothing in the current files comes from the picture.
+
+**Pictures without a proven origin.** The sample game's `sproutling.png`, `shelltide.png`, `goblin.png` and
+`animated_player.png`, the demonstration map's `basic_tiles.png` and the door, `door.png`, had none. On 2026-12-24
+`tooling/make_sample_sprites.py`'s own drawings replaced them. The old files remain in the history. The old door is
+also still in one zip, the project kept as evidence in `docs/reviews/lakeside_village_evidence/`, and older pictures in
+`docs/reviews/` show some of them.
 
 ## Open requirements, to settle before any third-party or AI-generated asset is distributed
 

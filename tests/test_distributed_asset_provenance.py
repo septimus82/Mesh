@@ -6,19 +6,30 @@ where from, licence), the starter kit's PROVENANCE.md table and its catalog.json
 in its provenance record; this check refuses any such record among the distributed files, any allow-listed file
 (pyproject.toml's [tool.setuptools.data-files]) without a NOTICE row, and any starter-kit file not on the allow-list.
 Development assets made with PixelLab live in a separate private project, never here.
+
+TD5 D1: the same holds for every picture, model, font, music and sound file in the repository, not only the
+distributed ones, except docs/ (assets/NOTICE.md says what its pictures are) and test data. tooling/'s own files are
+recorded in tooling/hd2d_assets/PROVENANCE.md. A record names a file, not its content: another picture saved under a
+recorded name passes here, except for the ones tooling/make_sample_sprites.py draws, which are compared with it.
 """
 
 from __future__ import annotations
 
 import fnmatch
+import io
 import json
+import posixpath
+import random
 import re
-from collections.abc import Iterable
+import subprocess
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
+from PIL import Image
 
+from tooling import make_sample_sprites
 from tooling.installed_product_check import allow_list
 
 pytestmark = [pytest.mark.fast]
@@ -30,6 +41,13 @@ AI_GENERATOR = re.compile(
     r"|stable[- ]diffusion|midjourney|dall[- ]?e\b|open ?rail",
     re.IGNORECASE,
 )
+TOOLING_RECORD = "tooling/hd2d_assets/PROVENANCE.md"
+# The formats that can be plain text, which git doesn't call binary.
+TEXT_FORMATS = {".svg", ".gltf", ".obj", ".dae", ".stl", ".ply", ".fbx", ".bdf", ".ppm", ".xpm"}
+# The records name each file, so a new one needs a record of its own. Only these rows speak for a folder: the starter
+# kit (its files are named in the allow-list, which ``refusals`` checks) and the 108 icons (``stray_icons``).
+FOLDER_ROWS = {"assets/hd2d_starter/**", "assets/icons/*.png", "assets/icons/lucide/*.svg"}
+ICONS = "assets/icons/"
 
 
 def notice_rows(text: str) -> list[tuple[list[str], str]]:
@@ -107,3 +125,76 @@ def test_the_guard_refuses_generated_unlisted_and_stray_files() -> None:
     assert refusals(notice, allowed, kit_files, kit_provenance, marked) == [
         f"{KIT}/catalog.json: names an AI generator: PixelLab v2 API"]
     assert not AI_GENERATOR.search("drawn in code with PIL; made by Mesh's own scripts; pixel textures; detail")
+
+
+def media_files() -> list[str]:
+    """Every tracked binary, picture and model outside docs/ and tests/."""
+    listing = subprocess.run(["git", "ls-files", "--eol", "-z", "--", ":!docs", ":!tests"], cwd=REPO,
+                             capture_output=True, encoding="utf-8", check=True).stdout
+    found = []
+    for entry in filter(None, listing.split("\0")):
+        info, _, path = entry.partition("\t")
+        if info.startswith("i/-text") or Path(path).suffix.lower() in TEXT_FORMATS:
+            found.append(path)
+    return found
+
+
+def repository_rows() -> list[tuple[list[str], str]]:
+    """The rows of both records, their file patterns written from the repository's root."""
+    rows = notice_rows((REPO / "assets/NOTICE.md").read_text(encoding="utf-8"))
+    folder = posixpath.dirname(TOOLING_RECORD)
+    for patterns, rest in notice_rows((REPO / TOOLING_RECORD).read_text(encoding="utf-8")):
+        rows.append(([posixpath.normpath(posixpath.join(folder, p)) for p in patterns], rest))
+    return rows
+
+
+def unrecorded(files: Iterable[str], rows: list[tuple[list[str], str]]) -> list[str]:
+    return [f for f in files if not any(fnmatch.fnmatchcase(f, p) for patterns, _ in rows for p in patterns)]
+
+
+def stray_icons(files: Iterable[str], texts: Mapping[str, str]) -> list[str]:
+    """The files in the icons' folder that aren't Lucide's: an SVG without Lucide's own licence line, or a picture that
+    isn't one of those SVGs at 16 or 32 px (tooling/make_icons.py). ``texts``: each SVG's content."""
+    lucide = [Path(f).stem for f, text in texts.items() if "@license lucide-static" in text]
+    theirs = {ICONS + name for n in lucide for name in (f"lucide/{n}.svg", f"{n}_16.png", f"{n}_32.png")}
+    return [f for f in files if f.startswith(ICONS) and f not in theirs]
+
+
+def _icon_texts(files: Iterable[str]) -> dict[str, str]:
+    return {f: (REPO / f).read_text(encoding="utf-8") for f in files if f.startswith(ICONS) and f.endswith(".svg")}
+
+
+def test_every_picture_model_and_sound_in_the_repository_has_a_recorded_origin() -> None:
+    files, rows = media_files(), repository_rows()
+    assert {".png", ".glb", ".wav", ".svg"} <= {Path(f).suffix for f in files}
+    assert unrecorded(files, rows) == []
+    folders = {p for patterns, _ in rows for p in patterns if "*" in p and any(fnmatch.fnmatchcase(f, p) for f in files)}
+    assert folders == FOLDER_ROWS, "name the files in the record"
+    assert stray_icons(files, _icon_texts(files)) == []
+    generated = [patterns for patterns, rest in rows if AI_GENERATOR.search(rest)]
+    assert generated == [], "no generated file is in this public repository (D6)"
+
+
+def test_a_file_nobody_recorded_is_named() -> None:
+    rows = repository_rows()
+    strays = ["assets/sprites/knight.png", "assets/sounds/bell.wav", "assets/music/tavern.ogg", "assets/fonts/title.ttf",
+              "packs/core_regions/assets/tree.glb", "tooling/hd2d_assets/barn.glb", "tooling/hd2d_lab/assets/moss.png",
+              "assets/templates/puzzle.png", "assets/branding/logo.png", "tooling/hd2d_assets/textures/moss.png"]
+    assert unrecorded(["assets/sprites/goblin.png", *strays], rows) == strays
+    svgs = {"assets/icons/lucide/box.svg": "<!-- @license lucide-static v1 -->", "assets/icons/lucide/mine.svg": "<svg/>"}
+    icons = [*svgs, "assets/icons/box_16.png", "assets/icons/box.png", "assets/icons/box_64.png", "assets/icons/logo_16.png"]
+    assert stray_icons(icons, svgs) == ["assets/icons/lucide/mine.svg", "assets/icons/box.png", "assets/icons/box_64.png",
+                                        "assets/icons/logo_16.png"]
+
+
+def test_the_sample_pictures_are_what_their_script_draws() -> None:
+    """Byte for byte, on every system: the script packs its PNGs itself."""
+    drawn = make_sample_sprites.pictures()
+    assert len(drawn) == 6
+    for name, data in drawn.items():
+        assert (REPO / "assets" / name).read_bytes() == data, f"{name}: run tooling/make_sample_sprites.py"
+    noise = random.Random(5)
+    pixels = b"".join(bytes([noise.randrange(256)]) * noise.randrange(1, 600) for _ in range(200))
+    picture = Image.frombytes("RGBA", (64, 128), pixels[:64 * 128 * 4])
+    with Image.open(io.BytesIO(make_sample_sprites.png_bytes(picture))) as read:
+        assert (read.mode, read.size, read.tobytes()) == ("RGBA", picture.size, picture.tobytes())

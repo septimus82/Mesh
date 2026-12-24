@@ -24,8 +24,8 @@ py -3.13 tooling/hd2d_assets/make_starter_kit.py --blender D:/program/blender.ex
 
 - **Characters:** `assets/sprites/hd2d_hero.png`, `hd2d_villager.png` and `hd2d_merchant.png`, Mesh's HD-2D
   character style, and `starter_sign.png` (`tooling/make_starter_art.py`; see `docs/starter_art.md`).
-- **The door:** `assets/sprites/door.png`.
+- **The door:** `assets/sprites/door.png` (`tooling/make_sample_sprites.py`).
 - **Interface sounds:** `assets/sounds/ui_open.wav`, `ui_close.wav`, `ui_click.wav` and `ui_hover.wav`. These are
   tones synthesised by `tooling/generate_sounds.py`, and the shipped files are byte-identical to its output.
 
-It does not use the unverified legacy sprites (`animated_player.png`, `sproutling.png`, `shelltide.png`).
+It does not use the sample game's sprites (`animated_player.png`, `sproutling.png`, `shelltide.png`).

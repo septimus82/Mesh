@@ -50,11 +50,12 @@ What is on it (that list has the exact files; this one has no counts or sizes, b
   - **The branding** is © MeshMind Studios and not covered by the code licence (`assets/branding/NOTICE.md`).
   - **The icons** are Lucide's, under ISC. The licence text is shipped with them, as ISC requires.
   - **Four of the ambience loops** are cut from CC0 recordings, each named in `assets/NOTICE.md`.
-- **Never bundled:** `animated_player.png`, `sproutling.png` and `shelltide.png`, whose provenance is unverified.
+- **Not bundled:** `animated_player.png`, `sproutling.png` and `shelltide.png`. Their origin was unknown until
+  `tooling/make_sample_sprites.py`'s own drawings replaced them (2026-12-24); the allow-list hasn't changed since.
   - No template's new project uses `animated_player.png`, so new projects no longer get it, from a checkout or an
     install. An older project that names it still does.
   - The developer-only monster template names the other two. In a pip install its creatures fall back to the
-    placeholder (PR #311) until they are replaced with Mesh's own art.
+    placeholder (PR #311).
 
 `packs/` is not bundled, and isn't needed.
 

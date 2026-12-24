@@ -12,9 +12,8 @@ Run headless (no window), from the repo root; ``character_sheet.py`` runs this a
 - **Camera.** Orthographic, looking north and down at the HD-2D pitch (``settings.camera.pitch``, 32 degrees below
   the horizon), 32 px per metre across the screen like the HD-2D renderer, the feet's origin at PIVOT in every frame.
   The camera stays put; the character turns: facing i of FACINGS is a turn of -45 * i degrees about Z.
-- **Colours.** PALETTE's sRGB values were picked from one PixelLab reference image (``create-image-pixflux``, 1
-  generation, 2026-11-22: a villager in a moss-green tunic). Only these colour values are used; no PixelLab pixels
-  are in the sheet or the repository (docs/asset_licensing.md).
+- **Colours.** Mesh's own: PALETTE and the sheet's OUTLINE are colours of the starter characters in the HD-2D style
+  (``tooling/make_starter_art.py``: HERO_HD, VILLAGER_HD, MERCHANT_HD), so this villager matches them.
 - **Render.** Workbench (deterministic, no sampling): no anti-aliasing or dither, the bundled ``paint.sl`` studio
   light fixed in world space (so every facing is lit from the same side), transparent background, Standard view
   transform: one FRAME_W x FRAME_H PNG per (facing, animation, frame), named ``{facing}_{animation}_{frame}.png``.
@@ -32,9 +31,9 @@ FACINGS = ("down", "down_left", "left", "up_left", "up", "up_right", "right", "d
 ANIMATIONS = (("idle", 2), ("walk", 8))
 FRAME_W, FRAME_H, PIVOT, PITCH, PX_PER_M = 32, 52, (16, 45), 32.0, 32.0
 
-PALETTE = {  # sRGB, from the PixelLab reference (see above)
-    "skin": (249, 206, 174), "hair": (129, 76, 44), "eyes": (27, 37, 62), "tunic": (87, 105, 48),
-    "belt": (87, 51, 30), "trousers": (98, 97, 109), "boots": (72, 41, 23), "satchel": (142, 90, 60),
+PALETTE = {  # sRGB, from tooling/make_starter_art.py (see above)
+    "skin": (224, 184, 150), "hair": (108, 66, 40), "eyes": (48, 36, 44), "tunic": (98, 126, 72),
+    "belt": (86, 60, 42), "trousers": (106, 82, 60), "boots": (72, 54, 40), "satchel": (158, 114, 74),
 }
 
 # Bones: name -> (head, tail, parent).
