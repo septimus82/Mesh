@@ -9,6 +9,11 @@ description = "Mesh Game Engine"
 readme = "README.md"
 license = "LicenseRef-Proprietary"
 requires-python = ">=3.11"
+# The versions CI runs the whole default suite on (docs/ci.md). 3.12 is allowed, but not tested.
+classifiers = [
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.13",
+]
 dependencies = [
     # Runtime line after Arcade 3.x migration.
     "arcade>=3,<4",
@@ -47,6 +52,10 @@ chat-local = [
     # 2.44.0 is the current published SDK and includes Chat Completions streaming/tool calls.
     "openai>=2.44.0,<3",
 ]
+
+# What CI installs besides the extras above. Not part of the package: nobody who installs Mesh gets it.
+[dependency-groups]
+ci = ["build", "pip", "setuptools", "wheel"]
 
 [project.scripts]
 mesh = "mesh_cli:main"
