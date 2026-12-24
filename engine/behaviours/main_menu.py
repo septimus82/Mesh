@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 
 from ..input_runtime.bindings import known_actions, snapshot_bindings
 from ..logging_tools import get_logger
 from ..save_manager import OLDER_SAVES
-from ..ui_element import UIElement
+from ..ui_element import UIElement, ask_about_unsaved_edits
 from .base import Behaviour
 from .registry import register_behaviour
 
@@ -164,18 +164,8 @@ class MainMenuBehaviour(Behaviour):
             self.window.audio.set_master_volume(new_vol)
         # Play a test sound if we had one, or just rely on music volume changing
 
-    def _confirm_unsaved_action(self, reason: str, action: Callable[[], object]) -> bool:
-        editor = getattr(self.window, "editor_controller", None)
-        if editor is None or not getattr(editor, "active", False):
-            return False
-        blocker = getattr(editor, "confirm_unsaved_changes", None)
-        if callable(blocker):
-            blocked = blocker(reason, action)
-            return isinstance(blocked, bool) and blocked
-        return False
-
     def start_new_game(self) -> None:
-        if self._confirm_unsaved_action("Start New Game", self._start_new_game_impl):
+        if ask_about_unsaved_edits(self.window, "Start New Game", self._start_new_game_impl):
             return
         self._start_new_game_impl()
 
@@ -207,7 +197,7 @@ class MainMenuBehaviour(Behaviour):
         print(f"[Mesh][MainMenu] Loading slot '{slot}'...")
         from ..game_runtime.scene_flow import continue_game  # noqa: PLC0415
 
-        if self._confirm_unsaved_action("Load Game", lambda: continue_game(self.window.save_manager, slot)):
+        if ask_about_unsaved_edits(self.window, "Load Game", lambda: continue_game(self.window.save_manager, slot)):
             return
         if not continue_game(self.window.save_manager, slot):
             print(f"[Mesh][MainMenu] Failed to load slot '{slot}'")

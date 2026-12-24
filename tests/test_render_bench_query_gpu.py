@@ -41,12 +41,16 @@ def window() -> Iterator[Any]:
             win.close()
 
 
-def test_the_timing_probe_leaves_the_next_query_alive_through_a_mid_draw_gc(window: Any) -> None:
+def test_the_timing_probe_leaves_the_next_query_alive_through_a_mid_draw_gc(window: Any,
+                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
     from tooling import render_bench as rb
 
     ctx = window.ctx
     assert ctx.gc_mode == "context_gc"
+    drawn: list[int] = []
+    monkeypatch.setattr(window, "on_draw", lambda: drawn.append(1))
     timing = rb._gpu_timing(window)
+    assert drawn, "the probe timed no frame (_allow_dispatch_event is off?)"
     if not timing.get("measurable"):
         pytest.skip(f"this context has no timer queries: {timing.get('reason')}")
     # (the probe's dropped query is already queued on ctx.objects: its __del__ ran as _gpu_timing returned)

@@ -16,7 +16,7 @@ Save/restore:
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Set, Tuple, cast
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from ..event_config import EventConfigError
 from ..event_emit import emit_gameplay_event
@@ -24,6 +24,7 @@ from ..pathfinding import NavGrid, astar
 from ..singletons import get_registry
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import path_grid
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -206,15 +207,6 @@ class FleeFromTargetBehaviour(Behaviour):
             source_entity_id=my_id,
             source_behaviour="FleeFromTarget",
         )
-
-    def _get_nav_grid(self) -> NavGrid | None:
-        """Get the navigation grid from scene controller."""
-        scene = self.window.scene_controller
-        getter = getattr(scene, "get_nav_grid", None) if scene else None
-        if callable(getter):
-            result = getter()
-            return cast(NavGrid, result) if result is not None else None
-        return None
 
     @staticmethod
     def _entity_id(sprite: Any) -> str:
@@ -470,7 +462,7 @@ class FleeFromTargetBehaviour(Behaviour):
         if self.speed <= 0:
             return
 
-        grid = self._get_nav_grid()
+        grid = path_grid(self.window)
         if grid is None:
             return
 

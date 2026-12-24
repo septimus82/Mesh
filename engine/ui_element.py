@@ -5,7 +5,7 @@ debug with. The game's UI, the monster game's and the legacy editor's overlays u
 from __future__ import annotations
 
 import importlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 if TYPE_CHECKING:  # pragma: no cover
     from arcade import Sprite
@@ -40,6 +40,17 @@ class UIElement:
     def blocks_input(self) -> bool:
         """Return True if this element captures gameplay input."""
         return False
+
+
+def ask_about_unsaved_edits(window: "GameWindow", reason: str, action: Callable[[], object]) -> bool:
+    """For a menu, before ``action`` replaces the game in ``window``: True if the open legacy editor has unsaved edits and
+    now asks the person about them (it runs ``action`` if they agree), so the menu does nothing more. A game has no
+    editor: False."""
+    editor = getattr(window, "editor_controller", None)
+    if editor is None or not getattr(editor, "active", False):
+        return False
+    ask = getattr(editor, "confirm_unsaved_changes", None)
+    return callable(ask) and ask(reason, action) is True
 
 
 def _draw_rectangle_filled(

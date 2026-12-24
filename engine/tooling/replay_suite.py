@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from engine.log_utils import single_line_error
 from engine.tooling import replay_script
 
 
@@ -74,14 +75,6 @@ def _collect_true_flags(window: Any) -> set[str]:
     if not isinstance(flags, dict):
         return set()
     return {str(k) for k, v in flags.items() if bool(v) and str(k).strip()}
-
-
-def _single_line_error(message: str) -> str:
-    msg = str(message).replace("\r\n", " ").replace("\n", " ").replace("\r", " ").strip()
-    # Collapse multiple spaces to keep output stable and readable.
-    while "  " in msg:
-        msg = msg.replace("  ", " ")
-    return msg
 
 
 def _is_replay_script_file(path: Path) -> bool:
@@ -170,7 +163,7 @@ def run_replay_suite(folder: str, *, window_factory=None) -> dict[str, Any]:
             expect, parse_errors = _parse_expect(expect_obj)
             if parse_errors:
                 ok = False
-                error = _single_line_error(parse_errors[0])
+                error = single_line_error(parse_errors[0])
 
             window, final_state = replay_script.run_replay_script_with_window(
                 script,
@@ -183,14 +176,14 @@ def run_replay_suite(folder: str, *, window_factory=None) -> dict[str, Any]:
                 exp_error = _first_expectation_error(window=window, state=state, expect=expect)
                 if exp_error:
                     ok = False
-                    error = _single_line_error(exp_error)
+                    error = single_line_error(exp_error)
 
         except Exception as exc:  # noqa: BLE001  # REASON: replay suite records mixed script runtime failures as single-line case errors and continues the remaining cases
             ok = False
             if isinstance(exc, ValueError):
-                error = _single_line_error(str(exc))
+                error = single_line_error(str(exc))
             else:
-                error = _single_line_error(f"{type(exc).__name__}: {exc}")
+                error = single_line_error(f"{type(exc).__name__}: {exc}")
 
         if ok:
             passed += 1

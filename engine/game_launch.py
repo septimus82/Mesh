@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -65,6 +66,15 @@ def _run_editor(root: Path, config_path: Path, *, scene_path: str | None, open_t
         return _run_owned_editor(root, config_path, held, scene_path=scene_path, open_tile_paint=open_tile_paint)
     finally:
         held.release()
+
+
+def _why_not_studio(world_file: str | None, room: str) -> str:
+    """One line for a project ``open_studio`` can't open (TD4 Q2): why, and a world file that would do."""
+    why = f"its world file, {world_file}, isn't there" if world_file else '"world_file" in config.json is null'
+    world = {"start_scene": "start", "scenes": {"start": {"path": Path(room).as_posix()}}}
+    return (f"[Mesh][CLI] The old editor opened: this project has no world ({why}). To get Mesh Studio, set "
+            f'"world_file" in config.json to a file that lists the rooms, such as {world_file or "worlds/main_world.json"} '
+            f"holding {json.dumps(world)}, and run mesh edit again.")
 
 
 def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: str | None, open_tile_paint: bool) -> int:
@@ -157,6 +167,8 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
     if studio is None:
         assert editor is not None  # (an editor launch's window always has one)
         editor._enable_editor_mode()
+        if os.environ.get("MESH_LEGACY_EDITOR") != "1":  # (not asked for by name)
+            print(_why_not_studio(getattr(config, "world_file", None), initial_scene))
 
     if studio is None and editor is not None and open_tile_paint:
         tile_ctrl = editor.tile

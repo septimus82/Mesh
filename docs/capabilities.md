@@ -467,7 +467,8 @@ without a line here.
 - **Mesh Studio** - the editor: rooms, objects, behaviours, dialogue, lighting, sound, HD-2D tools, undo, save.
 - **Legacy editor** - the old in-game editor (HD-2D look presets, parallax planes, asset renames). Only `mesh edit` on a
   project without a world, or any launch with `MESH_LEGACY_EDITOR=1` set before it starts; F4 opens and closes it. A game,
-  `mesh play` and an export don't have it: `window.editor_controller` is `None`. [developer_guide.md](developer_guide.md)
+  `mesh play` and an export don't have it: `window.editor_controller` is `None`. When `mesh edit` opens it, one line in
+  the terminal says why and what to add to `config.json` to get Mesh Studio. [developer_guide.md](developer_guide.md)
 - **AI authoring** - checked room edits from an AI, with previews and undo: `mesh author`, MCP server.
   [mcp_server.md](mcp_server.md), [ai_authoring.md](ai_authoring.md)
 - **Runtime debugger** - an AI reads a running play-test's state. [runtime_debugger.md](runtime_debugger.md)
