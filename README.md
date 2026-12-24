@@ -90,7 +90,8 @@ what to type.
 
 ### On Linux
 
-Only the installation differs; then go on with step 3 (and write `dist/bundle` in step 5):
+Only the installation differs; then go on with step 3 (and write `dist/bundle` in step 5). Python must be 3.11 or newer,
+and Ubuntu may need `sudo apt install python3-venv` first.
 
 ```bash
 git clone --depth 1 https://github.com/septimus82/Mesh.git
@@ -121,9 +122,10 @@ Run `mesh doctor` in your game's folder: it checks the project and names what is
 
 - what you did, what you expected, and what happened instead;
 - everything `mesh doctor` printed. Its first line says which Mesh, Python and system you have;
-- the log. If you started from a terminal, that is the text in the terminal. Started any other way, it is a file in
-  `%APPDATA%\Mesh\logs` on Windows: `launcher.log`, `studio.log`, or `game-` and the name of the game's folder. The run
-  before is kept as `.previous.log`.
+- the log: the text in the window you started from. If you double-clicked `main.py`, that window closes when the game
+  crashes, so start the game from a Command Prompt with `python main.py`, and the text stays. Without such a
+  window, as with `Mesh Engine.bat`, the log is a file in `%APPDATA%\Mesh\logs` on Windows: `launcher.log`, `studio.log`,
+  or `game-` and the name of the game's folder. The run before is kept as `.previous.log`.
 
 Issues are public, and both can contain folder names, so read them through first.
 
@@ -155,6 +157,6 @@ There is no licence yet, so please open an issue and ask before you write code. 
   ```
 
 - **The whole suite is long.** `python -m pytest` runs over 17,000 tests; our CI splits them over two or three machines
-  that each need about 13 minutes. You can leave that to CI, which runs them on Windows and Linux for each pull request.
+  that each need 10 to 20 minutes. You can leave that to CI, which runs them on Windows and Linux for each pull request.
 - **What your PC skips:** plain `pytest` leaves out the slowest tests, and skips those that draw in a real window. CI runs
   these after a merge. [The developer guide](docs/developer_guide.md) says how to run them yourself.

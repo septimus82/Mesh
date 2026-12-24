@@ -1,8 +1,15 @@
 """What the README and the user guide name exists: start room, save files, logs, commands, options, files, docs (TD5 B1).
 
 The README is the public front page, and nothing checked it: it named a start room the game doesn't start in and save files
-the game doesn't write, and one code block was never closed. These two pages are written by hand, so what can be looked up
-in the code is looked up here."""
+the game doesn't write, and one code block was never closed.
+
+Checked, on both pages: code blocks are closed; relative links and their headings; the files, folders and branch named in
+code; a room named as the start room; the quick save's file, the log names and the log folder; `mesh` commands with their
+options and templates; that the module of a `python -m` command exists; the extras and packages of `python -m pip install`.
+In the README also Mesh's version and its packages.
+
+Not checked: `git`, `py`, `cd`, `python3` and pip's own words, keys, web addresses, and what the sentences around them say.
+"""
 
 from __future__ import annotations
 
