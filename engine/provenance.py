@@ -6,6 +6,9 @@ git state, Python version, and platform info.  Every major CLI artifact
 (demo report, release report, bundle manifest, export manifest) embeds
 a provenance block produced by ``get_provenance()``.
 
+The git fields are the engine's own (``engine.version_info.engine_state``), whatever folder the
+command ran in: they stand beside the tool's name and version. None: unknown.
+
 Deterministic mode (``deterministic=True``) omits volatile fields like
 timestamps so that repeated runs with the same inputs produce
 byte-identical output.
@@ -16,6 +19,8 @@ import platform as _platform
 import sys
 from dataclasses import dataclass
 from typing import Any
+
+from engine.version_info import engine_root, engine_state, is_mesh_checkout, run_git
 
 # ---------------------------------------------------------------------------
 # Version — single source of truth
@@ -32,54 +37,20 @@ def _engine_version() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Git helpers (safe: never crash)
+# The engine's git state (None: unknown)
 # ---------------------------------------------------------------------------
 
 def _git_commit() -> str | None:
-    try:
-        import subprocess
-
-        r = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        return r.stdout.strip() if r.returncode == 0 else None
-    except Exception:
-        return None
+    return engine_state(check_changes=False)[0]
 
 
 def _git_dirty() -> bool | None:
-    try:
-        import subprocess
-
-        r = subprocess.run(
-            ["git", "status", "--porcelain"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if r.returncode != 0:
-            return None
-        return len(r.stdout.strip()) > 0
-    except Exception:
-        return None
+    return {"yes": True, "no": False}.get(engine_state()[1])
 
 
 def _git_describe() -> str | None:
-    try:
-        import subprocess
-
-        r = subprocess.run(
-            ["git", "describe", "--always", "--dirty"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        return r.stdout.strip() if r.returncode == 0 else None
-    except Exception:
-        return None
+    root = engine_root()
+    return run_git(root, "describe", "--always", "--dirty") if is_mesh_checkout(root) else None
 
 
 def _utc_iso() -> str:
@@ -155,6 +126,8 @@ def format_provenance_text(prov: Provenance) -> str:
     if prov.git_commit:
         dirty = " (dirty)" if prov.git_dirty else ""
         lines.append(f"Git: {prov.git_commit}{dirty}")
+    else:
+        lines.append("Git: unknown")
     if prov.git_describe:
         lines.append(f"Describe: {prov.git_describe}")
     return "\n".join(lines)

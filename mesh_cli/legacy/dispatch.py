@@ -5,7 +5,7 @@ import sys
 from types import ModuleType
 from typing import Any, cast
 
-from engine.version_info import get_tool_version
+from engine.version_info import about, about_line
 
 from .registry import register_commands
 
@@ -87,7 +87,7 @@ def _dispatch(
     impl = cast(Any, impl_candidate)
 
     if getattr(args, "version", False):
-        print(f"Mesh Engine {get_tool_version()}")
+        print(about_line(about()))
         return 0
 
     if not getattr(args, "command", None):

@@ -1408,6 +1408,7 @@ def _stage(plan: ExportPlan, repo_root: Path, staging: Path, *, deterministic: b
 
     # Create bundle manifest
     from engine.provenance import get_provenance, provenance_to_dict
+    from engine.version_info import UNKNOWN, git_state
 
     if deterministic:
         created_at = "1980-01-01T00:00:00Z"
@@ -1417,6 +1418,10 @@ def _stage(plan: ExportPlan, repo_root: Path, staging: Path, *, deterministic: b
         created_at = datetime.now(timezone.utc).isoformat()
         repo_root_field = "." if is_project(repo_root) else repo_root.resolve().as_posix()  # no path of the maker's
         provenance = provenance_to_dict(get_provenance())
+    game_commit, game_dirty = git_state(repo_root)
+    provenance = {"git_commit": UNKNOWN, "git_dirty": UNKNOWN, **provenance,  # (the engine's: engine.provenance)
+                  "game_git_commit": game_commit or UNKNOWN,
+                  "game_git_dirty": UNKNOWN if game_dirty is None else game_dirty}
 
     manifest = BundleManifest(
         version=BUNDLE_MANIFEST_VERSION,

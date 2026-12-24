@@ -1,8 +1,10 @@
 import argparse
+import json
 
 from engine.tooling import health_defaults
 from engine.tooling.doctor import DoctorRunner
 from engine.tooling.explain import ExplainRunner
+from engine.version_info import about, about_line
 
 
 def _fix_health_defaults(world: str | None) -> int:
@@ -53,5 +55,10 @@ def doctor_command(args: argparse.Namespace) -> int:
             artifacts=artifacts,
         )
 
+    facts = about()
+    if bool(getattr(args, "json", False)):
+        output = json.dumps({**json.loads(output), "engine": facts}, indent=2) + "\n"
+    else:
+        output = f"[DOCTOR] {about_line(facts)}\n{output}"
     print(output, end="")
     return int(code)
