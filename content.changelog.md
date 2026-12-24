@@ -1,3 +1,5 @@
+> **Historical since 2026-01-24.** The date of its last entry; no other list of changes replaced it.
+
 # Content Changelog
 
 ## v0.5.0

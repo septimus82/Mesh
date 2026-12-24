@@ -1,3 +1,5 @@
+> **Historical since 2026-10-22.** The monster game was a test of the engine and is not being built. What is left of it, the battle engine: [design/monster_battle_core.md](design/monster_battle_core.md).
+
 # Monster RPG — Build Roadmap & Handoff
 
 **Purpose:** a self-contained plan so the project can continue *without* live direction — follow the

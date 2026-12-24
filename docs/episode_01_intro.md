@@ -47,7 +47,7 @@
 - `episode_01_complete` (quest reward flag)
 
 ## Test Notes
-`tests/test_episode_01_integration.py` covers:
+`tests/test_episode_paths_real_window.py` and `tests/test_episode_state_real_window.py` cover:
 - happy path (help branch)
 - happy path (solo branch)
 - save/restore mid-cutscene

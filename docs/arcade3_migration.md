@@ -1,3 +1,5 @@
+> **Historical since 2026-02-18.** The move is done: Mesh needs Arcade 3 and no longer runs on Arcade 2. How drawing works today: [architecture/subsystems.md](architecture/subsystems.md).
+
 # Arcade 3 Migration Status
 
 ## Status

@@ -2,7 +2,12 @@
   "wizard": "ai-generated",
   "version": 1,
   "inputs": {
-    "prompt": "Example plan"
+    "prompt": "Example plan",
+    "meta": {
+      "touches": [
+        "scenes/ai_example.json"
+      ]
+    }
   },
   "actions": [
     {
@@ -16,9 +21,9 @@
     {
       "type": "add_npc",
       "args": {
-        "scene": "scenes/ai_example.json",
-        "npc_id": "example_npc",
-        "prefab_id": "npc_guard",
+        "scene_path": "scenes/ai_example.json",
+        "role": "guard",
+        "name": "Example Guard",
         "x": 100,
         "y": 100
       },

@@ -16,7 +16,7 @@ Notes:
 
 ## Controls
 
-- `V`: Open **Golden Slice Variant Picker**
+- `V`: Open **Golden Slice Variant Picker** (a developer tool: set `MESH_LEGACY_EDITOR=1` before you run the preset, or `V` does nothing)
   - `Up/Down`: Select
   - `Enter`: Load selected variant
   - `Esc`: Close

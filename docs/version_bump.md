@@ -18,6 +18,9 @@ Flags:
 - `--json`: deterministic JSON output (`{"old","new","file"}`)
 - `--quiet`: suppress text output
 
+It changes `engine/version.py` only. `pyproject.toml` repeats the number, and the tests fail until it matches:
+`python -m mesh_cli version-bump --to X.Y.Z` changes that one.
+
 ## Safety Rules
 
 The bump command only replaces the exact quoted version literal once in the canonical file.

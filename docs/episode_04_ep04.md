@@ -63,7 +63,7 @@ Quest ID: `episode_04_ep04`
 
 ## Test Scenarios
 
-`tests/test_episode_04_ep04_integration.py` covers:
+`tests/test_episode_paths_real_window.py` and `tests/test_episode_state_real_window.py` cover:
 - Safe route happy path (1 sentry)
 - Hard route happy path (2 sentries)
 - Save/restore mid-cutscene
