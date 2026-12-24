@@ -37,6 +37,12 @@ def _run(tmp_path: Path, case: dict[str, Any], *args: str) -> tuple[int, dict[st
     return code, json.loads((tmp_path / "out" / case["id"] / "performance.json").read_text(encoding="utf-8"))
 
 
+def _step_names(case: dict[str, Any]) -> list[str]:
+    """What the campaign's script calls each load and step, in order: its tick numbers."""
+    script = json.loads(Path(case["script"]).read_text(encoding="utf-8"))
+    return [step for scene in script["scenes"] for step in (f"load {scene['scene_id']}", *(s["action"] for s in scene["steps"]))]
+
+
 def _busy(seconds: float = PLANT_S) -> None:
     end = time.thread_time() + seconds
     while time.thread_time() < end:
@@ -188,12 +194,11 @@ def test_every_save_records_how_long_it_held_the_game_and_its_flushes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case_id: str
 ) -> None:
     case = _repo_case(case_id)
-    script = json.loads(Path(case["script"]).read_text(encoding="utf-8"))
     if case_id == "ep05":
+        script = json.loads(Path(case["script"]).read_text(encoding="utf-8"))
         ticks, runs = [a["t"] for a in script["actions"] if a["type"] == "save"], 3
     else:
-        steps = [step for scene in script["scenes"] for step in ("load", *(s["action"] for s in scene["steps"]))]
-        ticks, runs = [n for n, step in enumerate(steps) if step == "save_restore_boundary"], 2
+        ticks, runs = [n for n, step in enumerate(_step_names(case)) if step == "save_restore_boundary"], 2
     real = os.fsync
 
     def slow_disk(fd: int) -> None:
@@ -241,7 +246,8 @@ def test_a_campaign_over_one_of_its_own_limits_fails_and_says_which(
 ) -> None:
     _plant_in_steps(monkeypatch, work, steps, runs)
     ticks = _record_ticks(monkeypatch)
-    code, perf = _run(tmp_path, _repo_case("campaign02"))
+    case = _repo_case("campaign02")
+    code, perf = _run(tmp_path, case)
     assert code == 1, perf["budget"]
     violation = next(v for v in perf["budget"]["violations"] if v["metric"] == metric)
     assert violation["threshold"] == limit < violation["observed"]
@@ -251,9 +257,10 @@ def test_a_campaign_over_one_of_its_own_limits_fails_and_says_which(
     if metric != "total_ms":
         assert all(run[step]["cpu_ms"] > limit for run in ticks[:runs] for step in steps)
     _check_ticks_judged_in_cpu_time(perf, ticks)
+    names = _step_names(case)  # (from the script: the record's names come from where the printed ones do)
+    assert [[tick["step"] for tick in run] for run in ticks] == [names] * 2
     for tick in violation.get("ticks_over_threshold", []):
-        name = ticks[tick["execution"] - 1][tick["tick"]]["step"]
-        assert f"execution {tick['execution']} tick {tick['tick']} ({name}): {tick['ms']} ms (cpu {tick['cpu_ms']} ms)" in printed
+        assert f"execution {tick['execution']} tick {tick['tick']} ({names[tick['tick']]}): {tick['ms']} ms (cpu {tick['cpu_ms']} ms)" in printed
 
 
 @pytest.mark.integration

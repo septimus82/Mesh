@@ -464,6 +464,14 @@ without a line here.
 
 ## Making and checking games
 
+- **Starting Mesh** - `Mesh Engine.bat` (Windows) opens the launcher with Python 3.13, 3.12 or 3.11, the first one that
+  has the packages Mesh needs; if none has, it names what is missing or damaged and the command that installs or
+  repairs it. `mesh play`, `mesh edit` and `mesh doctor` in a folder that isn't a Mesh project say so in one line, before
+  any window, and exit with status 1 (`mesh play ROOM.json` still plays a room file on its own). `mesh play` also works
+  from a folder inside the project; `mesh edit` and `mesh doctor` then name the project's own folder.
+- **Checking a project** - `mesh doctor`: every failure names an error (for a `config.json` it can't read, the file and
+  the place in it). A missing `content.lock.json` is a warning only when there are packs to lock: more than one content
+  root, or one with a `manifest.json`.
 - **Mesh Studio** - the editor: rooms, objects, behaviours, dialogue, lighting, sound, HD-2D tools, undo, save.
 - **Legacy editor** - the old in-game editor (HD-2D look presets, parallax planes, asset renames). Only `mesh edit` on a
   project without a world, or any launch with `MESH_LEGACY_EDITOR=1` set before it starts; F4 opens and closes it. A game,
@@ -486,7 +494,11 @@ without a line here.
   [input.md](input.md)
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
-- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read.
+- **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read. Its `bundle_manifest.json` names the engine's own git commit (`git_commit`) and the game's (`game_git_commit`): [versioning_and_provenance.md](versioning_and_provenance.md).
+- **Which Mesh is this** - one line with Mesh's version and git commit, Python, arcade, pyglet and the system (no path or
+  name): `mesh --version`, the top of `mesh doctor` (`engine` in its `--json`), and the first line a game's or Studio's
+  log gets from Mesh (`engine/version_info.py`). The log adds the graphics card and driver once the window is there. What
+  can't be known is `unknown`; the log leaves uncommitted changes `not checked`, since asking git would slow the start.
 - **A game that can't start, with no console** - a game started with `pythonw` (or a shortcut or file association to
   it, or a frozen `--windowed` build: Windows, no `sys.stderr`) that fails before its loop runs (its config, its window,
   its first room) shows one message box: the reason, its log (`<Mesh's user folder>\logs\game-<game folder>.log`, with

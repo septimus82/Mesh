@@ -16,6 +16,7 @@ from engine.paths import pin_config, reset_path_caches
 from engine.repo_root import is_standalone_project_root, pin_launched_project_root
 from engine.scene_lifecycle_controller import leave_room
 from engine.scene_runtime.reload_check import RoomEntryError
+from engine.version_info import log_about
 
 
 def resolve_project_root(project_path: str | Path | None) -> Path:
@@ -38,10 +39,14 @@ def launch_editor(
     if native_pixels_active():  # (a game's process: Studio and the editor are laid out DPI-unaware only)
         print("[Mesh][CLI] Error: the editor can't open in a native-pixels game process; start it with `mesh edit`.")
         return 1
+    log_about()  # (Studio's log starts with it)
     root = resolve_project_root(project_root)
     config_path = root / "config.json"
     if not config_path.is_file():
-        print(f"[Mesh][CLI] Error: no config.json in project root: {root}")
+        project = project_context.owner_of(root)  # (one with only packs/ can't be edited, from any folder in it)
+        packs_only = project is not None and not (project / "config.json").is_file()
+        print("[Mesh][CLI] " + (f"Error: no config.json in project root: {project}" if packs_only
+                                else project_context.not_a_project(root, "mesh edit")))
         return 1
 
     with project_context.working_in(root):

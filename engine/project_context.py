@@ -286,6 +286,27 @@ def owner_of(path: str | Path) -> Path | None:
     return config_project_of(path) or project_of(path)
 
 
+def not_a_project(folder: Path, command: str) -> str:
+    """One line for a person who ran ``command`` for ``folder``, which is no project's root: what to do instead."""
+    project = owner_of(folder)
+    if project is not None:
+        return f"{folder} isn't a Mesh project itself: it's inside {project}. Run `{command}` there."
+    return (f"{folder} isn't a Mesh project (no {PROJECT_CONFIG}). Run `{command}` in your game's folder, "
+            "or make a new game: mesh new my_game")
+
+
+def no_project_here(command: str) -> str | None:
+    """That line for a ``command`` that reads the project it is started in, as its config is found (``find``); None
+    when there is one."""
+    root = find()
+    if root is not None and is_project_root(root):
+        return None
+    if root is not None and selection() is not None:
+        return (f"{SELECTION_ENV} names {root}, which isn't a Mesh project (no {PROJECT_CONFIG} or {PROJECT_PACKS}/). "
+                "Set it to your game's folder, or clear it.")
+    return not_a_project(Path.cwd(), command)
+
+
 def ownership_root(start: str | Path) -> Path:
     """Whose lock a writer working from the folder ``start`` takes: ``owner_of(start)``, so every writer of one
     project takes one lock. In no project at all (no editor can open it): ``start`` itself."""

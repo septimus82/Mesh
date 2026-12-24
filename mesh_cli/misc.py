@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from engine import project_context
 from engine.config import load_config
 from engine.logging_tools import suppress_stdout
 from engine.persistence_io import dumps_json_deterministic, write_json_atomic
@@ -232,6 +233,11 @@ def _handle_edit(args: argparse.Namespace) -> int:
 
 def _handle_play(args: argparse.Namespace) -> int:
     """Launch the game window, optionally overriding the start scene."""
+    problem = project_context.no_project_here("mesh play")
+    if problem and not (args.scene_path and Path(args.scene_path).is_file()):  # (a room file on its own still plays)
+        print(f"[Mesh][CLI] {problem}")
+        return 1
+
     from engine.game import GameWindow
 
     config = load_config()

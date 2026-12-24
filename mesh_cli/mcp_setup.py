@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import os
 import shutil
@@ -13,7 +12,6 @@ from typing import Any
 from engine.user_dir_guard import RealUserDataError, is_automation
 
 MESH_SERVER_NAME = "mesh"
-MCP_INSTALL_NOTE = "Run: pip install -e .[mcp]"
 
 
 def build_mesh_server_entry(project_root: Path, python_exe: str) -> dict[str, Any]:
@@ -57,12 +55,11 @@ def _json_dumps(payload: dict[str, Any]) -> str:
     return json.dumps(payload, indent=2, sort_keys=True) + "\n"
 
 
-def _mcp_sdk_available() -> bool:
-    try:
-        importlib.import_module("mcp")
-    except Exception:
-        return False
-    return True
+def _sdk_problem() -> str:
+    """Why the server these commands configure can't start with this Python, and what to do; "" when it can."""
+    from engine.mcp_server import server
+
+    return server.SDK_PROBLEM
 
 
 def _read_config(path: Path) -> dict[str, Any]:
@@ -104,7 +101,10 @@ def _resolve_client_config_path(client: str) -> Path:
 def handle_mcp_config(args: argparse.Namespace, *, project_root: Path | None = None, python_exe: str | None = None) -> int:
     root = Path.cwd() if project_root is None else Path(project_root)
     exe = sys.executable if python_exe is None else python_exe
+    problem = _sdk_problem()
     sys.stdout.write(_json_dumps(build_mesh_mcp_config(root, exe)))
+    if problem:
+        print(f"[Mesh][MCP] The server can't start yet. {problem}", file=sys.stderr)
     return 0
 
 
@@ -114,16 +114,17 @@ def install_mcp_config(
     project_root: Path | None = None,
     python_exe: str | None = None,
     config_path: Path | None = None,
-) -> tuple[Path, Path | None, dict[str, Any], bool]:
+) -> tuple[Path, Path | None, dict[str, Any], str]:
     target_path = Path(config_path) if config_path is not None else _resolve_client_config_path(client)
     root = Path.cwd() if project_root is None else Path(project_root)
     exe = sys.executable if python_exe is None else python_exe
     entry = build_mesh_server_entry(root, exe)
+    problem = _sdk_problem()  # (first: an error in the server's own code stops this before anything is written)
     existing = _read_config(target_path)
     merged = merge_mcp_server(existing, MESH_SERVER_NAME, entry)
     backup_path = _backup_existing(target_path)
     _write_config(target_path, merged)
-    return target_path, backup_path, merged, _mcp_sdk_available()
+    return target_path, backup_path, merged, problem
 
 
 def handle_mcp_install(args: argparse.Namespace, *, project_root: Path | None = None, python_exe: str | None = None) -> int:
@@ -131,7 +132,7 @@ def handle_mcp_install(args: argparse.Namespace, *, project_root: Path | None = 
     config_path_arg = getattr(args, "config_path", None)
     config_path = Path(config_path_arg) if config_path_arg else None
     try:
-        path, backup_path, _merged, mcp_available = install_mcp_config(
+        path, backup_path, _merged, problem = install_mcp_config(
             client=client,
             project_root=project_root,
             python_exe=python_exe,
@@ -144,8 +145,10 @@ def handle_mcp_install(args: argparse.Namespace, *, project_root: Path | None = 
     print(f"[Mesh][MCP] Installed '{MESH_SERVER_NAME}' server in {path}")
     if backup_path is not None:
         print(f"[Mesh][MCP] Backup written to {backup_path}")
-    if not mcp_available:
-        print(f"[Mesh][MCP] Optional MCP SDK is not installed. {MCP_INSTALL_NOTE}")
+    if problem:
+        print(f"[Mesh][MCP] The server can't start yet. {problem}")
+        print("[Mesh][MCP] Next steps: do that, fully restart Claude Desktop, then enable the Mesh server.")
+        return 0
     print("[Mesh][MCP] Next steps: fully restart Claude Desktop, then enable the Mesh server.")
     return 0
 

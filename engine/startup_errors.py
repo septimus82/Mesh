@@ -30,6 +30,7 @@ from types import TracebackType
 from typing import Any
 
 from .user_dir_guard import RealUserDataError, is_automation, user_data_dir
+from .version_info import log_about
 
 NO_DIALOG = "MESH_NO_ERROR_DIALOG"
 REASON_MAX = 300
@@ -56,6 +57,7 @@ def install_no_console_reporting() -> None:
     except (OSError, RealUserDataError):  # (no log is no reason to stop a game that works: it runs as before)
         return
     sys.stdout = sys.stderr = log
+    log_about()
     sys.excepthook = functools.partial(_uncaught, sys.excepthook)
 
 

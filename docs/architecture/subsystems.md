@@ -63,7 +63,8 @@ lives and who owns each decision.
     (the folder a caller named). Not an alias, on purpose: MCP's `_root_path` (the folder a tool is given). Only
     `project_context.selection` reads `MESH_REPO_ROOT`. Four things stay apart: selection (`current`), content (`base`,
     then `engine.paths.get_content_roots`), save location (`base()`) and lock ownership (`owner_of`): a lock shared with
-    another folder never moves a project's content or saves.
+    another folder never moves a project's content or saves. What a command says when there is no project here is
+    `project_context.no_project_here` (`mesh play`, `mesh doctor`) and `not_a_project` (`mesh edit`): the same rule.
   - Where the selection is written: only `project_context.select` (`source="launch"`: pins it; `"switch"`: the main menu;
     `"default"`: the web runtime), `selected` (a scoped override, `run_game(project_root=)`) and `deselect`; the folder only
     by `project_context.working_in`. `tests/test_project_context_contract.py` fails on a new raw write of
@@ -767,6 +768,9 @@ row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
   overlay, no `engine.ui` (TD4-L-b4). A behaviour that draws takes `UIElement` from `engine.ui_element`.
 - **Stdout is the protocol.** `engine.mcp_server.server.main` keeps it for the SDK and sends everything else (a tool's
   `print`, native code, a child process) to stderr.
+- **The optional `mcp` package:** `engine.mcp_server.server.load_sdk` alone decides whether it is missing, broken or fine,
+  and words both messages; the server and `mesh mcp install` / `config` show its `SDK_PROBLEM`. Oldest allowed version:
+  `SDK_REQUIREMENT`, the same as pyproject.toml's `mcp` extra and ci.yml's round trip (tests/test_mcp_sdk.py).
 
 ## Public API for games (`public_api`)
 
@@ -779,7 +783,9 @@ row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
 ## Infrastructure (`infra`)
 
 - **Owns:** logging, swallowed-exception records, arcade shims, diagnostics, the engine version and its reader
-  (`engine.version_info.get_tool_version`; `mesh_cli.version_info` re-exports it, the same objects, T3f A-09).
+  (`engine.version_info.get_tool_version`; `mesh_cli.version_info` re-exports it, the same objects, T3f A-09), and the
+  one place that says which Mesh this is (`engine.version_info.about`: version, the engine's own commit, Python, arcade,
+  pyglet, system). A game's start calls it, so it runs no git there (`check_changes=False`).
 - **Start here:** `engine.logging_tools`, `engine.swallowed_exceptions`, `engine.optional_arcade`. Called from outside:
   `engine.logging_tools.get_logger`, `engine.swallowed_exceptions._log_swallow`.
 - **Depends on:** nothing. Upward today: project_content 1 (`engine.log_utils` imports `engine.singletons` for the
