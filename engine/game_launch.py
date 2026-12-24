@@ -41,8 +41,9 @@ def launch_editor(
     root = resolve_project_root(project_root)
     config_path = root / "config.json"
     if not config_path.is_file():
-        packs_only = project_context.is_project_root(root)  # (a project, but not one the editor can open)
-        print("[Mesh][CLI] " + (f"Error: no config.json in project root: {root}" if packs_only
+        project = project_context.owner_of(root)  # (one with only packs/ can't be edited, from any folder in it)
+        packs_only = project is not None and not (project / "config.json").is_file()
+        print("[Mesh][CLI] " + (f"Error: no config.json in project root: {project}" if packs_only
                                 else project_context.not_a_project(root, "mesh edit")))
         return 1
 

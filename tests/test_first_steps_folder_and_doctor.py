@@ -107,6 +107,12 @@ def test_edit_in_a_folder_of_a_project_names_the_project(mesh: Any, project: Pat
                               "Run `mesh edit` there.\n")
 
 
+def test_edit_inside_a_packs_only_project_sends_nobody_to_a_folder_it_refuses_too(mesh: Any, tmp_path: Path) -> None:
+    (tmp_path / "packs" / "core").mkdir(parents=True)
+    in_it, at_it = mesh(tmp_path / "packs" / "core", "edit"), mesh(tmp_path, "edit")
+    assert in_it == at_it == (1, f"[Mesh][CLI] Error: no config.json in project root: {tmp_path}\n")
+
+
 def test_play_still_starts_wherever_it_found_a_game(mesh: Any, project: Path, tmp_path: Path,
                                                     monkeypatch: pytest.MonkeyPatch) -> None:
     for folder in (project, project / "packs"):  # (a folder inside the project plays the project)
@@ -149,6 +155,24 @@ def test_a_check_that_crashes_is_an_error_with_its_reason(mesh: Any, project: Pa
     assert code == 1 and "Summary: errors=1 " in out and "exception: disk on fire" in out, out
 
 
+@pytest.mark.parametrize("world", [(), ("--world", "packs/core_regions/worlds/main.json")])
+@pytest.mark.parametrize(("config", "why"), [
+    ('{\n  "title": "x"\n  "width": 1\n}', "Expecting ',' delimiter: line 3 column 3 (char 19)"),
+    ('{"width": "wide"}', "against 'config.schema.json' at '/width': 'wide' is not of type"),
+])
+def test_a_config_that_cant_be_read_is_an_error_with_file_and_place(mesh: Any, project: Path, config: str, why: str,
+                                                                    world: tuple[str, ...]) -> None:
+    (project / "config.json").write_text(config, encoding="utf-8")
+    code, out = mesh(project, "doctor", *world)
+    assert code == 1 and "Summary: errors=1 warnings=0" in out, out
+    assert f"  - {project / 'config.json'} can't be read: " in out and why in out, out
+    assert "Suggested next commands:\n  - (none)\n" in out, out
+    code, out = mesh(project, "doctor", "--json", *world)
+    assert code == 1 and [why in check["message"] for check in json.loads(out)["checks"]] == [True]
+    code, out = mesh(project, "doctor", "--fix-health-defaults")
+    assert code == 1 and out.startswith(f"[DOCTOR] {project / 'config.json'} can't be read: "), out
+
+
 # ------------------------------------------------------------------------------------------------------ the lock file
 def test_a_new_project_gets_no_lock_file_warning(mesh: Any, project: Path) -> None:
     code, out = mesh(project, "doctor")
@@ -157,7 +181,7 @@ def test_a_new_project_gets_no_lock_file_warning(mesh: Any, project: Path) -> No
     assert [(check["id"], check["ok"]) for check in report["checks"]] == [("validate-all", True), ("check", True), ("lock", True)]
 
 
-@pytest.mark.parametrize("pack", ["a second pack", "a pack with a manifest"])
+@pytest.mark.parametrize("pack", ["a second pack", "a pack with a manifest", "a pack whose manifest can't be read"])
 def test_a_project_with_packs_to_lock_is_still_warned(mesh: Any, project: Path, pack: str) -> None:
     if pack == "a second pack":
         config = json.loads((project / "config.json").read_text(encoding="utf-8"))
@@ -165,6 +189,7 @@ def test_a_project_with_packs_to_lock_is_still_warned(mesh: Any, project: Path, 
         config["content_roots"] = [*config["content_roots"], "my_mod"]
         (project / "config.json").write_text(json.dumps(config), encoding="utf-8")
     else:
-        (project / "manifest.json").write_text(json.dumps({"id": "my_game", "version": "1.2.0"}), encoding="utf-8")
+        manifest = "{not json" if "can't" in pack else json.dumps({"id": "my_game", "version": "1.2.0"})
+        (project / "manifest.json").write_text(manifest, encoding="utf-8")
     code, out = mesh(project, "doctor")
     assert code == 0 and "content.lock.json not found" in out and "  - mesh lock-packs\n" in out, out

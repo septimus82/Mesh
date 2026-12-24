@@ -30,14 +30,19 @@ exit /b
 echo.
 if not defined FOUND goto nopython
 echo Mesh Engine can't start with Python %FOUND%: a package it needs is missing or can't be loaded.
-py -%FOUND% -c "import importlib.util as u; names = {'arcade': 'arcade', 'jsonschema': 'jsonschema', 'pillow': 'PIL'}; gone = [n for n in names if not u.find_spec(names[n])]; print('Missing: ' + ', '.join(gone)) if gone else [__import__(m) for m in names.values()]"
-echo To install what it needs, run:
-echo   py -%FOUND% -m pip install "arcade>=3,<4" "jsonschema>=4,<5" "pillow>=10,<12"
+py -%FOUND% -c "import importlib.util as u; names = {'arcade': 'arcade', 'jsonschema': 'jsonschema', 'pillow': 'PIL'}; gone = [n for n in names if not u.find_spec(names[n])]; print('Missing: ' + ', '.join(gone)) if gone else [__import__(m) for m in names.values()]" && set "DO=install what it needs" || set "DO=repair it"
+rem (pip leaves a damaged package as it is unless it is told to install it again)
+set "AGAIN="
+if "%DO%"=="repair it" set "AGAIN=--force-reinstall "
+echo To %DO%, run:
+echo   py -%FOUND% -m pip install %AGAIN%"arcade>=3,<4" "jsonschema>=4,<5" "pillow>=10,<12"
 echo then open this file again.
 goto end
 
 :nopython
-echo Mesh Engine needs Python 3.13, 3.12 or 3.11. It asked the Python launcher (py) for each and found none.
+set "WHY=It asked the Python launcher (py) for each and found none."
+where py >nul 2>nul || set "WHY=It starts Python through the Python launcher (py), which it can't find."
+echo Mesh Engine needs Python 3.13, 3.12 or 3.11. %WHY%
 echo Install Python 3.13 from https://www.python.org/downloads/ (with the "py" launcher),
 echo then run:  py -3.13 -m pip install "arcade>=3,<4" "jsonschema>=4,<5" "pillow>=10,<12"
 

@@ -23,6 +23,7 @@ REPO = Path(__file__).resolve().parents[1]
 BAT = "Mesh Engine.bat"
 SYSTEM32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
 ALL = {"arcade": "", "jsonschema": "", "PIL": ""}
+PACKAGES = '"arcade>=3,<4" "jsonschema>=4,<5" "pillow>=10,<12"'
 WAIT = 120
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="a .bat file; the default lane runs this on Windows")
@@ -108,7 +109,8 @@ def test_a_missing_package_is_named_with_how_to_install_it(tmp_path: Path, gone:
     pc = Pc(tmp_path, {"3.13": {name: code for name, code in ALL.items() if name != gone}})
     code, text = pc.open(REPO / BAT, tmp_path)
     assert code == 1 and f"Missing: {said}\n" in text, text
-    assert "can't start with Python 3.13" in text and 'py -3.13 -m pip install "arcade>=3,<4"' in text
+    assert "can't start with Python 3.13" in text and "To install what it needs, run:\n" in text
+    assert f"  py -3.13 -m pip install {PACKAGES}\n" in text, text
     assert pc.calls("pyw") == []
 
 
@@ -117,6 +119,8 @@ def test_a_package_that_cant_be_loaded_is_said_with_its_error(tmp_path: Path) ->
     pc = Pc(tmp_path, {"3.13": {**ALL, "arcade": "raise ImportError('DLL load failed')"}})
     code, text = pc.open(REPO / BAT, tmp_path)
     assert code == 1 and "ImportError: DLL load failed" in text and "Missing:" not in text, text
+    # (pip does nothing for a package that is there, damaged or not, unless it is told to)
+    assert "To repair it, run:\n" in text and f"  py -3.13 -m pip install --force-reinstall {PACKAGES}\n" in text, text
     assert pc.calls("pyw") == []
 
 
@@ -142,6 +146,8 @@ def test_without_a_supported_python_it_says_what_it_looked_for(tmp_path: Path, l
     pc = Pc(tmp_path, {"3.10": ALL, "3.14": ALL}, launchers)
     code, text = pc.open(REPO / BAT, tmp_path)
     assert code == 1 and "needs Python 3.13, 3.12 or 3.11" in text and "https://www.python.org/downloads/" in text, text
+    assert ("It asked the Python launcher (py) for each and found none." in text) == bool(launchers), text
+    assert ("through the Python launcher (py), which it can't find." in text) == (not launchers), text
     assert "Missing:" not in text and "not recognized" not in text and pc.calls("pyw") == []
 
 
@@ -166,5 +172,6 @@ def test_from_another_folder_and_with_spaces_in_its_path(tmp_path: Path) -> None
 def test_it_checks_and_installs_exactly_what_mesh_declares() -> None:
     declared = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     text = (REPO / BAT).read_text(encoding="utf-8")
-    assert " ".join(f'"{spec}"' for spec in declared) in text
+    assert " ".join(f'"{spec}"' for spec in declared) == PACKAGES
+    assert text.count("-m pip install") == text.count(PACKAGES) == 2
     assert [spec.split(">")[0] for spec in declared] == ["arcade", "jsonschema", "pillow"]  # (what the .bat's check names)
