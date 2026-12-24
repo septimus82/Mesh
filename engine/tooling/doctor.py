@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -149,8 +148,7 @@ class DoctorRunner:
     def _load_config(self) -> tuple[Any, Optional[str]]:
         """The config, or its file and what is wrong where in it."""
         try:
-            with contextlib.redirect_stdout(sys.stderr):  # (what it says about the config isn't part of the report)
-                return load_config(), None
+            return load_config(), None
         except (OSError, ValueError, SchemaValidationError) as exc:
             return None, f"{(project_context.find() or Path.cwd()) / 'config.json'} can't be read: {exc}"
 

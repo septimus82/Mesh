@@ -1,5 +1,7 @@
 import argparse
+import contextlib
 import json
+import sys
 
 from engine.tooling import health_defaults
 from engine.tooling.doctor import DoctorRunner
@@ -33,7 +35,8 @@ def doctor_command(args: argparse.Namespace) -> int:
     if getattr(args, "fix_health_defaults", False):
         return _fix_health_defaults(getattr(args, "world", None))
     runner = DoctorRunner()
-    result = runner.run_result(world=getattr(args, "world", None))
+    with contextlib.redirect_stdout(sys.stderr):  # (what loading the config says isn't part of the report, nor JSON)
+        result = runner.run_result(world=getattr(args, "world", None))
     code = int(result.exit_code)
     report = result.to_doctor_report_dict()
 
