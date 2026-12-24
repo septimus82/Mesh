@@ -49,24 +49,11 @@ jobs:
       - name: Install the optional MCP SDK
         run: python -m pip install -e ".[mcp]"
 
+      # (no PIP_CONSTRAINT here, so a difference is the news and no failure)
       - name: What is newer here than in the other workflows
-        shell: python
         run: |
-          import os, re, subprocess, sys
-          pinned = {}
-          for line in open("tooling/ci_constraints.txt", encoding="utf-8"):
-              if "==" in line and not line.startswith("#"):
-                  name, version = line.split(";")[0].strip().split("==")
-                  pinned.setdefault(name, []).append(version)
-          listed = subprocess.check_output([sys.executable, "-m", "pip", "list", "--exclude-editable", "--format=freeze"], text=True)
-          lines = ["## Different from tooling/ci_constraints.txt", ""]
-          for name, version in (line.split("==") for line in listed.split()):
-              known = pinned.get(re.sub(r"[-_.]+", "-", name).lower(), ["not listed"])
-              if version not in known:
-                  lines.append(f"- {name} {version} (there: {', '.join(known)})")
-          text = "\n".join(lines if len(lines) > 2 else [*lines, "- nothing"]) + "\n"
-          print(text)
-          open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write(text)
+          "## Different from tooling/ci_constraints.txt`n" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          python tooling/ci_pins_check.py | Tee-Object -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY
 
       # Each part runs whatever the one before it did: one run shows everything a release breaks. The default suite
       # checks its own floor (tests/test_test_lanes_contract.py, which never skips in CI).

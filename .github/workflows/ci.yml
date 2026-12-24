@@ -14,45 +14,14 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-# #422: a pull request from the integration branch itself (#344, into main) whose tested tree is the push-tested head's
-# leaves its jobs out, since the push run of that same commit tests the same tree - only after
-# tooling/extended_dedup.py (shared with extended.yml) has checked that positively, and the push run is linked as the
-# evidence; any doubt, and every job runs. The push run is the result that counts. Each job below that needs `dedup`
-# runs unless the check positively said skip; a skipped check (push, dispatch) or a failed one runs them. Each of
-# those jobs is a matrix job, so a left-out one reports no check name of its own: a job-level `if` is evaluated
-# before the matrix expands, and the job shows as its unexpanded name, never as a skipped `tests (<os>, py3.11)`.
 # Every version pip installs here (docs/ci.md, "Tested Versions"). A step that wants another one empties PIP_CONSTRAINT.
 env:
   PIP_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
   PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
 
 jobs:
-  dedup:
-    name: duplicate check (pull request)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      skip: ${{ steps.decide.outputs.skip }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: tooling
-
-      - name: Would this run only repeat the push run?
-        id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -m tooling.extended_dedup --push-branch redesign/visual-editor --workflow ci.yml
-
   arcade3-canary:
     name: arcade3-canary (required, py${{ matrix.python }})
-    needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -180,8 +149,6 @@ jobs:
 
   web-smoke:
     name: web-smoke (required, py${{ matrix.python }})
-    needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -250,8 +217,6 @@ jobs:
   # ``tests`` fan-in refuses unless together they ran every test exactly once, at least the suite's floor.
   pytest:
     name: pytest (${{ matrix.os }}, py${{ matrix.python }}${{ matrix.shard && format(', shard {0}', matrix.shard) || '' }})
-    needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     permissions:
       contents: read
     runs-on: ${{ matrix.os }}
@@ -291,6 +256,10 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           python -m pip install -e ".[mcp]"
+
+      - name: The MCP SDK's packages are the pinned versions too (Linux)
+        if: runner.os != 'Windows'
+        run: python tooling/ci_pins_check.py
 
       - name: Compile Python sources
         run: |
@@ -369,8 +338,6 @@ jobs:
 
   verify:
     name: verify (${{ matrix.os }}, py${{ matrix.python }})
-    needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     permissions:
       contents: read
     runs-on: ${{ matrix.os }}
@@ -659,8 +626,6 @@ jobs:
     # software GL) by a Python holding only Mesh's declared dependencies, with the checkout off limits; broken exports
     # must fail. Their frames are uploaded for inspection.
     name: installed (${{ matrix.os }}, py${{ matrix.python }})
-    needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     permissions:
       contents: read
     runs-on: ${{ matrix.os }}
@@ -714,8 +679,6 @@ jobs:
     # rendering, in hidden GL windows (`python -m tooling.test_tiers acceptance`, a subset of the gpu lane that
     # extended.yml runs whole). The GL is Mesa's software renderer; the lane fails if any of these GL tests can't run.
     name: acceptance (${{ matrix.os }}, py${{ matrix.python }})
-    needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     permissions:
       contents: read
     runs-on: ${{ matrix.os }}
@@ -766,8 +729,6 @@ jobs:
     # `replays update-golden --reason` (docs/replay_suite.md), never here. One OS: the digests are platform-independent;
     # only the time budgets are Linux-only (`--budgets-only-on linux`). The `ship` job still runs it too.
     name: replays (${{ matrix.os }}, py${{ matrix.python }})
-    needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     permissions:
       contents: read
     runs-on: ${{ matrix.os }}
@@ -833,14 +794,12 @@ jobs:
     # (docs/ci.md). Required through the `tests` fan-in. A treeless full-history clone: the commits give the merge base
     # and the messages; the two versions of each baseline are fetched on demand.
     name: baseline-growth (${{ matrix.os }}, py${{ matrix.python }})
-    needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     permissions:
       contents: read
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
-      matrix:  # one leg; a matrix so that, left out by the duplicate check, it never reports a skipped real check
+      matrix:
         os: [ubuntu-latest]
         python: ["3.11"]
     steps:
@@ -870,11 +829,10 @@ jobs:
   tests:
     # The fan-in: one OS's result, green only when its pytest, verify, installed and acceptance jobs, the replays job (R-2, ubuntu only) and the baseline-growth job all succeeded (failed,
     # cancelled, skipped or missing: red). It always runs once they are done, so it never waits forever, and keeps the check name
-    # reviews and merges have always looked at. The one exception: a run the duplicate check positively left out (`dedup`),
-    # where there is nothing to fan in and the push run of the same tree is the result.
+    # reviews and merges have always looked at.
     name: tests (${{ matrix.os }}, py${{ matrix.python }})
-    needs: [dedup, pytest, verify, installed, acceptance, replays, baseline-growth]
-    if: ${{ always() && needs.dedup.outputs.skip != 'true' }}
+    needs: [pytest, verify, installed, acceptance, replays, baseline-growth]
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

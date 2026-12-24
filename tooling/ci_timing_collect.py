@@ -35,8 +35,7 @@ def _seconds(start: str | None, end: str | None) -> int | None:
 def collect(branch: str, runs: int, out: Path) -> list[dict[str, Any]]:
     durations = out / "durations"
     durations.mkdir(parents=True, exist_ok=True)
-    # Push runs only (#422): #344's pull-request runs of the same branch leave their jobs out as duplicates of the push
-    # run, so they would fill half the window with runs that have no timings.
+    # Push runs only (#422): the merges, one run each.
     listed = json.loads(_gh("run", "list", "--workflow", "ci.yml", "--branch", branch, "--event", "push",
                             "--limit", str(runs * 2), "--json", "databaseId,event,headSha,createdAt,status") or "[]")
     index: list[dict[str, Any]] = []

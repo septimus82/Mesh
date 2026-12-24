@@ -12,6 +12,8 @@ from typing import Any
 
 import pytest
 
+from tooling import ci_timing_collect
+
 pytestmark = [pytest.mark.fast]
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
@@ -90,6 +92,65 @@ def test_manual_and_scheduled_runs_are_grouped_by_branch_as_before() -> None:
 def test_every_trunk_push_starts_the_workflow(workflow: str) -> None:
     push = re.search(r"^  push:\n((?:    .+\n)+)", _text(workflow), re.M)
     assert push and TRUNKS[0] in push[1] and "paths" not in push[1]
+    if workflow == "ci.yml":
+        assert push[1] == f"    branches: [{TRUNKS[1]}, {TRUNKS[0]}, 'release/**']\n"
+
+
+# Every job, with its condition if it has one. #422's duplicate check could leave the jobs out of a pull request from the
+# trunk itself; it went with the only one there was, #344 (TD5 C2). A new job, or a new condition, is put here on purpose.
+_ASKED = "github.event_name != 'workflow_dispatch' || inputs.python313"
+CONDITIONS: dict[str, dict[str, str | None]] = {
+    "ci.yml": {**dict.fromkeys(("arcade3-canary", "web-smoke", "pytest", "verify", "installed", "acceptance", "replays",
+                                "baseline-growth")), "tests": "${{ always() }}", "ship": ">-"},  # (ship: release branches)
+    "extended.yml": {"lane": None, "gpu-shards": "${{ always() }}", "default": f"${{{{ {_ASKED} }}}}",
+                     "default-shards": f"${{{{ ({_ASKED}) && always() }}}}", "quarantine": None},
+}
+
+
+@BOTH
+def test_every_job_runs_for_every_push_and_pull_request(workflow: str) -> None:
+    text = _text(workflow)
+    parts = re.split(r"^  ([\w-]+):\n", text[text.index("\njobs:\n") + len("\njobs:\n"):], flags=re.M)
+    jobs = dict(zip(parts[1::2], parts[2::2]))
+    found = {name: (re.findall(r"^    if: (.*?)(?:  #.*)?$", job, re.M) or [None]) for name, job in jobs.items()}
+    assert found == {name: [condition] for name, condition in CONDITIONS[workflow].items()}
+    # Only a fan-in waits for other jobs, and it runs whatever they did.
+    waiting = {name for name, job in jobs.items() if re.search(r"^    needs:", job, re.M)}
+    assert waiting == {name for name, condition in CONDITIONS[workflow].items() if "always()" in (condition or "")}
+    for name in {"arcade3-canary", "web-smoke"} & set(jobs):  # (their checks' names: "<job> (required, py3.11)")
+        assert f"    name: {name} (required, py${{{{ matrix.python }}}})\n" in jobs[name]
+        assert '      matrix:\n        python: ["3.11"]\n' in jobs[name]
+
+
+def test_two_workflows_run_by_themselves_once_a_week_on_different_days() -> None:
+    crons = {path.name: re.findall(r'^    - cron: "(.+?)"', _text(path.name), re.M) for path in WORKFLOWS.glob("*.yml")}
+    assert {name for name, found in crons.items() if found} == {"extended.yml", "new_releases.yml"}
+    days = []
+    for (cron,) in filter(None, crons.values()):
+        weekly = re.fullmatch(r"\d+ \d+ \* \* ([0-6])", cron)
+        assert weekly, cron
+        days.append(weekly[1])
+    assert len(set(days)) == len(days), "one a day: each takes many runners"
+
+
+def test_a_workflow_started_by_hand_works_on_the_trunk_unless_told_otherwise() -> None:
+    defaults = {path.name: re.findall(r'^      target_ref:\n(?:        .+\n)*?        default: "(.+?)"', _text(path.name), re.M)
+                for path in WORKFLOWS.glob("*.yml")}
+    assert {name: found for name, found in defaults.items() if found} == {
+        "release_draft.yml": [TRUNKS[0]], "update_ci_baseline.yml": [TRUNKS[0]]}
+
+
+def test_the_timings_collected_by_hand_are_the_merges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def gh(*args: str) -> str:
+        calls.append(args)
+        return "[]"
+
+    monkeypatch.setattr(ci_timing_collect, "_gh", gh)
+    assert ci_timing_collect.collect(TRUNKS[0], 30, tmp_path) == []
+    listing = calls[0]
+    assert listing[:2] == ("run", "list") and listing[listing.index("--event") + 1] == "push"
 
 
 def test_ci_reports_only_what_somebody_reads() -> None:

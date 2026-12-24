@@ -10,7 +10,7 @@ on:
       target_ref:
         description: "Git ref to check out before packaging"
         required: false
-        default: "main"
+        default: "redesign/visual-editor"
         type: string
       artifacts_run_id:
         description: "Optional CI run id to download artifacts from (leave empty to generate here)"

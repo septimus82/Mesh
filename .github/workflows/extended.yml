@@ -10,24 +10,21 @@ name: Extended acceptance
 #
 # When it runs:
 #   - after every merge to the integration branch (push), so a regression shows within one merge;
-#   - nightly (schedule) - but GitHub runs schedules only from the repository's default branch, main, so this fires
-#     once the workflow reaches main;
+#   - weekly (schedule), for what changes without a merge, such as GitHub's runner images. Not on the day of the
+#     new-releases run (new_releases.yml). GitHub runs schedules only from the default branch;
 #   - on demand (workflow_dispatch: Actions > Extended acceptance > Run workflow, e.g. before a release);
 #   - on a pull request that changes the test-selection policy itself.
 # Every trigger runs the same lanes with the same selection. Windows' gpu lane, the longest job (~35 min), runs as two
 # shard jobs of whole modules (#422 F13: `python -m tooling.test_tiers --shard K/2 gpu`, tooling/ci_shards.py's gpu
 # plan), each on its own runner with its own GL context, and `gpu (windows-latest, py3.11)` is their fan-in. Linux's gpu
 # lane (~20-33 min) is split the same way since #422 CI-422B, by Linux's own measured plan (`--shard-plan gpu-linux`),
-# and `gpu (ubuntu-latest, py3.11)`, the name the unsharded lane had, is now its fan-in. One exception (#422): a pull request from the integration
-# branch itself (#344, into main) whose tested tree is the push-tested head's leaves its lanes out, since the push run
-# of that same commit tests the same tree - only after tooling/extended_dedup.py has checked that positively, and
-# the push run is linked as the evidence. Any doubt, and they run.
+# and `gpu (ubuntu-latest, py3.11)`, the name the unsharded lane had, is now its fan-in.
 
 on:
   push:
     branches: [redesign/visual-editor]
   schedule:
-    - cron: "30 2 * * *"
+    - cron: "30 2 * * 4"  # Thursdays, 02:30 UTC
   workflow_dispatch:
     inputs:
       python313:
@@ -60,36 +57,8 @@ env:
   PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
 
 jobs:
-  dedup:
-    # Pull requests only: whether this run would only repeat the push run (tooling/extended_dedup.py). It never fails
-    # the lanes' way: a failed or cancelled check, or any doubt, leaves skip unset and the lanes run.
-    name: duplicate check (pull request)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      skip: ${{ steps.decide.outputs.skip }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: tooling
-
-      - name: Would this run only repeat the push run?
-        id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -m tooling.extended_dedup --push-branch redesign/visual-editor --workflow extended.yml
-
   lane:
     name: ${{ matrix.lane }} (${{ matrix.os }}, py3.11${{ matrix.shard && format(', shard {0}', matrix.shard) || '' }})
-    needs: dedup
-    # A skipped duplicate check (push, schedule, dispatch) or a failed one runs the lanes; only a positive skip leaves
-    # them out. (A job-level if is evaluated before the matrix expands, so a left-out run reports no lane check names.)
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -192,12 +161,10 @@ jobs:
     # whole gl selection ran exactly once, on this commit, with at least the lane's min_selected tests, every test with
     # a passing outcome and each JUnit report agreeing with its record (tooling/ci_shards.py check --plan <plan>). The
     # expected tests are what the shards collected, not a fixed count. always(): a failed, cancelled or missing shard
-    # makes it red, never skipped. A #344 run the duplicate check left out leaves it out too; a job-level if is decided
-    # before the matrix expands, so then it reports its unexpanded name, never a skipped `gpu (<os>, py3.11)`. Not
-    # fail-fast: one OS's red verdict must never cancel the other's.
+    # makes it red, never skipped. Not fail-fast: one OS's red verdict must never cancel the other's.
     name: gpu (${{ matrix.os }}, py3.11)
-    needs: [dedup, lane]
-    if: ${{ always() && needs.dedup.outputs.skip != 'true' }}
+    needs: lane
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -248,8 +215,7 @@ jobs:
     # A run by hand leaves it out unless asked: every PR gets one of those, and three more jobs in each would keep the
     # slowest tenth of CI results waiting about 25 minutes longer (a queue model over 12 days of runs).
     name: default (${{ matrix.os }}, py${{ matrix.python }}, shard ${{ matrix.shard }}/3)
-    needs: dedup
-    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.python313) && !cancelled() && needs.dedup.outputs.skip != 'true' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.python313 }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -278,6 +244,9 @@ jobs:
       - name: Install the optional MCP SDK
         run: python -m pip install -e ".[mcp]"
 
+      - name: The MCP SDK's packages are the pinned versions too
+        run: python tooling/ci_pins_check.py
+
       - name: Compile Python sources
         run: python -m compileall -q engine mesh_cli tooling tests
 
@@ -299,15 +268,15 @@ jobs:
     # Its fan-in, as ci.yml's `tests`: green only when every shard job succeeded and their records show the whole suite
     # ran exactly once, on this commit, with at least the default suite's floor.
     name: default (${{ matrix.os }}, py${{ matrix.python }})
-    needs: [dedup, default]
-    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.python313) && always() && needs.dedup.outputs.skip != 'true' }}
+    needs: default
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.python313) && always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       actions: read
       contents: read
     strategy:
-      matrix:  # one leg; a matrix so that, left out by the duplicate check, it never reports a skipped real check
+      matrix:  # one leg; a matrix so that, left out of a run by hand, it never reports a skipped real check
         os: [windows-latest]
         python: ["3.13"]
     steps:
@@ -341,8 +310,6 @@ jobs:
     # still run here on both OSes and their outcome goes in the job summary (a failure also as a warning annotation).
     # Report-only: the job passes whatever they do, and nothing is retried. Nothing quarantined: it only says so.
     name: quarantine (${{ matrix.os }}, py3.11, report-only)
-    needs: dedup
-    if: ${{ !cancelled() && needs.dedup.outputs.skip != 'true' }}  # (left out with the lanes on a duplicate #344 run)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:

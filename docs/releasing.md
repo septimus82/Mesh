@@ -9,7 +9,7 @@ Use the **Release Draft** workflow to create a draft GitHub Release from CI arti
 1. Open **Actions → Release Draft → Run workflow**.
 2. Fill inputs:
    - `tag`: required existing tag (example: `v0.4.1`)
-   - `target_ref`: optional checkout ref (default `main`)
+   - `target_ref`: optional checkout ref (default `redesign/visual-editor`)
    - `artifacts_run_id`: optional CI run id to reuse artifacts
      - Leave empty to generate fresh artifacts in this workflow.
 3. Run workflow.
