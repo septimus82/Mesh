@@ -16,7 +16,6 @@ import re
 import subprocess
 import sys
 import time
-import tomllib
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -140,6 +139,8 @@ def is_mesh_checkout(root: Path) -> bool:
 def _shipped(root: Path) -> list[str]:
     """What of a Mesh checkout can end up in a build or a wheel: the packages, and the data files ``pyproject.toml``
     lists. Notes, tests, tools and a game kept in the checkout can't."""
+    import tomllib  # noqa: PLC0415  # (a game's start never needs it)
+
     try:
         listed = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["data-files"]
         data = [str(path) for paths in listed.values() for path in paths]
