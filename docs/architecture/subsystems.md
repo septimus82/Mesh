@@ -401,7 +401,7 @@ row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
     scripts that still load `engine_config.start_scene` themselves and so ignore the world's start room:
     `tooling/audio_smoke.py:329`, `tooling/lakeside_village.py:819`, `tooling/capture_budget_trace.py:18`,
     `tooling/capture_gauntlet_trace.py:33` (and `capture_encounter_debug_trace.py`, which sets it), plus the CLI paths
-    `mesh_cli/debug.py:122` and `mesh_cli/misc.py:507`;
+    `mesh_cli/debug.py:122` and `mesh_cli/misc.py` (`_handle_dump_state`);
   - "launch mode / dev / editing" has 7 signals and no owner; the policy is in `engine.action_runtime.registry`;
   - one `window.load_scene` is 3 frames since T3a-PR1 (`state_facade.load_scene` -> `PersistenceService.load_scene` ->
     `scene_lifecycle_controller.load_scene`, which IS `SceneController.load_scene`; `scene_flow.load_scene` stays a public

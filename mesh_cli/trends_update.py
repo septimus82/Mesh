@@ -318,7 +318,7 @@ def _handle_trends_update(args: argparse.Namespace) -> int:
 def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     parser = subparsers.add_parser(
         "trends-update",
-        help="Append weekly health trend metrics from artifacts",
+        help="Append verify-all's metrics from an artifacts folder to the trend file",
     )
     parser.add_argument("--artifacts", required=True, help="Artifacts directory")
     parser.add_argument("--trend-file", default=_DEFAULT_TREND_FILE, help=f"Trend output file (default: {_DEFAULT_TREND_FILE})")
