@@ -293,6 +293,7 @@ def test_studio_opens_on_a_room_that_cant_be_shown(tmp_path: Path, monkeypatch: 
     config = load_config(str(root / "config.json"))
     config.tour_completed = True
     window = GameWindow(width=800, height=600, title=config.title, vsync=False, config=config)
+    window._allow_dispatch_event = True  # (pyglet queues a hidden window's events outside its own loop otherwise)
     opened = None
     try:
         window.audio.set_muted(True)

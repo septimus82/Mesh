@@ -40,6 +40,7 @@ def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     config = load_config(str(root / "config.json"))
     config.tour_completed = True
     window = GameWindow(width=800, height=600, title=config.title, vsync=False, config=config)
+    window._allow_dispatch_event = True  # (pyglet queues a hidden window's events outside its own loop otherwise)
     opened = None
     try:
         window.audio.set_muted(True)
@@ -48,7 +49,7 @@ def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         world = json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"]
         opened = open_studio(window, root, world, start)
         assert opened is not None
-        window.cutscene_controller.register_cutscenes([{"id": "intro", "steps": [{"type": "wait", "seconds": 30}]}])
+        window.cutscene_controller.register_cutscenes([{"id": "intro", "steps": [{"type": "wait", "duration": 30}]}])
         yield opened
     finally:
         if opened is not None:
