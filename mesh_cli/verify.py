@@ -2449,9 +2449,10 @@ def _judge_step_budget(
         if isinstance(excused, list) and excused:
             print(f"[Mesh][Verify] rule f: {', '.join(excused)} over the fixed threshold but within this runner's "
                   "speed-adjusted range: not failed (verify_step_budget_check.json, rule_f)", file=sys.stderr)
+    # In the log and in verify_step_budget_check.json only: as a GitHub annotation it was on every run, and hid what is new.
+    # A step over its hard ceiling fails verify-all, which annotates that as an error.
     for line in _report_only_timing_lines(verify_step_budget_payload):
         print(f"[Mesh][Verify] timing report-only: {line}", file=sys.stderr)
-        _github_annotation("warning", "CI timing (report-only)", line)
     not_measured = _budgeted_steps_not_measured(verify_step_budget_payload, steps)
     if not_measured and overall_ok and budget_code == 0:
         # Every check passed but a budgeted step never ran: no timing evidence is not a timing pass.

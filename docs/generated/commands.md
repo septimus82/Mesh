@@ -1069,7 +1069,7 @@ Render weekly trends latest/delta panel
 | `--format` | `format` | `str` | No | `markdown` | None |
 
 ## `mesh trends-update`
-Append weekly health trend metrics from artifacts
+Append verify-all's metrics from an artifacts folder to the trend file
 
 ### Arguments
 | Flag | Name | Type | Required | Default | Help |

@@ -34,12 +34,14 @@ jobs:
 
     steps:
       - name: Checkout target ref
-        uses: actions/checkout@v4
+        # v5, not newer: since v6 the credentials are kept outside .git/config, and create-pull-request@v6 below then sends
+        # them twice (HTTP 400; fixed in its 7.0.9).
+        uses: actions/checkout@v5
         with:
           ref: ${{ inputs.target_ref }}
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ inputs.python_version }}
           cache: pip
@@ -50,7 +52,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install -U pip
+          python -m pip install -U pip "setuptools; python_version < '3.12'"
           python -m pip install -e ".[dev]"
 
       - name: Install Xvfb
@@ -161,7 +163,7 @@ jobs:
 
       - name: Upload generated artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: baseline-refresh-artifacts-${{ github.run_id }}
           retention-days: 7

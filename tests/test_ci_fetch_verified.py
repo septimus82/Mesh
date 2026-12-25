@@ -191,8 +191,8 @@ def test_the_windows_setup_pins_mesa_once_and_caches_only_the_verified_archive_u
     assert "MESA_VERSION: ${{ steps.mesa.outputs.version }}" in install
     assert "MESA_SHA256: ${{ steps.mesa.outputs.sha256 }}" in install
     # The exact archive file (not the DLLs), one exact key, no restore-keys that could pick another version.
-    assert "uses: actions/cache/restore@v4" in restore and KEY in restore and CACHED in restore
-    assert "uses: actions/cache/save@v4" in save and KEY in save and CACHED in save
+    assert "uses: actions/cache/restore@v6" in restore and KEY in restore and CACHED in restore
+    assert "uses: actions/cache/save@v6" in save and KEY in save and CACHED in save
     assert "restore-keys:" not in setup
     # Saved only after the install step passed (its checks throw, and a failed step skips the rest), never over a hit.
     assert "if: runner.os == 'Windows' && steps.mesa-cache.outputs.cache-hit != 'true'" in save

@@ -24,7 +24,7 @@ The workflow uploads artifacts per OS/Python run:
 
 Artifact names follow this pattern:
 
-- `mesh_release_bundle_<os>_py<python>`
+- `mesh-artifacts-<os>-py<python>`
 
 Retention is 7 days.
 

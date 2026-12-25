@@ -68,7 +68,7 @@ class TierDef:
 # Creator-workflow acceptance, required on every PR (CI's acceptance (<os>) jobs): what a person making a game relies
 # on most, in a real (hidden) GL window. Measured on CI's Mesa (#422 H6): about 77 s on Linux, 131 s on Windows.
 # tests/test_dialogue_reopen_gpu.py (dialogue edits persist across reopen) is left to the gpu lane (every merge and
-# nightly): 196 s / 369 s alone, it would lengthen required PR feedback by about two minutes.
+# weekly): 196 s / 369 s alone, it would lengthen required PR feedback by about two minutes.
 ACCEPTANCE = (
     "tests/test_saved_world_gpu.py",            # save, reopen, play: the saved world comes back
     "tests/test_new_game_isolation_gpu.py",     # a new game starts clean, not with the editor's state
