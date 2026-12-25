@@ -45,8 +45,8 @@ MODULES = ["tests/test_water_gpu.py", "tests/test_hd2d_starter_gpu.py",
 COLLECTED = sorted(f"{m}::test_{t}" for m in MODULES for t in ("a", "b"))
 PHYSICAL = "tests/test_g0_gpu.py::test_b"  # (skipped: needs a physical GPU)
 GPU_PLANS = ("gpu", "gpu-linux")  # (Windows', Linux's: every fan-in check below holds for both)
-# S1 5.9: Windows' gpu lane runs as three shards, Linux's as two; each plan's pins are for its own count.
-assert PLAN_SHARDS["gpu"] == 3 and PLAN_SHARDS["gpu-linux"] == 2
+# Windows' gpu lane runs as four shards, Linux's as two; each plan's pins are for its own count.
+assert PLAN_SHARDS["gpu"] == 4 and PLAN_SHARDS["gpu-linux"] == 2
 
 
 def _records(plan: str = "gpu", collected: list[str] | None = None, shards: int | None = None) -> list[dict[str, Any]]:
@@ -75,23 +75,23 @@ def _check(records: list[dict[str, Any]], plan: str = "gpu", **kwargs: Any) -> t
 
 # --- the plans ------------------------------------------------------------------------------------------------------
 
-def test_the_default_suites_split_is_the_s1_5_9_one() -> None:
-    # The digests and assignment ci.yml's shards (both OSes) have since S1 5.9's re-pin (scheme f13c-2); a change to
+def test_the_default_suites_split_is_the_2026_12_one() -> None:
+    # The digests and assignment ci.yml's shards (both OSes) have since the 2026-12 re-pin (scheme f13c-3); a change to
     # either moves modules between shards, so it is made on purpose, from measured timings, with these updated.
-    assert scheme_digest(2) == "4c825fd905d1b1bec2b5176af6713297789c73ac4e7408eb888ecefa65a88e91"
-    assert scheme_digest(1) == "d8c2ec23482332827f2a0a7032e9676ed92b3b75c23984427d9a642e6ca950b5"
-    assert all(shard_of(m) == k for m, k in PINNED.items())
+    assert scheme_digest(3) == "fa8535b531ab83577d23794218187f4138a55393958da0bb637512d609efc72f"
+    assert scheme_digest(1) == "697914a87f08fa1fde7b42f75418da6a16fb5e49bf9e24a35067f7ba7949e646"
+    assert all(shard_of(m, PLAN_SHARDS["default"]) == k for m, k in PINNED.items())
     assert ci_shards.PLANS == {"default": PINNED, "default-windows": ci_shards.DEFAULT_WINDOWS_PINNED, "gpu": GPU_PINNED,
                                "gpu-linux": GPU_LINUX_PINNED}
 
 
-def test_windows_gpu_split_is_the_s1_5_9_one() -> None:
-    # S1 5.9: Windows' gpu lane as three shards, pinned from 6 push runs' timings (30 heaviest modules plus the 5.7 (ii)
-    # e2e leg); Linux's two keep their pins (plus the e2e leg).
-    assert scheme_digest(3, "gpu") == "32fb46efc0d9ff8e41e2792e9c22e568579fa4378133870f686b35289a64bc20"
-    assert scheme_digest(2, "gpu-linux") == "2eac12d62cc1713bc65af2cf99091929e8bb7383ff7a25141848dae21b909fa2"
-    assert len(GPU_PINNED) == 31 and set(GPU_PINNED.values()) == {1, 2, 3}
-    assert GPU_PINNED["tests/test_terrain_gpu.py"] == 2
+def test_windows_gpu_split_is_the_2026_12_one() -> None:
+    # Windows' gpu lane as four shards, pinned from 8 push runs' timings (30 heaviest modules plus the 5.7 (ii) e2e
+    # leg); Linux's two keep their pins (its digest moved with the scheme's number).
+    assert scheme_digest(4, "gpu") == "34908ec9de77bc5cb76e92560abaffaf024a24abf8a0e116de829807129df8fd"
+    assert scheme_digest(2, "gpu-linux") == "01c915ec4ad84a5c9f331fbb6317b8f74a6eb6ae61761112c6d7ee6a19a5409c"
+    assert len(GPU_PINNED) == 31 and set(GPU_PINNED.values()) == {1, 2, 3, 4}
+    assert GPU_PINNED["tests/test_terrain_gpu.py"] == 3
 
 
 def test_a_plans_pins_apply_only_at_its_own_shard_count() -> None:
@@ -103,7 +103,7 @@ def test_a_plans_pins_apply_only_at_its_own_shard_count() -> None:
         other = 2 if n == 3 else 3
         assert all(shard_of(m, other, plan) == int(hashlib.sha256(m.encode()).hexdigest(), 16) % other + 1 for m in pins)
         assert scheme_digest(other, plan) != scheme_digest(n, plan)
-    assert scheme_digest(2, "gpu") != scheme_digest(3, "gpu")
+    assert scheme_digest(2, "gpu") != scheme_digest(4, "gpu")
 
 
 @pytest.mark.parametrize("plan", GPU_PLANS)
@@ -116,7 +116,7 @@ def test_a_gpu_plan_pins_real_gl_modules_to_real_shards_and_has_its_own_scheme(p
         source = (REPO / module).read_text(encoding="utf-8")
         assert test_tiers.GL_ENV[0][0] in source, f"{module} isn't a gl test module"  # (its GL opt-in)
     assert not set(pins) & set(PINNED), "a module pinned in a gpu plan and the default suite's"
-    assert len({scheme_digest(2), scheme_digest(3, "gpu"), scheme_digest(2, "gpu-linux")}) == 3
+    assert len({scheme_digest(3), scheme_digest(4, "gpu"), scheme_digest(2, "gpu-linux")}) == 3
     # Hashed modules land where the hash puts them at the plan's count: only the pins differ.
     assert shard_of("tests/test_g1_gpu.py", n, plan) == shard_of("tests/test_g1_gpu.py", n, "default")
 
@@ -149,13 +149,13 @@ def test_linux_s_plan_comes_from_linux_s_timings_not_windows() -> None:
 
 
 # S1 5.9 (roadmap 5.9, 5.7 ii): the HD-2D e2e leg (gl tests in the e2e module) runs in each OS's lightest gpu shard:
-# Windows' 2 of 3 (1,172 s against 1,175 and 1,177 s without it, on the measured runs), Linux's 2 (816 s against 913 s).
-@pytest.mark.parametrize(("plan", "shard"), [("gpu", 2), ("gpu-linux", 2)])
+# Windows' 3 of 4 (947 s without it, against 951, 975 and 966 s, on the measured runs), Linux's 2 (816 s against 913 s).
+@pytest.mark.parametrize(("plan", "shard"), [("gpu", 3), ("gpu-linux", 2)])
 def test_the_hd2d_e2e_leg_runs_in_the_lightest_gpu_shard(plan: str, shard: int) -> None:
     assert shard_of("tests/test_e2e_creator_workflow.py", PLAN_SHARDS[plan], plan) == shard
 
 
-@pytest.mark.parametrize(("plan", "shard"), [("gpu", 2), ("gpu-linux", 1)])
+@pytest.mark.parametrize(("plan", "shard"), [("gpu", 3), ("gpu-linux", 1)])
 def test_the_terrain_module_and_its_measurement_run_in_one_shard(plan: str, shard: int) -> None:
     # (its gated stroke, zero-reload guard, report-only measurements and fault-detection test, all in one module)
     assert shard_of("tests/test_terrain_gpu.py", PLAN_SHARDS[plan], plan) == shard
@@ -177,7 +177,7 @@ def test_complete_shards_pass_and_the_physical_gpu_skip_is_listed(plan: str) -> 
 
 def _broken(change: str, plan: str = "gpu") -> tuple[list[dict[str, Any]], dict[str, Any]]:
     records, kwargs = _records(plan), {}
-    one, two = records[0], records[-1]  # (the first and the last shard: 2/2 on Linux, 3/3 on Windows)
+    one, two = records[0], records[-1]  # (the first and the last shard: 2/2 on Linux, 4/4 on Windows)
     victim = two["selected"][0]
     if change == "a failed gpu test":
         two["outcomes"][victim] = "failed"
@@ -246,7 +246,7 @@ def test_every_way_the_gpu_shards_fail_to_add_up_is_refused(change: str, plan: s
 
 @pytest.mark.parametrize("plan", GPU_PLANS)
 def test_a_missing_last_shard_turns_the_gpu_fan_in_red(plan: str) -> None:
-    # S1 5.9: Windows' fan-in checks three records (--shards 3): with shard 3/3's missing (cancelled, its upload lost),
+    # S1 5.9: Windows' fan-in checks four records (--shards 4): with shard 4/4's missing (cancelled, its upload lost),
     # the check refuses, naming it; Linux's the same with 2/2. The other shards alone never pass as the whole lane.
     n = PLAN_SHARDS[plan]
     records = _records(plan)
@@ -260,10 +260,10 @@ def test_a_skip_is_an_outcome_but_a_missing_outcome_is_not() -> None:
     two = next(r for r in records if any(t != PHYSICAL for t in r["selected"]))
     victim = next(t for t in two["selected"] if t != PHYSICAL)
     two["outcomes"][victim] = "skipped"
-    problems, summary = check(records, shards=3, commit=COMMIT, plan="gpu")
+    problems, summary = check(records, shards=4, commit=COMMIT, plan="gpu")
     assert problems == [] and victim in summary["skipped_tests"]  # (visible, never quietly passed)
     del two["outcomes"][victim]
-    problems, _ = check(records, shards=3, commit=COMMIT, plan="gpu")
+    problems, _ = check(records, shards=4, commit=COMMIT, plan="gpu")
     assert any("no outcome" in p for p in problems)
 
 
@@ -275,7 +275,7 @@ def test_the_expected_tests_are_what_the_shards_collected_not_a_fixed_count() ->
         record["selected"] = [t for t in record["selected"] if "test_new_gpu" not in t]
         record["outcomes"] = {t: o for t, o in record["outcomes"].items() if "test_new_gpu" not in t}
     assert any("ran in no shard" in p or "its modules hold" in p
-               for p in check(records, shards=3, commit=COMMIT, plan="gpu")[0])
+               for p in check(records, shards=4, commit=COMMIT, plan="gpu")[0])
 
 
 def test_the_cli_takes_the_plan_and_the_floor(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -287,18 +287,18 @@ def test_the_cli_takes_the_plan_and_the_floor(tmp_path: Path, capsys: pytest.Cap
         (tmp_path / f"junit-{k}.xml").write_text(
             '<testsuites><testsuite tests="{tests}" failures="0" errors="0" skipped="{skipped}"/></testsuites>'.format(
                 **counts), encoding="utf-8")
-    gpu = ["--plan", "gpu", "--shards", "3"]
+    gpu = ["--plan", "gpu", "--shards", "4"]
     assert ci_shards.main(["check", str(tmp_path), *gpu, "--commit", COMMIT]) == 0
     assert ci_shards.main(["check", str(tmp_path), *gpu, "--commit", COMMIT,
                            "--min-selected", str(len(COLLECTED) + 1)]) == 1
-    assert ci_shards.main(["check", str(tmp_path), "--shards", "3", "--commit", COMMIT]) == 1  # (the default plan's scheme)
+    assert ci_shards.main(["check", str(tmp_path), "--shards", "4", "--commit", COMMIT]) == 1  # (the default plan's scheme)
     assert ci_shards.main(["check", str(tmp_path), "--plan", "gpu", "--commit", COMMIT]) == 1  # (as two shards)
     assert ci_shards.main(["check", str(tmp_path / "nowhere"), *gpu]) == 1
     (tmp_path / "junit-2.xml").unlink()  # (a shard's JUnit report missing from its artifact)
     assert ci_shards.main(["check", str(tmp_path), *gpu, "--commit", COMMIT]) == 1
     out = capsys.readouterr().out
     assert "fewer than the" in out and "assigned modules by another scheme" in out and "no record from shard" in out
-    assert "shard 2/3: no JUnit report" in out
+    assert "shard 2/4: no JUnit report" in out
 
 
 # --- test_tiers --shard ---------------------------------------------------------------------------------------------
@@ -415,7 +415,7 @@ OS_PLAN = {"windows-latest": "gpu", "ubuntu-latest": "gpu-linux"}
 
 
 def _shard_jobs(os_name: str) -> list[str]:
-    """An OS's gpu shard job names, as its fan-in builds them from its matrix leg's ``shards`` (S1 5.9: 3 on Windows)."""
+    """An OS's gpu shard job names, as its fan-in builds them from its matrix leg's ``shards`` (4 on Windows)."""
     n = PLAN_SHARDS[OS_PLAN[os_name]]
     return [f"gpu ({os_name}, py3.11, shard {k}/{n})" for k in range(1, n + 1)]
 
@@ -424,7 +424,7 @@ SHARD_JOBS = _shard_jobs("windows-latest")
 
 
 @pytest.mark.parametrize("os_name", OSES)
-@pytest.mark.parametrize("which", ["first", "last"])  # (Windows' last is 3/3)
+@pytest.mark.parametrize("which", ["first", "last"])  # (Windows' last is 4/4)
 @pytest.mark.parametrize(("bad", "ok"), [("success", True), ("failure", False), ("cancelled", False),
                                          (None, False), ("skipped", False), ("timed_out", False)])
 def test_the_fan_in_needs_every_shard_job_to_have_succeeded(monkeypatch: pytest.MonkeyPatch, os_name: str, which: str,
@@ -487,10 +487,11 @@ def test_each_os_s_gpu_lane_runs_as_its_plan_s_shards_and_every_other_lane_as_be
     assert legs == ["os: ubuntu-latest, lane: extended", "os: windows-latest, lane: extended",
                     'os: ubuntu-latest, lane: gpu, shard: "1/2", shard_index: 1, plan: gpu-linux',
                     'os: ubuntu-latest, lane: gpu, shard: "2/2", shard_index: 2, plan: gpu-linux',
-                    # (Windows' legs: the lane's own plan, gpu, as three shards since S1 5.9)
-                    'os: windows-latest, lane: gpu, shard: "1/3", shard_index: 1',
-                    'os: windows-latest, lane: gpu, shard: "2/3", shard_index: 2',
-                    'os: windows-latest, lane: gpu, shard: "3/3", shard_index: 3']
+                    # (Windows' legs: the lane's own plan, gpu, as four shards)
+                    'os: windows-latest, lane: gpu, shard: "1/4", shard_index: 1',
+                    'os: windows-latest, lane: gpu, shard: "2/4", shard_index: 2',
+                    'os: windows-latest, lane: gpu, shard: "3/4", shard_index: 3',
+                    'os: windows-latest, lane: gpu, shard: "4/4", shard_index: 4']
     assert 'if ("${{ matrix.plan }}") { $shard += @("--shard-plan", "${{ matrix.plan }}") }' in lane
     assert "xvfb-run -a python -m tooling.test_tiers @shard ${{ matrix.lane }}" in lane  # (each Linux shard, own Xvfb)
     # Unsharded legs keep their names; shards are "gpu (windows-latest, py3.11, shard K/2)".
@@ -514,7 +515,7 @@ def test_the_fan_in_keeps_the_lanes_check_name_and_fails_closed() -> None:
     # CI-422B). Not fail-fast: one OS's red never cancels the other.
     assert "    name: gpu (${{ matrix.os }}, py3.11)\n" in fanin
     fanin_legs = re.findall(r"^          - \{ (.*) \}$", fanin, re.M)
-    assert fanin_legs == ["os: windows-latest, plan: gpu, shards: 3", "os: ubuntu-latest, plan: gpu-linux, shards: 2"]
+    assert fanin_legs == ["os: windows-latest, plan: gpu, shards: 4", "os: ubuntu-latest, plan: gpu-linux, shards: 2"]
     # Each leg's count is its plan's, and the lane runs exactly that many shards of it on that OS.
     lane_counts = Counter(re.findall(r'^          - \{ os: ([\w-]+), lane: gpu, shard: "\d/(\d)"', _jobs()["lane"], re.M))
     for leg in fanin_legs:
@@ -543,7 +544,7 @@ def test_the_fan_in_keeps_the_lanes_check_name_and_fails_closed() -> None:
     # every leg succeeded, so no leg may fail softly.
     assert "NEEDS_RESULTS: ${{ toJSON(needs.*.result) }}" in fanin
     assert "continue-on-error" not in _jobs()["lane"]
-    # It requires one job per shard of its leg's count, by the names the lane's shards report (a missing 3/3 is red).
+    # It requires one job per shard of its leg's count, by the names the lane's shards report (a missing 4/4 is red).
     assert ('jobs=(); for k in $(seq 1 ${{ matrix.shards }}); do jobs+=(--job "gpu (${{ matrix.os }}, py3.11, shard '
             '$k/${{ matrix.shards }})"); done\n') in fanin
     assert 'python3 tooling/ci_require_jobs.py --name "gpu (${{ matrix.os }}, py3.11)" "${jobs[@]}"' in fanin
