@@ -6,12 +6,8 @@ from engine.window_pause import set_paused
 
 from .logging_tools import get_logger
 from .ui import (
-    AnimationStateOverlay,
     CharacterPanel,
-    DevConsole,
     DialogueBox,
-    EntityInspector,
-    HealthBar,
     InventoryOverlay,
     QuestLog,
     ShopPanel,
@@ -19,8 +15,6 @@ from .ui import (
 )
 
 if TYPE_CHECKING:
-    from arcade import Sprite
-
     from .game import GameWindow
 
 logger = get_logger(__name__)
@@ -98,30 +92,6 @@ class UIController:
                 continue
             element.draw()
 
-    def rebuild_for_scene(self) -> None:
-        self.clear_ui_elements()
-        logger.info("Rebuilding UI for scene")
-        self.register_ui_element(EntityInspector(self.window), editor_chrome=False)
-        self.register_ui_element(AnimationStateOverlay(self.window), editor_chrome=False)
-        self.register_ui_element(DevConsole(self.window), editor_chrome=False)
-        self.inventory_overlay = InventoryOverlay(self.window)
-        self.register_ui_element(self.inventory_overlay, editor_chrome=False)
-        self.dialogue_box = DialogueBox(self.window)
-        self.register_ui_element(self.dialogue_box, editor_chrome=False)
-        self.quest_log = QuestLog(self.window)
-        self.register_ui_element(self.quest_log, editor_chrome=False)
-        self.shop_panel = ShopPanel(self.window)
-        self.register_ui_element(self.shop_panel, editor_chrome=False)
-        self.character_panel = CharacterPanel(self.window)
-        self.register_ui_element(self.character_panel, editor_chrome=False)
-
-    def register_health_bar(self, sprite: Sprite) -> None:
-        logger.info(
-            "Registering HealthBar for %s",
-            getattr(sprite, "mesh_name", "<unnamed>"),
-        )
-        self.register_ui_element(HealthBar(self.window, sprite), editor_chrome=False)
-
     @property
     def input_blocked(self) -> bool:
         """Check if any active UI element is blocking gameplay input."""
@@ -165,10 +135,6 @@ class UIController:
 
     def quest_log_blocks_input(self) -> bool:
         return self.is_quest_log_visible()
-
-    def shop_blocks_input(self) -> bool:
-        panel = self.shop_panel
-        return bool(panel and getattr(panel, "visible", False))
 
     def toggle_quest_log(self) -> bool:
         log = self.quest_log

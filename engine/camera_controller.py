@@ -1084,8 +1084,5 @@ class CameraController:
             seed=seed,
         )
 
-    def set_shake_seed(self, seed: int | None) -> None:
-        self.shake_state.set_seed(seed)
-
     def stop_camera_shake(self) -> None:
         self.shake_state.reset()

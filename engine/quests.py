@@ -393,18 +393,6 @@ class QuestManager:
     def _normalize_quest(self, data: Any) -> dict[str, Any] | None:
         return quest_normalize.normalize_quest(data)
 
-    def _normalize_stages(self, root: Any) -> list[dict[str, Any]]:
-        return quest_normalize.normalize_stages(root)
-
-    def _normalize_event_trigger(self, value: Any) -> dict[str, Any] | None:
-        return quest_normalize.normalize_event_trigger(value)
-
-    def _normalize_requirements(self, data: Any) -> dict[str, Any]:
-        return quest_normalize.normalize_requirements(data)
-
-    def _normalize_reward(self, data: Any) -> dict[str, Any]:
-        return quest_normalize.normalize_reward(data)
-
     def _rebuild_stage_lookup(self) -> None:
         lookup: dict[str, dict[str, Any]] = {}
         for quest_id, quest in self._definitions.items():
@@ -466,18 +454,6 @@ class QuestManager:
     def _sync_pending_stage(self, quest: dict[str, Any], state: dict[str, Any]) -> None:
         quest_progress.sync_pending_stage(self, quest, state)
 
-    def _find_next_stage(self, quest: dict[str, Any], completed: Iterable[str]) -> dict[str, Any] | None:
-        return quest_progress.find_next_stage(quest, completed)
-
-    def _maybe_start_pending(self, quest: dict[str, Any], state: dict[str, Any]) -> None:
-        quest_progress.maybe_start_pending(self, quest, state)
-
-    def _check_start_triggers(self, quest: dict[str, Any], state: dict[str, Any], event: MeshEvent) -> None:
-        quest_progress.check_start_triggers(self, quest, state, event)
-
-    def _check_completion_triggers(self, quest: dict[str, Any], state: dict[str, Any], event: MeshEvent) -> None:
-        quest_progress.check_completion_triggers(self, quest, state, event)
-
     def _event_matches(self, spec: dict[str, Any] | None, event: MeshEvent) -> bool:
         return quest_progress.event_matches(spec, event)
 
@@ -499,29 +475,6 @@ class QuestManager:
 
     def _force_stage(self, quest: dict[str, Any], state: dict[str, Any], stage_id: str | None) -> bool:
         return quest_progress.force_stage(self, quest, state, stage_id)
-
-    def _stage_is_next(self, quest: dict[str, Any], state: dict[str, Any], stage_id: str) -> bool:
-        return quest_progress.stage_is_next(quest, state, stage_id)
-
-    def _start_stage(
-        self,
-        quest: dict[str, Any],
-        stage: dict[str, Any],
-        state: dict[str, Any],
-        *,
-        source: str,
-    ) -> None:
-        quest_progress.start_stage(self, quest, stage, state, source=source)
-
-    def _complete_stage(
-        self,
-        quest: dict[str, Any],
-        stage: dict[str, Any],
-        state: dict[str, Any],
-        *,
-        source: str,
-    ) -> None:
-        quest_progress.complete_stage(self, quest, stage, state, source=source)
 
     def _complete_quest(self, quest: dict[str, Any], state: dict[str, Any], *, source: str) -> None:
         quest_progress.complete_quest(self, quest, state, source=source)

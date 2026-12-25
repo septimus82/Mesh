@@ -11,7 +11,6 @@ from engine.path_norm import normalize_path_for_json as _normalize_path_for_json
 
 from .common import _configure_stdout_newline_for_json
 from .inventory import _maybe_run_content_inventory_early
-from .legacy.dispatch import build_parser as _build_parser
 from .legacy.dispatch import main as _dispatch_main
 from .legacy.registry import TOOLING_EXPORT_NAMES, get_tooling_export
 
@@ -79,44 +78,6 @@ def _handle_play(args: argparse.Namespace) -> int:
     from . import misc as misc_commands
     return misc_commands.handle(args)
 
-def _resolve_scene_paths(path: str) -> list[str]:
-    # Delegation-only wrapper kept for monkeypatch seams.
-    from . import reports as report_commands
-
-    return report_commands._resolve_scene_paths(path)
-
-
-def load_report(path: str):  # noqa: ANN201 - legacy wrapper
-    # Delegation-only wrapper kept for monkeypatch seams.
-    from engine.encounter_report_diff import load_report as _load_report
-
-    return _load_report(path)
-
-
-def diff_reports(old_report, new_report):  # noqa: ANN201 - legacy wrapper
-    # Delegation-only wrapper kept for monkeypatch seams.
-    from engine.encounter_report_diff import diff_reports as _diff_reports
-
-    return _diff_reports(old_report, new_report)
-
-
-def _handle_list_worlds(args: argparse.Namespace) -> int:
-    from . import inventory as inventory_commands
-
-    return inventory_commands._handle_list_worlds(args)
-
-
-def _handle_list_encounter_presets(args: argparse.Namespace) -> int:
-    from . import inventory as inventory_commands
-
-    return inventory_commands._handle_list_encounter_presets(args)
-
-
-def _handle_lint_presets(args: argparse.Namespace) -> int:
-    from . import inventory as inventory_commands
-
-    return inventory_commands._handle_lint_presets(args)
-
 
 def _handle_doctor_assets(args: argparse.Namespace) -> int:
     from . import assets as asset_commands
@@ -144,18 +105,6 @@ def _handle_wizard(args: argparse.Namespace) -> int:
 def _handle_new_behaviour(args: argparse.Namespace) -> int:
     from . import authoring as authoring_commands
     return authoring_commands.handle(args)
-
-
-def _handle_selftest(args: argparse.Namespace) -> int:
-    from . import qa as qa_commands
-
-    return qa_commands._handle_selftest(args)
-
-
-def _handle_tilemap_validate(args: argparse.Namespace) -> int:
-    from . import scene as scene_commands
-
-    return int(scene_commands._handle_tilemap_validate(args))
 
 
 def _handle_world_link_scenes(args: argparse.Namespace) -> int:
@@ -189,18 +138,6 @@ def _handle_demo(args: argparse.Namespace) -> int:
     return misc_commands._handle_demo(args)
 
 
-def _handle_dump_state(args: argparse.Namespace) -> int:
-    from . import misc as misc_commands
-
-    return misc_commands._handle_dump_state(args)
-
-
-def _handle_demo_scaffold_objective(args: argparse.Namespace) -> int:
-    from . import demo as demo_commands
-
-    return demo_commands._handle_demo_scaffold_objective(args)
-
-
 def _handle_place_npc(args: argparse.Namespace) -> int:
     from . import authoring as authoring_commands
     return authoring_commands.handle(args)
@@ -209,13 +146,6 @@ def _handle_place_npc(args: argparse.Namespace) -> int:
 def _handle_apply_plan(args: argparse.Namespace) -> int:
     from . import ai as ai_commands
     return ai_commands.handle(args)
-
-def build_parser() -> argparse.ArgumentParser:
-    return _build_parser()
-
-
-def create_parser() -> argparse.ArgumentParser:
-    return build_parser()
 
 
 def _handle_add_puzzle(args: argparse.Namespace) -> int:

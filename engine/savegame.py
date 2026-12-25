@@ -514,15 +514,6 @@ def dump_snapshot(game_state: object) -> dict[str, Any]:
     return payload
 
 
-def load_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
-    """Normalize snapshot payload into a minimal game-state update.
-
-    Returns a dict compatible with a subset of GameState.restore():
-    {"flags": {...}, "counters": {"gold": ...}}
-    """
-    return save_payloads.load_snapshot(payload)
-
-
 def apply_snapshot_to_game_state(game_state: object, payload: dict[str, Any]) -> None:
     """Apply a minimal snapshot update onto a GameStateController-like object."""
     save_payloads.apply_snapshot_to_game_state(game_state, payload)

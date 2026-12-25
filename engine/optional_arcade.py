@@ -91,10 +91,6 @@ def has_arcade() -> bool:
     return HAS_ARCADE
 
 
-def has_arcade_gl() -> bool:
-    return arcade_gl is not None
-
-
 def gui() -> Any:
     """``arcade.gui``, imported on first use: only the Studio editor needs it, and it
     requires real arcade (it is absent in the headless fallback)."""
@@ -153,7 +149,6 @@ __all__ = [
     "arcade",
     "arcade_gl",
     "has_arcade",
-    "has_arcade_gl",
     "HAS_ARCADE",
     "draw_texture_rect_compat",
 ]

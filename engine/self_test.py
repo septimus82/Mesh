@@ -95,9 +95,6 @@ class _DummyInput:
     def is_action_down(self, *_args: Any, **_kwargs: Any) -> bool:
         return False
 
-    def get_action_duration(self, *_args: Any, **_kwargs: Any) -> float:
-        return 0.0
-
     def set_text_buffer(self, *_args: Any, **_kwargs: Any) -> None:
         return
 
