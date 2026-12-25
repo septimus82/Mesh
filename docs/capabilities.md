@@ -274,7 +274,7 @@ without a line here.
 
 ## Story, logic and events
 
-- **Dialogue** - conversations with lines, choices, flags and start rules: `Dialogue`, `DialogueRunner`; room edits
+- **Dialogue** - conversations with lines, choices, flags and start rules: `Dialogue`; room edits
   `set_dialogue_text`, `add_line`, `set_line`, `remove_line`, `add_choice`, `set_choice`, `remove_choice`,
   `set_conversation`, `set_start_rules`. Shown in the engine's dialogue box (no speech bubbles). A choice can deal
   with items without game code: `give_item` and `take_item` (an item id, `{"id": "rope", "count": 2}` (count
@@ -290,7 +290,14 @@ without a line here.
   tester starts its pretend counters at 0 (only earlier `inc_counters` in the same test raise them). The
   `set_choice` room edit sets all four (`require_counters`, `give_item`, `take_item`, `require_items`; empty removes
   one), refusing a malformed value with the validator's reason, so `mesh author apply`, MCP and AI plans can author
-  them; Studio's inspector has no fields for them yet.
+  them; Studio's inspector has no fields for them yet. **To show a conversation, use `Dialogue`**: it opens when the
+  player talks to the object, on an event (`start_event`) or as the room loads (`auto_start`). In a cutscene, give the
+  `start_dialogue` step its own `lines` and add `wait_dialogue_end`.
+- **Dialogue as events only** - `DialogueRunner` steps through a script and emits events (`dialogue_started`,
+  `dialogue_node`, `dialogue_choice`, `dialogue_completed`, and those a node names). **Nothing in the engine draws it**: the dialogue box stays
+  closed, and the player can't advance it or choose. That is also what a cutscene's `start_dialogue` with a `target` or
+  `dialogue_id`, and `ActionListRunner`'s `start_dialogue`, start. It is for a game whose own code shows the text and calls
+  `advance()` and `choose()`.
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
   [interaction_debugger.md](interaction_debugger.md). Two things in reach at once (a bed and the chest at its foot):
   action `interact_next` (R, gamepad RB, rebindable in `input_bindings`) moves E to the next one, best first, round
@@ -537,5 +544,5 @@ without a line here.
 
 ## Not in the engine (a game builds these, or asks for them)
 
-Speech bubbles, hit stop, screen flash, minimap, swimming, animated 3D models,
+Speech bubbles, hit stop, screen flash, swimming, animated 3D models,
 rivers in 2D rooms, standalone executables, online multiplayer.
