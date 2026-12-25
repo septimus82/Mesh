@@ -96,7 +96,11 @@ def bump_version_file(*, kind: BumpKind, path: Path | None = None, dry_run: bool
                   for p in (version_files()[1:] if path is None else ())}  # (before a write: a bad one changes nothing)
         apply_version_update(version_path, old_version, new_version)
         for other, text in others.items():
-            other.write_text(text, encoding="utf-8")
+            try:
+                other.write_text(text, encoding="utf-8")
+            except OSError as exc:
+                apply_version_update(version_path, new_version, old_version)
+                raise ValueError(f"Cannot write '{other.as_posix()}': {exc}") from exc
     return {
         "old": old_version,
         "new": new_version,
@@ -263,6 +267,7 @@ def _handle_version_bump(args: argparse.Namespace) -> int:
         try:
             apply_version_update(engine_path, old_engine_version, target_version)
         except ValueError as exc:
+            pyproject_path.write_text(pyproject_before, encoding="utf-8")
             print(f"[Mesh][VersionBump] ERROR: {exc}")
             return 2
         _print_changed_line(engine_path, "ENGINE_VERSION", old_engine_version, target_version)

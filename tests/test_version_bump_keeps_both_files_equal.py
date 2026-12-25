@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -46,6 +47,24 @@ def test_both_files_state_the_new_version(checkout: Path, argv: list[str], expec
 def test_a_pyproject_it_cannot_change_leaves_both_alone(checkout: Path) -> None:
     (checkout / "pyproject.toml").write_text('[project]\nname = "mesh-engine"\n[tool]\nversion = "1.2.3"\n', encoding="utf-8")
     assert mesh_cli.main(["version", "bump", "patch"]) == 1
+    assert _stated(checkout) == ("1.2.3", "1.2.3")
+
+
+@pytest.mark.parametrize(("argv", "locked", "code"), [
+    (["version", "bump", "patch"], "pyproject.toml", 1),
+    (["version-bump", "--to", "1.9.0"], "engine/version.py", 2),
+])
+def test_a_second_file_it_cannot_write_puts_the_first_back(checkout: Path, monkeypatch: pytest.MonkeyPatch,
+                                                           argv: list[str], locked: str, code: int) -> None:
+    write = Path.write_text
+
+    def refuses(self: Path, *args: Any, **kwargs: Any) -> int:
+        if self == checkout / locked:
+            raise PermissionError("locked")
+        return write(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", refuses)
+    assert mesh_cli.main(argv) == code
     assert _stated(checkout) == ("1.2.3", "1.2.3")
 
 
