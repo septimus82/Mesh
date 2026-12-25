@@ -190,7 +190,9 @@ def test_enforced_verify_all_passes_a_report_only_overrun_and_says_so(monkeypatc
     err = capsys.readouterr().err
     assert (code, payload["ok"]) == (0, True)
     assert "[Mesh][Verify] timing report-only: pytest-fast took 90.00 s" in err
-    assert "::warning title=CI timing (report-only)::pytest-fast took 90.00 s" in err
+    assert "::warning" not in err and "::error" not in err  # (no annotation: it would be on every run)
+    check = json.loads((tmp_path / "repo" / "artifacts" / "verify_step_budget_check.json").read_text(encoding="utf-8"))
+    assert [o["name"] for o in check["report_only_over"]] == ["pytest-fast"]
     assert "[Mesh][Verify] result: OK" in err
 
 
