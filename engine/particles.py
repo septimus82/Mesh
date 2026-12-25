@@ -394,7 +394,8 @@ class ParticleManager:
             color = key[3] if len(key) > 3 else _DEFAULT_WHITE
             if shape != "circle":
                 shape = "circle"
-            texture = optional_arcade.arcade.make_circle_texture(int(size), color)
+            # (named here: arcade's own name leaves the alpha out, and pictures of one name are drawn as one)
+            texture = optional_arcade.arcade.make_circle_texture(int(size), color, name=f"mesh_circle_{int(size)}_{tuple(color)}")
 
         if texture is None:
             if key and key[0] == "sprite":

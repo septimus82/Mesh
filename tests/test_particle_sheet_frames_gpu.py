@@ -124,6 +124,24 @@ def test_an_animated_particle_steps_through_the_sheets_frames(window: Any, sheet
         manager.update(0.1)
 
 
+@pytest.mark.parametrize("batching", [False, True], ids=["plain", "batched"])
+def test_two_circles_that_differ_only_in_alpha_keep_their_own(window: Any, batching: bool) -> None:
+    """Arcade names a circle's picture by its size and red, green and blue: the second one drawn showed the first's."""
+    from engine.behaviours.particle_emitter import ParticleEmitter
+
+    manager = _manager(window, batching)
+    for x, alpha in ((24, 60), (72, 255)):
+        entity = SimpleNamespace(center_x=x, center_y=SIZE / 2, mesh_entity_data={})
+        ParticleEmitter(entity, manager.window, count=1, size=20, color=[255, 0, 0, alpha], speed_min=0.0, speed_max=0.0,
+                        life_min=60.0, life_max=60.0, scale0=1.0, scale1=1.0, alpha0=255.0, alpha1=255.0).update(1 / 60)
+    manager.update(1 / 60)
+    window.clear(color=(0, 0, 0, 255))
+    window.default_camera.use()
+    manager.draw()
+    image = optional_arcade.arcade.get_image(0, 0, SIZE, SIZE).convert("RGB")
+    assert [image.getpixel((x, SIZE // 2)) for x in (24, 72)] == [(60, 0, 0), (255, 0, 0)]
+
+
 def test_the_render_queue_cuts_a_sheet_it_is_only_told_about(window: Any, sheet: Path) -> None:
     """A command with a texture key and no texture: the batcher loads the picture itself."""
     from engine.render_queue import DrawSpriteCmd, SpriteDrawList
