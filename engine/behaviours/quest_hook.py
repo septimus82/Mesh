@@ -278,25 +278,6 @@ class QuestHookBehaviour(Behaviour):
 
         return True
 
-    def process_events(self, events: List[Dict[str, Any]]) -> int:
-        """Process a batch of events deterministically.
-        
-        Used for replay or manual event injection.
-        
-        Args:
-            events: List of event payloads to process.
-            
-        Returns:
-            Number of events that matched and were processed.
-        """
-        processed = 0
-        for evt in events:
-            event_type = evt.get("event_type", "")
-            if event_type in self.listen_events or not self.listen_events:
-                if self.handle_event(evt):
-                    processed += 1
-        return processed
-
     # SaveableBehaviour protocol
     def saveable_state(self) -> Dict[str, Any]:
         """Return JSON-serializable state dict."""

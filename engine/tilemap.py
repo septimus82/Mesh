@@ -48,9 +48,6 @@ class TilemapLayerConfig:
     collision_tag: str | None = "terrain"
     properties: dict[str, Any] = field(default_factory=dict)
 
-    def z_bucket(self) -> str:
-        return "foreground" if int(self.z) >= 0 else "background"
-
 
 @dataclass(slots=True)
 class TilemapDrawLayer:

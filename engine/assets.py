@@ -198,10 +198,6 @@ class AssetManager:
         self._sheets.clear()
         self._sheet_files.clear()
 
-    def get_cache_keys(self) -> list[str]:
-        """Return a list of cached texture keys."""
-        return list(self._textures.keys())
-
     def get_cache_size(self) -> int:
         """Return the number of cached textures."""
         return len(self._textures)

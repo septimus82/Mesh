@@ -349,10 +349,6 @@ class DialogueRunnerBehaviour(Behaviour):
             self._complete()
             return True
 
-    def has_visited(self, node_id: str) -> bool:
-        """Check if a node has been visited."""
-        return node_id in self._visited_nodes
-
     # SaveableBehaviour protocol
     def _inner_save_state(self) -> Dict[str, Any]:
         return {

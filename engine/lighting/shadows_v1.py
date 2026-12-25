@@ -25,28 +25,6 @@ def _bbox_intersects_square(points: Sequence[Point], lx: float, ly: float, r: fl
     return max_x >= left and min_x <= right and max_y >= bottom and min_y <= top
 
 
-def cull_polygons_for_light(
-    light_x: float,
-    light_y: float,
-    radius: float,
-    polygons: Sequence[Polygon],
-) -> list[Polygon]:
-    lx = float(light_x)
-    ly = float(light_y)
-    r = float(radius)
-    if r <= 0.0:
-        return []
-
-    kept: list[Polygon] = []
-    for poly in polygons:
-        points = sanitize_poly(poly)
-        if len(points) < 3:
-            continue
-        if _bbox_intersects_square(points, lx, ly, r):
-            kept.append(points)
-    return kept
-
-
 def build_shadow_polygons_v1(
     light_pos: Point,
     light_radius: float,

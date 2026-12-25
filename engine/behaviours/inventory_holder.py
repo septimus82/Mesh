@@ -55,9 +55,6 @@ class InventoryHolder(Behaviour):
     # ------------------------------------------------------------------
     # Public helpers consumed by other systems
     # ------------------------------------------------------------------
-    def has_items(self) -> bool:
-        return any(entry.amount > 0 for entry in self._items)
-
     def list_items(self) -> list[tuple[str, int]]:
         return [(entry.item_id, entry.amount) for entry in self._items if entry.amount > 0]
 

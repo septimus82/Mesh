@@ -19,7 +19,6 @@ from .schema import (
     CutsceneValidationError,
     migrate_cutscene_script,
     register_cutscene_migration,
-    sort_cutscene_validation_errors,
     validate_cutscene_command,
     validate_cutscene_script,
 )
@@ -30,7 +29,6 @@ __all__ = [
     "CutsceneValidationError",
     "migrate_cutscene_script",
     "register_cutscene_migration",
-    "sort_cutscene_validation_errors",
     "validate_cutscene_command",
     "validate_cutscene_script",
     # Runner

@@ -39,8 +39,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # TD4-X-b (the monster zones share one base; one additive blend and one battle-labels reader): string accesses 1070 -> 1065
 # TD4-X-d (SessionState: the session's window attributes have one owner): loose params 437 -> 436, string accesses 1065 -> 1030
 # TD4-Z (one unsaved-edits question for the three menus): string accesses 1030 -> 1028
-BASELINE_LOOSE_WINDOW_PARAMS = 436  # loose window params (Any/object/unannotated); T3a PR2: 446 -> 445 (dead Protocol member removed); lower only
-BASELINE_STRING_WINDOW_ACCESSES = 1028  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
+# Debt package 1 (dead capture_mouse_router_handlers_paint_base): loose params 436 -> 433, string accesses 1028 -> 1026
+BASELINE_LOOSE_WINDOW_PARAMS = 433  # loose window params (Any/object/unannotated); T3a PR2: 446 -> 445 (dead Protocol member removed); lower only
+BASELINE_STRING_WINDOW_ACCESSES = 1026  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
 
 _WINDOW_NAMES = {"window", "win", "game_window", "gw"}
 _PARAM_NAMES = {"window", "win", "game_window"}

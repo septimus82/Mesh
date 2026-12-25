@@ -130,8 +130,3 @@ def make_project(out: Path, name: str, *, variant: str = "day", carved: bool = T
         scene = ops.set_hd2d_bloom(scene, "warm")
     path.write_text(json.dumps(scene, indent=2) + "\n", encoding="utf-8")
     return project
-
-
-def scene_of(project: Path) -> dict[str, Any]:
-    doc: dict[str, Any] = json.loads((project / SCENES / "start.json").read_text(encoding="utf-8"))
-    return doc
