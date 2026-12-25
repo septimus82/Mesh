@@ -132,17 +132,7 @@ class AssetManager:
                     ),
                 )
             else:
-                textures = cast(
-                    list[optional_arcade.arcade.Texture],
-                    optional_arcade.arcade.load_spritesheet(
-                        resolved_path,
-                        frame_width,
-                        frame_height,
-                        columns,
-                        count_to_load,
-                        0,  # margin
-                    ),
-                )
+                raise TypeError("the headless stand-in for arcade cuts no sheets")
 
             # Slice the specific range requested
             if start_frame > 0:
@@ -189,7 +179,7 @@ class AssetManager:
 
         logger.info("Creating generated placeholder texture")
         color_module = optional_arcade.arcade.color
-        neutral = getattr(color_module, "LIGHT_GRAY", getattr(color_module, "GRAY", (180, 180, 180)))
+        neutral = getattr(color_module, "LIGHT_GRAY", getattr(color_module, "GRAY", (180, 180, 180, 255)))
         self._placeholder = optional_arcade.arcade.make_soft_square_texture(32, neutral, 255, 255)
         return self._placeholder
 

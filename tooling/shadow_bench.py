@@ -72,7 +72,7 @@ class Bench:
         self.window.gui_camera = arcade.Camera2D()
         self.window.camera_controller = _CameraController(self.window)
         self.window.scene_controller = None
-        self.sprites = arcade.SpriteList()
+        self.sprites: optional_arcade.arcade.SpriteList[Any] = arcade.SpriteList()
         sheet = arcade.load_spritesheet(str(REPO / "assets/sprites/starter_hero.png"))
         self.hero_frames = sheet.get_texture_grid(size=(32, 48), columns=4, count=16)
         self.window.engine_config = None
@@ -102,7 +102,7 @@ class Bench:
         self.sprites.clear()
         for x, y, frame, data in scene.characters:
             sprite = self.arcade.Sprite(self.hero_frames[frame], scale=float(data.get("scale", 1.0)), center_x=x, center_y=y)
-            sprite.mesh_entity_data = {"tag": "player", **data}
+            setattr(sprite, "mesh_entity_data", {"tag": "player", **data})
             sprite.sync_hit_box_to_texture()
             self.sprites.append(sprite)
         from types import SimpleNamespace
@@ -233,8 +233,10 @@ def run(renderer: str, frames: int) -> dict[str, Any]:
     out: dict[str, Any] = {"renderer": renderer, "examples": {}, "bench": {}}
     probes = {"lit_open": (240, 240), "behind_wall": (380, 240), "far_dark": (600, 40), "between": (260, 240)}
     try:
+        from pyglet.gl import gl_info  # noqa: PLC0415
+
         info = bench.window.ctx.info
-        out["gl"] = {"version": bench.window.ctx.gl_version, "renderer": info.RENDERER}
+        out["gl"] = {"version": gl_info.get_version(), "renderer": info.RENDERER}
         for name, scene in example_scenes().items():
             bench.load(scene)
             image = bench.frame()

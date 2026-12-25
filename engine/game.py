@@ -502,6 +502,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             if launch_dir and is_standalone_project_root(Path(str(launch_dir))):
                 pin_launched_project_root(Path(str(launch_dir)), config=config)
             width, height, fullscreen, style = startup_window(width, height, fullscreen)
+        chosen: dict[str, Any] = {"style": style} if style else {}
         super().__init__(
             width=width,
             height=height,
@@ -509,7 +510,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             fullscreen=fullscreen,
             vsync=vsync,
             resizable=resolved_resizable,
-            **({"style": style} if style else {}),
+            **chosen,
         )
         log_graphics(getattr(self, "context", None))
         if style:

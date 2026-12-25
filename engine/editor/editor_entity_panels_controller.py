@@ -259,7 +259,7 @@ class EditorEntityPanelsController:
     def entity_panels_find_sprite(
         self, summary: EntitySummary
     ) -> Optional[optional_arcade.arcade.Sprite]:
-        sprite = self._editor._find_entity_by_id(summary.id)
+        sprite: Optional[optional_arcade.arcade.Sprite] = self._editor._find_entity_by_id(summary.id)
         if sprite is not None:
             return sprite
         sprite = self._editor._find_entity_by_name(summary.id)
@@ -272,7 +272,7 @@ class EditorEntityPanelsController:
                 idx = -1
             if idx >= 0:
                 try:
-                    all_sprites = list(self._editor.window.scene_controller.all_sprites)
+                    all_sprites: List[optional_arcade.arcade.Sprite] = list(self._editor.window.scene_controller.all_sprites)
                     if idx < len(all_sprites):
                         return all_sprites[idx]
                 except Exception:  # noqa: BLE001  # REASON: sprite list probing is best-effort and should not break entity panel selection

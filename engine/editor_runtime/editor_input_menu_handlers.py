@@ -222,7 +222,7 @@ def _select_entity_under_context_cursor(controller: EditorController, x: float, 
     return True
 
 
-def _apply_context_menu_selection(controller: EditorController, clicked_sprite: object) -> None:
+def _apply_context_menu_selection(controller: EditorController, clicked_sprite: optional_arcade.arcade.Sprite) -> None:
     from ..editor.editor_transform_ops import resolve_entity_id_for_sprite  # noqa: PLC0415
     from .state import apply_selection  # noqa: PLC0415
 

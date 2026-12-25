@@ -93,7 +93,7 @@ def _session(role: str, engine: Path, tools: Path) -> None:
         kwargs["visible"] = False  # never on the owner's screen
         original_init(window, *args, **kwargs)
 
-    arcade.Window.__init__ = hidden_init
+    setattr(arcade.Window, "__init__", hidden_init)  # noqa: B010
     from engine.game import GameWindow  # noqa: PLC0415
 
     loads: list[str] = []

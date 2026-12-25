@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 
@@ -23,9 +23,9 @@ else:
     SpriteList = Any
     Texture = Any
 
-_DEFAULT_WHITE = (255, 255, 255)
-_DEFAULT_GOLD = (255, 215, 0)
-_DEFAULT_RED = (255, 0, 0)
+_DEFAULT_WHITE: tuple[int, int, int, int] = (255, 255, 255, 255)
+_DEFAULT_GOLD: tuple[int, int, int, int] = (255, 215, 0, 255)
+_DEFAULT_RED: tuple[int, int, int, int] = (255, 0, 0, 255)
 
 if optional_arcade.arcade is not None:
     try:
@@ -69,7 +69,9 @@ class ParticleManager:
         self._texture_cache: dict[tuple[Any, ...], "Texture"] = {}
         self.sprite_load_failures = 0
         self._additive_blend_warned = False
-        self.particles: "SpriteList" | None
+        self.particles: SpriteList[Sprite] | None
+        self._draw_normal: SpriteList[Sprite] | None
+        self._draw_additive: SpriteList[Sprite] | None
         if self._arcade_available:
             self.particles = optional_arcade.arcade.SpriteList()
             self._draw_normal = optional_arcade.arcade.SpriteList()
@@ -363,7 +365,7 @@ class ParticleManager:
         texture = self._get_texture(self._texture_key(particle), particle)
         sprite = optional_arcade.arcade.Sprite(texture, center_x=particle.x, center_y=particle.y)
         setattr(sprite, "_particle_texture_key", self._texture_key(particle))
-        return cast("Sprite", sprite)
+        return sprite
 
     def _get_texture(self, key: tuple[Any, ...], particle: ParticleData) -> "Texture":
         cached = self._texture_cache.get(key)
@@ -403,7 +405,7 @@ class ParticleManager:
             texture = optional_arcade.arcade.make_circle_texture(4, _DEFAULT_WHITE)
 
         self._texture_cache[key] = texture
-        return cast("Texture", texture)
+        return texture
 
     def _release_sprite(self, sprite: "Sprite") -> None:
         key = getattr(sprite, "_particle_key", None)
