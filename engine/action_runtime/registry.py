@@ -62,7 +62,8 @@ def studio_launch(window: _LaunchModeWindow | None) -> bool:
 def dev_tools_allowed(window: _LaunchModeWindow | None) -> bool:
     """Whether the developer tools are on: the console and Shift+F3 debug mode, and the scene saving, painting and
     capture it unlocks. A game as players run it (``main.py``, an export) has none: they overwrote the game's files
-    (#664). A dev launch keeps them: ``mesh play`` (launch mode "play"), and wherever the legacy editor is allowed."""
+    (#664). A dev launch keeps them: ``mesh play`` (launch mode "play"), a launch that opens Mesh Studio (its play-test has
+    them, but a room save is refused there), and wherever the legacy editor is allowed."""
     return _launch_setting(window, "_mesh_launch_mode") == "play" or studio_launch(window) or legacy_editor_allowed(window)
 
 

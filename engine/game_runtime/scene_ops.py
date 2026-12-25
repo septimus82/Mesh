@@ -6,7 +6,8 @@ if TYPE_CHECKING:
     from engine.game import GameWindow
 
 ROOM_UNREADABLE = "its own file can't be read, only this save's copy of it"
-STUDIO_OPEN = "Mesh Studio has this project open: save its rooms in Studio (a debug save would write behind its copy)"
+STUDIO_OPEN = ("Mesh Studio has this project open, so a debug save is refused. Changes made in a play-test end with Stop: "
+               "make them in Studio instead")
 
 
 def studio_open(window: "GameWindow") -> bool:

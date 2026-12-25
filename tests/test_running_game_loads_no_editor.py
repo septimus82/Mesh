@@ -75,7 +75,8 @@ def test_mesh_play(project: Path) -> None:
 
 def test_mesh_studio(project: Path) -> None:
     """``mesh edit`` on a project with a world file opens Mesh Studio, which uses none of the legacy editor (the launch
-    decides before the window is made): it builds none, and the tools a play-test has (``mesh play``'s) are what it loads."""
+    decides before the window is made): it builds none, and editing, Play and Stop load only the tools a play-test has
+    (``mesh play``'s)."""
     _check(_run(project, "studio", REPO), MODES | TOOL_OVERLAYS | DEBUG_PALETTE)
 
 

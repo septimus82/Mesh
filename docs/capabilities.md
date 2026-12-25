@@ -499,13 +499,13 @@ without a line here.
 - **Runtime debugger** - an AI reads a running play-test's state. [runtime_debugger.md](runtime_debugger.md)
 - **AI playtesting** - an AI plays a running play-test. [ai_playtesting.md](ai_playtesting.md)
 - **Dev console** - in-game commands. [console.md](console.md)
-- **Debug mode** - `mesh play`, then Shift+F3: the command palette (Ctrl+F1), tile paint (F11), entity paint (Home) and
+- **Debug mode** - `mesh play` (or a play-test in Mesh Studio), then Shift+F3: the command palette (Ctrl+F1), tile paint (F11), entity paint (Home) and
   capture (F2), without the legacy editor. Not in a game as players run it. Changes stay in memory until the room is
   saved: Ctrl+Shift+S arms saving, then Ctrl+S writes the room's file. Ctrl+Z undoes a tile stroke. Adding an
   entity has no undo of its own: Ctrl+Z goes back to before the last tile stroke or removal, and takes entities added
   since with it.
   A save writes only what was edited with these tools, never what the game changed; with nothing edited it writes
-  nothing.
+  nothing. In a Studio play-test these tools work but saving is refused: what is changed there ends with Stop.
 - **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9;
   `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)

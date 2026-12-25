@@ -44,10 +44,19 @@ def _frames() -> None:
     menu = window.main_menu_overlay  # (an editor launch has none)
     if menu is not None and menu.visible:
         menu.close()
-    for _ in range(3):
-        window.switch_to()
-        window.on_update(1 / 60)
-        window.on_draw()
+    def frames() -> None:
+        for _ in range(3):
+            window.switch_to()
+            window.on_update(1 / 60)
+            window.on_draw()
+
+    frames()
+    if how == "studio":  # (Play and Stop too: a play-test is Studio's own use of the window)
+        window.studio.play()
+        frames()
+        assert window.studio.mode == "play"
+        window.studio.stop()
+        frames()
     assert not window.visible and window.scene_controller.current_scene_path
     assert (getattr(window, "studio", None) is not None) == (how == "studio")
     print("LOADED " + json.dumps({"engine": engine.__file__, "editor": window.editor_controller is not None,
