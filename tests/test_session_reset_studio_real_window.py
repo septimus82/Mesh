@@ -49,7 +49,7 @@ def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         world = json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"]
         opened = open_studio(window, root, world, start)
         assert opened is not None
-        window.cutscene_controller.register_cutscenes([{"id": "intro", "steps": [{"type": "wait", "seconds": 30}]}])
+        window.cutscene_controller.register_cutscenes([{"id": "intro", "steps": [{"type": "wait", "duration": 30}]}])
         yield opened
     finally:
         if opened is not None:
