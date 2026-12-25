@@ -128,3 +128,51 @@ def test_grass_alone_makes_nothing_collide_and_a_boulder_does(tmp_path: Path) ->
         finally:
             game.close()
     assert worlds == {"grass": False, "boulder": True}, worlds
+
+
+def test_a_tall_scattered_tree_casts_its_whole_shadow_and_the_sun_map_stays_as_fine(tmp_path: Path) -> None:
+    """#392: the sun's map is fitted to the room's box (2.5 m over flat ground), so a 400 % tree on the sun's side lost
+    the top of its shadow. What reaches the ground is compared with a map whose box holds the whole tree."""
+    import json
+
+    import hd2d_visual_study as visual
+    import numpy as np
+    from hd2d_demo import HiddenGame
+    from pyglet import gl
+
+    from engine.hd2d.lighting import GL_DEPTH_CLAMP, sun_matrix
+
+    side = 24
+    project = visual.new_project(tmp_path, "tall", stage6a=False)
+    path = project / visual.SCENES / "start.json"
+    scene = json.loads(path.read_text(encoding="utf-8"))
+    hd2d = scene["settings"]["hd2d"]
+    hd2d.update(structures=[], sun=visual.DEFAULT_SUN, scatter={"tree_small": [[96, 96, 20, 400]]})
+    hd2d["ground"].update({"from": [0, 0], "to": [side * 32, side * 32]})
+    path.write_text(json.dumps(scene), encoding="utf-8")
+    game = HiddenGame(project, size=visual.SIZE)
+    try:
+        game.load(f"{visual.SCENES}/start.json")
+        game.step(2)
+        hd = game.window.hd2d_renderer
+        lighting, (lo, hi) = hd.lighting, hd.world_box()
+        top = max(box[1][2] for box in hd.scatter.boxes.values())
+        assert hi[2] == 2.5 and top > 8, (hi, top)
+        assert lighting.sun_vp == sun_matrix(lighting.sun, lo, hi)  # (as fine as without the tree)
+        spots = [((i + 0.5) / 4, (j + 0.5) / 4, 0.0, 0.0, 0.0, 1.0, False) for j in range(side * 4) for i in range(side * 4)]
+
+        def shaded() -> np.ndarray:
+            hd.draw()
+            light = [c[0] for k in range(0, len(spots), 1024)
+                     for c in lighting.probe(spots[k:k + 1024], terms=(0.0, 1.0, 0.0))]
+            return np.asarray(light) < 0.5 * max(light)
+
+        drawn = shaded()
+        assert not gl.glIsEnabled(GL_DEPTH_CLAMP), "left on for the rest of the frame"
+        lighting.set_world_box(lo, (hi[0], hi[1], top + 1.0))
+        whole = shaded()
+        assert whole.sum() / 16 > 20, "m2: a big shadow on the ground"
+        # (a spot at the shadow's edge may fall either side of it: the two maps' texels differ)
+        assert (drawn != whole).sum() < 0.03 * whole.sum(), (int(drawn.sum()), int(whole.sum()), int((drawn != whole).sum()))
+    finally:
+        game.close()
