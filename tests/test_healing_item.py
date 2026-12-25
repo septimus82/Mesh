@@ -24,6 +24,7 @@ from engine.player_identity import find_player_sprite
 from tests.test_e2e_creator_workflow import SIGN, _child, _mesh
 
 FULL = "Health is already full"
+NO_HEALTH = "It has no effect: the player has no Health behaviour"
 
 
 @pytest.mark.integration
@@ -130,6 +131,18 @@ def test_a_defeated_player_is_not_healed(monkeypatch: pytest.MonkeyPatch) -> Non
     bag.room.all_sprites.remove(bag.hero)  # (as a defeat leaves the room)
     bag.window.player = find_player(bag.window)
     assert bag.use() == (0.0, 3, [], 0)
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(("mode", "said"), [
+    (None, "It has no effect"), ("play", NO_HEALTH), ("editor", NO_HEALTH)], ids=["game", "mesh play", "Studio"])
+def test_a_player_without_health_is_told_and_a_creator_learns_why(monkeypatch: pytest.MonkeyPatch, mode: str | None,
+                                                                 said: str) -> None:
+    monkeypatch.delenv("MESH_LEGACY_EDITOR", raising=False)
+    bag = _bag(monkeypatch, {"heal": 4})
+    bag.window.engine_config = SimpleNamespace(_mesh_launch_mode=mode)
+    bag.hero.mesh_behaviours_runtime.clear()  # (as a new project's player)
+    assert bag.use() == (4.0, 3, [said], 0)
 
 
 @pytest.mark.fast

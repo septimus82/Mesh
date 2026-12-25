@@ -12,7 +12,11 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, TypeAlias
 
 import engine.optional_arcade as optional_arcade
 
-from .action_runtime.registry import maybe_auto_open_quest_log, maybe_enqueue_lighting_toggle_tip
+from .action_runtime.registry import (
+    dev_tools_allowed,
+    maybe_auto_open_quest_log,
+    maybe_enqueue_lighting_toggle_tip,
+)
 from .animation_state import get_animation_state_snapshot
 from .config import load_config_json
 from .inventory import Inventory, heal_effect, load_item_database
@@ -230,12 +234,17 @@ class InventoryOverlay(UIElement):
             return
 
         heal = heal_effect(definition.effects)  # (the only effect using an item has)
-        behaviours = getattr(self.window.player, "mesh_behaviours_runtime", None) or ()
-        health = next((b for b in behaviours if hasattr(b, "heal")), None)
-        if heal is None or health is None:  # (a defeated player has left the room)
+        player = self.window.player
+        if heal is None or player is None:  # (a defeated player has left the room: nothing to say)
+            return
+        hud = self.window.player_hud
+        health = next((b for b in getattr(player, "mesh_behaviours_runtime", None) or () if hasattr(b, "heal")), None)
+        if health is None:
+            if hud is not None:
+                why = ": the player has no Health behaviour" if dev_tools_allowed(self.window) else ""
+                hud.enqueue_toast(f"It has no effect{why}", seconds=2.0)
             return
         if health.heal(heal) == 0:  # (Health's answer; a game's own behaviour may return nothing: used)
-            hud = self.window.player_hud
             if hud is not None and getattr(health, "hp", 0) > 0:
                 hud.enqueue_toast("Health is already full", seconds=2.0)
             return
