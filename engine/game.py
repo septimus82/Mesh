@@ -616,7 +616,8 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         # members, which are assigned further down: until then they are None (as the reads' old getattr defaults were).
         for _late_member in ("lighting", "day_night", "player_hud"):
             setattr(self, _late_member, None)
-        # The legacy editor, where F4 may open it: an editor launch, or MESH_LEGACY_EDITOR=1. A game has none (TD4-L-c).
+        # The legacy editor, where F4 may open it: an editor launch that doesn't open Mesh Studio, or MESH_LEGACY_EDITOR=1.
+        # A game, and Mesh Studio's window, have none (TD4-L-c; the launch decides before the window is made).
         self.editor_controller = None
         from engine.action_runtime.registry import dev_tools_allowed, legacy_editor_allowed  # noqa: PLC0415
 

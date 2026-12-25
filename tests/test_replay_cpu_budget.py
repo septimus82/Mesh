@@ -115,6 +115,31 @@ def _check_ticks_judged_in_cpu_time(perf: dict[str, Any], ticks: list[list[dict[
     assert [(t["execution"], t["tick"]) for t in budget["slow_on_clock"]] == [(n, t["tick"]) for n, t in slowest if t["ms"] > limit]
 
 
+def _heap_frozen(monkeypatch: pytest.MonkeyPatch) -> Callable[[], bool]:
+    """Says whether the heap is frozen now. ``gc.get_freeze_count()`` walks every frozen object (0.6 s a call late in a CI
+    shard, where asking at each of 110 steps took 70 s), and only ``gc.freeze`` and ``gc.unfreeze`` can change the
+    answer: it is counted for real once after each of those, and at the first question. A call through a name imported
+    from ``gc`` earlier isn't seen here, so a caller also counts for real after each run."""
+    known: list[bool] = []
+
+    def counted_again(real: Callable[[], None]) -> Callable[[], None]:
+        def call() -> None:
+            real()
+            known.clear()
+
+        return call
+
+    for name in ("freeze", "unfreeze"):
+        monkeypatch.setattr(gc, name, counted_again(getattr(gc, name)))
+
+    def frozen() -> bool:
+        if not known:
+            known.append(gc.get_freeze_count() > 0)
+        return known[0]
+
+    return frozen
+
+
 def _check_waited(tick: dict[str, Any], seconds: float) -> None:
     """The planted wait is in the tick's clock time and not in its CPU time."""
     assert tick["ms"] >= seconds * 1000.0 - 10.0 and tick["ms"] - tick["cpu_ms"] > seconds * 500.0, tick
@@ -293,17 +318,26 @@ def test_every_campaign_load_and_step_is_a_tick_and_a_wait_in_one_is_clock_not_c
     load = kinds.index("load", 1)  # the second room, and the step after it
     assert kinds[load + 1] == "step"
     calls, frozen = {"n": 0}, []
+    heap_frozen = _heap_frozen(monkeypatch)
 
     def waiting(real: Callable[..., None]) -> Callable[..., None]:
         def wait(*args: Any) -> None:
             if calls["n"] in (load, load + 1):  # (counts on through both runs: only the first is planted)
                 time.sleep(0.5)
             calls["n"] += 1
-            frozen.append(gc.get_freeze_count() > 0)
+            frozen.append(heap_frozen())
             real(*args)
 
         return wait
 
+    real_run, frozen_after = campaign_replay.run_campaign_replay, []
+
+    def run_then_count(*args: Any) -> Any:
+        result = real_run(*args)
+        frozen_after.append(gc.get_freeze_count() > 0)
+        return result
+
+    monkeypatch.setattr(campaign_replay, "run_campaign_replay", run_then_count)
     ticks = _record_ticks(monkeypatch)
     monkeypatch.setattr(campaign_replay._Game, "load_scene", waiting(campaign_replay._Game.load_scene))
     monkeypatch.setattr(campaign_replay, "_execute_step", waiting(campaign_replay._execute_step))
@@ -316,7 +350,8 @@ def test_every_campaign_load_and_step_is_a_tick_and_a_wait_in_one_is_clock_not_c
     assert measured["pooled"]["slowest_ticks_per_execution"][0] == sorted(ticks[0], key=lambda t: (-t["ms"], t["tick"]))[:3]
     for planted in (load, load + 1):
         assert ticks[0][planted]["ms"] >= 490.0 and ticks[0][planted]["ms"] - ticks[0][planted]["cpu_ms"] > 250.0
-    assert all(frozen)  # the host's old heap stays out of the timed runs, as for the episodes
+    # the host's old heap stays out of the timed runs, as for the episodes (counted for real after both)
+    assert all(frozen) and frozen_after == [True, True]
 
 
 @pytest.mark.fast

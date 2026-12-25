@@ -211,9 +211,9 @@ jobs:
   # Each OS's tests run as two parallel jobs (H3, #422 F13; neither uses the other's results): ``pytest`` (the full
   # default suite) and ``verify`` (verify-all, the release bundle and its strict verification, the artifacts). The
   # ``tests (<os>, py3.11)`` job after them is the result to look at: green only when both of that OS's jobs succeeded.
-  # Each OS's suite runs as shards of whole modules (F13-C, tooling/ci_shards.py), each a job of its own: Linux's two
-  # (``pytest (ubuntu-latest, py3.11, shard 1/2)``, ``2/2``; plan default), Windows' three (``shard 1/3`` to ``3/3``;
-  # plan default-windows, since S1 5.9's follow-up). Each writes a record of what it collected and ran, and the OS's
+  # Each OS's suite runs as shards of whole modules (F13-C, tooling/ci_shards.py), each a job of its own: Linux's three
+  # (``pytest (ubuntu-latest, py3.11, shard 1/3)`` to ``3/3``; plan default), Windows' four (``shard 1/4`` to ``4/4``;
+  # plan default-windows). Each writes a record of what it collected and ran, and the OS's
   # ``tests`` fan-in refuses unless together they ran every test exactly once, at least the suite's floor.
   pytest:
     name: pytest (${{ matrix.os }}, py${{ matrix.python }}${{ matrix.shard && format(', shard {0}', matrix.shard) || '' }})
@@ -226,11 +226,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, python: "3.11", shard: "1/2", shard_index: 1 }
-          - { os: ubuntu-latest, python: "3.11", shard: "2/2", shard_index: 2 }
-          - { os: windows-latest, python: "3.11", shard: "1/3", shard_index: 1 }
-          - { os: windows-latest, python: "3.11", shard: "2/3", shard_index: 2 }
-          - { os: windows-latest, python: "3.11", shard: "3/3", shard_index: 3 }
+          - { os: ubuntu-latest, python: "3.11", shard: "1/3", shard_index: 1 }
+          - { os: ubuntu-latest, python: "3.11", shard: "2/3", shard_index: 2 }
+          - { os: ubuntu-latest, python: "3.11", shard: "3/3", shard_index: 3 }
+          - { os: windows-latest, python: "3.11", shard: "1/4", shard_index: 1 }
+          - { os: windows-latest, python: "3.11", shard: "2/4", shard_index: 2 }
+          - { os: windows-latest, python: "3.11", shard: "3/4", shard_index: 3 }
+          - { os: windows-latest, python: "3.11", shard: "4/4", shard_index: 4 }
 
     defaults:
       run:
@@ -250,7 +252,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      # The optional MCP SDK on Linux (#649), both shards (whichever holds the MCP test): without it the real-FastMCP
+      # The optional MCP SDK on Linux (#649), every shard (whichever holds the MCP test): without it the real-FastMCP
       # server build (tests/test_mcp_server_tools_contract.py::test_server_build_succeeds_when_mcp_present) skipped.
       - name: Install the optional MCP SDK (Linux)
         if: runner.os != 'Windows'
@@ -271,7 +273,7 @@ jobs:
           python -m pytest -q -p no:cacheprovider -p tooling.ci_shards_plugin --mesh-shard ${{ matrix.shard }} --mesh-shard-plan default-windows --mesh-shard-record artifacts/shards/shard-${{ matrix.shard_index }}.json --junitxml=artifacts/shards/junit-${{ matrix.shard_index }}.xml
 
       # Linux's shards (S1 5.9; until then one job ran the whole suite as shard 1/1, checked in the job): the Linux
-      # ``tests`` fan-in checks their two records the same way as Windows' (#648: every collected test ran once with a
+      # ``tests`` fan-in checks their records the same way as Windows' (#648: every collected test ran once with a
       # passing outcome, and the suite holds at least its floor, tooling/ci_shards.py DEFAULT_MIN_SELECTED).
       - name: Run pytest (Linux, one shard)
         if: runner.os != 'Windows'
@@ -842,8 +844,8 @@ jobs:
       fail-fast: false
       matrix:
         include:  # (each OS's shard plan and count: tooling/ci_shards.py PLAN_SHARDS, tooling/ci_require_jobs.py SHARDED)
-          - { os: ubuntu-latest, python: "3.11", plan: default, shards: 2 }
-          - { os: windows-latest, python: "3.11", plan: default-windows, shards: 3 }
+          - { os: ubuntu-latest, python: "3.11", plan: default, shards: 3 }
+          - { os: windows-latest, python: "3.11", plan: default-windows, shards: 4 }
     steps:
       - name: Checkout
         uses: actions/checkout@v7

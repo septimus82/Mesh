@@ -34,7 +34,12 @@ def handle_save_scene(controller: Any, args: list[str]) -> bool:
         return True
 
     from engine import project_ownership  # noqa: PLC0415  # (lazy: only when writing)
+    from engine.game_runtime.scene_ops import STUDIO_OPEN, studio_open  # noqa: PLC0415
 
+    held = project_ownership.held_by(controller.window)
+    if studio_open(controller.window) and held is not None and held.owns(resolve_path(target_path)):
+        controller.log(f"Error saving scene: {STUDIO_OPEN}")
+        return True
     try:
         snapshot = controller.window.build_scene_snapshot(compact=compact)
         # the window's own hold, else the project's lock for this write: never behind another process's Studio (#917 T1c)

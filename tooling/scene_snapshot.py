@@ -81,7 +81,8 @@ def snapshot(project: Path, scene_path: str, out: Path, *, player: tuple[float, 
                              "ground_shadow": s in drawn and compute_sprite_multi_shadow(s) is not None,
                              "at": [round(s.center_x, 1), round(s.center_y, 1)]} for s in window.scene_controller.all_sprites],
                 "lighting": dict(getattr(lighting, "_last_lighting_stats", None) or {}),
-                "camera": [round(c, 1) for c in window.camera.position], "zoom": float(window.camera.zoom)}
+                "camera": [round(c, 1) for c in window.camera.position], "zoom": float(window.camera.zoom),
+                "health_bar": [round(c) for c in window.player_hud.drawn["hp"][1:]] if "hp" in window.player_hud.drawn else None}
     finally:
         window.close()
         arcade.Window.__init__ = original_init

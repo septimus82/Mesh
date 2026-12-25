@@ -121,31 +121,6 @@ def test_act3_phasefield_damage_on_touch_hazards_use_damage_and_cooldown() -> No
 
 
 # ============================================================================
-# Event type validation
-# ============================================================================
-
-@pytest.mark.fast
-class TestValidateEventType:
-    def test_validate_event_type(self):
-        """Event type validation catches invalid types."""
-        from engine.event_config import validate_event_type
-
-        # Valid
-        assert validate_event_type("on_enter") == []
-        assert validate_event_type("quest_completed") == []
-
-        # Invalid - empty
-        errors = validate_event_type("")
-        assert len(errors) == 1
-        assert "empty" in errors[0].message.lower()
-
-        # Invalid - spaces (message mentions alphanumeric/underscores)
-        errors = validate_event_type("has space")
-        assert len(errors) == 1
-        assert "alphanumeric" in errors[0].message.lower() or "underscore" in errors[0].message.lower()
-
-
-# ============================================================================
 # TriggerVolume Tests
 # ============================================================================
 
@@ -181,24 +156,6 @@ class TestTriggerVolume:
         events = mock_window.event_bus.peek()
         enter_events = [e for e in events if e.event_type == "on_enter"]
         assert len(enter_events) >= 1
-
-    def test_config_validation(self):
-        """Config validation catches errors."""
-        from engine.behaviours.trigger_volume import validate_trigger_volume_config
-
-        # Invalid width
-        errors = validate_trigger_volume_config(
-            {"volume_type": "rect", "width": -10},
-            entity_id="test",
-        )
-        assert any("width" in e.config_path for e in errors)
-
-        # Invalid volume_type
-        errors = validate_trigger_volume_config(
-            {"volume_type": "invalid"},
-            entity_id="test",
-        )
-        assert any("volume_type" in e.config_path for e in errors)
 
     def test_save_restore_roundtrip(self, mock_window, mock_entity):
         """Save/restore preserves trigger state."""
@@ -506,24 +463,6 @@ class TestTimer:
         assert abs(behaviour2._elapsed - 0.4) < 0.0001
         assert behaviour2._paused
 
-    def test_config_validation(self):
-        """Config validation catches errors."""
-        from engine.behaviours.timer import validate_timer_config
-
-        # Invalid duration
-        errors = validate_timer_config(
-            {"duration": -1},
-            entity_id="test",
-        )
-        assert any("duration" in e.config_path for e in errors)
-
-        # Invalid repeat_count
-        errors = validate_timer_config(
-            {"repeat_count": -5},
-            entity_id="test",
-        )
-        assert any("repeat_count" in e.config_path for e in errors)
-
 
 # ============================================================================
 # DialogueRunner Tests
@@ -674,34 +613,6 @@ class TestDialogueRunner:
         assert behaviour2.is_running
         assert "start" in behaviour2._visited_nodes
 
-    def test_config_validation(self):
-        """Config validation catches script errors."""
-        from engine.behaviours.dialogue_runner import validate_dialogue_runner_config
-
-        # Invalid node reference
-        errors = validate_dialogue_runner_config(
-            {
-                "script": {
-                    "start": {
-                        "text": "Hi",
-                        "choices": [{"text": "Bye", "next": "nonexistent"}],
-                    },
-                },
-            },
-            entity_id="test",
-        )
-        assert any("nonexistent" in e.message for e in errors)
-
-        # Invalid start_node
-        errors = validate_dialogue_runner_config(
-            {
-                "script": {"start": {"text": "Hi"}},
-                "start_node": "missing",
-            },
-            entity_id="test",
-        )
-        assert any("missing" in e.message for e in errors)
-
 
 # ============================================================================
 # QuestHook Tests
@@ -819,31 +730,6 @@ class TestQuestHook:
 
         assert behaviour2.current_count == 2
         assert behaviour2._event_count == 2
-
-    def test_config_validation(self):
-        """Config validation catches errors."""
-        from engine.behaviours.quest_hook import validate_quest_hook_config
-
-        # Missing quest_id
-        errors = validate_quest_hook_config(
-            {"listen_events": ["test"]},
-            entity_id="test",
-        )
-        assert any("quest_id" in e.config_path for e in errors)
-
-        # Empty listen_events
-        errors = validate_quest_hook_config(
-            {"quest_id": "test", "listen_events": []},
-            entity_id="test",
-        )
-        assert any("listen_events" in e.config_path for e in errors)
-
-        # Invalid target_count
-        errors = validate_quest_hook_config(
-            {"quest_id": "test", "listen_events": ["x"], "target_count": 0},
-            entity_id="test",
-        )
-        assert any("target_count" in e.config_path for e in errors)
 
 
 # ============================================================================

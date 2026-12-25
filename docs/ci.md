@@ -11,7 +11,7 @@ The GitHub Actions workflow at `.github/workflows/ci.yml` runs on every pull req
 Each matrix run executes:
 
 1. `python -m compileall -q engine mesh_cli tooling tests`
-2. `python -m pytest -q` (Windows uses `-p no:cacheprovider`; Linux runs it as two shards and Windows as three, whose records each OS's fan-in checks the same way and holds to the suite's floor: see below)
+2. `python -m pytest -q` (Windows uses `-p no:cacheprovider`; Linux runs it as three shards and Windows as four, whose records each OS's fan-in checks the same way and holds to the suite's floor: see below)
 3. `python -m mesh_cli verify-all --artifacts artifacts --ci-bundle --release-notes-artifact --reuse-evidence` (step budgets enforced)
 4. `python -m mesh_cli release bundle --out artifacts/release_bundle.zip --seed 123 --reuse-verify-all artifacts`: its release check reuses step 3's verify-all only when that run's evidence proves it passed on this exact clean commit with unchanged reports, and otherwise runs verify-all itself (F13-B, `docs/release_bundle.md`)
 5. `python -m mesh_cli bundle verify --zip artifacts/release_bundle.zip --strict`
@@ -91,12 +91,11 @@ The comparison with the committed CI baseline (`tooling/metrics/ci_baseline_arti
 and fails it on a regression. Its report is in the `mesh-artifacts-*` artifact (`baseline_diff.md`, `baseline_diff.json`);
 after a regression also in the job's log, after any other change also in the job summary (Linux).
 
-## Test Shards (F13-C; Linux since S1 5.9; Windows in three since its follow-up)
+## Test Shards (F13-C)
 
 Each OS's full default suite (`not slow and not e2e`) runs as shard jobs, `pytest (<os>, py3.11, shard K/N)`: Linux's
-as two (`1/2`, `2/2`, plan `default`; since S1 5.9, when its single job had become CI's critical path) and Windows' as
-three (`1/3` to `3/3`, plan `default-windows`; since S1 5.9's follow-up, when its two shards had become CI's slowest
-jobs). Each OS's plan has its own pins and count (`tooling/ci_shards.py` `PLANS`, `PLAN_SHARDS`), and each OS is checked
+as three (`1/3` to `3/3`, plan `default`) and Windows' as four (`1/4` to `4/4`, plan `default-windows`). The slowest shard
+decides how long a run takes, so the counts and pins follow the measured times (last in December 2026). Each OS's plan has its own pins and count (`tooling/ci_shards.py` `PLANS`, `PLAN_SHARDS`), and each OS is checked
 the same way by its own `tests` fan-in, with that plan and count.
 
 - **Whole modules.** A shard runs whole test modules, so a module's fixtures and test order are as in a full run.
@@ -113,10 +112,10 @@ the same way by its own `tests` fan-in, with that plan and count.
   downloads their records and runs `python3 tooling/ci_shards.py check shard-records --plan <plan> --shards <N>
   --min-selected <floor> --commit <sha>`. It refuses a missing,
   duplicate, incomplete or failed shard; a record of another commit, collection, shard count or scheme, or one whose
-  ids don't match its own digest; a test selected twice, run in both shards, run in neither or without an outcome; a
+  ids don't match its own digest; a test selected twice, run in two shards, run in none or without an outcome; a
   test that didn't pass; and a JUnit report that is missing or disagrees with its record. Test ids that embed the
-  checkout's path are written `<repo>`; a module skipped at collection is reported by both shards and counted once.
-- **The suite's MCP test (#649).** Both Linux shards install `.[mcp]` and set `MESH_REQUIRE_MCP=1`, so the real
+  checkout's path are written `<repo>`; a module skipped at collection is reported by every shard and counted once.
+- **The suite's MCP test (#649).** Every Linux shard installs `.[mcp]` and sets `MESH_REQUIRE_MCP=1`, so the real
   FastMCP server build fails, never skips, in whichever shard holds it. The suite's round trip (tests/test_mcp_sdk.py:
   start the server, list its tools, call one) runs there on the newest SDK; Linux's shard 1 then installs the oldest
   allowed one and runs it again (TD5 A4).
@@ -130,11 +129,11 @@ the same way by its own `tests` fan-in, with that plan and count.
 before keeping its own modules, so it runs in its shard on each OS, and under `CI=true` it fails rather than skips if
 the collection was ever narrowed.
 
-Run one Windows shard locally the way CI does (the check needs all three records to pass):
+Run one Windows shard locally the way CI does (the check needs all four records to pass):
 
 ```powershell
-python -m pytest -q -p no:cacheprovider -p tooling.ci_shards_plugin --mesh-shard 1/3 --mesh-shard-plan default-windows --mesh-shard-record artifacts/shards/shard-1.json --junitxml=artifacts/shards/junit-1.xml
-python tooling/ci_shards.py check artifacts/shards --plan default-windows --shards 3
+python -m pytest -q -p no:cacheprovider -p tooling.ci_shards_plugin --mesh-shard 1/4 --mesh-shard-plan default-windows --mesh-shard-record artifacts/shards/shard-1.json --junitxml=artifacts/shards/junit-1.xml
+python tooling/ci_shards.py check artifacts/shards --plan default-windows --shards 4
 ```
 
 ## Replay Suite (every PR and push)

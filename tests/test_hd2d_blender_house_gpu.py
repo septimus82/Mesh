@@ -22,12 +22,19 @@ pytestmark = [
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tooling" / "hd2d_assets"))
 
 
-def _roofs(path: Path) -> tuple[int, int]:
-    """Pixels of the lit slate roof (about 79, 83, 93) and of the lit terracotta roof (about 167, 77, 45)."""
+def _roofs(path: Path, health_bar: list[int] | None) -> tuple[int, int]:
+    """Pixels of the lit slate roof (about 79, 83, 93) and of the lit terracotta roof (about 167, 77, 45), outside the
+    HUD's health bar (``health_bar``: left, bottom, right, top, as the HUD drew it): the new project's player has
+    health, and its bar is red."""
     from PIL import Image
 
     with Image.open(path) as image:
-        pixels = list(image.convert("RGB").getdata())
+        rgb = image.convert("RGB")
+        if health_bar is not None:
+            left, bottom, right, top = health_bar
+            height = rgb.height  # (the HUD's y runs up from the bottom, the picture's down from the top)
+            rgb.paste((0, 0, 0), (left, height - top, right, height - bottom))
+        pixels = list(rgb.getdata())
     slate = sum(1 for r, g, b in pixels if abs(r - 79) < 20 and abs(g - 83) < 20 and r < b < r + 30)
     terracotta = sum(1 for r, g, b in pixels if r > 140 and r - g > 70 and r - b > 90)
     return slate, terracotta
@@ -45,9 +52,11 @@ def test_the_reimported_house_is_drawn_with_its_edit(tmp_path: Path) -> None:
         env.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
         report = evidence.check(tmp_path / "run")
 
-    slate, terracotta = _roofs(tmp_path / "run" / "before.png")
+    bar = report["health_bar"]
+    assert bar is not None, "the fresh project's player has a health bar to leave out"
+    slate, terracotta = _roofs(tmp_path / "run" / "before.png", bar)
     assert slate > 10_000 and terracotta == 0, (slate, terracotta)
-    slate, terracotta = _roofs(tmp_path / "run" / "after.png")
+    slate, terracotta = _roofs(tmp_path / "run" / "after.png", bar)
     assert slate == 0 and terracotta > 20_000, (slate, terracotta)
     assert report["reimport_changed"] == ["assets/models/catalog.json", "assets/models/house.glb",
                                           "assets/models/previews/house.png"]
