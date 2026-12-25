@@ -1,6 +1,6 @@
-"""F13-C (#422): Windows' suite as two shards of whole modules, and the fan-in's proof that together they ran it once.
+"""F13-C (#422): each OS's suite as shards of whole modules, and the fan-in's proof that together they ran it once.
 
-The check (``tooling/ci_shards.py check``) must refuse every way two shard records can fail to add up to the whole
+The check (``tooling/ci_shards.py check``) must refuse every way the shards' records can fail to add up to the whole
 suite: a missing, duplicate, incomplete or failed shard; another commit, collection or scheme; a test run twice, run
 nowhere or without an outcome; a JUnit report that disagrees with its record. The assignment must be fixed for every
 module, present or new.
@@ -188,7 +188,7 @@ def test_the_cli_passes_good_records_and_refuses_bad_ones(tmp_path: Path, capsys
 def test_an_os_fan_in_refuses_a_missing_shard_and_a_suite_under_its_floor(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     # S1 5.9: each OS's ``tests`` fan-in (Linux's now too) runs ``check shard-records --min-selected N --commit SHA`` on
-    # its two shards' records, so a shard that left no record (missing, cancelled, its upload lost) or a suite that
+    # its shards' records, so a shard that left no record (missing, cancelled, its upload lost) or a suite that
     # collected under the floor turns the OS's check red.
     floor = len(COLLECTED)
     args = ["--min-selected", str(floor), "--commit", COMMIT]

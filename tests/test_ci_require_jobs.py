@@ -44,7 +44,7 @@ ALL_OK = {part: "success" for part in PARTS}
 
 def test_the_required_jobs_are_this_os_s_pytest_verify_installed_and_acceptance() -> None:
     assert COMPONENTS == ("pytest", "verify", "installed", "acceptance")
-    # F13-C: Windows' pytest is shard jobs, each required (three since S1 5.9's follow-up); Linux's two since S1 5.9.
+    # F13-C: each OS's pytest is shard jobs, each required: Windows' four, Linux's three.
     assert SHARDED == {"windows-latest": 4, "ubuntu-latest": 3}
     assert REQUIRED == [*SHARD_JOBS, "verify (windows-latest, py3.11)",
                         "installed (windows-latest, py3.11)", "acceptance (windows-latest, py3.11)",
