@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ast
 import functools
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,12 @@ def _sources() -> tuple[tuple[str, ast.AST], ...]:
         for path in sorted((REPO / root).rglob("*.py")):
             out.append((path.relative_to(REPO).as_posix(), ast.parse(path.read_text(encoding="utf-8-sig"))))
     return tuple(out)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _parsed_sources_end_with_the_module() -> Iterator[None]:
+    yield
+    _sources.cache_clear()  # (2.6 million objects, which every garbage collection after this file would walk)
 
 
 def _in_scope(rel: str) -> bool:

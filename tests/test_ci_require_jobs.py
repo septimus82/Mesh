@@ -19,8 +19,8 @@ pytestmark = [pytest.mark.fast]
 
 REQUIRED = required_jobs("windows-latest", "3.11")
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
-SHARD_JOBS = [f"pytest (windows-latest, py3.11, shard {k}/3)" for k in (1, 2, 3)]  # (S1 5.9 follow-up: three)
-LINUX_SHARD_JOBS = ["pytest (ubuntu-latest, py3.11, shard 1/2)", "pytest (ubuntu-latest, py3.11, shard 2/2)"]
+SHARD_JOBS = [f"pytest (windows-latest, py3.11, shard {k}/4)" for k in (1, 2, 3, 4)]
+LINUX_SHARD_JOBS = [f"pytest (ubuntu-latest, py3.11, shard {k}/3)" for k in (1, 2, 3)]
 LINUX_REQUIRED = required_jobs("ubuntu-latest", "3.11")
 
 
@@ -44,8 +44,8 @@ ALL_OK = {part: "success" for part in PARTS}
 
 def test_the_required_jobs_are_this_os_s_pytest_verify_installed_and_acceptance() -> None:
     assert COMPONENTS == ("pytest", "verify", "installed", "acceptance")
-    # F13-C: Windows' pytest is shard jobs, each required (three since S1 5.9's follow-up); Linux's two since S1 5.9.
-    assert SHARDED == {"windows-latest": 3, "ubuntu-latest": 2}
+    # F13-C: each OS's pytest is shard jobs, each required: Windows' four, Linux's three.
+    assert SHARDED == {"windows-latest": 4, "ubuntu-latest": 3}
     assert REQUIRED == [*SHARD_JOBS, "verify (windows-latest, py3.11)",
                         "installed (windows-latest, py3.11)", "acceptance (windows-latest, py3.11)",
                         "replays (ubuntu-latest, py3.11)", "baseline-growth (ubuntu-latest, py3.11)"]
@@ -58,14 +58,14 @@ def test_the_required_jobs_are_this_os_s_pytest_verify_installed_and_acceptance(
 def test_the_shard_count_is_the_one_the_shards_use() -> None:
     from tooling import ci_shards
 
-    # Each OS's count is its plan's: Windows' default-windows (3), Linux's default (2).
+    # Each OS's count is its plan's: Windows' default-windows (4), Linux's default (3).
     assert SHARDED == {"windows-latest": ci_shards.PLAN_SHARDS["default-windows"],
-                       "ubuntu-latest": ci_shards.PLAN_SHARDS["default"]} == {"windows-latest": 3, "ubuntu-latest": 2}
+                       "ubuntu-latest": ci_shards.PLAN_SHARDS["default"]} == {"windows-latest": 4, "ubuntu-latest": 3}
 
 
 def test_green_only_when_all_succeeded() -> None:
     ok, lines = verdict(_jobs(**ALL_OK), REQUIRED)
-    assert ok and len(lines) == 8
+    assert ok and len(lines) == 9
 
 
 @pytest.mark.parametrize("bad", ["failure", "cancelled", "skipped", None, "missing"])
@@ -102,7 +102,7 @@ def test_a_missing_job_is_red(absent: str) -> None:
 @pytest.mark.parametrize("bad", ["failure", "cancelled", "skipped", None, "missing"])
 @pytest.mark.parametrize("shard", LINUX_SHARD_JOBS)
 def test_one_linux_shard_that_did_not_succeed_is_red(shard: str, bad: str | None) -> None:
-    # S1 5.9: Linux's fan-in requires both of its shard jobs; a missing one fails closed, like a failed one.
+    # S1 5.9: Linux's fan-in requires every one of its shard jobs; a missing one fails closed, like a failed one.
     jobs: list[dict[str, object]] = [{"name": n, "status": "completed", "conclusion": "success"} for n in LINUX_REQUIRED]
     assert verdict(jobs, LINUX_REQUIRED)[0]
     jobs = [job for job in jobs if job["name"] != shard or bad != "missing"]
@@ -181,11 +181,13 @@ def test_the_workflow_fans_every_job_into_the_tests_check() -> None:
         assert "fail-fast: false" in block
     # F13-C, S1 5.9: pytest's matrix is each OS as the shards required_jobs names, nothing else.
     legs = re.findall(r"^          - \{ (.*) \}$", pytest_job, re.M)
-    assert legs == ['os: ubuntu-latest, python: "3.11", shard: "1/2", shard_index: 1',
-                    'os: ubuntu-latest, python: "3.11", shard: "2/2", shard_index: 2',
-                    'os: windows-latest, python: "3.11", shard: "1/3", shard_index: 1',
-                    'os: windows-latest, python: "3.11", shard: "2/3", shard_index: 2',
-                    'os: windows-latest, python: "3.11", shard: "3/3", shard_index: 3']
+    assert legs == ['os: ubuntu-latest, python: "3.11", shard: "1/3", shard_index: 1',
+                    'os: ubuntu-latest, python: "3.11", shard: "2/3", shard_index: 2',
+                    'os: ubuntu-latest, python: "3.11", shard: "3/3", shard_index: 3',
+                    'os: windows-latest, python: "3.11", shard: "1/4", shard_index: 1',
+                    'os: windows-latest, python: "3.11", shard: "2/4", shard_index: 2',
+                    'os: windows-latest, python: "3.11", shard: "3/4", shard_index: 3',
+                    'os: windows-latest, python: "3.11", shard: "4/4", shard_index: 4']
     windows_run = pytest_job[pytest_job.index("Run pytest (Windows"):pytest_job.index("Run pytest (Linux")]
     shard_args = ("-p tooling.ci_shards_plugin --mesh-shard ${{ matrix.shard }} --mesh-shard-record "
                   "artifacts/shards/shard-${{ matrix.shard_index }}.json --junitxml=artifacts/shards/junit-"
@@ -221,8 +223,8 @@ def test_the_workflow_fans_every_job_into_the_tests_check() -> None:
     assert "matrix.os ==" not in tests_job
     # One fan-in leg per OS, with that OS's plan and count, which are the ones its shard jobs ran and required_jobs names.
     fanin_legs = re.findall(r"^          - \{ (.*) \}$", tests_job, re.M)
-    assert fanin_legs == ['os: ubuntu-latest, python: "3.11", plan: default, shards: 2',
-                          'os: windows-latest, python: "3.11", plan: default-windows, shards: 3']
+    assert fanin_legs == ['os: ubuntu-latest, python: "3.11", plan: default, shards: 3',
+                          'os: windows-latest, python: "3.11", plan: default-windows, shards: 4']
     for leg in fanin_legs:
         os_name, plan, shards = leg.split(", ")[0][4:], leg.split("plan: ")[1].split(",")[0], int(leg[-1])
         assert ci_shards.PLAN_SHARDS[plan] == SHARDED[os_name] == shards
