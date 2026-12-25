@@ -376,7 +376,12 @@ You can use the `Mesh Scene Spec` (`docs/mesh_scene_spec.md`) for reference.
 4.  Implement `on_update`, `on_event`, etc.
 
 ### Adding Items
-Edit `assets/data/items.json` to add new items.
+Edit `assets/data/items.json` to add new items. One that heals when used from the bag, for a player with `Health`:
+
+```json
+{"id": "big_potion", "name": "Big Potion", "description": "Restores 15 health.", "icon": null, "stackable": true,
+ "max_stack": 5, "tags": ["consumable"], "effects": {"heal": 15}}
+```
 
 ### Adding Quests
 Edit `assets/data/quests.json` to add new quests.

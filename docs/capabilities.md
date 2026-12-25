@@ -243,6 +243,13 @@ without a line here.
   `equipment_slots` at runtime shows at the next equipment change; JSON only (Studio's item editor keeps the field
   but can't edit it); HD-2D draws `flip_x` clips unmirrored (#881) while a layered frame is mirrored, so until that
   is fixed a `flip_x` clip in HD-2D changes facing when a layered item is equipped or unequipped.
+- **Healing items** - item field `effects.heal` (`assets/data/items.json`): a number above 0, the health it gives back.
+  Every new project has one, `healing_potion` (heals 2; the player starts with 30). The player uses it in the bag
+  (`show_inventory`, Tab; Enter or Space): up to the maximum, one used up, a click. At full health a message says so and
+  nothing is used up. A code behaviour can call the player's `Health.heal(amount)` too. 2D and HD-2D. Limits: the
+  player (`engine/player_identity.py`) needs `Health`, which a new project's player doesn't have; without it, and for
+  every other effect or a `heal` that isn't such a number, using the item does nothing (the old editor's item form
+  refuses a bad `heal`; `mesh validate` doesn't read items); no cooldown; no healing in online rooms (no health, no bag).
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
   `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.
