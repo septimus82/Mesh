@@ -36,8 +36,9 @@ def legacy_editor_allowed(window: _LaunchModeWindow | None) -> bool:
     """Whether F4 may open the legacy editor in this window. Mesh Studio is the editor: a game launch (``mesh play``,
     a standalone game) doesn't drop into the legacy editor unless asked for with ``MESH_LEGACY_EDITOR=1``. An editor
     launch (``mesh edit`` on a project without a world) keeps it, and an open editor can always be left. Never in a
-    native-pixels game process (engine.dpi_bootstrap): the editor is laid out DPI-unaware only."""
-    if native_pixels_active():
+    native-pixels game process (engine.dpi_bootstrap): the editor is laid out DPI-unaware only. Never in a launch that
+    opens Mesh Studio (decided before the window is made, ``_mesh_studio_launch``): Studio uses none of it."""
+    if native_pixels_active() or studio_launch(window):
         return False
     editor = getattr(window, "editor_controller", None)
     if editor is not None and (bool(getattr(editor, "active", False))
@@ -45,15 +46,24 @@ def legacy_editor_allowed(window: _LaunchModeWindow | None) -> bool:
         return True
     if os.environ.get("MESH_LEGACY_EDITOR") == "1":
         return True
-    return getattr(getattr(window, "engine_config", None), "_mesh_launch_mode", None) == "editor"
+    return _launch_setting(window, "_mesh_launch_mode") == "editor"
+
+
+def _launch_setting(window: _LaunchModeWindow | None, name: str) -> object:
+    """What the launch set on the config (``_mesh_launch_mode``, ``_mesh_studio_launch``), or None."""
+    return getattr(getattr(window, "engine_config", None), name, None)
+
+
+def studio_launch(window: _LaunchModeWindow | None) -> bool:
+    """The launch opens Mesh Studio (``mesh edit`` on a project with a world file, without ``MESH_LEGACY_EDITOR=1``)."""
+    return bool(_launch_setting(window, "_mesh_studio_launch"))
 
 
 def dev_tools_allowed(window: _LaunchModeWindow | None) -> bool:
     """Whether the developer tools are on: the console and Shift+F3 debug mode, and the scene saving, painting and
     capture it unlocks. A game as players run it (``main.py``, an export) has none: they overwrote the game's files
     (#664). A dev launch keeps them: ``mesh play`` (launch mode "play"), and wherever the legacy editor is allowed."""
-    mode = getattr(getattr(window, "engine_config", None), "_mesh_launch_mode", None)
-    return mode == "play" or legacy_editor_allowed(window)
+    return _launch_setting(window, "_mesh_launch_mode") == "play" or studio_launch(window) or legacy_editor_allowed(window)
 
 
 def _toggle_editor(window: BehaviourWindow) -> None:

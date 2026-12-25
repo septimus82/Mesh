@@ -1,7 +1,8 @@
 """Child process of tests/test_running_game_loads_no_editor.py: start a game by its own entry point, in a hidden window
 with no sound, run a few frames where its main loop would start, and print what is loaded.
 
-argv: the checkout (for tooling.hidden_windows only), "main" (the current folder's main.py) or "play" (``mesh play``).
+argv: the checkout (for tooling.hidden_windows only), "main" (the current folder's main.py), "play" (``mesh play``), or ``mesh edit`` (Mesh Studio or
+the legacy editor, whichever the project and the environment give): "studio" says Studio must open, anything else must not.
 The engine is the one on PYTHONPATH, or the bundle's own, which main.py's folder puts first.
 """
 
@@ -40,7 +41,7 @@ def _frames() -> None:
     import engine
 
     window = arcade.get_window()
-    menu = window.main_menu_overlay
+    menu = window.main_menu_overlay  # (an editor launch has none)
     if menu is not None and menu.visible:
         menu.close()
     for _ in range(3):
@@ -48,6 +49,7 @@ def _frames() -> None:
         window.on_update(1 / 60)
         window.on_draw()
     assert not window.visible and window.scene_controller.current_scene_path
+    assert (getattr(window, "studio", None) is not None) == (how == "studio")
     print("LOADED " + json.dumps({"engine": engine.__file__, "editor": window.editor_controller is not None,
                                   "modules": sorted(m for m in sys.modules if m.startswith("engine"))}), flush=True)
 
@@ -60,4 +62,4 @@ if how == "main":
 else:
     from mesh_cli.main import main
 
-    raise SystemExit(main(["play"]))
+    raise SystemExit(main(["play" if how == "play" else "edit"]))

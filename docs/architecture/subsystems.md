@@ -359,13 +359,16 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 ### Legacy-only features: is there a Studio equivalent?
 
 The legacy editor stays until every row says yes (owner, 2026-12-21: retiring it waits for these features). Change a
-row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
+row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`. A plain `mesh edit` on a project with a world file opens Mesh Studio and builds
+none of the legacy editor (the launch decides before the window is made: `engine.game_launch`); a project with no world
+file still opens it, as does `MESH_LEGACY_EDITOR=1`.
 
 | Feature area | In the legacy editor | Studio equivalent |
 |---|---|---|
 | HD-2D scene presets (Soft, Crisp, Noir, Dreamy), scene toggles and strengths, per-object overrides | `engine.editor.hd2d.hd2d_look_presets_model`, `engine.editor.editor_actions_parts.hd2d_actions` | No. Studio's HD-2D panel has its own picture, sun, shadow and camera settings, not these |
 | Background planes (parallax) | `engine.editor.background_planes_edit_model`, `engine.editor.editor_actions_planes` | No |
-| Project explorer and asset refactoring (rename, move, delete with reference updates) | `engine.editor.asset_ops.editor_file_ops_controller` | No |
+| Project explorer and asset refactoring (rename or move a file and every reference to it, delete with reference updates) | `engine.editor.asset_ops.editor_file_ops_controller` | No |
+| Forms for items, quests and prefabs (the right dock's Items, Prefabs and Quests tabs) | `engine.editor.dock_tab_registry`, `engine.ui_overlays.editors` | No. Edit `assets/data/items.json` and the quest and prefab files by hand, use `mesh new-quest` / `mesh new-prefab`, or an AI |
 | Asset browser, prefab variant editor | `engine.editor.editor_asset_browser_controller`, `engine.editor_prefab_variant_ops` | No |
 | Diagnostics: problems panel, Debug tab, Export Debug Bundle, quest and event views | `engine.ui_overlays.problems_panel_overlay`, `engine.editor.debug.debug_bundle` | No. Studio shows a behaviour's or a route's problems where it is edited (`engine.studio_inspector`, `engine.studio_routes`) |
 | Arrange (align, distribute) | `engine.editor.editor_actions_parts.alignment_actions` | No |
