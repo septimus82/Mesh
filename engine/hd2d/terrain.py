@@ -415,12 +415,6 @@ class Terrain:
             return [(a, b, c), (a, c, d)]
         return [t for j in cells_j for i in cells_i for t in self._cell_triangles(i, j)]
 
-    def _normal_at(self, i: int, j: int) -> tuple[float, float, float]:
-        dx = (self.corner(i + 1, j) - self.corner(i - 1, j)) / (2 * self.cell)
-        dy = (self.corner(i, j + 1) - self.corner(i, j - 1)) / (2 * self.cell)
-        n = math.sqrt(dx * dx + dy * dy + 1.0)
-        return -dx / n, -dy / n, 1.0 / n
-
     def chunk_mesh(self, ci: int, cj: int) -> tuple[array, array]:
         """The chunk's vertices (x, y, z, nx, ny, nz, u, v; 8 floats each, three per triangle), as two lists: gentle
         cells' and steep ones' (a cell either of whose faces is steeper than STEEP: one kind a cell, so their boundary

@@ -145,33 +145,6 @@ def check_cache_invalidation(
     )
 
 
-def update_cache_state(
-    cache_state: LightingCacheState,
-    scene_config: "LightingSceneConfig",
-    hulls_digest: str = "",
-    frame_number: int = 0,
-) -> None:
-    """Update cache state after rebuild.
-
-    Args:
-        cache_state: Cache state to update (modified in place).
-        scene_config: Scene configuration that was built.
-        hulls_digest: Digest of computed shadow hulls.
-        frame_number: Current frame number.
-    """
-    cache_state.lights_digest = scene_config.lights_digest()
-    cache_state.occluders_digest = scene_config.occluders_digest()
-    cache_state.hulls_digest = hulls_digest
-    cache_state.ambient_digest = compute_ambient_digest(
-        scene_config.ambient_color,
-        scene_config.ambient_tint,
-        scene_config.ambient_darkness_alpha,
-    )
-    cache_state.layer_dirty = False
-    cache_state.shadows_dirty = False
-    cache_state.last_rebuild_frame = frame_number
-
-
 def mark_lights_dirty(cache_state: LightingCacheState) -> None:
     """Mark light layer as needing rebuild.
 
