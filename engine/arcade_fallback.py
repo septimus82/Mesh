@@ -410,10 +410,6 @@ def make_circle_texture(size: int, color: Tuple[int, int, int]) -> Texture:
     return Texture("circle", width=size, height=size)
 
 
-def start_render() -> None:
-    pass
-
-
 def set_background_color(color_value: Tuple[int, int, int]) -> None:
     pass
 
@@ -551,17 +547,6 @@ def draw_texture_rect(texture: Texture, rect: Any, **kwargs: Any) -> None:
 
 
 def draw_polygon_filled(points: Sequence[Tuple[float, float]], color_value: Tuple[int, int, int], **kwargs: Any) -> None:
-    pass
-
-
-def draw_lrwh_rectangle_textured(
-    bottom_left_x: float,
-    bottom_left_y: float,
-    width: float,
-    height: float,
-    texture: Texture,
-    **kwargs: Any,
-) -> None:
     pass
 
 

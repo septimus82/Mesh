@@ -59,7 +59,3 @@ def get_counter(state: Any, name: str, default: float = 0.0) -> float:
         return float(value)
     except (TypeError, ValueError):
         return float(default)
-
-
-def add_gold(state: Any, amount: float, *, perk_manager: Any = None) -> float:
-    return add_counter(state, "gold", amount, perk_manager=perk_manager)

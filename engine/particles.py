@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import TYPE_CHECKING, Any, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import engine.optional_arcade as optional_arcade
 
@@ -37,9 +37,6 @@ if optional_arcade.arcade is not None:
         pass
 
 
-BaseParticleSprite: TypeAlias = Sprite
-
-
 def _resolve_particle_seed(window: Any) -> int | None:
     seed_value = getattr(window, "particle_seed", None)
     if seed_value is None:
@@ -59,44 +56,6 @@ def _build_effect_rng(window: Any) -> random.Random | None:
     if seed is None:
         return None
     return random.Random(seed)
-
-
-class Particle(BaseParticleSprite):
-    """Legacy particle sprite retained for compatibility."""
-
-    def __init__(self, texture, center_x, center_y, change_x, change_y, lifetime, scale_change=0):
-        if optional_arcade.arcade is None:
-            raise RuntimeError("Particle requires optional_arcade.arcade; use ParticleManager for headless usage.")
-        super().__init__(texture, center_x=center_x, center_y=center_y)
-        self.change_x = change_x
-        self.change_y = change_y
-        self.lifetime = lifetime
-        self.life = lifetime
-        self.scale_change = scale_change
-
-    def update(self, delta_time: float = 1 / 60):
-        dt = float(delta_time) if delta_time else 1 / 60
-        frame_scale = dt * 60.0
-
-        self.center_x += self.change_x * frame_scale
-        self.center_y += self.change_y * frame_scale
-        self.life -= dt
-
-        delta_scale = self.scale_change * frame_scale
-        sprite = cast(Any, self)
-        current_scale = sprite.scale
-        if isinstance(current_scale, tuple) and len(current_scale) == 2:
-            sprite.scale = (float(current_scale[0]) + delta_scale, float(current_scale[1]) + delta_scale)
-            scale_value = min(float(sprite.scale[0]), float(sprite.scale[1]))
-        else:
-            sprite.scale = float(current_scale) + delta_scale
-            scale_value = float(sprite.scale)
-
-        if self.life <= 0 or scale_value <= 0:
-            self.kill()
-        else:
-            # Fade out
-            self.alpha = int((self.life / self.lifetime) * 255)
 
 
 class ParticleManager:

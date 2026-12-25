@@ -275,10 +275,6 @@ def build_golden_slice_variant_picker_source(config: dict[str, Any]) -> dict[str
     }
 
 
-def build_golden_slice_variant_picker_presets_from_file(config_path: str = "config.json") -> list[str]:
-    return build_golden_slice_variant_picker_presets(load_config_json(config_path))
-
-
 GOLDEN_SLICE_DEMO_HUD_MAX_CHARS = 140
 
 

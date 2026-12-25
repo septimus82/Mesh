@@ -100,7 +100,6 @@ from .ui_overlays.golden_slice import (
     build_act1_demo_hud_status_line,
     build_golden_slice_demo_hud_status_line,
     build_golden_slice_variant_picker_presets,
-    build_golden_slice_variant_picker_presets_from_file,
     build_golden_slice_variant_picker_source,
     is_act1_demo_context,
     is_golden_slice_demo_context,

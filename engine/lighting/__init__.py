@@ -1015,14 +1015,8 @@ class LightManager:
     def _collect_cookie_draw_specs(self, offset: tuple[float, float]) -> list[dict[str, Any]]:
         return _cookies.collect_cookie_draw_specs(self, offset)
 
-    def _collect_shafts_draw_specs(self, offset: tuple[float, float]) -> list[dict[str, Any]]:
-        return _shafts.collect_shafts_draw_specs(self, offset)
-
     def _apply_light_shafts(self, *, target_fbo: Any, offset: tuple[float, float]) -> int:
         return _shafts.apply_light_shafts(self, target_fbo=target_fbo, offset=offset)
-
-    def _load_cookie_texture(self, cookie_id: str) -> Any:
-        return _cookies.load_cookie_texture(self, cookie_id)
 
     def _apply_light_cookies(self, *, target_fbo: Any, offset: tuple[float, float]) -> int:
         return _cookies.apply_light_cookies(self, target_fbo=target_fbo, offset=offset)
@@ -1100,7 +1094,6 @@ from .lighting_cache import (
     mark_all_dirty,
     mark_lights_dirty,
     mark_shadows_dirty,
-    update_cache_state,
 )
 from .lighting_config import (
     DEFAULT_AMBIENT_COLOR,
@@ -1136,10 +1129,7 @@ from .lighting_plan import (
 # Render module - draw helpers
 from .lighting_render import (
     RenderStats,
-    clear_layer,
     compute_render_plan,
-    draw_layer_safe,
-    prepare_light_layer,
 )
 
 # Shadow geometry (already exists)
@@ -1184,7 +1174,6 @@ __all__ = [
     "LightingCacheState",
     "CacheInvalidationResult",
     "check_cache_invalidation",
-    "update_cache_state",
     "mark_lights_dirty",
     "mark_shadows_dirty",
     "mark_all_dirty",
@@ -1202,9 +1191,6 @@ __all__ = [
     "build_lighting_plan_from_dicts",
     # Render
     "RenderStats",
-    "prepare_light_layer",
-    "draw_layer_safe",
-    "clear_layer",
     "compute_render_plan",
     # Shadow geometry
     "Point",

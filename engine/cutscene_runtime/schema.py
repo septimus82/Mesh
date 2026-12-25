@@ -583,11 +583,3 @@ def validate_cutscene_script(
         errors.extend(cmd_errors)
 
     return errors
-
-
-def sort_cutscene_validation_errors(errors: list[CutsceneValidationError]) -> list[CutsceneValidationError]:
-    """Sort validation errors for deterministic output."""
-    return sorted(
-        errors,
-        key=lambda e: (e.file_path, e.json_path, e.code, e.message),
-    )

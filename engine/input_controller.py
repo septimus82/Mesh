@@ -79,7 +79,7 @@ from .logging_tools import get_logger
 logger = logging.getLogger(__name__)
 _stderr_logger = get_logger(__name__)
 from .input import InputManager
-from .input_runtime.bindings import ACTION_SHOW_CHARACTER, apply_config_bindings, known_actions, snapshot_bindings
+from .input_runtime.bindings import ACTION_SHOW_CHARACTER, apply_config_bindings, snapshot_bindings
 
 if TYPE_CHECKING:
     from .game import GameWindow
@@ -494,9 +494,3 @@ class InputController:
     def get_bindings_as_names(self) -> dict[str, list[str]]:
         """Expose the current bindings as a config-friendly snapshot."""
         return snapshot_bindings(self.manager, arcade_module=optional_arcade.arcade)
-
-    def get_known_actions(self) -> set[str]:
-        """Return the union of default, config, and runtime actions."""
-        cfg = self.window.engine_config
-        bindings = getattr(cfg, "input_bindings", None) if cfg is not None else None
-        return known_actions(self.manager, bindings)
