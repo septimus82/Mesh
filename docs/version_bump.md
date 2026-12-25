@@ -18,12 +18,14 @@ Flags:
 - `--json`: deterministic JSON output (`{"old","new","file"}`)
 - `--quiet`: suppress text output
 
-It changes `engine/version.py` only. `pyproject.toml` repeats the number, and the tests fail until it matches:
-`python -m mesh_cli version-bump --to X.Y.Z` changes that one.
+It changes `engine/version.py` and the number `pyproject.toml` repeats. So does
+`python -m mesh_cli version-bump --to X.Y.Z`, which takes the number itself. The README and `docs/scenes.md` state it
+too: change the README by hand and run `python -m mesh_cli docs`. The tests fail until all of them match.
 
 ## Safety Rules
 
-The bump command only replaces the exact quoted version literal once in the canonical file.
+The bump command only replaces the exact quoted version literal once in the canonical file, and `[project].version` once
+in `pyproject.toml`.
 
 It fails if:
 
@@ -41,7 +43,7 @@ It fails if:
 
 Default RC behavior is fail-safe rollback:
 
-- when bump writes the version file and RC later fails, the original version file is restored.
+- when bump writes the version and RC later fails, both files are restored.
 
 Example:
 

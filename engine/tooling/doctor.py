@@ -194,6 +194,8 @@ class DoctorRunner:
         try:
             current = build_lock(world_path=world_path)
             saved = read_lock(self.lock_path)
+            for lock in (current, saved):  # (which Mesh wrote it: another version alone is no change to the content)
+                lock.pop("engine_version", None)
             curr_fp = compute_content_fingerprint(current)
             saved_fp = compute_content_fingerprint(saved)
             if curr_fp != saved_fp:
