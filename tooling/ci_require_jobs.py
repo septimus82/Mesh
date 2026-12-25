@@ -1,7 +1,7 @@
 """The CI fan-in (H3, #422 F13): one OS's ``tests`` result is green only when every job it is made of succeeded.
 
 Each OS's work runs as parallel jobs: ``pytest`` (the full default suite as shard jobs, ``pytest (<os>, py3.11,
-shard K/N)``: Windows since F13-C, three since S1 5.9's follow-up; Linux two since S1 5.9), ``verify (<os>, py3.11)``
+shard K/N)``: ``SHARDED`` has each OS's count), ``verify (<os>, py3.11)``
 (verify-all, the release bundle and its strict verification, the artifacts) and, since H5, ``installed (<os>,
 py3.11)`` (this commit's wheel installed and run outside the checkout) and, since H6, ``acceptance (<os>, py3.11)``
 (the creator-workflow GL tests). The ``tests (<os>, py3.11)`` job, the check
@@ -22,9 +22,9 @@ a finished one that didn't succeed, an older attempt's entry or an incomplete li
 
     python tooling/ci_require_jobs.py --os ubuntu-latest --python 3.11
 
-Another fan-in names its jobs itself (extended.yml's gpu shards, one fan-in per OS: #422 F13, CI-422B; Windows' three since S1 5.9):
+Another fan-in names its jobs itself (extended.yml's gpu shards, one fan-in per OS: #422 F13, CI-422B):
 
-    python tooling/ci_require_jobs.py --job "gpu (windows-latest, py3.11, shard 1/3)" --job "..." --name "gpu (...)"
+    python tooling/ci_require_jobs.py --job "gpu (windows-latest, py3.11, shard 1/4)" --job "..." --name "gpu (...)"
 """
 
 from __future__ import annotations
@@ -41,8 +41,8 @@ from typing import Any
 
 COMPONENTS = ("pytest", "verify", "installed", "acceptance")
 # F13-C: an OS whose ``pytest`` runs as shards, one job each (``tooling/ci_shards.py`` PLAN_SHARDS of the OS's plan;
-# ci.yml's matrix). Linux since S1 5.9, Windows as three since its follow-up: a missing shard job is as red as a failed one.
-SHARDED = {"windows-latest": 3, "ubuntu-latest": 2}
+# ci.yml's matrix): a missing shard job is as red as a failed one.
+SHARDED = {"windows-latest": 4, "ubuntu-latest": 3}
 # R-2: the replay suite is one job on one OS (ubuntu, the release job's choice; its digests are the same everywhere, only
 # the time budgets are Linux-only), required by every OS's fan-in so a replay mismatch turns both ``tests`` checks red.
 REPLAYS = "replays (ubuntu-latest, py{python})"
