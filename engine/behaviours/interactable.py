@@ -15,7 +15,6 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, Dict, List
 
-from ..event_config import EventConfigError, validate_event_type
 from ..event_emit import emit_gameplay_event
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
@@ -310,71 +309,3 @@ class InteractableBehaviour(Behaviour):
             "in_range": self._in_range_entity is not None,
             "in_range_entity": self._in_range_entity,
         }
-
-
-def validate_interactable_config(
-    config: Dict[str, Any],
-    *,
-    entity_id: str = "",
-) -> List[EventConfigError]:
-    """Validate Interactable configuration.
-    
-    Args:
-        config: Configuration dictionary.
-        entity_id: Entity ID for error reporting.
-        
-    Returns:
-        List of validation errors.
-    """
-    errors: List[EventConfigError] = []
-    behaviour_name = "Interactable"
-
-    # Validate interact_radius
-    radius = config.get("interact_radius", 48.0)
-    try:
-        radius = float(radius)
-        if radius <= 0:
-            errors.append(EventConfigError(
-                entity_id=entity_id,
-                behaviour_name=behaviour_name,
-                config_path="interact_radius",
-                message="interact_radius must be positive",
-            ))
-    except (TypeError, ValueError):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="interact_radius",
-            message=f"interact_radius must be a number, got {type(radius).__name__}",
-        ))
-
-    # Validate cooldown
-    cooldown = config.get("cooldown", 0.5)
-    try:
-        cooldown = float(cooldown)
-        if cooldown < 0:
-            errors.append(EventConfigError(
-                entity_id=entity_id,
-                behaviour_name=behaviour_name,
-                config_path="cooldown",
-                message="cooldown cannot be negative",
-            ))
-    except (TypeError, ValueError):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="cooldown",
-            message=f"cooldown must be a number, got {type(cooldown).__name__}",
-        ))
-
-    # Validate interact_event
-    interact_event = config.get("interact_event", "on_interact")
-    if interact_event:
-        errors.extend(validate_event_type(
-            interact_event,
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="interact_event",
-        ))
-
-    return errors
