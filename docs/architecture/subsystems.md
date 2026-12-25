@@ -343,7 +343,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Not shims, though once listed as such: `engine.constants` and `engine.editor.editor_palette_constants` own their values; `engine.tooling_runtime.authoring_snippets` and `.state_dump` are how runtime code reaches `engine.tooling`, which it may not import | several | 1 | Keep |
 | Shims with no production importer: `engine/tooling/clipboard.py`, `engine/tooling/path_norm.py` | `cli_verify` | gone | None: deleted (group B); use `engine.tooling_runtime.clipboard` and `engine.path_norm`. `engine.scene_controller_impl` has none either, but is a TD3 shim, kept through TD4 (Q6) |
 | The CLI parser and dispatcher `mesh_cli.legacy.dispatch`, `mesh_cli.legacy.registry` | `cli_verify` | 1 | Keep ("legacy" is only the name) |
-| `mesh_cli.legacy_impl` | `cli_verify` | 3 | Its live helpers moved to their owners in TD4-L-d (the old names delegate). Left: the CLI's start-up (arcade stub, logging mode, `mesh_cli.inventory`'s early path), the wrappers the dispatcher calls, and a few old names that tests use (the unused parsers, helpers and wrappers went in TD4-X-a); it stays while anything imports it |
+| `mesh_cli.legacy_impl` | `cli_verify` | 3 | Its live helpers moved to their owners in TD4-L-d (the old names delegate). Left: the CLI's start-up (arcade stub, logging mode, `mesh_cli.inventory`'s early path), the wrappers the dispatcher calls, and `_handle_world_link_scenes`, which one test uses (the unused parsers, helpers and wrappers are deleted); it stays while anything imports it |
 | `mesh_cli`'s module `__getattr__` (old single-file CLI names) | `cli_verify` | 2 | Keep |
 | `engine.tooling` calling back into `mesh_cli` inside functions | `cli_verify` | gone | None: the CLI passes in what a handler needs (TD4-L-d); the `tooling-no-cli` rule covers imports inside functions, with no exception |
 | `engine.public_api.editor.get_editor_controller_class` | `public_api` | 2 | Keep (semver promise) |
@@ -354,7 +354,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
 | Monster code in the core runtime: the debug-battle keys' four branches in `engine.game_runtime.input_dispatch` (the rest moved out: `engine.game_state_controller` and `engine.project_scaffold` in TD4-G1; `engine.game`'s battle methods, starters and battle mode, and `engine.console_controller`'s help lines, in TD4-G2) | `input` | 3 | Keep (owner, 2026-12-22: "keep keys, park the move"; a TD2 key test's stand-in window relies on them) |
 | `tooling/build_game.py` and `MeshGame.spec` (a PyInstaller build) | not shipped | gone | None: deleted (group F). `mesh export build` exports a game |
-| Other unreferenced code | several | gone | None: deleted (group G), except `engine.log_utils.set_deterministic_logging`: unused, kept, because a test names its global |
+| Other unreferenced code | several | gone | None: deleted (group G), except `engine.log_utils.set_deterministic_logging`: unused, kept, because a test names its global; and the two deprecated mouse shims `docs/input.md` names |
 | `engine.ui_overlays` holds game UI and editor UI | `ui`, `legacy_editor` | 1; 3 | No move (the first game imports game-UI modules by these paths); cut the import edges instead |
 
 ### Legacy-only features: is there a Studio equivalent?

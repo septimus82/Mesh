@@ -178,14 +178,6 @@ class ConsoleController:
     def scroll_end(self) -> None:
         self.snap_to_bottom()
 
-    def _trimmed(self, removed: int) -> None:
-        if removed <= 0:
-            return
-        if self.scroll_offset <= removed:
-            self.scroll_offset = 0
-        else:
-            self.scroll_offset -= removed
-
     def get_visible_lines(self) -> list[str]:
         visible_lines, scroll_offset = console_render.get_visible_lines(
             self.lines,

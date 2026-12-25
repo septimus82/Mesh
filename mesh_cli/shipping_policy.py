@@ -49,27 +49,8 @@ def iter_ship_check_artifact_specs() -> tuple[tuple[str, str, bool, str], ...]:
     return _SHIP_CHECK_ARTIFACT_SPECS
 
 
-def shipping_required_verify_steps(
-    *,
-    skip_package: bool,
-    skip_web: bool,
-    skip_perf: bool,
-) -> tuple[str, ...]:
-    steps: list[str] = []
-    for name in SHIPPING_VERIFY_STEP_NAMES:
-        if skip_package and name == "player-package-gate":
-            continue
-        if skip_web and name == "web-smoke":
-            continue
-        if skip_perf and name == "perf-baseline-compare":
-            continue
-        steps.append(name)
-    return tuple(steps)
-
-
 __all__ = [
     "SHIPPING_VERIFY_STEP_NAMES",
     "build_verify_summary_key_artifacts",
     "iter_ship_check_artifact_specs",
-    "shipping_required_verify_steps",
 ]

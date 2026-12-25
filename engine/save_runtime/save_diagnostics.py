@@ -112,9 +112,6 @@ class SaveDiagnosticsAggregator:
         if isinstance(other, SaveDiagnosticsAggregator):
             self.add(other.finalize_sorted())
 
-    def has_errors(self) -> bool:
-        return any(item.level == DiagnosticLevel.ERROR for item in self.finalize_sorted())
-
     def finalize_sorted(self) -> list[Diagnostic]:
         if self._sorted_cache is None:
             self._sorted_cache = sort_diagnostics(self._items)
