@@ -123,6 +123,14 @@ class Health(Behaviour):
         self.invulnerable = bool(state.get("invulnerable", False))
         self._dead = bool(state.get("dead", self.hp <= 0))
 
+    def heal(self, amount: float) -> float:
+        """Give back up to ``amount`` health, never past ``max_hp``. Returns how much: 0 at full health or defeated."""
+        missing = self.max_hp - self.hp
+        if self.hp <= 0 or missing <= 0 or not amount > 0:
+            return 0.0
+        self.hp = self.max_hp if amount >= missing else self.hp + amount
+        return min(amount, missing)
+
     def apply_damage(
         self,
         amount: float,

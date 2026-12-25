@@ -437,8 +437,49 @@ def hd2d(p: Player) -> None:
     facts["hd2d"] = out
 
 
+def bag_state(p: Player) -> dict[str, Any]:
+    """The player's health, the potions left, what the HUD draws as health and the messages showing."""
+    health = next(b for b in p.hero().mesh_behaviours_runtime if type(b).__name__ == "Health")
+    p.draw()
+    hud = p.window.player_hud
+    return {"hp": health.hp, "max_hp": health.max_hp, "potions": p.potions(), "hud": hud.drawn["hp"][0],
+            "toasts": hud.active_toasts()}
+
+
+def use_first_item(p: Player) -> dict[str, Any]:
+    """TAB opens the bag, ENTER uses its first item, TAB closes it."""
+    p.press(K.TAB)
+    opened = p.window.ui_controller.is_inventory_overlay_visible()
+    p.press(K.ENTER)
+    used = bag_state(p)
+    p.press(K.TAB)
+    return {"opened": opened, "closed": not p.window.ui_controller.is_inventory_overlay_visible(), **used}
+
+
+def potion(p: Player) -> None:
+    """Pick up potions, walk into the Thorns, step off them, use a potion from the bag, F5."""
+    p.approach("Potion")
+    p.press(K.E, 3)
+    facts["start"] = bag_state(p)
+    thorns = p.named("Thorns")
+    p.walk_to(thorns.center_x, thorns.center_y)
+    p.walk_to(thorns.center_x, thorns.center_y - 80)
+    facts["hurt"] = bag_state(p)
+    facts["used"] = use_first_item(p)
+    p.press(K.F5, 5)
+
+
+def potion_resume(p: Player) -> None:
+    """A new process: F9, then potions until past full health."""
+    facts["fresh"] = bag_state(p)
+    p.press(K.F9, 3)
+    p.step(5)
+    facts["loaded"] = bag_state(p)
+    facts["used"] = [use_first_item(p) for _ in range(3)]
+
+
 PLAYS = {"play": play, "resume": resume, "export_play": export_play, "export_resume": export_resume, "smoke": smoke,
-         "smoke_draw": smoke, "hd2d": hd2d}
+         "smoke_draw": smoke, "hd2d": hd2d, "potion": potion, "potion_resume": potion_resume}
 
 
 def drive(window: Any) -> None:

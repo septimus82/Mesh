@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from engine.inventory import ItemDatabase, ItemDefinition
+from engine.inventory import ItemDatabase, ItemDefinition, heal_effect
 
 DEFAULT_ITEMS_FILE_PATH = Path("assets") / "data" / "items.json"
 
@@ -140,6 +140,9 @@ def validate_item(item: dict[str, Any], all_items: list[dict[str, Any]]) -> list
     if layers is not None and not (isinstance(layers, dict) and all(
             isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip() for k, v in layers.items())):
         errors.append("layers must map body sheet paths to layer sheet paths")
+    effects = item.get("effects")
+    if isinstance(effects, dict) and "heal" in effects and heal_effect(effects) is None:
+        errors.append("effects.heal must be a number above 0")
     return errors
 
 

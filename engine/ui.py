@@ -12,10 +12,14 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, TypeAlias
 
 import engine.optional_arcade as optional_arcade
 
-from .action_runtime.registry import maybe_auto_open_quest_log, maybe_enqueue_lighting_toggle_tip
+from .action_runtime.registry import (
+    dev_tools_allowed,
+    maybe_auto_open_quest_log,
+    maybe_enqueue_lighting_toggle_tip,
+)
 from .animation_state import get_animation_state_snapshot
 from .config import load_config_json
-from .inventory import Inventory, load_item_database
+from .inventory import Inventory, heal_effect, load_item_database
 from .quest_ui import (
     DEMO_INTERIOR_HINT_SECONDS,
     DEMO_INTERIOR_HINT_TOAST,
@@ -229,36 +233,34 @@ class InventoryOverlay(UIElement):
         if not definition:
             return
 
-        # Check effects
-        effects = definition.effects
-        used = False
+        heal = heal_effect(definition.effects)  # (the only effect using an item has)
+        player = self.window.player
+        if heal is None or player is None:  # (a defeated player has left the room: nothing to say)
+            return
+        hud = self.window.player_hud
+        health = next((b for b in getattr(player, "mesh_behaviours_runtime", None) or () if hasattr(b, "heal")), None)
+        if health is None:
+            if hud is not None:
+                why = ": the player has no Health behaviour" if dev_tools_allowed(self.window) else ""
+                hud.enqueue_toast(f"It has no effect{why}", seconds=2.0)
+            return
+        if health.heal(heal) == 0:  # (Health's answer; a game's own behaviour may return nothing: used)
+            if hud is not None and getattr(health, "hp", 0) > 0:
+                hud.enqueue_toast("Health is already full", seconds=2.0)
+            return
+        if hasattr(self.window, "audio"):
+            self.window.audio.play_sound("assets/sounds/ui_click.wav")  # Should be potion sound
 
-        if "heal" in effects:
-            # Find player
-            player = self.window.find_sprite_by_name("Player")
-            if player:
-                # Find health behaviour
-                behaviours = getattr(player, "mesh_behaviours_runtime", [])
-                for b in behaviours:
-                    if hasattr(b, "heal"):
-                        heal_amount = float(effects["heal"])
-                        b.heal(heal_amount)
-                        used = True
-                        if hasattr(self.window, "audio"):
-                            self.window.audio.play_sound("assets/sounds/ui_click.wav") # Should be potion sound
-                        break
+        # Remove 1 from inventory
+        game_state = self.window.game_state
+        inventory_state = getattr(game_state, "values", {}).get("inventory", {})
+        inventory = Inventory(inventory_state)
+        inventory.remove_item(item_id, 1)
 
-        if used:
-            # Remove 1 from inventory
-            game_state = self.window.game_state
-            inventory_state = getattr(game_state, "values", {}).get("inventory", {})
-            inventory = Inventory(inventory_state)
-            inventory.remove_item(item_id, 1)
-
-            # Adjust selection if list shrinks
-            new_items = list(inventory.list_items())
-            if self.selected_index >= len(new_items):
-                self.selected_index = max(0, len(new_items) - 1)
+        # Adjust selection if list shrinks
+        new_items = list(inventory.list_items())
+        if self.selected_index >= len(new_items):
+            self.selected_index = max(0, len(new_items) - 1)
 
     def _equip_selected_item(self, items: list[tuple[str, int]]) -> None:
         """Attempt to equip the selected item if it's equippable."""
