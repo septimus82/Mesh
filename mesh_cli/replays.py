@@ -259,6 +259,9 @@ def _handle_replays_run(args: argparse.Namespace) -> int:
         elif not ok:  # (quiet still says which cases failed and why: CI's log showed only "exit 1", #649)
             print(_format_suite_report_text({**report, "cases": [c for c in case_reports if not c.get("ok")]}), end="")
 
+        if budget_failed and _platform_name() != "linux":  # (stderr: --json owns stdout)
+            print("[Mesh][Replays] The limits are measured for Linux CI, so a healthy computer can go over them; "
+                  "--budgets-only-on linux leaves them out here.", file=sys.stderr)
         return 0 if ok else 1
     except ValueError as exc:
         print(f"[Mesh][Replays] ERROR: {exc}")

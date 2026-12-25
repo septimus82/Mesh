@@ -346,6 +346,34 @@ def test_cli_replays_run_budget_fail_is_actionable(tmp_path: Path, monkeypatch) 
     assert "tick_ms_max" in metrics
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize(("platform", "total_ms", "budgets_only_on", "rc", "says"), [
+    ("windows", 120.0, "all", 1, True),
+    ("other", 120.0, "all", 1, True),
+    ("linux", 120.0, "all", 1, False),  # where the limits come from: over them is a finding
+    ("windows", 50.0, "all", 0, False),
+    ("windows", 120.0, "linux", 0, False),  # the command the line names: it passes
+])
+def test_over_the_limits_outside_linux_says_where_they_come_from(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    platform: str, total_ms: float, budgets_only_on: str, rc: int, says: bool,
+) -> None:
+    suite, out_dir = tmp_path / "suite.json", tmp_path / "out"
+    _write_suite(suite, golden=tmp_path / "ep01_golden.json", budgets={"max_total_ms": 100.0})
+    monkeypatch.setattr("mesh_cli.replays.episode_commands.handle", _fake_episode_handle_factory(
+        total_ms=total_ms, tick_ms_p95=12.0, tick_ms_max=22.0, tick_ms_list=[3.0, 22.0]))
+    assert _bootstrap_golden(suite, out_dir, reason="limits hint") == 0
+    capsys.readouterr()
+
+    monkeypatch.setattr(replays_module, "_platform_name", lambda: platform)
+    assert mesh_cli.main(["replays", "run", "--suite", str(suite), "--out-dir", str(out_dir), "--budgets-only-on",
+                          budgets_only_on, "--json"]) == rc
+    out, err = capsys.readouterr()
+    json.loads(out)  # (--json: nothing else on stdout)
+    assert [line for line in err.splitlines() if "measured for Linux CI" in line and "--budgets-only-on linux" in line] == (
+        [err.splitlines()[-1]] if says else [])
+
+
 def test_cli_replays_run_budget_skipped_when_selector_disables_enforcement(tmp_path: Path, monkeypatch) -> None:
     suite = tmp_path / "suite.json"
     golden = tmp_path / "ep01_golden.json"

@@ -11,7 +11,8 @@ python -m mesh_cli replays run --suite replays/suite.json --out-dir artifacts/re
 Options:
 
 - `--budgets-only-on all|linux|windows|none`: enforce case budgets only on selected platform kind (default `all`). CI passes `linux`, where
-  the limits were set; with `all`, a Windows PC may break the campaigns' p95 or slowest-step limit with nothing wrong.
+  the limits were set; with `all`, a Windows PC may break the campaigns' p95 or slowest-step limit with nothing wrong;
+  the run then says so and names this option.
 - `--json`: print `suite_report.json` payload to stdout.
 - `--quiet`: suppress normal text output.
 
