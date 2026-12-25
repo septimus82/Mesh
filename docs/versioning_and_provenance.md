@@ -125,7 +125,7 @@ One line for a bug report, the same as at the top of `mesh_cli doctor` and in a
 game's or Studio's log (`engine.version_info.about_line`):
 
 ```
-Mesh Engine 0.5.0, commit a1b2c3d4e5f6 (uncommitted changes: no), Python 3.13.3, arcade 3.3.3, pyglet 2.1.11, Windows 11 (10.0.26300)
+Mesh Engine 0.6.0, commit a1b2c3d4e5f6 (uncommitted changes: no), Python 3.13.3, arcade 3.3.3, pyglet 2.1.11, Windows 11 (10.0.26300)
 ```
 
 ### `mesh_cli version`
@@ -149,7 +149,7 @@ With `--json`:
 
 ### `mesh_cli version bump`
 
-Safely bump semantic version in the canonical version file:
+Safely bump semantic version in the canonical version file and `pyproject.toml`:
 
 ```bash
 python -m mesh_cli version bump patch

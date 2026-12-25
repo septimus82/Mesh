@@ -38,7 +38,7 @@ from mesh_cli.release_notes import (
     generate_release_notes,
     release_notes_to_dict,
 )
-from mesh_cli.version_bump import BumpKind, bump_semver, bump_version_file
+from mesh_cli.version_bump import BumpKind, bump_semver, bump_version_file, version_files
 
 from . import release_promote_packaging as _release_promote_packaging
 from . import release_promote_reporting as _release_promote_reporting
@@ -368,8 +368,7 @@ def _handle_rc(args: argparse.Namespace) -> int:
     original_version = get_tool_version()
     version = requested_version or original_version
     bump_payload: dict[str, Any] | None = None
-    version_snapshot_bytes: bytes | None = None
-    version_file_path: Path | None = None
+    version_snapshot: dict[Path, bytes] = {}
     version_written = False
     rollback_applied = False
 
@@ -381,11 +380,8 @@ def _handle_rc(args: argparse.Namespace) -> int:
             return 1
         version = bumped
         if not dry_run and not no_write_version:
-            from engine.version_info import get_version_file_path
-
-            version_file_path = get_version_file_path()
             try:
-                version_snapshot_bytes = version_file_path.read_bytes()
+                version_snapshot = {path: path.read_bytes() for path in version_files()}
             except OSError as exc:
                 print(f"[Mesh][Release-RC] ERROR: cannot snapshot version file: {exc}")
                 return 1
@@ -450,10 +446,9 @@ def _handle_rc(args: argparse.Namespace) -> int:
             return
         if no_rollback:
             return
-        if version_file_path is None or version_snapshot_bytes is None:
-            return
         try:
-            version_file_path.write_bytes(version_snapshot_bytes)
+            for path, content in version_snapshot.items():
+                path.write_bytes(content)
             rollback_applied = True
             _set_rc_version_bump_rolled_back(report, True)
         except OSError as exc:
@@ -927,7 +922,6 @@ def _handle_ship(args: argparse.Namespace) -> int:
         run_content_audit,
     )
     from engine.repo_root import get_repo_root
-    from engine.version_info import get_version_file_path
     from mesh_cli.bundle_verify import (
         DEFAULT_EXCLUDE_RULES,
         VerifyOptions,
@@ -967,31 +961,30 @@ def _handle_ship(args: argparse.Namespace) -> int:
         final_zip=final_zip,
     )
 
-    version_snapshot: bytes | None = None
-    version_file_path: Path | None = None
+    version_snapshot: dict[Path, bytes] = {}
     rollback_attempted = False
 
     if bump_kind is not None and not dry_run:
-        version_file_path = get_version_file_path()
         try:
-            version_snapshot = version_file_path.read_bytes()
+            version_snapshot = {path: path.read_bytes() for path in version_files()}
         except OSError as exc:
             print(f"[Mesh][Release-Ship] ERROR: cannot snapshot version file: {exc}")
             return 1
 
     def _rollback_if_needed() -> None:
         nonlocal rollback_attempted
-        if rollback_attempted or version_snapshot is None or version_file_path is None:
+        if rollback_attempted or not version_snapshot:
             return
         try:
-            current = version_file_path.read_bytes()
+            current = {path: path.read_bytes() for path in version_snapshot}
         except OSError:
             _log_swallow("RELS-008", "version snapshot read")
             return
         if current == version_snapshot:
             return
         try:
-            version_file_path.write_bytes(version_snapshot)
+            for path, content in version_snapshot.items():
+                path.write_bytes(content)
             rollback_attempted = True
             report["rollback_applied"] = True
         except OSError as exc:

@@ -38,7 +38,17 @@ def bump_semver(version: str, kind: BumpKind) -> str:
     raise ValueError(f"Unsupported bump kind '{kind}'. Expected patch, minor, or major.")
 
 
-def apply_version_update(path: Path, old_v: str, new_v: str) -> None:
+def version_files() -> tuple[Path, ...]:
+    """The files that state Mesh's version: engine/version.py, and the pyproject.toml beside the engine's folder when it
+    is Mesh's own (an installed Mesh has none, and a game with a copy of the engine has its own)."""
+    version_path = get_version_file_path()
+    pyproject = version_path.parent.parent / "pyproject.toml"
+    if pyproject.is_file() and re.search(r'^name\s*=\s*"mesh-engine"', pyproject.read_text(encoding="utf-8"), re.MULTILINE):
+        return version_path, pyproject
+    return (version_path,)
+
+
+def _version_update_texts(path: Path, old_v: str, new_v: str) -> tuple[str, str]:
     try:
         original = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -55,7 +65,11 @@ def apply_version_update(path: Path, old_v: str, new_v: str) -> None:
             f"Cannot update version: literal {old_literal} appears {occurrences} times in '{path.as_posix()}'."
         )
 
-    updated = original.replace(old_literal, f'"{new_v}"', 1)
+    return original, original.replace(old_literal, f'"{new_v}"', 1)
+
+
+def apply_version_update(path: Path, old_v: str, new_v: str) -> None:
+    _original, updated = _version_update_texts(path, old_v, new_v)
     try:
         path.write_text(updated, encoding="utf-8")
     except OSError as exc:
@@ -78,7 +92,11 @@ def bump_version_file(*, kind: BumpKind, path: Path | None = None, dry_run: bool
     parse_semver(old_version)  # validates current format
     new_version = bump_semver(old_version, kind)
     if not dry_run:
+        others = {p: _update_pyproject_project_version_text(p.read_text(encoding="utf-8"), new_version)[0]
+                  for p in (version_files()[1:] if path is None else ())}  # (before a write: a bad one changes nothing)
         apply_version_update(version_path, old_version, new_version)
+        for other, text in others.items():
+            other.write_text(text, encoding="utf-8")
     return {
         "old": old_version,
         "new": new_version,
@@ -190,6 +208,7 @@ def _handle_version_bump(args: argparse.Namespace) -> int:
     repo_root = _repo_root_from_module()
     pyproject_path = repo_root / "pyproject.toml"
     public_api_path = repo_root / "engine" / "public_api" / "version.py"
+    engine_path = repo_root / "engine" / "version.py"
 
     try:
         pyproject_before = pyproject_path.read_text(encoding="utf-8")
@@ -199,6 +218,9 @@ def _handle_version_bump(args: argparse.Namespace) -> int:
 
     try:
         pyproject_after, old_pkg_version = _update_pyproject_project_version_text(pyproject_before, target_version)
+        old_engine_version = read_tool_version(engine_path)
+        engine_texts = (_version_update_texts(engine_path, old_engine_version, target_version)
+                        if engine_path.is_file() else None)
     except ValueError as exc:
         print(f"[Mesh][VersionBump] ERROR: {exc}")
         return 2
@@ -224,6 +246,8 @@ def _handle_version_bump(args: argparse.Namespace) -> int:
 
     if dry_run:
         print(_unified_diff(pyproject_path, pyproject_before, pyproject_after))
+        if engine_texts is not None:
+            print(_unified_diff(engine_path, *engine_texts))
         if public_before is not None and public_after is not None:
             print(_unified_diff(public_api_path, public_before, public_after))
         return 0
@@ -234,6 +258,14 @@ def _handle_version_bump(args: argparse.Namespace) -> int:
         print(f"[Mesh][VersionBump] ERROR: cannot write {pyproject_path.as_posix()}: {exc}")
         return 2
     _print_changed_line(pyproject_path, "[project].version", old_pkg_version, target_version)
+
+    if engine_texts is not None:
+        try:
+            apply_version_update(engine_path, old_engine_version, target_version)
+        except ValueError as exc:
+            print(f"[Mesh][VersionBump] ERROR: {exc}")
+            return 2
+        _print_changed_line(engine_path, "ENGINE_VERSION", old_engine_version, target_version)
 
     if public_before is not None and public_after is not None and public_api_semver is not None:
         try:
