@@ -14,8 +14,8 @@ name: Extended acceptance
 #     new-releases run (new_releases.yml). GitHub runs schedules only from the default branch;
 #   - on demand (workflow_dispatch: Actions > Extended acceptance > Run workflow, e.g. before a release);
 #   - on a pull request that changes the test-selection policy itself.
-# Every trigger runs the same lanes with the same selection. Windows' gpu lane, the longest job (~35 min), runs as two
-# shard jobs of whole modules (#422 F13: `python -m tooling.test_tiers --shard K/2 gpu`, tooling/ci_shards.py's gpu
+# Every trigger runs the same lanes with the same selection. Windows' gpu lane, the longest job, runs as four
+# shard jobs of whole modules (#422 F13: `python -m tooling.test_tiers --shard K/4 gpu`, tooling/ci_shards.py's gpu
 # plan), each on its own runner with its own GL context, and `gpu (windows-latest, py3.11)` is their fan-in. Linux's gpu
 # lane (~20-33 min) is split the same way since #422 CI-422B, by Linux's own measured plan (`--shard-plan gpu-linux`),
 # and `gpu (ubuntu-latest, py3.11)`, the name the unsharded lane had, is now its fan-in.
@@ -65,16 +65,17 @@ jobs:
       fail-fast: false
       matrix:
         # Each OS x lane, as before, except the gpu lanes: shards of whole modules, whose fan-in below keeps the
-        # lane's name, `gpu (<os>, py3.11)`. Linux's two split by Linux's own plan (plan: gpu-linux); Windows' three
-        # (S1 5.9) by the lane's (gpu, the default). Each count is its plan's (tooling/ci_shards.py PLAN_SHARDS).
+        # lane's name, `gpu (<os>, py3.11)`. Linux's two split by Linux's own plan (plan: gpu-linux); Windows' four
+        # by the lane's (gpu, the default). Each count is its plan's (tooling/ci_shards.py PLAN_SHARDS).
         include:
           - { os: ubuntu-latest, lane: extended }
           - { os: windows-latest, lane: extended }
           - { os: ubuntu-latest, lane: gpu, shard: "1/2", shard_index: 1, plan: gpu-linux }
           - { os: ubuntu-latest, lane: gpu, shard: "2/2", shard_index: 2, plan: gpu-linux }
-          - { os: windows-latest, lane: gpu, shard: "1/3", shard_index: 1 }
-          - { os: windows-latest, lane: gpu, shard: "2/3", shard_index: 2 }
-          - { os: windows-latest, lane: gpu, shard: "3/3", shard_index: 3 }
+          - { os: windows-latest, lane: gpu, shard: "1/4", shard_index: 1 }
+          - { os: windows-latest, lane: gpu, shard: "2/4", shard_index: 2 }
+          - { os: windows-latest, lane: gpu, shard: "3/4", shard_index: 3 }
+          - { os: windows-latest, lane: gpu, shard: "4/4", shard_index: 4 }
 
     defaults:
       run:
@@ -174,7 +175,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, plan: gpu, shards: 3 }
+          - { os: windows-latest, plan: gpu, shards: 4 }
           - { os: ubuntu-latest, plan: gpu-linux, shards: 2 }
     steps:
       - name: Checkout
@@ -212,9 +213,9 @@ jobs:
   default:
     # The default suite on the Python most people start Mesh with (TD5 C1): `Mesh Engine.bat` picks 3.13 first, and CI
     # runs 3.11. Windows only, with ci.yml's Windows shards (plan default-windows); the MCP SDK is installed too.
-    # A run by hand leaves it out unless asked: every PR gets one of those, and three more jobs in each would keep the
+    # A run by hand leaves it out unless asked: every PR gets one of those, and four more jobs in each would keep the
     # slowest tenth of CI results waiting about 25 minutes longer (a queue model over 12 days of runs).
-    name: default (${{ matrix.os }}, py${{ matrix.python }}, shard ${{ matrix.shard }}/3)
+    name: default (${{ matrix.os }}, py${{ matrix.python }}, shard ${{ matrix.shard }}/4)
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.python313 }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -223,7 +224,7 @@ jobs:
       matrix:
         os: [windows-latest]
         python: ["3.13"]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         shell: pwsh
@@ -252,7 +253,7 @@ jobs:
 
       - name: Run pytest (one shard)
         run: |
-          python -m pytest -q -p no:cacheprovider -p tooling.ci_shards_plugin --mesh-shard ${{ matrix.shard }}/3 --mesh-shard-plan default-windows --mesh-shard-record artifacts/shards/shard-${{ matrix.shard }}.json --junitxml=artifacts/shards/junit-${{ matrix.shard }}.xml
+          python -m pytest -q -p no:cacheprovider -p tooling.ci_shards_plugin --mesh-shard ${{ matrix.shard }}/4 --mesh-shard-plan default-windows --mesh-shard-record artifacts/shards/shard-${{ matrix.shard }}.json --junitxml=artifacts/shards/junit-${{ matrix.shard }}.xml
 
       - name: Upload the shard's record
         if: always()
@@ -291,7 +292,7 @@ jobs:
           NEEDS_RESULTS: ${{ toJSON(needs.*.result) }}  # (the engine's word when the jobs list lags)
         run: |
           name="default (${{ matrix.os }}, py${{ matrix.python }}"
-          python3 tooling/ci_require_jobs.py --name "$name)" --job "$name, shard 1/3)" --job "$name, shard 2/3)" --job "$name, shard 3/3)"
+          python3 tooling/ci_require_jobs.py --name "$name)" --job "$name, shard 1/4)" --job "$name, shard 2/4)" --job "$name, shard 3/4)" --job "$name, shard 4/4)"
 
       - name: Download the shards' records
         if: always()
@@ -303,7 +304,7 @@ jobs:
 
       - name: The shards together ran the whole suite, each test once
         if: always()  # (also when the download failed: then it refuses, red)
-        run: python3 tooling/ci_shards.py check shard-records --plan default-windows --shards 3 --min-selected 17400 --commit "${{ github.sha }}"
+        run: python3 tooling/ci_shards.py check shard-records --plan default-windows --shards 4 --min-selected 17400 --commit "${{ github.sha }}"
 
   quarantine:
     # D10 (S1 5.3): the tests in tests/baselines/quarantine.txt, which every required lane deselects (tests/conftest.py),

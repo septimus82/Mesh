@@ -193,7 +193,6 @@ def _author(root: Path) -> dict[str, Any]:
     changes += [
         {"op": "link_rooms", "key_a": "start", "at_a": [80, 440], "key_b": shed, "at_b": [320, 240]},
         {"op": "add_behaviour", "room": "start", "entity_id": "Player", "behaviour": "Combat"},
-        {"op": "add_behaviour", "room": "start", "entity_id": "Player", "behaviour": "Health"},  # (its stats: #651)
     ]
     plan = root.parent / "changes.json"
     plan.write_text(json.dumps(changes), encoding="utf-8")

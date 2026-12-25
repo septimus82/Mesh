@@ -169,12 +169,15 @@ def test_bind_with_no_config_path_writes_nothing(tmp_path: Path, monkeypatch: py
 
 def test_a_window_whose_hold_is_on_its_studio_writes_under_that_hold(tmp_path: Path) -> None:
     """``open_studio`` keeps the hold it took on ``Studio.ownership`` (not ``window.project_ownership``): the console
-    writes under it, never refused as another owner's."""
+    writes under it, never refused as another owner's. (A write of a file of the project by the console's `scene save` is
+    refused there since #1054: Mesh Studio has the project's rooms open, and a debug save never writes behind it. TD3-era
+    test, changed by the master's ruling of 2026-12-25; the hold checks below are unchanged.)"""
     root = _project(tmp_path)
     with po.acquire(root, po.STUDIO) as held:
         window = _window(studio=types.SimpleNamespace(ownership=held))
         controller, said = _controller(window)
         handle_save_scene(controller, [str(root / "scenes" / "a.json")])
-        assert (root / "scenes" / "a.json").is_file(), said
+        # (the console's save writes no file of a project Mesh Studio has open: it says so and writes nothing)
+        assert not (root / "scenes" / "a.json").exists() and any("Mesh Studio" in line for line in said), said
         assert persist_scene_payload(str(root / "scenes" / "b.json"), dict(SCENE), held=po.held_by(window)).ok
         assert po.held_by(window) is held

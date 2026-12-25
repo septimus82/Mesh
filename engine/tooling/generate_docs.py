@@ -189,7 +189,7 @@ def _write_input_doc(path: Path, bindings: dict[str, dict[str, Any]]) -> None:
             "capture mode first, then opens the pause menu.",
             "",
             "Which launches have them: a game as players run it (`main.py`, an export) has only the `F3` debug HUD. "
-            "`mesh play` also has debug mode and, in it, the command palette and the paint and capture modes (`F2`, "
+            "`mesh play` and a Mesh Studio play-test also have debug mode and, in it, the command palette and the paint and capture modes (`F2`, "
             "`F11`, `Home`). `F4` works only where the window has the legacy editor: `mesh edit` on a project without a "
             "world, or any launch with `MESH_LEGACY_EDITOR=1` set before it starts. Elsewhere there is no such editor "
             "and `F4` does nothing.",

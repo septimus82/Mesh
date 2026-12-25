@@ -14,9 +14,8 @@ Save/restore:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
-from ..event_config import EventConfigError, validate_event_type
 from ..event_emit import emit_gameplay_event
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -312,109 +311,3 @@ class QuestHookBehaviour(Behaviour):
             "event_count": self._event_count,
             "listening_to": list(self.listen_events),
         }
-
-
-def validate_quest_hook_config(
-    config: Dict[str, Any],
-    *,
-    entity_id: str = "",
-) -> List[EventConfigError]:
-    """Validate QuestHook configuration.
-    
-    Args:
-        config: Configuration dictionary.
-        entity_id: Entity ID for error reporting.
-        
-    Returns:
-        List of validation errors.
-    """
-    errors: List[EventConfigError] = []
-    behaviour_name = "QuestHook"
-
-    # Validate quest_id
-    quest_id = config.get("quest_id", "")
-    if not quest_id or not str(quest_id).strip():
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="quest_id",
-            message="quest_id is required",
-        ))
-
-    # Validate listen_events
-    listen_events = config.get("listen_events", [])
-    if isinstance(listen_events, str):
-        listen_events = [listen_events]
-    if not isinstance(listen_events, list):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="listen_events",
-            message=f"listen_events must be a list, got {type(listen_events).__name__}",
-        ))
-    elif not listen_events:
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="listen_events",
-            message="listen_events must not be empty",
-        ))
-    else:
-        for i, evt in enumerate(listen_events):
-            if evt:
-                errors.extend(validate_event_type(
-                    str(evt),
-                    entity_id=entity_id,
-                    behaviour_name=behaviour_name,
-                    config_path=f"listen_events[{i}]",
-                ))
-
-    # Validate target_count
-    target_count = config.get("target_count", 1)
-    try:
-        target_count = int(target_count)
-        if target_count == 0:
-            errors.append(EventConfigError(
-                entity_id=entity_id,
-                behaviour_name=behaviour_name,
-                config_path="target_count",
-                message="target_count cannot be 0 (use -1 for no limit)",
-            ))
-    except (TypeError, ValueError):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="target_count",
-            message=f"target_count must be an integer, got {type(target_count).__name__}",
-        ))
-
-    # Validate increment
-    increment = config.get("increment", 1)
-    try:
-        increment = int(increment)
-        if increment == 0:
-            errors.append(EventConfigError(
-                entity_id=entity_id,
-                behaviour_name=behaviour_name,
-                config_path="increment",
-                message="increment cannot be 0",
-            ))
-    except (TypeError, ValueError):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="increment",
-            message=f"increment must be an integer, got {type(increment).__name__}",
-        ))
-
-    # Validate event_filter
-    event_filter = config.get("event_filter", {})
-    if event_filter and not isinstance(event_filter, dict):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="event_filter",
-            message=f"event_filter must be a dict, got {type(event_filter).__name__}",
-        ))
-
-    return errors

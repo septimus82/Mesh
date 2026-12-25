@@ -55,6 +55,7 @@ def build() -> dict[str, str]:
     # The hub: the start room, its player given a sword (Combat), the map's edge walled.
     player = ops.shared_player_ids(hub)[0]
     hub = ops.expand_players(hub, shared)
+    hub = ops.remove_behaviour(hub, player, "Health")  # (a new project's player has it; online rooms run none)
     hub = ops.set_entity_fields(hub, player, x=128.0, y=256.0)
     hub = ops.add_behaviour(hub, player, "Combat")
     hub = ops.set_behaviour_param(hub, player, "Combat", "cooldown", 0.5)

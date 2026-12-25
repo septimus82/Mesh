@@ -51,8 +51,8 @@ if TYPE_CHECKING:
 
 
 def install_legacy_editor(window: "GameWindow") -> None:
-    """Make the editor (closed) as ``window.editor_controller``. In an editor launch this reopens the remembered room, so
-    engine.game calls it once the window has what a room load needs."""
+    """Make the editor (closed) as ``window.editor_controller``. In an editor launch that doesn't open Mesh Studio this reopens the remembered
+    room, so engine.game calls it once the window has what a room load needs."""
     window.editor_controller = EditorModeController(window)
 
 

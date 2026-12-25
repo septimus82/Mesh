@@ -47,6 +47,12 @@ ALLOWED: dict[str, str] = {
 REGENERATE = "MESH_WRITE_WINDOW_MANIFEST"
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _parsed_sources_end_with_the_module() -> Iterator[None]:
+    yield
+    scan._trees.cache_clear()  # (2.9 million objects, which every garbage collection after this file would walk)
+
+
 @pytest.fixture(scope="module")
 def real_window(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:
     """A real hidden GameWindow with a room and a player, a few frames in (as the evidence script checks it)."""

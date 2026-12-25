@@ -19,6 +19,7 @@ import ast
 import functools
 import re
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -70,6 +71,12 @@ def _trees() -> tuple[tuple[str, ast.AST], ...]:
         except SyntaxError:
             continue
     return tuple(out)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _parsed_sources_end_with_the_module() -> Iterator[None]:
+    yield
+    _trees.cache_clear()  # (3.5 million objects, which every garbage collection after this file would walk)
 
 
 def _is_window(node: ast.AST, aliases: frozenset[str] = frozenset()) -> bool:

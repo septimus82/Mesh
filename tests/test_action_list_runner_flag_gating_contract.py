@@ -1,11 +1,11 @@
-"""Contract tests for ActionListRunner flag gating and validation."""
+"""Contract tests for ActionListRunner flag gating."""
 
 from __future__ import annotations
 
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from engine.behaviours.action_list_runner import ActionListRunnerBehaviour, validate_action_list_runner_config
+from engine.behaviours.action_list_runner import ActionListRunnerBehaviour
 from engine.game_state_controller import GameState
 from tests._event_log import EventLog
 
@@ -186,35 +186,3 @@ def test_save_restore_mid_state_does_not_bypass_gating() -> None:
     restored.update(0.6)
     assert any(e.event_type == "second" for e in new_window.event_bus.peek())
     assert restored.handle_event("trigger", {}) is False
-
-
-def test_validate_flag_lists_require_list_type_and_format() -> None:
-    config = {
-        "listen_events": ["on_trigger"],
-        "actions": [{"type": "emit_event", "event_type": "ok"}],
-        "require_flags": "not_a_list",
-    }
-    errors = validate_action_list_runner_config(config, entity_id="entity_1")
-    assert any(e.config_path == "require_flags" for e in errors)
-    assert any(e.hint for e in errors if e.config_path == "require_flags")
-
-    config = {
-        "listen_events": ["on_trigger"],
-        "actions": [{"type": "emit_event", "event_type": "ok"}],
-        "require_flags": ["Bad Flag"],
-    }
-    errors = validate_action_list_runner_config(config, entity_id="entity_1")
-    assert any(e.config_path == "require_flags[0]" for e in errors)
-    assert any("pattern" in e.message for e in errors if e.config_path == "require_flags[0]")
-
-
-def test_validate_flag_list_duplicates_deterministic() -> None:
-    config = {
-        "listen_events": ["on_trigger"],
-        "actions": [{"type": "emit_event", "event_type": "ok"}],
-        "require_flags": ["alpha", "beta", "alpha", "beta"],
-    }
-    errors = validate_action_list_runner_config(config, entity_id="entity_1")
-    dup_errors = [e for e in errors if e.config_path == "require_flags" and "duplicate" in e.message]
-    assert dup_errors
-    assert dup_errors[0].hint.startswith("Deduplicate to:")

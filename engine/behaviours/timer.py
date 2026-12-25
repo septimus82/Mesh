@@ -13,9 +13,8 @@ Save/restore:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, List
+from typing import TYPE_CHECKING, Any, Dict
 
-from ..event_config import EventConfigError, validate_event_type
 from ..event_emit import emit_gameplay_event
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -253,71 +252,3 @@ class TimerBehaviour(Behaviour):
             "repeat": self.repeat,
             "repeat_count": self.repeat_count,
         }
-
-
-def validate_timer_config(
-    config: Dict[str, Any],
-    *,
-    entity_id: str = "",
-) -> List[EventConfigError]:
-    """Validate Timer configuration.
-    
-    Args:
-        config: Configuration dictionary.
-        entity_id: Entity ID for error reporting.
-        
-    Returns:
-        List of validation errors.
-    """
-    errors: List[EventConfigError] = []
-    behaviour_name = "Timer"
-
-    # Validate duration
-    duration = config.get("duration", 1.0)
-    try:
-        duration = float(duration)
-        if duration <= 0:
-            errors.append(EventConfigError(
-                entity_id=entity_id,
-                behaviour_name=behaviour_name,
-                config_path="duration",
-                message="duration must be positive",
-            ))
-    except (TypeError, ValueError):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="duration",
-            message=f"duration must be a number, got {type(duration).__name__}",
-        ))
-
-    # Validate repeat_count
-    repeat_count = config.get("repeat_count", -1)
-    try:
-        repeat_count = int(repeat_count)
-        if repeat_count < -1:
-            errors.append(EventConfigError(
-                entity_id=entity_id,
-                behaviour_name=behaviour_name,
-                config_path="repeat_count",
-                message="repeat_count must be >= -1",
-            ))
-    except (TypeError, ValueError):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="repeat_count",
-            message=f"repeat_count must be an integer, got {type(repeat_count).__name__}",
-        ))
-
-    # Validate timer_event
-    timer_event = config.get("timer_event", "on_timer")
-    if timer_event:
-        errors.extend(validate_event_type(
-            timer_event,
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="timer_event",
-        ))
-
-    return errors
