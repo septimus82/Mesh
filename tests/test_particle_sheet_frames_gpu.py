@@ -61,13 +61,14 @@ def sheet(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-def _manager(window: Any, batching: bool) -> Any:
+def _manager(window: Any, batching: bool) -> Any:  # (``manager.window`` is the game: its pictures are the asset manager's)
     """The game's particle manager, drawing into the hidden window by itself or through the game's render queue."""
+    from engine.assets import AssetManager
     from engine.particles import ParticleManager
     from engine.render_queue import SpriteRenderQueue
     from engine.render_queue_arcade import ArcadeSpriteBatcher
 
-    game = SimpleNamespace(ctx=window.ctx, render_batching_enabled=batching)
+    game = SimpleNamespace(ctx=window.ctx, render_batching_enabled=batching, assets=AssetManager())
     game.render_queue = SpriteRenderQueue(ArcadeSpriteBatcher(game))
     game.particle_manager = ParticleManager(game)
     return game.particle_manager
@@ -125,6 +126,44 @@ def test_an_animated_particle_steps_through_the_sheets_frames(window: Any, sheet
 
 
 @pytest.mark.parametrize("batching", [False, True], ids=["plain", "batched"])
+def test_all_the_frames_of_a_sheet_take_one_read_of_the_file(window: Any, sheet: Path, batching: bool,
+                                                             monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each frame's first showing read and decoded the whole sheet again: a stutter with a big one. A hot reload's
+    clearing lets go of the picture and its pieces, so the changed file is read."""
+    from PIL import Image
+
+    arcade, read, reads = optional_arcade.arcade, optional_arcade.arcade.load_texture, []
+    monkeypatch.setattr(arcade, "load_texture", lambda path, **how: reads.append(Path(path).name) or read(path, **how))
+    own = sheet.with_name(f"own_{batching}.png")
+    own.write_bytes(sheet.read_bytes())
+    manager = _manager(window, batching)
+    frames = list(range(COLS * ROWS))
+    _emit(manager, own, anim_frames=frames, anim_fps=10.0, frame_size=[CELL, CELL], grid_cols=COLS)
+    manager.update(0.05)
+    for frame in (*frames, *frames):
+        assert _seen(window, manager.draw) == _frame(frame)
+        manager.update(0.1)
+    assert reads == [own.name]
+
+    Image.new("RGBA", (COLS * CELL, ROWS * CELL), (9, 8, 7, 255)).save(own)
+    manager.window.assets.clear()
+    manager.clear_render_cache()
+    manager.update(0.1)
+    assert _seen(window, manager.draw) == ((9, 8, 7),) * 4
+    assert reads == [own.name, own.name]
+
+
+def test_a_sheet_that_is_not_there_or_a_frame_outside_it_shows_the_white_dot(window: Any, sheet: Path) -> None:
+    for path, rect in ((sheet.with_name("gone.png"), [0, 0, 4, 4]), (sheet, [COLS * CELL, 0, CELL, CELL])):
+        manager = _manager(window, False)
+        _emit(manager, path, rect=rect)
+        manager.update(1 / 60)
+        texture = manager.live()[0][1].texture
+        assert texture.size == (4, 4) and texture.image.getpixel((2, 2)) == (255, 255, 255, 255)
+        assert manager.sprite_load_failures == 1
+
+
+@pytest.mark.parametrize("batching", [False, True], ids=["plain", "batched"])
 def test_two_circles_that_differ_only_in_alpha_keep_their_own(window: Any, batching: bool) -> None:
     """Arcade names a circle's picture by its size and red, green and blue: the second one drawn showed the first's."""
     from engine.behaviours.particle_emitter import ParticleEmitter
@@ -143,13 +182,15 @@ def test_two_circles_that_differ_only_in_alpha_keep_their_own(window: Any, batch
 
 
 def test_the_render_queue_cuts_a_sheet_it_is_only_told_about(window: Any, sheet: Path) -> None:
-    """A command with a texture key and no texture: the batcher loads the picture itself."""
+    """A command with a texture key and no texture: the batcher gets the picture itself, with and without the game's
+    asset manager."""
+    from engine.assets import AssetManager
     from engine.render_queue import DrawSpriteCmd, SpriteDrawList
     from engine.render_queue_arcade import ArcadeSpriteBatcher
 
-    batcher = ArcadeSpriteBatcher(SimpleNamespace(ctx=window.ctx))
-    for frame in CORNERS.values():
+    batchers = [ArcadeSpriteBatcher(SimpleNamespace(ctx=window.ctx, assets=assets)) for assets in (None, AssetManager())]
+    for batcher, frame in ((batcher, frame) for batcher in batchers for frame in CORNERS.values()):
         cut = (frame % COLS * CELL, frame // COLS * CELL, CELL, CELL)
         command = DrawSpriteCmd(texture_key=("sprite", str(sheet), cut), texture=None, x=SIZE / 2, y=SIZE / 2,
                                 scale=SCALE, alpha=255, rotation=0.0, layer=0, blend_mode="normal", color=None)
-        assert _seen(window, lambda cmd=command: batcher.draw(SpriteDrawList(commands=[cmd]))) == _frame(frame)
+        assert _seen(window, lambda cmd=command, batcher=batcher: batcher.draw(SpriteDrawList(commands=[cmd]))) == _frame(frame)

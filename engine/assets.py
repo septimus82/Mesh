@@ -70,6 +70,15 @@ class AssetManager:
             self._textures[key] = texture
         return texture
 
+    def get_texture_piece(self, path: str, rect: tuple[int, int, int, int]) -> Optional[optional_arcade.arcade.Texture]:
+        """The piece ``rect`` (x, y, width, height, from the top left) of a picture, cut from the whole one kept here, so
+        however many pieces are asked for, the file is read once. None if it can't be read; ValueError for a piece that
+        isn't in the picture. The caller keeps the piece."""
+        whole = self.get_texture(path)
+        if whole is None or whole is self._placeholder:
+            return None
+        return whole.crop(*rect)
+
     def load_sprite_sheet(
         self,
         path: str,
