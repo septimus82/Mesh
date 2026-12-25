@@ -181,7 +181,7 @@ jobs:
 
       - name: Install dependencies (web smoke)
         run: |
-          python -m pip install -U pip
+          python -m pip install -U pip "setuptools; python_version < '3.12'"
           python -m pip install -e ".[dev]"
 
       - name: Build web target
@@ -906,7 +906,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install -U pip
+          python -m pip install -U pip "setuptools; python_version < '3.12'"
           python -m pip install -e ".[dev]"
 
       - name: Run one-command ship

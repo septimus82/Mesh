@@ -109,6 +109,14 @@ def test_a_difference_fails_where_the_workflow_installs_by_the_file_and_is_news_
         assert capsys.readouterr().out == ("- nobody-pins-this 1.0 (there: not listed)\n" if freeze else "- nothing\n")
 
 
+def test_every_job_that_upgrades_pip_takes_the_pinned_setuptools_too() -> None:
+    lines = re.findall(r"python -m pip install -U pip\b.*", "\n".join(_text(p.name) for p in sorted(WORKFLOWS.glob("*.yml"))))
+    pinned = ["python -m pip install -U pip \"setuptools; python_version < '3.12'\""] * 4  # web-smoke, ship and the two by hand
+    # Not the canary's two (what GitHub's Python brings, the newest Arcade), nor `installed` (the checkout stays uninstalled).
+    others = ["python -m pip install -U pip"] * 2 + ['python -m pip install -U pip "pytest>=8.0"']
+    assert sorted(lines) == sorted(pinned + others)
+
+
 def test_every_shared_set_up_and_every_mcp_install_is_checked_against_the_file() -> None:
     check = "run: python tooling/ci_pins_check.py\n"
     action = (REPO / ".github" / "actions" / "mesh-ci-setup" / "action.yml").read_text(encoding="utf-8")
@@ -121,6 +129,9 @@ def test_every_shared_set_up_and_every_mcp_install_is_checked_against_the_file()
         assert len(after) == 2, name
         assert "tooling/ci_pins_check.py" in after[1].split("      - name: ")[1], name
         assert (check in after[1]) is (name != WEEKLY)  # (there its output goes to the summary)
+        conditions = [re.findall(r"(?m)^        if: .*$", step) for step in
+                      (after[0].rsplit("      - name: ", 1)[1], after[1].split("      - name: ")[1])]
+        assert conditions[0] == conditions[1], f"{name}: the check runs exactly when the install does"
 
 
 def test_the_weekly_run_takes_the_newest_releases_and_can_fail() -> None:
