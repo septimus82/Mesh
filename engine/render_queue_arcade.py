@@ -205,10 +205,6 @@ class ArcadeSpriteBatcher:
                             texture = texture.crop(*rect)
                 except Exception:
                     texture = None
-            elif key[0] == "shape" and len(key) >= 3:
-                size = int(key[2])
-                color = key[3] if len(key) > 3 else optional_arcade.arcade.color.WHITE
-                texture = optional_arcade.arcade.make_circle_texture(size, color, name=f"mesh_circle_{size}_{tuple(color)}")  # (as particles.py)
 
         if texture is None:
             texture = optional_arcade.arcade.make_circle_texture(4, optional_arcade.arcade.color.WHITE)
