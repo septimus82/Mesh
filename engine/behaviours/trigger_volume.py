@@ -184,22 +184,6 @@ class TriggerVolumeBehaviour(Behaviour):
     def enabled(self, value: bool) -> None:
         self._enabled = bool(value)
 
-    def _get_volume_bounds(self) -> Tuple[float, float, float, float]:
-        """Get world-space bounds of the trigger volume."""
-        cx = float(self.entity.center_x)
-        cy = float(self.entity.center_y)
-
-        if self.volume_type == "polygon" and self._polygon:
-            # Use polygon bounding box
-            xs = [p[0] + cx for p in self._polygon]
-            ys = [p[1] + cy for p in self._polygon]
-            return (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
-
-        # Rectangle centered on entity
-        half_w = self.width / 2
-        half_h = self.height / 2
-        return (cx - half_w, cy - half_h, self.width, self.height)
-
     def _is_point_inside(self, px: float, py: float) -> bool:
         """Check if a point is inside the trigger volume."""
         cx = float(self.entity.center_x)

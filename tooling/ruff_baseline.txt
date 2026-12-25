@@ -49,9 +49,6 @@ engine/behaviours/quest_hook.py: W293 Blank line contains whitespace
 engine/behaviours/quest_hook.py: W293 Blank line contains whitespace
 engine/behaviours/quest_hook.py: W293 Blank line contains whitespace
 engine/behaviours/quest_hook.py: W293 Blank line contains whitespace
-engine/behaviours/quest_hook.py: W293 Blank line contains whitespace
-engine/behaviours/quest_hook.py: W293 Blank line contains whitespace
-engine/behaviours/quest_hook.py: W293 Blank line contains whitespace
 engine/behaviours/saveable.py: W293 Blank line contains whitespace
 engine/behaviours/saveable.py: W293 Blank line contains whitespace
 engine/behaviours/saveable.py: W293 Blank line contains whitespace

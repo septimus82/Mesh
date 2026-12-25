@@ -16,9 +16,6 @@ class SceneEntityStoreController:
         self._index_by_name: dict[str, Any] = {}
         self._op_seq: int = 0
 
-    def attach_controller(self, controller: Any) -> None:
-        self._controller = controller
-
     def _get_controller(self, controller: Any | None) -> Any | None:
         return controller or self._controller
 
