@@ -827,11 +827,13 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         env.time = float(value)
         env.room_epoch = env.time - room
 
-    def run(self) -> None:
-        """Start Arcade's main loop."""
+    def run(self, view: engine.optional_arcade.arcade.View | None = None) -> None:
+        """Start Arcade's main loop, on ``view`` if one is given (as ``arcade.Window.run`` does)."""
         logger.info("[Mesh][GameWindow] Starting Arcade loop...")
         from engine.startup_errors import game_loop_started  # noqa: PLC0415
 
+        if view is not None:
+            self.show_view(view)
         game_loop_started()  # (an error from now on is no startup failure: no box)
         try:
             engine.optional_arcade.arcade.run()
