@@ -45,7 +45,6 @@ def test_a_potion_from_the_bag_heals_and_the_save_keeps_it(tmp_path: Path) -> No
     plan.write_text(json.dumps([
         *place("Potion", 150, "PickupCollectible", {"item_id": "healing_potion", "item_amount": 4}, "@0"),
         *place("Thorns", 450, "DamageOnTouch", {"target_name": "Hero", "damage": 7, "once": True}, "@5"),
-        {"op": "add_behaviour", "room": "start", "entity_id": "Player", "behaviour": "Health"},
         {"op": "set_entity_fields", "room": "start", "entity_id": "Player", "fields": {"name": "Hero"}},
     ]), encoding="utf-8")
     code, out = _mesh("author", "apply", str(plan), "--project", str(root))

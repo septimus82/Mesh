@@ -42,8 +42,7 @@ def running(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RealGame]:
     project.save()
     (shared,) = project.shared_players(rooms[SWING])  # (one shared player in every room: Project.player)
     param = {"op": "set_behaviour_param", "entity_id": shared}
-    author(project, rooms[SWING], [{"op": "add_behaviour", "entity_id": shared, "behaviour": "Health"},
-                                   {**param, "behaviour": "Health", "param": "max_hp", "value": 100.0},
+    author(project, rooms[SWING], [{**param, "behaviour": "Health", "param": "max_hp", "value": 100.0},
                                    {**param, "behaviour": "Health", "param": "hp", "value": 100.0},
                                    {"op": "add_behaviour", "entity_id": shared, "behaviour": "AutoAttack"}])
     author(project, rooms[SWING], batch(place("Dummy", 200, 120, TARGET, tag="enemy", respawn=True),

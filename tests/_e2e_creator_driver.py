@@ -478,8 +478,47 @@ def potion_resume(p: Player) -> None:
     facts["used"] = [use_first_item(p) for _ in range(3)]
 
 
+def hp_overlaps(p: Player) -> list[str]:
+    """What the HUD drew (toasts, objective, counter) that overlaps its health bar, and the room name card if it does."""
+    p.draw()
+    window = p.window
+    drawn = window.player_hud.drawn
+    left, bottom, right, top = drawn["hp"][1:]
+    boxes = {k: v[1:] for k, v in drawn.items() if k != "hp"}
+    card = getattr(getattr(window, "room_name_card", None), "drawn", None)
+    if card:
+        boxes["room_name_card"] = card
+    return sorted(k for k, (a, b, c, d) in boxes.items() if a < right and c > left and b < top and d > bottom)
+
+
+def fresh_health(p: Player) -> None:
+    """A fresh game, no Health added by hand: its health at the start, a potion from the pickup, Thorns, the bag, a
+    defeat by Deadly (game over) and SPACE (retry)."""
+    facts["start"] = bag_state(p)
+    facts["overlaps"] = hp_overlaps(p)
+    p.approach("Potion")
+    p.press(K.E, 3)
+    facts["picked"] = bag_state(p)
+    thorns = p.named("Thorns")
+    facts["walks"] = [p.walk_to(thorns.center_x, thorns.center_y), p.walk_to(thorns.center_x, thorns.center_y - 80)]
+    facts["hurt"] = bag_state(p)
+    facts["used"] = use_first_item(p)
+    facts["overlaps_used"] = hp_overlaps(p)
+    deadly = p.named("Deadly")
+    facts["walks"].append(p.walk_to(deadly.center_x, deadly.center_y))
+    p.step(5)
+    window = p.window
+    facts["defeated"] = {"hero_gone": p.hero() is None, "game_over": bool(window.game_over),
+                         "screen": bool(window.game_over_screen.visible)}
+    p.press(K.SPACE, 30)
+    p.step(30)
+    facts["retried"] = {"game_over": bool(window.game_over), "screen": bool(window.game_over_screen.visible),
+                        **bag_state(p)}
+
+
 PLAYS = {"play": play, "resume": resume, "export_play": export_play, "export_resume": export_resume, "smoke": smoke,
-         "smoke_draw": smoke, "hd2d": hd2d, "potion": potion, "potion_resume": potion_resume}
+         "smoke_draw": smoke, "hd2d": hd2d, "potion": potion, "potion_resume": potion_resume,
+         "fresh_health": fresh_health}
 
 
 def drive(window: Any) -> None:
