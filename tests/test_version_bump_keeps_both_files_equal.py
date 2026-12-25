@@ -14,6 +14,7 @@ import mesh_cli
 from mesh_cli import version_bump
 
 pytestmark = pytest.mark.fast
+LINE_ENDS = pytest.mark.parametrize("line_end", [b"\n", b"\r\n"], ids=["LF", "CRLF"])
 
 
 @pytest.fixture
@@ -26,6 +27,17 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(version_bump, "_repo_root_from_module", lambda: tmp_path)
     monkeypatch.setattr(version_bump, "_run_cmd", lambda args, **_kw: subprocess.CompletedProcess(args, 0, "", ""))
     return tmp_path
+
+
+def _bytes(root: Path) -> list[bytes]:
+    return [(root / name).read_bytes() for name in ("engine/version.py", "pyproject.toml")]
+
+
+def _with_line_ends(root: Path, line_end: bytes) -> list[bytes]:
+    for name in ("engine/version.py", "pyproject.toml"):
+        path = root / name
+        path.write_bytes(line_end.join(path.read_bytes().splitlines()) + line_end)
+    return _bytes(root)
 
 
 def _stated(root: Path) -> tuple[str, ...]:
@@ -50,22 +62,42 @@ def test_a_pyproject_it_cannot_change_leaves_both_alone(checkout: Path) -> None:
     assert _stated(checkout) == ("1.2.3", "1.2.3")
 
 
+@LINE_ENDS
 @pytest.mark.parametrize(("argv", "locked", "code"), [
     (["version", "bump", "patch"], "pyproject.toml", 1),
     (["version-bump", "--to", "1.9.0"], "engine/version.py", 2),
 ])
 def test_a_second_file_it_cannot_write_puts_the_first_back(checkout: Path, monkeypatch: pytest.MonkeyPatch,
-                                                           argv: list[str], locked: str, code: int) -> None:
-    write = Path.write_text
+                                                           argv: list[str], locked: str, code: int,
+                                                           line_end: bytes) -> None:
+    """The disk is full after a part of the second file's new text: both files are as they were, byte for byte."""
+    before = _with_line_ends(checkout, line_end)
+    opened = Path.open
 
-    def refuses(self: Path, *args: Any, **kwargs: Any) -> int:
-        if self == checkout / locked:
-            raise PermissionError("locked")
-        return write(self, *args, **kwargs)
+    def fills_up(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        handle = opened(self, mode, *args, **kwargs)
+        if Path(locked).name in self.name and handle.writable():
+            write = handle.write
 
-    monkeypatch.setattr(Path, "write_text", refuses)
+            def part(text: str) -> int:
+                write(text[: len(text) // 3])
+                raise OSError(28, "No space left on device")
+
+            handle.write = part
+        return handle
+
+    monkeypatch.setattr(Path, "open", fills_up)
     assert mesh_cli.main(argv) == code
-    assert _stated(checkout) == ("1.2.3", "1.2.3")
+    assert _bytes(checkout) == before
+    assert not list(checkout.rglob("*.tmp"))
+
+
+@LINE_ENDS
+@pytest.mark.parametrize("argv", [["version", "bump", "minor"], ["version-bump", "--to", "1.3.0"]], ids=["bump", "to"])
+def test_each_file_keeps_its_line_ends(checkout: Path, argv: list[str], line_end: bytes) -> None:
+    before = _with_line_ends(checkout, line_end)
+    assert mesh_cli.main(argv) == 0
+    assert _bytes(checkout) == [text.replace(b"1.2.3", b"1.3.0") for text in before]
 
 
 def test_a_games_own_pyproject_beside_a_copied_engine_is_left_alone(checkout: Path) -> None:
@@ -74,8 +106,11 @@ def test_a_games_own_pyproject_beside_a_copied_engine_is_left_alone(checkout: Pa
     assert _stated(checkout) == ("1.2.4", "7.0.0")
 
 
+@LINE_ENDS
 @pytest.mark.parametrize("command", ["rc", "ship"])
-def test_a_failed_release_puts_both_back(checkout: Path, monkeypatch: pytest.MonkeyPatch, command: str) -> None:
+def test_a_failed_release_puts_both_back(checkout: Path, monkeypatch: pytest.MonkeyPatch, command: str,
+                                         line_end: bytes) -> None:
+    before = _with_line_ends(checkout, line_end)
     during: list[tuple[str, ...]] = []
 
     def fails(*_args: object, **_kwargs: object) -> int:
@@ -88,4 +123,4 @@ def test_a_failed_release_puts_both_back(checkout: Path, monkeypatch: pytest.Mon
     out = ["--out", str(checkout / "rc.zip")] if command == "rc" else ["--out-dir", str(checkout / "out")]
     assert mesh_cli.main(["release", command, "--bump", "patch", *out]) == 1
     assert during == [("1.2.4", "1.2.4")]
-    assert _stated(checkout) == ("1.2.3", "1.2.3")
+    assert _bytes(checkout) == before

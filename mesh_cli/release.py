@@ -448,7 +448,7 @@ def _handle_rc(args: argparse.Namespace) -> int:
             return
         try:
             for path, content in version_snapshot.items():
-                path.write_bytes(content)
+                write_text_atomic(path, content.decode("utf-8"))
             rollback_applied = True
             _set_rc_version_bump_rolled_back(report, True)
         except OSError as exc:
@@ -984,7 +984,7 @@ def _handle_ship(args: argparse.Namespace) -> int:
             return
         try:
             for path, content in version_snapshot.items():
-                path.write_bytes(content)
+                write_text_atomic(path, content.decode("utf-8"))
             rollback_attempted = True
             report["rollback_applied"] = True
         except OSError as exc:

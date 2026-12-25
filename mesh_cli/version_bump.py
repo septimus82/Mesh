@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Literal
 
+from engine.persistence_io import write_text_atomic
 from engine.version_info import get_version_file_path, read_tool_version
 
 BumpKind = Literal["patch", "minor", "major"]
@@ -38,6 +39,11 @@ def bump_semver(version: str, kind: BumpKind) -> str:
     raise ValueError(f"Unsupported bump kind '{kind}'. Expected patch, minor, or major.")
 
 
+def _read(path: Path) -> str:
+    """``path``'s text with its own line ends, which ``write_text_atomic`` keeps."""
+    return path.read_bytes().decode("utf-8")
+
+
 def version_files() -> tuple[Path, ...]:
     """The files that state Mesh's version: engine/version.py, and the pyproject.toml beside the engine's folder when it
     is Mesh's own (an installed Mesh has none, and a game with a copy of the engine has its own)."""
@@ -50,7 +56,7 @@ def version_files() -> tuple[Path, ...]:
 
 def _version_update_texts(path: Path, old_v: str, new_v: str) -> tuple[str, str]:
     try:
-        original = path.read_text(encoding="utf-8")
+        original = _read(path)
     except OSError as exc:
         raise ValueError(f"Cannot read version file '{path.as_posix()}': {exc}") from exc
 
@@ -71,7 +77,7 @@ def _version_update_texts(path: Path, old_v: str, new_v: str) -> tuple[str, str]
 def apply_version_update(path: Path, old_v: str, new_v: str) -> None:
     _original, updated = _version_update_texts(path, old_v, new_v)
     try:
-        path.write_text(updated, encoding="utf-8")
+        write_text_atomic(path, updated)
     except OSError as exc:
         raise ValueError(f"Cannot write version file '{path.as_posix()}': {exc}") from exc
 
@@ -92,12 +98,12 @@ def bump_version_file(*, kind: BumpKind, path: Path | None = None, dry_run: bool
     parse_semver(old_version)  # validates current format
     new_version = bump_semver(old_version, kind)
     if not dry_run:
-        others = {p: _update_pyproject_project_version_text(p.read_text(encoding="utf-8"), new_version)[0]
+        others = {p: _update_pyproject_project_version_text(_read(p), new_version)[0]
                   for p in (version_files()[1:] if path is None else ())}  # (before a write: a bad one changes nothing)
         apply_version_update(version_path, old_version, new_version)
         for other, text in others.items():
             try:
-                other.write_text(text, encoding="utf-8")
+                write_text_atomic(other, text)
             except OSError as exc:
                 apply_version_update(version_path, new_version, old_version)
                 raise ValueError(f"Cannot write '{other.as_posix()}': {exc}") from exc
@@ -215,7 +221,7 @@ def _handle_version_bump(args: argparse.Namespace) -> int:
     engine_path = repo_root / "engine" / "version.py"
 
     try:
-        pyproject_before = pyproject_path.read_text(encoding="utf-8")
+        pyproject_before = _read(pyproject_path)
     except OSError as exc:
         print(f"[Mesh][VersionBump] ERROR: cannot read {pyproject_path.as_posix()}: {exc}")
         return 2
@@ -236,7 +242,7 @@ def _handle_version_bump(args: argparse.Namespace) -> int:
     new_public_version = ""
     if public_api_semver is not None:
         try:
-            public_before = public_api_path.read_text(encoding="utf-8")
+            public_before = _read(public_api_path)
         except OSError as exc:
             print(f"[Mesh][VersionBump] ERROR: cannot read {public_api_path.as_posix()}: {exc}")
             return 2
@@ -257,7 +263,7 @@ def _handle_version_bump(args: argparse.Namespace) -> int:
         return 0
 
     try:
-        pyproject_path.write_text(pyproject_after, encoding="utf-8")
+        write_text_atomic(pyproject_path, pyproject_after)
     except OSError as exc:
         print(f"[Mesh][VersionBump] ERROR: cannot write {pyproject_path.as_posix()}: {exc}")
         return 2
@@ -267,14 +273,14 @@ def _handle_version_bump(args: argparse.Namespace) -> int:
         try:
             apply_version_update(engine_path, old_engine_version, target_version)
         except ValueError as exc:
-            pyproject_path.write_text(pyproject_before, encoding="utf-8")
+            write_text_atomic(pyproject_path, pyproject_before)
             print(f"[Mesh][VersionBump] ERROR: {exc}")
             return 2
         _print_changed_line(engine_path, "ENGINE_VERSION", old_engine_version, target_version)
 
     if public_before is not None and public_after is not None and public_api_semver is not None:
         try:
-            public_api_path.write_text(public_after, encoding="utf-8")
+            write_text_atomic(public_api_path, public_after)
         except OSError as exc:
             print(f"[Mesh][VersionBump] ERROR: cannot write {public_api_path.as_posix()}: {exc}")
             return 2
