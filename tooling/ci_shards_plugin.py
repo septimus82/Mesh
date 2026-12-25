@@ -10,11 +10,8 @@ finishes (``complete: true``, with pytest's exit status), so a shard stopped par
 
 from __future__ import annotations
 
-import gc
 import json
 import subprocess
-import time
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -118,32 +115,4 @@ def pytest_configure(config: pytest.Config) -> None:
     plan = str(config.getoption("--mesh-shard-plan"))
     if plan not in ci_shards.PLANS:
         raise pytest.UsageError(f"--mesh-shard-plan {plan}: expected one of {', '.join(sorted(ci_shards.PLANS))}")
-    plugin = _Shard(config, shard, shards, Path(record), plan)
-    config.pluginmanager.register(plugin, "mesh-shard")
-    config.pluginmanager.register(_HeapProbe(plugin.record), "mesh-heap-probe")
-
-
-class _HeapProbe:
-    """TRIAL, taken out again: the collector's time and the heap's size along the shard, into the record."""
-
-    def __init__(self, record: dict[str, Any]) -> None:
-        self.out: dict[str, Any] = {"seconds": [0.0, 0.0, 0.0], "runs": [0, 0, 0], "heap": []}
-        record["gc"] = self.out
-        self.started, self.modules, self.last = 0.0, 0, ""
-        gc.callbacks.append(self.pause)
-
-    def pause(self, phase: str, info: dict[str, int]) -> None:
-        if phase == "start":
-            self.started = time.perf_counter()
-        else:
-            self.out["seconds"][info["generation"]] += time.perf_counter() - self.started
-            self.out["runs"][info["generation"]] += 1
-
-    def pytest_runtest_logstart(self, nodeid: str) -> None:
-        module = nodeid.split("::", 1)[0]
-        if module != self.last:
-            self.last, self.modules = module, self.modules + 1
-            if self.modules % 25 == 1:
-                objects = gc.get_objects()
-                kinds = Counter(type(o).__name__ for o in objects).most_common(8) if self.modules % 200 == 1 else []
-                self.out["heap"].append([self.modules, module, len(objects), kinds])
+    config.pluginmanager.register(_Shard(config, shard, shards, Path(record), plan), "mesh-shard")
