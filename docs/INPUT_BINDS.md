@@ -28,13 +28,18 @@ Source of truth:
 - `show_character`: `C`
 
 ### Save / Load
-Snapshot (tooling-style quick actions):
+Snapshot (tooling-style quick actions), in every launch:
 - `quick_save`: `F5`
 - `quick_load`: `F9`
 
 SaveManager (in-game save slots / last-save convenience):
 - `save_game`: `Ctrl+F5`
-- `quickload_last_save`: `F10`
+- `quickload_last_save`: `Ctrl+F7`. Its default binding `F10` never fires: `F10` opens the scene inspector overlay (owner decision 2026-12-12), and the binding stays only because tests pin it.
+
+`F6` quick-loads only in a developer launch (`mesh play`, Mesh Studio's play-test). In a game as players run it (`main.py`, an export) `F6` does nothing, unless that game binds `F6` to an action of its own (owner decision 2026-12-25). `F9` loads in every launch.
+
+### Pause
+- `pause_menu`: `Esc`. An open console, debug palette or capture mode takes the first `Esc` and closes; the next one opens the pause menu.
 
 ## Notes
 - Editor-specific actions (e.g. `editor_dialogue`, `editor_tile`) are intentionally excluded from the "core controls conflict" test because they may reuse keys already used by gameplay.

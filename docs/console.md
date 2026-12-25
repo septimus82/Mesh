@@ -133,17 +133,18 @@ Command reference generated from GameWindow help sections.
 - **Shift+F3** -- Toggle debug mode (developer launches)
 - **Ctrl+F3** -- Toggle palette mode (editor)
 - **F4** -- Toggle the legacy editor (mesh edit on a project without a world, or MESH_LEGACY_EDITOR=1)
-- **F5** -- Quick save (debug)
-- **F6** -- Quick load (debug)
+- **F5** -- Quick save
+- **F6** -- Quick load (developer launches: mesh play, Studio's play-test; nothing in a finished game)
 - **F2** -- Toggle encounter debug overlay
 - **F7** -- Start debug trainer monster battle (debug)
 - **F8** -- Start debug companion monster battle (debug)
 - **F9** -- Quick load (copies the player position in debug mode)
 - **Ctrl+Shift+F9** -- Toggle render batching (debug HUD, developer launches)
+- **F10** -- Toggle the scene inspector overlay (Ctrl+F7 loads the last save)
 - **F11** -- Toggle tile paint mode (debug)
 - **F12** -- Start debug wild monster battle (debug)
 - **Ctrl+F12** -- Toggle selection lock (debug mode)
-- **Esc** -- Toggle settings overlay
+- **Esc** -- Close the console, debug palette or capture mode if one is open, else open the pause menu
 - **Q** -- Toggle quest log
 - **I** -- Toggle inventory overlay
 - **C** -- Toggle character panel

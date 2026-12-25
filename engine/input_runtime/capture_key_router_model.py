@@ -1163,19 +1163,7 @@ def build_route_table() -> tuple[RouteSpec, ...]:
             action_id="capture.perf.toggle",
             when=_when_not_ctrl,
         ),
-        # Console toggle
-        RouteSpec(
-            scope=SCOPE_GLOBAL,
-            combo=KeyCombo(key=key.GRAVE, mods=0),
-            action_id="capture.console.toggle",
-            when=_when_not_ctrl,
-        ),
-        RouteSpec(
-            scope=SCOPE_GLOBAL,
-            combo=KeyCombo(key=key.INSERT, mods=0),
-            action_id="capture.console.toggle",
-            when=_when_not_ctrl,
-        ),
+        # Console toggle (Grave and Insert are layer 1's: input_dispatch.on_key_press)
         RouteSpec(
             scope=SCOPE_GLOBAL,
             combo=KeyCombo(key=key.F1, mods=0),
@@ -1358,13 +1346,6 @@ def build_route_table() -> tuple[RouteSpec, ...]:
             combo=KeyCombo(key=key.F12, mods=key.MOD_CTRL),
             action_id="capture.debug.toggle_selection_lock",
             when=_when_debug,
-        ),
-        # Escape - Settings overlay toggle
-        RouteSpec(
-            scope=SCOPE_GLOBAL,
-            combo=KeyCombo(key=key.ESCAPE, mods=0),
-            action_id="capture.settings.toggle",
-            when=_when_always,
         ),
     ])
 

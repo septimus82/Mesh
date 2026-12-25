@@ -182,7 +182,11 @@ def _write_input_doc(path: Path, bindings: dict[str, dict[str, Any]]) -> None:
             "Note: debug/authoring hotkeys (for example `F3` debug HUD, `Shift+F3` debug mode, `Ctrl+F1` debug command "
             "palette, `F4` legacy editor) are handled in `engine/game_runtime/input_dispatch.py` and the key router "
             "(`engine/input_runtime/capture_key_router_model.py`), not the action bindings table above. Quick save "
-            "and quick load are `F5` and `F9` (`quick_save`, `quick_load` above).",
+            "and quick load are `F5` and `F9` (`quick_save`, `quick_load` above), in every launch. `F6` quick-loads only in "
+            "a developer launch (`mesh play`, Mesh Studio's play-test) and does nothing in a game as players run it, "
+            "unless the game binds `F6` itself. `F10` opens the scene inspector overlay: the `quickload_last_save` "
+            "binding above never fires (`Ctrl+F7` loads the last save). `Esc` closes an open console, debug palette or "
+            "capture mode first, then opens the pause menu.",
             "",
             "Which launches have them: a game as players run it (`main.py`, an export) has only the `F3` debug HUD. "
             "`mesh play` also has debug mode and, in it, the command palette and the paint and capture modes (`F2`, "
@@ -223,11 +227,6 @@ def _write_input_doc(path: Path, bindings: dict[str, dict[str, Any]]) -> None:
             "1. Create `capture_mouse_router_handlers_<scope>.py` with a `dispatch_<scope>_mouse()` function",
             "2. Add routes in `build_mouse_routes()` in the model",
             "3. Register prefix in `MOUSE_PREFIX_DISPATCH` in the router",
-            "",
-            "**Deprecated shims:**",
-            "The old monolithic handlers (`capture_mouse_router_handlers_paint.py`, "
-            "`capture_mouse_router_handlers_select.py`) are frozen and deprecated. They exist only for backward "
-            "compatibility and emit `DeprecationWarning` on import. Policy tests prevent new shims.",
             "",
             "See module docstrings in `capture_mouse_router.py` for detailed developer notes.",
         ],

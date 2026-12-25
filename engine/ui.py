@@ -15,7 +15,6 @@ import engine.optional_arcade as optional_arcade
 from .action_runtime.registry import (
     dev_tools_allowed,
     maybe_auto_open_quest_log,
-    maybe_enqueue_lighting_toggle_tip,
 )
 from .animation_state import get_animation_state_snapshot
 from .config import load_config_json
