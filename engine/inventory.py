@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterator, Tuple, cast
@@ -55,6 +56,12 @@ class ItemDefinition:
     blocks: list[str] = field(default_factory=list)
     # Pictures drawn over the player while equipped: {body sheet path, as the Animator clip names it: layer sheet path}.
     layers: dict[str, str] = field(default_factory=dict)
+
+
+def heal_effect(effects: dict[str, Any]) -> float | None:
+    """How much health using an item with ``effects`` gives back: its ``heal``, a number above 0; else None."""
+    heal = effects.get("heal")
+    return heal if isinstance(heal, (int, float)) and not isinstance(heal, bool) and 0 < heal < math.inf else None
 
 
 def _layers(raw: Any) -> dict[str, str]:
