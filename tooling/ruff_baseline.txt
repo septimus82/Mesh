@@ -393,8 +393,6 @@ engine/input_runtime/capture_mouse_router_handlers_modal_base.py: W293 Blank lin
 engine/input_runtime/capture_mouse_router_handlers_modal_base.py: W293 Blank line contains whitespace
 engine/input_runtime/capture_mouse_router_handlers_modal_base.py: W293 Blank line contains whitespace
 engine/input_runtime/capture_mouse_router_handlers_paint.py: W291 Trailing whitespace
-engine/input_runtime/capture_mouse_router_handlers_paint_base.py: W293 Blank line contains whitespace
-engine/input_runtime/capture_mouse_router_handlers_paint_base.py: W293 Blank line contains whitespace
 engine/input_runtime/capture_mouse_router_handlers_problems.py: W293 Blank line contains whitespace
 engine/input_runtime/capture_mouse_router_handlers_project_explorer.py: W293 Blank line contains whitespace
 engine/input_runtime/capture_mouse_router_handlers_ui.py: W293 Blank line contains whitespace
