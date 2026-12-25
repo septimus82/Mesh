@@ -66,7 +66,9 @@ def check(out: Path) -> dict[str, Any]:
     rooms = {"houses": scene}
 
     report: dict[str, Any] = {"imported": asset.as_dict(), "structures": scene["settings"]["hd2d"]["structures"]}
-    report["before_draw"] = snapshot(project, SCENE, out / "before.png", player=PLAYER)["camera"]
+    drawn = snapshot(project, SCENE, out / "before.png", player=PLAYER)
+    report["before_draw"] = drawn["camera"]
+    report["health_bar"] = drawn["health_bar"]  # (left, bottom, right, top of the HUD's health bar, in the picture)
     before = _hashes(project)
 
     export.write_bytes(HOUSE_V2.read_bytes())  # the creator's edit, exported again from Blender
