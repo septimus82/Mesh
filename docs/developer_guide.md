@@ -89,10 +89,10 @@ Note: the guard is based on the default serial `pytest-fast` run; avoid `--xdist
 
 `tooling/metrics/verify_step_budget.json` sets each slow step's fixed threshold; rule f (`mesh_cli/verify.py`) fails a
 step over it only when the speed advisory also calls it slow. `pytest-fast` and `exception-policy-scan` are
-**report-only** (`report_only_ceiling_ratios`): over their threshold they are reported (and annotated in GitHub
-Actions), and they fail only over threshold x ceiling ratio. A budgeted step that did not run fails an enforced run,
-and verify-all ends with `result: OK`, `FAILED (functional: ...)` or `FAILED (timing only: ...)`. Evidence and the
-way back to enforcement: `docs/reviews/h4_ci_timing_reliability.md`.
+**report-only** (`report_only_ceiling_ratios`): over their threshold they are reported in the log and in
+`verify_step_budget_check.json`, not as a GitHub annotation, and they fail only over threshold x ceiling ratio. A
+budgeted step that did not run fails an enforced run, and verify-all ends with `result: OK`, `FAILED (functional: ...)`
+or `FAILED (timing only: ...)`. Evidence and the way back to enforcement: `docs/reviews/h4_ci_timing_reliability.md`.
 
 ### Local test tiers (Tier 0/1/2)
 
@@ -376,7 +376,12 @@ You can use the `Mesh Scene Spec` (`docs/mesh_scene_spec.md`) for reference.
 4.  Implement `on_update`, `on_event`, etc.
 
 ### Adding Items
-Edit `assets/data/items.json` to add new items.
+Edit `assets/data/items.json` to add new items. One that heals when used from the bag, for a player with `Health`:
+
+```json
+{"id": "big_potion", "name": "Big Potion", "description": "Restores 15 health.", "icon": null, "stackable": true,
+ "max_stack": 5, "tags": ["consumable"], "effects": {"heal": 15}}
+```
 
 ### Adding Quests
 Edit `assets/data/quests.json` to add new quests.
