@@ -64,7 +64,6 @@ def _author(root: Path) -> None:
         project.edit_scene(lambda s: ops.set_picture(s, wolf, PICTURE))
         project.edit_scene(lambda s: ops.add_behaviour(s, wolf, "Health"))  # the picker's "Has health"
         project.edit_scene(lambda s: ops.set_behaviour_param(s, wolf, "Health", "max_hp", 50))  # its "Health"
-        project.edit_scene(lambda s: ops.add_behaviour(s, player["id"], "Health"))
         project.edit_scene(lambda s: ops.add_behaviour(s, player["id"], "Combat"))
         project.save(owner=held)
     changes = [

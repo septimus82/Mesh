@@ -35,7 +35,6 @@ def running(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RealGame]:
     project = new_project(base / "game")
     hero = [{"op": "add_behaviour", "entity_id": "Player", "behaviour": "Combat"},
             {"op": "set_behaviour_param", "entity_id": "Player", "behaviour": "Combat", "param": "cooldown", "value": 0.05},
-            {"op": "add_behaviour", "entity_id": "Player", "behaviour": "Health"},
             *({"op": "set_behaviour_param", "entity_id": "Player", "behaviour": "Health", "param": k, "value": 500} for k in ("max_hp", "hp"))]
     author(project, project.add_room(ARENA), batch(place("Ahead", 100, 100, DUMMY, tag="enemy"),
                                                   place("Behind", 100, 400, DUMMY, tag="enemy")) + hero)
