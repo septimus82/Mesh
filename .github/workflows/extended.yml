@@ -88,7 +88,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python, the project and a display
         uses: ./.github/actions/mesh-ci-setup
@@ -143,7 +143,7 @@ jobs:
 
       - name: Upload lane reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lane-${{ matrix.lane }}-${{ matrix.os }}-py3.11${{ matrix.shard && format('-shard-{0}', matrix.shard_index) || '' }}
           retention-days: 14
@@ -178,12 +178,12 @@ jobs:
           - { os: ubuntu-latest, plan: gpu-linux, shards: 2 }
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           sparse-checkout: tooling
 
       - name: Download the shards' records
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: lane-gpu-${{ matrix.os }}-py3.11-shard-*
           path: gpu-shards
@@ -234,7 +234,7 @@ jobs:
       MESH_REQUIRE_MCP: "1"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python, the project and a display
         uses: ./.github/actions/mesh-ci-setup
@@ -256,7 +256,7 @@ jobs:
 
       - name: Upload the shard's record
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: default-shard-${{ matrix.shard }}-${{ matrix.os }}-py${{ matrix.python }}
           retention-days: 14
@@ -281,7 +281,7 @@ jobs:
         python: ["3.13"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           sparse-checkout: tooling
 
@@ -295,7 +295,7 @@ jobs:
 
       - name: Download the shards' records
         if: always()
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: default-shard-*-${{ matrix.os }}-py${{ matrix.python }}
           path: shard-records
@@ -326,7 +326,7 @@ jobs:
       CI: "true"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Any test quarantined?
         id: list
@@ -363,7 +363,7 @@ jobs:
 
       - name: Upload the quarantine report
         if: always() && steps.list.outputs.count != '0'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: quarantine-${{ matrix.os }}-py3.11
           retention-days: 14

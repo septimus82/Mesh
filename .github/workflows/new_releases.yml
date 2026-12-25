@@ -39,7 +39,7 @@ jobs:
       MESH_REQUIRE_MCP: "1"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python, the project and a display
         uses: ./.github/actions/mesh-ci-setup

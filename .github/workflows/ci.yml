@@ -40,10 +40,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -139,7 +139,7 @@ jobs:
 
       - name: Upload Arcade 3 canary artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: arcade3-canary-artifacts
           retention-days: 7
@@ -167,10 +167,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -198,7 +198,7 @@ jobs:
 
       - name: Upload web smoke artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-smoke-artifacts
           retention-days: 7
@@ -243,7 +243,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python, the project and a display
         uses: ./.github/actions/mesh-ci-setup
@@ -296,7 +296,7 @@ jobs:
       # there). ``overwrite``: a re-run attempt of the shard replaces its earlier record.
       - name: Upload the shard's record
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pytest-shard-${{ matrix.shard_index }}-${{ matrix.os }}-py${{ matrix.python }}
           retention-days: 7
@@ -310,7 +310,7 @@ jobs:
       # those.
       - name: Upload test outputs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pytest-outputs-${{ matrix.os }}-py${{ matrix.python }}-shard-${{ matrix.shard_index }}
           retention-days: 7
@@ -329,7 +329,7 @@ jobs:
       - name: Upload replay timings
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: replay-timing-pytest-${{ matrix.os }}-shard-${{ matrix.shard_index }}-attempt-${{ github.run_attempt }}
           retention-days: 90
@@ -360,10 +360,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Cache mypy cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .mypy_cache
           key: mypy-${{ runner.os }}-py${{ matrix.python }}-${{ hashFiles('pyproject.toml', 'tooling/mypy_baseline.txt', 'tooling/mypy_island.py') }}
@@ -595,7 +595,7 @@ jobs:
 
       - name: Upload release artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mesh-artifacts-${{ matrix.os }}-py${{ matrix.python }}
           retention-days: 7
@@ -608,7 +608,7 @@ jobs:
       # name (release_draft.yml downloads those).
       - name: Upload pytest-fast durations
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pytest-fast-durations-${{ matrix.os }}-py${{ matrix.python }}
           retention-days: 7
@@ -646,7 +646,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python and a display (the checkout stays uninstalled)
         uses: ./.github/actions/mesh-ci-setup
@@ -665,7 +665,7 @@ jobs:
 
       - name: Upload the exported games' frames
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: installed-exported-frames-${{ matrix.os }}-py${{ matrix.python }}
           retention-days: 14
@@ -700,7 +700,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python, the project and a display
         uses: ./.github/actions/mesh-ci-setup
@@ -715,7 +715,7 @@ jobs:
 
       - name: Upload acceptance reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: acceptance-${{ matrix.os }}-py${{ matrix.python }}
           retention-days: 7
@@ -750,7 +750,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python, the project and a display
         uses: ./.github/actions/mesh-ci-setup
@@ -764,7 +764,7 @@ jobs:
 
       - name: Upload replay report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: replay-suite-${{ matrix.os }}-py${{ matrix.python }}
           retention-days: 14
@@ -781,7 +781,7 @@ jobs:
       - name: Upload replay timings
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: replay-timing-replays-${{ matrix.os }}-py${{ matrix.python }}-attempt-${{ github.run_attempt }}  # a re-run keeps attempt 1's
           retention-days: 90
@@ -804,13 +804,13 @@ jobs:
         python: ["3.11"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: tree:0
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
 
@@ -846,7 +846,7 @@ jobs:
           - { os: windows-latest, python: "3.11", plan: default-windows, shards: 3 }
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Both of this OS's jobs succeeded
         env:
@@ -855,7 +855,7 @@ jobs:
         run: python3 tooling/ci_require_jobs.py --os "${{ matrix.os }}" --python "${{ matrix.python }}"
 
       - name: Download the shards' records
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: pytest-shard-*-${{ matrix.os }}-py${{ matrix.python }}
           path: shard-records
@@ -887,10 +887,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -924,7 +924,7 @@ jobs:
 
       - name: Upload ship artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mesh_ship_${{ github.run_id }}
           retention-days: 7
