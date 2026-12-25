@@ -125,9 +125,9 @@ def _makes_ungated_window(source: str) -> bool:
 
 
 def _ungated_window_modules() -> set[str]:
-    found = set()
+    found, this_file = set(), Path(__file__).resolve()  # (TESTS is resolved too, so its files compare as they are)
     for path in TESTS.rglob("test_*.py"):
-        if path.resolve() == Path(__file__).resolve():  # (its samples name windows; it makes none)
+        if path == this_file:  # (its samples name windows; it makes none)
             continue
         if _makes_ungated_window(path.read_text(encoding="utf-8-sig", errors="replace")):
             found.add(path.relative_to(TESTS).as_posix())
