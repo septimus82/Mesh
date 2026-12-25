@@ -75,17 +75,6 @@ _VERIFY_STEP_BUDGET_RATIO_LIMIT_OVERRIDES: dict[str, float] = {
 _VERIFY_STEP_BUDGET_ENFORCE_ENV = "MESH_VERIFY_BUDGET_ENFORCE"
 
 
-def _verify_all_invalid_args() -> int:
-    # Kept for backward call sites; `_handle_verify_all` emits schema-complete output.
-    import sys
-
-    from engine.persistence_io import dumps_json_deterministic
-
-    payload = {"ok": False, "steps": [], "artifacts": {"dir": None, "written": {}}}
-    sys.stdout.write(dumps_json_deterministic(payload, indent=2, sort_keys=True, trailing_newline=True))
-    return 2
-
-
 def _verify_step_budget_platform() -> str:
     return {"win32": "windows", "darwin": "macos"}.get(sys.platform, sys.platform)
 
