@@ -350,7 +350,6 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Old save formats (`saves/save_1.json`, `quick.json`) read by `engine.savegame` and `engine.save_manager`; the `save_1.json` writer `engine.savegame.save_savegame`, which only tests call, to make older saves | `state_save` | 2; 2 | Keep the readers and the writer; how a save problem is described is shared, in `engine.save_runtime.save_diagnostics` (F5's fallback to the writer went in group D) |
 | 2D shadows in `engine.lighting`: `MESH_SHADOWS_RENDERER=legacy` (the comparison overlay); `shadows_mode="direct"` | `render2d` | 3; 5 | Keep the two modes (the dead `_draw_hard_shadows` and five unused helpers went in group E) |
 | Entity-level `sprite_sheet` / `animations` (`engine.animation.AnimationFactory`) beside the `Animator` behaviour | `entities` | 3 | Keep; no migration in TD4 (the first game's content uses the same keys) |
-| Per-behaviour `validate_*_config` functions, of which production calls only `engine.behaviours.particle_emitter.validate_particle_emitter_config` | `behaviours_events` | 5 | Defer |
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
 | Monster code in the core runtime: the debug-battle keys' four branches in `engine.game_runtime.input_dispatch` (the rest moved out: `engine.game_state_controller` and `engine.project_scaffold` in TD4-G1; `engine.game`'s battle methods, starters and battle mode, and `engine.console_controller`'s help lines, in TD4-G2) | `input` | 3 | Keep (owner, 2026-12-22: "keep keys, park the move"; a TD2 key test's stand-in window relies on them) |
 | `tooling/build_game.py` and `MeshGame.spec` (a PyInstaller build) | not shipped | gone | None: deleted (group F). `mesh export build` exports a game |
@@ -491,9 +490,8 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
 - **Known split ownership:** two event channels: `window.event_bus` and the frame queue `window._mesh_event_queue`.
   `GameplayEventBus` and `QuestRunner` are gone (T3g-2C, #946): `mesh episode` and `mesh replays` play the shipped scenes in a
   hidden `GameWindow` (`tooling/replay_window.py`; its recorder is a `subscribe_all` tap on `window.event_bus` that stamps
-  `sequence`), and the behaviours' dual-mode guards went with the class. `engine.event_config` keeps `validate_event_type`
-  and `EventConfigError` (the event-name checks of behaviour configs). Tests that read back what behaviours emitted use
-  `tests/_event_log.EventLog`, a `MeshEventBus` that also keeps a log.
+  `sequence`), and the behaviours' dual-mode guards went with the class. Tests that read back what behaviours
+  emitted use `tests/_event_log.EventLog`, a `MeshEventBus` that also keeps a log.
   The event record is `MeshEvent(type, payload)` on `MeshEventBus` (T3g-2): every event, built or by type string, passes
   `MeshEventBus.emit_event`, which applies `normalize_event_name` (stripped, never empty; nothing is snake_cased), and
   `emit_gameplay_event` puts a named `source_entity`/`source_behaviour` inside the payload with `setdefault`: a caller's own

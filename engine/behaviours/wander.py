@@ -18,7 +18,6 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from ..event_config import EventConfigError
 from ..event_emit import emit_gameplay_event
 from ..pathfinding import NavGrid, astar
 from ..singletons import get_registry
@@ -454,68 +453,3 @@ class WanderBehaviour(Behaviour):
             "wander_radius": self.wander_radius,
             "speed": self.speed,
         }
-
-
-# =============================================================================
-# Config Validation
-# =============================================================================
-
-def validate_wander_config(
-    config: Dict[str, Any],
-    *,
-    entity_id: str = "",
-) -> List[EventConfigError]:
-    """Validate Wander configuration.
-    
-    Args:
-        config: Configuration dictionary.
-        entity_id: Entity ID for error reporting.
-        
-    Returns:
-        List of validation errors.
-    """
-    errors: List[EventConfigError] = []
-    behaviour_name = "Wander"
-
-    # Validate numeric configs
-    for field, min_val in [
-        ("wander_radius", 0.0),
-        ("min_wander_distance", 0.0),
-        ("speed", 0.0),
-        ("idle_time_min", 0.0),
-        ("idle_time_max", 0.0),
-    ]:
-        value = config.get(field)
-        if value is not None:
-            try:
-                val = float(value)
-                if val < min_val:
-                    errors.append(EventConfigError(
-                        entity_id=entity_id,
-                        behaviour_name=behaviour_name,
-                        config_path=field,
-                        message=f"{field} must be >= {min_val}",
-                    ))
-            except (TypeError, ValueError):
-                errors.append(EventConfigError(
-                    entity_id=entity_id,
-                    behaviour_name=behaviour_name,
-                    config_path=field,
-                    message=f"{field} must be a number",
-                ))
-
-    # Validate idle_time_max >= idle_time_min
-    idle_min = config.get("idle_time_min", 1.0)
-    idle_max = config.get("idle_time_max", 3.0)
-    try:
-        if float(idle_max) < float(idle_min):
-            errors.append(EventConfigError(
-                entity_id=entity_id,
-                behaviour_name=behaviour_name,
-                config_path="idle_time_max",
-                message="idle_time_max must be >= idle_time_min",
-            ))
-    except (TypeError, ValueError):
-        pass
-
-    return errors

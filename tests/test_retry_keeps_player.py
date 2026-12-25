@@ -61,8 +61,7 @@ def running(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RealGame]:
     commons = project.add_room(COMMONS)
     (shared,) = project.shared_players(commons)
     health = {"op": "set_behaviour_param", "entity_id": shared, "behaviour": "Health"}
-    author(project, commons, [{"op": "add_behaviour", "entity_id": shared, "behaviour": "Health"},
-                              {**health, "param": "max_hp", "value": 12}, {**health, "param": "hp", "value": 12}])
+    author(project, commons, [{**health, "param": "max_hp", "value": 12}, {**health, "param": "hp", "value": 12}])
     author(project, commons, place("Wolf", 300, 200, ("Health", {"max_hp": 5, "hp": 5})))
     thin = next(e for e in json.loads((Path(project.root) / project.path(commons)).read_text(encoding="utf-8"))["entities"]
                 if e.get("id") == shared)

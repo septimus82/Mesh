@@ -40,6 +40,7 @@ def build() -> dict[str, str]:
 
     player = ops.shared_player_ids(scene)[0]
     scene = ops.expand_players(scene, shared)
+    scene = ops.remove_behaviour(scene, player, "Health")  # (a new project's player has it; online rooms run none)
     scene = ops.set_entity_fields(scene, player, x=128.0, y=256.0)
     scene = ops.add_behaviour(scene, player, "Combat")
     scene = ops.set_behaviour_param(scene, player, "Combat", "cooldown", 0.5)

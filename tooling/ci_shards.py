@@ -1,26 +1,23 @@
-"""F13-C (#422): CI's Windows full suite as deterministic shards, and the proof that together they ran it once.
+"""F13-C (#422): CI's full suite as deterministic shards, and the proof that together they ran it once.
 
-Windows' ``pytest`` job ran the whole default suite (``not slow and not e2e``) serially, the longest job of every run.
-It is now two jobs, ``pytest (windows-latest, py3.11, shard 1/2)`` and ``2/2``, each running whole test modules (so a
+Each OS's default suite (``not slow and not e2e``) runs as several jobs, ``pytest (<os>, py3.11, shard K/N)`` (Linux's N
+is 3, plan ``default``; Windows' is 4, plan ``default-windows``: ``PLAN_SHARDS``), each running whole test modules (so a
 module's fixtures and test order stay together; ``tooling/ci_shards_plugin.py`` keeps them):
 
-- the ``PINNED`` modules, the heaviest by measured duration, go to the shard that balances the two;
+- the plan's pinned modules, the heaviest by measured duration, go to the shard that balances them;
 - every other module, present or new, goes to ``sha256(path) % shards + 1``: fixed, whatever else changes.
 
-Each shard collects the whole suite, then keeps its own modules, and writes a record (``ci_shards_plugin``). The
-Windows ``tests`` fan-in runs ``python3 tooling/ci_shards.py check`` on both records, which fails unless every
-check in ``check`` holds: both shards finished and passed, on the same commit, the same collection and the same scheme;
-each ran exactly its modules' tests, no test twice, none missing, every selected test with an outcome, and the suite
-holds at least ``DEFAULT_MIN_SELECTED`` tests. Since S1 5.9 Linux's suite is split the same way into
-``pytest (ubuntu-latest, py3.11, shard 1/2)`` and ``2/2`` (plan ``default``), and Windows' into three,
-``pytest (windows-latest, py3.11, shard 1/3)``, ``2/3`` and ``3/3``, by a plan of its own (``default-windows``, as
-the gpu lane's OSes have theirs); each OS's ``tests`` fan-in runs the same check on its records with its plan and count
-(``check --shards 1`` still checks a whole run as one shard, ``--mesh-shard 1/1``).
+Each shard collects the whole suite, then keeps its own modules, and writes a record (``ci_shards_plugin``). Each OS's
+``tests`` fan-in runs ``python3 tooling/ci_shards.py check`` on its records, with its plan and count, which fails unless
+every check in ``check`` holds: all shards finished and passed, on the same commit, the same collection and the same
+scheme; each ran exactly its modules' tests, no test twice, none missing, every selected test with an outcome, and the
+suite holds at least ``DEFAULT_MIN_SELECTED`` tests (``check --shards 1`` still checks a whole run as one shard,
+``--mesh-shard 1/1``).
 
 The gpu lane (``extended.yml``) is split the same way on Windows, by its own plan (``--plan gpu``: its own pins, so the
-default suite's balance and the gpu lane's never move each other), into three shards since S1 5.9 (``PLAN_SHARDS``):
-``gpu (windows-latest, py3.11, shard 1/3)``, ``2/3`` and ``3/3``, each collecting the whole ``gl`` selection, and a
-fan-in named ``gpu (windows-latest, py3.11)`` that runs ``check --plan gpu --shards 3 --min-selected N``: the same
+default suite's balance and the gpu lane's never move each other), into four shards (``PLAN_SHARDS``):
+``gpu (windows-latest, py3.11, shard 1/4)`` to ``4/4``, each collecting the whole ``gl`` selection, and a
+fan-in named ``gpu (windows-latest, py3.11)`` that runs ``check --plan gpu --shards 4 --min-selected N``: the same
 checks, plus the lane's ``min_selected`` applied to the whole selection.
 Linux's gpu lane (#422 CI-422B) is split the same way by a plan of its own, ``gpu-linux`` (``--shard-plan gpu-linux``):
 Linux's module costs aren't Windows' (the slowest Linux modules include one Windows' plan leaves to the hash), so each
@@ -40,7 +37,7 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
-SHARDS = 2  # (the default split; a plan with another count says so in PLAN_SHARDS, e.g. Windows' default suite: 3)
+SHARDS = 2  # (the split when none is given; each plan's own count is in PLAN_SHARDS)
 # The default suite's floor (#648): CI's checks of it on both OSes (``check --min-selected``: each OS's fan-in over its
 # shards) fail when it collects fewer tests, so a conftest, marker or collection
 # change that drops most of the suite turns CI red instead of green. Set about 3.7% under what the default lane collects
@@ -55,116 +52,124 @@ SHARDS = 2  # (the default split; a plan with another count says so in PLAN_SHAR
 # 16,000 -> 16,700 with the Windows ceiling's real-run tests (#950): the default lane collects 16,874 (CI at e5758268).
 # 16,700 -> 17,400 with TD4's tests (#1011): the default lane collects 17,581, and 16,700 was under 95% of it.
 DEFAULT_MIN_SELECTED = 17_400
-SCHEME = "f13c-2"  # (bump when the assignment rule changes: records of another scheme are refused; 2: S1 5.9's re-pin)
+SCHEME = "f13c-3"  # (bump when the assignment rule changes: records of another scheme are refused; 3: the 2026-12 re-pin)
 RECORD_SCHEMA = 1
 OK_OUTCOMES = ("passed", "skipped", "xfailed", "xpassed")  # (what lets an unsharded run pass too)
-# The 20 heaviest modules of the default suite, each on the shard that balances the two given where the hash puts the
-# rest (S1 5.9). Measured on CI's Windows shards, the mean of 6 green push runs 45797221746-45839494752 (setup + call +
-# teardown): 1,311 s in all, 1,944 modules; the hash alone gave the rest 348/397 s, with the pins 659/652 s (the old
-# pins, from a06783c, had drifted to 577/733). Since Windows' suite has its own plan (``default-windows``, below), these
-# pins split only Linux's two shards. Re-measure and re-pin (bumping SCHEME) when the shards drift far apart.
-PINNED: dict[str, int] = {
-    "tests/test_studio_project_ownership.py": 1,  # 53.5 s
-    "tests/test_stale_plan_undo.py": 2,  # 52.9 s
-    "tests/test_mcp_project_ownership.py": 1,  # 48.4 s
-    "tests/test_authoring_session_discovery.py": 2,  # 46.8 s
-    "tests/test_baseline_growth.py": 1,  # 32.0 s
-    "tests/test_cli_write_guard.py": 1,  # 29.6 s
-    "tests/test_cli_new_force_safety.py": 2,  # 28.3 s
-    "tests/test_studio_object_identity.py": 1,  # 27.8 s
-    "tests/test_mesh_net_prediction.py": 2,  # 27.7 s
-    "tests/test_live_bridge_request_states.py": 1,  # 26.8 s
-    "tests/test_exported_game_locales.py": 2,  # 26.6 s
-    "tests/test_mesh_net_burst.py": 1,  # 22.8 s
-    "tests/test_replay_tick_sample_pooling.py": 2,  # 21.7 s
-    "tests/test_ai_write_paths.py": 1,  # 19.8 s
-    "tests/test_legacy_file_ops_real_window.py": 2,  # 19.4 s
-    "tests/test_water_passable.py": 1,  # 18.2 s
-    "tests/test_export_bundle_replacement.py": 2,  # 16.7 s
-    "tests/test_studio_ai_base_revision.py": 1,  # 16.2 s
-    "tests/test_mesh_net_owed.py": 2,  # 15.3 s
-    "tests/test_logging_policy_contract.py": 1,  # 15.3 s
-}
-
-# Windows' default suite (ci.yml's ``pytest (windows-latest, py3.11, shard K/3)``, ``--mesh-shard-plan
-# default-windows``): three shards since S1 5.9's follow-up, its 30 heaviest modules pinned to balance the three given
-# where the hash puts the rest. Measured on CI's Windows shards, the mean of 10 push runs 45867895620-45910493881
-# (setup + call + teardown): 1,369 s in all, 1,955 modules; the hash alone gave the rest 214/254/158 s, with the pins
-# 456/456/457 s (each run's three within 45 s of each other). Two shards ran 588-892 s each, CI's slowest jobs.
+# Linux's default suite (ci.yml's ``pytest (ubuntu-latest, py3.11, shard K/3)``): three shards, its 30 heaviest modules
+# pinned to balance the three given where the hash puts the rest. Measured on CI's Linux shards, the mean of 8 green push
+# runs 51674272172-51788461216 (setup + call + teardown), less what two replay modules save by not repeating work: 1,491 s
+# in all, 2,212 modules; the hash alone gave the rest 279/261/217 s, with the pins 500/490/501 s (each run's three within
+# 86 s of each other). As two shards by older pins they had drifted to 687/891 s, and 2/2 decided how long most runs took.
 # Re-measure and re-pin (bumping SCHEME) when the shards drift far apart.
+PINNED: dict[str, int] = {
+    "tests/test_replay_cpu_budget.py": 3,  # 85.7 s
+    "tests/test_replay_tick_sample_pooling.py": 2,  # 65.5 s
+    "tests/test_cli_write_guard.py": 1,  # 51.2 s
+    "tests/test_mcp_project_ownership.py": 3,  # 39.0 s
+    "tests/test_replay_digest_scoping.py": 2,  # 37.6 s
+    "tests/test_mesh_net_burst.py": 1,  # 34.8 s
+    "tests/test_stale_plan_undo.py": 3,  # 34.2 s
+    "tests/test_studio_project_ownership.py": 2,  # 32.1 s
+    "tests/test_live_bridge_request_states.py": 1,  # 24.9 s
+    "tests/test_studio_object_identity.py": 3,  # 23.5 s
+    "tests/test_ai_write_paths.py": 1,  # 23.5 s
+    "tests/test_water_passable.py": 2,  # 20.5 s
+    "tests/test_studio_undo_history_sharing.py": 3,  # 18.9 s
+    "tests/test_logging_policy_contract.py": 1,  # 18.4 s
+    "tests/test_cli_new_force_safety.py": 2,  # 18.3 s
+    "tests/test_mesh_net_prediction.py": 3,  # 17.7 s
+    "tests/test_ownership_matrix.py": 1,  # 17.4 s
+    "tests/test_authoring_session_discovery.py": 2,  # 16.8 s
+    "tests/test_legacy_file_ops_real_window.py": 3,  # 14.4 s
+    "tests/test_cli_replays_run_command.py": 1,  # 13.7 s
+    "tests/test_cli_followups_s12b.py": 3,  # 13.6 s
+    "tests/test_window_access_ratchet.py": 2,  # 13.2 s
+    "tests/test_studio_ai_base_revision.py": 1,  # 13.2 s
+    "tests/test_version_single_source_policy.py": 3,  # 13.1 s
+    "tests/test_episode_06_ep06_integration.py": 2,  # 13.0 s
+    "tests/test_user_dir_guard.py": 1,  # 12.4 s
+    "tests/test_world_project_packs_only.py": 3,  # 12.1 s
+    "tests/test_hd2d_shared_models.py": 2,  # 12.1 s
+    "tests/test_export_bundle_replacement.py": 1,  # 11.6 s
+    "tests/test_environment_clock_scan.py": 3,  # 11.5 s
+}
+
+# Windows' default suite (ci.yml's ``pytest (windows-latest, py3.11, shard K/4)`` and extended.yml's Python 3.13 run of it,
+# ``--mesh-shard-plan default-windows``): four shards, measured and pinned like Linux's on the same 8 runs: 2,082 s in
+# all; the hash alone gave the rest 242/309/264/306 s, with the pins 522/519/522/518 s (each run's four within 70 s of
+# each other). Three shards ran 747/591/792 s. Re-measure and re-pin (bumping SCHEME) when the shards drift far apart.
 DEFAULT_WINDOWS_PINNED: dict[str, int] = {
-    "tests/test_baseline_growth.py": 3,  # 56.8 s
-    "tests/test_studio_project_ownership.py": 1,  # 49.2 s
-    "tests/test_authoring_session_discovery.py": 3,  # 47.5 s
-    "tests/test_mcp_project_ownership.py": 2,  # 46.6 s
-    "tests/test_stale_plan_undo.py": 3,  # 46.4 s
-    "tests/test_replay_tick_sample_pooling.py": 1,  # 41.9 s
-    "tests/test_cli_write_guard.py": 2,  # 31.1 s
-    "tests/test_studio_object_identity.py": 1,  # 29.5 s
-    "tests/test_exported_game_locales.py": 3,  # 27.7 s
-    "tests/test_live_bridge_request_states.py": 2,  # 27.0 s
-    "tests/test_cli_new_force_safety.py": 1,  # 25.2 s
-    "tests/test_mesh_net_prediction.py": 3,  # 24.4 s
-    "tests/test_mesh_net_burst.py": 2,  # 22.8 s
-    "tests/test_ai_write_paths.py": 1,  # 21.0 s
-    "tests/test_replay_digest_scoping.py": 3,  # 19.7 s
-    "tests/test_water_passable.py": 3,  # 19.4 s
-    "tests/test_legacy_file_ops_real_window.py": 1,  # 18.6 s
-    "tests/test_mesh_net_characters.py": 2,  # 18.5 s
-    "tests/test_logging_policy_contract.py": 2,  # 16.0 s
-    "tests/test_export_bundle.py": 1,  # 15.7 s
-    "tests/test_studio_ai_base_revision.py": 3,  # 15.3 s
-    "tests/test_mesh_net_world.py": 1,  # 15.3 s
-    "tests/test_picker_behaviour_contract.py": 2,  # 15.1 s
-    "tests/test_export_bundle_replacement.py": 3,  # 15.0 s
-    "tests/test_cli_release_bundle_command.py": 1,  # 14.2 s
-    "tests/test_mesh_net_combat.py": 2,  # 13.9 s
-    "tests/test_mesh_net_owed.py": 3,  # 13.2 s
-    "tests/test_version_single_source_policy.py": 3,  # 12.9 s
-    "tests/test_project_scaffolding_data.py": 2,  # 11.8 s
-    "tests/test_studio_undo_history_sharing.py": 1,  # 11.6 s
+    "tests/test_baseline_growth.py": 1,  # 89.7 s
+    "tests/test_replay_cpu_budget.py": 3,  # 63.5 s
+    "tests/test_cli_write_guard.py": 4,  # 59.4 s
+    "tests/test_stale_plan_undo.py": 2,  # 49.0 s
+    "tests/test_authoring_session_discovery.py": 3,  # 47.9 s
+    "tests/test_studio_project_ownership.py": 1,  # 47.1 s
+    "tests/test_mcp_project_ownership.py": 2,  # 42.3 s
+    "tests/test_replay_digest_scoping.py": 4,  # 41.9 s
+    "tests/test_replay_tick_sample_pooling.py": 3,  # 41.5 s
+    "tests/test_export_follows_config.py": 1,  # 39.1 s
+    "tests/test_mesh_net_burst.py": 2,  # 35.9 s
+    "tests/test_mesh_net_prediction.py": 4,  # 27.7 s
+    "tests/test_live_bridge_request_states.py": 3,  # 27.2 s
+    "tests/test_studio_object_identity.py": 1,  # 26.8 s
+    "tests/test_wizard_run_applies_its_plan.py": 4,  # 26.3 s
+    "tests/test_ai_write_paths.py": 2,  # 26.0 s
+    "tests/test_exported_game_locales.py": 3,  # 25.7 s
+    "tests/test_cli_new_force_safety.py": 1,  # 23.6 s
+    "tests/test_water_passable.py": 4,  # 22.3 s
+    "tests/test_export_bundle_replacement.py": 2,  # 21.6 s
+    "tests/test_ownership_matrix.py": 1,  # 20.1 s
+    "tests/test_export_bundle.py": 3,  # 19.5 s
+    "tests/test_cli_followups_s12b.py": 2,  # 19.3 s
+    "tests/test_legacy_file_ops_real_window.py": 4,  # 18.0 s
+    "tests/test_cli_replays_run_command.py": 1,  # 17.9 s
+    "tests/test_mesh_net_owed.py": 3,  # 17.3 s
+    "tests/test_picker_behaviour_contract.py": 4,  # 16.6 s
+    "tests/test_studio_ai_base_revision.py": 2,  # 16.2 s
+    "tests/test_window_access_ratchet.py": 1,  # 16.2 s
+    "tests/test_logging_policy_contract.py": 3,  # 16.2 s
 }
 
 
-# The gpu lane's (``python -m tooling.test_tiers --shard K/3 gpu``): three shards since S1 5.9, its 30 heaviest modules
-# pinned to balance the three given where the hash puts the rest. Measured on CI's Windows gpu lane (Mesa llvmpipe), the
-# mean of 6 green Extended push runs 45797221431-45839494580 (setup + call + teardown): 3,530 s in all, 91 modules; the
-# hash alone gave the rest 259/153/239 s, with the pins 1,175/1,178/1,177 s (each run's three within 67 s of each
-# other). Two shards balanced too (1,738/1,791 s), but runners differ by up to 0.74-1.19x per job, which left the
-# heavier of two near Extended's 40-minute limit at p90. The 5.7 (ii) HD-2D e2e leg is pinned to the lightest shard.
+# The gpu lane's (``python -m tooling.test_tiers --shard K/4 gpu``): four shards, the 30 heaviest modules that name their GL
+# opt-in pinned to balance the four given where the hash puts the rest. Measured on CI's Windows gpu lane (Mesa llvmpipe), the mean of 8 green
+# Extended push runs 51674272037-51788461226 (setup + call + teardown): 3,847 s in all, 141 modules; the hash alone gave
+# the rest 230/340/226/330 s, with the pins 951/975/954/966 s (each run's four within 128 s of each other). Runners differ by up to 0.74-1.19x per job, so three
+# shards of 1,282 s took 23-31 minutes, Extended's slowest jobs. The 5.7 (ii) HD-2D e2e leg is pinned to the lightest shard.
 # Re-measure and re-pin (bumping SCHEME) when the shards drift far apart.
 GPU_PINNED: dict[str, int] = {
-    "tests/test_terrain_gpu.py": 2,  # 306.7 s
-    "tests/test_hd2d_lighting_controls_gpu.py": 3,  # 222.0 s
-    "tests/test_water_gpu.py": 1,  # 183.6 s
-    "tests/test_mesh_net_hd2d_gpu.py": 1,  # 182.4 s
-    "tests/test_dialogue_reopen_gpu.py": 2,  # 163.0 s
-    "tests/test_fire_gpu.py": 3,  # 163.0 s
-    "tests/test_studio_panel_scroll_gpu.py": 2,  # 153.7 s
-    "tests/test_weather_authoring_gpu.py": 3,  # 143.8 s
-    "tests/test_hd2d_m1b_scene_gpu.py": 1,  # 112.7 s
-    "tests/test_scatter_gpu.py": 1,  # 104.2 s
-    "tests/test_hd2d_bloom_gpu.py": 3,  # 92.4 s
-    "tests/test_hd2d_asset_pipeline_gpu.py": 2,  # 86.1 s
-    "tests/test_mesh_net_gpu.py": 1,  # 83.4 s
-    "tests/test_river_falls_gpu.py": 3,  # 78.7 s
-    "tests/test_hd2d_starter_gpu.py": 2,  # 77.6 s
-    "tests/test_hd2d_haze_gpu.py": 1,  # 71.2 s
-    "tests/test_hd2d_post_gpu.py": 3,  # 64.4 s
-    "tests/test_weather_collisions_gpu.py": 2,  # 60.9 s
-    "tests/test_studio_3d_selection_gpu.py": 1,  # 54.5 s
-    "tests/test_hd2d_studio_gpu.py": 2,  # 54.0 s
-    "tests/test_studio_workflow_polish_gpu.py": 3,  # 52.2 s
-    "tests/test_river_tool_gpu.py": 1,  # 47.7 s
-    "tests/test_river_gpu.py": 2,  # 46.3 s
-    "tests/test_studio_workspace_gpu.py": 3,  # 44.3 s
-    "tests/test_indoor_weather_gpu.py": 1,  # 41.5 s
-    "tests/test_water_passable_gpu.py": 3,  # 39.8 s
-    "tests/test_room_file_ownership_gpu.py": 2,  # 39.5 s
-    "tests/test_start_room_music_gpu.py": 3,  # 36.7 s
-    "tests/test_dof_studio_gpu.py": 1,  # 34.8 s
-    "tests/test_room_transition_gl_lifetime_gpu.py": 2,  # 31.2 s
-    "tests/test_e2e_creator_workflow.py": 2,  # 6.4 s (5.7 ii: the lightest shard without it, 1,172 s)
+    "tests/test_terrain_gpu.py": 3,  # 292.0 s
+    "tests/test_hd2d_lighting_controls_gpu.py": 1,  # 200.9 s
+    "tests/test_water_gpu.py": 2,  # 178.6 s
+    "tests/test_mesh_net_hd2d_gpu.py": 4,  # 174.0 s
+    "tests/test_fire_gpu.py": 1,  # 155.7 s
+    "tests/test_studio_panel_scroll_gpu.py": 4,  # 153.7 s
+    "tests/test_dialogue_reopen_gpu.py": 3,  # 152.5 s
+    "tests/test_weather_authoring_gpu.py": 2,  # 134.4 s
+    "tests/test_hd2d_m1b_scene_gpu.py": 1,  # 108.5 s
+    "tests/test_scatter_gpu.py": 2,  # 100.5 s
+    "tests/test_hd2d_bloom_gpu.py": 4,  # 87.9 s
+    "tests/test_mesh_net_gpu.py": 3,  # 82.1 s
+    "tests/test_hd2d_asset_pipeline_gpu.py": 1,  # 80.2 s
+    "tests/test_river_falls_gpu.py": 4,  # 77.0 s
+    "tests/test_hd2d_starter_gpu.py": 4,  # 70.8 s
+    "tests/test_hd2d_haze_gpu.py": 3,  # 64.0 s
+    "tests/test_hd2d_post_gpu.py": 2,  # 61.2 s
+    "tests/test_weather_collisions_gpu.py": 1,  # 53.7 s
+    "tests/test_hd2d_studio_gpu.py": 2,  # 53.5 s
+    "tests/test_studio_3d_selection_gpu.py": 3,  # 49.1 s
+    "tests/test_studio_workflow_polish_gpu.py": 1,  # 47.9 s
+    "tests/test_river_tool_gpu.py": 3,  # 44.4 s
+    "tests/test_river_gpu.py": 2,  # 42.2 s
+    "tests/test_studio_workspace_gpu.py": 1,  # 41.0 s
+    "tests/test_indoor_weather_gpu.py": 4,  # 40.3 s
+    "tests/test_room_file_ownership_gpu.py": 3,  # 37.0 s
+    "tests/test_water_passable_gpu.py": 2,  # 34.3 s
+    "tests/test_surface_fx_gpu.py": 1,  # 33.6 s
+    "tests/test_dof_studio_gpu.py": 4,  # 32.4 s
+    "tests/test_start_room_music_gpu.py": 2,  # 31.2 s
+    "tests/test_e2e_creator_workflow.py": 3,  # 6.9 s
 }
 # Linux's gpu lane (``--shard 1/2 --shard-plan gpu-linux gpu``, #422 CI-422B): its 12 heaviest modules, pinned to balance
 # the two given where the hash puts the rest. Measured on CI's Linux gpu lane (Xvfb + Mesa llvmpipe), the mean of 7
@@ -194,7 +199,7 @@ PLANS: dict[str, dict[str, int]] = {"default": PINNED, "default-windows": DEFAUL
                                     "gpu-linux": GPU_LINUX_PINNED}
 # How many shards each plan's pins are for (its workflow's matrix and fan-in ``--shards``): a plan's pins apply only at
 # its own count; split any other way, every module goes by the hash.
-PLAN_SHARDS: dict[str, int] = {"default": SHARDS, "default-windows": 3, "gpu": 3, "gpu-linux": SHARDS}
+PLAN_SHARDS: dict[str, int] = {"default": 3, "default-windows": 4, "gpu": 4, "gpu-linux": SHARDS}
 
 
 def module_of(nodeid: str) -> str:

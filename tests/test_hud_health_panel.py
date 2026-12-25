@@ -46,7 +46,6 @@ def project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     world = json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"]
     with project_ownership.acquire(root, project_ownership.STUDIO) as held:
         project = Project.open(root, world)
-        project.edit_scene(lambda s: ops.add_behaviour(s, player["id"], "Health"))
         project.save(owner=held)
 
     doc = json.loads((root / ROOM).read_text(encoding="utf-8"))

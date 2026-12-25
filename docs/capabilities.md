@@ -198,6 +198,10 @@ without a line here.
 
 - **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
   `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
+  A new project's player has `Health` (30 of 30, shown as a health bar; defeat is the game-over screen unless
+  `defeat_mode` says respawn). It is named "Player" and tagged `player`. `DamageOnTouch`'s `target_name` and
+  `Collectible`'s `collect_by_name` (both default `player`) match a sprite's name exactly, so a hazard or pickup that
+  should act on it needs "Player" (its real name) there; `EnemyAI` and `PickupCollectible` go by tag.
 - **Telegraphed melee (prototype C1)** - on fixed 20 Hz combat ticks (engine.combat_phases). The player's `AutoAttack`:
   Space engages the nearest enemy in front (pressed again: cancels), swings every `swing_interval` while it is in
   `reach`, at most one approach step (no chasing); Heavy Strike (F) on a cooldown; Guard (Left Shift, held) cuts damage
@@ -253,7 +257,8 @@ without a line here.
   nothing is used up. A code behaviour can call the player's `Health.heal(amount)` too. A game's own behaviour with a
   `heal(amount)` method says what became of the item: 0 or False keeps it, None or a number above 0 uses it up. The bag
   also opens and works during a conversation. 2D and HD-2D. Limits: the player (`engine/player_identity.py`) needs
-  `Health` (Studio: "Has health"), which a new project's player doesn't have: without it a message says the item has no
+  `Health` (Studio: "Has health"): a new project's player has it (30 of 30, and a health bar), a project made before
+  that or a player you took it off may not. Without it a message says the item has no
   effect (in `mesh play` and Studio's Play also why) and nothing is used up; every other effect, or a `heal` that isn't
   such a number, does nothing (the old editor's item form refuses a bad `heal`; `mesh validate` doesn't read items); no
   cooldown; no healing in online rooms (no health, no bag).

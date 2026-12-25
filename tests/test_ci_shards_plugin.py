@@ -113,7 +113,7 @@ def test_the_gpu_plan_runs_real_shards_by_its_own_pins(tmp_path: Path, plan: str
     # plan's or the other OS's.
     project, out = _project(tmp_path), tmp_path / "records"
     pinned = "tests/test_water_gpu.py"
-    pins, n = ci_shards.PLANS[plan], ci_shards.PLAN_SHARDS[plan]  # (S1 5.9: Windows' gpu plan is for 3 shards)
+    pins, n = ci_shards.PLANS[plan], ci_shards.PLAN_SHARDS[plan]  # (Windows' gpu plan is for 4 shards)
     assert ci_shards.shard_of(pinned, n, "default") != pins[pinned], "the example needs a pin that moves it"
     (project / pinned).write_text("def test_a():\n    pass\n", encoding="utf-8")
     for k in range(1, n + 1):
