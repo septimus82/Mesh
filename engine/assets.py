@@ -141,7 +141,7 @@ class AssetManager:
                     ),
                 )
             else:
-                raise TypeError("the headless stand-in for arcade cuts no sheets")
+                raise TypeError("load_spritesheet isn't the one Arcade 3 has (without arcade, its stand-in cuts no sheets)")
 
             # Slice the specific range requested
             if start_frame > 0:
