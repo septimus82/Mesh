@@ -403,6 +403,11 @@ class InputController:
     def get_keys_down(self) -> Set[int]:
         return self.manager.get_keys_down()
 
+    def release_all_held(self) -> None:
+        """The window lost the keyboard (Alt+Tab): the key-ups that follow go to another window, so let every key go."""
+        self.manager.release_all()
+        self._keys.clear()
+
     def lock_player_input(self, *, owner: str | None = None) -> None:
         key = owner or "<anonymous>"
         self._input_lock_owners.add(str(key))
