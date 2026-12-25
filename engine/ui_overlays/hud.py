@@ -1138,8 +1138,10 @@ class PlayerHUD(UIElement):
         health_state = self._latest_view_model.health_state
         rect_of = getattr(getattr(self.window, "studio", None), "play_bar_rect", None)
         play_bar = rect_of() if callable(rect_of) else None  # (once a frame: it lays the bar out)
-        if health_state.max_hp <= 0:
-            self._draw_objective(play_bar)  # (a player without Health still has quests, #806 E19)
+        if health_state.max_hp <= 0 or self.window.monster_battle_mode_active is True:
+            # (no Health: none to show, and the quests still do, #806 E19; in a monster battle the bar would stand beside
+            # the monsters' HP: the flag is cleared again by the battle's end, however it ended, and by a session reset)
+            self._draw_objective(play_bar)
             return
 
         style = game_theme.style(self.window, "hud")

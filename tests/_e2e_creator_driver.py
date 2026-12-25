@@ -478,6 +478,51 @@ def potion_resume(p: Player) -> None:
     facts["used"] = [use_first_item(p) for _ in range(3)]
 
 
+def battle_hud(p: Player) -> None:
+    """A monster battle (a fixture one, as a developer launch starts it) hides the player's health bar, and it is back
+    after a defeat, an escape and a load."""
+    import engine.action_runtime.registry as registry
+    from engine.monster.battle_controller import BattleResult
+    from engine.monster.extension import end_monster_battle, start_debug_monster_battle
+
+    registry.dev_tools_allowed = lambda window: True  # (this process only: the battle's fixture is a developer's)
+    window = p.window
+
+    def bar() -> bool:
+        p.draw()
+        return "hp" in window.player_hud.drawn
+
+    def battle() -> bool:
+        start_debug_monster_battle(window)
+        p.step(3)
+        return bool(window.monster_battle_mode.active)
+
+    facts["overworld"] = bar()
+    p.press(K.F5, 5)
+    facts["battle_started"] = battle()
+    facts["in_battle"] = bar()
+    end_monster_battle(window, BattleResult("lost", "opponent", "player", 1))
+    p.step(3)
+    facts["after_defeat"] = bar()
+    battle()
+    fled: Any = "fled"  # (not one of the controller's two outcomes: the battle mode's own, for an escape)
+    end_monster_battle(window, BattleResult(fled, "opponent", "player", 1))
+    p.step(3)
+    facts["after_escape"] = bar()
+    p.press(K.F9, 5)
+    p.step(5)
+    facts["after_load"] = bar()
+    battle()
+    window.save_manager.load_game("quicksave")  # (a load keeps the session: a battle still on goes on, with its bar hidden)
+    p.step(3)
+    facts["battle_after_load"] = [bool(window.monster_battle_mode.active), bar()]
+    from engine.game_runtime.scene_flow import reset_session
+
+    reset_session(window)  # (a New Game: the battle is abandoned)
+    p.step(3)
+    facts["after_new_game"] = [bool(window.monster_battle_mode.active), bar()]
+
+
 def hp_overlaps(p: Player) -> list[str]:
     """What the HUD drew (toasts, objective, counter) that overlaps its health bar, and the room name card if it does."""
     p.draw()
@@ -502,6 +547,7 @@ def fresh_health(p: Player) -> None:
     thorns = p.named("Thorns")
     facts["walks"] = [p.walk_to(thorns.center_x, thorns.center_y), p.walk_to(thorns.center_x, thorns.center_y - 80)]
     facts["hurt"] = bag_state(p)
+    facts["charm_taken"] = p.named("Charm") is None
     facts["used"] = use_first_item(p)
     facts["overlaps_used"] = hp_overlaps(p)
     deadly = p.named("Deadly")
@@ -518,7 +564,7 @@ def fresh_health(p: Player) -> None:
 
 PLAYS = {"play": play, "resume": resume, "export_play": export_play, "export_resume": export_resume, "smoke": smoke,
          "smoke_draw": smoke, "hd2d": hd2d, "potion": potion, "potion_resume": potion_resume,
-         "fresh_health": fresh_health}
+         "fresh_health": fresh_health, "battle_hud": battle_hud}
 
 
 def drive(window: Any) -> None:

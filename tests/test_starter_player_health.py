@@ -5,8 +5,8 @@ then a fresh 2D and a fresh HD-2D game are played in a hidden window with real k
 a process per game): a potion from the bag heals, a hazard hurts, losing it all is game over and SPACE brings the
 player back at full health.
 
-The hazards name the player ("Player"): DamageOnTouch's default target, "player", is an exact sprite name and misses a
-new project's player (reported in the PR, not changed here).
+The hazards and the pickup are left on their defaults: "player" in any case means the player by the one-player rule,
+which a new project's "Player" is (it was an exact sprite name, and missed it).
 """
 
 from __future__ import annotations
@@ -68,9 +68,10 @@ def _plan(root: Path, hd2d: bool = False) -> list[dict[str, Any]]:
     near = hd2d
     place("Potion", px + 22, py + (60 if near else 192), "PickupCollectible", {"item_id": "healing_potion", "item_amount": 4})
     place("Thorns", px + (110 if near else 322), py + (0 if near else 192), "DamageOnTouch",
-          {"target_name": "Player", "damage": 7, "once": True})
+          {"damage": 7, "once": True})
     place("Deadly", px + (200 if near else 322), py + (-80 if near else 40), "DamageOnTouch",
-          {"target_name": "Player", "damage": 500, "once": True})
+          {"damage": 500, "once": True})
+    place("Charm", px + (110 if near else 322), py + (0 if near else 192), "Collectible", {})  # (under the Thorns)
     return ops_
 
 
@@ -94,7 +95,21 @@ def test_a_fresh_game_heals_hurts_and_recovers(template: str, tmp_path: Path) ->
     assert hurt["hp"] < 30.0 and hurt["hud"] == f"{hurt['hp']:.0f} / 30" and hurt["potions"] == 4
     assert used["opened"] and used["closed"]
     assert used["hp"] > hurt["hp"] and used["potions"] == 3 and used["hud"] == f"{used['hp']:.0f} / 30"
+    assert facts["charm_taken"] is True, "the default Collectible is picked up by the player"
     assert facts["defeated"] == {"hero_gone": True, "game_over": True, "screen": True}
     retried = facts["retried"]
     assert (retried["game_over"], retried["screen"]) == (False, False)
     assert retried["hp"] == retried["max_hp"] == 30.0 and retried["hud"] == "30 / 30"
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")
+def test_a_monster_battle_hides_the_health_bar_and_it_comes_back(tmp_path: Path) -> None:
+    assert _mesh("new", "game", "--template", "monster", "--dest", str(tmp_path))[0] == 0
+    facts = _child("battle_hud", tmp_path / "game", tmp_path)
+    assert facts["overworld"] is True and facts["battle_started"] is True
+    assert facts["in_battle"] is False, "no player health bar beside the monster's HP"
+    assert (facts["after_defeat"], facts["after_escape"]) == (True, True)
+    assert facts["after_load"] is True
+    assert facts["battle_after_load"] == [True, False], "a load keeps a battle that is still on, with its bar hidden"
+    assert facts["after_new_game"] == [False, True], "a new game abandons the battle: the bar is back"

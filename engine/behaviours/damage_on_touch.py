@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import engine.optional_arcade as optional_arcade
 from engine.hd2d.world import same_level
+from engine.player_identity import targets_named
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -78,6 +79,13 @@ class DamageOnTouch(Behaviour):
         self._already_triggered: bool = False
         self._cooldown_remaining = 0.0
 
+    def _touches(self, target: "Sprite") -> bool:
+        if not optional_arcade.arcade.check_for_collision(self.entity, target):
+            return False
+        if not same_level(getattr(self.window, "hd2d_world", None), self.entity, target):
+            return False  # an HD-2D room: on another floor (engine.hd2d.world.same_level)
+        return bool(self.window.should_collide(self.entity, target))
+
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
         """Emit damage events when touching the configured target entity."""
         if self._cooldown_remaining > 0:
@@ -89,17 +97,9 @@ class DamageOnTouch(Behaviour):
         if not self.target_name:
             return
 
-        target = self.window.find_sprite_by_name(self.target_name)
-        if not target:
-            return
-
-        if not optional_arcade.arcade.check_for_collision(self.entity, target):
-            return
-
-        if not same_level(getattr(self.window, "hd2d_world", None), self.entity, target):
-            return  # an HD-2D room: on another floor (engine.hd2d.world.same_level)
-
-        if not self.window.should_collide(self.entity, target):
+        # (the sprite of that exact name, and for "player" in any case also the player by the one-player rule)
+        target = next((t for t in targets_named(self.window, self.target_name) if self._touches(t)), None)
+        if target is None:
             return
 
         if self._cooldown_remaining > 0:

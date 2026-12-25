@@ -194,10 +194,11 @@ without a line here.
 
 - **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
   `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
-  A new project's player has `Health` (30 of 30, shown as a health bar; defeat is the game-over screen unless
-  `defeat_mode` says respawn). It is named "Player" and tagged `player`. `DamageOnTouch`'s `target_name` and
-  `Collectible`'s `collect_by_name` (both default `player`) match a sprite's name exactly, so a hazard or pickup that
-  should act on it needs "Player" (its real name) there; `EnemyAI` and `PickupCollectible` go by tag.
+  A new project's player has `Health` (30 of 30, shown as a health bar; hidden during a monster battle; defeat is the
+  game-over screen unless `defeat_mode` says respawn). `DamageOnTouch`'s `target_name` and `Collectible`'s
+  `collect_by_name` (both default `player`): "player" in any case means whoever is the player (`engine/player_identity.py`),
+  whatever it is named, and a sprite named exactly that still counts; any other name must match a sprite's name exactly
+  (a misspelt one matches nothing, silently). `EnemyAI` and `PickupCollectible` go by tag.
 - **Telegraphed melee (prototype C1)** - on fixed 20 Hz combat ticks (engine.combat_phases). The player's `AutoAttack`:
   Space engages the nearest enemy in front (pressed again: cancels), swings every `swing_interval` while it is in
   `reach`, at most one approach step (no chasing); Heavy Strike (F) on a cooldown; Guard (Left Shift, held) cuts damage
