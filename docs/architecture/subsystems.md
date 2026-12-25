@@ -353,7 +353,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | Mods: `engine.plugin_system` | `mods` | 1 | Retain (owner D4); the bounded fixes |
 | Monster code in the core runtime: the debug-battle keys' four branches in `engine.game_runtime.input_dispatch` (the rest moved out: `engine.game_state_controller` and `engine.project_scaffold` in TD4-G1; `engine.game`'s battle methods, starters and battle mode, and `engine.console_controller`'s help lines, in TD4-G2) | `input` | 3 | Keep (owner, 2026-12-22: "keep keys, park the move"; a TD2 key test's stand-in window relies on them) |
 | `tooling/build_game.py` and `MeshGame.spec` (a PyInstaller build) | not shipped | gone | None: deleted (group F). `mesh export build` exports a game |
-| Other unreferenced code | several | gone | None: deleted (group G), except `engine.log_utils.set_deterministic_logging`: unused, kept, because a test names its global; and the two deprecated mouse shims `docs/input.md` names |
+| Other unreferenced code | several | gone | None: deleted (group G), except `engine.log_utils.set_deterministic_logging`: unused, kept, because a test names its global |
 | `engine.ui_overlays` holds game UI and editor UI | `ui`, `legacy_editor` | 1; 3 | No move (the first game imports game-UI modules by these paths); cut the import edges instead |
 
 ### Legacy-only features: is there a Studio equivalent?

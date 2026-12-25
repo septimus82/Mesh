@@ -23,12 +23,6 @@ VALIDATION:
   build_mouse_routes() calls validate_route_table() before returning.
   This is MANDATORY - if validation fails, the route table is broken.
   Tests also call validate_route_table() directly for schema checks.
-
-SHIM DEPRECATION:
-  The old monolithic shims (capture_mouse_router_handlers_paint.py and
-  capture_mouse_router_handlers_select.py) are FROZEN and DEPRECATED.
-  They exist only for backward compatibility. Never add code to them.
-  A policy test enforces no new shim modules are created.
 -------------------------------------------------------------------------------
 """
 from __future__ import annotations
