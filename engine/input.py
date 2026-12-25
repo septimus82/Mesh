@@ -242,12 +242,6 @@ class InputManager:
             return False
         return int(key) in keys
 
-    def clear_bindings(self) -> None:
-        """Remove all action bindings."""
-        self._actions.clear()
-        self._action_state.clear()
-        self._actions_pressed.clear()
-
     def set_bindings(self, bindings: Dict[str, Iterable[int]]) -> None:
         """Replace all action bindings with the provided mapping."""
         self._actions.clear()

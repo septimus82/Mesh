@@ -61,7 +61,6 @@ from .entity_ops_parts._shared import (
     _anchor_value,
     _build_entity_index,
     _build_used_id_set,
-    _collect_participants,
     _debug_iter_authoring_payloads,
     _debug_remove_sprite,
     _entity_bounds,

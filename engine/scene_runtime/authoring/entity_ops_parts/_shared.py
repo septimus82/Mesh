@@ -36,39 +36,6 @@ def _build_entity_index(entities: list[Dict[str, Any]]) -> dict[str, Dict[str, A
     return idx
 
 
-def _collect_participants(
-    sorted_ids: list[str],
-    index: dict[str, Dict[str, Any]],
-    is_player_entity: Callable[[dict[str, Any]], bool],
-    *,
-    require_position: bool = False,
-    skip_group_entity: bool = False,
-) -> tuple[list[tuple[str, dict]], int]:
-    """Gather participant entities from *sorted_ids* using an index.
-
-    Returns ``(participants, skipped_count)``.  *participants* is a list of
-    ``(id, entity_dict)`` pairs in the same order as *sorted_ids*.
-    """
-    participants: list[tuple[str, dict]] = []
-    skipped = 0
-    for eid in sorted_ids:
-        ent = index.get(eid)
-        if not isinstance(ent, dict):
-            skipped += 1
-            continue
-        if is_player_entity(ent):
-            skipped += 1
-            continue
-        if require_position and ("x" not in ent or "y" not in ent):
-            skipped += 1
-            continue
-        if skip_group_entity and _is_group_entity(ent):
-            skipped += 1
-            continue
-        participants.append((eid, ent))
-    return participants, skipped
-
-
 def _build_used_id_set(entities: list[Dict[str, Any]]) -> set[str]:
     """Collect all entity IDs currently in the scene for collision avoidance."""
     used: set[str] = set()

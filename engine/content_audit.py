@@ -228,21 +228,6 @@ class ContentAuditor:
     ) -> Dict[str, Any]:
         return self.audit(ignore_patterns=ignore_patterns, allow_packs=allow_packs)
 
-    def _scan_index(self) -> None:
-        return None
-
-    def _scan_definitions(self) -> None:
-        return None
-
-    def _scan_world(self) -> None:
-        return None
-
-    def _scan_scene(self, _path: str) -> None:
-        return None
-
-    def _scan_entity(self, _entity: Dict[str, Any]) -> None:
-        return None
-
 
 def audit_world(
     world_path: str = "worlds/main_world.json",
