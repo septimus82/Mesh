@@ -36,7 +36,7 @@ SaveManager (in-game save slots / last-save convenience):
 - `save_game`: `Ctrl+F5`
 - `quickload_last_save`: `Ctrl+F7`. Its default binding `F10` never fires: `F10` opens the scene inspector overlay (owner decision 2026-12-12), and the binding stays only because tests pin it.
 
-`F6` quick-loads only in a developer launch (`mesh play`, Mesh Studio's play-test). In a game as players run it (`main.py`, an export) `F6` does nothing, unless that game binds `F6` to an action of its own (owner decision 2026-12-25). `F9` loads in every launch.
+`F6` and `Ctrl+F6` quick-load only in a developer launch (`mesh play`, Mesh Studio's play-test). In a game as players run it (`main.py`, an export) they do nothing, unless that game binds `F6` to an action of its own (owner decision 2026-12-25). To try your own `F6` binding, run the exported game: in `mesh play` and the play-test `F6` always loads. Old projects' `toggle_shadowmask: F6` line is ignored when the bindings are read (the file is not changed). `F9` loads in every launch.
 
 ### Pause
 - `pause_menu`: `Esc`. An open console, debug palette or capture mode takes the first `Esc` and closes; the next one opens the pause menu.

@@ -59,8 +59,11 @@ def test_f6_quick_loads_only_in_a_developer_launch_and_f9_loads_everywhere(
 
 
 @pytest.mark.parametrize("bindings,own", [({}, False), ({"toggle_shadowmask": ["F6"]}, False),
-                                          ({"my_action": ["F6"]}, True)],
-                         ids=["no binding", "the dead shadow-mask line", "the game's own binding"])
+                                          ({"my_action": ["F6"]}, True),
+                                          ({"toggle_shadowmask": ["F6"], "my_action": ["F6"]}, True),
+                                          ({"attack": ["SPACE", "F6"], "toggle_shadowmask": ["F6"]}, True)],
+                         ids=["no binding", "the dead shadow-mask line", "the game's own binding",
+                              "the dead line and the game's binding", "the dead line and the player's Attack on F6"])
 def test_a_finished_game_keeps_f6_only_for_a_binding_of_its_own(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bindings: dict[str, list[str]], own: bool) -> None:
     window = _launch(tmp_path, monkeypatch, None, input_bindings=bindings)
@@ -71,5 +74,46 @@ def test_a_finished_game_keeps_f6_only_for_a_binding_of_its_own(
         window.dispatch_event("on_key_release", KEY.F6, 0)
         assert _flag(window) is False  # (and never loaded)
         assert window.lighting.shadowmask_enabled is False  # (the dead line toggled nothing)
+    finally:
+        _close(window)
+
+
+@pytest.mark.parametrize("mods", [0, KEY.MOD_SHIFT], ids=["F6", "Shift+F6"])
+@pytest.mark.parametrize("bindings", [{"toggle_shadowmask": ["F6"]}, {"toggle_shadowmask": ["F6"], "my_action": ["F6"]},
+                                      {"attack": ["SPACE", "F6"], "toggle_shadowmask": ["F6"]}],
+                         ids=["only the dead line", "and the game's binding", "and the player's Attack"])
+def test_the_dead_shadow_mask_line_is_dropped_when_the_bindings_are_read(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bindings: dict[str, list[str]], mods: int) -> None:
+    window = _launch(tmp_path, monkeypatch, None, input_bindings=bindings)
+    try:
+        assert "toggle_shadowmask" not in window.input_controller.manager.get_bindings()
+        window.dispatch_event("on_key_press", KEY.F6, mods)
+        window.on_update(1 / 60)
+        window.dispatch_event("on_key_release", KEY.F6, mods)
+        window.on_update(1 / 60)
+        assert window.lighting.shadowmask_enabled is False
+        assert not any("Shadow mask" in str(t) for t in window.player_hud.active_toasts())
+    finally:
+        _close(window)
+
+
+def test_another_key_chosen_for_the_old_line_stays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = _launch(tmp_path, monkeypatch, None, input_bindings={"toggle_shadowmask": ["F6", "K"]})
+    try:
+        assert window.input_controller.manager.get_bindings()["toggle_shadowmask"] == [KEY.K]
+    finally:
+        _close(window)
+
+
+@pytest.mark.parametrize("mode,loads", [(None, False), ("play", True), ("editor", True)],
+                         ids=["finished game", "mesh play", "mesh edit (Studio's play-test)"])
+def test_ctrl_f6_follows_f6(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str | None, loads: bool) -> None:
+    window = _launch(tmp_path, monkeypatch, mode)
+    try:
+        _saved_then_changed(window)
+        window.dispatch_event("on_key_press", KEY.F6, KEY.MOD_CTRL)
+        window.dispatch_event("on_key_release", KEY.F6, KEY.MOD_CTRL)
+        window.on_update(1 / 60)
+        assert _flag(window) is loads
     finally:
         _close(window)

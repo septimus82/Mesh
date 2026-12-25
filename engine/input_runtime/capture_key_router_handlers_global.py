@@ -67,8 +67,10 @@ def dispatch_global_action(
         return _handle_batching_toggle(window)
     if action_id == "capture.action.save_game":
         return _handle_dispatch_action(window, "save_game")
-    if action_id == "capture.action.quick_load":
-        return _handle_dispatch_action(window, "quick_load")
+    if action_id == "capture.action.quick_load":  # (Ctrl+F6: the same quick save as F6, so the same rule)
+        from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
+
+        return _handle_dispatch_action(window, "quick_load") if dev_tools_allowed(window) else True
     if action_id == "capture.action.quickload_last_save":
         return _handle_dispatch_action(window, "quickload_last_save")
     return False
@@ -237,11 +239,11 @@ def _handle_savegame_load_or_play(window: Any) -> bool:
     from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
 
     if not dev_tools_allowed(window):
-        # A finished game: F6 does nothing (F9 loads), unless the game bound F6 to an action of its own. The dead
-        # toggle_shadowmask line older config.json files still carry is not one.
+        # A finished game: F6 does nothing (F9 loads), unless the game bound F6 to an action of its own. (The dead
+        # toggle_shadowmask line older config.json files carry is dropped when the bindings are read.)
         manager = window.input_controller.manager
         return not [a for a in manager.get_bindings()
-                    if a != "toggle_shadowmask" and manager.is_key_bound_to_action(a, optional_arcade.arcade.key.F6)]
+                    if manager.is_key_bound_to_action(a, optional_arcade.arcade.key.F6)]
     manager = window.save_manager
     if manager is not None:
         # The quick save F5 writes (F9 loads it too), never the older save_1.json: the game no longer writes that.

@@ -134,7 +134,7 @@ Command reference generated from GameWindow help sections.
 - **Ctrl+F3** -- Toggle palette mode (editor)
 - **F4** -- Toggle the legacy editor (mesh edit on a project without a world, or MESH_LEGACY_EDITOR=1)
 - **F5** -- Quick save
-- **F6** -- Quick load (developer launches: mesh play, Studio's play-test; nothing in a finished game)
+- **F6** -- Quick load, also Ctrl+F6 (developer launches: mesh play, Studio's play-test; nothing in a finished game)
 - **F2** -- Toggle encounter debug overlay
 - **F7** -- Start debug trainer monster battle (debug)
 - **F8** -- Start debug companion monster battle (debug)

@@ -182,8 +182,8 @@ def _write_input_doc(path: Path, bindings: dict[str, dict[str, Any]]) -> None:
             "Note: debug/authoring hotkeys (for example `F3` debug HUD, `Shift+F3` debug mode, `Ctrl+F1` debug command "
             "palette, `F4` legacy editor) are handled in `engine/game_runtime/input_dispatch.py` and the key router "
             "(`engine/input_runtime/capture_key_router_model.py`), not the action bindings table above. Quick save "
-            "and quick load are `F5` and `F9` (`quick_save`, `quick_load` above), in every launch. `F6` quick-loads only in "
-            "a developer launch (`mesh play`, Mesh Studio's play-test) and does nothing in a game as players run it, "
+            "and quick load are `F5` and `F9` (`quick_save`, `quick_load` above), in every launch. "
+            "`F6` and `Ctrl+F6` quick-load only in a developer launch (`mesh play`, Mesh Studio's play-test) and does nothing in a game as players run it, "
             "unless the game binds `F6` itself. `F10` opens the scene inspector overlay: the `quickload_last_save` "
             "binding above never fires (`Ctrl+F7` loads the last save). `Esc` closes an open console, debug palette or "
             "capture mode first, then opens the pause menu.",
