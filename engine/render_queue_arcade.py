@@ -199,7 +199,7 @@ class ArcadeSpriteBatcher:
                     resolved = str(resolve_path(path))
                     if rect is not None:
                         x, y, w, h = rect
-                        texture = optional_arcade.arcade.load_texture(resolved, x, y, w, h)
+                        texture = optional_arcade.arcade.load_texture(resolved).crop(x, y, w, h)
                     else:
                         manager = getattr(self.window, "assets", None)
                         if manager is not None:
