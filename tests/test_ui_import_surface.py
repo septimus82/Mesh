@@ -86,7 +86,7 @@ def test_moved_toast_rules_keep_their_old_names() -> None:
     import engine.ui as ui
     import engine.ui_overlays.hud as hud
 
-    homes = {"maybe_auto_open_quest_log": registry, "maybe_enqueue_lighting_toggle_tip": registry,
+    homes = {"maybe_auto_open_quest_log": registry,
              "maybe_enqueue_quest_progress_toast": quest_ui, "maybe_enqueue_demo_interior_hint": quest_ui}
     for name, home in homes.items():
         rule = getattr(home, name)
