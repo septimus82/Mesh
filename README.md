@@ -19,7 +19,7 @@ rooms with pixel-art characters walking through them.
 
 ## Status
 
-- Mesh is under active development. The version is 0.5.0 and **there is no release yet**, so things can still change.
+- Mesh is under active development. The version is 0.6.0 and **there is no release yet**, so things can still change.
 - HD-2D is a preview: it works and is tested, but parts of it are experimental.
 - Windows is used and tested the most. The tests also run on Linux (Ubuntu). macOS is not tested.
 

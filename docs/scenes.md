@@ -2,7 +2,7 @@
 
 Mesh scene schema lives at `docs/mesh_scene_spec.md`.
 
-Engine version: 0.5.0
+Engine version: 0.6.0
 
 ## scenes/cellar.json
 [ok] Valid
