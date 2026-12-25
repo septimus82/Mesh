@@ -43,10 +43,11 @@ def project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
-def _run(cwd: Path, how: str, engine_root: Path) -> dict[str, Any]:
-    env = {**os.environ, "PYTHONPATH": str(engine_root)}
+def _run(cwd: Path, how: str, engine_root: Path, **asked: str) -> dict[str, Any]:
+    env = {**os.environ, "PYTHONPATH": str(engine_root), "MESH_STUDIO_NO_AI_BRIDGE": "1"}
     for name in ("MESH_LEGACY_EDITOR", "MESH_REPO_ROOT"):  # (a player's or a developer's shell)
         env.pop(name, None)
+    env.update(asked)
     done = subprocess.run([sys.executable, str(REPO / "tests" / "_running_game_probe.py"), str(REPO), how], cwd=cwd, env=env,
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, check=False)
     lines = [line for line in done.stdout.splitlines() if line.startswith("LOADED ")]
@@ -70,6 +71,30 @@ def test_a_game_run_by_its_own_main_py(project: Path) -> None:
 
 def test_mesh_play(project: Path) -> None:
     _check(_run(project, "play", REPO), MODES | TOOL_OVERLAYS | DEBUG_PALETTE)
+
+
+def test_mesh_studio(project: Path) -> None:
+    """``mesh edit`` on a project with a world file opens Mesh Studio, which uses none of the legacy editor (the launch
+    decides before the window is made): it builds none, and editing, Play and Stop load only the tools a play-test has
+    (``mesh play``'s)."""
+    _check(_run(project, "studio", REPO), MODES | TOOL_OVERLAYS | DEBUG_PALETTE)
+
+
+def test_the_legacy_editor_still_opens_when_asked_for_by_name(project: Path) -> None:
+    said = _run(project, "legacy", REPO, MESH_LEGACY_EDITOR="1")
+    assert said["editor"] is True and "engine.editor.extension" in said["modules"]
+
+
+def test_the_legacy_editor_still_opens_on_a_project_without_a_world(project: Path, tmp_path: Path) -> None:
+    import shutil
+
+    bare = tmp_path / "no_world"
+    shutil.copytree(project, bare, ignore=shutil.ignore_patterns(".mesh"))
+    config = json.loads((bare / "config.json").read_text(encoding="utf-8"))
+    config["world_file"] = None
+    (bare / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    said = _run(bare, "noworld", REPO)
+    assert said["editor"] is True and "engine.editor.extension" in said["modules"]
 
 
 def test_an_exported_game(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

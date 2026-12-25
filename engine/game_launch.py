@@ -91,6 +91,11 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
         setattr(config, "_mesh_editor_scene_override", str(scene_path))
     pin_config(config)
     setattr(config, "_mesh_launch_mode", "editor")
+    # Decided before the window is made: Mesh Studio opens when the project has its world file (and the legacy editor
+    # isn't asked for by name). Such a launch builds no legacy editor (``legacy_editor_allowed``).
+    world_file = getattr(config, "world_file", None)
+    studio_launch = os.environ.get("MESH_LEGACY_EDITOR") != "1" and bool(world_file) and (root / str(world_file)).is_file()
+    setattr(config, "_mesh_studio_launch", studio_launch)
 
     if is_standalone_project_root(root):
         pin_launched_project_root(root, config=config)
@@ -165,6 +170,10 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
                 and getattr(window, "resizable", True):
             schedule(_maximize, 0.0)
 
+    if studio is None and studio_launch:  # (the world file went away since the launch decided: no fallback, D6)
+        print(f"[Mesh][CLI] Error: Mesh Studio can't open: the world file, {world_file}, is gone. Put it back and run "
+              "mesh edit again.")
+        return 1
     if studio is None and refused is not None:  # (the legacy editor, as before: no room to open)
         print(f"[Mesh][CLI] Failed to load scene '{initial_scene}': {refused}")
         return 1

@@ -268,9 +268,10 @@ editor's route when it is active, the debug route when debug is on and the edito
   `install_legacy_editor` makes `window.editor_controller`, and `install_editor_overlays` the editor's own overlays, in
   the draw order they always had. The frame (`engine.game_runtime.tick`) and the input router take
   `editor_controller` None for "no editor". Only a window where F4 may open it gets one
-  (`engine.action_runtime.registry.legacy_editor_allowed`: an editor launch, or `MESH_LEGACY_EDITOR=1` set before the
-  start). A game, `mesh play` and an export have None, and `tests/test_running_game_loads_no_editor.py` holds what each has
-  loaded after its first frames. Mesh Studio's window is an editor launch, so it still gets one, closed and unused.
+  (`engine.action_runtime.registry.legacy_editor_allowed`: an editor launch that doesn't open Mesh Studio, or
+  `MESH_LEGACY_EDITOR=1` set before the start). A game, `mesh play` and an export have None, and `tests/test_running_game_loads_no_editor.py` holds what each has
+  loaded after its first frames. Mesh Studio's window has None too: the launch decides before the window is made
+  (`engine.game_launch`), and its edit mode and play-test load the same old-editor modules as `mesh play`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 11 (TD4: mostly `engine.tooling_runtime`).
 - **Known split ownership:** the ownership lock and the live-session bridge were moved out (T1a); their old paths here
   are shims. The runtime, input, authoring, the CLI, UI and the public API import it 43 times (TD4, A-11).
@@ -335,7 +336,7 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 | The legacy editor: `engine.editor_controller`, `engine.editor`, `engine.command_palette`, the editor half of `engine.ui_overlays` | `legacy_editor` | 3 | Keep as an explicit opt-in tool; cut it out of the game runtime and MCP paths; no retirement in TD4 (games no longer have it: TD4-L-c). Its features are the checklist below |
 | `mesh edit` on a project without a world opens it (`engine.game_launch._run_owned_editor`) | `runtime` | 2 | Keep; the launch says in one line that the old editor opened, why, and how to get Studio (`engine.game_launch._why_not_studio`) |
 | Automatic fallback to it when Studio fails | `runtime` | gone | None: `engine.game_launch._run_owned_editor` prints the error and exits 1 |
-| Every `GameWindow` built an `EditorModeController` | `runtime` | gone | None: only an editor launch or `MESH_LEGACY_EDITOR=1` does (owner, 2026-12-22; TD4-L-c). `import engine.game` loads none of it, and a running game only the debug paint, select and palette modes' state and overlays |
+| Every `GameWindow` built an `EditorModeController` | `runtime` | gone | None: only an editor launch that doesn't open Mesh Studio, or `MESH_LEGACY_EDITOR=1`, does (owner, 2026-12-22; TD4-L-c). `import engine.game` loads none of it, and a running game only the debug paint, select and palette modes' state and overlays |
 | The legacy editor's dead parts: two overlays that were never made (the per-object HD-2D panel, the depth debug), three overlay providers, 12 `engine.editor` functions, 7 `_when_*` predicates of `engine.input_runtime.capture_key_router_model` | `legacy_editor`, `ui`, `input` | gone | None: deleted (group A). The editor itself stays |
 | TD3 shims: `engine.editor.project_ownership`, `engine.editor.live_session_bridge`, the camera names `engine.hd2d.renderer` re-exports, `mesh_cli.content_integrity`, `mesh_cli.version_info`, `engine.scene_controller`, `engine.scene_controller_impl` | several | 2 | Keep through TD4. Mesh's own code imports from the real modules (TD4-X-c), and each old path has a test that it gives the same objects (`tests/test_old_import_paths.py` names them). Some TD2 tests still use one. Removal is decided after TD4. `engine.editor.project_ownership` stays while the first game imports it |
 | Older re-export shims, and TD4's: `engine.input_bindings`, `engine.input_runtime.capture`, `engine.ui_overlays.menus`, `engine.tooling.verify_demo`, `engine.editor_commands`, `engine.scene_runtime.authoring.entity_ops`, `engine.command_palette_registry_actions_impl`, `engine.editor_palette`, `engine.editor.clipboard_capabilities_model`, `mesh_cli/scene.py` (the package of that name hides it: never loaded) | several | 2 | Keep. Mesh's own code no longer imports through them (TD4-X-c), except `engine.ui` (`menus`: the layer test allows it that one module) and the command palette (it looks `_run_editor_action` up in `..._actions_impl` at each call) |
@@ -359,13 +360,16 @@ evidence; an item whose caller check finds a user leaves its group. Class 3 and 
 ### Legacy-only features: is there a Studio equivalent?
 
 The legacy editor stays until every row says yes (owner, 2026-12-21: retiring it waits for these features). Change a
-row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`.
+row when Studio gains the feature. To use one: `MESH_LEGACY_EDITOR=1 mesh edit`. A plain `mesh edit` on a project with a world file opens Mesh Studio and builds
+none of the legacy editor (the launch decides before the window is made: `engine.game_launch`); a project with no world
+file still opens it, as does `MESH_LEGACY_EDITOR=1`.
 
 | Feature area | In the legacy editor | Studio equivalent |
 |---|---|---|
 | HD-2D scene presets (Soft, Crisp, Noir, Dreamy), scene toggles and strengths, per-object overrides | `engine.editor.hd2d.hd2d_look_presets_model`, `engine.editor.editor_actions_parts.hd2d_actions` | No. Studio's HD-2D panel has its own picture, sun, shadow and camera settings, not these |
 | Background planes (parallax) | `engine.editor.background_planes_edit_model`, `engine.editor.editor_actions_planes` | No |
-| Project explorer and asset refactoring (rename, move, delete with reference updates) | `engine.editor.asset_ops.editor_file_ops_controller` | No |
+| Project explorer and asset refactoring (rename or move a file and every reference to it, delete with reference updates) | `engine.editor.asset_ops.editor_file_ops_controller` | No |
+| Forms for items, quests and prefabs (the right dock's Items, Prefabs and Quests tabs) | `engine.editor.dock_tab_registry`, `engine.ui_overlays.editors` | No. Edit `assets/data/items.json` and the quest and prefab files by hand, use `mesh new-quest` / `mesh new-prefab`, or an AI |
 | Asset browser, prefab variant editor | `engine.editor.editor_asset_browser_controller`, `engine.editor_prefab_variant_ops` | No |
 | Diagnostics: problems panel, Debug tab, Export Debug Bundle, quest and event views | `engine.ui_overlays.problems_panel_overlay`, `engine.editor.debug.debug_bundle` | No. Studio shows a behaviour's or a route's problems where it is edited (`engine.studio_inspector`, `engine.studio_routes`) |
 | Arrange (align, distribute) | `engine.editor.editor_actions_parts.alignment_actions` | No |

@@ -240,8 +240,8 @@ without a line here.
   unequip or load, and follows room changes and a game swapping `animator.animations[clip]` (same grid). A missing
   layer file warns once and shows nothing. 2D and HD-2D. Limits: the player only (the one the game finds, `engine/player_identity.py`); `Animator` sheet
   clips only (not picture-path clips, `engine/animation.py`, PictureByFlags); no per-item order; reordering
-  `equipment_slots` at runtime shows at the next equipment change; JSON only (Studio's item editor keeps the field
-  but can't edit it); HD-2D draws `flip_x` clips unmirrored (#881) while a layered frame is mirrored, so until that
+  `equipment_slots` at runtime shows at the next equipment change; JSON only (the legacy editor's item form keeps the
+  field but can't edit it, and Mesh Studio has no item editor); HD-2D draws `flip_x` clips unmirrored (#881) while a layered frame is mirrored, so until that
   is fixed a `flip_x` clip in HD-2D changes facing when a layered item is equipped or unequipped.
 - **Healing items** - item field `effects.heal` (`assets/data/items.json`): a number above 0, the health it gives back.
   Every new project has one, `healing_potion` (heals 2; the player starts with 30). The player uses it in the bag
@@ -499,13 +499,13 @@ without a line here.
 - **Runtime debugger** - an AI reads a running play-test's state. [runtime_debugger.md](runtime_debugger.md)
 - **AI playtesting** - an AI plays a running play-test. [ai_playtesting.md](ai_playtesting.md)
 - **Dev console** - in-game commands. [console.md](console.md)
-- **Debug mode** - `mesh play`, then Shift+F3: the command palette (Ctrl+F1), tile paint (F11), entity paint (Home) and
+- **Debug mode** - `mesh play` (or a play-test in Mesh Studio), then Shift+F3: the command palette (Ctrl+F1), tile paint (F11), entity paint (Home) and
   capture (F2), without the legacy editor. Not in a game as players run it. Changes stay in memory until the room is
   saved: Ctrl+Shift+S arms saving, then Ctrl+S writes the room's file. Ctrl+Z undoes a tile stroke. Adding an
   entity has no undo of its own: Ctrl+Z goes back to before the last tile stroke or removal, and takes entities added
   since with it.
   A save writes only what was edited with these tools, never what the game changed; with nothing edited it writes
-  nothing.
+  nothing. In a Studio play-test these tools work but saving is refused: what is changed there ends with Stop.
 - **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9;
   `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)

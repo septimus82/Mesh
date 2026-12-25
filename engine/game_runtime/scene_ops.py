@@ -1,8 +1,18 @@
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.swallowed_exceptions import _log_swallow
 
+if TYPE_CHECKING:
+    from engine.game import GameWindow
+
 ROOM_UNREADABLE = "its own file can't be read, only this save's copy of it"
+STUDIO_OPEN = ("Mesh Studio has this project open, so a debug save is refused. Changes made in a play-test end with Stop: "
+               "make them in Studio instead")
+
+
+def studio_open(window: "GameWindow") -> bool:
+    """Mesh Studio has this window's project open (its edit mode or a play-test): it saves its own rooms."""
+    return getattr(window, "studio", None) is not None
 
 
 def mark_scene_dirty(window: Any, reason: str) -> None:
@@ -96,6 +106,8 @@ def persist_scene_to_disk(window: Any) -> Any:
     # (#665: the authored fields only, schema-checked; a payload the loader would reject is refused, never written)
     if room_unreadable(window.scene_controller):
         result = PersistResult(ok=False, path=scene_path, wrote=False, errors=[ROOM_UNREADABLE])
+    elif studio_open(window):  # (Studio saves its own rooms; a debug save never writes behind it)
+        result = PersistResult(ok=False, path=scene_path, wrote=False, errors=[STUDIO_OPEN])
     else:
         result = persist_scene_payload(scene_path, payload, strict_no_overwrite=False,
                                        held=project_ownership.held_by(window))
@@ -134,6 +146,9 @@ def save_scene_as(window: Any, new_scene_path: str) -> Any:
     if room_unreadable(sc):
         print(f"SCENE_SAVE_AS fail path=- reason={ROOM_UNREADABLE}")
         return PersistResult(ok=False, path="-", wrote=False, errors=[ROOM_UNREADABLE])
+    if studio_open(window):
+        print(f"SCENE_SAVE_AS fail path=- reason={STUDIO_OPEN}")
+        return PersistResult(ok=False, path="-", wrote=False, errors=[STUDIO_OPEN])
 
     held = project_ownership.held_by(window)
     requested = str(new_scene_path or "").strip()
