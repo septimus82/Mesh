@@ -18,7 +18,6 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from ..event_config import EventConfigError
 from ..event_emit import emit_gameplay_event
 from ..hd2d.world import walk
 from .base import Behaviour, ParamDef
@@ -521,95 +520,3 @@ class PatrolPathBehaviour(Behaviour):
             "wait_remaining": self._wait_remaining,
             "stuck_counter": self._stuck_counter,
         }
-
-
-# =============================================================================
-# Config Validation
-# =============================================================================
-
-def validate_patrol_path_config(
-    config: Dict[str, Any],
-    *,
-    entity_id: str = "",
-) -> List[EventConfigError]:
-    """Validate PatrolPath configuration.
-    
-    Args:
-        config: Configuration dictionary.
-        entity_id: Entity ID for error reporting.
-        
-    Returns:
-        List of validation errors.
-    """
-    errors: List[EventConfigError] = []
-    behaviour_name = "PatrolPath"
-
-    # Validate waypoints
-    waypoints = config.get("waypoints", [])
-    waypoint_tag = config.get("waypoint_tag", "")
-
-    if not waypoints and not waypoint_tag:
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="waypoints",
-            message="either waypoints or waypoint_tag must be specified",
-        ))
-
-    if waypoints and not isinstance(waypoints, list):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="waypoints",
-            message=f"waypoints must be a list, got {type(waypoints).__name__}",
-        ))
-
-    # Validate mode
-    mode = config.get("mode", "loop")
-    if mode and str(mode).strip().lower() not in PATROL_MODES:
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="mode",
-            message=f"invalid mode: {mode!r}. Valid modes: {sorted(PATROL_MODES)}",
-        ))
-
-    # Validate speed
-    speed = config.get("speed", 60.0)
-    try:
-        speed_val = float(speed)
-        if speed_val < 0:
-            errors.append(EventConfigError(
-                entity_id=entity_id,
-                behaviour_name=behaviour_name,
-                config_path="speed",
-                message="speed must be non-negative",
-            ))
-    except (TypeError, ValueError):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="speed",
-            message=f"speed must be a number, got {type(speed).__name__}",
-        ))
-
-    # Validate arrive_radius
-    arrive = config.get("arrive_radius", 4.0)
-    try:
-        arrive_val = float(arrive)
-        if arrive_val <= 0:
-            errors.append(EventConfigError(
-                entity_id=entity_id,
-                behaviour_name=behaviour_name,
-                config_path="arrive_radius",
-                message="arrive_radius must be positive",
-            ))
-    except (TypeError, ValueError):
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="arrive_radius",
-            message=f"arrive_radius must be a number, got {type(arrive).__name__}",
-        ))
-
-    return errors

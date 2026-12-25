@@ -18,7 +18,6 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from ..event_config import EventConfigError
 from ..event_emit import emit_gameplay_event
 from ..pathfinding import NavGrid, astar
 from ..singletons import get_registry
@@ -637,65 +636,3 @@ class FleeFromTargetBehaviour(Behaviour):
             "safe_distance": self.safe_distance,
             "speed": self.speed,
         }
-
-
-# =============================================================================
-# Config Validation
-# =============================================================================
-
-def validate_flee_from_target_config(
-    config: Dict[str, Any],
-    *,
-    entity_id: str = "",
-) -> List[EventConfigError]:
-    """Validate FleeFromTarget configuration.
-    
-    Args:
-        config: Configuration dictionary.
-        entity_id: Entity ID for error reporting.
-        
-    Returns:
-        List of validation errors.
-    """
-    errors: List[EventConfigError] = []
-    behaviour_name = "FleeFromTarget"
-
-    # Validate threat_tags or threat_entity_id
-    threat_tags = config.get("threat_tags", [])
-    threat_entity_id = config.get("threat_entity_id", "")
-
-    if not threat_tags and not threat_entity_id:
-        errors.append(EventConfigError(
-            entity_id=entity_id,
-            behaviour_name=behaviour_name,
-            config_path="threat_tags",
-            message="either threat_tags or threat_entity_id must be specified",
-        ))
-
-    # Validate numeric configs
-    for field, min_val in [
-        ("detection_radius", 0.0),
-        ("flee_distance", 0.0),
-        ("safe_distance", 0.0),
-        ("speed", 0.0),
-    ]:
-        value = config.get(field)
-        if value is not None:
-            try:
-                val = float(value)
-                if val < min_val:
-                    errors.append(EventConfigError(
-                        entity_id=entity_id,
-                        behaviour_name=behaviour_name,
-                        config_path=field,
-                        message=f"{field} must be >= {min_val}",
-                    ))
-            except (TypeError, ValueError):
-                errors.append(EventConfigError(
-                    entity_id=entity_id,
-                    behaviour_name=behaviour_name,
-                    config_path=field,
-                    message=f"{field} must be a number",
-                ))
-
-    return errors
