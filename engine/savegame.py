@@ -423,7 +423,7 @@ def apply_savegame_to_window(window: Any, save: SaveGameV1) -> None:
     scene = getattr(window, "scene_controller", None)
     current_scene = getattr(scene, "current_scene_path", None)
     if str(current_scene or "").strip() == str(save.scene_path):
-        _place_player(window, pos)
+        _place_player(scene, pos)
 
     requester = getattr(window, "request_scene_change", None)
     if callable(requester):
@@ -434,10 +434,10 @@ def _apply_pending_savegame_player_pos(window: Any) -> bool:
     """The room an older save asked for is built: its player where that save has them. Read once, player or not."""
     session = session_state_of(window)
     pos, session.older_save = session.older_save.player_pos, OlderSave()
-    return _place_player(window, pos)
+    return _place_player(getattr(window, "scene_controller", None), pos)
 
 
-def _place_player(window: Any, pos: Any) -> bool:
+def _place_player(scene: Any, pos: Any) -> bool:
     if not isinstance(pos, (tuple, list)) or len(pos) != 2:
         return False
 
@@ -447,8 +447,7 @@ def _place_player(window: Any, pos: Any) -> bool:
     except (TypeError, ValueError):
         return False
 
-    scene = getattr(window, "scene_controller", None)
-    finder = getattr(scene, "_find_player_sprite", None) if scene is not None else None
+    finder = getattr(scene, "_find_player_sprite", None)
     if not callable(finder):
         return False
     try:

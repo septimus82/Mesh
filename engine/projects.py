@@ -260,8 +260,7 @@ def switch_project(window: GameWindow, root: str, *, reload_config: Callable[[An
     # The game's saves and cutscenes are the new project's now, not the folder Mesh runs in (#623); the item
     # database follows engine.paths.project_root by itself.
     # (each skipped when it lacks the method, as before)
-    for owner, method in ((saves, "relocate"), (cutscenes, "load_project_cutscenes"), (quests, "relocate"),  # (quests: #675)
-                          (getattr(window, "particle_manager", None), "clear_render_cache")):  # (kept by path as written)
+    for owner, method in ((saves, "relocate"), (cutscenes, "load_project_cutscenes"), (quests, "relocate")):  # (quests: #675)
         action = getattr(owner, method, None)
         if callable(action):
             action()

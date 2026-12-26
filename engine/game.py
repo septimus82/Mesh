@@ -875,10 +875,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
     def on_project_switched(self) -> None:
         """Another project is open (the main menu's project switch, MainMenuOverlay._apply_project_root): what this
         window built from the last project is built from this one (#719, TD2-S2), as at window start: its effect
-        presets, perks, lighting and day/night settings, and mods (the last project's are disabled and unloaded
-        first). The lighting is set again, not rebuilt, so the room on screen keeps its lights until the new
-        project's start room replaces it; the day/night clock's on/off and hour are the new room's, as it is
-        entered. The module-level caches clear themselves (engine.paths._project_changed).
+        presets, perks, lighting and day/night settings, the pictures of particles (kept by their path as written), and
+        mods (the last project's are disabled and unloaded first). The lighting is set again, not rebuilt, so the room on
+        screen keeps its lights until the new project's start room replaces it; the day/night clock's on/off and hour are
+        the new room's, as it is entered. The module-level caches clear themselves (engine.paths._project_changed).
 
         One that can't be built from the new project's files (a file it can't read) keeps the last project's
         and is reported (its code, a WARNING, engine.swallowed_exceptions): it never stops the switch (#890)."""
@@ -896,12 +896,16 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             _apply_project_ambient(self.lighting, self.engine_config)
             self.day_night.set_cycle_length_seconds(float(self.engine_config.day_night_cycle_length_seconds))
 
+        def pictures() -> None:
+            self.particle_manager.clear_render_cache()
+
         def mods() -> None:
             self.plugin_manager.unload_all()
             self._load_mods()
 
         for code, what, rebuild in (("GAME-007", "effect presets", fx_presets), ("GAME-008", "perks", perks),
-                                    ("GAME-009", "lighting and day/night settings", lighting), ("GAME-010", "mods", mods)):
+                                    ("GAME-009", "lighting and day/night settings", lighting),
+                                    ("GAME-012", "particle pictures", pictures), ("GAME-010", "mods", mods)):
             try:
                 rebuild()
             except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:  # REASON: malformed project files
