@@ -150,3 +150,7 @@ def test_an_object_at_the_edge_of_a_bounded_room_is_in_the_picture() -> None:
 
     camera = game.renderer.camera
     assert _shows(camera, camera.target, game.renderer._body(corner), 16 / 9)
+    held = camera.target
+    corner.center_x, corner.center_y = 200.0, 200.0  # (they walk off: the camera stays where the step put it)
+    game.run(5)
+    assert camera.target == held

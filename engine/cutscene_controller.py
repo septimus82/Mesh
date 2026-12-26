@@ -238,7 +238,8 @@ class CutsceneController:
             return True
         self._set_camera_position(sprite.center_x, sprite.center_y)
         if self.hd2d is not None:
-            self.hd2d.look = (sprite.center_x, feet_y(sprite), self.hd2d.elevation_of(sprite), sprite)
+            self.hd2d.look = (sprite.center_x, feet_y(sprite), self.hd2d.elevation_of(sprite),
+                              (abs(sprite.width), abs(sprite.height)))
         return True
 
     def _step_camera_pan(self, data: dict[str, Any], dt: float) -> bool:

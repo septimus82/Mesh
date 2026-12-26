@@ -657,8 +657,9 @@ class Hd2dRenderer:
         self._camera_ready = False
         self.camera_target: Any | None = None  # followed instead of the tag's sprite when set (a net client's own avatar)
         # A cutscene's camera_focus or camera_pan (engine.cutscene_controller), over any following until it ends: the
-        # spot looked at (x, y, elevation px) and the character standing there, if any (kept in a bounded room's picture)
-        self.look: tuple[float, float, float, Any | None] | None = None
+        # spot looked at (x, y, elevation px) and the size (px) of what stood there, if a character did (a bounded room's
+        # picture holds that much of the spot)
+        self.look: tuple[float, float, float, tuple[float, float] | None] | None = None
         self._coming_back = False  # (from there: gliding to the followed character, not yet in the picture)
         self.draw_calls = 0
         self.static: list[tuple[Any, Any, tuple[float, ...]]] = []  # (geometry, texture, model matrix)
@@ -1590,7 +1591,7 @@ class Hd2dRenderer:
 
     def update(self, delta_time: float) -> None:
         look = getattr(self, "look", None)
-        sprite = self.followed() if look is None else look[3]
+        sprite = self.followed() if look is None else None
         if look is not None:
             at = look[:3]
         elif sprite is not None:
@@ -1601,7 +1602,10 @@ class Hd2dRenderer:
         goal = (at[0] / PIXELS_PER_METRE, at[1] / PIXELS_PER_METRE, at[2] / PIXELS_PER_METRE + cam.height)
         body: list[tuple[float, float, float]] = []  # what of the character must stay in the picture (bounded rooms)
         if cam.bounds is not None:
-            body = self._body(sprite) if sprite is not None else []
+            if sprite is not None:
+                body = self._body(sprite)
+            elif look is not None and look[3] is not None:
+                body = body_corners(*(v / PIXELS_PER_METRE for v in (*at, *look[3])), self.camera)
             ground = self.settings.ground
             floor = ground.elevation / PIXELS_PER_METRE if ground is not None else goal[2] - cam.height
             x0, y0, x1, y1 = (v / PIXELS_PER_METRE for v in cam.bounds)
