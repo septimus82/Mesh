@@ -241,6 +241,33 @@ def test_a_wall_that_appears_on_the_player_waits_until_they_step_off(play: Play)
     assert gate in solids and len(solids) == 1
 
 
+@pytest.mark.parametrize("mover, config", [("EnemyAI", {"speed": 80, "detect_radius": 900, "attack_radius": 20}),
+                                           ("FollowTarget", {"follow_target": "Hero", "follow_speed": 80})])
+def test_a_wall_that_appears_on_an_enemy_or_a_companion_does_not_hold_them(play: Play, mover: str, config: dict[str, Any]) -> None:
+    play.start(thing("mover", mover, x=300, config={mover: config}), thing("gate", x=300, solid=True, require_flags=["shut"]))
+    walker = play.by_id("mover")
+    walker.center_x = 300
+    play.flag("shut")
+    assert play.by_id("gate") in play.controller.solid_sprites and walker.center_x > 280
+    play.frame(40)
+    assert walker.center_x < 200
+
+
+def test_a_save_made_while_the_player_stands_in_it(play: Play) -> None:
+    gate = thing("gate", x=52, solid=True, require_flags=["shut"])
+    play.start(gate)
+    play.flag("shut")
+    play.save()
+    play.start(gate)
+    assert play.load()
+    play.frame()
+    wall, player = play.by_id("gate"), play.by_id("hero")
+    assert (player.center_x, player.center_y) == (50, 50) and wall not in play.controller.solid_sprites
+    player.center_x = 400
+    play.frame()
+    assert wall in play.controller.solid_sprites
+
+
 # --- one thing sets off the next ----------------------------------------------------------------------------------------
 
 def _sets(flag: str, value: bool, event: str = "scene_loaded") -> dict[str, Any]:

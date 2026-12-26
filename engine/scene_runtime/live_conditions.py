@@ -8,7 +8,8 @@ sound, as if the room had never had it. Nothing that reads the room's objects ne
 - Going is not dying: no ``died``, no drops, no quest step, and room memory doesn't note it as removed.
 - It comes back as it went, in the same visit: the same sprite (what pointed at it still does), its place and the state its
   behaviours save. One defeated or collected meanwhile stays away. Once the room is left, it is as authored again.
-- One that is talking goes when its talk is over. A solid one that appears on the player is a wall once they step off it.
+- One that is talking goes when its talk is over. A solid one that appears on the player is a wall once they step off it
+  (anybody else it appears on walks out of it, as out of any wall they are in).
 - Everything is decided by the flags as they were when the frame's look began; what a change sets off is seen the next frame.
 - The player is always there (entity_passes_flag_gates). "Show when" (ConditionalActivator) is another thing: it hides an object that stays.
 """
@@ -61,6 +62,8 @@ class LiveConditions:
         g = self._gated.get(id(entity))
         if g is not None:
             g.sprite, g.here, g.over, g.started = sprite, sprite is not None, sprite is None, True
+            if g.here and g.entity.get("solid"):  # (a save made while the player stood in it: asked once they are placed)
+                g.wall_waits = self._again = True
 
     def settled(self) -> None:
         """The room is built: the shadows its file gives those that aren't there go too."""
@@ -176,10 +179,12 @@ class LiveConditions:
     def _wall(self, g: _Gated) -> None:
         g.sprite.mesh_is_solid = bool(g.entity.get("solid", False))
         g.wall_waits = g.sprite.mesh_is_solid and self._on_player(g.sprite)
-        if g.wall_waits:
-            self._again = True
-        elif g.sprite.mesh_is_solid and g.sprite not in self.controller.solid_sprites:
-            self.controller.solid_sprites.append(g.sprite)
+        solids = self.controller.solid_sprites
+        self._again = self._again or g.wall_waits
+        if g.wall_waits and g.sprite in solids:
+            solids.remove(g.sprite)
+        elif g.sprite.mesh_is_solid and not g.wall_waits and g.sprite not in solids:
+            solids.append(g.sprite)
 
     def _on_player(self, sprite: Any) -> bool:
         player = self.controller._find_player_sprite()

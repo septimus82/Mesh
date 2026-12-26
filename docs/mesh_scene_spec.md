@@ -597,7 +597,8 @@ Each entry in `entities` describes a sprite. The loader clones `DEFAULT_ENTITY` 
 - One that is talking goes when the talk is over. A solid one that appears on the player becomes a wall once they step off.
 - What a change sets off (an object that appears and sets a flag) is seen one frame later.
 - One that appears later does what it does as a room starts (`auto_start`, a listener for `scene_loaded`) then, once.
-- Player entities are always there. An entity a game creates itself (`create_sprite`) is there until the game removes it.
+- Player entities are always there. An entity a game creates itself (`create_sprite`) is there until the game removes it; the
+  player can use it only while its flags allow.
 - `ConditionalActivator` (Studio's "Show when") is another thing: it hides an entity that stays in the room.
 
 ```json
