@@ -24,7 +24,7 @@ def _refusal(op: Callable[..., object], *args: object, **kwargs: object) -> str:
 
 
 @pytest.mark.parametrize(("param", "value"), [("size", 5), ("size", 0.1), ("light", 3.5), ("light", -1),
-                                              ("light_radius", 4), ("light_radius", 1000)])
+                                              ("light_radius", 4), ("light_radius", 2000)])
 def test_an_out_of_range_campfire_setting_is_refused_with_set_campfires_message(param: str, value: float) -> None:
     got = _refusal(ops.set_behaviour_param, _scene(), "f1", "Campfire", param, value)
     assert got == _refusal(ops.set_campfire, _scene(), "f1", **{param: value})
