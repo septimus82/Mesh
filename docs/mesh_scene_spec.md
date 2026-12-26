@@ -576,9 +576,9 @@ Each entry in `entities` describes a sprite. The loader clones `DEFAULT_ENTITY` 
 | `animations` | object | no | `{}` | Named animation clips referencing sprite-sheet frames. |
 | `movement_state` | string | no | unset | Runtime helper set by behaviours (e.g., `"idle"`, `"walk"`). |
 | `animation_state` | string | no | `"idle"` | Current animation state (read/written at runtime). |
-| `animation_frame_rate` | number | no | `8.0` | Fallback FPS when a clip omits `fps`. |
+| `animation_frame_rate` | number | no | `8.0` | Only for an `Animator` that sets no speed of its own; a `sprite_sheet` clip always has its `fps`. |
 | `animation_blend` | number | no | `0.0` | Default cross-fade duration (seconds) used when switching states. |
-| `animation_root_motion` | bool\|number\|object | no | `false` | Enables event-driven root motion; see _Animation events & root motion_. |
+| `animation_root_motion` | bool\|number\|object | no | `false` | No effect: it needs clip events, which a file can't have (see _Animation Clips_). |
 | `trigger_radius` | number\|null | no | `null` | `TriggerZone` helper value. |
 | `trigger_target` | string\|null | no | `null` | `TriggerZone` target name. |
 | `on_trigger` | string\|null | no | `null` | Event label for `TriggerZone`. |
@@ -766,45 +766,9 @@ Or import directly from an Aseprite JSON export (frame tags become animations):
 
 For `import-aseprite`, export with array or hash frame format, trimming disabled, and uniform frame sizes in a grid layout. Frame durations are averaged to derive FPS per tag.
 
-### Animation events & root motion
-
-- Clip-level `events` still require `{ "frame": <int>, "label": "name" }`, but you can now attach arbitrary extra keys. The runtime copies those keys onto the emitted `animation_event` payload so tooling or behaviours can react without new API.
-- Entities may opt into movement driven by those payloads via `animation_root_motion`:
-  - Accepts `true`/`false`, a numeric scale (used as a multiplier), or an object `{ "enabled": true, "labels": ["stride"], "space": "local", "collision": true, "scale": 1.0 }`.
-  - When enabled, events that include `move`, `displacement`, or `dx`/`dy` automatically translate the sprite (rotated into world space when `space` is `local`).
-  - Root motion respects solid collisions by default; set `collision: false` or override per-event via `"move_collision": false` to bypass.
-  - Use `labels` to whitelist which event names are allowed to impart motion; omit it to accept any payload that declares a displacement.
-- Applied motion is reported back on the event payload (`root_motion: { dx, dy }`) and the `position` field reflects the post-move coordinates.
-
 ### Animation Clips
 
-`animations` is a map of `state_name -> clip config`. Each config supports:
-
-- `frames` (array<int>) -- Required list of frame indices sourced from the sprite sheet.
-- `fps` / `frame_rate` (number) -- Optional per-clip speed (defaults to `animation_frame_rate`).
-- `loop` (bool) -- Whether the clip restarts after reaching the end.
-- `blend` (number) -- Optional override for how long (seconds) to cross-fade when entering this clip. Falls back to the entity's `animation_blend` or zero.
-- `events` (array) -- Optional list of `{ "frame": <index>, "label": "event_name" }` entries. Events fire every time the playhead lands on the specified frame (including loops) and route through `GameWindow.emit_signal("animation_event", ...)`.
-- `transition` (object \| string \| number) -- Optional per-clip transition override. Use `{ "mode": "snap" }` (or the string `"snap"`) to bypass blending, or `{ "hold": 0.25 }` to freeze the final frame for 0.25s after a non-looping clip completes. Numbers act as shorthand for hold durations; legacy `transition_mode` + `hold` keys remain accepted.
-
-Hold timers only apply after a non-looping clip hits its final frame. The animator keeps displaying that frame (and suppresses blending) until the timer expires, giving reaction poses a bit of breathing room before locomotion retakes control. Snap transitions simply skip any cross-fade so quick attacks or impacts feel immediate.
-
-Example clip with an event marker that lines up with the hit frame of an attack:
-
-```json
-"attack": {
-  "frames": [4, 5, 6, 7],
-  "fps": 12,
-  "loop": false,
-  "blend": 0.2,
-  "transition": { "mode": "snap", "hold": 0.2 },
-  "events": [
-    { "frame": 3, "label": "attack_contact" }
-  ]
-}
-```
-
-Named animation clips live in the matching `animations` object:
+`animations` maps a state's name to its clip:
 
 ```json
 "animations": {
@@ -814,13 +778,26 @@ Named animation clips live in the matching `animations` object:
 }
 ```
 
-- `frames` is required and contains zero-based indices into the sliced sprite sheet.
-- `fps` (optional) overrides the play speed for that clip. When omitted, the engine falls back to `animation_frame_rate` (default `8.0`).
-- `loop` (optional) defaults to `true`.
-- `transition` lets you mark clips as snap (skip blending) or request final-pose holds after they finish, helping hit reactions and attacks land crisply.
-- Shorthand entries like `"idle": [0, 1, 2]` still work and inherit the default fps/loop values.
+A clip has exactly these three keys, all required; the room and prefab formats refuse any other, and a room with one
+doesn't load:
 
-The runtime picks a default state using `default_animation`, then `animation_state`, then the first key inside `animations`. Behaviours (such as `PlayerController`) can update `mesh_entity_data["animation_state"]` every frame to switch clips; `GameWindow._update_animation_stage` forwards that state to the `AnimationPlayer` before it advances time. This keeps the system behaviour-driven and agnostic to the sprite size.
+- `frames` (array of whole numbers): zero-based indices into the sliced sprite sheet.
+- `fps` (number): how fast this clip plays.
+- `loop` (bool): whether it starts again after its last frame.
+
+`animation_blend` on the object cross-fades between clips, for all of them alike.
+
+#### In the engine's code, but not in a project's files
+
+`engine/animation.py` can do more, but the room and prefab formats don't let a file ask for it. Don't write these:
+
+- in a clip: `events` (the `animation_event` it would send), `transition` and `hold`, `blend`, `frame_rate`;
+- a clip without `fps` or `loop`, or the short form `"idle": [0, 1, 2]`;
+- on the object: `default_animation`; in `animation_root_motion`, anything but `enabled` and `scale`.
+
+`animation_root_motion` itself is accepted but moves nothing: it works only through a clip's `events`.
+
+The object starts in the clip `animation_state` names, or else in the first one. Behaviours (such as `PlayerController`) can update `mesh_entity_data["animation_state"]` every frame to switch clips; `GameWindow._update_animation_stage` forwards that state to the `AnimationPlayer` before it advances time. This keeps the system behaviour-driven and agnostic to the sprite size.
 
 Behaviours request states with simple priorities so higher-level actions briefly override locomotion without extra glue. Out of the box:
 
@@ -841,8 +818,7 @@ Both stay; neither replaces the other. Give an object one of them.
 | Only here | Blending between clips (`animation_blend`) | Four or eight facings, worn equipment drawn over the character |
 | Idle and walk by movement | `AutoAnimationByMovement` | `enable_auto_state` |
 
-Neither has frame events in a project today. The engine can play the first one's `events`, `transition` and root motion,
-but the room and prefab formats refuse a clip with `events` or `transition`; a clip needs exactly `frames`, `fps` and `loop`.
+Neither has frame events in a project (see _Animation Clips_ above).
 
 The `Animator`'s settings are in [behaviours.md](behaviours.md) and the
 [developer guide](developer_guide.md#animator-behaviour-auto-state--overrides).
