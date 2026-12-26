@@ -15,12 +15,14 @@ from .behaviours import load_builtin_behaviours
 from .behaviours.base import param_kind
 from .behaviours.dialogue import choice_item_errors
 from .behaviours.registry import get_behaviour_info, get_behaviour_param_defs
+from .behaviours.utils import build_behaviour_config_map
 from .diagnostics import error as diag_error
 from .diagnostics import warn as diag_warn
 from .migrations import migrate_payload
 from .paths import resolve_path
+from .player_identity import primary_player_payload
 from .prefabs import get_prefab_manager
-from .schema_validation import validate
+from .schema_validation import not_in_the_format, validate
 
 DEFAULT_LAYERS = [
     {"name": "background"},
@@ -343,6 +345,8 @@ class SceneLoader:
         report = self.validate_scene(scene, strict=strict)
         for problem in environment_problems(scene):  # (checked here, not on load: there each is set aside instead)
             report.add_error(problem)
+        for warning in setting_warnings(scene, self):
+            report.add_warning(warning)
         return report
 
     def validate_scene(
@@ -569,7 +573,7 @@ class SceneLoader:
         if animations is not None and not isinstance(animations, dict):
             report.add_error(f"{label}: field 'animations' must be an object")
 
-        behaviour_fields = self._validate_behaviours(entity.get("behaviours"), label, report)
+        behaviour_fields = self._validate_behaviours(entity.get("behaviours"), label, report, entity)
         self._validate_behaviour_config_section(entity.get("behaviour_config"), label, report)
         self._warn_choice_items(entity.get("dialogue"), label, report)
         self._warn_choice_items({"nodes": entity.get("dialogue_nodes")}, label, report)
@@ -974,6 +978,7 @@ class SceneLoader:
         behaviours_value: Any,
         entity_label: str,
         report: ValidationReport,
+        entity: Dict[str, Any],
     ) -> Set[str]:
         allowed_fields: Set[str] = set()
         if behaviours_value is None:
@@ -1007,13 +1012,23 @@ class SceneLoader:
             allowed_fields.update(field_names)
 
             params = normalized.get("params", {})
+            # Settings given elsewhere on the object: its behaviour_config, or a field of its own. (Checked there.)
+            elsewhere = {key: value for key, value in build_behaviour_config_map(entity, [normalized]).get(
+                behaviour_type, {}).items() if key not in params and value is not None}
             self._validate_behaviour_params(
                 entity_label,
                 entry_label,
                 behaviour_type,
                 params,
                 report,
+                elsewhere,
             )
+            kinds = {str(field.get("name")): str(field.get("type", "string")) for field in info.config_fields}
+            for key, value in elsewhere.items():
+                state = ("UNKNOWN PARAM" if key not in kinds else "OK" if self._value_matches_type(value, kinds[key])
+                         else f"TYPE MISMATCH expected {kinds[key]}")
+                shown = f"{len(value)} entries" if isinstance(value, (dict, list)) else self._format_param_value(value)
+                report.add_behaviour_detail(entity_label, behaviour_type, f"param {key} = {shown} ({state})")
 
         return allowed_fields
 
@@ -1024,10 +1039,8 @@ class SceneLoader:
         behaviour_type: str,
         params: Any,
         report: ValidationReport,
+        elsewhere: Dict[str, Any],
     ) -> None:
-        if params is None:
-            report.add_behaviour_detail(entity_label, behaviour_type, "no params provided")
-            return
         if not isinstance(params, dict):
             report.add_error(f"{entry_label}: params must be an object when provided")
             report.add_behaviour_detail(
@@ -1037,10 +1050,10 @@ class SceneLoader:
             )
             return
 
-        if not params:
+        if not params and not elsewhere:
             report.add_behaviour_detail(entity_label, behaviour_type, "no params provided")
         param_defs = get_behaviour_param_defs(behaviour_type)
-        provided_keys = set(params.keys())
+        provided_keys = {*params, *elsewhere}
         if param_defs:
             missing_required = [k for k, spec in param_defs.items() if spec.default is None and k not in provided_keys]
             if missing_required:
@@ -1270,6 +1283,69 @@ class SceneLoader:
         names = list(param_defs.keys())
         matches = difflib.get_close_matches(candidate, names, n=1, cutoff=0.7)
         return matches[0] if matches else None
+
+
+_FLAG_LISTS = ("set_flags", "clear_flags", "require_flags", "forbid_flags")
+
+
+def _odd_flags(settings: Any, *, nested: bool = False) -> Iterable[tuple[str, str]]:
+    """``(setting, flag)`` for each flag name with a "," or ";" in it, anywhere in ``settings``. Text in place of a list
+    counts where the game takes it (``nested``: a dialogue's choice, a picture's rule); elsewhere it is an error already."""
+    if isinstance(settings, list):
+        for item in settings:
+            yield from _odd_flags(item, nested=True)
+    if not isinstance(settings, dict):
+        return
+    for key, value in settings.items():
+        if key not in _FLAG_LISTS:
+            yield from _odd_flags(value, nested=True)
+            continue
+        if isinstance(value, str):  # (set_flags takes text as one flag, the others split it on ",")
+            value = [] if not nested else [value] if key == "set_flags" else value.split(",")
+        for name in value if isinstance(value, (list, tuple, dict)) else ():
+            if isinstance(name, str) and ("," in name or ";" in name):
+                yield key, name
+
+
+def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
+    """What the game would silently do nothing with, or refuse, although the room's objects are valid each by itself:
+    fields the room format doesn't have, flags written in one piece, and a name no object of the room has. For
+    ``mesh validate``, never on load."""
+    saved = "save_format_version" in scene  # (a save slot: its game state is no part of the room, as load_scene takes it)
+    refused = not_in_the_format({key: value for key, value in scene.items() if not saved or key in SCENE_TOP_LEVEL_KEYS},
+                                "scene.schema.json")
+    out = [f"the game refuses this {'save' if saved else 'room'}: {refused}"] if refused else []
+    objects = scene.get("entities")
+    objects = [entity for entity in objects if isinstance(entity, dict)] if isinstance(objects, list) else []
+    built = [loader.apply_entity_defaults(entity) for entity in objects]
+    names = {str(entity.get("mesh_name") or entity.get("name") or entity.get("prefab_id") or "") for entity in built} - {""}
+    player = primary_player_payload(built)
+    for index, entity in enumerate(built):
+        raw = objects[index]
+        label = loader._format_entity_label(index, raw)
+        if raw.get("prefab_id"):  # (the room's file has nothing wrong; what the object gets from its prefab has)
+            whole = {**{key: value for key, value in entity.items() if key != "prefab_id"}, "name": raw.get("name", "<unnamed>")}
+            known = loader.validate_entity(raw, index=index).errors
+            out += [f"{error} (from its prefab '{raw['prefab_id']}')"
+                    for error in loader.validate_entity(whole, index=index).errors if error not in known]
+        listed = {row["type"] for row in entity["behaviours"]}  # (settings left from a removed behaviour do nothing)
+        config = {name: settings for name, settings in build_behaviour_config_map(entity, entity["behaviours"]).items()
+                  if name in listed}
+        own = {key: value for key, value in entity.items() if key not in ("behaviours", "behaviour_config")}
+        for settings in (own, *config.values()):
+            out += [f"{label}: {key} has a flag called '{name}'; give each flag its own entry"
+                    for key, name in _odd_flags(settings)]
+        for behaviour, settings in config.items():
+            for key in ("target_name", "collect_by_name"):
+                name = settings.get(key)
+                if not isinstance(name, str) or not name.strip() or name in names:
+                    continue
+                if name.casefold() == "player" and (player is None or behaviour in ("DamageOnTouch", "Collectible")):
+                    continue  # (whoever is the player: player_identity.targets_named)
+                near = difflib.get_close_matches(name.casefold(), [n.casefold() for n in names], n=1)
+                hint = next((f" (did you mean '{n}'?)" for n in sorted(names) if near and n.casefold() == near[0]), "")
+                out.append(f"{label}: {behaviour}'s {key} is '{name}', and nothing in this room has that name{hint}")
+    return list(dict.fromkeys(out))
 
 
 def environment_problems(scene: Dict[str, Any]) -> list[str]:

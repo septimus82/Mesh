@@ -1104,7 +1104,8 @@ Run all validators
 ### Arguments
 | Flag | Name | Type | Required | Default | Help |
 |---|---|---|---|---|---|
-| `--path` | `path` | `str` | No | `.` | Root path |
+| `` | `target` | `str` | No | - | World, scene or folder to validate (default: the project's worlds) |
+| `--path` | `path` | `str` | No | `.` | The same, as an option |
 | `--strict` | `strict` | `bool` | No | `False` | Enforce strict validation (no unknown fields) |
 | `--schema-strict` | `schema_strict` | `bool` | No | `False` | Enforce strict schema rules |
 | `--strict-compact` | `strict_compact` | `bool` | No | `False` | Enforce compact format |

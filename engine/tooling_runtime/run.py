@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Type
 
 from engine.behaviours import load_builtin_behaviours
+from engine.behaviours.utils import build_behaviour_config_map
 from engine.paths import resolve_path
 from engine.swallowed_exceptions import _log_swallow
 from engine.tooling_runtime import discovery, json_lines
@@ -81,6 +82,7 @@ class UnifiedValidatorCore:
         self.warnings: List[str] = []
         self.schema_errors: list[ValidationError] = []
         self.schema_warnings: list[ValidationError] = []
+        self._quests_used: list[str] = []  # (who names a quest, in the rooms validated so far)
 
     def _add_legacy_error(self, message: str) -> None:
         self.errors.append(str(message))
@@ -103,7 +105,7 @@ class UnifiedValidatorCore:
             return False
 
         try:
-            with open(target_path, "r") as f:
+            with open(target_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
         except Exception as e:
             _log_swallow("TRUN-001", "engine/tooling_runtime/run.py blanket swallow", once=True)
@@ -171,6 +173,12 @@ class UnifiedValidatorCore:
                 ok = False
             if self.event_validator.warnings:
                 self.warnings.extend(self.event_validator.warnings)
+            # (the game says nothing of a missing quest file: most games have no quests)
+            if self._quests_used and not (resolve_path("assets/data/quests.json").exists()
+                                          or any(resolve_path("packs").glob("*/assets/data/quests.json"))):
+                self._add_legacy_warning(f"assets/data/quests.json is missing, but {self._quests_used[0]}"
+                                         + (f" and {len(self._quests_used) - 1} more" if len(self._quests_used) > 1 else "")
+                                         + " needs it: its quest does nothing")
 
         if self.do_check_reachability:
             self.check_reachability(data)
@@ -197,7 +205,7 @@ class UnifiedValidatorCore:
         ok = True
 
         try:
-            with open(path, "r") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
         except Exception as e:
             _log_swallow("TRUN-002", "engine/tooling_runtime/run.py blanket swallow", once=True)
@@ -217,6 +225,17 @@ class UnifiedValidatorCore:
 
         for warn in report.warnings:
             self._add_legacy_warning(f"Scene {path}: {warn}")
+
+        entities = data.get("entities")
+        for entity in entities if isinstance(entities, list) else ():
+            if isinstance(entity, dict):
+                built = self.scene_loader.apply_entity_defaults(entity)
+                config = build_behaviour_config_map(built, built["behaviours"])
+                self._quests_used += [
+                    f"Scene {path}: {row['type']} of '{built.get('mesh_name') or built.get('name') or built.get('prefab_id')}'"
+                    f" (quest '{config[row['type']]['quest_id']}')"
+                    for row in built["behaviours"] if row["type"] in ("QuestGiver", "QuestProgressOnEvent")  # (these ask for it)
+                    and config.get(row["type"], {}).get("quest_id")]
 
         from engine.hd2d.glb import export_model_warnings
 

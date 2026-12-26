@@ -90,6 +90,7 @@ class DoctorRunner:
         runs.append(c_run)
         if c_run.exit_code != 0:
             issues.append(Issue(code="check", message="Quality gate failed. Fix reported issues and rerun.", severity="error"))
+            issues.extend(Issue(code="check", message=msg, severity="error") for msg in self._check_errors(c_run.output))
             suggested.append(f"mesh check --world {target_path}")
             return ToolResult.from_issues(
                 issues,
@@ -178,6 +179,8 @@ class DoctorRunner:
         return {"name": run.name, "exit_code": run.exit_code, "output": run.output}
 
     def _run_lock_audit(self, world_path: str) -> ToolRun | None:
+        """The lock against the project's own world (config.json's), whichever ``world_path`` doctor looks at: that is
+        what `mesh lock-packs` writes."""
         if "dist" in self.lock_path.resolve().parts:
             return None
 
@@ -192,7 +195,7 @@ class DoctorRunner:
             return ToolRun(name="lock", exit_code=0, output=buf.getvalue())
 
         try:
-            current = build_lock(world_path=world_path)
+            current = build_lock()
             saved = read_lock(self.lock_path)
             for lock in (current, saved):  # (which Mesh wrote it: another version alone is no change to the content)
                 lock.pop("engine_version", None)
@@ -206,6 +209,15 @@ class DoctorRunner:
         except Exception as e:  # noqa: BLE001  # REASON: lock-audit failures should report a controlled doctor error instead of aborting the doctor run
             buf.write(f"[Mesh][Lock] ERROR: {e}\n")
             return ToolRun(name="lock", exit_code=1, output=buf.getvalue())
+
+    def _check_errors(self, output: str) -> list[str]:
+        """What `mesh check` found wrong, each in its first line (it says more itself)."""
+        found = self._extract_validate_all_findings(output)[0]
+        for line in output.splitlines():
+            for mark in ("[Mesh][Check] ERROR: ", "[ERR] "):
+                if mark in line:
+                    found.append(line.split(mark, 1)[1])
+        return [msg.splitlines()[0] for msg in found if msg.strip()]
 
     def _extract_validate_all_findings(self, output: str) -> tuple[list[str], list[str]]:
         errs: list[str] = []

@@ -63,8 +63,15 @@ def _get_referenced_scenes(world_path: Path) -> List[str]:
 
     return sorted(list(scenes))
 
-def build_lock(world_path: str = "worlds/main_world.json") -> Dict[str, Any]:
-    """Generate a lock dictionary representing the current content state."""
+def project_world() -> str:
+    """The world content.lock.json covers: the one config.json names, as ``mesh doctor`` and the game take it."""
+    from engine.config import load_config  # noqa: PLC0415  # (looked up now: a test's stand-in must not stay for good)
+
+    return load_config().world_file or "worlds/main_world.json"
+
+def build_lock(world_path: str | None = None) -> Dict[str, Any]:
+    """Generate a lock dictionary representing the current content state (of the project's own world)."""
+    world_path = world_path or project_world()
     index = get_content_index(refresh=True)
     index.build()
 

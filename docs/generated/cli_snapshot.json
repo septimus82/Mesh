@@ -9987,7 +9987,7 @@
           "choices": null,
           "default": ".",
           "dest": "path",
-          "help": "Root path",
+          "help": "The same, as an option",
           "nargs": null,
           "option_strings": [
             "--path"
@@ -10030,11 +10030,21 @@
           ],
           "required": false,
           "type": null
+        },
+        {
+          "choices": null,
+          "default": "None",
+          "dest": "target",
+          "help": "World, scene or folder to validate (default: the project's worlds)",
+          "nargs": "?",
+          "option_strings": [],
+          "required": false,
+          "type": null
         }
       ],
       "description": "Run all validators",
       "subcommands": {},
-      "usage": "usage: mesh validate-all [-h] [--path PATH] [--strict] [--schema-strict] [--strict-compact] [--check-reachability] [--check-orphans] [--check-refs]"
+      "usage": "usage: mesh validate-all [-h] [--path PATH] [--strict] [--schema-strict] [--strict-compact] [--check-reachability] [--check-orphans] [--check-refs] [target]"
     },
     "validate-events": {
       "arguments": [],

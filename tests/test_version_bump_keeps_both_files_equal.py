@@ -124,3 +124,57 @@ def test_a_failed_release_puts_both_back(checkout: Path, monkeypatch: pytest.Mon
     assert mesh_cli.main(["release", command, "--bump", "patch", *out]) == 1
     assert during == [("1.2.4", "1.2.4")]
     assert _bytes(checkout) == before
+
+
+@pytest.mark.parametrize("how", ["failure", "Ctrl+C"])
+@pytest.mark.parametrize("command", ["rc", "ship"])
+def test_what_a_person_typed_meanwhile_is_kept(checkout: Path, monkeypatch: pytest.MonkeyPatch, command: str, how: str,
+                                               capfd: pytest.CaptureFixture[str]) -> None:
+    """Both files were put back whole, over a line added while the bundle was built."""
+    pyproject, version = checkout / "pyproject.toml", checkout / "engine" / "version.py"
+    version.write_bytes(b'# mine, from before\r\nENGINE_VERSION = "1.2.3"\r\n')
+    before = version.read_bytes()
+
+    def stops(*_args: object, **_kwargs: object) -> int:
+        with pyproject.open("ab") as f:
+            f.write(b"# mine\n")
+        if how == "Ctrl+C":
+            raise KeyboardInterrupt
+        return 1
+
+    monkeypatch.setattr("mesh_cli.release._git_available", lambda: False)  # (rc tags the real repository otherwise)
+    monkeypatch.setattr("mesh_cli.release._create_local_tag", lambda **_kw: pytest.fail("a test made a real tag"))
+    monkeypatch.setattr("mesh_cli.release_bundle.handle", stops)
+    out = ["--out", str(checkout / "rc.zip")] if command == "rc" else ["--out-dir", str(checkout / "out")]
+    argv = ["release", command, "--bump", "patch", *out]
+    if how == "Ctrl+C":
+        with pytest.raises(KeyboardInterrupt):
+            mesh_cli.main(argv)
+    else:
+        assert mesh_cli.main(argv) == 1
+    assert version.read_bytes() == before
+    assert b'version = "1.2.4"' in pyproject.read_bytes() and pyproject.read_bytes().endswith(b"# mine\n")
+    assert f"{pyproject} was changed while the release ran, so it is left as it is: check the version in it" in capfd.readouterr().err
+
+
+def test_the_files_go_back_before_the_tag(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """(so a second Ctrl+C leaves as little as can be) A ship that fails after its rc succeeded puts both back too."""
+    from mesh_cli import release
+
+    order: list[str] = []
+    write = release.write_text_atomic
+    monkeypatch.setattr(release, "write_text_atomic", lambda path, *a, **k: (order.append(Path(path).name), write(path, *a, **k)))
+    monkeypatch.setattr(release, "_git_run", lambda _args: subprocess.CompletedProcess([], 0, "", ""))
+    monkeypatch.setattr(release, "_take_back_tag", lambda run, tag: (order.append(str(tag["name"])), run.tags.pop(tag["name"], None)))
+    before = _bytes(checkout)
+
+    def rc(args: Any) -> int:
+        args.run.files = version_bump.bump_changes("patch")
+        version_bump.bump_version_file(kind="patch")
+        args.run.tags["v1.2.4"] = "id"
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(release, "_handle_rc", rc)
+    with pytest.raises(KeyboardInterrupt):
+        mesh_cli.main(["release", "ship", "--bump", "patch", "--out-dir", str(checkout / "out")])
+    assert order[-3:] == ["version.py", "pyproject.toml", "v1.2.4"] and _bytes(checkout) == before

@@ -886,14 +886,19 @@ def _read_journal(output_dir: Path) -> str | None:
 
 
 def _write_journal(output_dir: Path, token: str) -> None:
-    """Record the export's owner token durably (written whole, then renamed into place)."""
+    """Record the export's owner token durably (written whole, then renamed into place). The file it is written in is
+    this export's alone, never one that is there already (#857)."""
     path = _journal_path(output_dir)
-    tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("w", encoding="utf-8") as f:
-        json.dump({"version": JOURNAL_VERSION, "token": token}, f)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{token[:8]}.tmp")
+    f = tmp.open("x", encoding="utf-8")  # (raises when something is there)
+    try:
+        with f:
+            json.dump({"version": JOURNAL_VERSION, "token": token}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)  # (gone already when it was renamed)
 
 
 def _tidy_journal(output_dir: Path) -> None:
@@ -1264,7 +1269,8 @@ def _canonical(path: Path) -> Path | None:
 def unsafe_output(output_dir: Path, *, protected: Iterable[Path] = (), sources: Iterable[Path] = ()) -> str | None:
     """Why ``output_dir`` must never be built into (None when it may be): it is a drive root, or is or holds the user's
     home, the engine's own folder or one of ``protected``; or it lies inside one of ``sources`` (what is being packaged,
-    so the package would hold itself). Decided on canonical paths (``_canonical``), before anything is touched."""
+    so the package would hold itself), or inside another finished bundle (whose list of files would no longer match: it
+    could never be built again, #858). Decided on canonical paths (``_canonical``), before anything is touched."""
     out = _canonical(output_dir)
     if out is None:
         return f"{output_dir} is a device path; give the output folder as a drive path"
@@ -1278,6 +1284,9 @@ def unsafe_output(output_dir: Path, *, protected: Iterable[Path] = (), sources: 
         source = _canonical(given) or given
         if out.is_relative_to(source):
             return f"{output_dir} is inside {source}, which is being packaged or built from"
+    for folder in out.parents:
+        if (folder / MANIFEST_NAME).is_file():
+            return f"{output_dir} is inside the finished bundle in {folder}"
     return None
 
 

@@ -629,3 +629,35 @@ def test_an_empty_bytecode_folder_beside_listed_source_does_not_stop_a_replaceme
     out, _ = previous
     (out / "__pycache__").mkdir()  # (beside the listed main.py)
     assert build_bundle(repo, out)[0] == 0 and _leftovers(out) == []
+
+
+def test_a_file_named_like_the_journals_temporary_one_is_never_written_over(repo: Path, tmp_path: Path,
+                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    """#857: the export's record was written through `.bundle~export.json.tmp`, whatever was there."""
+    out = tmp_path / "out" / "bundle"
+    theirs = out.with_name(".bundle~export.json.tmp")
+    theirs.parent.mkdir()
+    theirs.write_bytes(b"theirs")
+    assert build_bundle(repo, out)[0] == 0
+    assert theirs.read_bytes() == b"theirs" and _leftovers(out) == [theirs.name]
+    monkeypatch.setattr(eb.secrets, "token_hex", lambda _n: "a" * 32)
+    second = out.with_name(".bundle~export.json.aaaaaaaa.tmp")
+    second.write_bytes(b"theirs too")
+    before = _tree(out)
+    assert build_bundle(repo, out) == (1, None)
+    assert second.read_bytes() == b"theirs too" and _tree(out) == before
+    second.unlink()
+    monkeypatch.setattr(eb.os, "fsync", lambda _fd: (_ for _ in ()).throw(OSError("disk full")))
+    assert build_bundle(repo, out) == (1, None) and _leftovers(out) == [theirs.name] and _tree(out) == before
+
+
+@pytest.mark.parametrize("inside", ["pkg2", "scenes/deeper/pkg2"])
+def test_an_output_inside_another_bundle_is_refused(repo: Path, previous: tuple[Path, dict[str, str]], inside: str,
+                                                    capsys: pytest.CaptureFixture[str]) -> None:
+    """#858: the outer bundle's list of files no longer matched, so it could not be built again until cleared by hand."""
+    out, before = previous
+    assert build_bundle(repo, out / inside) == (1, None)
+    said = capsys.readouterr().out
+    assert "is inside the finished bundle in" in said and "nothing was changed" in said
+    assert _tree(out) == before and not (out / "scenes/deeper").exists()
+    assert build_bundle(repo, out)[0] == 0  # (the outer one can still be replaced)

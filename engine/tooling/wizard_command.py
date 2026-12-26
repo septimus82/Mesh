@@ -47,6 +47,14 @@ def wizard_command(args: argparse.Namespace, apply_handler: ApplyPlanHandler | N
         _handle_macro(args, apply_handler)
         return 0
 
+    if args.subcommand != "new-puzzle":  # (that one has a name of its own to fall back on)
+        # Either option names it: each wizard used one, and crashed or wrote "None_scene.json" for the other
+        args.name = args.name or args.name_prefix
+        args.name_prefix = args.name_prefix or args.name
+        if not args.name:
+            print(f"[Mesh][Wizard] Error: {args.subcommand} needs a name: --name-prefix NAME")
+            return 1
+
     ctx = WizardContext(args)
 
     # 0. Init Pack if needed (a pack is there once it holds a file: a manifest is optional, and an empty folder is no pack)
@@ -393,7 +401,7 @@ def _plan_new_region(ctx: WizardContext) -> None:
 
         # Link it from somewhere
         link_from_key = "hub" if "hub" in scenes else ("entry" if "entry" in scenes else None)
-        if link_from_key:
+        if link_from_key and args.into_world:
             ctx.add_action("wire_world", {
                 "world_path": ctx.to_posix(args.into_world),
                 "scene_path": ctx.to_posix(shrine_path),
