@@ -108,7 +108,7 @@ def mock_item_db():
     engine.inventory._ITEM_DB_CACHE = None
 
 
-@pytest.mark.fast
+@pytest.mark.integration
 @pytest.mark.parametrize("entry, most", [
     ({"chance": 0}, 0),  # (#647: a chance of 0 was read as "not set" and dropped every time)
     ({"chance": 0.0}, 0),
@@ -130,7 +130,7 @@ def test_a_zero_in_a_drop_is_zero_in_the_game_and_online(entry: dict, most: int)
     assert sum(d["quantity"] for d in roll_drops({"drops": [drop]})) == most
 
 
-@pytest.mark.fast
+@pytest.mark.integration
 def test_a_drop_of_none_to_two_sometimes_gives_nothing() -> None:
     from mesh_net.scene_room import roll_drops
 

@@ -131,10 +131,11 @@ def test_feet_default_path_fails_loudly_without_a_bottom() -> None:
 def test_a_flipped_texture_or_a_negative_width_mirrors_the_billboard_and_both_leave_it(
         flipped: bool, width: float, mirrored: bool) -> None:
     """#881: arcade's flip only notes the turned corners, and HD-2D drew the picture's own pixels."""
-    from arcade import Texture
     from PIL import Image
 
-    texture = Texture(Image.new("RGBA", (8, 8), (255, 0, 0, 255)))
+    from engine.optional_arcade import arcade
+
+    texture = arcade.Texture(Image.new("RGBA", (8, 8), (255, 0, 0, 255)))
     sprite = _sprite("", 48.0)
     sprite.texture, sprite.scale_x = texture.flip_left_right() if flipped else texture, width
     verts, _idx, _ranges = Hd2dRenderer._sprite_quads(_renderer(30.0), [sprite], False, stretch=1.0)
