@@ -103,14 +103,17 @@ class Health(Behaviour):
 
     def _follow_stats(self) -> None:
         """The player's maximum follows its stats at once (equipment, a perk, a level), as a door sets it: a higher one
-        gives no health, only room to heal; a lower one takes what no longer fits."""
+        gives no health, only room to heal; a lower one takes what no longer fits. A maximum the game itself has set
+        since is left alone, and the health with it."""
         gs = self.window.game_state_controller if self._stats_max_hp is not None else None
         if gs is None:
             return
         max_hp = float(gs.get_player_stats()["max_hp"])
-        if max_hp != self._stats_max_hp:
-            self.max_hp = self._stats_max_hp = max_hp
+        if self.max_hp == self._stats_max_hp:
+            self.max_hp = max_hp
             self.hp = min(self.hp, max_hp)
+        if self.max_hp == max_hp:
+            self._stats_max_hp = max_hp  # (also after a load, whose maximum was saved with these stats)
 
     # ------------------------------------------------------------------ #
     # Save / Restore

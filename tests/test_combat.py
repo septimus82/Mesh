@@ -242,7 +242,23 @@ def test_a_maximum_a_creator_or_a_game_sets_is_left_alone(gear):
     for health in (own, raised, enemy):
         health.update(0.1)
     assert (own.max_hp, raised.max_hp, enemy.max_hp) == (7.0, 99.0, 12.0)
+    raised.hp = 80.0
     assert window.game_state_controller.equip_item("mail")["ok"]
-    for health in (own, enemy):
+    for health in (own, raised, enemy):
         health.update(0.1)
-    assert (own.max_hp, enemy.max_hp) == (7.0, 12.0)
+    assert (own.max_hp, raised.max_hp, raised.hp, enemy.max_hp) == (7.0, 99.0, 80.0, 12.0)
+
+
+@pytest.mark.fast
+def test_the_maximum_follows_the_stats_after_a_load_too(gear):
+    window = _wearing(gear)
+    gs = window.game_state_controller
+    health = Health(MockEntity("Hero"), window)
+    bare = health.max_hp
+    assert gs.equip_item("mail")["ok"]
+    health.restore_state({"hp": 12.0, "max_hp": bare + 20})  # (a save made with the mail on)
+    health.update(0.1)
+    assert (health.hp, health.max_hp) == (12.0, bare + 20)
+    gs.unequip("armor")
+    health.update(0.1)
+    assert (health.hp, health.max_hp) == (12.0, bare)
