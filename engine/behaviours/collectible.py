@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .base import Behaviour, ParamDef
-from .contact import touches
+from .damage_on_touch import touches
 from .registry import register_behaviour
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
