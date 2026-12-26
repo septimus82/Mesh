@@ -272,6 +272,7 @@ LINE_FS = """
 uniform vec4 u_colour; out vec4 f_color;
 void main() { f_color = u_colour; }
 """
+MIRRORED_CORNERS = (1, 0, 3, 2)  # an arcade Texture's _vertex_order after flip_left_right
 IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
 STEEP_TEXTURE = "assets/hd2d_starter/textures/dirt.png"  # sculpted ground's steep faces (Milestone 20A), if present
 # What sculpted ground may be painted (Milestone 20C; engine.hd2d.terrain.MATERIALS past grass): its tile on gentle
@@ -355,7 +356,6 @@ _placement = placement  # (the old private name: tooling and tests import it; en
 # Cutaway (structures marked "cutaway", in play): a fragment of one is not drawn when it is in front of the followed
 # character and inside the cone from the camera through that character's own picture, its box grown by
 # CUTAWAY_MARGIN with corners rounded by CUTAWAY_CORNER, so a roof is only opened where it would hide the character.
-MIRRORED_CORNERS = (1, 0, 3, 2)  # an arcade Texture's _vertex_order after flip_left_right
 CUTAWAY_MARGIN = 0.25  # m round the character's box
 CUTAWAY_CORNER = 0.3  # m: the opening's corner radius
 CUTAWAY_FRONT = 0.2  # m: only what is at least this much nearer the camera than the character's middle is cut

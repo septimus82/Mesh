@@ -418,28 +418,29 @@ def test_a_mirrored_walk_faces_the_other_way_with_and_without_a_layered_item(tmp
         game.load(f"{SCENES}/start.json")
         game.step(5)
         player = game.player()
-        red_left = Image.new("RGBA", (32, 48), (0, 0, 255, 255))
-        red_left.paste((255, 0, 0, 255), (0, 0, 16, 48))
-        right = arcade.Texture(red_left)
+        picture = Image.new("RGBA", (32, 48), (0, 255, 255, 255))  # (two colours nothing else in the frame has)
+        picture.paste((255, 0, 255, 255), (0, 0, 16, 48))
+        right = arcade.Texture(picture)
         clear = arcade.Texture(Image.new("RGBA", (32, 48), (0, 0, 0, 0)))
 
-        def red_is_left(texture: Any) -> bool:
+        def pink_is_left(texture: Any) -> bool:
             player.texture = texture
             image = game.draw().convert("RGB")
-            reds, blues = [], []
+            pink, cyan = [], []
             for y in range(0, image.height, 3):
                 for x in range(image.width):
                     r, g, b = image.getpixel((x, y))
-                    if r > 90 and max(g, b) < 15:  # (pure colours: the roof is blue-grey)
-                        reds.append(x)
-                    elif b > 90 and max(r, g) < 15:
-                        blues.append(x)
-            assert len(reds) > 20 and len(blues) > 20
-            return sum(reds) / len(reds) < sum(blues) / len(blues)
+                    if min(r, b) > 60 and g < 15:
+                        pink.append(x)
+                    elif min(g, b) > 60 and r < 15:
+                        cyan.append(x)
+            assert len(pink) > 20 and len(cyan) > 20
+            assert max(pink) < min(cyan) or max(cyan) < min(pink)
+            return max(pink) < min(cyan)
 
-        assert red_is_left(right)
-        assert not red_is_left(right.flip_left_right())
-        assert not red_is_left(_composite(right, [clear], True))
-        assert red_is_left(right.flip_left_right().flip_left_right())
+        assert pink_is_left(right)
+        assert not pink_is_left(right.flip_left_right())
+        assert not pink_is_left(_composite(right, [clear], True))
+        assert pink_is_left(right.flip_left_right().flip_left_right())
     finally:
         game.close()
