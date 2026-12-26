@@ -211,3 +211,18 @@ def test_an_older_save_that_names_its_room_by_the_worlds_key_still_places_the_pl
     _older_save(window, key)
     _frames(window)
     assert _at(window) == (140.0, 150.0)
+
+
+def test_a_new_game_begins_without_the_last_ones_banner_or_camera_shake(window: Any) -> None:
+    from engine.game_runtime.scene_flow import new_game
+
+    window.demo_complete_overlay.show()
+    window.start_camera_shake(duration=5.0, amplitude=10.0)
+    window.camera_controller.add_camera_trauma(1.0)
+    _frames(window)
+    state = window.camera_controller.shake_state
+    assert window.demo_complete_overlay.visible and state.trauma > 0.0 and (state.offset_x, state.offset_y) != (0.0, 0.0)
+    assert new_game(window).started
+    assert not window.demo_complete_overlay.visible
+    _frames(window)
+    assert (state.trauma, state.duration, state.offset_x, state.offset_y) == (0.0, 0.0, 0.0, 0.0)

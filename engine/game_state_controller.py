@@ -711,9 +711,10 @@ def reset_session(window: Any) -> None:
     """A new game session: New Game (both main menus), another project, Studio's Play and Stop. A clean game state
     (``replace_state({})``: flags, counters, values, quests restarted, not over) and none of the last session's
     window state: its ``SessionState`` (shown-once hints and toasts, an older save's load still waiting for its room),
-    the events its room queued, a room change it asked for that hasn't run yet, a running cutscene, a scene fade, keys
-    held down, a monster battle (a ``session_reset_listeners`` entry). (The new game's own events, its quests starting,
-    are queued by ``replace_state`` and kept.)
+    the events its room queued, a room change it asked for that hasn't run yet, a running cutscene, a scene fade, the
+    "DEMO COMPLETE" banner, a camera shake, keys held down, a monster battle (a ``session_reset_listeners`` entry).
+    Whatever else runs on past its game is stopped by one more entry in the list below. (The new game's own events, its
+    quests starting, are queued by ``replace_state`` and kept.)
 
     Continue and loading a save don't come here, by design: they load into the same session (``import_state``).
     Raises if the game state can't be replaced, with the game it found left as it was (its state and queued events);
@@ -738,6 +739,7 @@ def reset_session(window: Any) -> None:
     window.session_state = SessionState(start_events=list(window._mesh_event_queue) if isinstance(queued, list) else [])
     for owner, method in (("scene_controller", "drop_queued_changes"),
                           ("cutscene_controller", "stop"), ("transition_fade_overlay", "reset"),
+                          ("demo_complete_overlay", "hide"), ("camera_controller", "stop_camera_shake"),
                           ("input", "release_all"), ("player_hud", "clear_toasts")):  # (S4-D3: the last game's toasts)
         call = getattr(getattr(window, owner, None), method, None)
         if callable(call):

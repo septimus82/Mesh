@@ -27,6 +27,9 @@ class DemoCompleteOverlay(UIElement):
         self.visible = True
         self._remaining_seconds = max(0.0, float(seconds))
 
+    def hide(self) -> None:
+        self.visible, self._remaining_seconds = False, 0.0
+
     def update(self, dt: float) -> None:
         if not self.visible:
             return
