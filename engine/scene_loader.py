@@ -1273,10 +1273,11 @@ class SceneLoader:
 
 
 def environment_problems(scene: Dict[str, Any]) -> list[str]:
-    """What of a room's weather, wind, water and HD-2D settings the game can't use, checked strictly as the
-    operations check them (``mesh validate``, AI validation). A room loading sets each such part aside and plays on
-    (said in Studio and logged), so these are reported here rather than refusing the room."""
+    """What of a room's weather, wind, water, campfires and HD-2D settings the game can't use, checked strictly as the
+    operations check them (``mesh validate``, AI validation). A room loading sets each such part aside, or plays a
+    fire's or river's number at its limit, and plays on (said in Studio and logged), so these are reported here rather than refusing the room."""
     from engine import room_name_card  # noqa: PLC0415
+    from engine.fire import DEFAULTS, FireError, parse_fire  # noqa: PLC0415
     from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
     from engine.scene_particles import SceneParticlesError, parse_exposure, parse_particles  # noqa: PLC0415
     from engine.water import WaterError, parse_water  # noqa: PLC0415
@@ -1312,11 +1313,15 @@ def environment_problems(scene: Dict[str, Any]) -> list[str]:
             problems.append(str(exc))
     for k, entity in enumerate(scene.get("entities") or []):
         behaviours = entity.get("behaviours") if isinstance(entity, dict) else None
-        if not isinstance(behaviours, list) or "WaterSurface" not in behaviours:
+        if not isinstance(behaviours, list):
             continue
-        config = (entity.get("behaviour_config") or {}).get("WaterSurface")
+        configs, who = entity.get("behaviour_config") or {}, f"entities[{k}] ({entity.get('name') or entity.get('id')})"
+        water, fire = configs.get("WaterSurface"), configs.get("Campfire")
         try:
-            parse_water(config if isinstance(config, dict) else {})
-        except WaterError as exc:
-            problems.append(f"entities[{k}] ({entity.get('name') or entity.get('id')}) water: {exc}")
+            if "WaterSurface" in behaviours:
+                parse_water(water if isinstance(water, dict) else {})
+            if "Campfire" in behaviours and isinstance(fire, dict):  # (the game reads only its settings)
+                parse_fire({key: value for key, value in fire.items() if key in DEFAULTS})
+        except (WaterError, FireError) as exc:
+            problems.append(f"{who} {'water' if isinstance(exc, WaterError) else 'campfire'}: {exc}")
     return problems

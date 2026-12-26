@@ -661,3 +661,18 @@ def test_a_row_within_its_rounding_of_a_floors_edge_is_accepted(crossing: dict[s
         with pytest.raises(wire.Invalid, match="is not under it"):
             check_state(at(past), room.identity, room)
     assert d[4:6] == [64.0, DECK]
+
+
+def test_a_river_over_a_limit_is_judged_as_the_river_at_it(crossing: dict[str, bytes]) -> None:
+    """Single-player plays its numbers at their limits, the server's own load too: refused for its water (owner D4), as
+    the river at the limit is, not as collision single-player sets aside."""
+    refusals = []
+    for flow, width in ((12, 900), (8, 512)):
+        def river(scene: dict[str, Any]) -> None:
+            scene["settings"]["hd2d"]["rivers"] = [{"id": "brook", "flow": flow,
+                                                    "points": [[400, 300, width, 0], [400, 460, width, 0]]}]
+
+        with pytest.raises(Unsupported) as caught:
+            make_room(edited(crossing, river))
+        refusals.append(str(caught.value))
+    assert refusals[0] == refusals[1] and "water is not run online (owner D4)" in refusals[0]

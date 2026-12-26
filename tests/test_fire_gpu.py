@@ -93,3 +93,36 @@ def test_review_edges_a_bridge_fire_seventeen_fires_a_refused_gpu_and_eight_room
                                             for f in refused["frames"])
     eight = report["eight_lamps"]  # (a documented limit: Studio says why the fire lights nothing)
     assert eight["room_lamps"] == 8 and "lights it can show" in eight["note"]
+
+
+def test_a_fire_of_33_m_lights_the_ground_and_one_over_the_limit_plays_as_40_m(tmp_path: Path) -> None:
+    """The clearing at night, the same but for the fire's reach: what each adds to the ground and the wall near it (the
+    room with its light out taken away). A reach only a room file can hold (5,000 px) draws the picture of 1,280."""
+    import json
+
+    import m20e_motion_study as m20e
+    import m23b_fire_study as study
+    from hd2d_demo import HiddenGame
+
+    project = study.make_project(tmp_path, "reach", night=True)
+    room = json.loads((project / study.ROOM).read_text(encoding="utf-8"))
+    config = next(e for e in room["entities"] if "Campfire" in e.get("behaviours", []))["behaviour_config"]["Campfire"]
+    game = HiddenGame(project, size=(1280, 720))
+    pictures, added = {}, {}
+    try:
+        for reach in (0, 640, 1056, 1280, 5000):
+            config.update({"light_radius": reach or 640, "light": 1.0 if reach else 0.0})
+            name = f"{study.SCENES}/reach_{reach}.json"
+            (project / name).write_text(json.dumps(room), encoding="utf-8")
+            game.load(name)
+            game.step(30)
+            assert len(game.window.environment.room.campfires) == 1, reach
+            pictures[reach] = m20e.at(game, 30.0, 8.6, 3.6)
+            shown, out = study._np(pictures[reach]), study._np(pictures[0])
+            added[reach] = {spot: float((shown - out)[y - 4:y + 5, x - 4:x + 5].mean())
+                            for spot, (x, y) in ((s, study._screen(game, p)) for s, p in study.SPOTS.items())}
+    finally:
+        game.close()
+    for spot in ("terrain", "wall"):
+        assert added[1280][spot] > added[1056][spot] > added[640][spot] > 3, added
+    assert pictures[5000].tobytes() == pictures[1280].tobytes()

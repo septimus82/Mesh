@@ -181,3 +181,29 @@ def test_a_bend_that_widens_is_drawn_bank_to_bank_and_nowhere_else(tmp_path: Pat
     spill = [at for at in outside if drawn(at)]
     assert not holes, (len(holes), holes[:5])
     assert not spill, (len(spill), spill[:5])
+
+
+def test_a_river_over_its_limits_is_drawn_as_the_river_at_them(tmp_path: Path) -> None:
+    """A room file's flow, waves and width past their limits: the same picture as the limits' own, not no rivers."""
+    import r1_river_study as study
+    from hd2d_demo import SCENES, HiddenGame
+
+    project = study.make_project(tmp_path, "limits", flow=1.0)
+    room = json.loads((project / SCENES / "start.json").read_text(encoding="utf-8"))
+    east = next(r for r in room["settings"]["hd2d"]["rivers"] if r["id"] == "east")
+    pictures = {}
+    game = HiddenGame(project, size=study.study.SIZE)
+    try:
+        for name, flow, waves, width in (("at", 8, 1, 16), ("over", 12, 40, 3), ("plain", 1, 0.5, 64)):
+            east.update(flow=flow, waves=waves)
+            east["points"][0][2] = width
+            (project / SCENES / f"{name}.json").write_text(json.dumps(room), encoding="utf-8")
+            game.load(f"{SCENES}/{name}.json")
+            game.step(3)
+            hd = game.window.hd2d_renderer
+            pictures[name] = study.frame(game, study.centre_of(study.EAST), 10.0).tobytes()
+            assert hd.stats()["rivers"] == 2 and hd.settings.rivers_error is None
+            assert len(hd.settings.rivers_clamped) == (3 if name == "over" else 0)
+    finally:
+        game.close()
+    assert pictures["over"] == pictures["at"] != pictures["plain"]

@@ -199,7 +199,9 @@ same checked edits (`add_river`, `set_river`, `remove_river`).
     depth, so a Wade pond is simply walked through.
 - **Refused, with the reason and where:** a bend too tight for the river's width (its inner bank would fold), banks
   that cross or come within a quarter metre of each other, water that would run uphill, points closer than a
-  quarter metre, two rivers that cross or overlap, and a bank off the room's ground.
+  quarter metre, two rivers that cross or overlap, and a bank off the room's ground. A room file that has one anyway
+  is played without its rivers. A width, flow or look outside its limits is refused too, but a room file that has one
+  is played with the limit instead, with a warning that names it.
 - **Into a pond or lake.** Put the river's last point in a pond's water, then turn on **Into the pond** (the AI:
   `mouth: "auto"`). The river and the pond then show as one water surface:
   - none of the river's water is drawn inside the pond, so there's no second layer;

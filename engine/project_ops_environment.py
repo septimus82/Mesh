@@ -486,15 +486,16 @@ def set_weather(scene: Doc, preset: Any, *, strength: Any = _UNSET, enabled: Any
 def campfire_of(entity: Doc) -> Doc | None:
     """The object's campfire (``Campfire``) completed from the defaults (engine.fire), with ``sound``: its crackle
     (a ``SoundEmitter`` on the same object; "" none); None if it isn't a campfire. A setting the game can't use shows
-    the defaults, with ``error`` saying why."""
+    the defaults, a number over or under its limit the limit (as in play), with ``error`` saying why."""
     from engine.fire import DEFAULTS, FireError, parse_fire  # noqa: PLC0415
 
     if "Campfire" not in entity_behaviours(entity):
         return None
     config = (entity.get("behaviour_config") or {}).get("Campfire")
-    error = None
+    clamped: list[str] = []
     try:
-        f = parse_fire(config if isinstance(config, dict) else {})
+        f = parse_fire(config if isinstance(config, dict) else {}, clamped)
+        error = "; ".join(clamped)
         out: Doc = {"enabled": f.enabled, "size": f.size, "flame": f.flame, "smoke": f.smoke, "light": f.light,
                     "light_radius": f.light_radius, "logs": f.logs}
     except FireError as exc:
@@ -513,7 +514,7 @@ def set_campfire(scene: Doc, entity_id: str, *, enabled: Any = _UNSET, size: Any
     smoke, light or sound), ``size`` (the flames, 0.5-1.5), ``flame`` (false: no logs or flames drawn, its embers, smoke and light stay),
     ``logs`` (false: no logs drawn, its flames stay: a fire in a brazier's bowl),
     ``smoke``, ``light`` (its light's strength, 0-3) and
-    ``light_radius`` (px, 32-640); ``sound``: its crackle, a project sound file played from it (a ``SoundEmitter`` on
+    ``light_radius`` (px, 32-1280); ``sound``: its crackle, a project sound file played from it (a ``SoundEmitter`` on
     the same object, off while the fire is; "" takes it away). Only what is given changes."""
     from engine.fire import FireError, parse_fire  # noqa: PLC0415
 

@@ -85,8 +85,9 @@ class RiverTool:
     def find(self, river_id: str | None) -> dict[str, Any] | None:
         return next((r for r in self.saved() if r.get("id") == river_id), None)
 
-    def _check(self, raw: list[dict[str, Any]]) -> tuple[Any, ...] | str:
-        """R1's checks on what would be saved (against the room's ground): the rivers, or why they can't be."""
+    def _check(self, raw: list[dict[str, Any]], clamped: list[str] | None = None) -> tuple[Any, ...] | str:
+        """R1's checks on what would be saved (against the room's ground): the rivers, or why they can't be.
+        ``clamped``: a number over its limit counts as the limit, as a room loading plays it."""
         from engine.hd2d.river import RiverError, parse_rivers  # noqa: PLC0415
 
         renderer = self.renderer
@@ -94,7 +95,7 @@ class RiverTool:
         bounds = None if g is None else (g.lo[0], g.lo[1], g.hi[0], g.hi[1])
         start = time.perf_counter()
         try:
-            return parse_rivers(raw, bounds)
+            return parse_rivers(raw, bounds, clamped)
         except RiverError as err:
             return str(err)
         finally:
@@ -108,7 +109,7 @@ class RiverTool:
             renderer.settings = dataclasses.replace(renderer.settings, rivers=rivers)
 
     def show_saved(self) -> None:
-        shown = self._check(self.saved())
+        shown = self._check(self.saved(), [])
         self._show(shown if isinstance(shown, tuple) else ())  # (broken rivers: set aside, as a load does)
 
     def _with(self, river_id: str, points: list[list[float]]) -> list[dict[str, Any]]:
@@ -843,7 +844,7 @@ class RiverTool:
         if found is None:
             return ""
         try:
-            mouth = join(parse_river(found), ponds_of(ops.entities(self.studio.project.scene())))
+            mouth = join(parse_river(found, clamped=[]), ponds_of(ops.entities(self.studio.project.scene())))
         except RiverError as err:
             return f"Not joined: {err}"
         return f"Flows into the pond '{mouth.pond.id}': one water surface where it enters."

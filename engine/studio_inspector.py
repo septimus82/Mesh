@@ -807,7 +807,7 @@ class InspectorMixin:
         self._labeled(rows, "Light strength (0-3)", self._field(f"{fire['light']:g}", number(
             "light", 1.0, 0.0, 3.0, "Light strength"), width=half, key="fire_light"), width)
         self._labeled(rows, "Light reaches (m)", self._field(f"{fire['light_radius'] / 32:g}", number(
-            "light_radius", 32.0, 1.0, 20.0, "Light reaches"), width=half, key="fire_radius"), width)
+            "light_radius", 32.0, 1.0, 40.0, "Light reaches"), width=half, key="fire_radius"), width)
         sound = str(fire.get("sound") or "")
         rows.add(self._label(f"Crackle: {Path(sound).name}" if sound else "No crackle sound.", color=C_MUTED, size=10,
                              width=width))
