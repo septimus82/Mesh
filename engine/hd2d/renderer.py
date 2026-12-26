@@ -1243,13 +1243,16 @@ class Hd2dRenderer:
         scene = getattr(self.window, "scene_controller", None)
         out = []
         for sprite in list(getattr(scene, "all_sprites", None) or []):
-            if not getattr(sprite, "visible", True) or not getattr(sprite, "mesh_drawn", True):
-                continue
-            texture = getattr(sprite, "texture", None)
-            if texture is None or getattr(texture, "image", None) is None or getattr(sprite, "alpha", 255) == 0:
-                continue
-            out.append(sprite)
+            if self._is_drawn(sprite):
+                out.append(sprite)
         return out
+
+    @staticmethod
+    def _is_drawn(sprite: Any) -> bool:
+        if not getattr(sprite, "visible", True) or not getattr(sprite, "mesh_drawn", True):
+            return False
+        texture = getattr(sprite, "texture", None)
+        return not (texture is None or getattr(texture, "image", None) is None or getattr(sprite, "alpha", 255) == 0)
 
     @staticmethod
     def elevation_of(sprite: Any) -> float:
@@ -1542,9 +1545,9 @@ class Hd2dRenderer:
 
     def _bind_cutaway(self, program: Any, game_camera: Camera | None) -> None:
         """The cutaway's line of sight: the game's camera to its followed character (none in Mesh Studio, or when no
-        structure is marked cutaway)."""
+        structure is marked cutaway), if that is drawn: a camera_target nobody sees (a story scene's mark) opens nothing."""
         sprite = self.followed() if game_camera is not None and self._cutaway else None
-        if sprite is None or game_camera is None:
+        if sprite is None or game_camera is None or not self._is_drawn(sprite):
             program["u_cut_at"] = (0.0, 0.0, 0.0, 0.0)
             return
         floor = self.elevation_of(sprite) / PIXELS_PER_METRE
