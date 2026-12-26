@@ -212,3 +212,37 @@ def test_damage_a_creator_or_a_game_sets_still_gets_the_weapon_on_top(gear):
     combat = Combat(MockEntity("Hero"), window)
     combat.damage = 40.0  # (a game's own code, in play)
     assert _hit(combat, window) == 45.0
+
+
+@pytest.mark.fast
+def test_a_higher_maximum_health_is_room_to_heal_at_once_and_no_free_health(gear):
+    window = _wearing(gear)
+    gs = window.game_state_controller
+    health = Health(MockEntity("Hero"), window)
+    full = gs.get_player_stats()["max_hp"]
+    assert (health.hp, health.max_hp) == (full, full)
+    assert gs.equip_item("mail")["ok"]
+    assert health.heal(5.0) == 5.0  # (in the bag: no frame has passed)
+    health.update(0.1)
+    assert (health.hp, health.max_hp) == (full + 5, full + 20)
+    gs.unequip("armor")
+    health.update(0.1)
+    assert (health.hp, health.max_hp) == (full, full)  # (what no longer fits is gone, as at a door)
+
+
+@pytest.mark.fast
+def test_a_maximum_a_creator_or_a_game_sets_is_left_alone(gear):
+    window = _wearing(gear)
+    own = Health(MockEntity("Hero"), window, max_hp=7.0)
+    raised = Health(MockEntity("Hero"), window)
+    raised.max_hp = 99.0
+    foe = MockEntity("Foe")
+    foe.mesh_tag = "enemy"
+    enemy = Health(foe, window, max_hp=12.0)
+    for health in (own, raised, enemy):
+        health.update(0.1)
+    assert (own.max_hp, raised.max_hp, enemy.max_hp) == (7.0, 99.0, 12.0)
+    assert window.game_state_controller.equip_item("mail")["ok"]
+    for health in (own, enemy):
+        health.update(0.1)
+    assert (own.max_hp, enemy.max_hp) == (7.0, 12.0)
