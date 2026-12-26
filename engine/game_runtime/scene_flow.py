@@ -88,11 +88,11 @@ def _begin_in_the_world(window: "GameWindow") -> str | None:
     and the start spawn (no world, or its start room isn't there: nor is its spawn)."""
     wc = getattr(window, "world_controller", None)
     room = world_start_scene(wc)
-    state = getattr(window, "game_state_controller", None)
-    if room is None or wc is None or state is None:
+    set_var = getattr(getattr(window, "game_state_controller", None), "set_var", None)
+    if room is None or wc is None or set_var is None:  # (no set_var: a stand-in window's state)
         return room
-    state.set_var("world_id", wc.id)
-    state.set_var("world_scene_key", wc.get_start_scene_key())
+    set_var("world_id", wc.id)
+    set_var("world_scene_key", wc.get_start_scene_key())
     spawn_id = wc.get_start_spawn()
     if spawn_id:
         window.set_next_spawn_point(spawn_id)

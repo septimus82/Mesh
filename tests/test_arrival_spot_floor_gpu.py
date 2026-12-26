@@ -245,3 +245,24 @@ def test_a_save_made_on_the_terrace_loads_in_a_fresh_window_standing_and_facing_
         assert frame["elevation_m"] == 2.0 and frame["floor"] == "crossing/col_platform_west", frame
         assert frame["facing"] == ("left", "left", "left"), frame
     assert run["loaded_door"], "walks on from there and through the door"
+
+
+def test_an_older_save_which_knows_no_height_stands_on_the_floor_where_it_was_made(tmp_path: Path) -> None:
+    """saves/save_1.json holds only where the player was (x, y): on the terrace they'd stand inside it, at the height of
+    the room's saved player. From the room itself and from another one."""
+    from engine.savegame import SaveGameV1, apply_savegame_to_window
+    from tests._real_game import real_game
+
+    project = _project(tmp_path / "game")
+    with real_game(project, tmp_path) as game:
+        play = Play(game)
+        feet = (11.0, 12.0)
+        save = SaveGameV1(scene_path=game.path(play.start), player_x=feet[0] * M, player_y=feet[1] * M + FEET, flags={})
+        for came_from in (play.start, play.cottage):
+            game.enter(came_from)
+            apply_savegame_to_window(game.window, save)
+            game.frames(2)
+            assert play.in_room(play.start)
+            at = _settled(play, 3)[-1]
+            assert (at["feet_m"], at["elevation_m"]) == (feet, 2.0), (came_from, at)
+            assert play.hold("DOWN", lambda: _where(game.player())["feet_m"][1] <= 11.0), "and walks on from there"

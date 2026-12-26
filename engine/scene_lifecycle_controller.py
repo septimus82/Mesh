@@ -704,7 +704,11 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     try:
         from engine.savegame import _apply_pending_savegame_player_pos  # noqa: PLC0415
 
-        _apply_pending_savegame_player_pos(controller.window)
+        if _apply_pending_savegame_player_pos(controller.window):  # (that save knows no height: in HD-2D, the floor there)
+            from engine.scene_runtime.spawn import arrive  # noqa: PLC0415
+
+            placed = controller._find_player_sprite()
+            arrive(controller, placed, {"elevation": (getattr(placed, "mesh_entity_data", None) or {}).get("elevation", 0.0)})
     except Exception:  # noqa: BLE001  # REASON: scene lifecycle controller fallback isolation
         _log_swallow("SCEN-006", "engine/scene_lifecycle_controller.py pass-only blanket swallow")
         pass
