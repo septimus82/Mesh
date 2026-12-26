@@ -1356,10 +1356,10 @@ class Studio(InspectorMixin, SoundMixin):
         rebuild = False
         for field, value, original, commit, key in pending:
             refusals = self._refusals
+            if key:  # (before the commit: one that rebuilds the panel would show the last refused text again)
+                self._held.pop(key, None)
             commit(value)
             if self._refusals == refusals:
-                if key:
-                    self._held.pop(key, None)
                 continue
             reason = reason or self.message
             if key:
