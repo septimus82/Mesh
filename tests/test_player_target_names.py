@@ -8,6 +8,7 @@ The rule alone, on the real finder with plain sprites; then the production behav
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Iterator
@@ -94,7 +95,8 @@ def test_the_behaviours_own_sprite_is_left_out_of_the_rule_but_not_of_an_exact_n
 # ------------------------------------------------------------------------------ the production behaviours
 def _window_test(test: Any) -> Any:
     return pytest.mark.integration(pytest.mark.skipif(
-        not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")(test))
+        os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+        reason="real-window test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)")(test))
 
 
 def _thing(eid: str, behaviour: str, **cfg: Any) -> dict[str, Any]:

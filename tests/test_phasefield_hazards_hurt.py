@@ -19,7 +19,8 @@ from tests._b01_arena import close_window, make_window
 SCENE = "packs/core_regions/scenes/Act3_Chapter5_PhaseField.json"
 EXIT_X = 1000.0
 pytestmark = [pytest.mark.integration,
-              pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
+              pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                                 reason="real-window test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)")]
 
 
 def _walk(phase: str) -> tuple[float, float, list[str]]:
