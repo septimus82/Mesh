@@ -533,10 +533,16 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     # never a save loading, a hot reload, the same room again (a reload, a respawn where the player fell).
     # A new game wins: New Game from the menu into the room behind it is queued as a reload of that room.
     # (engine.savegame's legacy Continue names its room just before asking for it: read once, by this very load; its
-    # player position, ``older_save.player_pos``, is applied further down, as before)
+    # player position, ``older_save.player_pos``, is applied further down. Another room, whose change overtook it,
+    # gets neither)
+    from engine.scene_runtime.transitions import _resolve_scene_path  # noqa: PLC0415
+
     older_save = session_state_of(controller.window).older_save
     legacy_continue, older_save.scene_path = older_save.scene_path, None
-    controller.room_entered = not from_save and not (legacy_continue and _same_room(legacy_continue, scene_path)) and (
+    continued = bool(legacy_continue) and _same_room(_resolve_scene_path(controller, str(legacy_continue)), scene_path)
+    if not continued:
+        older_save.player_pos = None
+    controller.room_entered = not from_save and not continued and (
         left_session is not room_memory.session(controller.window)
         or (checked is None and not _same_room(left_room, controller.room_path)))
     controller.loaded_scene_data = scene

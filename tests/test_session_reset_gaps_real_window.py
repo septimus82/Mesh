@@ -179,6 +179,19 @@ def test_an_older_save_of_the_room_the_player_is_in_puts_them_where_it_was_made(
     assert _at(window) == (140.0, 150.0)
 
 
+@pytest.mark.parametrize("fade", [False, True])
+def test_an_older_save_overtaken_by_another_room_change_moves_nobody_there(window: Any, fade: bool) -> None:
+    window.engine_config.scene_fade_enabled = fade
+    authored, second = _at(window), _second_room()
+    _older_save(window, second)
+    window.request_scene_change(START)
+    _frames(window, 60)
+    assert _room(window).endswith(START) and _at(window) == authored
+    window.queue_scene_change(second)  # (nor does it wait for the room it was for)
+    _frames(window, 60)
+    assert _room(window).endswith(SECOND) and _at(window) == authored
+
+
 def test_an_older_save_whose_room_was_refused_moves_nobody_later(window: Any) -> None:
     """The room file broke since: the room that is running runs on, the player where the save was made (as before)."""
     authored, good = _at(window), Path(START).read_text(encoding="utf-8")
@@ -190,3 +203,11 @@ def test_an_older_save_whose_room_was_refused_moves_nobody_later(window: Any) ->
     window.queue_scene_change(START)
     _frames(window)
     assert _at(window) == authored
+
+
+def test_an_older_save_that_names_its_room_by_the_worlds_key_still_places_the_player(window: Any) -> None:
+    key = window.world_controller.get_start_scene_key()
+    assert key != window.world_controller.get_scene_path(key)
+    _older_save(window, key)
+    _frames(window)
+    assert _at(window) == (140.0, 150.0)
