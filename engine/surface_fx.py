@@ -230,10 +230,11 @@ def in_water(window: Any, x: float, y: float, z: float) -> bool:
     it, so neither a dock above it nor the ground under a raised one is wet; a pond whose shore is the sculpted ground,
     any floor under its level) or a river's water (``World.water_at``: never on a deck above it)."""
     from engine import water as water_mod  # noqa: PLC0415
-    from engine.hd2d.world import BODY, POND_DRY  # noqa: PLC0415
+    from engine.hd2d.world import POND_DRY, body_of  # noqa: PLC0415
 
     hd2d = getattr(window, "hd2d_renderer", None) is not None
     world = getattr(window, "hd2d_world", None)
+    tall = body_of(world)  # (an HD-2D room without a World: the base)
     for body in water_mod.bodies_of(window):
         cx, cy, level = body.place()
         if not water_mod.inside(body.water, (cx * PX_PER_M, cy * PX_PER_M), (x, y)):
@@ -243,7 +244,7 @@ def in_water(window: Any, x: float, y: float, z: float) -> bool:
         if body.water.shore == "terrain" and getattr(world, "terrain", None) is not None:
             if z < level:
                 return True
-        elif level - BODY < z < level + POND_DRY:
+        elif level - tall < z < level + POND_DRY:
             return True
     return world is not None and world.water_at(x / PX_PER_M, y / PX_PER_M, z) is not None
 
@@ -280,9 +281,9 @@ def ground_wet(window: Any, x: float, y: float, z: float) -> bool:
     world = getattr(window, "hd2d_world", None)
     if world is None:
         return True
-    from engine.hd2d.world import BODY  # noqa: PLC0415
+    from engine.hd2d.world import body_of  # noqa: PLC0415
 
-    return not any(h > z + BODY for h, _ in world.heights_at(x / PX_PER_M, y / PX_PER_M))
+    return not any(h > z + body_of(world) for h, _ in world.heights_at(x / PX_PER_M, y / PX_PER_M))
 
 
 # --- the room's marks -------------------------------------------------------------------------------------------
@@ -352,8 +353,9 @@ def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[flo
     vector), ``side`` -1 left / 1 right of the path. Each corner lies on the floor nearest the feet' (``floor_at``),
     PRINT_LIFT above it; one that would land a step or more away (a deck's edge, a ledge) or on no floor at all (deep
     water, past the world's edge): no print (never stretched down to the ground below, never floating)."""
-    from engine.hd2d.world import STEP, floor_at  # noqa: PLC0415
+    from engine.hd2d.world import floor_at, step_of  # noqa: PLC0415
 
+    step = step_of(world)
     dx, dy = direction
     nx, ny = -dy, dx  # (left of the way it walks)
     cx, cy = x / PX_PER_M + nx * PRINT_SIDE * -side, y / PX_PER_M + ny * PRINT_SIDE * -side
@@ -362,7 +364,7 @@ def print_corners(world: Any, x: float, y: float, z: float, direction: tuple[flo
     for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
         px, py = cx + dx * half_l * a + nx * half_w * b, cy + dy * half_l * a + ny * half_w * b
         h = floor_at(world, px, py, z) if world is not None else z
-        if h is None or abs(h - z) >= STEP:
+        if h is None or abs(h - z) >= step:
             return None
         out.append((px, py, h + PRINT_LIFT))
     return tuple(out)

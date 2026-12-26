@@ -120,7 +120,7 @@ def line_clear(window: BehaviourWindow, a: Any, b: Any) -> bool:
     za = elevation_of(a)
     p0, p1 = (ax * PX, ay * PX), (bx * PX, by * PX)
     for s in solids:  # each solid's footprint (its collider) against the line between theirs, exactly
-        if isinstance(world, World) and abs(elevation_of(s) - za) >= 1.5:
+        if isinstance(world, World) and abs(elevation_of(s) - za) >= world.body:
             continue  # (another level's solid)
         box = entity_aabb(s)
         if segment_hits_box(p0, p1, (box.x - box.w / 2, box.y - box.h / 2), (box.x + box.w / 2, box.y + box.h / 2)):

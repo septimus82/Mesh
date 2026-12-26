@@ -61,7 +61,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 
 from engine.combat_model import AttackSpec, TargetState, resolve_attack
-from engine.interaction import DEFAULT_INTERACT_MAX_DIST
+from engine.interaction import reach as interaction_reach
 from engine.physics_model import (
     Aabb,
     Circle,
@@ -536,7 +536,7 @@ def hd2d_world(scene: dict[str, Any], root: Path) -> World | None:
     from this project's files. Unsupported where this authority would move characters differently from single-player:
     a room single-player plays 2D (its HD-2D block or a structure can't be read; or nothing in it is 3D to walk on, so
     single-player moves it in 2D under a 3D picture), collision single-player sets aside (broken sculpted heights,
-    scatter or rivers, an unreadable scatter model), and water that limits walking (``rivers or ponds``, as
+    scatter or rivers, an unreadable scatter model, a character size it plays as 1), and water that limits walking (``rivers or ponds``, as
     World._wet: owner decision D4)."""
     settings = scene.get("settings") or {}
     raw = settings.get("hd2d")
@@ -553,7 +553,8 @@ def hd2d_world(scene: dict[str, Any], root: Path) -> World | None:
         world, _models, set_aside = build_world(hd2d, scene["entities"], contained(root))
     except (Hd2dSettingsError, GlbError) as exc:
         raise Unsupported(f"HD-2D room that single-player plays 2D (its 3D build fails): {exc}") from exc
-    aside = [e for e in (hd2d.terrain_error, hd2d.scatter_error, hd2d.rivers_error) if e] + list(set_aside.values())
+    aside = [e for e in (hd2d.terrain_error, hd2d.scatter_error, hd2d.rivers_error, hd2d.body_scale_error) if e]
+    aside += list(set_aside.values())
     if aside:
         raise Unsupported(f"HD-2D room whose collision single-player partly sets aside: {'; '.join(aside)}")
     if world is None:
@@ -1310,9 +1311,14 @@ class SceneRoom:
 
         return same_level(self.world, a, b)
 
-    def _near(self, p: Player, x: float, y: float, radius: float = DEFAULT_INTERACT_MAX_DIST) -> float | None:
+    def use_reach(self) -> float:
+        """The player's use reach (px): engine.interaction.reach, the room's character size included, as single-player's
+        E and its prompt have it; the client asks the same."""
+        return interaction_reach(self.world)
+
+    def _near(self, p: Player, x: float, y: float, radius: float | None = None) -> float | None:
         d = math.hypot(p.body.center_x - x, p.body.center_y - y)
-        return d if d <= radius else None
+        return d if d <= (self.use_reach() if radius is None else radius) else None
 
     def _use(self, p: Player) -> None:
         """engine.interaction.select_interaction_candidate over the levers that may still be used: in reach and not
@@ -1325,7 +1331,7 @@ class SceneRoom:
             if not event or size is None or (cfg.get("one_shot") and lever_id in self.used):
                 continue
             authored = positive(entity.get("interact_radius"))
-            radius = min(DEFAULT_INTERACT_MAX_DIST, authored) if authored else DEFAULT_INTERACT_MAX_DIST
+            radius = min(self.use_reach(), authored) if authored else self.use_reach()
             dx, dy = float(entity["x"]) - p.body.center_x, float(entity["y"]) - p.body.center_y
             d = math.hypot(dx, dy)
             if d > radius or not self._level(p.body, Body(float(entity["x"]), float(entity["y"]), *size, entity)):
@@ -1745,12 +1751,11 @@ def floor_under(room: SceneRoom, body: Body, floor: str, elevation: float) -> bo
     step (World.STEP) of ``elevation`` px, sampled there and at the corners of the wire's 0.01 px rounding, so the
     rounding itself never refuses a floor's own edge (check_levels, check_enemies)."""
     from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415
-    from engine.hd2d.world import STEP  # noqa: PLC0415
 
     assert room.world is not None
     box = entity_aabb(body)
     z = elevation / PIXELS_PER_METRE
     x, y, r = box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE, ROUNDING / PIXELS_PER_METRE
-    return any(s.floor == floor and abs(height - z) <= STEP + 1e-6
+    return any(s.floor == floor and abs(height - z) <= room.world.step + 1e-6
                for px, py in ((x, y), (x - r, y - r), (x + r, y - r), (x - r, y + r), (x + r, y + r))
                for height, s in room.world.heights_at(px, py))

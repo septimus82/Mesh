@@ -166,6 +166,14 @@ class Hd2dSettings:
     surface_error: str | None = None  # why a structure's footstep surface was set aside (lenient: none)
     backdrop: Any = None  # its distant panorama (engine.hd2d.backdrop.Backdrop, E42); None: the sky colour alone
     backdrop_error: str | None = None  # why it was set aside (lenient: off, the reason kept)
+    body_scale: float = 1.0  # the room's character size (engine.hd2d.world.body_sizes): 1 as the engine's metres
+    body_scale_error: str | None = None  # why it was set aside (lenient: 1, the reason kept)
+
+
+STEP = 0.35  # m: the highest a character steps up or down without stairs (engine.hd2d.world's base)
+BODY = 1.5  # m: a character's standing height (a 48 px sprite)
+DEEP = BODY / 3  # m: water deeper than a third of a character's height can't be waded (0.5 m) ...
+BODY_SCALE_RANGE = (0.5, 3.0)  # settings.hd2d.body_scale: half to three times the engine's character
 
 
 def asset_path(value: Any, where: str) -> str:
@@ -232,7 +240,7 @@ def _bounds(value: Any, where: str) -> tuple[float, float, float, float] | None:
 # Every key settings.hd2d may hold. docs/capabilities.md names each one (tests/test_capabilities_catalogue.py).
 KEYS = frozenset({"structures", "ground", "camera", "sun", "ambient", "shadows", "shadow_resolution", "sky",
                   "water_reflections", "scatter", "motion", "rivers", "depth_of_field", "post", "haze", "bloom",
-                  "backdrop"})
+                  "backdrop", "body_scale"})
 
 
 def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, lenient: bool = False) -> Hd2dSettings:
@@ -428,6 +436,13 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         if not lenient:
             raise Hd2dSettingsError(str(exc)) from exc
         backdrop, backdrop_error = None, str(exc)  # (off, the reason kept; the rest of the room stands)
+    body_scale, body_scale_error = 1.0, None
+    try:
+        body_scale = _number(raw, "body_scale", "settings.hd2d", 1.0, *BODY_SCALE_RANGE)
+    except Hd2dSettingsError as exc:
+        if not lenient:
+            raise
+        body_scale_error = str(exc)  # (1, the reason kept: never a 2D room for it)
     return Hd2dSettings(tuple(structures), ground, camera, (float(sun[0]), float(sun[1]), float(sun[2])),
                         _number(raw, "ambient", "settings.hd2d", 0.55, 0.0, 1.0), sun_color,
                         _number(sun_block, "intensity", "settings.hd2d.sun", 1.0, 0.0, 10.0), shadows=shadows,
@@ -437,7 +452,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
                         rivers_clamped=tuple(rivers_clamped), depth_of_field=dof,
                         dof_error=dof_error, post=post, post_error=post_error, haze=haze, haze_error=haze_error,
                         bloom=bloom, bloom_error=bloom_error, surface_error=surface_error, backdrop=backdrop,
-                        backdrop_error=backdrop_error)
+                        backdrop_error=backdrop_error, body_scale=body_scale, body_scale_error=body_scale_error)
 
 
 def rgb(value: Any) -> Rgb | None:

@@ -69,7 +69,7 @@ EDIT_OPS: frozenset[str] = frozenset({
     "place_prefab", "place_structure", "remove_behaviour", "remove_choice", "remove_entity", "remove_light",
     "remove_line", "remove_river", "remove_structure", "remove_trigger_zone", "remove_water", "remove_waterfall",
     "rename_entity", "reset_animation", "resize_map", "scatter_stroke", "sculpt_terrain", "sculpt_terrain_stroke",
-    "set_animation", "set_behaviour_param", "set_campfire", "set_choice", "set_clip", "set_collider",
+    "set_animation", "set_behaviour_param", "set_body_scale", "set_campfire", "set_choice", "set_clip", "set_collider",
     "set_conversation", "set_depth_of_field", "set_dialogue_text", "set_door", "set_entity_fields", "set_hd2d_backdrop",
     "set_hd2d_bloom", "set_hd2d_camera", "set_hd2d_haze", "set_hd2d_post", "set_hd2d_shadows", "set_hd2d_sun", "set_light", "set_line",
     "set_look", "set_motion", "set_particles", "set_picture", "set_picture_rules", "set_rain", "set_river",
@@ -82,7 +82,7 @@ EDIT_OPS: frozenset[str] = frozenset({
 # Naming one in a change is refused: applying one would replace the room with its answer.
 NOT_EDITS: frozenset[str] = frozenset({
     "ensure_entity_ids", "find_entity", "expand_players", "casts_shadow", "flicker_name", "depth_of_field_of", "post_of",
-    "haze_of", "bloom_of", "indoor_weather", "room_music", "weather_sounds_of", "hd2d_camera_of", "hd2d_room_size",
+    "haze_of", "bloom_of", "body_scale_of", "indoor_weather", "room_music", "weather_sounds_of", "hd2d_camera_of", "hd2d_room_size",
     "hd2d_sun_of",
 })
 

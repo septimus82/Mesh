@@ -103,8 +103,8 @@ def add_river(scene: Doc, river_id: str, points: Any, *, flow: Any = _UNSET, col
     "square" (the default, as rivers before R4; right for an end running off the room's edge). Refused, naming where, if its banks would
     fold, cross or touch, it would run uphill, or it would meet another river. It is drawn where its level lies
     above the ground: sculpt its bed first (it doesn't carve one). ``passable`` (R4B: how characters may go into its
-    water, whatever it looks like or how deep its bed is carved): "auto" (waded up to half a metre deep; the
-    default, as before), "wade" (waded up to ``wade_depth`` m, 0.1-1.5) or "block" (not entered at all; a bridge's
+    water, whatever it looks like or how deep its bed is carved): "auto" (waded up to half a metre deep, times the
+    room's ``body_scale``; the default, as before), "wade" (waded up to ``wade_depth`` m, 0.1-1.5) or "block" (not entered at all; a bridge's
     deck over it stays dry). ``falls`` (M17-W1): its waterfalls, ``[{"from": i, "foam": 0-1, "spray": 0-1}]``, as
     ``set_waterfall`` makes them."""
     look = {k: v for k, v in zip(_RIVER_LOOK, (flow, colour, deep_colour, opacity, depth, waves, reflection,
@@ -166,7 +166,7 @@ def carve_river_bed(scene: Doc, river_id: str, depths: Any = None) -> Doc:
     a new river: over the ground clicked), the water is first lowered to just under that ground (5 cm; its level
     still falling downstream), so it lies in its bed. ``depths``: the bed's depth at each control point (m, one a point;
     linear between them: a shallow point is a ford); if not given, a quarter of the river's width there (0.2 to
-    1.2 m). Water deeper than half a metre can't be waded. The ground only ever goes down: carving again changes
+    1.2 m). Water deeper than half a metre (times the room's ``body_scale``) can't be waded. The ground only ever goes down: carving again changes
     nothing, other sculpting is kept wherever it is already lower, and nothing else moves (structures, objects and
     scatter keep their places: ``terrain_anchoring`` and ``clear_scatter_in_rivers``). One edit: one undo step."""
     from engine.hd2d.river import RiverError, bed_depths, carve, join, ponds_of, sunk, to_json  # noqa: PLC0415
@@ -834,6 +834,45 @@ def set_hd2d_shadows(scene: Doc, on: Any) -> Doc:
     else:
         hd2d["shadows"] = False
     return _checked(scene, out)
+
+
+def set_body_scale(scene: Doc, scale: Any) -> Doc:
+    """An HD-2D room's character size (``settings.hd2d.body_scale``, 0.5 to 3, 1 is the engine's: no key): how big its
+    characters are in metres. The step they climb, the height they stand under a deck and the depth they wade all
+    follow it (1.5 m tall at 1; 2.475 m at 1.65), and so does how far the player's use of things reaches. For a game
+    drawn bigger than the engine's base (the same 32 px a metre, taller people). One call per room; a batch may name
+    many rooms. A save made in the room under a deck that is now too low puts the player on free ground when loaded."""
+    from engine.hd2d.settings import BODY_SCALE_RANGE  # noqa: PLC0415
+
+    lo, hi = BODY_SCALE_RANGE
+    if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(scale) \
+            or not lo <= float(scale) <= hi:
+        raise OpError(f"A room's character size is a number from {lo:g} to {hi:g}, 1 being the engine's (got {scale!r}).")
+    out = copy.deepcopy(scene)
+    if not isinstance((out.get("settings") or {}).get("hd2d"), dict):
+        raise OpError("This room isn't an HD-2D room (it has no settings.hd2d).")
+    hd2d = _hd2d_block(out)
+    value = round(float(scale), 4)
+    if value == 1.0:
+        hd2d.pop("body_scale", None)
+    else:
+        hd2d["body_scale"] = value
+    return _checked(scene, out)
+
+
+def body_scale_of(scene: Doc) -> Doc:
+    """What a room's character size is and comes to: ``{"hd2d": whether it is an HD-2D room, "scale", "error": why a
+    value it holds can't be used (it plays as 1), "body_m", "step_m", "wade_m" (what the engine's base 1.5 m, 0.35 m and
+    0.5 m become)}"""
+    from engine.hd2d.settings import BODY, DEEP, STEP, parse_hd2d  # noqa: PLC0415
+
+    raw = (scene.get("settings") or {}).get("hd2d")
+    if not isinstance(raw, dict):
+        return {"hd2d": False, "scale": 1.0, "error": None, "body_m": BODY, "step_m": STEP, "wade_m": DEEP}
+    parsed = parse_hd2d({"body_scale": raw["body_scale"]} if "body_scale" in raw else {}, lenient=True)
+    s = parsed.body_scale
+    return {"hd2d": True, "scale": s, "error": parsed.body_scale_error, "body_m": round(BODY * s, 4),
+            "step_m": round(STEP * s, 4), "wade_m": round(DEEP * s, 4)}
 
 
 def _hd2d_block(out: Doc) -> Doc:

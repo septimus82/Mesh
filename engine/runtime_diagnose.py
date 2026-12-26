@@ -418,7 +418,8 @@ def _diagnose_playing(out: Doc, studio: Any, window: Any, project: Any, entity_i
 
 def _reach_and_selection(window: Any, sprite: Any, actor: Any) -> list[Doc]:
     behaviours = interaction._eligible_behaviours(sprite, actor)
-    radius = interaction._effective_radius(sprite, behaviours, interaction.DEFAULT_INTERACT_MAX_DIST)
+    world = getattr(window, "hd2d_world", None)  # (an HD-2D room: its character size scales the reach, as E has it)
+    radius = interaction._effective_radius(sprite, behaviours, interaction.reach(world))
     at, me = interaction._position(sprite), interaction._position(actor)
     if at is None or me is None:
         return [_cond("distance", None, "Its position or the player's can't be read.")]
@@ -439,8 +440,7 @@ def _reach_and_selection(window: Any, sprite: Any, actor: Any) -> list[Doc]:
                        contact_distance=round(contact, 1)))
     if behind:
         return found
-    world = getattr(window, "hd2d_world", None)  # (an HD-2D room: only what is on the player's level, as the game has it)
-    if isinstance(world, Hd2dWorld):
+    if isinstance(world, Hd2dWorld):  # (an HD-2D room: only what is on the player's level, as the game has it)
         level = same_level(world, actor, sprite)
         found.append(_cond("level", level, "It is on the player's level." if level else (
             "It is on another floor: more than a body's height above or below the player, or with a floor between "
@@ -455,7 +455,7 @@ def _reach_and_selection(window: Any, sprite: Any, actor: Any) -> list[Doc]:
     ranked: list[Doc] = []
     for entity in entities:
         candidate = interaction._candidate_from_entity(entity, actor=actor, actor_pos=me,
-                                                       max_dist=interaction.DEFAULT_INTERACT_MAX_DIST,
+                                                       max_dist=interaction.reach(world),
                                                        get_flag=getter if callable(getter) else None, world=world)
         if candidate is not None:
             ranked.append({"entity_id": candidate.entity_id, "name": getattr(entity, "mesh_name", None),

@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from engine.interaction import DEFAULT_INTERACT_MAX_DIST
+from engine.interaction import reach as interaction_reach
 
 from . import protocol as wire
 from .characters import (
@@ -353,7 +353,7 @@ class Progress:
         for enemy_id, owner in self.loot.get(inst.id, {}):
             enemy = inst.room.enemies[enemy_id]
             distance = math.hypot(enemy.body.center_x - body.center_x, enemy.body.center_y - body.center_y)
-            if owner == cid and distance <= DEFAULT_INTERACT_MAX_DIST:  # (engine.interaction's reach)
+            if owner == cid and distance <= interaction_reach(inst.room.world):  # (engine.interaction's reach)
                 near.append((distance, enemy_id))
         near.sort()
         if not near:

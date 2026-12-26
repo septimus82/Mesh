@@ -24,6 +24,6 @@ def test_project_ops_re_exports_every_name_the_hd2d_module_defines_as_the_same_o
     defined |= {target.id for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
                 for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
                 if isinstance(target, ast.Name)}
-    assert len(defined) == 73
+    assert len(defined) == 75
     assert [name for name in sorted(defined)
             if getattr(project_ops, name, None) is not getattr(project_ops_hd2d, name)] == []

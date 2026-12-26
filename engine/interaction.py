@@ -7,13 +7,25 @@ from dataclasses import dataclass, replace
 from typing import Any, Callable, Iterable
 
 from engine.fire import fires_of
-from engine.hd2d.world import same_level
+from engine.hd2d.world import same_level, scale_of
 from engine.logging_tools import get_logger
 
 DEFAULT_INTERACT_MAX_DIST = 72.0
 _GENERIC_LABELS = {"", "interact"}
 
 logger = get_logger(__name__)
+
+
+def reach(world: Any = None, asked: Any = None) -> float:
+    """How far (px) the player's use of things reaches: the one place the room's character size
+    (``settings.hd2d.body_scale``, ``World.scale``) is applied to it, so the prompt, E, R, the net authority and its
+    client agree. ``asked`` None: DEFAULT_INTERACT_MAX_DIST times the room's scale (times 1 in a 2D room or at scale 1:
+    72). A number a caller asks for (a game's own ``PlayerController.INTERACT_RADIUS`` it has changed) is kept as it is,
+    never multiplied again. An object's own ``interact_radius`` is the author's and stays so (``_effective_radius``:
+    the lesser of it and this)."""
+    if asked is not None:
+        return float(asked)
+    return DEFAULT_INTERACT_MAX_DIST * scale_of(world)
 
 
 @dataclass(frozen=True, slots=True)
@@ -339,20 +351,21 @@ def rank_interaction_candidates(
     entities: Iterable[Any],
     *,
     actor: Any | None,
-    max_dist: float = DEFAULT_INTERACT_MAX_DIST,
+    max_dist: float | None = None,
     get_flag: Callable[[str, bool], bool] | None = None,
     world: Any = None,
 ) -> list[InteractionCandidate]:
-    """Every candidate in reach, best first (the order select_interaction_candidate picks by)."""
+    """Every candidate in reach, best first (the order select_interaction_candidate picks by). ``max_dist`` None: the
+    default reach (``reach``)."""
     if actor is None:
         return []
     actor_pos = _position(actor)
     if actor_pos is None:
         return []
     try:
-        capped = float(max_dist)
+        capped = reach(world, max_dist)
     except (TypeError, ValueError):
-        capped = DEFAULT_INTERACT_MAX_DIST
+        capped = reach(world)
     if capped <= 0.0 or not math.isfinite(capped):
         return []
     candidates: list[InteractionCandidate] = []
@@ -385,7 +398,7 @@ def select_interaction_candidate(
     entities: Iterable[Any],
     *,
     actor: Any | None,
-    max_dist: float = DEFAULT_INTERACT_MAX_DIST,
+    max_dist: float | None = None,
     get_flag: Callable[[str, bool], bool] | None = None,
     world: Any = None,
 ) -> InteractionCandidate | None:
@@ -434,7 +447,7 @@ def resolve_interaction_candidate(
     window: Any,
     *,
     actor: Any | None = None,
-    max_dist: float = DEFAULT_INTERACT_MAX_DIST,
+    max_dist: float | None = None,
 ) -> InteractionCandidate | None:
     """What E uses now: the natural pick, or the one interact_next (cycle_interaction) moved to while the same
     things stay in reach. The prompt and perform_interaction both ask here, so they never disagree."""
@@ -445,7 +458,7 @@ def cycle_interaction(
     window: Any,
     *,
     actor: Any | None = None,
-    max_dist: float = DEFAULT_INTERACT_MAX_DIST,
+    max_dist: float | None = None,
 ) -> InteractionCandidate | None:
     """interact_next (R): move E to the next thing in reach, in the natural order, round again after the last. With
     one or none in reach nothing changes. Returns what E now uses."""
@@ -468,7 +481,7 @@ def cycle_interaction(
 _CYCLE: "weakref.WeakKeyDictionary[Any, tuple[frozenset[int], int]]" = weakref.WeakKeyDictionary()
 
 
-def _window_ranked(window: Any, actor: Any | None, max_dist: float) -> list[InteractionCandidate]:
+def _window_ranked(window: Any, actor: Any | None, max_dist: float | None) -> list[InteractionCandidate]:
     actor = _find_actor(window, actor)
     if actor is None:
         return []
@@ -697,7 +710,7 @@ def perform_interaction(
     *,
     actor: Any | None = None,
     candidate: InteractionCandidate | None = None,
-    max_dist: float = DEFAULT_INTERACT_MAX_DIST,
+    max_dist: float | None = None,
 ) -> bool:
     actor = _find_actor(window, actor)
     if actor is None:
@@ -707,14 +720,15 @@ def perform_interaction(
     else:
         getter = getattr(window, "get_flag", None)
         pos = _position(actor)
+        world = getattr(window, "hd2d_world", None)
         candidate = (
             _candidate_from_entity(
                 candidate.entity,
                 actor=actor,
                 actor_pos=pos,
-                max_dist=max_dist,
+                max_dist=reach(world, max_dist),
                 get_flag=getter if callable(getter) else None,
-                world=getattr(window, "hd2d_world", None),
+                world=world,
             )
             if pos is not None
             else None

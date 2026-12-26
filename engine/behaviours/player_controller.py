@@ -262,6 +262,15 @@ class PlayerController(Behaviour):
 
         dispatch_attack_action(self.entity, self.window)
 
+    def _interact_reach(self) -> float | None:
+        """What E and R ask of engine.interaction: None (the engine's reach, which follows the room's character size,
+        ``settings.hd2d.body_scale``) while INTERACT_RADIUS is the engine's own 72; any other number a game set on the
+        controller is its own, kept as it is (never multiplied by the room's size)."""
+        from ..interaction import DEFAULT_INTERACT_MAX_DIST  # noqa: PLC0415
+
+        radius = float(self.INTERACT_RADIUS)
+        return None if radius == DEFAULT_INTERACT_MAX_DIST else radius
+
     def _perform_interaction(self) -> None:
         window = getattr(self, "window", None)
         if window is None:
@@ -269,7 +278,7 @@ class PlayerController(Behaviour):
         from ..interaction import perform_interaction  # noqa: PLC0415
 
         try:
-            perform_interaction(window, actor=self.entity, max_dist=float(self.INTERACT_RADIUS))
+            perform_interaction(window, actor=self.entity, max_dist=self._interact_reach())
         except Exception as exc:  # noqa: BLE001  # REASON: interaction failures should be reported to the console without breaking input handling
             logger = window.console_log
             if callable(logger):
@@ -279,7 +288,7 @@ class PlayerController(Behaviour):
         """interact_next (R / RB): E's target moves to the next thing in reach (two things side by side)."""
         from ..interaction import cycle_interaction  # noqa: PLC0415
 
-        cycle_interaction(self.window, actor=self.entity, max_dist=float(self.INTERACT_RADIUS))
+        cycle_interaction(self.window, actor=self.entity, max_dist=self._interact_reach())
 
     def _dialogue_blocks_input(self) -> bool:
         window = getattr(self, "window", None)

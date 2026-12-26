@@ -41,6 +41,18 @@ without a line here.
 - **Gameplay camera** - long-lens follow camera clamped to the room: `settings.hd2d.camera` (pitch, fov, distance,
   height, ortho, follow, bounds, view_scale); Studio **Camera and sun...**; room edit `set_hd2d_camera` (presets
   outdoor, indoor, close, wide; view, pitch, fov, height, bounded, ortho, view_scale).
+- **Character size** - `settings.hd2d.body_scale` (0.5 to 3, default 1: no key): the room's characters are that many times
+  the engine's size, for a game drawn bigger than the base (the same 32 px a metre, taller people). The step they climb
+  (0.35 m), the height they stand under a deck (1.5 m), the water they wade (0.5 m), the wall height a sound can't pass
+  (1.5 m) and how far the player reaches to talk (72 px) are all times it: 1.65 gives 0.5775 m, 2.475 m, 0.825 m and
+  118.8 px. An object's own `interact_radius`, attack reach, speeds, the camera, sprite sizes, campfire and river limits and
+  2D rooms don't follow. A value outside the range is refused when saving and checking; in play it counts as 1 with one
+  logged reason (never a 2D room), and the online server refuses such a room. A save loaded into a room whose size isn't 1,
+  with the player where they no longer fit, puts them on the nearest free spot they could have walked to when it was saved (straight line, same floor, no wall,
+  solid, ledge or deep water between, within 10 m, never up on a deck above); none: they stay, one warning (never on a door
+  or respawn; companions and enemies are not moved). Studio **Camera and sun...** > Character size (it names the project's other HD-2D rooms with another
+  value); room edit `set_body_scale` (one call a room; a batch can name many). A game that sets
+  `PlayerController.INTERACT_RADIUS` itself keeps its number (E and R use it; the interaction prompt still shows the engine's reach times the size).
 - **Bigger window, more world** - `settings.hd2d.camera.view_scale`: `"fixed"` (default: every window shows the same
   view, scaled up) or `"window"` (per room: a window H pixels tall shows H / 720 times as much of the world, at the
   pixel density a 720-line window shows the authored camera: at the focus, sprites keep their 720-line size).

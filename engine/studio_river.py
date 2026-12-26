@@ -729,8 +729,9 @@ class RiverTool:
                                  "a bowl to match) at its source, its end or both", width=half))
             box.add(row)
             passable = str(found.get("passable", "auto"))
+            wade_m = ops.body_scale_of(studio.project.scene())["wade_m"]  # (the room's own: half a metre at size 1)
             row = _row()  # R4B: how characters may go into its water (whatever it looks like or how deep it's carved)
-            for kind, title, tip in (("auto", "Auto", "Waded up to half a metre deep; deeper stops them (as before)"),
+            for kind, title, tip in (("auto", "Auto", f"Waded up to {wade_m:g} m deep; deeper stops them (as before)"),
                                      ("wade", "Wade", "Waded up to the depth below, however deep it looks or is carved"),
                                      ("block", "Block", "Not entered at all (a bridge over it stays dry)")):
                 row.add(view._button(title, lambda kind=kind: self.set_look(passable=kind), tip,
@@ -745,7 +746,7 @@ class RiverTool:
                 box.add(studio._label(joined, color=C_ERROR if joined.startswith("Not joined") else C_MUTED, size=10,
                                       width=width))
             box.add(studio._label("Its bed: carving lowers the ground under the water into a channel with "
-                                  "walkable banks. Water deeper than 0.5 m can't be waded.", color=C_MUTED, size=10,
+                                  f"walkable banks. Water deeper than {wade_m:g} m can't be waded.", color=C_MUTED, size=10,
                                   width=width))
             field_row("Bed depth (m)", "by width" if self.bed_depth is None else f"{self.bed_depth:.2f}",
                       self._set_bed_depth, "river_bed_depth")
