@@ -133,6 +133,7 @@ from .services import (
 )
 from .session_state import SessionState
 from .swallowed_exceptions import _log_swallow, record_swallowed
+from .text_draw import LINES_WIDTH
 from .tilemap import TilemapManager
 from .ui import (
     DevBrowserOverlay,
@@ -734,6 +735,8 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             color=engine.optional_arcade.arcade.color.WHITE,
             font_size=12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
         )
         self.render_batching_enabled = True
         self.render_culling_enabled = True

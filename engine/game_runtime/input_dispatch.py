@@ -100,7 +100,10 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
     # still-active tour, which would otherwise swallow these keys while the user types.
     creator = getattr(editor, "creator_mode", None) if editor_active else None
     typing_in_creator = bool(getattr(creator, "text_field_focused", False))
-    if tour is not None and getattr(tour, "is_active", False) and not typing_in_creator:
+    # So does a file being renamed in the Project panel (F2): they end the rename (#672).
+    explorer = getattr(editor, "project_explorer", None) if editor_active else None
+    renaming = getattr(explorer, "inline_rename_active", False) is True
+    if tour is not None and getattr(tour, "is_active", False) and not typing_in_creator and not renaming:
         if key in (optional_arcade.arcade.key.RETURN, optional_arcade.arcade.key.ENTER,
                    optional_arcade.arcade.key.NUM_ENTER):
             advance = getattr(tour, "advance", None)
@@ -163,7 +166,10 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
         # is open the UI handles Esc above, which backs out and resumes.) An open console, debug palette or capture
         # mode gets its Esc first: the router closes it below, and the next Esc pauses.
         menu = window.pause_menu
-        if menu is not None and not window.game_over:
+        if menu is not None and window.game_over:  # (only its settings: there is no game to resume or save)
+            menu.open_settings()
+            return
+        if menu is not None:
             set_paused(window, menu.toggle(), "Esc pause menu toggle")
             return
         overlay = window.settings_overlay

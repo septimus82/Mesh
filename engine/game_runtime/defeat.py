@@ -139,4 +139,5 @@ def show_game_over(window: Any) -> None:
     window.game_over = True
     window.game_over_screen.visible = True
     window.game_over_screen.space_was_down = None  # (a SPACE held from the death isn't a retry)
+    window.game_over_screen.settings_open = False
     set_paused(window, True, "game over screen")

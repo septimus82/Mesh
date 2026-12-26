@@ -1347,8 +1347,9 @@ def set_animation(scene: Doc, entity_id: str, clips: Doc) -> Doc:
     """Replace the object's Animator clips (adding the Animator; no clips removes it).
 
     With idle_ and walk_ clips for all four directions the Animator turns to face the way the
-    object moves. The older frame-list animation (entity ``animations``) is dropped: two
-    animation systems on one object fight over its picture.
+    object moves. A character that turns eight ways and still has clips for a diagonal keeps doing so.
+    The older frame-list animation (entity ``animations``) is dropped: two animation systems on one
+    object fight over its picture.
     """
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
@@ -1359,7 +1360,11 @@ def set_animation(scene: Doc, entity_id: str, clips: Doc) -> Doc:
     config = _behaviour_config(entity, "Animator", create=True)
     assert config is not None
     config["animations"] = copy.deepcopy(clips)
-    if all(f"{kind}_{d}" in clips for kind in ("idle", "walk") for d in DIRECTIONS):
+    diagonals = {f"{kind}_{side}" for kind in ("idle", "walk") for side in ("up_left", "up_right", "down_left", "down_right")}
+    if config.get("directional_mode") == "8-way" and diagonals & clips.keys():
+        if config.get("animation_state") not in clips:
+            config["animation_state"] = next(iter(clips))
+    elif all(f"{kind}_{d}" in clips for kind in ("idle", "walk") for d in DIRECTIONS):
         facing = config.get("facing_default") if config.get("facing_default") in DIRECTIONS else "down"
         config.update(directional_mode="4-way", enable_auto_state=True, idle_clip="idle_down", walk_clip="walk_down",
                       facing_default=facing, animation_state=f"idle_{facing}", speed_threshold=5.0)

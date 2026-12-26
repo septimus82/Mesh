@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import engine.optional_arcade as optional_arcade
 
+from ..text_draw import LINES_WIDTH
 from ..ui_element import UIElement, _draw_rectangle_filled
 from .common import INSPECTOR_MAX_LINE_CHARS, INSPECTOR_MAX_LINES, INSPECTOR_MAX_LIST_ITEMS, _safe_truncate
 from .theme import EDITOR_THEME
@@ -107,9 +108,11 @@ class InspectorOverlay(UIElement):
             x=window.width - 20,
             y=window.height - 20,
             color=self.text_color,
-            anchor_x="right",
+            anchor_x="left",
             anchor_y="top",
             font_size=12,
+            multiline=True,
+            width=LINES_WIDTH,
         )
 
     def toggle(self) -> bool:
@@ -123,8 +126,7 @@ class InspectorOverlay(UIElement):
         self.visible = bool(value)
 
     def on_resize(self, width: int, height: int) -> None:  # noqa: ARG002
-        self._text.x = self.window.width - 20
-        self._text.y = self.window.height - 20
+        return  # (placed when it is drawn)
 
     def update(self, dt: float) -> None:  # noqa: ARG002
         if not self.visible:
@@ -153,6 +155,6 @@ class InspectorOverlay(UIElement):
         center_y = self.window.height - height / 2 - 10
         _draw_rectangle_filled(center_x, center_y, width, height, EDITOR_THEME.scrim_dim_medium)
 
-        self._text.x = self.window.width - 20
+        self._text.x = self.window.width - 10 - width + padding
         self._text.y = self.window.height - 20
         self._text.draw()
