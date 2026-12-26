@@ -198,6 +198,21 @@ def test_switching_saves_continues_and_restarts_in_the_chosen_project(started_in
     assert _files(launch) == p_before
 
 
+@pytest.mark.parametrize("project", ["the open one", "another"])
+@pytest.mark.parametrize("started_with", ["mesh play", "main.py"])
+def test_mesh_play_keeps_its_console_in_the_chosen_project(started_in_p: Window, launch: Path, tmp_path: Path,
+                                                           started_with: str, project: str) -> None:
+    """After "Use current repo" the console and debug mode were gone: the project's config came without the mark
+    `mesh play` sets. A game as players start it gets none by switching."""
+    from engine.action_runtime.registry import dev_tools_allowed
+    from engine.projects import switch_project
+
+    if started_with == "mesh play":
+        setattr(started_in_p.engine_config, "_mesh_launch_mode", "play")
+    assert switch_project(as_any(started_in_p), launch if project == "the open one" else _chosen(tmp_path, "config")).ok
+    assert dev_tools_allowed(as_any(started_in_p)) == (started_with == "mesh play")
+
+
 def test_a_stale_recent_project_is_refused_kept_and_named(started_in_p: Window, launch: Path, tmp_path: Path) -> None:
     from engine.projects import add_recent_project, get_recent_projects
 

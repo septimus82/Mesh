@@ -291,10 +291,16 @@ def switch_project(window: GameWindow, root: str, *, reload_config: Callable[[An
 def reload_project_config(window: GameWindow, new_config: Any) -> None:
     """The window takes the chosen project's config (its own ``config.json``, or the engine defaults based in its
     folder when it has none, a ``packs/``-only project; never a project found elsewhere, #910) and reloads its world."""
+    from engine.action_runtime.registry import _launch_setting  # noqa: PLC0415
     from engine.migrations import migrate_payload  # noqa: PLC0415
     from engine.paths import resolve_path  # noqa: PLC0415
     from engine.world_controller import WorldController  # noqa: PLC0415
 
+    # (how this window was started is still true of it: `mesh play` keeps its console and debug mode)
+    for mark in ("_mesh_launch_mode", "_mesh_studio_launch"):
+        value = _launch_setting(window, mark)
+        if value is not None:
+            setattr(new_config, mark, value)
     window.engine_config = new_config
 
     world_file = getattr(new_config, "world_file", None)

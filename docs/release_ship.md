@@ -55,6 +55,8 @@ If git is unavailable:
 - Fail-fast at first failing stage
 - No "success-looking" final ZIP left behind on failure
 - If `--bump` was requested and a later step fails, ship restores the original version file
+- With `--tag`, a ship that doesn't finish takes its tag back, with the limits in
+  [release_rc.md](release_rc.md#when-a-release-doesnt-finish)
 
 ## Verify Final Artifact
 
