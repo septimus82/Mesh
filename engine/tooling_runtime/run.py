@@ -103,7 +103,7 @@ class UnifiedValidatorCore:
             return False
 
         try:
-            with open(target_path, "r") as f:
+            with open(target_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
         except Exception as e:
             _log_swallow("TRUN-001", "engine/tooling_runtime/run.py blanket swallow", once=True)
@@ -197,7 +197,7 @@ class UnifiedValidatorCore:
         ok = True
 
         try:
-            with open(path, "r") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
         except Exception as e:
             _log_swallow("TRUN-002", "engine/tooling_runtime/run.py blanket swallow", once=True)

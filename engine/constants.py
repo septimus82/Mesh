@@ -14,6 +14,32 @@ EVENT_QUEST_LOG_CLOSED = "quest_log_closed"
 EVENT_INVENTORY_OVERLAY_OPENED = "inventory_overlay_opened"
 EVENT_INVENTORY_OVERLAY_CLOSED = "inventory_overlay_closed"
 
+# Every event the engine sends by itself, or that a behaviour sends or waits for unless its author names another. A
+# project may use them without listing them in assets/data/events.json (tests/test_engine_events.py reads the engine's
+# code and fails when one is missing here).
+ENGINE_EVENTS: frozenset[str] = frozenset({
+    # fights
+    "auto_attack_cancelled", "auto_attack_engaged", "auto_attack_hit", "auto_attack_miss", "auto_attack_step",
+    "auto_attack_swing", "combat_attack", "combat_damage", "combat_death", "combat_hit", "combat_miss",
+    "damage_applied", "died", "encounter_cleared", "enemy_attack", "enemy_attack_commit", "enemy_attack_done",
+    "enemy_attack_impact", "enemy_attack_recovery", "enemy_attack_windup", "enemy_disengaged", "enemy_engaged",
+    "enemy_hurt", "guard_ended", "guard_started", "level_up", "monster_battle_capture_attempt", "monster_battle_ended",
+    "player_defeated", "player_respawned", "projectile_fired", "projectile_hit",
+    # things picked up, opened and used
+    "collect", "collected", "collectible_picked", "door_unlocked", "inventory_overlay_closed",
+    "inventory_overlay_opened", "on_interact", "open_shop", "reward_collected", "switch_toggled",
+    # conversations, quests and cutscenes
+    "cutscene", "cutscene_completed", "cutscene_run_actions", "cutscene_start_dialogue", "cutscene_started",
+    "cutscene_stopped", "dialogue_choice", "dialogue_choice_cursor", "dialogue_completed", "dialogue_finished",
+    "dialogue_line", "dialogue_node", "dialogue_started", "quest_completed", "quest_log_closed", "quest_log_opened",
+    "quest_progress", "quest_stage_completed", "quest_stage_started", "quest_start", "quest_step_completed",
+    # moving about, rooms, zones and timers
+    "action_list_completed", "action_list_started", "animation_event", "chase_step", "entered_zone", "flee_completed",
+    "flee_failed", "flee_started", "on_enter", "on_exit", "on_timer", "patrol_completed", "patrol_started",
+    "reached_waypoint", "scene_loaded", "scene_transition", "stranded", "target_acquired", "target_lost", "use_exit",
+    "wander_point_reached", "wander_started", "wander_stopped", "water_step",
+})
+
 # Common Keys
 KEY_ANIMATION_STATE = "animation_state"
 KEY_MOVEMENT_STATE = "movement_state"

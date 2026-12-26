@@ -173,6 +173,19 @@ def test_a_config_that_cant_be_read_is_an_error_with_file_and_place(mesh: Any, p
     assert code == 1 and out.startswith(f"[DOCTOR] {project / 'config.json'} can't be read: "), out
 
 
+def test_a_quest_and_a_room_a_person_writes_pass(mesh: Any, project: Path) -> None:
+    """Mesh's own events need no line in events.json, and curly quotes (UTF-8, as the game reads it) are no error."""
+    stage = {"id": "beat", "text": "The warden’s “errand”", "complete_on": {"type": "died"}}
+    (project / "assets/data/quests.json").write_text(json.dumps({"quests": [{"id": "errand", "stages": [stage]}]},
+                                                                ensure_ascii=False), encoding="utf-8")
+    room = project / "packs/core_regions/scenes/start.json"
+    scene = json.loads(room.read_text(encoding="utf-8"))
+    scene["name"] = "“Home”"
+    room.write_text(json.dumps(scene, ensure_ascii=False), encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 0 and "Summary: errors=0 warnings=0 checks=3" in out, out
+
+
 def test_what_loading_the_config_says_stays_out_of_the_json(mesh: Any, tmp_path: Path) -> None:
     (tmp_path / "packs").mkdir()  # (a project without a config.json: loading it says the defaults are used)
     code, out = mesh(tmp_path, "doctor", "--json")
