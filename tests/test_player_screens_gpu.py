@@ -35,6 +35,8 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:
     items["items"] += [{"id": f"item_{n:02}", "name": f"Item {n:02}", "description": ""} for n in range(40)]
     items["items"].append({"id": "ring", "name": "Ring", "description": "", "slot": "accessory", "tags": ["equipment"],
                            "stackable": True, "max_stack": 9, "effects": {"defense": 1}})
+    items["items"].append({"id": "helm", "name": "Helm", "description": "", "slot": "armor", "tags": ["equipment"],
+                           "effects": {"max_hp": 10}})
     items["items"].append({"id": "amulet", "name": "Amulet", "description": "", "slot": "accessory", "tags": ["equipment"]})
     (root / ITEMS).write_text(json.dumps(items), encoding="utf-8")
     with pytest.MonkeyPatch.context() as env:
@@ -302,3 +304,22 @@ def test_esc_on_the_game_over_screen_opens_the_pause_menus_settings(window: Any)
     _press(window, keys.ESCAPE)
     assert (menu.visible, menu.state) == (True, "main"), "in the game Esc opens the whole menu, as ever"
     _press(window, keys.ESCAPE)
+
+
+def test_armour_put_on_in_the_bag_shows_its_health_on_the_bar_and_the_page_alike(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.ui_overlays import character_panel
+
+    texts: list[str] = []
+    real = character_panel.draw_text_cached
+    monkeypatch.setattr(character_panel, "draw_text_cached", lambda text, *a, **k: (texts.append(text), real(text, *a, **k))[1])
+    _give(window, helm=1)
+    for want in ("30 / 40", "30 / 30"):  # put on, taken off
+        window.toggle_inventory_overlay()
+        _press(window, optional_arcade.arcade.key.E)
+        window.toggle_inventory_overlay()
+        _frame(window)
+        window.toggle_character_panel()
+        texts.clear()
+        _frame(window)
+        assert f"HP: {want}" in texts and window.player_hud.drawn["hp"][0] == want
+        window.toggle_character_panel()

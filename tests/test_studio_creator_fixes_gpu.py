@@ -307,3 +307,39 @@ def test_an_object_that_only_names_its_prefab_counts_by_the_prefabs_tag(studio: 
     assert shown("enemy_ogre") == (False, {"The player can hit it: On"})
     assert shown("boss_ogre") == (True, set()), "this player hits enemies, and a project's own tag stays its own"
     assert shown("npc_ogre") == (True, {"The player can hit it: Off"})
+
+
+def test_a_sword_put_on_and_taken_off_in_the_bag_counts_once_and_then_not_at_all(studio: Any) -> None:
+    """The player's attack, left as Studio adds it (its stats'), on an enemy made in Studio: 5 bare, 10 with a +5 sword."""
+    from engine.inventory import get_or_create_inventory
+
+    player = next(e for e in ops.entities(studio.project.scene()) if e["name"] == "Player")
+    studio.select(player["id"])
+    _add(studio, "Combat")
+    studio.select(_guide(studio)["id"])
+    _add(studio, "Health")
+    _type(studio, "param_Health_max_hp", "50")
+    studio.set_enemy(_guide(studio), True)
+    key, window = optional_arcade.arcade.key, studio.window
+    studio.play()
+    try:
+        assert get_or_create_inventory(window.game_state_controller.state.values).add_item("rusty_sword")
+        sprites = {s.mesh_name: s for s in window.scene_controller.all_sprites}
+        hero, guide = sprites["Player"], sprites["Guide"]
+        health = next(b for b in guide.mesh_behaviours_runtime if type(b).__name__ == "Health")
+        combat = next(b for b in hero.mesh_behaviours_runtime if type(b).__name__ == "Combat")
+        lost = []
+        for worn in ("", "put on", "taken off"):
+            if worn:
+                window.toggle_inventory_overlay()
+                window.on_key_press(key.E, 0)
+                window.toggle_inventory_overlay()
+            hero.center_x, hero.center_y = guide.center_x - 30, guide.center_y
+            before = health.hp
+            assert combat.attack(toward=(1.0, 0.0))
+            for _ in range(70):
+                window.dispatch_event("on_update", 1 / 60)
+            lost.append(before - health.hp)
+        assert lost == [5.0, 10.0, 5.0]
+    finally:
+        studio.stop()
