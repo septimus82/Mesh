@@ -55,12 +55,13 @@ would mark a commit that was never released. A version file written by `--bump` 
 unless `--no-rollback`, and `ship`).
 
 - Only the tag this run made is removed, never one that was there before, nor one changed since.
-- A tag that a remote already has is left. To know, the command asks each remote (`git ls-remote`), only in this case; if
-  one can't be asked, the tag is left too.
-- What happened is said on the error output, with the command to remove a tag that is left. In the RC and promote reports
-  the tag's status is `removed`, or `created` with the reason it is left.
-- Nothing can be taken back when the process is killed, the PC goes off, or you press Ctrl+C again while it is taking the
-  tag back: then remove it yourself with `git tag -d v<version>`.
+- No release command pushes, and none asks a remote. If you push the tag yourself while the command runs and it then
+  doesn't finish, the tag is removed only here: remove the pushed one by hand too.
+- A version file is put back only if it still holds exactly what `--bump` wrote. One you changed meanwhile is left as it is.
+- What happened is said on the error output, naming a file or a tag that is left. In the RC and promote reports the tag's
+  status is `removed`, or `created` with the reason it is left.
+- The version files come first, then the tag. Nothing more is put back when the process is killed, the PC goes off, or you
+  press Ctrl+C again meanwhile: then look at both files and remove the tag with `git tag -d v<version>`.
 
 ## Dry Run
 

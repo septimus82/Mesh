@@ -155,29 +155,26 @@ def test_a_tag_that_was_there_or_was_changed_since_is_not_its_own(repo: Path, st
     run.meanwhile = lambda: _git(repo, "tag", "-f", "-a", "v9.9.9", "-m", "mine")
     assert run.run("bundle", "failure") == 1
     assert _git(repo, "for-each-ref", "--format=%(contents)", "refs/tags/v9.9.9") == "mine"
-    assert "is left: git couldn't remove it, or it was changed meanwhile" in capfd.readouterr().err
+    assert "v9.9.9 is left: git couldn't remove it, or it was changed meanwhile. To remove it: git tag -d v9.9.9" in capfd.readouterr().err
     run.meanwhile = lambda: None
     assert run.run("bundle", "failure") == 1 and run.seen == ""  # (stops on it before it builds)
     assert _git(repo, "for-each-ref", "--format=%(contents)", "refs/tags/v9.9.9") == "mine"
 
 
 @pytest.mark.parametrize("command", ["rc", "promote", "ship"])
-def test_a_tag_a_remote_has_or_may_have_is_left_and_said(repo: Path, tmp_path: Path, steps: Callable[[str], _Steps],
-                                                         capfd: pytest.CaptureFixture[str], command: str) -> None:
-    _git(tmp_path, "init", "-q", "--bare", "shared.git")
-    _git(repo, "remote", "add", "origin", str(tmp_path / "shared.git"))
-    run, at = steps(command), _Steps.ORDER[command][2]
-    assert run.run(at, "Ctrl+C") is None and _git(repo, "tag") == BEFORE  # (it hasn't)
-    assert "its local tag v9.9.9 is removed again" in capfd.readouterr().err
-    run.meanwhile = lambda: _git(repo, "push", "-q", "origin", "v9.9.9")
-    assert run.run(at, "Ctrl+C") is None and _git(repo, "tag") == MADE
-    err = capfd.readouterr().err
-    assert "its local tag v9.9.9 is left: origin has the tag already. To remove it here: git tag -d v9.9.9" in err
-    _git(repo, "tag", "-d", "v9.9.9")
-    _git(repo, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
-    run.meanwhile = lambda: None
-    assert run.run(at, "crash") is None and _git(repo, "tag") == MADE
-    assert "is left: origin couldn't be asked whether it has the tag" in capfd.readouterr().err
+def test_no_remote_is_asked(repo: Path, steps: Callable[[str], _Steps], monkeypatch: pytest.MonkeyPatch, command: str) -> None:
+    """One that takes the connection and never answers held the command for good. (No release command pushes a tag.)"""
+    _git(repo, "remote", "add", "origin", "https://nowhere.invalid/x.git")
+    asked: list[str] = []
+    real = release._git_run
+
+    def git(args: list[str]) -> Any:
+        asked.extend(args)
+        return real(args)
+
+    monkeypatch.setattr("mesh_cli.release._git_run", git)
+    assert steps(command).run(_Steps.ORDER[command][2], "Ctrl+C") is None and _git(repo, "tag") == BEFORE
+    assert "update-ref" in asked and not {"push", "fetch", "ls-remote", "remote", "pull"} & set(asked)
 
 
 def test_the_report_says_what_became_of_it(repo: Path, tmp_path: Path, steps: Callable[[str], _Steps]) -> None:

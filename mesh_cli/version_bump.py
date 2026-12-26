@@ -92,6 +92,18 @@ def version_display_path(path: Path) -> str:
     return path.as_posix()
 
 
+def bump_changes(kind: BumpKind) -> dict[Path, tuple[bytes, bytes]]:
+    """What ``bump_version_file`` changes: each file's content before it and after it."""
+    version_path, *others = version_files()
+    old_version = read_tool_version(version_path)
+    new_version = bump_semver(old_version, kind)
+    texts = {version_path: _version_update_texts(version_path, old_version, new_version)}
+    for path in others:
+        text = _read(path)
+        texts[path] = (text, _update_pyproject_project_version_text(text, new_version)[0])
+    return {path: (before.encode("utf-8"), after.encode("utf-8")) for path, (before, after) in texts.items()}
+
+
 def bump_version_file(*, kind: BumpKind, path: Path | None = None, dry_run: bool = False) -> dict[str, str]:
     version_path = path or get_version_file_path()
     old_version = read_tool_version(version_path)

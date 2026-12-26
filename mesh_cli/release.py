@@ -40,7 +40,7 @@ from mesh_cli.release_notes import (
     generate_release_notes,
     release_notes_to_dict,
 )
-from mesh_cli.version_bump import BumpKind, bump_semver, bump_version_file, version_files
+from mesh_cli.version_bump import BumpKind, bump_changes, bump_semver, bump_version_file
 
 from . import release_promote_packaging as _release_promote_packaging
 from . import release_promote_reporting as _release_promote_reporting
@@ -345,11 +345,35 @@ def _handle_tag(args: argparse.Namespace) -> int:
 
 
 class _Run:
-    """What one release command made so far and has to put back unless it succeeds."""
+    """What one release command made so far and has to put back unless it succeeds. A command that runs another gives it
+    its own as ``args.run``: what the other leaves when it succeeds is then still put back if the first one fails."""
 
-    def __init__(self, tags: dict[str, str] | None) -> None:
-        self.tags = tags if tags is not None else {}  # (each tag it made: its name, and the tag object's id)
-        self.undo: list[Callable[[], None]] = []
+    def __init__(self) -> None:
+        self.tags: dict[str, str] = {}  # (each tag it made: its name, and the tag object's id)
+        self.files: dict[Path, tuple[bytes, bytes]] = {}  # (each version file: before the bump, and as the bump writes it)
+        self.files_put_back = False
+
+
+def _put_files_back(run: _Run, report: dict[str, Any] | None = None) -> bool:
+    """Put back each version file that holds exactly what the bump wrote; whether any was. One that was changed since is
+    somebody's work: it is left, and named (in ``report`` too)."""
+    for path, (before, after) in run.files.items():
+        why = None
+        try:
+            now = path.read_bytes()
+            if now == after:
+                write_text_atomic(path, before.decode("utf-8"))
+                run.files_put_back = True
+            elif now != before:
+                why = "was changed while the release ran, so it is left as it is: check the version in it"
+        except OSError as exc:
+            why = f"couldn't be put back ({type(exc).__name__}: {exc})"
+        if why:
+            print(f"[Mesh][Release] The release did not finish, and {path} {why}", file=sys.stderr)
+            if report is not None:
+                report["steps"].append(_rc_step("rollback-version", ok=False, reason=f"{path.name} {why}"))
+    run.files = {}
+    return run.files_put_back
 
 
 def _git_answer(*args: str) -> str | None:
@@ -376,50 +400,37 @@ def _make_local_tag(run: _Run, tag: dict[str, Any], message: str) -> bool:
 
 
 def _take_back_tag(run: _Run, tag: dict[str, Any]) -> None:
-    """Remove the tag ``tag["name"]`` if ``run`` made it, it is still that one, and no remote has it; else say why it is
-    left. (It would stop the next try, and mark a commit that was never released.)"""
+    """Remove the tag ``tag["name"]`` if ``run`` made it and it is still that one. (It would stop the next try, and mark a
+    commit that was never released.) No release command pushes a tag, so this one is only here."""
     name = str(tag["name"])
     made = run.tags.get(name)
     if made is None:
         return
-    left = None
-    remotes = _git_answer("remote")
-    for remote in remotes.splitlines() if remotes is not None else ["a remote"]:
-        there = _git_answer("-c", "credential.interactive=false", "ls-remote", "--tags", remote, f"refs/tags/{name}")
-        if there is None:
-            left = left or f"{remote} couldn't be asked whether it has the tag"
-        elif made in there:
-            left = f"{remote} has the tag already"
-            break
-    if left is None and _git_answer("update-ref", "-d", f"refs/tags/{name}", made) is None:
-        left = "git couldn't remove it, or it was changed meanwhile"
-    if left is None:
+    if _git_answer("update-ref", "-d", f"refs/tags/{name}", made) is not None:
         tag["status"], tag["reason"] = "removed", "the release failed"
         print(f"[Mesh][Release] The release did not finish: its local tag {name} is removed again", file=sys.stderr)
     else:
-        tag["reason"] = f"the release failed, but the tag is left: {left}"
-        print(f"[Mesh][Release] The release did not finish, but its local tag {name} is left: {left}. To remove it here: "
-              f"git tag -d {name}", file=sys.stderr)
+        tag["reason"] = "the release failed, but the tag is left: git couldn't remove it, or it was changed meanwhile"
+        print(f"[Mesh][Release] The release did not finish, but its local tag {name} is left: git couldn't remove it, or it "
+              f"was changed meanwhile. To remove it: git tag -d {name}", file=sys.stderr)
     del run.tags[name]
 
 
 def _undone_unless_it_succeeds(body: Callable[[argparse.Namespace, _Run], int]) -> Callable[[argparse.Namespace], int]:
-    """Around the whole of a release command: however it ends, by failing, crashing or Ctrl+C, unless it returns 0 the
-    tags made during it are taken back and its ``undo`` steps called. A command that runs another gives it its own
-    ``tags_made``: a tag made there is then its own to take back once the other has succeeded."""
+    """Around the whole of a release command: however it ends, by failing, crashing or Ctrl+C, unless it returns 0 its
+    version files are put back, then the tags made during it taken back."""
     @functools.wraps(body)
     def command(args: argparse.Namespace) -> int:
-        run = _Run(getattr(args, "tags_made", None))
+        run = getattr(args, "run", None) or _Run()
         code: int | None = None
         try:
             code = body(args, run)
             return code
         finally:
             if code != 0:
+                _put_files_back(run)
                 for name in list(run.tags):
                     _take_back_tag(run, {"name": name})
-                for step in run.undo:
-                    step()
 
     return command
 
@@ -451,9 +462,7 @@ def _handle_rc(args: argparse.Namespace, run: _Run) -> int:
     original_version = get_tool_version()
     version = requested_version or original_version
     bump_payload: dict[str, Any] | None = None
-    version_snapshot: dict[Path, bytes] = {}
     version_written = False
-    rollback_applied = False
 
     if bump_kind:
         try:
@@ -464,13 +473,11 @@ def _handle_rc(args: argparse.Namespace, run: _Run) -> int:
         version = bumped
         if not dry_run and not no_write_version:
             try:
-                version_snapshot = {path: path.read_bytes() for path in version_files()}
-            except OSError as exc:
-                print(f"[Mesh][Release-RC] ERROR: cannot snapshot version file: {exc}")
-                return 1
-            try:
+                changes = bump_changes(bump_kind)
+                if not no_rollback:
+                    run.files = changes
                 bump_payload = bump_version_file(kind=bump_kind, dry_run=False)
-            except ValueError as exc:
+            except (OSError, ValueError) as exc:
                 print(f"[Mesh][Release-RC] ERROR: {exc}")
                 return 1
             version_written = True
@@ -523,27 +530,9 @@ def _handle_rc(args: argparse.Namespace, run: _Run) -> int:
             no_write_version=no_write_version,
         )
 
-    def _rollback_if_needed() -> None:
-        nonlocal rollback_applied
-        if not version_written or rollback_applied:
-            return
-        if no_rollback:
-            return
-        try:
-            for path, content in version_snapshot.items():
-                write_text_atomic(path, content.decode("utf-8"))
-            rollback_applied = True
-            _set_rc_version_bump_rolled_back(report, True)
-        except OSError as exc:
-            report["steps"].append(
-                _rc_step(
-                    "rollback-version",
-                    ok=False,
-                    reason=f"{type(exc).__name__}: {exc}",
-                )
-            )
-
-    run.undo.append(_rollback_if_needed)
+    def _put_back() -> None:
+        _set_rc_version_bump_rolled_back(report, _put_files_back(run, report))
+        _take_back_tag(run, report["tag"])
 
     def _emit_and_return(exit_code: int) -> int:
         _write_rc_reports(zip_path, report)
@@ -554,8 +543,7 @@ def _handle_rc(args: argparse.Namespace, run: _Run) -> int:
 
     def _fail_with_step(step: dict[str, Any]) -> int:
         report["steps"].append(step)
-        _take_back_tag(run, report["tag"])
-        _rollback_if_needed()
+        _put_back()
         return _emit_and_return(1)
 
     notes_payload: dict[str, Any] | None = None
@@ -612,7 +600,7 @@ def _handle_rc(args: argparse.Namespace, run: _Run) -> int:
         )
         report["tag"]["status"] = "skipped"
         report["tag"]["reason"] = "pipeline failed before tag step"
-        _rollback_if_needed()
+        _put_back()
         return _emit_and_return(1)
 
     # 3) Optional local tag
@@ -730,7 +718,7 @@ def _handle_rc(args: argparse.Namespace, run: _Run) -> int:
     )
 
     report["ok"] = True
-    _set_rc_version_bump_rolled_back(report, rollback_applied)
+    _set_rc_version_bump_rolled_back(report, False)
     if not json_stdout and not quiet:
         print(f"[Mesh][Release-RC] OK: {zip_path.name}")
     return _emit_and_return(0)
@@ -1044,39 +1032,6 @@ def _handle_ship(args: argparse.Namespace, run: _Run) -> int:
         final_zip=final_zip,
     )
 
-    version_snapshot: dict[Path, bytes] = {}
-    rollback_attempted = False
-
-    if bump_kind is not None and not dry_run:
-        try:
-            version_snapshot = {path: path.read_bytes() for path in version_files()}
-        except OSError as exc:
-            print(f"[Mesh][Release-Ship] ERROR: cannot snapshot version file: {exc}")
-            return 1
-
-    def _rollback_if_needed() -> None:
-        nonlocal rollback_attempted
-        if rollback_attempted or not version_snapshot:
-            return
-        try:
-            current = {path: path.read_bytes() for path in version_snapshot}
-        except OSError:
-            _log_swallow("RELS-008", "version snapshot read")
-            return
-        if current == version_snapshot:
-            return
-        try:
-            for path, content in version_snapshot.items():
-                write_text_atomic(path, content.decode("utf-8"))
-            rollback_attempted = True
-            report["rollback_applied"] = True
-        except OSError as exc:
-            report["steps"].append(
-                _rc_step("rollback-version", ok=False, reason=f"{type(exc).__name__}: {exc}")
-            )
-
-    run.undo.append(_rollback_if_needed)
-
     def _emit_and_return(exit_code: int) -> int:
         _write_ship_reports(out_dir, report)
         if json_stdout:
@@ -1092,7 +1047,7 @@ def _handle_ship(args: argparse.Namespace, run: _Run) -> int:
             except OSError:
                 _log_swallow("RELS-009", "cleanup failed final")
                 pass
-        _rollback_if_needed()
+        report["rollback_applied"] = _put_files_back(run, report)
         return _emit_and_return(1)
 
     content_audit_json_path = out_dir / "content_audit_report.json"
@@ -1197,7 +1152,8 @@ def _handle_ship(args: argparse.Namespace, run: _Run) -> int:
         since=since,
         tag=False,
         no_write_version=False,
-        no_rollback=True,
+        no_rollback=False,
+        run=run,
         quiet=True,
         rc_json=False,
         dry_run=False,
@@ -1233,7 +1189,7 @@ def _handle_ship(args: argparse.Namespace, run: _Run) -> int:
         out=str(final_zip),
         promote_version=None,
         tag=do_tag,
-        tags_made=run.tags,
+        run=run,
         notes_since=since,
         quiet=True,
         promote_json=False,
