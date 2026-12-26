@@ -13,6 +13,10 @@ if TYPE_CHECKING:
 
 _DEFAULT_FONT_NAME: tuple[str, ...] = ("calibri", "arial")
 
+# px: arcade keeps a text's line breaks only when it is ``multiline``, and that needs a width: this one is wider than
+# any window, so the lines break only where the text does. For left-anchored texts (the others count from the width).
+LINES_WIDTH = 8192
+
 # Global text scale multiplier (set via RuntimeSettings.apply)
 _text_scale: float = 1.0
 

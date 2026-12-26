@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
-from engine.text_draw import TextCache, draw_text_cached
+from engine.text_draw import LINES_WIDTH, TextCache, draw_text_cached
 
 from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 
@@ -169,6 +169,8 @@ class ProfilerOverlay(UIElement):
             color=optional_arcade.arcade.color.WHITE,
             font_size=12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
             cache=self._text_cache,
         )

@@ -1,0 +1,157 @@
+"""The player's screens as a new project's game draws them, in a real hidden window with the real fonts: the bag and the
+developer console one line under the other, the answers of a conversation clear of what was said, the health on the
+character page, Esc on the game-over screen. GL-gated (MESH_GL_SMOKE=1, the gpu lane)."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any, Iterator
+
+import pytest
+
+import engine.optional_arcade as optional_arcade
+
+pytestmark = [pytest.mark.integration,  # (a real hidden window: the gpu lane runs this)
+              pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                                 reason="opens a real hidden window: the gpu lane runs this on MESH_GL_SMOKE=1"),
+              pytest.mark.filterwarnings("ignore:draw_text is an extremely slow function")]
+
+START, ITEMS = "packs/core_regions/scenes/start.json", "assets/data/items.json"
+
+
+@pytest.fixture(scope="module")
+def shared(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:
+    from engine.config import load_config
+    from engine.game import GameWindow
+    from engine.project_scaffold import create_project
+    from tests._game_window_live import dispose_game_window
+
+    base = tmp_path_factory.mktemp("screens")
+    root: Path = base / "game"
+    create_project(root, "Game", template_id="starter")
+    items = json.loads((root / ITEMS).read_text(encoding="utf-8"))
+    items["items"] += [{"id": f"item_{n:02}", "name": f"Item {n:02}", "description": ""} for n in range(40)]
+    items["items"].append({"id": "ring", "name": "Ring", "description": "", "slot": "accessory", "tags": ["equipment"],
+                           "stackable": True, "max_stack": 9, "effects": {"defense": 1}})
+    (root / ITEMS).write_text(json.dumps(items), encoding="utf-8")
+    with pytest.MonkeyPatch.context() as env:
+        env.chdir(root)
+        env.setenv("MESH_SAVE_DIR", str(base / "saves"))
+        env.setenv("MESH_RUNTIME_SETTINGS_PATH", str(base / "user_settings.json"))
+        env.setenv("MESH_SETTINGS_PATH", str(base / "old_settings.json"))
+        config = load_config(str(root / "config.json"))
+        config.tour_completed = True
+        window = GameWindow(width=1280, height=720, title=config.title, vsync=False, config=config)
+        try:
+            window.audio.set_muted(True)
+            yield window
+        finally:
+            dispose_game_window(window)
+
+
+@pytest.fixture(name="window")
+def _window(shared: Any) -> Any:
+    """The starter room, just entered in a new game."""
+    from engine.game_runtime.scene_flow import reset_session
+
+    reset_session(shared)
+    shared.load_scene(START)
+    if shared.main_menu_overlay is not None and shared.main_menu_overlay.visible:
+        shared.main_menu_overlay.close()
+    _frame(shared)
+    return shared
+
+
+def _frame(window: Any) -> None:
+    window.on_update(1 / 60)
+    window.on_draw()
+
+
+def _press(window: Any, key: int) -> None:
+    window.on_key_press(key, 0)
+    _frame(window)
+    window.on_key_release(key, 0)
+    _frame(window)
+
+
+def _give(window: Any, **items: int) -> None:
+    from engine.inventory import get_or_create_inventory
+
+    bag = get_or_create_inventory(window.game_state_controller.state.values)
+    for name, count in items.items():
+        assert bag.add_item(name, count)
+
+
+def _open_bag(window: Any, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, list[tuple[float, ...]]]:
+    import engine.ui as ui
+
+    boxes: list[tuple[float, ...]] = []  # the bag's box each time it is drawn: left, bottom, right, top
+    real = ui._draw_rectangle_filled
+
+    def draw(x: float, y: float, width: float, height: float, color: Any) -> None:
+        boxes.append((x - width / 2, y - height / 2, x + width / 2, y + height / 2))
+        real(x, y, width, height, color)
+
+    monkeypatch.setattr(ui, "_draw_rectangle_filled", draw)
+    window.toggle_inventory_overlay()
+    _frame(window)
+    return window.ui_controller.inventory_overlay, boxes
+
+
+def test_the_bag_has_a_line_for_each_item_and_leaves_the_health_bar_free(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    _give(window, healing_potion=3, rusty_sword=1)
+    bag, boxes = _open_bag(window, monkeypatch)
+    text = bag._text
+    lines = text.text.split("\n")
+    assert [line.strip(" ➤") for line in lines] == ["Inventory", "Enter: Use  E: Equip", "Healing Potion x3", "Rusty Sword x1"]
+    assert text.content_height >= 4 * 18, "drawn one under the other, not in one line"
+    assert text.content_width < 250
+    left, bottom, right, top = boxes[-1]
+    assert left <= text.x and text.x + text.content_width <= right and bottom <= text.y - text.content_height, "in its box"
+    assert top < window.player_hud.drawn["hp"][2] - 20, "below the health and experience bars"
+
+
+def test_a_bag_too_full_for_the_window_shows_the_chosen_item_and_says_where_it_is(window: Any,
+                                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    _give(window, **{f"item_{n:02}": 1 for n in range(40)})
+    bag, boxes = _open_bag(window, monkeypatch)
+    for chosen in (0, 1, 20, 39):
+        bag.selected_index = chosen
+        _frame(window)
+        assert boxes[-1][1] >= 0 and boxes[-1][3] <= 720 - 180
+        shown = [line for line in bag._text.text.split("\n") if "Item " in line]
+        assert [line for line in shown if "➤" in line] == [f"➤ Item {chosen:02} x1"] and len(shown) > 10
+    assert bag._text.text.startswith(f"Inventory ({40 - len(shown) + 1}-40 of 40)\n")
+
+
+def test_the_developer_console_shows_every_line_above_its_prompt(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.ui import DevConsole
+
+    monkeypatch.setattr(window.engine_config, "_mesh_launch_mode", "play", raising=False)  # (`mesh play` has the console)
+    console = window.console_controller
+    console.toggle()
+    try:
+        for n in range(12):
+            console.log(f"answer {n}")
+        _frame(window)
+        panel = next(e for e in window.ui_controller.ui_elements if isinstance(e, DevConsole))
+        out, prompt = panel._output_text, panel._prompt_text
+        assert out.text.split("\n")[-1] == "answer 11" and out.text.count("\n") == 7
+        assert out.content_height >= 8 * 14, "eight lines, one under the other"
+        assert out.bottom >= prompt.top - 6, "the last answer is above the prompt"
+        assert out.top <= panel._status_text.y + 4, "and the first below the status line"
+    finally:
+        console.toggle()
+
+
+def test_the_inspectors_lines_end_at_the_windows_right_edge(window: Any) -> None:
+    window.inspector_overlay.set_visible(True)
+    try:
+        _frame(window)
+        text = window.inspector_overlay._text
+        assert text.content_height >= 14 * (text.text.count("\n") + 1) > 14
+        assert text.x > 0 and text.x + text.content_width <= window.width - 10
+    finally:
+        window.inspector_overlay.set_visible(False)

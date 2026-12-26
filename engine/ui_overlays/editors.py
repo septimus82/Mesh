@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 
+from ..text_draw import LINES_WIDTH
 from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from .theme import EDITOR_THEME
 
@@ -118,6 +119,8 @@ class TilePaintOverlay(UIElement):
             optional_arcade.arcade.color.WHITE,
             12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
         )
 
@@ -226,6 +229,8 @@ class EntityPaintOverlay(UIElement):
             optional_arcade.arcade.color.WHITE,
             12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
         )
 
@@ -372,6 +377,8 @@ class EntitySelectOverlay(UIElement):
             optional_arcade.arcade.color.WHITE,
             12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
         )
 
@@ -473,5 +480,7 @@ class CaptureOverlay(UIElement):
             optional_arcade.arcade.color.WHITE,
             12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
         )
