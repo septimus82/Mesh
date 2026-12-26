@@ -309,6 +309,8 @@ class SceneController:
             "foreground": optional_arcade.arcade.SpriteList(),
         }
         self.solid_sprites: optional_arcade.arcade.SpriteList = optional_arcade.arcade.SpriteList()
+        self.live_conditions: Any = None  # the room's objects with a condition (engine.scene_runtime.live_conditions)
+        self.show_gated_objects = False  # Studio's editing view: they are there whatever the flags say
         self.scene_settings: Dict[str, Any] = {}
         self.current_scene_path: str | None = None
         self.loaded_scene_file: str | None = None  # the file the room was built from: the save slot after a load (E23)

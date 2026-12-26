@@ -45,6 +45,7 @@ class EncounterCleared(Behaviour):
         self.enemy_tag = str(self.config.get("enemy_tag", "enemy") or "enemy").strip() or "enemy"
         self.clear_event = str(self.config.get("clear_event", "encounter_cleared") or "encounter_cleared").strip()
         self._saw_enemies = False
+        self._last: list[Any] = []  # the enemies there when it last looked
         self._fired = False
 
     def subscribed_event_types(self) -> frozenset[str] | None:
@@ -67,18 +68,22 @@ class EncounterCleared(Behaviour):
     def _check_for_clear(self) -> None:
         if self._fired:
             return
-        live_count = self._live_enemy_count()
-        if live_count > 0:
-            self._saw_enemies = True
+        living = self._living_enemies()
+        if living:
+            self._saw_enemies, self._last = True, living
             return
         if not self._saw_enemies:
             return
+        conditions = getattr(self.window.scene_controller, "live_conditions", None)
+        if conditions is not None and self._last and all(conditions.away(sprite) for sprite in self._last):
+            self._saw_enemies = False  # (their condition took them away: not defeated)
+            return
         self._emit_cleared()
 
-    def _live_enemy_count(self) -> int:
+    def _living_enemies(self) -> list[Any]:
         scene_controller = self.window.scene_controller
         sprites = getattr(scene_controller, "all_sprites", []) if scene_controller is not None else []
-        count = 0
+        living = []
         for sprite in list(sprites or []):
             if sprite is self.entity:
                 continue
@@ -86,8 +91,8 @@ class EncounterCleared(Behaviour):
                 continue
             if self._sprite_is_dead(sprite):
                 continue
-            count += 1
-        return count
+            living.append(sprite)
+        return living
 
     @staticmethod
     def _sprite_is_dead(sprite: Any) -> bool:

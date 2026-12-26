@@ -171,10 +171,15 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
             runtime_scene.get("entities", []),
             get_flag=getter if callable(getter) else None,
         )
+        from ...live_conditions import LiveConditions  # noqa: PLC0415
+
+        conditions = controller.live_conditions = LiveConditions(controller, runtime_scene.get("entities", []),
+                                                                  getter if callable(getter) else None)
         for entity in entities_payload:
             if not isinstance(entity, dict):
                 continue
             sprite = controller.create_sprite(entity)
+            conditions.made(entity, sprite)
             if not sprite:
                 continue
             layer_name = entity.get("layer", "entities")

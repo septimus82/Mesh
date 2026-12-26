@@ -139,6 +139,12 @@ class DialogueRunnerBehaviour(Behaviour):
         return self._is_running
 
     @property
+    def talking(self) -> bool:
+        """Its lines are in the dialogue box, or on their way there (``show_box``)."""
+        box = getattr(self.window.ui_controller, "dialogue_box", None) if self.show_box else None
+        return box is not None and (bool(self._unshown) or self._is_running or box.is_active_for(self._box_owner()))
+
+    @property
     def current_node(self) -> Optional[str]:
         """Current node ID."""
         return self._current_node

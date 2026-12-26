@@ -184,6 +184,11 @@ class SequencePlayer(Behaviour):
         if completed:
             self._advance_step()
 
+    @property
+    def talking(self) -> bool:
+        """Its scene is playing."""
+        return self._active
+
     def on_event(self, event: MeshEvent) -> None:  # noqa: D401
         if self.start_event and event.type == self.start_event:
             if self._event_matches(event.payload or {}) and self._can_start_again():

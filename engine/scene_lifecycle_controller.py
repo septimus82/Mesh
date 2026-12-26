@@ -472,6 +472,7 @@ def _leave_nothing(controller: Any, room: dict[str, Any]) -> None:
     # that was left was noted as it was left.
     controller._room_spawned_ids, controller._room_respawn_ids = set(), set()
     controller._room_player_ids, controller._room_fact_ids, controller._room_file_ids = set(), set(), {}
+    controller.live_conditions = None
     controller.scene_settings = {}
     controller._background_layers = parse_background_layers({})
     controller._foreground_layers = parse_foreground_layers({})
@@ -612,10 +613,15 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
 
     total_spawned = 0
     from engine.scene_entity_gating import filter_entities_by_flags, is_player_entity_payload  # noqa: PLC0415
+    from engine.scene_runtime.live_conditions import LiveConditions  # noqa: PLC0415
 
     getter = getattr(controller.window, "get_flag", None)
-    entities_payload = filter_entities_by_flags(scene.get("entities", []), get_flag=getter if callable(getter) else None)
+    getter = getter if callable(getter) else None
+    # (Studio's editing view shows all of them, see-through)
+    entities_payload = (list(scene.get("entities", [])) if getattr(controller, "show_gated_objects", False) is True else
+                        filter_entities_by_flags(scene.get("entities", []), get_flag=getter))
     gone = room_memory.removed_ids(controller.window, controller.room_path)  # collected or defeated earlier
+    conditions = controller.live_conditions = LiveConditions(controller, scene.get("entities", []), getter, gone)
     entities_payload = [e for e in entities_payload
                         if not (isinstance(e, dict) and e.get("id") in gone and not is_player_entity_payload(e)
                                 and e.get("respawn") is not True)]  # (#750; one that respawns is always back)
@@ -631,6 +637,7 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     controller._room_fact_ids = room_memory.fact_ids(all_entities if isinstance(all_entities, list) else [])
     for entity in entities_payload:
         sprite = controller._create_sprite(entity)  # (TD2 tests inject faults at the private name: T3a keeps it here)
+        conditions.made(entity, sprite)
         if not sprite:
             continue
         layer_name = entity.get("layer", "entities")

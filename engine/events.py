@@ -293,6 +293,10 @@ class MeshEventBus:
                     exc,
                 )
 
+    def listeners(self, event_type: str) -> tuple[EventCallback, ...]:
+        """Who listens to ``event_type`` now (without the wildcards)."""
+        return tuple(self._subscribers.get(event_type, ()))
+
     def get_subscriber_snapshot(self) -> dict[str, Any]:
         """Return a summary of subscriber counts for introspection."""
 

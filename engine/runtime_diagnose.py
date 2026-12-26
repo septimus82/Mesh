@@ -5,7 +5,7 @@ reports the conditions that decide whether the player can use the entity, each w
 the engine checks them (``engine.interaction``: the same helpers, so the explanation follows the game's rules):
 
 1. ``in_room``: whether it is in the running room. If not: another room, collected or defeated earlier (room
-   memory), or kept out when the room loaded by its ``require_flags`` / ``forbid_flags``.
+   memory), or kept out by its ``require_flags`` / ``forbid_flags`` or its template's.
 2. ``flag_gate``: its own ``require_flags`` / ``forbid_flags`` (``scene_entity_gating``), checked again on use.
 3. ``shown``: hidden objects can't be used; "Show when" (``ConditionalActivator``) is explained flag by flag.
 4. ``behaviours``: which behaviours take an interaction, and for the supported ones (``SceneTransition``,
@@ -183,20 +183,21 @@ def _not_in_room(project: Any, window: Any, entity_id: str, flag: Any) -> tuple[
         observed.append(_cond("in_room", False, "It was collected or defeated earlier in this game (the room "
                                                 "remembers it), so it isn't brought back.", running_room=room))
         return observed, causes, set()
+    entity = with_prefab(entity)  # (its template's condition counts too, unless it has its own)
     require = _normalize_flag_list(entity.get("require_flags"))
     forbid = _normalize_flag_list(entity.get("forbid_flags"))
     ok, detail = _gate(require, forbid, flag)
     if (require or forbid) and not is_player_entity_payload(entity):
         if not ok:
-            observed.append(_cond("in_room", False, "It isn't in the running room: its flags keep it out (a room "
-                                                    "leaves out objects whose flags aren't met when it loads).",
+            observed.append(_cond("in_room", False, "It isn't in the running room: its flags keep it out (it is there "
+                                                    "as soon as they are met).",
                                   running_room=room, **detail))
         else:
             observed.append(_cond("in_room", False, "It isn't in the running room, though its flags are met now.",
                                   running_room=room, **detail))
             causes.append({"code": "loaded_before_flags_were_met", "message": (
-                "The room may have loaded before its flags were met: a room leaves an object out when it loads, and "
-                "doesn't add it later. It would appear when the room is next loaded.")})
+                "The game may not have moved on since its flags were met (it is paused): it appears in the next "
+                "frame. Or it was removed while playing (defeated, collected, by a script).")})
         return observed, causes, set(require + forbid)
     observed.append(_cond("in_room", False, "It is written in this room but isn't in the running room.",
                           running_room=room))
