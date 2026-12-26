@@ -174,9 +174,10 @@ without a line here.
 
 - **Objects and prefabs** - `place_prefab`, `place_blank`, `paste_entity`, `move_entity`, `rename_entity`,
   `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`.
-- **Sprite animation** - named clips, auto walk/idle by movement, animation events: `Animator`,
-  `AutoAnimationByMovement`; room edits `set_animation`, `set_clip`, `reset_animation`, `animation_use_picture`.
-  [mesh_scene_spec.md](mesh_scene_spec.md)
+- **Sprite animation** - named clips, auto walk/idle by movement: `Animator`; room edits `set_animation`, `set_clip`,
+  `reset_animation`, `animation_use_picture`. Animation events (and blending) only with the object's own `sprite_sheet` +
+  `animations`, which `AutoAnimationByMovement` switches (room edit `set_entity_fields`). When to use which:
+  [mesh_scene_spec.md](mesh_scene_spec.md#two-ways-to-animate)
 - **Pictures by flags, showing by flags** - `PictureByFlags`; room edits `set_picture_rules`, `set_show_when`.
 - **Footstep effects (SurfaceFX)** - dust, footprints and wet prints by ground type: `SurfaceFX` behaviour. Cosmetic;
   at most 160 prints and 128 puffs per room. [hd2d_preview.md](hd2d_preview.md)
