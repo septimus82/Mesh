@@ -534,29 +534,29 @@ def hd2d_world(scene: dict[str, Any], root: Path) -> World | None:
 
     engine.hd2d.runtime.configure_scene's lenient parse and its builder (build_world, which reads the models itself),
     from this project's files. Unsupported where this authority would move characters differently from single-player:
-    a room single-player plays 2D (its HD-2D block or a structure can't be read; or nothing in it is 3D to walk on, so
-    single-player moves it in 2D under a 3D picture), collision single-player sets aside (broken sculpted heights,
-    scatter or rivers, an unreadable scatter model, a character size it plays as 1), and water that limits walking (``rivers or ponds``, as
+    a room single-player plays 2D (its HD-2D block or a model can't be read; or nothing in it is 3D to walk on, so
+    single-player moves it in 2D under a 3D picture), a part single-player sets aside (any setting it can't use, broken sculpted
+    heights, scatter or rivers, an unreadable scatter model, a character size it plays as 1), and water that limits walking (``rivers or ponds``, as
     World._wet: owner decision D4)."""
     settings = scene.get("settings") or {}
     raw = settings.get("hd2d")
     if raw is None:  # (engine.hd2d.runtime: any value makes a 3D room)
         return None
     from engine.hd2d.glb import GlbError  # noqa: PLC0415  # (2D rooms never load the 3D code)
-    from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
+    from engine.hd2d.settings import Hd2dSettingsError, load_hd2d  # noqa: PLC0415
     from engine.hd2d.world import build_world  # noqa: PLC0415
 
     w, h = settings.get("world_width"), settings.get("world_height")
     map_size = (float(w), float(h)) if isinstance(w, (int, float)) and isinstance(h, (int, float)) else None
     try:
-        hd2d = parse_hd2d(raw, map_size_px=map_size, lenient=True)
+        hd2d = load_hd2d(raw, map_size_px=map_size)
         world, _models, set_aside = build_world(hd2d, scene["entities"], contained(root))
     except (Hd2dSettingsError, GlbError) as exc:
         raise Unsupported(f"HD-2D room that single-player plays 2D (its 3D build fails): {exc}") from exc
     aside = [e for e in (hd2d.terrain_error, hd2d.scatter_error, hd2d.rivers_error, hd2d.body_scale_error) if e]
-    aside += list(set_aside.values())
+    aside += [reason for _path, reason in hd2d.set_aside] + list(set_aside.values())  # (any of them: a newer Mesh's may be floors)
     if aside:
-        raise Unsupported(f"HD-2D room whose collision single-player partly sets aside: {'; '.join(aside)}")
+        raise Unsupported(f"HD-2D room that single-player partly sets aside: {'; '.join(aside)}")
     if world is None:
         raise Unsupported("HD-2D room with nothing 3D to walk on (no colliders, sculpted ground or rivers): "
                           "single-player moves it in 2D")

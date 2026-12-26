@@ -60,8 +60,8 @@ def _with_rivers(scene: Doc, edit: Any, river_id: str | None = None) -> Doc:
     raw = edit(rivers(out))
     w, h = settings.get("world_width"), settings.get("world_height")
     size = (float(w), float(h)) if isinstance(w, (int, float)) and isinstance(h, (int, float)) else None
-    try:  # checked as the room loads them: against its ground (its scatter and motion aren't read again here)
-        found = parse_hd2d({**{k: v for k, v in hd2d.items() if k not in ("scatter", "motion")}, "rivers": raw},
+    try:  # checked as the room loads them: against its ground (nothing else of it is read again here)
+        found = parse_hd2d({**{k: v for k, v in hd2d.items() if k == "ground"}, "rivers": raw},
                            map_size_px=size, lenient=True)
         if found.rivers_clamped:  # (a number over its limit: play plays it at the limit; an edit refuses it)
             parse_rivers(raw)
@@ -693,10 +693,10 @@ def hd2d_camera_of(scene: Doc) -> Doc:
     """The room's gameplay camera as Studio shows it: ``view`` (m of the world top to bottom at the player), ``pitch``
     and ``fov`` (degrees), ``height`` (m above the player's feet), ``bounded`` (it never shows past the room),
     ``ortho`` (flat, no perspective) and ``view_scale`` (what a bigger window shows: "fixed" or "window")."""
-    from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
+    from engine.hd2d.settings import Hd2dSettingsError, load_hd2d  # noqa: PLC0415
 
     try:
-        c = parse_hd2d((scene.get("settings") or {}).get("hd2d"), lenient=True).camera
+        c = load_hd2d((scene.get("settings") or {}).get("hd2d")).camera
     except Hd2dSettingsError:
         from engine.hd2d.settings import CameraSettings  # noqa: PLC0415
 
@@ -714,6 +714,8 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
     -10-50), ``bounded`` (it never shows past the room's ground), ``ortho`` (flat) and ``view_scale`` ("fixed": every
     window shows the same view, scaled; "window": a bigger window shows more of the world at the same pixel density;
     presets leave it). Who it follows is kept."""
+    from engine.hd2d.settings import load_hd2d  # noqa: PLC0415
+
     out = copy.deepcopy(scene)
     if not isinstance((out.get("settings") or {}).get("hd2d"), dict):
         raise OpError("This room isn't an HD-2D room, so it has no 3D camera.")
@@ -723,6 +725,13 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
         if preset not in CAMERA_PRESETS:
             raise OpError(f"Camera preset must be one of {', '.join(CAMERA_PRESETS)} (got {preset!r}).")
         now.update(CAMERA_PRESETS[str(preset)])
+    chosen = {k for k, v in (("distance", view), ("pitch", pitch), ("fov", fov), ("height", height), ("bounds", bounded),
+                             ("view_scale", view_scale)) if v is not _UNSET}
+    chosen |= {"camera", "distance", "pitch", "fov", "height"} if preset is not _UNSET else set()
+    loaded = load_hd2d(hd2d)
+    lost = loaded.lost_by(chosen, "camera")
+    if lost:
+        raise OpError(lost)
     for key, value in (("view", view), ("pitch", pitch), ("fov", fov), ("height", height)):
         if value is not _UNSET:
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
@@ -735,7 +744,8 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
             now[key] = value
     if not 2.0 <= now["view"] <= 200.0:
         raise OpError(f"The camera's view must be 2 to 200 m (got {now['view']:g}).")
-    camera = dict(hd2d.get("camera") or {}) if isinstance(hd2d.get("camera"), dict) else {}
+    camera = {k: v for k, v in hd2d["camera"].items() if k not in loaded.aside_in("camera")
+              } if isinstance(hd2d.get("camera"), dict) else {}
     camera.update(pitch=round(now["pitch"], 2), fov=round(now["fov"], 2), height=round(now["height"], 2),
                   ortho=bool(now["ortho"]),
                   distance=round(now["view"] / 2 / math.tan(math.radians(max(1e-3, now["fov"]) / 2)), 3))
@@ -755,7 +765,7 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
     else:
         camera.pop("bounds", None)
     hd2d["camera"] = camera
-    return _checked_structures(_checked(scene, out))
+    return _checked_structures(_checked(scene, out), "camera")
 
 
 def _sun_angles(direction: Any) -> tuple[float, float]:
@@ -768,10 +778,10 @@ def hd2d_sun_of(scene: Doc) -> Doc:
     """The room's sun and sky as Studio shows them: ``azimuth`` (the compass bearing the sun is in: 0 north, 90
     east), ``elevation`` (degrees above the horizon), ``color`` ("#rrggbb"), ``intensity``, ``ambient`` (0-1) and
     ``sky`` ("#rrggbb")."""
-    from engine.hd2d.settings import Hd2dSettings, Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
+    from engine.hd2d.settings import Hd2dSettings, Hd2dSettingsError, load_hd2d  # noqa: PLC0415
 
     try:
-        hd = parse_hd2d((scene.get("settings") or {}).get("hd2d"), lenient=True)
+        hd = load_hd2d((scene.get("settings") or {}).get("hd2d"))
     except Hd2dSettingsError:
         hd = Hd2dSettings()
     azimuth, elevation = _sun_angles(hd.sun)
@@ -789,6 +799,8 @@ def set_hd2d_sun(scene: Doc, *, preset: Any = _UNSET, azimuth: Any = _UNSET, ele
     "overcast", "night"), then only what is given: ``azimuth`` (the compass bearing the sun is in, 0-360: 0 north, 90
     east), ``elevation`` (5-90 degrees above the horizon), ``color`` ("#rrggbb"), ``intensity`` (0-10), ``ambient``
     (0-1: how bright shadowed places are) and ``sky`` ("#rrggbb": the colour behind everything)."""
+    from engine.hd2d.settings import load_hd2d  # noqa: PLC0415
+
     out = copy.deepcopy(scene)
     if not isinstance((out.get("settings") or {}).get("hd2d"), dict):
         raise OpError("This room isn't an HD-2D room, so it has no sun.")
@@ -798,6 +810,12 @@ def set_hd2d_sun(scene: Doc, *, preset: Any = _UNSET, azimuth: Any = _UNSET, ele
         if preset not in SUN_PRESETS:
             raise OpError(f"Sun preset must be one of {', '.join(SUN_PRESETS)} (got {preset!r}).")
         now.update(SUN_PRESETS[str(preset)])
+    turned = any(v is not _UNSET for v in (preset, azimuth, elevation))
+    chosen = {k for k, v in (("color", color), ("intensity", intensity), ("ambient", ambient), ("sky", sky))
+              if v is not _UNSET or preset is not _UNSET} | ({"sun", "direction"} if turned else set())
+    lost = load_hd2d(hd2d).lost_by(chosen, "sun", "ambient", "sky")
+    if lost:
+        raise OpError(lost)
     for key, value, lo, hi in (("azimuth", azimuth, -360.0, 720.0), ("elevation", elevation, 5.0, 90.0),
                                ("intensity", intensity, 0.0, 10.0), ("ambient", ambient, 0.0, 1.0)):
         if value is not _UNSET:
@@ -817,7 +835,7 @@ def set_hd2d_sun(scene: Doc, *, preset: Any = _UNSET, azimuth: Any = _UNSET, ele
     hd2d["sun"] = {"direction": direction, "color": now["color"], "intensity": round(float(now["intensity"]), 3)}
     hd2d["ambient"] = round(float(now["ambient"]), 3)
     hd2d["sky"] = now["sky"]
-    return _checked_structures(_checked(scene, out))
+    return _checked_structures(_checked(scene, out), "sun", "ambient", "sky")
 
 
 def set_hd2d_shadows(scene: Doc, on: Any) -> Doc:
@@ -882,16 +900,20 @@ def _hd2d_block(out: Doc) -> Doc:
     return hd2d
 
 
-def _checked_structures(after: Doc) -> Doc:
-    from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
+def _checked_structures(after: Doc, *parts: str) -> Doc:
+    """``after``, if what the edit wrote (these ``parts`` of settings.hd2d, else its structures) can be used: a wrong
+    setting elsewhere in the room is only set aside, as when the room is loaded."""
+    from engine.hd2d.settings import Hd2dSettingsError, load_hd2d  # noqa: PLC0415
 
     settings = after.get("settings") or {}
     w, h = settings.get("world_width"), settings.get("world_height")
     size = (float(w), float(h)) if isinstance(w, (int, float)) and isinstance(h, (int, float)) else None
     try:
-        parsed = parse_hd2d(settings.get("hd2d"), map_size_px=size, lenient=True)  # (its other parts: set aside)
+        parsed = load_hd2d(settings.get("hd2d"), map_size_px=size)
     except Hd2dSettingsError as err:
         raise OpError(str(err)) from err
+    for refused in parsed.aside_in(*(parts or ("structures",))).values():
+        raise OpError(refused)
     ground = parsed.ground
     if ground is not None:
         for st in parsed.structures:
@@ -962,7 +984,10 @@ def place_structure(scene: Doc, model: str, x: float, y: float, elevation: float
         if number != default:
             entry[key] = round(number, 2)
     _put_show_when(entry, show_when)
-    hd2d.setdefault("structures", []).append(entry)
+    placed = hd2d.setdefault("structures", [])
+    if not isinstance(placed, list):
+        raise OpError(f"settings.hd2d.structures must be a list (got {type(placed).__name__}): correct it in the room's file.")
+    placed.append(entry)
     return _checked_structures(out), sid
 
 
@@ -1012,9 +1037,10 @@ def remove_structure(scene: Doc, structure_id: str) -> Doc:
     """Take a placed structure out of this HD-2D room (its model file stays in the project)."""
     out = copy.deepcopy(scene)
     hd2d = _hd2d_block(out)
-    if find_structure(out, structure_id) is None:
+    entry = find_structure(out, structure_id)
+    if entry is None:
         raise OpError(f"There is no structure '{structure_id}' in this room.")
-    hd2d["structures"] = [s for s in structures(out) if not (isinstance(s, dict) and s.get("id") == structure_id)]
+    hd2d["structures"] = [s for s in structures(out) if s is not entry]  # (never another a hand-edited file gave its id)
     return _checked_structures(out)
 
 
@@ -1027,9 +1053,9 @@ def _parsed_ground(scene: Doc) -> Any:
     w, h = settings.get("world_width"), settings.get("world_height")
     size = (float(w), float(h)) if isinstance(w, (int, float)) and isinstance(h, (int, float)) else None
     raw = settings.get("hd2d")
-    if isinstance(raw, dict):  # (the ground alone: not its scatter, up to 50,000 rows, nor its motion, read each time,
-        raw = {k: v for k, v in raw.items() if k not in ("scatter", "motion", "rivers")}  # nor its rivers: one broken
-        # river doesn't stop the ground being sculpted, painted or scattered on)
+    if isinstance(raw, dict):  # (the ground alone: not its scatter, up to 50,000 rows, read each time, nor what else may
+        raw = {k: v for k, v in raw.items() if k == "ground"}  # be wrong in the room: one broken river, or a sky that
+        # is no colour, doesn't stop the ground being sculpted, painted or scattered on)
     try:
         ground = parse_hd2d(raw, map_size_px=size).ground
     except Hd2dSettingsError as err:

@@ -2034,8 +2034,10 @@ def hd2d_room_size(scene: Doc) -> Doc:
         return {"width": w, "depth": d, "expandable": True, "why": None}
     except OpError as err:
         hd2d = (scene.get("settings") or {}).get("hd2d") or {}
-        to = (hd2d.get("ground") or {}).get("to") if isinstance(hd2d, dict) else None
-        size = (to[0] / TILE_SIZE, to[1] / TILE_SIZE) if isinstance(to, list) and len(to) == 2 else (None, None)
+        ground = hd2d.get("ground") if isinstance(hd2d, dict) else None
+        to = ground.get("to") if isinstance(ground, dict) else None
+        known = isinstance(to, list) and len(to) == 2 and all(isinstance(v, (int, float)) for v in to)
+        size = (to[0] / TILE_SIZE, to[1] / TILE_SIZE) if known else (None, None)
         return {"width": size[0], "depth": size[1], "expandable": False, "why": str(err)}
 
 
@@ -2094,8 +2096,7 @@ def expand_hd2d_room(scene: Doc, width_m: Any, depth_m: Any) -> Doc:
     hd2d = settings["hd2d"]
     hd2d["ground"]["to"] = [w * float(TILE_SIZE), d * float(TILE_SIZE)]
     camera = hd2d.get("camera")
-    if isinstance(camera, dict) and isinstance(camera.get("bounds"), list) \
-            and [float(v) for v in camera["bounds"]] == [0.0, 0.0, old_w * float(TILE_SIZE), old_d * float(TILE_SIZE)]:
+    if isinstance(camera, dict) and camera.get("bounds") == [0.0, 0.0, old_w * float(TILE_SIZE), old_d * float(TILE_SIZE)]:
         camera["bounds"] = [0.0, 0.0, w * float(TILE_SIZE), d * float(TILE_SIZE)]  # the room's edges: grown with it
     settings["world_width"], settings["world_height"] = w * float(TILE_SIZE), d * float(TILE_SIZE)
     return _checked_structures(_checked(scene, out))

@@ -385,6 +385,9 @@ class Studio(InspectorMixin, SoundMixin):
             terrain_error = (f"This room's ground is shown unpainted: {terrain_error}. Clear paint starts it afresh."
                              if terrain_error.startswith("its paint") else
                              f"This room's sculpted ground is shown flat: {terrain_error}")
+        set_aside = renderer.settings.said_aside() if renderer is not None else None
+        if set_aside:
+            set_aside = f"This room is shown without a setting it can't use (its file keeps it): {set_aside}"
         scatter_error = getattr(self.window, "hd2d_scatter_error", None)
         if scatter_error:
             scatter_error = f"This room's scattered decoration is set aside: {scatter_error}. Clear scatter starts afresh."
@@ -399,7 +402,7 @@ class Studio(InspectorMixin, SoundMixin):
         dof_message = getattr(self.window, "hd2d_dof_message", None)
         if dof_message:  # (#460: a block that can't be read, or software rendering bypassing it)
             dof_message = f"This room's {dof_message[4:]}" if dof_message.startswith("its ") else dof_message[:1].upper() + dof_message[1:]
-        for text, ok in ((terrain_error, False), (scatter_error, False), (rivers_error, False), (motion_error, False),
+        for text, ok in ((set_aside, False), (terrain_error, False), (scatter_error, False), (rivers_error, False), (motion_error, False),
                          (dof_message, False),
                          (f"Weather is off in this room: {error}" if error else None, False),
                          (f"Water is off in this room: {water_error}" if water_error else None, False), (notice, True),

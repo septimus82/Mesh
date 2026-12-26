@@ -23,6 +23,9 @@ without a line here.
 
 - **HD-2D room** - a 3D room of Blender models with sprite characters; `mesh new X --template hd2d_rpg`. Room setting
   `settings.hd2d`. Limit: models are static (no animated 3D characters). [hd2d_preview.md](hd2d_preview.md)
+  A setting there that is wrong, or that this Mesh doesn't know (a newer one's), is left out by itself with a warning in
+  the log and in Studio, and the room stays 3D; its file keeps it. `mesh validate`, an export and the online server still
+  refuse it by name. A model file that is missing or broken still shows the whole room in 2D.
 - **Structures** - placed `.glb` models with their collision and walkable floors: `settings.hd2d.structures`; room
   edits `place_structure`, `set_structure`, `remove_structure`. `cutaway` hides the part between camera and player
   (only the player is revealed). `surface` gives its floors a footstep ground type. `show_when` (set by `place_structure` / `set_structure`, null or `{}` clears: `{"require_flags": [...], "forbid_flags": [...]}`, as

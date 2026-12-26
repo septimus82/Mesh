@@ -659,7 +659,7 @@ class _GameContent:
         """The files a room's HD-2D settings name (structure models, the ground texture, the backdrop image), found as
         the game finds them (its content roots): a missing or unbundlable one, or settings the game can't read, stops
         the export rather than the game drawing the room 2D (E20) or without its backdrop (E42)."""
-        from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
+        from engine.hd2d.settings import Hd2dSettingsError, load_hd2d  # noqa: PLC0415
 
         settings = scene.get("settings")
         if not isinstance(settings, dict) or settings.get("hd2d") is None:
@@ -672,10 +672,12 @@ class _GameContent:
                                "settings.hd2d must be an object whose structures are a list")
             return
         try:
-            parsed = parse_hd2d(block, map_size_px=size, lenient=True)
+            parsed = load_hd2d(block, map_size_px=size)
         except Hd2dSettingsError as exc:
             self.errors.append(f"{rel}: the game can't read its HD-2D settings (it would draw the room in 2D): {exc}")
             return
+        for _path, reason in parsed.set_aside:  # (the game would play without it: said)
+            self.errors.append(f"{rel}: the game can't read its HD-2D settings (it would leave this one out): {reason}")
         for i, structure in enumerate(parsed.structures):
             self.locate(structure.model, self.roots, f"the model of structure {i} of {rel}")
         if parsed.ground is not None and parsed.ground.texture:
