@@ -48,11 +48,13 @@ def _restore_camera(window: Any, pos: tuple[float, float], zoom: float | None) -
 
 
 
-def configure_scene_lighting(window: Any, scene: dict[str, Any], settings: Any, scene_path: str) -> None:
+def configure_scene_lighting(window: Any, scene: dict[str, Any], settings: Any, scene_path: str,
+                             room: str | None = None) -> None:
     """Set the lighting up for a scene that is loading (before its objects spawn).
 
     Lights carried by the previous scene's objects are dropped (this scene's objects register their own),
-    and a room that doesn't set its own ambient gets the project's, not whatever the last room had.
+    and a room that doesn't set its own ambient gets the project's, not whatever the last room had. ``room``: the room's
+    own file, for messages, when ``scene_path`` is a save slot's.
     """
     lighting = getattr(window, "lighting", None)
     if lighting is None:
@@ -129,7 +131,7 @@ def configure_scene_lighting(window: Any, scene: dict[str, Any], settings: Any, 
         mode = known_shadows_mode(word)
         if mode is None:
             if word is not None:
-                _warn_once(f"{scene_path}: settings.lighting_shadows_mode {word!r} is not one of "
+                _warn_once(f"{room or scene_path}: settings.lighting_shadows_mode {word!r} is not one of "
                            f"{', '.join(SHADOWS_MODES)}: the room follows the project's", "Lighting")
             project = os.environ.get("MESH_SHADOWS_MODE") or getattr(cfg, "lighting_shadows_mode", None)
             if project is not None:  # (a word that isn't one was reported when the project's settings were applied)
@@ -589,7 +591,7 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
 
     controller.window.world_width = controller.scene_settings.get("world_width")
     controller.window.world_height = controller.scene_settings.get("world_height")
-    configure_scene_lighting(controller.window, scene, controller.scene_settings, scene_path)
+    configure_scene_lighting(controller.window, scene, controller.scene_settings, scene_path, controller.room_path)
     configure_hd2d_scene(controller.window, controller.scene_settings, scene)
     release_particles(controller.window)  # the last room's 2D weather, 2D water and marks' GPU objects freed ...
     release_water(controller.window)
