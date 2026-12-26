@@ -304,7 +304,7 @@ that isn't in these two tables is explained on another page or elsewhere in this
 | `MESH_USER_DIR` | Mesh's folder for this user: recent projects, logs | You, tests | `Mesh` in `%APPDATA%` (Windows) or `$XDG_CONFIG_HOME`, else `.mesh` in your home folder |
 | `MESH_PROJECTS_DIR` | The folder new games go in, unless you pick another | You, tests | `Mesh Projects` in your Documents, or in your home folder if there is none |
 | `MESH_PROJECTS_PATH` | The file with the recent projects | You, tests | `projects.json` in Mesh's folder for this user |
-| `MESH_SETTINGS_PATH` | An older file with volumes and keys, still applied when the game starts. The pause menu's settings are another file: `MESH_RUNTIME_SETTINGS_PATH` | You, tests | `artifacts/settings.json` in the current folder, if there is one |
+| `MESH_SETTINGS_PATH` | An older file with keys a player once changed: they still count when the game starts, until the player puts the game's own back (a row in the pause menu's Settings, shown only then). Its volumes are ignored: those are the pause menu's settings, another file: `MESH_RUNTIME_SETTINGS_PATH` | You, tests | `artifacts/settings.json` in the current folder, if there is one |
 | `MESH_SAVEGAME_PATH` | The one file of the old save format, from before slots | You, tests | `saves/save_1.json` in the project |
 | `MESH_SAVE_PATH` | Its older name, read only when `MESH_SAVEGAME_PATH` isn't set | Nobody any more | As above |
 | `MESH_COMMAND_PALETTE_STATE_PATH` | The file in which the debug command palette remembers what you used | You, tests | `.mesh/command_palette_state.json` in the project |

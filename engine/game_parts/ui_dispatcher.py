@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Sequence
 
 from engine.game_runtime import ui_wiring as game_ui_wiring
 from engine.logging_tools import get_logger
+from engine.settings import SavedKeys
 from engine.swallowed_exceptions import _log_swallow
 from engine.ui import (
     CaptureOverlay,
@@ -154,7 +155,8 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
         window.main_menu_overlay = None
 
     window.settings_overlay = SettingsOverlay(window)
-    window.settings_overlay.apply()
+    window.pause_menu.saved_keys = SavedKeys(window.input_controller.manager, window.engine_config,
+                                             window.settings_overlay.settings)
     window.register_ui_element(window.settings_overlay, editor_chrome=False)
 
     from engine.ui_overlays.perf import PerfOverlay  # noqa: PLC0415
