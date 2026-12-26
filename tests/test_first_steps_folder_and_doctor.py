@@ -219,6 +219,27 @@ def test_a_new_project_gets_no_lock_file_warning(mesh: Any, project: Path) -> No
     assert [(check["id"], check["ok"]) for check in report["checks"]] == [("validate-all", True), ("check", True), ("lock", True)]
 
 
+def test_what_lock_packs_writes_is_what_doctor_checks(mesh: Any, project: Path) -> None:
+    """It locked worlds/main_world.json, which a new project hasn't got; doctor compared the world config.json names,
+    and said "out of date" however often one locked."""
+    config = json.loads((project / "config.json").read_text(encoding="utf-8"))
+    assert mesh(project, "lock-packs")[0] == 0
+    lock = json.loads((project / "content.lock.json").read_text(encoding="utf-8"))
+    assert config["world_file"] in lock["content_files"]
+    code, out = mesh(project, "doctor")
+    assert code == 0 and "Summary: errors=0 warnings=0" in out, out
+    second = project / "packs/core_regions/worlds/second.json"
+    second.write_text((project / config["world_file"]).read_text(encoding="utf-8"), encoding="utf-8")
+    code, out = mesh(project, "doctor", "--world", "packs/core_regions/worlds/second.json")
+    assert code == 0 and "content.lock.json" not in out, out
+    (project / config["world_file"]).write_text(json.dumps({**json.loads(second.read_text(encoding="utf-8")), "title": "new"}),
+                                                encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 1 and "content.lock.json is out of date" in out, out
+    assert mesh(project, "lock-packs")[0] == 0 and mesh(project, "lock-packs", "--update-audit-snapshot")[0] == 0
+    assert mesh(project, "doctor")[0] == 0
+
+
 @pytest.mark.parametrize("pack", ["a second pack", "a pack with a manifest", "a pack whose manifest can't be read"])
 def test_a_project_with_packs_to_lock_is_still_warned(mesh: Any, project: Path, pack: str) -> None:
     if pack == "a second pack":

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from engine import json_io
+from engine.config import load_config
 from engine.logging_tools import get_logger
 from engine.paths import get_content_index, resolve_path
 from engine.swallowed_exceptions import record_swallowed, should_log
@@ -63,8 +64,13 @@ def _get_referenced_scenes(world_path: Path) -> List[str]:
 
     return sorted(list(scenes))
 
-def build_lock(world_path: str = "worlds/main_world.json") -> Dict[str, Any]:
-    """Generate a lock dictionary representing the current content state."""
+def project_world() -> str:
+    """The world content.lock.json covers: the one config.json names, as ``mesh doctor`` and the game take it."""
+    return load_config().world_file or "worlds/main_world.json"
+
+def build_lock(world_path: str | None = None) -> Dict[str, Any]:
+    """Generate a lock dictionary representing the current content state (of the project's own world)."""
+    world_path = world_path or project_world()
     index = get_content_index(refresh=True)
     index.build()
 

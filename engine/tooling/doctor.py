@@ -179,6 +179,8 @@ class DoctorRunner:
         return {"name": run.name, "exit_code": run.exit_code, "output": run.output}
 
     def _run_lock_audit(self, world_path: str) -> ToolRun | None:
+        """The lock against the project's own world (config.json's), whichever ``world_path`` doctor looks at: that is
+        what `mesh lock-packs` writes."""
         if "dist" in self.lock_path.resolve().parts:
             return None
 
@@ -193,7 +195,7 @@ class DoctorRunner:
             return ToolRun(name="lock", exit_code=0, output=buf.getvalue())
 
         try:
-            current = build_lock(world_path=world_path)
+            current = build_lock()
             saved = read_lock(self.lock_path)
             for lock in (current, saved):  # (which Mesh wrote it: another version alone is no change to the content)
                 lock.pop("engine_version", None)

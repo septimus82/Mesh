@@ -6,7 +6,7 @@ from pathlib import Path
 
 from engine import json_io
 from engine.content_audit import audit_world
-from engine.content_lock import build_lock, read_lock, write_lock
+from engine.content_lock import build_lock, project_world, read_lock, write_lock
 from engine.content_packs import validate_pack_dependencies
 from engine.paths import get_content_index, get_content_roots
 
@@ -170,11 +170,8 @@ def lock_packs_command(args: argparse.Namespace) -> None:
 
         try:
             lock_data = read_lock(out_path)
-            # Re-run audit
-            # Assuming main_world.json as default for now, similar to build_lock default
-            # Ideally we should get this from config or args, but build_lock defaults to it.
             print("  Running audit...")
-            report = audit_world("worlds/main_world.json")
+            report = audit_world(project_world())
             lock_data["audit_snapshot"] = report["stats"]
 
             write_lock(out_path, lock_data)
