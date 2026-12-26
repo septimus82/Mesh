@@ -20,8 +20,8 @@ from .diagnostics import error as diag_error
 from .diagnostics import warn as diag_warn
 from .migrations import migrate_payload
 from .paths import resolve_path
-from .prefabs import get_prefab_manager
 from .player_identity import primary_player_payload
+from .prefabs import get_prefab_manager
 from .schema_validation import not_in_the_format, validate
 
 DEFAULT_LAYERS = [
