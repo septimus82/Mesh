@@ -13,7 +13,8 @@ Built from what is there, no new particle framework:
 Settings (``behaviour_config.Campfire``; Studio and AI: ``project_ops.set_campfire``): ``enabled`` (off: no flame,
 embers, smoke or light, only the cold logs), ``size`` (the flames, 0.5-1.5), ``flame`` (false: no logs or flames, only its
 embers, smoke and light), ``smoke``, ``light`` (its strength,
-0-3) and ``light_radius`` (px). A 2D room draws none of it (its objects have no logs to show)."""
+0-3) and ``light_radius`` (px, 32-1280). In play a number over or under its limit counts as the limit, with a warning;
+setting one is refused, and ``mesh validate`` names it. A 2D room draws none of it (its objects have no logs to show)."""
 
 from __future__ import annotations
 
@@ -47,8 +48,11 @@ class Fire:
     logs: bool = True  # false: no logs drawn (a fire in a brazier's bowl); its flames, embers, smoke and light stay
 
 
-def parse_fire(raw: Any) -> Fire:
-    """``behaviour_config.Campfire`` checked (missing keys: ``DEFAULTS``)."""
+def parse_fire(raw: Any, clamped: list[str] | None = None) -> Fire:
+    """``behaviour_config.Campfire`` checked (missing keys: ``DEFAULTS``). With ``clamped`` (play, not saving): a number
+    over or under its limit counts as the limit, and ``clamped`` gets a line saying so."""
+    from engine.water import limit_for  # noqa: PLC0415
+
     if not isinstance(raw, dict):
         raise FireError(f"A campfire's settings are an object (got {type(raw).__name__}).")
     unknown = set(raw) - _KEYS
@@ -61,12 +65,22 @@ def parse_fire(raw: Any) -> Fire:
 
     def number(key: str, lo: float, hi: float) -> float:
         value = v[key]
+        if clamped is not None and (at := limit_for(value, lo, hi)) is not None:
+            clamped.append(f"{key} {value} is outside {lo:g} to {hi:g}: played as {at:g}")
+            return at
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
             raise FireError(f"A campfire's {key} is a number from {lo:g} to {hi:g} (got {value!r}).")
         return float(value)
 
     return Fire(v["enabled"], number("size", 0.5, 1.5), v["flame"], v["smoke"], number("light", 0.0, 3.0),
-                number("light_radius", 32.0, 640.0), v["logs"])
+                number("light_radius", 32.0, 1280.0), v["logs"])
+
+
+def parse_edited(config: dict[str, Any], given: list[str]) -> Fire:
+    """The fire an edit of its settings ``given`` leaves in ``config``: those must be within their limits. Another
+    number already past its own stays (played at it), so a fire with several is corrected one at a time."""
+    parse_fire({key: config[key] for key in given})
+    return parse_fire(config, [])
 
 
 # --- a room's fires: registry (a window attribute; reset on every room load) --------------------------------------

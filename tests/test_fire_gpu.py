@@ -93,3 +93,75 @@ def test_review_edges_a_bridge_fire_seventeen_fires_a_refused_gpu_and_eight_room
                                             for f in refused["frames"])
     eight = report["eight_lamps"]  # (a documented limit: Studio says why the fire lights nothing)
     assert eight["room_lamps"] == 8 and "lights it can show" in eight["note"]
+
+
+def test_a_fire_of_33_m_lights_the_ground_and_one_over_the_limit_plays_as_40_m(tmp_path: Path) -> None:
+    """The clearing at night, the same but for the fire's reach: what each adds to the ground and the wall near it (the
+    room with its light out taken away). A reach only a room file can hold (5,000 px) draws the picture of 1,280."""
+    import json
+
+    import m20e_motion_study as m20e
+    import m23b_fire_study as study
+    from hd2d_demo import HiddenGame
+
+    project = study.make_project(tmp_path, "reach", night=True)
+    room = json.loads((project / study.ROOM).read_text(encoding="utf-8"))
+    config = next(e for e in room["entities"] if "Campfire" in e.get("behaviours", []))["behaviour_config"]["Campfire"]
+    game = HiddenGame(project, size=(1280, 720))
+    pictures, added = {}, {}
+    try:
+        for reach in (0, 640, 1056, 1280, 5000):
+            config.update({"light_radius": reach or 640, "light": 1.0 if reach else 0.0})
+            name = f"{study.SCENES}/reach_{reach}.json"
+            (project / name).write_text(json.dumps(room), encoding="utf-8")
+            game.load(name)
+            game.step(30)
+            assert len(game.window.environment.room.campfires) == 1, reach
+            pictures[reach] = m20e.at(game, 30.0, 8.6, 3.6)
+            shown, out = study._np(pictures[reach]), study._np(pictures[0])
+            added[reach] = {spot: float((shown - out)[y - 4:y + 5, x - 4:x + 5].mean())
+                            for spot, (x, y) in ((s, study._screen(game, p)) for s, p in study.SPOTS.items())}
+    finally:
+        game.close()
+    for spot in ("terrain", "wall"):
+        assert added[1280][spot] > added[1056][spot] > added[640][spot] > 3, added
+    assert pictures[5000].tobytes() == pictures[1280].tobytes()
+
+
+def test_studio_corrects_a_fire_with_two_numbers_past_their_limits_by_typing_the_limits(tmp_path: Path) -> None:
+    """With Studio's own mouse and key events: each box shows what the file holds, so entering the limit it plays at is a
+    change, and one is corrected while the other still waits."""
+    import json
+
+    import m23b_fire_study as study
+    from hd2d_studio_demo import StudioDriver
+
+    project = study.make_project(tmp_path, "correct", night=True)
+    path = project / study.ROOM
+    room = json.loads(path.read_text(encoding="utf-8"))
+    fire = next(e for e in room["entities"] if "Campfire" in e.get("behaviours", []))
+    fire["behaviour_config"]["Campfire"].update(light_radius=5000, size=4)
+    path.write_text(json.dumps(room), encoding="utf-8")
+    d = StudioDriver(project)
+    try:
+        d.button(d.studio.project.label(next(k for k, _l, p in d.studio.project.rooms() if p.endswith("hills.json"))))
+        d.advance(3)
+        d.studio.select(fire["id"])
+        d.advance(3)
+
+        def shown() -> tuple[str, str, bool]:
+            boxes = d.studio._focusable
+            return boxes["fire_radius"].text, boxes["fire_size"].text, any("Correct it here" in t.replace("\n", " ")
+                                                                           for t in d.labels())
+
+        assert shown() == ("156.25", "4.0", True)
+        d.type_into("fire_radius", "40")
+        assert shown() == ("40", "4.0", True), d.studio.message
+        d.type_into("fire_size", "1.5")
+        assert shown() == ("40", "1.5", False), d.studio.message
+        d.key(d.arcade.key.S, d.arcade.key.MOD_CTRL)
+        d.advance()
+    finally:
+        d.close()
+    saved = next(e for e in json.loads(path.read_text(encoding="utf-8"))["entities"] if e["id"] == fire["id"])
+    assert saved["behaviour_config"]["Campfire"] == {**fire["behaviour_config"]["Campfire"], "light_radius": 1280, "size": 1.5}

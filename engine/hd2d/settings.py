@@ -154,6 +154,7 @@ class Hd2dSettings:
     motion_error: str | None = None  # why its motion (or wind) was set aside (lenient)
     rivers: tuple[Any, ...] = ()  # its streams (engine.hd2d.river.River, #461)
     rivers_error: str | None = None  # why they were set aside (lenient)
+    rivers_clamped: tuple[str, ...] = ()  # their numbers over or under a limit, played at it (lenient): a line each
     depth_of_field: Any = None  # its depth of field (engine.hd2d.dof.DepthOfField, #460); None: off
     dof_error: str | None = None  # why it was set aside (lenient: off, the reason kept)
     post: Any = None  # its colour grade and vignette (engine.hd2d.post.Post, M17-L4-2); None: off
@@ -378,13 +379,14 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         motion, motion_error = parse_motion(None), str(exc)  # (still, the reason kept)
     rivers: tuple[Any, ...] = ()
     rivers_error = None
+    rivers_clamped: list[str] = []
     if raw.get("rivers") is not None:
         from engine.hd2d.river import RiverError, parse_rivers  # noqa: PLC0415
 
         bounds = ((ground.lo[0], ground.lo[1], ground.hi[0], ground.hi[1]) if ground is not None else
                   (0.0, 0.0, map_size_px[0], map_size_px[1]) if map_size_px is not None else None)
         try:
-            rivers = parse_rivers(raw["rivers"], bounds)
+            rivers = parse_rivers(raw["rivers"], bounds, rivers_clamped if lenient else None)
         except RiverError as exc:
             if not lenient:
                 raise Hd2dSettingsError(str(exc)) from exc
@@ -446,7 +448,8 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
                         _number(sun_block, "intensity", "settings.hd2d.sun", 1.0, 0.0, 10.0), shadows=shadows,
                         shadow_resolution=int(resolution), sky=sky, water_reflections=reflections,
                         terrain_error=terrain_error, scatter=scatter, scatter_error=scatter_error, motion=motion,
-                        motion_error=motion_error, rivers=rivers, rivers_error=rivers_error, depth_of_field=dof,
+                        motion_error=motion_error, rivers=rivers, rivers_error=rivers_error,
+                        rivers_clamped=tuple(rivers_clamped), depth_of_field=dof,
                         dof_error=dof_error, post=post, post_error=post_error, haze=haze, haze_error=haze_error,
                         bloom=bloom, bloom_error=bloom_error, surface_error=surface_error, backdrop=backdrop,
                         backdrop_error=backdrop_error, body_scale=body_scale, body_scale_error=body_scale_error)

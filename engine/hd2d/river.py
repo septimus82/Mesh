@@ -161,8 +161,10 @@ def _colour(value: Any, where: str) -> tuple[float, float, float]:
         raise RiverError(str(exc)) from exc
 
 
-def parse_river(raw: Any, where: str = "river") -> River:
-    """One river's data, checked field by field (not its geometry: ``ribbon``)."""
+def parse_river(raw: Any, where: str = "river", clamped: list[str] | None = None) -> River:
+    """One river's data, checked field by field (not its geometry: ``ribbon``). With ``clamped`` (play, not saving): a
+    width or a number of its look over or under its limit counts as the limit, and ``clamped`` gets a line saying so;
+    where its points and their levels lie is its shape, never moved."""
     if not isinstance(raw, dict):
         raise RiverError(f"{where} must be an object")
     extra = set(raw) - KEYS
@@ -171,6 +173,13 @@ def parse_river(raw: Any, where: str = "river") -> River:
     rid = raw.get("id")
     if not isinstance(rid, str) or not ID_RE.match(rid):
         raise RiverError(f"{where}.id must be a short name of lowercase letters, digits, '-' or '_' (got {rid!r})")
+
+    def num(value: Any, name: str, lo: float, hi: float) -> float:
+        if clamped is not None and (at := water_mod.limit_for(value, lo, hi)) is not None:
+            clamped.append(f"river '{rid}': {name} {value} is outside {lo:g} to {hi:g}: played as {at:g}")
+            return at
+        return _num(value, f"{where}.{name}", lo, hi)
+
     points = raw.get("points")
     if not isinstance(points, list) or not MIN_POINTS <= len(points) <= MAX_POINTS:
         raise RiverError(f"{where}.points must be a list of {MIN_POINTS} to {MAX_POINTS} points [x, y, width, level]")
@@ -180,7 +189,7 @@ def parse_river(raw: Any, where: str = "river") -> River:
         if not isinstance(p, list) or len(p) != 4:
             raise RiverError(f"{w} must be [x, y, width, level] (px)")
         out.append((_num(p[0], f"{w} x", -COORD_PX, COORD_PX), _num(p[1], f"{w} y", -COORD_PX, COORD_PX),
-                    _num(p[2], f"{w} width", *WIDTH_PX), _num(p[3], f"{w} level", -COORD_PX, COORD_PX)))
+                    num(p[2], f"points[{i}] width", *WIDTH_PX), _num(p[3], f"{w} level", -COORD_PX, COORD_PX)))
     look = {**DEFAULTS, **{k: v for k, v in raw.items() if k in DEFAULTS}}
     rain = look["rain_ripples"]
     if not isinstance(rain, bool):
@@ -193,19 +202,19 @@ def parse_river(raw: Any, where: str = "river") -> River:
     passable = raw.get("passable", "auto")
     if passable not in water_mod.PASSABLE:
         raise RiverError(f"{where}.passable must be one of {', '.join(water_mod.PASSABLE)} (got {passable!r})")
-    wade = _num(raw.get("wade_depth", water_mod.WADE_DEPTH_DEFAULT), f"{where}.wade_depth", *water_mod.WADE_DEPTH_M)
-    falls = _parse_falls(raw.get("falls", []), f"{where}.falls", len(out))
-    return River(rid, tuple(out), _num(look["flow"], f"{where}.flow", 0.0, FLOW_MAX),
+    wade = num(raw.get("wade_depth", water_mod.WADE_DEPTH_DEFAULT), "wade_depth", *water_mod.WADE_DEPTH_M)
+    falls = _parse_falls(raw.get("falls", []), f"{where}.falls", len(out), num)
+    return River(rid, tuple(out), num(look["flow"], "flow", 0.0, FLOW_MAX),
                  _colour(look["colour"], f"{where}.colour"), _colour(look["deep_colour"], f"{where}.deep_colour"),
-                 _num(look["opacity"], f"{where}.opacity", 0.05, 1.0), _num(look["depth"], f"{where}.depth", 0.0, 1.0),
-                 _num(look["waves"], f"{where}.waves", 0.0, 1.0), _num(look["reflection"], f"{where}.reflection", 0.0, 1.0),
+                 num(look["opacity"], "opacity", 0.05, 1.0), num(look["depth"], "depth", 0.0, 1.0),
+                 num(look["waves"], "waves", 0.0, 1.0), num(look["reflection"], "reflection", 0.0, 1.0),
                  rain, mouth, ends, passable, wade, falls)
 
 
-def _parse_falls(raw: Any, where: str, points: int) -> tuple[Fall, ...]:
+def _parse_falls(raw: Any, where: str, points: int, num: Callable[..., float]) -> tuple[Fall, ...]:
     """A river's ``falls``: each ``{"from": i, "foam", "spray"}``, i a control point (0-based) with a stretch of
     ordinary water before it and after the next (so not the first or the last stretch), in order, no two next to
-    each other (the water lands in a pool before it falls again)."""
+    each other (the water lands in a pool before it falls again). ``num``: ``parse_river``'s."""
     if not isinstance(raw, list):
         raise RiverError(f"{where} must be a list of waterfalls ({{\"from\": point}})")
     if len(raw) > MAX_FALLS:
@@ -228,15 +237,16 @@ def _parse_falls(raw: Any, where: str, points: int) -> tuple[Fall, ...]:
         if out and start <= out[-1].start + 1:
             raise RiverError(f"{w}: waterfalls are listed downstream, with ordinary water between them (from point "
                              f"{out[-1].start + 1} and from point {start + 1})")
-        out.append(Fall(start, _num(item.get("foam", FALL_DEFAULTS["foam"]), f"{w}.foam", 0.0, 1.0),
-                        _num(item.get("spray", FALL_DEFAULTS["spray"]), f"{w}.spray", 0.0, 1.0)))
+        out.append(Fall(start, num(item.get("foam", FALL_DEFAULTS["foam"]), f"falls[{i}].foam", 0.0, 1.0),
+                        num(item.get("spray", FALL_DEFAULTS["spray"]), f"falls[{i}].spray", 0.0, 1.0)))
     return tuple(out)
 
 
-def parse_rivers(raw: Any, bounds: tuple[float, float, float, float] | None = None) -> tuple[River, ...]:
+def parse_rivers(raw: Any, bounds: tuple[float, float, float, float] | None = None,
+                 clamped: list[str] | None = None) -> tuple[River, ...]:
     """``settings.hd2d.rivers``: each river parsed and its geometry checked (``ribbon``), ids unique, no two rivers
     crossing or overlapping, the room's allowance kept (count, length), and with ``bounds`` (x0, y0, x1, y1 px: the
-    room's ground) both banks on it. Raises RiverError naming the river and where."""
+    room's ground) both banks on it. Raises RiverError naming the river and where. ``clamped``: as ``parse_river``'s."""
     if not isinstance(raw, list):
         raise RiverError("settings.hd2d.rivers must be a list")
     if len(raw) > MAX_RIVERS:
@@ -244,7 +254,7 @@ def parse_rivers(raw: Any, bounds: tuple[float, float, float, float] | None = No
     rivers, ribbons, seen = [], [], set()
     total = 0.0
     for i, item in enumerate(raw):
-        river = parse_river(item, f"settings.hd2d.rivers[{i}]")
+        river = parse_river(item, f"settings.hd2d.rivers[{i}]", clamped)
         if river.id in seen:
             raise RiverError(f"settings.hd2d.rivers[{i}].id '{river.id}' is used twice; river ids must be unique")
         seen.add(river.id)

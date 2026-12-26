@@ -384,6 +384,8 @@ class Studio(InspectorMixin, SoundMixin):
         rivers_error = getattr(self.window, "hd2d_rivers_error", None)
         if rivers_error:
             rivers_error = f"This room's rivers are set aside: {rivers_error}"
+        elif renderer is not None and renderer.settings.rivers_clamped:
+            rivers_error = f"Saved outside its limits: {'; '.join(renderer.settings.rivers_clamped)}"
         motion_error = getattr(self.window, "hd2d_motion_error", None)
         if motion_error:
             motion_error = f"This room's motion: {motion_error}. Set it again under Wind and motion."
