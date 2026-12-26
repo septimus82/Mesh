@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from engine import schema_validation
 from engine.schema_validation import SchemaValidationError, validate
 
 pytestmark = [pytest.mark.fast]
@@ -134,3 +135,18 @@ def test_scene_schema_accepts_inline_tile_layers_with_source_path() -> None:
     }
 
     assert validate(payload, "scene.schema.json", "scenes/start.json") is payload
+
+
+def test_a_validation_reads_no_schema_file_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A scene's entities and prefab names are checked by entity.schema.json, which scene.schema.json refers to. It was read
+    # and indexed again in every validation: seven times the work of the validation itself.
+    scene = {"name": "Once", "entities": [{"id": "a", "x": 0, "y": 0}]}
+    validate(scene, "scene.schema.json", "once.json")
+
+    def read_again(uri: str) -> None:
+        raise AssertionError(f"{uri} read again")
+
+    monkeypatch.setattr(schema_validation, "_schema_path_from_uri", read_again)  # (what reading one starts with)
+    validate(scene, "scene.schema.json", "once.json")
+    with pytest.raises(SchemaValidationError, match="/entities/0"):
+        validate({**scene, "entities": [{"id": "a", "x": "left", "y": 0}]}, "scene.schema.json", "once.json")

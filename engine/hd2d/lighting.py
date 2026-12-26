@@ -6,7 +6,10 @@ Every surface is lit per fragment at its own world position (metres), so a chara
 its height, and its head and feet can differ (half under a bridge, half in the sun). Shadows are depth maps:
 
 - the sun's: one orthographic depth map fitted to the room (``settings.hd2d.shadow_resolution``, 2048 by default),
-  re-drawn every frame so moving characters cast shadows too (it holds the batched structures and the billboards);
+  re-drawn every frame so moving characters cast shadows too (it holds the batched structures and the billboards).
+  What stands higher than the room's box (a scattered tree at 400 %) casts its whole shadow too: nearer the sun than
+  the map begins, it is drawn at the map's near edge (depth clamping). The map stays as fine as it was, but above the
+  box nothing is shaded (such a tree's own top);
 - each shadow-casting lamp's (at most ``MAX_SHADOW_LIGHTS``): six 90-degree faces of distance-to-the-lamp, packed
   in one atlas (``POINT_FACE`` px a face; a row per such lamp). Lamps and structures don't move, so these are drawn once, when the room's
   first frame is drawn, and only again when asked (``invalidate``). Characters don't cast lamp shadows. A lamp's own
@@ -40,6 +43,7 @@ from engine.hd2d.settings import MAX_LIGHTS, MAX_SHADOW_LIGHTS, Hd2dSettings
 
 POINT_FACE = 512  # px: one face of a lamp's shadow map
 POINT_NEAR = 0.05  # m
+GL_DEPTH_CLAMP = 0x864F  # (OpenGL 3.2's; arcade has no name for it)
 # A lamp's own fixture: a structure one of whose drawn parts (a glTF node) has a box within FIXTURE_REACH_M of the
 # lamp (holding it, or as near as a light that misses its lantern by a few centimetres, or hangs just under or over
 # its cap), and whose model is at most FIXTURE_MAX_M wide across the ground (scaled): a lantern on its post (the
@@ -468,6 +472,7 @@ class Lighting:
         try:
             self._render_shadows(statics, sprites, sprite_ranges, extra, spans or {})
         finally:
+            ctx.disable(GL_DEPTH_CLAMP)
             previous.use()  # whatever was being drawn into before
 
     def _render_shadows(self, statics: list[tuple[Any, Any, tuple[float, ...]]], sprites: Any | None,
@@ -504,6 +509,7 @@ class Lighting:
             self.lamp_map_renders += 1
         self.sun_fbo.use()
         self.sun_fbo.clear(depth=1.0)
+        ctx.enable(GL_DEPTH_CLAMP)  # (what stands above the room's box, a tall scattered tree say, still casts: #392)
         vp = _column_major(self.sun_vp)
         self.caster["u_vp"] = vp
         for geometry, _texture, matrix in statics:

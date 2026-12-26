@@ -432,9 +432,9 @@ def _raw_writes(source: str) -> list[int]:
 
 
 def _modules_writing_raw() -> dict[str, list[int]]:
-    found = {}
+    found, this_file = {}, Path(__file__).resolve()
     for path in sorted(TESTS.rglob("*.py")):
-        if path == Path(__file__).resolve():  # (this file spells the writes out, as text, for the checks below)
+        if path == this_file:  # (this file spells the writes out, as text, for the checks below)
             continue
         source = path.read_text(encoding="utf-8-sig")
         if SETTINGS in source or BRIDGE in source:  # (only a file that names one can write it by name: parse those)

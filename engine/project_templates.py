@@ -121,9 +121,11 @@ def _blank_scene() -> dict[str, Any]:
     player = _walking({
         "name": "Player",
         "tag": "player",
-        "behaviours": ["PlayerController", "CameraFollow"],
+        "behaviours": ["PlayerController", "CameraFollow", "Health"],
         "behaviour_config": {
             "CameraFollow": {"padding": 12, "zoom": 1.0},
+            # As Studio's "Has health" writes it: no hp or max_hp, so it starts full at the player's stats' maximum (30).
+            "Health": {"invulnerable": False},
         },
         # Collide with the feet, not the whole picture: a tall character fits through a doorway.
         "components": {"collider": {"kind": "box", "auto": True}},

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import functools
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -70,13 +72,20 @@ def test_the_fast_tier_collection_rule(tmp_path: Path) -> None:
     assert kept == {"test_marked.py", "test_alias.py", "test_behaviour_loading_contract.py"}
 
 
+# What a line defines: a def, a class or an assignment. (One search per file for all its names: a pattern compiled for each
+# of the ~5,000 listed tests took a second of the fast tier.)
+_DEFINED = re.compile(r"^[ \t]*(?:(?:async[ \t]+)?def|class)[ \t]+(\w+)|^[ \t]*(\w+)[ \t]*=", re.M)
+
+
+@functools.lru_cache(maxsize=1)  # (the listed tests come file by file)
+def _defined_names(source: str) -> frozenset[str]:
+    return frozenset(defined or assigned for defined, assigned in _DEFINED.findall(source))
+
+
 def _defines(source: str, name: str) -> bool:
     """Whether ``source`` defines ``name`` (a def, a class or an assignment), not merely mentions it: a test left only
     in a comment or a string is gone (#697)."""
-    import re
-
-    return re.search(rf"^[ \t]*(?:(?:async[ \t]+)?def|class)[ \t]+{re.escape(name)}\b|^[ \t]*{re.escape(name)}[ \t]*=",
-                     source, re.M) is not None
+    return name in _defined_names(source)
 
 
 def test_a_listed_test_counts_only_where_it_is_defined() -> None:
