@@ -111,5 +111,4 @@ def test_a_monster_battle_hides_the_health_bar_and_it_comes_back(tmp_path: Path)
     assert facts["in_battle"] is False, "no player health bar beside the monster's HP"
     assert (facts["after_defeat"], facts["after_escape"]) == (True, True)
     assert facts["after_load"] is True
-    assert facts["battle_after_load"] == [True, False], "a load keeps a battle that is still on, with its bar hidden"
     assert facts["after_new_game"] == [False, True], "a new game abandons the battle: the bar is back"

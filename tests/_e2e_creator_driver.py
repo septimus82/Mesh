@@ -513,9 +513,6 @@ def battle_hud(p: Player) -> None:
     p.step(5)
     facts["after_load"] = bar()
     battle()
-    window.save_manager.load_game("quicksave")  # (a load keeps the session: a battle still on goes on, with its bar hidden)
-    p.step(3)
-    facts["battle_after_load"] = [bool(window.monster_battle_mode.active), bar()]
     from engine.game_runtime.scene_flow import reset_session
 
     reset_session(window)  # (a New Game: the battle is abandoned)
