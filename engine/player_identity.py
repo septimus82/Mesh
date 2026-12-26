@@ -16,9 +16,12 @@ Roles:
 """
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 from engine.paths import on_project_changed
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from engine.behaviour_window import BehaviourWindow
 
 PLAYER = "player"  # (6 letters: a stripped tag of another length is rejected before it is lowered, every frame)
 PLAYER_PREFAB = "player"  # (project_ops.PLAYER_PREFAB: the shared player's prefab id)
@@ -121,6 +124,21 @@ def primary_player(sprites: Iterable[Any], building: Any = None) -> Any | None:
         if _controlled(sprite, sprite is building) and getattr(sprite, REMOTE_AVATAR, False) is not True:
             return sprite
     return None
+
+
+def targets_named(window: BehaviourWindow, name: str | None, exclude: Any = None) -> list[Any]:
+    """The sprites a behaviour's ``target_name``/``collect_by_name`` setting stands for: the one whose name is exactly
+    ``name`` (as always: a scan of the room's sprites when there is none), and, when ``name`` is "player" in any case
+    (also the default), the player by the one-player rule (D1), which a new project's "Player" is not by name. The player
+    comes from the finder's memo, once a tick. ``exclude`` (the behaviour's own sprite) is never found as the player by
+    that rule, so a hazard or pickup that sits on the player doesn't act on itself; an exact name still finds it, as before."""
+    exact = window.find_sprite_by_name(name)
+    found = [exact] if exact else []
+    if isinstance(name, str) and name.casefold() == PLAYER:
+        player = find_player_sprite(window.scene_controller)
+        if player is not None and player is not exact and player is not exclude:
+            found.append(player)
+    return found
 
 
 _changes = 0  # spawns, despawns and tag changes so far (``sprites_changed``): with the scene's tick, the memo's key

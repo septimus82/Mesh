@@ -31,7 +31,7 @@ NO_PLAYER_ROOM = "packs/core_regions/scenes/no_player.json"
 
 @pytest.fixture(scope="module")
 def project(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The start room's player has Health (Studio's "Has health"); two copies: without Health, without a player."""
+    """The start room's player has Health (a new project's player does); two copies: without Health, without a player."""
     from engine import project_ops as ops
     from engine import project_ownership
     from engine.studio_project import Project

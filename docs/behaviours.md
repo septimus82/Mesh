@@ -269,7 +269,7 @@ Automatically collects when a named entity overlaps the sprite.
 
 | Name | Description | Type | Default |
 | --- | --- | --- | --- |
-| collect_by_name | Name of the sprite allowed to pick this up | string | player |
+| collect_by_name | Name of the sprite allowed to pick this up; "player" (any case, also the default) means whoever is the player, whatever it is named | string | player |
 | auto_remove | Whether to remove the sprite after collection | bool | True |
 
 Example configuration snippet:
@@ -363,7 +363,7 @@ Emits a damage event when colliding with the target sprite.
 
 | Name | Description | Type | Default |
 | --- | --- | --- | --- |
-| target_name | Name of the sprite that should receive damage | string | player |
+| target_name | Name of the sprite that should receive damage; "player" (any case, also the default) means whoever is the player, whatever it is named | string | player |
 | damage | Damage value applied on contact | float | 1.0 |
 | cooldown | Seconds between damage ticks while in contact (0 = every frame) | float | 0.0 |
 | once | If true, damage applies only on the first hit | bool | False |
