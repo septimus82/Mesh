@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import tempfile
 from dataclasses import asdict, dataclass, field
@@ -38,6 +39,28 @@ class TestReport:
             return 1.0
         covered = int(self.coverage.get("actions_covered", 0) or 0)
         return covered / total
+
+WRITTEN = ("path", "into", "scene_path", "world_path")  # (an action's settings that name a file it may write)
+
+
+def _in_the_project(root: Path, name: str) -> str | None:
+    """``name``, as a plan gives it, relative to the project at ``root``; None if it is a full path or leads out of the
+    project by its words. (A link inside the project is followed only to copy what is there.)"""
+    top = os.path.abspath(root)
+    full = os.path.abspath(os.path.join(top, name))
+    return None if Path(name).anchor or not Path(full).is_relative_to(top) else os.path.relpath(full, top)
+
+
+class _Sandbox:
+    """What the executor may write in a sandbox: only what really is in it, links resolved. Every write asks
+    (``PlanExecutor._track_file``), before anything is read or written; so do rooms a world names by themselves."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root.resolve()
+
+    def owns(self, path: Path) -> bool:
+        return Path(path).resolve().is_relative_to(self.root)
+
 
 class MockGame:
     def __init__(self):
@@ -417,7 +440,17 @@ class PlanTester:
 
 
     def run_tests_in_sandbox(self, plan: Plan, full_sandbox: bool = False) -> TestReport:
+        """Run ``plan`` on a copy of the project in a temporary folder, and test that. Nothing outside the copy is
+        written: a file to be written given by its full path, or one outside the project, is refused (PermissionError)
+        before anything is made. Only a door's ``target_scene`` may be elsewhere, since it is only read."""
         from engine.tooling.plan_executor import SANDBOX_PROFILE, PlanExecutor
+
+        for action in plan.actions:
+            for key in WRITTEN:
+                name = action.args.get(key)
+                if isinstance(name, str) and _in_the_project(self.root, name) is None:
+                    raise PermissionError(f"{action.type}'s {key} is '{name}': a plan names the files it writes by their "
+                                          "path in the project, never a full path or one outside it; nothing of it is written")
 
         print("[Mesh][Tester] Setting up sandbox...")
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -459,18 +492,16 @@ class PlanTester:
                 # Let's scan actions for "path", "into", "scene_path", "world_path", and the room a door leads to
                 paths_to_copy = set()
                 for action in plan.actions:
-                    for key in ["path", "into", "scene_path", "world_path", "target_scene"]:
+                    for key in (*WRITTEN, "target_scene"):
                         val = action.args.get(key)
-                        if val and isinstance(val, str):
-                            p = self.root / val
-                            if p.is_file() and p.resolve().is_relative_to(self.root.resolve()):
-                                paths_to_copy.add(p)
+                        rel = _in_the_project(self.root, val) if val and isinstance(val, str) else None
+                        if rel is not None and (self.root / rel).is_file():
+                            paths_to_copy.add(rel)
 
-                for p in paths_to_copy:
-                    rel = p.resolve().relative_to(self.root.resolve())
+                for rel in paths_to_copy:
                     dest = sandbox_root / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy(p, dest)
+                    shutil.copy(self.root / rel, dest)
 
             # Switch context
             original_roots = get_content_roots()
@@ -481,7 +512,7 @@ class PlanTester:
 
                     # Apply plan
                     print("[Mesh][Tester] Applying plan in sandbox...")
-                    executor = PlanExecutor(dry_run=False, safe_paths_only=False)
+                    executor = PlanExecutor(dry_run=False, safe_paths_only=False, owner=_Sandbox(sandbox_root))
                     executor.execute(plan, profile=SANDBOX_PROFILE)
 
                     # Run tests
@@ -510,7 +541,11 @@ def run_test_ai(plan_path: str, out: str | None = None, junit: str | None = None
 
     tester = PlanTester(Path("."))
     # AI plans run in minimal sandbox by default
-    report = tester.run_tests_in_sandbox(plan, full_sandbox=False)
+    try:
+        report = tester.run_tests_in_sandbox(plan, full_sandbox=False)
+    except PermissionError as e:
+        print(f"[Mesh][Tester] Plan refused: {e}")
+        return 1
 
     if out:
         json_io.write_json_atomic(out, asdict(report))
