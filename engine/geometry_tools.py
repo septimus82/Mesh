@@ -3,7 +3,6 @@ from __future__ import annotations
 import math
 from typing import Iterable, Sequence
 
-
 MAX_POLY_PX = 32_768.0  # a shape wider or taller (four times the longest HD-2D room, 1 km) is a mistake: no shape. (As
 # a solid it froze the game: the walls' grid lists every cell of 32 px under it.)
 
