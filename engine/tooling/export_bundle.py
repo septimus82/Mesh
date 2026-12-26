@@ -682,6 +682,8 @@ class _GameContent:
             self.locate(parsed.ground.texture, self.roots, f"the ground texture of {rel}")
         if parsed.backdrop_error:  # (the game would draw the sky colour alone: said, as a missing file is)
             self.errors.append(f"{rel}: the game can't read its backdrop: {parsed.backdrop_error}")
+        if parsed.body_scale_error:  # (the game would play it at the base size: said)
+            self.errors.append(f"{rel}: the game can't read its character size: {parsed.body_scale_error}")
         if parsed.backdrop is not None:
             self.locate(parsed.backdrop.image, self.roots, f"the backdrop image of {rel}")
 

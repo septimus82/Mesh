@@ -127,7 +127,7 @@ def land(window: BehaviourWindow, coin: Any, spot: dict[str, Any], rng: random.R
             if found is None:
                 continue
             z, floor = round(found[0] * PIXELS_PER_METRE, 3), found[1]
-            level = [s for s in solids if _on_level(s, found[0])]
+            level = [s for s in solids if _on_level(s, found[0], world.body, world.step)]
         if not any(optional_arcade.arcade.check_for_collision(coin, solid) for solid in level):
             coin.mesh_entity_data["elevation"] = z
             if isinstance(floor, str):

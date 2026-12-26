@@ -139,6 +139,7 @@ from engine.project_ops_hd2d import add_river as add_river
 from engine.project_ops_hd2d import anchoring_ids as anchoring_ids
 from engine.project_ops_hd2d import anchoring_structure_ids as anchoring_structure_ids
 from engine.project_ops_hd2d import bloom_of as bloom_of
+from engine.project_ops_hd2d import body_scale_of as body_scale_of
 from engine.project_ops_hd2d import carve_river_bed as carve_river_bed
 from engine.project_ops_hd2d import clear_scatter as clear_scatter
 from engine.project_ops_hd2d import clear_scatter_in_rivers as clear_scatter_in_rivers
@@ -164,6 +165,7 @@ from engine.project_ops_hd2d import scatter_report as scatter_report
 from engine.project_ops_hd2d import scatter_stroke as scatter_stroke
 from engine.project_ops_hd2d import sculpt_terrain as sculpt_terrain
 from engine.project_ops_hd2d import sculpt_terrain_stroke as sculpt_terrain_stroke
+from engine.project_ops_hd2d import set_body_scale as set_body_scale
 from engine.project_ops_hd2d import set_depth_of_field as set_depth_of_field
 from engine.project_ops_hd2d import set_hd2d_backdrop as set_hd2d_backdrop
 from engine.project_ops_hd2d import set_hd2d_bloom as set_hd2d_bloom

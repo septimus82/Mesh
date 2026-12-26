@@ -33,6 +33,7 @@ A 2D room never creates this view's state or draws through it.
 
 from __future__ import annotations
 
+import json
 import math
 import time
 from functools import partial
@@ -44,7 +45,7 @@ from engine import project_ops as ops
 from engine.hd2d.camera import Camera, body_corners, fit_view
 from engine.hd2d.picking import Picker, box, box_edges, ground_point
 from engine.hd2d.placement import PIXELS_PER_METRE, billboard_stretch, elevation_px
-from engine.hd2d.settings import STRUCTURE_SURFACES, parse_hd2d
+from engine.hd2d.settings import BODY_SCALE_RANGE, STRUCTURE_SURFACES, parse_hd2d
 from engine.logging_tools import get_logger
 from engine.physics_model import feet_y
 from engine.player_identity import primary_player_payload
@@ -1333,6 +1334,8 @@ class Hd2dView:
                              width=(width - 4) // 2))
         rows.add(row)
         rows.add(gui.UISpace(height=6))
+        self._size_section(rows, width, field, number)
+        rows.add(gui.UISpace(height=6))
         self._dof_section(rows, width, field, number)
         rows.add(gui.UISpace(height=6))
         self._post_section(rows, width, field, number)
@@ -1368,6 +1371,55 @@ class Hd2dView:
 
     def set_camera(self, said: str, **change: Any) -> None:
         self.studio._edit(lambda s: ops.set_hd2d_camera(s, **change), said)
+
+    # ------------------------------------------------------------------ character size (body_scale)
+    def _size_section(self, rows: Any, width: int, field: Any, number: Any) -> None:
+        """The room's character size (``settings.hd2d.body_scale``): one field, what it comes to in metres, and the
+        project's other HD-2D rooms that have another value. One undo step (``project_ops.set_body_scale``)."""
+        from engine.interaction import DEFAULT_INTERACT_MAX_DIST  # noqa: PLC0415
+
+        studio = self.studio
+        info = ops.body_scale_of(studio.project.scene())
+        lo, hi = BODY_SCALE_RANGE
+        rows.add(studio._label("Character size", bold=True, size=12))
+        rows.add(studio._label("How big the room's characters are, for a game drawn bigger than the engine's base: "
+                               "the step they climb, the decks they fit under and the water they wade follow it, "
+                               "and so does how far the player reaches to talk.", color=C_MUTED, size=9, width=width))
+        if info["error"]:
+            rows.add(studio._label(f"Its setting can't be read, so the room plays at 1: {info['error']}.", color=C_WARN,
+                                   size=9, width=width))
+        field(f"Size ({lo:g}-{hi:g}, 1 = base)", "body_scale", f"{info['scale']:g}",
+              number(lambda v: self.set_body_scale(f"Character size {v:g}.", v), "Character size", lo, hi))
+        rows.add(studio._label(f"{info['body_m']:g} m tall, steps up to {info['step_m']:g} m, wades up to "
+                               f"{info['wade_m']:g} m, talks within {DEFAULT_INTERACT_MAX_DIST * info['scale']:g} px "
+                               "(an object's own talk reach stays what its author set).", size=10, width=width))
+        others = self._other_sizes(info["scale"])
+        if others:
+            rows.add(studio._label("Other HD-2D rooms with another size: " + ", ".join(others) + ". Set each room "
+                                   "you want to match (the AI can set them all in one go).", color=C_WARN, size=9,
+                                   width=width))
+
+    def set_body_scale(self, said: str, scale: float) -> None:
+        self.studio._edit(lambda s: ops.set_body_scale(s, scale), said)
+
+    def _other_sizes(self, mine: float) -> list[str]:
+        """"label (size)" for each other HD-2D room of the project whose character size isn't ``mine``: as the Studio
+        has it open (unsaved edits count), else as its file reads. A file that can't be read is left out."""
+        project = self.studio.project
+        found = []
+        for key, label, _path in project.rooms():
+            if key == project.current:
+                continue
+            doc = project.scenes.get(key)
+            if doc is None:
+                try:
+                    doc = json.loads((project.root / project.path(key)).read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+            info = ops.body_scale_of(doc) if isinstance(doc, dict) else {"hd2d": False}
+            if info["hd2d"] and abs(info["scale"] - mine) > 1e-9:
+                found.append(f"{label} ({info['scale']:g})")
+        return found
 
     # ------------------------------------------------------------------ depth of field (#460)
     def _dof_section(self, rows: Any, width: int, field: Any, number: Any) -> None:

@@ -22,8 +22,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from engine.hd2d.world import scale_of
+
 EAR = 1.2  # m: a listener's ears over their feet
-MIN_HEIGHT = 1.5  # m: a wall this tall or taller stands in a sound's way (engine.hd2d.world.BODY: a person's height)
+MIN_HEIGHT = 1.5  # m: a wall this tall or taller stands in a sound's way (engine.hd2d.world.BODY: a person's height;
+# times the room's ``body_scale``, World.scale)
 MIN_SPAN = 1.0  # m: and this long or longer (a lamp post, an awning's post: not walls)
 PX_PER_M = 32.0
 
@@ -55,10 +58,11 @@ def acoustic_walls(what: tuple[Any, ...] | None) -> list[Any]:
     if what is None or what[0] != "3d":
         return []
     out = []
+    height = MIN_HEIGHT * scale_of(what[1])  # (a person's height in this room: its body_scale)
     for wall in what[2]:
         span = (2.0 * max(wall.turned[2], wall.turned[3]) if wall.turned is not None
                 else max(wall.hi[0] - wall.lo[0], wall.hi[1] - wall.lo[1]))
-        if wall.hi[2] - wall.lo[2] >= MIN_HEIGHT and span >= MIN_SPAN:
+        if wall.hi[2] - wall.lo[2] >= height and span >= MIN_SPAN:
             out.append(wall)
     return out
 

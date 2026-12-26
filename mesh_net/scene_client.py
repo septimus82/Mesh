@@ -18,7 +18,7 @@ from typing import Any
 from engine import environment, scene_particles, surface_fx
 from engine.animation_state import request_animation_state
 from engine.behaviours.utils import try_rumble as _try_rumble
-from engine.interaction import DEFAULT_INTERACT_MAX_DIST
+from engine.interaction import reach as interaction_reach
 from engine.player_identity import REMOTE_AVATAR, is_player_payload
 
 from . import protocol as wire
@@ -126,7 +126,7 @@ class SceneView:
         return {r[0]: (r[3], r[4]) for r in state["enemies"] if r[0] in state["drops"]}
 
     def near_drop(self, x: float, y: float, state: wire.Message) -> bool:
-        return any(math.hypot(x - dx, y - dy) <= DEFAULT_INTERACT_MAX_DIST for dx, dy in self.drops_at(state).values())
+        return any(math.hypot(x - dx, y - dy) <= interaction_reach(self.room.world) for dx, dy in self.drops_at(state).values())
 
     def _texture(self, kind: str) -> Any:
         """A mark's picture, drawn once per view (no art: the packaged player has no attack clip): ``swing0`` to

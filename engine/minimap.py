@@ -14,7 +14,7 @@ from typing import Any
 from PIL import Image
 
 from engine.hd2d.placement import PIXELS_PER_METRE
-from engine.hd2d.world import BODY, STEP
+from engine.hd2d.world import body_of, step_of
 
 KEY = "minimap"
 MAX_PX = 96  # an HD-2D bake's longest side, in image pixels
@@ -37,6 +37,7 @@ class Bake:
 def bake_hd2d(world: Any) -> Bake | None:
     """The room's floors, walls and water as seen from above, from its collision ``World`` (None: it has none)."""
     x0, y0, x1, y1 = world.bounds
+    body, step = body_of(world), step_of(world)
     if not x1 > x0 or not y1 > y0:
         return None
     cell = max(max(x1 - x0, y1 - y0) / MAX_PX, MIN_CELL)
@@ -60,7 +61,7 @@ def bake_hd2d(world: Any) -> Bake | None:
         for j in range(max(0, math.floor((y1 - wall.hi[1]) / cell)), min(h, math.floor((y1 - wall.lo[1]) / cell) + 1)):
             for i in range(max(0, math.floor((wall.lo[0] - x0) / cell)), min(w, math.floor((wall.hi[0] - x0) / cell) + 1)):
                 top = tops.get(j * w + i)  # (a wall high over a floor, or low under it, is not in its way)
-                if top is None or wall.lo[2] < top + BODY and wall.hi[2] > top + STEP:
+                if top is None or wall.lo[2] < top + body and wall.hi[2] > top + step:
                     if wall.overlaps(x0 + (i + 0.5) * cell, y1 - (j + 0.5) * cell, cell / 2, cell / 2):
                         pixels[j * w + i] = WALL
     image = Image.new("RGBA", (w, h))

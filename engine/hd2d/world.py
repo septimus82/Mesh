@@ -3,7 +3,10 @@
 The collision world is built from the colliders authored in the structures' GLB files (``engine.hd2d.glb``:
 ``solid``, ``floor`` and ``wall`` nodes), placed like the structures, plus the scene's ground (solid). Positions are
 metres (Mesh px / 32): x east, y north, z height. A character is its 2D footprint (the movement collider) and a body
-``BODY`` m tall standing at an elevation.
+``BODY`` m tall standing at an elevation. STEP, BODY and DEEP below are the base: a room's ``settings.hd2d.body_scale``
+makes the World's own ``step``, ``body`` and ``deep`` (``body_sizes``), and everything here and in its readers (the
+minimap, surface effects, melee line of sight, sound occlusion, the net authority's checks) asks those, so a game drawn
+bigger than the base has characters that climb, wade and fit under decks in proportion. Scale 1 is the base.
 
 One rule decides where a character may stand (``World.stand``), and movement, the NPC navigation grid and loading
 all use it:
@@ -37,6 +40,7 @@ is the rule above, frame by frame. ``update_terrain`` takes the edited heights (
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import heapq
 import json
@@ -56,6 +60,7 @@ if TYPE_CHECKING:  # the reader is only needed where models are loaded (engine.h
 STEP = 0.35  # m: the highest a character steps up or down without stairs
 BODY = 1.5  # m: a character's standing height (a 48 px sprite)
 DEEP = BODY / 3  # m: water deeper than a third of a character's height can't be waded (0.5 m) ...
+SIZE_ROUNDING = 1e-4  # m: a room's character size other than 1: body this much less, step this much more (below)
 DEEP_SLACK = 0.01  # m: ... give or take the ground's stored rounding (a quarter pixel), so 0.5 m stays wadeable
 BLOCK_EXCESS = 0.02  # m: water that blocks (passable "block") is over its limit by its depth and this, wherever it is
 POND_DRY = 0.05  # m: a pond drawn whatever the ground (not the sculpted ground's shore) is dry this far over its level
@@ -72,12 +77,29 @@ class Sweep(Protocol):
 
 
 RESEAT_REACH = 24.0  # m: how far World.reseat looks for a spot
+OPEN_CELLS = 12  # cells (NAV_CELL apart) a character reaches from a spot it can "walk away from" (World.unstick)
 NAV_HALF = (0.3, 0.19)  # m: half the footprint the navigation grid plans for (a character's feet box)
 _RESEAT_OFFSETS = tuple((i, j) for _d, i, j in sorted(
     (math.hypot(i, j), i, j) for i in range(-int(RESEAT_REACH / NAV_CELL), int(RESEAT_REACH / NAV_CELL) + 1)
     for j in range(-int(RESEAT_REACH / NAV_CELL), int(RESEAT_REACH / NAV_CELL) + 1)
     if math.hypot(i, j) * NAV_CELL <= RESEAT_REACH))  # (cell offsets, nearest first, ties by cell)
 _BUCKET = 2.0  # m: the spatial index's cell
+
+
+def body_sizes(scale: float) -> tuple[float, float, float]:
+    """(step, body, deep) m for a room's character size ``scale`` (``settings.hd2d.body_scale``): STEP, BODY and DEEP
+    times it. Scale 1 is the constants exactly, so nothing changes (nor the collision digest). Any other scale rounds
+    the two limits that decide by "exactly": the body 0.1 mm less and the step 0.1 mm more, because a model file
+    stores 2.475 m as 2.4749999 (a float32), and a deck exactly a body's height up, or a stair exactly a step high,
+    would be refused by a hair. The same 0.1 mm keeps terraces exactly a body apart two levels (``same_level``: a
+    difference of the body or more is another level): a pair 2.475 m apart, however the two heights round, differs by
+    at least 2.4749. 0.1 mm is far over what a model file (about 0.0001 mm) or a saved elevation (px to 0.001: 0.016
+    mm) is off by, and far under anything a creator can see or place."""
+    if scale == 1.0:
+        return STEP, BODY, DEEP
+    return STEP * scale + SIZE_ROUNDING, BODY * scale - SIZE_ROUNDING, DEEP * scale
+
+
 DIGEST_VERSION = 1  # World.collision_digest's solver version: bump on any change to how support, collision or water
 # are decided, here or in what it asks (engine.hd2d.river's RiverIndex, engine.water's outlines, engine.hd2d.terrain's
 # surface_at). Every constant above but _BUCKET (which changes no outcome) is in the digest itself
@@ -176,14 +198,30 @@ def _wall(name: str, lo: tuple[float, float, float], hi: tuple[float, float, flo
     return Wall(name, box_lo, box_hi, turned)
 
 
-def _on_level(solid: Any, z: float) -> bool:
+def scale_of(world: Any) -> float:
+    """A room's character size (``World.scale``), 1 where there is no World (a 2D room) or what stands in for one."""
+    return world.scale if isinstance(world, World) else 1.0
+
+
+def body_of(world: Any) -> float:
+    """The body (m) a room's characters stand under decks by (``World.body``): BODY without a World."""
+    return world.body if isinstance(world, World) else BODY
+
+
+def step_of(world: Any) -> float:
+    """The step (m) a room's characters climb (``World.step``): STEP without a World."""
+    return world.step if isinstance(world, World) else STEP
+
+
+def _on_level(solid: Any, z: float, body: float = BODY, step: float = STEP) -> bool:
     """Whether a scene 2D solid stands in the way of a character whose feet are at ``z`` m: within a body's height of
-    it. A water surface that blocks (Walk through it: Off) is its level only: a character on a bridge deck a step or
-    more above it walks over it (Lakeside Village: a non-walkable inlet's box blocked its own footbridge)."""
+    it (``body``, ``step``: the room's, World.body and World.step). A water surface that blocks (Walk through it: Off)
+    is its level only: a character on a bridge deck a step or more above it walks over it (Lakeside Village: a
+    non-walkable inlet's box blocked its own footbridge)."""
     e = elevation_of(solid)
     if "WaterSurface" in (getattr(solid, "mesh_behaviours", None) or ()):
-        return e - BODY < z < e + STEP
-    return abs(e - z) < BODY
+        return e - body < z < e + step
+    return abs(e - z) < body
 
 
 def same_level(world: World | None, a: Any, b: Any) -> bool:
@@ -195,7 +233,8 @@ def same_level(world: World | None, a: Any, b: Any) -> bool:
 
     In an HD-2D room both must hold:
 
-    - **vertical reach**: their elevations are less than BODY (1.5 m, a character's height) apart. BODY because
+    - **vertical reach**: their elevations are less than the body (BODY, 1.5 m, a character's height, times the room's
+      ``body_scale``; ``World.body``) apart. BODY because
       World.stand keeps that much clear over a character's feet: two floors characters stand on, one over the other,
       are never closer, so anything nearer is no stacked floor. A 2 m bridge deck and the ground under it are out of
       reach; two on one staircase or slope within reach are in it (72 px across, the interaction reach, is about
@@ -221,11 +260,11 @@ def same_level(world: World | None, a: Any, b: Any) -> bool:
     if not isinstance(world, World):
         return True
     za, zb = elevation_of(a), elevation_of(b)
-    if abs(za - zb) >= BODY:
+    if abs(za - zb) >= world.body:
         return False
     low, (z0, z1) = (a, (za, zb)) if za <= zb else (b, (zb, za))
     box = entity_aabb(low)
-    return not any(z0 + STEP < h < z1 + STEP and s.floor != _GROUND.floor
+    return not any(z0 + world.step < h < z1 + world.step and s.floor != _GROUND.floor
                    for h, s in world.heights_at(box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE))
 
 
@@ -291,6 +330,9 @@ def walk(window: Any, sprite: Any, dx: float, dy: float) -> bool:
 
 class World:
     def __init__(self, settings: Hd2dSettings, models: dict[str, Model], ponds: tuple[Any, ...] = ()) -> None:
+        # the room's character size (settings.hd2d.body_scale): what every limit below is, not the constants
+        self.scale = float(getattr(settings, "body_scale", 1.0))
+        self.step, self.body, self.deep = body_sizes(self.scale)
         self.surfaces: list[Surface] = []
         self.walls: list[Wall] = []
         for st in settings.structures:
@@ -398,14 +440,50 @@ class World:
         if self._settle(sprite, x, y, z, hw, hh):
             return False
         under = self.heights_at(x, y)
-        if not any(abs(h - z) <= STEP for h, _s in under):  # (its floor went: it falls to the next one down)
+        if not any(abs(h - z) <= self.step for h, _s in under):  # (its floor went: it falls to the next one down)
             for h in sorted({h for h, _s in under if h <= z}, reverse=True):
                 if self._settle(sprite, x, y, h, hw, hh):
                     return True
+        spot = self._find_spot(x, y, z, hw, hh)
+        if spot is None:
+            return False
+        cx, cy, h = spot
+        sprite.center_x += (cx - x) * PIXELS_PER_METRE
+        sprite.center_y += (cy - y) * PIXELS_PER_METRE
+        self._settle(sprite, cx, cy, h, hw, hh)
+        return True
+
+    def unstick(self, sprite: Any) -> str:
+        """A save loaded into a room whose character size is not the one it was made in (``body_scale``): where the
+        character no longer fits (a deck now too low over it, a wall box now taller than a step), it is put on the
+        nearest spot it can stand on AND walk away from (``OPEN_CELLS`` cells of room round it, so never a pocket it
+        would sit in again), at its own height first, then any, within ``RESEAT_REACH`` m. Returns "fits" (it stands
+        where it is: nothing is touched, not even its elevation), "moved", or "none" (no such spot: it stays where it
+        is, nothing guessed)."""
+        box = entity_aabb(sprite)
+        hw, hh = box.w / 2 / PIXELS_PER_METRE, box.h / 2 / PIXELS_PER_METRE
+        x, y, z = box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE, elevation_of(sprite)
+        if self.stand(x, y, z, hw, hh) is not None:
+            return "fits"
+        spot = self._find_spot(x, y, z, hw, hh, roomy=True)
+        if spot is None:
+            return "none"
+        cx, cy, h = spot
+        sprite.center_x += (cx - x) * PIXELS_PER_METRE
+        sprite.center_y += (cy - y) * PIXELS_PER_METRE
+        self._settle(sprite, cx, cy, h, hw, hh)
+        return "moved"
+
+    def _find_spot(self, x: float, y: float, z: float, hw: float, hh: float,
+                   roomy: bool = False) -> tuple[float, float, float] | None:
+        """The nearest spot (x, y, floor m) within ``RESEAT_REACH`` of (x, y) that a feet box (half sides ``hw``,
+        ``hh``) can stand on, at height ``z`` first (within a step), then at any; ``roomy``: and walk away from
+        (``_open``)."""
+        reach = RESEAT_REACH + (OPEN_CELLS * NAV_CELL if roomy else 0.0)  # (walls near a spot's own surroundings too)
         buckets: dict[tuple[int, int], list[Wall]] = {}  # (the walls near, in 4 m cells: a spot asks only its own)
         for w in self.walls:
-            if (w.lo[0] < x + RESEAT_REACH + hw and w.hi[0] > x - RESEAT_REACH - hw
-                    and w.lo[1] < y + RESEAT_REACH + hh and w.hi[1] > y - RESEAT_REACH - hh):
+            if (w.lo[0] < x + reach + hw and w.hi[0] > x - reach - hw
+                    and w.lo[1] < y + reach + hh and w.hi[1] > y - reach - hh):
                 for a in range(math.floor(w.lo[0] / 4.0), math.floor(w.hi[0] / 4.0) + 1):
                     for b in range(math.floor(w.lo[1] / 4.0), math.floor(w.hi[1] / 4.0) + 1):
                         buckets.setdefault((a, b), []).append(w)
@@ -421,12 +499,28 @@ class World:
                 cx, cy = x + i * NAV_CELL, y + j * NAV_CELL
                 levels = [z] if own_height else sorted({h for h, _s in self.heights_at(cx, cy)}, key=lambda h: abs(h - z))
                 for h in levels:
-                    if self.stand(cx, cy, h, hw, hh, walls=near(cx, cy)) is not None:
-                        sprite.center_x += (cx - x) * PIXELS_PER_METRE
-                        sprite.center_y += (cy - y) * PIXELS_PER_METRE
-                        self._settle(sprite, cx, cy, h, hw, hh)
-                        return True
-        return False
+                    if self.stand(cx, cy, h, hw, hh, walls=near(cx, cy)) is not None and (
+                            not roomy or self._open(cx, cy, h, hw, hh, near)):
+                        return cx, cy, h
+        return None
+
+    def _open(self, x: float, y: float, h: float, hw: float, hh: float,
+              near: Callable[[float, float], list[Wall]]) -> bool:
+        """Whether a character standing at (x, y) on a floor at ``h`` can walk away: ``OPEN_CELLS`` cells (NAV_CELL
+        m apart, eight ways, each standable within a step of the last) are reached from it."""
+        seen = {(0, 0)}
+        frontier = collections.deque([(0, 0, h)])
+        while frontier and len(seen) < OPEN_CELLS:
+            i, j, z = frontier.popleft()
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                if (i + di, j + dj) in seen:
+                    continue
+                cx, cy = x + (i + di) * NAV_CELL, y + (j + dj) * NAV_CELL
+                where = self.stand(cx, cy, z, hw, hh, walls=near(cx, cy))
+                if where is not None:
+                    seen.add((i + di, j + dj))
+                    frontier.append((i + di, j + dj, where[0]))
+        return len(seen) >= OPEN_CELLS
 
     def update_terrain(self, terrain: Terrain, chunks: Iterable[tuple[int, int]] = ()) -> None:
         """The ground was sculpted: its heights are read as they are now (``chunks``: what changed; nothing is
@@ -484,7 +578,7 @@ class World:
         ``allow`` is for the water it may wade only."""
         best: tuple[float, Surface] | None = None
         for h, surface in self.heights_at(x, y):
-            if abs(h - z) <= STEP and (best is None or h > best[0]):
+            if abs(h - z) <= self.step and (best is None or h > best[0]):
                 best = (h, surface)
         if best is None:
             return None  # nothing to stand on within a step: a ledge, or the edge of the world
@@ -492,10 +586,10 @@ class World:
         for px, py in ((x, y), (x - half_w, y - half_h), (x + half_w, y - half_h), (x - half_w, y + half_h),
                        (x + half_w, y + half_h)):
             for top, surface in self.heights_at(px, py):
-                if top > h + STEP and (surface.solid or top < h + BODY):
+                if top > h + self.step and (surface.solid or top < h + self.body):
                     return None  # inside a solid, or a floor too low to fit under
         for wall in self.walls if walls is None else walls:  # (``walls``: the ones near, for a search over many spots)
-            if wall.lo[2] < h + BODY and wall.hi[2] > h + STEP and wall.overlaps(x, y, half_w, half_h):
+            if wall.lo[2] < h + self.body and wall.hi[2] > h + self.step and wall.overlaps(x, y, half_w, half_h):
                 return None
         if self._wet and (self.excess(x, y, h, half_w, half_h) > allow if block is None else
                           self.excess(x, y, h, half_w, half_h, "wading") > allow
@@ -523,10 +617,10 @@ class World:
                 return False
             z = where[0]
             # walls: the stretch itself against each footprint, exactly (a railing thinner than the floor samples)
-            if any(w.lo[2] < min(z0, z) + BODY and w.hi[2] > max(z0, z) + STEP and _segment_crosses(w, ax, ay, bx, by)
-                   for w in walls):
+            if any(w.lo[2] < min(z0, z) + self.body and w.hi[2] > max(z0, z) + self.step
+                   and _segment_crosses(w, ax, ay, bx, by) for w in walls):
                 return False
-        return abs(z - end[2]) <= STEP
+        return abs(z - end[2]) <= self.step
 
     def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all") -> float:
         """How far the water under a feet box centred at (x, y) on a floor at ``h`` m is over the depth it may be
@@ -560,29 +654,29 @@ class World:
         if falling is not None and (water is None or falling[0] >= water[0]):
             water = falling  # (M17-W1: under a curtain, in the pond it falls into too: its falling water governs)
         if water is not None:
-            floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= STEP]
+            floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= self.step]
             floor = max(floors) if floors else h
             depth = water[0] - floor
             if depth > 0.0:
-                kind, wade = self._river_rules.get(water[1], ("auto", DEEP))
+                kind, wade = self._river_rules.get(water[1], ("auto", self.deep))
                 if falling is not None:
                     kind = "block"  # (M17-W1: a waterfall: nobody wades into it, whatever its river's passable says)
                 if kind == "block":
                     if part != "wading":
                         most = max(most, depth + BLOCK_EXCESS + self.rivers.inset_at(px, py))
                 elif part != "blocking":
-                    most = max(most, depth - (DEEP if kind == "auto" else wade))
+                    most = max(most, depth - (self.deep if kind == "auto" else wade))
         for pond, box in self.ponds:
             if not (box[0] <= px <= box[2] and box[1] <= py <= box[3]) or not inside(
                     pond.water, pond.centre, (px * PIXELS_PER_METRE, py * PIXELS_PER_METRE)):
                 continue
             if floor is None:
-                floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= STEP]
+                floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= self.step]
                 floor = max(floors) if floors else h
             depth = pond.level / PIXELS_PER_METRE - floor
             # (the sculpted ground its shore: water wherever its level is over that ground, as drawn, however deep;
             # without sculpted ground it is drawn as a sheet at its level, as any pond is: water.py, shore 4)
-            if depth > 0.0 if pond.water.shore == "terrain" and self.terrain is not None else -POND_DRY < depth < BODY:
+            if depth > 0.0 if pond.water.shore == "terrain" and self.terrain is not None else -POND_DRY < depth < self.body:
                 if pond.water.passable == "wade":
                     if part != "blocking":
                         most = max(most, max(depth, 0.0) - pond.water.wade_depth)
@@ -599,7 +693,7 @@ class World:
                        (x + half_w, y + half_h)):
             water = self.rivers.level_at(px, py)
             if water is not None:
-                floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= STEP]
+                floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= self.step]
                 most = max(most, water[0] - (max(floors) if floors else h))
         return most
 
@@ -629,7 +723,7 @@ class World:
         t = self.terrain
         dump = {
             "v": DIGEST_VERSION,
-            "constants": [q(v) for v in (STEP, BODY, DEEP, DEEP_SLACK, BLOCK_EXCESS, POND_DRY, BLOCK_OUT, ESCAPE_SLACK,
+            "constants": [q(v) for v in (self.step, self.body, self.deep, DEEP_SLACK, BLOCK_EXCESS, POND_DRY, BLOCK_OUT, ESCAPE_SLACK,
                                          WADE_STEP, NAV_CELL, *NAV_HALF, _MAX_SLOPE)],
             "surfaces": sorted([s.floor, s.solid, [q(c) for p in s.corners for c in p]] for s in self.surfaces),
             "walls": sorted([w.name, [q(v) for v in (*w.lo, *w.hi)], [q(v) for v in w.turned or ()]]
@@ -750,7 +844,7 @@ class World:
             self._settle(sprite, x, y, z, hw, hh, deep, block)
             return
         start = (sprite.center_x, sprite.center_y)
-        level = [s for s in solids if s is not sprite and _on_level(s, z)
+        level = [s for s in solids if s is not sprite and _on_level(s, z, self.body, self.step)
                  and (getattr(s, "mesh_entity_data", None) or {}).get("id") not in self._pond_ids]  # (R4B: by outline)
         sweep(sprite, (dx, dy), level)  # the scene's 2D solids on this level
         if self._settle_moved(sprite, start, x, y, z, hw, hh, deep, block):
@@ -870,7 +964,7 @@ class World:
             if not heights:
                 return None
             h = min(heights, key=lambda v: abs(v - p[2]))
-            return (*self._cell(p[0], p[1]), h) if abs(h - p[2]) <= STEP else None
+            return (*self._cell(p[0], p[1]), h) if abs(h - p[2]) <= self.step else None
 
         def near(p: tuple[float, float, float]) -> tuple[int, int, float] | None:
             """Its own cell not walkable (its feet on a shore whose cell's middle is water): the nearest neighbouring
@@ -879,7 +973,7 @@ class World:
             around = sorted((math.hypot(self._centre(i, j)[0] - p[0], self._centre(i, j)[1] - p[1]), i, j)
                             for i in (i0 - 1, i0, i0 + 1) for j in (j0 - 1, j0, j0 + 1) if (i, j) != (i0, j0))
             for _d, i, j in around:
-                heights = [v for v in grid.get((i, j), ()) if abs(v - p[2]) <= STEP]
+                heights = [v for v in grid.get((i, j), ()) if abs(v - p[2]) <= self.step]
                 if heights:
                     return i, j, min(heights, key=lambda v: abs(v - p[2]))
             return None
@@ -899,9 +993,9 @@ class World:
             cx, cy = self._centre(i, j)
             for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
                 for h2 in grid.get((i + di, j + dj), ()):
-                    if abs(h2 - h) > STEP:
+                    if abs(h2 - h) > self.step:
                         continue
-                    if di and dj and not all(any(abs(v - h) <= STEP for v in grid.get(c, ())) for c in ((i + di, j), (i, j + dj))):
+                    if di and dj and not all(any(abs(v - h) <= self.step for v in grid.get(c, ())) for c in ((i + di, j), (i, j + dj))):
                         continue  # no cutting corners past a wall or a ledge
                     nx, ny = self._centre(i + di, j + dj)
                     if self.stand((cx + nx) / 2, (cy + ny) / 2, h, *NAV_HALF) is None:
