@@ -173,8 +173,10 @@ def forget_gone(controller: Any, entity: dict[str, Any]) -> None:
     one: the room forgets the facts of the gone one, but for the loot it left on the ground (DropTable's, the player's).
     Not when the room makes its own objects, now or again later (they are its scene's), nor while one with that id lives."""
     room, entity_id = room_key(getattr(controller, "room_path", None)), entity.get("id")
+    if not isinstance(entity_id, str):
+        return
     facts = room_facts(getattr(controller, "window", None), room)
-    own_facts = facts.get(entity_id) if isinstance(entity_id, str) else None
+    own_facts = facts.get(entity_id)
     if not isinstance(own_facts, dict) or not own_facts.keys() - {"DropTable"}:
         return
     if getattr(controller, "_pending_saved_entities", None) is not None:
