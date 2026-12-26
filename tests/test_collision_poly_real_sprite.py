@@ -81,6 +81,16 @@ def test_a_point_that_is_no_finite_number_is_left_out(bad: float) -> None:
     assert touches(west, 90, 100) and not touches(west, 110, 100)
 
 
+def test_a_shape_far_larger_than_any_room_is_no_shape() -> None:
+    """As a solid it froze the game and took gigabytes: every cell under it was listed."""
+    from engine.physics_model import entity_aabb
+
+    huge = [[-1e9, -1e9], [1e9, -1e9], [0, 1e9]]
+    assert entity_aabb(crate(huge)) == entity_aabb(crate(None)) and not touches(crate(huge), 200, 100)
+    big = crate([[-4000, -4000], [4000, -4000], [0, 4000]])  # (as large as a room is still a shape)
+    assert entity_aabb(big).w == 8000
+
+
 def test_a_wall_is_met_at_the_shapes_edge() -> None:
     from engine.physics_runtime import move_entity_with_physics
 

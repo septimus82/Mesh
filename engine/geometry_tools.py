@@ -4,6 +4,10 @@ import math
 from typing import Iterable, Sequence
 
 
+MAX_POLY_PX = 32_768.0  # a shape wider or taller (four times the longest HD-2D room, 1 km) is a mistake: no shape. (As
+# a solid it froze the game: the walls' grid lists every cell of 32 px under it.)
+
+
 def _is_close(a: float, b: float, eps: float) -> bool:
     return abs(a - b) <= eps
 
@@ -42,7 +46,7 @@ def sanitize_poly(
             continue
         unique.append(pt)
 
-    if len(unique) < 3:
+    if len(unique) < 3 or any(max(axis) - min(axis) > MAX_POLY_PX for axis in zip(*unique)):
         return []
     return unique
 
