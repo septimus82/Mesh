@@ -729,7 +729,9 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
                              ("view_scale", view_scale)) if v is not _UNSET}
     if preset is not _UNSET:
         chosen |= {("camera",), *(("camera", k) for k in ("distance", "pitch", "fov", "height"))}
-    loaded = load_hd2d(hd2d)
+    w, h = out["settings"].get("world_width"), out["settings"].get("world_height")
+    size = (float(w), float(h)) if isinstance(w, (int, float)) and isinstance(h, (int, float)) else None
+    loaded = load_hd2d(hd2d, map_size_px=size)
     lost = loaded.lost_by(chosen, "camera")
     if lost:
         raise OpError(lost)
@@ -757,12 +759,14 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
         if view_scale not in VIEW_SCALES:
             raise OpError(f"The camera's view_scale must be fixed or window (got {view_scale!r}).")
         camera["view_scale"] = view_scale
-    ground = hd2d.get("ground") if isinstance(hd2d.get("ground"), dict) else None
     if now["bounded"]:
         if not camera.get("bounds"):
-            if ground is None:
+            for at, why in loaded.aside_in("ground").items():
+                if at in (("ground",), ("ground", "from"), ("ground", "to")):  # (its size isn't known)
+                    raise OpError(why)
+            if loaded.ground is None:
                 raise OpError("This room has no ground for the camera to keep inside; set its edges by hand.")
-            camera["bounds"] = [*map(float, ground.get("from", [0, 0])), *map(float, ground.get("to", [0, 0]))]
+            camera["bounds"] = [*loaded.ground.lo, *loaded.ground.hi]
     else:
         camera.pop("bounds", None)
     hd2d["camera"] = camera
@@ -935,7 +939,7 @@ def unique_structure_id(scene: Doc, base: str) -> str:
     """``base`` (a model's name), or ``base_2``, ``base_3``...: the first no structure here has, nor had this session
     (#462 R3: a structure deleted and another placed never share an id, so a proposal about the first can't change
     the second)."""
-    taken = {s.get("id") for s in structures(scene) if isinstance(s, dict)} | _retired_here("structure")
+    taken = {str(s.get("id")) for s in structures(scene) if isinstance(s, dict)} | _retired_here("structure")
     for i, st in enumerate(structures(scene)):
         if isinstance(st, dict) and not st.get("id"):
             taken.add(f"structure{i}")  # an id-less structure is known by its position
@@ -1306,6 +1310,7 @@ def scatter_context(scene: Doc, models: Any = None) -> tuple[Any, list[tuple[str
     and where people need to pass: spots (doors, arrivals, the player's start, the feet of walkable structures) and
     NPC routes (their waypoints). ``models``: already-read models by path (Mesh Studio's), else read from disk."""
     from engine.hd2d.scatter import ground_for  # noqa: PLC0415
+    from engine.hd2d.settings import load_hd2d  # noqa: PLC0415
     from engine.hd2d.terrain import Terrain  # noqa: PLC0415
     from engine.water import WaterError, parse_water  # noqa: PLC0415
 
@@ -1340,20 +1345,18 @@ def scatter_context(scene: Doc, models: Any = None) -> tuple[Any, list[tuple[str
                     routes.append((f"{name}'s route", [at] + [(float(p["x"]), float(p.get("y", 0))) for p in value]))
     footprints: list[tuple[float, float, float, float, float]] = []
     shapes: list[tuple[float, float, float, float, Any]] = []
-    for s in structures(scene):
-        if not isinstance(s, dict) or not isinstance(s.get("x"), (int, float)) or not isinstance(s.get("y"), (int, float)):
-            continue
-        model = (models or {}).get(s.get("model")) or _model_read(str(s.get("model")))
-        scale, turn = float(s.get("scale") or 1.0), float(s.get("rotation") or 0.0)
+    for s in load_hd2d({"structures": structures(scene)}).structures:  # (as the room stands: what is wrong left out)
+        model = (models or {}).get(s.model) or _model_read(s.model)
+        scale, turn = s.scale, s.rotation
         a = math.radians(turn)
         boxes, drawn = _ground_footprint(model)
         for x0, y0, x1, y1 in boxes:
             mx, my = (x0 + x1) / 2 * scale * PX_PER_M, (y0 + y1) / 2 * scale * PX_PER_M
-            cx, cy = float(s["x"]) + mx * math.cos(a) - my * math.sin(a), float(s["y"]) + mx * math.sin(a) + my * math.cos(a)
+            cx, cy = s.x + mx * math.cos(a) - my * math.sin(a), s.y + mx * math.sin(a) + my * math.cos(a)
             hw, hd = (x1 - x0) / 2 * scale * PX_PER_M, (y1 - y0) / 2 * scale * PX_PER_M
             footprints.append((cx, cy, hw, hd, turn))
         if drawn is not None:
-            shapes.append((float(s["x"]), float(s["y"]), turn, scale * PX_PER_M, drawn))
+            shapes.append((s.x, s.y, turn, scale * PX_PER_M, drawn))
         for col in model.colliders if model is not None else ():  # where a raised floor comes down to the ground:
             if col.kind not in ("floor", "solid") or not col.triangles:  # the foot of stairs or a ramp (not every
                 continue  # side of a crate, a wall or a bridge's railing)
@@ -1362,8 +1365,8 @@ def scatter_context(scene: Doc, models: Any = None) -> tuple[Any, list[tuple[str
             if not low or max(p[2] for p in corners) < 0.3:
                 continue
             fx, fy = sum(p[0] for p in low) / len(low) * scale * PX_PER_M, sum(p[1] for p in low) / len(low) * scale * PX_PER_M
-            spots.append((f"the way onto '{s.get('id')}'",
-                          (float(s["x"]) + fx * math.cos(a) - fy * math.sin(a), float(s["y"]) + fx * math.sin(a) + fy * math.cos(a))))
+            spots.append((f"the way onto '{s.id}'",
+                          (s.x + fx * math.cos(a) - fy * math.sin(a), s.y + fx * math.sin(a) + fy * math.cos(a))))
     from engine.hd2d.river import ponds_of  # noqa: PLC0415
 
     return ground_for(terrain, flat, waters, footprints, spots=[at for _label, at in spots],
@@ -1610,19 +1613,19 @@ def _out_of_place(scene: Doc, tolerance: float) -> dict[str, tuple[str, str, str
     """What stands out of step with the ground under it: id -> (kind, name, words). Objects by the ground under their
     feet (a small box below the picture's centre, where characters stand: on a slope, any of it will do); structures
     by the ground under their centre and across their middle (partly buried)."""
+    from engine.hd2d.settings import load_hd2d  # noqa: PLC0415
+
     height = _ground_heights(scene)
     if height is None:
         return {}
     out: dict[str, tuple[str, str, str]] = {}
-    for s in structures(scene):
-        if not isinstance(s, dict) or not isinstance(s.get("x"), (int, float)) or not isinstance(s.get("y"), (int, float)):
-            continue
-        x, y, z = float(s["x"]), float(s["y"]), float(s.get("elevation") or 0.0)
+    for s in load_hd2d({"structures": structures(scene)}).structures:  # (as the room stands: what is wrong left out)
+        x, y, z = s.x, s.y, s.elevation
         centre = height(x, y)
         if centre is None:
             continue
         around = [h for dx in (-48, 0, 48) for dy in (-48, 0, 48) if (h := height(x + dx, y + dy)) is not None]
-        name = str(s.get("id"))
+        name = s.id
         if centre - z > tolerance or max(around) - z > 16.0:
             out[name] = ("structure", name, f"'{name}' is {(max(centre, max(around)) - z) / 32:.1f} m into the ground")
         elif z - centre > tolerance:
@@ -1708,7 +1711,7 @@ def settle_on_ground(scene: Doc, entity_ids: list[str], structure_ids: Any = _UN
         st = find_structure(out, str(structure_id))
         if st is None:
             raise OpError(f"There is no structure '{structure_id}' in this room.")
-        here = height(float(st.get("x", 0.0)), float(st.get("y", 0.0)))
+        here = height(_structure_number("x", st.get("x", 0.0)), _structure_number("y", st.get("y", 0.0)))
         if here is None:
             raise OpError(f"'{structure_id}' isn't over the room's ground.")
         st["elevation"] = round(here, 2)

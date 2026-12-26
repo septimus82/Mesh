@@ -170,6 +170,57 @@ def test_a_camera_or_sun_edit_never_writes_a_default_over_a_setting_its_author_m
         ops.set_hd2d_sun(room(broken("sun.halo", 1)), preset="noon")
 
 
+@pytest.mark.parametrize("path", ["ground.to", "ground.from"])
+@pytest.mark.parametrize("value", ["wide", "96", [{"a": 1}, 2], ["a", 0], None, 5])
+def test_stay_inside_the_room_is_refused_by_name_when_the_grounds_size_is_wrong(path: str, value: Any) -> None:
+    """It ended Studio (ValueError), or, for "96", took it for 9 and 6."""
+    raw = broken(path, value)
+    del raw["camera"]["bounds"]
+    with pytest.raises(ops.OpError, match=f"settings.hd2d.{path} must be"):
+        ops.set_hd2d_camera(room(raw), bounded=True)
+    assert ops.set_hd2d_camera(room(raw), pitch=50)["settings"]["hd2d"]["ground"] == raw["ground"], "others don't mind"
+    right = copy.deepcopy(GOOD)
+    del right["camera"]["bounds"]
+    assert ops.set_hd2d_camera(room(right), bounded=True)["settings"]["hd2d"]["camera"]["bounds"] == [0, 0, 640, 480]
+
+
+NONSENSE = ["wide", "96", {"a": 1}, ["a", 0], [{"a": 1}, 2], float("nan")]
+
+
+@pytest.mark.parametrize("key", ["id", "model", "x", "y", "elevation", "rotation", "scale"])
+@pytest.mark.parametrize("value", NONSENSE, ids=[str(v) for v in NONSENSE])
+def test_other_edits_beside_a_wrong_structure_never_fail_on_it(key: str, value: Any) -> None:
+    """Each read the raw value: placing another, scattering, what sculpting leaves out of place, settling, and the
+    words an AI's proposal is told in."""
+    from engine import authoring
+
+    before = room(broken(f"structures.0.{key}", value))
+    ops.scatter_context(before)
+    ops.terrain_anchoring(before)
+    ops.scatter_stroke(before, "Rocks", [[320, 240]])
+    for edit in (lambda s: ops.place_structure(s, "a.glb", 64, 64)[0], lambda s: ops.settle_on_ground(s, [], ["mill"]),
+                 lambda s: ops.remove_structure(s, "mill"), lambda s: ops.set_hd2d_shadows(s, True)):
+        try:
+            after = edit(before)
+        except ops.OpError as err:
+            assert "structures[0]" in str(err) or "structure's" in str(err), err
+            continue
+        authoring.summarize({"rooms": {"r": before}}, {"rooms": {"r": after}})
+        authoring.summarize({"rooms": {"r": after}}, {"rooms": {"r": before}})
+        authoring.summarize({"rooms": {}}, {"rooms": {"r": after}})
+
+
+@pytest.mark.parametrize("ground", ["grass", [1], {"terrain": "hills"}])
+def test_studios_clear_paint_says_there_is_none_when_the_ground_is_no_object(ground: Any) -> None:
+    from engine.studio_brush import TerrainBrush
+
+    said: list[str] = []
+    brush: Any = SimpleNamespace(cancel_stroke=lambda: None, studio=SimpleNamespace(
+        project=SimpleNamespace(scene=lambda: room({"ground": ground})), _say=said.append))
+    TerrainBrush.clear_paint(brush)
+    assert said == ["Nothing is painted here."]
+
+
 def test_what_studios_panels_read_of_such_a_room_never_fails() -> None:
     for path, value, _reads in WRONG:
         scene = room(broken(path, value))
