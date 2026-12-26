@@ -394,7 +394,8 @@ without a line here.
   game, with the player and the doors (`SceneTransition` / `SceneExit`, labelled with the target room's world label)
   on it. Room setting `settings.minimap: false` hides it there. HD-2D rooms show floors, walls, ponds and rivers from
   the collision World (baked as the room loads and again when a `show_when` hides or shows structures); 2D rooms show
-  the tile map's `collision_layer_id` layer. It keeps clear of the boxes the HUD drew and of the room-name card;
+  the tile map's `collision_layer_id` layer. A room with `settings.hd2d.camera.bounds` is framed by them: ground
+  laid past them is not on the map. It keeps clear of the boxes the HUD drew and of the room-name card;
   nothing in Studio's edit view, in a room without a player or without collision data. Look: `ui_theme.minimap`
   (`accent` the player's mark, `text` the doors'); a game draws its own by replacing
   `MinimapOverlay.draw_minimap(self, bake, marks)` (engine.ui_overlays.minimap). Hidden while a dialogue box, the

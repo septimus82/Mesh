@@ -35,8 +35,15 @@ class Bake:
 
 
 def bake_hd2d(world: Any) -> Bake | None:
-    """The room's floors, walls and water as seen from above, from its collision ``World`` (None: it has none)."""
+    """The room's floors, walls and water as seen from above, from its collision ``World`` (None: it has none): the part
+    its camera is kept to (``settings.hd2d.camera.bounds``: ground laid past it is scenery), or all of it without."""
     x0, y0, x1, y1 = world.bounds
+    edges = getattr(world, "camera_bounds", None)
+    if edges is not None:
+        ex0, ey0, ex1, ey1 = (v / PIXELS_PER_METRE for v in edges)
+        ex0, ey0, ex1, ey1 = max(x0, ex0), max(y0, ey0), min(x1, ex1), min(y1, ey1)
+        if ex1 > ex0 and ey1 > ey0:  # (edges wholly off the ground: all of it)
+            x0, y0, x1, y1 = ex0, ey0, ex1, ey1
     body, step = body_of(world), step_of(world)
     if not x1 > x0 or not y1 > y0:
         return None

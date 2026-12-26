@@ -410,6 +410,7 @@ class World:
             self.ponds.append((pond, box))
         self._pond_ids = {pond.id for pond, _box in self.ponds}
         self._wet = bool(self.rivers) or bool(self.ponds)  # (any water with a limit: else nothing to ask)
+        self.camera_bounds = getattr(getattr(settings, "camera", None), "bounds", None)  # px: what engine.minimap frames
         self.on_wade: Any = None  # called (sprite, (x, y) px, river id) for each wading step (engine.hd2d.runtime)
         self._models = models
         self.set_scatter(settings.scatter)
