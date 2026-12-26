@@ -122,6 +122,7 @@ without a line here.
 - **Ponds and puddles** - `WaterSurface` behaviour; room edits `set_water`, `remove_water`. Presets muddy_puddle,
   natural_pond, stone_pool, puddle, pond; shore, depth colour, waves, reflection, rain ripples, footstep ripples,
   step sound; `passable` auto / wade (up to a depth) / block. Ripples only for its target tags (player by default).
+  An HD-2D pond that blocks the way goes on blocking it until the room is entered again if its object is removed in play.
 - **Reflections** - puddles and ponds mirror the scene: `settings.hd2d.water_reflections` (full, half, sky);
   room edit `set_water_reflections`.
 - **Rivers and streams** - flowing ribbons of water with banks, mouths and ends: `settings.hd2d.rivers`; Studio
