@@ -97,6 +97,26 @@ def test_four_way_character_clips_mirror_right_for_left_and_replace_the_old_anim
         ops.clip_spec("hero.png", 32, 32, 3, 0, 2, 3, 8)
 
 
+def test_editing_a_clip_of_an_eight_way_character_keeps_it_eight_way() -> None:
+    clips = ops.character_clips("assets/sprites/hero.png", 32, 48, 3, {"down": 0, "left": 1, "right": 2, "up": 3})
+    scene = ops.set_animation(_scene(), "start_player", clips)
+    clips |= {f"{kind}_{side}": dict(clips[f"{kind}_{side.split('_')[1]}"]) for kind in ("idle", "walk")
+              for side in ("up_left", "up_right", "down_left", "down_right")}
+    animator = ops.find_entity(scene, "start_player")["behaviour_config"]["Animator"]
+    animator.update(directional_mode="8-way", animations=clips, facing_default="down_left",
+                    animation_state="idle_down_left", speed_threshold=2.0)
+    before = {k: v for k, v in animator.items() if k != "animations"}
+    faster = {**clips["walk_up"], "fps": 12.0}
+    for name, spec in (("walk_up", faster), ("walk_up_left", None), ("walk_up", None)):  # change, delete, delete
+        scene = ops.set_clip(scene, "start_player", name, spec)
+        now = ops.find_entity(scene, "start_player")["behaviour_config"]["Animator"]
+        assert {k: v for k, v in now.items() if k != "animations"} == before, "only the clip changed"
+        assert now["animations"].get(name) == spec
+    walking = {k: v for k, v in clips.items() if k.split("_", 1)[1] in ops.DIRECTIONS}  # ("Set up walking")
+    now = ops.find_entity(ops.set_animation(scene, "start_player", walking), "start_player")["behaviour_config"]["Animator"]
+    assert (now["directional_mode"], now["animation_state"]) == ("4-way", "idle_down"), "four directions: four ways"
+
+
 def test_a_conversation_built_line_by_line_with_choices_runs_in_the_dialogue_behaviour() -> None:
     scene, grave = _with_grave()
     scene, bare = ops.add_line(scene, grave, text="I cannot dig with my bare hands.")
