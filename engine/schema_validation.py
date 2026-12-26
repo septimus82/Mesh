@@ -89,8 +89,12 @@ def _get_validator(schema_name: str) -> Draft202012Validator:
 
     schema_path = _schema_path(schema_name)
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    # The schemas it may refer to, read and indexed here, once. A registry that has to retrieve one keeps nothing: it read
+    # and indexed entity.schema.json again in every validation of a scene, two thirds of its time.
+    own = [(f"engine/schemas/{path.name}", _retrieve_schema(path.name)) for path in sorted(_SCHEMA_DIR.glob("*.schema.json"))]
     registry_factory = cast(Any, ReferencingRegistry)
-    validator = Draft202012Validator(schema, registry=registry_factory(retrieve=_retrieve_schema))
+    registry = registry_factory(retrieve=_retrieve_schema).with_resources(own).crawl()
+    validator = Draft202012Validator(schema, registry=registry)
     _SCHEMA_CACHE[schema_name] = validator
     return validator
 

@@ -15,6 +15,7 @@ from .. import json_io
 from ..behaviours import list_behaviours
 from ..config import EngineConfig
 from ..input import InputManager
+from ..paths import get_content_roots, using_content_roots
 
 arcade_mod = optional_arcade.arcade
 from ..scene_loader import SceneLoader
@@ -37,11 +38,13 @@ def build_project_index(
     all_tags: Set[str] = set()
     all_layers: Set[str] = set()
 
-    for path in scene_files:
-        summary = _summarize_scene(path, loader, project_root)
-        scenes.append(summary)
-        all_tags.update(summary.get("tags", []))
-        all_layers.update(summary.get("layers", []))
+    # The content folders are worked out once, not again for each entity's prefab (~100 path look-ups a scene).
+    with using_content_roots(get_content_roots()):
+        for path in scene_files:
+            summary = _summarize_scene(path, loader, project_root)
+            scenes.append(summary)
+            all_tags.update(summary.get("tags", []))
+            all_layers.update(summary.get("layers", []))
 
     engine_section = {
         "version": get_tool_version(),
