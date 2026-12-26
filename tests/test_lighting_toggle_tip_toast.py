@@ -6,6 +6,8 @@ import pytest
 
 from engine.actions import _toggle_shadowcast_debug, _toggle_shadowmask
 
+pytestmark = pytest.mark.fast
+
 
 @pytest.fixture
 def mock_window():
