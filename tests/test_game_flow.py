@@ -107,17 +107,28 @@ def test_the_runtime_only_entry_falls_back_to_config_when_the_world_is_broken(pr
     assert json.loads(artifact.read_text(encoding="utf-8"))["context"]["scene_requested"] == A and code == 0
 
 
-def test_the_web_entry_starts_in_the_worlds_room(project: Path) -> None:
-    """At base the web entry asked the world for the room without checking that it exists; both agree on a real one."""
+def test_the_web_entry_starts_in_the_worlds_room(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """At base the web entry asked the world for the room without checking that it exists; both agree on a real one.
+    Since #812 it opens on the menu room first when there is one, as ``main.py`` does (it put the world before it)."""
     import web_main
 
     window = _world_window(project)
     window.game_state_controller = SimpleNamespace(set_var=lambda *_a: None)
-    window.set_next_spawn_point = lambda _spawn: None
-    initial, _spawn = web_main._resolve_initial_scene(as_any(window), window.engine_config)
-    assert initial == B
-    window.world_controller = None  # no world: the menu room, else config.start_scene
-    assert web_main._resolve_initial_scene(as_any(window), window.engine_config)[0] == A
+    spawns: list[str] = []
+    window.set_next_spawn_point, window.world_controller._start_spawn = spawns.append, "gate"
+    first: list[str] = []
+    window.load_scene, window.run = first.append, lambda: None
+    monkeypatch.setattr("engine.config.load_config", lambda *_a: window.engine_config)
+    monkeypatch.setattr(web_main, "create_window", lambda **_k: window)
+    web_main.main()
+    assert first.pop() == B and spawns == ["gate"]
+    window.engine_config.main_menu_scene = A
+    web_main.main()
+    assert first.pop() == A
+    window.engine_config.main_menu_scene = None
+    window.world_controller = None  # no world: config.start_scene
+    web_main.main()
+    assert first.pop() == A
 
 
 def test_the_export_check_validates_the_room_the_game_starts_in(project: Path) -> None:

@@ -7,6 +7,7 @@ Real hidden windows, GL-gated (MESH_GL_SMOKE=1, the gpu lane), as tests/test_ses
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -226,3 +227,23 @@ def test_a_new_game_begins_without_the_last_ones_banner_or_camera_shake(window: 
     assert not window.demo_complete_overlay.visible
     _frames(window)
     assert (state.trauma, state.duration, state.offset_x, state.offset_y) == (0.0, 0.0, 0.0, 0.0)
+
+
+def test_new_game_starts_where_the_game_starts_the_worlds_start_spawn_included(window: Any) -> None:
+    """#812: the menus' New Game took the world's room, but neither its spawn nor its name for the room."""
+    from engine.game_runtime.scene_flow import new_game, start_game
+
+    room = json.loads(Path(START).read_text(encoding="utf-8"))
+    room["entities"].append({"id": "gate", "name": "Gate", "tag": "spawn_point", "spawn_id": "gate", "x": 200, "y": 220})
+    Path(START).write_text(json.dumps(room), encoding="utf-8")
+    world, state = window.world_controller, window.game_state_controller
+    world._start_spawn = "gate"
+    named = {"world_id": world.id, "world_scene_key": world.get_start_scene_key()}
+    window.on_update(1 / 60)
+    for begin in (lambda: start_game(window, window.engine_config), lambda: new_game(window)):
+        state.replace_state({})
+        window.scene_controller._find_player_sprite().center_x = 64.0
+        begin()
+        _frames(window)
+        assert _room(window).endswith(START) and _at(window) == (200.0, 220.0)
+        assert {name: state.get_var(name) for name in named} == named

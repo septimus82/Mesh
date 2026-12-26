@@ -423,7 +423,8 @@ without a line here.
   `start_scene`) and `share_player` (`source`: a room that still has its own player, default the start room; every room keeps only where its
   player starts). Both go through `authoring.apply` (`mesh author apply`, MCP `apply_changes`): validated, one
   transaction, one undo step, reviewed as "Start room: a -> b" and "Every room now shares one player". A new game starts
-  in the world's start room whichever menu starts it (and the web and runtime-only runs, and the export check, agree);
+  in the world's start room, at its start spawn, whichever menu starts it (the web and `mesh play` too; the runtime-only
+  run and the export check agree on the room);
   `config.json`'s `start_scene` is used only when the world names no real room.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.
   [mesh_scene_spec.md](mesh_scene_spec.md)
