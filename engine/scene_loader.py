@@ -1275,7 +1275,8 @@ class SceneLoader:
 def environment_problems(scene: Dict[str, Any]) -> list[str]:
     """What of a room's weather, wind, water, campfires and HD-2D settings the game can't use, checked strictly as the
     operations check them (``mesh validate``, AI validation). A room loading sets each such part aside, or plays a
-    fire's or river's number at its limit, and plays on (said in Studio and logged), so these are reported here rather than refusing the room."""
+    fire's or river's number at its limit, and plays on (said in Studio and logged), so these are reported here rather
+    than refusing the room."""
     from engine import room_name_card  # noqa: PLC0415
     from engine.fire import DEFAULTS, FireError, parse_fire  # noqa: PLC0415
     from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415

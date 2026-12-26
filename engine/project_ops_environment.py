@@ -882,7 +882,7 @@ def _check_behaviour_config(entity: Doc, behaviour: str) -> Iterator[None]:
             parse_emitter(entity["behaviour_config"][behaviour])
         except EmitterError as exc:
             raise OpError(str(exc)) from exc
-    if behaviour == "Campfire":  # a fire the game would switch off is refused as set_campfire refuses it (T3c D1)
+    if behaviour == "Campfire":  # what the game couldn't use as given is refused as set_campfire does (T3c D1)
         from engine.fire import DEFAULTS, FireError, parse_fire  # noqa: PLC0415
 
         try:  # (the game reads only its settings: behaviours/campfire.py)
