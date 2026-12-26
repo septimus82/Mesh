@@ -884,14 +884,20 @@ def _read_journal(output_dir: Path) -> str | None:
 
 
 def _write_journal(output_dir: Path, token: str) -> None:
-    """Record the export's owner token durably (written whole, then renamed into place)."""
+    """Record the export's owner token durably (written whole, then renamed into place). The file it is written in is
+    this export's alone, never one that is there already (#857)."""
     path = _journal_path(output_dir)
-    tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("w", encoding="utf-8") as f:
-        json.dump({"version": JOURNAL_VERSION, "token": token}, f)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{token[:8]}.tmp")
+    f = tmp.open("x", encoding="utf-8")  # (raises when something is there)
+    try:
+        with f:
+            json.dump({"version": JOURNAL_VERSION, "token": token}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _tidy_journal(output_dir: Path) -> None:
