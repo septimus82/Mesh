@@ -145,25 +145,25 @@ def handle_quest(controller: Any, args: list[str]) -> bool:
         controller.log("[Quest] No quest manager.")
         return True
 
-    if not args:
-        quests = qm.get_all_quests()
+    sub = args[0].lower() if args else "list"
+    if sub == "list":
+        quests = qm.list_active_quests()  # (every quest, whatever its status)
         if not quests:
             controller.log("[Quest] (no quests)")
             return True
         controller.log("[Quest] Quests:")
         for q in quests:
-            controller.log(f"  {q.id} [{q.state}] - {q.title}")
+            controller.log(f"  {q['id']} [{q['status']}] - {q['title']}")
         return True
 
-    sub = args[0].lower()
     if sub == "active":
-        quests = qm.get_quests_by_state("active")
+        quests = [q for q in qm.list_active_quests() if q["status"] == "active"]
         if not quests:
             controller.log("[Quest] (no active quests)")
             return True
         controller.log("[Quest] Active quests:")
         for q in quests:
-            controller.log(f"  {q.id} - {q.title}")
+            controller.log(f"  {q['id']} - {q['title']}")
         return True
     if sub == "start" and len(args) >= 2:
         qm.start_quest(args[1])
