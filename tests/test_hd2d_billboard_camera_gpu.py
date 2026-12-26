@@ -401,3 +401,45 @@ def test_a_frame_with_empty_rows_under_its_feet_stands_on_its_frame_only_when_it
         assert feet() == pytest.approx(player.bottom, abs=0.01)  # (opting out again: back on the pixels)
     finally:
         game.close()
+
+
+def test_a_mirrored_walk_faces_the_other_way_with_and_without_a_layered_item(tmp_path: Path) -> None:
+    """#881, read back: Studio's "Leave Left empty to mirror Right" (a ``flip_x`` clip) in an HD-2D room. A layered
+    item's frame is mirrored in its pixels already: once, not twice."""
+    import arcade
+    from hd2d_demo import HiddenGame
+    from PIL import Image
+
+    from engine.behaviours.animator import _composite
+
+    game = HiddenGame(_project(tmp_path, "start", False), size=(960, 540))
+    game.window.audio.set_muted(True)
+    try:
+        game.load(f"{SCENES}/start.json")
+        game.step(5)
+        player = game.player()
+        red_left = Image.new("RGBA", (32, 48), (0, 0, 255, 255))
+        red_left.paste((255, 0, 0, 255), (0, 0, 16, 48))
+        right = arcade.Texture(red_left)
+        clear = arcade.Texture(Image.new("RGBA", (32, 48), (0, 0, 0, 0)))
+
+        def red_is_left(texture: Any) -> bool:
+            player.texture = texture
+            image = game.draw().convert("RGB")
+            reds, blues = [], []
+            for y in range(0, image.height, 3):
+                for x in range(image.width):
+                    r, g, b = image.getpixel((x, y))
+                    if r > 90 and max(g, b) < 15:  # (pure colours: the roof is blue-grey)
+                        reds.append(x)
+                    elif b > 90 and max(r, g) < 15:
+                        blues.append(x)
+            assert len(reds) > 20 and len(blues) > 20
+            return sum(reds) / len(reds) < sum(blues) / len(blues)
+
+        assert red_is_left(right)
+        assert not red_is_left(right.flip_left_right())
+        assert not red_is_left(_composite(right, [clear], True))
+        assert red_is_left(right.flip_left_right().flip_left_right())
+    finally:
+        game.close()

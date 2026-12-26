@@ -270,8 +270,7 @@ without a line here.
   layer file warns once and shows nothing. 2D and HD-2D. Limits: the player only (the one the game finds, `engine/player_identity.py`); `Animator` sheet
   clips only (not picture-path clips, `engine/animation.py`, PictureByFlags); no per-item order; reordering
   `equipment_slots` at runtime shows at the next equipment change; JSON only (the legacy editor's item form keeps the
-  field but can't edit it, and Mesh Studio has no item editor); HD-2D draws `flip_x` clips unmirrored (#881) while a layered frame is mirrored, so until that
-  is fixed a `flip_x` clip in HD-2D changes facing when a layered item is equipped or unequipped.
+  field but can't edit it, and Mesh Studio has no item editor).
 - **Healing items** - item field `effects.heal` (`assets/data/items.json`): a number above 0, the health it gives back.
   Every new project has one, `healing_potion` (heals 2; the player starts with 30). The player uses it in the bag
   (`show_inventory`, Tab; Enter or Space): up to the maximum, one used up, a click. At full health a message says so and

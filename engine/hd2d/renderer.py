@@ -355,6 +355,7 @@ _placement = placement  # (the old private name: tooling and tests import it; en
 # Cutaway (structures marked "cutaway", in play): a fragment of one is not drawn when it is in front of the followed
 # character and inside the cone from the camera through that character's own picture, its box grown by
 # CUTAWAY_MARGIN with corners rounded by CUTAWAY_CORNER, so a roof is only opened where it would hide the character.
+MIRRORED_CORNERS = (1, 0, 3, 2)  # an arcade Texture's _vertex_order after flip_left_right
 CUTAWAY_MARGIN = 0.25  # m round the character's box
 CUTAWAY_CORNER = 0.3  # m: the opening's corner radius
 CUTAWAY_FRONT = 0.2  # m: only what is at least this much nearer the camera than the character's middle is cut
@@ -1306,7 +1307,10 @@ class Hd2dRenderer:
                 h = abs(sprite.height) / PIXELS_PER_METRE * stretch
                 x, y = sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE
                 z = self.elevation_of(sprite) / PIXELS_PER_METRE
-                u0, u1 = (1.0, 0.0) if getattr(sprite, "scale_x", 1.0) < 0 else (0.0, 1.0)
+                # Mirrored by a negative width, or by its Texture (arcade's flip_left_right keeps the picture as it is
+                # and only notes the turned corners: a flip_x clip or object, #881); both is the picture as it is.
+                mirrored = getattr(sprite.texture, "_vertex_order", None) == MIRRORED_CORNERS
+                u0, u1 = (1.0, 0.0) if (getattr(sprite, "scale_x", 1.0) < 0) != mirrored else (0.0, 1.0)
                 rx, ry = right[0] * half, right[1] * half  # across the picture, facing the camera
                 f = _flash_of(sprite)
                 self._quad(verts, idx, (x - rx, y - ry, z, u0, 1.0, *f, x + rx, y + ry, z, u1, 1.0, *f,
