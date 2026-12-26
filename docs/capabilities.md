@@ -254,8 +254,9 @@ without a line here.
   when all are full, and `equip <item> <slot>` / `equip_item(id, slot)` names one. `blocks` (`["offhand"]`) makes an
   item occupy those slots too: equipping it takes their items off, and equipping into a blocked slot takes the blocker
   off. `equip_item` / `unequip` report every item that came off in `unequipped` (`[{slot, item}]`, in slot order);
-  items stay in the bag. The melee weapon bonus comes from the first filled slot of kind `weapon` (`weapon`,
-  `weapon_1`, ...). A save missing a slot loads it empty; slots a save holds that the config lacks are kept in the save
+  items stay in the bag. `Combat` without a `damage` of its own hits for the player's attack as the character page shows
+  it, the weapon counted once; with one, the weapon in the first filled slot of kind `weapon` (`weapon`, `weapon_1`,
+  ...) is added to it. A save missing a slot loads it empty; slots a save holds that the config lacks are kept in the save
   but inert (no bonus, not shown; `unequip <slot>` clears them). Equipment is part of game state. Limits: no per-slot
   item rules beyond tags, no stats system; the character panel needs about 240 + 20 px per slot of window height, and
   a shorter window cuts its bottom (the last slots and the close hint).

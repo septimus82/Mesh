@@ -155,3 +155,60 @@ def test_health_emits_combat_alias_events_on_mesh_event_bus():
     names = window.event_bus.get_recent_event_names(20)
     assert EVENT_COMBAT_DEATH in names
     assert names[-1] == "died"
+
+
+def _wearing(gear: tuple[str, ...]) -> StatsWindow:
+    """A game whose player has ``gear`` in the bag."""
+    from engine.inventory import get_or_create_inventory
+
+    window = StatsWindow()
+    window.input_controller = None
+    for item_id in gear:
+        get_or_create_inventory(window.game_state_controller.state.values).add_item(item_id, 1)
+    return window
+
+
+@pytest.fixture
+def gear(monkeypatch):
+    import engine.inventory
+    from engine.inventory import ItemDatabase, ItemDefinition
+
+    db = ItemDatabase({
+        item_id: ItemDefinition(id=item_id, name=item_id, description="", icon=None, stackable=False, max_stack=1,
+                                tags=["equipment", slot], effects=effects)
+        for item_id, slot, effects in (("sword", "weapon", {"attack": 5}), ("mail", "armor", {"max_hp": 20}))})
+    monkeypatch.setattr(engine.inventory, "_ITEM_DB_CACHE", None)
+    monkeypatch.setattr(engine.inventory.ItemDatabase, "load", classmethod(lambda cls, *a, **k: db))
+    yield ("sword", "mail")
+    engine.inventory._ITEM_DB_CACHE = None
+
+
+def _hit(combat: Combat, window: StatsWindow) -> float:
+    combat._cooldown_timer = 0.0
+    assert combat.attack()
+    return window.scene_controller._create_sprite.call_args.args[0]["behaviour_config"]["Hitbox"]["damage"]
+
+
+@pytest.mark.fast
+def test_a_hit_is_the_attack_the_character_page_shows_with_the_weapon_once(gear):
+    """#751 (owner, 2026-12-26): a +5 sword showed attack 10 and hit for 15."""
+    window = _wearing(gear)
+    gs = window.game_state_controller
+    combat = Combat(MockEntity("Hero"), window)
+    bare = gs.get_player_stats()["attack"]
+    assert _hit(combat, window) == bare
+    assert gs.equip_item("sword")["ok"]  # (put on in the room, or worn as it is entered: the same)
+    assert gs.get_player_stats()["attack"] == bare + 5
+    assert _hit(combat, window) == _hit(Combat(MockEntity("Hero"), window), window) == bare + 5
+    gs.unequip("weapon")
+    assert _hit(combat, window) == bare
+
+
+@pytest.mark.fast
+def test_damage_a_creator_or_a_game_sets_still_gets_the_weapon_on_top(gear):
+    window = _wearing(gear)
+    assert window.game_state_controller.equip_item("sword")["ok"]
+    assert _hit(Combat(MockEntity("Hero"), window, damage=3.0), window) == 8.0
+    combat = Combat(MockEntity("Hero"), window)
+    combat.damage = 40.0  # (a game's own code, in play)
+    assert _hit(combat, window) == 45.0
