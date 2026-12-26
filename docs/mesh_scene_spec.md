@@ -829,7 +829,20 @@ Behaviours request states with simple priorities so higher-level actions briefly
 
 Author clips named after these defaults (e.g., `animations.hit`, `animations.interact`) to get instant feedback, then layer in additional behaviours for bespoke states.
 
-> Legacy note: `behaviours/animator.py` continues to support per-frame texture lists for UI elements or one-off effects, but sprite-sheet-driven entities should prefer the declarative `sprite_sheet` + `animations` schema.
+### Two ways to animate
+
+Both stay; neither replaces the other. Give an object one of them.
+
+| | `sprite_sheet` + `animations` (above) | The `Animator` behaviour |
+| --- | --- | --- |
+| Written by | `mesh sprite import-sheet` and `import-aseprite`; the coins enemies drop | Mesh Studio, the room edit `set_animation`, new projects |
+| Pictures | One sheet, the object's own `sprite` | Each clip names its own `sheet`, or lists single pictures |
+| Frame 0 of a sheet | Bottom left | Top left |
+| Only here | Blending between clips, frame events, root motion | Four or eight facings, worn equipment drawn over the character |
+| Idle and walk by movement | `AutoAnimationByMovement` | `enable_auto_state` |
+
+The `Animator`'s settings are in [behaviours.md](behaviours.md) and the
+[developer guide](developer_guide.md#animator-behaviour-auto-state--overrides).
 
 ## Validation Expectations
 
