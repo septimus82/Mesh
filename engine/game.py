@@ -211,7 +211,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         camera_controller: Viewport, zoom, shake
         input_controller: Input handling and action dispatch
         ui_controller: UI overlays and HUD
-        editor_controller: The legacy editor (editor launches only; None in a game)
+        editor_controller: The legacy editor, where the launch has one (None in a game and in Mesh Studio)
         console_controller: Developer console
         lighting: Dynamic lighting system
         audio: Music and sound effects
