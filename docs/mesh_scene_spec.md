@@ -838,8 +838,11 @@ Both stay; neither replaces the other. Give an object one of them.
 | Written by | `mesh sprite import-sheet` and `import-aseprite`; the coins enemies drop | Mesh Studio, the room edit `set_animation`, new projects |
 | Pictures | One sheet, the object's own `sprite` | Each clip names its own `sheet`, or lists single pictures |
 | Frame 0 of a sheet | Bottom left | Top left |
-| Only here | Blending between clips, frame events, root motion | Four or eight facings, worn equipment drawn over the character |
+| Only here | Blending between clips (`animation_blend`) | Four or eight facings, worn equipment drawn over the character |
 | Idle and walk by movement | `AutoAnimationByMovement` | `enable_auto_state` |
+
+Neither has frame events in a project today. The engine can play the first one's `events`, `transition` and root motion,
+but the room and prefab formats refuse a clip with `events` or `transition`; a clip needs exactly `frames`, `fps` and `loop`.
 
 The `Animator`'s settings are in [behaviours.md](behaviours.md) and the
 [developer guide](developer_guide.md#animator-behaviour-auto-state--overrides).
