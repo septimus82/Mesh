@@ -86,7 +86,8 @@ without a line here.
   glows. One layer. Shared (online) rooms draw it too. Not in Studio's panels (room edit only).
   [engine/hd2d/backdrop.py](../engine/hd2d/backdrop.py)
 - **Shadows** - sun and lamp shadows: `settings.hd2d.shadows` (on by default), `settings.hd2d.shadow_resolution`
-  (1024/2048/4096); room edit `set_hd2d_shadows`.
+  (1024/2048/4096); room edit `set_hd2d_shadows`. More than 2.5 m above everything the room is built of, things still cast
+  a sun shadow but may receive none (the crowns of very big scattered trees).
 - **Ground: sculpt, paint, edges** - `settings.hd2d.ground`; Studio **Sculpt** / **Paint**; room edits
   `sculpt_terrain`, `sculpt_terrain_stroke`, `flatten_all_terrain`, `paint_terrain_stroke`, `set_terrain_paint`,
   `clear_terrain_paint`, `set_terrain_edges`, `settle_on_ground`. Materials: grass, earth, stone, mud, sand. Paint
@@ -178,9 +179,10 @@ without a line here.
 
 - **Objects and prefabs** - `place_prefab`, `place_blank`, `paste_entity`, `move_entity`, `rename_entity`,
   `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`.
-- **Sprite animation** - named clips, auto walk/idle by movement, animation events: `Animator`,
-  `AutoAnimationByMovement`; room edits `set_animation`, `set_clip`, `reset_animation`, `animation_use_picture`.
-  [mesh_scene_spec.md](mesh_scene_spec.md)
+- **Sprite animation** - named clips, auto walk/idle by movement: `Animator`; room edits `set_animation`, `set_clip`,
+  `reset_animation`, `animation_use_picture`. The object's own `sprite_sheet` + `animations` (room edit
+  `set_entity_fields`) can also blend; `AutoAnimationByMovement` switches those. No frame events: the room and prefab
+  formats refuse a clip's `events`. When to use which: [mesh_scene_spec.md](mesh_scene_spec.md#two-ways-to-animate)
 - **Pictures by flags, showing by flags** - `PictureByFlags`; room edits `set_picture_rules`, `set_show_when`.
 - **Footstep effects (SurfaceFX)** - dust, footprints and wet prints by ground type: `SurfaceFX` behaviour. Cosmetic;
   at most 160 prints and 128 puffs per room. [hd2d_preview.md](hd2d_preview.md)

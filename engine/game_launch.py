@@ -179,7 +179,7 @@ def _run_owned_editor(root: Path, config_path: Path, held: Any, *, scene_path: s
         return 1
     editor = window.editor_controller
     if studio is None:
-        assert editor is not None  # (an editor launch's window always has one)
+        assert editor is not None  # (of mesh edit's windows only Studio's has none, and Studio didn't open)
         editor._enable_editor_mode()
         if os.environ.get("MESH_LEGACY_EDITOR") != "1":  # (not asked for by name)
             print(_why_not_studio(getattr(config, "world_file", None), initial_scene))

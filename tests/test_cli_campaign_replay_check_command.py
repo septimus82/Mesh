@@ -250,17 +250,20 @@ class TestCampaignReplayCheckCLI:
         assert t1["digests"] == t2["digests"]
 
     @pytest.mark.fast
-    def test_cli_artifact_paths_stable(self, checked: tuple[int, Path], tmp_path: Path) -> None:
+    def test_cli_artifact_paths_stable(self, runs: tuple[Any, Any], checked: tuple[int, Path], tmp_path: Path) -> None:
         """Output artifact names are stable across multiple invocations."""
         out_dir = tmp_path / "again"
         shutil.copytree(checked[1], out_dir)
         files_run1 = sorted(f.name for f in out_dir.iterdir() if f.is_file())
 
         # Run again into the same folder: the same set of files
-        _replay_check(out_dir)
+        assert _replay_check(out_dir) == 0
         files_run2 = sorted(f.name for f in out_dir.iterdir() if f.is_file())
 
         assert files_run1 and files_run1 == files_run2
+        # The file's last replay is still its first: a fault that sets in with any replay in between is caught
+        last = json.loads((out_dir / "run_2_digest_trace.json").read_text(encoding="utf-8"))
+        assert last["digests"] == runs[0].to_trace_dict()["digests"]
 
     @pytest.mark.fast
     def test_cli_checkpoint_content_valid(self, checked: tuple[int, Path]) -> None:

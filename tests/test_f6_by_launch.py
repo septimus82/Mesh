@@ -80,8 +80,10 @@ def test_a_finished_game_keeps_f6_only_for_a_binding_of_its_own(
 
 @pytest.mark.parametrize("mods", [0, KEY.MOD_SHIFT], ids=["F6", "Shift+F6"])
 @pytest.mark.parametrize("bindings", [{"toggle_shadowmask": ["F6"]}, {"toggle_shadowmask": ["F6"], "my_action": ["F6"]},
-                                      {"attack": ["SPACE", "F6"], "toggle_shadowmask": ["F6"]}],
-                         ids=["only the dead line", "and the game's binding", "and the player's Attack"])
+                                      {"attack": ["SPACE", "F6"], "toggle_shadowmask": ["F6"]},
+                                      {"toggle_shadowmask": [" f6"], "my_action": ["F6"]}],
+                         ids=["only the dead line", "and the game's binding", "and the player's Attack",
+                              "written by hand in lower case"])
 def test_the_dead_shadow_mask_line_is_dropped_when_the_bindings_are_read(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bindings: dict[str, list[str]], mods: int) -> None:
     window = _launch(tmp_path, monkeypatch, None, input_bindings=bindings)

@@ -293,6 +293,36 @@ A command works on the project it is run in. To work on another one, set `MESH_R
 to last: a command's own option for it, where it has one; `MESH_REPO_ROOT`; the current folder or the nearest one above it
 that is a project or a Mesh checkout. More in [the project context](architecture/subsystems.md).
 
+### Environment switches
+Set one before Mesh starts. `1` switches on what has no path or text, unless the row says more. Not every `MESH_*`
+variable is here: others are explained where they matter, and the legacy editor's own aren't listed.
+
+| Switch | What it does | Who sets it | Without it |
+| --- | --- | --- | --- |
+| `MESH_PROJECTS_PATH` | The file with the recent projects | You, tests | `projects.json` in Mesh's folder for this user |
+| `MESH_SETTINGS_PATH` | The file with the volumes and keys of the simple settings window. Not the pause menu's settings: those are `MESH_RUNTIME_SETTINGS_PATH` | You, tests | `artifacts/settings.json` in the current folder |
+| `MESH_SAVEGAME_PATH` | The one file of the old save format, from before slots | You, tests | `saves/save_1.json` in the project |
+| `MESH_SAVE_PATH` | Its older name, read only when `MESH_SAVEGAME_PATH` isn't set | Nobody any more | As above |
+| `MESH_COMMAND_PALETTE_STATE_PATH` | The file in which the debug command palette remembers what you used | You, tests | `.mesh/command_palette_state.json` in the project |
+| `MESH_CAPTURE_OUT_DIR` | The folder for saved captures (stamps and brushes) of the debug capture mode | You, tests | `packs/core_regions` in the project |
+| `MESH_CRASH_LOG` | The log file Mesh Studio names in its message if it crashes | The launcher, for the Studio it starts | No message box; the error goes to the console |
+| `MESH_LAUNCHER_LAYOUT` | The launcher writes what is on its screen, and where, to this file | The launcher's own checks | Nothing is written |
+| `MESH_ARTIFACTS_DIR` | The folder with the step times, for the command that updates the step-time budget (`verify-all` prints it) | You | The folder of the run that printed the command |
+| `MESH_GIT_SHA` | The commit that performance and replay reports name | You, where there is no git folder | `GIT_SHA`, then what git says |
+| `MESH_RUMBLE` | Gamepad rumble on (`1`, `true`, `yes`, `on`) or off (anything else), whatever the player chose | You | The player's setting |
+| `MESH_STUDIO_TRACE` | Studio prints a line for each change you make. Any value | You | Off |
+| `MESH_PREFAB_WARN_OVERRIDES` | A warning for each prefab that a content pack replaces | You, tests | Off |
+| `MESH_POLY_DEBUG` | A line in the log for each object whose collision polygon isn't centred on it | You | Off |
+| `MESH_LIGHTING_DEBUG_GEOMETRY` | In debug mode, the outlines of one lamp's shadows in 2D rooms. In the console: `lighting_debug` | You | Off |
+| `MESH_SHADOWCAST_DEBUG` | The rays from each lamp to the walls it meets, in 2D rooms | You, tests | The project's `lighting_debug_shadows` |
+| `MESH_SHADOWS_TRACE` | Why a shadow mask couldn't be drawn goes into the lighting statistics. In the console: `mesh_shadows_trace=1` | You | Off |
+| `MESH_RESIZE_DPI_VIS` | A red border round the window's logical size, to see a wrong scale. Also `true`, `yes`, `on` | You | Off |
+| `MESH_COMPANION_DIAG` | In the creature battles: a log line with the companion's trust and habits at the start and the end. Also `true`, `yes`, `on` | You | Off |
+| `MESH_PRESET_DESCRIPTION`, `MESH_PRESET_NOTES` | What the running preset is about, for the message on screen | Mesh, when it starts a preset or a sample variant | The message leaves it out |
+| `MESH_AUTHORING_TRACE_ARTIFACT` | `verify-all` also writes `authoring_trace.json`. Any value | You | Not written |
+| `MESH_VERIFY_STEP_BUDGET_NO_HISTORY` | `verify-all` judges its step times by this run alone, not with the last five | Tests | Earlier runs count |
+| `MESH_VERIFY_IN_TEST_SUITE` | A `verify-all` that a test starts doesn't run the fast tests inside itself | `tests/conftest.py` only | They run |
+
 ### Editor shortcuts
 A `keymap.json` in the project's root changes the legacy editor's shortcuts: `action_id` to `shortcut`, `""` to unbind
 one. Start from `docs/keymap.example.json`. The key-binding panel's "Apply & Save" writes the same file as a list of rows;

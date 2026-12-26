@@ -130,9 +130,10 @@ def test_grass_alone_makes_nothing_collide_and_a_boulder_does(tmp_path: Path) ->
     assert worlds == {"grass": False, "boulder": True}, worlds
 
 
-def test_a_tall_scattered_tree_casts_its_whole_shadow_and_the_sun_map_stays_as_fine(tmp_path: Path) -> None:
-    """#392: the sun's map is fitted to the room's box (2.5 m over flat ground), so a 400 % tree on the sun's side lost
-    the top of its shadow. What reaches the ground is compared with a map whose box holds the whole tree."""
+def _shadow_against_a_map_that_holds_everything(tmp_path: Path, scatter: dict, tall: str, least_m2: float) -> None:
+    """A flat 24 m room with ``tall`` (a "tree" or the "player") by the side the sun shines from, higher than the box the
+    sun's map is fitted to (2.5 m over the ground). What reaches the ground is compared with a map whose box holds it all.
+    ``least_m2``: the shadow is at least this big."""
     import json
 
     import hd2d_visual_study as visual
@@ -147,7 +148,7 @@ def test_a_tall_scattered_tree_casts_its_whole_shadow_and_the_sun_map_stays_as_f
     path = project / visual.SCENES / "start.json"
     scene = json.loads(path.read_text(encoding="utf-8"))
     hd2d = scene["settings"]["hd2d"]
-    hd2d.update(structures=[], sun=visual.DEFAULT_SUN, scatter={"tree_small": [[96, 96, 20, 400]]})
+    hd2d.update(structures=[], sun=visual.DEFAULT_SUN, scatter=scatter)
     hd2d["ground"].update({"from": [0, 0], "to": [side * 32, side * 32]})
     path.write_text(json.dumps(scene), encoding="utf-8")
     game = HiddenGame(project, size=visual.SIZE)
@@ -156,9 +157,17 @@ def test_a_tall_scattered_tree_casts_its_whole_shadow_and_the_sun_map_stays_as_f
         game.step(2)
         hd = game.window.hd2d_renderer
         lighting, (lo, hi) = hd.lighting, hd.world_box()
-        top = max(box[1][2] for box in hd.scatter.boxes.values())
+        if tall == "player":
+            player = game.player()
+            player.scale = 6
+            player.position = (96, 96)
+            top = player.height / 32
+            held = 2 * top  # (a billboard is drawn taller than it is, for the camera)
+        else:
+            top = max(box[1][2] for box in hd.scatter.boxes.values())
+            held = top + 1.0
         assert hi[2] == 2.5 and top > 8, (hi, top)
-        assert lighting.sun_vp == sun_matrix(lighting.sun, lo, hi)  # (as fine as without the tree)
+        assert lighting.sun_vp == sun_matrix(lighting.sun, lo, hi)  # (as fine as without it)
         spots = [((i + 0.5) / 4, (j + 0.5) / 4, 0.0, 0.0, 0.0, 1.0, False) for j in range(side * 4) for i in range(side * 4)]
 
         def shaded() -> np.ndarray:
@@ -169,10 +178,20 @@ def test_a_tall_scattered_tree_casts_its_whole_shadow_and_the_sun_map_stays_as_f
 
         drawn = shaded()
         assert not gl.glIsEnabled(GL_DEPTH_CLAMP), "left on for the rest of the frame"
-        lighting.set_world_box(lo, (hi[0], hi[1], top + 1.0))
+        lighting.set_world_box(lo, (hi[0], hi[1], held))
         whole = shaded()
-        assert whole.sum() / 16 > 20, "m2: a big shadow on the ground"
+        assert whole.sum() / 16 > least_m2, f"m2: a big shadow on the ground, not {whole.sum() / 16}"
         # (a spot at the shadow's edge may fall either side of it: the two maps' texels differ)
         assert (drawn != whole).sum() < 0.03 * whole.sum(), (int(drawn.sum()), int(whole.sum()), int((drawn != whole).sum()))
     finally:
         game.close()
+
+
+def test_a_tall_scattered_tree_casts_its_whole_shadow_and_the_sun_map_stays_as_fine(tmp_path: Path) -> None:
+    """#392: a 400 % tree on the sun's side lost the top of its shadow."""
+    _shadow_against_a_map_that_holds_everything(tmp_path, {"tree_small": [[96, 96, 20, 400]]}, "tree", least_m2=20)
+
+
+def test_a_very_tall_character_casts_its_whole_shadow_too(tmp_path: Path) -> None:
+    """Characters are drawn into the sun's map by a pass of their own (#1059's review, P3-2)."""
+    _shadow_against_a_map_that_holds_everything(tmp_path, {}, "player", least_m2=10)
