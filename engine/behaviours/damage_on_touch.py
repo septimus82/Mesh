@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 from engine.player_identity import targets_named
 
 from .base import Behaviour, ParamDef
+from .contact import touches
 from .registry import register_behaviour
-from .utils import touches
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from arcade import Sprite
