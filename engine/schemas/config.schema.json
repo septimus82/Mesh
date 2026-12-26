@@ -170,7 +170,9 @@
     },
     "lighting_shadows_mode": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "The lamps' shadows in 2D rooms: none, hard or direct. Any other word is reported when the game starts and means none; a room's settings.lighting_shadows_mode wins.",
+      "examples": ["none", "hard", "direct"]
     },
     "lighting_shadow_softness": {
       "type": "string",

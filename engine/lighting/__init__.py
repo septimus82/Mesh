@@ -117,6 +117,14 @@ _LIGHT_MODULE_CANDIDATES: tuple[str, ...] = (
     "arcade.future.light",
 )
 
+SHADOWS_MODES = ("none", "hard", "direct")  # what ``lighting_shadows_mode`` may say (a room's or the project's)
+
+
+def known_shadows_mode(mode: Any) -> str | None:
+    """``mode`` as one of ``SHADOWS_MODES`` (upper case and spaces around it are fine), or None for any other word."""
+    word = str(mode or "").strip().lower()
+    return word if word in SHADOWS_MODES else None
+
 
 def _dynamic_flicker_settings(handle: DynamicLightHandle) -> dict[str, Any]:
     """A carried light's flicker settings: its owner's (preset, strength...), else the older single values."""
@@ -344,9 +352,9 @@ class LightManager:
         Raises:
             ValueError: If mode is not a valid option.
         """
-        m = str(mode or "").strip().lower()
-        if m not in {"none", "hard", "direct"}:
-            raise ValueError(f"Invalid shadows_mode: {m}")
+        m = known_shadows_mode(mode)
+        if m is None:
+            raise ValueError(f"Invalid shadows_mode: {mode}")
         self.shadows_mode = m
         self._shadows_mode_overridden = True
         return self.shadows_mode
@@ -1069,7 +1077,12 @@ class LightManager:
         self.set_max_dynamic_lights(max_dynamic_lights)
         self.shadowcast_debug_enabled = os.environ.get("MESH_SHADOWCAST_DEBUG") == "1" or debug_shadows
         env_shadows = os.environ.get("MESH_SHADOWS_MODE")
-        self.shadows_mode = str(env_shadows or shadows_mode).strip().lower()
+        known = known_shadows_mode(env_shadows or shadows_mode)
+        if known is None:
+            logger.warning("[Mesh][Lighting] %s %r is not one of %s: no shadows",
+                           "MESH_SHADOWS_MODE" if env_shadows else "the project's lighting_shadows_mode",
+                           env_shadows or shadows_mode, ", ".join(SHADOWS_MODES))
+        self.shadows_mode = known or "none"
 
     def set_max_static_lights(self, value: int | None) -> None:
         if value is None or int(value) <= 0:

@@ -121,16 +121,25 @@ def configure_scene_lighting(window: Any, scene: dict[str, Any], settings: Any, 
         settings_block = scene.get("settings", {})
         settings_block = settings_block if isinstance(settings_block, dict) else {}
         cfg = getattr(window, "engine_config", None)
-        # A room without its own setting follows the project's: the previous room's must not carry over.
-        mode = settings_block.get("lighting_shadows_mode")
-        if mode is None and not os.environ.get("MESH_SHADOWS_MODE"):  # a developer's override stays
-            mode = getattr(cfg, "lighting_shadows_mode", None)
+        # A room without its own setting, or with a word that isn't one, follows the project's (or a developer's
+        # override): the previous room's must not carry over.
+        from engine.lighting import SHADOWS_MODES, known_shadows_mode  # noqa: PLC0415
+
+        word = settings_block.get("lighting_shadows_mode")
+        mode = known_shadows_mode(word)
+        if mode is None:
+            if word is not None:
+                _warn_once(f"{scene_path}: settings.lighting_shadows_mode {word!r} is not one of "
+                           f"{', '.join(SHADOWS_MODES)}: the room follows the project's", "Lighting")
+            project = os.environ.get("MESH_SHADOWS_MODE") or getattr(cfg, "lighting_shadows_mode", None)
+            if project is not None:  # (a word that isn't one was reported when the project's settings were applied)
+                mode = known_shadows_mode(project) or "none"
         if mode is not None:
             setter = getattr(lighting, "set_shadows_mode", None)
             if callable(setter):
-                setter(str(mode))
+                setter(mode)
             else:
-                lighting.shadows_mode = str(mode or "none").strip().lower()
+                lighting.shadows_mode = mode
         apply_shadow_look(lighting, settings_block, getattr(cfg, "lighting_shadow_softness", "sharp"))
     except Exception:  # noqa: BLE001  # REASON: scene lifecycle controller fallback isolation
         _log_swallow("SCEN-004", "engine/scene_lifecycle_controller.py pass-only blanket swallow")
@@ -234,10 +243,10 @@ def clear_music_warnings() -> None:
     _MUSIC_WARNED.clear()
 
 
-def _warn_once(message: str) -> None:
+def _warn_once(message: str, area: str = "Audio") -> None:
     if message not in _MUSIC_WARNED:
         _MUSIC_WARNED.add(message)
-        logger.warning("[Mesh][Audio] %s", message)
+        logger.warning("[Mesh][%s] %s", area, message)
 
 
 def _number(settings: dict[str, Any], key: str, default: float) -> float:
