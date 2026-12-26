@@ -639,7 +639,7 @@ class Dialogue(Behaviour):
         if not success:
             return False
         self._active = True
-        self._opened_by_itself = trigger == "auto"
+        self._opened_by_itself = trigger == "auto" and self.auto_start  # (not one a game's own code set waiting)
         if self._cut_by:
             self._pending_auto = False  # (it waited to open again; the player's E did it first)
         self._last_actor = actor_name

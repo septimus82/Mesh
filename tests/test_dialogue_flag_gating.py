@@ -180,14 +180,16 @@ def test_it_starts_again_from_its_beginning_and_by_its_flags_as_they_are_then() 
     assert window.said() == "So late?"
 
 
-@pytest.mark.parametrize("ending", ["closed", "cutscene", "sequence", "game", "answered", "talked to", "gone"])
+@pytest.mark.parametrize("ending", ["closed", "cutscene", "sequence", "game", "answered", "talked to", "set waiting", "gone"])
 def test_only_another_objects_talk_cutting_off_an_unanswered_one_brings_it_back(ending: str) -> None:
     window = TalkWindow()
-    elder = _talk(window, "Elder", dialogue=ASK, auto_start=ending != "talked to")
+    elder = _talk(window, "Elder", dialogue=ASK, auto_start=ending not in ("talked to", "set waiting"))
     guard = _talk(window, "Guard", ["Halt!"])
     talks = [elder, guard]
     if ending == "talked to":  # (E, or a game's own code: on_interact)
         elder.on_interact(window, PLAYER)
+    elif ending == "set waiting":  # (a game's own code, which has it wait for the box as an auto_start does)
+        elder._pending_auto = True
     _frame(window, *talks)
     _frame(window, *talks)
     assert window.said() == "Will you?"
