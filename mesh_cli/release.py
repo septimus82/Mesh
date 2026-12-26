@@ -344,7 +344,12 @@ def _handle_tag(args: argparse.Namespace) -> int:
     return 1
 
 
-_made_tags: dict[str, str] = {}  # (each tag a release command of this process made: its name, and the tag object's id)
+class _Run:
+    """What one release command made so far and has to put back unless it succeeds."""
+
+    def __init__(self, tags: dict[str, str] | None) -> None:
+        self.tags = tags if tags is not None else {}  # (each tag it made: its name, and the tag object's id)
+        self.undo: list[Callable[[], None]] = []
 
 
 def _git_answer(*args: str) -> str | None:
@@ -353,11 +358,10 @@ def _git_answer(*args: str) -> str | None:
     return result.stdout.strip() if result is not None and result.returncode == 0 else None
 
 
-def _make_local_tag(tag: dict[str, Any], message: str) -> bool:
+def _make_local_tag(run: _Run, tag: dict[str, Any], message: str) -> bool:
     """Make the release's tag ``tag["name"]`` and note that this run made it; what became of it goes into ``tag``. Noted
     too when git was stopped, or took too long, after it had made the tag."""
     name = str(tag["name"])
-    _made_tags.pop(name, None)  # (an earlier run's in this process: not this one's to take back)
     was_there = _git_tag_exists(name)
     status: str | None = None
     try:
@@ -367,15 +371,15 @@ def _make_local_tag(tag: dict[str, Any], message: str) -> bool:
         made = _git_answer("rev-parse", "-q", "--verify", f"refs/tags/{name}") if was_there is False else None
         if made and (status == "created" or _git_answer(
                 "for-each-ref", "--format=%(contents)", f"refs/tags/{name}") == message.strip()):
-            _made_tags[name] = made
+            run.tags[name] = made
     return status == "created"
 
 
-def _take_back_tag(tag: dict[str, Any]) -> None:
-    """Remove the tag ``tag["name"]`` if this run made it, it is still that one, and no remote has it; else say why it is
+def _take_back_tag(run: _Run, tag: dict[str, Any]) -> None:
+    """Remove the tag ``tag["name"]`` if ``run`` made it, it is still that one, and no remote has it; else say why it is
     left. (It would stop the next try, and mark a commit that was never released.)"""
     name = str(tag["name"])
-    made = _made_tags.get(name)
+    made = run.tags.get(name)
     if made is None:
         return
     left = None
@@ -396,33 +400,32 @@ def _take_back_tag(tag: dict[str, Any]) -> None:
         tag["reason"] = f"the release failed, but the tag is left: {left}"
         print(f"[Mesh][Release] The release did not finish, but its local tag {name} is left: {left}. To remove it here: "
               f"git tag -d {name}", file=sys.stderr)
-    del _made_tags[name]
+    del run.tags[name]
 
 
-def _undone_unless_it_succeeds(run: Callable[[argparse.Namespace, list[Callable[[], None]]], int]
-                               ) -> Callable[[argparse.Namespace], int]:
+def _undone_unless_it_succeeds(body: Callable[[argparse.Namespace, _Run], int]) -> Callable[[argparse.Namespace], int]:
     """Around the whole of a release command: however it ends, by failing, crashing or Ctrl+C, unless it returns 0 the
-    tags made during it are taken back, and whatever ``run`` put into its list is called."""
-    @functools.wraps(run)
+    tags made during it are taken back and its ``undo`` steps called. A command that runs another gives it its own
+    ``tags_made``: a tag made there is then its own to take back once the other has succeeded."""
+    @functools.wraps(body)
     def command(args: argparse.Namespace) -> int:
-        before = dict(_made_tags)
-        undo: list[Callable[[], None]] = []
+        run = _Run(getattr(args, "tags_made", None))
         code: int | None = None
         try:
-            code = run(args, undo)
+            code = body(args, run)
             return code
         finally:
             if code != 0:
-                for name in [name for name, made in _made_tags.items() if before.get(name) != made]:
-                    _take_back_tag({"name": name})
-                for step in undo:
+                for name in list(run.tags):
+                    _take_back_tag(run, {"name": name})
+                for step in run.undo:
                     step()
 
     return command
 
 
 @_undone_unless_it_succeeds
-def _handle_rc(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
+def _handle_rc(args: argparse.Namespace, run: _Run) -> int:
     from mesh_cli.bundle_verify import (
         DEFAULT_EXCLUDE_RULES,
         VerifyOptions,
@@ -540,7 +543,7 @@ def _handle_rc(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
                 )
             )
 
-    undo.append(_rollback_if_needed)
+    run.undo.append(_rollback_if_needed)
 
     def _emit_and_return(exit_code: int) -> int:
         _write_rc_reports(zip_path, report)
@@ -551,7 +554,7 @@ def _handle_rc(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
 
     def _fail_with_step(step: dict[str, Any]) -> int:
         report["steps"].append(step)
-        _take_back_tag(report["tag"])
+        _take_back_tag(run, report["tag"])
         _rollback_if_needed()
         return _emit_and_return(1)
 
@@ -627,7 +630,7 @@ def _handle_rc(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
         report["steps"].append(_rc_step("local-tag", ok=True, skipped=True, reason="git unavailable"))
     else:
         message = _default_tag_message(version, notes_text=notes_text)
-        if not _make_local_tag(report["tag"], message):
+        if not _make_local_tag(run, report["tag"], message):
             return _fail_with_step(_rc_step("local-tag", ok=False, reason=report["tag"]["reason"] or "tag failed"))
         report["steps"].append(
             _rc_step("local-tag", ok=True, artifacts={"name": tag_name})
@@ -734,7 +737,7 @@ def _handle_rc(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
 
 
 @_undone_unless_it_succeeds
-def _handle_promote(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
+def _handle_promote(args: argparse.Namespace, run: _Run) -> int:
     from mesh_cli.bundle_verify import (
         DEFAULT_EXCLUDE_RULES,
         VerifyOptions,
@@ -789,7 +792,7 @@ def _handle_promote(args: argparse.Namespace, undo: list[Callable[[], None]]) ->
     def _fail_with_step(step: dict[str, Any]) -> int:
         nonlocal output_touched
         report["steps"].append(step)
-        _take_back_tag(report["tag"])
+        _take_back_tag(run, report["tag"])
         if output_touched and out_zip_path.exists():
             try:
                 out_zip_path.unlink()
@@ -869,7 +872,7 @@ def _handle_promote(args: argparse.Namespace, undo: list[Callable[[], None]]) ->
             generate_release_notes(deterministic=True, since=notes_since, until="HEAD")
         )
         message = _default_tag_message(version, notes_text=notes_text)
-        if not _make_local_tag(report["tag"], message):
+        if not _make_local_tag(run, report["tag"], message):
             return _fail_with_step(_rc_step("local-tag", ok=False, reason=report["tag"]["reason"] or "tag failed"))
         report["steps"].append(_rc_step("local-tag", ok=True, artifacts={"name": tag_name}))
 
@@ -995,7 +998,7 @@ def _load_json_if_exists(path: Path) -> dict[str, Any] | None:
 
 
 @_undone_unless_it_succeeds
-def _handle_ship(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
+def _handle_ship(args: argparse.Namespace, run: _Run) -> int:
     from engine.content_integrity import (
         format_content_audit_text,
         has_required_content_roots,
@@ -1072,7 +1075,7 @@ def _handle_ship(args: argparse.Namespace, undo: list[Callable[[], None]]) -> in
                 _rc_step("rollback-version", ok=False, reason=f"{type(exc).__name__}: {exc}")
             )
 
-    undo.append(_rollback_if_needed)
+    run.undo.append(_rollback_if_needed)
 
     def _emit_and_return(exit_code: int) -> int:
         _write_ship_reports(out_dir, report)
@@ -1230,6 +1233,7 @@ def _handle_ship(args: argparse.Namespace, undo: list[Callable[[], None]]) -> in
         out=str(final_zip),
         promote_version=None,
         tag=do_tag,
+        tags_made=run.tags,
         notes_since=since,
         quiet=True,
         promote_json=False,
