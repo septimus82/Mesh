@@ -79,6 +79,28 @@ def test_a_wrong_setting_costs_the_room_only_that_setting_and_is_named(path: str
     assert loaded.body_scale == 1.5 and (path.startswith("structures") or len(loaded.structures) == 2), "all else stands"
 
 
+@pytest.mark.parametrize("name", ["warm, soft", "a, b, c", "x.color", "[0]", "3", "", " "])
+def test_an_unknown_key_of_any_name_is_set_aside_alone_and_refused_by_name(name: str, tmp_path: Any) -> None:
+    from mesh_net.scene_room import Unsupported, hd2d_world
+
+    for path in ("sun", "structures.1", "structures.1.show_when"):
+        raw = broken("structures.1.show_when", {"forbid_flags": ["burnt"]})
+        block: Any = raw
+        for part in path.split("."):
+            block = block[int(part)] if part.isdigit() else block[part]
+        block[name] = block["other"] = 1
+        loaded = load_hd2d(raw)
+        assert len(loaded.set_aside) == 2 and name in loaded.said_aside()
+        assert loaded.sun_intensity == 0.7 and loaded.structures[1].show_when == ((), ("burnt",)), "nothing else goes"
+        assert ops.hd2d_camera_of(room(raw))["pitch"] == 40.0
+        if path == "sun":
+            with pytest.raises(Unsupported, match="unknown keys"):
+                hd2d_world(room({**raw, "structures": []}), tmp_path)
+            with pytest.raises(ops.OpError, match="unknown keys"):
+                ops.set_hd2d_sun(room(raw), preset="noon")
+    assert load_hd2d({**GOOD, name: 1}).set_aside[0][0] == (name,)
+
+
 def test_a_good_room_loads_exactly_as_it_is_checked_and_only_an_object_is_a_room() -> None:
     assert load_hd2d(GOOD) == parse_hd2d(GOOD) and load_hd2d(GOOD).set_aside == ()
     with pytest.raises(Hd2dSettingsError, match="must be an object"):
@@ -90,8 +112,8 @@ def test_several_at_once_are_each_set_aside_and_named() -> None:
     raw["structures"][1]["scale"] = "big"
     raw["structures"][1]["cutaway"] = 1
     loaded = load_hd2d(raw)
-    assert {path for path, _why in loaded.set_aside} == {"camera.pitch", "sky", "fireflies", "motes",
-                                                          "structures[1].scale", "structures[1].cutaway"}
+    assert {at for at, _why in loaded.set_aside} == {("camera", "pitch"), ("sky",), ("fireflies",), ("motes",),
+                                                      ("structures", 1, "scale"), ("structures", 1, "cutaway")}
     assert len(loaded.structures) == 2 and loaded.camera.fov == 12.0
 
 

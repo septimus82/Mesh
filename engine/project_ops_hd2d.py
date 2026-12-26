@@ -725,9 +725,10 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
         if preset not in CAMERA_PRESETS:
             raise OpError(f"Camera preset must be one of {', '.join(CAMERA_PRESETS)} (got {preset!r}).")
         now.update(CAMERA_PRESETS[str(preset)])
-    chosen = {k for k, v in (("distance", view), ("pitch", pitch), ("fov", fov), ("height", height), ("bounds", bounded),
+    chosen = {("camera", k) for k, v in (("distance", view), ("pitch", pitch), ("fov", fov), ("height", height), ("bounds", bounded),
                              ("view_scale", view_scale)) if v is not _UNSET}
-    chosen |= {"camera", "distance", "pitch", "fov", "height"} if preset is not _UNSET else set()
+    if preset is not _UNSET:
+        chosen |= {("camera",), *(("camera", k) for k in ("distance", "pitch", "fov", "height"))}
     loaded = load_hd2d(hd2d)
     lost = loaded.lost_by(chosen, "camera")
     if lost:
@@ -744,7 +745,7 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
             now[key] = value
     if not 2.0 <= now["view"] <= 200.0:
         raise OpError(f"The camera's view must be 2 to 200 m (got {now['view']:g}).")
-    camera = {k: v for k, v in hd2d["camera"].items() if k not in loaded.aside_in("camera")
+    camera = {k: v for k, v in hd2d["camera"].items() if ("camera", k) not in loaded.aside_in("camera")
               } if isinstance(hd2d.get("camera"), dict) else {}
     camera.update(pitch=round(now["pitch"], 2), fov=round(now["fov"], 2), height=round(now["height"], 2),
                   ortho=bool(now["ortho"]),
@@ -811,8 +812,9 @@ def set_hd2d_sun(scene: Doc, *, preset: Any = _UNSET, azimuth: Any = _UNSET, ele
             raise OpError(f"Sun preset must be one of {', '.join(SUN_PRESETS)} (got {preset!r}).")
         now.update(SUN_PRESETS[str(preset)])
     turned = any(v is not _UNSET for v in (preset, azimuth, elevation))
-    chosen = {k for k, v in (("color", color), ("intensity", intensity), ("ambient", ambient), ("sky", sky))
-              if v is not _UNSET or preset is not _UNSET} | ({"sun", "direction"} if turned else set())
+    chosen = {at for at, v in ((("sun", "color"), color), (("sun", "intensity"), intensity), (("ambient",), ambient),
+                               (("sky",), sky)) if v is not _UNSET or preset is not _UNSET}
+    chosen |= {("sun",), ("sun", "direction")} if turned else set()
     lost = load_hd2d(hd2d).lost_by(chosen, "sun", "ambient", "sky")
     if lost:
         raise OpError(lost)
