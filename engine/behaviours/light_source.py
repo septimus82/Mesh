@@ -127,3 +127,7 @@ class LightSource(Behaviour):
                 shafts_noise_speed=float(self.config.get("shafts_noise_speed", 0.08)),
                 shafts_noise_amount=float(self.config.get("shafts_noise_amount", 0.15)),
             )
+
+    def on_destroy(self) -> None:
+        if self._light_handle is not None:
+            self.window.lighting.remove_dynamic_lights(self.entity)

@@ -543,6 +543,10 @@ class Dialogue(Behaviour):
         if self._ignore_interact_press_once:
             self._ignore_interact_press_once = False
 
+    def on_destroy(self) -> None:
+        """Its object left the room in the middle of its talk: the talk is over (nobody was left to close its box)."""
+        self._handle_dialogue_finished(reason="closed", actor_name=self._last_actor)
+
     def _waits_again(self) -> bool:
         """Whether this talk, its box lost, opens again once the box is free (#801, owner decision 2026-12-26): one that
         opened by itself and that another object's talk cut off before any answer. It starts from its beginning, by its
