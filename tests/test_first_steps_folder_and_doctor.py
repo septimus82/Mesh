@@ -173,6 +173,25 @@ def test_a_config_that_cant_be_read_is_an_error_with_file_and_place(mesh: Any, p
     assert code == 1 and out.startswith(f"[DOCTOR] {project / 'config.json'} can't be read: "), out
 
 
+def test_doctor_says_which_rooms_the_check_refuses(mesh: Any, project: Path) -> None:
+    """It said only "Quality gate failed": `mesh check` had to be run to see which rooms."""
+    room = project / "packs/core_regions/scenes/start.json"
+    scene = json.loads(room.read_text(encoding="utf-8"))
+    scene["entities"][0]["scale"] = 1.0  # (the value it has anyway: "not compact")
+    room.write_text(json.dumps(scene), encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 1 and "Summary: errors=2 warnings=0 checks=2" in out and "  - Quality gate failed." in out, out
+    assert f"  - Scene {room} is not compact. Run 'mesh tidy-scene' to fix.\n[DOCTOR]" in out, out
+
+
+def test_doctor_says_what_else_the_check_refuses(mesh: Any, project: Path) -> None:
+    config = json.loads((project / "config.json").read_text(encoding="utf-8"))
+    config["ui_theme"] = {"fonts": ["assets/fonts/none.ttf"]}
+    (project / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 1 and "assets/fonts/none.ttf' is missing from the project" in out, out
+
+
 def test_a_quest_and_a_room_a_person_writes_pass(mesh: Any, project: Path) -> None:
     """Mesh's own events need no line in events.json, and curly quotes (UTF-8, as the game reads it) are no error."""
     stage = {"id": "beat", "text": "The warden’s “errand”", "complete_on": {"type": "died"}}

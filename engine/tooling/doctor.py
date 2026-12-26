@@ -90,6 +90,7 @@ class DoctorRunner:
         runs.append(c_run)
         if c_run.exit_code != 0:
             issues.append(Issue(code="check", message="Quality gate failed. Fix reported issues and rerun.", severity="error"))
+            issues.extend(Issue(code="check", message=msg, severity="error") for msg in self._check_errors(c_run.output))
             suggested.append(f"mesh check --world {target_path}")
             return ToolResult.from_issues(
                 issues,
@@ -206,6 +207,15 @@ class DoctorRunner:
         except Exception as e:  # noqa: BLE001  # REASON: lock-audit failures should report a controlled doctor error instead of aborting the doctor run
             buf.write(f"[Mesh][Lock] ERROR: {e}\n")
             return ToolRun(name="lock", exit_code=1, output=buf.getvalue())
+
+    def _check_errors(self, output: str) -> list[str]:
+        """What `mesh check` found wrong, each in its first line (it says more itself)."""
+        found = self._extract_validate_all_findings(output)[0]
+        for line in output.splitlines():
+            for mark in ("[Mesh][Check] ERROR: ", "[ERR] "):
+                if mark in line:
+                    found.append(line.split(mark, 1)[1])
+        return [msg.splitlines()[0] for msg in found if msg.strip()]
 
     def _extract_validate_all_findings(self, output: str) -> tuple[list[str], list[str]]:
         errs: list[str] = []
