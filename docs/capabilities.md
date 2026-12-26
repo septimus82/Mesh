@@ -547,7 +547,11 @@ without a line here.
   `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
-- **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
+- **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`. The camera steps
+  `camera_focus` (cuts to an object) and `camera_pan` (to `x`, `y` in `duration` seconds) work in 2D and HD-2D rooms. An
+  HD-2D camera stays where the step put it, inside the room's camera bounds, until the next camera step or the end of
+  the cutscene, then glides back to the player; in a 2D room `CameraFollow` starts pulling it back at once. Limits: no
+  zoom or shake step; a save made in the middle loads with the camera on the player until the next camera step.
 - **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read. Its `bundle_manifest.json` names the engine's own git commit (`git_commit`) and the game's (`game_git_commit`): [versioning_and_provenance.md](versioning_and_provenance.md).
 - **Which Mesh is this** - one line with Mesh's version and git commit, Python, arcade, pyglet and the system (no path or
   name): `mesh --version`, the top of `mesh doctor` (`engine` in its `--json`), and the first line a game's or Studio's

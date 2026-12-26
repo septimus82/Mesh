@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from engine.logging_tools import get_logger
+from engine.physics_model import feet_y
 from engine.schema_validation import validate
 from engine.swallowed_exceptions import _log_swallow
 
@@ -34,6 +35,7 @@ class CutsceneController:
 
     def __init__(self, window: BehaviourWindow) -> None:
         self.window = window
+        self.hd2d: Any = None  # an HD-2D room's renderer, for its camera (the tick gives it each frame), or None
         self.cutscenes: dict[str, Cutscene] = {}
         self.active: Optional[Cutscene] = None
         self.step_index: int = -1
@@ -99,6 +101,7 @@ class CutsceneController:
         if cs is None:
             print(f"[Mesh][Cutscene] Unknown cutscene '{cutscene_id}'")
             return False
+        self._release_camera()  # (one that was playing gives the camera back)
         self.active = cs
         self.step_index = 0
         self.step_elapsed = 0.0
@@ -127,6 +130,7 @@ class CutsceneController:
         self.step_elapsed = step_elapsed
 
     def stop(self) -> None:
+        self._release_camera()
         self.active = None
         self.step_index = -1
         self.step_elapsed = 0.0
@@ -233,6 +237,8 @@ class CutsceneController:
         if sprite is None:
             return True
         self._set_camera_position(sprite.center_x, sprite.center_y)
+        if self.hd2d is not None:
+            self.hd2d.look = (sprite.center_x, feet_y(sprite), self.hd2d.elevation_of(sprite), sprite)
         return True
 
     def _step_camera_pan(self, data: dict[str, Any], dt: float) -> bool:
@@ -247,12 +253,18 @@ class CutsceneController:
             cx, cy = cam.get_camera_center()
             state["start_x"] = cx
             state["start_y"] = cy
+            if self.hd2d is not None:  # (from where its camera looks now to the floor at (x, y) nearest that level)
+                a = self.hd2d.looking_at()
+                state["path_3d"] = a, (dest_x, dest_y, self.hd2d.floor_px(dest_x, dest_y, a[2]))
         start_x = state.get("start_x", 0.0)
         start_y = state.get("start_y", 0.0)
         t = min(1.0, self.step_elapsed / duration)
         nx = start_x + (dest_x - start_x) * t
         ny = start_y + (dest_y - start_y) * t
         self._set_camera_position(nx, ny)
+        if self.hd2d is not None and "path_3d" in state:
+            a, b = state["path_3d"]
+            self.hd2d.look = (*(p + (q - p) * t for p, q in zip(a, b)), None)
         return t >= 1.0
 
     def _step_set_flag(self, data: dict[str, Any]) -> bool:
@@ -323,6 +335,12 @@ class CutsceneController:
         if ui is None:
             return True
         return not ui.is_dialogue_active(owner="cutscene")
+
+    def _release_camera(self) -> None:
+        """An HD-2D room's camera goes back to the character it follows. (It is its own, Hd2dRenderer.look: where a
+        camera step puts it, inside the room's camera bounds, it stays until the next one or the cutscene's end.)"""
+        if self.hd2d is not None:
+            self.hd2d.look = None
 
     def _set_camera_position(self, x: float, y: float) -> None:
         cam = self.window.camera_controller
