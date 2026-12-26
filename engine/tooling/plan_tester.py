@@ -456,18 +456,18 @@ class PlanTester:
 
                 # If plan modifies existing scenes, we should copy them.
                 # But inferring that is hard without parsing actions.
-                # Let's scan actions for "path", "into", "scene_path", "world_path"
+                # Let's scan actions for "path", "into", "scene_path", "world_path", and the room a door leads to
                 paths_to_copy = set()
                 for action in plan.actions:
-                    for key in ["path", "into", "scene_path", "world_path"]:
+                    for key in ["path", "into", "scene_path", "world_path", "target_scene"]:
                         val = action.args.get(key)
                         if val and isinstance(val, str):
                             p = self.root / val
-                            if p.exists() and p.is_file():
+                            if p.is_file() and p.resolve().is_relative_to(self.root.resolve()):
                                 paths_to_copy.add(p)
 
                 for p in paths_to_copy:
-                    rel = p.relative_to(self.root)
+                    rel = p.resolve().relative_to(self.root.resolve())
                     dest = sandbox_root / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy(p, dest)
