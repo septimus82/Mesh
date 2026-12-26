@@ -16,6 +16,7 @@ from engine.game import GameWindow
 from engine.game_runtime import input_dispatch
 from engine.input_controller import InputController
 from tests._typing import as_any
+from tests.test_session_reset_studio_real_window import studio as studio  # (a pytest fixture)
 
 KEY = optional_arcade.arcade.key
 real_window = pytest.mark.skipif(
@@ -94,3 +95,28 @@ def test_a_real_window_that_loses_focus_stops_the_player(village: Any, menu: boo
         window.switch_to()
         window.on_update(1 / 60)
     assert (player.center_x, player.center_y) == at
+
+
+@pytest.mark.integration
+@real_window
+@pytest.mark.parametrize("still_held", [True, False], ids=["while it moves", "once its key is up"])
+def test_a_person_clicking_away_ends_an_ais_move_and_it_is_told(studio: Any, still_held: bool) -> None:
+    """Found in #1058's review: the move was cut short and reported as done."""
+    window = studio.window
+    studio.play()
+    studio.ai.gameplay_control = True
+    started = studio.ai.debug_act({"action": "move", "direction": "right", "frames": 60 if still_held else 5})
+    for _ in range(6):
+        window.dispatch_event("on_update", 1 / 60)  # (Studio's, then the game's)
+    assert bool(window.input_controller.manager.get_keys_down()) is still_held
+    window.dispatch_event("on_deactivate")
+    for _ in range(6):
+        window.dispatch_event("on_update", 1 / 60)
+    result = studio.ai.debug_act_status(started["action_id"])
+    if still_held:
+        assert (result["ok"], result["status"], result["frames"]) == (False, "cancelled", 6)
+        assert "lost focus" in result["message"] and "6 of its 60 frames" in result["message"]
+    else:
+        assert (result["ok"], result["status"]) == (True, "done")
+    assert window.input_controller.manager.get_keys_down() == set()
+    studio.stop()
