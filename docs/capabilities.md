@@ -260,7 +260,8 @@ without a line here.
   items stay in the bag. The melee weapon bonus comes from the first filled slot of kind `weapon` (`weapon`,
   `weapon_1`, ...). A save missing a slot loads it empty; slots a save holds that the config lacks are kept in the save
   but inert (no bonus, not shown; `unequip <slot>` clears them). Equipment is part of game state. Limits: no per-slot
-  item rules beyond tags, no stats system; the character panel needs about 240 + 20 px per slot of window height, and
+  item rules beyond tags, no stats system. In the bag E puts the chosen item on, and takes it off when it is worn (marked `[E]`;
+  with a spare copy and a free slot the second goes on first, then all come off). The character panel needs about 240 + 20 px per slot of window height, and
   a shorter window cuts its bottom (the last slots and the close hint).
 - **Equipment layers** - item field `layers` (`items.json`): `{"<body sheet>": "<layer sheet>"}`, keyed by the `sheet`
   path exactly as the player's `Animator` clip names it. While equipped, the layer sheet's frame (same grid, read

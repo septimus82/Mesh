@@ -265,11 +265,12 @@ class InventoryOverlay(UIElement):
             self.selected_index = max(0, len(new_items) - 1)
 
     def _equip_selected_item(self, items: list[tuple[str, int]]) -> None:
-        """Attempt to equip the selected item if it's equippable."""
+        """Equip the selected item if it's equippable, or take it off when it is worn. A second copy (a ring for each
+        hand) is put on first, while there is a slot for it; then all of them come off."""
         if not items or self.selected_index >= len(items):
             return
 
-        item_id, _ = items[self.selected_index]
+        item_id, amount = items[self.selected_index]
         db = load_item_database()
         definition = db.get(item_id)
 
@@ -290,11 +291,23 @@ class InventoryOverlay(UIElement):
         if gs is None:
             return
 
-        result = gs.equip_item(item_id)
+        def worn() -> list[str]:
+            equipment = gs.get_equipment()
+            return [slot for slot in gs.equipment_slots() if equipment.get(slot) == item_id]
+
+        before = worn()
+        result = {"ok": False} if before and amount <= len(before) else gs.equip_item(item_id)
         hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud else None
 
-        if result.get("ok"):
+        if before and len(worn()) <= len(before):  # (worn, and no other copy went on)
+            for slot in worn():
+                gs.unequip(slot)
+            if hasattr(self.window, "audio"):
+                self.window.audio.play_sound("assets/sounds/ui_click.wav")
+            if callable(enqueue):
+                enqueue(f"Took off {definition.name}", seconds=2.0)
+        elif result.get("ok"):
             slot = result.get("slot", "?")
             if hasattr(self.window, "audio"):
                 self.window.audio.play_sound("assets/sounds/ui_click.wav")
@@ -325,7 +338,7 @@ class InventoryOverlay(UIElement):
         fit = max(1, int((height - BAG_TOP - BAG_BOTTOM) // BAG_LINE) - 3)
         first = max(0, min(self.selected_index - fit // 2, len(items) - fit))
         some = f" ({first + 1}-{first + fit} of {len(items)})" if len(items) > fit else ""
-        lines = [f"Inventory{some}", "Enter: Use  E: Equip"]
+        lines = [f"Inventory{some}", "Enter: Use  E: Equip / take off  [E]: worn"]
 
         if not items:
             lines.append("<empty>")

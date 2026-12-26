@@ -105,9 +105,10 @@ def test_the_bag_has_a_line_for_each_item_and_leaves_the_health_bar_free(window:
     bag, boxes = _open_bag(window, monkeypatch)
     text = bag._text
     lines = text.text.split("\n")
-    assert [line.strip(" ➤") for line in lines] == ["Inventory", "Enter: Use  E: Equip", "Healing Potion x3", "Rusty Sword x1"]
+    assert [line.strip(" ➤") for line in lines] == ["Inventory", "Enter: Use  E: Equip / take off  [E]: worn",
+                                                       "Healing Potion x3", "Rusty Sword x1"]
     assert text.content_height >= 4 * 18, "drawn one under the other, not in one line"
-    assert text.content_width < 250
+    assert text.content_width < 350
     left, bottom, right, top = boxes[-1]
     assert left <= text.x and text.x + text.content_width <= right and bottom <= text.y - text.content_height, "in its box"
     assert top < window.player_hud.drawn["hp"][2] - 20, "below the health and experience bars"
@@ -155,3 +156,35 @@ def test_the_inspectors_lines_end_at_the_windows_right_edge(window: Any) -> None
         assert text.x > 0 and text.x + text.content_width <= window.width - 10
     finally:
         window.inspector_overlay.set_visible(False)
+
+
+def test_e_in_the_bag_takes_a_worn_item_off_again(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    keys, gs = optional_arcade.arcade.key, window.game_state_controller
+    _give(window, healing_potion=1, rusty_sword=1)
+    bare = gs.get_player_stats()["attack"]
+    bag, _boxes = _open_bag(window, monkeypatch)
+    _press(window, keys.DOWN)
+    assert "E: Equip / take off" in bag._text.text, "the bag says how"
+    _press(window, keys.E)
+    assert gs.get_equipment()["weapon"] == "rusty_sword" and "Rusty Sword x1 [E]" in bag._text.text
+    assert gs.get_player_stats()["attack"] > bare
+    _press(window, keys.E)
+    assert gs.get_equipment()["weapon"] is None and "[E]" not in bag._text.text.split("worn", 1)[1]
+    assert gs.get_player_stats()["attack"] == bare
+    assert "Took off Rusty Sword" in window.player_hud.active_toasts()
+    assert bag.visible and bag.selected_index == 1, "the bag stays open at the item, which is still in it"
+    _press(window, keys.E)
+    assert gs.get_equipment()["weapon"] == "rusty_sword", "and on again"
+
+
+def test_two_rings_go_on_one_by_one_and_come_off_together(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    gs = window.game_state_controller
+    monkeypatch.setattr(window.engine_config, "equipment_slots", ["weapon", "accessory_1", "accessory_2"])
+    _give(window, ring=2)
+    bag, _boxes = _open_bag(window, monkeypatch)
+    seen = []
+    for _ in range(4):
+        _press(window, optional_arcade.arcade.key.E)
+        equipment = gs.get_equipment()
+        seen.append((equipment["accessory_1"], equipment["accessory_2"]))
+    assert seen == [("ring", None), ("ring", "ring"), (None, None), ("ring", None)]
