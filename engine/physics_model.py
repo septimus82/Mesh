@@ -41,6 +41,7 @@ import math
 from dataclasses import dataclass
 from typing import Any, List, Optional, Protocol, Sequence, Tuple
 
+from engine.geometry_tools import sanitize_poly
 from engine.swallowed_exceptions import _log_swallow
 
 
@@ -646,9 +647,28 @@ def collider_box(sprite: Any) -> Aabb | None:
     return Aabb(cx + ox, cy + oy, w, h)
 
 
+def collider_poly(sprite: Any) -> Aabb | None:
+    """The box round an entity's ``collision_poly`` (px from its centre, scaled and turned with it), as arcade's hit box
+    has it: walls are boxes here, only a touch goes by the polygon itself."""
+    data = getattr(sprite, "mesh_entity_data", None)
+    raw = data.get("collision_poly") if isinstance(data, dict) else None
+    points = sanitize_poly(raw) if isinstance(raw, list) else []
+    if not points:
+        return None
+    scale = getattr(sprite, "scale", data.get("scale", 1.0))
+    sx, sy = scale if isinstance(scale, tuple) else (as_float(scale, 1.0),) * 2
+    turn = math.radians(as_float(getattr(sprite, "angle", data.get("rotation", 0.0)), 0.0))
+    c, s = math.cos(turn), math.sin(turn)  # (clockwise)
+    xs = [x * sx * c + y * sy * s for x, y in points]
+    ys = [y * sy * c - x * sx * s for x, y in points]
+    return Aabb(as_float(getattr(sprite, "center_x", 0.0), 0.0) + (min(xs) + max(xs)) / 2,
+                as_float(getattr(sprite, "center_y", 0.0), 0.0) + (min(ys) + max(ys)) / 2,
+                max(xs) - min(xs), max(ys) - min(ys))
+
+
 def collider_shape(sprite: Any) -> Aabb | Circle | None:
-    """The shape a ``components.collider`` gives a sprite, or None to use its whole picture."""
-    return collider_circle(sprite) or collider_box(sprite)
+    """The shape a ``components.collider``, else a ``collision_poly``, gives a sprite, or None to use its whole picture."""
+    return collider_circle(sprite) or collider_box(sprite) or collider_poly(sprite)
 
 
 def entity_shape(sprite: Any) -> Aabb | Circle:
