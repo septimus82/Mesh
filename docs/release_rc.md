@@ -24,7 +24,8 @@ Options:
 1. Determine RC version (`--version` or `get_tool_version()`).
    - With `--bump`, computes the next semver and (by default) writes it before continuing.
 2. Generate deterministic release notes (`release_notes.txt/json` in RC workdir).
-3. Try local annotated tag `v<version>` (skipped when git is unavailable).
+3. Try local annotated tag `v<version>` (skipped when git is unavailable). If a later step fails, or you stop it, RC
+   removes the tag again.
 4. Build release bundle via existing `release bundle` pipeline (seeded, deterministic timestamp in RC mode).
 5. Run strict post-build `bundle verify`.
 6. Write unified RC reports next to the target ZIP:
@@ -63,7 +64,7 @@ The RC report includes:
 
 - selected version/seed/campaign and normalized args
 - per-step results (`ok`, `skipped`, `reason`, `artifacts`)
-- tag status (`created`, `skipped`, `existing`, `failed`)
+- tag status (`created`, `skipped`, `existing`, `failed`, `removed`)
 - bundle verification summary (`file_count`, `verified_count`, `verifiable_files`, `sealed_manifest_verified`)
 - deterministic provenance block
 

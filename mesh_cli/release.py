@@ -342,6 +342,18 @@ def _handle_tag(args: argparse.Namespace) -> int:
     return 1
 
 
+def _withdraw_local_tag(report: dict[str, Any], tag: dict[str, Any]) -> None:
+    """A release that fails takes back the tag it made, and no other: it would stop the next try, and mark a commit that
+    was never released."""
+    if tag.get("status") != "created":
+        return
+    removed = _git_run(["tag", "-d", str(tag["name"])])
+    if removed is not None and removed.returncode == 0:
+        tag["status"], tag["reason"] = "removed", "the release failed"
+    else:
+        report["steps"].append(_rc_step("remove-tag", ok=False, reason=f"still there: git tag -d {tag['name']}"))
+
+
 def _handle_rc(args: argparse.Namespace) -> int:
     from mesh_cli.bundle_verify import (
         DEFAULT_EXCLUDE_RULES,
@@ -442,6 +454,7 @@ def _handle_rc(args: argparse.Namespace) -> int:
 
     def _rollback_if_needed() -> None:
         nonlocal rollback_applied
+        _withdraw_local_tag(report, report["tag"])
         if not version_written:
             return
         if no_rollback:
@@ -576,7 +589,11 @@ def _handle_rc(args: argparse.Namespace) -> int:
         notes_until="HEAD",
         deterministic_timestamp=_RC_DETERMINISTIC_TIMESTAMP,
     )
-    bundle_rc = release_bundle.handle(bundle_args)
+    try:
+        bundle_rc = release_bundle.handle(bundle_args)
+    except BaseException:  # (Ctrl+C too, in the minutes a bundle takes)
+        _rollback_if_needed()
+        raise
     if bundle_rc != 0 or not zip_path.exists():
         return _fail_with_step(
             _rc_step(
@@ -708,6 +725,7 @@ def _handle_promote(args: argparse.Namespace) -> int:
     def _fail_with_step(step: dict[str, Any]) -> int:
         nonlocal output_touched
         report["steps"].append(step)
+        _withdraw_local_tag(report, report["tag"])
         if output_touched and out_zip_path.exists():
             try:
                 out_zip_path.unlink()
@@ -963,6 +981,7 @@ def _handle_ship(args: argparse.Namespace) -> int:
 
     version_snapshot: dict[Path, bytes] = {}
     rollback_attempted = False
+    promote_payload: dict[str, Any] | None = None
 
     if bump_kind is not None and not dry_run:
         try:
@@ -1007,6 +1026,8 @@ def _handle_ship(args: argparse.Namespace) -> int:
             except OSError:
                 _log_swallow("RELS-009", "cleanup failed final")
                 pass
+        if promote_payload is not None and isinstance(promote_payload.get("tag"), dict):
+            _withdraw_local_tag(report, promote_payload["tag"])  # (promote made it, and succeeded)
         _rollback_if_needed()
         return _emit_and_return(1)
 
