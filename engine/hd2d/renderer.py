@@ -1606,7 +1606,9 @@ class Hd2dRenderer:
             if sprite is not None:
                 body = self._body(sprite)
             elif look is not None and look[3] is not None:
-                body = body_corners(*(v / PIXELS_PER_METRE for v in (*at, *look[3])), self.camera)
+                (x, y, z), (width, height) = at, look[3]
+                body = body_corners(x / PIXELS_PER_METRE, y / PIXELS_PER_METRE, z / PIXELS_PER_METRE,
+                                    width / PIXELS_PER_METRE, height / PIXELS_PER_METRE, self.camera)
             ground = self.settings.ground
             floor = ground.elevation / PIXELS_PER_METRE if ground is not None else goal[2] - cam.height
             x0, y0, x1, y1 = (v / PIXELS_PER_METRE for v in cam.bounds)

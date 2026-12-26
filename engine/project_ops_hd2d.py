@@ -725,7 +725,7 @@ def set_hd2d_camera(scene: Doc, *, preset: Any = _UNSET, view: Any = _UNSET, pit
         if preset not in CAMERA_PRESETS:
             raise OpError(f"Camera preset must be one of {', '.join(CAMERA_PRESETS)} (got {preset!r}).")
         now.update(CAMERA_PRESETS[str(preset)])
-    chosen = {("camera", k) for k, v in (("distance", view), ("pitch", pitch), ("fov", fov), ("height", height), ("bounds", bounded),
+    chosen: set[tuple[str, ...]] = {("camera", k) for k, v in (("distance", view), ("pitch", pitch), ("fov", fov), ("height", height), ("bounds", bounded),
                              ("view_scale", view_scale)) if v is not _UNSET}
     if preset is not _UNSET:
         chosen |= {("camera",), *(("camera", k) for k in ("distance", "pitch", "fov", "height"))}
@@ -812,7 +812,7 @@ def set_hd2d_sun(scene: Doc, *, preset: Any = _UNSET, azimuth: Any = _UNSET, ele
             raise OpError(f"Sun preset must be one of {', '.join(SUN_PRESETS)} (got {preset!r}).")
         now.update(SUN_PRESETS[str(preset)])
     turned = any(v is not _UNSET for v in (preset, azimuth, elevation))
-    chosen = {at for at, v in ((("sun", "color"), color), (("sun", "intensity"), intensity), (("ambient",), ambient),
+    chosen: set[tuple[str, ...]] = {at for at, v in ((("sun", "color"), color), (("sun", "intensity"), intensity), (("ambient",), ambient),
                                (("sky",), sky)) if v is not _UNSET or preset is not _UNSET}
     chosen |= {("sun",), ("sun", "direction")} if turned else set()
     lost = load_hd2d(hd2d).lost_by(chosen, "sun", "ambient", "sky")
