@@ -895,9 +895,8 @@ def _write_journal(output_dir: Path, token: str) -> None:
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
+    finally:
+        tmp.unlink(missing_ok=True)  # (gone already when it was renamed)
 
 
 def _tidy_journal(output_dir: Path) -> None:

@@ -589,11 +589,12 @@ def _handle_rc(args: argparse.Namespace) -> int:
         notes_until="HEAD",
         deterministic_timestamp=_RC_DETERMINISTIC_TIMESTAMP,
     )
+    bundle_rc: int | None = None
     try:
         bundle_rc = release_bundle.handle(bundle_args)
-    except BaseException:  # (Ctrl+C too, in the minutes a bundle takes)
-        _rollback_if_needed()
-        raise
+    finally:
+        if bundle_rc is None:  # (a crash, or Ctrl+C in the minutes a bundle takes)
+            _rollback_if_needed()
     if bundle_rc != 0 or not zip_path.exists():
         return _fail_with_step(
             _rc_step(
