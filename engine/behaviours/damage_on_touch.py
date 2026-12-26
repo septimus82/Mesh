@@ -17,13 +17,19 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from engine.behaviour_window import BehaviourWindow
 
 
+_NAME_DOC = (
+    "Name of the sprite that should receive damage; "
+    "\"player\" (any case, also the default) means whoever is the player, whatever it is named"
+)
+
+
 @register_behaviour(
     "DamageOnTouch",
     description="Emits a damage event when colliding with the target sprite.",
     config_fields=[
         {
             "name": "target_name",
-            "description": "Name of the sprite that should receive damage; \"player\" (any case, also the default) means whoever is the player, whatever it is named",
+            "description": _NAME_DOC,
             "type": "string",
             "default": "player",
         },
@@ -57,7 +63,7 @@ class DamageOnTouch(Behaviour):
     """Generic contact-damage behaviour."""
 
     PARAM_DEFS = {
-        "target_name": ParamDef(str, default="player", description="Name of the sprite that should receive damage; \"player\" (any case, also the default) means whoever is the player, whatever it is named"),
+        "target_name": ParamDef(str, default="player", description=_NAME_DOC),
         "damage": ParamDef(float, default=1.0, description="Damage value applied on contact"),
         "cooldown": ParamDef(
             float,

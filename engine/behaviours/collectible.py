@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from engine.player_identity import targets_named
-
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -15,6 +13,12 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from engine.behaviour_window import BehaviourWindow
 import engine.optional_arcade as optional_arcade
 from engine.hd2d.world import same_level
+from engine.player_identity import targets_named
+
+_NAME_DOC = (
+    "Name of the sprite allowed to pick this up; "
+    "\"player\" (any case, also the default) means whoever is the player, whatever it is named"
+)
 
 
 @register_behaviour(
@@ -23,7 +27,7 @@ from engine.hd2d.world import same_level
     config_fields=[
         {
             "name": "collect_by_name",
-            "description": "Name of the sprite allowed to pick this up; \"player\" (any case, also the default) means whoever is the player, whatever it is named",
+            "description": _NAME_DOC,
             "type": "string",
             "default": "player",
         },
@@ -39,7 +43,7 @@ class Collectible(Behaviour):
     """Generic collectible behaviour."""
 
     PARAM_DEFS = {
-        "collect_by_name": ParamDef(str, default="player", description="Name of the sprite allowed to pick this up; \"player\" (any case, also the default) means whoever is the player, whatever it is named"),
+        "collect_by_name": ParamDef(str, default="player", description=_NAME_DOC),
         "auto_remove": ParamDef(bool, default=True, description="Whether to remove the sprite after collection"),
     }
 
