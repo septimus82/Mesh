@@ -424,6 +424,7 @@ Runs dialogue scripts with branching choices.
 | auto_advance | Advance to next node automatically (no choices) | bool | False |
 | dialogue_id | Optional identifier for this dialogue | string | - |
 | enabled | Whether the dialogue runner is active | bool | True |
+| show_box | Show the lines and choices in the engine's dialogue box (off: the game's own code shows them) | bool | False |
 
 Example configuration snippet:
 ```json

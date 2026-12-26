@@ -332,11 +332,12 @@ without a line here.
   them; Studio's inspector has no fields for them yet. **To show a conversation, use `Dialogue`**: it opens when the
   player talks to the object, on an event (`start_event`) or as the room loads (`auto_start`). In a cutscene, give the
   `start_dialogue` step its own `lines` and add `wait_dialogue_end`.
-- **Dialogue as events only** - `DialogueRunner` steps through a script and emits events (`dialogue_started`,
-  `dialogue_node`, `dialogue_choice`, `dialogue_completed`, and those a node names). **Nothing in the engine draws it**: the dialogue box stays
-  closed, and the player can't advance it or choose. That is also what a cutscene's `start_dialogue` with a `target` or
-  `dialogue_id`, and `ActionListRunner`'s `start_dialogue`, start. It is for a game whose own code shows the text and calls
-  `advance()` and `choose()`.
+- **Dialogue as events** - `DialogueRunner` steps through a script and emits events (`dialogue_started`,
+  `dialogue_node`, `dialogue_choice`, `dialogue_completed`, and those a node names). A cutscene's `start_dialogue` with
+  a `target` or `dialogue_id`, and `ActionListRunner`'s `start_dialogue`, start one. With `show_box: true` its lines and
+  choices are shown in the dialogue box and the player steps and answers them with the keys (the sample episodes do
+  this). **Without it nothing in the engine draws it** and the player can't answer: that is for a game whose own code
+  shows the text and calls `advance()` and `choose()`.
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
   [interaction_debugger.md](interaction_debugger.md). Two things in reach at once (a bed and the chest at its foot):
   action `interact_next` (R, gamepad RB, rebindable in `input_bindings`) moves E to the next one, best first, round
