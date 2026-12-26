@@ -82,6 +82,20 @@ def test_add_behaviour_uses_registry_defaults_and_rejects_bad_requests() -> None
     assert "Health" not in ops.find_entity(scene, "start_player").get("behaviour_config", {})
 
 
+def test_an_attack_or_a_hazard_starts_with_damage_a_new_player_feels_but_never_the_players_own() -> None:
+    scene, spikes = ops.place_blank(_scene(), "start", "Spikes", 300, 200)
+    want = {"Combat": {"damage": 5.0}, "Shooter": {"damage": 5.0}, "Projectile": {"damage": 5.0},
+            "DamageOnTouch": {"damage": 5.0, "cooldown": 1.0}}
+    for name, values in want.items():
+        added = ops.find_entity(ops.add_behaviour(scene, spikes, name), spikes)["behaviour_config"][name]
+        assert {key: added[key] for key in values} == values, name
+        defaults = {f["name"]: f["default"] for f in next(b for b in ops.behaviour_catalog() if b["name"] == name)["fields"]}
+        assert defaults["damage"] == 1.0, "the behaviour's own default, for a room that leaves it out, is as it was"
+        assert {k: v for k, v in added.items() if k not in values} == {k: v for k, v in defaults.items() if k not in values}
+    player = ops.find_entity(ops.add_behaviour(scene, "start_player", "Combat"), "start_player")
+    assert "damage" not in player["behaviour_config"]["Combat"]  # (its stats' attack)
+
+
 def test_set_behaviour_param_coerces_and_validates() -> None:
     scene = ops.add_behaviour(_scene(), "start_player", "Health")
     numeric = next(f for f in ops.behaviour_catalog() if f["name"] == "Health")["fields"]

@@ -202,3 +202,41 @@ def test_a_warning_for_a_character_that_attacks_the_player_but_cant_be_hit_back(
     assert warned()
     _click(studio, "The player can hit it: Off")
     assert not warned()
+
+
+def _health_beside_the_guide(studio: Any, dx: float, seconds: list[float]) -> list[float]:
+    """F4 with the player ``dx`` px from the Guide, doing nothing: the player's health at each of ``seconds``."""
+    studio.play()
+    window = studio.window
+    try:
+        sprites = {s.mesh_name: s for s in window.scene_controller.all_sprites}
+        player, guide = sprites["Player"], sprites["Guide"]
+        health = next(b for b in player.mesh_behaviours_runtime if type(b).__name__ == "Health")
+        assert health.hp == 30
+        player.center_x, player.center_y = guide.center_x + dx, guide.center_y
+        seen, frame = [], 0
+        for until in seconds:
+            while frame < until * 60:
+                window.dispatch_event("on_update", 1 / 60)
+                frame += 1
+            seen.append(health.hp)
+        return seen
+    finally:
+        studio.stop()
+
+
+@pytest.mark.parametrize("behaviours", [("Combat", "EnemyAI"), ("EnemyAI", "Combat"), ("Shooter", "RangedEnemyAI")])
+def test_an_enemy_made_in_studio_with_nothing_set_hurts_a_new_projects_player(studio: Any, behaviours: tuple[str, ...]) -> None:
+    studio.select(_guide(studio)["id"])
+    for name in ("Health", *behaviours):
+        _add(studio, name)
+    after = _health_beside_the_guide(studio, 40 if "Combat" in behaviours else 150, [3.0])[0]
+    assert 0 < after < 30, "it hurts, and three seconds are no defeat"
+
+
+def test_a_hazard_made_in_studio_with_nothing_set_hurts_but_not_all_at_once(studio: Any) -> None:
+    studio.select(_guide(studio)["id"])
+    _add(studio, "DamageOnTouch")
+    first, second, third = _health_beside_the_guide(studio, 0, [0.5, 1.5, 2.5])
+    assert 30 > first > second > third > 0, (first, second, third)
+    assert first == 27, "one hit in the first half second: 5 less the player's defence of 2"

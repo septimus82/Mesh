@@ -366,9 +366,18 @@ DERIVED_WHEN_UNSET: dict[str, frozenset[str]] = {"Health": frozenset({"hp", "max
                                                  "ParticleEmitter": frozenset({"angle_deg"})}
 
 
+# What an attack or a hazard starts with when it is added to anything but the player (whose own attack follows its
+# stats): the behaviours' defaults do nothing to a new game's player (1 damage less its defence of 2), or with a bit
+# more all at once ("Hurts on touch" hits on every frame). Written into the object, and the defaults stay as they are:
+# a room that leaves them unset plays as it always did.
+_START_VALUES: dict[str, Doc] = {"Combat": {"damage": 5.0}, "Shooter": {"damage": 5.0}, "Projectile": {"damage": 5.0},
+                                 "DamageOnTouch": {"damage": 5.0, "cooldown": 1.0}}
+
+
 def add_behaviour(scene: Doc, entity_id: str, behaviour: str) -> Doc:
     """Give an object a behaviour (see list_behaviours), with that behaviour's default settings (but none of
-    DERIVED_WHEN_UNSET's: those stay unset until the creator sets them)."""
+    DERIVED_WHEN_UNSET's: those stay unset until the creator sets them), and an attack or a hazard with a damage that
+    a new game's player feels (_START_VALUES; not the player's own)."""
     fields = _fields(behaviour)
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
@@ -377,6 +386,8 @@ def add_behaviour(scene: Doc, entity_id: str, behaviour: str) -> Doc:
     entity.setdefault("behaviours", []).append(behaviour)
     config = entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})
     derived = DERIVED_WHEN_UNSET.get(behaviour, frozenset())
+    if not is_player_payload(entity):
+        config.update({k: v for k, v in _START_VALUES.get(behaviour, {}).items() if k not in config})
     for name, spec in fields.items():
         if name not in config and name not in derived and spec.get("default") is not None:
             config[name] = copy.deepcopy(spec["default"])

@@ -225,7 +225,9 @@ without a line here.
   Who an attack can hurt goes by tag too: `Combat` hits what has its `target_tag` (default `enemy`). Studio's "Enemy: ..." behaviours give a
   person that tag, and **Behaviours** > "The player can hit it: On/Off" (on an object that has health) sets it by hand (only the tag:
   what the object does stays; not shown in a project whose player's attacks look for another tag); `add_behaviour` as a room edit
-  doesn't: set the tag with `set_entity_fields`.
+  doesn't: set the tag with `set_entity_fields`. An attack or a hazard added in Studio or as a room edit (`Combat`, `Shooter`,
+  `Projectile`, `DamageOnTouch`) to anything but the player starts with damage 5, more than a new player's defence (2, taken off each
+  hit), and `DamageOnTouch` with 1 s between hits; written in a room by hand and left out, they are 1 and 0 (every frame).
 - **Telegraphed melee (prototype C1)** - on fixed 20 Hz combat ticks (engine.combat_phases). The player's `AutoAttack`:
   Space engages the nearest enemy in front (pressed again: cancels), swings every `swing_interval` while it is in
   `reach`, at most one approach step (no chasing); Heavy Strike (F) on a cooldown; Guard (Left Shift, held) cuts damage
