@@ -840,3 +840,33 @@ def test_a_player_boxed_in_by_what_they_touch_is_not_moved_through_it(w: int, h:
     hero = small_hero(w, h)
     assert world.unstick(hero, west[1] + east[1]) == "none"
     assert (hero.center_x, hero.center_y) == (5.0 * P, 2.0 * P)
+
+
+@pytest.mark.parametrize(("w", "h"), FEET_BOXES)
+@pytest.mark.parametrize("turn", [30.0, 45.0, 160.0])
+def test_a_player_exactly_against_a_turned_wall_can_walk_away_or_along_it_but_not_into_it(w: int, h: int, turn: float) -> None:
+    from engine.hd2d.world import Wall, _swept_hits
+
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    fence = Wall("f", (-9.0, -9.0, 0.0), (9.0, 9.0, 4.0), (3.0, 2.0, 2.0, 0.01, c, s))  # 4 m long, 2 cm thick
+    hw, hh = w / 2 / P, h / 2 / P
+    away = 0.01 + hw * abs(s) + hh * abs(c)  # (the feet box's centre when it touches the long face)
+    for side in (1.0, -1.0):
+        nx, ny = -s * side, c * side
+        x, y = 3.0 + nx * away, 2.0 + ny * away
+        assert not _swept_hits(fence, x, y, x + nx, y + ny, hw, hh), "straight away"
+        assert not _swept_hits(fence, x, y, x + c, y + s, hw, hh) and not _swept_hits(fence, x, y, x - c, y - s, hw, hh)
+        assert _swept_hits(fence, x, y, x - nx * 0.001, y - ny * 0.001, hw, hh), "a millimetre into it"
+
+
+@pytest.mark.parametrize(("w", "h"), FEET_BOXES)
+def test_a_gap_a_millimetre_narrower_than_the_feet_is_no_way_out(w: int, h: int) -> None:
+    """A 2 cm wall between two samples of the walk with a gap in it: as wide as the feet it lets them by, 1 mm less not."""
+    hw, hh = w / 2 / P, h / 2 / P
+    start, end = (5.0, 1.0, 0.0), (2.4, 1.0, 0.0)
+
+    def gap(half: float) -> World:
+        return level(BIG, walls=((4.0, 2.981, 3.001, -1.0, 1.0 - half), (4.0, 2.981, 3.001, 1.0 + half, 6.0)))
+
+    assert gap(hh)._walk_clear(start, end, hw, hh, []) is True
+    assert gap(hh - 0.0005)._walk_clear(start, end, hw, hh, []) is False

@@ -104,7 +104,8 @@ def body_sizes(scale: float) -> tuple[float, float, float]:
 
 DIGEST_VERSION = 1  # World.collision_digest's solver version: bump on any change to how support, collision or water
 # are decided, here or in what it asks (engine.hd2d.river's RiverIndex, engine.water's outlines, engine.hd2d.terrain's
-# surface_at). Every constant above but _BUCKET (which changes no outcome) is in the digest itself
+# surface_at). The constants above are in the digest itself, but for _BUCKET (which changes no outcome) and the four that
+# only a rescue reads, never a step (RESEAT_REACH, TOUCH, RESCUE_REACH, OPEN_CELLS: reseat, unstick)
 
 
 @dataclass(frozen=True)
