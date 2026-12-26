@@ -129,5 +129,5 @@ class LightSource(Behaviour):
             )
 
     def on_destroy(self) -> None:
-        if self._light_handle is not None:
+        if self.window.lighting is not None:  # (also when it got no light: one made for it before may have taken the last place)
             self.window.lighting.remove_dynamic_lights(self.entity)

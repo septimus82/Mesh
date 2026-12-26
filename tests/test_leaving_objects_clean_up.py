@@ -109,6 +109,47 @@ def test_a_silent_one_leaves_another_speakers_box_open_and_ends_nothing(arena: A
     assert window.is_dialogue_active(owner="dialogue::npc") and ended == []
 
 
+@pytest.mark.parametrize("next_line", ["b", None], ids=["with a next line", "without"])
+def test_one_the_players_answer_sends_away_has_been_answered(arena: Arena, next_line: str | None) -> None:
+    """A game's own code removes the guard on his answer's event, while the answer is being applied."""
+    answer = {"text": "Go", "event": "guard_goes", "set_flags": {"sent": True}, **({"next": next_line} if next_line else {})}
+    arena.write_room(hero(), _thing("guard", "Dialogue", dialogue={"start": "a", "nodes": {
+        "a": {"text": "Shall I leave?", "choices": [answer]}, "b": {"text": "Bye."}}}))
+    arena.enter()
+    window, ended = arena.window, []
+    guard, talk = arena.by_id("guard"), _behaviour(arena, "guard")
+    window.event_bus.subscribe("dialogue_finished", lambda event: ended.append(event.payload["reason"]))
+    window.event_bus.subscribe("guard_goes", lambda _event: _kill(arena, guard))
+    talk.on_interact(window, arena.by_id("hero"))
+    talk._handle_submitted_choice(window.ui_controller.dialogue_box.submit_choice())
+    window.on_update(0.1)
+    assert not window.is_dialogue_active() and window.get_flag("sent")
+    assert ended == ["choice_complete"] and talk._has_played
+
+
+def test_one_of_a_room_left_before_closes_no_talk_of_the_room_now(arena: Arena) -> None:
+    arena.write_room(hero(), _thing("npc", "Dialogue", dialogue_lines=["Hello."]))
+    arena.enter()
+    old = arena.by_id("npc")
+    old.mesh_behaviours_runtime[0].on_interact(arena.window, arena.by_id("hero"))
+    arena.enter()
+    _behaviour(arena, "npc").on_interact(arena.window, arena.by_id("hero"))
+    _kill(arena, old)
+    assert arena.window.is_dialogue_active(owner="dialogue::npc")
+
+
+def test_a_light_that_took_the_last_free_place_goes_out_too(arena: Arena) -> None:
+    """One made in play builds its behaviours twice; the second LightSource finds no place left."""
+    arena.write_room(hero(), _thing("lamp", "LightSource", radius=90))
+    arena.enter()
+    lighting = arena.window.lighting
+    lighting.set_max_dynamic_lights(2)
+    torch = arena.spawn(_thing("torch", "LightSource", radius=80))
+    assert len(lighting._dynamic_handles) == 2 and torch.mesh_behaviours_runtime[0]._light_handle is None
+    _kill(arena, torch)
+    assert [h.owner for h in lighting._dynamic_handles] == [arena.by_id("lamp")]
+
+
 def test_the_perks_it_was_offering_are_put_away(arena: Arena) -> None:
     arena.write_room(hero(), _thing("shrine", "OfferPerkChoice"))
     arena.enter()
