@@ -4,6 +4,7 @@ Which folder is a project stays ``engine.project_context``'s rule."""
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -209,6 +210,20 @@ def test_what_loading_the_config_says_stays_out_of_the_json(mesh: Any, tmp_path:
     (tmp_path / "packs").mkdir()  # (a project without a config.json: loading it says the defaults are used)
     code, out = mesh(tmp_path, "doctor", "--json")
     assert code == 1 and json.loads(out)["world"] == "worlds/main_world.json"
+
+
+def test_a_sign_the_pipe_cant_write_is_no_crash(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Piped on Windows (cp1252), `mesh release-check` crashed on the check mark after everything had passed."""
+    monkeypatch.chdir(project)
+    for command, code, said in [(("release-check", "packs/core_regions/worlds/main.json", "--profile", "demo"), 0, "READY FOR RELEASE"),
+                                (("validate", "\u2603.json"), 1, "Scene file '\\u2603.json' does not exist")]:
+        reset_path_caches()
+        pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with monkeypatch.context() as patch:
+            patch.setattr("sys.stdout", pipe)
+            assert mesh_cli.main(list(command)) == code
+        pipe.flush()
+        assert said in pipe.buffer.getvalue().decode("cp1252")
 
 
 # ------------------------------------------------------------------------------------------------------ the lock file

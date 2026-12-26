@@ -355,7 +355,7 @@ def release_check_command(args: argparse.Namespace) -> None:
         except Exception as e:
             print(f"[Mesh][Release] WARNING: Failed to generate changelog: {e}")
 
-    print("\n[Mesh][Release] \u2705 READY FOR RELEASE \u2705")
+    print("\n[Mesh][Release] READY FOR RELEASE")
 
 def add_release_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("world_path", help="Path to world file")
