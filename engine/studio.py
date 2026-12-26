@@ -84,7 +84,7 @@ LEFT_TABS = (("rooms", "Rooms"), ("terrain", "Terrain"), ("objects", "Objects"),
              ("audio", "Audio"))
 PAN_SPEED = 600.0
 MAX_PICKER_ROWS = 10
-ENEMY_BEHAVIOURS = ("EnemyAI", "RangedEnemyAI")  # adding one makes a person an enemy
+ENEMY_BEHAVIOURS = ("EnemyAI", "RangedEnemyAI", "PatternAttacker")  # adding one makes a person an enemy
 OWN_ATTACKS = ("Combat", "AutoAttack")  # these aim at enemies unless told otherwise (an enemy's: at the player)
 SHEET_W = LEFT_W - 20  # the tile palette's width
 
@@ -1029,10 +1029,10 @@ class Studio(InspectorMixin, SoundMixin):
         entity, said = self._entity(self.selected), f"Added: {behaviour_guide.guide(name).label}."
         if entity is None:
             return
-        target = entity["id"]
-        if entity.get("tag") == "enemy" and name in OWN_ATTACKS:
+        target, enemy = entity["id"], entity.get("tag") == "enemy"
+        if enemy and name in (*OWN_ATTACKS, *ENEMY_BEHAVIOURS):
             added = self.set_enemy(entity, True, adding=name, ok=said)
-        elif name in ENEMY_BEHAVIOURS and entity.get("tag") != "enemy" and can_be_enemy(entity, self._player_hits()):
+        elif name in ENEMY_BEHAVIOURS and can_be_enemy(entity, self._player_hits()):
             added = self.set_enemy(entity, True, adding=name, ok=f"{said} The player can hit it (its tag is enemy now).")
         else:
             added = self._edit(lambda s: ops.add_behaviour(s, target, name), said)
@@ -1042,11 +1042,16 @@ class Studio(InspectorMixin, SoundMixin):
 
     def set_enemy(self, entity: dict[str, Any], on: bool, *, adding: str | None = None, ok: str = "") -> bool:
         """Make an object an enemy (its tag, which is what the player's attacks look for) or a person again, together
-        with a behaviour being added to it: one undo step. Its lamp shadow stays as it was, and an attack of its own
-        that is still aimed at enemies is aimed at the player: it would hit the attacker itself."""
+        with a behaviour being added to it: one undo step. Its lamp shadow stays as it was. An enemy that hunts the
+        player, or gets an attack, has its attacks aimed at the player if they are still aimed at enemies: they would
+        hit the attacker itself. Nothing else it does changes."""
         target, casts, configs = entity["id"], ops.casts_shadow(entity), entity.get("behaviour_config") or {}
-        aim = [name for name in (*ops.entity_behaviours(entity), adding) if on and name in OWN_ATTACKS
+        names = ops.entity_behaviours(entity)
+        hunts = any(name in names and (configs.get(name) or {}).get("target_tag", "player") == "player" for name in ENEMY_BEHAVIOURS)
+        aim = [name for name in (*names, adding) if on and (hunts or adding) and name in OWN_ATTACKS
                and (configs.get(name) or {}).get("target_tag", "enemy") == "enemy"]
+        if aim and adding is None:
+            ok = "The player can hit it. Its own attack looks for the player now: it looked for enemies, itself included."
 
         def change(scene: dict[str, Any]) -> dict[str, Any]:
             if adding is not None:

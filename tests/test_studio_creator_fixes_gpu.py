@@ -145,6 +145,9 @@ def test_the_enemy_switch_works_both_ways_and_leaves_other_objects_alone(studio:
     assert _config(studio, "Combat")["target_tag"] == "player", "an attack added to an enemy aims at the player"
     studio.set_enemy(_guide(studio), False)
     assert _guide(studio)["tag"] == "npc" and "cast_shadow" not in _guide(studio)
+    _add(studio, "PatternAttacker")
+    assert _guide(studio)["tag"] == "enemy", "the third behaviour that is an enemy's"
+    studio.undo()
     assert not any(can_be_enemy({"tag": tag, "behaviours": []}, {"enemy"}) for tag in ("player", "door", "spawn_point", "boss"))
 
 
@@ -258,3 +261,24 @@ def test_settings_open_on_the_game_over_screen_close_when_the_play_test_stops(st
         assert (window.pause_menu.visible, window.pause_menu.state) == (True, "main"), "and Esc opens the whole menu"
     finally:
         studio.stop()
+
+
+def test_the_switch_leaves_a_persons_own_attack_alone_unless_it_hunts_the_player(studio: Any) -> None:
+    studio.select(_guide(studio)["id"])
+    for name in ("Health", "Combat"):
+        _add(studio, name)
+    person = _guide(studio)
+    studio.set_enemy(person, True)
+    assert (_guide(studio)["tag"], _config(studio, "Combat")["target_tag"]) == ("enemy", "enemy"), "only the tag"
+    studio.set_enemy(_guide(studio), False)
+    assert _guide(studio) == person, "On and Off: as it was"
+
+    studio.set_enemy(_guide(studio), True)
+    _add(studio, "EnemyAI")
+    assert _config(studio, "Combat")["target_tag"] == "player", "hunting the player now, not itself"
+
+    # An enemy from before the switch: tag npc, its attack at its default.
+    studio._edit(lambda s: ops.set_behaviour_param(s, person["id"], "Combat", "target_tag", "enemy"))
+    studio._edit(lambda s: ops.set_entity_fields(s, person["id"], tag="npc"))
+    studio.set_enemy(_guide(studio), True)
+    assert _config(studio, "Combat")["target_tag"] == "player" and "looks for the player now" in studio.message

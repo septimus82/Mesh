@@ -223,8 +223,8 @@ without a line here.
   whatever it is named (not the behaviour's own sprite), and a sprite named exactly that still counts; any other name must match a sprite's name exactly
   (a misspelt one matches nothing, silently). `EnemyAI` and `PickupCollectible` go by tag.
   Who an attack can hurt goes by tag too: `Combat` hits what has its `target_tag` (default `enemy`). Studio's "Enemy: ..." behaviours give a
-  person that tag, and **Behaviours** > "The player can hit it: On/Off" (on an object that has health) sets it by hand (only the tag:
-  what the object does stays; not shown in a project whose player's attacks look for another tag); `add_behaviour` as a room edit
+  person that tag, and **Behaviours** > "The player can hit it: On/Off" (on an object that has health) sets it by hand (the tag;
+  what the object does stays, but an attack of something that hunts the player is aimed at the player if it still looked for enemies; not shown in a project whose player's attacks look for another tag); `add_behaviour` as a room edit
   doesn't: set the tag with `set_entity_fields`. An attack or a hazard added in Studio or as a room edit (`Combat`, `Shooter`,
   `Projectile`, `DamageOnTouch`) to anything but the player starts with damage 5, more than a new player's defence (2, taken off each
   hit), and `DamageOnTouch` with 1 s between hits; written in a room by hand and left out, they are 1 and 0 (every frame).
