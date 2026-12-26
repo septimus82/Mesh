@@ -278,14 +278,14 @@ def load_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None) -> Hd
             if match is None or not isinstance(raw, dict):
                 raise
             path, unknown = match.groups()
-            steps: list[str | int] = [int(p) if p.isdigit() else p for p in re.split(r"[.\[\]]+", path) if p]
+            steps: list[Any] = [int(p) if p.isdigit() else p for p in re.split(r"[.\[\]]+", path) if p]
             for name in unknown.split(", ") if unknown else [None]:
                 raw = _without(raw, [*steps, name] if name else steps, exc)
                 aside.append((".".join(p for p in (path, name) if p), str(exc)))
 
 
-def _without(raw: dict[str, Any], path: list[str | int], exc: Hd2dSettingsError) -> dict[str, Any]:
-    """A copy of ``raw`` without what stands at ``path``."""
+def _without(raw: dict[str, Any], path: list[Any], exc: Hd2dSettingsError) -> dict[str, Any]:
+    """A copy of ``raw`` without what stands at ``path`` (its keys, and list places)."""
     if path[:1] == ["structures"] and len(path) == 3 and path[2] in ("model", "x", "y"):
         path = path[:2]  # (no default stands in for these: the structure)
     out: Any = dict(raw)

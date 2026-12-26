@@ -2036,8 +2036,8 @@ def hd2d_room_size(scene: Doc) -> Doc:
         hd2d = (scene.get("settings") or {}).get("hd2d") or {}
         ground = hd2d.get("ground") if isinstance(hd2d, dict) else None
         to = ground.get("to") if isinstance(ground, dict) else None
-        known = isinstance(to, list) and len(to) == 2 and all(isinstance(v, (int, float)) for v in to)
-        size = (to[0] / TILE_SIZE, to[1] / TILE_SIZE) if known else (None, None)
+        size = (to[0] / TILE_SIZE, to[1] / TILE_SIZE) if (
+            isinstance(to, list) and len(to) == 2 and all(isinstance(v, (int, float)) for v in to)) else (None, None)
         return {"width": size[0], "depth": size[1], "expandable": False, "why": str(err)}
 
 

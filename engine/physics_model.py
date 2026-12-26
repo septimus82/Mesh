@@ -651,8 +651,9 @@ def collider_poly(sprite: Any) -> Aabb | None:
     """The box round an entity's ``collision_poly`` (px from its centre, scaled and turned with it), as arcade's hit box
     has it: walls are boxes here, only a touch goes by the polygon itself."""
     data = getattr(sprite, "mesh_entity_data", None)
-    raw = data.get("collision_poly") if isinstance(data, dict) else None
-    points = sanitize_poly(raw) if isinstance(raw, list) else []
+    if not isinstance(data, dict) or not isinstance(data.get("collision_poly"), list):
+        return None
+    points = sanitize_poly(data["collision_poly"])
     if not points:
         return None
     scale = getattr(sprite, "scale", data.get("scale", 1.0))

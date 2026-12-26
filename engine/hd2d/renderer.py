@@ -1591,10 +1591,13 @@ class Hd2dRenderer:
     def update(self, delta_time: float) -> None:
         look = getattr(self, "look", None)
         sprite = self.followed() if look is None else look[3]
-        if look is None and sprite is None:
+        if look is not None:
+            at = look[:3]
+        elif sprite is not None:
+            at = (sprite.center_x, feet_y(sprite), self.elevation_of(sprite))
+        else:
             return
         cam = self.settings.camera
-        at = look[:3] if look is not None else (sprite.center_x, feet_y(sprite), self.elevation_of(sprite))
         goal = (at[0] / PIXELS_PER_METRE, at[1] / PIXELS_PER_METRE, at[2] / PIXELS_PER_METRE + cam.height)
         body: list[tuple[float, float, float]] = []  # what of the character must stay in the picture (bounded rooms)
         if cam.bounds is not None:
