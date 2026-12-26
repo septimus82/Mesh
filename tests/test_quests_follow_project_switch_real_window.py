@@ -181,3 +181,31 @@ def test_a_main_menu_project_switch_starts_the_new_projects_game_afresh(tmp_path
         assert SHARED in saved and not (a / "saves" / "quicksave.json").exists()
     finally:
         _dispose(window)
+
+
+def test_a_particle_picture_both_projects_have_is_the_new_projects_after_the_switch(tmp_path: Path,
+                                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    from PIL import Image
+
+    from engine.particles import ParticleData
+
+    window, a, b = _launch(tmp_path, monkeypatch, editor=False)
+    try:
+        for root, colour in ((a, (255, 0, 0, 255)), (b, (0, 0, 255, 255))):
+            Image.new("RGBA", (4, 4), colour).save(root / "assets" / "spark.png")
+
+        def shown() -> set[tuple[int, ...]]:
+            """The colours of a spark, whole and cut, as the particles are drawn now."""
+            window.particle_manager.system.spawn([
+                ParticleData(x=1.0, y=1.0, vx=0.0, vy=0.0, life=0.1, sprite_path="assets/spark.png", sprite_rect=rect)
+                for rect in (None, (0, 0, 2, 2))])
+            window.particle_manager.update(1 / 60)
+            colours = {tuple(s.texture.image.getpixel((0, 0))) for s in window.particle_manager.particles}
+            window.particle_manager.clear()
+            return colours
+
+        assert shown() == {(255, 0, 0, 255)}
+        assert window.main_menu_overlay._apply_project_root(str(b)) is True, window.main_menu_overlay._project_error
+        assert shown() == {(0, 0, 255, 255)}
+    finally:
+        _dispose(window)
