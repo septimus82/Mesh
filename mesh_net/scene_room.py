@@ -60,7 +60,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 
-from engine.combat_model import AttackSpec, TargetState, resolve_attack
+from engine.combat_model import AttackSpec, TargetState, drop_odds, resolve_attack
 from engine.interaction import reach as interaction_reach
 from engine.physics_model import (
     Aabb,
@@ -1421,9 +1421,7 @@ def roll_drops(cfg: dict[str, Any] | None) -> list[dict[str, Any]]:
     for entry in cfg.get("drops") or []:
         if not isinstance(entry, dict):
             continue
-        chance = max(0.0, min(1.0, float(entry.get("chance", 1.0) or 1.0)))
-        low = int(entry.get("min_quantity", entry.get("quantity", 1)) or 1)
-        high = max(low, int(entry.get("max_quantity", low) or low))
+        chance, low, high = drop_odds(entry)
         if chance < 1.0 and (chance <= 0.0 or rng.random() > chance):
             continue
         quantity = rng.randint(low, high)

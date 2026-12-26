@@ -106,3 +106,34 @@ def mock_item_db():
         yield
 
     engine.inventory._ITEM_DB_CACHE = None
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("entry, most", [
+    ({"chance": 0}, 0),  # (#647: a chance of 0 was read as "not set" and dropped every time)
+    ({"chance": 0.0}, 0),
+    ({"min_quantity": 0, "max_quantity": 0}, 0),  # (0 was read as 1)
+    ({"quantity": 0}, 0),
+    ({}, 1),  # (left out, null or empty is still the default)
+    ({"chance": None, "min_quantity": None}, 1),
+    ({"chance": ""}, 1),
+])
+def test_a_zero_in_a_drop_is_zero_in_the_game_and_online(entry: dict, most: int) -> None:
+    from mesh_net.scene_room import roll_drops
+
+    drop = {"item_id": "healing_potion", **entry}
+    window = DummyWindow()
+    entity = DummySprite()
+    DropTable(entity, window, listen_event="died", drops=[drop])
+    window.event_bus.emit("died", actor=entity)
+    assert get_or_create_inventory(window.game_state_controller.state.values).get_count("healing_potion") == most
+    assert sum(d["quantity"] for d in roll_drops({"drops": [drop]})) == most
+
+
+@pytest.mark.fast
+def test_a_drop_of_none_to_two_sometimes_gives_nothing() -> None:
+    from mesh_net.scene_room import roll_drops
+
+    drops = [{"item_id": "healing_potion", "min_quantity": 0, "max_quantity": 2}]
+    rolled = {sum(d["quantity"] for d in roll_drops({"seed": seed, "drops": drops})) for seed in range(40)}
+    assert rolled == {0, 1, 2}

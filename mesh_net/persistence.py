@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from engine.combat_model import drop_odds
 from engine.interaction import reach as interaction_reach
 
 from . import protocol as wire
@@ -115,11 +116,10 @@ def item_limits(root: Path, defs: dict[str, RoomDef]) -> dict[str, int]:
                     raise Unsupported(f"enemy '{enemy}' drops '{item}', which assets/data/items.json does not define")
                 if item:
                     try:
-                        low = int(drop.get("min_quantity", drop.get("quantity", 1)) or 1)
-                        high = max(low, int(drop.get("max_quantity", low) or low))
+                        _chance, low, high = drop_odds(drop)  # (as roll_drops reads it; 0 is a drop of nothing)
                     except (TypeError, ValueError):
-                        low = high = 0
-                    if not 0 < low <= high <= MAX_QUANTITY:  # (roll_drops' reading of a quantity)
+                        low = high = -1
+                    if not 0 <= low <= high <= MAX_QUANTITY:
                         raise Unsupported(f"enemy '{enemy}' drops '{item}' in quantities a character cannot hold")
     return limits
 

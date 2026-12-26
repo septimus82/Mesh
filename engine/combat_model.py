@@ -100,6 +100,17 @@ def resolve_attack(
     return new_state, result
 
 
+def drop_odds(entry: dict[str, Any]) -> tuple[float, int, int]:
+    """A DropTable entry's chance (0..1) and its fewest and most, for the game (engine.behaviours.drop_table) and the
+    online server (mesh_net). What is left out, null or empty is 1; 0 is 0: a chance of 0 never drops (#647)."""
+    def given(key: str, default: Any) -> Any:
+        value = entry.get(key)
+        return default if value is None or value == "" else value
+
+    low = int(given("min_quantity", given("quantity", 1)))
+    return max(0.0, min(1.0, float(given("chance", 1.0)))), low, max(low, int(given("max_quantity", low)))
+
+
 def _guard_share(value: float) -> float:
     """A guard share as resolve_attack uses it: 0..GUARD_MAX (engine.combat_phases), 0 for anything not finite."""
     if not isinstance(value, (int, float)) or isinstance(value, bool):
