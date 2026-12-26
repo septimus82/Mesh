@@ -816,7 +816,7 @@ def _validate_reference_sets(
         )
     )
 
-    missing_events = sorted(name for name in referenced_events if name not in known_events | ENGINE_EVENTS)
+    missing_events = sorted({*referenced_events} - known_events - ENGINE_EVENTS)
     missing_event_set = set(missing_events)
     for name, file, pointer, source in sorted(event_refs, key=lambda item: (item[1], item[2], item[0], item[3])):
         if name in missing_event_set:
