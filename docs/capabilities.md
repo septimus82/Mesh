@@ -477,7 +477,7 @@ without a line here.
   `speaker` / `speaker_font_size` the name's, `speaker_frame` a plaque behind the name, `choice_font_size`, the chosen
   choice in `accent` on `selected_fill`, the others in `text_dim`, `disabled` ones in that colour; `pad` and the sizes
   lay the box out, the line heights following the sizes; the text wraps by an estimate of the font's width, not
-  measured) and `pause_menu` (`backdrop` over the game, the panel's `frame` / `fill` / `outline`, `selected_fill` /
+  measured; the box grows until the text, as the font draws it, ends above the answers) and `pause_menu` (`backdrop` over the game, the panel's `frame` / `fill` / `outline`, `selected_fill` /
   `selected_outline` on the chosen button or save row, `row_fill` behind the other save rows, `slider_track` / `slider_fill` /
   `slider_knob`; texts in `text`, gray ones in `text_dim`, the chosen in `accent`; `font_size` is the buttons' (20 by
   default) and scales the other texts with it, not the rows; `pad` replaces each page's own padding) and

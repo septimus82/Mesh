@@ -206,3 +206,32 @@ def test_the_character_page_shows_the_health_left_as_the_health_bar_does(window:
     window.player.mesh_behaviours_runtime.remove(health)  # (a player who can't be hurt: only what the stats say)
     _frame(window)
     assert "Max HP: 30" in texts
+
+
+@pytest.mark.parametrize(("answers", "text_size"), [(1, 1.0), (2, 1.0), (3, 1.0), (8, 1.0), (3, 1.5)])
+def test_the_answers_never_cover_what_was_said(window: Any, monkeypatch: pytest.MonkeyPatch, answers: int, text_size: float) -> None:
+    from engine.text_draw import set_text_scale
+    from engine.ui_overlays import dialogue_box
+
+    rows: list[tuple[float, float]] = []  # each answer's bottom and font size
+    panels: list[tuple[float, float]] = []  # the filled boxes' bottoms and tops: the panel, then the chosen answer
+    real_text, real_fill = dialogue_box.draw_text_cached, dialogue_box._draw_rectangle_filled
+    monkeypatch.setattr(dialogue_box, "draw_text_cached",
+                        lambda text, x, y, **k: (rows.append((y, k["font_size"])), real_text(text, x, y, **k))[1])
+    monkeypatch.setattr(dialogue_box, "_draw_rectangle_filled", lambda **k: (
+        panels.append((k["center_y"] - k["height"] / 2, k["center_y"] + k["height"] / 2)), real_fill(**k))[1])
+    body, bottoms = window.ui_controller.dialogue_box._body_text, []  # the bottom of what is said, as drawn
+    monkeypatch.setattr(body, "draw", lambda d=body.draw: (bottoms.append(body.y - body.content_height), d())[1])
+    said = "Hi! Welcome to your new Mesh game.\nWalk with WASD, talk with E."
+    set_text_scale(text_size)
+    try:
+        window.show_dialogue([{"speaker": "Guide", "text": said, "choices": [f"Answer {n}" for n in range(answers)]}], owner="test")
+        window.on_draw()
+    finally:
+        set_text_scale(1.0)
+        window.close_dialogue()
+    panel, chosen = panels
+    assert len(rows) == answers and chosen[1] <= bottoms[0] + 4, "the first answer starts below the last line said"
+    assert panel[0] < rows[-1][0] and panel[1] < 720
+    pitch = {round(a[0] - b[0], 3) for a, b in zip(rows, rows[1:])}
+    assert pitch <= {20.0 * text_size}, "the answers' rows are as tall as their text"
