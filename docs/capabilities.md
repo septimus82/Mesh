@@ -198,6 +198,11 @@ without a line here.
 
 - **Objects and prefabs** - `place_prefab`, `place_blank`, `paste_entity`, `move_entity`, `rename_entity`,
   `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`.
+- **Shadow of one object** - `cast_shadow` (Studio: **Look** > **Shadows** > **From lamps**, in an HD-2D room **From the
+  sun**; room edit `set_shadows`, `cast`). In a 2D room lamps cast it, for players and NPCs unless off, for others when
+  on. In an HD-2D room the sun does, for everything unless off: a door set in a wall, say, whose shadow falls into the
+  room. The object still takes shadows. Limits there: its height, darkness and length are for lamps; lamps cast no
+  shadow of pictures; the soft shadow of a room without shadows stays.
 - **Collision shape** - an object's or prefab's `collision_poly` (`[[x, y], ...]`, 3 or more corners, px from its centre;
   it is mirrored, scaled and turned with the object, but not by a mirrored clip): what touches the object goes by the
   shape instead of the whole picture, and it blocks and is blocked by the box round the shape. No room edit or Studio field: written in the file (or drawn in the old editor).

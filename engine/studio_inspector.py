@@ -407,8 +407,10 @@ class InspectorMixin:
         self._set_door(target, "Area changed.", **{key: text})
 
     def _shadow_settings(self, rows: Rows, entity: dict[str, Any], width: int) -> None:
-        """The object's two shadows: the small one under its feet, and the one lamps cast of it."""
-        target = entity["id"]
+        """The object's two shadows: the small one under its feet, and the one lamps cast of it (an HD-2D room: the sun)."""
+        target, scene = entity["id"], self.project.scene()
+        sun = isinstance((scene.get("settings") or {}).get("hd2d"), dict)
+        light = "The sun casts" if sun else "Lamps cast"
         rows.add(gui.UISpace(height=6))
         rows.add(self._label("Shadows", bold=True, size=12))
         half = (width - 6) // 2
@@ -416,12 +418,12 @@ class InspectorMixin:
         row.add(self._toggle("Under feet", ops.has_ground_shadow(entity),
                              lambda on: self._edit(lambda s: ops.set_shadows(s, target, ground=on),
                                                    "Shadow under its feet." if on else "No shadow under its feet."), half))
-        casting = ops.casts_shadow(entity)
-        row.add(self._toggle("From lamps", casting,
+        casting = ops.casts_shadow(entity, scene)
+        row.add(self._toggle("From the sun" if sun else "From lamps", casting,
                              lambda on: self._edit(lambda s: ops.set_shadows(s, target, cast=on),
-                                                   "Lamps cast its shadow." if on else "Lamps cast no shadow of it."), half))
+                                                   f"{light} its shadow." if on else f"{light} no shadow of it."), half))
         rows.add(row)
-        if not casting:
+        if not casting or sun:  # (what follows tunes the shadow from lamps)
             return
         raw = entity.get("cast_shadow")
         settings = raw if isinstance(raw, dict) else {}

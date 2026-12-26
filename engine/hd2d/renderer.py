@@ -62,6 +62,7 @@ from engine.hd2d.telegraph import TelegraphPass, ring_of
 from engine.logging_tools import get_logger
 from engine.physics_model import feet_y
 from engine.player_identity import find_player_sprite, player_tagged
+from engine.sprite_shadow_model import cast_shadow_setting
 
 logger = get_logger(__name__)
 
@@ -1659,8 +1660,19 @@ class Hd2dRenderer:
         sprites = [solid] if solid is not None else self._sprites()
         # billboards stand up for the camera drawing this frame: its right, and its pitch's stretch (#485)
         stretch = billboard_stretch(cam.pitch)
-        verts, idx, ranges = self._sprite_quads(sprites, shadows=solid is None and not lighting.enabled, right=cam.right(),
-                                                stretch=stretch)
+        # (last, out of the sun's shadow pass: what is set to cast no shadow, #375)
+        silent = [s for s in sprites if lighting.enabled
+                  and cast_shadow_setting(getattr(s, "mesh_entity_data", None)) is False]
+        verts, idx, casting = self._sprite_quads([s for s in sprites if s not in silent] if silent else sprites,
+                                                 shadows=solid is None and not lighting.enabled, right=cam.right(),
+                                                 stretch=stretch)
+        ranges = casting
+        if silent:
+            more_verts, more_idx, more = self._sprite_quads(silent, shadows=False, right=cam.right(), stretch=stretch)
+            ranges = casting + [(texture, len(idx) + first, count) for texture, first, count in more]
+            base = len(verts) // 9
+            verts.extend(more_verts)
+            idx.extend(base + i for i in more_idx)
         geometry_sprites = self._upload_dynamic(verts, idx) if sprites else None
         live = self.live_draws()
         if solid is None:  # the flat ground receives, never casts; sculpted ground's hills cast too
@@ -1669,7 +1681,7 @@ class Hd2dRenderer:
             scatter = self.scatter
             extra = (None if scatter is None or not scatter.cast_quads else  # (trees' canopies, as they sway)
                      lambda sun_vp: scatter.draw_casters(sun_vp, self.motion_time, cam.right(), stretch))
-            lighting.render_shadows(casters, geometry_sprites, ranges, extra=extra, spans=self.static_spans)
+            lighting.render_shadows(casters, geometry_sprites, casting, extra=extra, spans=self.static_spans)
         weather = self.particles is not None and solid is None and (camera is None or self.weather_preview)
         maps = self.precipitation_maps() if weather else []  # before the frame's target is in use: cached, mostly
         bloom = self._bloom_frame() if solid is None else None  # (off: anything it held is freed)

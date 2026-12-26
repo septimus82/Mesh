@@ -1053,7 +1053,7 @@ class Studio(InspectorMixin, SoundMixin):
         with a behaviour being added to it: one undo step. Its lamp shadow stays as it was. An enemy that hunts the
         player, or gets an attack, has its attacks aimed at the player if they are still aimed at enemies: they would
         hit the attacker itself. Nothing else it does changes. ``on`` None: only the behaviour added, the tag stays."""
-        target, casts, configs = entity["id"], ops.casts_shadow(with_prefab(entity)), entity.get("behaviour_config") or {}
+        target, casts, configs = entity["id"], ops.casts_shadow(with_prefab(entity), self.project.scene()), entity.get("behaviour_config") or {}
         names = ops.entity_behaviours(entity)
         hunts = any(name in names and (configs.get(name) or {}).get("target_tag", "player") == "player" for name in ENEMY_BEHAVIOURS)
         aim = [name for name in (*names, adding) if on and (hunts or adding) and name in OWN_ATTACKS
