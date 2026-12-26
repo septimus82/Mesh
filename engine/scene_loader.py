@@ -15,6 +15,7 @@ from .behaviours import load_builtin_behaviours
 from .behaviours.base import param_kind
 from .behaviours.dialogue import choice_item_errors
 from .behaviours.registry import get_behaviour_info, get_behaviour_param_defs
+from .behaviours.utils import build_behaviour_config_map
 from .diagnostics import error as diag_error
 from .diagnostics import warn as diag_warn
 from .migrations import migrate_payload
@@ -569,7 +570,7 @@ class SceneLoader:
         if animations is not None and not isinstance(animations, dict):
             report.add_error(f"{label}: field 'animations' must be an object")
 
-        behaviour_fields = self._validate_behaviours(entity.get("behaviours"), label, report)
+        behaviour_fields = self._validate_behaviours(entity.get("behaviours"), label, report, entity)
         self._validate_behaviour_config_section(entity.get("behaviour_config"), label, report)
         self._warn_choice_items(entity.get("dialogue"), label, report)
         self._warn_choice_items({"nodes": entity.get("dialogue_nodes")}, label, report)
@@ -974,6 +975,7 @@ class SceneLoader:
         behaviours_value: Any,
         entity_label: str,
         report: ValidationReport,
+        entity: Dict[str, Any],
     ) -> Set[str]:
         allowed_fields: Set[str] = set()
         if behaviours_value is None:
@@ -1007,13 +1009,23 @@ class SceneLoader:
             allowed_fields.update(field_names)
 
             params = normalized.get("params", {})
+            # Settings given elsewhere on the object: its behaviour_config, or a field of its own. (Checked there.)
+            elsewhere = {key: value for key, value in build_behaviour_config_map(entity, [normalized]).get(
+                behaviour_type, {}).items() if key not in params and value is not None}
             self._validate_behaviour_params(
                 entity_label,
                 entry_label,
                 behaviour_type,
                 params,
                 report,
+                elsewhere,
             )
+            kinds = {str(field.get("name")): str(field.get("type", "string")) for field in info.config_fields}
+            for key, value in elsewhere.items():
+                state = ("UNKNOWN PARAM" if key not in kinds else "OK" if self._value_matches_type(value, kinds[key])
+                         else f"TYPE MISMATCH expected {kinds[key]}")
+                shown = f"{len(value)} entries" if isinstance(value, (dict, list)) else self._format_param_value(value)
+                report.add_behaviour_detail(entity_label, behaviour_type, f"param {key} = {shown} ({state})")
 
         return allowed_fields
 
@@ -1024,10 +1036,8 @@ class SceneLoader:
         behaviour_type: str,
         params: Any,
         report: ValidationReport,
+        elsewhere: Dict[str, Any],
     ) -> None:
-        if params is None:
-            report.add_behaviour_detail(entity_label, behaviour_type, "no params provided")
-            return
         if not isinstance(params, dict):
             report.add_error(f"{entry_label}: params must be an object when provided")
             report.add_behaviour_detail(
@@ -1037,10 +1047,10 @@ class SceneLoader:
             )
             return
 
-        if not params:
+        if not params and not elsewhere:
             report.add_behaviour_detail(entity_label, behaviour_type, "no params provided")
         param_defs = get_behaviour_param_defs(behaviour_type)
-        provided_keys = set(params.keys())
+        provided_keys = {*params, *elsewhere}
         if param_defs:
             missing_required = [k for k, spec in param_defs.items() if spec.default is None and k not in provided_keys]
             if missing_required:
