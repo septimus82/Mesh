@@ -23,6 +23,16 @@ _NAME_DOC = (
 )
 
 
+def touches(window: BehaviourWindow, entity: Sprite, other: Sprite) -> bool:
+    """Whether ``entity`` (this hazard, or a Collectible) touches ``other``: their hit boxes meet, they are on one level
+    of an HD-2D room (engine.hd2d.world.same_level), and the room's collision rules let the two meet."""
+    if not optional_arcade.arcade.check_for_collision(entity, other):
+        return False
+    if not same_level(getattr(window, "hd2d_world", None), entity, other):
+        return False
+    return bool(window.should_collide(entity, other))
+
+
 @register_behaviour(
     "DamageOnTouch",
     description="Emits a damage event when colliding with the target sprite.",
@@ -85,13 +95,6 @@ class DamageOnTouch(Behaviour):
         self._already_triggered: bool = False
         self._cooldown_remaining = 0.0
 
-    def _touches(self, target: "Sprite") -> bool:
-        if not optional_arcade.arcade.check_for_collision(self.entity, target):
-            return False
-        if not same_level(getattr(self.window, "hd2d_world", None), self.entity, target):
-            return False  # an HD-2D room: on another floor (engine.hd2d.world.same_level)
-        return bool(self.window.should_collide(self.entity, target))
-
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
         """Emit damage events when touching the configured target entity."""
         if self._cooldown_remaining > 0:
@@ -104,7 +107,8 @@ class DamageOnTouch(Behaviour):
             return
 
         # (the sprite of that exact name, and for "player" in any case also the player by the one-player rule)
-        target = next((t for t in targets_named(self.window, self.target_name, exclude=self.entity) if self._touches(t)), None)
+        target = next((t for t in targets_named(self.window, self.target_name, exclude=self.entity)
+                      if touches(self.window, self.entity, t)), None)
         if target is None:
             return
 

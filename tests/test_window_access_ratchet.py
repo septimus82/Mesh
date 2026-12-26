@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Debt package 1 (dead capture_mouse_router_handlers_paint_base): loose params 436 -> 433, string accesses 1028 -> 1026
 # After-TD keys PR (the two deprecated mouse modules): loose params 433 -> 431
 BASELINE_LOOSE_WINDOW_PARAMS = 431  # loose window params (Any/object/unannotated); T3a PR2: 446 -> 445 (dead Protocol member removed); lower only
-BASELINE_STRING_WINDOW_ACCESSES = 1026  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
+BASELINE_STRING_WINDOW_ACCESSES = 1025  # getattr/hasattr/setattr(window, "<literal>") sites; lower only
 
 _WINDOW_NAMES = {"window", "win", "game_window", "gw"}
 _PARAM_NAMES = {"window", "win", "game_window"}
