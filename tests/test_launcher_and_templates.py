@@ -151,6 +151,24 @@ def test_mesh_new_inside_the_engine_goes_to_the_projects_folder(tmp_path, monkey
     assert not (ENGINE_ROOT / "nope").exists()
 
 
+def test_mesh_new_inside_the_engine_says_where_the_game_is(tmp_path, monkeypatch, capsys) -> None:
+    """It went to Documents/Mesh Projects without a word on why, and the next step's `cd` failed on the space."""
+    import mesh_cli  # noqa: PLC0415
+
+    folder = tmp_path / "Mesh Projects"
+    monkeypatch.setenv("MESH_PROJECTS_DIR", str(folder))
+    monkeypatch.chdir(ENGINE_ROOT)
+    assert mesh_cli.main(["new", "my_game"]) == 0
+    out = capsys.readouterr().out
+    assert (folder / "my_game" / "config.json").is_file() and not (ENGINE_ROOT / "my_game").exists()
+    assert out.startswith(f"This is Mesh's own folder, and games are kept outside it: yours goes in {folder} ")
+    assert f'  cd "{folder / "my_game"}"\n' in out
+    monkeypatch.chdir(tmp_path)
+    assert mesh_cli.main(["new", "other"]) == 0
+    out = capsys.readouterr().out
+    assert "Mesh's own folder" not in out and "\n  cd other\n" in out
+
+
 def test_a_new_log_keeps_the_last_runs_log(tmp_path) -> None:
     from engine.startup_errors import fresh_log  # noqa: PLC0415
 

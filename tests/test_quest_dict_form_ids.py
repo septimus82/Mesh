@@ -114,3 +114,11 @@ def test_ai_added_quest_in_dict_form_file_loads(root: Path) -> None:
     assert res["ok"] is True
     assert "id" not in json.loads(path.read_text(encoding="utf-8"))["quests"]["ai"]  # on-disk form unchanged
     assert sorted(_load(root)) == ["a", "ai"]
+
+
+def test_a_game_without_quests_says_nothing_about_them(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Every game from `mesh new`, and its export, logged "Quest file missing" at each start; a broken file still is."""
+    assert not (root / "assets/data/quests.json").exists()
+    assert _load(root) == {} and capsys.readouterr().out == ""
+    (root / "assets/data/quests.json").write_text("{not json", encoding="utf-8")
+    assert _load(root) == {} and "Invalid JSON" in capsys.readouterr().out
