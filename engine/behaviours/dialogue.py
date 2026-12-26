@@ -115,7 +115,7 @@ _COMPLETED = frozenset({"advance_complete", "choice_complete"})  # (dialogue_fin
         },
         {
             "name": "auto_start",
-            "description": "Show this dialogue once automatically after load",
+            "description": "Show this dialogue once automatically after load, when no other talk, shop or cutscene is on",
             "type": "bool",
             "default": False,
         },
@@ -177,7 +177,8 @@ class Dialogue(Behaviour):
         "start_event": ParamDef(str, default="", description="Mesh event name that auto-starts this dialogue"),
         "event_field": ParamDef(str, default="", description="Payload field to match when start_event triggers"),
         "event_value": ParamDef(str, default="", description="Optional value that the payload field must equal"),
-        "auto_start": ParamDef(bool, default=False, description="Show this dialogue once automatically after load"),
+        "auto_start": ParamDef(bool, default=False,
+                               description="Show this dialogue once automatically after load, when no other talk, shop or cutscene is on"),
         "once": ParamDef(bool, default=True, description="Prevent replaying the dialogue after it finishes"),
         "dialogue": ParamDef(dict, default={}, description="Inline dialogue object"),
         "dialogue_lines": ParamDef(list, default=[], description="Legacy array of dialogue line entries"),
@@ -528,7 +529,7 @@ class Dialogue(Behaviour):
         self._choice_history.update(str(key) for key in facts.get("spent_choices") or ())
 
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
-        if self._pending_auto and (self._script or self._graph_nodes) and not self._box_busy_elsewhere():
+        if self._pending_auto and (self._script or self._graph_nodes) and not self._not_its_turn():
             if self._start_dialogue(trigger="auto"):
                 self._pending_auto = False
                 self._emit_line_event(stage="auto", actor_name=self._last_actor)
@@ -747,8 +748,7 @@ class Dialogue(Behaviour):
         for flag in choice.get("forbid_flags") or []:
             if flags.get(flag, False):
                 return False
-        window_state = getattr(self.window, "game_state", None)
-        values = getattr(window_state, "values", None)
+        values = getattr(state, "values", None)
         if values is not None and choice_items_missing(choice, _held(values).get_count):
             return False  # (greyed like a flag-gated choice while the player lacks the items)
         get_counter = self.window.get_counter
@@ -989,8 +989,21 @@ class Dialogue(Behaviour):
         active = getattr(box, "is_active", False)
         return bool(box and (active() if callable(active) else active) and not box.is_active_for(self._owner_id))
 
+    def _not_its_turn(self) -> bool:
+        """A talk that opens by itself waits: for another speaker's lines, and (``auto_start``; one that a game's own code
+        set waiting does as before) for an open shop to close and a cutscene to end. One with ``require_flags`` does open
+        in a cutscene: a ``set_flag`` step is how a cutscene lets an object speak."""
+        if self._box_busy_elsewhere():
+            return True
+        if not self.auto_start:
+            return False
+        shop, cutscenes = getattr(self._ui(), "shop_panel", None), getattr(self.window, "cutscene_controller", None)
+        return getattr(shop, "visible", False) is True or (
+            not self.require_flags and getattr(cutscenes, "is_running", False) is True)
+
+    def _ui(self) -> Any:
+        return getattr(self.window, "ui_controller", None)
+
     def _get_box(self):
         box = getattr(self.window, "dialogue_box", None)
-        if box is None and hasattr(self.window, "ui_controller"):
-            box = getattr(self.window.ui_controller, "dialogue_box", None)
-        return box
+        return box if box is not None else getattr(self._ui(), "dialogue_box", None)

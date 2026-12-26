@@ -337,8 +337,9 @@ without a line here.
   `set_choice` room edit sets all four (`require_counters`, `give_item`, `take_item`, `require_items`; empty removes
   one), refusing a malformed value with the validator's reason, so `mesh author apply`, MCP and AI plans can author
   them; Studio's inspector has no fields for them yet. **To show a conversation, use `Dialogue`**: it opens when the
-  player talks to the object, on an event (`start_event`) or as the room loads (`auto_start`; if another
-  object's talk cuts that one off before an answer, it opens again from its beginning once the box is free). In a cutscene, give the
+  player talks to the object, on an event (`start_event`) or as the room loads (`auto_start`: once no other talk,
+  shop or cutscene is on; if another object's talk cuts that one off before an answer, it opens again from its
+  beginning. With `require_flags` it does open in a cutscene, when a `set_flag` step allows it). In a cutscene, give the
   `start_dialogue` step its own `lines` and add `wait_dialogue_end`.
 - **Dialogue as events** - `DialogueRunner` steps through a script and emits events (`dialogue_started`,
   `dialogue_node`, `dialogue_choice`, `dialogue_completed`, and those a node names). A cutscene's `start_dialogue` with
