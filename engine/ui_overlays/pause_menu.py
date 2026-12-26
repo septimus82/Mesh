@@ -87,6 +87,7 @@ class PauseMenu(SettingsMenu):
     def __init__(self, window: "GameWindow") -> None:
         super().__init__(window)
         self.visible = False
+        self._over_game_over = False  # opened by ``open_settings``
         self.options = [label for _action_id, label in _MAIN_ACTIONS]
         self.selected_index = 0
         self.state = "main"
@@ -121,6 +122,10 @@ class PauseMenu(SettingsMenu):
         return bool(self.visible)
 
     def toggle(self) -> bool:
+        if self._over_game_over:  # (a gamepad's Start: as going back)
+            self._leave_settings()
+            self._invalidate_layout()
+            return self.visible
         self.visible = not self.visible
         if self.visible:
             self.selected_index = 0
@@ -132,13 +137,15 @@ class PauseMenu(SettingsMenu):
     def open_settings(self) -> None:
         """Only the settings page, over the game-over screen: going back closes it (``_leave_settings``)."""
         self.visible, self.state, self._settings_index = True, "settings", 0
+        self._over_game_over = self.window.game_over_screen.settings_open = True
         self._invalidate_layout()
 
     def _leave_settings(self) -> None:
         """Back to the menu's first page, or to the game-over screen, where there is nothing to resume or save."""
         self.state = "main"
-        if getattr(self.window, "game_over", False) is True:
-            self.visible = False
+        if self._over_game_over:
+            self._over_game_over = self.visible = False
+            self.window.game_over_screen.settings_open = None
 
     def on_resize(self, _width: int, _height: int) -> None:
         self._invalidate_layout()

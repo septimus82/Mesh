@@ -302,8 +302,7 @@ class InventoryOverlay(UIElement):
         if before and len(worn()) <= len(before):  # (worn, and no other copy went on)
             for slot in worn():
                 gs.unequip(slot)
-            if hasattr(self.window, "audio"):
-                self.window.audio.play_sound("assets/sounds/ui_click.wav")
+            self.window.audio.play_sound("assets/sounds/ui_click.wav")
             if callable(enqueue):
                 enqueue(f"Took off {definition.name}", seconds=2.0)
         elif result.get("ok"):

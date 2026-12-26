@@ -250,11 +250,14 @@ def test_esc_on_the_game_over_screen_opens_the_pause_menus_settings(window: Any)
     _press(window, keys.DOWN)
     _press(window, keys.SPACE)
     assert menu.visible and window.game_over, "SPACE in the menu is not a retry"
-    for leave in ("escape", "back"):
+    for leave in ("escape", "back", "start button"):
         if not menu.visible:
             _press(window, keys.ESCAPE)
         if leave == "escape":
             _press(window, keys.ESCAPE)
+        elif leave == "start button":
+            menu.toggle()
+            _frame(window)
         else:
             _press(window, keys.UP)
             _press(window, keys.SPACE)  # (on Back, the last row)
