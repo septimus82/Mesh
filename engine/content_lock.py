@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from engine import json_io
-from engine.config import load_config
 from engine.logging_tools import get_logger
 from engine.paths import get_content_index, resolve_path
 from engine.swallowed_exceptions import record_swallowed, should_log
@@ -66,6 +65,8 @@ def _get_referenced_scenes(world_path: Path) -> List[str]:
 
 def project_world() -> str:
     """The world content.lock.json covers: the one config.json names, as ``mesh doctor`` and the game take it."""
+    from engine.config import load_config  # noqa: PLC0415  # (looked up now: a test's stand-in must not stay for good)
+
     return load_config().world_file or "worlds/main_world.json"
 
 def build_lock(world_path: str | None = None) -> Dict[str, Any]:
