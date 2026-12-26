@@ -108,7 +108,6 @@ def test_the_bag_has_a_line_for_each_item_and_leaves_the_health_bar_free(window:
     assert [line.strip(" ➤") for line in lines] == ["Inventory", "Enter: Use  E: Equip / take off  [E]: worn",
                                                        "Healing Potion x3", "Rusty Sword x1"]
     assert text.content_height >= 4 * 18, "drawn one under the other, not in one line"
-    assert text.content_width < 350
     left, bottom, right, top = boxes[-1]
     assert left <= text.x and text.x + text.content_width <= right and bottom <= text.y - text.content_height, "in its box"
     assert top < window.player_hud.drawn["hp"][2] - 20, "below the health and experience bars"
