@@ -24,6 +24,7 @@ from engine import project_ops as ops
 from engine.behaviours.dialogue import choice_items_missing, counters_missing, parse_counter_amounts
 from engine.inventory import parse_item_specs
 from engine.player_identity import is_player_payload, primary_player_payload
+from engine.prefabs import with_prefab
 from engine.studio_ui import C_ERROR, C_FIELD, C_MUTED, C_OK, C_TEXT, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, ask_path, gui
 
 if TYPE_CHECKING:
@@ -111,13 +112,20 @@ def row_height(widget: Any) -> float:
 def can_be_enemy(entity: dict[str, Any], player_hits: set[str]) -> bool:
     """Whether Studio may make this object an enemy or a person: not the player, a door, or a project's own tag; nor
     in a project whose player hits something else than enemies (``player_hits``, the tags its attacks look for)."""
-    return "enemy" in player_hits and entity.get("tag") in (None, "", "npc", "enemy") and not is_player_payload(entity)
+    return "enemy" in player_hits and game_tag(entity) in (None, "", "npc", "enemy") and not is_player_payload(entity)
+
+
+def game_tag(entity: dict[str, Any]) -> str | None:
+    """The object's tag in the game: its own, else its prefab's (an object may name only that)."""
+    tag: str | None = with_prefab(entity).get("tag")
+    return tag
 
 
 def player_hits(player: dict[str, Any] | None) -> set[str]:
     """The tags the player's attacks look for ("enemy", an attack's default, for a player who has none yet)."""
-    configs = (player or {}).get("behaviour_config") or {}
-    return {str((configs.get(name) or {}).get("target_tag", "enemy")) for name in ops.entity_behaviours(player or {})
+    view = with_prefab(player or {})
+    configs = view.get("behaviour_config") or {}
+    return {str((configs.get(name) or {}).get("target_tag", "enemy")) for name in ops.entity_behaviours(view)
             if name in ("Combat", "AutoAttack")} or {"enemy"}
 
 
@@ -1353,9 +1361,10 @@ class InspectorMixin:
             if self.expanded == name:
                 rows.add(self._label(f"{info.summary}  ({name})", color=C_MUTED, size=9, width=width))
                 self._behaviour_fields(rows, entity, name, width)
-        enemy = entity.get("tag") == "enemy"
-        hits, configs = self._player_hits(), entity.get("behaviour_config") or {}
-        warning = None if is_player_payload(entity) else behaviour_guide.cannot_be_hit_back(names, configs, entity.get("tag"), hits)
+        view, hits = with_prefab(entity), self._player_hits()
+        enemy = view.get("tag") == "enemy"
+        warning = None if is_player_payload(entity) else behaviour_guide.cannot_be_hit_back(
+            ops.entity_behaviours(view), view.get("behaviour_config") or {}, view.get("tag"), hits)
         if warning:
             rows.add(self._label(warning, color=C_WARN, size=9, width=width))
         if can_be_enemy(entity, hits) and ("Health" in names or enemy or warning):

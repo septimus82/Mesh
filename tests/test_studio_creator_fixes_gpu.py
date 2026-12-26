@@ -282,3 +282,28 @@ def test_the_switch_leaves_a_persons_own_attack_alone_unless_it_hunts_the_player
     studio._edit(lambda s: ops.set_entity_fields(s, person["id"], tag="npc"))
     studio.set_enemy(_guide(studio), True)
     assert _config(studio, "Combat")["target_tag"] == "player" and "looks for the player now" in studio.message
+
+
+def test_an_object_that_only_names_its_prefab_counts_by_the_prefabs_tag(studio: Any) -> None:
+    from engine.prefabs import get_prefab_manager
+
+    base = {"name": "Ogre", "behaviours": ["Health", "Combat", "EnemyAI"],
+            "behaviour_config": {"Combat": {"target_tag": "player"}, "EnemyAI": {}}}
+    file = studio.project.root / "assets/prefabs.json"
+    file.write_text(json.dumps([*json.loads(file.read_text(encoding="utf-8")), *(
+        {"id": f"{tag}_ogre", "display_name": "Ogre", "tags": [], "entity": {**base, "tag": tag}} for tag in ("enemy", "boss", "npc"))]), encoding="utf-8")
+    get_prefab_manager().load(force=True)
+    guide = _guide(studio)["id"]
+
+    def shown(prefab: str) -> tuple[bool, set[str]]:
+        entity = {"id": guide, "name": "Guide", "x": 320.0, "y": 128.0, "prefab_id": prefab}
+        studio.project.edit_scene(lambda s: {**s, "entities": [entity if e["id"] == guide else e for e in s["entities"]]})
+        studio.selected = None
+        studio.select(guide)
+        studio._open_tab("behaviours")
+        texts = _shown(studio)  # (a button's text twice: its own and its label's)
+        return any("can't hit it back" in text for text in texts), {x for x in texts if x.startswith("The player can hit it")}
+
+    assert shown("enemy_ogre") == (False, {"The player can hit it: On"})
+    assert shown("boss_ogre") == (True, set()), "this player hits enemies, and a project's own tag stays its own"
+    assert shown("npc_ogre") == (True, {"The player can hit it: Off"})

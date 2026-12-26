@@ -28,13 +28,13 @@ from engine import project_ops as ops
 from engine.action_runtime.registry import dispatch_action
 from engine.diagnostics import error as diag_error
 from engine.player_identity import find_player_sprite, is_player_payload, primary_player_payload
-from engine.prefabs import get_prefab_manager
+from engine.prefabs import get_prefab_manager, with_prefab
 from engine.scene_lifecycle_controller import leave_room
 from engine.scene_loader import document_key
 from engine.scene_runtime.reload_check import RoomEntryError
 from engine.studio_ai import Proposal, StudioAIHost
 from engine.studio_hd2d import Hd2dView
-from engine.studio_inspector import InspectorMixin, LazyRow, Rows, can_be_enemy, row_height
+from engine.studio_inspector import InspectorMixin, LazyRow, Rows, can_be_enemy, game_tag, row_height
 from engine.studio_lighting import LightingEditor
 from engine.studio_project import Project
 from engine.studio_routes import RouteEditor
@@ -1029,7 +1029,7 @@ class Studio(InspectorMixin, SoundMixin):
         entity, said = self._entity(self.selected), f"Added: {behaviour_guide.guide(name).label}."
         if entity is None:
             return
-        target, enemy = entity["id"], entity.get("tag") == "enemy"
+        target, enemy = entity["id"], game_tag(entity) == "enemy"
         if enemy and name in (*OWN_ATTACKS, *ENEMY_BEHAVIOURS):
             added = self.set_enemy(entity, True, adding=name, ok=said)
         elif name in ENEMY_BEHAVIOURS and can_be_enemy(entity, self._player_hits()):
@@ -1045,7 +1045,7 @@ class Studio(InspectorMixin, SoundMixin):
         with a behaviour being added to it: one undo step. Its lamp shadow stays as it was. An enemy that hunts the
         player, or gets an attack, has its attacks aimed at the player if they are still aimed at enemies: they would
         hit the attacker itself. Nothing else it does changes."""
-        target, casts, configs = entity["id"], ops.casts_shadow(entity), entity.get("behaviour_config") or {}
+        target, casts, configs = entity["id"], ops.casts_shadow(with_prefab(entity)), entity.get("behaviour_config") or {}
         names = ops.entity_behaviours(entity)
         hunts = any(name in names and (configs.get(name) or {}).get("target_tag", "player") == "player" for name in ENEMY_BEHAVIOURS)
         aim = [name for name in (*names, adding) if on and (hunts or adding) and name in OWN_ATTACKS
