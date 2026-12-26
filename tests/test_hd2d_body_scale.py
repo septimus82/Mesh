@@ -806,3 +806,37 @@ def test_the_rescue_leaves_a_small_footed_player_when_a_thin_railing_or_solid_is
     assert (hero.center_x, hero.center_y) == (5.0 * P, 2.0 * P)
     open_world = level(BIG, decks=DECK, ground=(1024, 128))
     assert open_world.unstick(small_hero(w, h), ()) == "moved", "the control: with no railing they get out"
+
+
+def touching(kind: str, w: int, h: int, side: str) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
+    """(walls, solids) of one obstacle exactly against the player's feet box (at (5, 2) m): ``side`` west, east, or south
+    (a long face to walk along); a wall, or a 2D solid (a door, a crate, a person: the same box)."""
+    hw, hh = w / 2 / P, h / 2 / P
+    x0, x1, y0, y1 = {"west": (3.0, 5.0 - hw, -1.0, 5.0), "east": (5.0 + hw, 9.0, -1.0, 5.0),
+                      "south": (0.0, 20.0, 2.0 + hh, 5.0)}[side]
+    if kind == "wall":
+        return ((4.0, x0, x1, y0, y1),), ()
+    return (), (bar(x0, y0, x1, y1),)
+
+
+@pytest.mark.parametrize(("w", "h"), FEET_BOXES)
+@pytest.mark.parametrize("kind", ["wall", "door", "crate", "npc"])
+def test_a_player_exactly_against_something_can_walk_straight_away_or_along_it(w: int, h: int, kind: str) -> None:
+    for side, want in (("west", lambda x: x > 8.0), ("south", lambda x: x < 3.9 or x > 8.0)):
+        walls, solids = touching("wall" if kind == "wall" else "solid", w, h, side)
+        world = level(BIG, decks=DECK, walls=walls, ground=(1024, 128))
+        hero = small_hero(w, h)
+        assert not fits(world, hero)
+        answer = world.unstick(hero, solids)
+        assert answer == "moved", (kind, side, answer)
+        assert want(hero.center_x / P), (kind, side, hero.center_x / P)
+
+
+@pytest.mark.parametrize(("w", "h"), FEET_BOXES)
+@pytest.mark.parametrize("kind", ["wall", "solid"])
+def test_a_player_boxed_in_by_what_they_touch_is_not_moved_through_it(w: int, h: int, kind: str) -> None:
+    west, east = touching(kind, w, h, "west"), touching(kind, w, h, "east")
+    world = level(BIG, decks=DECK, walls=west[0] + east[0], ground=(1024, 128))
+    hero = small_hero(w, h)
+    assert world.unstick(hero, west[1] + east[1]) == "none"
+    assert (hero.center_x, hero.center_y) == (5.0 * P, 2.0 * P)

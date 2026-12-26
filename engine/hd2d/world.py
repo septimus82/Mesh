@@ -76,6 +76,7 @@ class Sweep(Protocol):
 
 
 RESEAT_REACH = 24.0  # m: how far World.reseat looks for a spot
+TOUCH = 1e-6  # m: the rescue's walk counts a hit only when it really enters a wall or solid (bare contact is none)
 RESCUE_REACH = 10.0  # m: how far World.unstick looks (a deck or roof is rarely over 20 m across: the nearest edge is
 # within half of it; a farther "nearest" is a guess, and the player is left where they are, with a warning)
 OPEN_CELLS = 12  # cells (NAV_CELL apart) a character reaches from a spot it can "walk away from" (World.unstick)
@@ -167,13 +168,16 @@ def _segment_crosses(wall: Wall, x0: float, y0: float, x1: float, y1: float) -> 
 def _swept_hits(wall: Wall, x0: float, y0: float, x1: float, y1: float, hw: float, hh: float) -> bool:
     """Whether a feet box (half sides ``hw``, ``hh`` m) moved along the segment (x0, y0)-(x1, y1) touches the wall's
     footprint, exactly: the segment against the footprint grown by the box (in the wall's own frame where it is turned).
-    However thin the wall or the box, nothing slips between two samples."""
+    However thin the wall or the box, nothing slips between two samples. Bare contact is no hit (the grown footprint is
+    ``TOUCH`` m smaller): a character standing against a wall can walk straight away from it or along it, but the segment
+    must really enter the wall's footprint to cross it."""
     from engine.combat_phases import segment_hits_box  # noqa: PLC0415  (pure; combat_phases imports nothing here)
 
     if wall.turned is None:
-        return segment_hits_box((x0, y0), (x1, y1), (wall.lo[0] - hw, wall.lo[1] - hh), (wall.hi[0] + hw, wall.hi[1] + hh))
+        return segment_hits_box((x0, y0), (x1, y1), (wall.lo[0] - hw + TOUCH, wall.lo[1] - hh + TOUCH),
+                                (wall.hi[0] + hw - TOUCH, wall.hi[1] + hh - TOUCH))
     cx, cy, ex, ey, c, s = wall.turned
-    ex, ey = ex + hw * abs(c) + hh * abs(s), ey + hw * abs(s) + hh * abs(c)
+    ex, ey = ex + hw * abs(c) + hh * abs(s) - TOUCH, ey + hw * abs(s) + hh * abs(c) - TOUCH
     u0, v0 = (x0 - cx) * c + (y0 - cy) * s, -(x0 - cx) * s + (y0 - cy) * c
     u1, v1 = (x1 - cx) * c + (y1 - cy) * s, -(x1 - cx) * s + (y1 - cy) * c
     return segment_hits_box((u0, v0), (u1, v1), (-ex, -ey), (ex, ey))
@@ -538,8 +542,8 @@ class World:
                  and w.lo[1] <= hi_y + hh and w.hi[1] >= lo_y - hh]
         boxes = []
         for sprite, b in barriers:  # (m: the solid's box grown by the feet box's half sides)
-            lo = ((b.x - b.w / 2) / PIXELS_PER_METRE - hw, (b.y - b.h / 2) / PIXELS_PER_METRE - hh)
-            hi = ((b.x + b.w / 2) / PIXELS_PER_METRE + hw, (b.y + b.h / 2) / PIXELS_PER_METRE + hh)
+            lo = ((b.x - b.w / 2) / PIXELS_PER_METRE - hw + TOUCH, (b.y - b.h / 2) / PIXELS_PER_METRE - hh + TOUCH)
+            hi = ((b.x + b.w / 2) / PIXELS_PER_METRE + hw - TOUCH, (b.y + b.h / 2) / PIXELS_PER_METRE + hh - TOUCH)
             if not (lo[0] < x0 < hi[0] and lo[1] < y0 < hi[1]):
                 boxes.append((sprite, lo, hi))
         from engine.combat_phases import segment_hits_box  # noqa: PLC0415  (pure)
