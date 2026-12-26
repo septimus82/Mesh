@@ -464,3 +464,38 @@ def test_the_online_server_sees_a_templates_condition(play: Play, tmp_path: Path
     room = play.write_room(hero(), placed("guard", "sentry"))
     scene = play.window.scene_loader.load_scene(str(room))
     assert flag_gates(scene) == ([], ["guard"], [])
+
+
+def test_studio_shows_them_see_through_while_editing_and_by_their_flags_in_a_play_test(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "tooling"))
+    from hd2d_studio_demo import StudioDriver
+
+    from engine.project_scaffold import create_project
+
+    project = tmp_path / "game"
+    create_project(project, "Gates", template_id="topdown_adventure")
+    room = project / "packs/core_regions/scenes/start.json"
+    doc = json.loads(room.read_text(encoding="utf-8"))
+    doc["entities"] += [thing("gate", x=300, y=200, require_flags=["on"], sprite="assets/sprites/starter_sign.png"),
+                        thing("sign", x=360, y=200, forbid_flags=["on"], sprite="assets/sprites/starter_sign.png")]
+    room.write_text(json.dumps(doc), encoding="utf-8")
+    d = StudioDriver(project)
+    try:
+        d.window.audio.set_muted(True)
+
+        def alphas() -> dict[str, int]:
+            return {s.mesh_id: s.alpha for s in d.window.scene_controller.all_sprites if s.mesh_id in ("gate", "sign")}
+
+        assert alphas() == {"gate": 110, "sign": 255}
+        d.studio.play()
+        d.advance(5)
+        assert alphas() == {"sign": 255}
+        d.window.set_flag("on", True)
+        d.advance(2)
+        assert alphas() == {"gate": 255}
+        d.studio.stop()
+        d.advance(2)
+        assert alphas() == {"gate": 110, "sign": 255}
+    finally:
+        d.close()
