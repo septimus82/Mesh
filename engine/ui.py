@@ -295,13 +295,13 @@ class InventoryOverlay(UIElement):
             return [slot for slot in gs.equipment_slots() if equipment.get(slot) == item_id]
 
         before = worn()
-        result = {"ok": False} if before and amount <= len(before) else gs.equip_item(item_id)
+        result: dict[str, Any] = {"ok": False} if before and amount <= len(before) else gs.equip_item(item_id)
         hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud else None
 
         if before and len(worn()) <= len(before):  # (worn, and no other copy went on)
-            for slot in worn():
-                gs.unequip(slot)
+            for place in worn():
+                gs.unequip(place)
             self.window.audio.play_sound("assets/sounds/ui_click.wav")
             if callable(enqueue):
                 enqueue(f"Took off {definition.name}", seconds=2.0)
