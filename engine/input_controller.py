@@ -431,6 +431,10 @@ class InputController:
         """Load bindings from config; fall back to default actions."""
         cfg = getattr(self.window, "engine_config", None)
         bindings = getattr(cfg, "input_bindings", None) if cfg is not None else None
+        if isinstance(bindings, dict) and "F6" in (bindings.get("toggle_shadowmask") or ()):
+            # The dead leftover older projects carry (it never worked: F6 quick-loaded): not taken over, so it can't
+            # act beside an action of its own on F6. The project's file is not rewritten; another key stays.
+            bindings = {**bindings, "toggle_shadowmask": [k for k in bindings["toggle_shadowmask"] if k != "F6"]}
         applied = apply_config_bindings(
             self.manager,
             bindings,

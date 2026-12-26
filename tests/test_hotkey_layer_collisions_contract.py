@@ -20,8 +20,10 @@ id to the module holding its handler. TD2 note: it sends every ``capture.editor.
 and redo only), so the global handler for capture.editor.toggle (capture_key_router_handlers_global.py) never runs.
 
 Today's collisions are baselined in _ALLOWED with the number of layer-1 branches involved, a reason and the TD0 ID;
-TD2 fixes them. The list may only shrink: a new collision or an extra layer-1 branch fails, and so does an entry that
-no longer collides or now has fewer branches.
+TD2 fixes them. (2026-12-25, after TD: 44 rows became 38: the second Grave/Insert console route, the settings route on Esc
+and the dead F6 shadow-mask binding went; the 31 rows of the legacy editor stay, not repaired.)
+The list may only shrink: a new collision or an extra layer-1 branch fails, and so does an entry that no longer collides
+or now has fewer branches.
 """
 from __future__ import annotations
 
@@ -55,11 +57,16 @@ def _rows(kind: str, reason: str, *pairs: tuple[str, str], branches: int = 1) ->
     return {(kind, combo, binding): (branches, reason) for combo, binding in pairs}
 
 
-_UI = "the keybinds UI shows the binding; TD2 drops or retargets it"
+_UI = "the keybinds UI shows the binding; the legacy editor's own, not repaired (2026-12-25)"
 _TOUR = ("B-02 (found in TD1-S4): while the first-launch tour runs, layer 1 takes Enter and Esc with any modifier "
          "before the focused modal, palette or panel sees them")
 _ESC = ("B-02 (found in TD1-S4): layer 1's four Esc branches (stop play session, skip tour, editor swallow, "
         "pause menu) run before the router")
+_ESC_TOOLS = (f"{_ESC}; the pause-menu branch skips Esc while the console, the debug palette or capture mode is open, so "
+              "these three routes are reached (tests/test_esc_closes_developer_tools_first.py) and the other three "
+              "branches are the legacy editor's")
+_ESC_EDITOR = (f"{_ESC}, so these Esc routes are reached only when none of them returns; the legacy editor's own "
+               "modals, not repaired (2026-12-25: they go with the old editor)")
 # ident -> (layer-1 branches involved, 1 for "l3" and "dead"; reason with the TD0 ID); may only shrink.
 _ALLOWED: dict[_Ident, tuple[int, str]] = {
     **_rows("l1", "B-02 (found in TD1-S4): layer 1 plain F4 always toggles the editor, so these F4 routes never fire",
@@ -67,8 +74,6 @@ _ALLOWED: dict[_Ident, tuple[int, str]] = {
     **_rows("l1", "B-02 (found in TD1-S4): layer 1 plain F4 always toggles the editor first; the route is dead twice, "
             "as capture_key_router sends capture.editor.* to dispatch_editor_action, which has no toggle",
             ("F4", "capture.editor.toggle")),
-    **_rows("l1", "B-02 (found in TD1-S4): layer 1 toggles the console on Grave/Insert first; the route duplicates it",
-            ("GRAVE", "capture.console.toggle"), ("INSERT", "capture.console.toggle")),
     **_rows("l1", "B-02 (found in TD1-S4): in the editor layer 1 F1 opens Find Everything for any modifier",
             ("F1", "capture.console.toggle"), ("F1", "capture.command_palette.help_toggle"),
             ("Ctrl+F1", "capture.command_palette.toggle")),
@@ -83,26 +88,23 @@ _ALLOWED: dict[_Ident, tuple[int, str]] = {
                 "capture_mode.validate", "command_palette.activate_repeat", "entity_paint.validate",
                 "palette_mode.apply_last")),
             ("Shift+RETURN", "capture.capture_mode.validate"), ("Shift+RETURN", "capture.entity_paint.validate")),
-    **_rows("l1", f"{_ESC}, so these Esc routes are reached only when none of them returns",
-            *(("ESCAPE", f"capture.{a}") for a in (
-                "capture_mode.close", "command_palette.cancel_or_close", "confirm_modal.cancel", "console.close",
-                "context_menu.close", "inline_rename.cancel", "keybinds.close_or_cancel", "settings.toggle")),
-            branches=4),
-    **_rows("l3", f"B-02: F5/F9 save and load quick.json, but their layer-2 handlers always return True: {_UI}",
+    **_rows("l1", _ESC_TOOLS, *(("ESCAPE", f"capture.{a}") for a in (
+        "capture_mode.close", "command_palette.cancel_or_close", "console.close")), branches=4),
+    **_rows("l1", _ESC_EDITOR, *(("ESCAPE", f"capture.{a}") for a in (
+        "confirm_modal.cancel", "context_menu.close", "inline_rename.cancel", "keybinds.close_or_cancel")), branches=4),
+    **_rows("l3", "B-02: F5/F9 are the quick_save/quick_load bindings and also routed keys that do the same (the "
+            "quick-save slot): the route returns first, so one press does one thing; TD2 tests press F9 and expect "
+            "the load at once, so the binding stays",
             ("F5", "quick_save"), ("F9", "quick_load")),
-    **_rows("l3", f"B-02: layer 2's scene-inspector route takes F10 whenever that overlay exists: {_UI}",
-            ("F10", "quickload_last_save")),
-    **_rows("l3", f"B-02 (found in TD1-S4): layer 2's settings route takes Esc when there is a settings overlay "
-            f"(layer 1's pause menu takes it first anyway, see l3-l1): {_UI}", ("ESCAPE", "pause_menu")),
+    **_rows("l3", "B-02 (owner decision 2026-12-12): F10 only opens the scene inspector, which layer 2 takes whenever "
+            "that overlay exists; the quickload_last_save binding stays because TD2 tests need it (Ctrl+F7 loads the "
+            "last save)", ("F10", "quickload_last_save")),
     **_rows("l3", "B-02 (found in TD1-S4): matched on the global F4 route, but its handler never runs (see the l1 F4 "
             "row); layer 1 is what starves the binding, see l3-l1", ("F4", "toggle_editor")),
-    **_rows("l3", f"B-02 (found in TD1-S4): layer 2's load-or-play handler always returns True, so config.json's F6 "
-            f"shadow-mask toggle never runs: {_UI}", ("F6", "toggle_shadowmask")),
     **_rows("l3-l1", f"B-02 (found in TD1-S4): layer 1 plain F4 always returns first: {_UI}", ("F4", "toggle_editor")),
-    **_rows("l3-l1", f"{_ESC}; the pause-menu branch returns whenever the pause menu exists: {_UI}",
+    **_rows("l3-l1", f"{_ESC}; the pause-menu branch returns whenever the pause menu exists: the pause_menu binding "
+            "serves the gamepad, the keybinds label and rebinding",
             ("ESCAPE", "pause_menu"), branches=4),
-    **_rows("l3-l1", f"B-02 (found in TD1-S4): in the editor layer 1 F6 (play from here) returns first: {_UI}",
-            ("F6", "toggle_shadowmask")),
 }
 # Global `_when_always` routes whose handler declines the key on purpose, so layer 3 still gets it.
 _PASS_THROUGH = {

@@ -145,10 +145,12 @@ def test_quest_hook_counts_events_on_the_live_event_path(monkeypatch) -> None:
 
 
 def test_f6_in_play_loads_the_quick_save_f5_writes() -> None:
-    """F6 loaded save_1.json, which F5 no longer writes when there is a SaveManager: a stale or missing save."""
+    """F6 loaded save_1.json, which F5 no longer writes when there is a SaveManager: a stale or missing save. (In
+    ``mesh play``: a finished game's F6 does nothing, owner decision 2026-12-25; tests/test_f6_by_launch.py.)"""
     from engine.input_runtime.capture_key_router_handlers_global import _handle_savegame_load_or_play
 
     loaded: list[str] = []
-    window = SimpleNamespace(editor_controller=None, save_manager=SimpleNamespace(load_game=loaded.append))
+    window = SimpleNamespace(editor_controller=None, save_manager=SimpleNamespace(load_game=loaded.append),
+                             engine_config=SimpleNamespace(_mesh_launch_mode="play"))
     assert _handle_savegame_load_or_play(window)
     assert loaded == ["quicksave"]

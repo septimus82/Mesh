@@ -22,8 +22,9 @@ class _StubWindow:
         *,
         input_bindings: dict[str, list[str]] | None = None,
         show_debug: bool = False,
+        launch_mode: str | None = None,
     ) -> None:
-        self.engine_config = SimpleNamespace(input_bindings=input_bindings)
+        self.engine_config = SimpleNamespace(input_bindings=input_bindings, _mesh_launch_mode=launch_mode)
         self.show_debug = bool(show_debug)
         self.scene_persist_armed = False
 
@@ -139,6 +140,7 @@ def test_save_load_actions_reachable_in_gameplay_scope() -> None:
             "quickload_last_save": ["F10"],
         },
         show_debug=False,
+        launch_mode="play",  # (Ctrl+F6 quick-loads in a developer launch only, as F6 does: owner decision 2026-12-25)
     )
     controller = InputController(as_any(window))
     key = optional_arcade.arcade.key

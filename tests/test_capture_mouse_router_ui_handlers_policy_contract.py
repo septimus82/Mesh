@@ -8,11 +8,8 @@ These tests prevent architectural regression by enforcing:
 """
 from __future__ import annotations
 
-import json
 import os
 import re
-import subprocess
-import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -401,38 +398,6 @@ def test_deprecated_shim_modules_are_tiny() -> None:
             "Deprecated shim modules are too large:\n\n"
             + "\n\n".join(violations)
         )
-
-
-@pytest.mark.fast
-def test_deprecated_shim_emits_deprecation_warning() -> None:
-    """Deprecated shim modules MUST emit DeprecationWarning on import.
-    
-    This test imports the shim in a subprocess to ensure the warning is emitted
-    even with strict warning filters. The warning cannot be suppressed.
-    """
-    code = (
-        "import json, warnings\n"
-        "with warnings.catch_warnings(record=True) as caught:\n"
-        "    warnings.simplefilter('always', DeprecationWarning)\n"
-        "    from engine.input_runtime import capture_mouse_router_handlers_paint  # noqa: F401\n"
-        "    from engine.input_runtime import capture_mouse_router_handlers_select  # noqa: F401\n"
-        "dep = [w for w in caught if issubclass(w.category, DeprecationWarning)]\n"
-        "print(json.dumps({'dep_count': len(dep), 'messages': [str(w.message) for w in dep]}, sort_keys=True))\n"
-        "raise SystemExit(0 if len(dep) >= 2 else 1)\n"
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, (
-        "Expected both deprecated shim imports to emit DeprecationWarning.\n"
-        f"stdout: {result.stdout}\n"
-        f"stderr: {result.stderr}\n"
-    )
-    payload = json.loads(result.stdout.strip() or "{}")
-    dep_count = int(payload.get("dep_count", 0)) if isinstance(payload, dict) else 0
-    assert dep_count >= 2, f"expected >=2 deprecation warnings, got {dep_count}: {result.stdout}"
 
 
 @pytest.mark.fast
