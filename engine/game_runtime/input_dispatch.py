@@ -41,6 +41,13 @@ def _debug_keys_on(window: "GameWindow") -> bool:
     return bool(getattr(window.engine_config, "debug_mode", False)) and dev_tools_allowed(window)
 
 
+def _developer_tool_open(window: "GameWindow") -> bool:
+    """The console, the debug palette or capture mode is open: Esc closes it (capture_key_router) before it pauses."""
+    console = window.console_controller
+    return bool(getattr(console, "active", False) is True or window.command_palette_enabled is True
+                or window.capture_state.enabled is True)
+
+
 def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noqa: ARG001
     editor = window.editor_controller
     editor_active = editor is not None and getattr(editor, "active", False)
@@ -151,9 +158,10 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
             opener()
         return
 
-    if key == optional_arcade.arcade.key.ESCAPE:
+    if key == optional_arcade.arcade.key.ESCAPE and not _developer_tool_open(window):
         # Esc pauses: Resume / Settings / Save Game / Load Game / Quit. (While the menu
-        # is open the UI handles Esc above, which backs out and resumes.)
+        # is open the UI handles Esc above, which backs out and resumes.) An open console, debug palette or capture
+        # mode gets its Esc first: the router closes it below, and the next Esc pauses.
         menu = window.pause_menu
         if menu is not None and not window.game_over:
             set_paused(window, menu.toggle(), "Esc pause menu toggle")

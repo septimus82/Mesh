@@ -59,6 +59,8 @@ def test_modal_element_blocks_action_dispatch_and_esc_is_consumed() -> None:
     controller.manager.update = MagicMock()
     controller.manager.get_bound_action_names.return_value = ["move_up"]
     controller.manager.was_action_pressed.return_value = True
+    # (Esc is not the interact key; a MagicMock manager would say every key is, and the router would take Esc for E)
+    controller.manager.is_key_bound_to_action.return_value = False
 
     blocking = _BlockingEscElement(window)
     window.ui_controller.register_ui_element(blocking)

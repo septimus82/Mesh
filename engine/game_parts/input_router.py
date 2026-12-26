@@ -68,6 +68,11 @@ def on_text(self: "GameWindow", text: str) -> None:
     resolve_input_service(self).on_text(self, text)
 
 
+def on_deactivate(self: "GameWindow") -> None:
+    """Focus lost: no key or action stays held (a gamepad is read afresh every frame; the game holds no mouse button)."""
+    self.input_controller.release_all_held()
+
+
 def on_text_motion(self: "GameWindow", motion: int) -> None:  # noqa: ARG001
     return
 
@@ -90,5 +95,6 @@ def bind_input_router_methods(cls) -> None:
     cls.on_mouse_press = on_mouse_press
     cls.on_mouse_scroll = on_mouse_scroll
     cls.on_text = on_text
+    cls.on_deactivate = on_deactivate
     cls.on_text_motion = on_text_motion
     cls.get_pressed_keys = get_pressed_keys

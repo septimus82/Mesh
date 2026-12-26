@@ -190,7 +190,7 @@ class TilemapManager:
                 print(f"[Mesh][Tilemap] WARNING: Layer '{config.name}' not found in map")
                 continue
             layer_type = str(raw_layer.get("type"))
-            sprites = optional_arcade.arcade.SpriteList(use_spatial_hash=True)
+            sprites: optional_arcade.arcade.SpriteList[Any] = optional_arcade.arcade.SpriteList(use_spatial_hash=True)
             if layer_type == "tilelayer":
                 sprites = self._build_tile_layer(
                     raw_layer,
@@ -391,7 +391,7 @@ class TilemapManager:
         map_pixel_height: int,
         config: TilemapLayerConfig,
     ) -> optional_arcade.arcade.SpriteList:
-        sprites = optional_arcade.arcade.SpriteList(use_spatial_hash=True)
+        sprites: optional_arcade.arcade.SpriteList[Any] = optional_arcade.arcade.SpriteList(use_spatial_hash=True)
         data = self._decode_layer_data(layer)
         if not data:
             return sprites
@@ -440,7 +440,7 @@ class TilemapManager:
         map_pixel_height: int,
         config: TilemapLayerConfig,
     ) -> optional_arcade.arcade.SpriteList:
-        sprites = optional_arcade.arcade.SpriteList(use_spatial_hash=True)
+        sprites: optional_arcade.arcade.SpriteList[Any] = optional_arcade.arcade.SpriteList(use_spatial_hash=True)
         layer_properties = self._merge_properties(config.properties, self._properties_to_dict(layer.get("properties")))
         objects = layer.get("objects")
         if not isinstance(objects, list):

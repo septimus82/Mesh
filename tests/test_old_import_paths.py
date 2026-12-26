@@ -28,8 +28,7 @@ OLD_PATHS: dict[str, dict[str, str]] = {
             "_get_arcade", "_sprite_under_cursor")},
     },
     "engine.ui_overlays.hud": {
-        **{n: f"engine.action_runtime.registry:{n}" for n in (
-            "maybe_auto_open_quest_log", "maybe_enqueue_lighting_toggle_tip")},
+        "maybe_auto_open_quest_log": "engine.action_runtime.registry:maybe_auto_open_quest_log",
         **{n: f"engine.quest_ui:{n}" for n in (
             "DEMO_INTERIOR_HINT_SECONDS", "DEMO_INTERIOR_HINT_TOAST", "maybe_enqueue_demo_interior_hint",
             "maybe_enqueue_quest_progress_toast")},

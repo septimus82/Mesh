@@ -205,7 +205,7 @@ class EditorPaletteController:
         if thumb_path is None:
             return None
         key = thumb_path.as_posix()
-        texture = self._editor._palette_thumb_textures.get(key)
+        texture: Optional[optional_arcade.arcade.Texture] = self._editor._palette_thumb_textures.get(key)
         if texture is None:
             try:
                 texture = optional_arcade.arcade.load_texture(str(thumb_path))

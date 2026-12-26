@@ -346,7 +346,7 @@ class EditorShapeController:
             logger.info("[Editor] Zone target toggled: %s", description)
         return True
 
-    def get_patrol_behaviour(self, entity: optional_arcade.arcade.Sprite) -> Optional[Any]:
+    def get_patrol_behaviour(self, entity: Optional[optional_arcade.arcade.Sprite]) -> Optional[Any]:
         behaviours = getattr(entity, "mesh_behaviours_runtime", [])
         for behaviour in behaviours:
             if behaviour.__class__.__name__ == "PatrolBehaviour":

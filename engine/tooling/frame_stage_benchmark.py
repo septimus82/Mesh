@@ -4,8 +4,9 @@ import importlib.util
 import sys
 import time
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any, Callable
 
 ClockFn = Callable[[], float]
@@ -42,7 +43,8 @@ class FrameStageBenchmarkResult:
 
 
 class _BenchController:
-    pass
+    window: SimpleNamespace
+    layers: dict[str, list[SimpleNamespace]]
 
 
 _load_part_module("runtime_hooks").bind_runtime_hooks_methods(_BenchController)
@@ -95,7 +97,7 @@ def run_frame_stage_benchmark(
     for key, method_name in stage_methods:
         timings[key] = _time_call(
             key,
-            lambda name=method_name: _call_stage(controller, name),
+            partial(_call_stage, controller, method_name),
             clock_fn,
             stage_recorder,
         )
@@ -162,7 +164,9 @@ def _call_stage(controller: Any, method_name: str) -> None:
     if method_name != "_update_animation_stage" or "engine.scene_controller_core" in sys.modules:
         getattr(controller, method_name)(1.0 / 60.0)
         return
-    sys.modules["engine.scene_controller_core"] = SimpleNamespace(tick_animation_state=lambda *_args: None)
+    core = ModuleType("engine.scene_controller_core")
+    setattr(core, "tick_animation_state", lambda *_args: None)
+    sys.modules["engine.scene_controller_core"] = core
     try:
         getattr(controller, method_name)(1.0 / 60.0)
     finally:

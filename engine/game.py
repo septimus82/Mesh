@@ -387,6 +387,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None: ...
         def on_mouse_release(self, x: float, y: float, button: int, modifiers: int) -> None: ...
         def on_mouse_scroll(self, x: float, y: float, scroll_x: float, scroll_y: float) -> None: ...
+        def on_deactivate(self) -> None: ...
         def on_text(self, text: str) -> None: ...
         def on_text_motion(self, motion: int) -> None: ...
         def on_draw(self) -> None: ...
@@ -502,6 +503,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             if launch_dir and is_standalone_project_root(Path(str(launch_dir))):
                 pin_launched_project_root(Path(str(launch_dir)), config=config)
             width, height, fullscreen, style = startup_window(width, height, fullscreen)
+        chosen: dict[str, Any] = {"style": style} if style else {}
         super().__init__(
             width=width,
             height=height,
@@ -509,7 +511,7 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             fullscreen=fullscreen,
             vsync=vsync,
             resizable=resolved_resizable,
-            **({"style": style} if style else {}),
+            **chosen,
         )
         log_graphics(getattr(self, "context", None))
         if style:
@@ -827,11 +829,13 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         env.time = float(value)
         env.room_epoch = env.time - room
 
-    def run(self) -> None:
-        """Start Arcade's main loop."""
+    def run(self, view: engine.optional_arcade.arcade.View | None = None) -> None:
+        """Start Arcade's main loop, on ``view`` if one is given (as ``arcade.Window.run`` does)."""
         logger.info("[Mesh][GameWindow] Starting Arcade loop...")
         from engine.startup_errors import game_loop_started  # noqa: PLC0415
 
+        if view is not None:
+            self.show_view(view)
         game_loop_started()  # (an error from now on is no startup failure: no box)
         try:
             engine.optional_arcade.arcade.run()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 import arcade
 
@@ -77,6 +78,8 @@ class _StubWindow:
     game_over: bool = False
     editor_controller: object = None
     console_controller: object = None
+    command_palette_enabled: bool = False
+    capture_state: object = field(default_factory=lambda: SimpleNamespace(enabled=False))
     audio: object = None
     console_messages: list[str] = field(default_factory=list)
 

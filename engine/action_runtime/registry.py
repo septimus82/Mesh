@@ -139,26 +139,6 @@ def _toggle_character(window: BehaviourWindow) -> None:
         toggle()
 
 
-def maybe_enqueue_lighting_toggle_tip(
-    window: Any,
-    *,
-    seconds: float = 4.0,
-) -> bool:
-    """Enqueue a one-time hint about lighting toggles."""
-    # Check persistence (once per run)
-    store_attr = "_mesh_lighting_toggle_tip_seen"
-    if getattr(window, store_attr, False):
-        return False
-    setattr(window, store_attr, True)
-
-    hud = window.player_hud
-    enqueue = getattr(hud, "enqueue_toast", None) if hud is not None else None
-    if callable(enqueue):
-        enqueue("Tip: F6 Shadow mask", seconds=float(seconds))
-        return True
-    return False
-
-
 def _toggle_shadowmask(window: BehaviourWindow) -> None:
     lighting = window.lighting
     toggle = getattr(lighting, "toggle_shadowmask", None)
@@ -170,7 +150,6 @@ def _toggle_shadowmask(window: BehaviourWindow) -> None:
         enqueue = getattr(hud, "enqueue_toast", None)
         if callable(enqueue):
             enqueue(f"Lighting: Shadow mask {state}")
-            maybe_enqueue_lighting_toggle_tip(window)
 
 
 def _toggle_shadowcast_debug(window: BehaviourWindow) -> None:
@@ -184,7 +163,6 @@ def _toggle_shadowcast_debug(window: BehaviourWindow) -> None:
         enqueue = getattr(hud, "enqueue_toast", None)
         if callable(enqueue):
             enqueue(f"Lighting: Debug rays {state}")
-            maybe_enqueue_lighting_toggle_tip(window)
 
 
 def _toggle_pause_menu(window: BehaviourWindow) -> None:

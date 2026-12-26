@@ -233,7 +233,7 @@ def get_flag(self: "GameWindow", name: str, default: bool = False) -> bool:
     controller = getattr(self, "game_state_controller", None)
     if controller is None:
         return bool(default)
-    return controller.get_flag(name, default)
+    return bool(controller.get_flag(name, default))
 
 
 def toggle_flag(self: "GameWindow", name: str) -> bool:

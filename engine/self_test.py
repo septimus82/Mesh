@@ -196,7 +196,7 @@ class SelfTestManager:
                 sprite_list = tmp
             return original(sprite, sprite_list)
 
-        optional_arcade.arcade.check_for_collision_with_list = _wrapper
+        setattr(optional_arcade.arcade, "check_for_collision_with_list", _wrapper)
         setattr(optional_arcade.arcade, "_mesh_selftest_collision_wrapped", True)
 
     def _list_scene_paths(self) -> Iterable[Path]:

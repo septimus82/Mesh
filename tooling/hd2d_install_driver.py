@@ -152,7 +152,7 @@ def launcher_new_project(evidence: Path, projects: Path, name: str, template_id:
         started.append({"command": [Path(c).name if os.sep in c else c for c in command], "cwd": kwargs.get("cwd")})
         return Started()
 
-    arcade.Window.__init__ = hidden
+    setattr(arcade.Window, "__init__", hidden)
     setattr(subprocess_module, "Popen", record)  # restored below
     window = arcade.Window(launcher.WIDTH, launcher.HEIGHT, "Mesh Studio")
     window._allow_dispatch_event = True  # handle these events now, as the OS's would be (pyglet queues them otherwise)
@@ -197,7 +197,7 @@ def launcher_new_project(evidence: Path, projects: Path, name: str, template_id:
                 "message": app.message, "created": (projects / name).is_dir(), "studio_started": started}
     finally:
         window.close()
-        arcade.Window.__init__ = original_init
+        setattr(arcade.Window, "__init__", original_init)
         setattr(subprocess_module, "Popen", original_popen)
 
 

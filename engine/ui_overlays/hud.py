@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, overload
 import engine.optional_arcade as optional_arcade
 
 from ..action_runtime.registry import maybe_auto_open_quest_log as maybe_auto_open_quest_log
-from ..action_runtime.registry import maybe_enqueue_lighting_toggle_tip as maybe_enqueue_lighting_toggle_tip
 from ..hud_model import HudViewModel, build_hud_view_model, find_player, merge_event_histories
 from ..quest_ui import DEMO_INTERIOR_HINT_SECONDS as DEMO_INTERIOR_HINT_SECONDS
 from ..quest_ui import DEMO_INTERIOR_HINT_TOAST as DEMO_INTERIOR_HINT_TOAST

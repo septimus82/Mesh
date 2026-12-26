@@ -146,9 +146,14 @@ without a line here.
   `settings.wind` carries them, read at birth; only its east-west part is shown) and `glow` (HD-2D only: drawn
   unlit and emitting, so it shows at night and blooms; in 2D use `additive`). An aimed particle moving down lands
   on its emitter's feet line (one born below it rises as it goes).
+- **Picture particles** - `ParticleEmitter` `sprite`: a whole picture, or a piece of a sheet: `frame` with `frame_size`
+  and `grid_cols`, `frame_xy` ([column, row]) with `frame_size`, or `rect` ([x, y, width, height] in the picture). One at random:
+  `frames`, `frame_range`, `frame_weights`; moving: `anim_frames` or `anim_frame_range` with `anim_fps`. Frame 0 is the
+  sheet's top left, counted along the rows, as `Animator` counts. A frame outside the sheet shows a small white dot.
 - **Lamps and lights** - point lights with colour, radius, flicker, wall shadows: room edits `add_light`, `set_light`,
   `duplicate_light`, `remove_light`; `LightSource` and `ToggleSceneLights` behaviours. Room lighting settings:
-  `set_room_lighting`. Character shading is in their art: lamps don't side-light them.
+  `set_room_lighting`; 2D lamp shadows are `lighting_shadows_mode` `none`, `hard` or `direct`, per room or in the
+  config. Character shading is in their art: lamps don't side-light them.
 - **Day and night** - a 24 h cycle tints the ambient light: config `day_night_enabled`,
   `day_night_cycle_length_seconds`, `day_night_start_hour`; per room `settings.day_night_enabled`,
   `settings.time_of_day_hour` (resets the clock on every entry); `TimeOfDayGate` and `NpcSchedule` behaviours (also in

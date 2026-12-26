@@ -38,7 +38,7 @@ def snapshot(project: Path, scene_path: str, out: Path, *, player: tuple[float, 
         kwargs["visible"] = False  # never shown: nothing on the owner's screen, no focus taken
         original_init(self, *args, **kwargs)
 
-    arcade.Window.__init__ = hidden_init
+    setattr(arcade.Window, "__init__", hidden_init)
     os.chdir(project)
     from engine.config import load_config
     from engine.game import GameWindow
@@ -85,7 +85,7 @@ def snapshot(project: Path, scene_path: str, out: Path, *, player: tuple[float, 
                 "health_bar": [round(c) for c in window.player_hud.drawn["hp"][1:]] if "hp" in window.player_hud.drawn else None}
     finally:
         window.close()
-        arcade.Window.__init__ = original_init
+        setattr(arcade.Window, "__init__", original_init)
 
 
 if __name__ == "__main__":

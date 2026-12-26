@@ -478,7 +478,7 @@ class AnimationFactory:
             default_blend=default_blend,
             event_sink=event_sink,
         )
-        sprite.mesh_animator = player
+        setattr(sprite, "mesh_animator", player)
         self._log_animator_summary(player, entity_data)
         return player
 

@@ -405,7 +405,7 @@ class KeybindsOverlay(UIElement):
                 else:
                     title = title[:max_label_chars]
 
-            text_color = optional_arcade.arcade.color.WHITE
+            text_color: tuple[int, int, int, int] = optional_arcade.arcade.color.WHITE
             if bool(getattr(row, "conflict_ids", ())):
                 text_color = optional_arcade.arcade.color.RED
             elif bool(getattr(row, "has_override", False)):
