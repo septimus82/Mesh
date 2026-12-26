@@ -21,7 +21,8 @@ from .diagnostics import warn as diag_warn
 from .migrations import migrate_payload
 from .paths import resolve_path
 from .prefabs import get_prefab_manager
-from .schema_validation import validate
+from .player_identity import primary_player_payload
+from .schema_validation import not_in_the_format, validate
 
 DEFAULT_LAYERS = [
     {"name": "background"},
@@ -344,6 +345,8 @@ class SceneLoader:
         report = self.validate_scene(scene, strict=strict)
         for problem in environment_problems(scene):  # (checked here, not on load: there each is set aside instead)
             report.add_error(problem)
+        for warning in setting_warnings(scene, self):
+            report.add_warning(warning)
         return report
 
     def validate_scene(
@@ -1280,6 +1283,65 @@ class SceneLoader:
         names = list(param_defs.keys())
         matches = difflib.get_close_matches(candidate, names, n=1, cutoff=0.7)
         return matches[0] if matches else None
+
+
+_FLAG_LISTS = ("set_flags", "clear_flags", "require_flags", "forbid_flags")
+
+
+def _odd_flags(settings: Any, *, nested: bool = False) -> Iterable[tuple[str, str]]:
+    """``(setting, flag)`` for each flag name with a "," or ";" in it, anywhere in ``settings``. Text in place of a list
+    counts where the game takes it (``nested``: a dialogue's choice, a picture's rule); elsewhere it is an error already."""
+    if isinstance(settings, list):
+        for item in settings:
+            yield from _odd_flags(item, nested=True)
+    if not isinstance(settings, dict):
+        return
+    for key, value in settings.items():
+        if key not in _FLAG_LISTS:
+            yield from _odd_flags(value, nested=True)
+            continue
+        if isinstance(value, str):  # (set_flags takes text as one flag, the others split it on ",")
+            value = [] if not nested else [value] if key == "set_flags" else value.split(",")
+        for name in value if isinstance(value, (list, tuple, dict)) else ():
+            if isinstance(name, str) and ("," in name or ";" in name):
+                yield key, name
+
+
+def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
+    """What the game would silently do nothing with, or refuse, although the room's objects are valid each by itself:
+    fields the room format doesn't have, flags written in one piece, and a name no object of the room has. For
+    ``mesh validate``, never on load."""
+    refused = not_in_the_format(scene, "scene.schema.json")
+    out = [f"the game refuses this room: {refused}"] if refused else []
+    objects = scene.get("entities")
+    objects = [entity for entity in objects if isinstance(entity, dict)] if isinstance(objects, list) else []
+    built = [loader.apply_entity_defaults(entity) for entity in objects]
+    names = {str(entity.get("mesh_name") or entity.get("name") or entity.get("prefab_id") or "") for entity in built} - {""}
+    player = primary_player_payload(built)
+    for index, entity in enumerate(built):
+        raw = objects[index]
+        label = loader._format_entity_label(index, raw)
+        if raw.get("prefab_id"):  # (the room's file has nothing wrong; what the object gets from its prefab has)
+            whole = {**{key: value for key, value in entity.items() if key != "prefab_id"}, "name": raw.get("name", "<unnamed>")}
+            known = loader.validate_entity(raw, index=index).errors
+            out += [f"{error} (from its prefab '{raw['prefab_id']}')"
+                    for error in loader.validate_entity(whole, index=index).errors if error not in known]
+        config = build_behaviour_config_map(entity, entity["behaviours"])
+        own = {key: value for key, value in entity.items() if key not in ("behaviours", "behaviour_config")}
+        for settings in (own, *config.values()):
+            out += [f"{label}: {key} has a flag called '{name}'; give each flag its own entry"
+                    for key, name in _odd_flags(settings)]
+        for behaviour, settings in config.items():
+            for key in ("target_name", "collect_by_name"):
+                name = settings.get(key)
+                if not isinstance(name, str) or not name.strip() or name in names:
+                    continue
+                if name.casefold() == "player" and (player is None or behaviour in ("DamageOnTouch", "Collectible")):
+                    continue  # (whoever is the player: player_identity.targets_named)
+                near = difflib.get_close_matches(name.casefold(), [n.casefold() for n in names], n=1)
+                hint = next((f" (did you mean '{n}'?)" for n in sorted(names) if near and n.casefold() == near[0]), "")
+                out.append(f"{label}: {behaviour}'s {key} is '{name}', and nothing in this room has that name{hint}")
+    return list(dict.fromkeys(out))
 
 
 def environment_problems(scene: Dict[str, Any]) -> list[str]:
