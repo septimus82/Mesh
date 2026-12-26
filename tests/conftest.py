@@ -2,6 +2,7 @@ import fnmatch
 import importlib.abc
 import inspect
 import itertools
+import linecache
 import os
 import sys
 from unittest.mock import MagicMock, patch
@@ -497,14 +498,19 @@ def _requires_gl(item) -> bool:
 
 
 def _test_source(item, sources: dict) -> str:
-    """The test function's own source: a GL gate inside it (say a pytest.skip naming MESH_GL_SMOKE) is one the
-    capability rule can't see. Module-wide gates (pytestmark) reach the rule as skipif marks already."""
+    """The test function's own source ("" when its file never names ``_GL_OPT_IN``): a GL gate inside it (say a pytest.skip
+    naming MESH_GL_SMOKE) is one the capability rule can't see. Module-wide gates (pytestmark) reach the rule as skipif
+    marks already."""
     function = getattr(item, "function", None)
     if function is None:
         return ""
     if function not in sources:
         try:
-            sources[function] = inspect.getsource(function)
+            # (inspect.getsource reads a function's tokens, seconds for the suite: only in a file that names the variable)
+            file = getattr(getattr(inspect.unwrap(function), "__code__", None), "co_filename", None)
+            if file not in sources:
+                sources[file] = file is None or _GL_OPT_IN in "".join(linecache.getlines(file))
+            sources[function] = inspect.getsource(function) if sources[file] else ""
         except (OSError, TypeError):
             sources[function] = ""
     return sources[function]
