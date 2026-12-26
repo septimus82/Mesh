@@ -648,8 +648,8 @@ def collider_box(sprite: Any) -> Aabb | None:
 
 
 def collider_poly(sprite: Any) -> Aabb | None:
-    """The box round an entity's ``collision_poly`` (px from its centre, scaled and turned with it), as arcade's hit box
-    has it: walls are boxes here, only a touch goes by the polygon itself."""
+    """The box round an entity's ``collision_poly`` (px from its centre; mirrored, scaled and turned with it), as arcade's
+    hit box has it: walls are boxes here, only a touch goes by the polygon itself."""
     data = getattr(sprite, "mesh_entity_data", None)
     if not isinstance(data, dict) or not isinstance(data.get("collision_poly"), list):
         return None
@@ -658,6 +658,7 @@ def collider_poly(sprite: Any) -> Aabb | None:
         return None
     scale = getattr(sprite, "scale", data.get("scale", 1.0))
     sx, sy = scale if isinstance(scale, tuple) else (as_float(scale, 1.0),) * 2
+    sx = -sx if data.get("flip_x") else sx
     turn = math.radians(as_float(getattr(sprite, "angle", data.get("rotation", 0.0)), 0.0))
     c, s = math.cos(turn), math.sin(turn)  # (clockwise)
     xs = [x * sx * c + y * sy * s for x, y in points]

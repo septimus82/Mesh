@@ -122,11 +122,6 @@ without a line here.
 
 ## Water
 
-- **Collision shape** - an object's or prefab's `collision_poly` (`[[x, y], ...]`, 3 or more corners, px from its centre;
-  it scales and turns with it): what touches the object goes by the shape instead of the whole picture, and it blocks and
-  is blocked by the box round the shape. No room edit or Studio field: written in the file (or drawn in the old editor).
-  Limits: a shape with a dent counts as filled in parts; keep it inside the picture; `components.collider`, where there is
-  one, still decides walls; in an HD-2D room the picture stands on the shape's lowest point (or set `"feet": "frame"`).
 - **Ponds and puddles** - `WaterSurface` behaviour; room edits `set_water`, `remove_water`. Presets muddy_puddle,
   natural_pond, stone_pool, puddle, pond; shore, depth colour, waves, reflection, rain ripples, footstep ripples,
   step sound; `passable` auto / wade (up to a depth) / block. Ripples only for its target tags (player by default).
@@ -203,6 +198,11 @@ without a line here.
 
 - **Objects and prefabs** - `place_prefab`, `place_blank`, `paste_entity`, `move_entity`, `rename_entity`,
   `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`.
+- **Collision shape** - an object's or prefab's `collision_poly` (`[[x, y], ...]`, 3 or more corners, px from its centre;
+  it is mirrored, scaled and turned with the object, but not by a mirrored clip): what touches the object goes by the
+  shape instead of the whole picture, and it blocks and is blocked by the box round the shape. No room edit or Studio field: written in the file (or drawn in the old editor).
+  Limits: a shape with a dent counts as filled in parts; keep it inside the picture; `components.collider`, where there is
+  one, still decides walls; in an HD-2D room the picture stands on the shape's lowest point (or set `"feet": "frame"`).
 - **Sprite animation** - named clips, auto walk/idle by movement: `Animator`; room edits `set_animation`, `set_clip`,
   `reset_animation`, `animation_use_picture`. The object's own `sprite_sheet` + `animations` (room edit
   `set_entity_fields`) can also blend; `AutoAnimationByMovement` switches those. No frame events: the room and prefab

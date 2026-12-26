@@ -59,6 +59,28 @@ def test_the_shape_moves_scales_and_turns_with_the_object() -> None:
     assert touches(turned, 110, 100) and not touches(turned, 90, 100)
 
 
+def test_a_mirrored_objects_shape_is_mirrored_with_its_picture() -> None:
+    sprite = crate(WEST_HALF, flip_x=True)
+    assert touches(sprite, 110, 100) and not touches(sprite, 90, 100)
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("nan")])
+def test_a_point_that_is_no_finite_number_is_left_out(bad: float) -> None:
+    from engine.physics_model import entity_aabb
+    from engine.physics_runtime import move_entity_with_physics
+
+    plain, nonsense = crate(None), crate([[bad, 0], [1, 1], [2, 5]])  # (too few are left: the picture, as with no shape)
+    assert nonsense.hit_box.get_adjusted_points() == plain.hit_box.get_adjusted_points()
+    assert entity_aabb(nonsense) == entity_aabb(plain)
+    solids = optional_arcade.arcade.SpriteList(lazy=True)
+    solids.append(nonsense)
+    mover = optional_arcade.arcade.Sprite(picture(8), center_x=140, center_y=100)
+    move_entity_with_physics(mover, (-60.0, 0.0), solids)  # (it raised: every wall is filed by its box)
+    assert mover.center_x == pytest.approx(120.0)
+    west = crate([*WEST_HALF, [0, bad]])  # (enough left: the shape)
+    assert touches(west, 90, 100) and not touches(west, 110, 100)
+
+
 def test_a_wall_is_met_at_the_shapes_edge() -> None:
     from engine.physics_runtime import move_entity_with_physics
 
@@ -69,7 +91,8 @@ def test_a_wall_is_met_at_the_shapes_edge() -> None:
     assert mover.center_x == pytest.approx(104.0), "at the middle of the picture, where the shape ends"
 
 
-@pytest.mark.parametrize("more", [{}, {"scale": 2.0}, {"rotation": 30}, {"scale": 0.5, "rotation": -100}])
+@pytest.mark.parametrize("more", [{}, {"scale": 2.0}, {"rotation": 30}, {"scale": 0.5, "rotation": -100}, {"flip_x": True},
+                                  {"flip_x": True, "rotation": 30, "scale": 2.0}])
 def test_walls_and_touches_agree_on_where_the_shape_is_and_so_does_the_online_server(more: dict[str, Any]) -> None:
     from engine.physics_model import entity_aabb
     from mesh_net.scene_room import Body

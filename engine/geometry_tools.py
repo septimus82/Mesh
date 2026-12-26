@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Iterable, Sequence
 
 
@@ -24,6 +25,8 @@ def sanitize_poly(
         try:
             pt = (float(entry[0]), float(entry[1]))
         except Exception:  # noqa: BLE001  # REASON: malformed point entries should be skipped during geometry point normalization
+            continue
+        if not (math.isfinite(pt[0]) and math.isfinite(pt[1])):
             continue
         if prev is not None and _points_close(prev, pt, eps):
             continue

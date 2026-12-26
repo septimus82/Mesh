@@ -90,10 +90,12 @@ def _entity_sprite_class(base: type) -> type:
                 mesh_hit_poly = False
 
                 def set_hit_box(self, points: Any = None) -> None:
-                    """Collide by ``points`` (px from the centre, scaled and turned with the sprite: the entity's
-                    ``collision_poly``) whatever picture is shown; without any, by the picture again."""
+                    """Collide by ``points`` (px from the centre; mirrored, scaled and turned with the sprite: the
+                    entity's ``collision_poly``) whatever picture is shown; without any, by the picture again."""
                     had, self.mesh_hit_poly = self.mesh_hit_poly, bool(points)
                     if points:
+                        if self.mesh_entity_data.get("flip_x"):
+                            points = [(-x, y) for x, y in points]
                         hitbox = optional_arcade.arcade.hitbox
                         self.hit_box = hitbox.HitBox(points, position=self.position, scale=self.scale)
                     elif had:
