@@ -1311,8 +1311,10 @@ def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
     """What the game would silently do nothing with, or refuse, although the room's objects are valid each by itself:
     fields the room format doesn't have, flags written in one piece, and a name no object of the room has. For
     ``mesh validate``, never on load."""
-    refused = not_in_the_format(scene, "scene.schema.json")
-    out = [f"the game refuses this room: {refused}"] if refused else []
+    saved = "save_format_version" in scene  # (a save slot: its game state is no part of the room, as load_scene takes it)
+    refused = not_in_the_format({key: value for key, value in scene.items() if not saved or key in SCENE_TOP_LEVEL_KEYS},
+                                "scene.schema.json")
+    out = [f"the game refuses this {'save' if saved else 'room'}: {refused}"] if refused else []
     objects = scene.get("entities")
     objects = [entity for entity in objects if isinstance(entity, dict)] if isinstance(objects, list) else []
     built = [loader.apply_entity_defaults(entity) for entity in objects]
@@ -1326,7 +1328,9 @@ def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
             known = loader.validate_entity(raw, index=index).errors
             out += [f"{error} (from its prefab '{raw['prefab_id']}')"
                     for error in loader.validate_entity(whole, index=index).errors if error not in known]
-        config = build_behaviour_config_map(entity, entity["behaviours"])
+        listed = {row["type"] for row in entity["behaviours"]}  # (settings left from a removed behaviour do nothing)
+        config = {name: settings for name, settings in build_behaviour_config_map(entity, entity["behaviours"]).items()
+                  if name in listed}
         own = {key: value for key, value in entity.items() if key not in ("behaviours", "behaviour_config")}
         for settings in (own, *config.values()):
             out += [f"{label}: {key} has a flag called '{name}'; give each flag its own entry"

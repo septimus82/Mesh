@@ -55,7 +55,7 @@ Trigger objects share the following shape:
 
 - `type` (required) is matched against `MeshEvent.type`. Mesh's own events (`died`, `dialogue_choice`,
   `collectible_picked`, `scene_loaded` ...; all of them: `ENGINE_EVENTS` in `engine/constants.py`) can be used as they are.
-  An event you make up yourself needs a line in `assets/data/events.json`, or `mesh doctor` calls it undefined.
+  An event you make up yourself, or one a behaviour only waits for (`open_shop`, `quest_start`), needs a line in `assets/data/events.json`, or `mesh doctor` calls it undefined.
 - `payload_field` + `payload_value` enforce a single equality check.
 - `payload` lets you provide multiple fixed key/value matches.
 - Any additional keys on the object are merged into the payload filter.

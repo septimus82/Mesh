@@ -16,8 +16,24 @@ pytestmark = pytest.mark.fast
 ENGINE = Path(__file__).resolve().parent.parent / "engine"
 
 
-def test_every_event_the_engine_sends_is_in_the_list() -> None:
-    """Read from its code: a name written out, or an ``EVENT_...`` constant, where an event is sent."""
+# What a behaviour sends unless its author names another, by the setting that names it. (Every other setting that ends in
+# "event" names one it waits for.)
+SENT_BY_DEFAULT = {("EncounterCleared", "clear_event"), ("EnemyAI", "attack_event"), ("Interactable", "interact_event"),
+                   ("Timer", "timer_event"), ("TriggerVolume", "on_enter_event"), ("TriggerVolume", "on_exit_event")}
+
+
+def _defaults() -> dict[tuple[str, str], str]:
+    from engine.behaviours.registry import BEHAVIOUR_REGISTRY, get_behaviour_param_defs
+
+    return {(name, key): spec.default for name in BEHAVIOUR_REGISTRY for key, spec in get_behaviour_param_defs(name).items()
+            if key.endswith("event") and isinstance(spec.default, str) and spec.default}
+
+
+@pytest.mark.builtin_behaviours
+def test_the_list_holds_exactly_the_events_the_engine_sends() -> None:
+    """Read from its code: a name written out, or an ``EVENT_...`` / ``..._EVENT`` constant, in a call whose name has
+    "emit" in it (or ``MeshEvent(...)``). It doesn't see a name that comes from a local variable, a constant called
+    anything else, or a sender without "emit" in its name: add such an event by hand, here and to the list."""
     constants: dict[str, str] = {}
     literals: set[str] = set()
     named: set[str] = set()
@@ -42,17 +58,20 @@ def test_every_event_the_engine_sends_is_in_the_list() -> None:
     constants["EVENT_DAMAGE_APPLIED"] = constants["EVENT_DAMAGE_APPLIED_ALIAS"]  # (engine.constants gives it so)
     sent = literals | {constants[name] for name in named}
     assert {"died", "dialogue_choice", "collectible_picked", "monster_battle_ended"} <= sent
-    assert sorted(sent - ENGINE_EVENTS) == []
+    sent |= {default for setting, default in _defaults().items() if setting in SENT_BY_DEFAULT}
+    sent |= {"entered_zone",  # (by hand: TriggerZone sends it from a loop over two names, these four are put in a variable)
+             "inventory_overlay_opened", "inventory_overlay_closed", "quest_log_opened", "quest_log_closed"}
+    assert (sorted(sent - ENGINE_EVENTS), sorted(ENGINE_EVENTS - sent)) == ([], [])
 
 
 @pytest.mark.builtin_behaviours
-def test_every_event_a_behaviour_names_by_default_is_in_the_list() -> None:
-    from engine.behaviours.registry import BEHAVIOUR_REGISTRY, get_behaviour_param_defs
-
-    defaults = {spec.default for name in BEHAVIOUR_REGISTRY for key, spec in get_behaviour_param_defs(name).items()
-                if key.endswith("event") and isinstance(spec.default, str) and spec.default}
-    assert "died" in defaults
-    assert sorted(defaults - ENGINE_EVENTS) == []
+def test_an_event_a_behaviour_only_waits_for_is_no_engine_event(tmp_path: Path) -> None:
+    """A quest that waits for one is never completed, unless the game sends it: doctor asks for its line in events.json."""
+    waited_for = {default for setting, default in _defaults().items() if setting not in SENT_BY_DEFAULT}
+    assert waited_for - ENGINE_EVENTS == {"quest_start", "use_exit", "cutscene", "open_shop"}
+    quest = {"id": "q", "stages": [{"id": name, "complete_on": {"type": name}} for name in sorted(waited_for)]}
+    assert _project(tmp_path, [quest]).errors == [
+        f"[Quest q Stage {name} complete_on] Undefined event '{name}'" for name in ("cutscene", "open_shop", "quest_start", "use_exit")]
 
 
 def _project(root: Path, quests: list[object]) -> EventValidatorCore:

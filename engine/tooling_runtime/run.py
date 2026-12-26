@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Type
 
 from engine.behaviours import load_builtin_behaviours
+from engine.behaviours.utils import build_behaviour_config_map
 from engine.paths import resolve_path
 from engine.swallowed_exceptions import _log_swallow
 from engine.tooling_runtime import discovery, json_lines
@@ -81,6 +82,7 @@ class UnifiedValidatorCore:
         self.warnings: List[str] = []
         self.schema_errors: list[ValidationError] = []
         self.schema_warnings: list[ValidationError] = []
+        self._quests_used: list[str] = []  # (who names a quest, in the rooms validated so far)
 
     def _add_legacy_error(self, message: str) -> None:
         self.errors.append(str(message))
@@ -171,6 +173,12 @@ class UnifiedValidatorCore:
                 ok = False
             if self.event_validator.warnings:
                 self.warnings.extend(self.event_validator.warnings)
+            # (the game says nothing of a missing quest file: most games have no quests)
+            there = [*self.root.glob("assets/data/quests.json"), *self.root.glob("packs/*/assets/data/quests.json")]
+            if self._quests_used and not there:
+                self._add_legacy_warning(f"assets/data/quests.json is missing, but {self._quests_used[0]}"
+                                         + (f" and {len(self._quests_used) - 1} more" if len(self._quests_used) > 1 else "")
+                                         + " needs it: its quest does nothing")
 
         if self.do_check_reachability:
             self.check_reachability(data)
@@ -217,6 +225,15 @@ class UnifiedValidatorCore:
 
         for warn in report.warnings:
             self._add_legacy_warning(f"Scene {path}: {warn}")
+
+        entities = data.get("entities")
+        for entity in entities if isinstance(entities, list) else ():
+            if isinstance(entity, dict):
+                built = self.scene_loader.apply_entity_defaults(entity)
+                self._quests_used += [
+                    f"Scene {path}: {name} of '{built.get('mesh_name') or built.get('name') or built.get('prefab_id')}'"
+                    f" (quest '{settings['quest_id']}')"
+                    for name, settings in build_behaviour_config_map(built, built["behaviours"]).items() if settings.get("quest_id")]
 
         from engine.hd2d.glb import export_model_warnings
 

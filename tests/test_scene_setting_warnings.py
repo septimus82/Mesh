@@ -59,6 +59,20 @@ def test_set_flags_on_the_object_itself(tmp_path: Path) -> None:
         SceneLoader().load_scene(str(tmp_path / "room.json"))
 
 
+def test_a_save_slot_isnt_called_a_room_the_game_refuses(tmp_path: Path) -> None:
+    """It loads: the game takes the room's part of it."""
+    slot = tmp_path / "slot.json"
+    slot.write_text(json.dumps({"save_format_version": 3, "meta": {}, "game_state": {}, "entities": [HERO]}), encoding="utf-8")
+    assert not [w for w in SceneLoader().validate_scene_file(str(slot)).warnings if "refuses" in w]
+    slot.write_text(json.dumps({"save_format_version": 3, "entities": [{**HERO, "no_such": 1}]}), encoding="utf-8")
+    assert "the game refuses this save: no_such (in entities)" in SceneLoader().validate_scene_file(str(slot)).warnings
+
+
+def test_settings_left_from_a_removed_behaviour_give_no_warning(tmp_path: Path) -> None:
+    left = _thing("DamageOnTouch", {"target_name": "Nobody"}, behaviours=[])
+    assert _said(tmp_path, left) == []
+
+
 def test_flags_the_wrong_way_in_a_prefab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     prefab = {k: v for k, v in _thing("SetGameStateOnEvent", {**ON_EVENT, "set_flags": "a,b"}).items() if k not in ("x", "y")}
 

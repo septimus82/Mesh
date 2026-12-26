@@ -206,6 +206,23 @@ def test_a_quest_and_a_room_a_person_writes_pass(mesh: Any, project: Path) -> No
     assert code == 0 and "Summary: errors=0 warnings=0 checks=3" in out, out
 
 
+@pytest.mark.parametrize("where", ["assets/data", "packs/core_regions/assets/data"])
+def test_a_missing_quest_file_is_named_only_when_something_needs_it(mesh: Any, project: Path, where: str) -> None:
+    """The game itself says nothing at start: a new one has no quests, and no quests.json."""
+    assert "quests.json" not in mesh(project, "doctor")[1]
+    room = project / "packs/core_regions/scenes/start.json"
+    scene = json.loads(room.read_text(encoding="utf-8"))
+    scene["entities"].append({"name": "Warden", "x": 5, "y": 5, "behaviours": ["QuestGiver"],
+                              "behaviour_config": {"QuestGiver": {"quest_id": "supplies"}}})
+    room.write_text(json.dumps(scene), encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 0 and "Summary: errors=0 warnings=1 " in out, out
+    assert "assets/data/quests.json is missing, but Scene " in out and "QuestGiver of 'Warden' (quest 'supplies')" in out, out
+    (project / where).mkdir(parents=True, exist_ok=True)
+    (project / where / "quests.json").write_text('{"quests": [{"id": "supplies", "stages": []}]}', encoding="utf-8")
+    assert "Summary: errors=0 warnings=0 " in mesh(project, "doctor")[1]
+
+
 def test_what_loading_the_config_says_stays_out_of_the_json(mesh: Any, tmp_path: Path) -> None:
     (tmp_path / "packs").mkdir()  # (a project without a config.json: loading it says the defaults are used)
     code, out = mesh(tmp_path, "doctor", "--json")
