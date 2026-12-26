@@ -304,7 +304,7 @@ that isn't in these two tables is explained on another page or elsewhere in this
 | `MESH_USER_DIR` | Mesh's folder for this user: recent projects, logs | You, tests | `Mesh` in `%APPDATA%` (Windows) or `$XDG_CONFIG_HOME`, else `.mesh` in your home folder |
 | `MESH_PROJECTS_DIR` | The folder new games go in, unless you pick another | You, tests | `Mesh Projects` in your Documents, or in your home folder if there is none |
 | `MESH_PROJECTS_PATH` | The file with the recent projects | You, tests | `projects.json` in Mesh's folder for this user |
-| `MESH_SETTINGS_PATH` | The file with the volumes and keys of the simple settings window. Not the pause menu's settings: those are `MESH_RUNTIME_SETTINGS_PATH` | You, tests | `artifacts/settings.json` in the current folder |
+| `MESH_SETTINGS_PATH` | An older file with volumes and keys, still applied when the game starts. The pause menu's settings are another file: `MESH_RUNTIME_SETTINGS_PATH` | You, tests | `artifacts/settings.json` in the current folder, if there is one |
 | `MESH_SAVEGAME_PATH` | The one file of the old save format, from before slots | You, tests | `saves/save_1.json` in the project |
 | `MESH_SAVE_PATH` | Its older name, read only when `MESH_SAVEGAME_PATH` isn't set | Nobody any more | As above |
 | `MESH_COMMAND_PALETTE_STATE_PATH` | The file in which the debug command palette remembers what you used | You, tests | `.mesh/command_palette_state.json` in the project |
@@ -314,45 +314,46 @@ that isn't in these two tables is explained on another page or elsewhere in this
 | `MESH_STUDIO_WINDOWED` | Mesh Studio opens in the project's window size | You | It fills the screen |
 | `MESH_ARTIFACTS_DIR` | The folder with the step times, for the command that updates the step-time budget (`verify-all` prints it) | You | The folder of the run that printed the command |
 | `MESH_GIT_SHA` | The commit that performance and replay reports name | You, where there is no git folder | `GIT_SHA`, then what git says |
-| `MESH_RUMBLE` | Gamepad rumble on (`1`, `true`, `yes`, `on`) or off (anything else), whatever the player chose | You | The player's setting |
+| `MESH_RUMBLE` | Gamepad rumble on (`1`, `true`, `yes`, `on`) or off (anything else), whatever the player chose | You, tests | The player's setting |
 | `MESH_STUDIO_TRACE` | Studio prints a line for each change you make. Any value | You | Off |
 | `MESH_PREFAB_WARN_OVERRIDES` | A warning for each prefab that a content pack replaces | You, tests | Off |
-| `MESH_POLY_DEBUG` | A line in the log for each object whose collision polygon isn't centred on it | You | Off |
+| `MESH_POLY_DEBUG` | Meant for a log line about each object whose collision polygon isn't centred on it. Nothing comes today: the polygon doesn't reach arcade 3's sprites | You | The same |
 | `MESH_SHADOWS_MODE` | The lamps' shadows in 2D rooms, `none`, `hard` or `direct`, in place of the project's. A room's own setting still wins | You | The project's `lighting_shadows_mode` |
-| `MESH_SHADOWCAST_MASK` | Each fixed lamp in a 2D room is drawn as the area it can reach, cut at the walls; an older way to get shadows | You, tests | Off |
-| `MESH_LIGHTING_PROFILE` | How long the 2D lighting takes on the processor and the graphics card, averaged, in the snapshot an assistant or a check takes of the running game. Measuring costs a little itself | You, the lighting checks | Not measured |
-| `MESH_LIGHTING_DEBUG_GEOMETRY` | In debug mode, the outlines of one lamp's shadows in 2D rooms. In the console: `lighting_debug` | You | Off |
-| `MESH_SHADOWCAST_DEBUG` | The rays from each lamp to the walls it meets, in 2D rooms | You, tests | The project's `lighting_debug_shadows` |
-| `MESH_SHADOWS_TRACE` | Why a shadow mask couldn't be drawn goes into the lighting statistics. In the console: `mesh_shadows_trace=1` | You | Off |
-| `MESH_RESIZE_DIAG` | Log lines with the sizes of the window, the picture and the interface while you resize the window, to find a wrong one. Also `true`, `yes`, `on` | You | Off |
-| `MESH_RESIZE_DPI_VIS` | A red border round the window's logical size, to see a wrong scale. Also `true`, `yes`, `on` | You | Off |
-| `MESH_COMPANION_DIAG` | In the creature battles: a log line with the companion's trust and habits at the start and the end. Also `true`, `yes`, `on` | You | Off |
+| `MESH_SHADOWCAST_MASK` | Meant to cut each fixed lamp's light at the walls, an older way to get shadows in 2D rooms. With arcade 3 only the message "Shadow mask enabled" comes, and the light stays as it is | You, the lighting presets, tests | No message |
+| `MESH_LIGHTING_PROFILE` | How long the 2D lighting takes on the processor and the graphics card, averaged over the last frames, in the file `MESH_STUDIO_LAYOUT` names. Measuring costs a little itself | You, the lighting checks | Not measured |
+| `MESH_LIGHTING_DEBUG_GEOMETRY` | In debug mode, the outlines of one lamp's shadows in 2D rooms. In the console: `lighting_debug` | You, the lighting presets | Off |
+| `MESH_SHADOWCAST_DEBUG` | The rays from each fixed lamp to the walls they meet, drawn in 2D rooms | You, the lighting presets, tests | Off. The project's `lighting_debug_shadows` only adds the rays to the lighting's data; it draws nothing |
+| `MESH_SHADOWS_TRACE` | Meant to say in the lighting statistics why a shadow mask couldn't be drawn. No game draws such a mask any more, so it changes nothing. In the console: `mesh_shadows_trace=1` | You | The same |
+| `MESH_RESIZE_DIAG` | Log lines with the sizes of the window, the picture and the interface while you resize the window, to find a wrong one. Also `true`, `yes`, `on` | You, tests | Off |
+| `MESH_RESIZE_DPI_VIS` | A red border round the window's logical size, to see a wrong scale. Also `true`, `yes`, `on` | You, tests | Off |
+| `MESH_COMPANION_DIAG` | In the creature battles: a log line with the companion's trust and habits at the start and the end. Also `true`, `yes`, `on` | You, tests | Off |
 | `MESH_ACTIVE_PRESET`, `MESH_PRESET_DESCRIPTION`, `MESH_PRESET_NOTES` | The running preset's name and what it is about, for the message on screen | Mesh, when it starts a preset or a sample variant | No message, or one without that part |
-| `MESH_NET_QUEUE` | For `python -m mesh_net.server` with a room or world: how a player's inputs wait, `drain`, `deep` or `small` (`--help` explains them). `--queue` wins | You | `drain` |
+| `MESH_NET_QUEUE` | For `python -m mesh_net.server` with `--coop`, `--expedition` or `--project`: how a player's inputs wait, `drain`, `deep` or `small` (`--help` explains them). `--queue` wins | You | `drain` |
 | `MESH_NET_INPUT_DEPTH`, `MESH_NET_INPUT_HOLD`, `MESH_NET_INPUT_DRAIN` | One number of that preset changed. `--input-depth`, `--input-hold` and `--input-drain` win | You | The preset's |
 | `MESH_NET_REWIND` | The same server judges an attack where the attacker saw its target (`1`) or where it is now (`0`). `--rewind` wins | You | `1` |
 | `MESH_AUTHORING_TRACE_ARTIFACT` | `verify-all` also writes `authoring_trace.json`. Any value | You | Not written |
-| `MESH_SKIP_PYTEST_FAST` | `verify-all` leaves out the fast tests, and says so | You, tests | They run |
-| `MESH_VERIFY_BUDGET_ENFORCE` | A step of `verify-all` that takes too long fails the run | CI | It is only reported |
+| `MESH_SKIP_PYTEST_FAST` | `verify-all` stops at the fast tests and fails, on purpose: leaving them out isn't allowed | Tests | The fast tests run |
+| `MESH_VERIFY_BUDGET_ENFORCE` | A step of `verify-all` over its time limit fails the run | CI, tests | It is only reported |
 | `MESH_VERIFY_STEP_BUDGET_NO_HISTORY` | `verify-all` judges its step times by this run alone, not with the last five | Tests | Earlier runs count |
 | `MESH_VERIFY_IN_TEST_SUITE` | A `verify-all` that a test starts doesn't run the fast tests inside itself | `tests/conftest.py` only | They run |
 
-Read only by the tests and by scripts in `tooling/`:
+Read only by the tests and by scripts in `tooling/`, one by a script in `docs/`:
 
 | Switch | What it does | Who sets it |
 | --- | --- | --- |
 | `MESH_TEST_SHOW_WINDOWS`, `MESH_TEST_REAL_AUDIO` | Tests show their windows, or use the sound card | You, to look into a test |
-| `MESH_REVIEW_MEDIA` | `1`: a study script writes its pictures and clips; `0`: it doesn't | `tests/conftest.py` sets `0` |
+| `MESH_REVIEW_MEDIA` | `0`: a study script doesn't write its animated clips. `1`, or not set: it does | `tests/conftest.py` sets `0` |
 | `MESH_GUI_AT` | `x,y`: where the scripts that click through real windows put them | You |
-| `MESH_GUI_POLITE` | Those scripts wait until the mouse has been still for this many seconds, and don't stop when someone moves it | You |
+| `MESH_GUI_POLITE` | When someone moves the mouse, those scripts wait until it has been still for this many seconds, and don't stop | You |
 | `MESH_AUDIO_ASSETS` | The folder with the downloaded sounds for `audio_smoke.py` and `make_ambience_library.py` | You |
 | `MESH_STUDY_REPO` | The Mesh checkout `dof_study.py` measures, for a comparison with an older one | You |
+| `MESH_NET_LOCAL_INTERPOLATION` | `docs/networking/frame_probe.py` measures with the older, smoothed movement of your own character ([what for](networking/n5_1_responsiveness.md)) | You |
 | `MESH_PYTEST_FAST_REPO_ROOT`, `MESH_PYTEST_FULL_REPO_ROOT` | The checkout `pytest_fast.py` or `pytest_full.py` tests. `--repo-root` wins | You, tests |
 | `MESH_EDIT_RUNS`, `MESH_EDIT_FIRST` | How many random edits of the legacy editor its test tries, and from which number on | You |
 | `MESH_RECORD_UI_THEME_DEFAULTS`, `MESH_RECORD_ONLY_NEW` | `test_ui_theme_defaults_unchanged.py` records its reference again; with the second one too, only what is missing | You |
 | `MESH_UPDATE_FAST_MARKING_BASELINE`, `MESH_WRITE_WINDOW_MANIFEST` | `test_fast_marking_policy_contract.py`, or `test_fake_only_window_attributes.py`, writes its list again | You |
 | `MESH_GL_SOFTWARE` | The graphics card is a software one: tests that need a real one are skipped | `tooling/test_tiers.py` |
-| `MESH_TEST_KEEP_DIR` | Where a test's report is kept after the run | `tooling/test_tiers.py` |
+| `MESH_TEST_KEEP_DIR` | Where tests put the reports to keep; at the end they are copied into `artifacts/` | `tooling/test_tiers.py` |
 | `MESH_TEST_OWNER_WAIT`, `MESH_TEST_START_GATE` | How long a second Studio in a test waits for the project, and the file several wait for to start together | Tests |
 | `MESH_TEST_TOOL_STDOUT`, `MESH_TEST_TOOL_STDERR`, `MESH_TEST_TOOL_EXIT` | What the stand-in for ruff or mypy prints and returns in `test_gate_tool_availability.py` | That test |
 
