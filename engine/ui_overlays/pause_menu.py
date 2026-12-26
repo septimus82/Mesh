@@ -13,11 +13,20 @@ from ..text_draw import TextCache, draw_text_cached
 from ..ui_element import _draw_rectangle_filled, _draw_tb_rectangle_outline, ask_about_unsaved_edits
 from ..ui_theme import UiStyle
 from . import game_theme
-from ._settings_data import SETTINGS_ROWS, SettingsMenu, choice_text, cycle_choice, settings_rows
+from ._settings_data import (
+    SETTINGS_ROWS,
+    SettingsMenu,
+    choice_text,
+    cycle_choice,
+    settings_rows,
+    toast_settings_not_saved,
+    toast_settings_saved,
+)
 from .widgets import Button, DrawInstruction, Label, Padding, Panel, Rect, ScrollList, Slider, Toggle, VStack
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow
+    from ..settings import SavedKeys
 
 logger = get_logger(__name__)
 
@@ -87,6 +96,8 @@ class PauseMenu(SettingsMenu):
     def __init__(self, window: "GameWindow") -> None:
         super().__init__(window)
         self.visible = False
+        self._over_game_over = False  # opened by ``open_settings``
+        self.saved_keys: SavedKeys | None = None  # (init_ui_dispatcher sets it)
         self.options = [label for _action_id, label in _MAIN_ACTIONS]
         self.selected_index = 0
         self.state = "main"
@@ -113,6 +124,8 @@ class PauseMenu(SettingsMenu):
             "reduced_flicker": Toggle(label="Calmer Flickering", value=False, height=30.0),
             **{key: Button(text=label, action_id=f"pause.settings.{key}", font_size=16, height=30.0)
                for key, label, kind in SETTINGS_ROWS if kind == "choice"},  # "Window: Windowed": click or Left/Right
+            "saved_keys": Button(text="Keys: back to the game's own", action_id="pause.settings.saved_keys", font_size=16,
+                                 height=30.0),
             "back": Button(text="Back", action_id="pause.settings.back", font_size=18, height=34.0),
         }
 
@@ -121,6 +134,11 @@ class PauseMenu(SettingsMenu):
         return bool(self.visible)
 
     def toggle(self) -> bool:
+        if self._over_game_over and self.visible:  # (a gamepad's Start, or the game reset: as going back)
+            self._leave_settings()
+            self._invalidate_layout()
+            return self.visible
+        self._over_game_over = False  # (hidden by something else meanwhile, a room load)
         self.visible = not self.visible
         if self.visible:
             self.selected_index = 0
@@ -128,6 +146,27 @@ class PauseMenu(SettingsMenu):
             self._settings_index = 0
         self._invalidate_layout()
         return self.visible
+
+    def open_settings(self) -> None:
+        """Only the settings page, over the game-over screen: going back closes it (``_leave_settings``)."""
+        self.visible = True
+        self._show_settings()
+        self._over_game_over = self.window.game_over_screen.settings_open = True
+        self._invalidate_layout()
+
+    def _show_settings(self) -> None:
+        self.state, self._settings_index = "settings", 0
+        rows = settings_rows(self.window)
+        if self.saved_keys is not None and self.saved_keys.differ():  # (a row only for a player who has some)
+            rows = (*rows[:-1], ("saved_keys", "Keys: back to the game's own", "action"), rows[-1])
+        self._SETTINGS_ROWS = rows
+
+    def _leave_settings(self) -> None:
+        """Back to the menu's first page, or to the game-over screen, where there is nothing to resume or save."""
+        self.state = "main"
+        if self._over_game_over:
+            self._over_game_over = self.visible = False
+            self.window.game_over_screen.settings_open = None
 
     def on_resize(self, _width: int, _height: int) -> None:
         self._invalidate_layout()
@@ -656,7 +695,7 @@ class PauseMenu(SettingsMenu):
             set_paused(self.window, False, "pause menu resume")
             self.visible = False
         else:
-            self.state = "main"
+            self._leave_settings()
         self._invalidate_layout()
         return True
 
@@ -670,8 +709,7 @@ class PauseMenu(SettingsMenu):
             set_paused(self.window, False, "pause menu resume")
             self.visible = False
         elif action_id == "pause.main.settings":
-            self.state = "settings"
-            self._settings_index = 0
+            self._show_settings()
         elif action_id == "pause.main.save":
             self.state = "save"
             self.save_slots = list(self.window.save_manager.list_saves())
@@ -719,7 +757,12 @@ class PauseMenu(SettingsMenu):
     def _activate_setting(self, action_id: str, *, value: float | bool | None = None) -> bool:
         key = action_id.removeprefix("pause.settings.")
         if key == "back":
-            self.state = "main"
+            self._leave_settings()
+            self._invalidate_layout()
+            return True
+        if key == "saved_keys" and self.saved_keys is not None:
+            (toast_settings_saved if self.saved_keys.forget() else toast_settings_not_saved)(self.window)
+            self._show_settings()
             self._invalidate_layout()
             return True
         row = next((row for row in self._SETTINGS_ROWS if row[0] == key), None)

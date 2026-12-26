@@ -51,3 +51,19 @@ def test_a_behaviour_the_guide_does_not_know_still_shows() -> None:
     entries = g.entries([{"name": "MyPluginThing", "description": "Does a plugin thing."}], advanced=True)
     assert entries == [{"name": "MyPluginThing", "label": "My plugin thing", "summary": "Does a plugin thing.",
                         "category": "Advanced"}]
+
+
+@pytest.mark.parametrize(("behaviours", "tag", "hits", "warns"), [
+    ({"EnemyAI": {}, "Combat": {"target_tag": "player"}}, "npc", {"enemy"}, True),
+    ({"EnemyAI": {}, "Combat": {"target_tag": "player"}}, None, {"enemy"}, True),
+    ({"EnemyAI": {}, "Combat": {"target_tag": "player"}}, "npc", {"npc"}, False),  # this player hits people
+    ({"EnemyAI": {}, "Combat": {"target_tag": "player"}}, "enemy", {"enemy"}, False),
+    ({"EnemyAI": {}, "Combat": {}}, "npc", {"enemy"}, False),  # (its attack looks for enemies: a friend's)
+    ({"EnemyAI": {"target_tag": "enemy"}, "Combat": {"target_tag": "player"}}, "npc", {"enemy"}, False),
+    ({"EnemyAI": {}}, "npc", {"enemy"}, False),  # chases, and has no attack
+    ({"RangedEnemyAI": {}, "Shooter": {}}, "npc", {"enemy"}, True),
+    ({"PatternAttacker": {"patterns": [{}]}}, "npc", {"enemy"}, True),
+    ({"DamageOnTouch": {}}, None, {"enemy"}, False),  # a hazard
+])
+def test_when_the_warning_is_said(behaviours: dict, tag: str | None, hits: set[str], warns: bool) -> None:
+    assert (g.cannot_be_hit_back(list(behaviours), behaviours, tag, hits) is not None) == warns

@@ -217,3 +217,19 @@ def problems(name: str, config: dict[str, Any]) -> list[str]:
     if name == "Timer" and float(c.get("duration", 1.0) or 0) <= 0:
         return ["The time must be more than zero seconds."]
     return []
+
+
+def cannot_be_hit_back(names: list[str], configs: dict[str, Any], tag: str | None, player_hits: set[str]) -> str | None:
+    """Said of an object that attacks the player while the player's attacks (``player_hits``, the tags they look for)
+    pass through it; None for every other. An attack is what the behaviours do together: chasing or keeping away is
+    none by itself. Not a hazard (Hurts on touch): nobody hits spikes back."""
+    def aims_at_player(name: str, default: str) -> bool:
+        return name in names and (configs.get(name) or {}).get("target_tag", default) == "player"
+
+    attacks = (aims_at_player("EnemyAI", "player") and aims_at_player("Combat", "enemy")
+               or aims_at_player("RangedEnemyAI", "player") and aims_at_player("Shooter", "player")
+               or aims_at_player("PatternAttacker", "player") and bool((configs.get("PatternAttacker") or {}).get("patterns")))
+    if not attacks or tag in player_hits:
+        return None
+    return (f"It attacks the player, who can't hit it back: the player's attacks look for the tag "
+            f"{' or '.join(sorted(player_hits))}, and its tag is {tag or 'not set'}.")

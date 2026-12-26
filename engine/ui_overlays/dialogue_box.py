@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Sequence
 
 import engine.optional_arcade as optional_arcade
 
-from ..text_draw import TextCache, draw_text_cached
+from ..text_draw import TextCache, draw_text_cached, get_text_scale
 from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 from ..ui_theme import UiStyle
 from . import game_theme
@@ -447,12 +447,32 @@ class DialogueBox(UIElement):
             **self._layout_options(self._style()),
         )
 
+    def _as_drawn(self, layout: DialogueLayout) -> DialogueLayout:
+        """``layout`` with the box grown upwards until what is said, as tall as its font really draws it, ends above the
+        answers: the layout only estimates a line's height, and a wide line may wrap once more. The answers' rows grow
+        with the player's Text Size, as their text does."""
+        scale = max(1.0, get_text_scale())
+        row = layout.choice_line_height * scale
+        floor = layout.choice_y_start + len(self._choices) * row
+        over = float(getattr(self._body_text, "content_height", 0.0)) - (layout.body_y - floor)
+        # (a few px reach nothing: only the blank under the last line's letters; with no answers, the empty bottom padding)
+        spare = 4.0 if self._choices else layout.choice_y_start - layout.bottom - 10.0
+        grow = max(0.0, min(over, float(self.window.height) - 8.0 - layout.top)) if over > spare else 0.0
+        return replace(layout, box_height=layout.box_height + grow, top=layout.top + grow, body_y=layout.body_y + grow,
+                       speaker_y=layout.speaker_y + grow, choice_line_height=row,
+                       choice_label_columns=int(layout.choice_label_columns / scale))
+
     def draw(self) -> None:
         if not self._visible:
             return
         layout = self._current_layout()
         style = self._style()
         themed = game_theme.configured(self.window)  # (only then are the kept Texts restyled: as made otherwise)
+        if themed:
+            game_theme.restyle(self._body_text, style.font, style.font_size, style.text)
+        self._body_text.text = "\n".join(layout.visible_body_lines)
+        self._body_text.width = int(layout.inner_width)
+        layout = self._as_drawn(layout)
 
         if not game_theme.draw_panel(self.window, style, layout.left, layout.bottom, layout.right, layout.top):
             if style.fill is not None:
@@ -487,13 +507,8 @@ class DialogueBox(UIElement):
             self._speaker_text.y = layout.speaker_y
             self._speaker_text.draw()
 
-        if themed:
-            game_theme.restyle(self._body_text, style.font, style.font_size, style.text)
-        body_text = "\n".join(layout.visible_body_lines)
-        self._body_text.text = body_text
         self._body_text.x = text_x
         self._body_text.y = layout.body_y
-        self._body_text.width = int(layout.inner_width)
         self._body_text.draw()
 
         if self._choices:

@@ -313,8 +313,9 @@ class GameStateController:
         self._normalize_equipment()
         return dict(getattr(self.state, "equipment", {}) or {})
 
-    def equip_item(self, item_id: str, slot: str | None = None) -> dict[str, Any]:
-        """Equip an item into a slot if owned and recognized."""
+    def equip_item(self, item_id: str, slot: str | None = None, *, only_free: bool = False) -> dict[str, Any]:
+        """Equip an item into a slot if owned and recognized. ``only_free``: refused (``no_free_slot``) when anything
+        worn would come off for it."""
         result: dict[str, Any] = {"ok": False}
         state = self._ensure_game_state()
         item_id = str(item_id or "").strip()
@@ -376,6 +377,9 @@ class GameStateController:
         unequipped = [{"slot": s, "item": state.equipment[s]} for s in dict.fromkeys((*slots, *state.equipment))
                       if s in off and state.equipment.get(s) and not (s == slot_name and state.equipment[s] == item_id)]
         old_item = state.equipment.get(slot_name)
+        if only_free and (old_item or unequipped):
+            result["reason"] = "no_free_slot"
+            return result
         for s in off:
             if s in state.equipment:
                 state.equipment[s] = None
@@ -670,6 +674,8 @@ class GameStateController:
             window.game_over = False
             screen = getattr(window, "game_over_screen", None)
             if screen is not None:
+                if getattr(screen, "settings_open", False):  # (its settings: they close with it)
+                    window.pause_menu.toggle()
                 screen.visible = False
             set_paused(window, False, "game over cleared by state reset")
 

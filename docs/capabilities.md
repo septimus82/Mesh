@@ -222,6 +222,12 @@ without a line here.
   `collect_by_name` (both default `player`): "player" in any case means whoever is the player (`engine/player_identity.py`),
   whatever it is named (not the behaviour's own sprite), and a sprite named exactly that still counts; any other name must match a sprite's name exactly
   (a misspelt one matches nothing, silently). `EnemyAI` and `PickupCollectible` go by tag.
+  Who an attack can hurt goes by tag too: `Combat` hits what has its `target_tag` (default `enemy`). Studio's "Enemy: ..." behaviours give a
+  person that tag, and **Behaviours** > "The player can hit it: On/Off" (on an object that has health) sets it by hand (the tag;
+  what the object does stays, but an attack of something that hunts the player is aimed at the player if it still looked for enemies; not shown in a project whose player's attacks look for another tag); `add_behaviour` as a room edit
+  doesn't: set the tag with `set_entity_fields`. An attack or a hazard added in Studio (`Combat`, `Shooter`,
+  `Projectile`, `DamageOnTouch`) to anything but the player starts with damage 5, more than a new player's defence (2, taken off each
+  hit), and `DamageOnTouch` with 1 s between hits; added as a room edit, or left out in a room written by hand, they are 1 and 0 (every frame): set them.
 - **Telegraphed melee (prototype C1)** - on fixed 20 Hz combat ticks (engine.combat_phases). The player's `AutoAttack`:
   Space engages the nearest enemy in front (pressed again: cancels), swings every `swing_interval` while it is in
   `reach`, at most one approach step (no chasing); Heavy Strike (F) on a cooldown; Guard (Left Shift, held) cuts damage
@@ -258,7 +264,8 @@ without a line here.
   it, the weapon counted once; with one, the weapon in the first filled slot of kind `weapon` (`weapon`, `weapon_1`,
   ...) is added to it. A save missing a slot loads it empty; slots a save holds that the config lacks are kept in the save
   but inert (no bonus, not shown; `unequip <slot>` clears them). Equipment is part of game state. Limits: no per-slot
-  item rules beyond tags, no stats system; the character panel needs about 240 + 20 px per slot of window height, and
+  item rules beyond tags, no stats system. In the bag E puts the chosen item on, and takes it off when it is worn (marked `[E]`;
+  with a spare copy and a free slot the second goes on first, then all come off). The character panel needs about 240 + 20 px per slot of window height, and
   a shorter window cuts its bottom (the last slots and the close hint).
 - **Equipment layers** - item field `layers` (`items.json`): `{"<body sheet>": "<layer sheet>"}`, keyed by the `sheet`
   path exactly as the player's `Animator` clip names it. While equipped, the layer sheet's frame (same grid, read
@@ -297,7 +304,7 @@ without a line here.
   text). Events `player_defeated` (payload `scene`, `mode`; either mode) and `player_respawned` (`scene`, `spawn`; after
   the room change, player placed). A Continue or New Game during the fade is not a respawn. Limits: single player
   (online rooms never defeat the player); no invulnerability after respawning; a `respawn_room` that isn't there gives
-  the game-over screen.
+  the game-over screen. Esc on that screen opens the pause menu's Settings page alone (going back closes it).
 - **Monster battles** - `MonsterEncounterZone`, `BreedingShrineZone`; battle engine in `engine/monster`.
   [design/monster_battle_core.md](design/monster_battle_core.md)
 - **Items** - `Collectible`, `PickupCollectible`, `InventoryHolder`, `Vendor`, `RewardChest`; inventory and character
@@ -474,7 +481,7 @@ without a line here.
   `speaker` / `speaker_font_size` the name's, `speaker_frame` a plaque behind the name, `choice_font_size`, the chosen
   choice in `accent` on `selected_fill`, the others in `text_dim`, `disabled` ones in that colour; `pad` and the sizes
   lay the box out, the line heights following the sizes; the text wraps by an estimate of the font's width, not
-  measured) and `pause_menu` (`backdrop` over the game, the panel's `frame` / `fill` / `outline`, `selected_fill` /
+  measured; the box grows until the text, as the font draws it, ends above the answers) and `pause_menu` (`backdrop` over the game, the panel's `frame` / `fill` / `outline`, `selected_fill` /
   `selected_outline` on the chosen button or save row, `row_fill` behind the other save rows, `slider_track` / `slider_fill` /
   `slider_knob`; texts in `text`, gray ones in `text_dim`, the chosen in `accent`; `font_size` is the buttons' (20 by
   default) and scales the other texts with it, not the rows; `pad` replaces each page's own padding) and
