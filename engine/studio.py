@@ -1032,8 +1032,8 @@ class Studio(InspectorMixin, SoundMixin):
         target = entity["id"]
         if entity.get("tag") == "enemy" and name in OWN_ATTACKS:
             added = self.set_enemy(entity, True, adding=name, ok=said)
-        elif name in ENEMY_BEHAVIOURS and entity.get("tag") != "enemy" and can_be_enemy(entity):
-            added = self.set_enemy(entity, True, adding=name, ok=f"{said} It is an enemy now: the player's attacks hit it.")
+        elif name in ENEMY_BEHAVIOURS and entity.get("tag") != "enemy" and can_be_enemy(entity, self._player_hits()):
+            added = self.set_enemy(entity, True, adding=name, ok=f"{said} The player can hit it (its tag is enemy now).")
         else:
             added = self._edit(lambda s: ops.add_behaviour(s, target, name), said)
         if added:

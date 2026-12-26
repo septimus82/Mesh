@@ -23,7 +23,7 @@ from engine import behaviour_guide
 from engine import project_ops as ops
 from engine.behaviours.dialogue import choice_items_missing, counters_missing, parse_counter_amounts
 from engine.inventory import parse_item_specs
-from engine.player_identity import is_player_payload
+from engine.player_identity import is_player_payload, primary_player_payload
 from engine.studio_ui import C_ERROR, C_FIELD, C_MUTED, C_OK, C_TEXT, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, ask_path, gui
 
 if TYPE_CHECKING:
@@ -108,9 +108,17 @@ def row_height(widget: Any) -> float:
     return float(max(widget.height, hint[1] or 0))
 
 
-def can_be_enemy(entity: dict[str, Any]) -> bool:
-    """Whether Studio may make this object an enemy or a person: not the player, a door, or a project's own tag."""
-    return entity.get("tag") in (None, "", "npc", "enemy") and not is_player_payload(entity)
+def can_be_enemy(entity: dict[str, Any], player_hits: set[str]) -> bool:
+    """Whether Studio may make this object an enemy or a person: not the player, a door, or a project's own tag; nor
+    in a project whose player hits something else than enemies (``player_hits``, the tags its attacks look for)."""
+    return "enemy" in player_hits and entity.get("tag") in (None, "", "npc", "enemy") and not is_player_payload(entity)
+
+
+def player_hits(player: dict[str, Any] | None) -> set[str]:
+    """The tags the player's attacks look for ("enemy", an attack's default, for a player who has none yet)."""
+    configs = (player or {}).get("behaviour_config") or {}
+    return {str((configs.get(name) or {}).get("target_tag", "enemy")) for name in ops.entity_behaviours(player or {})
+            if name in ("Combat", "AutoAttack")} or {"enemy"}
 
 
 def _names(values: Any) -> str:
@@ -1345,13 +1353,17 @@ class InspectorMixin:
             if self.expanded == name:
                 rows.add(self._label(f"{info.summary}  ({name})", color=C_MUTED, size=9, width=width))
                 self._behaviour_fields(rows, entity, name, width)
-        if can_be_enemy(entity) and ("Health" in names or entity.get("tag") == "enemy"):
-            enemy = entity.get("tag") == "enemy"
-            rows.add(self._toggle("Enemy", enemy, lambda on: self.set_enemy(
-                entity, on, ok="An enemy now: the player's attacks hit it." if on else "Not an enemy any more."), width))
-            rows.add(self._label("The player's attacks hit it." if enemy else
-                                 "The player's attacks don't hit it: they hit enemies only.", color=C_MUTED, size=9, width=width))
+        enemy = entity.get("tag") == "enemy"
+        if can_be_enemy(entity, self._player_hits()) and ("Health" in names or enemy):
+            rows.add(self._toggle("The player can hit it", enemy, lambda on: self.set_enemy(
+                entity, on, ok=f"The player {'can' if on else 'can no longer'} hit it. What it does itself stays as it is."), width))
+            rows.add(self._label("Its tag says so: enemy. The player's attacks look for it." if enemy else
+                                 "The player's attacks look for the tag enemy. On gives it that tag.",
+                                 color=C_MUTED, size=9, width=width))
         rows.add(self._button("+ Add behaviour", self._open_picker, width=150, style=S_ACTIVE))
+
+    def _player_hits(self) -> set[str]:
+        return player_hits(primary_player_payload(ops.entities(self.project.scene())) or self.project.player)
 
     # ---------------------------------------------------------------- AI proposals
     def _ai_panel(self, rows: Rows, width: int) -> None:

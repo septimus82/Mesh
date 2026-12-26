@@ -223,7 +223,8 @@ without a line here.
   whatever it is named (not the behaviour's own sprite), and a sprite named exactly that still counts; any other name must match a sprite's name exactly
   (a misspelt one matches nothing, silently). `EnemyAI` and `PickupCollectible` go by tag.
   Who an attack can hurt goes by tag too: `Combat` hits what has its `target_tag` (default `enemy`). Studio's "Enemy: ..." behaviours give a
-  person that tag, and **Behaviours** > Enemy: On/Off (on an object that has health) sets it by hand; `add_behaviour` as a room edit
+  person that tag, and **Behaviours** > "The player can hit it: On/Off" (on an object that has health) sets it by hand (only the tag:
+  what the object does stays; not shown in a project whose player's attacks look for another tag); `add_behaviour` as a room edit
   doesn't: set the tag with `set_entity_fields`.
 - **Telegraphed melee (prototype C1)** - on fixed 20 Hz combat ticks (engine.combat_phases). The player's `AutoAttack`:
   Space engages the nearest enemy in front (pressed again: cancels), swings every `swing_interval` while it is in

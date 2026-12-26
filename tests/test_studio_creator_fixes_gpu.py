@@ -13,6 +13,7 @@ import pytest
 
 from engine import optional_arcade
 from engine import project_ops as ops
+from engine.studio_inspector import can_be_enemy
 
 pytestmark = [pytest.mark.integration,  # (a real hidden window: the gpu lane runs this)
               pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
@@ -137,8 +138,6 @@ def test_a_person_made_an_enemy_in_studio_can_be_hurt(studio: Any) -> None:
 
 
 def test_the_enemy_switch_works_both_ways_and_leaves_other_objects_alone(studio: Any) -> None:
-    from engine.studio_inspector import can_be_enemy
-
     studio.select(_guide(studio)["id"])
     studio.set_enemy(_guide(studio), True)
     assert _guide(studio)["tag"] == "enemy" and _guide(studio)["cast_shadow"] == {"enabled": True}
@@ -146,4 +145,42 @@ def test_the_enemy_switch_works_both_ways_and_leaves_other_objects_alone(studio:
     assert _config(studio, "Combat")["target_tag"] == "player", "an attack added to an enemy aims at the player"
     studio.set_enemy(_guide(studio), False)
     assert _guide(studio)["tag"] == "npc" and "cast_shadow" not in _guide(studio)
-    assert not any(can_be_enemy({"tag": tag, "behaviours": []}) for tag in ("player", "door", "spawn_point", "boss"))
+    assert not any(can_be_enemy({"tag": tag, "behaviours": []}, {"enemy"}) for tag in ("player", "door", "spawn_point", "boss"))
+
+
+def _shown(studio: Any) -> list[str]:
+    """The inspector's texts, top to bottom."""
+    return [str(w.text) for w in studio.ui.walk_widgets() if getattr(w, "text", "")]
+
+
+def _click(studio: Any, label: str) -> None:
+    next(w for w in studio.ui.walk_widgets() if getattr(w, "text", "") == label and hasattr(w, "on_click")).on_click(None)
+
+
+def test_the_switch_is_named_by_what_it_does_and_keeps_the_behaviours(studio: Any) -> None:
+    studio.select(_guide(studio)["id"])
+    for name in ("Health", "Combat", "EnemyAI"):
+        _add(studio, name)
+    before = _guide(studio)
+    studio.expanded = None
+    studio._rebuild()
+    _click(studio, "The player can hit it: On")
+    off = _guide(studio)
+    assert "can no longer hit it. What it does itself stays as it is." in studio.message
+    assert off["tag"] == "npc" and (off["behaviours"], off["behaviour_config"]) == (before["behaviours"], before["behaviour_config"])
+    _click(studio, "The player can hit it: Off")
+    assert _guide(studio)["tag"] == "enemy" and "The player can hit it." in studio.message
+    assert _guide(studio)["behaviour_config"] == before["behaviour_config"]
+
+
+def test_a_project_whose_player_hits_people_gets_no_enemies_it_cant_hit(studio: Any) -> None:
+    """The way round before the switch: the player's own attack aimed at the tag npc."""
+    player = next(e for e in ops.entities(studio.project.scene()) if e["name"] == "Player")
+    studio.select(player["id"])
+    _add(studio, "Combat")
+    studio._edit(lambda s: ops.set_behaviour_param(s, player["id"], "Combat", "target_tag", "npc"))
+    studio.select(_guide(studio)["id"])
+    _add(studio, "Health")
+    _add(studio, "EnemyAI")
+    assert _guide(studio)["tag"] == "npc", "still what this project's player hits"
+    assert not any(text.startswith("The player can hit it") for text in _shown(studio))
