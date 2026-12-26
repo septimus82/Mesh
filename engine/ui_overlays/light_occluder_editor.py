@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
 
-from ..text_draw import TextCache, draw_text_cached
+from ..text_draw import LINES_WIDTH, TextCache, draw_text_cached
 from ..ui_element import UIElement, _draw_rectangle_filled
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -66,6 +66,8 @@ class LightOccluderEditorOverlay(UIElement):
             color=(255, 255, 255, 255),
             font_size=12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name="Consolas",
             cache=self._text_cache,
         )

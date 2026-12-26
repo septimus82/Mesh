@@ -25,6 +25,7 @@ from .quest_ui import (
     maybe_enqueue_demo_interior_hint,
     maybe_enqueue_quest_progress_toast,
 )
+from .text_draw import LINES_WIDTH
 from .tooling_runtime.state_dump import dump_state
 
 logger = logging.getLogger(__name__)
@@ -143,6 +144,9 @@ from .ui_overlays.menus import (
     maybe_trigger_demo_complete_endcap,
 )
 
+BAG_TOP, BAG_BOTTOM = 224.0, 24.0  # the bag's box: px from the window's top (three short messages) and bottom
+BAG_LINE = 24.0  # px a line takes, to know how many fit
+
 
 class InventoryOverlay(UIElement):
     """Text-only overlay that lists current inventory contents."""
@@ -153,14 +157,17 @@ class InventoryOverlay(UIElement):
         self.background_color = getattr(optional_arcade.arcade.color, "BLACK", (0, 0, 0))
         self.text_color = getattr(optional_arcade.arcade.color, "WHITE", (255, 255, 255))
         self.selected_index = 0
+        self.clear = BAG_TOP  # px from the window's top to the bag (``update``: more when messages reach lower)
         self._text = optional_arcade.arcade.Text(
             text="",
-            x=20,
-            y=window.height - 20,
+            x=22,
+            y=0,  # (placed when it is drawn)
             color=self.text_color,
             anchor_x="left",
             anchor_y="top",
             font_size=14,
+            multiline=True,
+            width=LINES_WIDTH,
         )
 
     def toggle(self) -> bool:
@@ -182,8 +189,11 @@ class InventoryOverlay(UIElement):
     def set_visible(self, value: bool) -> None:
         self.visible = bool(value)
 
-    def on_resize(self, width: int, height: int) -> None:  # noqa: ARG002
-        self._text.y = self.window.height - 20
+    def update(self, dt: float) -> None:  # noqa: ARG002
+        hud = self.window.player_hud if self.visible else None
+        if hud is not None:  # (as the HUD last drew them: a bigger Text Size or a long one takes more room)
+            messages = [box[2] for kind, box in hud.drawn.items() if kind.startswith("toast:")]
+            self.clear = max(BAG_TOP, self.window.height - min(messages, default=self.window.height) + 6.0)
 
     def on_key_press(self, key: int, modifiers: int) -> bool:
         if not self.visible:
@@ -261,11 +271,12 @@ class InventoryOverlay(UIElement):
             self.selected_index = max(0, len(new_items) - 1)
 
     def _equip_selected_item(self, items: list[tuple[str, int]]) -> None:
-        """Attempt to equip the selected item if it's equippable."""
+        """Equip the selected item if it's equippable, or take it off when it is worn. A second copy (a ring for each
+        hand) is put on first, into an empty slot of its kind; without one all of them come off."""
         if not items or self.selected_index >= len(items):
             return
 
-        item_id, _ = items[self.selected_index]
+        item_id, amount = items[self.selected_index]
         db = load_item_database()
         definition = db.get(item_id)
 
@@ -286,11 +297,20 @@ class InventoryOverlay(UIElement):
         if gs is None:
             return
 
-        result = gs.equip_item(item_id)
+        equipment = gs.get_equipment()
+        worn = [slot for slot in gs.equipment_slots() if equipment.get(slot) == item_id]
+        spare = amount > len(worn)
+        result: dict[str, Any] = gs.equip_item(item_id, only_free=bool(worn)) if spare or not worn else {"ok": False}
         hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud else None
 
-        if result.get("ok"):
+        if worn and not result.get("ok"):
+            for place in worn:
+                gs.unequip(place)
+            self.window.audio.play_sound("assets/sounds/ui_click.wav")
+            if callable(enqueue):
+                enqueue(f"Took off {definition.name}", seconds=2.0)
+        elif result.get("ok"):
             slot = result.get("slot", "?")
             if hasattr(self.window, "audio"):
                 self.window.audio.play_sound("assets/sounds/ui_click.wav")
@@ -316,15 +336,20 @@ class InventoryOverlay(UIElement):
         equipped_ids = {equipped[s] for s in (gs.equipment_slots() if gs else []) if equipped.get(s)}
 
         items = list(inventory.list_items())
-        lines = ["Inventory", "Enter: Use  E: Equip"]
+        # Below the HP and XP bars and the messages, as many items as fit, the chosen one among them.
+        height, clear = self.window.height, getattr(self, "clear", BAG_TOP)
+        fit = max(1, int((height - clear - BAG_BOTTOM) // BAG_LINE) - 3)
+        first = max(0, min(self.selected_index - fit // 2, len(items) - fit))
+        some = f" ({first + 1}-{first + fit} of {len(items)})" if len(items) > fit else ""
+        lines = [f"Inventory{some}", "Enter: Use  E: Equip / take off  [E]: worn"]
 
         if not items:
             lines.append("<empty>")
         else:
-            for i, (item_id, amount) in enumerate(items):
+            for i, (item_id, amount) in enumerate(items[first:first + fit], first):
                 definition = db.get(item_id)
                 label = definition.name if definition else item_id
-                prefix = "➤ " if i == self.selected_index else "  "
+                prefix = "➤ " if i == self.selected_index else "     "  # (as wide as the arrow)
                 suffix = " [E]" if item_id in equipped_ids else ""
                 lines.append(f"{prefix}{label} x{amount}{suffix}")
 
@@ -332,9 +357,10 @@ class InventoryOverlay(UIElement):
         self._text.text = text
         padding = 12
         width = max(280, self._text.content_width + padding * 2)
-        height = self._text.content_height + padding * 2
-        _draw_rectangle_filled(width / 2 + 10, self.window.height - height / 2 - 10, width, height, (0, 0, 0, 180))
-        self._text.y = self.window.height - 20
+        box = self._text.content_height + padding * 2
+        top = min(height - 10, max(height - clear, box + 10))  # (a very low window: up over the bars, not cut off)
+        _draw_rectangle_filled(width / 2 + 10, top - box / 2, width, box, (0, 0, 0, 180))
+        self._text.y = top - padding
         self._text.draw()
 
 

@@ -6,7 +6,7 @@ import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 
 from ..animation_state import get_animation_state_snapshot
-from ..text_draw import TextCache
+from ..text_draw import LINES_WIDTH, TextCache
 from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline, _sprite_under_cursor
 from ..ui_text_cache import UiTextCache, draw_text
 
@@ -146,6 +146,8 @@ class EncounterDebugOverlay(UIElement):
             optional_arcade.arcade.color.LIGHT_GRAY,
             12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
         )
         optional_arcade.arcade.draw_text(
@@ -290,6 +292,8 @@ class SceneInspectorOverlay(UIElement):
             optional_arcade.arcade.color.LIGHT_GRAY,
             12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
         )
 
@@ -360,6 +364,8 @@ class SceneDirtyOverlay(UIElement):
             optional_arcade.arcade.color.WHITE,
             12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
         )
 
@@ -480,6 +486,8 @@ class HotReloadOverlay(UIElement):
             optional_arcade.arcade.color.WHITE,
             12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
         )
 
@@ -495,6 +503,8 @@ class EntityInspector(UIElement):
             color=optional_arcade.arcade.color.YELLOW,
             font_size=12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
         )
 
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
@@ -557,17 +567,16 @@ class EntityInspector(UIElement):
         x = 12
         y = self.window.height - 150
 
-        optional_arcade.arcade.draw_lrbt_rectangle_filled(
-            left=x - 4,
-            right=x + 260,
-            bottom=y - 70,
-            top=y + 10,
-            color=(0, 0, 0, 160),
-        )
-
         self._text_obj.text = text
         self._text_obj.x = x
         self._text_obj.y = y
+        optional_arcade.arcade.draw_lrbt_rectangle_filled(
+            left=x - 4,
+            right=x + max(260, self._text_obj.content_width + 4),
+            bottom=y - self._text_obj.content_height - 4,
+            top=y + 10,
+            color=(0, 0, 0, 160),
+        )
         self._text_obj.draw()
 
 
@@ -583,6 +592,8 @@ class AnimationStateOverlay(UIElement):
             color=optional_arcade.arcade.color.CYAN,
             font_size=11,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
         )
 
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
@@ -657,14 +668,10 @@ class AnimationStateOverlay(UIElement):
         self._text_obj.x = 12
         self._text_obj.y = self.window.height - 260
 
-        line_count = len(lines)
-        line_height = self._text_obj.font_size + 4
-        block_height = line_count * line_height + 16
-        bottom = self._text_obj.y - block_height
         optional_arcade.arcade.draw_lrbt_rectangle_filled(
             left=8,
-            right=348,
-            bottom=bottom,
+            right=max(348, self._text_obj.content_width + 16),
+            bottom=self._text_obj.y - self._text_obj.content_height - 8,
             top=self._text_obj.y + 8,
             color=(0, 0, 0, 180),
         )
@@ -689,6 +696,8 @@ class DevConsole(UIElement):
             y=32,
             color=optional_arcade.arcade.color.LIGHT_GRAY,
             font_size=12,
+            multiline=True,
+            width=LINES_WIDTH,
         )
         self._status_text = optional_arcade.arcade.Text(
             text="",
@@ -726,9 +735,12 @@ class DevConsole(UIElement):
         buffer = input_mgr.get_text_buffer() if input_mgr else ""
         prompt = f"> {buffer}"
 
-        visible_target = max(1, controller.visible_line_count)
-        line_height = self._output_text.font_size + 4
-        bar_height = 32 + visible_target * line_height
+        visible_lines = controller.get_visible_lines()
+        output_text = "\n".join(visible_lines)
+        self._output_text.text = output_text or " "  # (an empty text has no height)
+        line_height = self._output_text.content_height / (output_text.count("\n") + 1)
+        # The status line, the output's lines (as many as the console shows at most) and the prompt, from the top down.
+        bar_height = 46 + max(1, controller.visible_line_count) * line_height
         _draw_rectangle_filled(
             center_x=self.window.width / 2,
             center_y=bar_height / 2,
@@ -745,10 +757,6 @@ class DevConsole(UIElement):
             2,
         )
 
-        visible_lines = controller.get_visible_lines()
-        output_text = "\n".join(visible_lines)
-
-        self._output_text.text = output_text
         self._output_text.x = 10
         self._output_text.y = bar_height - 32
         self._output_text.draw()
@@ -861,6 +869,8 @@ class PaletteOverlay(UIElement):
             optional_arcade.arcade.color.WHITE,
             12,
             anchor_y="top",
+            multiline=True,
+            width=LINES_WIDTH,
             font_name=("Consolas", "Courier New", "Courier"),
         )
 
@@ -908,6 +918,8 @@ class PaletteOverlay(UIElement):
                     optional_arcade.arcade.color.YELLOW,
                     10,
                     anchor_y="top",
+                    multiline=True,
+                    width=LINES_WIDTH,
                     font_name=("Consolas", "Courier New", "Courier"),
                 )
 
