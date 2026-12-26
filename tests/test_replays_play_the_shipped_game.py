@@ -310,3 +310,64 @@ def test_a_dialogue_runner_that_waits_is_stepped_on_by_the_key_and_one_a_game_dr
         assert silent.start() and frame(silent) is None and silent.current_node == "start"
     finally:
         close_replay_window(window)
+
+
+def test_a_talk_cut_off_by_another_speaker_opens_again_in_the_game_and_after_a_save_made_while_it_waits(tmp_path: Path) -> None:
+    """#801: with the game's own box and signals. A save made while the first talk waits loads as a room just entered: it
+    opens by itself."""
+    import json
+    from types import SimpleNamespace
+
+    from engine.optional_arcade import arcade
+    from tooling.replay_window import SaveSlots, close_replay_window, open_replay_window
+
+    def person(name: str, x: float, **talk: object) -> dict[str, object]:
+        return {"id": name.lower(), "name": name, "x": x, "y": 100.0, "sprite": "assets/placeholder.png",
+                "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": talk}}
+
+    room = tmp_path / "talk.json"
+    room.write_text(json.dumps({"name": "Talk", "entities": [
+        person("Elder", 100.0, auto_start=True, dialogue={"start": "ask", "nodes": {
+            "ask": {"text": "Will you?", "choices": [{"text": "Yes", "set_flags": {"yes": True}}]}}}),
+        person("Guard", 200.0, dialogue_lines=["Halt!", "Move along."])]}), encoding="utf-8")
+    window = open_replay_window()
+    slots = SaveSlots(window)
+
+    def said() -> object:
+        return (window.ui_controller.dialogue_box.get_current_entry() or {}).get("text")
+
+    def press() -> None:
+        window.input.press(arcade.key.E)
+        window.on_update(0.1)
+        window.input.release(arcade.key.E)
+        window.on_update(0.1)
+
+    def cut_off() -> None:
+        guard = window.scene_controller.find_entity("Guard").mesh_behaviours_runtime[0]
+        guard.on_interact(window, SimpleNamespace(mesh_name="Player"))
+        window.on_update(0.1)
+
+    try:
+        window.load_scene(str(room))
+        window.on_update(0.1)
+        window.on_update(0.1)
+        assert said() == "Will you?"
+        cut_off()
+        assert said() == "Halt!" and slots.save("waiting")
+        press()
+        press()
+        assert said() == "Will you?" and not window.get_flag("yes")
+
+        assert slots.load("waiting")
+        for _ in range(3):
+            window.on_update(0.1)
+        assert said() == "Will you?" and not window.get_flag("yes")
+
+        cut_off()
+        window.scene_controller.find_entity("Elder").remove_from_sprite_lists()  # (defeated while it waits)
+        press()
+        press()
+        assert said() is None
+    finally:
+        slots.close()
+        close_replay_window(window)
