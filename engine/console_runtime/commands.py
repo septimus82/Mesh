@@ -577,7 +577,6 @@ def dispatch_command(controller: Any, cmd: str, args: list[str]) -> bool:
             value = str(value or "").strip()
             env_map = {
                 "mesh_shadows_trace": "MESH_SHADOWS_TRACE",
-                "mesh_shadows_fallback_draw": "MESH_SHADOWS_FALLBACK_DRAW",
             }
             env_key = env_map.get(key)
             if env_key is not None and value in {"0", "1"}:
