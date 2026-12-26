@@ -144,7 +144,6 @@ from .ui_overlays.menus import (
     maybe_trigger_demo_complete_endcap,
 )
 
-
 BAG_TOP, BAG_BOTTOM = 224.0, 24.0  # the bag's box: px from the window's top and bottom
 BAG_LINE = 24.0  # px a line takes, to know how many fit
 
