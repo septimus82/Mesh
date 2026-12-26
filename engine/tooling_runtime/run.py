@@ -174,8 +174,8 @@ class UnifiedValidatorCore:
             if self.event_validator.warnings:
                 self.warnings.extend(self.event_validator.warnings)
             # (the game says nothing of a missing quest file: most games have no quests)
-            there = [*self.root.glob("assets/data/quests.json"), *self.root.glob("packs/*/assets/data/quests.json")]
-            if self._quests_used and not there:
+            if self._quests_used and not (resolve_path("assets/data/quests.json").exists()
+                                          or any(resolve_path("packs").glob("*/assets/data/quests.json"))):
                 self._add_legacy_warning(f"assets/data/quests.json is missing, but {self._quests_used[0]}"
                                          + (f" and {len(self._quests_used) - 1} more" if len(self._quests_used) > 1 else "")
                                          + " needs it: its quest does nothing")
@@ -230,10 +230,12 @@ class UnifiedValidatorCore:
         for entity in entities if isinstance(entities, list) else ():
             if isinstance(entity, dict):
                 built = self.scene_loader.apply_entity_defaults(entity)
+                config = build_behaviour_config_map(built, built["behaviours"])
                 self._quests_used += [
-                    f"Scene {path}: {name} of '{built.get('mesh_name') or built.get('name') or built.get('prefab_id')}'"
-                    f" (quest '{settings['quest_id']}')"
-                    for name, settings in build_behaviour_config_map(built, built["behaviours"]).items() if settings.get("quest_id")]
+                    f"Scene {path}: {row['type']} of '{built.get('mesh_name') or built.get('name') or built.get('prefab_id')}'"
+                    f" (quest '{config[row['type']]['quest_id']}')"
+                    for row in built["behaviours"] if row["type"] in ("QuestGiver", "QuestProgressOnEvent")  # (these ask for it)
+                    and config.get(row["type"], {}).get("quest_id")]
 
         from engine.hd2d.glb import export_model_warnings
 

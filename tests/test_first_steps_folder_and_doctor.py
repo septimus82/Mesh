@@ -223,6 +223,24 @@ def test_a_missing_quest_file_is_named_only_when_something_needs_it(mesh: Any, p
     assert "Summary: errors=0 warnings=0 " in mesh(project, "doctor")[1]
 
 
+@pytest.mark.parametrize("case", ["left from a removed behaviour", "only counts under the quest's name", "in a second content root"])
+def test_a_missing_quest_file_isnt_named_when_nothing_is_missing(mesh: Any, project: Path, case: str) -> None:
+    room = project / "packs/core_regions/scenes/start.json"
+    scene = json.loads(room.read_text(encoding="utf-8"))
+    behaviour = "QuestHook" if case.startswith("only") else "QuestGiver"
+    scene["entities"].append({"name": "Warden", "x": 5, "y": 5, "behaviours": [] if case.startswith("left") else [behaviour],
+                              "behaviour_config": {behaviour: {"quest_id": "supplies"}}})
+    room.write_text(json.dumps(scene), encoding="utf-8")
+    if case.startswith("in a second"):
+        assert "quests.json is missing" in mesh(project, "doctor")[1]
+        config = json.loads((project / "config.json").read_text(encoding="utf-8"))
+        config["content_roots"] = [*config["content_roots"], "content"]
+        (project / "config.json").write_text(json.dumps(config), encoding="utf-8")
+        (project / "content/assets/data").mkdir(parents=True)
+        (project / "content/assets/data/quests.json").write_text('{"quests": []}', encoding="utf-8")
+    assert "quests.json is missing" not in mesh(project, "doctor")[1]
+
+
 def test_what_loading_the_config_says_stays_out_of_the_json(mesh: Any, tmp_path: Path) -> None:
     (tmp_path / "packs").mkdir()  # (a project without a config.json: loading it says the defaults are used)
     code, out = mesh(tmp_path, "doctor", "--json")
