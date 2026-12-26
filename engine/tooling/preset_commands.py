@@ -22,7 +22,8 @@ CliMain = Callable[[list[str]], int]
 
 
 def run_preset_command(args: argparse.Namespace, run_cli: CliMain | None = None) -> None:
-    """Run a command preset defined in config; ``run_cli`` runs its mesh-command (``cmd``) steps."""
+    """Run a command preset defined in config; ``run_cli`` runs its mesh-command (``cmd``) steps.
+    Whatever fails ends it with an exit code that isn't 0."""
     preset_name = args.name
     config = load_config()
 
@@ -35,7 +36,7 @@ def run_preset_command(args: argparse.Namespace, run_cli: CliMain | None = None)
     if preset_name not in presets:
         print(f"[Mesh][Preset] ERROR: Preset '{preset_name}' not found in config.")
         print("Available presets:", ", ".join(presets.keys()))
-        return
+        sys.exit(1)
 
     preset = presets[preset_name]
 
@@ -127,27 +128,28 @@ def run_preset_command(args: argparse.Namespace, run_cli: CliMain | None = None)
                     cmd_args.world_path = config.world_file
                 else:
                     print("[Mesh][Preset] ERROR: Preset for release-check must specify 'world_path' or config must have 'world_file'.")
-                    return
+                    sys.exit(1)
 
             # Ensure other optional args exist as None if not present
             defaults = [
                 "max_unused_assets", "max_unused_prefabs", "max_unused_items",
                 "max_unused_quests", "ignore", "allow_packs", "baseline",
-                "max_unused_delta", "diff_from", "emit_changelog", "profile"
+                "max_unused_delta", "diff_from", "emit_changelog", "profile", "require_golden_replays"
             ]
             for d in defaults:
                 if not hasattr(cmd_args, d):
                     setattr(cmd_args, d, None)
 
-            release_command.release_check_command(cmd_args)
+            release_command.release_check_command(cmd_args)  # (it exits by itself when it fails)
+            ret = 0
 
         elif action == "build-demo":
             # build-demo args: out (required?)
             if not hasattr(cmd_args, "out"):
                  print("[Mesh][Preset] ERROR: Preset for build-demo must specify 'out'.")
-                 return
+                 sys.exit(1)
 
-            build_demo_command.handle_build_demo(cmd_args)
+            ret = build_demo_command.handle_build_demo(cmd_args)
 
         elif action == "check":
             # check command (from check.py)
@@ -155,10 +157,14 @@ def run_preset_command(args: argparse.Namespace, run_cli: CliMain | None = None)
             # check command takes no args usually, or maybe scene_path?
             # check.main() takes argv.
             # Let's assume it's the simple check.
-            check.main([])
+            ret = check.main([])
 
         else:
             print(f"[Mesh][Preset] ERROR: Unknown action '{action}'. Supported: release-check, build-demo, check")
+            ret = 1
+        if ret != 0:
+            print(f"[Mesh][Preset] Preset '{preset_name}' failed with code {ret}.")
+            sys.exit(ret)
 
     finally:
         # Restore environment variables
