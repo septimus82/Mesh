@@ -431,8 +431,8 @@ without a line here.
   skip the "Game saved" toast: `window.save_manager.save_game(slot, quiet=True)` (a failed save still says so).
   An object a game spawns during play (`scene_controller.create_sprite`, then `add_sprite_to_layer`; a dropped item)
   stays through saves and loads in that room, but is gone once the player leaves the room and comes back. Give a new
-  object a new `id`: one that reuses a defeated object's id may start with its remembered state, such as an already
-  looted chest.
+  object a new `id`, never one the room's own objects use. One that reuses the id of an object that is gone starts as
+  new: what the room remembered of the gone one (a looted chest) is forgotten.
   One save store: save slots (F5/F9 and the `quick_save`/`quick_load` actions use the `quicksave` slot). The title
   menu's Continue loads the newest slot that loads (by the time saved in it, then the file's), passing over damaged,
   newer-version or room-missing ones. Older `saves/save_1.json` and `quick.json` saves still load, as their own rows
