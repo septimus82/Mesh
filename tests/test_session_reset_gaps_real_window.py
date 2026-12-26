@@ -156,3 +156,37 @@ def test_an_older_saves_position_is_used_once_and_not_in_the_next_rooms(window: 
         window.queue_scene_change(room)
         _frames(window)
         assert _room(window).endswith(room) and player() == authored
+
+
+def _at(window: Any) -> tuple[float, float]:
+    sprite = window.scene_controller._find_player_sprite()
+    return sprite.center_x, sprite.center_y
+
+
+def _older_save(window: Any, room: str) -> None:
+    from engine.savegame import SaveGameV1, apply_savegame_to_window
+
+    apply_savegame_to_window(window, SaveGameV1(scene_path=room, player_x=140.0, player_y=150.0, flags={}))
+
+
+@pytest.mark.parametrize("fade", [False, True])
+def test_an_older_save_of_the_room_the_player_is_in_puts_them_where_it_was_made(window: Any, fade: bool) -> None:
+    window.engine_config.scene_fade_enabled = fade
+    before = window.scene_controller._find_player_sprite()
+    _older_save(window, window.scene_controller.current_scene_path)
+    _frames(window, 60)
+    assert window.scene_controller._find_player_sprite() is not before  # (the room was built again)
+    assert _at(window) == (140.0, 150.0)
+
+
+def test_an_older_save_whose_room_was_refused_moves_nobody_later(window: Any) -> None:
+    """The room file broke since: the room that is running runs on, the player where the save was made (as before)."""
+    authored, good = _at(window), Path(START).read_text(encoding="utf-8")
+    _older_save(window, window.scene_controller.current_scene_path)
+    Path(START).write_text("{", encoding="utf-8")
+    _frames(window)
+    assert _at(window) == (140.0, 150.0)
+    Path(START).write_text(good, encoding="utf-8")
+    window.queue_scene_change(START)
+    _frames(window)
+    assert _at(window) == authored

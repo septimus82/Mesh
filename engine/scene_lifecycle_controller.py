@@ -185,6 +185,7 @@ def handle_pending_scene_load(controller: Any) -> bool:
         if refusal is not None:
             controller._clear_assets_on_next_load = False
             print(f"[Mesh][Scene] {refusal['message']}")
+            session_state_of(controller.window).older_save = OlderSave()  # (its position isn't the next room's)
             reload_check.publish(controller, refusal)
             return True
 

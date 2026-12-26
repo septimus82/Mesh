@@ -415,14 +415,15 @@ def apply_savegame_to_window(window: Any, save: SaveGameV1) -> None:
                 )
                 pass
 
-    # Teleport after scene load (SceneController will consume this if wired).
-    session_state_of(window).older_save = OlderSave(str(save.scene_path), (float(save.player_x), float(save.player_y)))
+    # The room this save asks for places its player (engine.scene_lifecycle_controller), once.
+    pos = (float(save.player_x), float(save.player_y))
+    session_state_of(window).older_save = OlderSave(str(save.scene_path), pos)
 
-    # If already in the desired scene, apply immediately as well.
+    # Already in that room: placed now as well (it is built again next; if that is refused, it runs on).
     scene = getattr(window, "scene_controller", None)
     current_scene = getattr(scene, "current_scene_path", None)
     if str(current_scene or "").strip() == str(save.scene_path):
-        _apply_pending_savegame_player_pos(window)
+        _place_player(window, pos)
 
     requester = getattr(window, "request_scene_change", None)
     if callable(requester):
@@ -430,8 +431,13 @@ def apply_savegame_to_window(window: Any, save: SaveGameV1) -> None:
 
 
 def _apply_pending_savegame_player_pos(window: Any) -> bool:
+    """The room an older save asked for is built: its player where that save has them. Read once, player or not."""
     session = session_state_of(window)
-    pos = session.older_save.player_pos
+    pos, session.older_save = session.older_save.player_pos, OlderSave()
+    return _place_player(window, pos)
+
+
+def _place_player(window: Any, pos: Any) -> bool:
     if not isinstance(pos, (tuple, list)) or len(pos) != 2:
         return False
 
@@ -468,7 +474,6 @@ def _apply_pending_savegame_player_pos(window: Any) -> bool:
         entity_data["x"] = float(x)
         entity_data["y"] = float(y)
 
-    session.older_save = OlderSave()
     return True
 
 
