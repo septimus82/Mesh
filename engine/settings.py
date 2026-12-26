@@ -9,7 +9,10 @@ from typing import Any
 import engine.optional_arcade as optional_arcade
 
 from . import json_io
+from .logging_tools import get_logger
 from .swallowed_exceptions import _log_swallow
+
+logger = get_logger(__name__)
 
 DEFAULT_SETTINGS_PATH = Path("artifacts") / "settings.json"
 SETTINGS_PATH_ENV = "MESH_SETTINGS_PATH"
@@ -119,7 +122,11 @@ def apply_settings(window: Any, settings: SettingsV1) -> None:
             pass
 
     input_controller = getattr(window, "input_controller", None)
-    manager = getattr(input_controller, "manager", None) if input_controller is not None else None
+    apply_keybinds(getattr(input_controller, "manager", None), cfg, settings.keybinds)
+
+
+def apply_keybinds(manager: Any, cfg: Any, keybinds: dict[str, int]) -> None:
+    """Each action of ``keybinds`` on its one key, instead of the keys it had; the config's names kept in step."""
     if manager is None:
         return
 
@@ -130,7 +137,7 @@ def apply_settings(window: Any, settings: SettingsV1) -> None:
         return
 
     existing = get_bindings()
-    for action, key_code in sorted((settings.keybinds or {}).items()):
+    for action, key_code in sorted((keybinds or {}).items()):
         action_name = str(action)
         if not action_name:
             continue
@@ -149,7 +156,11 @@ def apply_settings(window: Any, settings: SettingsV1) -> None:
         if action_name != "interact_next" and int(key_code) in (existing or {}).get("interact_next", []):
             unbind("interact_next", int(key_code))  # (its default R yields to a key the player chose for another action)
 
-    # Keep config bindings in sync (names), but do not auto-save config.json.
+    _config_follows(manager, cfg)
+
+
+def _config_follows(manager: Any, cfg: Any) -> None:
+    """Keep config bindings in sync (names), but do not auto-save config.json."""
     if optional_arcade.arcade is None:
         return
     try:
@@ -161,3 +172,38 @@ def apply_settings(window: Any, settings: SettingsV1) -> None:
     except Exception:
         _log_swallow("SETT-006", "engine/settings.py blanket swallow", once=True)
         return
+
+
+class SavedKeys:
+    """The keys a player changed in the settings window games once had (opened by Esc on the game-over screen), from its
+    file (``SETTINGS_PATH_ENV``). They still count at every start; the file's volumes don't: those are the pause menu's
+    settings' (engine.runtime_settings), which even the file's defaults used to overwrite. ``forget`` gives the game's
+    own keys back: nothing else in a game changes a key any more."""
+
+    def __init__(self, manager: Any, cfg: Any, settings: SettingsV1, path: str | Path | None = None) -> None:
+        self._manager, self._cfg, self._settings, self._path = manager, cfg, settings, resolve_settings_path(path)
+        self._own: dict[str, list[int]] = manager.get_bindings() if manager is not None else {}  # the game's, before the player's
+        apply_keybinds(manager, cfg, settings.keybinds)
+
+    def differ(self) -> bool:
+        """Whether the player saved a key that is not the game's own."""
+        return any(self._own.get(action, []) != [key] for action, key in self._settings.keybinds.items())
+
+    def forget(self) -> bool:
+        """The game's own keys at once, and no saved ones from now on (the file's other content is left alone); False
+        when the file couldn't be written: they are back at the next start."""
+        now = self._manager.get_bindings()
+        for action in {*self._settings.keybinds, "interact_next"}:  # (R, which yields to a key the player chose)
+            for key in now.get(action, []):
+                self._manager.unbind(action, key)
+            for key in self._own.get(action, []):
+                self._manager.bind(action, key)
+        _config_follows(self._manager, self._cfg)
+        try:
+            saved = json.loads(self._path.read_text(encoding="utf-8"))
+            _write_json_atomic(self._path, {**saved, "keybinds": {}})
+        except (OSError, ValueError, TypeError):
+            logger.warning("[Mesh][Settings] the saved keys could not be removed from %s", self._path, exc_info=True)
+            return False
+        self._settings.keybinds = {}
+        return True

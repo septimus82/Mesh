@@ -101,6 +101,26 @@ def test_enter_while_typing_does_not_advance_the_tour(window) -> None:
     assert tour.is_active and tour.current_step == step
 
 
+def test_enter_and_escape_end_a_file_rename_not_the_tour(window) -> None:
+    """#672: over the first-launch tour, F2 and typing in the Project panel worked but Enter and Esc went to the tour."""
+    from engine import arcade_fallback
+
+    editor, keys = window.editor_controller, arcade_fallback.key
+    editor.creator_mode.toggle()  # (closed: the editor itself)
+    tour, explorer = editor.tour, editor.project_explorer
+    step = tour.current_step
+    assert tour.is_active and explorer.begin_inline_rename("scenes/room.json")
+    window.on_key_press(keys.ESCAPE, 0)
+    assert not explorer.inline_rename_active and tour.is_active and tour.current_step == step, "Esc drops the rename"
+    asked: list[str] = []
+    explorer.commit_inline_rename = lambda: (asked.append("rename"), explorer.cancel_inline_rename(), (False, None))[2]
+    assert explorer.begin_inline_rename("scenes/room.json")
+    window.on_key_press(keys.ENTER, 0)
+    assert asked == ["rename"] and tour.is_active and tour.current_step == step, "Enter renames"
+    window.on_key_press(keys.ENTER, 0)
+    assert tour.current_step == step + 1, "with no rename open Enter is the tour's again"
+
+
 def test_focused_typing_does_not_fire_editor_shortcuts(window) -> None:
     from engine import arcade_fallback
 
