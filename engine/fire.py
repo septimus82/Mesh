@@ -14,7 +14,7 @@ Settings (``behaviour_config.Campfire``; Studio and AI: ``project_ops.set_campfi
 embers, smoke or light, only the cold logs), ``size`` (the flames, 0.5-1.5), ``flame`` (false: no logs or flames, only its
 embers, smoke and light), ``smoke``, ``light`` (its strength,
 0-3) and ``light_radius`` (px, 32-1280). In play a number over or under its limit counts as the limit, with a warning;
-saving and ``mesh validate`` refuse it. A 2D room draws none of it (its objects have no logs to show)."""
+setting one is refused, and ``mesh validate`` names it. A 2D room draws none of it (its objects have no logs to show)."""
 
 from __future__ import annotations
 
@@ -74,6 +74,13 @@ def parse_fire(raw: Any, clamped: list[str] | None = None) -> Fire:
 
     return Fire(v["enabled"], number("size", 0.5, 1.5), v["flame"], v["smoke"], number("light", 0.0, 3.0),
                 number("light_radius", 32.0, 1280.0), v["logs"])
+
+
+def parse_edited(config: dict[str, Any], given: list[str]) -> Fire:
+    """The fire an edit of its settings ``given`` leaves in ``config``: those must be within their limits. Another
+    number already past its own stays (played at it), so a fire with several is corrected one at a time."""
+    parse_fire({key: config[key] for key in given})
+    return parse_fire(config, [])
 
 
 # --- a room's fires: registry (a window attribute; reset on every room load) --------------------------------------

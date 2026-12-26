@@ -213,7 +213,104 @@ def test_validation_names_what_play_would_clamp(tmp_path: Path) -> None:
     assert environment_problems(_room(BROOK, fire_settings={"light_radius": 1280})) == []
 
 
+@pytest.mark.parametrize("config", [[1], [], "text", "", 7, 0, True, None])
+def test_validation_explains_a_behaviour_config_that_is_no_object(config: Any, tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch,
+                                                                  capsys: pytest.CaptureFixture[str]) -> None:
+    """``mesh validate``, ``mesh validate-all`` (doctor's), the AI's validation, the console's and ``mesh docs``' room
+    list: each reports it (null counts as none given), and none stops at it."""
+    from engine.ai_ops import AIOps
+    from engine.tooling import validate_all
+    from engine.tooling.project_index import build_project_index
+    from engine.tooling_runtime.scene_validate import validate_scene_file
+
+    room = _room()
+    room["settings"].pop("hd2d")
+    for k, behaviours in enumerate((["Campfire"], ["WaterSurface"], ["PlayerController"])):
+        room["entities"].append({"id": f"e{k}", "name": f"Thing {k}", "x": 0, "y": 0, "behaviours": behaviours,
+                                 "behaviour_config": config})
+    (tmp_path / "scenes").mkdir()
+    path = tmp_path / "scenes" / "room.json"
+    path.write_text(json.dumps(room), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    validate_all.main([str(path)])
+    printed = [json.loads(line).get("message", "") for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    (listed,) = build_project_index("scenes")["scenes"]
+    found = {"validate": SceneLoader().validate_scene_file(str(path)).errors, "all": printed,
+             "ai": AIOps(base_dir=tmp_path).run_validation(str(path)).data["errors"],
+             "console": validate_scene_file(str(path)), "docs": listed["errors"]}
+    for caller, errors in found.items():
+        for k in range(3):
+            said = [e for e in errors if f"'Thing {k}': 'behaviour_config' must be an object when provided" in e]
+            assert len(said) == (0 if config is None else 1), (caller, errors)
+
+
+def test_validation_names_both_problems_of_an_object_that_is_water_and_fire() -> None:
+    room = _room(fire_settings={"light_radius": 5000})
+    room["entities"][0]["behaviours"].append("WaterSurface")
+    room["entities"][0]["behaviour_config"]["WaterSurface"] = {"preset": "lake"}
+    problems = environment_problems(room)
+    assert [p.split(":")[0] for p in problems] == ["entities[0] (Watchfire) water", "entities[0] (Watchfire) campfire"]
+
+
 # --- Mesh Studio ---------------------------------------------------------------------------------------------------
+LIMITS = {"size": (1.0, 0.5, 1.5), "light": (1.0, 0.0, 3.0), "light_radius": (32.0, 32.0, 1280.0)}  # a box's unit, limits
+BOXES = {"size": "fire_size", "light": "fire_light", "light_radius": "fire_radius"}
+
+
+def _boxes(room: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, tuple[str, Any]], list[dict[str, Any]]]:
+    """The campfire's boxes in Studio's inspector: {setting: (its text, what entering a text does)}, and the rooms the
+    edits made."""
+    from engine import studio_inspector
+
+    monkeypatch.setattr(studio_inspector, "gui", MagicMock())
+    studio, edits = MagicMock(), list[dict[str, Any]]()
+    studio._entity.side_effect = lambda _id: room["entities"][0]
+    studio._edit.side_effect = lambda edit, _said: edits.append(edit(room))
+    studio_inspector.InspectorMixin._campfire_look(studio, MagicMock(), "f1", ops.campfire_of(room["entities"][0]) or {}, 300)
+    fields = {c.kwargs.get("key"): c.args for c in studio._field.call_args_list}
+    return {setting: fields[key] for setting, key in BOXES.items()}, edits
+
+
+@pytest.mark.parametrize("key", list(LIMITS))
+@pytest.mark.parametrize("past", ["under", "over", "just over"])
+def test_studio_takes_the_limit_itself_for_a_number_past_it(key: str, past: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Studio enters a box only when its text changed: so the box shows what the file holds, not what it plays as."""
+    unit, lo, hi = LIMITS[key]
+    value, limit = {"under": (lo - 1, lo), "over": (hi * 9, hi), "just over": (hi + 1e-6, hi)}[past]
+    boxes, edits = _boxes(_room(fire_settings={key: value}), monkeypatch)
+    text, enter = boxes[key]
+    typed = f"{limit / unit:g}"
+    assert text != typed and float(text) * unit == pytest.approx(value)
+    enter(typed)
+    assert edits[0]["entities"][0]["behaviour_config"]["Campfire"] == {key: limit}
+
+
+def test_a_fire_with_several_numbers_past_their_limits_is_corrected_one_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    room = _room(fire_settings={"light_radius": 5000, "size": 4, "light": -2})
+    for left, (key, typed, saved) in enumerate((("size", "1.5", 1.5), ("light_radius", "40", 1280), ("light", "0", 0))):
+        boxes, edits = _boxes(room, monkeypatch)
+        boxes[key][1](typed)
+        room = edits[0]
+        assert room["entities"][0]["behaviour_config"]["Campfire"][key] == saved
+        assert len(str((ops.campfire_of(room["entities"][0]) or {}).get("error", "")).split("; ")) == max(1, 2 - left)
+        assert bool(environment_problems(room)) is (left < 2), "still named until the last is corrected"
+    assert room["entities"][0]["behaviour_config"]["Campfire"] == {"light_radius": 1280, "size": 1.5, "light": 0}
+
+
+def test_a_number_entered_past_its_limit_is_refused_whatever_else_the_fire_holds() -> None:
+    room = _room(fire_settings={"light_radius": 5000, "size": 4})
+    before = copy.deepcopy(room)
+    for key, value in (("size", 4), ("size", 1.6), ("light_radius", 5000), ("light_radius", 1281), ("light", math.nan)):
+        for edit in (lambda: ops.set_campfire(room, "f1", **{key: value}),
+                     lambda: ops.set_behaviour_param(room, "f1", "Campfire", key, value)):
+            with pytest.raises(ops.OpError, match=f"A campfire's {key} is a number from "):
+                edit()
+    assert room == before
+    fixed = ops.set_behaviour_param(room, "f1", "Campfire", "size", 1.5)
+    assert fixed["entities"][0]["behaviour_config"]["Campfire"] == {"light_radius": 5000, "size": 1.5}
+
+
 def test_studio_shows_a_fire_as_it_plays_and_says_why() -> None:
     shown = ops.campfire_of(_room(fire_settings={"light_radius": 5000, "size": 1.2})["entities"][0]) or {}
     assert shown["light_radius"] == 1280.0 and shown["size"] == 1.2
@@ -226,6 +323,7 @@ def test_studios_field_takes_a_light_of_up_to_40_m(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(studio_inspector, "gui", MagicMock())
     room = _room(fire_settings={"light_radius": 1056})
     studio, edits = MagicMock(), list[dict[str, Any]]()
+    studio._entity.side_effect = lambda _id: room["entities"][0]
     studio._edit.side_effect = lambda edit, _said: edits.append(edit(room))
     studio_inspector.InspectorMixin._campfire_look(studio, MagicMock(), "f1", ops.campfire_of(room["entities"][0]) or {}, 300)
     text, commit = next(c.args for c in studio._field.call_args_list if c.kwargs.get("key") == "fire_radius")

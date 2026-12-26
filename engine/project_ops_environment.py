@@ -516,7 +516,7 @@ def set_campfire(scene: Doc, entity_id: str, *, enabled: Any = _UNSET, size: Any
     ``smoke``, ``light`` (its light's strength, 0-3) and
     ``light_radius`` (px, 32-1280); ``sound``: its crackle, a project sound file played from it (a ``SoundEmitter`` on
     the same object, off while the fire is; "" takes it away). Only what is given changes."""
-    from engine.fire import FireError, parse_fire  # noqa: PLC0415
+    from engine.fire import FireError, parse_edited  # noqa: PLC0415
 
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
@@ -529,7 +529,7 @@ def set_campfire(scene: Doc, entity_id: str, *, enabled: Any = _UNSET, size: Any
             config[key] = round(float(value), 3) if isinstance(value, (int, float)) and not isinstance(value, bool) \
                 else value
     try:
-        fire = parse_fire(config)
+        fire = parse_edited(config, [key for key, value in given.items() if value is not _UNSET])
     except FireError as exc:
         raise OpError(str(exc)) from exc
     if sound is not _UNSET and not _sound_path(sound):
@@ -867,8 +867,8 @@ def set_wind(scene: Doc, speed: Any = _UNSET, direction: Any = _UNSET, gust: Any
 # --- an environment behaviour's settings, set one at a time (engine.project_ops.set_behaviour_param) -------------
 
 @contextmanager
-def _check_behaviour_config(entity: Doc, behaviour: str) -> Iterator[None]:
-    """Around the generic settings editor's change (``set_behaviour_param``) of one setting of the object's
+def _check_behaviour_config(entity: Doc, behaviour: str, param: str = "") -> Iterator[None]:
+    """Around the generic settings editor's change (``set_behaviour_param``) of one setting (``param``) of the object's
     ``behaviour``: once it is made, check an environment behaviour's settings as the game reads them, raising OpError if
     it can't use them. A sound's (``SoundEmitter``), a campfire's (``Campfire``), footstep effects' (``SurfaceFX``) and
     water's (``WaterSurface``), which is then made solid or not as ``set_water`` makes it, from whether it blocked
@@ -883,10 +883,10 @@ def _check_behaviour_config(entity: Doc, behaviour: str) -> Iterator[None]:
         except EmitterError as exc:
             raise OpError(str(exc)) from exc
     if behaviour == "Campfire":  # what the game couldn't use as given is refused as set_campfire does (T3c D1)
-        from engine.fire import DEFAULTS, FireError, parse_fire  # noqa: PLC0415
+        from engine.fire import DEFAULTS, FireError, parse_edited  # noqa: PLC0415
 
         try:  # (the game reads only its settings: behaviours/campfire.py)
-            parse_fire({k: v for k, v in entity["behaviour_config"][behaviour].items() if k in DEFAULTS})
+            parse_edited({k: v for k, v in entity["behaviour_config"][behaviour].items() if k in DEFAULTS}, [param])
         except FireError as exc:
             raise OpError(str(exc)) from exc
     if behaviour == "SurfaceFX":  # footstep effects: checked as the game reads them

@@ -441,7 +441,7 @@ def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, 
     entity = find_entity(out, entity_id)
     if behaviour not in entity_behaviours(entity):
         raise OpError(f"This object doesn't have {behaviour}.")
-    with _check_behaviour_config(entity, behaviour):  # an environment behaviour's settings, as the game reads them
+    with _check_behaviour_config(entity, behaviour, param):  # an environment behaviour's settings, as the game reads them
         entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})[param] = coerce_field(fields[param], value)
     return _checked(scene, out)
 

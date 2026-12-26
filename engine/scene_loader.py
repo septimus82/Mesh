@@ -1316,13 +1316,18 @@ def environment_problems(scene: Dict[str, Any]) -> list[str]:
         behaviours = entity.get("behaviours") if isinstance(entity, dict) else None
         if not isinstance(behaviours, list):
             continue
-        configs, who = entity.get("behaviour_config") or {}, f"entities[{k}] ({entity.get('name') or entity.get('id')})"
-        water, fire = configs.get("WaterSurface"), configs.get("Campfire")
+        configs = entity.get("behaviour_config")  # (not an object: validate_entity says so)
+        water, fire = ((c if isinstance(c, dict) else {}) for c in (
+            configs.get(name) if isinstance(configs, dict) else None for name in ("WaterSurface", "Campfire")))
+        who = f"entities[{k}] ({entity.get('name') or entity.get('id')})"
         try:
             if "WaterSurface" in behaviours:
-                parse_water(water if isinstance(water, dict) else {})
-            if "Campfire" in behaviours and isinstance(fire, dict):  # (the game reads only its settings)
+                parse_water(water)
+        except WaterError as exc:
+            problems.append(f"{who} water: {exc}")
+        try:
+            if "Campfire" in behaviours:  # (the game reads only its settings)
                 parse_fire({key: value for key, value in fire.items() if key in DEFAULTS})
-        except (WaterError, FireError) as exc:
-            problems.append(f"{who} {'water' if isinstance(exc, WaterError) else 'campfire'}: {exc}")
+        except FireError as exc:
+            problems.append(f"{who} campfire: {exc}")
     return problems

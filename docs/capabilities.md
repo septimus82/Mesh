@@ -141,9 +141,10 @@ without a line here.
 - **Campfire** - logs, flames, embers, smoke, light and crackle, lit or cold: `Campfire` behaviour; room edit
   `set_campfire`. HD-2D rooms draw it. No smoke without the fire. `flame: false` hides the logs and flames and
   keeps the embers, smoke and light (smoke or glow with no fire to see); `logs: false` hides only the logs (a fire in a
-  brazier's bowl). Size 0.5-1.5, light 0-3, light_radius 32-1280 px (its light throws no shadows). A number outside
-  those limits in a room file is played at the limit, with a warning in the log and in Studio; a room edit refuses it and
-  `mesh validate` names it. `set_behaviour_param` refuses a setting the game can't use too.
+  brazier's bowl). Size 0.5-1.5, light 0-3, light_radius 32-1280 px (its light throws no shadows). A room
+  shows at most eight lights: its lamps first, then the fires nearest the camera. A number outside those limits in a
+  room file is played at the limit, with a warning in the log and in Studio, and `mesh validate` names it; a room edit
+  (`set_behaviour_param` too) refuses to set one, or any setting the game can't use.
 - **Aimed particles** - `ParticleEmitter` keys `angle_deg` (90 = up; unset = every way), `spread_deg` (cone width),
   `gravity` (px/frame/frame, negative rises: embers; positive falls: ash), `wind` (0-1, how far an HD-2D room's
   `settings.wind` carries them, read at birth; only its east-west part is shown) and `glow` (HD-2D only: drawn

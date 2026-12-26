@@ -794,19 +794,30 @@ class InspectorMixin:
                 change(f"{what}: {value:g}.", **{key: value * scale})
             return commit
 
+        config = ((self._entity(target) or {}).get("behaviour_config") or {}).get("Campfire")
+        config = config if isinstance(config, dict) else {}
+
+        def saved(key: str, scale: float = 1.0) -> str:
+            """What a box shows: the number, or what the file holds instead of one the game can use, so that typing
+            what it plays as is a change."""
+            value = config.get(key, fire[key])
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or abs(value) > 1e300:
+                return str(value)
+            return f"{value / scale:g}" if value == fire[key] else str(float(value) / scale)
+
         rows.add(self._label("Campfire", bold=True, size=12))
         if fire.get("error"):
             rows.add(self._label(f"Not used as set: {fire['error']}. Correct it here.", color=C_ERROR, size=9,
                                  width=width))
         rows.add(self._toggle("Burning", bool(fire["enabled"]), lambda on: change(
             "Lit." if on else "Put out: cold logs, no flame, smoke, light or sound.", enabled=on), width))
-        self._labeled(rows, "Flame size (0.5-1.5)", self._field(f"{fire['size']:g}", number(
+        self._labeled(rows, "Flame size (0.5-1.5)", self._field(saved("size"), number(
             "size", 1.0, 0.5, 1.5, "Flame size"), width=half, key="fire_size"), width)
         rows.add(self._toggle("Smoke", bool(fire["smoke"]), lambda on: change(
             "Smoke rises from it." if on else "No smoke.", smoke=on), width))
-        self._labeled(rows, "Light strength (0-3)", self._field(f"{fire['light']:g}", number(
+        self._labeled(rows, "Light strength (0-3)", self._field(saved("light"), number(
             "light", 1.0, 0.0, 3.0, "Light strength"), width=half, key="fire_light"), width)
-        self._labeled(rows, "Light reaches (m)", self._field(f"{fire['light_radius'] / 32:g}", number(
+        self._labeled(rows, "Light reaches (m)", self._field(saved("light_radius", 32.0), number(
             "light_radius", 32.0, 1.0, 40.0, "Light reaches"), width=half, key="fire_radius"), width)
         sound = str(fire.get("sound") or "")
         rows.add(self._label(f"Crackle: {Path(sound).name}" if sound else "No crackle sound.", color=C_MUTED, size=10,
