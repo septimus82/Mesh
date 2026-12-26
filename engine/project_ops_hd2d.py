@@ -49,7 +49,7 @@ def rivers(scene: Doc) -> list[Doc]:
 
 
 def _with_rivers(scene: Doc, edit: Any, river_id: str | None = None) -> Doc:
-    from engine.hd2d.river import RiverError, join, ponds_of, to_json  # noqa: PLC0415
+    from engine.hd2d.river import RiverError, join, parse_rivers, ponds_of, to_json  # noqa: PLC0415
     from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d  # noqa: PLC0415
 
     out = copy.deepcopy(scene)
@@ -63,7 +63,9 @@ def _with_rivers(scene: Doc, edit: Any, river_id: str | None = None) -> Doc:
     try:  # checked as the room loads them: against its ground (its scatter and motion aren't read again here)
         found = parse_hd2d({**{k: v for k, v in hd2d.items() if k not in ("scatter", "motion")}, "rivers": raw},
                            map_size_px=size, lenient=True)
-    except Hd2dSettingsError as err:
+        if found.rivers_clamped:  # (a number over its limit: play plays it at the limit; an edit refuses it)
+            parse_rivers(raw)
+    except (Hd2dSettingsError, RiverError) as err:
         raise OpError(str(err)) from err
     if found.rivers_error:
         raise OpError(found.rivers_error)
@@ -1342,7 +1344,8 @@ _DRAWN: dict[int, tuple[Any, Any]] = {}  # id(model) -> (model, its drawn triang
 
 def _parsed_rivers(scene: Doc, strict: bool = False) -> tuple[Any, ...]:
     """The room's rivers (engine.hd2d.river.River). ``strict``: all of them, or an OpError saying why one can't
-    be; else those that can be, each on its own (one broken river doesn't hide the others' water from scatter)."""
+    be; else those that can be, each on its own (one broken river doesn't hide the others' water from scatter), a number
+    over its limit at the limit, as in play."""
     from engine.hd2d.river import RiverError, parse_rivers  # noqa: PLC0415
 
     try:
@@ -1353,7 +1356,7 @@ def _parsed_rivers(scene: Doc, strict: bool = False) -> tuple[Any, ...]:
     kept: list[Any] = []
     for raw in rivers(scene):
         try:
-            kept.extend(parse_rivers([raw]))
+            kept.extend(parse_rivers([raw], clamped=[]))
         except RiverError:
             continue  # (this one set aside, as a load would set them all aside)
     return tuple(kept)

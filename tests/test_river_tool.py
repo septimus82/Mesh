@@ -209,3 +209,19 @@ def test_reverse_flow_relevels_a_sloping_river_where_it_stands(tool: RiverTool) 
     assert tool.set_points(flat, "flat")
     tool.reverse()
     assert "relevelled" not in tool.studio.message, "a level river: only its direction changes"
+
+
+def test_a_river_saved_over_a_limit_stays_shown_at_the_limit(tool: RiverTool) -> None:
+    """A room file's flow of 12 m/s plays at 8: Esc on an unfinished river draws it so again, not no river at all; a
+    drag of it is still refused, with the reason, until its flow is corrected."""
+    scene = tool.studio.project.scene()
+    scene["settings"]["hd2d"]["rivers"] = [{"id": "brook", "points": [[160, 100, 64, 8], [640, 100, 64, 8]], "flow": 12}]
+    tool.show_saved()
+    assert [(r.id, r.flow) for r in tool.renderer.settings.rivers] == [("brook", 8.0)]
+    tool.press(160.0, 300.0)
+    tool.cancel()
+    assert [(r.id, r.flow) for r in tool.renderer.settings.rivers] == [("brook", 8.0)]
+    tool.selected = "brook"
+    assert "isn't in one" in tool.mouth_status(), tool.mouth_status()  # (why it isn't joined: not its flow)
+    refused = tool._check(tool.saved())
+    assert isinstance(refused, str) and "flow must be a number from 0 to 8 (got 12)" in refused

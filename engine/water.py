@@ -145,6 +145,14 @@ def _number(value: Any, where: str, lo: float, hi: float) -> float:
     return float(value)
 
 
+def limit_for(value: Any, lo: float, hi: float) -> float | None:
+    """The limit a number under ``lo`` or over ``hi`` counts as in play; None if it's within them or no usable number
+    (another type, NaN, infinite). A campfire's (engine.fire) and a river's (engine.hd2d.river)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or abs(value) == math.inf:
+        return None
+    return lo if value < lo else hi if value > hi else None  # (NaN: neither)
+
+
 # What a setting holds to mean "the preset's" (the behaviour's declared defaults: what adding it plainly writes).
 UNSET = {"width": 0, "height": 0, "colour": "", "opacity": 0, "shape": "", "waves": -1, "reflection": -1, "rotation": 0,
          "seed": 0, "shore": "", "shore_width": -1, "deep_colour": "", "depth": -1, "ripples": -1, "passable": "",

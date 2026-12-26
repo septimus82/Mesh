@@ -131,6 +131,8 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         if hd2d.rivers_error:  # broken rivers: none drawn, the rest of the room stands
             window.hd2d_rivers_error = hd2d.rivers_error
             logger.error("[Mesh][HD-2D] this room's rivers are set aside: %s", hd2d.rivers_error)
+        elif hd2d.rivers_clamped:  # numbers over or under their limits: the rivers drawn and met at the limits
+            logger.warning("[Mesh][HD-2D] %s", "; ".join(hd2d.rivers_clamped))
         lights = scene.get("lights") if isinstance(scene, dict) else None
         hd2d = dataclasses.replace(hd2d, **parse_scene_lights(lights, settings))  # the room's own lights
         from engine.wind import WindError, parse_wind  # noqa: PLC0415
