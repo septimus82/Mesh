@@ -182,7 +182,7 @@ class SavedKeys:
 
     def __init__(self, manager: Any, cfg: Any, settings: SettingsV1, path: str | Path | None = None) -> None:
         self._manager, self._cfg, self._settings, self._path = manager, cfg, settings, resolve_settings_path(path)
-        self._own: dict[str, list[int]] = manager.get_bindings()  # the game's, before the player's
+        self._own: dict[str, list[int]] = manager.get_bindings() if manager is not None else {}  # the game's, before the player's
         apply_keybinds(manager, cfg, settings.keybinds)
 
     def differ(self) -> bool:

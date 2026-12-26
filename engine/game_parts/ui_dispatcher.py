@@ -155,7 +155,7 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
         window.main_menu_overlay = None
 
     window.settings_overlay = SettingsOverlay(window)
-    window.pause_menu.saved_keys = SavedKeys(window.input_controller.manager, window.engine_config,
+    window.pause_menu.saved_keys = SavedKeys(getattr(window.input_controller, "manager", None), window.engine_config,
                                              window.settings_overlay.settings)
     window.register_ui_element(window.settings_overlay, editor_chrome=False)
 
