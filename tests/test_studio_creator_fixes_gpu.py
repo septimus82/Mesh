@@ -240,3 +240,21 @@ def test_a_hazard_made_in_studio_with_nothing_set_hurts_but_not_all_at_once(stud
     first, second, third = _health_beside_the_guide(studio, 0, [0.5, 1.5, 2.5])
     assert 30 > first > second > third > 0, (first, second, third)
     assert first == 27, "one hit in the first half second: 5 less the player's defence of 2"
+
+
+def test_settings_open_on_the_game_over_screen_close_when_the_play_test_stops(studio: Any) -> None:
+    from engine.game_runtime.defeat import show_game_over
+
+    key, window = optional_arcade.arcade.key, studio.window
+    studio.play()
+    show_game_over(window)
+    window.on_key_press(key.ESCAPE, 0)
+    assert window.pause_menu.visible
+    studio.stop()
+    studio.play()
+    try:
+        assert not window.pause_menu.visible, "the next play-test starts without them"
+        window.on_key_press(key.ESCAPE, 0)
+        assert (window.pause_menu.visible, window.pause_menu.state) == (True, "main"), "and Esc opens the whole menu"
+    finally:
+        studio.stop()

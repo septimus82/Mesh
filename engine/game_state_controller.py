@@ -674,6 +674,8 @@ class GameStateController:
             window.game_over = False
             screen = getattr(window, "game_over_screen", None)
             if screen is not None:
+                if getattr(screen, "settings_open", False):  # (its settings: they close with it)
+                    window.pause_menu.toggle()
                 screen.visible = False
             set_paused(window, False, "game over cleared by state reset")
 

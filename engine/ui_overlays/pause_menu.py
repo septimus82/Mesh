@@ -134,10 +134,11 @@ class PauseMenu(SettingsMenu):
         return bool(self.visible)
 
     def toggle(self) -> bool:
-        if self._over_game_over:  # (a gamepad's Start: as going back)
+        if self._over_game_over and self.visible:  # (a gamepad's Start, or the game reset: as going back)
             self._leave_settings()
             self._invalidate_layout()
             return self.visible
+        self._over_game_over = False  # (hidden by something else meanwhile, a room load)
         self.visible = not self.visible
         if self.visible:
             self.selected_index = 0
