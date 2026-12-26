@@ -118,24 +118,27 @@ def _walking(entity: dict[str, Any], sheet: str) -> dict[str, Any]:
 
 
 def _blank_scene() -> dict[str, Any]:
+    from . import project_ops as ops  # noqa: PLC0415  # keep scaffolding import-light
+
     player = _walking({
         "name": "Player",
         "tag": "player",
-        "behaviours": ["PlayerController", "CameraFollow", "Health"],
+        "behaviours": ["PlayerController", "CameraFollow"],
         "behaviour_config": {
             "CameraFollow": {"padding": 12, "zoom": 1.0},
-            # As Studio's "Has health" writes it: no hp or max_hp, so it starts full at the player's stats' maximum (30).
-            "Health": {"invulnerable": False},
         },
         # Collide with the feet, not the whole picture: a tall character fits through a doorway.
         "components": {"collider": {"kind": "box", "auto": True}},
     }, HERO_SHEET)
-    return {
+    scene = {
         "name": "Start Scene",
         "schema_version": 1,
         "version": 1,
         "entities": [{"id": "start_player_128_128_0_0", **player, "x": 128.0, "y": 128.0}],
     }
+    # Health as Studio's "Has health" adds it (no hp or max_hp: it starts full at the player's stats' maximum, 30), by
+    # the same operation, so the template follows it if Health gains a setting.
+    return ops.add_behaviour(scene, "start_player_128_128_0_0", "Health")
 
 
 def _apply_blank(root: Path) -> None:

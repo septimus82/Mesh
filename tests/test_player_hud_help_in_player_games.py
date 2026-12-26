@@ -19,7 +19,8 @@ DEVELOPER_TOOLS = ("Variants", "Console", "Command Palette", "F3", "mesh run-pre
 @pytest.mark.parametrize("max_hp", [0, 10])
 def test_the_objective_is_drawn_with_or_without_health(monkeypatch: pytest.MonkeyPatch, max_hp: int) -> None:
     hud = PlayerHUD.__new__(PlayerHUD)
-    hud.window = SimpleNamespace(width=800, height=600, studio=None, engine_config=None, game_state_controller=None)
+    hud.window = SimpleNamespace(width=800, height=600, studio=None, engine_config=None, game_state_controller=None,
+                                 monster_battle_mode_active=False)
     hud.drawn, hud._hud_frame = {}, 0
     hud._collect_hud_history = lambda limit: []
     hud._health_text = MagicMock()

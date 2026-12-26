@@ -13,6 +13,12 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from engine.behaviour_window import BehaviourWindow
 import engine.optional_arcade as optional_arcade
 from engine.hd2d.world import same_level
+from engine.player_identity import targets_named
+
+_NAME_DOC = (
+    "Name of the sprite allowed to pick this up; "
+    "\"player\" (any case, also the default) means whoever is the player, whatever it is named"
+)
 
 
 @register_behaviour(
@@ -21,7 +27,7 @@ from engine.hd2d.world import same_level
     config_fields=[
         {
             "name": "collect_by_name",
-            "description": "Name of the sprite allowed to pick this up",
+            "description": _NAME_DOC,
             "type": "string",
             "default": "player",
         },
@@ -37,7 +43,7 @@ class Collectible(Behaviour):
     """Generic collectible behaviour."""
 
     PARAM_DEFS = {
-        "collect_by_name": ParamDef(str, default="player", description="Name of the sprite allowed to pick this up"),
+        "collect_by_name": ParamDef(str, default="player", description=_NAME_DOC),
         "auto_remove": ParamDef(bool, default=True, description="Whether to remove the sprite after collection"),
     }
 
@@ -46,23 +52,21 @@ class Collectible(Behaviour):
         self.collect_by_name = self.config.get("collect_by_name", "player")
         self.auto_remove = bool(self.config.get("auto_remove", True))
 
+    def _touches(self, collector: "Sprite") -> bool:
+        if not optional_arcade.arcade.check_for_collision(self.entity, collector):
+            return False
+        if not same_level(getattr(self.window, "hd2d_world", None), self.entity, collector):
+            return False  # an HD-2D room: on another floor (engine.hd2d.world.same_level)
+        return bool(self.window.should_collide(self.entity, collector))
+
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
         """Check if the configured collector overlaps this entity."""
         if not self.collect_by_name:
             return
 
-        collector = self.window.find_sprite_by_name(self.collect_by_name)
-
-        if not collector:
-            return
-
-        if not optional_arcade.arcade.check_for_collision(self.entity, collector):
-            return
-
-        if not same_level(getattr(self.window, "hd2d_world", None), self.entity, collector):
-            return  # an HD-2D room: on another floor (engine.hd2d.world.same_level)
-
-        if not self.window.should_collide(self.entity, collector):
+        # (the sprite of that exact name, and for "player" in any case also the player by the one-player rule)
+        collector = next((c for c in targets_named(self.window, self.collect_by_name, exclude=self.entity) if self._touches(c)), None)
+        if collector is None:
             return
 
         self.window.on_collectible_picked(self.entity, collector)
