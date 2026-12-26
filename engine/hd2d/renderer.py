@@ -272,6 +272,7 @@ LINE_FS = """
 uniform vec4 u_colour; out vec4 f_color;
 void main() { f_color = u_colour; }
 """
+MIRRORED_CORNERS = (1, 0, 3, 2)  # an arcade Texture's _vertex_order after flip_left_right
 IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
 STEEP_TEXTURE = "assets/hd2d_starter/textures/dirt.png"  # sculpted ground's steep faces (Milestone 20A), if present
 # What sculpted ground may be painted (Milestone 20C; engine.hd2d.terrain.MATERIALS past grass): its tile on gentle
@@ -1306,7 +1307,10 @@ class Hd2dRenderer:
                 h = abs(sprite.height) / PIXELS_PER_METRE * stretch
                 x, y = sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE
                 z = self.elevation_of(sprite) / PIXELS_PER_METRE
-                u0, u1 = (1.0, 0.0) if getattr(sprite, "scale_x", 1.0) < 0 else (0.0, 1.0)
+                # Mirrored by a negative width, or by its Texture (arcade's flip_left_right keeps the picture as it is
+                # and only notes the turned corners: a flip_x clip or object, #881); both is the picture as it is.
+                mirrored = getattr(sprite.texture, "_vertex_order", None) == MIRRORED_CORNERS
+                u0, u1 = (1.0, 0.0) if (getattr(sprite, "scale_x", 1.0) < 0) != mirrored else (0.0, 1.0)
                 rx, ry = right[0] * half, right[1] * half  # across the picture, facing the camera
                 f = _flash_of(sprite)
                 self._quad(verts, idx, (x - rx, y - ry, z, u0, 1.0, *f, x + rx, y + ry, z, u1, 1.0, *f,

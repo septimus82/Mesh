@@ -187,3 +187,29 @@ def test_win_without_capture_persists_player_party_hp() -> None:
     assert row["species_id"] == "sproutling"
     assert int(row["current_hp"]) == 11
     assert len(values[MONSTER_PARTY_KEY]) == 1
+
+
+def test_the_xp_a_won_battle_shows_is_kept_after_it_ends() -> None:
+    """#751: the battle showed the XP and the new level, then ending it wrote the party's old copy back."""
+    before = MonsterInstance(PLAYER_SPECIES, level=8, current_hp=24, known_moves=("ko",))
+    other = MonsterInstance(PLAYER_SPECIES, level=3, current_hp=9, known_moves=("tackle",))
+    values: dict[str, Any] = {
+        MONSTER_PARTY_KEY: ["sproutling_0001", "sproutling_0002"],
+        MONSTER_INSTANCES_KEY: {"sproutling_0001": serialize_monster_instance(before),
+                                "sproutling_0002": serialize_monster_instance(other)},
+        POCKET_BALL_COUNT_KEY: 0,
+    }
+    mode = _start_battle(
+        _window(values=values), player=before, player_party=[before, other],
+        player_party_instance_ids=["sproutling_0001", "sproutling_0002"],
+        opponent=MonsterInstance(OPPONENT_SPECIES, level=30, current_hp=5, known_moves=("tackle",)),
+    )
+    assert mode.submit_player_move("ko") is not None
+    shown = mode.controller.player
+    assert shown.level > 8 and shown.experience > 0
+    _finish_capture_presentation(mode)
+
+    assert mode.active is False
+    rows = values[MONSTER_INSTANCES_KEY]
+    assert (rows["sproutling_0001"]["level"], rows["sproutling_0001"]["xp"]) == (shown.level, shown.experience)
+    assert rows["sproutling_0002"]["level"] == 3  # (one that stayed out of the fight)

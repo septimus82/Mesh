@@ -254,8 +254,9 @@ without a line here.
   when all are full, and `equip <item> <slot>` / `equip_item(id, slot)` names one. `blocks` (`["offhand"]`) makes an
   item occupy those slots too: equipping it takes their items off, and equipping into a blocked slot takes the blocker
   off. `equip_item` / `unequip` report every item that came off in `unequipped` (`[{slot, item}]`, in slot order);
-  items stay in the bag. The melee weapon bonus comes from the first filled slot of kind `weapon` (`weapon`,
-  `weapon_1`, ...). A save missing a slot loads it empty; slots a save holds that the config lacks are kept in the save
+  items stay in the bag. `Combat` without a `damage` of its own hits for the player's attack as the character page shows
+  it, the weapon counted once; with one, the weapon in the first filled slot of kind `weapon` (`weapon`, `weapon_1`,
+  ...) is added to it. A save missing a slot loads it empty; slots a save holds that the config lacks are kept in the save
   but inert (no bonus, not shown; `unequip <slot>` clears them). Equipment is part of game state. Limits: no per-slot
   item rules beyond tags, no stats system; the character panel needs about 240 + 20 px per slot of window height, and
   a shorter window cuts its bottom (the last slots and the close hint).
@@ -269,8 +270,7 @@ without a line here.
   layer file warns once and shows nothing. 2D and HD-2D. Limits: the player only (the one the game finds, `engine/player_identity.py`); `Animator` sheet
   clips only (not picture-path clips, `engine/animation.py`, PictureByFlags); no per-item order; reordering
   `equipment_slots` at runtime shows at the next equipment change; JSON only (the legacy editor's item form keeps the
-  field but can't edit it, and Mesh Studio has no item editor); HD-2D draws `flip_x` clips unmirrored (#881) while a layered frame is mirrored, so until that
-  is fixed a `flip_x` clip in HD-2D changes facing when a layered item is equipped or unequipped.
+  field but can't edit it, and Mesh Studio has no item editor).
 - **Healing items** - item field `effects.heal` (`assets/data/items.json`): a number above 0, the health it gives back.
   Every new project has one, `healing_potion` (heals 2; the player starts with 30). The player uses it in the bag
   (`show_inventory`, Tab; Enter or Space): up to the maximum, one used up, a click. At full health a message says so and
@@ -332,11 +332,12 @@ without a line here.
   them; Studio's inspector has no fields for them yet. **To show a conversation, use `Dialogue`**: it opens when the
   player talks to the object, on an event (`start_event`) or as the room loads (`auto_start`). In a cutscene, give the
   `start_dialogue` step its own `lines` and add `wait_dialogue_end`.
-- **Dialogue as events only** - `DialogueRunner` steps through a script and emits events (`dialogue_started`,
-  `dialogue_node`, `dialogue_choice`, `dialogue_completed`, and those a node names). **Nothing in the engine draws it**: the dialogue box stays
-  closed, and the player can't advance it or choose. That is also what a cutscene's `start_dialogue` with a `target` or
-  `dialogue_id`, and `ActionListRunner`'s `start_dialogue`, start. It is for a game whose own code shows the text and calls
-  `advance()` and `choose()`.
+- **Dialogue as events** - `DialogueRunner` steps through a script and emits events (`dialogue_started`,
+  `dialogue_node`, `dialogue_choice`, `dialogue_completed`, and those a node names). A cutscene's `start_dialogue` with
+  a `target` or `dialogue_id`, and `ActionListRunner`'s `start_dialogue`, start one. With `show_box: true` its lines and
+  choices are shown in the dialogue box and the player steps and answers them with the keys (the sample episodes do
+  this). **Without it nothing in the engine draws it** and the player can't answer: that is for a game whose own code
+  shows the text and calls `advance()` and `choose()`.
 - **Interaction** - press-to-use objects: `Interactable`. Why something can't be used:
   [interaction_debugger.md](interaction_debugger.md). Two things in reach at once (a bed and the chest at its foot):
   action `interact_next` (R, gamepad RB, rebindable in `input_bindings`) moves E to the next one, best first, round

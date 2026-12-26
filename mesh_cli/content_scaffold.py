@@ -496,6 +496,7 @@ def _build_prefab_entries(plan: EpisodeScaffoldPlan) -> list[dict[str, Any]]:
                         "dialogue_id": plan.dialogue_id,
                         "start_node": "start",
                         "auto_advance": True,
+                        "show_box": True,
                         "script": _dialogue_script_nodes(plan),
                     }
                 },

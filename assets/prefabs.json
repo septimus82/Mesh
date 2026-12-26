@@ -480,6 +480,7 @@
               "text": "The runes whisper: A, then C, then B."
             }
           },
+          "show_box": true,
           "start_node": "start"
         },
         "Interactable": {
@@ -713,6 +714,7 @@
               "text": "The runes whisper: B, then A, then C."
             }
           },
+          "show_box": true,
           "start_node": "start"
         },
         "Interactable": {
@@ -1413,6 +1415,7 @@
               "text": "The archive door is sealed. Will you help stabilize the system?"
             }
           },
+          "show_box": true,
           "start_node": "start"
         }
       },
@@ -1578,6 +1581,7 @@
               "text": "The signal is looping. Choose your approach before the chamber locks down."
             }
           },
+          "show_box": true,
           "start_node": "start"
         }
       },
@@ -1743,6 +1747,7 @@
               "text": "Three sigils. One order. Speak now if you want guidance."
             }
           },
+          "show_box": true,
           "start_node": "start"
         }
       },
@@ -1991,6 +1996,7 @@
               "text": "Two sentry emplacements watch the causeway. Pick your route."
             }
           },
+          "show_box": true,
           "start_node": "start"
         }
       },
@@ -2309,6 +2315,7 @@
               "text": "Hollowmere runs on schedules. Want rumor chatter or the direct route?"
             }
           },
+          "show_box": true,
           "start_node": "start"
         },
         "Interactable": {
@@ -2635,6 +2642,7 @@
               "text": "The conduit is unstable. Pick your route before the vault seals."
             }
           },
+          "show_box": true,
           "start_node": "start"
         }
       },

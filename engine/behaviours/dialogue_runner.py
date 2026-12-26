@@ -62,6 +62,12 @@ if TYPE_CHECKING:
             "type": "bool",
             "default": True,
         },
+        {
+            "name": "show_box",
+            "description": "Show the lines and choices in the engine's dialogue box (off: the game's own code shows them)",
+            "type": "bool",
+            "default": False,
+        },
     ],
 )
 class DialogueRunnerBehaviour(Behaviour):
@@ -94,6 +100,7 @@ class DialogueRunnerBehaviour(Behaviour):
         "auto_advance": ParamDef(bool, False, "Auto-advance mode"),
         "dialogue_id": ParamDef(str, "", "Dialogue identifier"),
         "enabled": ParamDef(bool, True, "Whether active"),
+        "show_box": ParamDef(bool, False, "Show it in the engine's dialogue box"),
     }
 
     def __init__(self, entity, window: BehaviourWindow, **config) -> None:
@@ -105,6 +112,7 @@ class DialogueRunnerBehaviour(Behaviour):
         self._is_running: bool = False
         self._completed: bool = False
         self._last_restore_diagnostics: tuple[Diagnostic, ...] = ()
+        self._unshown: List[Dict[str, Any]] = []  # (show_box) lines gone through that the box hasn't shown yet
 
         super().__init__(entity, window, **config)
 
@@ -114,6 +122,7 @@ class DialogueRunnerBehaviour(Behaviour):
         self.auto_advance = bool(self.config.get("auto_advance", False))
         self.dialogue_id = str(self.config.get("dialogue_id", "")).strip()
         self._enabled = bool(self.config.get("enabled", True))
+        self.show_box = bool(self.config.get("show_box", False))
 
     @property
     def enabled(self) -> bool:
@@ -193,6 +202,7 @@ class DialogueRunnerBehaviour(Behaviour):
         """Stop dialogue without completing."""
         self._is_running = False
         self._current_node = None
+        self._close_box()
 
     def reset(self) -> None:
         """Reset dialogue to initial state."""
@@ -201,6 +211,65 @@ class DialogueRunnerBehaviour(Behaviour):
         self._choice_history = []
         self._is_running = False
         self._completed = False
+        self._close_box()
+
+    def on_destroy(self) -> None:
+        self._close_box()
+
+    # --- show_box: what the script goes through, in the engine's dialogue box --------------------------------
+
+    def late_update(self, dt: float) -> None:  # noqa: ARG002
+        """Show the lines gone through, and let the player step them on and choose. After the room's update, as a
+        cutscene's own box is stepped: the press that closes the last line can't also use what stands beside it."""
+        if not self.show_box:
+            return
+        box = getattr(self.window.ui_controller, "dialogue_box", None)
+        if box is None:
+            return
+        owner = self._box_owner()
+        if not box.is_active_for(owner):
+            if not box.is_active():  # (another speaker is never cut off)
+                self._show(box)
+            return
+        pressed = getattr(self.window.input, "was_action_pressed", None)
+        if not callable(pressed):
+            return
+        for action, step in (("move_up", -1), ("move_down", 1)):
+            if pressed(action):
+                box.move_choice_cursor(step, owner=owner)
+        if not pressed("interact"):
+            return
+        if box.has_choices():
+            picked = box.submit_choice(owner=owner)
+            if picked is not None:
+                self.choose(picked["id"])
+        elif not box.advance(owner=owner):
+            self.advance()  # (False, and nothing happens, when the script has gone on by itself: auto_advance)
+        if not box.is_active():
+            self._show(box)
+
+    def _show(self, box: Any) -> None:
+        lines, self._unshown = self._unshown, []
+        node = self.current_node_data
+        if not lines and self._is_running and node is not None:  # (another speaker took the box, or a save was loaded)
+            lines = [self._box_entry(node)]
+        if lines and not box.play(lines, owner=self._box_owner()):
+            self.advance()  # (a node with no words: nothing to press on)
+
+    def _box_entry(self, node: Mapping[str, Any]) -> Dict[str, Any]:
+        raw = node.get("choices")
+        choices: List[Any] = raw if isinstance(raw, list) else []
+        return {"speaker": node.get("speaker", ""), "text": node.get("text") or ("..." if choices else ""),
+                "choices": [{"id": i, "text": c.get("text", "")} for i, c in enumerate(choices) if isinstance(c, dict)]}
+
+    def _box_owner(self) -> str:
+        return f"dialogue_runner::{id(self)}"
+
+    def _close_box(self) -> None:
+        self._unshown = []
+        ui = self.window.ui_controller if self.show_box else None
+        if ui is not None:
+            ui.close_dialogue(owner=self._box_owner())
 
     def _emit_event(
         self,
@@ -256,6 +325,8 @@ class DialogueRunnerBehaviour(Behaviour):
             speaker=node.get("speaker", ""),
             has_choices=bool(node.get("choices")),
         )
+        if self.show_box:
+            self._unshown.append(self._box_entry(node))
 
         # Emit any node-specific events
         for evt in node.get("events", []):
@@ -298,6 +369,7 @@ class DialogueRunnerBehaviour(Behaviour):
             return False
 
         choice = choices[choice_index]
+        self._close_box()  # (its choices are answered, by the box or by the game's own code)
 
         # Record choice
         self._choice_history.append({
@@ -418,6 +490,7 @@ class DialogueRunnerBehaviour(Behaviour):
         self._choice_history = list(inner_state.get("choice_history", []))
         self._is_running = bool(inner_state.get("is_running", False))
         self._completed = bool(inner_state.get("completed", False))
+        self._close_box()
 
     def get_inspector_state(self) -> Dict[str, Any]:
         """Return state summary for editor inspection."""

@@ -85,8 +85,9 @@ class Health(Behaviour):
 
         # The player's stats give max_hp unless the author set one (the config always holds a value: #651).
         default_max_hp = stats.get("max_hp") if stats else None
+        self._stats_max_hp: float | None = None  # what the player's stats last gave max_hp (None: it is not theirs)
         if default_max_hp is not None and "max_hp" not in self._explicit_params:
-            self.max_hp = float(default_max_hp)
+            self.max_hp = self._stats_max_hp = float(default_max_hp)
         else:
             self.max_hp = float(self.config.get("max_hp", 1.0))
         if "hp" not in self._explicit_params:
@@ -98,7 +99,21 @@ class Health(Behaviour):
         self._dead: bool = False
 
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
-        """Health currently has no per-frame logic."""
+        self._follow_stats()
+
+    def _follow_stats(self) -> None:
+        """The player's maximum follows its stats at once (equipment, a perk, a level), as a door sets it: a higher one
+        gives no health, only room to heal; a lower one takes what no longer fits. A maximum the game itself has set
+        since is left alone, and the health with it."""
+        gs = self.window.game_state_controller if self._stats_max_hp is not None else None
+        if gs is None:
+            return
+        max_hp = float(gs.get_player_stats()["max_hp"])
+        if self.max_hp == self._stats_max_hp:
+            self.max_hp = max_hp
+            self.hp = min(self.hp, max_hp)
+        if self.max_hp == max_hp:
+            self._stats_max_hp = max_hp  # (also after a load, whose maximum was saved with these stats)
 
     # ------------------------------------------------------------------ #
     # Save / Restore
@@ -125,6 +140,7 @@ class Health(Behaviour):
 
     def heal(self, amount: float) -> float:
         """Give back up to ``amount`` health, never past ``max_hp``. Returns how much: 0 at full health or defeated."""
+        self._follow_stats()  # (put on and healed in the bag, which holds the game: no update in between)
         missing = self.max_hp - self.hp
         if self.hp <= 0 or missing <= 0 or not amount > 0:
             return 0.0

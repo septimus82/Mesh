@@ -213,3 +213,100 @@ def test_a_save_whose_cutscene_values_are_not_numbers_loads_and_plays_the_intro_
     finally:
         slots.close()
         close_replay_window(window)
+
+
+def test_episode_ones_mentor_speaks_in_the_dialogue_box_and_the_player_answers_with_the_keys() -> None:
+    """#751: the intro told the mentor to speak and the talk went on in events only: no box, so no way to answer."""
+    from engine.optional_arcade import arcade
+    from tooling.replay_window import EventTap, SaveSlots, close_replay_window, open_replay_window
+
+    window = open_replay_window()
+    tap = EventTap(window, root=REPO)
+    slots = SaveSlots(window)
+    box = lambda: window.ui_controller.dialogue_box  # noqa: E731  # (a load builds the UI anew)
+
+    def press(key: int) -> None:
+        window.input.press(key)
+        window.on_update(0.1)
+        window.input.release(key)
+        window.on_update(0.1)
+
+    def shown() -> str:
+        return str((box().get_current_entry() or {}).get("text"))
+
+    try:
+        window.load_scene("scenes/episode_01_intro.json")
+        window.on_update(0.0)
+        window.emit_signal("ep01_entered")
+        for _ in range(8):
+            window.on_update(0.1)
+        script = window.scene_controller.find_entity("Episode01Mentor").mesh_behaviours_runtime[0].script
+        first = script["start"]
+        assert shown() == first["text"]
+        assert [c["text"] for c in box().get_choices()] == [c["text"] for c in first["choices"]]
+
+        assert slots.save("asked") and slots.load("asked")  # (saved while the question stands: asked again)
+        for _ in range(3):
+            window.on_update(0.1)
+        assert shown() == first["text"]
+
+        window.show_dialogue([{"text": "Hey, you two!"}], owner="somebody else")  # (cut off: waits, then asks again)
+        window.on_update(0.1)
+        assert shown() == "Hey, you two!"
+        window.close_dialogue(owner="somebody else")
+        window.on_update(0.1)
+        assert shown() == first["text"]
+
+        press(arcade.key.DOWN)
+        press(arcade.key.E)
+        picked = first["choices"][1]
+        chosen = [e["payload"]["choice_text"] for e in tap.events if e["event_type"] == "dialogue_choice"]
+        assert chosen == [picked["text"]]
+        assert shown() == script[picked["next"]]["text"]  # (the answer to it, though the script has gone on by itself)
+        for _ in range(4):
+            press(arcade.key.E)
+        assert not box().is_active()
+        assert [e["event_type"] for e in tap.events].count("dialogue_completed") == 1
+        assert window.get_flag("ep01.choice_solo")
+    finally:
+        slots.close()
+        close_replay_window(window)
+
+
+def test_a_dialogue_runner_that_waits_is_stepped_on_by_the_key_and_one_a_game_draws_itself_opens_no_box() -> None:
+    from types import SimpleNamespace
+
+    from engine.behaviours.dialogue_runner import DialogueRunnerBehaviour
+    from engine.optional_arcade import arcade
+    from tooling.replay_window import close_replay_window, open_replay_window
+
+    window = open_replay_window()
+    try:
+        window.load_scene("scenes/episode_01_intro.json")
+        box = window.ui_controller.dialogue_box
+        script = {"start": {"text": "One.", "next": "silent"}, "silent": {"next": "last"}, "last": {"text": "Two."}}
+        entity = SimpleNamespace(mesh_id="guide", mesh_name="guide")
+
+        def frame(runner: DialogueRunnerBehaviour, *, press: bool = False) -> str | None:
+            if press:
+                window.input.press(arcade.key.E)
+            window.input.update(0.1)
+            runner.late_update(0.1)
+            window.input.release(arcade.key.E)
+            return (box.get_current_entry() or {}).get("text")
+
+        runner = DialogueRunnerBehaviour(entity, window, script=script, show_box=True)
+        assert runner.start()
+        assert [frame(runner), frame(runner)] == ["One.", "One."]  # (it waits for the player)
+        frame(runner, press=True)
+        assert (frame(runner), runner.current_node) == ("Two.", "last")  # (past the one with no words)
+        assert frame(runner, press=True) is None and not runner.is_running
+
+        assert runner.start() and frame(runner) == "One."
+        runner.on_destroy()  # (its object is gone: so is its box)
+        assert not box.is_active()
+
+        silent = DialogueRunnerBehaviour(entity, window, script=script)
+        assert silent.start() and frame(silent) is None and silent.current_node == "start"
+    finally:
+        close_replay_window(window)

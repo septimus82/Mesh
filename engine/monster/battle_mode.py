@@ -1412,7 +1412,7 @@ class MonsterBattleMode:
             return []
         xp = award_xp_for_victory(self.controller.opponent)
         progression = apply_experience(self.controller.player, xp)
-        self.controller.player = progression.instance
+        self.controller._set_monster("player", progression.instance)  # (its party row too: end_battle saves the party)
         instance_id = self._persist_player_monster(progression.instance)
         self.return_context.update({"player_instance_id": instance_id, "xp_gained": progression.xp_gained})
         hp = int(progression.instance.current_hp or before_player_hp)

@@ -224,7 +224,7 @@ class SequencePlayer(Behaviour):
     def _can_start_again(self) -> bool:
         if not self.once:
             return True
-        return not self._has_started or not self._active
+        return not self._has_started
 
     def _finish_sequence(self, *, reason: str) -> None:
         if not self._active:

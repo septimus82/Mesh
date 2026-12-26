@@ -88,12 +88,13 @@ class Combat(Behaviour):
         self.hitbox_size = float(self.config.get("hitbox_size", 32.0))
         self.target_tag = str(self.config.get("target_tag", "enemy"))
         self.attack_anim = str(self.config.get("attack_anim", "attack"))
+        self._stats_damage: float | None = None  # what the player's stats gave ``damage`` (None: it is authored)
         if self._use_player_stats and "damage" not in self._explicit_params and is_player(entity, getattr(window, "scene_controller", None)):
             try:
                 gs = window.game_state_controller
                 if gs is not None:
                     stats = gs.get_player_stats()
-                    self.damage = float(stats.get("attack", self.damage))
+                    self.damage = self._stats_damage = float(stats.get("attack", self.damage))
             except Exception as exc:  # noqa: BLE001  # REASON: player stat lookup failures should not block combat behaviour initialization
                 if not getattr(self, "_mesh_player_stats_damage_error_logged", False):
                     print(f"[Mesh][Combat] ERROR applying player stats damage override: {exc}")
@@ -154,12 +155,22 @@ class Combat(Behaviour):
         # Calculate damage - start with base damage
         current_damage = self.damage
 
+        # Damage from the player's stats is their attack now, as the character page shows it, what is worn included.
+        # Damage a creator or a game set is not theirs: nothing worn is in it yet.
+        counted: list[str | None] = []
+        if self._stats_damage is not None and self.damage == self._stats_damage:
+            stats_gs = self.window.game_state_controller
+            if stats_gs is not None:
+                stats = stats_gs.get_player_stats()
+                current_damage = self.damage = self._stats_damage = float(stats.get("attack", self.damage))
+                counted = list((stats.get("equipment") or {}).values())
+
         # Check for equipped weapon bonus if player
         if is_player(self.entity, getattr(self.window, "scene_controller", None)):
             gs = self.window.game_state_controller
             if gs is not None:
                 weapon_id = gs.equipped_in_kind("weapon")
-                if weapon_id:
+                if weapon_id and weapon_id not in counted:  # (once: a +5 sword showed attack 10 and hit for 15)
                     try:
                         db = load_item_database()
                         item = db.get(weapon_id)

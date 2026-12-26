@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING, Any, Callable
 
+from ..combat_model import drop_odds
 from ..inventory import get_or_create_inventory, load_item_database
 from ..logging_tools import get_logger
 from ..scene_runtime import room_memory
@@ -91,17 +92,13 @@ class DropTable(Behaviour):
     def _normalize_drop(self, entry: Any) -> dict[str, Any]:
         if not isinstance(entry, dict):
             return {}
-        chance = float(entry.get("chance", 1.0) or 1.0)
-        min_q = int(entry.get("min_quantity", entry.get("quantity", 1)) or 1)
-        max_q = int(entry.get("max_quantity", min_q) or min_q)
-        if max_q < min_q:
-            max_q = min_q
+        chance, min_q, max_q = drop_odds(entry)
         item_id = entry.get("item_id")
         gold = entry.get("gold")
         return {
             "item_id": str(item_id).strip() if item_id else None,
             "gold": int(gold) if gold is not None else None,
-            "chance": max(0.0, min(1.0, chance)),
+            "chance": chance,
             "min_quantity": min_q,
             "max_quantity": max_q,
         }
