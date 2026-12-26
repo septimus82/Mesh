@@ -194,7 +194,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          python3 tooling/ci_shards.py check gpu-shards --plan ${{ matrix.plan }} --shards ${{ matrix.shards }} --min-selected 1018 --commit "${{ github.sha }}" > shards.txt 2>&1
+          python3 tooling/ci_shards.py check gpu-shards --plan ${{ matrix.plan }} --shards ${{ matrix.shards }} --min-selected 1060 --commit "${{ github.sha }}" > shards.txt 2>&1
           code=$?
           cat shards.txt
           { echo "## gpu lane (${{ matrix.os }}): the shards together"; echo; echo '```'; cat shards.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -304,7 +304,7 @@ jobs:
 
       - name: The shards together ran the whole suite, each test once
         if: always()  # (also when the download failed: then it refuses, red)
-        run: python3 tooling/ci_shards.py check shard-records --plan default-windows --shards 4 --min-selected 17400 --commit "${{ github.sha }}"
+        run: python3 tooling/ci_shards.py check shard-records --plan default-windows --shards 4 --min-selected 18000 --commit "${{ github.sha }}"
 
   quarantine:
     # D10 (S1 5.3): the tests in tests/baselines/quarantine.txt, which every required lane deselects (tests/conftest.py),
