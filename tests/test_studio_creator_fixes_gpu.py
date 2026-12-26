@@ -343,3 +343,19 @@ def test_a_sword_put_on_and_taken_off_in_the_bag_counts_once_and_then_not_at_all
         assert lost == [5.0, 10.0, 5.0]
     finally:
         studio.stop()
+
+
+def test_studio_adds_attacks_and_hazards_with_values_but_never_the_players_own(studio: Any) -> None:
+    fields = {b["name"]: {f["name"]: f["default"] for f in b["fields"]} for b in ops.behaviour_catalog()}
+    studio.select(_guide(studio)["id"])
+    for name, values in {"Combat": {"damage": 5.0}, "Shooter": {"damage": 5.0}, "Projectile": {"damage": 5.0},
+                         "DamageOnTouch": {"damage": 5.0, "cooldown": 1.0}}.items():
+        _add(studio, name)
+        assert _config(studio, name) == {**fields[name], **values}, name
+        assert fields[name]["damage"] == 1.0, "the behaviour's own default is as it was"
+        studio.undo()
+        assert name not in _guide(studio)["behaviours"], "one undo step"
+    studio.select(next(e for e in ops.entities(studio.project.scene()) if e["name"] == "Player")["id"])
+    _add(studio, "Combat")
+    player = next(e for e in ops.entities(studio.project.scene()) if e["name"] == "Player")
+    assert "damage" not in player["behaviour_config"]["Combat"], "(its stats' attack)"

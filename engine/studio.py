@@ -85,6 +85,11 @@ LEFT_TABS = (("rooms", "Rooms"), ("terrain", "Terrain"), ("objects", "Objects"),
 PAN_SPEED = 600.0
 MAX_PICKER_ROWS = 10
 ENEMY_BEHAVIOURS = ("EnemyAI", "RangedEnemyAI", "PatternAttacker")  # adding one makes a person an enemy
+# What an attack or a hazard starts with when Studio adds it to anything but the player (whose own attack follows its
+# stats): the behaviours' defaults do nothing to a new game's player (1 damage less its defence of 2), or with a bit
+# more all at once ("Hurts on touch" hits on every frame). Written into the object; the defaults stay as they are.
+START_VALUES: dict[str, dict[str, float]] = {"Combat": {"damage": 5.0}, "Shooter": {"damage": 5.0}, "Projectile": {"damage": 5.0},
+                                             "DamageOnTouch": {"damage": 5.0, "cooldown": 1.0}}
 OWN_ATTACKS = ("Combat", "AutoAttack")  # these aim at enemies unless told otherwise (an enemy's: at the player)
 SHEET_W = LEFT_W - 20  # the tile palette's width
 
@@ -1029,35 +1034,40 @@ class Studio(InspectorMixin, SoundMixin):
         entity, said = self._entity(self.selected), f"Added: {behaviour_guide.guide(name).label}."
         if entity is None:
             return
-        target, enemy = entity["id"], game_tag(entity) == "enemy"
+        enemy = game_tag(entity) == "enemy"
         if enemy and name in (*OWN_ATTACKS, *ENEMY_BEHAVIOURS):
             added = self.set_enemy(entity, True, adding=name, ok=said)
         elif name in ENEMY_BEHAVIOURS and can_be_enemy(entity, self._player_hits()):
             added = self.set_enemy(entity, True, adding=name, ok=f"{said} The player can hit it (its tag is enemy now).")
         else:
-            added = self._edit(lambda s: ops.add_behaviour(s, target, name), said)
+            added = self.set_enemy(entity, None, adding=name, ok=said)
         if added:
             self.panel, self.expanded, self.tab = "inspect", name, "behaviours"
             self._rebuild()
 
-    def set_enemy(self, entity: dict[str, Any], on: bool, *, adding: str | None = None, ok: str = "") -> bool:
+    def set_enemy(self, entity: dict[str, Any], on: bool | None, *, adding: str | None = None, ok: str = "") -> bool:
         """Make an object an enemy (its tag, which is what the player's attacks look for) or a person again, together
         with a behaviour being added to it: one undo step. Its lamp shadow stays as it was. An enemy that hunts the
         player, or gets an attack, has its attacks aimed at the player if they are still aimed at enemies: they would
-        hit the attacker itself. Nothing else it does changes."""
+        hit the attacker itself. Nothing else it does changes. ``on`` None: only the behaviour added, the tag stays."""
         target, casts, configs = entity["id"], ops.casts_shadow(with_prefab(entity)), entity.get("behaviour_config") or {}
         names = ops.entity_behaviours(entity)
         hunts = any(name in names and (configs.get(name) or {}).get("target_tag", "player") == "player" for name in ENEMY_BEHAVIOURS)
         aim = [name for name in (*names, adding) if on and (hunts or adding) and name in OWN_ATTACKS
                and (configs.get(name) or {}).get("target_tag", "enemy") == "enemy"]
+        start = {} if is_player_payload(entity) else START_VALUES.get(adding or "", {})
+        start = {key: value for key, value in start.items() if key not in (configs.get(adding or "") or {})}
         if aim and adding is None:
             ok = "The player can hit it. Its own attack looks for the player now: it looked for enemies, itself included."
 
         def change(scene: dict[str, Any]) -> dict[str, Any]:
             if adding is not None:
                 scene = ops.add_behaviour(scene, target, adding)
-            scene = ops.set_entity_fields(scene, target, tag="enemy" if on else "npc")
-            scene = ops.set_shadows(scene, target, cast=casts)
+                for key, value in start.items():
+                    scene = ops.set_behaviour_param(scene, target, adding, key, value)
+            if on is not None:
+                scene = ops.set_entity_fields(scene, target, tag="enemy" if on else "npc")
+                scene = ops.set_shadows(scene, target, cast=casts)
             for name in aim:
                 scene = ops.set_behaviour_param(scene, target, name, "target_tag", "player")
             return scene
