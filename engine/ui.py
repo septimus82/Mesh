@@ -145,7 +145,7 @@ from .ui_overlays.menus import (
 )
 
 
-BAG_TOP, BAG_BOTTOM = 190.0, 24.0  # the bag's box: px from the window's top and bottom
+BAG_TOP, BAG_BOTTOM = 224.0, 24.0  # the bag's box: px from the window's top and bottom
 BAG_LINE = 24.0  # px a line takes, to know how many fit
 
 
@@ -333,7 +333,7 @@ class InventoryOverlay(UIElement):
         equipped_ids = {equipped[s] for s in (gs.equipment_slots() if gs else []) if equipped.get(s)}
 
         items = list(inventory.list_items())
-        # Below the HP and XP bars and the first two messages, as many items as fit, the chosen one among them.
+        # Below the HP and XP bars and the first three messages, as many items as fit, the chosen one among them.
         height = self.window.height
         fit = max(1, int((height - BAG_TOP - BAG_BOTTOM) // BAG_LINE) - 3)
         first = max(0, min(self.selected_index - fit // 2, len(items) - fit))
