@@ -2,8 +2,9 @@
 ``--windowed`` build) that can't start says so in a message box, instead of vanishing (TD2-S14, owner 2026-12-13).
 
 With no console, ``sys.stdout`` and ``sys.stderr`` are None, so every line the game writes, the reason it couldn't start
-included, goes nowhere. ``install_no_console_reporting`` (called by ``load_config``, the first engine call every
-project's ``main.py`` makes, old ones too) does nothing when there is a console. Without one, it:
+included, goes nowhere. ``install_no_console_reporting`` (called by ``dpi_bootstrap.set_game_dpi_mode``, the first engine
+call of a project's ``main.py``; by ``mesh play`` before it loads anything; and by ``load_config``, the first call of an old
+``main.py``) does nothing when there is a console. Without one, it:
 
 - writes the game's output to a log in Mesh's per-user folder (``user_dir_guard.user_data_dir()/logs/game-<folder>.log``,
   the launcher's own place; no config is needed, the config may be what failed);

@@ -25,6 +25,11 @@ def _maybe_dispatch_runtime_only(argv: list[str] | None) -> int | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if (sys.argv[1:] if argv is None else argv)[:1] == ["play"] and sys.stderr is None:
+        # (a game started without a console: one that fails while it loads says so, #918)
+        from engine.startup_errors import install_no_console_reporting
+
+        install_no_console_reporting()
     runtime_only_code = _maybe_dispatch_runtime_only(argv)
     if runtime_only_code is not None:
         return int(runtime_only_code)
