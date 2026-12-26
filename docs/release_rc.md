@@ -24,8 +24,7 @@ Options:
 1. Determine RC version (`--version` or `get_tool_version()`).
    - With `--bump`, computes the next semver and (by default) writes it before continuing.
 2. Generate deterministic release notes (`release_notes.txt/json` in RC workdir).
-3. Try local annotated tag `v<version>` (skipped when git is unavailable). If a later step fails, or you stop it, RC
-   removes the tag again.
+3. Try local annotated tag `v<version>` (skipped when git is unavailable). See [When a release doesn't finish](#when-a-release-doesnt-finish).
 4. Build release bundle via existing `release bundle` pipeline (seeded, deterministic timestamp in RC mode).
 5. Run strict post-build `bundle verify`.
 6. Write unified RC reports next to the target ZIP:
@@ -40,13 +39,28 @@ If git is missing:
 - tag step is marked `skipped` with reason `git unavailable`
 - RC bundle build and strict verification still run normally
 
-No network operations are performed by RC tagging.
+Making the tag uses no network.
 
 ## Version Bump Rollback
 
 When `--bump` writes the version file and RC later fails, RC restores the original file by default.
 
 Use `--no-rollback` only if you intentionally want to keep the bumped file after failure.
+
+## When a Release Doesn't Finish
+
+This holds for `release rc`, and for `release promote --tag` and `release ship --tag`. From the moment one of them makes
+its tag until it ends, a step that fails, a crash or Ctrl+C takes the tag back: the next try would stop on it, and it
+would mark a commit that was never released. A version file written by `--bump` is put back in the same cases (`rc`,
+unless `--no-rollback`, and `ship`).
+
+- Only the tag this run made is removed, never one that was there before, nor one changed since.
+- A tag that a remote already has is left. To know, the command asks each remote (`git ls-remote`), only in this case; if
+  one can't be asked, the tag is left too.
+- What happened is said on the error output, with the command to remove a tag that is left. In the RC and promote reports
+  the tag's status is `removed`, or `created` with the reason it is left.
+- Nothing can be taken back when the process is killed, the PC goes off, or you press Ctrl+C again while it is taking the
+  tag back: then remove it yourself with `git tag -d v<version>`.
 
 ## Dry Run
 

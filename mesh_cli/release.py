@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import shutil
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -342,19 +344,85 @@ def _handle_tag(args: argparse.Namespace) -> int:
     return 1
 
 
-def _withdraw_local_tag(report: dict[str, Any], tag: dict[str, Any]) -> None:
-    """A release that fails takes back the tag it made, and no other: it would stop the next try, and mark a commit that
-    was never released."""
-    if tag.get("status") != "created":
+_made_tags: dict[str, str] = {}  # (each tag a release command of this process made: its name, and the tag object's id)
+
+
+def _git_answer(*args: str) -> str | None:
+    """What git printed, or None when it failed, isn't there or took too long."""
+    result = _git_run([*args])
+    return result.stdout.strip() if result is not None and result.returncode == 0 else None
+
+
+def _make_local_tag(tag: dict[str, Any], message: str) -> bool:
+    """Make the release's tag ``tag["name"]`` and note that this run made it; what became of it goes into ``tag``. Noted
+    too when git was stopped, or took too long, after it had made the tag."""
+    name = str(tag["name"])
+    _made_tags.pop(name, None)  # (an earlier run's in this process: not this one's to take back)
+    was_there = _git_tag_exists(name)
+    status: str | None = None
+    try:
+        status, tag["reason"] = _create_local_tag(tag_name=name, message=message)
+        tag["status"] = status
+    finally:
+        made = _git_answer("rev-parse", "-q", "--verify", f"refs/tags/{name}") if was_there is False else None
+        if made and (status == "created" or _git_answer(
+                "for-each-ref", "--format=%(contents)", f"refs/tags/{name}") == message.strip()):
+            _made_tags[name] = made
+    return status == "created"
+
+
+def _take_back_tag(tag: dict[str, Any]) -> None:
+    """Remove the tag ``tag["name"]`` if this run made it, it is still that one, and no remote has it; else say why it is
+    left. (It would stop the next try, and mark a commit that was never released.)"""
+    name = str(tag["name"])
+    made = _made_tags.get(name)
+    if made is None:
         return
-    removed = _git_run(["tag", "-d", str(tag["name"])])
-    if removed is not None and removed.returncode == 0:
+    left = None
+    remotes = _git_answer("remote")
+    for remote in remotes.splitlines() if remotes is not None else ["a remote"]:
+        there = _git_answer("-c", "credential.interactive=false", "ls-remote", "--tags", remote, f"refs/tags/{name}")
+        if there is None:
+            left = left or f"{remote} couldn't be asked whether it has the tag"
+        elif made in there:
+            left = f"{remote} has the tag already"
+            break
+    if left is None and _git_answer("update-ref", "-d", f"refs/tags/{name}", made) is None:
+        left = "git couldn't remove it, or it was changed meanwhile"
+    if left is None:
         tag["status"], tag["reason"] = "removed", "the release failed"
+        print(f"[Mesh][Release] The release did not finish: its local tag {name} is removed again", file=sys.stderr)
     else:
-        report["steps"].append(_rc_step("remove-tag", ok=False, reason=f"still there: git tag -d {tag['name']}"))
+        tag["reason"] = f"the release failed, but the tag is left: {left}"
+        print(f"[Mesh][Release] The release did not finish, but its local tag {name} is left: {left}. To remove it here: "
+              f"git tag -d {name}", file=sys.stderr)
+    del _made_tags[name]
 
 
-def _handle_rc(args: argparse.Namespace) -> int:
+def _undone_unless_it_succeeds(run: Callable[[argparse.Namespace, list[Callable[[], None]]], int]
+                               ) -> Callable[[argparse.Namespace], int]:
+    """Around the whole of a release command: however it ends, by failing, crashing or Ctrl+C, unless it returns 0 the
+    tags made during it are taken back, and whatever ``run`` put into its list is called."""
+    @functools.wraps(run)
+    def command(args: argparse.Namespace) -> int:
+        before = dict(_made_tags)
+        undo: list[Callable[[], None]] = []
+        code: int | None = None
+        try:
+            code = run(args, undo)
+            return code
+        finally:
+            if code != 0:
+                for name in [name for name, made in _made_tags.items() if before.get(name) != made]:
+                    _take_back_tag({"name": name})
+                for step in undo:
+                    step()
+
+    return command
+
+
+@_undone_unless_it_succeeds
+def _handle_rc(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
     from mesh_cli.bundle_verify import (
         DEFAULT_EXCLUDE_RULES,
         VerifyOptions,
@@ -454,8 +522,7 @@ def _handle_rc(args: argparse.Namespace) -> int:
 
     def _rollback_if_needed() -> None:
         nonlocal rollback_applied
-        _withdraw_local_tag(report, report["tag"])
-        if not version_written:
+        if not version_written or rollback_applied:
             return
         if no_rollback:
             return
@@ -473,6 +540,8 @@ def _handle_rc(args: argparse.Namespace) -> int:
                 )
             )
 
+    undo.append(_rollback_if_needed)
+
     def _emit_and_return(exit_code: int) -> int:
         _write_rc_reports(zip_path, report)
         if json_stdout:
@@ -482,6 +551,7 @@ def _handle_rc(args: argparse.Namespace) -> int:
 
     def _fail_with_step(step: dict[str, Any]) -> int:
         report["steps"].append(step)
+        _take_back_tag(report["tag"])
         _rollback_if_needed()
         return _emit_and_return(1)
 
@@ -557,11 +627,8 @@ def _handle_rc(args: argparse.Namespace) -> int:
         report["steps"].append(_rc_step("local-tag", ok=True, skipped=True, reason="git unavailable"))
     else:
         message = _default_tag_message(version, notes_text=notes_text)
-        status, reason = _create_local_tag(tag_name=tag_name, message=message)
-        report["tag"]["status"] = status
-        report["tag"]["reason"] = reason
-        if status != "created":
-            return _fail_with_step(_rc_step("local-tag", ok=False, reason=reason or "tag failed"))
+        if not _make_local_tag(report["tag"], message):
+            return _fail_with_step(_rc_step("local-tag", ok=False, reason=report["tag"]["reason"] or "tag failed"))
         report["steps"].append(
             _rc_step("local-tag", ok=True, artifacts={"name": tag_name})
         )
@@ -589,12 +656,7 @@ def _handle_rc(args: argparse.Namespace) -> int:
         notes_until="HEAD",
         deterministic_timestamp=_RC_DETERMINISTIC_TIMESTAMP,
     )
-    bundle_rc: int | None = None
-    try:
-        bundle_rc = release_bundle.handle(bundle_args)
-    finally:
-        if bundle_rc is None:  # (a crash, or Ctrl+C in the minutes a bundle takes)
-            _rollback_if_needed()
+    bundle_rc = release_bundle.handle(bundle_args)
     if bundle_rc != 0 or not zip_path.exists():
         return _fail_with_step(
             _rc_step(
@@ -671,7 +733,8 @@ def _handle_rc(args: argparse.Namespace) -> int:
     return _emit_and_return(0)
 
 
-def _handle_promote(args: argparse.Namespace) -> int:
+@_undone_unless_it_succeeds
+def _handle_promote(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
     from mesh_cli.bundle_verify import (
         DEFAULT_EXCLUDE_RULES,
         VerifyOptions,
@@ -726,7 +789,7 @@ def _handle_promote(args: argparse.Namespace) -> int:
     def _fail_with_step(step: dict[str, Any]) -> int:
         nonlocal output_touched
         report["steps"].append(step)
-        _withdraw_local_tag(report, report["tag"])
+        _take_back_tag(report["tag"])
         if output_touched and out_zip_path.exists():
             try:
                 out_zip_path.unlink()
@@ -806,11 +869,8 @@ def _handle_promote(args: argparse.Namespace) -> int:
             generate_release_notes(deterministic=True, since=notes_since, until="HEAD")
         )
         message = _default_tag_message(version, notes_text=notes_text)
-        status, reason = _create_local_tag(tag_name=tag_name, message=message)
-        report["tag"]["status"] = status
-        report["tag"]["reason"] = reason
-        if status != "created":
-            return _fail_with_step(_rc_step("local-tag", ok=False, reason=reason or "tag failed"))
+        if not _make_local_tag(report["tag"], message):
+            return _fail_with_step(_rc_step("local-tag", ok=False, reason=report["tag"]["reason"] or "tag failed"))
         report["steps"].append(_rc_step("local-tag", ok=True, artifacts={"name": tag_name}))
 
     if dry_run:
@@ -934,7 +994,8 @@ def _load_json_if_exists(path: Path) -> dict[str, Any] | None:
     return data
 
 
-def _handle_ship(args: argparse.Namespace) -> int:
+@_undone_unless_it_succeeds
+def _handle_ship(args: argparse.Namespace, undo: list[Callable[[], None]]) -> int:
     from engine.content_integrity import (
         format_content_audit_text,
         has_required_content_roots,
@@ -982,7 +1043,6 @@ def _handle_ship(args: argparse.Namespace) -> int:
 
     version_snapshot: dict[Path, bytes] = {}
     rollback_attempted = False
-    promote_payload: dict[str, Any] | None = None
 
     if bump_kind is not None and not dry_run:
         try:
@@ -1012,6 +1072,8 @@ def _handle_ship(args: argparse.Namespace) -> int:
                 _rc_step("rollback-version", ok=False, reason=f"{type(exc).__name__}: {exc}")
             )
 
+    undo.append(_rollback_if_needed)
+
     def _emit_and_return(exit_code: int) -> int:
         _write_ship_reports(out_dir, report)
         if json_stdout:
@@ -1027,8 +1089,6 @@ def _handle_ship(args: argparse.Namespace) -> int:
             except OSError:
                 _log_swallow("RELS-009", "cleanup failed final")
                 pass
-        if promote_payload is not None and isinstance(promote_payload.get("tag"), dict):
-            _withdraw_local_tag(report, promote_payload["tag"])  # (promote made it, and succeeded)
         _rollback_if_needed()
         return _emit_and_return(1)
 

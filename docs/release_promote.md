@@ -23,7 +23,8 @@ Options:
 
 1. Strict verify RC ZIP (`bundle verify` core in-process).
 2. Determine release version (`--version`, RC provenance, then tool version fallback).
-3. Optional local tag step.
+3. Optional local tag step. A run that doesn't finish takes its tag back, with the limits in
+   [release_rc.md](release_rc.md#when-a-release-doesnt-finish).
 4. Rebuild deterministic final ZIP with:
    - `promote/promote_report.json`
    - `promote/promote_report.txt`
