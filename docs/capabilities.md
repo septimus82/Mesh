@@ -196,6 +196,12 @@ without a line here.
 
 - **Objects and prefabs** - `place_prefab`, `place_blank`, `paste_entity`, `move_entity`, `rename_entity`,
   `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`.
+- **Conditions** - an object with `require_flags` / `forbid_flags` (its own: `set_entity_fields`; or its prefab's) is in the
+  room only while the flags allow, also while playing: it goes, or is there, in the next frame, with its wall, shadow,
+  light, sound and behaviours ([mesh_scene_spec.md](mesh_scene_spec.md), Entity Flag Gating). Studio shows such objects
+  see-through while editing. Limits: not the player; not the objects a game makes itself; a pond with a condition never
+  blocks the way in an HD-2D room; online rooms refuse conditions. `ConditionalActivator` ("Show when") only hides an
+  object that stays: an enemy hidden by it still thinks.
 - **Sprite animation** - named clips, auto walk/idle by movement: `Animator`; room edits `set_animation`, `set_clip`,
   `reset_animation`, `animation_use_picture`. The object's own `sprite_sheet` + `animations` (room edit
   `set_entity_fields`) can also blend; `AutoAnimationByMovement` switches those. No frame events: the room and prefab

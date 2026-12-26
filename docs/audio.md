@@ -69,7 +69,7 @@ A **sound emitter** is a sound heard from a place: a stream, birds in a tree, a 
 3. Click the map where it's heard from. In an HD-2D room that's the floor under the mouse, at its height.
 4. In its inspector: **Choose sound...**, from the project's sounds or Mesh's sound library. A library sound is copied into the project's `assets/ambience`, so the game and its export have it. **Import sound file...** brings in your own (checked first: Studio says plainly if this computer can't play it).
 5. Set its volume, how far it's heard and at full strength (in metres; 1 m is a tile), stereo, loop, quieter behind walls, on/off and fades. In an HD-2D room, also its height.
-6. Drag it to move it; delete, copy, undo and redo it like any object. Its Conditions (Show when) work as any object's: a sound they leave out of the room when it loads is silent.
+6. Drag it to move it; delete, copy, undo and redo it like any object. A condition works as any object's: while it keeps the sound out of the room, it is silent.
 7. Save. Press Play (F4) to hear it.
 
 While editing it shows as a speaker with two rings: full strength inside the filled one, silent beyond the outer one. The game never shows it.

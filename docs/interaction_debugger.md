@@ -28,7 +28,7 @@ refusals as the D1 tools.
 
 | `code` | Fails when |
 | --- | --- |
-| `in_room` | It isn't in the running room. The reason is reported from facts: no such object in the project; it's in another room; it was collected or defeated earlier (room memory); or its `require_flags` / `forbid_flags` kept it out when the room loaded. If its flags are met now, the cause given is a *possible* one: the room loaded before they were met, and a room doesn't add an object later. |
+| `in_room` | It isn't in the running room. The reason is reported from facts: no such object in the project; it's in another room; it was collected or defeated earlier (room memory); or its `require_flags` / `forbid_flags` (or its prefab's) keep it out. If its flags are met now, the cause given is a *possible* one: the game hasn't moved on since (it is paused), or it was removed while playing. |
 | `flag_gate` | Its own `require_flags` / `forbid_flags` aren't met (`scene_entity_gating`, checked again on use). |
 | `shown` | It is hidden. "Show when" (`ConditionalActivator`) is explained flag by flag. |
 | `behaviours` | No behaviour takes the interaction now. `SceneTransition` is explained rule by rule: `interact_allowed`, `has_target`, `not_used_up`, `flags`. `Dialogue` is too: `conversation_open`, `has_lines`, `flags`, `not_used_up`. Any other behaviour is `not_analysed`. |
@@ -61,7 +61,7 @@ project sets it:
  "available": false,
  "blocking": {
   "code": "in_room",
-  "message": "It isn't in the running room: its flags keep it out (a room leaves out objects whose flags aren't met when it loads)."
+  "message": "It isn't in the running room: its flags keep it out (it is there as soon as they are met)."
  },
  "entity_id": "cellar_door",
  "flag_sources": {
@@ -100,7 +100,7 @@ project sets it:
      "has_key": false
     }
    },
-   "message": "It isn't in the running room: its flags keep it out (a room leaves out objects whose flags aren't met when it loads).",
+   "message": "It isn't in the running room: its flags keep it out (it is there as soon as they are met).",
    "ok": false
   }
  ],
