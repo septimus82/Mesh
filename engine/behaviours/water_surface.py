@@ -87,6 +87,9 @@ class WaterSurface(Behaviour):
             entity.mesh_drawn = False  # the water is its picture
         water_mod.register(window, entity, self.water)
 
+    def on_destroy(self) -> None:
+        water_mod.unregister(self.window, self.entity)
+
     def update(self, dt: float) -> None:
         water = self.water
         scene = self.window.scene_controller

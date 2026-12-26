@@ -139,6 +139,7 @@ def test_runtime_stages_skip_frozen_sprites_and_preserve_layer_order() -> None:
     ("b", ["b"], [], "abcd"),  # (a coin picked up, an enemy defeated: the next one used to miss this frame, #824)
     ("d", ["d"], [], "abcd"),
     ("c", ["d"], [], "abc"),  # (one that is gone is not updated)
+    ("a", ["b"], [], "acd"),  # (nor the very next one, as when an attack defeats it)
     ("c", ["a"], [], "abcd"),
     ("c", ["a", "b", "c"], [], "abcd"),
     ("b", ["b", "c"], [], "abd"),
