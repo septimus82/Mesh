@@ -80,3 +80,70 @@ def test_a_box_shows_the_value_it_took_after_a_refused_one(studio: Any) -> None:
     assert studio._focusable["look_scale"].text == "4", "the box shows what it took, not the refused text"
     assert studio.save(), studio.message
     assert _guide(studio)["scale"] == 4.0
+
+
+def _add(studio: Any, name: str) -> None:
+    studio._open_picker()
+    studio.add_behaviour(name)
+
+
+def _config(studio: Any, name: str) -> dict[str, Any]:
+    config: dict[str, Any] = _guide(studio)["behaviour_config"][name]
+    return config
+
+
+def _swing_at_the_guide(studio: Any) -> tuple[float, float]:
+    """F4, the player beside the Guide, facing it, one attack: the Guide's health before and after."""
+    studio.play()
+    window = studio.window
+    try:
+        sprites = {s.mesh_name: s for s in window.scene_controller.all_sprites}
+        player, guide = sprites["Player"], sprites["Guide"]
+        health = next(b for b in guide.mesh_behaviours_runtime if type(b).__name__ == "Health")
+        before = health.hp
+        player.center_x, player.center_y = guide.center_x - 30, guide.center_y
+        next(b for b in player.mesh_behaviours_runtime if type(b).__name__ == "Combat").attack(toward=(1.0, 0.0))
+        for _ in range(5):
+            window.dispatch_event("on_update", 1 / 60)
+        return before, health.hp
+    finally:
+        studio.stop()
+
+
+def test_a_person_made_an_enemy_in_studio_can_be_hurt(studio: Any) -> None:
+    player = next(e for e in ops.entities(studio.project.scene()) if e["name"] == "Player")
+    studio.select(player["id"])
+    _add(studio, "Combat")
+    studio.select(_guide(studio)["id"])
+    _add(studio, "Health")
+    _type(studio, "param_Health_max_hp", "20")
+    before, after = _swing_at_the_guide(studio)
+    assert before == after == 20, "a person is safe from the player's attacks, as before"
+    _add(studio, "Combat")
+    assert _guide(studio)["tag"] == "npc" and _config(studio, "Combat")["target_tag"] == "enemy"
+
+    _add(studio, "EnemyAI")
+    enemy = _guide(studio)
+    assert enemy["tag"] == "enemy" and ops.casts_shadow(enemy), "an enemy, its lamp shadow kept"
+    assert _config(studio, "Combat")["target_tag"] == "player", "it attacks the player, not enemies (itself)"
+    assert "enemy now" in studio.message
+    before, after = _swing_at_the_guide(studio)
+    assert after < before == 20, "the player's attack hurts it"
+
+    studio.undo()
+    person = _guide(studio)
+    assert person["tag"] == "npc" and "EnemyAI" not in person["behaviours"] and "cast_shadow" not in person, "one undo step"
+    assert _config(studio, "Combat")["target_tag"] == "enemy"
+
+
+def test_the_enemy_switch_works_both_ways_and_leaves_other_objects_alone(studio: Any) -> None:
+    from engine.studio_inspector import can_be_enemy
+
+    studio.select(_guide(studio)["id"])
+    studio.set_enemy(_guide(studio), True)
+    assert _guide(studio)["tag"] == "enemy" and _guide(studio)["cast_shadow"] == {"enabled": True}
+    _add(studio, "Combat")
+    assert _config(studio, "Combat")["target_tag"] == "player", "an attack added to an enemy aims at the player"
+    studio.set_enemy(_guide(studio), False)
+    assert _guide(studio)["tag"] == "npc" and "cast_shadow" not in _guide(studio)
+    assert not any(can_be_enemy({"tag": tag, "behaviours": []}) for tag in ("player", "door", "spawn_point", "boss"))

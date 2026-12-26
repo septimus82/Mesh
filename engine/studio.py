@@ -34,7 +34,7 @@ from engine.scene_loader import document_key
 from engine.scene_runtime.reload_check import RoomEntryError
 from engine.studio_ai import Proposal, StudioAIHost
 from engine.studio_hd2d import Hd2dView
-from engine.studio_inspector import InspectorMixin, LazyRow, Rows, row_height
+from engine.studio_inspector import InspectorMixin, LazyRow, Rows, can_be_enemy, row_height
 from engine.studio_lighting import LightingEditor
 from engine.studio_project import Project
 from engine.studio_routes import RouteEditor
@@ -84,6 +84,8 @@ LEFT_TABS = (("rooms", "Rooms"), ("terrain", "Terrain"), ("objects", "Objects"),
              ("audio", "Audio"))
 PAN_SPEED = 600.0
 MAX_PICKER_ROWS = 10
+ENEMY_BEHAVIOURS = ("EnemyAI", "RangedEnemyAI")  # adding one makes a person an enemy
+OWN_ATTACKS = ("Combat", "AutoAttack")  # these aim at enemies unless told otherwise (an enemy's: at the player)
 SHEET_W = LEFT_W - 20  # the tile palette's width
 
 LAYER_BUTTONS = ((ops.GROUND, "Ground"), (ops.WALLS, "Walls"), (ops.OVERHEAD, "Above"))
@@ -1024,10 +1026,38 @@ class Studio(InspectorMixin, SoundMixin):
             self.select(created[0])
 
     def add_behaviour(self, name: str) -> None:
-        target = self.selected
-        if target and self._edit(lambda s: ops.add_behaviour(s, target, name), f"Added: {behaviour_guide.guide(name).label}."):
+        entity, said = self._entity(self.selected), f"Added: {behaviour_guide.guide(name).label}."
+        if entity is None:
+            return
+        target = entity["id"]
+        if entity.get("tag") == "enemy" and name in OWN_ATTACKS:
+            added = self.set_enemy(entity, True, adding=name, ok=said)
+        elif name in ENEMY_BEHAVIOURS and entity.get("tag") != "enemy" and can_be_enemy(entity):
+            added = self.set_enemy(entity, True, adding=name, ok=f"{said} It is an enemy now: the player's attacks hit it.")
+        else:
+            added = self._edit(lambda s: ops.add_behaviour(s, target, name), said)
+        if added:
             self.panel, self.expanded, self.tab = "inspect", name, "behaviours"
             self._rebuild()
+
+    def set_enemy(self, entity: dict[str, Any], on: bool, *, adding: str | None = None, ok: str = "") -> bool:
+        """Make an object an enemy (its tag, which is what the player's attacks look for) or a person again, together
+        with a behaviour being added to it: one undo step. Its lamp shadow stays as it was, and an attack of its own
+        that is still aimed at enemies is aimed at the player: it would hit the attacker itself."""
+        target, casts, configs = entity["id"], ops.casts_shadow(entity), entity.get("behaviour_config") or {}
+        aim = [name for name in (*ops.entity_behaviours(entity), adding) if on and name in OWN_ATTACKS
+               and (configs.get(name) or {}).get("target_tag", "enemy") == "enemy"]
+
+        def change(scene: dict[str, Any]) -> dict[str, Any]:
+            if adding is not None:
+                scene = ops.add_behaviour(scene, target, adding)
+            scene = ops.set_entity_fields(scene, target, tag="enemy" if on else "npc")
+            scene = ops.set_shadows(scene, target, cast=casts)
+            for name in aim:
+                scene = ops.set_behaviour_param(scene, target, name, "target_tag", "player")
+            return scene
+
+        return self._edit(change, ok)
 
     def remove_behaviour(self, name: str) -> None:
         target = self.selected

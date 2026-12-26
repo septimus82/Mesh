@@ -108,6 +108,11 @@ def row_height(widget: Any) -> float:
     return float(max(widget.height, hint[1] or 0))
 
 
+def can_be_enemy(entity: dict[str, Any]) -> bool:
+    """Whether Studio may make this object an enemy or a person: not the player, a door, or a project's own tag."""
+    return entity.get("tag") in (None, "", "npc", "enemy") and not is_player_payload(entity)
+
+
 def _names(values: Any) -> str:
     return ", ".join(str(v) for v in values or [])
 
@@ -166,6 +171,7 @@ class InspectorMixin:
         def _sprites_by_id(self) -> dict[str, Any]: ...
         def _behaviour_fields(self, box: gui.UIBoxLayout, entity: dict[str, Any], behaviour: str, width: int) -> None: ...
         def remove_behaviour(self, name: str) -> None: ...
+        def set_enemy(self, entity: dict[str, Any], on: bool, *, adding: str | None = None, ok: str = "") -> bool: ...
         def delete_selected(self) -> None: ...
         def accept_ai(self, proposal: Proposal) -> None: ...
         def reject_ai(self, proposal: Proposal) -> None: ...
@@ -1339,6 +1345,12 @@ class InspectorMixin:
             if self.expanded == name:
                 rows.add(self._label(f"{info.summary}  ({name})", color=C_MUTED, size=9, width=width))
                 self._behaviour_fields(rows, entity, name, width)
+        if can_be_enemy(entity) and ("Health" in names or entity.get("tag") == "enemy"):
+            enemy = entity.get("tag") == "enemy"
+            rows.add(self._toggle("Enemy", enemy, lambda on: self.set_enemy(
+                entity, on, ok="An enemy now: the player's attacks hit it." if on else "Not an enemy any more."), width))
+            rows.add(self._label("The player's attacks hit it." if enemy else
+                                 "The player's attacks don't hit it: they hit enemies only.", color=C_MUTED, size=9, width=width))
         rows.add(self._button("+ Add behaviour", self._open_picker, width=150, style=S_ACTIVE))
 
     # ---------------------------------------------------------------- AI proposals
