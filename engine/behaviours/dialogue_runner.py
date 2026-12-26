@@ -257,7 +257,8 @@ class DialogueRunnerBehaviour(Behaviour):
             self.advance()  # (a node with no words: nothing to press on)
 
     def _box_entry(self, node: Mapping[str, Any]) -> Dict[str, Any]:
-        choices = node.get("choices") if isinstance(node.get("choices"), list) else []
+        raw = node.get("choices")
+        choices: List[Any] = raw if isinstance(raw, list) else []
         return {"speaker": node.get("speaker", ""), "text": node.get("text") or ("..." if choices else ""),
                 "choices": [{"id": i, "text": c.get("text", "")} for i, c in enumerate(choices) if isinstance(c, dict)]}
 
