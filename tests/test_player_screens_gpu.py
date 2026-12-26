@@ -114,6 +114,26 @@ def test_the_bag_has_a_line_for_each_item_and_leaves_the_health_bar_free(window:
     assert top < window.player_hud.drawn["hp"][2] - 20, "below the health and experience bars"
 
 
+@pytest.mark.parametrize("text_size", [1.0, 1.5])
+def test_the_bag_starts_below_the_messages(window: Any, monkeypatch: pytest.MonkeyPatch, text_size: float) -> None:
+    from engine.text_draw import set_text_scale
+
+    _give(window, healing_potion=1)
+    hud = window.player_hud
+    hud.clear_toasts()
+    set_text_scale(text_size)
+    try:
+        for message in ("Q: Quest Log  Tab: Inventory  I: Inspector  C: Character  H: Help", "Equipped Ring", "Took off Ring"):
+            hud.enqueue_toast(message, seconds=5.0)
+        _bag, boxes = _open_bag(window, monkeypatch)
+        _frame(window)
+        bottoms = [box[2] for kind, box in hud.drawn.items() if kind.startswith("toast:")]
+        assert len(bottoms) == 3 and boxes[-1][3] < min(bottoms), "no message is under the bag"
+    finally:
+        set_text_scale(1.0)
+        hud.clear_toasts()
+
+
 def test_a_bag_too_full_for_the_window_shows_the_chosen_item_and_says_where_it_is(window: Any,
                                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
     _give(window, **{f"item_{n:02}": 1 for n in range(40)})

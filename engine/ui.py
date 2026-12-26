@@ -144,7 +144,7 @@ from .ui_overlays.menus import (
     maybe_trigger_demo_complete_endcap,
 )
 
-BAG_TOP, BAG_BOTTOM = 224.0, 24.0  # the bag's box: px from the window's top and bottom
+BAG_TOP, BAG_BOTTOM = 224.0, 24.0  # the bag's box: px from the window's top (three short messages) and bottom
 BAG_LINE = 24.0  # px a line takes, to know how many fit
 
 
@@ -157,6 +157,7 @@ class InventoryOverlay(UIElement):
         self.background_color = getattr(optional_arcade.arcade.color, "BLACK", (0, 0, 0))
         self.text_color = getattr(optional_arcade.arcade.color, "WHITE", (255, 255, 255))
         self.selected_index = 0
+        self.clear = BAG_TOP  # px from the window's top to the bag (``update``: more when messages reach lower)
         self._text = optional_arcade.arcade.Text(
             text="",
             x=22,
@@ -187,6 +188,12 @@ class InventoryOverlay(UIElement):
 
     def set_visible(self, value: bool) -> None:
         self.visible = bool(value)
+
+    def update(self, dt: float) -> None:  # noqa: ARG002
+        hud = self.window.player_hud if self.visible else None
+        if hud is not None:  # (as the HUD last drew them: a bigger Text Size or a long one takes more room)
+            messages = [box[2] for kind, box in hud.drawn.items() if kind.startswith("toast:")]
+            self.clear = max(BAG_TOP, self.window.height - min(messages, default=self.window.height) + 6.0)
 
     def on_key_press(self, key: int, modifiers: int) -> bool:
         if not self.visible:
@@ -329,9 +336,9 @@ class InventoryOverlay(UIElement):
         equipped_ids = {equipped[s] for s in (gs.equipment_slots() if gs else []) if equipped.get(s)}
 
         items = list(inventory.list_items())
-        # Below the HP and XP bars and the first three messages, as many items as fit, the chosen one among them.
-        height = self.window.height
-        fit = max(1, int((height - BAG_TOP - BAG_BOTTOM) // BAG_LINE) - 3)
+        # Below the HP and XP bars and the messages, as many items as fit, the chosen one among them.
+        height, clear = self.window.height, getattr(self, "clear", BAG_TOP)
+        fit = max(1, int((height - clear - BAG_BOTTOM) // BAG_LINE) - 3)
         first = max(0, min(self.selected_index - fit // 2, len(items) - fit))
         some = f" ({first + 1}-{first + fit} of {len(items)})" if len(items) > fit else ""
         lines = [f"Inventory{some}", "Enter: Use  E: Equip / take off  [E]: worn"]
@@ -351,7 +358,7 @@ class InventoryOverlay(UIElement):
         padding = 12
         width = max(280, self._text.content_width + padding * 2)
         box = self._text.content_height + padding * 2
-        top = min(height - 10, max(height - BAG_TOP, box + 10))  # (a very low window: up over the bars, not cut off)
+        top = min(height - 10, max(height - clear, box + 10))  # (a very low window: up over the bars, not cut off)
         _draw_rectangle_filled(width / 2 + 10, top - box / 2, width, box, (0, 0, 0, 180))
         self._text.y = top - padding
         self._text.draw()
