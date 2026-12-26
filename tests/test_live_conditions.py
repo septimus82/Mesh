@@ -138,6 +138,27 @@ def test_gone_is_gone_for_everything_that_asks_the_room(play: Play) -> None:
     assert len(window.lighting._dynamic_handles) == 1 and len(pongs) == 1
 
 
+def test_a_wall_that_goes_takes_its_shadow_with_it(play: Play) -> None:
+    square = [[-16, -16], [16, -16], [16, 16], [-16, 16]]
+    play.start(thing("wall", solid=True, occluder_poly=square, forbid_flags=["open"]),
+               thing("other", x=300, occluder_poly=square), thing("gate", x=400, occluder_poly=square, require_flags=["open"]))
+    lighting = play.window.lighting
+
+    def shadows() -> list[str]:
+        assert lighting._shadow_occluders is None or len(lighting._shadow_occluders[1]) == len(lighting._static_occluders)
+        return sorted(o["id"].removesuffix("_occluder_poly") for o in lighting._static_occluders)
+
+    assert shadows() == ["other", "wall"]
+    play.flag("open")
+    assert shadows() == ["gate", "other"]
+    assert play.controller.debug_apply_authored_scene_payload(play.controller.get_authored_scene_payload())
+    assert shadows() == ["gate", "other"]
+    play.flag("open", False)
+    assert shadows() == ["other", "wall"]
+    play.enter()
+    assert shadows() == ["other", "wall"]
+
+
 # --- going is not dying; coming back ------------------------------------------------------------------------------------
 
 def test_going_is_no_death_no_drop_no_cleared_fight_and_not_removed_for_good(play: Play) -> None:

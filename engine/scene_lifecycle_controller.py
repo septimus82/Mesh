@@ -649,6 +649,8 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
         controller.entities.enqueue_spawn(sprite, layer_name=layer_name, is_solid=is_solid)
         total_spawned += 1
 
+    conditions.settled()
+
     # Build deterministic per-scene entity index once per load.
     # Use the same iteration order as legacy lookup paths (layer order).
     controller.entities.apply_pending_ops(controller, stage="load")

@@ -191,6 +191,7 @@ def debug_apply_authored_scene_payload(controller: "SceneController", authored_p
             sprite.mesh_is_solid = is_solid
             if is_solid:
                 controller.solid_sprites.append(sprite)
+        conditions.settled()
     finally:
         controller._suppress_spawn_toasts = prev_suppress
         sprites_changed()  # (cleared and refilled: each sprite joined its layer after its behaviours were made)

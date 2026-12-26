@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from engine.events import MeshEvent
+from engine.lighting.occluders import build_entity_occluders_from_scene_payload
 from engine.physics_model import entity_aabb
 from engine.save_runtime import entity_state
 from engine.scene_entity_gating import _normalize_flag_list, entity_passes_flag_gates
@@ -60,6 +61,11 @@ class LiveConditions:
         g = self._gated.get(id(entity))
         if g is not None:
             g.sprite, g.here, g.over, g.started = sprite, sprite is not None, sprite is None, True
+
+    def settled(self) -> None:
+        """The room is built: the shadows its file gives those that aren't there go too."""
+        for g in self._gated.values():
+            self._shadow(g)
 
     def refresh(self) -> None:
         """Let go and bring in what the flags say now (the game's tick, once a frame after the room's update)."""
@@ -133,6 +139,7 @@ class LiveConditions:
         g.here = g.wall_waits = False
         self.controller._room_spawned_ids.discard(g.entity.get("id"))  # (gone, not removed: room_memory)
         sprite.remove_from_sprite_lists()  # (its behaviours end: light, sound, subscriptions)
+        self._shadow(g)
         self._changed()
 
     def _come(self, g: _Gated) -> None:
@@ -153,10 +160,18 @@ class LiveConditions:
         if g.entity.get("id") in controller._room_file_ids:
             controller._room_spawned_ids.add(g.entity["id"])
         self._wall(g)
+        self._shadow(g)
         self._changed()
         if not g.started:
             g.started = True
             self._start(g.sprite, before)
+
+    def _shadow(self, g: _Gated) -> None:
+        """What it casts in a 2D room's light (``occluder_poly``) is made from the room's file, not from the object."""
+        lighting = self.controller.window.lighting
+        casts = build_entity_occluders_from_scene_payload({"entities": [g.entity]})
+        if casts and lighting is not None and not g.over:
+            lighting.show_scene_occluders(casts, g.here)
 
     def _wall(self, g: _Gated) -> None:
         g.sprite.mesh_is_solid = bool(g.entity.get("solid", False))
