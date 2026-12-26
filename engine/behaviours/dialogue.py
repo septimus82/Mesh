@@ -207,6 +207,8 @@ class Dialogue(Behaviour):
         self._graph_starts = self._build_starts(merged)
         self._owner_id = f"dialogue::{self.entity_name}"
         self._pending_auto = self.auto_start
+        self._opened_by_itself = False  # (auto_start opened the talk now showing, and no answer was given in it yet)
+        self._cut_by: set[str] = set()  # the talks that have cut it off (``_waits_again``)
         self._active = False
         self._has_played = False
         self._graph_active = False
@@ -533,11 +535,24 @@ class Dialogue(Behaviour):
         if self._active and self._is_box_active():
             self._handle_dialogue_input()
         if self._active and not self._is_box_active():
+            again = self._waits_again()
             self._handle_dialogue_finished(reason="closed", actor_name=self._last_actor)
+            self._pending_auto = self._pending_auto or again
         if self._graph_active and self._active:
             self._update_graph_inputs()
         if self._ignore_interact_press_once:
             self._ignore_interact_press_once = False
+
+    def _waits_again(self) -> bool:
+        """Whether this talk, its box lost, opens again once the box is free (#801, owner decision 2026-12-26): one that
+        opened by itself and that another object's talk cut off before any answer. It starts from its beginning, by its
+        flags as they are then, as any pending auto_start; no flag is set for the player. Once for each talk that cuts
+        it, so two can't take turns for ever. A cutscene's or a game's own lines, or the box just closed: no."""
+        owner = str(getattr(self._get_box(), "owner", None) or "")
+        if not self._opened_by_itself or not owner.startswith("dialogue::") or owner in self._cut_by:
+            return False
+        self._cut_by.add(owner)
+        return True
 
     def on_interact(self, window: BehaviourWindow, actor: Sprite) -> None:
         if not self._script and not self._graph_nodes:
@@ -624,6 +639,9 @@ class Dialogue(Behaviour):
         if not success:
             return False
         self._active = True
+        self._opened_by_itself = trigger == "auto"
+        if self._cut_by:
+            self._pending_auto = False  # (it waited to open again; the player's E did it first)
         self._last_actor = actor_name
         # The press that opened this (or closed the previous speaker's box) must not skip its first line.
         self._ignore_interact_press_once = True
@@ -822,6 +840,7 @@ class Dialogue(Behaviour):
         if self._items_refused(choice):  # (nothing spent or applied; the box closes unspent, as a chest stays closed)
             self._handle_dialogue_finished(reason="choice_refused", actor_name=self._last_actor)
             return
+        self._opened_by_itself = False  # (answered: cut off now, it isn't opened again, or the answer could pay twice)
         if self._spends(choice):
             self._choice_history.add(choice["once_key"])
             self.record_fact("spent_choices", sorted(self._choice_history))  # (before it pays)
