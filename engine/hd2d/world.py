@@ -164,6 +164,21 @@ def _segment_crosses(wall: Wall, x0: float, y0: float, x1: float, y1: float) -> 
     return segment_hits_box((u0, v0), (u1, v1), (-ex, -ey), (ex, ey))
 
 
+def _swept_hits(wall: Wall, x0: float, y0: float, x1: float, y1: float, hw: float, hh: float) -> bool:
+    """Whether a feet box (half sides ``hw``, ``hh`` m) moved along the segment (x0, y0)-(x1, y1) touches the wall's
+    footprint, exactly: the segment against the footprint grown by the box (in the wall's own frame where it is turned).
+    However thin the wall or the box, nothing slips between two samples."""
+    from engine.combat_phases import segment_hits_box  # noqa: PLC0415  (pure; combat_phases imports nothing here)
+
+    if wall.turned is None:
+        return segment_hits_box((x0, y0), (x1, y1), (wall.lo[0] - hw, wall.lo[1] - hh), (wall.hi[0] + hw, wall.hi[1] + hh))
+    cx, cy, ex, ey, c, s = wall.turned
+    ex, ey = ex + hw * abs(c) + hh * abs(s), ey + hw * abs(s) + hh * abs(c)
+    u0, v0 = (x0 - cx) * c + (y0 - cy) * s, -(x0 - cx) * s + (y0 - cy) * c
+    u1, v1 = (x1 - cx) * c + (y1 - cy) * s, -(x1 - cx) * s + (y1 - cy) * c
+    return segment_hits_box((u0, v0), (u1, v1), (-ex, -ey), (ex, ey))
+
+
 def _surface(floor: str, solid: bool, corners: tuple[tuple[float, float, float], ...]) -> Surface | None:
     (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = corners
     det = (x2 - x1) * (y3 - y1) - (x3 - x1) * (y2 - y1)
@@ -512,12 +527,15 @@ class World:
                     barriers: list[tuple[Any, Any]]) -> bool:
         """Whether a character with this World's sizes and a feet box of half sides ``hw``, ``hh`` could walk from
         ``start`` (x, y, floor m) to ``end`` along the straight line: its feet box can stand (``stand``: floors within
-        a step of the last, walls, water) at every point 0.25 m apart (the boxes overlap, so no wall slips between
-        two), and touches no 2D solid in ``barriers`` (sprite, its box in px) on its level; one it already overlaps at
-        ``start`` is not a barrier."""
+        a step of the last, walls, water) at every point 0.25 m apart, sweeps through no wall (``_swept_hits``: exact,
+        so a thin railing between two points, or a small feet box, never slips through) and touches no 2D solid in
+        ``barriers`` (sprite, its box in px) on its level; one it already overlaps at ``start`` is not a barrier."""
         x0, y0, z = start
         dx, dy = end[0] - x0, end[1] - y0
         n = max(1, math.ceil(math.hypot(dx, dy) / 0.25))
+        lo_x, hi_x, lo_y, hi_y = min(x0, end[0]), max(x0, end[0]), min(y0, end[1]), max(y0, end[1])
+        walls = [w for w in self.walls if w.lo[0] <= hi_x + hw and w.hi[0] >= lo_x - hw
+                 and w.lo[1] <= hi_y + hh and w.hi[1] >= lo_y - hh]
         boxes = []
         for sprite, b in barriers:  # (m: the solid's box grown by the feet box's half sides)
             lo = ((b.x - b.w / 2) / PIXELS_PER_METRE - hw, (b.y - b.h / 2) / PIXELS_PER_METRE - hh)
@@ -531,7 +549,10 @@ class World:
             where = self.stand(bx, by, z, hw, hh)
             if where is None:
                 return False
-            z = where[0]
+            z0, z = z, where[0]
+            if any(w.lo[2] < min(z0, z) + self.body and w.hi[2] > max(z0, z) + self.step
+                   and _swept_hits(w, ax, ay, bx, by, hw, hh) for w in walls):
+                return False
             if any(_on_level(s, z, self.body, self.step) and segment_hits_box((ax, ay), (bx, by), lo, hi)
                    for s, lo, hi in boxes):
                 return False

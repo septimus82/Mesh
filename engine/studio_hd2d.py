@@ -63,9 +63,6 @@ STEP_UP_M = 0.5  # one press of Raise / Lower
 DEFAULT_PITCH, DEFAULT_YAW = 40.0, 0.0
 
 
-_SIZES_READ: dict[tuple[str, int, int], tuple[bool, float]] = {}  # a room file's (path, mtime, size) -> (HD-2D, size)
-
-
 def _row() -> Any:
     return gui.UIBoxLayout(vertical=False, space_between=4)
 
@@ -126,6 +123,7 @@ class Hd2dView:
         self.placing: str | None = None  # a model being placed (follows the mouse)
         self.placing_turn, self.placing_scale = 0.0, 1.0  # ... with its catalogue defaults
         self.library = ModelLibrary(self)  # the Models panel, import and reimport (engine.studio_models)
+        self.sizes_read: dict[tuple[str, int, int], tuple[bool, float]] = {}  # a room file's (path, mtime, size) -> (HD-2D, size)
         self.grow_form: dict[str, str] = {}  # the room's new size as typed (Camera and sun: Room size)
         self.object_marker: tuple[float, float, float] | None = None  # where an object being placed would stand (m)
         self.snap = True
@@ -1418,13 +1416,13 @@ class Hd2dView:
                 path = project.root / project.path(key)
                 try:
                     stamp = (str(path), path.stat().st_mtime_ns, path.stat().st_size)
-                    if stamp not in _SIZES_READ:
+                    if stamp not in self.sizes_read:
                         doc = json.loads(path.read_text(encoding="utf-8"))
                         info = ops.body_scale_of(doc) if isinstance(doc, dict) else {"hd2d": False}
-                        _SIZES_READ[stamp] = (info["hd2d"], info.get("scale", 1.0))
+                        self.sizes_read[stamp] = (info["hd2d"], info.get("scale", 1.0))
                 except (OSError, ValueError):
                     continue
-                is_hd2d, scale = _SIZES_READ[stamp]
+                is_hd2d, scale = self.sizes_read[stamp]
             else:
                 info = ops.body_scale_of(doc) if isinstance(doc, dict) else {"hd2d": False}
                 is_hd2d, scale = info["hd2d"], info.get("scale", 1.0)

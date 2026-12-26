@@ -466,7 +466,7 @@ def test_studios_character_size_field_shows_the_metres_names_other_rooms_and_is_
     labels: list[str] = []
     fields: dict[str, Any] = {}
     studio = SimpleNamespace(project=project, _edit=edit, _label=lambda text, **_kw: labels.append(text) or text)
-    view = SimpleNamespace(studio=studio)
+    view = SimpleNamespace(studio=studio, sizes_read={})
     view._other_sizes = lambda mine: Hd2dView._other_sizes(view, mine)
     view.set_body_scale = lambda said_, scale: Hd2dView.set_body_scale(view, said_, scale)
     monkeypatch.setattr(studio_hd2d, "gui", SimpleNamespace(UIBoxLayout=Rows, UISpace=lambda height: height))
@@ -761,3 +761,48 @@ def test_reseat_puts_a_character_a_structure_appeared_over_on_the_nearest_spot_i
     assert not fits(world, hero)
     assert world.reseat(hero) is True and fits(world, hero)
     assert world.reseat(hero) is False, "and settled there"
+
+
+FEET_BOXES = [(32, 6), (6, 6), (4, 4)]  # px: a wide flat box, a small square one, a tiny one (under 0.23 m a side)
+
+
+def small_hero(w_px: int, h_px: int, x_m: float = 5.0, y_m: float = 2.0) -> Any:
+    """A player whose feet box is ``w_px`` x ``h_px`` (an explicit collider), standing at (x, y) m."""
+    return SimpleNamespace(center_x=x_m * P, center_y=y_m * P, width=32.0, height=48.0, scale_x=1.0,
+                           mesh_entity_data={"elevation": 0.0, "components": {"collider": {"kind": "box", "w": w_px, "h": h_px}}})
+
+
+@pytest.mark.parametrize(("w", "h"), FEET_BOXES)
+@pytest.mark.parametrize("diagonal", [False, True])
+def test_a_2_cm_railing_stops_the_rescues_walk_whatever_the_size_of_the_feet(w: int, h: int, diagonal: bool) -> None:
+    """A 2 cm railing between two samples of the walk: a feet box shorter than the 0.25 m spacing must not slip through."""
+    hw, hh = w / 2 / P, h / 2 / P
+    start, end = (5.0, 1.0, 0.0), ((2.4, 3.0, 0.0) if diagonal else (2.4, 1.0, 0.0))
+    fenced = level(BIG, walls=((4.0, 3.0, 3.02, -1.0, 6.0),))
+    assert fenced._walk_clear(start, end, hw, hh, []) is False
+    assert level(BIG)._walk_clear(start, end, hw, hh, []) is True, "the control: no railing"
+
+
+@pytest.mark.parametrize(("w", "h"), FEET_BOXES)
+def test_a_turned_2_cm_railing_stops_it_too(w: int, h: int) -> None:
+    from engine.hd2d.world import Wall, _swept_hits
+
+    c = s = math.sqrt(0.5)  # a railing turned 45 degrees, 2 cm thick, 4 m long, centred at (3, 2)
+    rail = Wall("r", (0.0, 0.0, 0.0), (6.0, 4.0, 4.0), (3.0, 2.0, 2.0, 0.01, c, s))
+    hw, hh = w / 2 / P, h / 2 / P
+    assert _swept_hits(rail, 4.0, 1.0, 2.0, 3.0, hw, hh) is True and _swept_hits(rail, 5.0, 1.0, 5.5, 1.5, hw, hh) is False
+
+
+@pytest.mark.parametrize(("w", "h"), FEET_BOXES)
+@pytest.mark.parametrize("what", ["wall", "solid"])
+def test_the_rescue_leaves_a_small_footed_player_when_a_thin_railing_or_solid_is_the_only_way(w: int, h: int, what: str) -> None:
+    """A strip with a deck over the player; a 2 cm railing (or a 2 cm 2D solid) shuts each edge of it: they stay."""
+    walls = ((4.0, 3.95, 3.97, -1.0, 5.0), (4.0, 8.03, 8.05, -1.0, 5.0)) if what == "wall" else ()
+    world = level(BIG, decks=DECK, walls=walls, ground=(1024, 128))
+    solids = (bar(3.95, -1.0, 3.97, 5.0), bar(8.03, -1.0, 8.05, 5.0)) if what == "solid" else ()
+    hero = small_hero(w, h)
+    assert not fits(world, hero)
+    assert world.unstick(hero, solids) == "none"
+    assert (hero.center_x, hero.center_y) == (5.0 * P, 2.0 * P)
+    open_world = level(BIG, decks=DECK, ground=(1024, 128))
+    assert open_world.unstick(small_hero(w, h), ()) == "moved", "the control: with no railing they get out"
