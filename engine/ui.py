@@ -265,7 +265,7 @@ class InventoryOverlay(UIElement):
 
     def _equip_selected_item(self, items: list[tuple[str, int]]) -> None:
         """Equip the selected item if it's equippable, or take it off when it is worn. A second copy (a ring for each
-        hand) is put on first, while there is a slot for it; then all of them come off."""
+        hand) is put on first, into an empty slot of its kind; without one all of them come off."""
         if not items or self.selected_index >= len(items):
             return
 
@@ -290,17 +290,15 @@ class InventoryOverlay(UIElement):
         if gs is None:
             return
 
-        def worn() -> list[str]:
-            equipment = gs.get_equipment()
-            return [slot for slot in gs.equipment_slots() if equipment.get(slot) == item_id]
-
-        before = worn()
-        result: dict[str, Any] = {"ok": False} if before and amount <= len(before) else gs.equip_item(item_id)
+        equipment = gs.get_equipment()
+        worn = [slot for slot in gs.equipment_slots() if equipment.get(slot) == item_id]
+        spare = amount > len(worn)
+        result: dict[str, Any] = gs.equip_item(item_id, only_free=bool(worn)) if spare or not worn else {"ok": False}
         hud = self.window.player_hud
         enqueue = getattr(hud, "enqueue_toast", None) if hud else None
 
-        if before and len(worn()) <= len(before):  # (worn, and no other copy went on)
-            for place in worn():
+        if worn and not result.get("ok"):
+            for place in worn:
                 gs.unequip(place)
             self.window.audio.play_sound("assets/sounds/ui_click.wav")
             if callable(enqueue):

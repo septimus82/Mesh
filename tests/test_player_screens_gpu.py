@@ -35,6 +35,7 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:
     items["items"] += [{"id": f"item_{n:02}", "name": f"Item {n:02}", "description": ""} for n in range(40)]
     items["items"].append({"id": "ring", "name": "Ring", "description": "", "slot": "accessory", "tags": ["equipment"],
                            "stackable": True, "max_stack": 9, "effects": {"defense": 1}})
+    items["items"].append({"id": "amulet", "name": "Amulet", "description": "", "slot": "accessory", "tags": ["equipment"]})
     (root / ITEMS).write_text(json.dumps(items), encoding="utf-8")
     with pytest.MonkeyPatch.context() as env:
         env.chdir(root)
@@ -187,6 +188,21 @@ def test_two_rings_go_on_one_by_one_and_come_off_together(window: Any, monkeypat
         equipment = gs.get_equipment()
         seen.append((equipment["accessory_1"], equipment["accessory_2"]))
     assert seen == [("ring", None), ("ring", "ring"), (None, None), ("ring", None)]
+
+
+@pytest.mark.parametrize("amulet_first", [True, False])
+def test_taking_a_ring_off_never_takes_the_amulet_off(window: Any, monkeypatch: pytest.MonkeyPatch, amulet_first: bool) -> None:
+    gs = window.game_state_controller
+    monkeypatch.setattr(window.engine_config, "equipment_slots", ["weapon", "accessory_1", "accessory_2"])
+    _give(window, ring=2, amulet=1)
+    for item in ("amulet", "ring") if amulet_first else ("ring", "amulet"):
+        assert gs.equip_item(item)["ok"]
+    worn = gs.get_equipment()
+    bag, _boxes = _open_bag(window, monkeypatch)
+    _press(window, optional_arcade.arcade.key.DOWN)  # (amulet, ring)
+    assert "➤ Ring x2 [E]" in bag._text.text
+    _press(window, optional_arcade.arcade.key.E)
+    assert gs.get_equipment() == {slot: item if item != "ring" else None for slot, item in worn.items()}, "only the ring"
 
 
 def test_the_character_page_shows_the_health_left_as_the_health_bar_does(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
