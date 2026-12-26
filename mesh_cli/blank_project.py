@@ -36,7 +36,9 @@ def default_dest(dest: str | Path) -> Path:
     if str(dest) == "." and _inside_engine(chosen):
         from engine.projects import default_projects_dir  # noqa: PLC0415
 
-        return default_projects_dir()
+        projects = default_projects_dir()
+        print(f"This is Mesh's own folder, and games are kept outside it: yours goes in {projects} (--dest picks another).")
+        return projects
     return chosen
 
 
@@ -201,7 +203,7 @@ def create_blank_project(name: str, dest: Path, *, template_id: str = "blank", f
         shown = project_dir
     print(f"Created {project_dir}")
     print("Next:")
-    print(f"  cd {shown}")
+    print(f'  cd "{shown}"' if " " in str(shown) else f"  cd {shown}")  # (as in "Mesh Projects")
     print("  mesh play     walk around (WASD, E to talk)")
     print("  mesh edit     open it in Mesh Studio (F4 plays the room you are editing)")
     return 0
