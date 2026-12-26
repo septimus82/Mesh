@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import sys
 import warnings
 
@@ -30,6 +31,11 @@ def main(argv: list[str] | None = None) -> int:
         from engine.startup_errors import install_no_console_reporting
 
         install_no_console_reporting()
+    # Piped on Windows, the output has the PC's old code page: a sign it lacks is written as its code, never a crash
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="backslashreplace")
+
     runtime_only_code = _maybe_dispatch_runtime_only(argv)
     if runtime_only_code is not None:
         return int(runtime_only_code)

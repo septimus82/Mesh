@@ -41,6 +41,7 @@ class BehaviourWindow(Protocol):
     pause_menu: Any
     event_bus: Any
     lighting: Any
+    environment: Any
     audio: Any
     assets: Any
     particle_manager: Any

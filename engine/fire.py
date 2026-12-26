@@ -22,7 +22,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from engine.environment import environment_of
+from engine.environment import HasEnvironment, environment_of
 
 PX_PER_M = 32.0
 MAX_FIRES = 16  # whose embers and smoke are drawn at once (the particle shader's anchors: the nearest the camera)
@@ -102,6 +102,12 @@ def register(window: Any, entity: Any, fire: Fire) -> None:
     """A campfire's behaviour starts: the room shown has it (``engine.environment``: each room starts with none)."""
     room = environment_of(window).room
     room.campfires[:] = [h for h in room.campfires if h.entity is not entity] + [Hearth(entity, fire)]
+
+
+def unregister(window: HasEnvironment, entity: Any) -> None:
+    """A campfire left the room (removed in play): its flames, light and smoke go with it."""
+    room = environment_of(window).room
+    room.campfires[:] = [h for h in room.campfires if h.entity is not entity]
 
 
 def fires_of(window: Any) -> list[Hearth]:

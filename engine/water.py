@@ -54,7 +54,7 @@ from array import array
 from dataclasses import dataclass, replace
 from typing import Any
 
-from engine.environment import RoomEnvironment, environment_of
+from engine.environment import HasEnvironment, RoomEnvironment, environment_of
 from engine.hd2d.bloom import OUTPUTS
 from engine.hd2d.lighting import LIGHTING_GLSL
 
@@ -322,6 +322,13 @@ class Body:
 def register(window: Any, entity: Any, water: Water) -> None:
     """A water surface's behaviour starts: the room shown has it (``engine.environment``: each room starts with none)."""
     environment_of(window).room.water_bodies.append(Body(entity, water))
+
+
+def unregister(window: HasEnvironment, entity: Any) -> None:
+    """A water surface left the room (removed in play): it is drawn no more. (An HD-2D pond that blocks the way is part
+    of the room's floors, built with it: that stays until the room is entered again.)"""
+    room = environment_of(window).room
+    room.water_bodies[:] = [b for b in room.water_bodies if b.entity is not entity]
 
 
 def add_step(window: Any, x_m: float, y_m: float) -> None:

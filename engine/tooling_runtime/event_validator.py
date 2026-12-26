@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+from engine.constants import ENGINE_EVENTS
+
 
 class EventValidatorCore:
     def __init__(self, workspace_root: Path):
@@ -23,7 +25,7 @@ class EventValidatorCore:
             return
 
         try:
-            with open(self.events_path, "r") as f:
+            with open(self.events_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 events_list = data.get("events", [])
                 self.defined_events = {e["name"]: e for e in events_list}
@@ -34,16 +36,20 @@ class EventValidatorCore:
         if not event_name:
             return  # Empty event name might be valid in some contexts (optional) or handled elsewhere
 
-        if event_name not in self.defined_events:
+        if event_name not in self.defined_events and event_name not in ENGINE_EVENTS:
             self.errors.append(f"[{context}] Undefined event '{event_name}'")
             return
+
+    def _validate_trigger(self, trigger: Any, context: str) -> None:
+        """A quest's trigger is the event's name alone, or an object with it as its ``type`` (docs/quests.md)."""
+        self.validate_event_ref(trigger if isinstance(trigger, str) else trigger.get("type"), context)
 
     def validate_quests(self):
         if not self.quests_path.exists():
             return
 
         try:
-            with open(self.quests_path, "r") as f:
+            with open(self.quests_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
 
             quests = data.get("quests", [])
@@ -57,7 +63,7 @@ class EventValidatorCore:
                 for trigger in ["start_on_event", "complete_on_event", "fail_on_event"]:
                     evt = quest.get(trigger)
                     if evt:
-                        self.validate_event_ref(evt.get("type"), f"Quest {qid} {trigger}")
+                        self._validate_trigger(evt, f"Quest {qid} {trigger}")
 
                 # Check stages
                 stages = quest.get("stages", [])
@@ -67,12 +73,12 @@ class EventValidatorCore:
                     # Stage completion
                     complete_on = stage.get("complete_on")
                     if complete_on:
-                        # It can be a list or single object
+                        # It can be a list or single object (a name alone is left unchecked, as it always was)
                         if isinstance(complete_on, dict):
-                            self.validate_event_ref(complete_on.get("type"), f"Quest {qid} Stage {sid} complete_on")
+                            self._validate_trigger(complete_on, f"Quest {qid} Stage {sid} complete_on")
                         elif isinstance(complete_on, list):
                             for item in complete_on:
-                                self.validate_event_ref(item.get("type"), f"Quest {qid} Stage {sid} complete_on")
+                                self._validate_trigger(item, f"Quest {qid} Stage {sid} complete_on")
 
         except Exception as e:
             self.errors.append(f"Failed to validate quests: {e}")
@@ -83,7 +89,7 @@ class EventValidatorCore:
 
         for scene_file in sorted(self.scenes_dir.glob("*.json"), key=lambda p: p.name):
             try:
-                with open(scene_file, "r") as f:
+                with open(scene_file, "r", encoding="utf-8") as f:
                     scene = json.load(f)
 
                 scene_name = scene_file.name

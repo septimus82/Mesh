@@ -377,8 +377,7 @@ class QuestManager:
     # Internal helpers
     # ------------------------------------------------------------------
     def _load_json(self, path: Path) -> dict[str, Any]:
-        if not path.exists():
-            print(f"[Mesh][Quests] Quest file missing: {path}")
+        if not path.exists():  # (a game without quests has none, as every new one: no fault to report)
             return {}
         try:
             with path.open("r", encoding="utf-8") as handle:

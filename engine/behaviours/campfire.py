@@ -57,3 +57,6 @@ class Campfire(Behaviour):
         if clamped:
             get_logger(__name__).warning("[Mesh][Fire] %s: %s", name, "; ".join(clamped))
         fire_mod.register(window, entity, self.fire)
+
+    def on_destroy(self) -> None:
+        fire_mod.unregister(self.window, self.entity)

@@ -210,6 +210,8 @@ class Dialogue(Behaviour):
         self._pending_auto = self.auto_start
         self._opened_by_itself = False  # (auto_start opened the talk now showing, and no answer was given in it yet)
         self._cut_by: set[str] = set()  # the talks that have cut it off (``_waits_again``)
+        self._talk_box: Any = None  # the box its talk opened in (each room has its own)
+        self._answering = self._left = False  # (its object left while an answer was being applied)
         self._active = False
         self._has_played = False
         self._graph_active = False
@@ -544,6 +546,14 @@ class Dialogue(Behaviour):
         if self._ignore_interact_press_once:
             self._ignore_interact_press_once = False
 
+    def on_destroy(self) -> None:
+        """Its object left the room in the middle of its talk: the talk is over (nobody was left to close its box)."""
+        if self._answering:  # (the player's answer sent it away: ``_handle_submitted_choice`` ends the talk, as answered)
+            self._left = True
+        elif self._get_box() is self._talk_box:
+            self._handle_dialogue_finished(reason="closed", actor_name=self._last_actor)
+        # (another box: its room was left long ago, and a speaker of its name may be talking in the one now)
+
     def _waits_again(self) -> bool:
         """Whether this talk, its box lost, opens again once the box is free (#801, owner decision 2026-12-26): one that
         opened by itself and that another object's talk cut off before any answer. It starts from its beginning, by its
@@ -640,6 +650,7 @@ class Dialogue(Behaviour):
         if not success:
             return False
         self._active = True
+        self._talk_box = box
         self._opened_by_itself = trigger == "auto" and self.auto_start  # (not one a game's own code set waiting)
         if self._cut_by:
             self._pending_auto = False  # (it waited to open again; the player's E did it first)
@@ -844,8 +855,15 @@ class Dialogue(Behaviour):
         if self._spends(choice):
             self._choice_history.add(choice["once_key"])
             self.record_fact("spent_choices", sorted(self._choice_history))  # (before it pays)
-        self._apply_choice_effects(choice)
-        self._emit_choice_event(choice)
+        self._answering = True
+        try:
+            self._apply_choice_effects(choice)
+            self._emit_choice_event(choice)
+        finally:
+            self._answering = False
+        if self._left:  # (nobody left to say the next line; the player did answer)
+            self._handle_dialogue_finished(reason="choice_complete", actor_name=self._last_actor)
+            return
         next_node = choice.get("next")
         if next_node:
             if self._show_node(next_node):

@@ -4,6 +4,7 @@ Which folder is a project stays ``engine.project_context``'s rule."""
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -173,10 +174,91 @@ def test_a_config_that_cant_be_read_is_an_error_with_file_and_place(mesh: Any, p
     assert code == 1 and out.startswith(f"[DOCTOR] {project / 'config.json'} can't be read: "), out
 
 
+def test_doctor_says_which_rooms_the_check_refuses(mesh: Any, project: Path) -> None:
+    """It said only "Quality gate failed": `mesh check` had to be run to see which rooms."""
+    room = project / "packs/core_regions/scenes/start.json"
+    scene = json.loads(room.read_text(encoding="utf-8"))
+    scene["entities"][0]["scale"] = 1.0  # (the value it has anyway: "not compact")
+    room.write_text(json.dumps(scene), encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 1 and "Summary: errors=2 warnings=0 checks=2" in out and "  - Quality gate failed." in out, out
+    assert f"  - Scene {room} is not compact. Run 'mesh tidy-scene' to fix.\n[DOCTOR]" in out, out
+
+
+def test_doctor_says_what_else_the_check_refuses(mesh: Any, project: Path) -> None:
+    config = json.loads((project / "config.json").read_text(encoding="utf-8"))
+    config["ui_theme"] = {"fonts": ["assets/fonts/none.ttf"]}
+    (project / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 1 and "assets/fonts/none.ttf' is missing from the project" in out, out
+
+
+def test_a_quest_and_a_room_a_person_writes_pass(mesh: Any, project: Path) -> None:
+    """Mesh's own events need no line in events.json, and curly quotes (UTF-8, as the game reads it) are no error."""
+    stage = {"id": "beat", "text": "The warden’s “errand”", "complete_on": {"type": "died"}}
+    (project / "assets/data/quests.json").write_text(json.dumps({"quests": [{"id": "errand", "stages": [stage]}]},
+                                                                ensure_ascii=False), encoding="utf-8")
+    room = project / "packs/core_regions/scenes/start.json"
+    scene = json.loads(room.read_text(encoding="utf-8"))
+    scene["name"] = "“Home”"
+    room.write_text(json.dumps(scene, ensure_ascii=False), encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 0 and "Summary: errors=0 warnings=0 checks=3" in out, out
+
+
+@pytest.mark.parametrize("where", ["assets/data", "packs/core_regions/assets/data"])
+def test_a_missing_quest_file_is_named_only_when_something_needs_it(mesh: Any, project: Path, where: str) -> None:
+    """The game itself says nothing at start: a new one has no quests, and no quests.json."""
+    assert "quests.json" not in mesh(project, "doctor")[1]
+    room = project / "packs/core_regions/scenes/start.json"
+    scene = json.loads(room.read_text(encoding="utf-8"))
+    scene["entities"].append({"name": "Warden", "x": 5, "y": 5, "behaviours": ["QuestGiver"],
+                              "behaviour_config": {"QuestGiver": {"quest_id": "supplies"}}})
+    room.write_text(json.dumps(scene), encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 0 and "Summary: errors=0 warnings=1 " in out, out
+    assert "assets/data/quests.json is missing, but Scene " in out and "QuestGiver of 'Warden' (quest 'supplies')" in out, out
+    (project / where).mkdir(parents=True, exist_ok=True)
+    (project / where / "quests.json").write_text('{"quests": [{"id": "supplies", "stages": []}]}', encoding="utf-8")
+    assert "Summary: errors=0 warnings=0 " in mesh(project, "doctor")[1]
+
+
+@pytest.mark.parametrize("case", ["left from a removed behaviour", "only counts under the quest's name", "in a second content root"])
+def test_a_missing_quest_file_isnt_named_when_nothing_is_missing(mesh: Any, project: Path, case: str) -> None:
+    room = project / "packs/core_regions/scenes/start.json"
+    scene = json.loads(room.read_text(encoding="utf-8"))
+    behaviour = "QuestHook" if case.startswith("only") else "QuestGiver"
+    scene["entities"].append({"name": "Warden", "x": 5, "y": 5, "behaviours": [] if case.startswith("left") else [behaviour],
+                              "behaviour_config": {behaviour: {"quest_id": "supplies"}}})
+    room.write_text(json.dumps(scene), encoding="utf-8")
+    if case.startswith("in a second"):
+        assert "quests.json is missing" in mesh(project, "doctor")[1]
+        config = json.loads((project / "config.json").read_text(encoding="utf-8"))
+        config["content_roots"] = [*config["content_roots"], "content"]
+        (project / "config.json").write_text(json.dumps(config), encoding="utf-8")
+        (project / "content/assets/data").mkdir(parents=True)
+        (project / "content/assets/data/quests.json").write_text('{"quests": []}', encoding="utf-8")
+    assert "quests.json is missing" not in mesh(project, "doctor")[1]
+
+
 def test_what_loading_the_config_says_stays_out_of_the_json(mesh: Any, tmp_path: Path) -> None:
     (tmp_path / "packs").mkdir()  # (a project without a config.json: loading it says the defaults are used)
     code, out = mesh(tmp_path, "doctor", "--json")
     assert code == 1 and json.loads(out)["world"] == "worlds/main_world.json"
+
+
+def test_a_sign_the_pipe_cant_write_is_no_crash(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Piped on Windows (cp1252), `mesh release-check` crashed on the check mark after everything had passed."""
+    monkeypatch.chdir(project)
+    for command, code, said in [(("release-check", "packs/core_regions/worlds/main.json", "--profile", "demo"), 0, "READY FOR RELEASE"),
+                                (("validate", "\u2603.json"), 1, "Scene file '\\u2603.json' does not exist")]:
+        reset_path_caches()
+        pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with monkeypatch.context() as patch:
+            patch.setattr("sys.stdout", pipe)
+            assert mesh_cli.main(list(command)) == code
+        pipe.flush()
+        assert said in pipe.buffer.getvalue().decode("cp1252")
 
 
 # ------------------------------------------------------------------------------------------------------ the lock file
@@ -185,6 +267,27 @@ def test_a_new_project_gets_no_lock_file_warning(mesh: Any, project: Path) -> No
     assert code == 0 and "Summary: errors=0 warnings=0 checks=3" in out and "lock" not in out, out
     report = json.loads(mesh(project, "doctor", "--json")[1])
     assert [(check["id"], check["ok"]) for check in report["checks"]] == [("validate-all", True), ("check", True), ("lock", True)]
+
+
+def test_what_lock_packs_writes_is_what_doctor_checks(mesh: Any, project: Path) -> None:
+    """It locked worlds/main_world.json, which a new project hasn't got; doctor compared the world config.json names,
+    and said "out of date" however often one locked."""
+    config = json.loads((project / "config.json").read_text(encoding="utf-8"))
+    assert mesh(project, "lock-packs")[0] == 0
+    lock = json.loads((project / "content.lock.json").read_text(encoding="utf-8"))
+    assert config["world_file"] in lock["content_files"]
+    code, out = mesh(project, "doctor")
+    assert code == 0 and "Summary: errors=0 warnings=0" in out, out
+    second = project / "packs/core_regions/worlds/second.json"
+    second.write_text((project / config["world_file"]).read_text(encoding="utf-8"), encoding="utf-8")
+    code, out = mesh(project, "doctor", "--world", "packs/core_regions/worlds/second.json")
+    assert code == 0 and "content.lock.json" not in out, out
+    (project / config["world_file"]).write_text(json.dumps({**json.loads(second.read_text(encoding="utf-8")), "title": "new"}),
+                                                encoding="utf-8")
+    code, out = mesh(project, "doctor")
+    assert code == 1 and "content.lock.json is out of date" in out, out
+    assert mesh(project, "lock-packs")[0] == 0 and mesh(project, "lock-packs", "--update-audit-snapshot")[0] == 0
+    assert mesh(project, "doctor")[0] == 0
 
 
 @pytest.mark.parametrize("pack", ["a second pack", "a pack with a manifest", "a pack whose manifest can't be read"])

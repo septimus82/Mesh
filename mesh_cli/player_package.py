@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -178,8 +179,42 @@ def _is_own_previous_manifest(data: object, package_root: str) -> str | None:
     return None
 
 
+def _is_diagnostics(data: object) -> str | None:
+    """Why ``data`` is not a diagnostics snapshot as ``play-runtime`` writes one (None when it is)."""
+    if (isinstance(data, dict) and set(data) == {"schema_version", "ok", "counts", "diagnostics", "context"}
+            and _is_int(data["schema_version"]) and data["schema_version"] == 1 and isinstance(data["ok"], bool)
+            and isinstance(data["counts"], dict) and set(data["counts"]) == {"errors", "warnings", "info"}
+            and isinstance(data["diagnostics"], list) and isinstance(data["context"], dict)):
+        return None
+    return "is not an earlier diagnostics snapshot"
+
+
+def _diagnostics_problem(artifact: str | None, out_root: Path) -> str | None:
+    """Why the smoke run may not write its diagnostics to ``artifact`` (None when it may: inside the package, a new file,
+    or an earlier snapshot). The run itself writes over whatever is there (#856)."""
+    text = str(artifact or "").strip()
+    if not text:
+        return None
+    target = Path(os.path.abspath(out_root / text))  # (relative: from the package's own folder)
+    if target.is_relative_to(out_root):
+        return None
+    if not Path(text).is_absolute():
+        return f"--diagnostics-artifact {text} leads out of the package; give a full path for a file outside it"
+    return _replaceable(target, out_root, "a diagnostics snapshot", _is_diagnostics)
+
+
 def _replaceable_manifest(target: Path, package_root: str, out_root: Path) -> str | None:
     """Why the package manifest may not be written to ``target`` outside the output (None when it may)."""
+    def not_own(data: object) -> str | None:
+        reason = _is_own_previous_manifest(data, package_root)
+        return f"{reason}; it is not an earlier manifest of this package" if reason else None
+
+    return _replaceable(target, out_root, "a package-player manifest", not_own)
+
+
+def _replaceable(target: Path, out_root: Path, kind: str, not_own: Callable[[object], str | None]) -> str | None:
+    """Why ``target`` outside the output may not be written (None when it may): only a new file, or one that is ``kind``
+    (``not_own`` says why its JSON isn't), and never in this run's working files or another sealed package."""
     ancestor = target.parent
     while not os.path.lexists(ancestor) and ancestor != ancestor.parent:
         ancestor = ancestor.parent
@@ -203,14 +238,14 @@ def _replaceable_manifest(target: Path, package_root: str, out_root: Path) -> st
         return f"{target} already exists and is not a file"
     try:
         if target.stat().st_size > _MAX_MANIFEST_BYTES:
-            return f"{target} already exists and is too large to be a package-player manifest"
+            return f"{target} already exists and is too large to be {kind}"
         data = json.loads(target.read_text(encoding="utf-8"))
     except OSError as exc:
         return f"{target} already exists and cannot be read ({exc})"
     except (ValueError, RecursionError):
         return f"{target} already exists and is not JSON that can be parsed"
-    if reason := _is_own_previous_manifest(data, package_root):
-        return f"{target} already exists and {reason}; it is not an earlier manifest of this package"
+    if reason := not_own(data):
+        return f"{target} already exists and {reason}"
     return None
 
 
@@ -237,6 +272,9 @@ def package_player_bundle(
     print(f"[Mesh][PackagePlayer] out: {out_root}")
     print(f"[Mesh][PackagePlayer] manifest: {manifest_target}")
     if external and (problem := _replaceable_manifest(manifest_target, package_root, out_root)):
+        print(f"[Mesh][PackagePlayer] ERROR: {problem}; nothing was changed")
+        return 1
+    if smoke and (problem := _diagnostics_problem(smoke_diagnostics_artifact, out_root)):
         print(f"[Mesh][PackagePlayer] ERROR: {problem}; nothing was changed")
         return 1
     pending: dict[str, Any] = {}
@@ -355,6 +393,9 @@ def _build_package(
     smoke_ok = True
     smoke_rc = 0
     if smoke:
+        if problem := _diagnostics_problem(smoke_diagnostics_artifact, out_root):  # (it may have changed since)
+            print(f"[Mesh][PackagePlayer] ERROR: {problem}")
+            return 1
         diagnostics = smoke_diagnostics_artifact
         if diagnostics and Path(diagnostics).is_absolute():
             diagnostics = str(_inside(Path(diagnostics), out_root, stage))

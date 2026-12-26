@@ -304,3 +304,67 @@ def test_a_junction_into_another_sealed_packages_subfolder_is_refused(
     pkg, target, rc = _sealed_b_then_a_targets(tmp_path, monkeypatch, via_link)
     assert rc == 1 and "sealed package" in capsys.readouterr().out
     _assert_b_untouched_and_rebuilds(pkg, snapshots[0], monkeypatch)
+
+
+SNAPSHOT = {"schema_version": 1, "ok": True, "counts": {"errors": 0, "warnings": 0, "info": 0}, "diagnostics": [],
+            "context": {}}
+
+
+@pytest.fixture
+def smoke_runs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """The smoke run, standing in: like the real one (engine.runtime_only) it writes over whatever is at the path."""
+    written: list[Path] = []
+
+    def run(package_dir: Path, *, diagnostics_artifact: str | None) -> tuple[bool, int]:
+        written.append(package_dir / (diagnostics_artifact or "runtime_diagnostics_snapshot.json"))
+        written[-1].write_text(json.dumps(SNAPSHOT), encoding="utf-8")
+        return True, 0
+
+    monkeypatch.setattr(pp, "_run_packaged_runtime_smoke", run)
+    return written
+
+
+def _smoke(out: Path, artifact: Path | str) -> int:
+    return int(main(["package-player", "--out", str(out), "--smoke", "--diagnostics-artifact", str(artifact)]))
+
+
+@pytest.mark.parametrize("theirs", [b'{"user": "data"}\n', b"not json", json.dumps({**SNAPSHOT, "note": "mine"}).encode()])
+def test_diagnostics_never_go_over_a_file_that_isnt_an_earlier_snapshot(
+        project: Path, tmp_path: Path, smoke_runs: list[Path], capsys: pytest.CaptureFixture[str], theirs: bytes) -> None:
+    """#856: the smoke run wrote over it, during the build, whatever became of the build."""
+    important = tmp_path / "important.json"
+    important.write_bytes(theirs)
+    out = tmp_path / "out" / "pkg"
+    assert _smoke(out, important) == 1
+    assert important.read_bytes() == theirs and smoke_runs == [] and not out.parent.exists()
+    assert "nothing was changed" in capsys.readouterr().out
+
+
+def test_diagnostics_go_to_a_new_file_over_an_earlier_snapshot_or_into_the_package(
+        project: Path, tmp_path: Path, smoke_runs: list[Path]) -> None:
+    out, outside = tmp_path / "out" / "pkg", tmp_path / "snapshot.json"
+    assert _smoke(out, outside) == _smoke(out, outside) == 0 and json.loads(outside.read_text(encoding="utf-8")) == SNAPSHOT
+    for inside in (str(out / "d.json"), "e.json"):
+        assert _smoke(out, inside) == 0 and (out / Path(inside).name).is_file()
+
+
+def test_diagnostics_never_leave_the_package_by_a_relative_path_or_enter_another(
+        project: Path, tmp_path: Path, smoke_runs: list[Path]) -> None:
+    out, other = tmp_path / "out" / "pkg", tmp_path / "other"
+    assert _package(other) == 0
+    before = sorted(p.name for p in other.iterdir())
+    assert _smoke(out, "../../e.json") == _smoke(out, other / "d.json") == 1
+    assert sorted(p.name for p in other.iterdir()) == before and smoke_runs == [] and not out.exists()
+
+
+def test_a_file_that_appears_during_the_build_is_kept(project: Path, tmp_path: Path, smoke_runs: list[Path],
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    out, late = tmp_path / "out" / "pkg", tmp_path / "late.json"
+    payload = pp.build_manifest_payload
+
+    def slow(**kwargs: Any) -> dict[str, Any]:
+        late.write_bytes(b"theirs")
+        return payload(**kwargs)
+
+    monkeypatch.setattr(pp, "build_manifest_payload", slow)
+    assert _smoke(out, late) == 1 and late.read_bytes() == b"theirs" and smoke_runs == [] and not out.exists()

@@ -23,7 +23,7 @@ def _handle_validate_world(args: argparse.Namespace) -> int:
         return 1
 
     try:
-        with open(world_path, "r") as f:
+        with open(world_path, "r", encoding="utf-8") as f:
             world = json.load(f)
     except (OSError, json.JSONDecodeError) as e:
         print(f"Failed to parse world JSON: {e}")
