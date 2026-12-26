@@ -1268,7 +1268,8 @@ def _canonical(path: Path) -> Path | None:
 def unsafe_output(output_dir: Path, *, protected: Iterable[Path] = (), sources: Iterable[Path] = ()) -> str | None:
     """Why ``output_dir`` must never be built into (None when it may be): it is a drive root, or is or holds the user's
     home, the engine's own folder or one of ``protected``; or it lies inside one of ``sources`` (what is being packaged,
-    so the package would hold itself). Decided on canonical paths (``_canonical``), before anything is touched."""
+    so the package would hold itself), or inside another finished bundle (whose list of files would no longer match: it
+    could never be built again, #858). Decided on canonical paths (``_canonical``), before anything is touched."""
     out = _canonical(output_dir)
     if out is None:
         return f"{output_dir} is a device path; give the output folder as a drive path"
@@ -1282,6 +1283,9 @@ def unsafe_output(output_dir: Path, *, protected: Iterable[Path] = (), sources: 
         source = _canonical(given) or given
         if out.is_relative_to(source):
             return f"{output_dir} is inside {source}, which is being packaged or built from"
+    for folder in out.parents:
+        if (folder / MANIFEST_NAME).is_file():
+            return f"{output_dir} is inside the finished bundle in {folder}"
     return None
 
 

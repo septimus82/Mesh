@@ -132,6 +132,8 @@ shipped as before; those folders still ship whole. Not followed yet: prefab vari
   missing or truncated file, an older game's `saves/` (even empty), or a user's files beside a copied manifest stop the
   export with the problems named and nothing changed; so does a link or junction anywhere in it, or as the output folder: they are
   never followed or emptied.
+- **Not inside another bundle.** An output folder anywhere inside a finished bundle is refused before anything is
+  touched, naming that bundle: its list of files would no longer match, and it could never be replaced again.
 - One export at a time per output folder.
 
 **Where an exported game saves (H9, #422).** Never in its installation, which may be read-only. Each player's saves
