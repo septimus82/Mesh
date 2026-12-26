@@ -295,6 +295,11 @@ def reload_project_config(window: GameWindow, new_config: Any) -> None:
     from engine.paths import resolve_path  # noqa: PLC0415
     from engine.world_controller import WorldController  # noqa: PLC0415
 
+    # (how this window was started is still true of it: `mesh play` keeps its console and debug mode)
+    for mark in ("_mesh_launch_mode", "_mesh_studio_launch"):
+        value = getattr(getattr(window, "engine_config", None), mark, None)
+        if value is not None:
+            setattr(new_config, mark, value)
     window.engine_config = new_config
 
     world_file = getattr(new_config, "world_file", None)
