@@ -171,31 +171,24 @@ project sets it:
 }
 ```
 
-**After agreeing,** `has_key` is set, but the door is still not in the room. Why is given as a *possible* cause: the
-room loaded before the flag was set.
+**After agreeing,** `has_key` is set and the door is in the room at once. It is only too far from where the Guide stands.
 
-`debug_interaction {"entity_id": "cellar_door"}` (excerpt: `available`, `blocking`, `flags`, `possible_causes`)
+`debug_interaction {"entity_id": "cellar_door"}` (excerpt: `available`, `blocking`, `flags`)
 
 ```json
 {
  "available": false,
  "blocking": {
-  "code": "in_room",
-  "message": "It isn't in the running room, though its flags are met now."
+  "code": "distance",
+  "message": "The player is too far: 287 px away, and it can be used within 72 px."
  },
  "flags": {
   "has_key": true
- },
- "possible_causes": [
-  {
-   "code": "loaded_before_flags_were_met",
-   "message": "The room may have loaded before its flags were met: a room leaves an object out when it loads, and doesn't add it later. It would appear when the room is next loaded."
-  }
- ]
+ }
 }
 ```
 
-**Back in the room after a trip to the Cellar,** the door is there. From far away it is too far:
+**Back in the room after a trip to the Cellar,** the door is still there. From far away it is too far:
 
 `debug_interaction {"entity_id": "cellar_door"}` (excerpt: `available`, `blocking` and the `distance` condition)
 
