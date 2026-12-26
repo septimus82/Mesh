@@ -423,7 +423,7 @@ class InspectorMixin:
                              lambda on: self._edit(lambda s: ops.set_shadows(s, target, cast=on),
                                                    f"{light} its shadow." if on else f"{light} no shadow of it."), half))
         rows.add(row)
-        if not casting or sun:  # (what follows tunes the shadow from lamps)
+        if not ops.casts_shadow(entity):  # (what follows tunes the shadow from lamps: for who casts one)
             return
         raw = entity.get("cast_shadow")
         settings = raw if isinstance(raw, dict) else {}
