@@ -13,8 +13,8 @@ Common workflows and how to execute them.
 
 ## Create New Scene & Polish
 ```bash
-1. Create scene:   mesh new-scene my_scene --template basic
-2. Edit scene:     (Open scenes/my_scene.json in editor)
+1. Create scene:   mesh new-scene my_scene --template topdown
+2. Edit scene:     (Open scenes/my_scene.json in Mesh Studio: mesh edit)
 3. Validate:       mesh validate scenes/my_scene.json
 4. Polish:         mesh polish scenes/my_scene.json
 ```
@@ -30,41 +30,40 @@ Common workflows and how to execute them.
 ## Create Demo Build
 ```bash
 1. Check:          mesh release-check worlds/main_world.json --profile demo
-2. Build:          mesh build-demo --out dist/demo_v1
+2. Build:          mesh export build --out dist/demo_v1
 ```
 
 ## Create Release Build
 ```bash
-1. Audit:          mesh audit-content worlds/main_world.json --max-unused-assets 0
-2. Check:          mesh release-check worlds/main_world.json --profile release
-3. Lock:           mesh lock-packs
-4. Package:        (Run external packaging tool)
+1. Audit:          mesh audit-content worlds/main_world.json
+2. Lock:           mesh lock-packs
+3. Check:          mesh doctor
+4. Build:          mesh export build --out dist/release
 ```
 
-## Update CLI/Schema Snapshots
+## Update CLI/Schema Snapshots (Mesh's own repository)
 ```bash
 1. CLI Snapshot:   mesh cli-snapshot --out docs/generated/cli_snapshot.json
 2. Plan Schema:    mesh plan schema --out docs/generated/plan_schema.json
-3. Verify:         mesh check --full
+3. Verify:         mesh cli-snapshot --out docs/generated/cli_snapshot.json --verify
 ```
 
 ## Check Encounter Balance
 ```bash
-1. Run CI Check:   mesh run-preset encounter-ci
-2. Drift Check:    mesh run-preset encounter-ci-diff
-3. Full Sweep:     mesh run-preset encounter-balance-sweep
-4. View Report:    (Open .mesh/reports/encounter_report.json)
+1. Before:         mesh encounter-report worlds/main_world.json --only-dungeons --json --out .mesh/reports/encounters_before.json
+2. Change:         (Change the enemies in your rooms)
+3. After:          mesh encounter-report worlds/main_world.json --only-dungeons --json --out .mesh/reports/encounters_after.json
+4. Compare:        mesh encounter-report diff .mesh/reports/encounters_before.json .mesh/reports/encounters_after.json --max-spawn-delta 2 --fail-on-overrun
 ```
 
-## Build v0.5 Demo Region (Zero-Hand-Edit)
+## Build a Demo Region (Zero-Hand-Edit)
 ```bash
-1. Create Region:  mesh wizard region --name demo_region --template hub-interior-dungeon
-2. Wire Hub:       mesh edit-scene scenes/demo_region_hub.json --add-transition demo_region_interior --at 10,10
-3. Wire Interior:  mesh edit-scene scenes/demo_region_interior.json --add-transition demo_region_dungeon --at 5,5
-4. Add Quest:      mesh new-quest demo_quest --title 'Explore the Dungeon' --objective 'Enter the dungeon'
-5. Add NPC:        mesh place-npc --scene scenes/demo_region_hub.json --role vendor --name 'Merchant'
-6. Add Puzzle:     mesh add-puzzle --scene scenes/demo_region_dungeon.json --type switch-door
-7. Auto-Wire:      mesh auto-wire-transitions worlds/demo_region.json --apply
-8. Polish:         mesh polish worlds/demo_region.json
-9. Validate:       mesh validate-all worlds/demo_region.json --strict
+1. Plan Region:    mesh wizard new-region --name demo_region --template hub-interior-dungeon --into-world worlds/main_world.json --plan region.json
+2. Create Region:  mesh pipeline --plan region.json --world worlds/main_world.json --ai-safe
+3. Add Quest:      mesh new-quest demo_quest
+4. Add NPC:        mesh place-npc vendor --into scenes/demo_region_hub.json --x 300 --y 300
+5. Add Puzzle:     mesh add-puzzle --scene-path scenes/demo_region_dungeon.json --prefix demo --item potion --switch-x 400 --switch-y 400 --door-x 500 --door-y 400 --reward-x 500 --reward-y 500
+6. Auto-Wire:      mesh auto-wire-transitions worlds/main_world.json --apply
+7. Polish:         mesh polish worlds/main_world.json
+8. Validate:       mesh validate-all worlds/main_world.json
 ```

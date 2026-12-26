@@ -43,7 +43,8 @@ def _handle_new_scene(args: argparse.Namespace) -> int:
         if hasattr(args, "encounter_layout") and args.encounter_layout:
             extra_args["encounter_layout"] = args.encounter_layout
 
-        scaffold.create_scene(name, args.template, extra_args=extra_args)
+        if not scaffold.create_scene(name, args.template, extra_args=extra_args):
+            return 1  # (it said why)
         print(f"[Mesh][CLI] Created scene '{name}' using template '{args.template}'")
         # Re-index to include the new file
         project_index.main([])

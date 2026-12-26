@@ -20,7 +20,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # Validate All
     validate_all_parser = subparsers.add_parser("validate-all", help="Run all validators", description="Run all validators")
-    validate_all_parser.add_argument("--path", default=".", help="Root path")
+    validate_all_parser.add_argument("target", nargs="?", help="World, scene or folder to validate (default: the project's worlds)")
+    validate_all_parser.add_argument("--path", default=".", help="The same, as an option")
     validate_all_parser.add_argument("--strict", action="store_true", help="Enforce strict validation (no unknown fields)")
     validate_all_parser.add_argument("--schema-strict", action="store_true", help="Enforce strict schema rules")
     validate_all_parser.add_argument("--strict-compact", action="store_true", help="Enforce compact format")
@@ -78,8 +79,9 @@ def _handle_validate_all(args: argparse.Namespace) -> int:
     # Reconstruct argv for the tool's main function
     tool_argv = []
     # Only add path if explicitly provided (not default ".")
-    if args.path and args.path != ".":
-        tool_argv.append(args.path)
+    target = getattr(args, "target", None) or args.path
+    if target and target != ".":
+        tool_argv.append(target)
     if args.strict_compact:
         tool_argv.append("--strict-compact")
     if args.strict:
