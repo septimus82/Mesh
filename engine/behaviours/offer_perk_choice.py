@@ -151,6 +151,11 @@ class OfferPerkChoice(Behaviour):
                 if not advanced and not box.is_active_for(self._owner_id):
                     self._active = False
 
+    def on_destroy(self) -> None:
+        if self._active:
+            self._close_dialogue()
+            self._active = False
+
     def _show_dialogue(self, entries: list[dict[str, Any]]) -> bool:
         shower = getattr(self.window, "show_dialogue", None)
         if callable(shower):

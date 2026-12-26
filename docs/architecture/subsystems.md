@@ -507,7 +507,7 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
     it into `game_state_controller.quests`), `engine.quest_manager.QuestManager` is the controller's windowless
     fallback, to be retired. Change quests in `engine.quests`.
 - **Window access (TD3-T2b-3, T2b-4):** every formerly loose `window` parameter of the behaviour, action, cutscene and event modules (all but
-  `QuestManager`'s, which headless windows feed) is an `engine.behaviour_window.BehaviourWindow`, a Protocol of the 57 `GameWindow` members these modules read or
+  `QuestManager`'s, which headless windows feed) is an `engine.behaviour_window.BehaviourWindow`, a Protocol of the 58 `GameWindow` members these modules read or
   write plainly (it is this subsystem's own view, not `EditorWindow` and not shared; object members are `Any`; imported for
   type checking only). `Behaviour.window` has that type too, so a behaviour's `self.window.x` is checked by mypy. mypy
   can't prove `GameWindow` has the members (its arcade base is `Any`), so `tests/test_behaviour_window_protocol.py`
@@ -532,7 +532,9 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
   (`BehaviourWindow` has no such attribute); a member that is not on a window from construction fails the gpu-lane test.
   A member read while `GameWindow.__init__` is still running is not "from construction" (see "Legacy editor").
 - **Do not:** pick a bus in a behaviour; call `engine.event_emit.emit_gameplay_event`. A new behaviour needs its line in
-  docs/capabilities.md.
+  docs/capabilities.md. One that puts something into the room outside its own object (a light, a fire, water, a sound, an
+  open box) takes it back in `on_destroy`: an object can leave in the middle of play
+  (`tests/test_leaving_objects_clean_up.py`).
 
 ## Input & hotkeys (`input`)
 

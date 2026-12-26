@@ -1013,6 +1013,22 @@ class LightManager:
             self._compositor.release()
         self._compositor = None
 
+    def remove_dynamic_lights(self, owner: Any) -> None:
+        """``owner`` left the room (killed, collected, despawned): the lights it carried go out with it."""
+        gone = [handle.light for handle in self._dynamic_handles if handle.owner is owner]
+        if not gone:
+            return
+        self._dynamic_handles = [handle for handle in self._dynamic_handles if handle.owner is not owner]
+        self._flicker_lights = [state for state in self._flicker_lights if not any(state.light is light for light in gone)]
+        remove = getattr(self._layer, "remove", None)
+        if not callable(remove):
+            return
+        for light in gone:
+            try:
+                remove(light)
+            except ValueError:  # (not in this layer: made while there was none)
+                continue
+
     def clear_dynamic_lights(self) -> None:
         """Forget the lights objects carry (on a scene change: the new scene's objects register their own)."""
         self._dynamic_handles = []
