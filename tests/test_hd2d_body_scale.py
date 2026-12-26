@@ -487,20 +487,277 @@ def test_studios_character_size_field_shows_the_metres_names_other_rooms_and_is_
     assert fields["body_scale"][1] == "1.65" and said == []
 
 
-def test_the_new_place_is_one_they_can_walk_away_from_not_a_closed_pocket_beside_them() -> None:
-    """The nearest free spot is inside a 1.5 x 2 m ring of walls (a pocket: nowhere to go from there); the player is put
-    on the open ground a little farther instead."""
-    ring = [Collider("n", "wall", [], (2.0, 0.8, 0.0), (3.7, 1.0, 4.0)), Collider("s", "wall", [], (2.0, 3.0, 0.0), (3.7, 3.2, 4.0)),
-            Collider("w", "wall", [], (1.8, 0.8, 0.0), (2.0, 3.2, 4.0)), Collider("e", "wall", [], (3.5, 0.8, 0.0), (3.7, 3.2, 4.0))]
-    deck = Collider("c", "floor", square(f32(0.0)), (0.0, 0.0, 0.0), (4.0, 4.0, 0.0))
-    models = {"ring.glb": Model(Path("ring.glb"), [], ring), "deck.glb": Model(Path("deck.glb"), [], [deck])}
-    block = {"body_scale": BIG, "ground": {"from": [0, 0], "to": [320, 128]},
-             "structures": [{"id": "ring", "model": "ring.glb", "x": 0, "y": 0},
-                            {"id": "deck", "model": "deck.glb", "x": 128, "y": 0, "elevation": 2.0 * P}]}
-    world = World(parse_hd2d(block), models)
+def test_the_new_place_is_one_they_can_walk_away_from_not_a_closed_alcove_beside_them() -> None:
+    """An alcove, 1 m wide, open to the underside of the deck: the nearest free spot (walkable to) is in it, a pocket they
+    would sit in again; the player is put on the open ground a little farther instead."""
+    world = level(BIG, decks=DECK, walls=((4.0, 1.8, 3.7, 1.3, 1.5), (4.0, 1.8, 3.7, 2.5, 2.7), (4.0, 1.8, 2.0, 1.3, 2.7)))
     hero = player_at(5.0, 2.0)
     assert not fits(world, hero)
-    assert world.unstick(hero) == "moved" and fits(world, hero)
+    got = rescued(world, hero)
+    assert got[0] == "moved" and fits(world, hero)
+    assert not (1.8 < got[1] < 3.7 and 1.3 < got[2] < 2.7), f"inside the alcove at ({got[1]:.2f}, {got[2]:.2f})"
+
+
+
+def slab(z: float, x0: float, x1: float, y0: float, y1: float) -> list[Any]:
+    return [((x0, y0, z), (x1, y0, z), (x1, y1, z)), ((x0, y0, z), (x1, y1, z), (x0, y1, z))]
+
+
+def level(scale: float, *, decks: tuple[tuple[float, float, float, float, float], ...] = (),
+          walls: tuple[tuple[float, float, float, float, float], ...] = (), ground: tuple[int, int] = (640, 640),
+          extra: dict[str, Model] | None = None, ponds: tuple[Any, ...] = ()) -> World:
+    """A ground (px), decks (model height, x0, x1, y0, y1 m: open underneath) and walls (4 m tall unless the first number
+    says: top height, x0, x1, y0, y1 m), all in one model placed at the origin."""
+    colliders = [Collider(f"d{i}", "floor", slab(f32(z), a, b, c, d), (a, c, z), (b, d, z)) for i, (z, a, b, c, d) in enumerate(decks)]
+    colliders += [Collider(f"w{i}", "wall", [], (a, c, 0.0), (b, d, z)) for i, (z, a, b, c, d) in enumerate(walls)]
+    models = {"m.glb": Model(Path("m.glb"), [], colliders), **(extra or {})}
+    block: dict[str, Any] = {"ground": {"from": [0, 0], "to": list(ground)},
+                             "structures": [{"id": "s", "model": "m.glb", "x": 0, "y": 0}]}
+    if scale != 1.0:
+        block["body_scale"] = scale
+    return World(parse_hd2d(block), models, ponds)
+
+
+def bar(x0: float, y0: float, x1: float, y1: float, elevation_m: float = 0.0) -> Any:
+    """A 2D solid (a locked door, bars, a person standing in a corridor), its box x0..x1 by y0..y1 m."""
+    w, h = (x1 - x0) * P, (y1 - y0) * P
+    return SimpleNamespace(center_x=(x0 + x1) / 2 * P, center_y=(y0 + y1) / 2 * P, width=w, height=h, scale_x=1.0,
+                           mesh_entity_data={"elevation": elevation_m * P, "components": {"collider": {"kind": "box", "w": w, "h": h}}})
+
+
+def rescued(world: World, hero: Any, *solids: Any) -> tuple[str, float, float, float]:
+    """What ``unstick`` says, and where the feet end (x, y, elevation m)."""
+    answer = world.unstick(hero, solids)
     box = entity_aabb(hero)
-    x, y = box.x / P, box.y / P
-    assert not (1.8 < x < 3.7 and 0.8 < y < 3.2), f"inside the closed pocket at ({x:.2f}, {y:.2f})"
+    return answer, box.x / P, box.y / P, hero.mesh_entity_data["elevation"] / P
+
+
+DECK = ((2.0, 4.0, 8.0, 0.0, 4.0),)  # a 2 m deck, x 4..8 m, y 0..4 m
+
+
+def test_the_rescue_never_crosses_a_wall_beside_the_deck() -> None:
+    """The reviewer's case: a 4 m wall along y 4.0 to 4.2; the open ground out from under the deck on the player's own side
+    is 2.3 m away, the far side of the wall under 1 m."""
+    world = level(BIG, decks=DECK, walls=((4.0, 0.0, 20.0, 4.0, 4.2),))
+    for y in (3.2, 3.4, 3.5):
+        hero = player_at(6.0, y)
+        assert not fits(world, hero) and fits(level(1.0, decks=DECK, walls=((4.0, 0.0, 20.0, 4.0, 4.2),)), hero)
+        answer, _x, fy, fz = rescued(world, hero)
+        assert (answer, fz) == ("moved", 0.0) and fy < 4.0, f"y {y}: {answer} at y {fy:.2f}"
+        assert fits(world, hero)
+    walled = level(BIG, decks=DECK, walls=((4.0, 0.0, 20.0, 4.0, 4.2), (4.0, 0.0, 20.0, -0.2, 0.0),
+                                           (4.0, 3.2, 3.4, -0.2, 4.2), (4.0, 8.6, 8.8, -0.2, 4.2)))
+    hero = player_at(6.0, 2.0)
+    assert rescued(walled, hero)[0] == "none", "a closed cell the story put the player in: stays"
+    assert (hero.center_x, hero.center_y) == (6.0 * P, 2.0 * P + 18)
+
+
+def test_a_hall_under_one_deck_leaves_the_player_where_they_are_not_up_on_the_deck() -> None:
+    """60 m under one 2 m deck (a roof or an upper floor): the nearest edge is 30 m away; nothing within 10 m."""
+    world = level(BIG, decks=((2.0, 0.0, 60.0, 0.0, 20.0),), ground=(2048, 800))
+    hero = player_at(30.0, 10.0)
+    assert not fits(world, hero)
+    assert rescued(world, hero) == ("none", 30.0, pytest.approx(10.0, abs=0.01), 0.0)
+    assert (hero.center_x, hero.center_y) == (30.0 * P, 10.0 * P + 18)
+
+
+def corridor(**kw: Any) -> World:
+    return level(BIG, decks=((2.0, 4.0, 8.0, 0.0, 4.0),), ground=(1024, 128), **kw)  # a 4 m wide strip, 32 m long
+
+
+@pytest.mark.parametrize(("barriers", "answer", "side"), [
+    ((), "moved", "west"),
+    ((bar(3.0, -1.0, 3.6, 5.0),), "moved", "east"),  # a locked door / bars / a person in the way west: the east side
+    ((bar(8.3, -1.0, 8.9, 5.0),), "moved", "west"),
+    ((bar(3.0, -1.0, 3.6, 5.0), bar(8.3, -1.0, 8.9, 5.0)), "none", None),  # a door on each side: the player stays
+    ((bar(3.0, -1.0, 3.6, 5.0, elevation_m=3.0),), "moved", "west"),  # a barrier on another level (3 m up) is no barrier
+])
+def test_the_rescue_never_crosses_a_locked_door_bars_or_a_person_in_a_corridor(barriers: Any, answer: str, side: Any) -> None:
+    world = corridor()
+    hero = player_at(6.0, 2.0)
+    got = rescued(world, hero, *barriers)
+    assert got[0] == answer, got
+    if side == "west":
+        assert got[1] < 3.6
+    elif side == "east":
+        assert got[1] > 8.0
+    else:
+        assert (hero.center_x, hero.center_y) == (6.0 * P, 2.0 * P + 18)
+
+
+def test_a_person_the_player_already_overlaps_is_no_barrier() -> None:
+    hero = player_at(6.0, 2.0)
+    assert rescued(corridor(), hero, bar(5.5, 1.0, 6.5, 3.0))[0] == "moved"
+
+
+def test_a_low_bridge_beside_them_is_not_stepped_up_onto() -> None:
+    """A block 0.5 m high west of the deck is within the 1.65 step (0.5775) of the ground but not within the 0.35 step the
+    player had: the player is never put up on it."""
+    block = Collider("b", "solid", slab(0.5, 0.0, 3.4, 0.0, 4.0), (0.0, 0.0, 0.5), (3.4, 4.0, 0.5))
+    world = level(BIG, decks=DECK, extra={"b.glb": Model(Path("b.glb"), [], [block])})
+    world = World(parse_hd2d({"body_scale": BIG, "ground": {"from": [0, 0], "to": [640, 640]},
+                              "structures": [{"id": "s", "model": "m.glb", "x": 0, "y": 0},
+                                             {"id": "b", "model": "b.glb", "x": 0, "y": 0}]}), {
+        "m.glb": Model(Path("m.glb"), [], [Collider("d", "floor", slab(f32(2.0), 4.0, 8.0, 0.0, 4.0), (4.0, 0.0, 2.0), (8.0, 4.0, 2.0))]),
+        "b.glb": Model(Path("b.glb"), [], [block])})
+    hero = player_at(5.0, 2.0)
+    got = rescued(world, hero)
+    assert got[0] == "moved" and got[3] == 0.0 and not (got[1] < 3.5 and got[2] < 4.2), got
+
+
+def test_a_slope_they_could_walk_is_a_way_out() -> None:
+    ramp = Collider("r", "floor", [((0.0, 0.0, 0.0), (3.8, 0.0, 0.3), (3.8, 4.0, 0.3)), ((0.0, 0.0, 0.0), (3.8, 4.0, 0.3), (0.0, 4.0, 0.0))],
+                    (0.0, 0.0, 0.0), (3.8, 4.0, 0.3))
+    world = World(parse_hd2d({"body_scale": BIG, "ground": {"from": [0, 0], "to": [1024, 128]},
+                              "structures": [{"id": "s", "model": "m.glb", "x": 0, "y": 0}, {"id": "r", "model": "r.glb", "x": 0, "y": 0}]}), {
+        "m.glb": Model(Path("m.glb"), [], [Collider("d", "floor", slab(f32(2.0), 4.0, 8.0, 0.0, 4.0), (4.0, 0.0, 2.0), (8.0, 4.0, 2.0))]),
+        "r.glb": Model(Path("r.glb"), [], [ramp])})
+    hero = player_at(5.0, 2.0)
+    got = rescued(world, hero)
+    assert got[0] == "moved" and got[1] < 3.8 and 0.0 <= got[3] <= 0.31 and fits(world, hero), got
+
+
+def test_the_walk_check_wades_only_what_the_size_it_runs_at_could() -> None:
+    """The rescue judges the walk with size 1 (what the player could do when saved): a 0.8 m ford is crossed at 1.65, not at 1."""
+    across = ((25.0, 17.0, 0.0), (25.0, 20.6, 0.0))
+    assert ford(BIG, 0.8)._walk_clear(*across, 0.3, 0.19, []) is True
+    assert ford(1.0, 0.8)._walk_clear(*across, 0.3, 0.19, []) is False
+
+
+def test_the_rescue_walks_with_the_smaller_of_size_one_and_the_rooms_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[float, float]] = []
+    walk = World._walk_clear
+    monkeypatch.setattr(World, "_walk_clear", lambda self, *a: seen.append((self.step, self.body)) or walk(self, *a))
+    level(BIG, decks=DECK).unstick(player_at(5.0, 2.0))
+    level(0.8, decks=((1.0, 4.0, 8.0, 0.0, 4.0),)).unstick(player_at(5.0, 2.0))
+    assert seen[0] == (STEP, BODY) and seen[-1] == body_sizes(0.8)[:2]
+
+
+# ---------------------------------------------------------------------------------------------- every reader of the size
+
+
+def wall_room(scale: float, z0: float, z1: float, x1: float = 2.4) -> World:
+    """A flat room and a wall box from model height ``z0`` to ``z1``, x 2 to ``x1`` m, y 0 to 20 m."""
+    return level(scale, walls=((z1, 2.0, x1, 0.0, 20.0),)) if z0 == 0.0 else World(
+        parse_hd2d({**({"body_scale": scale} if scale != 1.0 else {}), "ground": {"from": [0, 0], "to": [640, 640]},
+                    "structures": [{"id": "s", "model": "m.glb", "x": 0, "y": 0}]}),
+        {"m.glb": Model(Path("m.glb"), [], [Collider("w", "wall", [], (2.0, 0.0, z0), (x1, 20.0, z1))])})
+
+
+def test_a_low_wall_box_is_stepped_over_and_a_high_one_walked_under_by_the_rooms_size() -> None:
+    """A box up to 0.5 m is over the 0.5775 m step at 1.65, not over the 0.35 m one at 1; one from 2 m up is over a 1.5 m
+    head, not a 2.475 m one."""
+    for z0, z1, blocks_at_one, blocks_at_big in ((0.0, 0.5, True, False), (2.0, 3.0, False, True)):
+        for scale, blocks in ((1.0, blocks_at_one), (BIG, blocks_at_big)):
+            assert (wall_room(scale, z0, z1).stand(2.2, 5.0, 0.0, 0.3, 0.19) is None) is blocks, (z0, z1, scale)
+
+
+def test_the_npcs_route_climbs_a_step_of_the_rooms_size_and_the_walk_planner_follows() -> None:
+    block = Collider("b", "solid", slab(0.5, 4.0, 8.0, 0.0, 4.0), (4.0, 0.0, 0.5), (8.0, 4.0, 0.5))
+    for scale, route in ((1.0, False), (BIG, True)):
+        world = World(parse_hd2d({**({"body_scale": scale} if scale != 1.0 else {}), "ground": {"from": [0, 0], "to": [320, 128]},
+                                  "structures": [{"id": "b", "model": "b.glb", "x": 0, "y": 0}]}), {"b.glb": Model(Path("b.glb"), [], [block])})
+        assert bool(world.path((2.0, 2.0, 0.0), (6.0, 2.0, 0.5))) is route, scale
+        assert bool(world.path((2.0, 2.0, 0.0), (6.0, 2.0, 0.0))) is route, "a goal 0.5 m under its floor is that floor"
+        assert bool(world.path((6.0, 2.0, 0.0), (2.0, 2.0, 0.0))) is route, "and a start 0.5 m under it"
+        assert (world.walkable() > 0) and (world._nav_grid().get(world._cell(6.0, 2.0)) == [0.5] or not route)
+
+
+def test_walking_past_a_2d_solid_two_metres_up_depends_on_the_rooms_body() -> None:
+    """A solid at elevation 2 m is another level for a 1.5 m body, in the way of a 2.475 m one (World.move's level)."""
+    from engine.hd2d.world import _on_level
+
+    for scale, on_level in ((1.0, False), (BIG, True)):
+        world = room(scale)
+        seen: list[list[Any]] = []
+
+        def sweep(sprite: Any, delta: tuple[float, float], solids: list[Any], /, *, push_out: bool = True) -> None:
+            seen.append(list(solids))
+            sprite.center_x += delta[0]
+            sprite.center_y += delta[1]
+
+        up = bar(8.0, 0.0, 9.0, 4.0, elevation_m=2.0)
+        hero = player_at(3.0, 2.0)
+        world.move(hero, (3.0, 0.0), [up], sweep)
+        assert (up in seen[0]) is on_level, scale
+        water = SimpleNamespace(mesh_behaviours=("WaterSurface",), mesh_entity_data={"elevation": 2.4 * P})
+        assert _on_level(water, 0.0, world.body, world.step) is on_level, "a water surface is its level only: 2.4 m up"
+        assert _on_level(SimpleNamespace(mesh_behaviours=("WaterSurface",), mesh_entity_data={"elevation": -0.5 * P}), 0.0,
+                         world.body, world.step) is (scale != 1.0), "and a step over it"
+
+
+def test_same_level_looks_for_a_floor_between_over_the_rooms_step() -> None:
+    """A deck 0.45 m over the lower one's place is no floor between at 1.65 (a step is 0.5775 m), is at 1."""
+    for scale, apart in ((1.0, False), (BIG, True)):
+        world = level(scale, decks=((0.45, 0.0, 8.0, 0.0, 8.0),))
+        assert same_level(world, sprite_at(0.0), sprite_at(1.4 * P)) is apart, scale  # (1.4 m: within a 1.5 m body at 1 too)
+
+
+def pond_room(scale: float) -> World:
+    from engine import water
+    from engine.hd2d.river import Pond
+
+    sea = Pond("sea", (160.0, 160.0), 64.0, water.parse_water({"preset": "pond", "shape": "rect", "width": 400, "height": 400,
+                                                              "passable": "wade", "wade_depth": 0.5}))
+    return World(parse_hd2d({**({"body_scale": scale} if scale != 1.0 else {}), "ground": {"from": [0, 0], "to": [320, 320]}}), {}, (sea,))
+
+
+def test_a_pond_sheet_two_metres_over_the_ground_is_water_to_a_tall_body_only() -> None:
+    """The sheet's depth window is the body: 2 m over the floor is too far up to wet a 1.5 m character, not a 2.475 m one."""
+    assert pond_room(1.0).stand(5.0, 5.0, 0.0, 0.3, 0.19) is not None
+    assert pond_room(BIG).stand(5.0, 5.0, 0.0, 0.3, 0.19) is None
+
+
+def test_the_ponds_in_water_test_uses_the_rooms_body() -> None:
+    from engine import surface_fx as fx
+    from engine import water as water_mod
+    from engine.environment import EnvironmentState, RoomEnvironment
+
+    def window(scale: float) -> Any:
+        pond = SimpleNamespace(center_x=320.0, center_y=320.0, mesh_entity_data={"elevation": 2.0 * P}, mesh_behaviours_runtime=[])
+        body = water_mod.Body(pond, water_mod.parse_water({"preset": "puddle", "width": 96, "height": 96, "shape": "rect"}))
+        return SimpleNamespace(hd2d_renderer=SimpleNamespace(), hd2d_world=room(scale),
+                               environment=EnvironmentState(room=RoomEnvironment(water_bodies=[body])))
+
+    assert fx.in_water(window(1.0), 320, 320, 0.0) is False and fx.in_water(window(BIG), 320, 320, 0.0) is True
+
+
+def test_export_says_a_room_whose_character_size_the_game_cant_read() -> None:
+    from engine.tooling.export_bundle import _GameContent
+
+    errors: list[str] = []
+    fake: Any = SimpleNamespace(errors=errors, roots=[], locate=lambda *a, **k: None)
+    scene = {"settings": {"world_width": 640, "world_height": 640, "hd2d": {"body_scale": 9}}}
+    _GameContent.hd2d(fake, scene, "scenes/a.json")
+    assert len(errors) == 1 and "character size" in errors[0] and "body_scale" in errors[0], errors
+    errors.clear()
+    scene["settings"]["hd2d"]["body_scale"] = BIG
+    _GameContent.hd2d(fake, scene, "scenes/a.json")
+    assert errors == []
+
+
+def test_a_melee_line_of_sight_follows_the_rooms_step_and_body() -> None:
+    """A wall box up to 0.5 m is stepped over at 1.65 (not at 1); one from 2 m up is over a 1.5 m head, not a 2.475 m one;
+    a target 0.5 m up on level ground is within a 1.65 step of the line's floor."""
+    low, high = (0.0, 0.5), (2.0, 3.0)
+    for (z0, z1), at_one in ((low, False), (high, True)):
+        for scale, clear in ((1.0, at_one), (BIG, not at_one)):
+            assert wall_room(scale, z0, z1).line_clear((1.0, 5.0, 0.0), (4.0, 5.0, 0.0)) is clear, (z0, scale)
+    assert room(1.0).line_clear((1.0, 5.0, 0.0), (4.0, 5.0, 0.5)) is False
+    assert room(BIG).line_clear((1.0, 5.0, 0.0), (4.0, 5.0, 0.5)) is True
+
+
+def test_a_railing_thinner_than_the_samples_is_met_by_the_line_of_sight_with_the_rooms_sizes() -> None:
+    """A 1 cm railing between two samples of the line: 0.5 m high stops a melee at 1, not at 1.65; 2 to 3 m up the other way."""
+    for (z0, z1), at_one in (((0.0, 0.5), False), ((2.0, 3.0), True)):
+        for scale, clear in ((1.0, at_one), (BIG, not at_one)):
+            assert wall_room(scale, z0, z1, 2.01).line_clear((1.1, 5.0, 0.0), (4.1, 5.0, 0.0)) is clear, (z0, scale)
+
+
+def test_reseat_puts_a_character_a_structure_appeared_over_on_the_nearest_spot_it_fits() -> None:
+    """The base's own rescue (a structure shown over a character), at the rooms size: the deck 2 m up is too low for 2.475 m."""
+    world = level(BIG, decks=DECK)
+    hero = player_at(5.0, 2.0)
+    assert not fits(world, hero)
+    assert world.reseat(hero) is True and fits(world, hero)
+    assert world.reseat(hero) is False, "and settled there"

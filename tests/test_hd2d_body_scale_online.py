@@ -128,9 +128,9 @@ def test_an_objects_own_reach_stays_the_authors_number_in_the_authority(room: Sc
 
 def test_the_client_asks_the_same_reach_for_a_drop(room: SceneRoom) -> None:
     state = {"enemies": [["bandit", 3.0, 0, 500.0, 300.0, 0.0, None]], "drops": ["bandit"]}
-    asks = SimpleNamespace(room=room, drops_at=SceneView.drops_at)
-    assert SceneView.near_drop(asks, 500.0 - 118.0, 300.0, state) is True  # type: ignore[arg-type]
-    assert SceneView.near_drop(asks, 500.0 - 120.0, 300.0, state) is False  # type: ignore[arg-type]
+    asks: Any = SimpleNamespace(room=room, drops_at=SceneView.drops_at)
+    assert SceneView.near_drop(asks, 500.0 - 118.0, 300.0, state) is True
+    assert SceneView.near_drop(asks, 500.0 - 120.0, 300.0, state) is False
 
 
 def test_the_authority_refuses_a_room_whose_size_single_player_plays_as_one(project: Path) -> None:
@@ -163,3 +163,19 @@ def test_the_servers_floor_check_allows_a_step_of_the_rooms_size(room: SceneRoom
     body = Body(ax, ay, 32.0, 32.0, {"id": "p"})
     for elevation_m, expected in ((0.57, True), (0.585, False)):  # a step at 1.65 is 0.5775 m (at 1: 0.35)
         assert floor_under(room, body, "ground", elevation_m * 32.0) is expected, elevation_m
+
+
+def test_the_servers_loot_take_reaches_the_rooms_distance(room: SceneRoom) -> None:
+    from mesh_net.persistence import Progress
+
+    for gap, taken in ((100.0, True), (125.0, False)):  # 118.8 px at 1.65 (72 at 1)
+        notices: list[str] = []
+        enemy = SimpleNamespace(body=SimpleNamespace(center_x=gap, center_y=0.0))
+        inst = SimpleNamespace(id="i", room=SimpleNamespace(
+            world=room.world, enemies={"e": enemy}, players={1: SimpleNamespace(body=SimpleNamespace(center_x=0.0, center_y=0.0))}))
+        progress: Any = SimpleNamespace(
+            characters={7: SimpleNamespace(id="c")}, loot={"i": {("e", "c"): [("coin", 1)]}}, run="r",
+            store=SimpleNamespace(claim=lambda *a: SimpleNamespace(id="c")))
+        world: Any = SimpleNamespace(instances={"x": inst}, _notice=lambda m, what: notices.append(what))
+        Progress._take(progress, world, SimpleNamespace(instance="x", eid=1, pid=7))
+        assert (notices == ["picked_up"]) is taken, gap

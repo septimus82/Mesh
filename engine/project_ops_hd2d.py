@@ -862,8 +862,7 @@ def body_scale_of(scene: Doc) -> Doc:
     """What a room's character size is and comes to: ``{"hd2d": whether it is an HD-2D room, "scale", "error": why a
     value it holds can't be used (it plays as 1), "body_m", "step_m", "wade_m" (what the engine's base 1.5 m, 0.35 m and
     0.5 m become)}"""
-    from engine.hd2d.settings import parse_hd2d  # noqa: PLC0415
-    from engine.hd2d.world import BODY, DEEP, STEP  # noqa: PLC0415
+    from engine.hd2d.settings import BODY, DEEP, STEP, parse_hd2d  # noqa: PLC0415
 
     raw = (scene.get("settings") or {}).get("hd2d")
     if not isinstance(raw, dict):

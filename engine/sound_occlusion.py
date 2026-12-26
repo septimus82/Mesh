@@ -8,7 +8,7 @@ between two. Neither end's own tile counts: a machine set in a wall is heard fro
 crate, a person) are not walls.
 
 **An HD-2D room:** the wall colliders of its structures (``engine.hd2d.world.World.walls``: a model's ``wall``
-nodes, and blocking scatter's) that a person can't see over and that aren't a post: at least ``MIN_HEIGHT`` m tall
+nodes, and blocking scatter's) that a person can't see over and that aren't a post: at least a person's height (World.body) tall
 and ``MIN_SPAN`` m long. The line is drawn in 3D, from the listener's ears (``EAR`` m over their feet) to the
 sound's own height, so a sound up on a plateau is heard over a wall below it, and through a doorway's gap under
 its lintel. A wall either end stands inside doesn't count. Not walls: floors, platforms and their raised ground,
@@ -22,11 +22,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from engine.hd2d.world import scale_of
+from engine.hd2d.world import body_of
 
 EAR = 1.2  # m: a listener's ears over their feet
-MIN_HEIGHT = 1.5  # m: a wall this tall or taller stands in a sound's way (engine.hd2d.world.BODY: a person's height;
-# times the room's ``body_scale``, World.scale)
 MIN_SPAN = 1.0  # m: and this long or longer (a lamp post, an awning's post: not walls)
 PX_PER_M = 32.0
 
@@ -58,7 +56,7 @@ def acoustic_walls(what: tuple[Any, ...] | None) -> list[Any]:
     if what is None or what[0] != "3d":
         return []
     out = []
-    height = MIN_HEIGHT * scale_of(what[1])  # (a person's height in this room: its body_scale)
+    height = body_of(what[1])  # (a person's height in this room: the World's body, rounded as it is; 1.5 without one)
     for wall in what[2]:
         span = (2.0 * max(wall.turned[2], wall.turned[3]) if wall.turned is not None
                 else max(wall.hi[0] - wall.lo[0], wall.hi[1] - wall.lo[1]))

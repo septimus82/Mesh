@@ -661,7 +661,8 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
         else:
             entity_state.apply_entities(controller, pending)
     if from_save:  # (a save: the player may stand where this room's character size no longer lets them; not a door)
-        settle_loaded_player(controller.window.hd2d_world, controller._find_player_sprite())
+        settle_loaded_player(controller.window.hd2d_world, controller._find_player_sprite(),
+                             controller.solid_sprites)
     facing = None if checked is not None else getattr(controller.window.scene_loader, "last_player_facing", None)
     player = controller._find_player_sprite() if facing else None
     if player is not None:  # a loaded save's player faces the way it did (E18: kept in the save's meta)

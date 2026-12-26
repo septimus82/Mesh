@@ -63,6 +63,9 @@ STEP_UP_M = 0.5  # one press of Raise / Lower
 DEFAULT_PITCH, DEFAULT_YAW = 40.0, 0.0
 
 
+_SIZES_READ: dict[tuple[str, int, int], tuple[bool, float]] = {}  # a room file's (path, mtime, size) -> (HD-2D, size)
+
+
 def _row() -> Any:
     return gui.UIBoxLayout(vertical=False, space_between=4)
 
@@ -1411,14 +1414,22 @@ class Hd2dView:
             if key == project.current:
                 continue
             doc = project.scenes.get(key)
-            if doc is None:
+            if doc is None:  # (not open: read once per change of its file, not on every panel rebuild)
+                path = project.root / project.path(key)
                 try:
-                    doc = json.loads((project.root / project.path(key)).read_text(encoding="utf-8"))
+                    stamp = (str(path), path.stat().st_mtime_ns, path.stat().st_size)
+                    if stamp not in _SIZES_READ:
+                        doc = json.loads(path.read_text(encoding="utf-8"))
+                        info = ops.body_scale_of(doc) if isinstance(doc, dict) else {"hd2d": False}
+                        _SIZES_READ[stamp] = (info["hd2d"], info.get("scale", 1.0))
                 except (OSError, ValueError):
                     continue
-            info = ops.body_scale_of(doc) if isinstance(doc, dict) else {"hd2d": False}
-            if info["hd2d"] and abs(info["scale"] - mine) > 1e-9:
-                found.append(f"{label} ({info['scale']:g})")
+                is_hd2d, scale = _SIZES_READ[stamp]
+            else:
+                info = ops.body_scale_of(doc) if isinstance(doc, dict) else {"hd2d": False}
+                is_hd2d, scale = info["hd2d"], info.get("scale", 1.0)
+            if is_hd2d and abs(scale - mine) > 1e-9:
+                found.append(f"{label} ({scale:g})")
         return found
 
     # ------------------------------------------------------------------ depth of field (#460)

@@ -98,25 +98,25 @@ def refresh_structures(window: Any) -> None:
                 world.reseat(sprite)
 
 
-def settle_loaded_player(world: Any, player: Any) -> None:
+def settle_loaded_player(world: Any, player: Any, solids: Any = ()) -> None:
     """A save was loaded (never a door or a respawn: ``engine.scene_lifecycle_controller`` asks for a save slot only)
     into an HD-2D room whose character size is not 1 (``settings.hd2d.body_scale``): a player who doesn't fit where
-    the save left them (a deck now too low over them) is put on the nearest spot they can walk away from
+    the save left them (a deck now too low over them) is put on the nearest spot they could have walked to
     (``World.unstick``), one log line. No such spot: they stay, a warning. A player who fits, or a room at size 1:
     nothing is touched."""
     if world is None or player is None or world.scale == 1.0:
         return
-    from engine.hd2d.world import RESEAT_REACH  # noqa: PLC0415  (built only for HD-2D rooms)
+    from engine.hd2d.world import RESCUE_REACH  # noqa: PLC0415  (built only for HD-2D rooms)
 
     x, y = player.center_x, player.center_y
-    result = world.unstick(player)
+    result = world.unstick(player, solids)
     if result == "moved":
         logger.info("[Mesh][HD-2D] the saved player no longer fits at (%.0f, %.0f) in this room's character size %g: "
                     "moved to (%.0f, %.0f)", x, y, world.scale, player.center_x, player.center_y)
     elif result == "none":
         logger.warning("[Mesh][HD-2D] the saved player doesn't fit at (%.0f, %.0f) in this room's character size %g, "
-                       "and no free spot to walk away from is within %g m: left where they are", x, y, world.scale,
-                       RESEAT_REACH)
+                       "and no free spot they could have walked to is within %g m: left where they are", x, y, world.scale,
+                       RESCUE_REACH)
 
 
 def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:

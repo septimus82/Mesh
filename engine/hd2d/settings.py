@@ -169,6 +169,9 @@ class Hd2dSettings:
     body_scale_error: str | None = None  # why it was set aside (lenient: 1, the reason kept)
 
 
+STEP = 0.35  # m: the highest a character steps up or down without stairs (engine.hd2d.world's base)
+BODY = 1.5  # m: a character's standing height (a 48 px sprite)
+DEEP = BODY / 3  # m: water deeper than a third of a character's height can't be waded (0.5 m) ...
 BODY_SCALE_RANGE = (0.5, 3.0)  # settings.hd2d.body_scale: half to three times the engine's character
 
 
