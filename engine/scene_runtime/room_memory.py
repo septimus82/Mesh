@@ -179,8 +179,6 @@ def forget_gone(controller: Any, entity: dict[str, Any]) -> None:
     own_facts = facts.get(entity_id)
     if not isinstance(own_facts, dict) or not own_facts.keys() - {"DropTable"}:
         return
-    if getattr(controller, "_pending_saved_entities", None) is not None:
-        return  # (a save is loading: the memory is that game's already, the room still the one being left)
     scene = getattr(controller, "loaded_scene_data", None)
     if (any(own is entity for own in (scene.get("entities") if isinstance(scene, dict) else None) or ())
             or any(getattr(sprite, "mesh_id", None) == entity_id for sprite in controller.all_sprites)):

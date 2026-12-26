@@ -99,6 +99,22 @@ def test_a_real_window_that_loses_focus_stops_the_player(village: Any, menu: boo
 
 @pytest.mark.integration
 @real_window
+def test_a_person_clicking_away_leaves_an_ais_tap_done(studio: Any) -> None:
+    """What a tap does, it does as the key goes down: letting go a frame early changes nothing."""
+    studio.play()
+    studio.ai.gameplay_control = True
+    started = studio.ai.debug_act({"action": "interact"})
+    studio.window.dispatch_event("on_update", 1 / 60)
+    assert studio.window.input_controller.manager.get_keys_down()
+    studio.window.dispatch_event("on_deactivate")
+    for _ in range(8):
+        studio.window.dispatch_event("on_update", 1 / 60)
+    assert studio.ai.debug_act_status(started["action_id"])["status"] == "done"
+    studio.stop()
+
+
+@pytest.mark.integration
+@real_window
 @pytest.mark.parametrize("still_held", [True, False], ids=["while it moves", "once its key is up"])
 def test_a_person_clicking_away_ends_an_ais_move_and_it_is_told(studio: Any, still_held: bool) -> None:
     """Found in #1058's review: the move was cut short and reported as done."""

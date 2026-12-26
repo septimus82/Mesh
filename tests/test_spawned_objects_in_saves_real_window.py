@@ -304,6 +304,9 @@ def test_a_new_object_under_the_id_of_one_that_is_gone_starts_as_new(play: Play)
         spawn(entity_id)  # (in the frame the room being left still has: the save's chest is another)
         play.window.on_update(1 / 60)
         assert one(entity_id).looted, (entity_id, "a load on its way")
+        spawn("other")  # (one with that id is there: nothing of it is forgotten)
+        memory = play.window.game_state_controller.get_var("room_memory")
+        assert next(iter(memory.values()))["facts"]["other"] == {"RewardChest": {"looted": True}}
 
 
 def test_a_room_built_again_by_a_tool_keeps_what_its_objects_remember(play: Play) -> None:  # noqa: F811
