@@ -301,7 +301,7 @@ without a line here.
   text). Events `player_defeated` (payload `scene`, `mode`; either mode) and `player_respawned` (`scene`, `spawn`; after
   the room change, player placed). A Continue or New Game during the fade is not a respawn. Limits: single player
   (online rooms never defeat the player); no invulnerability after respawning; a `respawn_room` that isn't there gives
-  the game-over screen.
+  the game-over screen. Esc on that screen opens the pause menu's Settings page alone (going back closes it).
 - **Monster battles** - `MonsterEncounterZone`, `BreedingShrineZone`; battle engine in `engine/monster`.
   [design/monster_battle_core.md](design/monster_battle_core.md)
 - **Items** - `Collectible`, `PickupCollectible`, `InventoryHolder`, `Vendor`, `RewardChest`; inventory and character

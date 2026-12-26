@@ -19,6 +19,7 @@ class GameOverScreen(UIElement):
         super().__init__(window)
         self.visible = False
         self.space_was_down: bool | None = None  # SPACE held at the last frame on this screen (None: not seen yet)
+        self.settings_open = False  # the settings were open over it at the last frame
         self._title = optional_arcade.arcade.Text(
             text="YOU DIED",
             x=window.width / 2,

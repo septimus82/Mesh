@@ -235,3 +235,32 @@ def test_the_answers_never_cover_what_was_said(window: Any, monkeypatch: pytest.
     assert panel[0] < rows[-1][0] and panel[1] < 720
     pitch = {round(a[0] - b[0], 3) for a, b in zip(rows, rows[1:])}
     assert pitch <= {20.0 * text_size}, "the answers' rows are as tall as their text"
+
+
+def test_esc_on_the_game_over_screen_opens_the_pause_menus_settings(window: Any) -> None:
+    from engine.game_runtime.defeat import show_game_over
+
+    keys, menu, settings = optional_arcade.arcade.key, window.pause_menu, window.runtime_settings
+    show_game_over(window)
+    _press(window, keys.ESCAPE)
+    assert (menu.visible, menu.state) == (True, "settings") and not window.settings_overlay.visible
+    volume = settings.music_volume
+    _press(window, keys.LEFT)
+    assert settings.music_volume < volume, "the settings the game keeps"
+    _press(window, keys.DOWN)
+    _press(window, keys.SPACE)
+    assert menu.visible and window.game_over, "SPACE in the menu is not a retry"
+    for leave in ("escape", "back"):
+        if not menu.visible:
+            _press(window, keys.ESCAPE)
+        if leave == "escape":
+            _press(window, keys.ESCAPE)
+        else:
+            _press(window, keys.UP)
+            _press(window, keys.SPACE)  # (on Back, the last row)
+        assert not menu.visible and window.game_over and window.game_over_screen.visible, "back to the game-over screen"
+    _press(window, keys.SPACE)
+    assert not window.game_over, "and SPACE retries there"
+    _press(window, keys.ESCAPE)
+    assert (menu.visible, menu.state) == (True, "main"), "in the game Esc opens the whole menu, as ever"
+    _press(window, keys.ESCAPE)

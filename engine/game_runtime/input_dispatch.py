@@ -163,7 +163,10 @@ def on_key_press(window: "GameWindow", key: int, modifiers: int) -> None:  # noq
         # is open the UI handles Esc above, which backs out and resumes.) An open console, debug palette or capture
         # mode gets its Esc first: the router closes it below, and the next Esc pauses.
         menu = window.pause_menu
-        if menu is not None and not window.game_over:
+        if menu is not None and window.game_over:  # (only its settings: there is no game to resume or save)
+            menu.open_settings()
+            return
+        if menu is not None:
             set_paused(window, menu.toggle(), "Esc pause menu toggle")
             return
         overlay = window.settings_overlay
