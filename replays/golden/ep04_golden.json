@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 50,
+    "event_count": 49,
     "snapshot_count": 25,
     "world_digest_count": 25
   },
-  "expected_event_digest": "f522296274a26f1f81ba25783dd76a336dd82e473dde4ded168186febfa1d602",
-  "expected_final_state_digest": "8d532b87702b12255008d2c968cf0e7becdc7491cf3ea3f821d3b77fc7977456",
-  "expected_world_digest": "0506109be6d0745cc7462dc8c6c10a81f35d032bad6d8b36fa3cf418940f2074",
+  "expected_event_digest": "483a49604bcbb40a34d06f9f1902a0a50073ea5e5e2f6d9e1164025feddc27df",
+  "expected_final_state_digest": "84e0ba15bca09b9a2e98f626ed0064bc65b2e235f2492b5c4c02c05e7a61f818",
+  "expected_world_digest": "aa08537bb0ecf5af0982064a3dabe6dea40299dda4db8d128a38b8ede87a534d",
   "id": "ep04",
   "run_determinism": {
     "digests_match": true,
@@ -21,9 +21,9 @@
       "action_list_started"
     ],
     "events_last": [
+      "ep04_complete",
       "action_list_started",
-      "action_list_completed",
-      "projectile_hit"
+      "action_list_completed"
     ],
     "world_digests_first": [
       "d8b51f0d0746aa8a10c6ccd381002ed49ba022043207bdea80008725dd2c2b71",
@@ -32,8 +32,8 @@
     ],
     "world_digests_last": [
       "7515cd12b7c6a0109493cc06ec8c97228c49061a6e2a0e19c006e3f8fa371a28",
-      "cd471db1ba8130a4229a3e9a91a799cc065c0e837eabfd43d1646b0a615c5f2a",
-      "ad3f6f144a19de289a034cb2870048a2dee58f516feb6814af613e45bce40ca9"
+      "fd7a881e60b2db88e011a333e53409599211f6c4b44f97b28e386f661f99defb",
+      "350526358f1f7c2430afb595b3d954df1e9cbbbfad1df25840e05b36e35a6b3f"
     ]
   },
   "scene": "scenes/episode_04_ep04.json",

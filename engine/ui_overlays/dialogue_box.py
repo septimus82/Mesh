@@ -190,6 +190,11 @@ class DialogueBox(UIElement):
     def blocks_input(self) -> bool:
         return self._visible
 
+    @property
+    def owner(self) -> str | None:
+        """Whose lines it shows (None while closed)."""
+        return self._owner
+
     def is_active_for(self, owner: str) -> bool:
         return self._visible and self._owner == owner
 

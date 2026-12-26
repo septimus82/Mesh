@@ -131,3 +131,52 @@ def test_runtime_stages_skip_frozen_sprites_and_preserve_layer_order() -> None:
         "late:bg:0.5",
         "late:entity:0.5",
     ]
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("stage", ["pre", "update", "move", "late"])
+@pytest.mark.parametrize("who, removes, adds, reached", [
+    ("b", ["b"], [], "abcd"),  # (a coin picked up, an enemy defeated: the next one used to miss this frame, #824)
+    ("d", ["d"], [], "abcd"),
+    ("c", ["d"], [], "abc"),  # (one that is gone is not updated)
+    ("c", ["a"], [], "abcd"),
+    ("c", ["a", "b", "c"], [], "abcd"),
+    ("b", ["b", "c"], [], "abd"),
+    ("b", ["b"], ["x"], "abcdx"),  # (one removed, one added: as many as before)
+    ("d", ["d"], ["x", "y"], "abcdxy"),
+    ("a", [], ["x"], "abcdx"),
+    ("a", ["a", "b", "c", "d"], ["x"], "ax"),
+])
+def test_every_object_gets_its_turn_when_one_is_removed_or_added(
+        stage: str, who: str, removes: list[str], adds: list[str], reached: str) -> None:
+    from engine.optional_arcade import arcade
+
+    sc = _make_controller()
+    sprites = arcade.SpriteList(lazy=True)
+    named: dict[str, Any] = {}
+    calls: list[str] = []
+
+    class Thing(arcade.SpriteSolidColor):
+        def turn(self, *_dt: float) -> None:
+            calls.append(self.mesh_name)
+            if self.mesh_name == who:
+                for name in removes:
+                    named[name].remove_from_sprite_lists()
+                for name in adds:
+                    make(name)
+
+        update = turn
+
+    def make(name: str) -> None:
+        thing = Thing(8, 8)
+        thing.mesh_name = name
+        thing.mesh_behaviours_runtime = [SimpleNamespace(pre_update=thing.turn, update=thing.turn, late_update=thing.turn)]
+        named[name] = thing
+        sprites.append(thing)
+
+    for name in "abcd":
+        make(name)
+    sc.layers = {"entities": sprites}
+    {"pre": sc._pre_update_behaviour_stage, "update": sc._update_behaviour_stage, "move": sc._update_movement_stage,
+     "late": sc._late_update_stage}[stage](0.1)
+    assert "".join(calls) == reached

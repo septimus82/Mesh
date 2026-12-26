@@ -23,13 +23,37 @@ def _layer_update_order(self) -> list[str]:
     return ordered
 
 
+def _each(layer: Sequence[object]) -> Iterable[object]:
+    """Every sprite of ``layer`` in its order, while their updates change it: one added is reached too, one removed is
+    not, and none is passed over for it. (Iterating the list itself passed over the one after a removed one, #824.)"""
+    live = getattr(layer, "sprite_list", layer)
+    before = list(live)
+    at = 0
+    for sprite, now in zip(before, live):  # (nothing removed, nearly every frame: the quick way)
+        if now is not sprite:
+            break
+        at += 1
+        yield sprite
+    done = before[:at]
+    while True:
+        if at and (at > len(live) or live[at - 1] is not done[-1]):  # some went: on after the last one gone through
+            gone_through = set(map(id, done))
+            at = min(at, len(live))
+            while at and id(live[at - 1]) not in gone_through:
+                at -= 1
+        if at >= len(live):
+            return
+        done.append(live[at])
+        at += 1
+        yield done[-1]
+
+
 def _iter_layered_sprites(self) -> Iterable[object]:
     for layer_name in self._layer_update_order():
         layer = self.layers.get(layer_name)
         if layer is None:
             continue
-        for sprite in layer:
-            yield sprite
+        yield from _each(layer)
 
 
 def _deliver_events_to_behaviours(self, events: Sequence[object]) -> None:
@@ -97,12 +121,9 @@ def _update_behaviour_stage(self, delta_time: float) -> None:
 
 
 def _update_movement_stage(self, delta_time: float) -> None:
-    for layer_name in self._layer_update_order():
-        layer = self.layers.get(layer_name)
-        if layer is not None:
-            for sprite in layer:
-                if not getattr(sprite, "frozen", False):
-                    sprite.update()
+    for sprite in self._iter_layered_sprites():
+        if not getattr(sprite, "frozen", False):
+            sprite.update()
 
 
 def _late_update_stage(self, delta_time: float) -> None:
