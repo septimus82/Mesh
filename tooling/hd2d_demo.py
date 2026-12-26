@@ -122,7 +122,7 @@ class HiddenGame:
             kwargs["visible"] = False  # never shown: nothing on the owner's screen, no focus taken
             original(window, *args, **kwargs)
 
-        arcade.Window.__init__ = hidden_init
+        setattr(arcade.Window, "__init__", hidden_init)
         self._cwd = os.getcwd()
         os.chdir(project)
         from engine.config import load_config
@@ -167,7 +167,7 @@ class HiddenGame:
         try:
             self.window.close()
         finally:
-            self.arcade.Window.__init__ = self._original_init
+            setattr(self.arcade.Window, "__init__", self._original_init)
             os.chdir(self._cwd)
 
 
@@ -353,7 +353,9 @@ def bench(project: Path, out: Path, frames: int = 300) -> dict[str, Any]:
             ctx.gc()
         result["structures"] = len(settings.structures)
         result["frames"] = frames
-        result["gl"] = {"renderer": ctx.info.RENDERER, "version": ctx.gl_version}
+        from pyglet.gl import gl_info
+
+        result["gl"] = {"renderer": ctx.info.RENDERER, "version": gl_info.get_version()}
     finally:
         game.close()
     _write(out / "bench.json", result)

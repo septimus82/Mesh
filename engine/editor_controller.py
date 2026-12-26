@@ -842,7 +842,7 @@ class EditorModeController:
 
     # --- Helper Methods for Behaviours ---
 
-    def _get_patrol_behaviour(self, entity: optional_arcade.arcade.Sprite) -> Optional[Any]:
+    def _get_patrol_behaviour(self, entity: Optional[optional_arcade.arcade.Sprite]) -> Optional[Any]:
         return self.shape.get_patrol_behaviour(entity)
 
     def _get_patrol_points(self, patrol_behaviour) -> list:

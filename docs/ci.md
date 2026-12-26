@@ -52,6 +52,12 @@ Renew it with one command, the one on its second line (it needs `python -m pip i
 that runs CI and Extended on the new versions. A change to a range in `pyproject.toml` that the file doesn't fit fails
 `tests/test_ci_tested_versions.py`.
 
+**The type gate needs these versions, locally too.** pyglet 2.1.19 has a slip in its own type hints, so mypy takes
+`pyglet.window.Window`, and `GameWindow` with it, for "anything". A pyglet without the slip (2.1.11, say) lets mypy see the
+window, and `tooling/mypy_gate.py` then reports about 199 more messages, most about attributes set from outside the class.
+None was a bug when they were read (#1062). The pull request that brings such a pyglet into the file has to deal with them;
+the Monday run doesn't run the gate, so it gives no warning.
+
 **New releases.** `.github/workflows/new_releases.yml` runs every Monday without the file, on the newest release of
 everything: the default suite, the creator-workflow acceptance and the installed product, on Linux with 3.11 and on Windows
 with 3.13. Its summary lists what is newer than in the file. A failure is a red run named "New releases of what Mesh

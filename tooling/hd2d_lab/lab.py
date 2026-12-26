@@ -340,7 +340,9 @@ def main(out: Path, ortho: bool = False) -> dict:
     lab.camera.ortho = ortho
     lab.load_structure()
     villager = Character("villager", 1.6, -0.6, 1.0, "down")  # standing on the raised platform (z = 1 m)
-    results: dict = {"gl": {"version": lab.ctx.gl_version, "renderer": lab.ctx.info.RENDERER,
+    from pyglet.gl import gl_info
+
+    results: dict = {"gl": {"version": gl_info.get_version(), "renderer": lab.ctx.info.RENDERER,
                             "max_texture": lab.ctx.info.MAX_TEXTURE_SIZE}, "ortho": ortho}
 
     # Key moments: in front of the outpost, half behind its east corner, fully behind it.

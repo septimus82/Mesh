@@ -5,9 +5,10 @@ for the Vertical Slice Diet V2.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 if TYPE_CHECKING:
+    import engine.optional_arcade as optional_arcade
     from engine.editor_controller import EditorModeController
 
 
@@ -17,14 +18,14 @@ class EditorEntityOpsController:
     def __init__(self, editor: "EditorModeController") -> None:
         self._editor = editor
 
-    def find_entity_by_name(self, name: str) -> Any:
+    def find_entity_by_name(self, name: str) -> Optional[optional_arcade.arcade.Sprite]:
         """Find an entity sprite by its mesh_name attribute."""
         for sprite in self._editor.window.scene_controller.all_sprites:
             if getattr(sprite, "mesh_name", "") == name:
                 return sprite
         return None
 
-    def find_entity_by_id(self, entity_id: str) -> Any:
+    def find_entity_by_id(self, entity_id: str) -> Optional[optional_arcade.arcade.Sprite]:
         """Find an entity sprite by its entity id in mesh_entity_data."""
         for sprite in self._editor.window.scene_controller.all_sprites:
             data = getattr(sprite, "mesh_entity_data", None)
@@ -32,7 +33,7 @@ class EditorEntityOpsController:
                 return sprite
         return None
 
-    def create_entity_internal(self, entity_def: Dict[str, Any]) -> Any:
+    def create_entity_internal(self, entity_def: Dict[str, Any]) -> Optional[optional_arcade.arcade.Sprite]:
         """Create an entity from definition and add to scene."""
         editor = self._editor
         sprite = editor.window.scene_controller.create_sprite(entity_def)

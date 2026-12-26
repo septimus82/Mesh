@@ -340,9 +340,9 @@ class Hd2dView:
                       "flatten": (1.0, 0.55, 0.9, 1.0)}.get(self.brush.stroke["tool"] if self.brush.stroke else self.brush.sculpt["tool"],
                                                             (1.0, 0.85, 0.3, 1.0))
             if self.brush.sculpt["tool"] == "scatter":  # scattering: green adds, amber thins, red removes
-                k = optional_arcade.arcade.key
-                mode = (self.brush.stroke["mode"] if self.brush.stroke else "remove" if self.studio.keys & {k.LSHIFT, k.RSHIFT}
-                        else "thin" if self.studio.keys & {k.LCTRL, k.RCTRL} else "add")
+                key = optional_arcade.arcade.key
+                mode = (self.brush.stroke["mode"] if self.brush.stroke else "remove" if self.studio.keys & {key.LSHIFT, key.RSHIFT}
+                        else "thin" if self.studio.keys & {key.LCTRL, key.RCTRL} else "add")
                 colour = {"add": (0.5, 1.0, 0.5, 1.0), "thin": (1.0, 0.8, 0.35, 1.0), "remove": (1.0, 0.45, 0.4, 1.0)}[mode]
             if self.brush.sculpt["tool"] == "paint":  # painting: the material's own colour, light enough to see on it
                 material = self.brush.stroke["material"] if self.brush.stroke else self.brush.sculpt["material"]

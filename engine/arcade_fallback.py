@@ -406,7 +406,7 @@ def make_soft_square_texture(size: int, color: Tuple[int, int, int], alpha: int,
     return Texture("soft_square", width=size, height=size)
 
 
-def make_circle_texture(size: int, color: Tuple[int, int, int]) -> Texture:
+def make_circle_texture(size: int, color: Tuple[int, int, int], name: str | None = None) -> Texture:
     return Texture("circle", width=size, height=size)
 
 

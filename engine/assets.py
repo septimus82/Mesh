@@ -70,6 +70,15 @@ class AssetManager:
             self._textures[key] = texture
         return texture
 
+    def get_texture_piece(self, path: str, rect: tuple[int, int, int, int]) -> Optional[optional_arcade.arcade.Texture]:
+        """The piece ``rect`` (x, y, width, height, from the top left) of a picture, cut from the whole one kept here, so
+        however many pieces are asked for, the file is read once. None if it can't be read; ValueError for a piece that
+        isn't in the picture. The caller keeps the piece."""
+        whole = self.get_texture(path)
+        if whole is None or whole is self._placeholder:
+            return None
+        return whole.crop(*rect)
+
     def load_sprite_sheet(
         self,
         path: str,
@@ -132,17 +141,7 @@ class AssetManager:
                     ),
                 )
             else:
-                textures = cast(
-                    list[optional_arcade.arcade.Texture],
-                    optional_arcade.arcade.load_spritesheet(
-                        resolved_path,
-                        frame_width,
-                        frame_height,
-                        columns,
-                        count_to_load,
-                        0,  # margin
-                    ),
-                )
+                raise TypeError("load_spritesheet isn't the one Arcade 3 has (without arcade, its stand-in cuts no sheets)")
 
             # Slice the specific range requested
             if start_frame > 0:
@@ -189,7 +188,7 @@ class AssetManager:
 
         logger.info("Creating generated placeholder texture")
         color_module = optional_arcade.arcade.color
-        neutral = getattr(color_module, "LIGHT_GRAY", getattr(color_module, "GRAY", (180, 180, 180)))
+        neutral = getattr(color_module, "LIGHT_GRAY", getattr(color_module, "GRAY", (180, 180, 180, 255)))
         self._placeholder = optional_arcade.arcade.make_soft_square_texture(32, neutral, 255, 255)
         return self._placeholder
 

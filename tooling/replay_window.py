@@ -87,7 +87,7 @@ def open_replay_window() -> GameWindow:
     arcade = optional_arcade.arcade
     shown = arcade.Window.__init__
 
-    def hidden(instance: object, *args: Any, **kwargs: Any) -> None:
+    def hidden(instance: arcade.Window, *args: Any, **kwargs: Any) -> None:
         shown(instance, *args, **{**kwargs, "visible": False})
 
     cfg = EngineConfig(width=320, height=200, title="Replay", vsync=False, start_scene="", world_file=None,

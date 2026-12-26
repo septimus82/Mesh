@@ -196,22 +196,15 @@ class ArcadeSpriteBatcher:
                 path = str(key[1])
                 rect = key[2] if len(key) > 2 else None
                 try:
-                    resolved = str(resolve_path(path))
-                    if rect is not None:
-                        x, y, w, h = rect
-                        texture = optional_arcade.arcade.load_texture(resolved, x, y, w, h)
+                    manager = getattr(self.window, "assets", None)
+                    if manager is not None:
+                        texture = manager.get_texture(path) if rect is None else manager.get_texture_piece(path, rect)
                     else:
-                        manager = getattr(self.window, "assets", None)
-                        if manager is not None:
-                            texture = manager.get_texture(path)
-                        else:
-                            texture = optional_arcade.arcade.load_texture(resolved)
+                        texture = optional_arcade.arcade.load_texture(str(resolve_path(path)))
+                        if rect is not None:
+                            texture = texture.crop(*rect)
                 except Exception:
                     texture = None
-            elif key[0] == "shape" and len(key) >= 3:
-                size = int(key[2])
-                color = key[3] if len(key) > 3 else optional_arcade.arcade.color.WHITE
-                texture = optional_arcade.arcade.make_circle_texture(size, color)
 
         if texture is None:
             texture = optional_arcade.arcade.make_circle_texture(4, optional_arcade.arcade.color.WHITE)

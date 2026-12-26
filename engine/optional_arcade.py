@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import os
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .dpi_bootstrap import apply_pyglet_dpi_scaling, set_process_dpi_unaware
 
@@ -83,8 +83,12 @@ if HAS_ARCADE:
     AbstractAudioPlayer.audio_buffer_length = max(AbstractAudioPlayer.audio_buffer_length, SOUND_BUFFER_SECONDS)
     _match_directsound_volume()
 
-arcade: Any = _arcade
-arcade_gl: Any = _arcade_gl
+if TYPE_CHECKING:  # a type checker sees arcade's own types; at run time it's arcade or the headless shim, as found above
+    import arcade
+    import arcade.gl as arcade_gl
+else:
+    arcade = _arcade
+    arcade_gl = _arcade_gl
 
 
 def has_arcade() -> bool:

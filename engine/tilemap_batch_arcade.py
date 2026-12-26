@@ -80,7 +80,7 @@ class TilemapBatcher:
         chunk_y: int,
         offset: tuple[float, float],
     ) -> Any:
-        sprite_list = optional_arcade.arcade.SpriteList()
+        sprite_list: optional_arcade.arcade.SpriteList[Any] = optional_arcade.arcade.SpriteList()
         if sprites is None:
             return sprite_list
 
