@@ -188,3 +188,21 @@ def test_two_rings_go_on_one_by_one_and_come_off_together(window: Any, monkeypat
         equipment = gs.get_equipment()
         seen.append((equipment["accessory_1"], equipment["accessory_2"]))
     assert seen == [("ring", None), ("ring", "ring"), (None, None), ("ring", None)]
+
+
+def test_the_character_page_shows_the_health_left_as_the_health_bar_does(window: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.ui_overlays import character_panel
+
+    texts: list[str] = []
+    real = character_panel.draw_text_cached
+    monkeypatch.setattr(character_panel, "draw_text_cached", lambda text, *a, **k: (texts.append(text), real(text, *a, **k))[1])
+    health = next(b for b in window.player.mesh_behaviours_runtime if type(b).__name__ == "Health")
+    health.apply_damage(7)
+    assert 0 < health.hp < health.max_hp == 30
+    window.toggle_character_panel()
+    _frame(window)
+    assert f"HP: {int(health.hp)} / 30" in texts and window.player_hud.drawn["hp"][0] == f"{int(health.hp)} / 30"
+    texts.clear()
+    window.player.mesh_behaviours_runtime.remove(health)  # (a player who can't be hurt: only what the stats say)
+    _frame(window)
+    assert "Max HP: 30" in texts

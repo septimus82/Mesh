@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 
+from ..hud_model import build_hud_view_model, find_player
 from ..text_draw import TextCache, draw_text_cached
 from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 
@@ -183,8 +184,9 @@ class CharacterPanel(UIElement):
             cache=self._text_cache,
         )
         content_y -= line_height
+        health = build_hud_view_model(find_player(self.window), (), 0.0).health_state  # (as the health bar shows it)
         draw_text_cached(
-            f"HP: {int(stats.get('max_hp', 0))}",
+            f"HP: {int(health.hp)} / {int(health.max_hp)}" if health.max_hp > 0 else f"Max HP: {int(stats.get('max_hp', 0))}",
             left + padding,
             content_y,
             color=optional_arcade.arcade.color.WHITE,
