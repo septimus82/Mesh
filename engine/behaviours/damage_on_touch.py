@@ -23,7 +23,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     config_fields=[
         {
             "name": "target_name",
-            "description": "Name of the sprite that should receive damage",
+            "description": "Name of the sprite that should receive damage; \"player\" (any case, also the default) means whoever is the player, whatever it is named",
             "type": "string",
             "default": "player",
         },
@@ -57,7 +57,7 @@ class DamageOnTouch(Behaviour):
     """Generic contact-damage behaviour."""
 
     PARAM_DEFS = {
-        "target_name": ParamDef(str, default="player", description="Name of the sprite that should receive damage"),
+        "target_name": ParamDef(str, default="player", description="Name of the sprite that should receive damage; \"player\" (any case, also the default) means whoever is the player, whatever it is named"),
         "damage": ParamDef(float, default=1.0, description="Damage value applied on contact"),
         "cooldown": ParamDef(
             float,
@@ -98,7 +98,7 @@ class DamageOnTouch(Behaviour):
             return
 
         # (the sprite of that exact name, and for "player" in any case also the player by the one-player rule)
-        target = next((t for t in targets_named(self.window, self.target_name) if self._touches(t)), None)
+        target = next((t for t in targets_named(self.window, self.target_name, exclude=self.entity) if self._touches(t)), None)
         if target is None:
             return
 

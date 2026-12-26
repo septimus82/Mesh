@@ -23,7 +23,7 @@ from engine.hd2d.world import same_level
     config_fields=[
         {
             "name": "collect_by_name",
-            "description": "Name of the sprite allowed to pick this up",
+            "description": "Name of the sprite allowed to pick this up; \"player\" (any case, also the default) means whoever is the player, whatever it is named",
             "type": "string",
             "default": "player",
         },
@@ -39,7 +39,7 @@ class Collectible(Behaviour):
     """Generic collectible behaviour."""
 
     PARAM_DEFS = {
-        "collect_by_name": ParamDef(str, default="player", description="Name of the sprite allowed to pick this up"),
+        "collect_by_name": ParamDef(str, default="player", description="Name of the sprite allowed to pick this up; \"player\" (any case, also the default) means whoever is the player, whatever it is named"),
         "auto_remove": ParamDef(bool, default=True, description="Whether to remove the sprite after collection"),
     }
 
@@ -61,7 +61,7 @@ class Collectible(Behaviour):
             return
 
         # (the sprite of that exact name, and for "player" in any case also the player by the one-player rule)
-        collector = next((c for c in targets_named(self.window, self.collect_by_name) if self._touches(c)), None)
+        collector = next((c for c in targets_named(self.window, self.collect_by_name, exclude=self.entity) if self._touches(c)), None)
         if collector is None:
             return
 
