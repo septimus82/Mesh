@@ -1354,7 +1354,11 @@ class InspectorMixin:
                 rows.add(self._label(f"{info.summary}  ({name})", color=C_MUTED, size=9, width=width))
                 self._behaviour_fields(rows, entity, name, width)
         enemy = entity.get("tag") == "enemy"
-        if can_be_enemy(entity, self._player_hits()) and ("Health" in names or enemy):
+        hits, configs = self._player_hits(), entity.get("behaviour_config") or {}
+        warning = None if is_player_payload(entity) else behaviour_guide.cannot_be_hit_back(names, configs, entity.get("tag"), hits)
+        if warning:
+            rows.add(self._label(warning, color=C_WARN, size=9, width=width))
+        if can_be_enemy(entity, hits) and ("Health" in names or enemy or warning):
             rows.add(self._toggle("The player can hit it", enemy, lambda on: self.set_enemy(
                 entity, on, ok=f"The player {'can' if on else 'can no longer'} hit it. What it does itself stays as it is."), width))
             rows.add(self._label("Its tag says so: enemy. The player's attacks look for it." if enemy else

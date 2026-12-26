@@ -184,3 +184,21 @@ def test_a_project_whose_player_hits_people_gets_no_enemies_it_cant_hit(studio: 
     _add(studio, "EnemyAI")
     assert _guide(studio)["tag"] == "npc", "still what this project's player hits"
     assert not any(text.startswith("The player can hit it") for text in _shown(studio))
+
+
+def test_a_warning_for_a_character_that_attacks_the_player_but_cant_be_hit_back(studio: Any) -> None:
+    def warned() -> bool:
+        studio.expanded = None
+        studio._rebuild()
+        return any("can't hit it back" in text for text in _shown(studio))
+
+    studio.select(_guide(studio)["id"])
+    for name in ("Health", "Combat"):
+        _add(studio, name)
+        assert not warned(), "nothing makes it attack yet"
+    _add(studio, "EnemyAI")
+    assert not warned(), "an enemy: the player can hit it"
+    _click(studio, "The player can hit it: On")
+    assert warned()
+    _click(studio, "The player can hit it: Off")
+    assert not warned()
