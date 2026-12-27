@@ -145,6 +145,23 @@ def test_it_never_walks_off_a_ledge_or_into_the_platform_under_its_target(world:
     assert elevation_of(from_below) == 0.0 and feet(from_below)[0] < 19, "stopped by the platform's side"
 
 
+def test_the_last_bit_onto_a_goal_is_never_off_the_floor(world: World) -> None:
+    """The goal lies 0.3 px past the west platform's edge (x 13): near enough to be "there", but nobody can stand on it."""
+    x, y = at(13.01, 14.5)
+    for build in (
+        lambda s, w: FollowBehaviour(s, w, follow_target="mark", follow_speed=20),
+        lambda s, w: PatrolChaseBehaviour(s, w, patrol_points=[{"x": x, "y": y}, {"x": x - 20, "y": y}], patrol_speed=120),
+        lambda s, w: _playing(SequencePlayer(s, w, steps=[{"type": "move_to", "x": x, "y": y, "speed": 20}])),
+    ):
+        it, mark = character(12.9, 14.5, 2.0), character(13.01, 14.5, 2.0, name="mark")
+        behaviour, furthest = build(it, room_of(world, it, mark)), 0.0
+        for _ in range(20):
+            behaviour.update(DT)
+            assert stands(world, it) and feet(it)[0] <= 13.0, type(behaviour).__name__
+            furthest = max(furthest, feet(it)[0])
+        assert furthest >= 12.9, type(behaviour).__name__
+
+
 def test_the_scenes_mover_itself_goes_by_the_floors_and_a_2d_rooms_does_not(world: World) -> None:
     climber = character(10, 3)
     scene = room_of(world, climber).scene_controller
@@ -220,12 +237,23 @@ def attacker(sprite: Any, window: Any, **config: Any) -> PatternAttacker:
 def test_a_pattern_attacker_placed_off_its_floor_is_put_on_it_once_and_fights(world: World, z: float) -> None:
     hero, goblin = character(10, 3, tag="player", name="hero"), character(14, 3, z)
     it = attacker(goblin, room_of(world, hero, goblin))
-    it.update(DT)
-    assert elevation_of(goblin) == z and it.target is None
-    for _ in range(int(SEAT_S / DT) + 3):
+    for _ in range(int(SEAT_S / DT) - 1):
+        it.update(DT)
+        assert elevation_of(goblin) == z and it.target is None
+    for _ in range(4):
         it.update(DT)
     assert elevation_of(goblin) == 0.0 and it.target is hero and stands(world, goblin)
     assert it.home[0] == pytest.approx(14, abs=1.0)
+
+
+def test_a_pattern_attacker_placed_partly_in_a_wall_gets_a_home_it_can_stand_on(world: World) -> None:
+    goblin = character(13.2, 12)  # (its feet box reaches into the west platform's side at x 13)
+    it = attacker(goblin, room_of(world, goblin))
+    assert not stands(world, goblin)
+    for _ in range(60):
+        it.update(DT)
+    assert stands(world, goblin) and it.home == (pytest.approx(feet(goblin)[0]), pytest.approx(feet(goblin)[1]))
+    assert goblin.mesh_velocity_x == goblin.mesh_velocity_y == 0.0, "and doesn't walk back into it"
 
 
 def test_a_pattern_attacker_a_script_carries_through_the_air_is_left_to_it(world: World) -> None:
