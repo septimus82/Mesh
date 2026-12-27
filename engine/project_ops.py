@@ -59,11 +59,11 @@ from engine.project_ops_base import in_room as in_room
 from engine.project_ops_base import make_entity_id as make_entity_id
 from engine.project_ops_base import new_room_player as new_room_player
 from engine.project_ops_base import retired_ids as retired_ids
+from engine.project_ops_base import room_player as room_player
 from engine.project_ops_base import scene_errors as scene_errors
 from engine.project_ops_base import scoped_id as scoped_id
 from engine.project_ops_base import show_when as show_when
 from engine.project_ops_base import slug as slug
-from engine.project_ops_base import room_player as room_player
 from engine.project_ops_base import start_room as start_room
 from engine.project_ops_base import thin_player as thin_player
 from engine.project_ops_base import unique_entity_id as unique_entity_id
