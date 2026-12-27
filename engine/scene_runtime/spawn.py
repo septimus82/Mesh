@@ -114,6 +114,7 @@ def apply_pending_spawn_point(controller: Any) -> None:
         spawn = None
 
     if marker is None and spawn is None:
+        controller.window._consume_next_spawn_point()  # (asked of this room: never another's, entered later)
         controller.window.console_log(f"Spawn point '{spawn_id}' not found in this scene")
         return
 

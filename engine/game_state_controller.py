@@ -712,7 +712,8 @@ def reset_session(window: Any) -> None:
     (``replace_state({})``: flags, counters, values, quests restarted, not over) and none of the last session's
     window state: its ``SessionState`` (shown-once hints and toasts, an older save's load still waiting for its room),
     the events its room queued, a room change it asked for that hasn't run yet, a running cutscene, a scene fade, the
-    "DEMO COMPLETE" banner, a camera shake, keys held down, a monster battle (a ``session_reset_listeners`` entry).
+    "DEMO COMPLETE" banner, a camera's shake and zoom, particles, keys held down, a monster battle (a
+    ``session_reset_listeners`` entry).
     Whatever else runs on past its game is stopped by one more entry in the list below. (The new game's own events, its
     quests starting, are queued by ``replace_state`` and kept.)
 
@@ -740,6 +741,7 @@ def reset_session(window: Any) -> None:
     for owner, method in (("scene_controller", "drop_queued_changes"),
                           ("cutscene_controller", "stop"), ("transition_fade_overlay", "reset"),
                           ("demo_complete_overlay", "hide"), ("camera_controller", "stop_camera_shake"),
+                          ("camera_controller", "reset_zoom"), ("particle_manager", "clear"),
                           ("input", "release_all"), ("player_hud", "clear_toasts")):  # (S4-D3: the last game's toasts)
         call = getattr(getattr(window, owner, None), method, None)
         if callable(call):

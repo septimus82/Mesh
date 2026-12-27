@@ -353,7 +353,8 @@ without a line here.
   them; Studio's inspector has no fields for them yet. **To show a conversation, use `Dialogue`**: it opens when the
   player talks to the object, on an event (`start_event`) or as the room loads (`auto_start`: once no other talk,
   shop or cutscene is on; if another object's talk cuts that one off before an answer, it opens again from its
-  beginning. With `require_flags` it does open in a cutscene, when a `set_flag` step allows it). In a cutscene, give the
+  beginning. With `require_flags` it does open in a cutscene, when a `set_flag` step allows it. A `SequencePlayer`'s
+  scene doesn't hold it back, as the scene may be waiting for that talk: give it a flag of its own). In a cutscene, give the
   `start_dialogue` step its own `lines` and add `wait_dialogue_end`.
 - **Dialogue as events** - `DialogueRunner` steps through a script and emits events (`dialogue_started`,
   `dialogue_node`, `dialogue_choice`, `dialogue_completed`, and those a node names). A cutscene's `start_dialogue` with

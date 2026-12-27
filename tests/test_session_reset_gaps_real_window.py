@@ -206,6 +206,51 @@ def test_an_older_save_whose_room_was_refused_moves_nobody_later(window: Any) ->
     assert _at(window) == authored
 
 
+def test_a_refused_reload_of_this_room_keeps_an_older_save_that_is_on_its_way_behind_a_fade(window: Any) -> None:
+    window.engine_config.scene_fade_enabled = True
+    _older_save(window, _second_room())
+    _frames(window, 2)
+    Path(START).write_text("{", encoding="utf-8")
+    window.scene_controller.request_scene_reload()
+    _frames(window, 60)
+    assert _room(window).endswith(SECOND) and _at(window) == (140.0, 150.0)
+
+
+def test_a_start_spawn_the_start_room_doesnt_have_isnt_another_rooms(window: Any) -> None:
+    """The room left the wish for a spot it doesn't have to the next one: a room with one of that name took the player there."""
+    from engine.game_runtime.scene_flow import new_game
+
+    authored, second = _at(window), _second_room()
+    room = json.loads(Path(second).read_text(encoding="utf-8"))
+    room["entities"].append({"id": "gate", "name": "Gate", "tag": "spawn_point", "spawn_id": "gate", "x": 200, "y": 220})
+    Path(second).write_text(json.dumps(room), encoding="utf-8")
+    window.world_controller._start_spawn = "gate"
+    assert new_game(window).started
+    _frames(window)
+    assert _room(window).endswith(START) and _at(window) == authored and window.get_next_spawn_point() is None
+    window.request_scene_change(second)
+    _frames(window)
+    assert _room(window).endswith(SECOND) and _at(window) == authored
+
+
+@pytest.mark.parametrize("older", [False, True], ids=["slot", "older save"])
+def test_a_save_from_before_the_win_says_it_again_when_the_boss_falls_again(window: Any, older: bool) -> None:
+    from engine.ui_overlays.hud import maybe_enqueue_boss_defeat_toast
+
+    boss, room = {"id": "king", "name": "Slime King", "tags": ["boss"]}, window.scene_controller.current_scene_path
+    assert window.save_manager.save_game("slot_1") is True
+    assert maybe_enqueue_boss_defeat_toast(window, boss, room)
+    window.scene_controller.request_scene_reload()  # (the same game: once is enough)
+    _frames(window)
+    assert not maybe_enqueue_boss_defeat_toast(window, boss, room)
+    if older:
+        _older_save(window, room)
+    else:
+        assert window.save_manager.load_game("slot_1") is True
+    _frames(window)
+    assert maybe_enqueue_boss_defeat_toast(window, boss, room)
+
+
 def test_an_older_save_that_names_its_room_by_the_worlds_key_still_places_the_player(window: Any) -> None:
     key = window.world_controller.get_start_scene_key()
     assert key != window.world_controller.get_scene_path(key)
@@ -227,6 +272,21 @@ def test_a_new_game_begins_without_the_last_ones_banner_or_camera_shake(window: 
     assert not window.demo_complete_overlay.visible
     _frames(window)
     assert (state.trauma, state.duration, state.offset_x, state.offset_y) == (0.0, 0.0, 0.0, 0.0)
+
+
+def test_a_new_game_begins_without_the_last_ones_particles_or_zoom(window: Any) -> None:
+    from engine.game_runtime.scene_flow import new_game
+    from engine.particles import ParticleData
+
+    camera = window.camera_controller
+    camera.configure_from_scene({"camera": {"zoom": {"initial": 2.0}}})  # (a room of the last game)
+    window.particle_manager.system.spawn([ParticleData(x=1.0, y=1.0, vx=0.0, vy=0.0, life=600.0)])
+    _frames(window, 1)
+    assert window.particle_manager.system.particles and camera.zoom_state.current > 1.5
+    assert new_game(window).started
+    _frames(window, 1)
+    assert not window.particle_manager.system.particles
+    assert (camera.zoom_state.current, camera.zoom_state.target) == (1.0, 1.0)
 
 
 def test_new_game_starts_where_the_game_starts_the_worlds_start_spawn_included(window: Any) -> None:

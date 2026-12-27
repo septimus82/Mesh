@@ -1010,7 +1010,8 @@ class Dialogue(Behaviour):
     def _not_its_turn(self) -> bool:
         """A talk that opens by itself waits: for another speaker's lines, and (``auto_start``; one that a game's own code
         set waiting does as before) for an open shop to close and a cutscene to end. One with ``require_flags`` does open
-        in a cutscene: a ``set_flag`` step is how a cutscene lets an object speak."""
+        in a cutscene: a ``set_flag`` step is how a cutscene lets an object speak. A SequencePlayer's scene holds nothing
+        back: its ``wait_for_event`` step may be waiting for this very talk to end, and then neither would go on."""
         if self._box_busy_elsewhere():
             return True
         if not self.auto_start:
