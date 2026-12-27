@@ -494,6 +494,35 @@ def test_set_down_by_a_cutscene_it_drops_and_never_climbs_onto_a_roof_over_it() 
     assert room.settle_here(it) and feet(it) == (6.0, 2.0, 0.0)
 
 
+@pytest.mark.parametrize("who", ["EnemyAI", "PlayerController"])
+@pytest.mark.parametrize(("x", "level"), [(13.1, 0.0), (13.2, 0.0), (13.28, 0.0), (16.0, 0.0), (18.9, 0.0), (12.9, 2.0),
+                                          (19.1, 2.0)])
+def test_set_down_by_a_cutscene_under_a_bridge_it_is_under_it_also_at_its_side(world: World, who: str, x: float,
+                                                                               level: float) -> None:
+    """From the grass (the way under the bridge is x 13 to 19 m, between the two hills): a hand into a hill's side it is put
+    aside down there, not up on the deck; past the side it is on the hill."""
+    it = character(16, 8, tag="player" if who == "PlayerController" else "enemy", behaviour=who)
+    window = room_of(world, it)
+    play(window, MOMENT)
+    window.cutscene_controller.is_running = True
+    _put(it, x, 12)
+    it.mesh_hd2d_carried = True  # (CutsceneController's move_entity)
+    play(window, 1)
+    window.cutscene_controller.is_running = False
+    play(window, 20)
+    assert stands(world, it) and elevation_of(it) == pytest.approx(level) and abs(feet(it)[0] - x) <= 1.0, feet(it)
+
+
+def test_set_down_by_a_cutscene_in_deep_water_under_a_deck_it_stays_in_the_water() -> None:
+    deck = Model(Path("d.glb"), [], [Collider("d", "floor", [((9.0, 16.0, 1.0), (11.0, 16.0, 1.0), (11.0, 22.0, 1.0)),
+                                                              ((9.0, 16.0, 1.0), (11.0, 22.0, 1.0), (9.0, 22.0, 1.0))],
+                                              (9.0, 16.0, 1.0), (11.0, 22.0, 1.0))])
+    crossing = _stream([{"id": "d", "model": "d.glb", "x": 0, "y": 0}], {"d.glb": deck})
+    bed = min(h for h, _s in crossing.heights_at(10.0, 19.0))
+    it = character(10, 19, bed)
+    assert not crossing.settle_here(it) and feet(it) == (10.0, 19.0, pytest.approx(bed))
+
+
 def test_one_whose_floor_a_flag_took_while_it_was_away_is_on_a_floor_when_it_is_back() -> None:
     """(A condition took it out of the room: showing and hiding structures moves only who is there.)"""
     deck = Model(Path("d.glb"), [], [Collider("deck", "floor", [((4.0, 0.0, 1.0), (8.0, 0.0, 1.0), (8.0, 4.0, 1.0)),

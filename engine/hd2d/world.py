@@ -531,9 +531,13 @@ class World:
 
     def settle_here(self, sprite: Any) -> bool:
         """Stand a character on a floor at its very spot, the nearest one that isn't above it, else the nearest above (set
-        down on a terrace it stands on it, not inside). False, and nothing changed, where it fits on none."""
+        down on a terrace it stands on it, not inside). Where the bare spot has a floor at its own height, only that one
+        counts: one set down a hand into a bridge's side is under the bridge, not on it. False, and nothing changed, where
+        it fits on none."""
         box, z = entity_aabb(sprite), elevation_of(sprite)
         x, y, hw, hh = (v / PIXELS_PER_METRE for v in (box.x, box.y, box.w / 2, box.h / 2))
+        if self.stand(x, y, z, 0.0, 0.0, allow=1e9, block=1e9) is not None:
+            return self._settle(sprite, x, y, z, hw, hh)
         return any(self._settle(sprite, x, y, h, hw, hh)
                    for h in sorted({h for h, _s in self.heights_at(x, y)}, key=lambda h: (h > z + self.step, abs(h - z))))
 
