@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+import engine.optional_arcade as optional_arcade
 import engine.ui_overlays.dialogue_box as dialogue_box_module
 from engine.behaviours.dialogue_runner import DialogueRunnerBehaviour
 from engine.input import InputManager
@@ -34,7 +35,9 @@ def _runner(monkeypatch: pytest.MonkeyPatch) -> tuple[DialogueRunnerBehaviour, D
     monkeypatch.setattr(dialogue_box_module.optional_arcade.arcade, "Text", _TextStub)
     box = DialogueBox(SimpleNamespace(width=1280, height=720))
     ui = SimpleNamespace(dialogue_box=box, close_dialogue=lambda owner=None: box.clear(owner=owner))
-    window = SimpleNamespace(ui_controller=ui, input=InputManager(), width=1280, height=720,
+    manager = InputManager()
+    manager.bind("interact", optional_arcade.arcade.key.E)
+    window = SimpleNamespace(ui_controller=ui, input=manager, width=1280, height=720,
                              emit_signal=lambda *a, **k: None)
     runner = DialogueRunnerBehaviour(SimpleNamespace(mesh_name="mentor"), window, script=SCRIPT, show_box=True,
                                      auto_advance=False)
@@ -73,3 +76,90 @@ def test_an_older_save_without_the_lines_loads_as_before(monkeypatch: pytest.Mon
     fresh.restore_state(older)
     fresh.late_update(0.0)
     assert fresh_box.get_current_entry()["text"] == "Choose."
+
+
+def _three_unread(monkeypatch: pytest.MonkeyPatch) -> tuple[DialogueRunnerBehaviour, DialogueBox]:
+    runner, box = _runner(monkeypatch)
+    runner.start()
+    runner.late_update(0.0)
+    assert runner.choose(0)
+    runner._go_to_node("two")
+    runner._go_to_node("three")
+    runner.late_update(0.0)
+    return runner, box
+
+
+def _press_e(runner: DialogueRunnerBehaviour) -> None:
+    manager = runner.window.input
+    manager.press(optional_arcade.arcade.key.E)
+    runner.late_update(0.0)
+    manager.release(optional_arcade.arcade.key.E)
+    manager.update(0.0)
+
+
+@pytest.mark.fast
+def test_the_answer_is_not_applied_twice_after_a_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner, _box = _three_unread(monkeypatch)
+    fresh, box = _runner(monkeypatch)
+    fresh.restore_state(runner.saveable_state())
+    fresh.late_update(0.0)
+    assert fresh._choice_history == runner._choice_history and len(fresh._choice_history) == 1
+    for _ in range(6):
+        _press_e(fresh)
+    assert not box.is_active()
+    assert len(fresh._choice_history) == 1 and fresh.current_node == "three"  # (read on, never answered again)
+
+
+@pytest.mark.fast
+def test_saving_twice_in_a_row_gives_the_same_state_and_loading_it_saves_it_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner, _box = _three_unread(monkeypatch)
+    first = runner.saveable_state()
+    assert runner.saveable_state() == first
+    fresh, _fresh_box = _runner(monkeypatch)
+    fresh.restore_state(first)
+    assert fresh.saveable_state() == first  # (before it shows anything)
+    fresh.late_update(0.0)
+    assert fresh.saveable_state() == first  # (and with the lines on screen)
+
+
+@pytest.mark.fast
+def test_lines_that_were_read_do_not_come_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner, box = _three_unread(monkeypatch)
+    for _ in range(6):
+        _press_e(runner)
+    assert not box.is_active()
+    state = runner.saveable_state()
+    assert "unread" not in state["state"]
+    fresh, fresh_box = _runner(monkeypatch)
+    fresh.restore_state(state)
+    fresh.late_update(0.0)
+    assert not fresh_box.is_active()
+
+
+@pytest.mark.fast
+def test_one_read_halfway_comes_back_with_only_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner, box = _three_unread(monkeypatch)
+    for _ in range(3):  # (the first line is read: a first press may only settle the box's own held key)
+        _press_e(runner)
+        if box.get_current_entry()["text"] == "Second line.":
+            break
+    assert box.get_current_entry()["text"] == "Second line."
+    fresh, fresh_box = _runner(monkeypatch)
+    fresh.restore_state(runner.saveable_state())
+    fresh.late_update(0.0)
+    assert [e["text"] for e in fresh_box.unread_entries(owner=fresh_box.owner or "")] == ["Second line.", "Third line."]
+
+
+@pytest.mark.fast
+def test_a_load_while_the_box_shows_another_speaker_waits_for_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The room it is loaded into may be showing something else: the lines wait their turn, and are not lost."""
+    runner, _box = _three_unread(monkeypatch)
+    state = runner.saveable_state()
+    fresh, box = _runner(monkeypatch)
+    assert box.play([{"text": "Hey, you two!"}], owner="somebody else")
+    fresh.restore_state(state)
+    fresh.late_update(0.0)
+    assert box.get_current_entry()["text"] == "Hey, you two!"  # (not cut off)
+    box.clear(owner="somebody else")
+    fresh.late_update(0.0)
+    assert box.get_current_entry()["text"] == "First line."
