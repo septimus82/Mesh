@@ -147,10 +147,11 @@ def get_menu_legend(input_source: str) -> str:
 
 
 class MainMenuOverlay(SettingsMenu):
+    controls_page: PauseMenu | None = None  # (init_ui_dispatcher sets it: the pause menu, for its Controls page)
+
     def __init__(self, window: "GameWindow") -> None:
         super().__init__(window)
         self.visible = False
-        self.controls_page: PauseMenu | None = None  # (init_ui_dispatcher sets it: the pause menu, for its Controls page)
         self._selection_index = 0
         self.state = "main"  # project_browser, main, settings, controls
         self._settings_index = 0

@@ -157,8 +157,7 @@ class CharacterPanel(UIElement):
         self._title.x = left + padding
         self._title.y = top - 16.0
         self._title.draw()
-        if self._hint.text != (hint := f"Press ESC or {key_text('show_character', 'C')} to close"):
-            self._hint.text = hint
+        self._hint.text = f"Press ESC or {key_text('show_character', 'C')} to close"
         self._hint.x = left + padding
         self._hint.y = bottom + 14.0
         self._hint.draw()

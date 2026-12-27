@@ -281,10 +281,10 @@ def test_every_text_names_the_players_own_key(window: Any, monkeypatch: pytest.M
         "L: Quest Log  B: Inventory  I: Inspector  N: Character  U: Help")
 
     menu.saved_keys.forget()
+    assert str(get_interact_prompt(window)).startswith("E: ")
     _press(window, KEY.H)
     assert "Movement: W A S D" in help_screen._body_text and "Attack: Space" in help_screen._body_text, "as it was"
     _press(window, KEY.H)
-    assert str(get_interact_prompt(window)).startswith("E: ")
 
 
 def test_the_bag_can_be_closed_with_a_key_it_uses_itself(window: Any) -> None:

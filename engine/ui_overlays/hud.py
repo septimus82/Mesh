@@ -563,8 +563,7 @@ class QuestLog(UIElement):
         self._title_text.x = left + pad_x
         self._title_text.y = top - pad_y
         self._title_text.draw()
-        if self._hint_text.text != (hint := f"Press {key_text('show_quests', 'Q')} to close"):
-            self._hint_text.text = hint
+        self._hint_text.text = f"Press {key_text('show_quests', 'Q')} to close"
         self._hint_text.x = left + pad_x
         self._hint_text.y = bottom + (pad_y + 4.0)
         self._hint_text.draw()

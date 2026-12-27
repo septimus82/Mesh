@@ -81,8 +81,9 @@ def test_a_key_is_changed_kept_and_read_at_the_next_start(tmp_path: Path) -> Non
     assert json.loads(path.read_text(encoding="utf-8")) == {
         "keybinds": {"move_up": KEY.I, "interact": KEY.F}, "music_volume": 0.2, "more": [1]}
     assert load_settings(path).keybinds == {"move_up": KEY.I, "interact": KEY.F}, "in the format old games read"
+    input_hints.set_own_keys({})
     again, _saved = _game(path)
-    assert again.get_bindings() == manager.get_bindings()
+    assert again.get_bindings() == manager.get_bindings() and input_hints.key_text("interact", "E") == "F"
 
 
 def test_the_action_that_had_the_key_gets_the_other_one(tmp_path: Path) -> None:
