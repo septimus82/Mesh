@@ -14,6 +14,10 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow
 
 
+HELP_LINE_HEIGHT = 22.0  # (a 13 pt line as drawn: the hint line and each line of the list)
+HELP_LIST_TOP = 26.0 + HELP_LINE_HEIGHT + 4.0  # (below the title, then the hint line's real height)
+
+
 class HelpOverlay(UIElement):
     """Simple overlay that lists controls and common hotkeys."""
 
@@ -81,6 +85,8 @@ class HelpOverlay(UIElement):
 
         width = min(620.0, max(360.0, self.window.width - 120.0))
         height = min(420.0, max(240.0, self.window.height - 160.0))
+        wanted = 20.0 + HELP_LIST_TOP + HELP_LINE_HEIGHT * (self._body_text.count("\n") + 1) + 20.0  # (grows with its text)
+        height = max(height, min(wanted, self.window.height - 20.0))
         left = (self.window.width - width) / 2.0
         right = left + width
         bottom = (self.window.height - height) / 2.0
@@ -136,7 +142,7 @@ class HelpOverlay(UIElement):
         draw_text_cached(
             self._body_text,
             text_left,
-            title_y - 40.0,
+            title_y - HELP_LIST_TOP,
             color=optional_arcade.arcade.color.LIGHT_GRAY,
             font_size=13,
             width=int(width - 80.0),
