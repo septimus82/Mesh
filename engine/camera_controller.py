@@ -504,7 +504,8 @@ class CameraController:
 
         if self.hold is not None:  # (the shake still moves it)
             self.arrival_at = None
-            self._place_camera(self.hold[0] + self.shake_state.offset_x, self.hold[1] + self.shake_state.offset_y)
+            held_x, held_y = self.clamp_camera_to_world(*self.hold, padding=effective_padding)  # (inside the room, as HD-2D)
+            self._place_camera(held_x + self.shake_state.offset_x, held_y + self.shake_state.offset_y)
             return
 
         current_x, current_y = self.get_camera_center()

@@ -80,10 +80,14 @@ def _settled_in_a(arena: Arena) -> None:
     assert _gap(arena) < 1.0 and arena.window.get_camera_center()[0] > 2800  # the camera is where room A's player is
 
 
-def test_a_door_puts_the_camera_on_the_player_in_the_first_frame(arena: Arena) -> None:
+@pytest.mark.parametrize("route", ["request", "door"])
+def test_a_door_puts_the_camera_on_the_player_in_the_first_frame(arena: Arena, route: str) -> None:
     _a, b = _rooms(arena)
     _settled_in_a(arena)
-    arena.window.request_scene_change(str(b))
+    if route == "request":
+        arena.window.request_scene_change(str(b))
+    else:  # (what SceneTransition does)
+        arena.window.queue_scene_change(str(b), spawn_id=None)
     _frame(arena)  # the frame that loads room B: the picture drawn next
     assert arena.controller.current_scene_path.endswith("b.json")
     _in_place(arena)
@@ -112,6 +116,68 @@ def test_a_new_rooms_follow_ignores_the_deadzone_and_max_speed(arena: Arena) -> 
     _in_place(arena)
 
 
+def _far_camera_in_the_room_the_player_is_in(arena: Arena) -> Path:
+    """Room B (the player at its west end), the camera left far east of them: the room one loads again from inside."""
+    _a, b = _rooms(arena)
+    arena.controller.load_scene(b.as_posix())  # (forward slashes: the room asked for again then equals the current one)
+    _frame(arena, 5)
+    arena.window.camera.position = (3000.0, 200.0)
+    return b
+
+
+def test_a_load_of_the_room_one_is_in_puts_the_camera_on_the_player(arena: Arena) -> None:
+    """New Game from the start room, or any request for the room one stands in: not a hot reload."""
+    b = _far_camera_in_the_room_the_player_is_in(arena)
+    arena.window.request_scene_change(b.as_posix())
+    _frame(arena)
+    _in_place(arena)
+
+
+def test_a_save_loaded_in_the_same_room_puts_the_camera_on_the_player(arena: Arena) -> None:
+    b = _far_camera_in_the_room_the_player_is_in(arena)
+    arena.save()
+    arena.window.camera.position = (3000.0, 200.0)
+    assert arena.manager.load_game("slot1")
+    _frame(arena)
+    assert arena.controller.current_scene_path is not None and Path(arena.controller.loaded_scene_file or b).exists()
+    _in_place(arena)
+
+
+def test_a_retry_after_game_over_puts_the_camera_on_the_player(arena: Arena) -> None:
+    from engine.game_runtime import defeat
+
+    _far_camera_in_the_room_the_player_is_in(arena)
+    defeat.retry(arena.window)
+    _frame(arena)
+    _in_place(arena)
+
+
+def test_a_respawn_in_the_room_the_player_fell_in_puts_the_camera_on_the_player(arena: Arena) -> None:
+    from engine.game_runtime import defeat
+
+    _far_camera_in_the_room_the_player_is_in(arena)
+    arena.window.engine_config.defeat_mode = "respawn"
+    assert defeat.player_defeated(arena.window)
+    _frame(arena)
+    _in_place(arena)
+
+
+def test_a_game_that_places_the_camera_itself_before_the_first_picture_is_not_pulled(arena: Arena) -> None:
+    """(What a game does on scene_loaded: the camera set after the room loaded and before it is first drawn.)"""
+    _a, b = _rooms(arena)
+    _settled_in_a(arena)
+    arena.window.request_scene_change(str(b))
+    real = arena.controller.settle_camera
+
+    def after_the_game_moved_it(dt: float) -> None:
+        arena.window.camera.position = (1500.0, 200.0)
+        real(dt)
+
+    arena.controller.settle_camera = after_the_game_moved_it
+    _frame(arena)
+    assert arena.window.get_camera_center() == pytest.approx((1500.0, 200.0))
+
+
 def test_the_follow_inside_a_room_still_glides(arena: Arena) -> None:
     """A teleport within the room keeps today's behaviour: the camera glides, it does not cut."""
     _a, _b = _rooms(arena)
@@ -124,7 +190,7 @@ def test_the_follow_inside_a_room_still_glides(arena: Arena) -> None:
     assert _gap(arena) < 1.0
 
 
-@pytest.mark.parametrize("route", ["immediate", "queued"])
+@pytest.mark.parametrize("route", ["immediate", "queued", "disk"])
 def test_a_hot_reload_keeps_the_camera_where_it_was(arena: Arena, route: str) -> None:
     _a, _b = _rooms(arena)
     _settled_in_a(arena)
@@ -134,6 +200,8 @@ def test_a_hot_reload_keeps_the_camera_where_it_was(arena: Arena, route: str) ->
     assert 300 < _gap(arena) < 2000
     if route == "immediate":
         assert arena.controller.reload_scene()
+    elif route == "disk":
+        assert arena.window.reload_scene_from_disk()
     else:
         arena.window.request_scene_reload()
         _frame(arena)
@@ -246,3 +314,25 @@ def test_a_save_made_in_a_cutscene_loads_with_the_camera_on_the_player(arena: Ar
     _frame(arena)  # (the room loads, the cutscene plays on from its saved step: the wait)
     assert arena.window.cutscene_controller.is_running
     assert _gap(arena) < 1.0, "the camera is stuck where the cutscene had it"
+
+
+def test_a_held_camera_stays_inside_the_room(arena: Arena) -> None:
+    room = _room(arena.root / "c.json", _hero(100), {**ELDER, "x": 20, "y": 30})
+    arena.room = room
+    arena.enter()
+    _frame(arena, 60)
+    cutscenes = _play(arena, {"type": "camera_focus", "entity": "Elder"}, {"type": "wait", "duration": 1.0})
+    _frame(arena, 10)
+    assert cutscenes.is_running
+    assert arena.window.get_camera_center() == pytest.approx((VIEW_W / 2, 100.0)), "shows the void outside the room"
+
+
+def test_a_held_camera_in_a_room_smaller_than_the_view_stays_centred(arena: Arena) -> None:
+    small = {"world_width": 160, "world_height": 120}
+    room = _room(arena.root / "c.json", {**_hero(100), "y": 60}, {**ELDER, "x": 10, "y": 10}, settings=small)
+    arena.room = room
+    arena.enter()
+    _frame(arena, 60)
+    _play(arena, {"type": "camera_focus", "entity": "Elder"}, {"type": "wait", "duration": 1.0})
+    _frame(arena, 10)
+    assert arena.window.get_camera_center() == pytest.approx((80.0, 60.0))

@@ -12,6 +12,8 @@ def update(self, delta_time: float) -> None:
 def settle_camera(self, delta_time: float) -> None:
     """The camera follows (once) in a room that has just loaded, whose behaviours did not run this frame."""
     for sprite in self._iter_layered_sprites():
+        if getattr(sprite, "frozen", False):
+            continue
         for behaviour in getattr(sprite, "mesh_behaviours_runtime", ()):
             settle = getattr(behaviour, "settle_arrival", None)
             if callable(settle):
