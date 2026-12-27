@@ -14,8 +14,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
-from engine.behaviours.base import Behaviour
-from engine.behaviours.registry import register_behaviour
+from engine.behaviours.health import Health
 from engine.prefabs import get_prefab_manager
 from tests._b01_arena import close_window, hp_of, make_window
 from tests._b01_arena import hero as player
@@ -39,20 +38,23 @@ def play(tmp_path: Path) -> Iterator[Play]:
 SHOWN_BY_ON = {"ConditionalActivator": {"require_flags": ["on"]}}
 
 
-@register_behaviour("ShowWhenProbe", description="counts its updates (a test's)", config_fields=[])
-class ShowWhenProbe(Behaviour):
-    def __init__(self, entity: Any, window: Any, **config: Any) -> None:
-        super().__init__(entity, window, **config)
-        self.updates = 0
+def count_thinking(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """Every object whose Health thinks (updates), in order: the test's probe, with no behaviour of its own to register."""
+    thought: list[Any] = []
+    real = Health.update
 
-    def update(self, dt: float) -> None:
-        self.updates += 1
+    def update(self: Any, dt: float) -> None:
+        thought.append(self.entity)
+        real(self, dt)
+
+    monkeypatch.setattr(Health, "update", update)
+    return thought
 
 
 def enemy(eid: str = "wolf", **fields: Any) -> dict[str, Any]:
     """An enemy whose only gate is its Show when, with the probe that says whether it thinks."""
     out = foe(eid, **fields)
-    out["behaviours"] = ["ConditionalActivator", "Health", "ShowWhenProbe"]
+    out["behaviours"] = ["ConditionalActivator", "Health"]
     out["behaviour_config"] = {**out["behaviour_config"], **SHOWN_BY_ON}
     return out
 
@@ -61,21 +63,21 @@ def health(sprite: Any) -> Any:
     return next(b for b in sprite.mesh_behaviours_runtime if type(b).__name__ == "Health")
 
 
-def test_a_hidden_enemy_is_not_in_the_room_and_cannot_think_or_be_hit(play: Play) -> None:
+def test_a_hidden_enemy_is_not_in_the_room_and_cannot_think_or_be_hit(play: Play, monkeypatch: pytest.MonkeyPatch) -> None:
+    thought = count_thinking(monkeypatch)
     play.start(enemy())
     assert play.ids() == [] and play.controller.find_entity("wolf") is None
     play.frame(3)
     play.flag("on")
     wolf = play.by_id("wolf")
-    probe = next(b for b in wolf.mesh_behaviours_runtime if type(b).__name__ == "ShowWhenProbe")
     play.frame(2)
-    assert probe.updates >= 2 and wolf.visible
+    assert thought.count(wolf) >= 2 and wolf.visible
     health(wolf).apply_damage(7)
     play.flag("on", False)
     assert play.ids() == [] and play.window.get_flag("on") is False
-    before = probe.updates
+    before = thought.count(wolf)
     play.frame(3)
-    assert probe.updates == before and not wolf.sprite_lists  # (it doesn't think; nothing holds it in the room)
+    assert thought.count(wolf) == before and not wolf.sprite_lists  # (it doesn't think; nothing holds it in the room)
 
 
 def test_it_comes_back_hurt_and_where_it_was(play: Play) -> None:
