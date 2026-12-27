@@ -1145,6 +1145,8 @@ def carve(terrain: Any, river: River, depths: list[float], mouth: Mouth | None =
         block = (key % stride // _BLOCK, key // stride // _BLOCK)
         if h > high.get(block, -math.inf):
             high[block] = h
+    corner_x = [terrain.corner_xy(i, 0)[0] / PX for i in range(terrain.nx + 1)]
+    corner_y = [terrain.corner_xy(0, j)[1] / PX for j in range(terrain.ny + 1)]
     nearest: dict[int, tuple[float, int, float, float]] = {}  # corner -> (distance m, segment, t, t unclamped)
     for k in range(n - 1):
         (ax, ay), (bx, by) = r.centre[k], r.centre[k + 1]
@@ -1167,13 +1169,16 @@ def carve(terrain: Any, river: River, depths: list[float], mouth: Mouth | None =
         j0 = max(0, math.floor((min(ay, by) - reach - oy) / cell))
         j1 = min(terrain.ny, math.ceil((max(ay, by) + reach - oy) / cell))
         for j in range(j0, j1 + 1):
+            cy = corner_y[j]
+            along_y = (cy - ay) * dy
             for i in range(i0, i1 + 1):
-                cx, cy = (v / PX for v in terrain.corner_xy(i, j))
-                t_raw = ((cx - ax) * dx + (cy - ay) * dy) / length2
+                cx = corner_x[i]
+                t_raw = ((cx - ax) * dx + along_y) / length2
                 tc = min(1.0, max(0.0, t_raw))
                 dist = math.hypot(cx - (ax + dx * tc), cy - (ay + dy * tc))
                 key = i + j * stride
-                if dist < nearest.get(key, (math.inf,))[0]:
+                known = nearest.get(key)
+                if known is None or dist < known[0]:
                     nearest[key] = (dist, k, tc, t_raw)
     changed: set[tuple[int, int]] = set()
     caps = capped(river, mouth)
