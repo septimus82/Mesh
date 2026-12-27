@@ -36,9 +36,11 @@ _BROAD = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
 
 
 def _catches_import_error(handler: ast.ExceptHandler) -> bool:
+    if handler.type is None:  # (a bare except)
+        return True
     kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
-    return any(k is None or (isinstance(k, ast.Name) and k.id in _BROAD)
-               or (isinstance(k, ast.Attribute) and k.attr in _BROAD) for k in kinds)
+    return any((isinstance(k, ast.Name) and k.id in _BROAD) or (isinstance(k, ast.Attribute) and k.attr in _BROAD)
+               for k in kinds)
 
 
 class _Walker:
