@@ -9,11 +9,16 @@ game and prints it as one ``MESH-E2E <json>`` line. Nothing here changes the gam
 
 Self-contained on purpose (no ``tests``/``tooling`` imports): for an exported game this must import only the bundle's
 engine, never this checkout's. The hidden-window helper is loaded from the path it is given.
+
+A MODE ``HOW:play`` is a sitting of tests/test_creator_journeys.py; its play is in tests/_creator_journeys.py, loaded from
+beside this file. HOW is how the person starts it: ``play`` and ``export`` run GAME_FOLDER's ``main.py`` as above, ``edit``
+opens GAME_FOLDER in Mesh Studio (``mesh edit``).
 """
 
 import copy
 import importlib.util
 import json
+import os
 import runpy
 import sys
 import traceback
@@ -24,6 +29,10 @@ MODE, GAME, HIDDEN = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 if MODE.startswith("export"):
     sys.path.insert(0, str(GAME))  # (as ``python <game>/main.py`` does: the game's own folder, so its own engine)
 
+if ":" in MODE:  # (as ``mesh`` and a game's main.py do, before pyglet fixes how the window is scaled)
+    from engine import dpi_bootstrap  # noqa: E402
+
+    (dpi_bootstrap.set_process_dpi_unaware if MODE.startswith("edit:") else dpi_bootstrap.set_game_dpi_mode)()
 import pyglet  # noqa: E402
 
 pyglet.options["audio"] = ("silent",)  # (never a sound: before anything loads pyglet.media)
@@ -43,6 +52,9 @@ def _never_shown(self: Any, *args: Any, **kwargs: Any) -> None:
 
 
 pyglet.window.Window.__init__ = _never_shown  # type: ignore[method-assign]
+from pyglet.media.drivers import get_audio_driver  # noqa: E402
+
+assert "silent" in type(get_audio_driver()).__module__, "the game would be heard"
 
 import engine  # noqa: E402
 import engine.optional_arcade as optional_arcade  # noqa: E402
@@ -564,7 +576,17 @@ PLAYS = {"play": play, "resume": resume, "export_play": export_play, "export_res
          "fresh_health": fresh_health, "battle_hud": battle_hud}
 
 
+if ":" in MODE:  # (a journey: its plays use this driver, whatever name it runs under)
+    sys.modules["tests._e2e_creator_driver"] = sys.modules[__name__]
+    _spec = importlib.util.spec_from_file_location("creator_journeys", Path(__file__).with_name("_creator_journeys.py"))
+    assert _spec is not None and _spec.loader is not None
+    _journeys = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_journeys)
+    PLAYS[MODE] = _journeys.play_of(MODE)
+
+
 def drive(window: Any) -> None:
+    assert not window.visible, "the game would be seen"
     p = Player(window)
     facts["save_dir"] = str(window.save_manager.save_dir)
     menu = getattr(window, "main_menu_overlay", None)
@@ -582,7 +604,13 @@ def drive(window: Any) -> None:
 
 GameWindow.run = drive  # type: ignore[method-assign]
 try:
-    runpy.run_path(str(GAME / "main.py"), run_name="__main__")
+    if MODE.startswith("edit:"):
+        os.chdir(GAME)
+        os.environ["MESH_STUDIO_NO_AI_BRIDGE"] = "1"
+        sys.argv = ["mesh", "edit"]
+        runpy.run_module("mesh_cli", run_name="__main__")
+    else:
+        runpy.run_path(str(GAME / "main.py"), run_name="__main__")
 except SystemExit:
     pass
 print("MESH-E2E " + json.dumps(facts, default=str), flush=True)
