@@ -20,6 +20,7 @@ from engine.behaviours.follow import FollowBehaviour
 from engine.behaviours.follow_path import FollowPathBehaviour
 from engine.behaviours.npc_schedule import NpcSchedule
 from engine.behaviours.patrol_chase import PatrolChaseBehaviour
+from engine.behaviours.pattern_attacker import SEAT_S, PatternAttacker
 from engine.behaviours.ranged_enemy_ai import RangedEnemyAI
 from engine.behaviours.sequence_player import SequencePlayer
 from engine.behaviours.wander import WanderBehaviour
@@ -208,6 +209,48 @@ def test_an_enemy_placed_in_the_air_waits_on_the_ground(world: World, ai: Any) -
     assert feet(goblin) == (28.0, 3.0, 0.0)
 
 
+def attacker(sprite: Any, window: Any, **config: Any) -> PatternAttacker:
+    behaviour = PatternAttacker(sprite, window, **{"aggro_range": 400, "leash_range": 600, "speed": 60, "patterns": [
+        {"name": "cut", "area": {"shape": "circle", "reach": 1.0, "radius": 0.8}}], **config})
+    behaviour._emit = lambda *_a, **_k: None  # type: ignore[method-assign]
+    return behaviour
+
+
+@pytest.mark.parametrize("z", [2.0, -0.6])
+def test_a_pattern_attacker_placed_off_its_floor_is_put_on_it_once_and_fights(world: World, z: float) -> None:
+    hero, goblin = character(10, 3, tag="player", name="hero"), character(14, 3, z)
+    it = attacker(goblin, room_of(world, hero, goblin))
+    it.update(DT)
+    assert elevation_of(goblin) == z and it.target is None
+    for _ in range(int(SEAT_S / DT) + 3):
+        it.update(DT)
+    assert elevation_of(goblin) == 0.0 and it.target is hero and stands(world, goblin)
+    assert it.home[0] == pytest.approx(14, abs=1.0)
+
+
+def test_a_pattern_attacker_a_script_carries_through_the_air_is_left_to_it(world: World) -> None:
+    hero, climber = character(10, 3, tag="player", name="hero"), character(18.2, 15, 0.5)
+    it = attacker(climber, room_of(world, hero, climber))
+    for i in range(60):  # (2 s, four times SEAT_S)
+        climber.mesh_entity_data["elevation"] = (0.5 + i * 0.01) * P
+        x, y = climber.center_x, climber.center_y
+        it.update(DT)
+        assert (climber.center_x, climber.center_y, elevation_of(climber)) == (x, y, pytest.approx(0.5 + i * 0.01))
+
+
+def test_pattern_attackers_move_and_leash_are_as_a_game_calls_them(world: World) -> None:
+    """A game may carry its enemy through ``_move`` and ``_within_leash`` (a pounce): the floors' step, nothing more."""
+    wolf, hanging, twin = character(14, 3), character(14, 5, 1.0), character(14, 3)
+    room = room_of(world, wolf)
+    attacker(wolf, room)._move(8.0, 3.0)
+    world.move(twin, (8.0, 3.0), [])
+    assert feet(wolf) == feet(twin) and feet(wolf)[0] == pytest.approx(14.25)
+    attacker(hanging, room)._move(8.0, 0.0)
+    assert feet(hanging) == (14.0, 5.0, 1.0), "_move never puts it on a floor"
+    it = attacker(character(14, 3), room, leash_range=64)
+    assert it._within_leash((15.9, 3.0)) and not it._within_leash((16.1, 3.0))
+
+
 # ------------------------------------------------------------------ strolls, schedules, jumps
 
 
@@ -258,14 +301,14 @@ def deck_by_a_wall() -> World:
                  {"m.glb": Model(Path("m.glb"), [], colliders)})
 
 
-@pytest.mark.parametrize("who", ["EnemyAI", "FollowTarget"])
+@pytest.mark.parametrize("who", ["EnemyAI", "FollowTarget", "PatternAttacker"])
 def test_an_enemy_or_companion_saved_where_it_is_now_too_low_frees_itself_on_its_own_side_of_the_wall(who: str) -> None:
     """Under a 2 m deck at 1.65 (2.475 m needed). The nearest free ground is over the wall along y 4; the player's own rule
     finds the ground they could have walked to."""
     low = deck_by_a_wall()
     hero, it = character(12, 2, tag="player", name="hero"), character(6, 3.4)
     window = room_of(low, hero, it)
-    behaviour = MOVERS[who](it, window, hero)
+    behaviour = attacker(it, window) if who == "PatternAttacker" else MOVERS[who](it, window, hero)
     assert not stands(low, it)
     for _ in range(30):
         behaviour.update(DT)
