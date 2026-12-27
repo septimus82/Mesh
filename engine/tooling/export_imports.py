@@ -14,7 +14,7 @@ A game whose ``main.py`` says ``import helpers`` runs only if ``helpers.py`` is 
   a ``try`` with no handler for ImportError) of ``main.py`` or of a file such imports reach. Anything else that is not
   found is a printed warning naming file and line, and the export goes on: an import in a ``try`` that allows it,
   an ``if`` (version, platform, developer switches), ``with`` (``contextlib.suppress``), a function, a handler, a file
-  reached only by such an import, or a name that is found as Python in ``assets/`` or ``packs/``
+  reached only by such an import, a name that is found as Python in ``assets/`` or ``packs/``, or in a folder of the project when a file changes ``sys.path``
   (shipped whole). A project file found there is still shipped. Under ``if TYPE_CHECKING`` nothing is followed.
 - ``from package import *`` ships the modules a literal ``__all__`` in the package's ``__init__.py`` names; any other
   ``__all__`` is a warning.
@@ -58,6 +58,7 @@ class _Walker:
         self.warnings: list[str] = []
         self._todo: list[str] = []
         self._names: dict[Path, set[str]] = {}
+        self.path_changed = False  # (a file calls sys.path.* or addsitedir: a name may be found in a folder of the project)
         self._path = [p for p in sys.path if Path(os.path.realpath(p or ".")) != self.real_root]
 
     # ---- the project's files
@@ -123,6 +124,17 @@ class _Walker:
                     return True
         return False
 
+    def _in_folder(self, top: str) -> bool:
+        """Whether the project has a ``top.py`` (or a ``top/`` holding Python) in some folder of its own, which a game
+        that puts that folder on ``sys.path`` finds it in. (An export ships only what ``main.py`` imports from the
+        project's root, and ``assets/`` and ``packs/``, so the export warns of it.)"""
+        for here, dirs, files in os.walk(self.root):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("dist", "saves", "__pycache__")]
+            if f"{top}.py" in files or (top in dirs and any(
+                    n.endswith(".py") for _d, _s, names in os.walk(Path(here) / top) for n in names)):
+                return True
+        return False
+
     def _say(self, into: list[str], text: str) -> None:
         if text not in into:
             into.append(text)
@@ -164,6 +176,9 @@ class _Walker:
                     if self._in_assets(top):  # (shipped with assets/ or packs/: a path the game adds may find it)
                         self._say(self.warnings, f"{said} names a module found only in assets/ or packs/; "
                                   "the export goes on")
+                    elif self.path_changed and self._in_folder(top):  # (a game that adds its own src/ to sys.path)
+                        self._say(self.warnings, f"{said} names a module found in a folder of the project that the game "
+                                  "puts on sys.path, which the export does not ship; the export goes on")
                     else:
                         self._missing(said, "names a module that is neither in the project nor installed", certain)
                 return
@@ -205,6 +220,9 @@ class _Walker:
         except (OSError, SyntaxError, ValueError) as exc:  # (ValueError: a null byte)
             self._missing(rel, f"can't be read as Python: {exc}", certain)
             return
+        self.path_changed = self.path_changed or any(
+            isinstance(n, ast.Call) and (ast.unparse(n.func).startswith("sys.path.") or "addsitedir" in ast.unparse(n.func))
+            for n in ast.walk(tree))
         self._visit(tree.body, rel, rel.split("/")[:-1], certain)
 
     def _visit(self, body: Iterable[ast.AST], rel: str, package: list[str], certain: bool) -> None:

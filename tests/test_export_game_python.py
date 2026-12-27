@@ -126,7 +126,7 @@ def test_a_star_import_ships_the_modules_all_names_and_warns_when_it_is_not_a_li
     ("import helpers", {"helpers.py": "from . import sibling\n"}, "has no parent package"),
     ("import helpers", {"helpers.py": "import deeper_typo\n"}, "helpers.py line 1: `import deeper_typo`"),
     ("import sprites", {"assets/sprites/hero.png": ""}, "`import sprites`"),  # (a folder of pictures isn't a module)
-    ("import os, sys\nsys.path.insert(0, os.path.join('src'))\nimport brain", {"src/brain.py": ""}, "`import brain`"),  # (src/ isn't shipped)
+    ("import brain", {"src/brain.py": ""}, "`import brain`"),  # (a folder nothing puts on sys.path)
     ("import sys\ndef later():\n    sys.path.append('x')\nimport typo_zz", {}, "`import typo_zz`"),  # (a sys.path call changes nothing)
     ("from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    import helpers", {}, "`import helpers`"),  # (it runs)
     ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\nelse:\n    import helpers", {}, "`import helpers`"),
@@ -140,6 +140,8 @@ def test_an_import_that_certainly_runs_and_is_found_nowhere_stops_the_export(
 # Games that export and run without these names: each is a warning that names file and line, never a stop.
 TRY_TOMLLIB = "try:\n    import tomllib\nexcept ImportError:\n    import tomli as tomllib"
 OPTIONAL = [
+    ("own folder on sys.path", "import os, sys\nsys.path.insert(0, os.path.join('src'))\nimport brain", {"src/brain.py": ""},
+     "`import brain` names a module found in a folder of the project that the game puts on sys.path"),
     ("tomllib", TRY_TOMLLIB, {}, "main.py line 6: `import tomli as tomllib`"),
     ("version", "import sys\nif sys.version_info < (3, 11):\n    import tomli", {}, "main.py line 5: `import tomli`"),
     ("platform", "import sys\nif sys.platform == 'darwin':\n    import AppKit", {}, "`import AppKit`"),

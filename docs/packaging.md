@@ -82,8 +82,9 @@ What is on it (that list has the exact files; this one has no counts or sizes, b
   the project; the build prints their names. An import that certainly runs (module level of `main.py` or of a file such
   imports reach) and is found neither in the project nor installed stops the export and is named; one that may not run
   (in a `try` that catches `ImportError`, an `if`, `with contextlib.suppress`, a function, or a name found as Python in
-  `assets/` or `packs/`, which ship whole) is a printed warning and the export goes on. `mods/` is never exported, so importing it at module level
-  stops the export, and so does a game that puts a folder of its own (`src/`) on `sys.path`: its files are not shipped. Names made at run time (`importlib.import_module`) and files a module reads beside itself (a
+  `assets/` or `packs/`, which ship whole, or in a folder of the game that a file puts on `sys.path`) is a printed warning and the export goes on. `mods/` is never exported, so importing it at module level
+  stops the export. A game that puts a folder of its own (`src/`) on `sys.path` gets a warning for a name found there:
+  the export does not ship that folder. Names made at run time (`importlib.import_module`) and files a module reads beside itself (a
   `table.json` next to it) are not followed or shipped;
 - the installed `engine` package as its runtime;
 - the engine's interface text, `share/mesh-engine/locales/*.json` (the installed Mesh's allow-listed copy);
