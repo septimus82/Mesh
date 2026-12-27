@@ -71,11 +71,14 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
                 if str(game.sc.current_scene_path).replace("\\", "/").endswith(game.path(start).replace("\\", "/")):
                     break
                 game.frames(1)
+            hero = game.player()
+            arrived = {"elevation": float(hero.mesh_entity_data.get("elevation", 0.0)),
+                       "floor": getattr(hero, "mesh_hd2d_floor", None)}  # (at once: not put on a floor a moment later)
             game.frames(40)  # (the door must not send them away again)
             hero = game.player()
             report[name] = {"room": str(game.sc.current_scene_path).replace("\\", "/").endswith(game.path(start).replace("\\", "/")),
                             "elevation": float(hero.mesh_entity_data.get("elevation", 0.0)),
-                            "floor": getattr(hero, "mesh_hd2d_floor", None), "arrival": arrival, "door": at}
+                            "floor": getattr(hero, "mesh_hd2d_floor", None), "arrival": arrival, "door": at, "at_once": arrived}
     return report
 
 
@@ -84,4 +87,5 @@ def test_coming_back_through_a_door_on_a_floor_arrives_on_that_floor(run: dict[s
     got = run[name]
     assert got["room"], "back in the room and still there: the door did not fire again"
     assert got["elevation"] == UP and got["floor"] == floor, got
+    assert got["at_once"]["elevation"] == UP, got["at_once"]
     assert got["arrival"] != got["door"], "an arrival spot of its own was found on the floor"
