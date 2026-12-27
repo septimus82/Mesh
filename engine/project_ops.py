@@ -1215,15 +1215,16 @@ def set_shadows(scene: Doc, entity_id: str, *, ground: Any = _UNSET, cast: Any =
     ``height`` (px; None: from the picture), ``strength`` (0-1, how much of a lamp's light it blocks) and
     ``length`` (a multiplier) tune the shadow from lamps. Settings left at their defaults are not stored.
     """
+    from engine.prefabs import with_prefab  # noqa: PLC0415
+
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
     if ground is not _UNSET:
-        from engine.sprite_shadow_model import ground_shadow_default  # noqa: PLC0415
-
         entity.pop("shadow_enabled", None)
-        if ground is not None and bool(ground) != ground_shadow_default(entity):
-            entity["shadow_enabled"] = bool(ground)  # only what differs from the default is stored
-    value = entity.get("cast_shadow")
+        if ground is not None and bool(ground) != has_ground_shadow(with_prefab(entity)):
+            entity["shadow_enabled"] = bool(ground)  # only what differs from what it has without its own value is stored
+    lamp_edit = any(arg is not _UNSET for arg in (cast, height, strength, length))  # (else its template's is not copied in)
+    value = (with_prefab(entity) if lamp_edit else entity).get("cast_shadow")  # (an edit starts from what it has now)
     settings: Doc = dict(value) if isinstance(value, dict) else ({"enabled": value} if isinstance(value, bool) else {})
     if cast is not _UNSET:
         settings["enabled"] = bool(cast)
@@ -1233,7 +1234,7 @@ def set_shadows(scene: Doc, entity_id: str, *, ground: Any = _UNSET, cast: Any =
         settings["strength"] = round(_number(strength, "The strength", 0, 1), 2)
     if length is not _UNSET:
         settings["length"] = round(_number(length, "The length", 0.2, 3), 2)
-    default_cast = casts_shadow({"tag": entity.get("tag")}, out)
+    default_cast = casts_shadow(with_prefab({k: v for k, v in entity.items() if k != "cast_shadow"}), out)
     if settings.get("enabled") == default_cast:
         settings.pop("enabled")
     for key, default in (("height", None), ("strength", 0.85), ("length", 1.0)):
