@@ -233,6 +233,23 @@ def test_a_start_spawn_the_start_room_doesnt_have_isnt_another_rooms(window: Any
     assert _room(window).endswith(SECOND) and _at(window) == authored
 
 
+def test_a_spot_asked_for_waits_through_a_room_without_a_player(window: Any) -> None:
+    """A cutscene's room, say, between a door and the room that has the door's spot."""
+    second = _second_room()
+    room = json.loads(Path(second).read_text(encoding="utf-8"))
+    between = START.replace("start.json", "between.json")
+    Path(between).write_text(json.dumps({**room, "entities": []}), encoding="utf-8")
+    room["entities"].append({"id": "gate", "name": "Gate", "tag": "spawn_point", "spawn_id": "gate", "x": 200, "y": 220})
+    Path(second).write_text(json.dumps(room), encoding="utf-8")
+    window.set_next_spawn_point("gate")
+    window.request_scene_change(between)
+    _frames(window)
+    assert _room(window).endswith("between.json") and window.get_next_spawn_point() == "gate"
+    window.request_scene_change(second)
+    _frames(window)
+    assert _at(window) == (200.0, 220.0) and window.get_next_spawn_point() is None
+
+
 @pytest.mark.parametrize("older", [False, True], ids=["slot", "older save"])
 def test_a_save_from_before_the_win_says_it_again_when_the_boss_falls_again(window: Any, older: bool) -> None:
     from engine.ui_overlays.hud import maybe_enqueue_boss_defeat_toast
