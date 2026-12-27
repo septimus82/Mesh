@@ -3,9 +3,11 @@ height a script gives them while they are hidden is theirs (it is no longer take
 
 from __future__ import annotations
 
+import pytest
+
 from engine.cutscene_controller import CutsceneController
 from engine.hd2d.world import World, elevation_of, place_of
-from tests.test_movers_hd2d import (  # noqa: F401  # (fixtures)
+from tests.test_movers_hd2d import (  # noqa: F401  # (no_2d_walls and world: fixtures)
     DT,
     MOMENT,
     P,
@@ -17,12 +19,10 @@ from tests.test_movers_hd2d import (  # noqa: F401  # (fixtures)
     world,
 )
 
-import pytest
-
 pytestmark = pytest.mark.fast
 
 
-def test_the_cutscene_marks_the_place_not_just_true(world: World) -> None:
+def test_the_cutscene_marks_the_place_not_just_true(world: World) -> None:  # noqa: F811
     hero = character(10, 12, tag="player", name="hero", behaviour="PlayerController")
     window = room_of(world, hero)
     scenes = CutsceneController(window)
@@ -35,7 +35,7 @@ def test_the_cutscene_marks_the_place_not_just_true(world: World) -> None:
     assert hero.mesh_hd2d_carried == place_of(hero)
 
 
-def test_a_height_a_script_gives_a_hidden_player_is_theirs_when_they_are_shown(world: World) -> None:
+def test_a_height_a_script_gives_a_hidden_player_is_theirs_when_they_are_shown(world: World) -> None:  # noqa: F811
     hero = character(10, 12, tag="player", name="hero", behaviour="PlayerController")
     hero.visible = False
     window = room_of(world, hero)
