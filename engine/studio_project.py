@@ -972,7 +972,8 @@ class Project:
         whoever comes back arrives there (None: the usual spot)."""
         before = self._snapshot()
         ids_a, ids_b = ops.shared_player_ids(self._room(key_a)), ops.shared_player_ids(self._room(key_b))
-        with ops.retired_ids(self.ids_seen):  # (Studio's door tool: its doors' ids never given back either)
+        # (Studio's door tool: its doors' ids never given back either; an HD-2D arrival spot looks at this project's models)
+        with ops.retired_ids(self.ids_seen), ops.in_project(self.root):
             a, b = ops.link_rooms(self.scene(key_a), key_a, self.label(key_a), at_a, self.scene(key_b), key_b,
                                   self.label(key_b), at_b, player=self.player, elevation_a=elevation_a,
                                   arrival_a=arrival_a)
