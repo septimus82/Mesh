@@ -8,7 +8,7 @@ from typing import List, Optional
 
 from engine.actions import validate_bound_actions
 from engine.config import load_config
-from engine.content_lock import build_lock, read_lock
+from engine.content_lock import build_lock, compute_content_fingerprint, read_lock
 from engine.content_packs import validate_pack_dependencies
 from engine.paths import get_content_index
 from engine.tooling.preset_policy import build_preset_lint_stage_result
@@ -117,6 +117,15 @@ def run_check(
         if existing_lock.get("overrides") != current_lock.get("overrides"):
              print("[Mesh][Check] Lock mismatch: Overrides differ.")
              mismatch = True
+
+        # 3. The content files (items.json and the rest), as `mesh doctor` compares: the whole lock, but for the
+        # version of Mesh that wrote it (that alone is no change to the content)
+        if not mismatch:
+            existing_lock.pop("engine_version", None)
+            current_lock.pop("engine_version", None)
+            if compute_content_fingerprint(existing_lock) != compute_content_fingerprint(current_lock):
+                print("[Mesh][Check] Lock mismatch: Content files differ.")
+                mismatch = True
 
         if mismatch:
             print("[Mesh][Check] Frozen check FAILED. The content environment does not match content.lock.json.")

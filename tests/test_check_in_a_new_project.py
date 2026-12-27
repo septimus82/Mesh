@@ -1,7 +1,8 @@
-"""G3 items 21 and 22: `mesh check` in a project made by `mesh new`, as a creator runs it (real subprocesses)."""
+"""G3 items 21 to 23: `mesh check` in a project made by `mesh new`, as a creator runs it (real subprocesses)."""
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -39,3 +40,20 @@ def test_check_full_starts_its_own_commands_outside_mesh_folder(game: Path) -> N
     assert "PASSED: doctor --json" in done.stdout and "can't open file" not in done.stdout + done.stderr, done.stdout
     full = _mesh(game, "check", "--full")
     assert "can't open file" not in full.stdout + full.stderr, full.stdout
+
+
+def test_frozen_check_sees_a_changed_items_file_as_doctor_does(game: Path) -> None:  # item 23
+    assert _mesh(game, "lock-packs").returncode == 0
+    right = _mesh(game, "check", "--frozen")
+    assert right.returncode == 0 and "Content lock verified" in right.stdout, right.stdout
+    lock = game / "content.lock.json"  # (another Mesh version wrote it: no change to the content)
+    saved = json.loads(lock.read_text(encoding="utf-8"))
+    saved["engine_version"] = "0.0.0-other"
+    lock.write_text(json.dumps(saved), encoding="utf-8")
+    assert _mesh(game, "check", "--frozen").returncode == 0
+    items = game / "assets" / "data" / "items.json"
+    items.write_text(items.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    doctor = _mesh(game, "doctor")
+    frozen = _mesh(game, "check", "--frozen")
+    assert "content.lock.json is out of date" in doctor.stdout, doctor.stdout
+    assert frozen.returncode == 1 and "Frozen check FAILED" in frozen.stdout, frozen.stdout
