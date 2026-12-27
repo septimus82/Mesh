@@ -1,4 +1,5 @@
 
+import functools
 import os
 import re
 
@@ -36,8 +37,8 @@ def is_file_excluded(rel_path):
 def get_indentation(line):
     return len(line) - len(line.lstrip())
 
-def test_no_arcade_imports():
-    root_dir = os.getcwd()
+@functools.cache  # (tests/test_fast_suite_no_arcade_requirement.py asks for the same answer: one scan, not two)
+def _violations(root_dir):
     violations = []
 
     files_to_scan = []
@@ -99,8 +100,11 @@ def test_no_arcade_imports():
 
                     violations.append(f"{rel_path}:{i+1}: {msg} -> {stripped_line}")
                     break
+    return tuple(violations)
 
-    if violations:
+
+def test_no_arcade_imports():
+    if violations := _violations(os.getcwd()):
         pytest.fail("\n".join(violations))
 
 if __name__ == "__main__":
