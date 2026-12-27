@@ -678,6 +678,8 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
             entity_state.apply_pending_saved_entities(controller, pending)
         else:
             entity_state.apply_entities(controller, pending)
+    if from_save and getattr(controller.window.scene_loader, "last_player_height_lost", False) is True:
+        _stand_on_the_floor(controller)
     if from_save and getattr(controller.window.hd2d_world, "scale", 1.0) != 1.0:  # (a save into a room of another
         # character size: the player may stand where it no longer lets them; not a door. At size 1 and in a room without
         # a World nothing is read or touched: exactly as before)
@@ -715,11 +717,8 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     try:
         from engine.savegame import _apply_pending_savegame_player_pos  # noqa: PLC0415
 
-        if _apply_pending_savegame_player_pos(controller.window):  # (that save knows no height: in HD-2D, the floor there)
-            from engine.scene_runtime.spawn import arrive  # noqa: PLC0415
-
-            placed = controller._find_player_sprite()
-            arrive(controller, placed, {"elevation": (getattr(placed, "mesh_entity_data", None) or {}).get("elevation", 0.0)})
+        if _apply_pending_savegame_player_pos(controller.window):
+            _stand_on_the_floor(controller)
     except Exception:  # noqa: BLE001  # REASON: scene lifecycle controller fallback isolation
         _log_swallow("SCEN-006", "engine/scene_lifecycle_controller.py pass-only blanket swallow")
         pass
@@ -734,6 +733,15 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     emit_gameplay_event(controller.window, "scene_loaded",  # (the room, also after a save load)
                         {"scene": controller.room_path, "entered": controller.room_entered})
     return scene
+
+
+def _stand_on_the_floor(controller: Any) -> None:
+    """The player, placed by a save that knows no height (an older one) or a damaged one: in an HD-2D room, on the floor
+    there nearest the height the room gives them."""
+    from engine.scene_runtime.spawn import arrive  # noqa: PLC0415
+
+    player = controller._find_player_sprite()
+    arrive(controller, player, {"elevation": (getattr(player, "mesh_entity_data", None) or {}).get("elevation", 0.0)})
 
 
 def apply_shadow_look(lighting: Any, settings_block: dict[str, Any], default_softness: str = "sharp") -> None:

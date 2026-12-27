@@ -9,7 +9,7 @@ from typing import Any
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel, sort_diagnostics
 from engine.log_utils import normalize_path, single_line_error
-from engine.persistence_io import migrate_save_payload, read_json, write_json_atomic
+from engine.persistence_io import migrate_save_payload, read_json, without_broken_numbers, write_json_atomic
 from engine.save_runtime.normalize import normalize_save_payload
 from engine.save_runtime.restore_policy import (
     SLOT_POLICY,
@@ -302,7 +302,7 @@ def load_and_validate_payload(
     )
 
     try:
-        raw_payload = _read_payload(path_or_text)
+        raw_payload = without_broken_numbers(_read_payload(path_or_text))
     except Exception as exc:  # noqa: BLE001  # REASON: runtime fallback isolation
         _log_swallow("SRIO-002", "engine/save_runtime/io.py blanket swallow", once=True)
         diagnostics.append(

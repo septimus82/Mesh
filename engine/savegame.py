@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import sys
 from dataclasses import dataclass, field
@@ -12,7 +13,7 @@ from .diagnostics import add_exception as diag_add_exception
 from .diagnostics import error as diag_error
 from .diagnostics import info as diag_info
 from .diagnostics import warn as diag_warn
-from .persistence_io import SAVE_FORMAT_VERSION, read_json, write_json_atomic
+from .persistence_io import SAVE_FORMAT_VERSION, is_number, read_json, write_json_atomic
 from .save_runtime import constants as save_constants
 from .save_runtime import io as save_io
 from .save_runtime import payloads as save_payloads
@@ -144,21 +145,22 @@ class SaveGameV1:
         if not scene_path:
             return None
 
+        # (a place that isn't there, or is NaN or an infinity, is no place: the room's own start then, _place_player)
         player_x = None
         player_y = None
         player = payload.get("player")
         if isinstance(player, dict):
             try:
-                player_x = float(player.get("x", 0.0))
-                player_y = float(player.get("y", 0.0))
-            except (TypeError, ValueError):
+                player_x = float(player.get("x", math.nan))
+                player_y = float(player.get("y", math.nan))
+            except (TypeError, ValueError, OverflowError):
                 player_x = None
                 player_y = None
         if player_x is None or player_y is None:
             try:
-                player_x = float(payload.get("player_x", 0.0))
-                player_y = float(payload.get("player_y", 0.0))
-            except (TypeError, ValueError):
+                player_x = float(payload.get("player_x", math.nan))
+                player_y = float(payload.get("player_y", math.nan))
+            except (TypeError, ValueError, OverflowError):
                 return None
 
         flags_raw = payload.get("flags", {})
@@ -438,14 +440,9 @@ def _apply_pending_savegame_player_pos(window: Any) -> bool:
 
 
 def _place_player(scene: Any, pos: Any) -> bool:
-    if not isinstance(pos, (tuple, list)) or len(pos) != 2:
+    if not isinstance(pos, (tuple, list)) or len(pos) != 2 or not all(map(is_number, pos)):
         return False
-
-    try:
-        x = float(pos[0])
-        y = float(pos[1])
-    except (TypeError, ValueError):
-        return False
+    x, y = float(pos[0]), float(pos[1])
 
     finder = getattr(scene, "_find_player_sprite", None)
     if not callable(finder):

@@ -266,3 +266,26 @@ def test_an_older_save_which_knows_no_height_stands_on_the_floor_where_it_was_ma
             at = _settled(play, 3)[-1]
             assert (at["feet_m"], at["elevation_m"]) == (feet, 2.0), (came_from, at)
             assert play.hold("DOWN", lambda: _where(game.player())["feet_m"][1] <= 11.0), "and walks on from there"
+
+
+@pytest.mark.parametrize("height", [float("nan"), float("inf"), 10**400, None], ids=["nan", "inf", "400 digits", "null"])
+def test_a_slot_whose_height_is_damaged_stands_on_the_floor_where_it_was_made(tmp_path: Path, height: Any) -> None:
+    from tests._real_game import real_game
+
+    project = _project(tmp_path / "game")
+    with real_game(project, tmp_path) as game:
+        play = Play(game)
+        play.arrive((11.0, 12.0), {})
+        game.frames(2)
+        assert _where(game.player())["elevation_m"] == 2.0 and game.window.save_manager.save_game(SLOT)
+        path = Path(game.window.save_manager.get_save_path(SLOT))
+        save = json.loads(path.read_text(encoding="utf-8"))
+        hero = next(e for e in save["entities"] if e.get("id") == game.player().mesh_id)
+        hero["elevation"] = height
+        path.write_text(json.dumps(save), encoding="utf-8")
+        game.enter(play.cottage)
+        assert game.window.save_manager.load_game(SLOT)
+        game.frames(2)
+        at = _settled(play, 3)[-1]
+        assert (at["feet_m"], at["elevation_m"]) == ((11.0, 12.0), 2.0), at
+        assert play.hold("DOWN", lambda: _where(game.player())["feet_m"][1] <= 11.0), "and walks on from there"
