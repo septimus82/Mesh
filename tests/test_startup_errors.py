@@ -103,6 +103,48 @@ def test_a_start_room_that_cant_be_entered_says_so_in_a_box_and_the_game_exits_1
             in _take_log(game.log))
 
 
+@pytest.mark.parametrize("start", ["a project's main.py", "mesh play"])
+def test_a_game_that_fails_before_its_config_is_read_says_so_too(game: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+                                                                 start: str) -> None:
+    """#918: the engine (arcade, pyglet...) can't be loaded: no load_config yet, which used to set up the log and box."""
+    import engine.dpi_bootstrap as dpi
+    from engine.project_scaffold import _MAIN_PY
+    from mesh_cli.main import main as mesh
+
+    monkeypatch.setattr(dpi, "_applied", True)  # (this process's own DPI mode stays as it is)
+    broken = "engine.config" if start == "a project's main.py" else "mesh_cli.legacy.dispatch"
+    monkeypatch.setitem(sys.modules, broken, None)
+    folder = _project(game.root / "My Game").parent
+    monkeypatch.chdir(folder)
+    game.detach()
+    try:
+        if start == "mesh play":
+            mesh(["play"])
+        else:
+            exec(compile(_MAIN_PY, str(folder / "main.py"), "exec"),
+                 {"__name__": "__main__", "__file__": str(folder / "main.py")})
+    except ImportError:  # (the interpreter's part, as below)
+        sys.excepthook(*sys.exc_info())  # type: ignore[arg-type]
+    [(text, title)] = game.shown
+    assert title == "Mesh" and text.startswith("The game couldn't start: ModuleNotFoundError:") and broken in text
+    assert "Traceback (most recent call last)" in _take_log(game.log)
+
+
+def test_other_mesh_commands_and_the_editor_dont_say_a_game_couldnt_start(
+        game: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    import engine.dpi_bootstrap as dpi
+    from mesh_cli.main import main as mesh
+
+    monkeypatch.setattr(dpi, "_applied", True)
+    monkeypatch.setitem(sys.modules, "mesh_cli.legacy.dispatch", None)
+    game.detach()
+    hook = sys.excepthook
+    dpi.set_process_dpi_unaware()  # (what the editor's start calls)
+    with pytest.raises(ImportError):
+        mesh(["doctor"])
+    assert (sys.stdout, sys.stderr, sys.excepthook) == (None, None, hook)
+
+
 def test_a_config_that_cant_be_read_says_so_in_a_box_with_the_traceback_in_the_log(game: SimpleNamespace) -> None:
     from engine.config import load_config
 

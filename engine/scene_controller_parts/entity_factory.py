@@ -114,10 +114,11 @@ def create_sprite(self, entity: dict[str, Any]) -> Any | None:
     spawns one during play puts it in the room with ``add_sprite_to_layer``. It lasts while the player stays in the
     room, through any number of saves and loads there (``sprite.mesh_unsaved = True`` keeps it out of saves); leaving
     the room ends it, and coming back builds the room from its file: remember it in a flag or variable to spawn it
-    again. An ``id`` of its own must not be one the room uses. Give each new object a new one: an object that reuses the
-    id of one that is gone may start with what the room remembers of it, such as a chest already looted."""
+    again. An ``id`` of its own must not be one the room uses (one that is gone included: the room's object is back once
+    the player leaves and returns). Under the id of a spawned object that is gone, it starts as new."""
     import engine.scene_controller_core as scene_controller_module
 
+    room_memory.forget_gone(self, entity)
     if entity.get("prefab_id"):
         entity = scene_controller_module.get_prefab_manager().resolve(entity)
 

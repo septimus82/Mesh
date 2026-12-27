@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import sys
 from dataclasses import dataclass, field
@@ -12,7 +13,7 @@ from .diagnostics import add_exception as diag_add_exception
 from .diagnostics import error as diag_error
 from .diagnostics import info as diag_info
 from .diagnostics import warn as diag_warn
-from .persistence_io import SAVE_FORMAT_VERSION, read_json, write_json_atomic
+from .persistence_io import SAVE_FORMAT_VERSION, is_number, read_json, write_json_atomic
 from .save_runtime import constants as save_constants
 from .save_runtime import io as save_io
 from .save_runtime import payloads as save_payloads
@@ -144,21 +145,22 @@ class SaveGameV1:
         if not scene_path:
             return None
 
+        # (a place that isn't there, or is NaN or an infinity, is no place: the room's own start then, _place_player)
         player_x = None
         player_y = None
         player = payload.get("player")
         if isinstance(player, dict):
             try:
-                player_x = float(player.get("x", 0.0))
-                player_y = float(player.get("y", 0.0))
-            except (TypeError, ValueError):
+                player_x = float(player.get("x", math.nan))
+                player_y = float(player.get("y", math.nan))
+            except (TypeError, ValueError, OverflowError):
                 player_x = None
                 player_y = None
         if player_x is None or player_y is None:
             try:
-                player_x = float(payload.get("player_x", 0.0))
-                player_y = float(payload.get("player_y", 0.0))
-            except (TypeError, ValueError):
+                player_x = float(payload.get("player_x", math.nan))
+                player_y = float(payload.get("player_y", math.nan))
+            except (TypeError, ValueError, OverflowError):
                 return None
 
         flags_raw = payload.get("flags", {})
@@ -415,14 +417,15 @@ def apply_savegame_to_window(window: Any, save: SaveGameV1) -> None:
                 )
                 pass
 
-    # Teleport after scene load (SceneController will consume this if wired).
-    session_state_of(window).older_save = OlderSave(str(save.scene_path), (float(save.player_x), float(save.player_y)))
+    # The room this save asks for places its player (engine.scene_lifecycle_controller), once.
+    pos = (float(save.player_x), float(save.player_y))
+    session_state_of(window).older_save = OlderSave(str(save.scene_path), pos)
 
-    # If already in the desired scene, apply immediately as well.
+    # Already in that room: placed now as well (it is built again next; if that is refused, it runs on).
     scene = getattr(window, "scene_controller", None)
     current_scene = getattr(scene, "current_scene_path", None)
     if str(current_scene or "").strip() == str(save.scene_path):
-        _apply_pending_savegame_player_pos(window)
+        _place_player(scene, pos)
 
     requester = getattr(window, "request_scene_change", None)
     if callable(requester):
@@ -430,19 +433,18 @@ def apply_savegame_to_window(window: Any, save: SaveGameV1) -> None:
 
 
 def _apply_pending_savegame_player_pos(window: Any) -> bool:
+    """The room an older save asked for is built: its player where that save has them. Read once, player or not."""
     session = session_state_of(window)
-    pos = session.older_save.player_pos
-    if not isinstance(pos, (tuple, list)) or len(pos) != 2:
-        return False
+    pos, session.older_save = session.older_save.player_pos, OlderSave()
+    return _place_player(getattr(window, "scene_controller", None), pos)
 
-    try:
-        x = float(pos[0])
-        y = float(pos[1])
-    except (TypeError, ValueError):
-        return False
 
-    scene = getattr(window, "scene_controller", None)
-    finder = getattr(scene, "_find_player_sprite", None) if scene is not None else None
+def _place_player(scene: Any, pos: Any) -> bool:
+    if not isinstance(pos, (tuple, list)) or len(pos) != 2 or not all(map(is_number, pos)):
+        return False
+    x, y = float(pos[0]), float(pos[1])
+
+    finder = getattr(scene, "_find_player_sprite", None)
     if not callable(finder):
         return False
     try:
@@ -456,19 +458,13 @@ def _apply_pending_savegame_player_pos(window: Any) -> bool:
     # Cast needed: finder callable returns untyped object
     # Type is optional_arcade.arcade.Sprite at runtime but using Any to avoid import
     sprite = cast(Any, player_sprite)
-    try:
-        sprite.center_x = float(x)
-        sprite.center_y = float(y)
-    except Exception:  # noqa: BLE001  # REASON: savegame resilience fallback
-        _log_swallow("SAVE-009", "player_sprite position set", once=True)
-        return False
+    sprite.center_x, sprite.center_y = x, y
 
     entity_data = getattr(sprite, "mesh_entity_data", None)
     if isinstance(entity_data, dict):
         entity_data["x"] = float(x)
         entity_data["y"] = float(y)
 
-    session.older_save = OlderSave()
     return True
 
 

@@ -332,8 +332,8 @@ def _dispatch_table() -> dict[str, Handler]:
 
     def _rules(c, _a):
         c.log("collision_rules:")
-        for pair, value in sorted(c.window.collision_rules.items(), key=lambda item: str(item[0])):
-            c.log(f"  {pair}: {value}")
+        for (a, b), meet in sorted(c.window.scene_controller.collision_rules.items(), key=lambda item: str(item[0])):
+            c.log(f"  {a or 'untagged'}:{b or 'untagged'} = {'meet' if meet else 'pass through'}")
         return True
 
     add("rules", _rules)

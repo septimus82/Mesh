@@ -371,3 +371,42 @@ def test_a_talk_cut_off_by_another_speaker_opens_again_in_the_game_and_after_a_s
     finally:
         slots.close()
         close_replay_window(window)
+
+
+def test_a_talk_that_opens_by_itself_waits_for_the_games_shop_and_cutscenes(tmp_path: Path) -> None:
+    """With the game's own shop panel and cutscenes: it was drawn over an open shop, and in a cutscene's first pause (the
+    cutscene's line then took the box, and the talk was gone)."""
+    import json
+    from types import SimpleNamespace
+
+    from tooling.replay_window import close_replay_window, open_replay_window
+
+    room = tmp_path / "greeting.json"
+    room.write_text(json.dumps({"name": "Greeting", "entities": [
+        {"id": "elder", "name": "Elder", "x": 100.0, "y": 100.0, "sprite": "assets/placeholder.png", "behaviours": ["Dialogue"],
+         "behaviour_config": {"Dialogue": {"auto_start": True, "dialogue_lines": ["Welcome."]}}}]}), encoding="utf-8")
+    window = open_replay_window()
+
+    def after(frames: int) -> object:
+        for _ in range(frames):
+            window.on_update(0.1)
+        return (window.ui_controller.dialogue_box.get_current_entry() or {}).get("text")
+
+    try:
+        window.load_scene(str(room))
+        window.ui_controller.open_shop(SimpleNamespace(), [])
+        assert after(5) is None
+        window.ui_controller.close_shop()
+        assert after(2) == "Welcome."
+
+        window.load_scene(str(room))
+        window.cutscene_controller.register_cutscenes([{"id": "intro", "steps": [
+            {"type": "wait", "duration": 0.5}, {"type": "start_dialogue", "text": "A long time ago..."},
+            {"type": "wait", "duration": 0.5}]}])
+        assert window.cutscene_controller.play_cutscene("intro")
+        assert after(3) is None
+        assert after(5) == "A long time ago..."
+        window.ui_controller.close_dialogue(owner="cutscene")
+        assert after(10) == "Welcome." and not window.cutscene_controller.is_running
+    finally:
+        close_replay_window(window)

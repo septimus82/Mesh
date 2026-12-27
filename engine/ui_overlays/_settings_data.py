@@ -23,15 +23,20 @@ _WINDOW_ROWS = ("window_mode", "window_size")
 TEXT_SCALES = (0.75, 1.0, 1.25, 1.5, 2.0)
 
 
-def settings_rows(window: Any) -> tuple[tuple[str, str, str], ...]:
-    """The rows this window's menu shows: the window rows only in a game's own window (``player_window``), and no
-    Text Size in Mesh Studio or its play-tests (Studio's text is its own)."""
+CONTROLS_ROW = ("controls", "Controls", "action")
+
+
+def settings_rows(window: Any, *, controls: bool = False) -> tuple[tuple[str, str, str], ...]:
+    """The rows this window's menu shows: the window rows only in a game's own window (``player_window``), no
+    Text Size in Mesh Studio or its play-tests (Studio's text is its own), and Controls above Back where there are keys
+    to change (``controls``)."""
     from ..window_settings import is_game_window, is_studio  # noqa: PLC0415
 
     hidden: set[str] = set() if is_game_window(window) else set(_WINDOW_ROWS)
     if is_studio(window):
         hidden.add("text_scale")
-    return tuple(row for row in SETTINGS_ROWS if row[0] not in hidden)
+    rows = tuple(row for row in SETTINGS_ROWS if row[0] not in hidden)
+    return (*rows[:-1], CONTROLS_ROW, rows[-1]) if controls else rows
 
 
 def _choices(window: Any, key: str) -> list[tuple[Any, str]]:

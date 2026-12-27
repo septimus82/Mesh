@@ -7,6 +7,7 @@ Real hidden windows, GL-gated (MESH_GL_SMOKE=1, the gpu lane), as tests/test_ses
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -156,3 +157,170 @@ def test_an_older_saves_position_is_used_once_and_not_in_the_next_rooms(window: 
         window.queue_scene_change(room)
         _frames(window)
         assert _room(window).endswith(room) and player() == authored
+
+
+def _at(window: Any) -> tuple[float, float]:
+    sprite = window.scene_controller._find_player_sprite()
+    return sprite.center_x, sprite.center_y
+
+
+def _older_save(window: Any, room: str) -> None:
+    from engine.savegame import SaveGameV1, apply_savegame_to_window
+
+    apply_savegame_to_window(window, SaveGameV1(scene_path=room, player_x=140.0, player_y=150.0, flags={}))
+
+
+@pytest.mark.parametrize("fade", [False, True])
+def test_an_older_save_of_the_room_the_player_is_in_puts_them_where_it_was_made(window: Any, fade: bool) -> None:
+    window.engine_config.scene_fade_enabled = fade
+    before = window.scene_controller._find_player_sprite()
+    _older_save(window, window.scene_controller.current_scene_path)
+    _frames(window, 60)
+    assert window.scene_controller._find_player_sprite() is not before  # (the room was built again)
+    assert _at(window) == (140.0, 150.0)
+
+
+@pytest.mark.parametrize("fade", [False, True])
+def test_an_older_save_overtaken_by_another_room_change_moves_nobody_there(window: Any, fade: bool) -> None:
+    window.engine_config.scene_fade_enabled = fade
+    authored, second = _at(window), _second_room()
+    _older_save(window, second)
+    window.request_scene_change(START)
+    _frames(window, 60)
+    assert _room(window).endswith(START) and _at(window) == authored
+    window.queue_scene_change(second)  # (nor does it wait for the room it was for)
+    _frames(window, 60)
+    assert _room(window).endswith(SECOND) and _at(window) == authored
+
+
+def test_an_older_save_whose_room_was_refused_moves_nobody_later(window: Any) -> None:
+    """The room file broke since: the room that is running runs on, the player where the save was made (as before)."""
+    authored, good = _at(window), Path(START).read_text(encoding="utf-8")
+    _older_save(window, window.scene_controller.current_scene_path)
+    Path(START).write_text("{", encoding="utf-8")
+    _frames(window)
+    assert _at(window) == (140.0, 150.0)
+    Path(START).write_text(good, encoding="utf-8")
+    window.queue_scene_change(START)
+    _frames(window)
+    assert _at(window) == authored
+
+
+def test_a_refused_reload_of_this_room_keeps_an_older_save_that_is_on_its_way_behind_a_fade(window: Any) -> None:
+    window.engine_config.scene_fade_enabled = True
+    _older_save(window, _second_room())
+    _frames(window, 2)
+    Path(START).write_text("{", encoding="utf-8")
+    window.scene_controller.request_scene_reload()
+    _frames(window, 60)
+    assert _room(window).endswith(SECOND) and _at(window) == (140.0, 150.0)
+
+
+def test_a_start_spawn_the_start_room_doesnt_have_isnt_another_rooms(window: Any) -> None:
+    """The room left the wish for a spot it doesn't have to the next one: a room with one of that name took the player there."""
+    from engine.game_runtime.scene_flow import new_game
+
+    authored, second = _at(window), _second_room()
+    room = json.loads(Path(second).read_text(encoding="utf-8"))
+    room["entities"].append({"id": "gate", "name": "Gate", "tag": "spawn_point", "spawn_id": "gate", "x": 200, "y": 220})
+    Path(second).write_text(json.dumps(room), encoding="utf-8")
+    window.world_controller._start_spawn = "gate"
+    assert new_game(window).started
+    _frames(window)
+    assert _room(window).endswith(START) and _at(window) == authored and window.get_next_spawn_point() is None
+    window.request_scene_change(second)
+    _frames(window)
+    assert _room(window).endswith(SECOND) and _at(window) == authored
+
+
+def test_a_spot_asked_for_waits_through_a_room_without_a_player(window: Any) -> None:
+    """A cutscene's room, say, between a door and the room that has the door's spot."""
+    second = _second_room()
+    room = json.loads(Path(second).read_text(encoding="utf-8"))
+    between = START.replace("start.json", "between.json")
+    Path(between).write_text(json.dumps({**room, "entities": []}), encoding="utf-8")
+    room["entities"].append({"id": "gate", "name": "Gate", "tag": "spawn_point", "spawn_id": "gate", "x": 200, "y": 220})
+    Path(second).write_text(json.dumps(room), encoding="utf-8")
+    window.set_next_spawn_point("gate")
+    window.request_scene_change(between)
+    _frames(window)
+    assert _room(window).endswith("between.json") and window.get_next_spawn_point() == "gate"
+    window.request_scene_change(second)
+    _frames(window)
+    assert _at(window) == (200.0, 220.0) and window.get_next_spawn_point() is None
+
+
+@pytest.mark.parametrize("older", [False, True], ids=["slot", "older save"])
+def test_a_save_from_before_the_win_says_it_again_when_the_boss_falls_again(window: Any, older: bool) -> None:
+    from engine.ui_overlays.hud import maybe_enqueue_boss_defeat_toast
+
+    boss, room = {"id": "king", "name": "Slime King", "tags": ["boss"]}, window.scene_controller.current_scene_path
+    assert window.save_manager.save_game("slot_1") is True
+    assert maybe_enqueue_boss_defeat_toast(window, boss, room)
+    window.scene_controller.request_scene_reload()  # (the same game: once is enough)
+    _frames(window)
+    assert not maybe_enqueue_boss_defeat_toast(window, boss, room)
+    if older:
+        _older_save(window, room)
+    else:
+        assert window.save_manager.load_game("slot_1") is True
+    _frames(window)
+    assert maybe_enqueue_boss_defeat_toast(window, boss, room)
+
+
+def test_an_older_save_that_names_its_room_by_the_worlds_key_still_places_the_player(window: Any) -> None:
+    key = window.world_controller.get_start_scene_key()
+    assert key != window.world_controller.get_scene_path(key)
+    _older_save(window, key)
+    _frames(window)
+    assert _at(window) == (140.0, 150.0)
+
+
+def test_a_new_game_begins_without_the_last_ones_banner_or_camera_shake(window: Any) -> None:
+    from engine.game_runtime.scene_flow import new_game
+
+    window.demo_complete_overlay.show()
+    window.start_camera_shake(duration=5.0, amplitude=10.0)
+    window.camera_controller.add_camera_trauma(1.0)
+    _frames(window)
+    state = window.camera_controller.shake_state
+    assert window.demo_complete_overlay.visible and state.trauma > 0.0 and (state.offset_x, state.offset_y) != (0.0, 0.0)
+    assert new_game(window).started
+    assert not window.demo_complete_overlay.visible
+    _frames(window)
+    assert (state.trauma, state.duration, state.offset_x, state.offset_y) == (0.0, 0.0, 0.0, 0.0)
+
+
+def test_a_new_game_begins_without_the_last_ones_particles_or_zoom(window: Any) -> None:
+    from engine.game_runtime.scene_flow import new_game
+    from engine.particles import ParticleData
+
+    camera = window.camera_controller
+    camera.configure_from_scene({"camera": {"zoom": {"initial": 2.0}}})  # (a room of the last game)
+    window.particle_manager.system.spawn([ParticleData(x=1.0, y=1.0, vx=0.0, vy=0.0, life=600.0)])
+    _frames(window, 1)
+    assert window.particle_manager.system.particles and camera.zoom_state.current > 1.5
+    assert new_game(window).started
+    _frames(window, 1)
+    assert not window.particle_manager.system.particles
+    assert (camera.zoom_state.current, camera.zoom_state.target) == (1.0, 1.0)
+
+
+def test_new_game_starts_where_the_game_starts_the_worlds_start_spawn_included(window: Any) -> None:
+    """#812: the menus' New Game took the world's room, but neither its spawn nor its name for the room."""
+    from engine.game_runtime.scene_flow import new_game, start_game
+
+    room = json.loads(Path(START).read_text(encoding="utf-8"))
+    room["entities"].append({"id": "gate", "name": "Gate", "tag": "spawn_point", "spawn_id": "gate", "x": 200, "y": 220})
+    Path(START).write_text(json.dumps(room), encoding="utf-8")
+    world, state = window.world_controller, window.game_state_controller
+    world._start_spawn = "gate"
+    named = {"world_id": world.id, "world_scene_key": world.get_start_scene_key()}
+    window.on_update(1 / 60)
+    for begin in (lambda: start_game(window, window.engine_config), lambda: new_game(window)):
+        state.replace_state({})
+        window.scene_controller._find_player_sprite().center_x = 64.0
+        begin()
+        _frames(window)
+        assert _room(window).endswith(START) and _at(window) == (200.0, 220.0)
+        assert {name: state.get_var(name) for name in named} == named

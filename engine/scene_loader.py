@@ -20,6 +20,7 @@ from .diagnostics import error as diag_error
 from .diagnostics import warn as diag_warn
 from .migrations import migrate_payload
 from .paths import resolve_path
+from .persistence_io import without_broken_numbers
 from .player_identity import primary_player_payload
 from .prefabs import get_prefab_manager
 from .schema_validation import not_in_the_format, validate
@@ -169,6 +170,7 @@ class SceneLoader:
         self.last_saved_from: str | None = None  # the room the last loaded save slot was made in
         self.last_room_idless: dict[tuple[Any, Any], int] | None = None
         self.last_player_facing: str | None = None  # the way the last loaded save slot's player faced (E18)
+        self.last_player_height_lost = False  # the last loaded save slot's player had a damaged height
         self._last_as_read: tuple[Any, Dict[str, Any] | None, Dict[str, Any] | None] | None = None  # (take_as_read)
 
     def apply_scene_defaults(self, raw_scene: Dict[str, Any]) -> Dict[str, Any]:
@@ -203,14 +205,22 @@ class SceneLoader:
         saved_from: str | None = None  # the room a save slot was made in
         self.last_room_idless = None  # (B-09) set below for a save slot: its room's id-less objects, by name and prefab
         self.last_player_facing = None  # (E18) set below for a save slot that recorded it (in its meta)
+        self.last_player_height_lost = False
         if isinstance(raw_scene, dict) and "save_format_version" in raw_scene:
             # A save slot is a scene snapshot plus save metadata (restored separately by
             # SaveManager before it loads the slot as a scene); keep only the scene part.
             meta = raw_scene.get("meta")
             saved_from = meta.get("scene_path") if isinstance(meta, dict) else None
-            from engine.scene_runtime.saved_world import saved_facing  # noqa: PLC0415
+            from engine.scene_runtime.saved_world import (  # noqa: PLC0415
+                dict_entities,
+                height_lost,
+                saved_facing,
+                sound_places,
+            )
 
             self.last_player_facing = saved_facing(raw_scene)
+            self.last_player_height_lost = height_lost(raw_scene)
+            raw_scene = without_broken_numbers(sound_places(raw_scene))
             room = room_as_read = self.saved_room(saved_from)
             if room is None and isinstance(raw_scene, dict):
                 from engine.scene_runtime.saved_world import needs_its_room  # noqa: PLC0415
@@ -223,6 +233,9 @@ class SceneLoader:
 
                 self.last_room_idless = room_idless(room.get("entities"))
                 raw_scene = compose(raw_scene, room, str(saved_from))
+            for entity in dict_entities(raw_scene):  # (one that isn't the room's, its place damaged: the save's record of
+                entity.setdefault("x", 0.0)  # it may still say where it was)
+                entity.setdefault("y", 0.0)
             raw_scene = {k: v for k, v in raw_scene.items() if k in SCENE_TOP_LEVEL_KEYS}
         self.last_saved_from = saved_from if isinstance(saved_from, str) and saved_from.strip() else None
         migrated_scene = migrate_payload("scene", raw_scene)

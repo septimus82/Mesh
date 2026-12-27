@@ -1,9 +1,11 @@
 """The player half of tests/test_f6_exported_game.py: run in a child process, as ``GameWindow.run``.
 
-    python tests/_export_keys_driver.py GAME_FOLDER HIDDEN_WINDOWS_PY
+    python tests/_export_keys_driver.py GAME_FOLDER HIDDEN_WINDOWS_PY [CHOICE]
 
 Runs an exported bundle's own ``main.py`` with its bundled engine in a hidden, never-activated, silent window. A flag is
-set and quick-saved with F5, cleared, then F6 and F9 are pressed. Prints one ``MESH-KEYS <json>`` line. Self-contained on
+set and quick-saved with F5, cleared, then F6 and F9 are pressed. With a CHOICE (tests/test_controls_page_exported.py) the
+Controls page is opened instead: a key's name gives Attack that key, "own" puts the game's keys back, "look" changes
+nothing. Prints one ``MESH-KEYS <json>`` line. Self-contained on
 purpose (no ``tests``/``tooling`` imports): this must import only the bundle's engine, never this checkout's.
 """
 
@@ -37,12 +39,16 @@ def _never_shown(self: Any, *args: Any, **kwargs: Any) -> None:
 
 
 pyglet.window.Window.__init__ = _never_shown  # type: ignore[method-assign]
+from pyglet.media.drivers import get_audio_driver  # noqa: E402
+
+assert "silent" in type(get_audio_driver()).__module__, "the game would be heard"
 
 import engine  # noqa: E402
 import engine.optional_arcade as optional_arcade  # noqa: E402
 from engine.game import GameWindow  # noqa: E402
 
 K = optional_arcade.arcade.key
+CHOICE = sys.argv[3] if len(sys.argv) > 3 else ""
 facts: dict[str, Any] = {"engine": engine.__file__}
 
 
@@ -65,6 +71,25 @@ def drive(window: Any) -> None:
         if facts["main_menu_open"]:
             menu.close()
         facts["launch_mode"] = getattr(window.engine_config, "_mesh_launch_mode", None)
+        facts["hidden"] = not window.visible
+        if CHOICE:
+            page = window.pause_menu
+            facts["at_start"] = window.input.get_bindings()["attack"]
+            for symbol in (K.ESCAPE, K.DOWN, K.ENTER, K.UP, K.UP, K.ENTER):  # (Settings, Controls)
+                press(symbol)
+            facts["page"] = page.state
+            wanted = "own_keys" if CHOICE == "own" else "attack"
+            for _ in range(len(page._controls)):
+                if page._controls[page._controls_scroll.selected_index][0] == wanted:
+                    break
+                press(K.DOWN)
+            if CHOICE != "look":
+                press(K.ENTER)
+            if CHOICE not in ("look", "own"):
+                press(getattr(K, CHOICE))
+            facts["note"] = page._controls_note
+            facts["now"] = window.input.get_bindings()["attack"]
+            return
         state.set_flag("f6_probe", True)
         press(K.F5)
         state.set_flag("f6_probe", False)

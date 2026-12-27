@@ -257,3 +257,68 @@ def test_a_defeated_spawned_object_stays_gone_and_a_new_one_with_its_id_stays(pl
             for _ in range(3):
                 rounds(1)
                 assert at(entity_id) == [*rooms_own, 250.0], (entity_id, "spawned again", change_room)
+
+
+def test_a_new_object_under_the_id_of_one_that_is_gone_starts_as_new(play: Play) -> None:  # noqa: F811
+    """What the room remembered of the gone one (a chest: looted) isn't the new one's: right away, and after a save and
+    a load. What the new one does is remembered then; loot a defeated one left on the ground still lies there."""
+    chest = {"name": "Chest", "sprite": PICTURE, "y": 40, "behaviours": ["RewardChest"],
+             "behaviour_config": {"RewardChest": {"gold": 5}}}
+    room = play.read()
+    room["entities"] += [{**chest, "id": "chest", "x": 40}, {**chest, "id": "other", "x": 80}]
+    play.room.write_text(json.dumps(room), encoding="utf-8")
+
+    def one(entity_id: str) -> Any:
+        (sprite,) = [s for s in play.sc.all_sprites if getattr(s, "mesh_id", None) == entity_id]
+        return next(b for b in sprite.mesh_behaviours_runtime if type(b).__name__ == "RewardChest")
+
+    def spawn(entity_id: str) -> None:
+        play.sc.add_sprite_to_layer(play.sc.create_sprite({**chest, "id": entity_id, "x": 200, "layer": "entities"}), "entities")
+
+    def round_() -> None:
+        play.slot("slot_1")
+        _load(play, "slot_1")
+
+    for entity_id in ("chest", "summoned"):  # (the room's own chest; one that was itself spawned)
+        _new_game(play)
+        if entity_id == "summoned":
+            spawn(entity_id)
+            round_()
+        for other in (entity_id, "other"):
+            one(other).on_interact(play.sc._find_player_sprite())
+            assert one(other).looted
+        memory = play.window.game_state_controller.get_var("room_memory")
+        left = {"left": {"x": 210.0, "y": 60.0, "elevation": 0.0, "items": {"healing_potion": 1}}}
+        next(iter(memory.values()))["facts"][entity_id]["DropTable"] = left
+        one(entity_id).entity.remove_from_sprite_lists()
+        spawn(entity_id)
+        assert not one(entity_id).looted, entity_id
+        round_()
+        assert not one(entity_id).looted and one(other).looted, (entity_id, "after a load")
+        assert _spawned(play)["dropped item"] == 1
+        one(entity_id).on_interact(play.sc._find_player_sprite())
+        round_()
+        assert one(entity_id).looted, (entity_id, "its own")
+        one(entity_id).entity.remove_from_sprite_lists()
+        assert play.window.save_manager.load_game("slot_1") is True
+        spawn(entity_id)  # (in the frame the room being left still has: the save's chest is another)
+        play.window.on_update(1 / 60)
+        assert one(entity_id).looted, (entity_id, "a load on its way")
+        spawn("other")  # (one with that id is there: nothing of it is forgotten)
+        memory = play.window.game_state_controller.get_var("room_memory")
+        assert next(iter(memory.values()))["facts"]["other"] == {"RewardChest": {"looted": True}}
+
+
+def test_a_room_built_again_by_a_tool_keeps_what_its_objects_remember(play: Play) -> None:  # noqa: F811
+    room = play.read()
+    room["entities"].append({"id": "chest", "name": "Chest", "x": 40, "y": 40, "sprite": PICTURE, "behaviours": ["RewardChest"],
+                             "behaviour_config": {"RewardChest": {"gold": 5}}})
+    play.room.write_text(json.dumps(room), encoding="utf-8")
+    _new_game(play)
+
+    def chest() -> Any:
+        return play.sc.debug_find_sprite_by_entity_id("chest").mesh_behaviours_runtime[0]
+
+    chest().on_interact(play.sc._find_player_sprite())
+    assert play.sc.debug_apply_authored_scene_payload(play.sc.get_authored_scene_payload())
+    assert chest().looted

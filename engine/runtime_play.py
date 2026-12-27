@@ -24,7 +24,8 @@ every other request. An action is refused when the person hasn't allowed it, whe
 game is paused or has taken the controls (a cutscene), when the person is holding the same key, when another action
 is running, or when it doesn't fit what's on screen (moving or interacting during a conversation, advancing past a
 choice, choosing where there are none). A running action is cancelled, its keys released, when the person takes
-back the permission, the play-test stops, the game pauses or Studio closes; it never outlasts its frames.
+back the permission, the play-test stops, the game pauses or Studio closes; it never outlasts its frames. A move also
+ends when Studio's window loses focus (the person clicked away: the game lets go of every key), and says so.
 
 ``request_action`` is the MCP side: start the action, wait for it, then read a snapshot (``runtime_debug``), so the
 AI sees what its action did.
@@ -273,6 +274,14 @@ class PlayDriver:
         """Stop the running action, if any, and let go of its key."""
         if self.running is not None:
             self._finish("cancelled", why)
+
+    def focus_lost(self) -> None:
+        """Studio's window lost focus, and with it every key held in the game: a move still under way ends here. (The
+        other actions only tap: what the key did, it did as it went down.)"""
+        run = self.running
+        if run is not None and run["held"] is not None and run["request"]["action"] == "move":
+            self.cancel("Mesh Studio's window lost focus, which lets go of every key, so the player moved for "
+                        f"{run['frames']} of its {run['request']['frames']} frames")
 
     def status(self, action_id: str) -> Doc:
         if self.running is not None and self.running["id"] == action_id:

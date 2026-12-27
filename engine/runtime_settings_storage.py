@@ -31,13 +31,17 @@ def _is_web_runtime() -> bool:
     return sys.platform == "emscripten" or os.environ.get("PYGBAG") == "1"
 
 
-def _exported_settings() -> tuple[Path, Path] | None:
-    """For an exported game: (the player's settings file, the one an older export kept in its installation)."""
+def exported_file(name: str, installed: str | Path) -> tuple[Path, Path] | None:
+    """For an exported game: (the player's own file ``name``, the one an older export kept in its installation)."""
     root = get_repo_root()
     if not save_storage.is_exported_game(root):
         return None
     config = _read_payload(root / "config.json") or {}
-    return save_storage.game_data_dir(config) / SETTINGS_FILE, root / SETTINGS_FILE
+    return save_storage.game_data_dir(config) / name, root / installed
+
+
+def _exported_settings() -> tuple[Path, Path] | None:
+    return exported_file(SETTINGS_FILE, SETTINGS_FILE)
 
 
 def resolve_runtime_settings_path(path: str | Path | None = None) -> Path | None:
@@ -104,8 +108,12 @@ def load_runtime_settings(
 
 def _set_aside_unreadable(path: Path) -> None:
     """Keep a player's settings file this version can't read, instead of writing over it."""
-    if not path.exists() or _valid_payload(path) is not None:
-        return
+    if path.exists() and _valid_payload(path) is None:
+        set_aside(path)
+
+
+def set_aside(path: Path) -> None:
+    """Rename a damaged file of the player's to ``<name>.invalid`` (``.invalid.1``, ... when taken)."""
     target, n = path.with_name(path.name + ".invalid"), 0
     while target.exists():
         n += 1

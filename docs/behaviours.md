@@ -391,7 +391,7 @@ Displays speaker-tagged lines when interacted with or when events fire.
 | start_event | Mesh event name that auto-starts this dialogue | string | - |
 | event_field | Payload field to match when start_event triggers | string | - |
 | event_value | Optional value that the payload field must equal | string | - |
-| auto_start | Show this dialogue once automatically after load | bool | False |
+| auto_start | Show this dialogue once automatically after load, when no other talk, shop or cutscene is on | bool | False |
 | once | Prevent replaying the dialogue after it finishes | bool | True |
 | dialogue | Inline dialogue object (speaker, lines, nodes, start, once) | object | {} |
 | role | Role of the speaker (e.g. Merchant, Guard) | string | - |

@@ -2,7 +2,7 @@
 
 One per window (``window.session_state``). A new game session replaces the whole of it
 (``engine.game_state_controller.reset_session``: New Game, another project, Studio's Play and Stop), so a value added
-here can't be forgotten there. Continue and loading a save keep it: they load into the same session. So do a room
+here can't be forgotten there. Continue and loading a save keep it (but the boss toasts): they load into the same session. So do a room
 change, a respawn and a retry.
 
 Each part has one user, which reads and writes only its own. State of a room, of the launch or of the player's settings
@@ -27,7 +27,8 @@ class OlderSave:
 
 @dataclass(slots=True)
 class BossToasts:
-    """The HUD's boss and mini-boss toasts (``engine.ui_overlays.hud``)."""
+    """The HUD's boss and mini-boss toasts (``engine.ui_overlays.hud``): once per visit to a room, however often the player
+    tries again there. A save that is loaded starts them afresh (``engine.scene_lifecycle_controller``)."""
 
     scene_id: str | None = None  # the room ``seen`` is about: a boss in another room starts it afresh
     seen: set[str] = field(default_factory=set)

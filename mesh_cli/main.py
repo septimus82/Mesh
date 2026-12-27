@@ -26,6 +26,11 @@ def _maybe_dispatch_runtime_only(argv: list[str] | None) -> int | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if (sys.argv[1:] if argv is None else argv)[:1] == ["play"] and sys.stderr is None:
+        # (a game started without a console: one that fails while it loads says so, #918)
+        from engine.startup_errors import install_no_console_reporting
+
+        install_no_console_reporting()
     # Piped on Windows, the output has the PC's old code page: a sign it lacks is written as its code, never a crash
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):

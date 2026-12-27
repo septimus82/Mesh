@@ -157,6 +157,8 @@ def init_ui_dispatcher(window: "GameWindow") -> None:
     window.settings_overlay = SettingsOverlay(window)
     window.pause_menu.saved_keys = SavedKeys(getattr(window.input_controller, "manager", None), window.engine_config,
                                              window.settings_overlay.settings)
+    if window.main_menu_overlay is not None:
+        window.main_menu_overlay.controls_page = window.pause_menu
     window.register_ui_element(window.settings_overlay, editor_chrome=False)
 
     from engine.ui_overlays.perf import PerfOverlay  # noqa: PLC0415

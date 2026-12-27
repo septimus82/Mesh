@@ -175,6 +175,10 @@ Text Size (`text_scale`). They go in `user_settings.json`, beside `saves` in the
   read only when the player has no valid settings of their own. It is never changed.
 - **Unreadable files:** a player's own file that can't be read is not written over. The next change first sets it
   aside as `user_settings.json.invalid`.
+- **Changed keys** (Settings, Controls) are in `keys.json` beside it, by the same rules: `MESH_SETTINGS_PATH` names
+  another file, a damaged one becomes `keys.json.invalid`, and the `artifacts/settings.json` an older export kept in its
+  installation is read, never changed, until the player changes or puts back a key. A project keeps its own
+  `artifacts/settings.json`.
 - **Failed saves:** when the settings can't be written, the menu says *Settings not saved*, the change stays in
   effect until the game closes, and the diagnostics say why. The policy is in `engine.runtime_settings_storage`.
 

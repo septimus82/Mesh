@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import textwrap
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
+from engine.input_runtime.bindings import FIXED_ACTIONS, PLAYER_ACTIONS
 from engine.logging_tools import get_logger
 from engine.window_pause import set_paused
 
-from ..text_draw import TextCache, draw_text_cached
+from ..text_draw import _DEFAULT_FONT_NAME, TextCache, draw_text_cached, get_text_scale
 from ..ui_element import _draw_rectangle_filled, _draw_tb_rectangle_outline, ask_about_unsaved_edits
 from ..ui_theme import UiStyle
 from . import game_theme
@@ -20,7 +22,6 @@ from ._settings_data import (
     cycle_choice,
     settings_rows,
     toast_settings_not_saved,
-    toast_settings_saved,
 )
 from .widgets import Button, DrawInstruction, Label, Padding, Panel, Rect, ScrollList, Slider, Toggle, VStack
 
@@ -97,7 +98,13 @@ class PauseMenu(SettingsMenu):
         super().__init__(window)
         self.visible = False
         self._over_game_over = False  # opened by ``open_settings``
-        self.saved_keys: SavedKeys | None = None  # (init_ui_dispatcher sets it)
+        self._saved_keys: SavedKeys | None = None
+        self.over_title = False  # opened by the title screen (``open_controls``), which draws it
+        self._controls: list[tuple[str, str, str]] = []  # the page's rows: (action, its words, its keys)
+        self._controls_scroll = ScrollList(items=[], row_height=34, selected_index=0)
+        self._waiting_for: str | None = None  # the action whose new key the next press is
+        self._controls_note = ""  # what the last press did, or why not
+        self._controls_clash = ""  # a saved key two actions have since the game was updated
         self.options = [label for _action_id, label in _MAIN_ACTIONS]
         self.selected_index = 0
         self.state = "main"
@@ -124,10 +131,21 @@ class PauseMenu(SettingsMenu):
             "reduced_flicker": Toggle(label="Calmer Flickering", value=False, height=30.0),
             **{key: Button(text=label, action_id=f"pause.settings.{key}", font_size=16, height=30.0)
                for key, label, kind in SETTINGS_ROWS if kind == "choice"},  # "Window: Windowed": click or Left/Right
-            "saved_keys": Button(text="Keys: back to the game's own", action_id="pause.settings.saved_keys", font_size=16,
-                                 height=30.0),
+            "controls": Button(text="Controls", action_id="pause.settings.controls", font_size=16, height=30.0),
             "back": Button(text="Back", action_id="pause.settings.back", font_size=18, height=34.0),
         }
+
+    @property
+    def saved_keys(self) -> SavedKeys | None:
+        """The player's own keys, for the Controls page (init_ui_dispatcher sets them). A game that sets None has no such
+        page, and keys saved earlier don't count: nobody could put them back."""
+        return self._saved_keys
+
+    @saved_keys.setter
+    def saved_keys(self, keys: SavedKeys | None) -> None:
+        if keys is None and self._saved_keys is not None:
+            self._saved_keys.switch_off()
+        self._saved_keys = keys
 
     @property
     def blocks_input(self) -> bool:
@@ -138,7 +156,11 @@ class PauseMenu(SettingsMenu):
             self._leave_settings()
             self._invalidate_layout()
             return self.visible
-        self._over_game_over = False  # (hidden by something else meanwhile, a room load)
+        if self.over_title and self.visible:
+            self._leave_controls()
+            return self.visible
+        self._over_game_over = self.over_title = False  # (hidden by something else meanwhile, a room load)
+        self._waiting_for = None
         self.visible = not self.visible
         if self.visible:
             self.selected_index = 0
@@ -155,11 +177,36 @@ class PauseMenu(SettingsMenu):
         self._invalidate_layout()
 
     def _show_settings(self) -> None:
-        self.state, self._settings_index = "settings", 0
-        rows = settings_rows(self.window)
-        if self.saved_keys is not None and self.saved_keys.differ():  # (a row only for a player who has some)
-            rows = (*rows[:-1], ("saved_keys", "Keys: back to the game's own", "action"), rows[-1])
-        self._SETTINGS_ROWS = rows
+        self.state, self._settings_index, self._waiting_for = "settings", 0, None
+        self._SETTINGS_ROWS = settings_rows(self.window, controls=self.saved_keys is not None)
+
+    def open_controls(self) -> None:
+        """Only the Controls page, over the title screen: going back closes it."""
+        self.visible = self.over_title = True
+        self._show_controls()
+
+    def _show_controls(self, note: str = "") -> None:
+        """The page as the keys are now; a note replaces what the last press said."""
+        if self.state != "controls":
+            self.state, self._controls_scroll.selected_index, self._controls_scroll.scroll_offset = "controls", 0, 0.0
+        self._waiting_for, self._controls_note = None, note
+        keys = self.saved_keys
+        self._controls_clash = keys.clash() if keys is not None else ""
+        self._controls = keys.rows() if keys is not None else []
+        if keys is not None and keys.differ():  # (a row only for a player who changed some)
+            self._controls.append(("own_keys", "Back to the game's own keys", ""))
+        self._controls.append(("back", "Back", ""))
+        self._controls_scroll.items = [words for _action, words, _keys in self._controls]
+        self._invalidate_layout()
+
+    def _leave_controls(self) -> None:
+        """Back to the settings page, or to the title screen's."""
+        self._waiting_for = None
+        self.state = "settings"
+        self._SETTINGS_ROWS = settings_rows(self.window, controls=self.saved_keys is not None)
+        if self.over_title:
+            self.over_title = self.visible = False
+        self._invalidate_layout()
 
     def _leave_settings(self) -> None:
         """Back to the menu's first page, or to the game-over screen, where there is nothing to resume or save."""
@@ -229,6 +276,8 @@ class PauseMenu(SettingsMenu):
             layout = self._layout_load()
         elif self.state == "settings":
             layout = self._layout_settings()
+        elif self.state == "controls":
+            layout = self._layout_controls()
         else:
             layout = self._layout_main()
         self._last_layout = layout
@@ -378,6 +427,59 @@ class PauseMenu(SettingsMenu):
             hit_targets=hit_targets,
         )
 
+    def _layout_controls(self) -> PauseMenuLayout:
+        """A list as Save and Load have it, each action's keys at the right, with room for two lines of notes below."""
+        width, height = self._window_size()
+        style = self._style()
+        scale = get_text_scale() * (style.font_size / 20.0 if "font_size" in style.explicit else 1.0)  # (as it is drawn)
+        font = style.font or _DEFAULT_FONT_NAME
+        panel_width, panel_height = min(600.0, width - 32.0), min(640.0, height - 24.0)
+        panel_bounds = Rect((width - panel_width) / 2.0, (height - panel_height) / 2.0, panel_width, panel_height)
+        inner = panel_bounds.inset(self._padding(18.0, panel_bounds))
+        line = 20.0 * max(1.0, scale)
+        title_bounds = Rect(inner.x, inner.top - 44.0, inner.width, 44.0)
+        list_bottom = inner.y + 2.0 * line + 6.0
+        list_bounds = Rect(inner.x, list_bottom, inner.width, max(34.0, title_bounds.bottom - 6.0 - list_bottom))
+        self._controls_scroll.row_height = int(28.0 * max(1.0, scale))
+        self._controls_scroll.layout(list_bounds)
+        self._controls_scroll.ensure_visible(self._controls_scroll.selected_index)
+        rows = self._controls_scroll.layout(list_bounds)
+        instructions = [
+            DrawInstruction("panel_bg", {"rect": panel_bounds, "style_token": "pause_panel"}),
+            *Label(text="CONTROLS", font_size=28, height=44.0).layout(title_bounds).instructions,
+            *(row for row in rows.instructions if row.kind == "scroll_row_bg"),
+        ]
+        hit_targets: list[PauseHitTarget] = []
+        for index, words, rect, selected in self._controls_scroll.visible_rows:
+            action, _words, keys = self._controls[index]
+            keys = "press a key" if action == self._waiting_for else keys
+            needs = game_theme.measure(self.window, f"{words}   {keys}", font, 16 * scale)[0]
+            size = min(16, max(8, int(16 * (rect.width - 28.0) / max(1.0, needs))))  # (a wide font at a big Text Size)
+            for text, x, anchor in ((words, rect.left + 14.0, "left"), (keys, rect.right - 14.0, "right")):
+                if text:
+                    instructions.append(DrawInstruction("text", {
+                        "text": text, "x": x, "y": rect.center_y, "font_size": size, "anchor_x": anchor, "anchor_y": "center",
+                        "color_token": "gray" if action in FIXED_ACTIONS else "white", "selected": selected}))
+            hit_targets.append(PauseHitTarget(f"pause.controls.{action}", rect, index, self._controls_scroll))
+        note = self._controls_note or self._controls_clash or "Enter/A: Change a key   Esc/B: Back"
+        size, letter = 14, game_theme.measure(self.window, note, font, 14 * scale)[0] * 1.05 / 14 / len(note)
+        while len(lines := textwrap.wrap(note, int(inner.width / (size * letter)) or 1)) > 2 and size > 8:
+            size -= 1  # (a big Text Size in a small window: the whole note, in smaller letters)
+        for n, text in enumerate(lines[:2]):
+            bounds = Rect(inner.x, inner.y + (1 - n) * line, inner.width, line)
+            instructions += Label(text=text, font_size=size, color_token="white" if self._controls_note or self._controls_clash else "gray",
+                                  height=line).layout(bounds).instructions
+        return PauseMenuLayout(
+            state="controls",
+            selected_index=self.selected_index,
+            selected_save_index=self.selected_save_index,
+            settings_index=self._settings_index,
+            window_size=(width, height),
+            instructions=instructions,
+            hit_targets=hit_targets,
+            list_viewport=list_bounds,
+        )
+
     def _shown_settings(self, room: float) -> list[tuple[int, tuple[str, str, str]]]:
         """The settings rows that fit ``room`` (below the title): all of them when there's room, else a run of them
         that holds the chosen one. The run stays put while the chosen row is in it (a click never moves the row under
@@ -478,6 +580,8 @@ class PauseMenu(SettingsMenu):
         if self.state == "settings":
             key, _label, _kind = self._SETTINGS_ROWS[self._clamp_index(self._settings_index, len(self._SETTINGS_ROWS))]
             return self._settings_action_id(key)
+        if self.state == "controls":
+            return f"pause.controls.{self._controls[self._controls_scroll.selected_index][0]}"
         return None
 
     @staticmethod
@@ -652,6 +756,10 @@ class PauseMenu(SettingsMenu):
 
     def _handle_action(self, action: str, *, large_step: bool = False) -> bool:
         action = str(action)
+        if self._waiting_for is not None:  # (a gamepad: only a key of the keyboard can be chosen, B takes it back)
+            if action == "back":
+                self._show_controls()
+            return True
         if action == "up":
             return self._move_selection(-1)
         if action == "down":
@@ -683,6 +791,9 @@ class PauseMenu(SettingsMenu):
             self._load_scroll.ensure_visible(self.selected_save_index)
         elif self.state == "settings":
             self._settings_index = (self._settings_index + int(delta)) % len(self._SETTINGS_ROWS)
+        elif self.state == "controls":
+            self._controls_scroll.selected_index = (self._controls_scroll.selected_index + int(delta)) % len(self._controls)
+            self._controls_note = ""
         else:
             return False
         self._play_ui_sound("assets/sounds/ui_hover.wav")
@@ -694,6 +805,8 @@ class PauseMenu(SettingsMenu):
             self._play_ui_sound("assets/sounds/ui_close.wav")
             set_paused(self.window, False, "pause menu resume")
             self.visible = False
+        elif self.state == "controls":
+            self._leave_controls()
         else:
             self._leave_settings()
         self._invalidate_layout()
@@ -749,6 +862,8 @@ class PauseMenu(SettingsMenu):
             self.state = "main"
         elif action_id.startswith("pause.settings."):
             return self._activate_setting(action_id, value=value)
+        elif action_id.startswith("pause.controls."):
+            self._activate_control(action_id.removeprefix("pause.controls."))
         else:
             return False
         self._invalidate_layout()
@@ -760,10 +875,8 @@ class PauseMenu(SettingsMenu):
             self._leave_settings()
             self._invalidate_layout()
             return True
-        if key == "saved_keys" and self.saved_keys is not None:
-            (toast_settings_saved if self.saved_keys.forget() else toast_settings_not_saved)(self.window)
-            self._show_settings()
-            self._invalidate_layout()
+        if key == "controls" and self.saved_keys is not None:
+            self._show_controls()
             return True
         row = next((row for row in self._SETTINGS_ROWS if row[0] == key), None)
         if row is None:
@@ -786,6 +899,46 @@ class PauseMenu(SettingsMenu):
             self._apply_runtime_settings()
             return True
         return False
+
+    def _activate_control(self, action: str) -> None:
+        if action == "back":
+            self._leave_controls()
+        elif action == "own_keys" and self.saved_keys is not None:
+            saved = self.saved_keys.forget()
+            if not saved:
+                toast_settings_not_saved(self.window)
+            self._show_controls("The game's own keys are back." if saved
+                                else "The game's own keys are back, but not saved: only until you close the game.")
+        elif action in FIXED_ACTIONS:
+            self._show_controls(f"{PLAYER_ACTIONS[action]} always keeps its key.")
+        else:
+            self._show_controls(f"Press the new key for: {PLAYER_ACTIONS[action]}. Esc: Cancel")
+            self._waiting_for = action
+
+    def _choose_key(self, key: int) -> None:
+        """The press that ``_waiting_for`` waited for. A refused key keeps waiting."""
+        action = self._waiting_for
+        if action is None or self.saved_keys is None or key == optional_arcade.arcade.key.ESCAPE:
+            self._show_controls()
+            return
+        done, note = self.saved_keys.choose(action, key, self._fight_keys())
+        self._show_controls(note)
+        if not done:
+            self._waiting_for = action
+
+    def _fight_keys(self) -> dict[int, str]:
+        """The keys an AutoAttack listens to itself, which are no actions: as the game's files say, and as the player in
+        the room has them now."""
+        from ..behaviours.auto_attack import skill_keys_of_the_game  # noqa: PLC0415
+        from ..hud_model import find_player  # noqa: PLC0415
+
+        keys = skill_keys_of_the_game()
+        for behaviour in getattr(find_player(self.window), "mesh_behaviours_runtime", None) or ():
+            for name, whose in (("heavy_key", "Heavy Strike"), ("guard_key", "Guard")):
+                key = getattr(behaviour, name, None)
+                if isinstance(key, int):
+                    keys[key] = whose
+        return keys
 
     def _new_save_slot_name(self) -> str:
         import datetime
@@ -827,6 +980,9 @@ class PauseMenu(SettingsMenu):
         if not self.visible:
             return False
         arcade_key = optional_arcade.arcade.key
+        if self._waiting_for is not None:
+            self._choose_key(int(key))
+            return True
         if key in (arcade_key.UP, arcade_key.W):
             return self._handle_action("up")
         if key in (arcade_key.DOWN, arcade_key.S):
@@ -849,12 +1005,17 @@ class PauseMenu(SettingsMenu):
         layout = self.layout_current_state()
         target = layout.target_at(float(x), float(y))
         if target is None:
+            if self._waiting_for is not None:  # (a click beside the list: never mind)
+                self._show_controls()
             return True
         if self.state == "main":
             self.selected_index = target.index
             return self._activate_action(target.action_id)
         if self.state in {"save", "load"}:
             self.selected_save_index = target.index
+            return self._activate_action(target.action_id)
+        if self.state == "controls":
+            self._controls_scroll.selected_index = target.index
             return self._activate_action(target.action_id)
         if self.state == "settings":
             self._settings_index = target.index
@@ -880,6 +1041,10 @@ class PauseMenu(SettingsMenu):
             if 0 <= self._settings_index + step < len(self._SETTINGS_ROWS):
                 return self._move_selection(step)
             return True
+        if self.state == "controls" and scroll_y and self._waiting_for is None:
+            step = -1 if scroll_y > 0 else 1
+            if 0 <= self._controls_scroll.selected_index + step < len(self._controls):
+                return self._move_selection(step)
         if self.state not in {"save", "load"}:
             return True
         viewport = layout.list_viewport

@@ -2,14 +2,16 @@
 ``--windowed`` build) that can't start says so in a message box, instead of vanishing (TD2-S14, owner 2026-12-13).
 
 With no console, ``sys.stdout`` and ``sys.stderr`` are None, so every line the game writes, the reason it couldn't start
-included, goes nowhere. ``install_no_console_reporting`` (called by ``load_config``, the first engine call every
-project's ``main.py`` makes, old ones too) does nothing when there is a console. Without one, it:
+included, goes nowhere. ``install_no_console_reporting`` (called by ``dpi_bootstrap.set_game_dpi_mode``, the first engine
+call of a project's ``main.py``; by ``mesh play`` before it loads anything; and by ``load_config``, the first call of an old
+``main.py``) does nothing when there is a console. Without one, it:
 
 - writes the game's output to a log in Mesh's per-user folder (``user_dir_guard.user_data_dir()/logs/game-<folder>.log``,
   the launcher's own place; no config is needed, the config may be what failed);
 - installs an excepthook. An uncaught error before the game loop starts (``load_config``, ``GameWindow(...)``) goes to
   the log with its traceback, and the box shows its one-line reason and the log;
-- lets ``report_startup_failure`` show the same box for a start room that can't be entered (``first_room_failed``).
+- lets ``report_startup_failure`` show the same box for a start room that can't be entered (``first_room_failed``), and
+  for arcade or pyglet that can't be loaded (``refuse_without_arcade``: with a console too, a line and status 1).
 
 The box (``show_crash``, the launcher's and Studio's crash box too; here so that this module, which ``engine.config``
 imports, never imports the launcher and its UI kit) is shown only for a failure before the game loop starts, and never
@@ -75,6 +77,18 @@ def report_startup_failure(reason: str) -> None:
         return
     text = " ".join(str(reason).split())
     show_crash("The game", getattr(sys.stderr, "name", ""), reason=text if len(text) <= REASON_MAX else text[: REASON_MAX - 3] + "...")
+
+
+def refuse_without_arcade(problem: str) -> None:
+    """A game is being started (its own window, ``mesh play``, ``GameWindow.run``): if arcade couldn't be loaded (``problem``:
+    ``optional_arcade.ARCADE_PROBLEM``), say so and exit with status 1. The stand-in arcade is for tests and tools that open
+    no window; on it a game would "run" and end at once without a word (#918)."""
+    if not problem:
+        return
+    reason = f"The game couldn't start: arcade, which draws it, can't be loaded ({problem})"
+    print(f"[Mesh] {reason}", file=sys.stderr)
+    report_startup_failure(reason)
+    raise SystemExit(1)
 
 
 def fresh_log(path: Path) -> Path:

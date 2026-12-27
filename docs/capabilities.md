@@ -372,8 +372,10 @@ without a line here.
   `set_choice` room edit sets all four (`require_counters`, `give_item`, `take_item`, `require_items`; empty removes
   one), refusing a malformed value with the validator's reason, so `mesh author apply`, MCP and AI plans can author
   them; Studio's inspector has no fields for them yet. **To show a conversation, use `Dialogue`**: it opens when the
-  player talks to the object, on an event (`start_event`) or as the room loads (`auto_start`; if another
-  object's talk cuts that one off before an answer, it opens again from its beginning once the box is free). In a cutscene, give the
+  player talks to the object, on an event (`start_event`) or as the room loads (`auto_start`: once no other talk,
+  shop or cutscene is on; if another object's talk cuts that one off before an answer, it opens again from its
+  beginning. With `require_flags` it does open in a cutscene, when a `set_flag` step allows it. A `SequencePlayer`'s
+  scene doesn't hold it back, as the scene may be waiting for that talk: give it a flag of its own). In a cutscene, give the
   `start_dialogue` step its own `lines` and add `wait_dialogue_end`.
 - **Dialogue as events** - `DialogueRunner` steps through a script and emits events (`dialogue_started`,
   `dialogue_node`, `dialogue_choice`, `dialogue_completed`, and those a node names). A cutscene's `start_dialogue` with
@@ -401,7 +403,8 @@ without a line here.
   room is built, its player placed and its UI up; `window.player` is the room's player sprite (None in a room without
   one).
 - **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`.
-- **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes, fog, calmer flicker, window, text size) built in.
+- **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes, fog, calmer flicker, window, text size, controls)
+  built in.
 
 ## Rooms and the world
 
@@ -459,7 +462,8 @@ without a line here.
   `start_scene`) and `share_player` (`source`: a room that still has its own player, default the start room; every room keeps only where its
   player starts). Both go through `authoring.apply` (`mesh author apply`, MCP `apply_changes`): validated, one
   transaction, one undo step, reviewed as "Start room: a -> b" and "Every room now shares one player". A new game starts
-  in the world's start room whichever menu starts it (and the web and runtime-only runs, and the export check, agree);
+  in the world's start room, at its start spawn, whichever menu starts it (the web and `mesh play` too; the runtime-only
+  run and the export check agree on the room);
   `config.json`'s `start_scene` is used only when the world names no real room.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.
   [mesh_scene_spec.md](mesh_scene_spec.md)
@@ -467,8 +471,8 @@ without a line here.
   skip the "Game saved" toast: `window.save_manager.save_game(slot, quiet=True)` (a failed save still says so).
   An object a game spawns during play (`scene_controller.create_sprite`, then `add_sprite_to_layer`; a dropped item)
   stays through saves and loads in that room, but is gone once the player leaves the room and comes back. Give a new
-  object a new `id`: one that reuses a defeated object's id may start with its remembered state, such as an already
-  looted chest.
+  object a new `id`, never one the room's own objects use. One that reuses the id of an object that is gone starts as
+  new: what the room remembered of the gone one (a looted chest) is forgotten.
   One save store: save slots (F5/F9 and the `quick_save`/`quick_load` actions use the `quicksave` slot). The title
   menu's Continue loads the newest slot that loads (by the time saved in it, then the file's), passing over damaged,
   newer-version or room-missing ones. Older `saves/save_1.json` and `quick.json` saves still load, as their own rows
@@ -587,6 +591,16 @@ without a line here.
 - **Input** - rebindable keys and gamepad: `config.json` `input_bindings`; quick save F5, quick load F9;
   `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)
+- **Controls page** - Settings, **Controls**, in the pause menu and on the title screen: the player gives an action
+  another key, kept for the next starts (`keybinds`, one key an action; it wins over `config.json`): in the game folder's
+  `artifacts/settings.json`, an exported game's in its player's own folder ([packaging.md](packaging.md)). Listed are the actions the game gives a key: `"attack": []` in `input_bindings` leaves Attack
+  out. A key another listed action has is swapped; the engine's own keys (Esc, Enter, P, the F keys the engine uses...),
+  Heavy Strike's and Guard's as the game's prefabs and rooms set them, and a key bound to an action the engine doesn't know are refused. So a game whose code reads
+  a key itself names it, `"dash": ["K"]`, and no player can put Attack on K. The E prompt, Help, the first hint, the
+  quest log, the character page and the bag then show the player's key. A game whose code reads the actions' keys itself
+  can take the page away: `window.pause_menu.saved_keys = None` (the title screen's too; keys a player saved earlier then don't count
+  either). When an update of the game puts something else on a key a player chose, both hear it and the page says so.
+  Limits: no gamepad buttons; keys written into a room's own texts stay ("talk with E").
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`. The camera steps
   `camera_focus` (cuts to an object) and `camera_pan` (to `x`, `y` in `duration` seconds) work in 2D and HD-2D rooms. An

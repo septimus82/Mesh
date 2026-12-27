@@ -433,7 +433,8 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
   dead (delete it). Extension points today: none confirmed; `particle_system`, `particle_seed`, `dialogue_box`, `ui`
   and `solid_sprites` are fallbacks after the real lookup (`tests/test_fake_only_window_attributes.py`).
 - **Game flow (TD3-T2a-3):** `engine.game_runtime.scene_flow` (end of the module): `new_game` (reset the session, then
-  ask for the start room), `continue_game`, `reset_session`, `reset_refusing`, `request_start_scene`. Both menus, the
+  ask for the start room, at the world's start spawn as `start_game` does), `continue_game`, `reset_session` (what runs on
+  past its game is stopped there: one more entry in its list), `reset_refusing`, `request_start_scene`. Both menus, the
   pause menu's Load, the quick-load action, the project switch and Studio's Play and Stop call them. They sit in
   `scene_flow` and not in a module of their own because a new module joined the import cycle (it may only shrink).
   Still direct `SaveManager.load_game` calls, not game flow: the console's `load`, the quick-save keys and tooling.
@@ -562,7 +563,8 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
   controller buttons are in two tables: `engine.input_hints._GAMEPAD_HINTS` (labels) and
   `engine.input_controller._GAMEPAD_BUTTON_ACTIONS` (routing).
 - **Do not:** bind a key after checking one system only: the dispatcher's branches and the router's tables shadow each
-  other (`tests/test_hotkey_layer_collisions_contract.py`).
+  other (`tests/test_hotkey_layer_collisions_contract.py`). Nor write a key into a text, or test it in a panel, without
+  `engine.input_hints.key_text` / `is_key_of`: the player may have changed it (Settings, Controls).
 
 ## HD-2D renderer (`hd2d`)
 

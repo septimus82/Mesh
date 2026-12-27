@@ -56,7 +56,8 @@ Playing is a **separate permission**, off until the person turns it on, and only
   - the play-test stops;
   - the game pauses;
   - Studio closes;
-  - the AI cancels it.
+  - the AI cancels it;
+  - for a move: Mesh Studio's window loses focus (the person clicked away), which lets go of every key.
 - **Never runs past its frames.**
 - **Over the bridge:** starting an action and reading its progress are short requests on the authenticated loopback
   bridge's main-thread queue. A frozen Studio answers `timeout` as for every request.
