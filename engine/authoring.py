@@ -549,7 +549,7 @@ def _river_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:
     """Rivers (``settings.hd2d.rivers``, #461) in words: what was added, changed or removed."""
     olds = {str(r.get("id")): r for r in before}
     news = {str(r.get("id")): r for r in after}
-    lines = [f"{label}: adds river '{rid}' ({len(r.get('points') or [])} points, flowing {r.get('flow', 1.0):g} m/s"
+    lines = [f"{label}: adds river '{rid}' ({len(r['points']) if isinstance(r.get('points'), list) else 0} points, flowing {r.get('flow', 1.0):g} m/s"
              f"{'; ' + _fall_words(r) if r.get('falls') else ''})" for rid, r in news.items() if rid not in olds]
     for rid, r in news.items():
         if rid in olds and olds[rid] != r:
@@ -632,6 +632,10 @@ def _terrain_lines(label: str, before: Doc, after: Doc) -> list[str]:
     return lines
 
 
+def _rows(entry: Any) -> list[Any]:
+    return entry if isinstance(entry, list) else []
+
+
 def _scatter_lines(label: str, before: Doc, after: Doc) -> list[str]:
     """A room's scattered decoration changed (Milestone 20D), in words: how many of what were added and removed, and
     what of it now stands where people need to pass."""
@@ -647,8 +651,8 @@ def _scatter_lines(label: str, before: Doc, after: Doc) -> list[str]:
         return []
     parts = []
     for name in sorted(set(old) | set(new)):
-        was = {tuple(r) for r in old.get(name, []) if isinstance(r, list)}
-        now = {tuple(r) for r in new.get(name, []) if isinstance(r, list)}
+        was = {tuple(r) for r in _rows(old.get(name)) if isinstance(r, list)}  # (an entry that is no list: empty)
+        now = {tuple(r) for r in _rows(new.get(name)) if isinstance(r, list)}
         label_ = ASSETS[name].name.lower() if name in ASSETS else name
         if now - was:
             parts.append(f"+{len(now - was)} {label_}")
