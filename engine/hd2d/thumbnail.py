@@ -66,23 +66,32 @@ def render(model: Model, size: tuple[int, int] = SIZE, *, yaw: float = -35.0, pi
         n = [sum(c[5 + k] for c in corners) / 3 for k in range(3)]
         n_len = math.sqrt(sum(c * c for c in n)) or 1.0
         light = 0.55 + 0.45 * max(0.0, sum(n[k] / n_len * sun[k] for k in range(3)))
+        # (read once a triangle and once a row, not for each of its pixels: the same sums in the same order)
+        (d0, u0, v0), (d1, u1, v1), (d2, u2, v2) = (c[2:5] for c in corners)
+        columns = range(max(0, int(min(x0, x1, x2))), min(w - 1, int(max(x0, x1, x2))) + 1)
         for py in range(max(0, int(min(y0, y1, y2))), min(h - 1, int(max(y0, y1, y2))) + 1):
-            for px in range(max(0, int(min(x0, x1, x2))), min(w - 1, int(max(x0, x1, x2))) + 1):
-                cx, cy_ = px + 0.5, py + 0.5
-                a = ((x1 - cx) * (y2 - cy_) - (x2 - cx) * (y1 - cy_)) / area
-                b = ((x2 - cx) * (y0 - cy_) - (x0 - cx) * (y2 - cy_)) / area
-                c = 1.0 - a - b
-                if a < 0 or b < 0 or c < 0:
+            cy_ = py + 0.5
+            to0, to1, to2 = y0 - cy_, y1 - cy_, y2 - cy_
+            for px in columns:
+                cx = px + 0.5
+                a = ((x1 - cx) * to2 - (x2 - cx) * to1) / area
+                if a < 0:
                     continue
-                depth = a * corners[0][2] + b * corners[1][2] + c * corners[2][2]
+                b = ((x2 - cx) * to0 - (x0 - cx) * to2) / area
+                if b < 0:
+                    continue
+                c = 1.0 - a - b
+                if c < 0:
+                    continue
+                depth = a * d0 + b * d1 + c * d2
                 at = py * w + px
                 if depth >= zbuf[at]:
                     continue
                 if texels is None:
                     r, g, bl, al = 200, 200, 200, 255
                 else:
-                    u = a * corners[0][3] + b * corners[1][3] + c * corners[2][3]
-                    vv = a * corners[0][4] + b * corners[1][4] + c * corners[2][4]
+                    u = a * u0 + b * u1 + c * u2
+                    vv = a * v0 + b * v1 + c * v2
                     if repeat:
                         u, vv = u % 1.0, vv % 1.0
                     tx, ty = min(tw - 1, max(0, int(u * tw))), min(th - 1, max(0, int(vv * th)))

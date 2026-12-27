@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._sources import python_files, text
+
 pytestmark = pytest.mark.fast
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -94,9 +96,11 @@ def test_the_pre_check_flags_every_file_the_scanner_reports() -> None:
 
 def test_no_duplicate_test_names_in_module_or_class_scope() -> None:
     duplicates: list[str] = []
-    for path in sorted((_REPO_ROOT / "tests").rglob("test*.py")):
+    for path in python_files(_REPO_ROOT / "tests"):
+        if not path.name.startswith("test"):
+            continue
         rel_path = path.relative_to(_REPO_ROOT).as_posix()
-        source = path.read_text(encoding="utf-8-sig")
+        source = text(path)
         if not _may_define_a_test_name_twice(source):  # (~2 s of parsing saved: most files define each name once)
             continue
         duplicates.extend(_find_duplicate_tests(source, path=rel_path))

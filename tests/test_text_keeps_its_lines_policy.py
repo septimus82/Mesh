@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._sources import python_files, text
+
 pytestmark = pytest.mark.fast
 
 ENGINE = Path(__file__).resolve().parents[1] / "engine"
@@ -15,8 +17,8 @@ ENGINE = Path(__file__).resolve().parents[1] / "engine"
 
 def test_text_joined_with_line_breaks_is_drawn_multiline() -> None:
     seen, wrong = 0, []
-    for path in sorted(ENGINE.rglob("*.py")):
-        source = path.read_text(encoding="utf-8")
+    for path in python_files(ENGINE):
+        source = text(path)
         if "draw_text" not in source:
             continue
         for call in ast.walk(ast.parse(source)):

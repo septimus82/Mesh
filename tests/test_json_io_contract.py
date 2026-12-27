@@ -107,3 +107,16 @@ def test_coerce_path_rejects_non_pathlike() -> None:
 def test_write_json_atomic_rejects_non_pathlike() -> None:
     with pytest.raises(TypeError, match="expected str or Path"):
         json_io.write_json_atomic(MagicMock(), {"any": "payload"})
+
+
+def test_a_copy_shares_nothing_with_the_document_and_takes_what_pickle_does_not() -> None:
+    def helper() -> None: ...
+
+    row = [1, 2.5, None, True, "é"]
+    for extra in ("plain", helper):  # (a function defined here won't pickle: copied the slower way)
+        doc = {"tiles": row, "same": row, "extra": extra, "deep": {"list": [{"a": []}]}}
+        copied = json_io.copy_json(doc)
+        assert copied == doc and copied["tiles"] is copied["same"] is not row
+        copied["deep"]["list"][0]["a"].append(1)
+        copied["tiles"].append(1)
+        assert doc["deep"] == {"list": [{"a": []}]} and len(row) == 5

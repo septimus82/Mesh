@@ -21,6 +21,8 @@ from pathlib import Path
 
 import pytest
 
+from tests import _sources
+
 pytestmark = [pytest.mark.fast]
 
 REPO = Path(__file__).resolve().parents[1]
@@ -94,12 +96,12 @@ def findings(source: str) -> dict[str, int]:
 
 def scan() -> dict[tuple[str, str], int]:
     out: dict[tuple[str, str], int] = {}
-    files = [path for folder in SCANNED for path in (REPO / folder).rglob("*.py")] + list(REPO.glob("*.py"))
+    files = [path for folder in SCANNED for path in _sources.python_files(REPO / folder)] + list(REPO.glob("*.py"))
     for path in files:
         rel = path.relative_to(REPO).as_posix()
         if rel == OWNER:
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = _sources.text(path)
         if not any(word in text for word in PRELUDE):  # (parse only what can match)
             continue
         for kind, count in findings(text).items():

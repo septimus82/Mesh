@@ -238,6 +238,9 @@ def test_the_advisory_never_changes_verify_all_outcome(
                "median_ms": None, "effective_ms": 1, "delta_ms": 1, "ok": False}
         budget = {"schema_version": 2, "ok": False, "tolerance_ms": 0, "candidates_used": [], "checked_steps": [row], "offenders": []}
         monkeypatch.setattr(verify_mod, "_evaluate_verify_step_budget_guard", lambda **_kw: (2, "verify slow-step budget exceeded", budget))
+        # (over budget, verify-all runs the repo's fast tier once more for its slowest tests: a pytest process each time.
+        # tests/test_verify_report_reflects_completed_run.py and test_verify_timing_policy.py still run a real one)
+        monkeypatch.setattr(verify_mod, "_run_pytest_fast_budget_diagnostic", lambda **_kw: (0, "", ""))
     repo = tmp_path / "repo"
     _seed_repo(repo)
     if model == "flag-everything":

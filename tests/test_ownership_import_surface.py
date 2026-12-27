@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import importlib
-import subprocess
-import sys
 
 import pytest
+
+from tests._shared_python import run_python
 
 pytestmark = [pytest.mark.fast]
 
@@ -35,7 +35,5 @@ def test_moved_modules_load_no_legacy_editor_module() -> None:
         "import engine.project_ownership, engine.live_session_bridge, engine.authoring_session\n"
         "bad = sorted(m for m in sys.modules if m == 'engine.editor' or m.startswith('engine.editor.'))\n"
         "print(bad)\n"
-        "sys.exit(1 if bad else 0)\n"
     )
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
-    assert done.returncode == 0, done.stdout + done.stderr
+    assert run_python(code, watch=["engine.editor"], name="no editor").strip() == "[]"

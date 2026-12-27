@@ -4,6 +4,7 @@ import inspect
 import itertools
 import linecache
 import os
+import shutil
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -116,34 +117,34 @@ def builtin_behaviours_loaded():
 
 
 @pytest.fixture(autouse=True)
-def _autoload_builtin_behaviours_marker(request):
-    if request.node.get_closest_marker("builtin_behaviours"):
+def _around_every_test(request):
+    """What every test gets. One fixture, not one each: pytest's own work for five was a tenth of what a small test takes."""
+    from engine.monster.battle_sprite_view import clear_clip_sheet_texture_cache
+    from engine.repo_root import clear_launched_project_root
+
+    node = request.node
+    if node.get_closest_marker("builtin_behaviours"):
         load_builtin_behaviours()
-
-
-@pytest.fixture(autouse=True)
-def _reset_engine_path_caches_after_test():
+    # tooling/test_tiers.py sets MESH_GL_SOFTWARE=1 when the gpu lane's renderer is a software one (CI's Mesa):
+    # a test that needs a physical GPU says so in the lane's skip list instead of failing or passing there.
+    if os.getenv("MESH_GL_SOFTWARE") == "1" and node.get_closest_marker("gpu_hardware") is not None:
+        pytest.skip("needs a physical GPU: this lane's GL is a software renderer")
+    clear_clip_sheet_texture_cache()
+    # game_launch / GameWindow / main menu pin the launch root and write
+    # os.environ["MESH_REPO_ROOT"] directly; without this, later tests resolve
+    # config.json from a dead tmp project.
+    before = os.environ.get("MESH_REPO_ROOT")
     yield
+    clear_clip_sheet_texture_cache()
+    clear_launched_project_root()
+    if before is not None:
+        os.environ["MESH_REPO_ROOT"] = before
     try:
         from engine.paths import reset_path_caches
 
         reset_path_caches()
     except Exception:
         pass
-
-
-@pytest.fixture(autouse=True)
-def _undo_launched_project_root_pin():
-    # game_launch / GameWindow / main menu pin the launch root and write
-    # os.environ["MESH_REPO_ROOT"] directly; without this, later tests resolve
-    # config.json from a dead tmp project.
-    before = os.environ.get("MESH_REPO_ROOT")
-    yield
-    from engine.repo_root import clear_launched_project_root
-
-    clear_launched_project_root()
-    if before is not None:
-        os.environ["MESH_REPO_ROOT"] = before
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -372,13 +373,56 @@ def lane_collection(pytestconfig):
 
 
 @pytest.fixture(scope="session")
+def _hd2d_starter(tmp_path_factory):
+    from engine.project_scaffold import create_project
+
+    root = tmp_path_factory.mktemp("hd2d_starter") / "game"
+    create_project(root, "Game", template_id="hd2d_rpg")
+    return root
+
+
+@pytest.fixture
+def hd2d_game(_hd2d_starter, tmp_path):
+    """A new HD-2D starter project of the test's own, at ``tmp_path / "game"``: a copy of the session's one (making it takes
+    0.3 s). A test of the template itself makes its own."""
+    return shutil.copytree(_hd2d_starter, tmp_path / "game")
+
+
+@pytest.fixture(scope="session")
+def _previews():
+    return {}
+
+
+@pytest.fixture
+def previews_drawn_once(monkeypatch, _previews):
+    """Importing a model draws its preview picture, 50 ms of pixels a time. The tests of the catalogue import the same few
+    models some fifty times: each is drawn once a session. Kept by everything the picture is drawn from (its triangles
+    and textures), so a changed model still gets its own."""
+    from engine.hd2d import catalog
+
+    draw = catalog._preview_bytes
+
+    def kept(model):
+        key = tuple((part.vertices.tobytes(), part.indices.tobytes(), part.material.repeat, part.material.image and
+                     (part.material.image.mode, part.material.image.size, part.material.image.tobytes()))
+                    for part in model.parts)
+        if key not in _previews:
+            _previews[key] = draw(model)
+        return _previews[key]
+
+    monkeypatch.setattr(catalog, "_preview_bytes", kept)
+
+
+@pytest.fixture(scope="session")
 def exception_policy_scan():
-    """One exception-policy scan of the repository, shared by the tests that only read it (a scan takes seconds)."""
+    """One exception-policy scan of the repository, shared by the tests that only read it (a scan takes seconds). The
+    import scan of tests/test_layer_boundaries.py reads the same files, so it is given their trees: parsed once, not twice."""
     from pathlib import Path
 
+    from tests.test_layer_boundaries import read_module
     from tooling.scan_exception_policies import scan
 
-    return scan(["engine", "mesh_cli", "tooling"], repo_root=Path(__file__).resolve().parent.parent)
+    return scan(["engine", "mesh_cli", "tooling"], repo_root=Path(__file__).resolve().parent.parent, seen=read_module)
 
 
 @pytest.fixture(scope="session")
@@ -394,8 +438,10 @@ def _may_hold_fast_tests(path, seen: dict) -> bool:
     """Whether a test module can contain fast tests: it says "fast" somewhere (any case: marks, aliases, base classes),
     or it is one of the modules marked fast below. The full run checks this for every test (see the hook below)."""
     if path not in seen:
+        from tests._sources import text  # (the checks that read every test file ask for the same texts later)
+
         rel = path.as_posix()
-        seen[path] = any(part in rel for part in _FAST_TEST_NODEIDS) or b"fast" in path.read_bytes().lower()
+        seen[path] = any(part in rel for part in _FAST_TEST_NODEIDS) or "fast" in text(path).lower()
     return seen[path]
 
 
@@ -531,14 +577,6 @@ def _never_runs(item) -> bool:
     return False
 
 
-@pytest.fixture(autouse=True)
-def _physical_gpu_only(request):
-    # tooling/test_tiers.py sets MESH_GL_SOFTWARE=1 when the gpu lane's renderer is a software one (CI's Mesa):
-    # a test that needs a physical GPU says so in the lane's skip list instead of failing or passing there.
-    if os.getenv("MESH_GL_SOFTWARE") == "1" and request.node.get_closest_marker("gpu_hardware") is not None:
-        pytest.skip("needs a physical GPU: this lane's GL is a software renderer")
-
-
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     # In the gpu lane (MESH_REQUIRE_GL=1) a GL test skipped by its opt-in gate (no MESH_GL_SMOKE, or no arcade) is a
@@ -585,15 +623,6 @@ def mock_arcade_window(monkeypatch):
     with patch.object(oa.arcade, "get_window") as mock_get:
 
         yield mock_get
-
-@pytest.fixture(autouse=True)
-def _clear_battle_clip_sheet_texture_cache() -> None:
-    from engine.monster.battle_sprite_view import clear_clip_sheet_texture_cache
-
-    clear_clip_sheet_texture_cache()
-    yield
-    clear_clip_sheet_texture_cache()
-
 
 @pytest.fixture
 def mock_arcade_background():

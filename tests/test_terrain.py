@@ -211,12 +211,10 @@ def test_sculpting_never_moves_what_stands_there_and_says_what_it_left_out_of_pl
         ops.settle_on_ground(raised, [])
 
 
-def test_ai_sculpts_with_the_same_operation(tmp_path: Path) -> None:
-    from engine.project_scaffold import create_project
+def test_ai_sculpts_with_the_same_operation(hd2d_game: Path) -> None:
     from engine.studio_project import Project
 
-    root = tmp_path / "game"
-    create_project(root, "Game", template_id="hd2d_rpg")
+    root = hd2d_game
     project = Project(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
     room = project.current
     authoring.apply(project, [{"op": "sculpt_terrain", "room": room, "tool": "raise", "x": 320, "y": 320,
@@ -245,13 +243,11 @@ def test_flat_rooms_read_as_before() -> None:
     assert math.isclose(World(parse_hd2d({"ground": {"from": [0, 0], "to": [64, 64]}}), {}).surfaces[0].plane[2], 0.0)
 
 
-def test_settling_the_shared_player_settles_it_in_its_room_only(tmp_path: Path) -> None:
+def test_settling_the_shared_player_settles_it_in_its_room_only(hd2d_game: Path) -> None:
     """QA: the player is shared across rooms; where it starts (x, y and now its elevation) is each room's own."""
-    from engine.project_scaffold import create_project
     from engine.studio_project import Project
 
-    root = tmp_path / "game"
-    create_project(root, "Game", template_id="hd2d_rpg")
+    root = hd2d_game
     project = Project(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
     rooms = [key for key, _label, _path in project.rooms()]
     room, other = rooms[0], next(r for r in rooms if r != rooms[0])
@@ -372,15 +368,13 @@ def test_a_valley_dug_under_a_structure_is_reported_but_a_bridge_already_above_t
     assert ops.find_structure(dug, "hut")["elevation"] == 0.0, "reported, never moved"
 
 
-def test_the_cli_sculpts_a_room_that_isn_t_the_first(tmp_path: Path) -> None:
+def test_the_cli_sculpts_a_room_that_isn_t_the_first(hd2d_game: Path) -> None:
     """QA: with Studio closed, a change to a room not yet loaded crashed (the dry run's copy of the project lacked
     when each file was read)."""
     from engine import authoring_session
-    from engine.project_scaffold import create_project
     from engine.studio_project import Project
 
-    root = tmp_path / "game"
-    create_project(root, "Game", template_id="hd2d_rpg")
+    root = hd2d_game
     world_file = root / json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"]
     world = json.loads(world_file.read_text(encoding="utf-8"))
     world["start_scene"] = "cottage"  # (so the room with ground, "start", is one the project hasn't loaded)

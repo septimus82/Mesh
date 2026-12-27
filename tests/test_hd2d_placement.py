@@ -21,6 +21,7 @@ from engine.hd2d.camera import Camera, body_corners
 from engine.hd2d.placement import PIXELS_PER_METRE as PPM
 from engine.hd2d.placement import billboard_cos, billboard_stretch, elevation_px, model_space, place_point, placement, structure_placement
 from engine.hd2d.settings import Structure
+from tests._sources import python_files, text
 
 pytestmark = pytest.mark.fast
 
@@ -294,8 +295,8 @@ def _stretch_copies(tree: ast.AST) -> list[tuple[int, str]]:
 def _may_hold_a_copy(source: str) -> bool:
     """Whether ``source`` spells the names a _stretch_copies finding needs, so it must be parsed (~35 of ~1,060 files).
     NFKC, as the parser reads identifiers. (A file that does not parse fails tests/test_layer_boundaries.py.)"""
-    text = unicodedata.normalize("NFKC", source)
-    return any(all(re.search(rf"\b{name}\b", text) for name in pair) for pair in (("max", "cos"), ("radians", "rotation")))
+    spelled = unicodedata.normalize("NFKC", source)
+    return any(all(name in spelled and re.search(rf"\b{name}\b", spelled) for name in pair) for pair in (("max", "cos"), ("radians", "rotation")))
 
 
 def test_the_pre_check_flags_every_spelling_the_scan_reports() -> None:
@@ -308,8 +309,8 @@ def test_the_pre_check_flags_every_spelling_the_scan_reports() -> None:
 def test_one_definition_of_the_stretch_and_the_structure_turn() -> None:
     """Only engine.hd2d.placement clamps the billboard's cosine or turns a structure by its rotation, however spelt."""
     found = []
-    for path in sorted((REPO / "engine").rglob("*.py")):
-        source = path.read_text(encoding="utf-8")
+    for path in python_files(REPO / "engine"):
+        source = text(path)
         if path.name != "placement.py" and _may_hold_a_copy(source):
             ponds = path.name == "water.py" and path.parent.name == "engine"  # (a pond turns by its own rotation)
             found += [f"{path.relative_to(REPO)}:{line}" for line, of in
