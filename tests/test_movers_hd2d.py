@@ -34,9 +34,9 @@ from engine.behaviours.wander import WanderBehaviour
 from engine.cutscene_controller import CutsceneController
 from engine.hd2d import river
 from engine.hd2d.glb import Collider, Model, load_glb
-from engine.hd2d.runtime import SPOTS_A_FRAME, STILL_S, WALKERS, note_loaded_player, put_down_the_moved
+from engine.hd2d.runtime import SPOTS_A_FRAME, STILL_S, WALKERS, put_down_the_moved
 from engine.hd2d.settings import parse_hd2d
-from engine.hd2d.world import REACH_SPOTS, World, elevation_of, same_level, walk
+from engine.hd2d.world import REACH_SPOTS, World, elevation_of, place_of, same_level, walk
 from engine.pathfinding import NavGrid
 from engine.scene_controller_parts.gameplay_runtime import move_entity_with_collision
 
@@ -581,10 +581,10 @@ def test_a_player_a_cutscene_moved_stands_where_it_set_them_down_and_can_walk(wo
 
 
 def test_a_scripts_height_after_a_cutscene_or_a_load_is_left_as_it_is(world: World) -> None:
-    """(The mark that they may be put down goes with the first look; a loaded player who stands never gets one.)"""
+    """(The mark that they may be put down goes with the first look, a loaded player's also with their first step.)"""
     hero = character(16, 8, tag="player", name="hero", behaviour="PlayerController")
     window = room_of(world, hero)
-    note_loaded_player(world, hero)
+    hero.mesh_hd2d_carried = place_of(hero)  # (as a load marks them)
     for frame in range(90):  # (they walk on without a stop, then a script lifts them)
         world.move(hero, (0.5 if frame % 2 else -0.5, 0.0), [])
         play(window, 1)
@@ -604,7 +604,7 @@ def test_a_loaded_player_who_hangs_is_put_down_unless_a_script_takes_them_first(
     for lifted in (False, True):
         hero = character(16, 8, 2.0, tag="player", name="hero", behaviour="PlayerController")
         window = room_of(world, hero)
-        note_loaded_player(world, hero)
+        hero.mesh_hd2d_carried = place_of(hero)  # (as a load marks them)
         play(window, 2)
         if lifted:
             hero.mesh_entity_data["elevation"] = 3 * P

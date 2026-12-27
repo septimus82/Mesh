@@ -11,7 +11,8 @@ from engine.depth_tint_model import parse_depth_tint_settings
 from engine.environment import enter_room
 from engine.event_emit import emit_gameplay_event
 from engine.hd2d.runtime import configure_scene as configure_hd2d_scene
-from engine.hd2d.runtime import note_loaded_player, settle_loaded_player
+from engine.hd2d.runtime import settle_loaded_player
+from engine.hd2d.world import place_of
 from engine.logging_tools import get_logger
 from engine.parallax_model import parse_background_planes
 from engine.paths import on_project_changed, resolve_path
@@ -684,8 +685,8 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
         # character size: the player may stand where it no longer lets them; not a door. At size 1 and in a room without
         # a World nothing is read or touched: exactly as before)
         settle_loaded_player(controller.window.hd2d_world, controller._find_player_sprite(), controller.solid_sprites)
-    if from_save:
-        note_loaded_player(controller.window.hd2d_world, controller._find_player_sprite())
+    if from_save and (loaded := controller._find_player_sprite()) is not None:
+        loaded.mesh_hd2d_carried = place_of(loaded)  # (HD-2D: put on a floor if a cutscene had left them off any)
     facing = None if checked is not None else getattr(controller.window.scene_loader, "last_player_facing", None)
     player = controller._find_player_sprite() if facing else None
     if player is not None:  # a loaded save's player faces the way it did (E18: kept in the save's meta)
