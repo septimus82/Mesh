@@ -154,10 +154,14 @@ def run_preset_command(args: argparse.Namespace, run_cli: CliMain | None = None)
         elif action == "check":
             # check command (from check.py)
             from engine.tooling import check
-            # check command takes no args usually, or maybe scene_path?
-            # check.main() takes argv.
-            # Let's assume it's the simple check.
-            ret = check.main([])
+            # The preset's own args are the command's options: {"full": true} is `mesh check --full`
+            argv: list[str] = []
+            for key, value in preset_args.items():
+                if value is True:
+                    argv.append("--" + key.replace("_", "-"))
+                elif value not in (False, None):
+                    argv += ["--" + key.replace("_", "-"), str(value)]
+            ret = check.main(argv)
 
         else:
             print(f"[Mesh][Preset] ERROR: Unknown action '{action}'. Supported: release-check, build-demo, check")

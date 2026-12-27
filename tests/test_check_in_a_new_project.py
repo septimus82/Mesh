@@ -1,4 +1,4 @@
-"""G3 items 21 to 23: `mesh check` in a project made by `mesh new`, as a creator runs it (real subprocesses)."""
+"""G3 items 21, 22, 23, 28: `mesh check` in a project made by `mesh new`, as a creator runs it (real subprocesses)."""
 
 from __future__ import annotations
 
@@ -57,3 +57,11 @@ def test_frozen_check_sees_a_changed_items_file_as_doctor_does(game: Path) -> No
     frozen = _mesh(game, "check", "--frozen")
     assert "content.lock.json is out of date" in doctor.stdout, doctor.stdout
     assert frozen.returncode == 1 and "Frozen check FAILED" in frozen.stdout, frozen.stdout
+
+
+def test_the_ci_check_preset_runs_the_full_check(game: Path) -> None:  # item 28
+    config = json.loads((game / "config.json").read_text(encoding="utf-8"))
+    config.setdefault("presets", {})["ci-check"] = {"action": "check", "args": {"full": True}, "description": "full check"}
+    (game / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    done = _mesh(game, "run-preset", "ci-check")
+    assert "Running CLI smoke tests" in done.stdout, done.stdout  # (only the full check starts them)
