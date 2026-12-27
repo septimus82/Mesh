@@ -196,3 +196,14 @@ def test_a_copy_that_only_names_its_template_is_placed_with_the_templates_feet(g
     finally:
         prefabs._instance = saved
     assert seen[0]["components"] == {"collider": {"auto": True}}, "the template's collider reaches the feet rule"
+
+
+def test_a_door_on_a_low_sill_still_arrives_on_the_ground_outside_it() -> None:
+    """A cottage's floor 0.1 m up: the ground 3 m south is within a step of it, so it is the arrival, as before."""
+    class Ground:
+        def stand(self, x: float, y: float, z: float, hw: float, hd: float) -> tuple[float, str] | None:
+            return (0.0, "ground") if abs(z) <= 0.5 else None
+
+    view = SimpleNamespace(_feet_below_centre=lambda entity=None: 18.0, studio=SimpleNamespace(
+        window=SimpleNamespace(hd2d_world=Ground()), project=SimpleNamespace(player=None)))
+    assert Hd2dView.floor_arrival(view, (400.0, 400.0), 3.2) == (400.0, 304.0)

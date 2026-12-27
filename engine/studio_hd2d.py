@@ -850,7 +850,7 @@ class Hd2dView:
 
     def floor_arrival(self, at: tuple[float, float], elevation: float) -> tuple[float, float]:
         """Where whoever comes back through a door that stands ``elevation`` px up on a floor arrives: the first spot 3 m
-        below, above, right, left of the door where that floor holds the player, else the door's own spot (it asks again
+        below, above, right, left of the door where a floor at its height holds the player, else the door's own spot (it asks again
         only after the player has stepped out of it)."""
         from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
 
@@ -860,7 +860,7 @@ class Hd2dView:
             x, y = at[0] + dx, at[1] + dy
             stood = None if world is None else world.stand(x / PIXELS_PER_METRE, (y - lift) / PIXELS_PER_METRE,
                                                            elevation / PIXELS_PER_METRE, *NAV_HALF)
-            if stood is not None and abs(stood[0] * PIXELS_PER_METRE - elevation) < 1.0:
+            if stood is not None:  # (``stand`` finds only a floor within a step of the door's: a sill's ground counts)
                 return (x, y)
         return at
 
