@@ -367,8 +367,8 @@ def add_sprite_to_layer(self, sprite: Any, layer_name: str = "entities") -> None
 
     built = getattr(sprite, "_mesh_built_from", None)
     now = (_behaviour_names(sprite), core.ensure_behaviour_config_root(self._ensure_entity_data_dict(sprite)))
-    if getattr(sprite, "mesh_behaviours_runtime", None) and built == now:
-        sprites_changed()  # (create_sprite built them, and nothing changed since: one set, never ended before it lives)
+    if getattr(sprite, "mesh_behaviours_runtime", None) and built == now and not sprite._mesh_behaviours_ended:
+        sprites_changed()  # (create_sprite built them, nothing changed, none ended since (a sprite taken out and put back is built anew))
         return
     if getattr(sprite, "mesh_behaviours_runtime", None):
         _end_behaviours(sprite)  # (a game changed them in between: the set made first goes, as a torch's light must)

@@ -94,6 +94,16 @@ def test_a_pond_and_a_fire_stay_when_an_online_window_keeps_the_object_without_t
     assert len(room.campfires) == 1 and len(room.water_bodies) == 1
 
 
+def test_an_object_taken_out_and_put_back_gets_its_behaviours_anew(arena: Arena) -> None:
+    sprite = arena.spawn(dict(TORCH))
+    first = list(sprite.mesh_behaviours_runtime)
+    sprite.remove_from_sprite_lists()
+    assert _lights_of(arena, sprite) == 0
+    arena.controller.add_sprite_to_layer(sprite, "entities")
+    assert sprite.mesh_behaviours_runtime and all(b not in first for b in sprite.mesh_behaviours_runtime)
+    assert _lights_of(arena, sprite) == 1
+
+
 def test_spawn_effect_leaves_its_effect_on_the_sprite(arena: Arena) -> None:
     from engine.behaviours.effect import effect_of, spawn_effect
 
