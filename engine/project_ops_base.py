@@ -351,5 +351,10 @@ def new_room_player(world: Doc, read_room: Callable[[str], Doc]) -> Doc | None:
     shared player where it is one, else a copy. None: that room has no player. ``read_room(key)`` gives a room as
     stored. A world with no room raises IndexError, and a world or room of a wrong shape its own error: the caller
     decides what a damaged project gets."""
-    entity = primary_player_payload(entities(read_room(start_room(world) or world_rooms(world)[0][0])))
+    return room_player(primary_player_payload(entities(read_room(start_room(world) or world_rooms(world)[0][0]))))
+
+
+def room_player(entity: Doc | None) -> Doc | None:
+    """What a new room gets of the start room's player ``entity``: a reference to the shared player where it is one,
+    else the copy itself."""
     return thin_player(entity) if entity is not None and entity.get("prefab_id") == PLAYER_PREFAB else entity

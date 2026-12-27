@@ -13,6 +13,8 @@ import pytest
 
 from engine.project_scaffold import create_project
 
+pytestmark = pytest.mark.integration  # (a subprocess, projects in tmp_path)
+
 REPO = Path(__file__).resolve().parents[1]
 
 
