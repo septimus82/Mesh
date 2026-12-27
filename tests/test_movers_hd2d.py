@@ -612,6 +612,39 @@ def test_a_loaded_player_who_hangs_is_put_down_unless_a_script_takes_them_first(
         assert elevation_of(hero) == (3.0 if lifted else 0.0)
 
 
+@pytest.mark.parametrize("by", ["a cutscene", "a load"])
+def test_a_players_search_goes_on_for_as_many_frames_as_it_takes(world: World, monkeypatch: pytest.MonkeyPatch, by: str) -> None:
+    """In the hut on the east hill: the nearest free spot is past the first frame's. They were forgotten after one frame."""
+    monkeypatch.setattr("engine.hd2d.runtime.SPOTS_A_FRAME", 4)
+    hero = character(22, 13.5, 2.0, tag="player", name="hero", behaviour="PlayerController")
+    window = room_of(world, hero)
+    hero.mesh_hd2d_carried = True if by == "a cutscene" else place_of(hero)
+    world.at_once = by == "a cutscene"
+    frames = 0
+    while not stands(world, hero):
+        play(window, 1)
+        frames += 1
+        assert frames < 100, "still looked for"
+    assert frames > (1 if by == "a cutscene" else MOMENT)
+    hero.mesh_entity_data["elevation"] = 5 * P  # (and now a script lifts them)
+    play(window, 60, each=lambda: elevation_of(hero) == 5.0)
+
+
+def test_a_player_with_no_floor_in_reach_is_looked_for_once_and_said_so_once(said: pytest.LogCaptureFixture) -> None:
+    walled = World(parse_hd2d({"ground": {"from": [0, 0], "to": [320, 320]}, "structures": [
+        {"id": "w", "model": "w.glb", "x": 0, "y": 0}]}), {"w.glb": Model(Path("w.glb"), [], [
+            Collider("w", "wall", [], (0.0, 0.0, 0.0), (10.0, 10.0, 4.0))])})
+    hero = character(5, 5, tag="player", name="hero", behaviour="PlayerController")
+    window = room_of(walled, hero)
+    hero.mesh_hd2d_carried = True
+    searches = [0]
+    search = walled.search
+    walled.search = lambda *a: searches.__setitem__(0, searches[0] + 1) or search(*a)  # type: ignore[method-assign,func-returns-value]
+    play(window, 600)
+    assert searches[0] == 1 and feet(hero) == (5.0, 5.0, 0.0)
+    assert len(said.records) == 1 and "no free spot" in said.records[0].getMessage()
+
+
 def test_a_player_a_games_own_script_lifts_is_left_as_it_is(world: World) -> None:
     hero = character(16, 8, tag="player", name="hero", behaviour="PlayerController")
     window = room_of(world, hero)

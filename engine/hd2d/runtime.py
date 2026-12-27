@@ -138,7 +138,7 @@ def put_down_the_moved(window: BehaviourWindow) -> None:
     world.at_once, world.frame = False, world.frame + 1
     player, waiting = find_player_sprite(controller), []
     for sprite in list(controller.all_sprites):
-        # (True: by a cutscene; a loaded player: where the save has them, and no more once they or a script moved)
+        # (True: by a cutscene; a place, once a floor is looked for or a save was loaded: no more once they are elsewhere)
         carried = getattr(sprite, "mesh_hd2d_carried", False)
         if carried and carried is not True and carried != place_of(sprite):
             carried = sprite.mesh_hd2d_carried = False
@@ -161,15 +161,15 @@ def put_down_the_moved(window: BehaviourWindow) -> None:
             wait[1] = -math.inf
         if wait[1] > -math.inf and now - max(wait[1], world.since) < STILL_S:
             continue
-        sprite.mesh_hd2d_carried = False
         if wait[2] is None:
             stands = world.stands(sprite)
             if (carried and world.settle_here(sprite)) or stands:  # (set down on a terrace: on it, not at its foot)
-                sprite.mesh_hd2d_stood = place_of(sprite), world.hidden
+                sprite.mesh_hd2d_stood, sprite.mesh_hd2d_carried = (place_of(sprite), world.hidden), False
                 if not stands:
                     _say_put_down(window, sprite, at[0])
                 continue
             wait[2] = world.search(sprite, controller.solid_sprites or ())
+            sprite.mesh_hd2d_carried = at[0]  # (the player is looked at by this alone, and a search takes many frames)
         waiting.append((sprite, wait))
     for sprite, (at, _still, search) in waiting:
         for _ in range(max(1, SPOTS_A_FRAME // len(waiting))):

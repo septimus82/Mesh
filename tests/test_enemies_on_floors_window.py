@@ -18,6 +18,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from engine import optional_arcade
+from engine import project_ops as ops
 
 pytestmark = [pytest.mark.integration,
               pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
@@ -169,8 +170,13 @@ def village(tmp_path: Path) -> Iterator[Any]:
     game = study.HiddenGame(root, size=(320, 180))
     room = root / study.SCENES / "start.json"
 
-    def enter(*people: dict[str, Any], player: tuple[float, float, float]) -> Any:
+    def enter(*people: dict[str, Any], player: tuple[float, float, float], size: float = 1.0, river: bool = False) -> Any:
         scene = json.loads(room.read_text(encoding="utf-8"))
+        if size != 1.0:
+            scene["settings"]["hd2d"]["body_scale"] = size
+        if river:  # (along y 33 m, 1.1 m deep)
+            scene = ops.add_river(scene, "stream", [[x * 32.0, 33 * 32.0, 70.4, -6.0] for x in (0.25, 20.0, 39.75)])
+            scene = ops.carve_river_bed(scene, "stream", depths=[1.1, 1.1, 1.1])
         hero = next(e for e in scene["entities"] if e.get("prefab_id") == "player")
         hero.update(x=player[0] * 32, y=player[1] * 32 + 18, elevation=player[2] * 32)
         scene["entities"] += people
@@ -265,3 +271,40 @@ def test_a_script_that_lifts_the_player_soon_after_a_load_keeps_them_up(village:
     for _ in range(90):
         game.step(1)
         assert _height(player) == 1.0
+
+
+@pytest.mark.parametrize(("size", "start", "goal"), [
+    (1.0, (24, 24, 2), (24.8, 10.8)), (0.5, (28, 25, 2), (30.3, 34.4)), (0.5, (16, 24, 2), (17.5, 9.1)),
+    (1.65, (12, 24, 2), (13.6, 19.8)), (1.65, (15, 14, 0), (16.2, 17.4))],
+    ids=["against the lamp", "size 0.5, over the grass", "size 0.5, by the path", "size 1.65, by the hill", "size 1.65, the stairs' side"])
+def test_a_player_set_down_far_from_any_free_spot_gets_a_floor_and_can_walk(village: Any, size: float, start: Any,
+                                                                            goal: Any) -> None:
+    """The search takes many frames here; it was dropped after the first."""
+    game = village(player=start, size=size)
+    game.step(5)
+    player, world = game.player(), game.window.hd2d_world
+    _carry(game, _to(player.mesh_name, *goal, 1.0))
+    game.step(61)
+    game.step(120)
+    assert not game.window.cutscene_controller.is_running and world.stands(player), _height(player)
+    x, y = player.center_x, player.center_y
+    game.hold(game.arcade.key.D, 15)
+    game.hold(game.arcade.key.S, 15)
+    assert abs(player.center_x - x) + abs(player.center_y - y) > 8, "and the keys move them"
+
+
+def test_a_save_made_under_the_bed_of_a_deep_river_loads_on_a_floor(village: Any) -> None:
+    from engine.scene_lifecycle_controller import handle_pending_scene_load
+
+    game = village(player=(28, 33, 0), river=True)
+    player = game.player()
+    player.center_x, player.center_y, player.mesh_entity_data["elevation"] = 28 * 32, 33 * 32 + 18, -2.0 * 32
+    assert game.window.save_manager.save_game("sunk") and game.window.save_manager.load_game("sunk")
+    handle_pending_scene_load(game.window.scene_controller)
+    assert _height(game.player()) == -2.0
+    game.step(200)
+    player = game.player()
+    x = player.center_x
+    assert game.window.hd2d_world.stands(player)
+    game.hold(game.arcade.key.D, 20)
+    assert player.center_x > x + 8
