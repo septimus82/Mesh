@@ -389,6 +389,31 @@ def hd2d_game(_hd2d_starter, tmp_path):
 
 
 @pytest.fixture(scope="session")
+def _previews():
+    return {}
+
+
+@pytest.fixture
+def previews_drawn_once(monkeypatch, _previews):
+    """Importing a model draws its preview picture, 50 ms of pixels a time. The tests of the catalogue import the same few
+    models some fifty times: each is drawn once a session. Kept by everything the picture is drawn from (its triangles
+    and textures), so a changed model still gets its own."""
+    from engine.hd2d import catalog
+
+    draw = catalog._preview_bytes
+
+    def kept(model):
+        key = tuple((part.vertices.tobytes(), part.indices.tobytes(), part.material.repeat, part.material.image and
+                     (part.material.image.mode, part.material.image.size, part.material.image.tobytes()))
+                    for part in model.parts)
+        if key not in _previews:
+            _previews[key] = draw(model)
+        return _previews[key]
+
+    monkeypatch.setattr(catalog, "_preview_bytes", kept)
+
+
+@pytest.fixture(scope="session")
 def exception_policy_scan():
     """One exception-policy scan of the repository, shared by the tests that only read it (a scan takes seconds). The
     import scan of tests/test_layer_boundaries.py reads the same files, so it is given their trees: parsed once, not twice."""

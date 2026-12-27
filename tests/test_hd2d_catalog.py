@@ -17,7 +17,7 @@ from engine import project_ops as ops
 from engine.hd2d import catalog, glb
 from engine.hd2d.catalog import CatalogError
 
-pytestmark = pytest.mark.fast
+pytestmark = [pytest.mark.fast, pytest.mark.usefixtures("previews_drawn_once")]
 
 ASSETS = Path(__file__).resolve().parents[1] / "tooling" / "hd2d_assets"
 COTTAGE, COTTAGE_V2, STAIRS, CROSSING = (ASSETS / f"{n}.glb" for n in ("cottage", "cottage_v2", "stairs", "stone_crossing"))
