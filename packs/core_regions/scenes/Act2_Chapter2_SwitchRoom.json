@@ -235,32 +235,6 @@
           "payload_field": "zone",
           "payload_value": "Act2Chapter2SwitchRoomReentryProbeZone",
           "set_flags": {
-            "act2_ch2_switchroom_reentry_1": true
-          },
-          "once": true,
-          "forbid_flags": [
-            "act2_ch2_switch_pulled",
-            "act2_ch2_switchroom_reentry_1"
-          ]
-        }
-      },
-      "behaviours": [
-        "SetGameStateOnEvent"
-      ],
-      "id": "act2_chapter2_switchroom_act2ch2switchroomreentryvisitstatesync_m1000_m1000_0_0",
-      "name": "Act2Ch2SwitchRoomReentryVisitStateSync",
-      "sprite": "assets/placeholder.png",
-      "tag": "system",
-      "x": -1000.0,
-      "y": -1000.0
-    },
-    {
-      "behaviour_config": {
-        "SetGameStateOnEvent": {
-          "event_type": "entered_zone",
-          "payload_field": "zone",
-          "payload_value": "Act2Chapter2SwitchRoomReentryProbeZone",
-          "set_flags": {
             "act2_ch2_switchroom_reentry_2": true
           },
           "once": true,
@@ -280,6 +254,32 @@
       ],
       "id": "act2_chapter2_switchroom_act2ch2switchroomreentryhintstatesync_m1000_m1000_0_0",
       "name": "Act2Ch2SwitchRoomReentryHintStateSync",
+      "sprite": "assets/placeholder.png",
+      "tag": "system",
+      "x": -1000.0,
+      "y": -1000.0
+    },
+    {
+      "behaviour_config": {
+        "SetGameStateOnEvent": {
+          "event_type": "entered_zone",
+          "payload_field": "zone",
+          "payload_value": "Act2Chapter2SwitchRoomReentryProbeZone",
+          "set_flags": {
+            "act2_ch2_switchroom_reentry_1": true
+          },
+          "once": true,
+          "forbid_flags": [
+            "act2_ch2_switch_pulled",
+            "act2_ch2_switchroom_reentry_1"
+          ]
+        }
+      },
+      "behaviours": [
+        "SetGameStateOnEvent"
+      ],
+      "id": "act2_chapter2_switchroom_act2ch2switchroomreentryvisitstatesync_m1000_m1000_0_0",
+      "name": "Act2Ch2SwitchRoomReentryVisitStateSync",
       "sprite": "assets/placeholder.png",
       "tag": "system",
       "x": -1000.0,

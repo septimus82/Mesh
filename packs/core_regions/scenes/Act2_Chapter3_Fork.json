@@ -294,32 +294,6 @@
           "payload_field": "zone",
           "payload_value": "Act2Chapter3ForkReentryProbeZone",
           "set_flags": {
-            "act2_ch3_fork_reentry_1": true
-          },
-          "once": true,
-          "forbid_flags": [
-            "act2_ch3_route_chosen",
-            "act2_ch3_fork_reentry_1"
-          ]
-        }
-      },
-      "id": "act2_chapter3_fork_reentryvisitstatesync_m1000_m1000_0_0",
-      "name": "Act2Ch3ForkReentryVisitStateSync",
-      "sprite": "assets/placeholder.png",
-      "tag": "system",
-      "x": -1000.0,
-      "y": -1000.0
-    },
-    {
-      "behaviours": [
-        "SetGameStateOnEvent"
-      ],
-      "behaviour_config": {
-        "SetGameStateOnEvent": {
-          "event_type": "entered_zone",
-          "payload_field": "zone",
-          "payload_value": "Act2Chapter3ForkReentryProbeZone",
-          "set_flags": {
             "act2_ch3_fork_reentry_2": true
           },
           "require_flags": [
@@ -336,6 +310,32 @@
       },
       "id": "act2_chapter3_fork_reentryhintstatesync_m1000_m1000_0_0",
       "name": "Act2Ch3ForkReentryHintStateSync",
+      "sprite": "assets/placeholder.png",
+      "tag": "system",
+      "x": -1000.0,
+      "y": -1000.0
+    },
+    {
+      "behaviours": [
+        "SetGameStateOnEvent"
+      ],
+      "behaviour_config": {
+        "SetGameStateOnEvent": {
+          "event_type": "entered_zone",
+          "payload_field": "zone",
+          "payload_value": "Act2Chapter3ForkReentryProbeZone",
+          "set_flags": {
+            "act2_ch3_fork_reentry_1": true
+          },
+          "once": true,
+          "forbid_flags": [
+            "act2_ch3_route_chosen",
+            "act2_ch3_fork_reentry_1"
+          ]
+        }
+      },
+      "id": "act2_chapter3_fork_reentryvisitstatesync_m1000_m1000_0_0",
+      "name": "Act2Ch3ForkReentryVisitStateSync",
       "sprite": "assets/placeholder.png",
       "tag": "system",
       "x": -1000.0,
