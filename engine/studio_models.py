@@ -330,8 +330,10 @@ class ModelLibrary:
         asset = self._asset(asset_id)
         if asset is None:
             return
+        from engine.hd2d.catalog import source_path  # noqa: PLC0415
+
         self.studio._flush_fields()
-        self.reimport_form = {"id": asset.id, "path": str((asset.source or {}).get("file", ""))}
+        self.reimport_form = {"id": asset.id, "path": source_path(self.studio.project.root, asset.source or {})}
         self.studio.panel, self.studio.panel_scroll = "reimport_model", 0
         self.studio._rebuild()
 

@@ -794,13 +794,13 @@ class Hd2dView:
         gy = _snap(at[1] / PIXELS_PER_METRE, self.snap) * PIXELS_PER_METRE
         renderer.set_preview(self.placing, gx, gy, rotation=self.placing_turn, scale=self.placing_scale)
 
-    def _feet_below_centre(self) -> float:
-        """How far (px) below its centre the armed object's feet are: what a floor holds up. A character's are the
+    def _feet_below_centre(self, definition: dict[str, Any] | None = None) -> float:
+        """How far (px) below its centre an object's feet are: what a floor holds up. A character's are the
         bottom of its frame (an "auto" footprint collider, ``engine.physics_runtime.footprint``); other objects
-        stand on their centre."""
+        stand on their centre. ``definition``: its entity definition; None, the armed object's."""
         from engine.physics_runtime import footprint  # noqa: PLC0415
 
-        raw = (self.studio.place_prefab or {}).get("entity")
+        raw = definition if definition is not None else (self.studio.place_prefab or {}).get("entity")
         entity: dict[str, Any] = raw if isinstance(raw, dict) else {}
         components = entity.get("components")
         collider = components.get("collider") if isinstance(components, dict) else None
@@ -816,16 +816,18 @@ class Hd2dView:
             height = float(image.height) if image is not None else 0.0
         return -float(footprint(32.0, height or 32.0)["offset_y"])
 
-    def object_spot(self, x: float, y: float) -> tuple[tuple[float, float, float], tuple[float, float, float], str] | str:
+    def object_spot(self, x: float, y: float, entity: dict[str, Any] | None = None,
+                    ) -> tuple[tuple[float, float, float], tuple[float, float, float], str] | str:
         """Where the armed object would go if the canvas were clicked at (x, y): ((its x, y, elevation) px, where
         its feet stand (m), the floor's name), or why it can't go there. The feet are on Studio's 16 px object grid
-        when that spot is fine, else exactly under the mouse."""
+        when that spot is fine, else exactly under the mouse. ``entity``: another object's definition to put there
+        (a paste, a door: ``{}``); None, the armed one."""
         from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
 
         def snap(v: float) -> float:
             return snap_to_grid(v * PIXELS_PER_METRE) / PIXELS_PER_METRE
 
-        lift = self._feet_below_centre()
+        lift = self._feet_below_centre() if entity is None else self._feet_below_centre(entity)
         world = getattr(self.studio.window, "hd2d_world", None)
         if world is None:  # a room without collision models: everything stands on the ground
             at = self.ground_px(x, y)
@@ -845,6 +847,26 @@ class Hd2dView:
                         (fx, fy, z), stood[1])
         where = "the ground" if floor == "ground" else f"'{floor}'"
         return f"Nobody could stand there on {where}: something is in the way, or a floor is too low overhead."
+
+    def floor_arrival(self, at: tuple[float, float], elevation: float) -> tuple[float, float]:
+        """Where whoever comes back through a door that stands ``elevation`` px up on a floor arrives: the first spot 3 m
+        below, above, right, left of the door where a floor at its height holds the player's feet and no wall or solid object is
+        in the way, else the door's own spot with the feet on it (it asks again only after the player has stepped out of it)."""
+        from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
+        from engine.pathfinding.nav_grid import build_nav_grid_from_scene_payload  # noqa: PLC0415
+
+        world = self.studio.window.hd2d_world
+        player = self.studio.project.player
+        lift = self._feet_below_centre(player or {})
+        scene = self.studio.project.scene()
+        box, grid = ops.player_box(player), build_nav_grid_from_scene_payload(scene)  # (the rule _arrival_spot uses)
+        for dx, dy in ((0.0, -96.0), (0.0, 96.0), (96.0, 0.0), (-96.0, 0.0)):
+            x, y = at[0] + dx, at[1] + dy
+            stood = None if world is None else world.stand(x / PIXELS_PER_METRE, (y - lift) / PIXELS_PER_METRE,
+                                                           elevation / PIXELS_PER_METRE, *NAV_HALF)
+            if stood is not None and ops._clear_for(scene, box, x, y, grid):  # (a floor within a step of the door's: a sill's ground counts)
+                return (x, y)
+        return (at[0], at[1] + lift)  # (the click proved the feet can stand on ``at``)
 
     def place_object(self, x: float, y: float) -> None:
         """A click with an object chosen in the Objects list: put it on the floor under the mouse."""
