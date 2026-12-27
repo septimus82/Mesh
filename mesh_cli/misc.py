@@ -375,6 +375,8 @@ def _handle_wizard(args: argparse.Namespace) -> int:
     if args.template: cmd_args.extend(["--template", args.template])
     if args.theme: cmd_args.extend(["--theme", args.theme])
     if args.preset: cmd_args.extend(["--preset", args.preset])
+    if args.encounter_set: cmd_args.extend(["--encounter-set", args.encounter_set])
+    if args.difficulty: cmd_args.extend(["--difficulty", args.difficulty])
     if args.with_boss: cmd_args.append("--with-boss")
     if args.with_puzzle: cmd_args.append("--with-puzzle")
 

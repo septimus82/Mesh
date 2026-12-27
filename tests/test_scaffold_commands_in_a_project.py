@@ -1,4 +1,4 @@
-"""G3 items 25 and 26: `mesh new-behaviour` and `mesh new-scene` in a project made by `mesh new` (real subprocesses)."""
+"""G3 items 25 to 27: `mesh new-behaviour`, `mesh new-scene` and `mesh wizard` in a project made by `mesh new` (real subprocesses)."""
 
 from __future__ import annotations
 
@@ -51,3 +51,12 @@ def test_new_scene_has_the_projects_own_player(game: Path, template: str) -> Non
     assert len(players) == 1 and players[0].get("prefab_id") == "player", players  # (the shared player, with its health)
     prefabs = json.loads((game / "assets" / "prefabs.json").read_text(encoding="utf-8"))
     assert "Health" in json.dumps(next(p for p in prefabs if p.get("id") == "player"))
+
+
+def test_wizard_new_region_keeps_its_difficulty_and_encounter_set(game: Path) -> None:  # item 27
+    done = _mesh(game, "wizard", "new-region", "--name", "Cavern", "--difficulty", "hard", "--encounter-set", "ruins_set",
+                 "--dry-run", "--plan", "plan.json")
+    assert done.returncode == 0, done.stdout
+    plan = json.loads((game / "plan.json").read_text(encoding="utf-8"))
+    rooms = [a["args"] for a in plan["actions"] if a["type"] == "create_scene"]
+    assert rooms and all(r["difficulty"] == "hard" and r["encounter_set"] == "ruins_set" for r in rooms), rooms
