@@ -26,30 +26,24 @@ pytestmark = [
 
 REPO = Path(__file__).resolve().parents[1]
 # (a name, the door's spot in metres, the floor it stands on)
+VILLAGE_DOORS = [("strip", (20.0, 23.5), None), ("plateau", (12.5, 24.0), None)]  # the template village: the bridge's south strip, a plateau
 DOORS = [("terrace", (11.0, 14.5), "crossing/col_platform_west"), ("deck", (16.0, 12.0), "crossing/col_bridge_deck")]
 UP = 2.0 * M
 
 
-@pytest.fixture(scope="module")
-def run(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+def _visits(base: Path, build: Any, doors: list[tuple[str, tuple[float, float], str | None]]) -> dict[str, Any]:
     from engine import authoring
     from engine.studio_hd2d import Hd2dView
     from engine.studio_project import Project
     from tests._real_game import real_game
 
-    base = tmp_path_factory.mktemp("g1door")
     root = base / "game"
-    sys.path.insert(0, str(REPO / "tooling"))
-    try:
-        import hd2d_floors_demo
-    finally:
-        sys.path.remove(str(REPO / "tooling"))
-    hd2d_floors_demo.build(root)
+    build(root)
     config = json.loads((root / "config.json").read_text(encoding="utf-8"))
     config.update(width=320, height=200, vsync=False, master_volume=0.0, tour_completed=True)
     (root / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     project = Project(root, config["world_file"])
-    cottages = {name: project.add_room(f"Cottage {name}") for name, _door, _floor in DOORS}
+    cottages = {name: project.add_room(f"Cottage {name}") for name, _door, _floor in doors}
     project.save()
     (base / "elsewhere").mkdir()
     report: dict[str, Any] = {}
@@ -57,7 +51,7 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         start = project.start_key()
         view: Any = SimpleNamespace(studio=SimpleNamespace(window=game.window, project=project))
         view._feet_below_centre = lambda entity=None: Hd2dView._feet_below_centre(view, entity)
-        for name, door, _floor in DOORS:
+        for name, door, _floor in doors:
             at = (door[0] * M, door[1] * M)
             arrival = Hd2dView.floor_arrival(view, at, UP)
             authoring.apply(project, [{"op": "link_rooms", "key_a": start, "at_a": list(at), "key_b": cottages[name],
@@ -82,6 +76,31 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     return report
 
 
+def _crossing(root: Path) -> None:
+    sys.path.insert(0, str(REPO / "tooling"))
+    try:
+        import hd2d_floors_demo
+    finally:
+        sys.path.remove(str(REPO / "tooling"))
+    hd2d_floors_demo.build(root)
+
+
+def _village(root: Path) -> None:
+    from engine.project_scaffold import create_project
+
+    create_project(root, "Village", template_id="hd2d_rpg")
+
+
+@pytest.fixture(scope="module")
+def run(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    return _visits(tmp_path_factory.mktemp("g1door"), _crossing, DOORS)
+
+
+@pytest.fixture(scope="module")
+def village(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    return _visits(tmp_path_factory.mktemp("g1village"), _village, VILLAGE_DOORS)
+
+
 @pytest.mark.parametrize(("name", "_door", "floor"), DOORS)
 def test_coming_back_through_a_door_on_a_floor_arrives_on_that_floor(run: dict[str, Any], name: str, _door: Any, floor: str) -> None:
     got = run[name]
@@ -89,3 +108,12 @@ def test_coming_back_through_a_door_on_a_floor_arrives_on_that_floor(run: dict[s
     assert got["elevation"] == UP and got["floor"] == floor, got
     assert got["at_once"]["elevation"] == UP, got["at_once"]
     assert got["arrival"] != got["door"], "an arrival spot of its own was found on the floor"
+
+
+@pytest.mark.parametrize(("name", "_door", "_floor"), VILLAGE_DOORS)
+def test_a_door_on_a_narrow_floor_brings_the_player_back_onto_it(village: dict[str, Any], name: str, _door: Any,
+                                                                _floor: Any) -> None:
+    """The bridge's south strip has no free side: the player's feet must land on the door's spot, not half a metre past it."""
+    got = village[name]
+    assert got["room"] and got["elevation"] == UP and got["floor"] not in (None, "ground"), got
+    assert got["at_once"]["elevation"] == UP, got["at_once"]

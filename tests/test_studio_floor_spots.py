@@ -169,16 +169,19 @@ def test_ground_below_the_rooms_zero_is_a_place_too(game: Project) -> None:
     assert got == [-32.0] * 5, (got, studio.said)
 
 
+SCENE: dict[str, Any] = {"entities": []}
+
+
 def test_where_the_floor_ends_the_arrival_is_the_next_side_else_the_door_itself() -> None:
     class Deck:  # a deck only east of x = 6 m
         def stand(self, x: float, y: float, z: float, hw: float, hd: float) -> tuple[float, str] | None:
             return (2.0, "deck") if x > 6.0 and z == 2.0 else None
 
     view = SimpleNamespace(_feet_below_centre=lambda entity=None: 18.0, studio=SimpleNamespace(
-        window=SimpleNamespace(hd2d_world=Deck()), project=SimpleNamespace(player=None)))
+        window=SimpleNamespace(hd2d_world=Deck()), project=SimpleNamespace(player=None, scene=lambda: SCENE)))
     assert Hd2dView.floor_arrival(view, (400.0, 400.0), 64.0) == (400.0, 304.0), "below, when the deck is there"
     assert Hd2dView.floor_arrival(view, (150.0, 400.0), 64.0) == (246.0, 400.0), "to the right, the first side with the deck"
-    assert Hd2dView.floor_arrival(view, (20.0, 400.0), 64.0) == (20.0, 400.0), "no side has it: the door's own spot"
+    assert Hd2dView.floor_arrival(view, (20.0, 400.0), 64.0) == (20.0, 418.0), "no side has it: the door's spot, the feet on it"
 
 
 def test_a_copy_that_only_names_its_template_is_placed_with_the_templates_feet(game: Project) -> None:
@@ -205,5 +208,29 @@ def test_a_door_on_a_low_sill_still_arrives_on_the_ground_outside_it() -> None:
             return (0.0, "ground") if abs(z) <= 0.5 else None
 
     view = SimpleNamespace(_feet_below_centre=lambda entity=None: 18.0, studio=SimpleNamespace(
-        window=SimpleNamespace(hd2d_world=Ground()), project=SimpleNamespace(player=None)))
+        window=SimpleNamespace(hd2d_world=Ground()), project=SimpleNamespace(player=None, scene=lambda: SCENE)))
     assert Hd2dView.floor_arrival(view, (400.0, 400.0), 3.2) == (400.0, 304.0)
+
+
+def test_a_narrow_floor_brings_the_feet_back_onto_the_doors_spot() -> None:
+    """A bridge's south strip or a 0.8 m deep platform: no side 3 m away has the floor; the feet land where the click was."""
+    class Strip:  # a floor only at feet y 23.4 .. 24.2 m
+        def stand(self, x: float, y: float, z: float, hw: float, hd: float) -> tuple[float, str] | None:
+            return (1.0, "strip") if 23.4 <= y <= 24.2 and z == 1.0 else None
+
+    view = SimpleNamespace(_feet_below_centre=lambda entity=None: 18.0, studio=SimpleNamespace(
+        window=SimpleNamespace(hd2d_world=Strip()), project=SimpleNamespace(player=None, scene=lambda: SCENE)))
+    x, y = Hd2dView.floor_arrival(view, (640.0, 23.5 * 32), 32.0)
+    assert (x, y) == (640.0, 23.5 * 32 + 18.0), "the feet (not the centre) are on the spot"
+    assert Strip().stand(x / 32, (y - 18.0) / 32, 1.0, 0.3, 0.19) is not None
+
+
+def test_a_spot_inside_a_solid_object_is_skipped() -> None:
+    class Wide:
+        def stand(self, x: float, y: float, z: float, hw: float, hd: float) -> tuple[float, str] | None:
+            return (2.0, "deck")
+
+    boulder = {"id": "b", "name": "Boulder", "x": 400.0, "y": 304.0, "solid": True}
+    view = SimpleNamespace(_feet_below_centre=lambda entity=None: 18.0, studio=SimpleNamespace(
+        window=SimpleNamespace(hd2d_world=Wide()), project=SimpleNamespace(player=None, scene=lambda: {"entities": [boulder]})))
+    assert Hd2dView.floor_arrival(view, (400.0, 400.0), 64.0) == (400.0, 496.0), "the spot below is a boulder: the next side"

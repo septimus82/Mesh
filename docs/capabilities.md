@@ -203,7 +203,7 @@ without a line here.
 - **Objects and prefabs** - `place_prefab`, `place_blank`, `paste_entity`, `move_entity`, `rename_entity`,
   `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`. In an HD-2D
   room Studio's right-click Place / Paste / Add door here and Ctrl+V put the object on the floor under the mouse, at that
-  floor's height, as a click does (`paste_entity` takes an `elevation`, `link_rooms` an `elevation_a`). A door on a floor
+  floor's height, as a click does (`paste_entity` takes an `elevation`, `link_rooms` an `elevation_a`). In Studio a door on a floor
   brings whoever comes back onto that floor.
 - **Conditions** - an object with `require_flags` / `forbid_flags` (its own: `set_entity_fields`; or its prefab's) is in the
   room only while the flags allow, also while playing: it goes, or is there, in the next frame, with its wall, shadow,
