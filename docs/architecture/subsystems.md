@@ -568,7 +568,7 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
 
 - **Owns:** the HD-2D GL renderer and its GL-free maths (camera, placement, cutaway, picking), terrain, scatter, rivers.
 - **Start here:** `engine.hd2d.runtime`, `engine.hd2d.renderer`, `engine.hd2d.settings`. Called from outside:
-  `engine.hd2d.runtime.configure_scene`, `engine.hd2d.renderer.Hd2dRenderer`, `engine.hd2d.settings.parse_hd2d`.
+  `engine.hd2d.runtime.configure_scene`, `engine.hd2d.renderer.Hd2dRenderer`, `engine.hd2d.settings.parse_hd2d` (strict) and `load_hd2d` (as a room is loaded: what is wrong set aside).
 - **Depends on:** layer 4 and below. Upward today: authoring 2 (T2c), behaviours_events 1 (T3b).
 - **One owner (T3b PR1):** `engine.hd2d.placement` places structures (matrix `placement`/`structure_placement`, point
   `place_point`, inverse `model_space`), stretches billboards (`billboard_stretch`, `billboard_cos`) and reads a

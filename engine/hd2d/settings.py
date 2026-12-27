@@ -33,8 +33,8 @@ from __future__ import annotations
 import math
 import posixpath
 import re
-from dataclasses import dataclass, field
-from typing import Any, Callable
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable, Iterable
 
 from engine.hd2d.placement import PIXELS_PER_METRE as PIXELS_PER_METRE  # (re-exported; owned by placement)
 
@@ -43,7 +43,19 @@ STRUCTURE_SURFACES = ("dirt", "sand", "grass", "stone", "wood", "snow")
 
 
 class Hd2dSettingsError(ValueError):
-    """A scene's HD-2D settings are unusable; the message names the key."""
+    """A scene's HD-2D settings are unusable; the message names the key. ``at``: where it stands in settings.hd2d (its
+    keys, and list places), when one setting is to blame, and ``unknown``: the keys there that aren't known."""
+
+    at: tuple[str | int, ...] | None = None
+    unknown: tuple[str, ...] = ()
+
+
+def _refused(where: str, said: str, unknown: Iterable[str] = ()) -> Hd2dSettingsError:
+    """The refusal of the setting at ``where`` ("settings.hd2d.structures[0].scale")."""
+    exc = Hd2dSettingsError(f"{where} {said}")
+    exc.at = tuple(int(step) if step.isdigit() else step for step in re.split(r"[.\[\]]+", where)[2:] if step)
+    exc.unknown = tuple(sorted(unknown))
+    return exc
 
 
 @dataclass(frozen=True)
@@ -168,6 +180,23 @@ class Hd2dSettings:
     backdrop_error: str | None = None  # why it was set aside (lenient: off, the reason kept)
     body_scale: float = 1.0  # the room's character size (engine.hd2d.world.body_sizes): 1 as the engine's metres
     body_scale_error: str | None = None  # why it was set aside (lenient: 1, the reason kept)
+    # (load_hd2d) every other setting that can't be used, or that this Mesh doesn't know: (where it stands: its keys, and
+    # list places; why)
+    set_aside: tuple[tuple[tuple[str | int, ...], str], ...] = ()
+
+    def said_aside(self) -> str:
+        """Why each of ``set_aside`` was, in one line."""
+        return "; ".join(dict.fromkeys(why for _at, why in self.set_aside))
+
+    def aside_in(self, *parts: str) -> dict[tuple[str | int, ...], str]:
+        """What of ``set_aside`` is in these keys of settings.hd2d."""
+        return {at: why for at, why in self.set_aside if at[0] in parts}
+
+    def lost_by(self, chosen: set[tuple[str, ...]], *parts: str) -> str | None:
+        """Why an edit that writes ``parts`` whole, setting only what it ``chosen`` (("camera", "pitch")), is refused
+        (None: it isn't): it would write a default over a setting that is only set aside."""
+        lost = next((why for at, why in self.aside_in(*parts).items() if at not in chosen), None)
+        return f"{lost}. Set that first, or correct it in the room's file: this edit would lose it." if lost else None
 
 
 STEP = 0.35  # m: the highest a character steps up or down without stairs (engine.hd2d.world's base)
@@ -182,10 +211,10 @@ def asset_path(value: Any, where: str) -> str:
     the project (symlinks) is checked where the project's files are known (``engine.hd2d.glb.model_problem``,
     ``engine.hd2d.runtime``)."""
     if not isinstance(value, str) or not value.strip() or "\0" in value:
-        raise Hd2dSettingsError(f"{where} must be a project-relative path (got {value!r})")
+        raise _refused(where, f"must be a project-relative path (got {value!r})")
     path = value.strip().replace("\\", "/")
     if path.startswith("/") or re.match(r"^[A-Za-z]:", path) or ".." in path.split("/"):
-        raise Hd2dSettingsError(f"{where} must stay inside the project: a relative path without '..' (got {value!r})")
+        raise _refused(where, f"must stay inside the project: a relative path without '..' (got {value!r})")
     return posixpath.normpath(path)
 
 
@@ -199,15 +228,15 @@ def parse_show_when(raw: Any, where: str) -> tuple[tuple[str, ...], tuple[str, .
     if raw is None:
         return (), ()
     if not isinstance(raw, dict):
-        raise Hd2dSettingsError(f"{where} must be an object with require_flags and/or forbid_flags")
+        raise _refused(where, "must be an object with require_flags and/or forbid_flags")
     extra = set(raw) - {"require_flags", "forbid_flags"}
     if extra:
-        raise Hd2dSettingsError(f"{where} has unknown keys: {', '.join(sorted(extra))}")
+        raise _refused(where, f"has unknown keys: {', '.join(sorted(extra))}", extra)
     out = []
     for key in ("require_flags", "forbid_flags"):
         names = raw.get(key, [])
         if not isinstance(names, list) or not all(isinstance(n, str) and n.strip() for n in names):
-            raise Hd2dSettingsError(f"{where}.{key} must be a list of flag names (got {names!r})")
+            raise _refused(f"{where}.{key}", f"must be a list of flag names (got {names!r})")
         out.append(tuple(n.strip() for n in names))
     return out[0], out[1]
 
@@ -215,16 +244,16 @@ def parse_show_when(raw: Any, where: str) -> tuple[tuple[str, ...], tuple[str, .
 def _number(block: dict, key: str, where: str, default: float, lo: float | None = None, hi: float | None = None) -> float:
     value = block.get(key, default)
     if not _finite(value):
-        raise Hd2dSettingsError(f"{where}.{key} must be a finite number (got {value!r})")
+        raise _refused(f"{where}.{key}", f"must be a finite number (got {value!r})")
     if (lo is not None and value < lo) or (hi is not None and value > hi):
-        raise Hd2dSettingsError(f"{where}.{key} must be between {lo} and {hi} (got {value})")
+        raise _refused(f"{where}.{key}", f"must be between {lo} and {hi} (got {value})")
     return float(value)
 
 
 def _pair(block: dict, key: str, where: str, default: tuple[float, float]) -> tuple[float, float]:
     value = block.get(key, default)
     if not (isinstance(value, (list, tuple)) and len(value) == 2 and all(_finite(v) for v in value)):
-        raise Hd2dSettingsError(f"{where}.{key} must be [x, y], finite numbers (got {value!r})")
+        raise _refused(f"{where}.{key}", f"must be [x, y], finite numbers (got {value!r})")
     return float(value[0]), float(value[1])
 
 
@@ -233,7 +262,7 @@ def _bounds(value: Any, where: str) -> tuple[float, float, float, float] | None:
         return None
     if not (isinstance(value, (list, tuple)) and len(value) == 4 and all(_finite(v) for v in value)
             and value[2] > value[0] and value[3] > value[1]):
-        raise Hd2dSettingsError(f"{where} must be [x0, y0, x1, y1] in px with x1 > x0 and y1 > y0 (got {value!r})")
+        raise _refused(where, f"must be [x0, y0, x1, y1] in px with x1 > x0 and y1 > y0 (got {value!r})")
     return float(value[0]), float(value[1]), float(value[2]), float(value[3])
 
 
@@ -243,39 +272,85 @@ KEYS = frozenset({"structures", "ground", "camera", "sun", "ambient", "shadows",
                   "backdrop", "body_scale"})
 
 
+_SET_ASIDE = object()  # (load_hd2d) stands in the list for a structure it left out: the others keep their places and ids
+
+
+def load_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None) -> Hd2dSettings:
+    """``settings.hd2d`` as a room is loaded with it, to play or to edit: ``parse_hd2d(lenient=True)``, and a setting
+    that still can't be used, or that this Mesh doesn't know (a newer one's), is set aside by itself: its default is
+    used (a structure without a usable model or place is left out) and ``set_aside`` says which and why. ``raw`` is not
+    changed, so what is set aside stays in the room's file. Raises only when it isn't an object at all."""
+    aside: list[tuple[tuple[str | int, ...], str]] = []
+    while True:
+        try:
+            found = parse_hd2d(raw, map_size_px=map_size_px, lenient=True)
+            return replace(found, set_aside=tuple(aside)) if aside else found
+        except Hd2dSettingsError as exc:
+            if exc.at is None:
+                raise
+            for at in [(*exc.at, key) for key in exc.unknown] or [exc.at]:
+                raw = _without(raw, at)
+                aside.append((at, str(exc)))
+
+
+def _without(raw: dict[str, Any], path: tuple[Any, ...]) -> dict[str, Any]:
+    """A copy of ``raw`` without what stands at ``path`` (its keys, and list places)."""
+    if path[0] == "structures" and len(path) == 3 and path[2] in ("model", "x", "y"):
+        path = path[:2]  # (no default stands in for these: the structure)
+    out: Any = dict(raw)
+    block = out
+    for part in path[:-1]:
+        block[part] = block = list(block[part]) if isinstance(block[part], list) else dict(block[part])
+    if isinstance(block, list):
+        block[path[-1]] = _SET_ASIDE
+    elif path[-1] in block:
+        del block[path[-1]]
+        if path == ("ground",):
+            block["ground"] = {}  # (a plain floor, not none)
+    else:
+        return _without(raw, path[:-1])  # (its default doesn't do either)
+    return dict(out)
+
+
 def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, lenient: bool = False) -> Hd2dSettings:
     """``settings.hd2d`` as Hd2dSettings. Raises Hd2dSettingsError naming the bad key. ``lenient`` (loading a room
     to play or edit): broken sculpted heights are set aside, the ground flat, the reason kept in ``terrain_error``,
-    rather than the whole room failing."""
+    rather than the whole room failing (and so on for each part with an ``_error``; a room is loaded with ``load_hd2d``,
+    which sets any other wrong setting aside too)."""
     terrain_error = None
     if not isinstance(raw, dict):
         raise Hd2dSettingsError(f"settings.hd2d must be an object (got {type(raw).__name__})")
     unknown = set(raw) - KEYS
     if unknown:
-        raise Hd2dSettingsError(f"settings.hd2d has unknown keys: {', '.join(sorted(unknown))}")
+        raise _refused("settings.hd2d", f"has unknown keys: {', '.join(sorted(unknown))}", unknown)
     structures = []
     surface_error: str | None = None  # (lenient) why a structure's footstep surface was set aside
     seen: set[str] = set()
-    for i, item in enumerate(raw.get("structures", []) or []):
+    items = raw.get("structures", []) or []
+    if not isinstance(items, list):
+        raise _refused("settings.hd2d.structures", f"must be a list (got {type(items).__name__})")
+    for i, item in enumerate(items):
+        if item is _SET_ASIDE:
+            continue
         where = f"settings.hd2d.structures[{i}]"
         if not isinstance(item, dict):
-            raise Hd2dSettingsError(f"{where} must be an object")
+            raise _refused(where, "must be an object")
         extra = set(item) - {"id", "model", "x", "y", "elevation", "rotation", "scale", "cutaway", "surface", "show_when"}
         if extra:
-            raise Hd2dSettingsError(f"{where} has unknown keys: {', '.join(sorted(extra))}")
+            raise _refused(where, f"has unknown keys: {', '.join(sorted(extra))}", extra)
         model = item.get("model")
         if not isinstance(model, str) or not model.lower().endswith(".glb"):
-            raise Hd2dSettingsError(f"{where}.model must be a project-relative .glb path (got {model!r})")
+            raise _refused(f"{where}.model", f"must be a project-relative .glb path (got {model!r})")
         model = asset_path(model, f"{where}.model")
         sid = item.get("id", f"structure{i}")
         if not isinstance(sid, str) or not sid.strip() or "/" in sid:
-            raise Hd2dSettingsError(f"{where}.id must be a non-empty name without '/' (got {sid!r})")
+            raise _refused(f"{where}.id", f"must be a non-empty name without '/' (got {sid!r})")
         if sid in seen:
-            raise Hd2dSettingsError(f"{where}.id '{sid}' is used twice; structure ids must be unique in a scene")
+            raise _refused(f"{where}.id", f"'{sid}' is used twice; structure ids must be unique in a scene")
         seen.add(sid)
         cutaway = item.get("cutaway", False)
         if not isinstance(cutaway, bool):
-            raise Hd2dSettingsError(f"{where}.cutaway must be true or false (got {cutaway!r})")
+            raise _refused(f"{where}.cutaway", f"must be true or false (got {cutaway!r})")
         surface = item.get("surface", "")
         if surface != "" and surface not in STRUCTURE_SURFACES:
             problem = f"{where}.surface must be one of {', '.join(STRUCTURE_SURFACES)} (got {surface!r})"
@@ -293,7 +368,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
     if raw.get("ground") is not None:
         g = raw["ground"]
         if not isinstance(g, dict):
-            raise Hd2dSettingsError("settings.hd2d.ground must be an object")
+            raise _refused("settings.hd2d.ground", "must be an object")
         texture = g.get("texture")
         if texture is not None:
             texture = asset_path(texture, "settings.hd2d.ground.texture")
@@ -326,37 +401,38 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         ground = Ground(texture, lo, hi, elevation, terrain)
     c = raw.get("camera", {}) or {}
     if not isinstance(c, dict):
-        raise Hd2dSettingsError("settings.hd2d.camera must be an object")
+        raise _refused("settings.hd2d.camera", "must be an object")
     where = "settings.hd2d.camera"
     camera = CameraSettings(_number(c, "pitch", where, 32.0, 5.0, 89.0), _number(c, "fov", where, 30.0, 5.0, 120.0),
                             _number(c, "distance", where, 15.0, 1.0, 500.0), bool(c.get("ortho", False)),
                             str(c.get("follow", "player")), _number(c, "height", where, 0.8, -10.0, 50.0),
                             _bounds(c.get("bounds"), f"{where}.bounds"), c.get("view_scale", "fixed"))
     if camera.view_scale not in VIEW_SCALES:
-        raise Hd2dSettingsError(f"{where}.view_scale must be fixed or window (got {camera.view_scale!r})")
+        raise _refused(f"{where}.view_scale", f"must be fixed or window (got {camera.view_scale!r})")
     sun_raw = raw.get("sun", [-0.45, -0.55, 0.70])
     sun_block = sun_raw if isinstance(sun_raw, dict) else {"direction": sun_raw}
     extra = set(sun_block) - {"direction", "color", "intensity"}
     if extra:
-        raise Hd2dSettingsError(f"settings.hd2d.sun has unknown keys: {', '.join(sorted(extra))}")
+        raise _refused("settings.hd2d.sun", f"has unknown keys: {', '.join(sorted(extra))}", extra)
     sun = sun_block.get("direction", [-0.45, -0.55, 0.70])
     if not (isinstance(sun, (list, tuple)) and len(sun) == 3 and all(_finite(v) for v in sun) and any(sun)):
-        raise Hd2dSettingsError(f"settings.hd2d.sun must be a direction [x, y, z] of finite numbers (got {sun!r})")
+        where = "settings.hd2d.sun.direction" if isinstance(sun_raw, dict) else "settings.hd2d.sun"
+        raise _refused(where, f"must be a direction [x, y, z] of finite numbers (got {sun!r})")
     sun_color = rgb(sun_block.get("color", (255, 255, 255)))
     if sun_color is None:
-        raise Hd2dSettingsError(f"settings.hd2d.sun.color must be a colour (got {sun_block.get('color')!r})")
+        raise _refused("settings.hd2d.sun.color", f"must be a colour (got {sun_block.get('color')!r})")
     shadows = raw.get("shadows", True)
     if not isinstance(shadows, bool):
-        raise Hd2dSettingsError(f"settings.hd2d.shadows must be true or false (got {shadows!r})")
+        raise _refused("settings.hd2d.shadows", f"must be true or false (got {shadows!r})")
     resolution = raw.get("shadow_resolution", 2048)
     if resolution not in (1024, 2048, 4096):
-        raise Hd2dSettingsError(f"settings.hd2d.shadow_resolution must be 1024, 2048 or 4096 (got {resolution!r})")
+        raise _refused("settings.hd2d.shadow_resolution", f"must be 1024, 2048 or 4096 (got {resolution!r})")
     reflections = raw.get("water_reflections", "full")
     if reflections not in ("full", "half", "sky"):
-        raise Hd2dSettingsError(f"settings.hd2d.water_reflections must be full, half or sky (got {reflections!r})")
+        raise _refused("settings.hd2d.water_reflections", f"must be full, half or sky (got {reflections!r})")
     sky = rgb(raw.get("sky", "#76a0d6"))
     if sky is None:
-        raise Hd2dSettingsError(f"settings.hd2d.sky must be a colour (got {raw.get('sky')!r})")
+        raise _refused("settings.hd2d.sky", f"must be a colour (got {raw.get('sky')!r})")
     scatter: dict[str, Any] = {}
     scatter_error = None
     if raw.get("scatter") is not None:

@@ -45,6 +45,21 @@ def test_hd2d_bake_shows_floor_and_walls_and_a_hidden_structure_goes() -> None:
     assert again is not None and _at(again, 3, 2.5) == mm.FLOOR
 
 
+def _edged(bounds: list[float]) -> mm.Bake:
+    """The minimap of ground -10..10 m whose camera is kept to ``bounds`` (px)."""
+    bake = mm.bake_hd2d(World(parse_hd2d({"camera": {"bounds": bounds}, "ground": {"from": [-320, -320], "to": [320, 320]}}), {}))
+    assert bake is not None
+    return bake
+
+
+def test_a_room_with_camera_bounds_is_framed_by_them_not_by_the_ground_past_them() -> None:
+    bake = _edged([-160, -64, 160, 96])
+    assert bake.bounds == (-160.0, -64.0, 160.0, 96.0) and bake.image.size == (20, 10)
+    assert bake.to_image(0.0, 16.0) == (0.5, 0.5), "marks go by the same frame"
+    assert _edged([-160, -9000, 9000, 96]).bounds == (-160.0, -320.0, 320.0, 96.0), "nothing past the ground"
+    assert _edged([5000, 5000, 6000, 6000]).bounds == (-320.0, -320.0, 320.0, 320.0), "edges off the ground: all of it"
+
+
 def _walls_world(*boxes: tuple[float, float, float]) -> World:
     """Ground -10..10 m and one wall per (x, z low, z high): 1 m wide, at y 0..1."""
     walls = [Collider(f"w{i}", "wall", [], (x, 0.0, lo), (x + 1.0, 1.0, hi)) for i, (x, lo, hi) in enumerate(boxes)]

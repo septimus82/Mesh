@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 from typing import Any, cast
 
+import engine.optional_arcade as optional_arcade
 from engine.player_identity import REMOTE_AVATAR, sprites_changed
 from engine.scene_runtime import room_memory
 from engine.swallowed_exceptions import _log_swallow
@@ -84,6 +85,25 @@ def _entity_sprite_class(base: type) -> type:
             def remove_from_sprite_lists(self) -> None:
                 super().remove_from_sprite_lists()
                 _end_behaviours(self)
+
+            if hasattr(base, "sync_hit_box_to_texture") and not hasattr(base, "set_hit_box"):  # (arcade 3 dropped it)
+                mesh_hit_poly = False
+
+                def set_hit_box(self, points: Any = None) -> None:
+                    """Collide by ``points`` (px from the centre; mirrored, scaled and turned with the sprite: the
+                    entity's ``collision_poly``) whatever picture is shown; without any, by the picture again."""
+                    had, self.mesh_hit_poly = self.mesh_hit_poly, bool(points)
+                    if points:
+                        if self.mesh_entity_data.get("flip_x"):
+                            points = [(-x, y) for x, y in points]
+                        hitbox = optional_arcade.arcade.hitbox
+                        self.hit_box = hitbox.HitBox(points, position=self.position, scale=self.scale)
+                    elif had:
+                        super().sync_hit_box_to_texture()
+
+                def sync_hit_box_to_texture(self) -> None:  # (every animation frame asks)
+                    if not self.mesh_hit_poly:
+                        super().sync_hit_box_to_texture()
 
         cls = _ENTITY_SPRITE_CLASSES[base] = MeshEntitySprite
     return cls
