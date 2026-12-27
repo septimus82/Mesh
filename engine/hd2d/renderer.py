@@ -1750,10 +1750,10 @@ class Hd2dRenderer:
             self.draw_calls += surface_fx.draw_3d(self.window, vp, "prints", right=cam.right(), light=self.sun_light())
         if solid is None and self.telegraphs is not None:  # attack areas on the ground (over prints), under the characters
             scene = getattr(self.window, "scene_controller", None)  # (every shown attacker: its picture may be hidden)
-            marks = [t for s in list(getattr(scene, "all_sprites", None) or [])
-                     if getattr(s, "visible", True) and isinstance(t := getattr(s, "mesh_telegraph", None), dict)]
-            marks += [ring_of(s, self.elevation_of(s) / PIXELS_PER_METRE) for s in sprites
-                      if getattr(s, "mesh_target_mark", None) is True]  # the player's target
+            shown = [s for s in list(getattr(scene, "all_sprites", None) or []) if getattr(s, "visible", True)]
+            marks = [t for s in shown if isinstance(t := getattr(s, "mesh_telegraph", None), dict)]
+            marks += [ring_of(s, self.elevation_of(s) / PIXELS_PER_METRE) for s in shown
+                      if getattr(s, "mesh_target_mark", None) is True]  # the player's target (its picture may be hidden too)
             self.telegraphs.draw(vp, marks, self.floor_at)
             self.draw_calls += self.telegraphs.draw_calls
         if geometry_sprites is not None:

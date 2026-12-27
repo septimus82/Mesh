@@ -206,6 +206,14 @@ class DialogueBox(UIElement):
             entry["choices"] = [dict(choice) for choice in self._current_entry["choices"]]
         return entry
 
+    def unread_entries(self, *, owner: str) -> list[dict[str, Any]]:
+        """The line on screen and those queued behind it, as ``owner`` gave them (a save keeps them); none if the box
+        shows another's."""
+        current = self.get_current_entry() if self.is_active_for(owner) else None
+        if current is None:
+            return []
+        return [current, *(dict(entry) for entry in self._queue)]
+
     def play(self, entries: Sequence[dict[str, Any]], *, owner: str) -> bool:
         normalized = [entry for entry in (self._coerce_entry(value) for value in entries) if entry]
         if not normalized:
@@ -226,7 +234,7 @@ class DialogueBox(UIElement):
             return False
         if not self._visible:
             return False
-        if self._choices:
+        if self._choices and not self.answers_pending():
             return False
         layout = self._current_layout()
         if layout.body_page + 1 < layout.body_page_count:
@@ -265,8 +273,22 @@ class DialogueBox(UIElement):
     def on_resize(self, width: int, height: int) -> None:  # noqa: ARG002
         return
 
-    def has_choices(self) -> bool:
+    def answers_pending(self) -> bool:
+        """The line has answers but a page of it is still to read: they come with its last page (``advance`` turns it)."""
         if not self._visible or not self._choices:
+            return False
+        layout = self._current_layout()
+        return layout.body_page + 1 < layout.body_page_count
+
+    def page_pending(self) -> bool:
+        """A page of the line on screen is still to read (answers or not): ``advance`` turns it."""
+        if not self._visible:
+            return False
+        layout = self._current_layout()
+        return layout.body_page + 1 < layout.body_page_count
+
+    def has_choices(self) -> bool:
+        if not self._visible or not self._choices or self.answers_pending():
             return False
         if self._choice_locked:
             return False
@@ -313,7 +335,7 @@ class DialogueBox(UIElement):
         return [dict(choice) for choice in self._choices]
 
     def _can_control_choices(self, owner: str | None) -> bool:
-        if not self._visible or not self._choices:
+        if not self._visible or not self._choices or self.answers_pending():
             return False
         if self._choice_locked:
             return False
@@ -516,7 +538,7 @@ class DialogueBox(UIElement):
         self._body_text.y = layout.body_y
         self._body_text.draw()
 
-        if self._choices:
+        if self._choices and not self.answers_pending():
             choice_x = text_x + 4.0
             max_choice_width = layout.inner_width - 8.0
             row = layout.choice_line_height

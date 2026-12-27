@@ -1113,7 +1113,8 @@
         "Shooter",
         "PatrolPath"
       ],
-      "sprite": "assets/placeholder.png"
+      "sprite": "assets/placeholder.png",
+      "tag": "enemy"
     },
     "id": "sentry_archer",
     "metadata": {
@@ -2204,7 +2205,8 @@
         "Shooter",
         "PatrolPath"
       ],
-      "sprite": "assets/placeholder.png"
+      "sprite": "assets/placeholder.png",
+      "tag": "enemy"
     },
     "id": "ep04_sentry",
     "metadata": {
@@ -2262,7 +2264,8 @@
         "Shooter",
         "PatrolPath"
       ],
-      "sprite": "assets/placeholder.png"
+      "sprite": "assets/placeholder.png",
+      "tag": "enemy"
     },
     "id": "ep04_sentry_hard",
     "metadata": {
@@ -2847,7 +2850,8 @@
         "Shooter",
         "PatrolPath"
       ],
-      "sprite": "assets/placeholder.png"
+      "sprite": "assets/placeholder.png",
+      "tag": "enemy"
     },
     "id": "ep06_fight_sentry",
     "metadata": {
@@ -2905,7 +2909,8 @@
         "Shooter",
         "PatrolPath"
       ],
-      "sprite": "assets/placeholder.png"
+      "sprite": "assets/placeholder.png",
+      "tag": "enemy"
     },
     "id": "ep06_puzzle_sentry",
     "metadata": {

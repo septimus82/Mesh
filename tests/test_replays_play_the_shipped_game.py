@@ -257,6 +257,11 @@ def test_episode_ones_mentor_speaks_in_the_dialogue_box_and_the_player_answers_w
         window.on_update(0.1)
         assert shown() == first["text"]
 
+        for _ in range(20):  # (this small window pages the long line: the answers come with its last page, E turns them)
+            if box().has_choices():
+                break
+            press(arcade.key.E)
+        assert box().has_choices()
         press(arcade.key.DOWN)
         press(arcade.key.E)
         picked = first["choices"][1]

@@ -180,32 +180,6 @@
           "payload_field": "zone",
           "payload_value": "Act2Chapter5AnteReentryProbeZone",
           "set_flags": {
-            "act2_ch5_ante_reentry_1": true
-          },
-          "forbid_flags": [
-            "act2_ch5_boss_entered",
-            "act2_ch5_ante_reentry_1"
-          ],
-          "once": true
-        }
-      },
-      "id": "act2_chapter5_ante_reentryvisitstatesync_m1000_m1000_0_0",
-      "name": "Act2Ch5AnteReentryVisitStateSync",
-      "sprite": "assets/placeholder.png",
-      "tag": "system",
-      "x": -1000.0,
-      "y": -1000.0
-    },
-    {
-      "behaviours": [
-        "SetGameStateOnEvent"
-      ],
-      "behaviour_config": {
-        "SetGameStateOnEvent": {
-          "event_type": "entered_zone",
-          "payload_field": "zone",
-          "payload_value": "Act2Chapter5AnteReentryProbeZone",
-          "set_flags": {
             "act2_ch5_ante_reentry_2": true
           },
           "require_flags": [
@@ -222,6 +196,32 @@
       },
       "id": "act2_chapter5_ante_reentryhintstatesync_m1000_m1000_0_0",
       "name": "Act2Ch5AnteReentryHintStateSync",
+      "sprite": "assets/placeholder.png",
+      "tag": "system",
+      "x": -1000.0,
+      "y": -1000.0
+    },
+    {
+      "behaviours": [
+        "SetGameStateOnEvent"
+      ],
+      "behaviour_config": {
+        "SetGameStateOnEvent": {
+          "event_type": "entered_zone",
+          "payload_field": "zone",
+          "payload_value": "Act2Chapter5AnteReentryProbeZone",
+          "set_flags": {
+            "act2_ch5_ante_reentry_1": true
+          },
+          "forbid_flags": [
+            "act2_ch5_boss_entered",
+            "act2_ch5_ante_reentry_1"
+          ],
+          "once": true
+        }
+      },
+      "id": "act2_chapter5_ante_reentryvisitstatesync_m1000_m1000_0_0",
+      "name": "Act2Ch5AnteReentryVisitStateSync",
       "sprite": "assets/placeholder.png",
       "tag": "system",
       "x": -1000.0,

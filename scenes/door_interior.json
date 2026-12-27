@@ -191,6 +191,7 @@
       ],
       "id": "door_interior_guard_200_150_0_0",
       "name": "Guard",
+      "sprite": "assets/sprites/guard.png",
       "x": 200,
       "y": 150
     },
@@ -277,6 +278,7 @@
       ],
       "id": "door_interior_merchant_250_150_0_0",
       "name": "Merchant",
+      "sprite": "assets/sprites/merchant.png",
       "x": 250,
       "y": 150
     },
