@@ -321,6 +321,9 @@ def test_the_incident_script_unchanged_writes_nothing(tmp_path: Path) -> None:
     """A hidden HiddenGame, one override only, the main menu's project switch: refused, and the (fake) user folder
     stays empty."""
     fake, env = _fake_user(tmp_path)
+    own_temp = tmp_path / "child temp"  # (the script makes its scratch folder in the temp folder: this one, not the machine's)
+    own_temp.mkdir()
+    env.update(TEMP=str(own_temp), TMP=str(own_temp), TMPDIR=str(own_temp))
     done = _run(INCIDENT, env, tmp_path)
     assert "REFUSED RealUserDataError" in done.stdout and "MESH_USER_DIR" in done.stdout, (done.stdout + done.stderr)[-3000:]
     assert _files(fake) == []
