@@ -11,9 +11,11 @@ A scene whose HD-2D settings or models are broken still loads (drawn 2D) and the
 from __future__ import annotations
 
 import dataclasses
+import math
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
+from engine.environment import environment_of
 from engine.logging_tools import get_logger
 from engine.player_identity import find_player_sprite
 
@@ -109,15 +111,16 @@ STILL_S = 0.5  # s: one that a game's script may be carrying is let be until not
 SPOTS_A_FRAME = 100  # how many spots (World.search) are looked at in one frame, shared by all who wait
 
 
-def put_down_the_moved(window: BehaviourWindow, dt: float) -> None:
+def put_down_the_moved(window: BehaviourWindow) -> None:
     """Once a frame, after everybody's update: a character that isn't where its own steps left it (placed or saved there,
     or set down there by a cutscene or a game's script), and can't stand there, is put on a floor, whether it chases,
     waits or strolls, one log line each. Everybody else costs a comparison.
 
     Nobody is touched while a cutscene runs (it may hold them in the air), or while their own sequence does; when it is
     over, at once. Otherwise once nothing has moved them for STILL_S (a script may be carrying them, or a cutscene about to
-    begin with the room), and not while a conversation shows or input is locked. SPOTS_A_FRAME are shared by all who wait, so no frame is long and one
-    long search holds nobody up. One that a script puts straight back where it was taken from is left there."""
+    begin with the room), and not while a conversation shows or input is locked: that time doesn't count. SPOTS_A_FRAME are
+    shared by all who wait, so no frame is long and one long search holds nobody up. One that a script puts straight back
+    where it was taken from is left there."""
     from engine.behaviours.utils import play_blocked  # noqa: PLC0415
     from engine.hd2d.world import place_of, world_of  # noqa: PLC0415  (built only for HD-2D rooms)
 
@@ -128,7 +131,9 @@ def put_down_the_moved(window: BehaviourWindow, dt: float) -> None:
         world.at_once = True
         return
     at_once, controller = world.at_once, window.scene_controller
+    now = environment_of(window).time
     if not at_once and play_blocked(window):
+        world.since = now
         return
     world.at_once, world.frame = False, world.frame + 1
     player, waiting = find_player_sprite(controller), []
@@ -145,12 +150,13 @@ def put_down_the_moved(window: BehaviourWindow, dt: float) -> None:
             continue
         wait = getattr(sprite, "mesh_hd2d_wait", None)
         if wait is None or wait[0] != at:
-            wait = sprite.mesh_hd2d_wait = [at, 0.0, None]  # (where, for how long, its search)
+            wait = sprite.mesh_hd2d_wait = [at, now, None]  # (where, since when, its search)
         if any(getattr(b, "talking", False) is True for b in sprite.mesh_behaviours_runtime):  # (its own sequence)
-            wait[1] = STILL_S
+            wait[1] = -math.inf
             continue
-        wait[1] = STILL_S if at_once else wait[1] + dt
-        if wait[1] < STILL_S:
+        if at_once:
+            wait[1] = -math.inf
+        if wait[1] > -math.inf and now - max(wait[1], world.since) < STILL_S:
             continue
         sprite.mesh_hd2d_carried = False
         if wait[2] is None:

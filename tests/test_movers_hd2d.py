@@ -16,6 +16,7 @@ from typing import Any, Callable, Iterator
 
 import pytest
 
+from engine import environment
 from engine import project_ops as ops
 from engine.behaviours.chase_target import ChaseTargetBehaviour
 from engine.behaviours.enemy_ai import EnemyAI
@@ -43,7 +44,7 @@ pytestmark = pytest.mark.fast
 
 CROSSING = Path(__file__).resolve().parents[1] / "tooling" / "hd2d_assets" / "stone_crossing.glb"
 DT = 1 / 30
-MOMENT = int(STILL_S / DT) + 2  # frames: until one that nothing moves is put on a floor
+MOMENT = int(STILL_S / DT) + 3  # frames: until one that nothing moves is put on a floor
 P = 32.0
 
 
@@ -91,7 +92,7 @@ def room_of(world: World | None, *sprites: Any, solids: tuple[Any, ...] = ()) ->
     open."""
     grid = NavGrid(32, 24, 32, 32, frozenset())
     if world is not None:
-        world.tended, world.at_once = True, False  # (a new room of a running game)
+        world.tended, world.at_once, world.since = True, False, 0.0  # (a new room of a running game)
     scene = SimpleNamespace(all_sprites=list(sprites), solid_sprites=list(solids), get_nav_grid=lambda: grid,
                             current_scene_path="", find_entity=lambda name: next(s for s in sprites if s.mesh_name == name))
     window = SimpleNamespace(cutscene_controller=SimpleNamespace(is_running=False), hd2d_world=world,
@@ -113,7 +114,8 @@ def play(window: Any, frames: int, *behaviours: Any, each: Callable[[], bool] = 
     for _ in range(frames):
         for behaviour in behaviours:
             behaviour.update(DT)
-        put_down_the_moved(window, DT)
+        environment.advance(window, DT)
+        put_down_the_moved(window)
         assert each()
 
 

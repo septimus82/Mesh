@@ -188,7 +188,7 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
 
         advance_light(hd2d, delta_time)  # a light set_hd2d_light is easing (E33): on the game clock, so not while paused
         refresh_structures(window)  # a flag changed (or a save loaded): structures with a show_when appear or go
-        put_down_the_moved(window, delta_time)  # who can't stand where something set them down gets a floor
+        put_down_the_moved(window)  # who can't stand where something set them down gets a floor
         shake_hd2d_camera(window, hd2d, delta_time)
     conditions = getattr(window.scene_controller, "live_conditions", None)
     if conditions is not None:

@@ -394,7 +394,7 @@ class World:
         self.scale = float(getattr(settings, "body_scale", 1.0))
         self.step, self.body, self.deep = body_sizes(self.scale)
         self.over = self.step  # m: the wall it steps over (``unstick`` alone tells it from the step)
-        self.at_once, self.frame = False, 0  # (its own: a cutscene is just over; how often it has looked)
+        self.at_once, self.frame, self.since = False, 0, 0.0  # (its own: a cutscene is just over; looks; when play went on)
         self.tended = False  # a running game puts those off any floor on one (engine.hd2d.runtime.put_down_the_moved)
         self._walls_index: tuple[list[Wall], int, dict[tuple[int, int], list[Wall]]] | None = None
         self.surfaces: list[Surface] = []
