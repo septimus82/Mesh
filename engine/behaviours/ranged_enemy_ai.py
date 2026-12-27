@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from engine.hd2d.world import walk
+
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -76,6 +78,8 @@ class RangedEnemyAI(Behaviour):
         if self._update_timer <= 0:
             self._update_timer = 0.2  # Update AI logic 5 times a second
             self._find_target()
+        if not getattr(self.entity, "mesh_hd2d_seated", False):
+            walk(self.window, self.entity, 0.0, 0.0)  # (an HD-2D room: on its floor while it waits too, not in the air)
 
         if not self._target:
             self.entity.change_x = 0

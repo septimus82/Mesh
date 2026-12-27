@@ -331,22 +331,41 @@ def elevation_of(sprite: Any) -> float:
     return elevation_px(sprite) / PIXELS_PER_METRE
 
 
+def seat(world: World, sprite: Any, solids: Iterable[Any] | None) -> None:
+    """Put a character that hangs, is buried or no longer fits where it was placed or saved on a floor. In a room whose
+    character size isn't 1 first as a loaded save's player (``World.unstick``: a spot it could have walked to); else,
+    or where there is none, ``World.reseat``: the floor under it, or the nearest spot."""
+    if world.scale == 1.0 or world.unstick(sprite, solids or ()) == "none":
+        world.reseat(sprite)
+
+
+def put_down(window: Any, sprite: Any) -> None:
+    """A character set down where it is without walking there (a schedule's next place): it stands on the floor there
+    nearest its elevation (``floor_near``, an arrival spot's rule). Nothing in a room without a World."""
+    world, data = getattr(window, "hd2d_world", None), getattr(sprite, "mesh_entity_data", None)
+    if isinstance(world, World) and isinstance(data, dict):
+        feet = entity_aabb(sprite)
+        data["elevation"] = round(floor_near(world, feet.x, feet.y, elevation_of(sprite)) * PIXELS_PER_METRE, 3)
+
+
 def walk(window: Any, sprite: Any, dx: float, dy: float) -> bool:
     """Move a character by (dx, dy) px over its room's HD-2D floors (``window.hd2d_world``): World.move, the player's
     own movement, blocked by the walls and by the scene's 2D solids on its level, its elevation following the floor up
     and down steps and slopes. False, and nothing moved, in a room without a World (a 2D room): the caller's 2D move
-    then. The Patrol and PatrolPath behaviours walk by it (#806 E17).
+    then. The Patrol and PatrolPath behaviours walk by it (#806 E17), and so does everything that moves through the
+    scene's mover (SceneController.move_entity_with_collision: EnemyAI, Wander, FollowTarget...).
 
-    Its first walk in the room seats it (World.reseat, as a show_when change does): one authored or saved at an
-    elevation off any floor (World.move would never move it) is put on the nearest floor first. Once per sprite (a
-    room load makes new ones); a seat that finds nowhere is not tried again."""
+    Its first walk in the room seats it (``seat``): one authored or saved at an elevation off any floor (World.move
+    would never move it) is put on the nearest floor first. Once per sprite (a room load makes new ones); a seat that
+    finds nowhere is not tried again."""
     world = getattr(window, "hd2d_world", None)
     if not isinstance(world, World):
         return False
+    solids = getattr(getattr(window, "scene_controller", None), "solid_sprites", None)
     if not getattr(sprite, "mesh_hd2d_seated", False):
         sprite.mesh_hd2d_seated = True
-        world.reseat(sprite)
-    world.move(sprite, (dx, dy), getattr(getattr(window, "scene_controller", None), "solid_sprites", None))
+        seat(world, sprite, solids)
+    world.move(sprite, (dx, dy), solids)
     return True
 
 

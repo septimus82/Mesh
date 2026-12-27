@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
     from engine.behaviour_window import BehaviourWindow
 
+from engine.hd2d.world import put_down, walk
 from engine.log_utils import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
@@ -292,13 +293,15 @@ class SequencePlayer(Behaviour):
         distance = math.hypot(dx, dy)
         tolerance = max(0.1, float(step.get("tolerance", self.move_tolerance)))
         if distance <= tolerance:
-            entity.center_x = target_x
-            entity.center_y = target_y
+            if not walk(window, entity, dx, dy):  # (an HD-2D room: the last bit over its floors too)
+                entity.center_x = target_x
+                entity.center_y = target_y
             return True
         speed = float(step.get("speed", self.default_move_speed))
         if speed <= 0:
             entity.center_x = target_x
             entity.center_y = target_y
+            put_down(window, entity)
             return True
         step_len = min(speed * dt, distance)  # this frame's share of the way, never past the target
         x0, y0 = entity.center_x, entity.center_y
