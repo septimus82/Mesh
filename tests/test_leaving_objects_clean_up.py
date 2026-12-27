@@ -139,13 +139,13 @@ def test_one_of_a_room_left_before_closes_no_talk_of_the_room_now(arena: Arena) 
 
 
 def test_a_light_that_took_the_last_free_place_goes_out_too(arena: Arena) -> None:
-    """One made in play builds its behaviours twice; the second LightSource finds no place left."""
+    """One made in play takes the last free place (it no longer builds its behaviours twice, so it has the place itself)."""
     arena.write_room(hero(), _thing("lamp", "LightSource", radius=90))
     arena.enter()
     lighting = arena.window.lighting
     lighting.set_max_dynamic_lights(2)
     torch = arena.spawn(_thing("torch", "LightSource", radius=80))
-    assert len(lighting._dynamic_handles) == 2 and torch.mesh_behaviours_runtime[0]._light_handle is None
+    assert len(lighting._dynamic_handles) == 2 and torch.mesh_behaviours_runtime[0]._light_handle is not None
     _kill(arena, torch)
     assert [h.owner for h in lighting._dynamic_handles] == [arena.by_id("lamp")]
 
