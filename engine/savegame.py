@@ -136,7 +136,7 @@ class SaveGameV1:
 
         try:
             version = int(payload.get("version", 0))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # (OverflowError: an infinity)
             version = 0
         if version != SAVEGAME_V1_VERSION:
             return None

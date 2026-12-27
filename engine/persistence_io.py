@@ -44,7 +44,7 @@ def migrate_save_payload(payload: dict[str, Any]) -> dict[str, Any]:
     else:
         try:
             version = int(raw_version)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # (OverflowError: an infinity)
             version = 0
 
     if version > SAVE_FORMAT_VERSION:
