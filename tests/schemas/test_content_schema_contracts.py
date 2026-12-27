@@ -1,11 +1,25 @@
 from __future__ import annotations
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from engine import schema_validation
 from engine.schema_validation import SchemaValidationError, validate
 
 pytestmark = [pytest.mark.fast]
+
+
+def test_a_list_of_numbers_checked_at_once_gets_the_verdict_of_a_check_number_by_number() -> None:
+    """A layer's tiles: thousands of whole numbers. Anything else among them is found as jsonschema finds it."""
+    room = schema_validation._get_validator("scene.schema.json")
+    layer = room.schema["$defs"]["tileLayer"]
+    plain = Draft202012Validator(layer, registry=room._registry)
+    good, bad = ([], [1, 2, 3], [1, 2.0], [10**30, -1]), ([1, True], [1, None, "x"], [1.5, 1], [[1]], (1, "x"), "12", None)
+    for tiles in good + bad:
+        found, expected = ([(list(e.absolute_path), list(e.absolute_schema_path), e.message)
+                            for e in checks.iter_errors({"id": "ground", "z": 0, "tiles": tiles})]
+                           for checks in (room.evolve(schema=layer), plain))
+        assert found == expected and bool(found) == (tiles in bad), tiles
 
 
 def test_cutscene_schema_accepts_start_dialogue_references() -> None:

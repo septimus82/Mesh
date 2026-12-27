@@ -4,16 +4,30 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
 
 from jsonschema import Draft202012Validator, ValidationError
 from jsonschema.exceptions import best_match
+from jsonschema.validators import extend
 from referencing import Registry as ReferencingRegistry
 from referencing import Resource
 
 _SCHEMA_DIR = Path(__file__).with_name("schemas")
 _SCHEMA_CACHE: dict[str, Draft202012Validator] = {}
+_check_items = Draft202012Validator.VALIDATORS["items"]
+
+
+def _items(validator: Any, items: Any, instance: Any, schema: Any) -> Iterator[ValidationError]:
+    """``items``, with a list of nothing but whole numbers (a layer's tiles, thousands of them) seen to be one at once, not
+    number by number: that was most of a room's check. Any other list, and one with an error in it, is checked as ever."""
+    if items == {"type": "integer"} and type(instance) is list and set(map(type, instance)) <= {int}:
+        return
+    yield from _check_items(validator, items, instance, schema)
+
+
+_Validator = cast(type[Draft202012Validator], extend(Draft202012Validator, {"items": _items}))
 
 
 class SchemaValidationError(Exception):
@@ -94,7 +108,7 @@ def _get_validator(schema_name: str) -> Draft202012Validator:
     own = [(f"engine/schemas/{path.name}", _retrieve_schema(path.name)) for path in sorted(_SCHEMA_DIR.glob("*.schema.json"))]
     registry_factory = cast(Any, ReferencingRegistry)
     registry = registry_factory(retrieve=_retrieve_schema).with_resources(own).crawl()
-    validator = Draft202012Validator(schema, registry=registry)
+    validator = _Validator(schema, registry=registry)
     _SCHEMA_CACHE[schema_name] = validator
     return validator
 
