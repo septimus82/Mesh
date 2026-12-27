@@ -145,6 +145,22 @@ def _same(saved: dict[str, Any], loaded: dict[str, Any]) -> None:
     assert saved == loaded, {k: [saved.get(k), loaded.get(k)] for k in {*saved, *loaded} if saved.get(k) != loaded.get(k)}
 
 
+def _same_rooms(one: dict[str, Any], other: dict[str, Any], what: str) -> None:
+    """Rooms compared object by object, so that a difference is named: room, object, field, both values."""
+    def fields(rooms: dict[str, Any]) -> dict[str, Any]:
+        found: dict[str, Any] = {}
+        for room, scene in rooms.items():
+            found.update({f"{room}: {k}": v for k, v in scene.items() if k != "entities"})
+            found[f"{room}: order"] = [e["id"] for e in scene["entities"]]
+            found.update({f"{room}: {e.get('name', e['id'])} ({e['id']}): {k}": v for e in scene["entities"] for k, v in e.items()})
+        return found
+
+    a, b = fields(one), fields(other)
+    different = {k: (a.get(k, "absent"), b.get(k, "absent")) for k in {**a, **b} if a.get(k, "absent") != b.get(k, "absent")}
+    assert not different, f"{what}: " + "; ".join(f"{k}: {str(x)[:80]} / {str(y)[:80]}" for k, (x, y) in [*different.items()][:8])
+    assert one == other, what
+
+
 # ----------------------------------------------------------------------------------------- 1. an enemy made in Studio
 @_GL
 def test_an_enemy_made_from_a_person_in_studio_fights_dies_and_leaves_its_loot(desk: Path) -> None:
@@ -154,6 +170,9 @@ def test_an_enemy_made_from_a_person_in_studio_fights_dies_and_leaves_its_loot(d
     assert facts["player"] == "Player" and facts["saved"]
     goblin = facts["goblin"]
     assert goblin["tag"] == "enemy" and goblin["behaviours"] == ["Animator", "Health", "Combat", "EnemyAI", "DropTable"]
+    _same_rooms(facts["made"], facts["after_play"], "in Studio, before and after the play-tests")
+    written = next(e for e in json.loads(room.read_text(encoding="utf-8"))["entities"] if e.get("name") == "Goblin")
+    assert written == goblin, "saved again after the play-tests, the file has the goblin as it was made"
     first, second = facts["rounds"]
     assert first == second, "the second play-test starts as the first did"
     assert first["mode"] == "play" and first["start"] == {"hud": {"hp": "30 / 30"}, "bag": {}, "gold": 0.0}
@@ -166,8 +185,6 @@ def test_an_enemy_made_from_a_person_in_studio_fights_dies_and_leaves_its_loot(d
     assert any("Healing Potion x1" in line for line in after["bag_drawn"]), after["bag_drawn"]
     assert 0 < after["hp"] < 30 and after["hud"]["hp"] == f"{after['hp']:.0f} / 30"
     assert first["back"] == {"mode": "edit", "goblin": True} and not facts["dirty_after_play"]
-    written = next(e for e in json.loads(room.read_text(encoding="utf-8"))["entities"] if e.get("name") == "Goblin")
-    assert written == goblin, "the file has the goblin as it was made: nothing from the play-tests"
 
 
 # ------------------------------------------------------------------------------------ 2. a quest over several rooms
@@ -179,7 +196,8 @@ def _begins(facts: dict[str, Any], title: str = "The Lamp Key") -> None:
     assert (start["room"], start["hp"], start["bag"], start["gold"], start["xp"]) == ("start", 30.0, {}, 0.0, 0)
     assert start["quests"] == ["lamp_key"] and start["quest"] == ["inactive", None]
     assert start["here"] == ["Arrival from Harbour", "Door to Harbour", "Guide", "Mira", "Player"]
-    assert not {"lamp_hunt", "lamp_lit", "lamp_done"} & set(start["flags"]) and facts["mira_seen"] > 200
+    assert start["flags"] == ["auto_opened_quest_log", "hint_shown_controls"], f"not a new game's flags: {start['flags']}"
+    assert facts["mira_seen"] > 200, "Mira's picture is on the screen"
     assert facts["job"]["said"] == [JOB] and facts["job"]["answers"] == ["I will help", "Not now"] and facts["job"]["over"]
     assert taken["quest"] == ["active", "thief"] and taken["log"][:2] == [title, "Status: Active"], taken
     assert taken["hud"]["objective"] == "Objective: Catch the thief\nDefeat the thief at the harbour."
@@ -223,13 +241,13 @@ def _nothing_saved_in_mesh() -> Iterator[None]:
     """Mesh's own window makes a ``saves`` folder in Mesh's as it starts: nothing gets into it, and one that wasn't there
     goes again (``rmdir`` takes an empty one only)."""
     folder = REPO / "saves"
-    before = sorted(folder.iterdir()) if folder.is_dir() else None
+    before = _files(folder) if folder.is_dir() else None
     try:
         yield
     finally:
         if before is None and folder.is_dir():
             folder.rmdir()
-    assert before is None or sorted(folder.iterdir()) == before
+    assert before is None or _files(folder) == before, "the checkout's own saves changed"
 
 
 def test_a_half_done_quest_goes_on_after_another_project_was_played(desk: Path) -> None:
@@ -237,16 +255,18 @@ def test_a_half_done_quest_goes_on_after_another_project_was_played(desk: Path) 
     chosen in the project browser. Both projects have the same rooms, people, quest id and items."""
     lamp, bell = _adventure(desk, "lamp"), _adventure(desk, "bell", "The Bell Key", 40)
     with _nothing_saved_in_mesh():
-        first, second, back = (_child(f"mesh:{part}", REPO, desk, cwd=str(REPO)) for part in ("first", "second", "back"))
-    _begins(first)
-    _catches_the_thief(first)
+        first = _child("mesh:first", REPO, desk, cwd=str(REPO))
+        _begins(first)
+        _catches_the_thief(first)
+        second = _child("mesh:second", REPO, desk, cwd=str(REPO))
+        _begins(second, "The Bell Key")
+        kept = (bell / "saves" / "quicksave.json").read_bytes()
+        back = _child("mesh:back", REPO, desk, cwd=str(REPO))
     assert "Game saved" in first["saved_says"] and first["quit"]["closed"]
     assert first["saved"]["room"] == "harbour" and first["slots"] == [path.stem for path in (lamp / "saves").glob("*.json")]
 
-    _begins(second, "The Bell Key")
     assert second["saved"]["quest"] == ["active", "thief"] and "Thief" in second["saved"]["here"], "alive in this project"
     assert second["slots"] == ["quicksave"] == [path.stem for path in (bell / "saves").glob("*.json")]
-    kept = (bell / "saves" / "quicksave.json").read_bytes()
 
     assert back["listed"] and "Continue" in back["title"], "the project browser lists it, its title screen has its save"
     _same(first["saved"], back["continued"])
@@ -269,6 +289,12 @@ def test_an_enemy_chases_over_the_bridge_and_the_stairs_and_the_fight_works_on_e
     facts = _child("play:bridge", root, desk)
     assert facts["hd2d"] and facts["start"]["player"]["floor"] == "ground" and facts["start"]["goblin"]["up"] == 2.0
     assert facts["start"]["seen"] > 200
+    (hero, goblin, hp), (hero_back, goblin_back, hp_back) = facts["saved"], facts["loaded"]
+    f5_f9 = f"F5 and F9 in the middle of the fight on the bridge: {facts['saved']} / {facts['loaded']}"
+    assert hp == hp_back == 30.0, f5_f9
+    for one, back in ((hero, hero_back), (goblin, goblin_back)):  # (a few frames apart: the goblin may have taken a step)
+        assert one["up"] == back["up"] == 2.0 and one["floor"] == back["floor"], f5_f9
+        assert all(abs(x - y) <= 0.3 for x, y in zip(one["at"], back["at"], strict=True)), f5_f9
     parts = {name: facts[name] for name in ("bridge", "stairs", "grass", "hill")}
     for name, part in parts.items():
         lured, fight = part["lured"], part["fight"]
@@ -284,7 +310,6 @@ def test_an_enemy_chases_over_the_bridge_and_the_stairs_and_the_fight_works_on_e
     where = {name: (part["fight"]["player"]["up"], (part["fight"]["goblin"] or {}).get("up")) for name, part in parts.items()}
     assert where["bridge"] == (2.0, 2.0) and where["grass"] == (0.0, 0.0) and where["hill"] == (2.0, None), where
     assert 0.3 < where["stairs"][0] < 1.8, where
-    assert facts["loaded"] == facts["saved"] and facts["saved"][1]["up"] == 2.0, "F5 and F9 in the middle of the fight on the bridge"
     end = facts["end"]
     assert end["goblin"] is None and end["player"]["up"] == 2.0
     assert end["hud"]["hp"] == f"{facts['hill']['fight']['hp']:.0f} / 30" and facts["hill"]["fight"]["hp"] < 30, end
@@ -314,8 +339,11 @@ def test_a_filled_room_edited_after_a_play_test_keeps_the_edits_and_nothing_of_t
     facts = _child("edit:village", root, desk)
     played = facts["played"]
     assert played["fight"]["gone"] and played["bag"] == {"healing_potion": 1} and played["doors"] == ["cottage", "start"], played
-    assert facts["after_play"] == facts["opened"] and not facts["dirty_after_play"], "the play-test left the rooms as they were"
-    assert facts["undone"] == facts["opened"] != facts["edited"] and facts["redone"] == facts["edited"] and facts["saved"]
+    _same_rooms(facts["opened"], facts["after_play"], "in Studio, before and after the play-test")
+    assert not facts["dirty_after_play"] and facts["opened"] != facts["edited"]
+    _same_rooms(facts["opened"], facts["undone"], "as opened, and with every edit undone")
+    _same_rooms(facts["edited"], facts["redone"], "as edited, and undone and redone")
+    assert facts["saved"], "Ctrl+S saves"
     saved, after = _rooms(root), _files(root)
     assert sorted(k for k in {*files, *after} if files.get(k) != after.get(k) and not k.startswith(".mesh/")) == [
         "packs/core_regions/scenes/cottage.json", "packs/core_regions/scenes/start.json"]
@@ -339,13 +367,17 @@ def test_a_filled_room_edited_after_a_play_test_keeps_the_edits_and_nothing_of_t
         "Door to Village", "Arrival from Village"]
 
     again = _child("edit:again", root, desk)
-    assert again["reopened"] == facts["edited"] == again["after_play"] and not again["dirty_after_play"]
+    _same_rooms(facts["edited"], again["reopened"], "as edited, and saved and opened again")
+    _same_rooms(facts["edited"], again["after_play"], "as edited, and after the second play-test")
+    assert not again["dirty_after_play"]
     assert again["here"] == sorted([e.get("name", "Player") for e in saved["start"]["entities"]])
     assert (again["start"]["hud"]["hp"], again["start"]["bag"]) == ("30 / 30", {})
     for name, fight in again["fights"].items():
         assert fight["seen"] > 200 and fight["gone"] and {who for who, _amount in fight["blows"]} == {"Player", name}, fight
     assert again["sign"]["said"] == ["Read me! Change what I say in Talk."] and again["sign"]["seen"] > 200
     assert again["potion_seen"] > 200 and again["bag"] == {"healing_potion": 1}
+    # Not checked: where the new door sets the player down. A second door between two rooms leads to the first one's spot.
+    # Not checked: the way back through the new door inside. Studio puts it outside the Cottage's walls, out of reach.
     assert again["door"] == "cottage" and again["cottage"]["seen"] > 200 and again["cottage"]["bag"] == {"healing_potion": 1}
 
 
@@ -355,6 +387,9 @@ def test_the_exported_adventure_is_played_to_its_end_without_its_project(desk: P
     with _in_folder(root):
         code, said = _mesh("export", "build")
     assert code == 0, said
+    shipped = _files(root / "dist" / "bundle")
+    other = [f for f, content in _files(root).items() if f.startswith(("assets/", "packs/")) and shipped.get(f) != content]
+    assert not other, f"pictures, sounds, rooms or data missing from the export, or not as in the project: {other}"
     game = desk / "Mes jeux \u00e9" / "The Lamp Key"
     game.parent.mkdir()
     shutil.move(str(root / "dist" / "bundle"), str(game))

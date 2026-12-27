@@ -20,6 +20,7 @@ from typing import Any
 from tests._e2e_creator_driver import GAME, K, Player, facts
 
 PX = 32.0
+DESK = Path(os.environ["MESH_USER_DIR"]).resolve().parents[1]  # (the test's own folder: the projects, and ``home``)
 
 
 # ------------------------------------------------------------------------------------------------- playing
@@ -31,6 +32,24 @@ class Person(Player):
         self.blows: list[tuple[str, float]] = []  # (who was hurt, by how much: what the game announced)
         window.event_bus.subscribe("combat_damage", lambda event: self.blows.append(
             (str(event.payload.get("target")), float(event.payload.get("amount") or 0))))
+
+    def keeps_to(self, folder: Path) -> None:
+        """Before anything is played, and again before each save: this window's saves land in ``folder``. Else the journey ends
+        here: also with a broken Mesh, nobody's own saves are ever written."""
+        saves = Path(self.window.save_manager.save_dir).resolve()
+        assert saves.is_relative_to(folder), f"the game would be saved in {saves}, not in {folder}"
+
+    def own_places(self) -> None:
+        """Before anything is pressed: a person's other files (the list of projects, logs) are the test's own too."""
+        from engine import projects, user_dir_guard
+
+        for place in (user_dir_guard.user_data_dir(), projects._resolve_projects_path()):
+            assert place is not None and place.resolve().is_relative_to(DESK), f"{place} would be written, outside {DESK}"
+
+    def quick_save(self) -> None:
+        """F5."""
+        self.keeps_to(DESK)
+        self.press(K.F5, 5)
 
     # ---- reading the screen
     def screen(self) -> list[str]:
@@ -52,13 +71,14 @@ class Person(Player):
         return [line for line in shown if line]
 
     def seen(self, name: str) -> int:
-        """How many pixels of the picture are ``name``'s: those that change when it alone isn't drawn. 0: not to be seen."""
+        """How many pixels of the picture are ``name``'s: those that change when it alone isn't drawn. 0: not to be seen,
+        or only the plain square that stands in for a picture Mesh couldn't find."""
         from PIL import ImageChops
 
         import engine.optional_arcade as optional_arcade
 
         sprite = self.named(name)
-        if sprite is None:
+        if sprite is None or sprite.texture is None or sprite.texture is self.window.assets._placeholder:
             return 0
         renderer = self.window.hd2d_renderer
         if renderer is not None:
@@ -274,9 +294,10 @@ def edit_enemy(p: Person) -> None:
                   drops='[{"item_id": "healing_potion", "chance": 1.0}, {"gold": 7, "chance": 1.0}]')
     facts["goblin"] = made(d, "Goblin")
     d.key(K.S, K.MOD_CTRL)
-    facts["saved"] = not d.studio.project.is_dirty
+    facts["saved"], facts["made"] = not d.studio.project.is_dirty, rooms(d)
     facts["rounds"] = [play_the_goblin(p, d) for _ in range(2)]
-    facts["dirty_after_play"] = d.studio.project.is_dirty
+    facts["dirty_after_play"], facts["after_play"] = d.studio.project.is_dirty, rooms(d)
+    d.key(K.S, K.MOD_CTRL)  # (saved once more: what a play-test left in the room would be in the file now)
 
 
 def play_the_goblin(p: Person, d: Any) -> dict[str, Any]:
@@ -356,6 +377,7 @@ def play_quest(p: Person) -> None:
 def save_from_the_menu(p: Person) -> None:
     """A walk to a spot of one's own; ESC, Save Game, New save, with the mouse; ESC until the menu is gone; ESC, Quit."""
     facts["walk"] = p.walk_to(400, 200)
+    p.keeps_to(DESK)
     p.pause("pause.main.save", "pause.save.new")
     facts["saved_says"] = p.screen()
     for _ in range(3):
@@ -403,18 +425,21 @@ def exported_finish(p: Person) -> None:
 def browse(p: Person, project: str) -> None:
     """Mesh's own window (``python main.py`` in its folder): the project browser, and ``project`` out of it; a project it
     doesn't list yet is opened by typing its folder."""
-    menu, folder = p.window.main_menu_overlay, Path(os.environ["MESH_USER_DIR"]).parents[1] / project
+    menu, folder = p.window.main_menu_overlay, DESK / project
     facts["browser"] = p.screen()
     wanted = project if any(line[1:].strip().startswith(project) for line in menu.get_lines()) else "Open Existing Project"
     for _ in range(12):
         if any(line.startswith(">") and line[1:].strip().startswith(wanted) for line in menu.get_lines()):
             break
         p.press(K.DOWN)
+    else:
+        raise AssertionError(f"no {wanted} in the project browser: {menu.get_lines()}")
     facts["listed"] = wanted == project
     p.press(K.ENTER)
     if wanted != project:
         p.window.dispatch_event("on_text", str(folder))
         p.press(K.ENTER)
+    p.keeps_to(folder)  # (until the switch it was Mesh's own ``saves``: one that didn't move with it would write there)
     p.step(60)
 
 
@@ -428,7 +453,7 @@ def second_project(p: Person) -> None:
     facts["title"] = p.title("Start Game")
     take_the_job(p)
     facts["harbour"] = p.through("Door to Harbour")
-    p.press(K.F5, 5)
+    p.quick_save()
     facts["saved"] = state(p)
     facts["slots"] = p.window.save_manager.list_saves()
     facts["quit"] = p.quit()
@@ -517,7 +542,7 @@ def play_bridge(p: Person) -> None:
                         "grass": ((15, 13),), "hill": ((15, 23.5),)}.items():
         facts[part] = {"lured": lure(p, "Goblin", *spots), "fight": trade_blows(p, "Goblin", 2)}
         if part == "bridge":  # (in the middle of it: F5, a while with nothing done, F9)
-            p.press(K.F5, 3)
+            p.quick_save()
             both = [stand(p.hero()), stand(p.named("Goblin")), p.hp("Goblin")]
             p.step(200)
             p.press(K.F9, 3)
@@ -640,4 +665,11 @@ PLAYS: dict[str, Callable[[Person], None]] = {
 
 
 def play_of(mode: str) -> Callable[[Player], None]:
-    return lambda player: PLAYS[mode](Person(player.window))
+    def sit_down(player: Player) -> None:
+        person = Person(player.window)
+        person.own_places()
+        if not mode.startswith("mesh:"):  # (those start on Mesh's own project: asked as soon as another is chosen)
+            person.keeps_to(DESK)
+        PLAYS[mode](person)
+
+    return sit_down
