@@ -61,6 +61,12 @@ from engine.project_ops_base import scoped_id as scoped_id
 from engine.project_ops_base import show_when as show_when
 from engine.project_ops_base import slug as slug
 from engine.project_ops_base import unique_entity_id as unique_entity_id
+from engine.project_ops_base import PLAYER_PREFAB as PLAYER_PREFAB
+from engine.project_ops_base import ROOM_PLAYER_FIELDS as ROOM_PLAYER_FIELDS
+from engine.project_ops_base import new_room_player as new_room_player
+from engine.project_ops_base import start_room as start_room
+from engine.project_ops_base import thin_player as thin_player
+from engine.project_ops_base import world_rooms as world_rooms
 
 # The room's 2D environment ops (T3c S2) live in engine.project_ops_environment; re-exported here as the same
 # objects, permanently.
@@ -500,27 +506,6 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
 
 
 # --- rooms and doors ------------------------------------------------------------------------
-
-
-def world_rooms(world: Doc) -> list[tuple[str, str, str]]:
-    """``(key, label, path)`` for every room registered in the world, start room first."""
-    listed = world.get("scenes")
-    scenes: Doc = listed if isinstance(listed, dict) else {}  # (the game reads no rooms from any other shape)
-    rows = [(k, str(v.get("label") or k), str(v.get("path") or "")) for k, v in scenes.items() if isinstance(v, dict)]
-    start = world.get("start_scene")
-    return sorted(rows, key=lambda row: (row[0] != start, row[1].lower()))
-
-
-def start_room(world: Doc) -> str | None:
-    """The room a new game starts in, as the game finds it (``engine.world_controller``): the world's
-    ``start_scene``, else its older ``initial_scene_key``, else its first room tagged "start"; None when that names no
-    room of the world (the game then starts at its ``config.json``'s ``start_scene`` path)."""
-    listed = world.get("scenes")
-    scenes: Doc = listed if isinstance(listed, dict) else {}
-    key = world.get("start_scene") or world.get("initial_scene_key")
-    if not key:
-        key = next((k for k, v in scenes.items() if isinstance(v, dict) and "start" in (v.get("tags") or [])), None)
-    return str(key) if key and isinstance(scenes.get(key), dict) and scenes[key].get("path") else None
 
 
 def set_start_room(world: Doc, key: Any) -> Doc:
@@ -1943,24 +1928,9 @@ def flag_uses(rooms: dict[str, tuple[str, Doc]]) -> dict[str, list[str]]:
 # is the project's ``player`` prefab in ``assets/prefabs.json``, which the runtime already resolves.
 # Rooms are expanded for editing (the player looks like any object to the ops) and split again when stored.
 
-PLAYER_PREFAB = "player"
-ROOM_PLAYER_FIELDS = ("id", "x", "y", "elevation")  # what a room decides about its player (where it starts, how
-# high: Milestone 20A, its floor or ground there); everything else is shared
-
-
 def shared_player_ids(scene: Doc) -> list[str]:
     """Ids of the room's entities that are the shared player."""
     return [str(e["id"]) for e in entities(scene) if e.get("prefab_id") == PLAYER_PREFAB and e.get("id")]
-
-
-def thin_player(entity: Doc, shared: Doc | None = None) -> Doc:
-    """A room's reference to the shared player: where it starts, nothing else. Its elevation is kept only when it
-    differs from the one the shared definition carries (``shared``), if that carries one."""
-    out: Doc = {key: copy.deepcopy(entity[key]) for key in ROOM_PLAYER_FIELDS if key in entity}
-    if isinstance(shared, dict) and "elevation" in shared and out.get("elevation") == shared["elevation"]:
-        out.pop("elevation")
-    out["prefab_id"] = PLAYER_PREFAB
-    return out
 
 
 def player_definition(entity: Doc) -> Doc:

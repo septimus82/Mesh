@@ -16,9 +16,10 @@ import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Collection, Iterator
+from typing import Any, Callable, Collection, Iterator
 
 from engine import project_context
+from engine.player_identity import primary_player_payload
 from engine.scene_loader import SceneLoader
 
 Doc = dict[str, Any]
@@ -306,3 +307,49 @@ def _put_show_when(entry: Doc, show_when: Any) -> None:
         entry.pop("show_when", None)
     else:
         entry["show_when"] = copy.deepcopy(show_when)
+
+# --- rooms, and the shared player (moved here from engine.project_ops, which loads arcade: this module doesn't) ------
+def world_rooms(world: Doc) -> list[tuple[str, str, str]]:
+    """``(key, label, path)`` for every room registered in the world, start room first."""
+    listed = world.get("scenes")
+    scenes: Doc = listed if isinstance(listed, dict) else {}  # (the game reads no rooms from any other shape)
+    rows = [(k, str(v.get("label") or k), str(v.get("path") or "")) for k, v in scenes.items() if isinstance(v, dict)]
+    start = world.get("start_scene")
+    return sorted(rows, key=lambda row: (row[0] != start, row[1].lower()))
+
+
+def start_room(world: Doc) -> str | None:
+    """The room a new game starts in, as the game finds it (``engine.world_controller``): the world's
+    ``start_scene``, else its older ``initial_scene_key``, else its first room tagged "start"; None when that names no
+    room of the world (the game then starts at its ``config.json``'s ``start_scene`` path)."""
+    listed = world.get("scenes")
+    scenes: Doc = listed if isinstance(listed, dict) else {}
+    key = world.get("start_scene") or world.get("initial_scene_key")
+    if not key:
+        key = next((k for k, v in scenes.items() if isinstance(v, dict) and "start" in (v.get("tags") or [])), None)
+    return str(key) if key and isinstance(scenes.get(key), dict) and scenes[key].get("path") else None
+
+
+PLAYER_PREFAB = "player"
+ROOM_PLAYER_FIELDS = ("id", "x", "y", "elevation")  # what a room decides about its player (where it starts, how
+# high: Milestone 20A, its floor or ground there); everything else is shared
+
+
+def thin_player(entity: Doc, shared: Doc | None = None) -> Doc:
+    """A room's reference to the shared player: where it starts, nothing else. Its elevation is kept only when it
+    differs from the one the shared definition carries (``shared``), if that carries one."""
+    out: Doc = {key: copy.deepcopy(entity[key]) for key in ROOM_PLAYER_FIELDS if key in entity}
+    if isinstance(shared, dict) and "elevation" in shared and out.get("elevation") == shared["elevation"]:
+        out.pop("elevation")
+    out["prefab_id"] = PLAYER_PREFAB
+    return out
+
+
+def new_room_player(world: Doc, read_room: Callable[[str], Doc]) -> Doc | None:
+    """What a new room of the project gets so you can walk around in it (Studio's ``Project.player_template``, and the
+    scene templates of ``mesh new-scene``, the AI tools and the wizard): the start room's player, as a reference to the
+    shared player where it is one, else a copy. None: that room has no player. ``read_room(key)`` gives a room as
+    stored. A world with no room raises IndexError, and a world or room of a wrong shape its own error: the caller
+    decides what a damaged project gets."""
+    entity = primary_player_payload(entities(read_room(start_room(world) or world_rooms(world)[0][0])))
+    return thin_player(entity) if entity is not None and entity.get("prefab_id") == PLAYER_PREFAB else entity

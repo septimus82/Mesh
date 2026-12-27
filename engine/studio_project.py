@@ -29,6 +29,7 @@ from engine import project_ops as ops
 from engine.json_io import json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
 from engine.player_identity import primary_player_payload
+from engine.project_ops_base import new_room_player
 from engine.project_save import SaveError, refused, save_documents
 from engine.project_scaffold import ensure_starter_files
 
@@ -239,8 +240,7 @@ class Project:
     def player_template(self) -> Doc | None:
         """What a new room gets so you can walk around in it: a reference to the shared player (or, in a
         project whose rooms still have their own, a copy of the start room's)."""
-        entity = primary_player_payload(ops.entities(self._room(self.start_key())))
-        return ops.thin_player(entity) if entity is not None and entity.get("prefab_id") == ops.PLAYER_PREFAB else entity
+        return new_room_player(self.world, self._room)
 
     def documents(self) -> dict[Path, Doc]:
         """Absolute path -> document for every room the Studio has open (for play-testing). Rooms refer to
