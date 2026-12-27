@@ -98,8 +98,6 @@ if TYPE_CHECKING:
 class CameraFollowBehaviour(Behaviour):
     """Smoothly follows the attached entity using the window camera."""
 
-    places_camera = True  # (the scene runs it as a room loads, so the first picture has the camera on the player)
-
     PARAM_DEFS = {
         "lerp_factor": ParamDef(float, default=5.0, description="How quickly the camera catches up to the entity"),
         "follow_strength": ParamDef(float, default=5.0, description="Alias for lerp_factor"),
@@ -142,6 +140,12 @@ class CameraFollowBehaviour(Behaviour):
         else:
             entity_values = getattr(entity, "mesh_entity_data", {}) or {}
             self.zoom_target = self._parse_optional_float(entity_values.get("zoom"))
+
+    def settle_arrival(self, dt: float) -> None:
+        """A room that just loaded returns before its behaviours run (engine.scene_update_controller): follow once now if
+        the camera hasn't yet, so the first picture has it on the player."""
+        if self.window.camera_controller.arrival_at is not None:
+            self.update(dt)
 
     def update(self, dt: float) -> None:
         camera = self.window.camera

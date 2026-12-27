@@ -43,12 +43,9 @@ class SceneUpdateController:
     def _settle_camera(controller: Any, delta_time: float) -> None:
         """A room that just loaded returns before its behaviours run, so the picture drawn next would show the last
         room's camera: its camera follow runs once now, which puts the camera on the player (the room's first follow)."""
-        if getattr(getattr(controller.window, "camera_controller", None), "arrival_at", None) is None:
-            return
-        for sprite in controller._iter_layered_sprites():
-            for behaviour in getattr(sprite, "mesh_behaviours_runtime", ()):
-                if getattr(behaviour, "places_camera", False):
-                    behaviour.update(delta_time)
+        settle = getattr(controller, "settle_camera", None)
+        if callable(settle):
+            settle(delta_time)
 
     def invalidate(self, _reason: str | None = None) -> None:
         return

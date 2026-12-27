@@ -11,6 +11,7 @@ Unit level (no window): tests/test_camera_follow_shake.py, tests/test_camera_roo
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -20,7 +21,8 @@ from engine import optional_arcade
 from tests._b01_arena import PIC, Arena, close_window, make_window
 
 pytestmark = [pytest.mark.integration,
-              pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
+              pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                                 reason="real hidden-window test is opt-in (set MESH_GL_SMOKE=1: the gpu lane)")]
 
 DT = 1 / 60
 VIEW_W = 320  # the window's width: the camera shows 160 px either side of its centre
