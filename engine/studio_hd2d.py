@@ -202,7 +202,9 @@ class Hd2dView:
                 continue
             box = _sprite_to_aabb(sprite)
             z = float(data.get("elevation", 0.0) or 0.0) / PIXELS_PER_METRE
-            if world.stand(box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE, z, box.w / 64, box.h / 64) is None:
+            doorway = data.get("tag") == "door" or "SceneTransition" in ops.entity_behaviours(data)
+            half = (0.02, 0.02) if doorway else (box.w / 64, box.h / 64)  # (a doorway is an area on its floor, not a body)
+            if world.stand(box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE, z, *half) is None:
                 out.add(str(data.get("name") or getattr(sprite, "mesh_name", None) or data["id"]))
         return out
 
