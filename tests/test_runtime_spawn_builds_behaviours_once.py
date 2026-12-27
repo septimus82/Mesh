@@ -44,18 +44,54 @@ def test_a_torch_made_in_play_takes_one_light(arena: Arena) -> None:
     assert _lights_of(arena, sprite) == 0
 
 
-def test_the_first_set_is_ended_when_the_sprite_is_added(arena: Arena) -> None:
-    ended: list[Any] = []
+def test_one_set_is_built_and_lives_when_the_sprite_is_added(arena: Arena) -> None:
     controller = arena.controller
     sprite = controller._create_sprite(dict(TORCH))
     first = list(sprite.mesh_behaviours_runtime)
-    for behaviour in first:
-        setattr(behaviour, "on_destroy", lambda b=behaviour: ended.append(b))
     sprite.alpha = 77
     controller.add_sprite_to_layer(sprite, "entities")
-    assert ended == first
-    assert sprite.mesh_behaviours_runtime and all(b not in first for b in sprite.mesh_behaviours_runtime)
-    assert sprite.alpha == 77  # (what a caller sets on the sprite between the two calls stays)
+    assert sprite.mesh_behaviours_runtime == first and first  # (the very set create_sprite built, never ended)
+    assert not sprite._mesh_behaviours_ended and sprite.alpha == 77
+
+
+def test_an_own_on_destroy_runs_when_the_object_goes_not_when_it_is_made(arena: Arena, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.behaviours.light_source import LightSource
+
+    calls: list[Any] = []
+    real = LightSource.on_destroy
+    monkeypatch.setattr(LightSource, "on_destroy", lambda self: (calls.append(self), real(self))[1])
+    sprite = arena.spawn(dict(TORCH))
+    assert calls == []
+    sprite.remove_from_sprite_lists()
+    assert len(calls) == 1
+
+
+def test_behaviours_changed_between_the_two_calls_are_built_again(arena: Arena) -> None:
+    controller = arena.controller
+    sprite = controller._create_sprite(dict(TORCH))
+    assert _lights_of(arena, sprite) == 1
+    sprite.mesh_behaviours = []  # (a game that takes the light off before adding the object)
+    controller.add_sprite_to_layer(sprite, "entities")
+    assert _lights_of(arena, sprite) == 0 and not sprite.mesh_behaviours_runtime
+    other = controller._create_sprite(dict(TORCH))
+    other.mesh_entity_data["behaviour_config"]["LightSource"]["radius"] = 40.0  # (or its settings)
+    controller.add_sprite_to_layer(other, "entities")
+    assert _lights_of(arena, other) == 1 and other.mesh_behaviours_runtime[0].config["radius"] == 40.0
+
+
+def test_a_pond_and_a_fire_stay_when_an_online_window_keeps_the_object_without_them(arena: Arena) -> None:
+    """mesh_net's SceneView._keep sets the behaviours to the few it keeps and builds them again (ending nothing)."""
+    from engine.environment import environment_of
+
+    arena.write_room(HERO, {"id": "fire", "name": "fire", "x": 90, "y": 50, "sprite": PIC, "behaviours": ["Campfire"]},
+                     {"id": "pond", "name": "pond", "x": 120, "y": 50, "sprite": PIC, "behaviours": ["WaterSurface"]})
+    arena.enter()
+    room = environment_of(arena.window).room
+    for mesh_id in ("fire", "pond"):
+        sprite = arena.by_id(mesh_id)
+        sprite.mesh_behaviours = [b for b in sprite.mesh_behaviours if b in ("Animator",)]
+        arena.controller._rebuild_behaviours_for_sprite(sprite)
+    assert len(room.campfires) == 1 and len(room.water_bodies) == 1
 
 
 def test_spawn_effect_leaves_its_effect_on_the_sprite(arena: Arena) -> None:
