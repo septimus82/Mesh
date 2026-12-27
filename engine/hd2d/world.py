@@ -55,6 +55,7 @@ from engine.hd2d.settings import BODY, DEEP, STEP, Hd2dSettings
 from engine.physics_model import entity_aabb, feet_y
 
 if TYPE_CHECKING:  # the reader is only needed where models are loaded (engine.hd2d.runtime)
+    from engine.behaviour_window import BehaviourWindow
     from engine.hd2d.glb import Model
     from engine.hd2d.terrain import Terrain
 
@@ -331,6 +332,12 @@ def elevation_of(sprite: Any) -> float:
     return elevation_px(sprite) / PIXELS_PER_METRE
 
 
+def world_of(window: BehaviourWindow) -> World | None:
+    """The room's World (``window.hd2d_world``), or None: a 2D room, or a stand-in window without one."""
+    world = getattr(window, "hd2d_world", None)
+    return world if isinstance(world, World) else None
+
+
 def seat(world: World, sprite: Any, solids: Iterable[Any] | None) -> None:
     """Put a character that hangs, is buried or no longer fits where it was placed or saved on a floor. In a room whose
     character size isn't 1 first as a loaded save's player (``World.unstick``: a spot it could have walked to); else,
@@ -339,11 +346,11 @@ def seat(world: World, sprite: Any, solids: Iterable[Any] | None) -> None:
         world.reseat(sprite)
 
 
-def put_down(window: Any, sprite: Any) -> None:
+def put_down(world: World | None, sprite: Any) -> None:
     """A character set down where it is without walking there (a schedule's next place): it stands on the floor there
-    nearest its elevation (``floor_near``, an arrival spot's rule). Nothing in a room without a World."""
-    world, data = getattr(window, "hd2d_world", None), getattr(sprite, "mesh_entity_data", None)
-    if isinstance(world, World) and isinstance(data, dict):
+    nearest its elevation (``floor_near``, an arrival spot's rule). Nothing in a room without one."""
+    data = getattr(sprite, "mesh_entity_data", None)
+    if world is not None and isinstance(data, dict):
         feet = entity_aabb(sprite)
         data["elevation"] = round(floor_near(world, feet.x, feet.y, elevation_of(sprite)) * PIXELS_PER_METRE, 3)
 
@@ -358,8 +365,8 @@ def walk(window: Any, sprite: Any, dx: float, dy: float) -> bool:
     Its first walk in the room seats it (``seat``): one authored or saved at an elevation off any floor (World.move
     would never move it) is put on the nearest floor first. Once per sprite (a room load makes new ones); a seat that
     finds nowhere is not tried again."""
-    world = getattr(window, "hd2d_world", None)
-    if not isinstance(world, World):
+    world = world_of(window)
+    if world is None:
         return False
     solids = getattr(getattr(window, "scene_controller", None), "solid_sprites", None)
     if not getattr(sprite, "mesh_hd2d_seated", False):

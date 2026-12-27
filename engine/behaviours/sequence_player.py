@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
     from engine.behaviour_window import BehaviourWindow
 
-from engine.hd2d.world import put_down, walk
+from engine.hd2d.world import put_down, walk, world_of
 from engine.log_utils import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
@@ -301,7 +301,7 @@ class SequencePlayer(Behaviour):
         if speed <= 0:
             entity.center_x = target_x
             entity.center_y = target_y
-            put_down(window, entity)
+            put_down(world_of(window), entity)
             return True
         step_len = min(speed * dt, distance)  # this frame's share of the way, never past the target
         x0, y0 = entity.center_x, entity.center_y

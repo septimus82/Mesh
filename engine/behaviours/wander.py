@@ -19,7 +19,7 @@ import math
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..event_emit import emit_gameplay_event
-from ..hd2d.world import World
+from ..hd2d.world import world_of
 from ..pathfinding import NavGrid, astar
 from ..singletons import get_registry
 from .base import Behaviour, ParamDef
@@ -395,7 +395,7 @@ class WanderBehaviour(Behaviour):
             self.entity.center_x = ex + move_x
             self.entity.center_y = ey + move_y
         # A wall, a ledge or deep water of an HD-2D room, which its map of the room doesn't know: this stroll ends here
-        if (isinstance(getattr(self.window, "hd2d_world", None), World)
+        if (world_of(self.window) is not None
                 and math.hypot(self.entity.center_x - ex, self.entity.center_y - ey) < 0.1 * step):
             self._start_idle()
 

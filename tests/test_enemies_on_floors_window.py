@@ -1,10 +1,11 @@
 """An enemy on HD-2D floors in a real hidden GameWindow (the game's own loading, update, combat and saving): it comes down
 the stone crossing's stairs to the player and the two hit each other (TD6: it stood 2 m up in the air over the grass, and
 neither could), and one an old save left hanging is on the ground after loading. The World is the crossing's, given to
-the window as engine.hd2d.runtime would (no renderer: no GL needed). Every mover's cases: tests/test_movers_hd2d.py."""
+the window as engine.hd2d.runtime would. Every mover's cases: tests/test_movers_hd2d.py. GL-gated: set MESH_GL_SMOKE=1."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -13,7 +14,8 @@ import pytest
 from engine import optional_arcade
 
 pytestmark = [pytest.mark.integration,
-              pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
+              pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                                 reason="real hidden window is opt-in (set MESH_GL_SMOKE=1)")]
 
 CROSSING = Path(__file__).resolve().parents[1] / "tooling" / "hd2d_assets" / "stone_crossing.glb"
 

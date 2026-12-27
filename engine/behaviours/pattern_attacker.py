@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 from engine.combat_constants import EVENT_COMBAT_DEATH, EVENT_COMBAT_HIT
 from engine.combat_phases import FACING_VECTORS, TICK_HZ, AttackPattern, AttackRun, Cooldown, cardinal, in_reach, ticks
 from engine.event_emit import emit_gameplay_event
-from engine.hd2d.world import World, elevation_of, same_level, seat
+from engine.hd2d.world import World, elevation_of, same_level, seat, world_of
 from engine.hud_model import find_player
 from engine.swallowed_exceptions import _log_swallow
 
@@ -293,8 +293,8 @@ class PatternAttacker(Behaviour):
         too low) could never walk, engage or be hit. It is put on a floor (``seat``), once, its home with it, when it has
         been there for SEAT_S: one that a game's script is carrying through the air (climbing a wall) moves every frame,
         and is left to the script."""
-        world, s = getattr(self.window, "hd2d_world", None), self.entity
-        if not isinstance(world, World):
+        world, s = world_of(self.window), self.entity
+        if world is None:
             return
         at = (s.center_x, s.center_y, elevation_of(s))
         if at == self._hung:
