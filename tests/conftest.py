@@ -117,34 +117,34 @@ def builtin_behaviours_loaded():
 
 
 @pytest.fixture(autouse=True)
-def _autoload_builtin_behaviours_marker(request):
-    if request.node.get_closest_marker("builtin_behaviours"):
+def _around_every_test(request):
+    """What every test gets. One fixture, not one each: pytest's own work for five was a tenth of what a small test takes."""
+    from engine.monster.battle_sprite_view import clear_clip_sheet_texture_cache
+    from engine.repo_root import clear_launched_project_root
+
+    node = request.node
+    if node.get_closest_marker("builtin_behaviours"):
         load_builtin_behaviours()
-
-
-@pytest.fixture(autouse=True)
-def _reset_engine_path_caches_after_test():
+    # tooling/test_tiers.py sets MESH_GL_SOFTWARE=1 when the gpu lane's renderer is a software one (CI's Mesa):
+    # a test that needs a physical GPU says so in the lane's skip list instead of failing or passing there.
+    if os.getenv("MESH_GL_SOFTWARE") == "1" and node.get_closest_marker("gpu_hardware") is not None:
+        pytest.skip("needs a physical GPU: this lane's GL is a software renderer")
+    clear_clip_sheet_texture_cache()
+    # game_launch / GameWindow / main menu pin the launch root and write
+    # os.environ["MESH_REPO_ROOT"] directly; without this, later tests resolve
+    # config.json from a dead tmp project.
+    before = os.environ.get("MESH_REPO_ROOT")
     yield
+    clear_clip_sheet_texture_cache()
+    clear_launched_project_root()
+    if before is not None:
+        os.environ["MESH_REPO_ROOT"] = before
     try:
         from engine.paths import reset_path_caches
 
         reset_path_caches()
     except Exception:
         pass
-
-
-@pytest.fixture(autouse=True)
-def _undo_launched_project_root_pin():
-    # game_launch / GameWindow / main menu pin the launch root and write
-    # os.environ["MESH_REPO_ROOT"] directly; without this, later tests resolve
-    # config.json from a dead tmp project.
-    before = os.environ.get("MESH_REPO_ROOT")
-    yield
-    from engine.repo_root import clear_launched_project_root
-
-    clear_launched_project_root()
-    if before is not None:
-        os.environ["MESH_REPO_ROOT"] = before
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -552,14 +552,6 @@ def _never_runs(item) -> bool:
     return False
 
 
-@pytest.fixture(autouse=True)
-def _physical_gpu_only(request):
-    # tooling/test_tiers.py sets MESH_GL_SOFTWARE=1 when the gpu lane's renderer is a software one (CI's Mesa):
-    # a test that needs a physical GPU says so in the lane's skip list instead of failing or passing there.
-    if os.getenv("MESH_GL_SOFTWARE") == "1" and request.node.get_closest_marker("gpu_hardware") is not None:
-        pytest.skip("needs a physical GPU: this lane's GL is a software renderer")
-
-
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     # In the gpu lane (MESH_REQUIRE_GL=1) a GL test skipped by its opt-in gate (no MESH_GL_SMOKE, or no arcade) is a
@@ -606,15 +598,6 @@ def mock_arcade_window(monkeypatch):
     with patch.object(oa.arcade, "get_window") as mock_get:
 
         yield mock_get
-
-@pytest.fixture(autouse=True)
-def _clear_battle_clip_sheet_texture_cache() -> None:
-    from engine.monster.battle_sprite_view import clear_clip_sheet_texture_cache
-
-    clear_clip_sheet_texture_cache()
-    yield
-    clear_clip_sheet_texture_cache()
-
 
 @pytest.fixture
 def mock_arcade_background():
