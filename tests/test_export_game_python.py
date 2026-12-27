@@ -125,6 +125,7 @@ def test_a_star_import_ships_the_modules_all_names_and_warns_when_it_is_not_a_li
     ("import helpers", {"helpers.py": "def broken(:\n"}, "helpers.py can't be read as Python"),
     ("import helpers", {"helpers.py": "from . import sibling\n"}, "has no parent package"),
     ("import helpers", {"helpers.py": "import deeper_typo\n"}, "helpers.py line 1: `import deeper_typo`"),
+    ("import sprites", {"assets/sprites/hero.png": ""}, "`import sprites`"),  # (a folder of pictures isn't a module)
     ("import os, sys\nsys.path.insert(0, os.path.join('src'))\nimport brain", {"src/brain.py": ""}, "`import brain`"),  # (src/ isn't shipped)
     ("import sys\ndef later():\n    sys.path.append('x')\nimport typo_zz", {}, "`import typo_zz`"),  # (a sys.path call changes nothing)
     ("from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    import helpers", {}, "`import helpers`"),  # (it runs)
@@ -156,6 +157,16 @@ OPTIONAL = [
     ("sys.path", "import os, sys\nsys.path.insert(0, os.path.join('assets', 'code'))\nimport brain",
      {"assets/code/brain.py": "X = 1\n"}, "`import brain`"),
 ]
+
+
+def test_all_plus_equals_adds_to_the_names_and_a_file_reached_late_by_a_certain_import_is_read_as_certain(tmp_path: Path) -> None:
+    files = {"rules/__init__.py": "__all__ = ['combat']\n__all__ += ['other']\n", "rules/combat.py": "", "rules/other.py": ""}
+    code, errors, _warnings = _plan(_game(tmp_path / "a", "from rules import *", files))
+    assert (code - {"main.py"}, errors) == ({"rules/__init__.py", "rules/combat.py", "rules/other.py"}, [])
+    files = {"a.py": "import b\n", "b.py": "import typo_in_b\n", "c.py": "import b\n"}
+    game = _game(tmp_path / "b", "import c\ntry:\n    import a\nexcept ImportError:\n    pass", files)
+    _code, errors, warnings = _plan(game)
+    assert any("b.py line 1: `import typo_in_b`" in e for e in errors), (errors, warnings)  # (b is certain through c)
 
 
 @pytest.mark.parametrize(("imports", "files", "said"), [pytest.param(i, f, s, id=name) for name, i, f, s in OPTIONAL])

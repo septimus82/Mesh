@@ -117,8 +117,9 @@ class _Walker:
     def _in_assets(self, top: str) -> bool:
         """Whether a ``top.py`` or ``top/`` is anywhere in ``assets/`` or ``packs/``, which an export ships whole."""
         for folder in ("assets", "packs"):
-            for _here, dirs, files in os.walk(self.root / folder):
-                if f"{top}.py" in files or top in dirs:
+            for here, dirs, files in os.walk(self.root / folder):
+                if f"{top}.py" in files or (top in dirs and any(
+                        n.endswith(".py") for _d, _s, names in os.walk(Path(here) / top) for n in names)):
                     return True
         return False
 
@@ -181,16 +182,20 @@ class _Walker:
             tree = ast.parse(self.files[rel].read_bytes())
         except (OSError, SyntaxError, ValueError):
             return []  # (said when that file is read)
+        names: list[str] = []
         for node in tree.body:
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+            targets = (node.targets if isinstance(node, ast.Assign) else [node.target]
+                       if isinstance(node, (ast.AnnAssign, ast.AugAssign)) else [])
             if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
                 value = getattr(node, "value", None)
                 if isinstance(value, (ast.List, ast.Tuple)) and all(
                         isinstance(e, ast.Constant) and isinstance(e.value, str) for e in value.elts):
-                    return [str(e.value) for e in value.elts if isinstance(e, ast.Constant)]
-                self._say(self.warnings, f"{said}: __all__ in {rel} is not a plain list of names, so the modules it "
-                          "names are not followed; the export goes on")
-        return []
+                    names = (names if isinstance(node, ast.AugAssign) else []) + [
+                        str(e.value) for e in value.elts if isinstance(e, ast.Constant)]  # (``+=`` adds to the list)
+                else:
+                    self._say(self.warnings, f"{said}: __all__ in {rel} is not a plain list of names, so the modules it "
+                              "names are not followed; the export goes on")
+        return names
 
     # ---- reading a file
     def read(self, rel: str) -> None:
