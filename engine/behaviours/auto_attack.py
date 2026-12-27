@@ -99,12 +99,22 @@ def skill_keys_of_the_game() -> dict[int, str]:
                 continue
             if isinstance(room, dict) and isinstance(room.get("entities"), list):
                 things += room["entities"]
+    from .utils import build_behaviour_config_map, prepare_behaviour_configs  # noqa: PLC0415
+
     keys: dict[int, str] = {}
-    for thing in map(with_prefab, things):
-        if not isinstance(thing, dict) or "AutoAttack" not in (thing.get("behaviours") or ()):
+    for raw in things:
+        if not isinstance(raw, dict):
             continue
-        config = thing.get("behaviour_config")
-        config = config.get("AutoAttack") if isinstance(config, dict) else None
+        if not isinstance(raw.get("variant_id", ""), str):  # (a variant that is no name: none, as for prefab_id)
+            raw = {k: v for k, v in raw.items() if k != "variant_id"}
+        thing = with_prefab(raw) if isinstance(raw.get("prefab_id"), str) else raw  # (a prefab_id that is no name: none)
+        if not isinstance(thing, dict):
+            continue
+        listed = thing.get("behaviours")  # (as the engine reads the list: names or objects, nonsense skipped)
+        entries = prepare_behaviour_configs(listed if isinstance(listed, list) else [])
+        if not any(entry["type"] == "AutoAttack" for entry in entries):
+            continue
+        config = build_behaviour_config_map(thing, entries).get("AutoAttack")
         for name, usual, skill in (("heavy_key", "F", "Heavy Strike"), ("guard_key", "LSHIFT", "Guard")):
             key = _key_code(str((config if isinstance(config, dict) else {}).get(name, usual) or ""))
             if key is not None:

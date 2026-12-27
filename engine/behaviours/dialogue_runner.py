@@ -427,8 +427,16 @@ class DialogueRunnerBehaviour(Behaviour):
             return True
 
     # SaveableBehaviour protocol
+    def _unread_lines(self) -> List[Dict[str, Any]]:
+        """The lines the player hasn't read yet (show_box): the box's, and those still to be given to it."""
+        ui = self.window.ui_controller if self.show_box else None
+        box = getattr(ui, "dialogue_box", None)
+        unread = getattr(box, "unread_entries", None)
+        on_screen = unread(owner=self._box_owner()) if callable(unread) else []
+        return [*on_screen, *self._unshown]
+
     def _inner_save_state(self) -> Dict[str, Any]:
-        return {
+        state: Dict[str, Any] = {
             "enabled": self._enabled,
             "current_node": self._current_node,
             "visited_nodes": list(self._visited_nodes),
@@ -436,6 +444,10 @@ class DialogueRunnerBehaviour(Behaviour):
             "is_running": self._is_running,
             "completed": self._completed,
         }
+        unread = self._unread_lines()
+        if unread:  # (only then: a save without lines to show looks as it always did)
+            state["unread"] = unread
+        return state
 
     def saveable_state(self) -> Dict[str, Any]:
         """Return JSON-serializable wrapped state dict."""
@@ -497,6 +509,12 @@ class DialogueRunnerBehaviour(Behaviour):
         self._is_running = bool(inner_state.get("is_running", False))
         self._completed = bool(inner_state.get("completed", False))
         self._close_box()
+        unread = inner_state.get("unread")  # (an older save has none: the node's own line is shown, as it was)
+        if self.show_box and isinstance(unread, list):
+            # (a saved question is not taken: the node's own line is shown from the script the game has now)
+            self._unshown = [
+                dict(line) for line in unread if isinstance(line, dict) and line.get("text") and not line.get("choices")
+            ]
 
     def get_inspector_state(self) -> Dict[str, Any]:
         """Return state summary for editor inspection."""

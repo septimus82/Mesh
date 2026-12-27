@@ -430,6 +430,7 @@
       ],
       "id": "door_field_fieldwarden_150_150_0_0",
       "name": "FieldWarden",
+      "sprite": "assets/sprites/quest_giver.png",
       "x": 150.0,
       "y": 150.0
     },

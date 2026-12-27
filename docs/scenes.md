@@ -30,7 +30,7 @@ Engine version: 0.6.0
 
 - Entities: 8
 - Layers: background, entities, foreground
-- Tags: player
+- Tags: enemy, player
 - Warnings:
   - Entity 'Player' uses prefab_id 'player' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'ArenaEntryTrigger' uses prefab_id 'cv_entry_trigger' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -157,7 +157,7 @@ Engine version: 0.6.0
 
 - Entities: 26
 - Layers: background, entities, foreground
-- Tags: player
+- Tags: enemy, player
 - Warnings:
   - Entity 'Episode04Player' uses prefab_id 'player' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04EntryTrigger' uses prefab_id 'ep04_trigger' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
@@ -225,7 +225,7 @@ Engine version: 0.6.0
 
 - Entities: 25
 - Layers: background, entities, foreground
-- Tags: player
+- Tags: enemy, player
 - Warnings:
   - Entity 'Episode06Player' uses prefab_id 'player' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode06EntryTrigger' uses prefab_id 'ep06_trigger' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.

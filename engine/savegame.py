@@ -136,7 +136,7 @@ class SaveGameV1:
 
         try:
             version = int(payload.get("version", 0))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # (OverflowError: an infinity)
             version = 0
         if version != SAVEGAME_V1_VERSION:
             return None
@@ -156,12 +156,15 @@ class SaveGameV1:
             except (TypeError, ValueError, OverflowError):
                 player_x = None
                 player_y = None
-        if player_x is None or player_y is None:
-            try:
-                player_x = float(payload.get("player_x", math.nan))
-                player_y = float(payload.get("player_y", math.nan))
+        if player_x is None or player_y is None or not is_number(player_x) or not is_number(player_y):
+            try:  # (the file holds the place twice: the second copy counts when the first is no number)
+                second_x = float(payload.get("player_x", math.nan))
+                second_y = float(payload.get("player_y", math.nan))
             except (TypeError, ValueError, OverflowError):
-                return None
+                if player_x is None or player_y is None:
+                    return None
+            else:
+                player_x, player_y = second_x, second_y
 
         flags_raw = payload.get("flags", {})
         flags: dict[str, bool] = {}

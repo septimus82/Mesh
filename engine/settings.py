@@ -250,7 +250,7 @@ class SavedKeys:
         for other in PLAYER_ACTIONS:
             if other == action or key not in now.get(other, []):
                 continue
-            left = [k for k in (*now[other], *now.get(action, [])) if k != key and k not in taken]
+            left = [k for k in (*now[other], *now.get(action, [])) if k != key and k not in taken and k not in others]
             if not left:
                 return False, f"{name} is the only key for {PLAYER_ACTIONS[other]}. Press another."
             keys[other] = left[0]
