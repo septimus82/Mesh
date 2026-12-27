@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
+from engine.hd2d.world import walk
+
 from .base import Behaviour, ParamDef
 from .chase_target import ChaseTargetBehaviour
 from .registry import register_behaviour
@@ -307,6 +309,8 @@ class PatrolChaseBehaviour(Behaviour):
         if step <= 0:
             return False
         if step >= dist:
+            if walk(self.window, self.entity, dx, dy):  # an HD-2D room: over its floors, never set through a wall
+                return math.hypot(goal_x - self.entity.center_x, goal_y - self.entity.center_y) <= arrive_dist
             self.entity.center_x = float(goal_x)
             self.entity.center_y = float(goal_y)
             return True

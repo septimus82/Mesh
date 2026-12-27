@@ -282,6 +282,13 @@ class PatternAttacker(Behaviour):
             self.step()
         self._walk(dt)
 
+    def put_down(self, dx: float, dy: float) -> None:
+        """An HD-2D room put it on a floor, (dx, dy) px from where it couldn't stand (engine.hd2d.runtime): if that was its
+        home, its home is here now."""
+        me = centre_m(self.entity)
+        if math.dist((me[0] - dx / PX, me[1] - dy / PX), self.home) < 0.1:
+            self.home = me
+
     def _walk(self, dt: float) -> None:
         """Between attacks: towards the engaged target until a pattern reaches it, or home when there is none."""
         vx = vy = 0.0

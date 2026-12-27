@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
     from engine.behaviour_window import BehaviourWindow
 
+from engine.hd2d.world import put_down, walk, world_of
 from engine.log_utils import get_logger
 from engine.swallowed_exceptions import _log_swallow
 
@@ -292,23 +293,30 @@ class SequencePlayer(Behaviour):
         if "target" not in state:
             target = self._compute_move_target(step, entity)
             state["target"] = target
+            world = world_of(window)  # (an HD-2D room: a boat, or what hangs in the air, is carried as it is)
+            state["floats"] = world is not None and world.floats(entity)
         target_x, target_y = state["target"]
         dx = target_x - entity.center_x
         dy = target_y - entity.center_y
         distance = math.hypot(dx, dy)
         tolerance = max(0.1, float(step.get("tolerance", self.move_tolerance)))
         if distance <= tolerance:
-            entity.center_x = target_x
-            entity.center_y = target_y
+            if state["floats"] or not walk(window, entity, dx, dy):  # (an HD-2D room: the last bit over its floors too)
+                entity.center_x = target_x
+                entity.center_y = target_y
             return True
         speed = float(step.get("speed", self.default_move_speed))
         if speed <= 0:
             entity.center_x = target_x
             entity.center_y = target_y
+            if not state["floats"]:
+                put_down(world_of(window), entity)
             return True
         step_len = min(speed * dt, distance)  # this frame's share of the way, never past the target
         x0, y0 = entity.center_x, entity.center_y
+        entity.mesh_hd2d_floats = state["floats"]  # (engine.hd2d.world.walk reads it)
         window.move_entity_with_collision(entity, dx / distance * step_len, dy / distance * step_len)
+        entity.mesh_hd2d_floats = False
         # Blocked (a wall, the room's edge): not moving for BLOCKED_S ends the step where it stands, or the
         # sequence (and a locked player) would wait for good. (How far it moved, not how much nearer it got: sliding
         # along a wall at a shallow angle gets little nearer each frame but is on its way.)

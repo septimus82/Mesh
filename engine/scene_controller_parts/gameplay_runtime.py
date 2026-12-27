@@ -7,10 +7,13 @@ def move_entity_with_collision(self, sprite, dx: float, dy: float, friction: flo
     import math
 
     import engine.scene_controller_core as scene_controller_module
+    from engine.hd2d.world import walk
     from engine.physics_model import Aabb, axis_stop, depenetrate, fast_move_steps, first_step, keep_inside, solid_box
     from engine.physics_runtime import room_bounds
 
     if not (math.isfinite(dx) and math.isfinite(dy)):  # a NaN/inf move would park the sprite at NaN for good
+        return
+    if walk(getattr(self, "window", None), sprite, dx, dy):  # an HD-2D room with floors: over them, as the player walks
         return
     check = scene_controller_module.optional_arcade.arcade.check_for_collision_with_list
 

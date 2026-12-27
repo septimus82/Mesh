@@ -588,6 +588,10 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
   `room_fit_fov`, the follow's `fit_view` / `keep_shown` / `body_corners`); Studio and `screen_pick` import it there.
   Its 17 names stay importable from `engine.hd2d.renderer` as the same objects through TD4
   (tests/test_hd2d_camera_module.py).
+- **Moving a character:** a behaviour moves by `SceneController.move_entity_with_collision` in every room; in one with a
+  World it goes by the floors (`engine.hd2d.world.walk`: `World.move`). Setting `center_x`/`center_y` leaves the elevation
+  behind: `engine.hd2d.runtime.put_down_the_moved` (the tick, once a frame) finds whoever isn't where their own steps left
+  them. A new behaviour that walks belongs in its `WALKERS`.
 - **Known split ownership:** Studio, mesh_net and tooling read its 6 `window.hd2d_*` status strings by name.
 - **Authoring:** a room's `settings.hd2d` ops are in `engine.project_ops_hd2d` (`authoring`, T3c), each the document
   edit around this subsystem's parser. A new `settings.hd2d` key has its parser in `engine.hd2d.*` and its op there.
