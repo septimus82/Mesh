@@ -794,13 +794,13 @@ class Hd2dView:
         gy = _snap(at[1] / PIXELS_PER_METRE, self.snap) * PIXELS_PER_METRE
         renderer.set_preview(self.placing, gx, gy, rotation=self.placing_turn, scale=self.placing_scale)
 
-    def _feet_below_centre(self) -> float:
-        """How far (px) below its centre the armed object's feet are: what a floor holds up. A character's are the
+    def _feet_below_centre(self, entity: dict[str, Any] | None = None) -> float:
+        """How far (px) below its centre an object's feet are: what a floor holds up. A character's are the
         bottom of its frame (an "auto" footprint collider, ``engine.physics_runtime.footprint``); other objects
-        stand on their centre."""
+        stand on their centre. ``entity``: its definition; None, the armed object's."""
         from engine.physics_runtime import footprint  # noqa: PLC0415
 
-        raw = (self.studio.place_prefab or {}).get("entity")
+        raw = entity if entity is not None else (self.studio.place_prefab or {}).get("entity")
         entity: dict[str, Any] = raw if isinstance(raw, dict) else {}
         components = entity.get("components")
         collider = components.get("collider") if isinstance(components, dict) else None
@@ -816,16 +816,18 @@ class Hd2dView:
             height = float(image.height) if image is not None else 0.0
         return -float(footprint(32.0, height or 32.0)["offset_y"])
 
-    def object_spot(self, x: float, y: float) -> tuple[tuple[float, float, float], tuple[float, float, float], str] | str:
+    def object_spot(self, x: float, y: float, entity: dict[str, Any] | None = None,
+                    ) -> tuple[tuple[float, float, float], tuple[float, float, float], str] | str:
         """Where the armed object would go if the canvas were clicked at (x, y): ((its x, y, elevation) px, where
         its feet stand (m), the floor's name), or why it can't go there. The feet are on Studio's 16 px object grid
-        when that spot is fine, else exactly under the mouse."""
+        when that spot is fine, else exactly under the mouse. ``entity``: another object's definition to put there
+        (a paste, a door: ``{}``); None, the armed one."""
         from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
 
         def snap(v: float) -> float:
             return snap_to_grid(v * PIXELS_PER_METRE) / PIXELS_PER_METRE
 
-        lift = self._feet_below_centre()
+        lift = self._feet_below_centre() if entity is None else self._feet_below_centre(entity)
         world = getattr(self.studio.window, "hd2d_world", None)
         if world is None:  # a room without collision models: everything stands on the ground
             at = self.ground_px(x, y)

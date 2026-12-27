@@ -271,8 +271,10 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
     return _checked(scene, out), entity_id
 
 
-def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float) -> tuple[Doc, str]:
-    """A copy of ``entity`` (from this or another room) at ``(x, y)``, with a fresh id and name."""
+def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
+                 elevation: float | None = None) -> tuple[Doc, str]:
+    """A copy of ``entity`` (from this or another room) at ``(x, y)``, with a fresh id and name. ``elevation`` (px; an
+    HD-2D room): the floor it stands on, instead of the one it was copied from; None keeps the copy's own."""
     if is_player_payload(entity):
         raise OpError("A room has one player; the player can't be copied.")
     if entity.get("spawn_id") or entity.get("tag") == "spawn_point":
@@ -284,6 +286,10 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float) ->
     while name in names:
         name, n = f"{base} {n}", n + 1
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
+    if elevation is not None:
+        pasted.pop("elevation", None)
+        if elevation:
+            pasted["elevation"] = round(_number(elevation, "The height (elevation)", 0, 4000), 2)
     pasted["id"] = unique_entity_id(out, make_entity_id(scene_key, slug(base), x, y))
     out.setdefault("entities", []).append(pasted)
     return _checked(scene, out), pasted["id"]
@@ -605,20 +611,22 @@ def new_room(world: Doc, label: str, scenes_dir: str, player_template: Doc | Non
 def link_rooms(
     scene_a: Doc, key_a: str, label_a: str, at_a: tuple[float, float],
     scene_b: Doc, key_b: str, label_b: str, at_b: tuple[float, float],
-    player: Doc | None = None,
+    player: Doc | None = None, elevation_a: float = 0.0,
 ) -> tuple[Doc, Doc]:
     """Add a walk-in door in each room leading to the other, each with an arrival spot beside it where ``player``
-    (the game's player definition; by default each room's own player object) stands clear of walls."""
+    (the game's player definition; by default each room's own player object) stands clear of walls. ``elevation_a``
+    (px; an HD-2D room): the floor the first door and its arrival spot stand on."""
     if key_a == key_b:
         raise OpError("A door has to lead to a different room.")
     out_a, out_b = copy.deepcopy(scene_a), copy.deepcopy(scene_b)
-    _add_door(out_a, key_a, at_a, to_key=key_b, to_label=label_b, arrive_as=f"from_{key_b}", player=player)
+    _add_door(out_a, key_a, at_a, to_key=key_b, to_label=label_b, arrive_as=f"from_{key_b}", player=player,
+              elevation=elevation_a)
     _add_door(out_b, key_b, at_b, to_key=key_a, to_label=label_a, arrive_as=f"from_{key_a}", player=player)
     return _checked(scene_a, out_a), _checked(scene_b, out_b)
 
 
 def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_label: str, arrive_as: str,
-              player: Doc | None = None) -> None:
+              player: Doc | None = None, elevation: float = 0.0) -> None:
     x, y = float(at[0]), float(at[1])
     spawn_into_target = f"from_{key}"
     door = {
@@ -641,14 +649,17 @@ def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_
     }
     scene.setdefault("entities", []).append(door)
     ax, ay = _arrival_spot(scene, x, y, player)
-    scene["entities"].append({
+    arrival = {
         "id": unique_entity_id(scene, make_entity_id(key, f"arrival_{to_key}", ax, ay)),
         "name": f"Arrival from {to_label}",
         "tag": "spawn_point",
         "spawn_id": arrive_as,
         "x": ax,
         "y": ay,
-    })
+    }
+    if elevation:  # (a floor above the ground: the door stands on it, and so does whoever arrives)
+        door["elevation"] = arrival["elevation"] = round(_number(elevation, "The height (elevation)", 0, 4000), 2)
+    scene["entities"].append(arrival)
 
 
 def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> tuple[float, float]:
