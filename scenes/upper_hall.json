@@ -645,6 +645,7 @@
       ],
       "id": "upper_hall_upperhallvaultdoor_288_96_0_0",
       "name": "UpperHallVaultDoor",
+      "picture_hidden": true,
       "x": 288.0,
       "y": 96.0
     },
