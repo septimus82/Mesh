@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -171,19 +172,20 @@ def _functions(path: Path, public: bool, writers: bool, cls: str | None = None, 
             if isinstance(child, ast.ClassDef):
                 walk(child, f"{prefix}{child.name}.")
             elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                calls = {c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", "")
-                         for c in ast.walk(child) if isinstance(c, ast.Call)}
                 qualified = prefix + child.name
                 if cls is not None and not qualified.startswith(cls + "."):
                     continue
-                if scene_only and not any(w in ast.unparse(child).lower() for w in ("scene", "world")):
-                    writes = False
-                else:
-                    writes = bool(writers and calls & WRITERS)
+                calls = {c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", "")
+                         for c in ast.walk(child) if isinstance(c, ast.Call)} if writers else set()
+                writes = bool(calls & WRITERS)
+                if writes and scene_only:  # (only a writer's code is written out to look for the words)
+                    writes = any(w in ast.unparse(child).lower() for w in ("scene", "world"))
                 if (public and not child.name.startswith("_")) or writes:
                     found.add(qualified)
 
-    walk(ast.parse(path.read_text(encoding="utf-8-sig")), "")
+    source = path.read_text(encoding="utf-8-sig")
+    if public or any(name in unicodedata.normalize("NFKC", source) for name in WRITERS):  # (else nothing in it is found)
+        walk(ast.parse(source), "")
     return found
 
 
