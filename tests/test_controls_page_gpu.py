@@ -288,14 +288,14 @@ def test_every_text_names_the_players_own_key(window: Any, monkeypatch: pytest.M
 
 
 def test_the_bag_can_be_closed_with_a_key_it_uses_itself(window: Any) -> None:
-    from engine.inventory import Inventory
+    from engine.inventory import get_or_create_inventory
 
-    Inventory(window.game_state.values.setdefault("inventory", {})).add_item("potion", 2)
+    assert get_or_create_inventory(window.game_state_controller.state.values).add_item("healing_potion", 2)
     _open(window)
     _change(window, "Inventory", KEY.W)
     _press(window, KEY.ESCAPE, KEY.ESCAPE, KEY.ESCAPE, KEY.W)
     bag = window.ui_controller.inventory_overlay
-    assert bag.visible
+    assert bag.visible and "Healing Potion x2" in bag._text.text
     _press(window, KEY.W)
     assert not bag.visible
 
@@ -360,6 +360,7 @@ def test_everything_stays_inside_the_panel(window: Any, monkeypatch: pytest.Monk
 
     menu = _open(window)
     _change(window, "Attack", KEY.E)
+    note = menu._controls_note = "Next in reach is now Left Shift. Walk right is now Right. Not saved: only until you close the game."
     monkeypatch.setattr(menu, "_window_size", lambda: size)
     set_text_scale(text_size)
     try:
@@ -377,6 +378,7 @@ def test_everything_stays_inside_the_panel(window: Any, monkeypatch: pytest.Monk
                                                     anchor_y=text["anchor_y"])
                 boxes.append((drawn.left, drawn.right, text["y"], text["text"]))
                 assert panel.left <= drawn.left and drawn.right <= panel.right, (text["text"], size, text_size)
+            assert note in " ".join(words for _left, _right, _y, words in boxes), "all of it"
             for left, right, y, words in boxes:
                 assert not [b for b in boxes if b[2] == y and b[3] != words and b[0] < right and left < b[1]], words
     finally:

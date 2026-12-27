@@ -446,9 +446,12 @@ class PauseMenu(SettingsMenu):
                         "color_token": "gray" if action in FIXED_ACTIONS else "white", "selected": selected}))
             hit_targets.append(PauseHitTarget(f"pause.controls.{action}", rect, index, self._controls_scroll))
         note = self._controls_note or "Enter/A: Change a key   Esc/B: Back"
-        for n, text in enumerate(textwrap.wrap(note, max(12, int(inner.width / (14.0 * scale * 0.62))))[:2]):
+        size = 14
+        while len(lines := textwrap.wrap(note, int(inner.width / (size * scale * 0.62)) or 1)) > 2 and size > 8:
+            size -= 1  # (a big Text Size in a small window: the whole note, in smaller letters)
+        for n, text in enumerate(lines[:2]):
             bounds = Rect(inner.x, inner.y + (1 - n) * line, inner.width, line)
-            instructions += Label(text=text, font_size=14, color_token="white" if self._controls_note else "gray",
+            instructions += Label(text=text, font_size=size, color_token="white" if self._controls_note else "gray",
                                   height=line).layout(bounds).instructions
         return PauseMenuLayout(
             state="controls",
