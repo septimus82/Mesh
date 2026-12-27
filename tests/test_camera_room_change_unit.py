@@ -1,6 +1,6 @@
 """CameraController alone (stub camera): a new room's first follow cuts to the character, whatever dt, deadzone or
 max speed say, inside the room's bounds; later follows glide; a camera something else moved since the room loaded is
-not cut. In a real window:
+not cut; a cutscene's hold keeps the camera (and the shake) until it is released. In a real window:
 tests/test_camera_room_change.py."""
 
 from __future__ import annotations
@@ -62,3 +62,24 @@ def test_a_camera_put_back_on_purpose_is_not_cut(controller: CameraController) -
     controller.arrival_at = None
     x, _ = _follow(controller, 1500, 900)
     assert x < 300
+
+
+def test_a_hold_keeps_the_camera_and_the_shake_until_released(controller: CameraController) -> None:
+    controller.configure_from_scene({})
+    _follow(controller, 1500, 900)
+    controller.hold = (400.0, 300.0)
+    controller.camera.position = (400.0, 300.0)
+    for _ in range(30):
+        assert _follow(controller, 1500, 900) == (400.0, 300.0)  # (the character is far off: no pull)
+    controller.add_camera_trauma(1.0, decay=0.0, max_offset=10.0, seed=1)
+    assert _follow(controller, 1500, 900) != (400.0, 300.0)
+    controller.hold = None
+    controller.stop_camera_shake()
+    x, _ = _follow(controller, 1500, 900)
+    assert 400 < x < 600, "glides back"
+
+
+def test_a_new_room_lets_go_of_a_hold(controller: CameraController) -> None:
+    controller.hold = (400.0, 300.0)
+    controller.configure_from_scene({})
+    assert controller.hold is None

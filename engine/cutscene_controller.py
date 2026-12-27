@@ -342,16 +342,22 @@ class CutsceneController:
         return not ui.is_dialogue_active(owner="cutscene")
 
     def _release_camera(self) -> None:
-        """An HD-2D room's camera goes back to the character it follows. (It is its own, Hd2dRenderer.look: where a
-        camera step puts it, inside the room's camera bounds, it stays until the next one or the cutscene's end.)"""
+        """The camera goes back to the character it follows. (Where a camera step puts it, it stays until the next one
+        or the cutscene's end: an HD-2D room's own, Hd2dRenderer.look, inside the room's camera bounds; a 2D room's
+        CameraController.hold.)"""
         if self.hd2d is not None:
             self.hd2d.look = None
+        cam = getattr(self.window, "camera_controller", None)
+        if cam is not None:
+            cam.hold = None
 
     def _set_camera_position(self, x: float, y: float) -> None:
         cam = self.window.camera_controller
         if cam is None or cam.camera is None:
             return
         camera = cam.camera
+        if self.hd2d is None:
+            cam.hold = (x, y)  # (a 2D room's follow doesn't pull it back, until the cutscene ends)
         mover = getattr(camera, "move_to", None)
         if callable(mover):
             try:

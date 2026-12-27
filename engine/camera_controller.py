@@ -403,6 +403,9 @@ class CameraController:
         # character at once. None: nothing is to be cut (it has been; or the camera was put back on purpose, a hot
         # reload's, and a camera something else moved since, a game's own on entry, is not cut either).
         self.arrival_at: tuple[float, float] | None = None
+        # A cutscene's camera_focus or camera_pan (engine.cutscene_controller) in a 2D room: the camera stays here, no
+        # follow, until the cutscene ends (or the next room loads).
+        self.hold: tuple[float, float] | None = None
 
     def initialize_window_cameras(self) -> None:
         """Apply HiDPI viewport/projection matching at boot before the first draw."""
@@ -498,6 +501,11 @@ class CameraController:
         )
 
         self._update_camera_effects(dt)
+
+        if self.hold is not None:  # (the shake still moves it)
+            self.arrival_at = None
+            self._place_camera(self.hold[0] + self.shake_state.offset_x, self.hold[1] + self.shake_state.offset_y)
+            return
 
         current_x, current_y = self.get_camera_center()
         arriving = self.arrival_at is not None and self.arrival_at == (current_x, current_y)
@@ -860,6 +868,7 @@ class CameraController:
     def configure_from_scene(self, settings: dict[str, Any]) -> None:
         camera_settings = settings.get("camera") if isinstance(settings, dict) else None
         self.arrival_at = self.get_camera_center()  # (the first follow puts the camera on the character: arrival_at)
+        self.hold = None  # (a cutscene's camera step doesn't carry into another room)
         self.areas = []
         self.active_area = None
         self.bounds = None

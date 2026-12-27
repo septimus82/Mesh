@@ -150,3 +150,97 @@ def test_a_room_without_the_camera_follow_leaves_the_camera_to_the_game(arena: A
     arena.window.camera.position = (777.0, 200.0)  # the game's own code
     _frame(arena, 30)
     assert arena.window.get_camera_center() == pytest.approx((777.0, 200.0))
+
+
+# ---- a cutscene's camera steps in a 2D room ------------------------------------------------------------------------
+
+ELDER = {"id": "elder", "name": "Elder", "x": 1500, "y": 100, "sprite": PIC}
+
+
+def _cutscene_room(arena: Arena) -> Path:
+    """The player and the Elder, 2000 px apart, the camera on the player."""
+    room = _room(arena.root / "c.json", _hero(3000), ELDER)
+    arena.room = room
+    arena.enter()
+    _frame(arena, 240)
+    return room
+
+
+def _play(arena: Arena, *steps: dict[str, Any], name: str = "scene") -> Any:
+    cutscenes = arena.window.cutscene_controller
+    cutscenes.register_cutscenes([{"id": name, "steps": list(steps)}])
+    assert cutscenes.play_cutscene(name)
+    return cutscenes
+
+
+def _cam_x(arena: Arena) -> float:
+    return arena.window.get_camera_center()[0]
+
+
+def test_a_camera_focus_holds_until_the_cutscene_ends_then_glides_back(arena: Arena) -> None:
+    _cutscene_room(arena)
+    cutscenes = _play(arena, {"type": "camera_focus", "entity": "Elder"}, {"type": "wait", "duration": 1.0})
+    _frame(arena, 30)
+    assert cutscenes.is_running and _cam_x(arena) == pytest.approx(1500), "pulled back to the player"
+    for _ in range(200):
+        if not cutscenes.is_running:
+            break
+        assert _cam_x(arena) == pytest.approx(1500)
+        _frame(arena)
+    assert not cutscenes.is_running
+    assert 1500 < _cam_x(arena) < 1700, "glides back, not cut"  # (the frame the cutscene ended: the follow's first step)
+    _frame(arena, 300)
+    assert _gap(arena) < 1.0
+
+
+def test_a_camera_pan_holds_where_it_ended(arena: Arena) -> None:
+    _cutscene_room(arena)
+    cutscenes = _play(arena, {"type": "camera_pan", "x": 800, "y": 200, "duration": 0.5},
+                      {"type": "wait", "duration": 1.0})
+    _frame(arena, 45)  # (past the pan, into the wait)
+    assert cutscenes.is_running and _cam_x(arena) == pytest.approx(800)
+    _frame(arena, 20)
+    assert _cam_x(arena) == pytest.approx(800)
+
+
+def test_a_cutscene_that_is_stopped_or_replaced_gives_the_camera_back(arena: Arena) -> None:
+    _cutscene_room(arena)
+    cutscenes = _play(arena, {"type": "camera_focus", "entity": "Elder"}, {"type": "wait", "duration": 60.0})
+    _frame(arena, 10)
+    assert _cam_x(arena) == pytest.approx(1500)
+    cutscenes.stop()  # (a defeat's)
+    _frame(arena, 300)
+    assert _gap(arena) < 1.0
+    _play(arena, {"type": "camera_focus", "entity": "Elder"}, {"type": "wait", "duration": 60.0}, name="one")
+    _frame(arena, 10)
+    assert _cam_x(arena) == pytest.approx(1500)
+    _play(arena, {"type": "wait", "duration": 60.0}, name="two")  # two in a row: the second has no camera step
+    _frame(arena, 300)
+    assert _gap(arena) < 1.0, "left stuck by the first"
+
+
+def test_a_cutscene_cut_off_by_a_room_change_leaves_the_camera_on_the_player(arena: Arena) -> None:
+    _cutscene_room(arena)
+    other = _room(arena.root / "d.json", _hero(100))
+    _play(arena, {"type": "camera_focus", "entity": "Elder"}, {"type": "wait", "duration": 60.0})
+    _frame(arena, 10)
+    arena.window.request_scene_change(str(other))
+    _frame(arena)
+    _in_place(arena)
+    _frame(arena, 30)
+    assert _cam_x(arena) == pytest.approx(VIEW_W / 2)
+
+
+def test_a_save_made_in_a_cutscene_loads_with_the_camera_on_the_player(arena: Arena) -> None:
+    _cutscene_room(arena)
+    _play(arena, {"type": "camera_focus", "entity": "Elder"}, {"type": "wait", "duration": 60.0})
+    _frame(arena, 10)
+    assert _cam_x(arena) == pytest.approx(1500)
+    arena.save()
+    arena.window.cutscene_controller.stop()
+    arena.enter()
+    _frame(arena, 5)
+    assert arena.manager.load_game("slot1")
+    _frame(arena)  # (the room loads, the cutscene plays on from its saved step: the wait)
+    assert arena.window.cutscene_controller.is_running
+    assert _gap(arena) < 1.0, "the camera is stuck where the cutscene had it"
