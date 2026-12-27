@@ -53,7 +53,9 @@ without a line here.
   logged reason (never a 2D room), and the online server refuses such a room. A save loaded into a room whose size isn't 1,
   with the player where they no longer fit, puts them on the nearest free spot they could have walked to when it was saved (straight line, same floor, no wall,
   solid, ledge or deep water between, within 10 m, never up on a deck above); none: they stay, one warning (never on a door
-  or respawn; companions and enemies are not moved). Studio **Camera and sun...** > Character size (it names the project's other HD-2D rooms with another
+  or respawn); companions and enemies who no longer fit are put on such a spot when they first walk, or, where there is
+  none, on the nearest free one. A loaded player on a kerb they can't step off at a size under 1 (under 10 m2 to walk on) is
+  put beside it; a wall or a rail too high for their own step keeps them in. Studio **Camera and sun...** > Character size (it names the project's other HD-2D rooms with another
   value); room edit `set_body_scale` (one call a room; a batch can name many). A game that sets
   `PlayerController.INTERACT_RADIUS` itself keeps its number (E and R use it; the interaction prompt still shows the engine's reach times the size).
 - **Bigger window, more world** - `settings.hd2d.camera.view_scale`: `"fixed"` (default: every window shows the same
@@ -227,11 +229,26 @@ without a line here.
   own avatar (`engine/player_identity.py`).
 - **Movement AI** - `Wander`, `Patrol`, `PatrolPath`, `FollowPath`, `FollowTarget`, `ChaseTarget`, `FleeFromTarget`,
   `PatrolChase`, `NpcSchedule`, `FloorRoute` (routes over HD-2D floors). In an HD-2D room with floors (a World:
-  structures with colliders, sculpted ground or rivers) `Patrol` and `PatrolPath` walk as the player does: up and down
-  steps and slopes, stopped by walls, ledges, deep water and the solids on their level. Limits there: straight lines
-  between points (no way found round a wall or over stairs elsewhere: `FloorRoute` does that), so a point it can't
-  reach holds it against what is in the way. One authored or saved off its floor (its elevation not within a step
-  of one) is first put on the nearest floor (as a `show_when` change does), once, on its first walk in the room. The other movers (`Wander`, `EnemyAI`, `FollowTarget`...) still move 2D there.
+  structures with colliders, sculpted ground or rivers) all of them, `EnemyAI`, `RangedEnemyAI`, `PatternAttacker` and
+  `SequencePlayer`'s `move_to` walk as the player does: up and down steps and slopes, through a ford, over a bridge or
+  under it, stopped by walls, ledges, deep water and the solids on their level. Limits there: straight lines
+  between points or to the target (no way found round a wall or over stairs elsewhere: `FloorRoute` does that), so a
+  point it can't reach, or a target on another floor, holds it against what is in the way or under it (`Wander` gives up and
+  strolls elsewhere). So a `FollowTarget` companion does not find its way round a house: it slides along what is in its
+  way and waits where the player is straight behind it, in 2D rooms and here alike.
+  These characters walk on the ground: none of them flies. To keep a picture in the air (a bat, a spirit), draw it with
+  empty rows under it and give the object `"feet": "frame"` (`set_entity_fields`): it stands on the ground, looks as if it
+  hovers, and can be fought. One that can't stand where it is (placed, saved, or set down there by a cutscene or a
+  script: in the air, in the ground, in a wall) is put on the floor under it, else on the nearest free spot (one buried in a
+  hill: beside it, at its own height), one log line each, whether it chases, waits or strolls: half a second after
+  the last thing that moved it, and not while a conversation shows or input is locked. While a cutscene runs it may hold
+  anybody in the air; when it is over they stand at once, those it moved on the floor at that very spot (up on a
+  terrace, not at its foot), and so does the player it moved, or a loaded player who can't stand (a game's own script may set the
+  player's height: that is left alone). Three limits: a script that is carrying somebody when a cutscene ends loses them for that one
+  frame; one that pauses longer than half a second between two steps loses them at each pause (run it as a cutscene, or lock the
+  input meanwhile); somebody without any walking behaviour (a talker) stays hanging where a cutscene leaves them. In water too deep for it, one stays until it walks out.
+  `NpcSchedule`'s next place is on the floor there. A cutscene's `move_entity` slides at the height it has, and so does a
+  `move_to` of something that lies on a river's or pond's water or hangs in the air as the step begins (a boat).
 
 ## Combat and progression
 

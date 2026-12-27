@@ -436,6 +436,68 @@ def test_no_free_spot_leaves_the_player_where_they_are_with_a_warning(runtime_lo
     assert len(warned) == 1
 
 
+def kerb(scale: float, length: float = 4.0) -> World:
+    """A kerb 0.2 m high and 0.7 m wide, x 6 to 6.7 m, along the ground from y 0."""
+    top = [((6.0, 0.0, 0.2), (6.7, 0.0, 0.2), (6.7, length, 0.2)), ((6.0, 0.0, 0.2), (6.7, length, 0.2), (6.0, length, 0.2))]
+    model = Model(Path("k.glb"), [], [Collider("k", "solid", top, (6.0, 0.0, 0.0), (6.7, length, 0.2))])
+    return World(parse_hd2d({"body_scale": scale, "ground": {"from": [0, 0], "to": [640, 640]},
+                             "structures": [{"id": "k", "model": "k.glb", "x": 0, "y": 0}]}), {"k.glb": model})
+
+
+@pytest.mark.parametrize("length", [2.0, 15.0])
+def test_at_a_size_under_one_a_player_saved_on_a_kerb_is_put_beside_it(length: float) -> None:
+    road, hero = kerb(0.5, length), player_at(6.35, 1.0, 0.2)
+    for dx, dy in ((9.0, 0.0), (-9.0, 0.0), (0.0, -9.0)):
+        for _ in range(20):
+            road.move(hero, (dx, dy), [])
+    assert hero.mesh_entity_data["elevation"] == pytest.approx(6.4), "0.2 m is a ledge to them: they can't walk off"
+    hero = player_at(6.35, 1.0, 0.2)
+    settle_loaded_player(road, hero)
+    x, y = hero.center_x / P, (hero.center_y - 18) / P
+    assert hero.mesh_entity_data["elevation"] == 0.0 and fits(road, hero), "on the ground"
+    assert abs(x - 6.35) <= 1.6 and abs(y - 1.0) <= 1.6, (x, y)
+
+
+@pytest.mark.parametrize("scale", [0.6, 1.0, BIG])
+def test_a_kerb_they_can_step_off_leaves_them_on_it(scale: float) -> None:
+    hero = player_at(6.35, 1.0, 0.2)
+    before = (hero.center_x, hero.center_y, dict(hero.mesh_entity_data))
+    assert kerb(scale).unstick(hero) == "fits"
+    assert (hero.center_x, hero.center_y, hero.mesh_entity_data) == before
+
+
+def test_at_a_size_under_one_a_rail_they_cant_step_over_keeps_a_loaded_player_in() -> None:
+    """0.3 m high round 2.4 x 2.8 m: over their own step (0.175 m), under size 1's."""
+    pen = level(0.5, walls=((0.3, 9.8, 10.0, 0.0, 3.0), (0.3, 12.0, 12.2, 0.0, 3.0), (0.3, 9.8, 12.2, 0.0, 0.2),
+                            (0.3, 9.8, 12.2, 3.0, 3.2)))
+    hero = player_at(11.0, 1.5)
+    settle_loaded_player(pen, hero)
+    assert (hero.center_x, hero.center_y) == (11.0 * P, 1.5 * P + 18)
+
+
+def test_off_a_kerb_goes_by_the_step_of_size_one_and_over_a_rail_by_their_own() -> None:
+    """(Both ways a rail is met: standing in it, and stepping over one thinner than the steps between two spots.)"""
+    walker = level(0.5, walls=((0.3, 10.0, 10.05, 0.0, 20.0),))
+    walker.step = STEP
+    assert walker.stand(10.0, 5.0, 0.0, 0.02, 0.02) is None
+    assert walker._walk_clear((9.9, 5.0, 0.0), (10.15, 5.0, 0.0), 0.01, 0.01, []) is False
+    walker.over = STEP
+    assert walker.stand(10.0, 5.0, 0.0, 0.02, 0.02) is not None
+    assert walker._walk_clear((9.9, 5.0, 0.0), (10.15, 5.0, 0.0), 0.01, 0.01, []) is True
+
+
+def test_at_a_size_under_one_open_ground_and_a_little_walled_yard_are_no_kerb(runtime_log: pytest.LogCaptureFixture) -> None:
+    hero = player_at(12.0, 8.0)
+    assert kerb(0.5).unstick(hero) == "fits"
+    yard = level(0.5, walls=((4.0, 9.8, 10.0, 0.0, 3.0), (4.0, 12.0, 12.2, 0.0, 3.0), (4.0, 9.8, 12.2, 0.0, 0.2),
+                             (4.0, 9.8, 12.2, 3.0, 3.2)))
+    hero = player_at(11.0, 1.5)
+    yard._walk_clear = lambda *_a: pytest.fail("nothing is wrong with it: no spot is looked for")  # type: ignore[method-assign]
+    settle_loaded_player(yard, hero)
+    assert (hero.center_x, hero.center_y) == (11.0 * P, 1.5 * P + 18), "nowhere they could have walked to: they stay"
+    assert not runtime_log.records, "and nothing is said: they stand"
+
+
 # ---------------------------------------------------------------------------------------------- Studio
 
 
