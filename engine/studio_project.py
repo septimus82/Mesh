@@ -28,7 +28,6 @@ from typing import Any, Callable, Iterable, Iterator
 from engine import project_ops as ops
 from engine.json_io import json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
-from engine.player_identity import primary_player_payload
 from engine.project_ops_base import new_room_player
 from engine.project_save import SaveError, refused, save_documents
 from engine.project_scaffold import ensure_starter_files

@@ -35,6 +35,8 @@ from engine.project_ops_base import _RETIRED as _RETIRED
 from engine.project_ops_base import _ROOM as _ROOM
 from engine.project_ops_base import _SCOPE as _SCOPE
 from engine.project_ops_base import _UNSET as _UNSET
+from engine.project_ops_base import PLAYER_PREFAB as PLAYER_PREFAB
+from engine.project_ops_base import ROOM_PLAYER_FIELDS as ROOM_PLAYER_FIELDS
 from engine.project_ops_base import Doc as Doc
 from engine.project_ops_base import OpError as OpError
 from engine.project_ops_base import _behaviour_config as _behaviour_config
@@ -55,17 +57,15 @@ from engine.project_ops_base import find_entity as find_entity
 from engine.project_ops_base import in_project as in_project
 from engine.project_ops_base import in_room as in_room
 from engine.project_ops_base import make_entity_id as make_entity_id
+from engine.project_ops_base import new_room_player as new_room_player
 from engine.project_ops_base import retired_ids as retired_ids
 from engine.project_ops_base import scene_errors as scene_errors
 from engine.project_ops_base import scoped_id as scoped_id
 from engine.project_ops_base import show_when as show_when
 from engine.project_ops_base import slug as slug
-from engine.project_ops_base import unique_entity_id as unique_entity_id
-from engine.project_ops_base import PLAYER_PREFAB as PLAYER_PREFAB
-from engine.project_ops_base import ROOM_PLAYER_FIELDS as ROOM_PLAYER_FIELDS
-from engine.project_ops_base import new_room_player as new_room_player
 from engine.project_ops_base import start_room as start_room
 from engine.project_ops_base import thin_player as thin_player
+from engine.project_ops_base import unique_entity_id as unique_entity_id
 from engine.project_ops_base import world_rooms as world_rooms
 
 # The room's 2D environment ops (T3c S2) live in engine.project_ops_environment; re-exported here as the same
