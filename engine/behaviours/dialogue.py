@@ -785,6 +785,8 @@ class Dialogue(Behaviour):
         box = self._get_box()
         if box is None:
             return False
+        if getattr(box, "answers_pending", lambda: False)():
+            return bool(box.advance(owner=self._owner_id))  # (the answers come with the line's last page)
         if getattr(box, "has_choices", lambda: False)():
             return False
         next_node = node.get("next")
