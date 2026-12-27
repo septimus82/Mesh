@@ -27,11 +27,13 @@ from typing import Any
 
 from engine.events import MeshEvent
 from engine.lighting.occluders import build_entity_occluders_from_scene_payload
+from engine.logging_tools import get_logger
 from engine.physics_model import entity_aabb
 from engine.save_runtime import entity_state
 from engine.scene_entity_gating import _normalize_flag_list, entity_passes_flag_gates
 from engine.scene_runtime.transitions import change_coming
 
+logger = get_logger(__name__)
 ROOM_EVENT = "scene_loaded"
 REASON = "condition"  # why a save holds the record of an object that isn't there (``saved_entities.unresolved``)
 
@@ -175,12 +177,13 @@ class LiveConditions:
             controller.entities.enqueue_spawn(g.sprite, layer_name=g.layer, is_solid=False)
             controller.entities.apply_pending_ops(controller, stage="condition")
         else:
-            had = {b.mesh_behaviour_index: b for b in g.sprite.mesh_behaviours_runtime}
+            had = {getattr(b, "mesh_behaviour_index", None): b  # (None: one a game's own code put there; it isn't made anew)
+                   for b in g.sprite.mesh_behaviours_runtime}
             controller.add_sprite_to_layer(g.sprite, g.layer)  # (its behaviours anew)
             for behaviour in g.sprite.mesh_behaviours_runtime:
                 before_it = had.get(behaviour.mesh_behaviour_index)
                 if type(before_it) is type(behaviour) and hasattr(behaviour, "take_over"):
-                    behaviour.take_over(before_it)
+                    self._take_over(g.sprite, behaviour, before_it)
         if g.record is not None:
             entity_state.apply_entity_state(g.sprite, entity_state.SavedEntityState.from_dict(g.record))
         g.here, g.record = True, None
@@ -194,6 +197,15 @@ class LiveConditions:
         self._shadow(g)
         self._changed()
         self._start(g, before)
+
+    def _take_over(self, sprite: Any, behaviour: Any, before: Any) -> None:
+        try:
+            behaviour.take_over(before)
+        except Exception as exc:  # noqa: BLE001  # REASON: one behaviour's mistake must not keep the next object away
+            if self.controller.window.strict_mode:
+                raise
+            logger.error("[Mesh][Conditions] ERROR as %s on %s came back: %s: %s", type(behaviour).__name__,
+                         getattr(sprite, "mesh_name", "<unnamed>"), type(exc).__name__, exc)
 
     def _shadow(self, g: _Gated) -> None:
         """What it casts in a 2D room's light (``occluder_poly``) is made from the room's file, not from the object."""

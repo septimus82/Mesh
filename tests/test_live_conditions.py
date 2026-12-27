@@ -898,3 +898,56 @@ def test_studio_shows_them_see_through_while_editing_and_by_their_flags_in_a_pla
         assert alphas() == {"gate": 110, "sign": 255}
     finally:
         d.close()
+
+
+@pytest.mark.parametrize("this_visit", [True, False], ids=["looted this visit", "looted an earlier visit"])
+def test_what_a_game_makes_under_its_id_meanwhile_does_not_empty_its_memory(play: Play, this_visit: bool) -> None:
+    """Room memory forgets one that is gone for good when another is made under its id; one its condition keeps out isn't."""
+    chest = thing("chest", "RewardChest", config={"RewardChest": {"gold": 5}}, forbid_flags=["away"])
+    play.start(chest)
+    play.by_id("chest").mesh_behaviours_runtime[0].on_interact(play.by_id("hero"))
+    play.flag("away")
+    if not this_visit:
+        play.enter()
+        play.frame()
+    assert play.ids() == []
+    other = play.spawn(thing("chest", "RewardChest", config={"RewardChest": {"gold": 7}}))
+    other.remove_from_sprite_lists()
+
+    def looted() -> bool:
+        return play.by_id("chest").mesh_behaviours_runtime[0].looted
+
+    play.save()
+    play.flag("away", False)
+    assert looted()
+    assert play.load() and play.window.get_flag("away")
+    play.frame()
+    play.flag("away", False)
+    assert looted()
+
+
+@pytest.mark.parametrize("slip", ["a field it doesn't have", "a failing hand-over", "one added by hand"])
+def test_an_error_as_one_comes_back_is_its_own(play: Play, monkeypatch: pytest.MonkeyPatch, slip: str) -> None:
+    from engine.behaviours.listen_for_event import ListenForEvent
+    from engine.scene_runtime import live_conditions
+
+    def broken(*_: Any) -> None:
+        raise ValueError("a behaviour's mistake")
+
+    config = {"ListenForEvent": {"event_type": "ping", "forward_as": "pong"}}
+    play.start(thing("a_broken", *config, config=config, forbid_flags=["away"]), foe("b_fine", forbid_flags=["away"]))
+    monkeypatch.setattr(play.window, "strict_mode", False)
+    said: list[str] = []
+    monkeypatch.setattr(live_conditions.logger, "error", lambda text, *args: said.append(text % args))
+    if slip == "a field it doesn't have":
+        monkeypatch.setattr(ListenForEvent, "VISIT_FIELDS", ("_no_such_field",))
+    elif slip == "a failing hand-over":
+        monkeypatch.setattr(ListenForEvent, "take_over", broken)
+    else:
+        play.by_id("a_broken").mesh_behaviours_runtime.append(type("Own", (), {"update": lambda self, dt: None})())
+    for _ in range(3):
+        play.flag("away")
+        assert play.ids() == []
+        play.flag("away", False)
+        assert play.ids() == ["a_broken", "b_fine"]
+    assert len(said) == (0 if slip == "one added by hand" else 3) and all("ListenForEvent on a_broken" in s for s in said), said

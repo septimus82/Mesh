@@ -171,7 +171,8 @@ def bind_facts(controller: Any, sprite: Any, behaviour: Any) -> None:
 def forget_gone(controller: Any, entity: dict[str, Any]) -> None:
     """The game is about to make ``entity``. An object spawned during play under the id of one that is gone is another
     one: the room forgets the facts of the gone one, but for the loot it left on the ground (DropTable's, the player's).
-    Not when the room makes its own objects, now or again later (they are its scene's), nor while one with that id lives."""
+    Not when the room makes its own objects, now or again later (they are its scene's), nor while one with that id lives
+    or its condition keeps it out (``live_conditions``: it comes back)."""
     room, entity_id = room_key(getattr(controller, "room_path", None)), entity.get("id")
     if not isinstance(entity_id, str):
         return
@@ -179,7 +180,9 @@ def forget_gone(controller: Any, entity: dict[str, Any]) -> None:
     own_facts = facts.get(entity_id)
     if not isinstance(own_facts, dict) or not own_facts.keys() - {"DropTable"}:
         return
-    scene = getattr(controller, "loaded_scene_data", None)
+    scene, conditions = getattr(controller, "loaded_scene_data", None), getattr(controller, "live_conditions", None)
+    if conditions is not None and ("id", entity_id) in conditions.keys():
+        return
     if (any(own is entity for own in (scene.get("entities") if isinstance(scene, dict) else None) or ())
             or any(getattr(sprite, "mesh_id", None) == entity_id for sprite in controller.all_sprites)):
         return
