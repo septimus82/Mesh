@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
 from engine import project_ops as ops
+from engine.config import load_config_json
 from engine.json_io import json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
 from engine.player_identity import primary_player_payload
@@ -1115,3 +1116,15 @@ class Project:
         self.last_save_report, self.last_save_backups = err.report, list(err.report["outside_change_backups"])
         self._disk_uncertain = self._disk_uncertain or bool(err.report.get("recovery_required"))  # (#462 S4)
         return err
+
+
+def player_for_new_room(root: Path) -> Doc | None:
+    """The player a new room of the project at ``root`` gets, as Studio's New Room gives it (``Project.player_template``),
+    or None: no project there, or its start room has no player."""
+    world_file = load_config_json(str(Path(root) / "config.json")).get("world_file")
+    try:
+        project = Project.open(Path(root), world_file if isinstance(world_file, str) else None)
+        return project.player_template() if project is not None else None
+    except (OSError, ValueError, KeyError) as exc:  # a world that can't be read: the caller keeps its own player
+        _LOG.warning("No player taken from %s for a new room: %s", root, exc)
+        return None

@@ -12,6 +12,7 @@ from engine.swallowed_exceptions import _log_swallow
 
 from .. import json_io
 from ..encounter_sets import get_theme_manager
+from ..player_identity import primary_player_payload
 from ..scene_loader import SceneLoader
 from ..scene_serializer import compact_scene_payload
 
@@ -284,6 +285,12 @@ def generate_scene_data(path: str, template_name: str = "empty", extra_args: Dic
         "layers": [],
         "entities": list(template.get("entities", [])), # Copy list
     }
+    own_player = (extra_args or {}).get("player")  # (the project's own, as a new room of Studio's gets it)
+    if isinstance(own_player, dict):
+        first = primary_player_payload(base_scene["entities"])
+        if first is not None:
+            at = {key: first[key] for key in ("x", "y") if key in first}
+            base_scene["entities"] = [{**{k: v for k, v in own_player.items() if k != "id"}, **at} if e is first else e for e in base_scene["entities"]]
 
     # Inject Metadata
     if extra_args:

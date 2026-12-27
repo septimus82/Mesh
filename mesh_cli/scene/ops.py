@@ -3,12 +3,15 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
+from engine import project_context
 from engine.logging_tools import suppress_stdout
 from engine.persistence_io import dumps_json_deterministic, write_json_atomic
 from engine.repo_root import get_repo_root
 from engine.scene_loader import SceneLoader
 from engine.scene_serializer import compact_scene_payload
+from engine.studio_project import player_for_new_room
 from engine.swallowed_exceptions import _log_swallow
 from engine.tooling import project_index, scaffold, scene_validate
 from engine.tooling.content_inventory import list_scenes
@@ -39,7 +42,10 @@ def _handle_new_scene(args: argparse.Namespace) -> int:
         name = os.path.join("scenes", name)
 
     try:
-        extra_args = {}
+        extra_args: dict[str, Any] = {}
+        own_player = player_for_new_room(project_context.find() or Path.cwd())  # (not the template's, which has no health)
+        if own_player is not None:
+            extra_args["player"] = own_player
         if hasattr(args, "encounter_layout") and args.encounter_layout:
             extra_args["encounter_layout"] = args.encounter_layout
 
