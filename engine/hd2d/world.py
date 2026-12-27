@@ -80,6 +80,7 @@ TOUCH = 1e-6  # m: the rescue's walk counts a hit only when it really enters a w
 RESCUE_REACH = 10.0  # m: how far World.unstick looks (a deck or roof is rarely over 20 m across: the nearest edge is
 # within half of it; a farther "nearest" is a guess, and the player is left where they are, with a warning)
 OPEN_CELLS = 12  # cells (NAV_CELL apart) a character reaches from a spot it can "walk away from" (World.unstick)
+KERB_CELLS = 40  # ... at a size under 1, where a kerb is a ledge: fewer to walk on (10 m2) is a pocket, though it stands
 NAV_HALF = (0.3, 0.19)  # m: half the footprint the navigation grid plans for (a character's feet box)
 _RESEAT_OFFSETS = tuple((i, j) for _d, i, j in sorted(
     (math.hypot(i, j), i, j) for i in range(-int(RESEAT_REACH / NAV_CELL), int(RESEAT_REACH / NAV_CELL) + 1)
@@ -104,8 +105,8 @@ def body_sizes(scale: float) -> tuple[float, float, float]:
 
 DIGEST_VERSION = 1  # World.collision_digest's solver version: bump on any change to how support, collision or water
 # are decided, here or in what it asks (engine.hd2d.river's RiverIndex, engine.water's outlines, engine.hd2d.terrain's
-# surface_at). The constants above are in the digest itself, but for _BUCKET (which changes no outcome) and the four that
-# only a rescue reads, never a step (RESEAT_REACH, TOUCH, RESCUE_REACH, OPEN_CELLS: reseat, unstick)
+# surface_at). The constants above are in the digest itself, but for _BUCKET (which changes no outcome) and the five that
+# only a rescue reads, never a step (RESEAT_REACH, TOUCH, RESCUE_REACH, OPEN_CELLS, KERB_CELLS: reseat, unstick)
 
 
 @dataclass(frozen=True)
@@ -492,6 +493,17 @@ class World:
                         return True
         return False
 
+    def stuck(self, sprite: Any) -> bool:
+        """Whether a character can't stand where it is (it hangs, or is in the ground, in a wall or under a floor too
+        low for it), so ``move`` can never move it; or, in a room of a size under 1, stands where it can't walk away
+        (``KERB_CELLS``: on a kerb that size 1 steps off)."""
+        box = entity_aabb(sprite)
+        hw, hh = box.w / 2 / PIXELS_PER_METRE, box.h / 2 / PIXELS_PER_METRE
+        x, y = box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE
+        where = self.stand(x, y, elevation_of(sprite), hw, hh)
+        return where is None or (self.scale < 1.0 and not self._open(x, y, where[0], hw, hh, lambda _x, _y: self.walls,
+                                                                     KERB_CELLS))
+
     def unstick(self, sprite: Any, solids: Iterable[Any] = ()) -> str:
         """A save loaded into a room whose character size is not the one it was made in (``body_scale``): where the
         character no longer fits (a deck now too low over it, a wall box now taller than a step), it is put on the
@@ -499,15 +511,19 @@ class World:
         would sit in again) that it could have WALKED to when the save was made: at the saved height, along a straight
         line that crosses no wall, no 2D solid of ``solids`` (locked doors, bars, people) on its level, no water it
         couldn't wade and no ledge, judged with the smaller of size 1 and the room's own size (what it could do then),
-        within ``RESCUE_REACH`` m. Returns "fits" (it stands where it is: nothing is touched, not even its
-        elevation), "moved", or "none" (no such spot: it stays where it is, nothing guessed)."""
+        within ``RESCUE_REACH`` m. At a size under 1 one who stands but can't walk away (``stuck``: on a kerb) is put
+        off it the same way, with size 1's step. Returns "fits" (it stands where it is: nothing is touched, not
+        even its elevation), "moved", or "none" (no such spot: it stays where it is, nothing guessed)."""
         box = entity_aabb(sprite)
         hw, hh = box.w / 2 / PIXELS_PER_METRE, box.h / 2 / PIXELS_PER_METRE
         x, y, z = box.x / PIXELS_PER_METRE, box.y / PIXELS_PER_METRE, elevation_of(sprite)
-        if self.stand(x, y, z, hw, hh) is not None:
+        stands = self.stand(x, y, z, hw, hh) is not None
+        if not self.stuck(sprite):
             return "fits"
         walker = copy.copy(self)  # (the same floors and walls, the sizes it had when it was saved: shallow, read only)
         walker.step, walker.body, walker.deep = body_sizes(min(1.0, self.scale))
+        if stands:  # (on a kerb: size 1 stepped off it)
+            walker.step = STEP
         barriers = [(s, entity_aabb(s)) for s in solids if s is not sprite
                     and (getattr(s, "mesh_entity_data", None) or {}).get("id") not in self._pond_ids]
         spot = None
@@ -515,14 +531,16 @@ class World:
             if math.hypot(i, j) * NAV_CELL > RESCUE_REACH:
                 break
             cx, cy = x + i * NAV_CELL, y + j * NAV_CELL
-            where = self.stand(cx, cy, z, hw, hh)
-            if where is None or not self._open(cx, cy, where[0], hw, hh, lambda _x, _y: self.walls):
+            down = walker.stand(cx, cy, z, hw, hh) if stands else None  # (off the kerb: more than its own step down)
+            where = self.stand(cx, cy, z if down is None else down[0], hw, hh)
+            if where is None or not self._open(cx, cy, where[0], hw, hh, lambda _x, _y: self.walls,
+                                               KERB_CELLS if stands else OPEN_CELLS):
                 continue
             if walker._walk_clear((x, y, z), (cx, cy, where[0]), hw, hh, barriers):
                 spot = cx, cy, where[0]
                 break
         if spot is None:
-            return "none"
+            return "fits" if stands else "none"
         cx, cy, h = spot
         sprite.center_x += (cx - x) * PIXELS_PER_METRE
         sprite.center_y += (cy - y) * PIXELS_PER_METRE
@@ -565,12 +583,12 @@ class World:
         return True
 
     def _open(self, x: float, y: float, h: float, hw: float, hh: float,
-              near: Callable[[float, float], list[Wall]]) -> bool:
-        """Whether a character standing at (x, y) on a floor at ``h`` can walk away: ``OPEN_CELLS`` cells (NAV_CELL
+              near: Callable[[float, float], list[Wall]], cells: int = OPEN_CELLS) -> bool:
+        """Whether a character standing at (x, y) on a floor at ``h`` can walk away: ``cells`` cells (NAV_CELL
         m apart, eight ways, each standable within a step of the last) are reached from it."""
         seen = {(0, 0)}
         frontier = collections.deque([(0, 0, h)])
-        while frontier and len(seen) < OPEN_CELLS:
+        while frontier and len(seen) < cells:
             i, j, z = frontier.popleft()
             for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
                 if (i + di, j + dj) in seen:
@@ -580,7 +598,7 @@ class World:
                 if where is not None:
                     seen.add((i + di, j + dj))
                     frontier.append((i + di, j + dj, where[0]))
-        return len(seen) >= OPEN_CELLS
+        return len(seen) >= cells
 
     def update_terrain(self, terrain: Terrain, chunks: Iterable[tuple[int, int]] = ()) -> None:
         """The ground was sculpted: its heights are read as they are now (``chunks``: what changed; nothing is
