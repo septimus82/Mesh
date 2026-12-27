@@ -26,6 +26,9 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr("engine.version_info.get_version_file_path", lambda: tmp_path / "engine" / "version.py")
     monkeypatch.setattr(version_bump, "_repo_root_from_module", lambda: tmp_path)
     monkeypatch.setattr(version_bump, "_run_cmd", lambda args, **_kw: subprocess.CompletedProcess(args, 0, "", ""))
+    # A release also asks git about the real checkout, for its notes and its reports (8 processes a release): not asked for.
+    monkeypatch.setattr("mesh_cli.release_notes._run_git", lambda _args: None)
+    monkeypatch.setattr("engine.version_info.run_git", lambda *_args: None)
     return tmp_path
 
 
