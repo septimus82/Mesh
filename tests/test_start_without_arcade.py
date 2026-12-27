@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,16 +24,7 @@ pytestmark = [pytest.mark.integration]
 REPO = Path(__file__).resolve().parents[1]
 PYTHONW = Path(sys.executable).with_name("pythonw.exe")
 WINDOWED = sys.platform == "win32" and PYTHONW.exists()
-# A project's main.py from before set_game_dpi_mode, start_game and player_window.
-OLD_MAIN = """import os
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
-from engine.config import load_config
-from engine.game import GameWindow
-config = load_config()
-window = GameWindow(width=config.width, height=config.height, title=config.title, config=config)
-window.load_scene(config.start_scene)
-window.run()
-"""
+OLD_MAIN = REPO / "tests/fixtures/old_project_main/main.py"  # (from before set_game_dpi_mode and player_window)
 
 
 @pytest.fixture(scope="module")
@@ -47,7 +39,7 @@ def games(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     build_bundle(game, bundle)
     old = base / "Old Game"
     create_project(old, "Old Game", template_id="blank")
-    (old / "main.py").write_text(OLD_MAIN, encoding="utf-8")
+    shutil.copyfile(OLD_MAIN, old / "main.py")
     return {"project main.py": game / "main.py", "exported game": bundle / "main.py", "old main.py": old / "main.py",
             "Mesh's main.py": REPO / "main.py", "mesh play": game}
 
@@ -94,13 +86,8 @@ def test_with_a_console_it_is_a_line_and_status_1_never_a_box(games: dict[str, P
     assert code == 1 and facts["boxes"] == [] and "[Mesh] The game couldn't start: arcade" in said
 
 
-def test_the_stand_in_is_still_there_for_a_window_nobody_plays_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A tool or a test may make a window on it; only starting a game asks for the real arcade."""
-    import engine.optional_arcade as optional_arcade
-
-    monkeypatch.setattr(optional_arcade, "ARCADE_PROBLEM", "ImportError: gone")
+def test_with_arcade_nothing_is_refused() -> None:
+    se.refuse_without_arcade("")
     with pytest.raises(SystemExit) as exit_:
-        se.refuse_without_arcade()
+        se.refuse_without_arcade("ImportError: gone")
     assert exit_.value.code == 1
-    monkeypatch.setattr(optional_arcade, "ARCADE_PROBLEM", "")
-    se.refuse_without_arcade()

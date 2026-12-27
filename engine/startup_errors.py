@@ -79,15 +79,13 @@ def report_startup_failure(reason: str) -> None:
     show_crash("The game", getattr(sys.stderr, "name", ""), reason=text if len(text) <= REASON_MAX else text[: REASON_MAX - 3] + "...")
 
 
-def refuse_without_arcade() -> None:
-    """A game is being started (its own window, ``mesh play``, ``GameWindow.run``) and arcade couldn't be loaded: say so
-    and exit with status 1. The stand-in arcade is for tests and tools that open no window; on it a game would "run" and end
-    at once without a word (#918)."""
-    from engine.optional_arcade import ARCADE_PROBLEM  # noqa: PLC0415  # (only a start needs arcade)
-
-    if not ARCADE_PROBLEM:
+def refuse_without_arcade(problem: str) -> None:
+    """A game is being started (its own window, ``mesh play``, ``GameWindow.run``): if arcade couldn't be loaded (``problem``:
+    ``optional_arcade.ARCADE_PROBLEM``), say so and exit with status 1. The stand-in arcade is for tests and tools that open
+    no window; on it a game would "run" and end at once without a word (#918)."""
+    if not problem:
         return
-    reason = f"The game couldn't start: arcade, which draws it, can't be loaded ({ARCADE_PROBLEM})"
+    reason = f"The game couldn't start: arcade, which draws it, can't be loaded ({problem})"
     print(f"[Mesh] {reason}", file=sys.stderr)
     report_startup_failure(reason)
     raise SystemExit(1)
