@@ -280,6 +280,13 @@ class DialogueBox(UIElement):
         layout = self._current_layout()
         return layout.body_page + 1 < layout.body_page_count
 
+    def page_pending(self) -> bool:
+        """A page of the line on screen is still to read (answers or not): ``advance`` turns it."""
+        if not self._visible:
+            return False
+        layout = self._current_layout()
+        return layout.body_page + 1 < layout.body_page_count
+
     def has_choices(self) -> bool:
         if not self._visible or not self._choices or self.answers_pending():
             return False
