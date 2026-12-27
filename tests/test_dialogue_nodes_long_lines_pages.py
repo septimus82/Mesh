@@ -17,7 +17,7 @@ LONG = "segment " * 120
 
 
 class _TextStub:
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.text = str(kwargs.get("text", ""))
         self.x = self.y = self.width = 0
         self.content_height = 0.0
@@ -46,12 +46,22 @@ def test_a_long_line_with_answers_is_read_page_by_page_then_answered(monkeypatch
     nodes = {"a": {"text": LONG, "choices": [{"id": "x", "text": "Yes", "next": "b"}, {"id": "y", "text": "No", "next": "b"}]},
              "b": {"text": "Thanks."}}
     npc, box, player = _talk(monkeypatch, nodes)
+    labels: list[str] = []
+    for name in dir(dialogue_box_module.optional_arcade.arcade):
+        if name.startswith("draw_"):  # (nothing is really drawn: no window here)
+            monkeypatch.setattr(dialogue_box_module.optional_arcade.arcade, name, lambda *a, **k: None)
+    real_label = dialogue_box_module.format_choice_label
+    monkeypatch.setattr(dialogue_box_module, "format_choice_label", lambda *a, **k: labels.append(a[0]) or real_label(*a, **k))
     assert _pages(box) > 1
     while box._body_page + 1 < _pages(box):
         assert box.answers_pending() and not box.has_choices()  # (no answer is drawn or chosen before the last page)
+        box.draw()
+        assert labels == []  # (drawn: none of the answers)
         npc.on_interact(npc.window, player)
         assert box.is_active() and npc._current_node_id == "a"  # (not finished, not on to another node)
     assert box.has_choices() and box.get_current_entry()["text"].strip() == LONG.strip()
+    box.draw()
+    assert labels == ["Yes", "No"]  # (and with the last page, both are drawn)
 
 
 @pytest.mark.fast

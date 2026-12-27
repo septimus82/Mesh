@@ -44,39 +44,67 @@ def test_a_torch_made_in_play_takes_one_light(arena: Arena) -> None:
     assert _lights_of(arena, sprite) == 0
 
 
-def test_one_set_is_built_and_lives_when_the_sprite_is_added(arena: Arena) -> None:
+def _own_behaviour(monkeypatch: pytest.MonkeyPatch, calls: list[Any]) -> None:
+    """A game's own behaviour: a subclass of the engine's LightSource, defined outside the engine."""
+    from engine.behaviours import registry
+    from engine.behaviours.light_source import LightSource
+
+    class OwnTorch(LightSource):
+        def on_destroy(self) -> None:
+            calls.append(self)
+            super().on_destroy()
+
+    monkeypatch.setitem(registry.BEHAVIOUR_REGISTRY, "OwnTorch", OwnTorch)
+    monkeypatch.setitem(registry._NAME_ALIASES, "owntorch", "OwnTorch")
+    monkeypatch.setitem(registry._BEHAVIOUR_INFO, "OwnTorch", registry._BEHAVIOUR_INFO["LightSource"])
+
+
+def test_what_is_the_engines_own_is_decided_by_where_its_class_is_defined(monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.behaviours.light_source import LightSource
+    from engine.scene_controller_parts.entity_factory import is_engines_own
+
+    class Mine(LightSource):  # (a game's subclass of an engine behaviour is the game's own)
+        pass
+
+    assert is_engines_own(object.__new__(LightSource)) is True
+    assert is_engines_own(object.__new__(Mine)) is False
+    assert is_engines_own(object()) is False
+
+
+def test_the_engines_own_first_set_ends_at_the_add_and_one_torch_takes_one_light(arena: Arena) -> None:
     controller = arena.controller
     sprite = controller._create_sprite(dict(TORCH))
     first = list(sprite.mesh_behaviours_runtime)
-    sprite.alpha = 77
+    assert _lights_of(arena, sprite) == 1
     controller.add_sprite_to_layer(sprite, "entities")
-    assert sprite.mesh_behaviours_runtime == first and first  # (the very set create_sprite built, never ended)
-    assert not sprite._mesh_behaviours_ended and sprite.alpha == 77
+    assert all(b not in first for b in sprite.mesh_behaviours_runtime) and _lights_of(arena, sprite) == 1
 
 
-def test_an_own_on_destroy_runs_when_the_object_goes_not_when_it_is_made(arena: Arena, monkeypatch: pytest.MonkeyPatch) -> None:
-    from engine.behaviours.light_source import LightSource
-
+def test_a_games_own_on_destroy_runs_when_the_object_goes_not_when_it_is_made(
+        arena: Arena, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[Any] = []
-    real = LightSource.on_destroy
-    monkeypatch.setattr(LightSource, "on_destroy", lambda self: (calls.append(self), real(self))[1])
-    sprite = arena.spawn(dict(TORCH))
-    assert calls == []
+    _own_behaviour(monkeypatch, calls)
+    sprite = arena.spawn({**TORCH, "behaviours": ["OwnTorch"], "behaviour_config": {"OwnTorch": {"radius": 120.0}}})
+    assert calls == []  # (as on the trunk: the first set of a game's own is not ended at the spawn)
     sprite.remove_from_sprite_lists()
     assert len(calls) == 1
 
 
-def test_behaviours_changed_between_the_two_calls_are_built_again(arena: Arena) -> None:
+def test_an_object_moved_before_it_is_added_has_its_behaviours_made_where_it_is(arena: Arena) -> None:
+    controller = arena.controller
+    sprite = controller._create_sprite({**TORCH, "behaviours": ["Wander"], "behaviour_config": {}})
+    sprite.center_x, sprite.center_y = 400.0, 300.0
+    controller.add_sprite_to_layer(sprite, "entities")
+    assert sprite.mesh_behaviours_runtime[0]._origin == (400.0, 300.0)
+
+
+def test_an_object_that_is_not_there_yet_is_built_when_it_is_added(arena: Arena) -> None:
+    """A "Show when" that is false makes none; the room's own way (LiveConditions) adds it later: anew."""
     controller = arena.controller
     sprite = controller._create_sprite(dict(TORCH))
-    assert _lights_of(arena, sprite) == 1
-    sprite.mesh_behaviours = []  # (a game that takes the light off before adding the object)
+    sprite.mesh_behaviours = []  # (what a game changes before adding)
     controller.add_sprite_to_layer(sprite, "entities")
-    assert _lights_of(arena, sprite) == 0 and not sprite.mesh_behaviours_runtime
-    other = controller._create_sprite(dict(TORCH))
-    other.mesh_entity_data["behaviour_config"]["LightSource"]["radius"] = 40.0  # (or its settings)
-    controller.add_sprite_to_layer(other, "entities")
-    assert _lights_of(arena, other) == 1 and other.mesh_behaviours_runtime[0].config["radius"] == 40.0
+    assert not sprite.mesh_behaviours_runtime and _lights_of(arena, sprite) == 0
 
 
 def test_a_pond_and_a_fire_stay_when_an_online_window_keeps_the_object_without_them(arena: Arena) -> None:

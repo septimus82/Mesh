@@ -1,7 +1,6 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
-import copy
 from contextlib import nullcontext
 from typing import Any, cast
 
@@ -53,8 +52,6 @@ _ENTITY_SPRITE_CLASSES: dict[type, type] = {}
 def _end_behaviours(sprite: Any) -> None:
     """Tell the sprite's behaviours it is gone (``on_destroy``), once, and end every event-bus subscription they
     made (#637: several release theirs only in ``destroy()``/``dispose()``, which nothing calls)."""
-    import engine.scene_controller_core as scene_controller_module
-
     sprites_changed()  # (every removal of an entity ends its behaviours here: who is the player may change)
     if getattr(sprite, "_mesh_behaviours_ended", False):
         return
@@ -64,9 +61,21 @@ def _end_behaviours(sprite: Any) -> None:
     sprite.mesh_behaviour_unsubscribes = []
     for unsubscribe in unsubscribes:
         unsubscribe()
+    _run_on_destroy(sprite, lambda behaviour: True)
+
+
+def is_engines_own(behaviour: Any) -> bool:
+    """A behaviour the engine ships: its class is defined in the ``engine`` package. A game's own, a subclass of an
+    engine behaviour in a game included, is defined in the game's module."""
+    return type(behaviour).__module__.partition(".")[0] == "engine"
+
+
+def _run_on_destroy(sprite: Any, wanted: Any) -> None:
+    import engine.scene_controller_core as scene_controller_module
+
     for behaviour in list(getattr(sprite, "mesh_behaviours_runtime", None) or ()):
         on_destroy = getattr(behaviour, "on_destroy", None)
-        if not callable(on_destroy):
+        if not wanted(behaviour) or not callable(on_destroy):
             continue
         try:
             on_destroy()
@@ -234,7 +243,11 @@ def _rebuild_behaviours_for_sprite(self, sprite: Any) -> None:
     # (every sprite's behaviours are made here, _create_sprite's and add_sprite_to_layer's: before they are, as they
     # may ask who the player is, and a sprite made or given a PlayerController may change it)
     sprites_changed()
-    names = _behaviour_names(sprite)
+    names = [
+        str(name)
+        for name in getattr(sprite, "mesh_behaviours", [])
+        if isinstance(name, str) and name.strip()
+    ]
     entity_data = self._ensure_entity_data_dict(sprite)  # (TD2-S5b test_player_identity_memo._BuildingRoom stubs the private name: T3a keeps it here)
     config_root = scene_controller_module.ensure_behaviour_config_root(entity_data)
 
@@ -257,15 +270,6 @@ def _rebuild_behaviours_for_sprite(self, sprite: Any) -> None:
         self.track_scene_subscription(unsubscribe)
     cast(Any, sprite).mesh_behaviours_runtime = runtime_instances
     cast(Any, sprite)._mesh_behaviours_ended = False  # fresh behaviours: their ending is still to come
-    cast(Any, sprite)._mesh_built_from = (names, copy.deepcopy(config_root))  # (add_sprite_to_layer: built already?)
-
-
-def _behaviour_names(sprite: Any) -> list[str]:
-    return [
-        str(name)
-        for name in getattr(sprite, "mesh_behaviours", [])
-        if isinstance(name, str) and name.strip()
-    ]
 
 
 def _create_behaviour_instances(self, sprite: Any, names: list[str], config_root: dict[str, Any]) -> list[Any]:
@@ -363,15 +367,10 @@ def add_sprite_to_layer(self, sprite: Any, layer_name: str = "entities") -> None
     if layer_name not in self.layers:
         self.layers[layer_name] = scene_controller_module.optional_arcade.arcade.SpriteList()
     self.layers[layer_name].append(sprite)
-    import engine.scene_controller_core as core
-
-    built = getattr(sprite, "_mesh_built_from", None)
-    now = (_behaviour_names(sprite), core.ensure_behaviour_config_root(self._ensure_entity_data_dict(sprite)))
-    if getattr(sprite, "mesh_behaviours_runtime", None) and built == now and not sprite._mesh_behaviours_ended:
-        sprites_changed()  # (create_sprite built them, nothing changed, none ended since (a sprite taken out and put back is built anew))
-        return
-    if getattr(sprite, "mesh_behaviours_runtime", None):
-        _end_behaviours(sprite)  # (a game changed them in between: the set made first goes, as a torch's light must)
+    # (built anew, as always; the engine's own behaviours made by create_sprite end first: a torch built twice would
+    # take two lights. A game's own are left as they were: no on_destroy at the spawn)
+    if getattr(sprite, "_mesh_behaviours_ended", True) is False:  # (one taken out and put back has ended already)
+        _run_on_destroy(sprite, is_engines_own)
     self._rebuild_behaviours_for_sprite(sprite)
 
 
