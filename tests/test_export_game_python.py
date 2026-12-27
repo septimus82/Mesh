@@ -125,6 +125,11 @@ def test_a_star_import_ships_the_modules_all_names_and_warns_when_it_is_not_a_li
     ("import helpers", {"helpers.py": "def broken(:\n"}, "helpers.py can't be read as Python"),
     ("import helpers", {"helpers.py": "from . import sibling\n"}, "has no parent package"),
     ("import helpers", {"helpers.py": "import deeper_typo\n"}, "helpers.py line 1: `import deeper_typo`"),
+    ("import sprites", {"assets/sprites/hero.png": ""}, "`import sprites`"),  # (a folder of pictures isn't a module)
+    ("import brain", {"src/brain.py": ""}, "`import brain`"),  # (a folder nothing puts on sys.path)
+    ("import sys\ndef later():\n    sys.path.append('x')\nimport typo_zz", {}, "`import typo_zz`"),  # (a sys.path call changes nothing)
+    ("from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    import helpers", {}, "`import helpers`"),  # (it runs)
+    ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\nelse:\n    import helpers", {}, "`import helpers`"),
 ])
 def test_an_import_that_certainly_runs_and_is_found_nowhere_stops_the_export(
         tmp_path: Path, imports: str, files: dict[str, str], said: str) -> None:
@@ -135,6 +140,16 @@ def test_an_import_that_certainly_runs_and_is_found_nowhere_stops_the_export(
 # Games that export and run without these names: each is a warning that names file and line, never a stop.
 TRY_TOMLLIB = "try:\n    import tomllib\nexcept ImportError:\n    import tomli as tomllib"
 OPTIONAL = [
+    ("own folder on sys.path", "import os, sys\nsys.path.insert(0, os.path.join('src'))\nimport brain", {"src/brain.py": ""},
+     "the exported game will stop at this line. Move it beside main.py or under assets/"),
+    ("sys.path into zip", "import sys\nsys.path.insert(0, 'assets/lib.zip')\nimport brain",
+     {'assets/lib.zip': ''}, "`import brain`"),  # (it runs when exported)
+    ("sys.path into compiled", "import sys\nsys.path.insert(0, 'assets/code')\nimport brain",
+     {'assets/code/brain.pyc': ''}, "`import brain`"),  # (it runs when exported)
+    ("sys.path into pictures only", "import sys\nsys.path.insert(0, 'assets')\nimport sprites",
+     {'assets/sprites/hero.png': ''}, "`import sprites`"),  # (it runs when exported)
+    ("sys.path into scenes", "import sys\nsys.path.insert(0, 'scenes/code')\nimport brain",
+     {'scenes/code/brain.py': ''}, "`import brain`"),  # (it runs when exported)
     ("tomllib", TRY_TOMLLIB, {}, "main.py line 6: `import tomli as tomllib`"),
     ("version", "import sys\nif sys.version_info < (3, 11):\n    import tomli", {}, "main.py line 5: `import tomli`"),
     ("platform", "import sys\nif sys.platform == 'darwin':\n    import AppKit", {}, "`import AppKit`"),
@@ -142,7 +157,7 @@ OPTIONAL = [
     ("find_spec", "from importlib.util import find_spec\nif find_spec('x'):\n    import x", {}, "`import x`"),
     ("suppress", "import contextlib\nwith contextlib.suppress(ImportError):\n    import x", {}, "`import x`"),
     ("function", "def debug():\n    import x", {}, "`import x`"),
-    ("type checking or", "import typing\nif typing.TYPE_CHECKING or True:\n    import x", {}, None),
+    ("type checking or", "import typing\nif typing.TYPE_CHECKING or True:\n    import x", {}, "`import x`"),  # (an ordinary if)
     ("try relative", "try:\n    from .dev import cheats\nexcept ImportError:\n    cheats = None", {}, "`from .dev import cheats`"),
     ("main", "import __main__", {}, None),
     ("optional module that is itself broken", "try:\n    import devtools\nexcept ImportError:\n    pass",
@@ -152,6 +167,16 @@ OPTIONAL = [
     ("sys.path", "import os, sys\nsys.path.insert(0, os.path.join('assets', 'code'))\nimport brain",
      {"assets/code/brain.py": "X = 1\n"}, "`import brain`"),
 ]
+
+
+def test_all_plus_equals_adds_to_the_names_and_a_file_reached_late_by_a_certain_import_is_read_as_certain(tmp_path: Path) -> None:
+    files = {"rules/__init__.py": "__all__ = ['combat']\n__all__ += ['other']\n", "rules/combat.py": "", "rules/other.py": ""}
+    code, errors, _warnings = _plan(_game(tmp_path / "a", "from rules import *", files))
+    assert (code - {"main.py"}, errors) == ({"rules/__init__.py", "rules/combat.py", "rules/other.py"}, [])
+    files = {"a.py": "import b\n", "b.py": "import typo_in_b\n", "c.py": "import b\n"}
+    game = _game(tmp_path / "b", "import c\ntry:\n    import a\nexcept ImportError:\n    pass", files)
+    _code, errors, warnings = _plan(game)
+    assert any("b.py line 1: `import typo_in_b`" in e for e in errors), (errors, warnings)  # (b is certain through c)
 
 
 @pytest.mark.parametrize(("imports", "files", "said"), [pytest.param(i, f, s, id=name) for name, i, f, s in OPTIONAL])
@@ -204,6 +229,13 @@ def test_the_build_prints_the_games_own_python_it_ships_and_what_it_warns_of(tmp
     assert "WARNING: main.py line 9: `import typo_name_y`" in said, said
     assert "the game's own Python files shipped: helpers.py, local_settings.py, main.py" in said, said
     assert (tmp_path / "bundle" / "local_settings.py").is_file()
+
+
+def test_the_build_names_the_python_under_assets_and_packs_too(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    game = _game(tmp_path / "game", "import assets.code.keys", {"assets/code/keys.py": "", "packs/mine/other.py": ""})
+    code, said = _export(game, tmp_path / "bundle", capsys)
+    assert code == 0, said
+    assert "the game's own Python files shipped: assets/code/keys.py, main.py, packs/mine/other.py" in said, said
 
 
 @pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),

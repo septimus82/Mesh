@@ -273,33 +273,22 @@ def project_player(root: Path) -> Dict[str, Any] | None:
     or no player in it, or a world that can't be read (the caller keeps its own). Read from the files, importing nothing
     heavy: a plan's look-ahead may not start a subprocess."""
     from engine.config import load_config_json  # noqa: PLC0415
-    from engine.player_identity import PLAYER_PREFAB  # noqa: PLC0415
+    from engine.project_ops_base import entities, room_player, start_room, world_rooms  # noqa: PLC0415  (the one rule, shared with Studio; loads no arcade)
 
     world_file = load_config_json(str(root / "config.json")).get("world_file")
+    if not isinstance(world_file, str):
+        return None
     try:
-        if not isinstance(world_file, str):
-            return None
         world: Any = json.loads((root / world_file).read_text(encoding="utf-8"))
-        scenes = world.get("scenes")
-        if not isinstance(scenes, dict):
-            return None
-        key = world.get("start_scene") or world.get("initial_scene_key") or next(
-            (k for k, v in scenes.items() if isinstance(v, dict) and "start" in (v.get("tags") or [])), None)
-        room = scenes.get(key) if key else None
-        if not isinstance(room, dict) or not room.get("path"):  # (no start room of its own: the first, as Studio takes it)
-            room = next((v for _k, v in sorted(scenes.items(), key=lambda kv: str(kv[1].get("label") or kv[0]).lower())
-                         if isinstance(v, dict) and v.get("path")), None)
-        if room is None:
-            return None
-        entities = json.loads((root / str(room["path"])).read_text(encoding="utf-8")).get("entities")
-        entity = primary_player_payload(entities if isinstance(entities, list) else [])
-    except (OSError, ValueError, AttributeError, TypeError):  # (a damaged file: the template's player stays)
+
+        def read_room(key: str) -> Dict[str, Any]:
+            path = world["scenes"][key].get("path")
+            return dict(json.loads((root / str(path)).read_text(encoding="utf-8"))) if path else {}
+
+        entity = room_player(primary_player_payload(entities(read_room(start_room(world) or world_rooms(world)[0][0]))))
+    except (OSError, ValueError, AttributeError, TypeError, KeyError, IndexError):  # (a damaged file: the template's player stays)
         return None
-    if entity is None:
-        return None
-    if entity.get("prefab_id") == PLAYER_PREFAB:  # (a reference: where it starts, nothing else)
-        return {**{k: entity[k] for k in ("id", "x", "y", "elevation") if k in entity}, "prefab_id": PLAYER_PREFAB}
-    return dict(json.loads(json.dumps(entity)))
+    return None if entity is None else dict(json.loads(json.dumps(entity)))
 
 
 def generate_scene_data(path: str, template_name: str = "empty", extra_args: Dict[str, Any] | None = None) -> Dict[str, Any] | None:

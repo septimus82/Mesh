@@ -231,7 +231,7 @@ class Project:
         """What a new room gets so you can walk around in it: a reference to the shared player (or, in a
         project whose rooms still have their own, a copy of the start room's)."""
         entity = primary_player_payload(ops.entities(self._room(self.start_key())))
-        return ops.thin_player(entity) if entity is not None and entity.get("prefab_id") == ops.PLAYER_PREFAB else entity
+        return ops.room_player(entity)
 
     def documents(self) -> dict[Path, Doc]:
         """Absolute path -> document for every room the Studio has open (for play-testing). Rooms refer to
