@@ -1450,6 +1450,10 @@ class MonsterBattleMode:
         party = values[MONSTER_PARTY_KEY]
         box = values[MONSTER_BOX_KEY]
         raw_id = self.return_context.get("player_instance_id")
+        ids = self.player_party_instance_ids
+        index = self.controller.active_index if self.controller is not None else -1
+        if 0 <= index < len(ids) and isinstance(ids[index], str) and ids[index] in instances:
+            raw_id = ids[index]  # (the one fighting now, not the one the battle began with)
         instance_id = str(raw_id) if isinstance(raw_id, str) and raw_id in instances else ""
         if not instance_id:
             for candidate in party:
@@ -1465,7 +1469,11 @@ class MonsterBattleMode:
                 party.append(instance_id)
             else:
                 box.append(instance_id)
-        instances[instance_id] = serialize_monster_instance(monster)
+        existing = instances.get(instance_id)
+        mind_payload = existing.get(COMPANION_MIND_INSTANCE_KEY) if isinstance(existing, dict) else None
+        instances[instance_id] = serialize_monster_instance(
+            monster, companion_mind=mind_payload if isinstance(mind_payload, dict) else None
+        )
         return instance_id
 
     def _resolve_failed_capture_response(self, *, item_id: str, capture: CaptureResult) -> None:
