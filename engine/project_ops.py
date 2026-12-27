@@ -16,6 +16,7 @@ import posixpath
 import re
 from typing import Any, Collection, Iterable
 
+from engine import project_context
 from engine.behaviours import load_builtin_behaviours
 from engine.behaviours.dialogue import parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
@@ -127,7 +128,6 @@ from engine.project_ops_hd2d import _ground_footprint as _ground_footprint
 from engine.project_ops_hd2d import _ground_heights as _ground_heights
 from engine.project_ops_hd2d import _ground_terrain_without as _ground_terrain_without
 from engine.project_ops_hd2d import _hd2d_block as _hd2d_block
-from engine.project_ops_hd2d import _hd2d_world as _hd2d_world
 from engine.project_ops_hd2d import _model_read as _model_read
 from engine.project_ops_hd2d import _out_of_place as _out_of_place
 from engine.project_ops_hd2d import _parsed_ground as _parsed_ground
@@ -329,7 +329,7 @@ def move_entity(scene: Doc, entity_id: str, x: float, y: float) -> Doc:
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
     entity["x"], entity["y"] = round(float(x), 2), round(float(y), 2)
-    return out
+    return _checked(scene, out)
 
 
 def rename_entity(scene: Doc, entity_id: str, name: str) -> Doc:
@@ -668,6 +668,30 @@ def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_
     if elevation:  # (a floor above the ground: the door stands on it, and so does whoever arrives)
         door["elevation"] = spot["elevation"] = round(_number(elevation, "The height (elevation)", *ELEVATION_LIMITS), 2)
     scene["entities"].append(spot)
+
+
+def _hd2d_world(scene: Doc) -> Any:
+    """The collision world of an HD-2D room (``engine.hd2d.world.build_world``: no window, no GL), the way the game builds
+    it, from the project being edited; None for a 2D room, a room with nothing to collide with, or one whose settings or
+    models can't be read (then nothing is asked of it)."""
+    from engine.hd2d.glb import GlbError  # noqa: PLC0415
+    from engine.hd2d.settings import Hd2dSettingsError, load_hd2d  # noqa: PLC0415
+    from engine.hd2d.world import build_world  # noqa: PLC0415
+    from engine.paths import resolve_path  # noqa: PLC0415
+
+    settings = scene.get("settings")
+    raw = settings.get("hd2d") if isinstance(settings, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    root = project_context.editing_root()
+    wide, deep = settings.get("world_width"), settings.get("world_height")
+    size = (float(wide), float(deep)) if isinstance(wide, (int, float)) and isinstance(deep, (int, float)) else None
+    try:
+        parsed = load_hd2d(raw, map_size_px=size)
+        world = build_world(parsed, entities(scene), lambda rel: root / rel if root is not None else resolve_path(rel))[0]
+    except (Hd2dSettingsError, GlbError, OSError, ValueError):
+        return None
+    return world
 
 
 def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> tuple[float, float]:

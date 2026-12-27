@@ -1304,30 +1304,6 @@ def _model_read(model: str) -> Any:
         return None
 
 
-def _hd2d_world(scene: Doc) -> Any:
-    """The collision world of an HD-2D room (``engine.hd2d.world.build_world``: no window, no GL), the way the game builds
-    it, from the project being edited; None for a 2D room, a room with nothing to collide with, or one whose settings or
-    models can't be read (then nothing is asked of it)."""
-    from engine.hd2d.glb import GlbError  # noqa: PLC0415
-    from engine.hd2d.settings import Hd2dSettingsError, load_hd2d  # noqa: PLC0415
-    from engine.hd2d.world import build_world  # noqa: PLC0415
-    from engine.paths import resolve_path  # noqa: PLC0415
-
-    settings = scene.get("settings")
-    raw = settings.get("hd2d") if isinstance(settings, dict) else None
-    if not isinstance(raw, dict):
-        return None
-    root = project_context.editing_root()
-    wide, deep = settings.get("world_width"), settings.get("world_height")
-    size = (float(wide), float(deep)) if isinstance(wide, (int, float)) and isinstance(deep, (int, float)) else None
-    try:
-        parsed = load_hd2d(raw, map_size_px=size)
-        world = build_world(parsed, entities(scene), lambda rel: root / rel if root is not None else resolve_path(rel))[0]
-    except (Hd2dSettingsError, GlbError, OSError, ValueError):
-        return None
-    return world
-
-
 def scatter_context(scene: Doc, models: Any = None) -> tuple[Any, list[tuple[str, tuple[float, float]]],
                                                               list[tuple[str, list[tuple[float, float]]]]]:
     """What scattering needs of an HD-2D room: its ``Ground`` (heights, materials, water, structures' footprints),
