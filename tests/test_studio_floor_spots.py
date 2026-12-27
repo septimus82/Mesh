@@ -179,3 +179,20 @@ def test_where_the_floor_ends_the_arrival_is_the_next_side_else_the_door_itself(
     assert Hd2dView.floor_arrival(view, (400.0, 400.0), 64.0) == (400.0, 304.0), "below, when the deck is there"
     assert Hd2dView.floor_arrival(view, (150.0, 400.0), 64.0) == (246.0, 400.0), "to the right, the first side with the deck"
     assert Hd2dView.floor_arrival(view, (20.0, 400.0), 64.0) == (20.0, 400.0), "no side has it: the door's own spot"
+
+
+def test_a_copy_that_only_names_its_template_is_placed_with_the_templates_feet(game: Project) -> None:
+    from engine import prefabs
+
+    manager = prefabs.PrefabManager()
+    manager._prefabs = {"guard": {"id": "guard", "entity": {"name": "Guard", "components": {"collider": {"auto": True}}}}}
+    manager._loaded = True
+    saved, prefabs._instance = prefabs._instance, manager
+    try:
+        studio = _studio(game, hd2d=True, clipboard={"id": "c", "name": "Guard", "x": 0, "y": 0, "prefab_id": "guard"})
+        seen: list[Any] = []
+        studio.hd2d.object_spot = lambda x, y, entity=None: seen.append(entity) or "stop"
+        studio.paste_here()
+    finally:
+        prefabs._instance = saved
+    assert seen[0]["components"] == {"collider": {"auto": True}}, "the template's collider reaches the feet rule"

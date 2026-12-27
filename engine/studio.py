@@ -994,7 +994,7 @@ class Studio(InspectorMixin, SoundMixin):
         if not self.hd2d.active:
             wx, wy = self._to_world(x, y)
             return (_snap(wx), _snap(wy)), None, ""
-        spot = self.hd2d.object_spot(x, y, entity)
+        spot = self.hd2d.object_spot(x, y, with_prefab(entity))  # (a copy that only names its template: the template's feet)
         if isinstance(spot, str):
             return spot
         (px, py, pz), _feet, floor = spot
