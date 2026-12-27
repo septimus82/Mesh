@@ -53,7 +53,9 @@ without a line here.
   logged reason (never a 2D room), and the online server refuses such a room. A save loaded into a room whose size isn't 1,
   with the player where they no longer fit, puts them on the nearest free spot they could have walked to when it was saved (straight line, same floor, no wall,
   solid, ledge or deep water between, within 10 m, never up on a deck above); none: they stay, one warning (never on a door
-  or respawn; companions and enemies are not moved). Studio **Camera and sun...** > Character size (it names the project's other HD-2D rooms with another
+  or respawn); companions and enemies who no longer fit are put on such a spot when they first walk, or, where there is
+  none, on the nearest free one, and so is a player or walker left on a kerb they can't step off at a size under 1 (under 10 m2 to
+  walk on). Studio **Camera and sun...** > Character size (it names the project's other HD-2D rooms with another
   value); room edit `set_body_scale` (one call a room; a batch can name many). A game that sets
   `PlayerController.INTERACT_RADIUS` itself keeps its number (E and R use it; the interaction prompt still shows the engine's reach times the size).
 - **Bigger window, more world** - `settings.hd2d.camera.view_scale`: `"fixed"` (default: every window shows the same
@@ -221,11 +223,15 @@ without a line here.
   own avatar (`engine/player_identity.py`).
 - **Movement AI** - `Wander`, `Patrol`, `PatrolPath`, `FollowPath`, `FollowTarget`, `ChaseTarget`, `FleeFromTarget`,
   `PatrolChase`, `NpcSchedule`, `FloorRoute` (routes over HD-2D floors). In an HD-2D room with floors (a World:
-  structures with colliders, sculpted ground or rivers) `Patrol` and `PatrolPath` walk as the player does: up and down
-  steps and slopes, stopped by walls, ledges, deep water and the solids on their level. Limits there: straight lines
-  between points (no way found round a wall or over stairs elsewhere: `FloorRoute` does that), so a point it can't
-  reach holds it against what is in the way. One authored or saved off its floor (its elevation not within a step
-  of one) is first put on the nearest floor (as a `show_when` change does), once, on its first walk in the room. The other movers (`Wander`, `EnemyAI`, `FollowTarget`...) still move 2D there.
+  structures with colliders, sculpted ground or rivers) all of them, `EnemyAI`, `RangedEnemyAI`, `PatternAttacker` and
+  `SequencePlayer`'s `move_to` walk as the player does: up and down steps and slopes, through a ford, over a bridge or
+  under it, stopped by walls, ledges, deep water and the solids on their level. Limits there: straight lines
+  between points or to the target (no way found round a wall or over stairs elsewhere: `FloorRoute` does that), so a
+  point it can't reach, or a target on another floor, holds it against what is in the way or under it (`Wander` gives up and
+  strolls elsewhere). One authored or saved off its floor (its elevation not within a step of one), or where it can't
+  stand, is first put on the nearest floor (as a `show_when` change does), once, on its first walk in the room (`EnemyAI` and
+  `RangedEnemyAI` at once; `PatternAttacker` after half a second in which nothing moved it): none of these can fly there.
+  `NpcSchedule`'s next place is on the floor there. A cutscene's `move_entity` slides at the height it has.
 
 ## Combat and progression
 
