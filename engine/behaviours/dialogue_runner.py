@@ -429,7 +429,8 @@ class DialogueRunnerBehaviour(Behaviour):
     # SaveableBehaviour protocol
     def _unread_lines(self) -> List[Dict[str, Any]]:
         """The lines the player hasn't read yet (show_box): the box's, and those still to be given to it."""
-        box = getattr(getattr(self.window, "ui_controller", None), "dialogue_box", None) if self.show_box else None
+        ui = self.window.ui_controller if self.show_box else None
+        box = getattr(ui, "dialogue_box", None)
         unread = getattr(box, "unread_entries", None)
         on_screen = unread(owner=self._box_owner()) if callable(unread) else []
         return [*on_screen, *self._unshown]

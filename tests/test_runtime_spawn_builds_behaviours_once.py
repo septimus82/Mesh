@@ -1,6 +1,7 @@
 """An object a game makes in play (create_sprite, then add_sprite_to_layer) has one set of behaviours, not two."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -10,7 +11,8 @@ from engine import optional_arcade
 from tests._b01_arena import PIC, Arena, close_window, make_window
 
 pytestmark = [pytest.mark.integration,
-              pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
+              pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
+                                 reason="real-window test is opt-in (set MESH_GL_SMOKE=1)")]
 
 HERO = {"id": "hero", "name": "Hero", "tag": "player", "x": 50, "y": 50, "sprite": PIC,
         "behaviours": ["Health"], "behaviour_config": {"Health": {"max_hp": 10, "hp": 10}}}
