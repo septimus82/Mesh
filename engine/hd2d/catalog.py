@@ -219,7 +219,7 @@ def _source_ref(base: Path, path: Path) -> str:
             return prefix + resolved.relative_to(folder.resolve()).as_posix()
         except ValueError:
             continue
-    return str(path)
+    return str(resolved)
 
 
 def source_path(root: str | Path, source: dict[str, Any]) -> str:

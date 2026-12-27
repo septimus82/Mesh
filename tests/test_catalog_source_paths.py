@@ -83,3 +83,33 @@ def test_reimport_follows_each_form_of_the_stored_path_and_an_older_full_path(ho
         assert catalog.plan_reimport(project, asset.id).inspection.ok, stored
     catalog.reimport_model(project, asset.id)
     assert _entry(project)["file"] == "~/blender/cottage.glb", "a reimport writes the new form"
+
+
+def test_a_model_from_outside_the_project_and_the_home_keeps_its_full_path_even_if_typed_relative(
+        home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = _project(home)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "cot.glb").write_bytes(COTTAGE.read_bytes())
+    monkeypatch.chdir(elsewhere)
+    catalog.import_model(project, "cot.glb")
+    assert Path(str(_entry(project)["file"])).is_absolute(), "not left relative: it would be looked for in the project"
+    assert catalog.plan_reimport(project, "cot").inspection.ok
+
+
+def test_the_reimport_form_shows_the_path_to_open_not_the_stored_one(home: Path) -> None:
+    from types import SimpleNamespace
+
+    from engine import studio_models
+
+    project = _project(home)
+    source = home / "blender" / "cottage.glb"
+    source.parent.mkdir()
+    source.write_bytes(COTTAGE.read_bytes())
+    catalog.import_model(project, source)
+    studio = SimpleNamespace(project=SimpleNamespace(root=project, model_assets=lambda: catalog.assets(project)),
+                             _flush_fields=lambda: True, _rebuild=lambda: None, panel="inspect", panel_scroll=3)
+    view: Any = SimpleNamespace(studio=studio)
+    library = studio_models.ModelLibrary(view)
+    library.open_reimport("cottage")
+    assert Path(library.reimport_form["path"]) == source and studio.panel == "reimport_model"
