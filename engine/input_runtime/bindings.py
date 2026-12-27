@@ -31,6 +31,36 @@ DEFAULT_ACTIONS: tuple[str, ...] = (
     "editor_lights",
 )
 
+# The actions a player uses, in the order and words of the Controls page (Settings); it shows those the game gives a
+# key. Not here: the developers' and the old editor's.
+PLAYER_ACTIONS: dict[str, str] = {
+    "move_up": "Walk up",
+    "move_down": "Walk down",
+    "move_left": "Walk left",
+    "move_right": "Walk right",
+    "interact": "Talk / use",
+    "interact_next": "Next in reach",
+    "attack": "Attack",
+    "show_inventory": "Inventory",
+    "show_quests": "Quest Log",
+    ACTION_SHOW_CHARACTER: "Character",
+    "toggle_help": "Help",
+    "toggle_inspector": "Inspector",
+    "pause_menu": "Pause",
+    "quick_save": "Quick save",
+    "quick_load": "Quick load",
+}
+# Shown there, not changeable: their usual key does them whatever is bound (input_dispatch, the key router).
+FIXED_ACTIONS = ("pause_menu", "quick_save", "quick_load")
+# Give their key up to an action the player puts on it: what E reaches next (as R always did), and the overlays of a
+# developer launch.
+YIELDING_ACTIONS = ("interact_next", "toggle_variant_picker", "toggle_dev_browser")
+# Keys no action can have, beside the router's own (``taken_keys``): what input_dispatch.on_key_press takes before the
+# bindings, Enter (the menus' key) and the keys that only change or lock others.
+_ENGINE_KEYS = ("ESCAPE", "GRAVE", "INSERT", "F3", "F4", "F6", "F7", "F8", "F12", "ENTER", "RETURN", "NUM_ENTER",
+                "LCTRL", "RCTRL", "LALT", "RALT", "LMETA", "RMETA", "LWINDOWS", "RWINDOWS", "LCOMMAND", "RCOMMAND",
+                "LOPTION", "ROPTION", "CAPSLOCK", "NUMLOCK", "SCROLLLOCK", "PRINT", "MENU")
+
 _KEY_NAME_TO_CODE: Dict[str, int] | None = None
 _CODE_TO_NAME: Dict[int, str] | None = None
 _KEY_MAPS_SOURCE: object | None = None
@@ -87,6 +117,29 @@ def key_code_to_name(key_code: int, *, arcade_module=optional_arcade.arcade) -> 
     """Convert a raw key code back into its canonical name."""
     _, code_to_name = _ensure_key_maps(arcade_module)
     return code_to_name.get(int(key_code), str(key_code))
+
+
+def key_words(key_code: int, *, arcade_module=optional_arcade.arcade) -> str:
+    """A key as a player reads it: "E", "1", "Space", "Left Shift"; "" for a key without a name."""
+    code = int(key_code)
+    if 0x21 <= code <= 0x7E:  # (letters, digits and signs: their code is the character's)
+        return chr(code).upper()
+    name = _ensure_key_maps(arcade_module)[1].get(code, "").removeprefix("MOTION_")
+    if name == "ESCAPE":
+        return "Esc"
+    if name[1:] in ("SHIFT", "CTRL", "ALT"):
+        name = {"L": "LEFT ", "R": "RIGHT "}[name[0]] + name[1:]
+    return name.replace("_", " ").title()
+
+
+def taken_keys(*, arcade_module=optional_arcade.arcade) -> set[int]:
+    """The keys the engine keeps for itself: an action bound to one would never hear it, or do two things at once.
+    (Compared with the dispatcher's branches in tests/test_controls_page.py.)"""
+    from .capture_key_router_model import SCOPE_GLOBAL, build_route_table  # noqa: PLC0415
+
+    keys = {int(route.combo.key) for route in build_route_table()
+            if route.scope == SCOPE_GLOBAL and not route.combo.mods and route.action_id != "capture.interact.primary"}
+    return keys | {code for name in _ENGINE_KEYS if (code := key_name_to_code(name, arcade_module=arcade_module)) is not None}
 
 
 def parse_bindings_config(

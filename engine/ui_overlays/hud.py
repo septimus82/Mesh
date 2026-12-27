@@ -8,6 +8,7 @@ import engine.optional_arcade as optional_arcade
 
 from ..action_runtime.registry import maybe_auto_open_quest_log as maybe_auto_open_quest_log
 from ..hud_model import HudViewModel, build_hud_view_model, find_player, merge_event_histories
+from ..input_hints import is_key_of, key_text
 from ..quest_ui import DEMO_INTERIOR_HINT_SECONDS as DEMO_INTERIOR_HINT_SECONDS
 from ..quest_ui import DEMO_INTERIOR_HINT_TOAST as DEMO_INTERIOR_HINT_TOAST
 from ..quest_ui import _read_active_quest_entries
@@ -530,7 +531,8 @@ class QuestLog(UIElement):
     def on_key_press(self, key: int, modifiers: int = 0) -> bool:  # noqa: ARG002
         if not self._visible:
             return False
-        if key in (optional_arcade.arcade.key.ESCAPE, optional_arcade.arcade.key.Q, optional_arcade.arcade.key.J):
+        if key == optional_arcade.arcade.key.ESCAPE or is_key_of("show_quests", key, optional_arcade.arcade.key.Q,
+                                                                 optional_arcade.arcade.key.J):
             self.close()
             return True
         if key in (optional_arcade.arcade.key.UP, optional_arcade.arcade.key.W):
@@ -561,6 +563,8 @@ class QuestLog(UIElement):
         self._title_text.x = left + pad_x
         self._title_text.y = top - pad_y
         self._title_text.draw()
+        if self._hint_text.text != (hint := f"Press {key_text('show_quests', 'Q')} to close"):
+            self._hint_text.text = hint
         self._hint_text.x = left + pad_x
         self._hint_text.y = bottom + (pad_y + 4.0)
         self._hint_text.draw()
@@ -878,7 +882,7 @@ class PlayerHUD(UIElement):
         if not has_active:
             return None
 
-        hint = "Press Q to open Quest Log"
+        hint = f"Press {key_text('show_quests', 'Q')} to open Quest Log"
         setter = getattr(window, "set_flag", None)
         if callable(setter):
             setter(flag_name, True)
@@ -917,7 +921,9 @@ class PlayerHUD(UIElement):
             if "hub" not in filename:
                 return None
 
-        hint = "Q: Quest Log  Tab: Inventory  I: Inspector  C: Character  H: Help"
+        hint = "  ".join(f"{key_text(action, key)}: {words}" for action, key, words in (
+            ("show_quests", "Q", "Quest Log"), ("show_inventory", "Tab", "Inventory"), ("toggle_inspector", "I", "Inspector"),
+            ("show_character", "C", "Character"), ("toggle_help", "H", "Help")))
         setter = getattr(window, "set_flag", None)
         if callable(setter):
             setter(flag_name, True)

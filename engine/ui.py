@@ -18,6 +18,7 @@ from .action_runtime.registry import (
 )
 from .animation_state import get_animation_state_snapshot
 from .config import load_config_json
+from .input_hints import is_key_of, key_text
 from .inventory import Inventory, heal_effect, load_item_database
 from .quest_ui import (
     DEMO_INTERIOR_HINT_SECONDS,
@@ -207,6 +208,11 @@ class InventoryOverlay(UIElement):
         if not items:
             return False
 
+        if is_key_of("show_inventory", key):  # (the player's own key closes it, whatever it does here)
+            return False
+        if is_key_of("interact", key, optional_arcade.arcade.key.E):
+            self._equip_selected_item(items)
+            return True
         if key == optional_arcade.arcade.key.UP or key == optional_arcade.arcade.key.W:
             self.selected_index = (self.selected_index - 1) % len(items)
             if hasattr(self.window, "audio"):
@@ -219,9 +225,6 @@ class InventoryOverlay(UIElement):
             return True
         elif key == optional_arcade.arcade.key.ENTER or key == optional_arcade.arcade.key.SPACE:
             self._use_selected_item(items)
-            return True
-        elif key == optional_arcade.arcade.key.E:
-            self._equip_selected_item(items)
             return True
 
         return False # Don't block other input? Or should we?
@@ -341,7 +344,7 @@ class InventoryOverlay(UIElement):
         fit = max(1, int((height - clear - BAG_BOTTOM) // BAG_LINE) - 3)
         first = max(0, min(self.selected_index - fit // 2, len(items) - fit))
         some = f" ({first + 1}-{first + fit} of {len(items)})" if len(items) > fit else ""
-        lines = [f"Inventory{some}", "Enter: Use  E: Equip / take off  [E]: worn"]
+        lines = [f"Inventory{some}", f"Enter: Use  {key_text('interact', 'E')}: Equip / take off  [E]: worn"]
 
         if not items:
             lines.append("<empty>")

@@ -8,7 +8,7 @@ from typing import Any
 
 import engine.optional_arcade as optional_arcade
 
-from . import json_io
+from . import input_hints, json_io
 from .logging_tools import get_logger
 from .swallowed_exceptions import _log_swallow
 
@@ -136,6 +136,8 @@ def apply_keybinds(manager: Any, cfg: Any, keybinds: dict[str, int]) -> None:
     if not callable(get_bindings) or not callable(unbind) or not callable(bind):
         return
 
+    from engine.input_runtime.bindings import YIELDING_ACTIONS  # noqa: PLC0415
+
     existing = get_bindings()
     for action, key_code in sorted((keybinds or {}).items()):
         action_name = str(action)
@@ -153,8 +155,9 @@ def apply_keybinds(manager: Any, cfg: Any, keybinds: dict[str, int]) -> None:
         except Exception:
             _log_swallow("SETT-005", "engine/settings.py blanket swallow", once=True)
             continue
-        if action_name != "interact_next" and int(key_code) in (existing or {}).get("interact_next", []):
-            unbind("interact_next", int(key_code))  # (its default R yields to a key the player chose for another action)
+        for other in YIELDING_ACTIONS:  # (interact_next: its default R yields to a key the player chose for another)
+            if other != action_name and int(key_code) in (existing or {}).get(other, []):
+                unbind(other, int(key_code))
 
     _config_follows(manager, cfg)
 
@@ -175,35 +178,102 @@ def _config_follows(manager: Any, cfg: Any) -> None:
 
 
 class SavedKeys:
-    """The keys a player changed in the settings window games once had (opened by Esc on the game-over screen), from its
-    file (``SETTINGS_PATH_ENV``). They still count at every start; the file's volumes don't: those are the pause menu's
-    settings' (engine.runtime_settings), which even the file's defaults used to overwrite. ``forget`` gives the game's
-    own keys back: nothing else in a game changes a key any more."""
+    """The keys a player changed (Settings, Controls), kept in the file of the settings window games once had
+    (``SETTINGS_PATH_ENV``): one key an action. They count at every start; the file's volumes don't: those are the pause
+    menu's settings' (engine.runtime_settings), which even the file's defaults used to overwrite. ``choose`` changes a
+    key, ``forget`` gives the game's own back."""
 
     def __init__(self, manager: Any, cfg: Any, settings: SettingsV1, path: str | Path | None = None) -> None:
         self._manager, self._cfg, self._settings, self._path = manager, cfg, settings, resolve_settings_path(path)
         self._own: dict[str, list[int]] = manager.get_bindings() if manager is not None else {}  # the game's, before the player's
-        apply_keybinds(manager, cfg, settings.keybinds)
+        self._in_force: dict[str, int] = dict(settings.keybinds)  # (as saved, unless the file couldn't be written)
+        apply_keybinds(manager, cfg, self._in_force)
+        input_hints.set_own_keys(self._in_force)
 
     def differ(self) -> bool:
-        """Whether the player saved a key that is not the game's own."""
-        return any(self._own.get(action, []) != [key] for action, key in self._settings.keybinds.items())
+        """Whether the player has or saved a key that is not the game's own."""
+        return any(self._own.get(action, []) != [key]
+                   for keys in (self._settings.keybinds, self._in_force) for action, key in keys.items())
 
-    def forget(self) -> bool:
-        """The game's own keys at once, and no saved ones from now on (the file's other content is left alone); False
-        when the file couldn't be written: they are back at the next start."""
+    def rows(self) -> list[tuple[str, str, str]]:
+        """What the Controls page lists: (action, its words, its keys in words), of the actions this game gives a key."""
+        from engine.input_runtime.bindings import PLAYER_ACTIONS, key_words  # noqa: PLC0415
+
+        now = self._manager.get_bindings() if self._manager is not None else {}
+        return [(action, words, ", ".join(key_words(key) or "?" for key in sorted(now[action])))
+                for action, words in PLAYER_ACTIONS.items() if now.get(action)]
+
+    def choose(self, action: str, key: int, others: dict[int, str]) -> tuple[bool, str]:
+        """Put ``action`` on ``key``, at once and from now on: whether that was done, and what to tell the player.
+
+        An action of the page that has the key takes another of its own, else the key ``action`` had: none is ever left
+        without one. A key of the engine's, of an action of the game's own, or of ``others`` ({key: whose}) is refused."""
+        from engine.input_runtime.bindings import (  # noqa: PLC0415
+            FIXED_ACTIONS,
+            PLAYER_ACTIONS,
+            YIELDING_ACTIONS,
+            key_words,
+            taken_keys,
+        )
+
+        now, name, taken = self._manager.get_bindings(), key_words(key), taken_keys()
+        if not name:
+            return False, "That key can't be used. Press another."
+        if key in now.get(action, []):
+            return True, f"{PLAYER_ACTIONS[action]} is on {name} already."
+        if key in taken:
+            return False, f"{name} is a key of the game itself. Press another."
+        whose = others.get(key) or next(
+            (other.replace("_", " ") for other, keys in now.items() if key in keys and other not in PLAYER_ACTIONS
+             and other not in YIELDING_ACTIONS and not other.startswith("editor_")), "")
+        if whose:
+            return False, f"{name} is the key for {whose}. Press another."
+        keys, told = {**self._in_force, action: key}, [f"{PLAYER_ACTIONS[action]} is now {name}."]
+        for other in PLAYER_ACTIONS:
+            if other == action or key not in now.get(other, []):
+                continue
+            left = [k for k in (*now[other], *now.get(action, [])) if k != key
+                    and (k not in taken or other in FIXED_ACTIONS)]
+            if not left:
+                return False, f"{name} is the only key for {PLAYER_ACTIONS[other]}. Press another."
+            keys[other] = left[0]
+            told.append(f"{PLAYER_ACTIONS[other]} is now {key_words(left[0])}.")
+        self._put_in_force(keys)
+        if not self._save(keys):
+            told.append("Not saved: only until you close the game.")
+        return True, " ".join(told)
+
+    def _put_in_force(self, keys: dict[str, int]) -> None:
+        """``keys`` over the game's own, as at a start."""
+        from engine.input_runtime.bindings import YIELDING_ACTIONS  # noqa: PLC0415
+
         now = self._manager.get_bindings()
-        for action in {*self._settings.keybinds, "interact_next"}:  # (R, which yields to a key the player chose)
+        for action in {*self._settings.keybinds, *self._in_force, *keys, *YIELDING_ACTIONS}:
             for key in now.get(action, []):
                 self._manager.unbind(action, key)
             for key in self._own.get(action, []):
                 self._manager.bind(action, key)
-        _config_follows(self._manager, self._cfg)
+        self._in_force = dict(keys)
+        apply_keybinds(self._manager, self._cfg, self._in_force)
+        input_hints.set_own_keys(self._in_force)
+        input_hints.set_keyboard_hints(getattr(self._cfg, "input_bindings", None))
+
+    def _save(self, keys: dict[str, int]) -> bool:
+        """Only the file's ``keybinds``: its other content is left alone."""
         try:
-            saved = json.loads(self._path.read_text(encoding="utf-8"))
-            _write_json_atomic(self._path, {**saved, "keybinds": {}})
+            try:
+                saved = json.loads(self._path.read_text(encoding="utf-8"))
+            except (FileNotFoundError, ValueError):  # (none yet, or not one a game can read)
+                saved = {}
+            _write_json_atomic(self._path, {**(saved if isinstance(saved, dict) else {}), "keybinds": keys})
         except (OSError, ValueError, TypeError):
-            logger.warning("[Mesh][Settings] the saved keys could not be removed from %s", self._path, exc_info=True)
+            logger.warning("[Mesh][Settings] the keys could not be saved to %s", self._path, exc_info=True)
             return False
-        self._settings.keybinds = {}
+        self._settings.keybinds = dict(keys)
         return True
+
+    def forget(self) -> bool:
+        """The game's own keys at once, and no saved ones from now on (the file's other content is left alone); False
+        when the file couldn't be written: the saved ones are back at the next start."""
+        self._put_in_force({})
+        return self._save({})
