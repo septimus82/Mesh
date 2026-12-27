@@ -233,6 +233,8 @@ def _rebuild_behaviours_for_sprite(self, sprite: Any) -> None:
     # (every sprite's behaviours are made here, _create_sprite's and add_sprite_to_layer's: before they are, as they
     # may ask who the player is, and a sprite made or given a PlayerController may change it)
     sprites_changed()
+    if getattr(sprite, "mesh_behaviours_runtime", None):
+        _end_behaviours(sprite)  # (made before, by create_sprite: a torch built twice would take two lights)
     names = [
         str(name)
         for name in getattr(sprite, "mesh_behaviours", [])
