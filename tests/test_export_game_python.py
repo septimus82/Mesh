@@ -141,7 +141,11 @@ def test_an_import_that_certainly_runs_and_is_found_nowhere_stops_the_export(
 TRY_TOMLLIB = "try:\n    import tomllib\nexcept ImportError:\n    import tomli as tomllib"
 OPTIONAL = [
     ("own folder on sys.path", "import os, sys\nsys.path.insert(0, os.path.join('src'))\nimport brain", {"src/brain.py": ""},
-     "`import brain` names a module found in a folder of the project that the game puts on sys.path"),
+     "the exported game will stop at this line. Move it beside main.py or under assets/"),
+    ("sys.path into zip", "import sys\nsys.path.insert(0, 'assets/lib.zip')\nimport brain", {'assets/lib.zip': ''}, "`import brain`"),  # (it runs when exported)
+    ("sys.path into compiled", "import sys\nsys.path.insert(0, 'assets/code')\nimport brain", {'assets/code/brain.pyc': ''}, "`import brain`"),  # (it runs when exported)
+    ("sys.path into pictures only", "import sys\nsys.path.insert(0, 'assets')\nimport sprites", {'assets/sprites/hero.png': ''}, "`import sprites`"),  # (it runs when exported)
+    ("sys.path into scenes", "import sys\nsys.path.insert(0, 'scenes/code')\nimport brain", {'scenes/code/brain.py': ''}, "`import brain`"),  # (it runs when exported)
     ("tomllib", TRY_TOMLLIB, {}, "main.py line 6: `import tomli as tomllib`"),
     ("version", "import sys\nif sys.version_info < (3, 11):\n    import tomli", {}, "main.py line 5: `import tomli`"),
     ("platform", "import sys\nif sys.platform == 'darwin':\n    import AppKit", {}, "`import AppKit`"),

@@ -14,7 +14,7 @@ A game whose ``main.py`` says ``import helpers`` runs only if ``helpers.py`` is 
   a ``try`` with no handler for ImportError) of ``main.py`` or of a file such imports reach. Anything else that is not
   found is a printed warning naming file and line, and the export goes on: an import in a ``try`` that allows it,
   an ``if`` (version, platform, developer switches), ``with`` (``contextlib.suppress``), a function, a handler, a file
-  reached only by such an import, a name that is found as Python in ``assets/`` or ``packs/``, or in a folder of the project when a file changes ``sys.path``
+  reached only by such an import, a name that is found in ``assets/``, ``packs/``, ``scenes/`` or ``worlds/``, or in a folder of the project when a file changes ``sys.path``
   (shipped whole). A project file found there is still shipped. Under ``if TYPE_CHECKING`` nothing is followed.
 - ``from package import *`` ships the modules a literal ``__all__`` in the package's ``__init__.py`` names; any other
   ``__all__`` is a warning.
@@ -116,18 +116,23 @@ class _Walker:
         return spec is not None and spec.origin is not None
 
     def _in_assets(self, top: str) -> bool:
-        """Whether a ``top.py`` or ``top/`` is anywhere in ``assets/`` or ``packs/``, which an export ships whole."""
-        for folder in ("assets", "packs"):
+        """Whether ``top`` may be found in a folder an export ships whole (``assets/``, ``packs/``, ``scenes/``,
+        ``worlds/``): a module file of any kind (``.py``, ``.pyc``, an extension), or a folder holding Python; when a file
+        changes ``sys.path``, any folder of that name and any zip, wheel or egg as well (a path the game adds may be one)."""
+        names = {top + suffix for suffix in importlib.machinery.all_suffixes()}
+        for folder in ("assets", "packs", "scenes", "worlds"):
             for here, dirs, files in os.walk(self.root / folder):
-                if f"{top}.py" in files or (top in dirs and any(
-                        n.endswith(".py") for _d, _s, names in os.walk(Path(here) / top) for n in names)):
+                if names.intersection(files) or (self.path_changed and any(f.endswith((".zip", ".whl", ".egg")) for f in files)):
+                    return True
+                if top in dirs and (self.path_changed or any(
+                        n.endswith(".py") for _d, _s, found in os.walk(Path(here) / top) for n in found)):
                     return True
         return False
 
     def _in_folder(self, top: str) -> bool:
         """Whether the project has a ``top.py`` (or a ``top/`` holding Python) in some folder of its own, which a game
         that puts that folder on ``sys.path`` finds it in. (An export ships only what ``main.py`` imports from the
-        project's root, and ``assets/`` and ``packs/``, so the export warns of it.)"""
+        project's root and the folders it ships whole, so the export warns of it.)"""
         for here, dirs, files in os.walk(self.root):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("dist", "saves", "__pycache__")]
             if f"{top}.py" in files or (top in dirs and any(
@@ -174,11 +179,13 @@ class _Walker:
                     self._missing(said, "names a module that is not in the project", certain)
                 elif not self._elsewhere(top):
                     if self._in_assets(top):  # (shipped with assets/ or packs/: a path the game adds may find it)
-                        self._say(self.warnings, f"{said} names a module found only in assets/ or packs/; "
+                        self._say(self.warnings, f"{said} names a module found only in assets/, packs/, scenes/ or worlds/, which ship whole; "
                                   "the export goes on")
                     elif self.path_changed and self._in_folder(top):  # (a game that adds its own src/ to sys.path)
                         self._say(self.warnings, f"{said} names a module found in a folder of the project that the game "
-                                  "puts on sys.path, which the export does not ship; the export goes on")
+                                  "puts on sys.path, which the export does not ship: the exported game "
+                                  f"{'will' if certain else 'may'} stop at this line. Move it beside main.py or under assets/; "
+                                  "the export goes on")
                     else:
                         self._missing(said, "names a module that is neither in the project nor installed", certain)
                 return
