@@ -664,7 +664,7 @@ def get_interact_next_hint(window: Any) -> str:
     """interact_next's key for the input in use, for a prompt's "R next": the key it is bound to now (rebound: that
     one; unbound: "", so nothing is offered that can't be pressed); a gamepad's "RB"."""
     manager = _input_manager(window)
-    from .input_hints import get_action_hint  # noqa: PLC0415
+    from .input_hints import get_action_hint, key_text  # noqa: PLC0415
 
     if manager is not None and str(getattr(manager, "input_source", "")) == "gamepad":
         return get_action_hint("interact_next", "gamepad")
@@ -674,6 +674,8 @@ def get_interact_next_hint(window: Any) -> str:
     codes = sorted(getter().get("interact_next", ()))
     if not codes:
         return ""
+    if own := key_text("interact_next", ""):
+        return own
     from .input_runtime.bindings import key_code_to_name  # noqa: PLC0415
 
     name = key_code_to_name(codes[0])

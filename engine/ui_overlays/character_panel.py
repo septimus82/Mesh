@@ -8,6 +8,7 @@ import engine.optional_arcade as optional_arcade
 from engine.swallowed_exceptions import _log_swallow
 
 from ..hud_model import build_hud_view_model, find_player
+from ..input_hints import is_key_of, key_text
 from ..text_draw import TextCache, draw_text_cached
 from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 
@@ -83,7 +84,7 @@ class CharacterPanel(UIElement):
     def on_key_press(self, key: int, modifiers: int = 0) -> bool:  # noqa: ARG002
         if not self.visible:
             return False
-        if key in (optional_arcade.arcade.key.ESCAPE, optional_arcade.arcade.key.C):
+        if key == optional_arcade.arcade.key.ESCAPE or is_key_of("show_character", key, optional_arcade.arcade.key.C):
             self.set_visible(False)
             if hasattr(self.window, "audio"):
                 self.window.audio.play_sound("assets/sounds/ui_close.wav")
@@ -156,6 +157,7 @@ class CharacterPanel(UIElement):
         self._title.x = left + padding
         self._title.y = top - 16.0
         self._title.draw()
+        self._hint.text = f"Press ESC or {key_text('show_character', 'C')} to close"
         self._hint.x = left + padding
         self._hint.y = bottom + 14.0
         self._hint.draw()

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import engine.optional_arcade as optional_arcade
 
-from ..input_hints import get_action_hint, set_keyboard_hints
+from ..input_hints import get_action_hint, is_key_of, key_text, own_keys, set_keyboard_hints
 from ..text_draw import TextCache, draw_text_cached
 from ..ui_element import UIElement, _draw_rectangle_filled, _draw_tb_rectangle_outline
 
@@ -21,25 +21,21 @@ class HelpOverlay(UIElement):
         super().__init__(window)
         self.visible: bool = False
         self._body_text = self._build_body_text()
+        self._body_keys = own_keys()  # the player's own keys it was built with
         self._text_cache = TextCache()
 
     def _build_body_text(self) -> str:
-        player = ["Movement: W A S D", "Interact: E", "Attack: Space", "", "Q: Quest Log", "Tab: Inventory",
-                  "I: Inspector", "C: Character", "H: Help", "Esc: Pause"]
+        walk = " ".join(key_text(f"move_{way}", key) for way, key in (("up", "W"), ("left", "A"), ("down", "S"), ("right", "D")))
+        player = [f"Movement: {walk}", f"Interact: {key_text('interact', 'E')}", f"Attack: {key_text('attack', 'Space')}", "",
+                  f"{key_text('show_quests', 'Q')}: Quest Log", f"{key_text('show_inventory', 'Tab')}: Inventory",
+                  f"{key_text('toggle_inspector', 'I')}: Inspector", f"{key_text('show_character', 'C')}: Character",
+                  f"{key_text('toggle_help', 'H')}: Help"]
         from engine.action_runtime.registry import dev_tools_allowed  # noqa: PLC0415  # registry imports UI modules
 
         if not dev_tools_allowed(getattr(self, "window", None)):
-            return "\n".join(player)  # (a game as players run it: the console, debug mode and the variant picker are off there, #664)
+            return "\n".join([*player, "Esc: Pause"])  # (a game as players run it: the console, debug mode and the variant picker are off there, #664)
         lines = [
-            "Movement: W A S D",
-            "Interact: E",
-            "Attack: Space",
-            "",
-            "Q: Quest Log",
-            "Tab: Inventory",
-            "I: Inspector",
-            "C: Character",
-            "H: Help",
+            *player,
             "V: Golden Slice Variants",
             "",
             "F1: Command Palette (Debug)",
@@ -71,14 +67,17 @@ class HelpOverlay(UIElement):
     def on_key_press(self, key: int, modifiers: int) -> bool:  # noqa: ARG002
         if not self.visible:
             return False
-        if key in (optional_arcade.arcade.key.H, optional_arcade.arcade.key.ESCAPE):
-            self.toggle() if key == optional_arcade.arcade.key.H else self.set_visible(False)
-            return True
+        if is_key_of("toggle_help", key, optional_arcade.arcade.key.H):
+            self.toggle()
+        elif key == optional_arcade.arcade.key.ESCAPE:
+            self.set_visible(False)
         return True
 
     def draw(self) -> None:
         if not self.visible:
             return
+        if self._body_keys != own_keys():
+            self._body_keys, self._body_text = own_keys(), self._build_body_text()
 
         width = min(620.0, max(360.0, self.window.width - 120.0))
         height = min(420.0, max(240.0, self.window.height - 160.0))
