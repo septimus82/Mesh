@@ -1940,9 +1940,9 @@
         },
         {
           "choices": null,
-          "default": "worlds/main_world.json",
+          "default": "None",
           "dest": "world",
-          "help": "World file to validate",
+          "help": "World file to validate (default: the one config.json names)",
           "nargs": null,
           "option_strings": [
             "--world"

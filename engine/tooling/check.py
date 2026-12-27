@@ -41,7 +41,7 @@ def ui_theme_problems(config: object, root: Path) -> list[str]:
 
 
 def run_check(
-    world_path: str = "worlds/main_world.json",
+    world_path: str | None = None,
     full: bool = False,
     replay_trace: Optional[str] = None,
     check_refs: bool = False,
@@ -50,6 +50,7 @@ def run_check(
     """Run daily-driver quality checks."""
     # 0. Preset Lint
     config = load_config()
+    world_path = world_path or config.world_file or "worlds/main_world.json"  # (the project's own, as doctor takes it)
     lint_stage = build_preset_lint_stage_result(config)
     if not lint_stage["ok"]:
         print(json.dumps(lint_stage, sort_keys=True))
@@ -307,7 +308,7 @@ def run_check(
     return True
 
 def add_check_arguments(parser: "argparse.ArgumentParser") -> None:
-    parser.add_argument("--world", default="worlds/main_world.json", help="World file to validate")
+    parser.add_argument("--world", default=None, help="World file to validate (default: the one config.json names)")
     parser.add_argument("--full", action="store_true", help="Run full test suite")
     parser.add_argument("--replay-trace", help="Optional trace file to replay")
     parser.add_argument("--frozen", action="store_true", help="Fail if content packs do not match content.lock.json")

@@ -249,7 +249,7 @@ Run quality checks
 ### Arguments
 | Flag | Name | Type | Required | Default | Help |
 |---|---|---|---|---|---|
-| `--world` | `world` | `str` | No | `worlds/main_world.json` | World file to validate |
+| `--world` | `world` | `str` | No | - | World file to validate (default: the one config.json names) |
 | `--full` | `full` | `bool` | No | `False` | Run full test suite |
 | `--replay-trace` | `replay_trace` | `str` | No | - | Optional trace file to replay |
 | `--frozen` | `frozen` | `bool` | No | `False` | Fail if content packs do not match content.lock.json |
