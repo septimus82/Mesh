@@ -89,7 +89,7 @@ def run_check(
 
     if frozen:
         print("[Mesh][Check] Verifying content lock (frozen mode)...")
-        existing_lock = read_lock(Path("content.lock.json"))
+        existing_lock = read_lock(Path("content.lock.json")) if Path("content.lock.json").exists() else {}
         if not existing_lock:
             print("[Mesh][Check] ERROR: --frozen specified but no content.lock.json found.")
             return _fail()
@@ -118,13 +118,13 @@ def run_check(
              print("[Mesh][Check] Lock mismatch: Overrides differ.")
              mismatch = True
 
-        # 3. The content files (items.json and the rest), as `mesh doctor` compares: the whole lock, but for the
-        # version of Mesh that wrote it (that alone is no change to the content)
+        # 3. The rest of the lock (content files such as items.json, and more), as `mesh doctor` compares: the whole
+        # lock, but for the version of Mesh that wrote it (that alone is no change to the content)
         if not mismatch:
             existing_lock.pop("engine_version", None)
             current_lock.pop("engine_version", None)
             if compute_content_fingerprint(existing_lock) != compute_content_fingerprint(current_lock):
-                print("[Mesh][Check] Lock mismatch: Content files differ.")
+                print("[Mesh][Check] Lock mismatch: The lock differs from the current content (as `mesh doctor` compares).")
                 mismatch = True
 
         if mismatch:
@@ -320,7 +320,8 @@ def run_check(
 
 def add_check_arguments(parser: "argparse.ArgumentParser") -> None:
     parser.add_argument("--world", default=None, help="World file to validate (default: the one config.json names)")
-    parser.add_argument("--full", action="store_true", help="Run full test suite")
+    parser.add_argument("--full", action="store_true",
+                        help="Run Mesh's own full gate (its tests, ruff, mypy, generated docs): for Mesh's own repository, not a game's folder")
     parser.add_argument("--replay-trace", help="Optional trace file to replay")
     parser.add_argument("--frozen", action="store_true", help="Fail if content packs do not match content.lock.json")
 

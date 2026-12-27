@@ -65,3 +65,12 @@ def test_the_ci_check_preset_runs_the_full_check(game: Path) -> None:  # item 28
     (game / "config.json").write_text(json.dumps(config), encoding="utf-8")
     done = _mesh(game, "run-preset", "ci-check")
     assert "Running CLI smoke tests" in done.stdout, done.stdout  # (only the full check starts them)
+
+
+def test_frozen_check_without_a_lock_says_so(game: Path) -> None:  # (it ended in a traceback)
+    done = _mesh(game, "check", "--frozen")
+    assert done.returncode == 1 and "no content.lock.json found" in done.stdout and "Traceback" not in done.stderr, done.stdout
+
+
+def test_check_help_says_full_is_for_meshs_own_repository(game: Path) -> None:
+    assert "for Mesh's own repository" in " ".join(_mesh(game, "check", "--help").stdout.split())
