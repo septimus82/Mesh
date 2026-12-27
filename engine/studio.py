@@ -20,7 +20,7 @@ import time
 import uuid
 from functools import partial
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 import engine.optional_arcade as optional_arcade
 from engine import behaviour_guide, environment, runtime_debug, scene_particles
@@ -558,9 +558,12 @@ class Studio(InspectorMixin, SoundMixin):
             return sprite.center_x, sprite.center_y, sprite.width, sprite.height
         return float(entity.get("x", 0)), float(entity.get("y", 0)), 32.0, 32.0
 
-    def _entity_at(self, wx: float, wy: float) -> str | None:
+    def _entity_at(self, wx: float, wy: float, skip: Collection[str] = ()) -> str | None:
+        """The object at a map point, the last one placed; not those in ``skip`` (ids)."""
         sprites = self._sprites_by_id()
         for entity in reversed(ops.entities(self.project.scene())):
+            if str(entity.get("id")) in skip:
+                continue
             cx, cy, w, h = self._bounds(entity, sprites.get(str(entity.get("id"))))
             if abs(wx - cx) > w / 2 or abs(wy - cy) > h / 2:
                 continue
@@ -2142,11 +2145,12 @@ class Studio(InspectorMixin, SoundMixin):
 
     # ==================================================================== context menu
     def _open_menu(self, x: float, y: float, wx: float, wy: float) -> None:
-        entity_id = self._entity_at(wx, wy)
         if self.hd2d.active:  # in 3D, what a left click picks: the object chosen among those here, else the nearest one
             here = self.hd2d.ids_under(x, y)
             chosen = self.selected if self.selected in here else (here[0] if here else None)
             entity_id = chosen if chosen is not None and self._entity(chosen) is not None else None
+        else:
+            entity_id = self._entity_at(wx, wy)
         items: list[tuple[str, Callable[[], object]]] = []
         if entity_id:
             self.select(entity_id)

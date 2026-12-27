@@ -532,6 +532,14 @@ class Hd2dView:
         water = self._water_at(origin, direction)
         if water is not None and all(water[0] != c[1] for c in out):
             out.append(("entity", water[0], water[1]))
+        if not out:  # nothing is drawn here: an object with no picture (a zone, an empty object, a passage, an arrival spot)
+            world = self.studio.window.hd2d_world  # at the floor point under the mouse, as in a flat room's map
+            floor = None if world is None else world.walkable_hit(origin, direction)
+            at = (floor[0][0] * PIXELS_PER_METRE, floor[0][1] * PIXELS_PER_METRE) if floor is not None else self.ground_px(x, y)
+            bare = None if at is None else self.studio._entity_at(at[0], at[1], {str(s.mesh_entity_data["id"]) for s in sprites})
+            if bare is not None:
+                up = (self.studio._entity(bare) or {}).get("elevation")
+                out.append(("entity", bare, float(up) / PIXELS_PER_METRE if isinstance(up, (int, float)) else 0.0))
         return out
 
     def ids_under(self, x: float, y: float) -> list[str]:
@@ -547,36 +555,43 @@ class Hd2dView:
         if at is not None:
             self.drag = {"kind": "entity", "id": entity_id, "plane": z, "moved": False,
                          "dx": float(entity.get("x", 0)) - at[0], "dy": float(entity.get("y", 0)) - at[1],
-                         "to": (entity.get("x", 0), entity.get("y", 0)), "up": elevation_px(self._sprite_of(entity_id))}
+                         "to": (entity.get("x", 0), entity.get("y", 0)), "up": z * PIXELS_PER_METRE,
+                         "rest": self._rests_on_floor(entity, z)}
 
-    def _sprite_of(self, entity_id: str) -> Any:
-        return self.studio._sprites_by_id().get(entity_id)
-
-    def _floor_under_feet(self, x: float, y: float, entity: dict[str, Any] | None, z_px: float) -> float | None:
-        """The floor (m) holding up an object's feet when its centre is at ``(x, y)`` px and its height ``z_px``; None
-        with no collision world or no floor there."""
+    def _rests_on_floor(self, entity: dict[str, Any], z: float) -> bool:
+        """Whether an object's feet are on a floor, to within a hand's breadth (a pond, a lamp in the air or an object
+        sunk into the ground is not: its height is a choice)."""
         from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
 
         world = self.studio.window.hd2d_world
-        if world is None:
-            return None
-        lift = self._feet_below_centre(entity or {})
-        stood = world.stand(x / PIXELS_PER_METRE, (y - lift) / PIXELS_PER_METRE, z_px / PIXELS_PER_METRE, *NAV_HALF)
-        return None if stood is None else stood[0]
+        if world is None or ops.water_of(entity) is not None:
+            return False
+        lift = self._feet_below_centre(entity)
+        stood = world.stand(float(entity.get("x", 0)) / PIXELS_PER_METRE, (float(entity.get("y", 0)) - lift) / PIXELS_PER_METRE,
+                            z, *NAV_HALF)
+        return stood is not None and abs(stood[0] - z) <= 0.05
 
-    def _dropped_height(self, drag: dict[str, Any], x: float, y: float, nx: float, ny: float) -> float:
-        """The height (px) of a dragged object that now has its centre at ``(nx, ny)`` with the mouse at ``(x, y)``: on the
-        floor under the mouse, as placing does, unless it stood above its floor on purpose (more than a hand's breadth): then
-        it keeps that distance above the new floor. Its height as it was when nothing can be told."""
-        entity = self.studio._entity(drag["id"]) or {}
-        was = self._floor_under_feet(float(entity.get("x", 0)), float(entity.get("y", 0)), entity, drag["up"])
+    def _new_floor(self, drag: dict[str, Any], x: float, y: float) -> tuple[float, float, float] | None:
+        """A dragged object that stands on a floor, taken by any part of its picture: the spot ``(x, y, height)`` px of its
+        feet on another floor (more than a step above or below) that its feet, as shown, point at: the mouse's ray moved
+        sideways to pass through the feet, and the first floor it meets. None: it stays on its floor (x and y only), or
+        isn't on one (water, a lamp in the air, something sunk), or no floor is there or it can't stand there."""
+        from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
+
         world = self.studio.window.hd2d_world
-        hit = None if world is None else world.walkable_hit(*self.ray(x, y))
-        floor = None if hit is None else self._floor_under_feet(nx, ny, entity, hit[0][2] * PIXELS_PER_METRE)
-        if was is None or floor is None:
-            return float(drag["up"])
-        above = max(0.0, drag["up"] / PIXELS_PER_METRE - was)
-        return round((floor + (above if above > 0.1 else 0.0)) * PIXELS_PER_METRE, 2)
+        if world is None or not drag["rest"]:
+            return None
+        lift = self._feet_below_centre(self.studio._entity(drag["id"]) or {})
+        origin, direction = self.ray(x, y)
+        shifted = (origin[0] + drag["dx"] / PIXELS_PER_METRE, origin[1] + (drag["dy"] - lift) / PIXELS_PER_METRE, origin[2])
+        hit = world.walkable_hit(shifted, direction)
+        if hit is None or abs(hit[0][2] - drag["plane"]) <= world.step:
+            return None
+        for fx, fy in ((round(hit[0][0] * 2) / 2, round(hit[0][1] * 2) / 2), hit[0][:2]):  # (the 16 px grid, else exactly)
+            stood = world.stand(fx, fy, hit[0][2], *NAV_HALF)
+            if stood is not None:
+                return fx * PIXELS_PER_METRE, fy * PIXELS_PER_METRE + lift, round(stood[0] * PIXELS_PER_METRE, 2)
+        return None
 
     def _sound_emitters(self) -> list[tuple[dict[str, Any], dict[str, Any], tuple[float, float, float]]]:
         """The room's sound emitters (Milestone 21B): entity, settings, and where its marker stands (m)."""
@@ -668,9 +683,12 @@ class Hd2dView:
         nx, ny = at[0] + drag["dx"], at[1] + drag["dy"]
         if drag["kind"] == "entity":
             nx, ny = round(nx / 16) * 16, round(ny / 16) * 16  # Studio's object grid
-            if (nx, ny) != drag["to"]:
-                drag["to"], drag["moved"] = (nx, ny), True
-                drag["height"] = self._dropped_height(drag, x, y, nx, ny)
+            floor = self._new_floor(drag, x, y)  # (another floor under the feet: its spot and height)
+            if floor is not None:
+                nx, ny = floor[0], floor[1]
+            height = drag["up"] if floor is None else floor[2]
+            if (nx, ny) != drag["to"] or height != drag.get("height", drag["up"]):
+                drag["to"], drag["moved"], drag["height"] = (nx, ny), True, height
                 sprite = self.studio._sprites_by_id().get(drag["id"])
                 if sprite is not None:
                     sprite.center_x, sprite.center_y = nx, ny
