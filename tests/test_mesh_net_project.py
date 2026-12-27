@@ -367,12 +367,11 @@ def test_strip_unsupported_plays_a_fresh_game_of_the_room_and_names_all_it_left_
     room = room_of(audited, "gated", strip=True)
     assert "sign_raid" not in room.ids and "sign_calm" in room.ids  # (as with no flag set)
     assert BANDIT in room.enemies and {"walker", "odd"} <= set(room.ids)  # (their unknown behaviours taken off)
-    assert "sign_after" in room.ids and all(b.mesh_entity_data.get("id") != "sign_after" for b in room.solids_ever())
+    assert "sign_after" not in room.ids  # ("Show when" keeps it out, as in a window: 2026-12-28)
     assert room.stripped == [
         "entity 'sign_raid' depends on game flags: left out, as with no flag set",
         "entity 'sign_calm' depends on game flags: shown, as with no flag set",
-        "entity 'sign_after' depends on game flags (ConditionalActivator): hidden, so neither solid nor run, as with "
-        "no flag set",
+        "entity 'sign_after' depends on game flags (ConditionalActivator): left out, as with no flag set",
         "the player template 'hero' has no sized collider: it walks with its whole picture (32 x 32 px) as its box",
         f"the enemy '{BANDIT}' moves by Patrol, which this server does not run (online, only FloorRoute moves an enemy, "
         "in an HD-2D room): it would stand still here"]
