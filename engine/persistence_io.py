@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-import logging
 import sys
 from pathlib import Path
 from typing import Any
 
 from . import json_io
+from .log_utils import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 SAVE_FORMAT_VERSION = 1
 
