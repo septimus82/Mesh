@@ -125,6 +125,8 @@ def test_a_star_import_ships_the_modules_all_names_and_warns_when_it_is_not_a_li
     ("import helpers", {"helpers.py": "def broken(:\n"}, "helpers.py can't be read as Python"),
     ("import helpers", {"helpers.py": "from . import sibling\n"}, "has no parent package"),
     ("import helpers", {"helpers.py": "import deeper_typo\n"}, "helpers.py line 1: `import deeper_typo`"),
+    ("from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    import helpers", {}, "`import helpers`"),  # (it runs)
+    ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\nelse:\n    import helpers", {}, "`import helpers`"),
 ])
 def test_an_import_that_certainly_runs_and_is_found_nowhere_stops_the_export(
         tmp_path: Path, imports: str, files: dict[str, str], said: str) -> None:

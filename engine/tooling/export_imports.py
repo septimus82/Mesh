@@ -217,8 +217,10 @@ class _Walker:
             elif isinstance(node, ast.ImportFrom):
                 self._import(node, (node.module or "").split(".") if node.module else [], rel, package=package,
                              level=node.level, certain=certain, names=[a.name for a in node.names])
-            elif isinstance(node, ast.If) and _type_checking(node.test):
-                self._visit(node.orelse, rel, package, False)
+            elif isinstance(node, ast.If) and _type_checking(node.test) == "yes":  # (the body never runs, the else does)
+                self._visit(node.orelse, rel, package, certain)
+            elif isinstance(node, ast.If) and _type_checking(node.test) == "not":  # (the body runs, the else never)
+                self._visit(node.body, rel, package, certain)
             elif isinstance(node, (ast.Try, ast.TryStar)):
                 allowed = any(_catches_import_error(h) for h in node.handlers)
                 self._visit(node.body, rel, package, certain and not allowed)
@@ -236,9 +238,15 @@ class _Walker:
                     self._visit(case.body, rel, package, False)
 
 
-def _type_checking(test: ast.expr) -> bool:
-    return any((isinstance(n, ast.Name) and n.id == "TYPE_CHECKING") or (isinstance(n, ast.Attribute) and n.attr == "TYPE_CHECKING")
-               for n in ast.walk(test))
+def _type_checking(test: ast.expr) -> str:
+    """``"yes"`` for the plain ``TYPE_CHECKING`` (or ``typing.TYPE_CHECKING``), ``"not"`` for ``not`` of it, else ``""``
+    (any other condition is an ordinary ``if``, which may or may not run)."""
+    def plain(t: ast.expr) -> bool:
+        return (isinstance(t, ast.Name) and t.id == "TYPE_CHECKING") or (isinstance(t, ast.Attribute) and t.attr == "TYPE_CHECKING")
+
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and plain(test.operand):
+        return "not"
+    return "yes" if plain(test) else ""
 
 
 def game_python(root: Path) -> tuple[dict[str, Path], list[str], list[str]]:
