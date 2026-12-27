@@ -204,9 +204,8 @@ without a line here.
   `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`. In an HD-2D
   room Studio's right-click Place / Paste / Add door here and Ctrl+V put the object on the floor under the mouse, at that
   floor's height, as a click does (`paste_entity` takes an `elevation`, `link_rooms` an `elevation_a`). In Studio a door on a floor
-  brings whoever comes back onto that floor. Right-click opens the menu of what a left click picks (an object without a picture, such
-  as a trigger zone, at the floor point under the mouse); dragging an object that stands on a floor onto another floor (a terrace, a deck, the ground
-  below one) puts its feet on the floor they point at; water, lamps in the air and sunk objects keep their height.
+  brings whoever comes back onto that floor. Right-click opens the menu of what a left click picks, and also reaches an object without a picture (a trigger
+  zone, an arrival spot, a light) at the floor point under the mouse, even on a path, a terrace or a deck.
 - **Conditions** - an object with `require_flags` / `forbid_flags` (its own: `set_entity_fields`; or its prefab's) is in the
   room only while the flags allow, also while playing: it goes, or is there, in the next frame, with its wall, shadow,
   light, sound and behaviours ([mesh_scene_spec.md](mesh_scene_spec.md), Entity Flag Gating). Studio shows such objects
