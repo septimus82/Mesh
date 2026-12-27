@@ -848,6 +848,22 @@ class Hd2dView:
         where = "the ground" if floor == "ground" else f"'{floor}'"
         return f"Nobody could stand there on {where}: something is in the way, or a floor is too low overhead."
 
+    def floor_arrival(self, at: tuple[float, float], elevation: float) -> tuple[float, float]:
+        """Where whoever comes back through a door that stands ``elevation`` px up on a floor arrives: the first spot 3 m
+        below, above, right, left of the door where that floor holds the player, else the door's own spot (it asks again
+        only after the player has stepped out of it)."""
+        from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
+
+        world = getattr(self.studio.window, "hd2d_world", None)
+        lift = self._feet_below_centre(self.studio.project.player or {})
+        for dx, dy in ((0.0, -96.0), (0.0, 96.0), (96.0, 0.0), (-96.0, 0.0)):
+            x, y = at[0] + dx, at[1] + dy
+            stood = None if world is None else world.stand(x / PIXELS_PER_METRE, (y - lift) / PIXELS_PER_METRE,
+                                                           elevation / PIXELS_PER_METRE, *NAV_HALF)
+            if stood is not None and abs(stood[0] * PIXELS_PER_METRE - elevation) < 1.0:
+                return (x, y)
+        return at
+
     def place_object(self, x: float, y: float) -> None:
         """A click with an object chosen in the Objects list: put it on the floor under the mouse."""
         spot = self.object_spot(x, y)

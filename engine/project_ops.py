@@ -614,22 +614,23 @@ def new_room(world: Doc, label: str, scenes_dir: str, player_template: Doc | Non
 def link_rooms(
     scene_a: Doc, key_a: str, label_a: str, at_a: tuple[float, float],
     scene_b: Doc, key_b: str, label_b: str, at_b: tuple[float, float],
-    player: Doc | None = None, elevation_a: float = 0.0,
+    player: Doc | None = None, elevation_a: float = 0.0, arrival_a: tuple[float, float] | None = None,
 ) -> tuple[Doc, Doc]:
     """Add a walk-in door in each room leading to the other, each with an arrival spot beside it where ``player``
     (the game's player definition; by default each room's own player object) stands clear of walls. ``elevation_a``
-    (px; an HD-2D room): the floor the first door and its arrival spot stand on."""
+    (px; an HD-2D room): the floor the first door and its arrival spot stand on; ``arrival_a``: where whoever
+    comes back arrives there instead of the usual spot (Studio asks the floor for one)."""
     if key_a == key_b:
         raise OpError("A door has to lead to a different room.")
     out_a, out_b = copy.deepcopy(scene_a), copy.deepcopy(scene_b)
     _add_door(out_a, key_a, at_a, to_key=key_b, to_label=label_b, arrive_as=f"from_{key_b}", player=player,
-              elevation=elevation_a)
+              elevation=elevation_a, arrival=arrival_a)
     _add_door(out_b, key_b, at_b, to_key=key_a, to_label=label_a, arrive_as=f"from_{key_a}", player=player)
     return _checked(scene_a, out_a), _checked(scene_b, out_b)
 
 
 def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_label: str, arrive_as: str,
-              player: Doc | None = None, elevation: float = 0.0) -> None:
+              player: Doc | None = None, elevation: float = 0.0, arrival: tuple[float, float] | None = None) -> None:
     x, y = float(at[0]), float(at[1])
     spawn_into_target = f"from_{key}"
     door = {
@@ -651,8 +652,8 @@ def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_
         },
     }
     scene.setdefault("entities", []).append(door)
-    ax, ay = _arrival_spot(scene, x, y, player)
-    arrival = {
+    ax, ay = arrival if arrival is not None else _arrival_spot(scene, x, y, player)
+    spot = {
         "id": unique_entity_id(scene, make_entity_id(key, f"arrival_{to_key}", ax, ay)),
         "name": f"Arrival from {to_label}",
         "tag": "spawn_point",
@@ -661,8 +662,8 @@ def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_
         "y": ay,
     }
     if elevation:  # (a floor above the ground: the door stands on it, and so does whoever arrives)
-        door["elevation"] = arrival["elevation"] = round(_number(elevation, "The height (elevation)", *ELEVATION_LIMITS), 2)
-    scene["entities"].append(arrival)
+        door["elevation"] = spot["elevation"] = round(_number(elevation, "The height (elevation)", *ELEVATION_LIMITS), 2)
+    scene["entities"].append(spot)
 
 
 def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> tuple[float, float]:

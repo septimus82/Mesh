@@ -966,14 +966,16 @@ class Project:
         return changed
 
     def link_rooms(self, key_a: str, at_a: tuple[float, float], key_b: str, at_b: tuple[float, float],
-                   elevation_a: float = 0.0) -> None:
+                   elevation_a: float = 0.0, arrival_a: tuple[float, float] | None = None) -> None:
         """Connect two rooms with a door in each (at ``at_a`` in room ``key_a``, ``at_b`` in ``key_b``), each with its
-        arrival spot. ``elevation_a`` (px; an HD-2D room): the floor the door in ``key_a`` stands on."""
+        arrival spot. ``elevation_a`` (px; an HD-2D room): the floor the door in ``key_a`` stands on, and ``arrival_a`` where
+        whoever comes back arrives there (None: the usual spot)."""
         before = self._snapshot()
         ids_a, ids_b = ops.shared_player_ids(self._room(key_a)), ops.shared_player_ids(self._room(key_b))
         with ops.retired_ids(self.ids_seen):  # (Studio's door tool: its doors' ids never given back either)
             a, b = ops.link_rooms(self.scene(key_a), key_a, self.label(key_a), at_a, self.scene(key_b), key_b,
-                                  self.label(key_b), at_b, player=self.player, elevation_a=elevation_a)
+                                  self.label(key_b), at_b, player=self.player, elevation_a=elevation_a,
+                                  arrival_a=arrival_a)
         self._record(before)
         self._store(key_a, a, ids_a)
         self._store(key_b, b, ids_b)

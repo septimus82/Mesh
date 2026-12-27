@@ -1162,8 +1162,9 @@ class Studio(InspectorMixin, SoundMixin):
                     key = self.project.add_room(label)
                 if door_at is not None:
                     # Inside the new room's wall border, with its arrival spot beside the player.
-                    self.project.link_rooms(origin, (door_at[0], door_at[1]), key, (256.0, 224.0),
-                                            elevation_a=(*door_at[2:], 0.0)[0])
+                    up = (*door_at[2:], 0.0)[0]
+                    self.project.link_rooms(origin, (door_at[0], door_at[1]), key, (256.0, 224.0), elevation_a=up,
+                                            arrival_a=self.hd2d.floor_arrival((door_at[0], door_at[1]), up) if up else None)
         except ops.OpError as err:  # (the kit is written at once, not undone: said, as on success)
             self.pending_door_at = door_at
             self._say(f"{err} Mesh's HD-2D starter kit (models, ground textures) was still added to this project."
@@ -1185,7 +1186,8 @@ class Studio(InspectorMixin, SoundMixin):
         # door) lands at the player's height rather than off the map or in a wall.
         far = (float(player["x"]) + 128.0, float(player["y"]) + 96.0) if player else (256.0, 224.0)
         try:
-            self.project.link_rooms(self.project.current, at, key, far, elevation_a=elevation or 0.0)
+            self.project.link_rooms(self.project.current, at, key, far, elevation_a=elevation or 0.0,
+                                    arrival_a=self.hd2d.floor_arrival(at, elevation) if elevation else None)
         except ops.OpError as err:
             self._say(str(err), ok=False)
             return

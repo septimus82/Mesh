@@ -48,10 +48,11 @@ def _studio(project: Project, *, hd2d: bool, clipboard: dict[str, Any] | None = 
     said: list[tuple[str, bool]] = []
     view = SimpleNamespace(_feet_below_centre=lambda entity=None: 0.0, ground_px=lambda x, y: GROUND_BESIDE,
                            ray=lambda x, y: ("origin", "direction"),
-                           studio=SimpleNamespace(window=SimpleNamespace(hd2d_world=_World(z))))
+                           studio=SimpleNamespace(window=SimpleNamespace(hd2d_world=_World(z)), project=project))
     studio = SimpleNamespace(
         project=project, hd2d=SimpleNamespace(active=hd2d, newly_buried=[], object_spot=lambda x, y, entity=None:
-                                              Hd2dView.object_spot(view, x, y, entity), ids_under=lambda x, y: []),
+                                              Hd2dView.object_spot(view, x, y, entity), ids_under=lambda x, y: [],
+                              floor_arrival=lambda at, up: Hd2dView.floor_arrival(view, at, up)),
         clipboard=clipboard, prefabs=[CRATE], selected=None, menu=None, mouse=(300.0, 300.0), said=said, opened=[],
         lighting=SimpleNamespace(light=None), place_prefab=None,
         _say=lambda text, ok=True: said.append((text, ok)), _reload=lambda: None, _rebuild=lambda: None,
@@ -111,6 +112,7 @@ def test_a_door_added_on_a_floor_stands_on_it_with_its_arrival_spot(game: Projec
     _choose(studio, "Add door to Cellar")
     door, arrival = _entity(game, "Door to Cellar"), _entity(game, "Arrival from Cellar")
     assert (door["x"], door["y"], door["elevation"]) == DECK and arrival["elevation"] == 64.0, studio.said
+    assert (arrival["x"], arrival["y"]) == (DECK[0], DECK[1] - 96.0), "3 m below the door, where the deck is also"
     assert "elevation" not in _entity(game, "Door to ", cellar) and "elevation" not in _entity(game, "Arrival", cellar)
     assert game.undo() and game.scene(origin) == before and game.scene(cellar) == other
 
@@ -165,3 +167,15 @@ def test_ground_below_the_rooms_zero_is_a_place_too(game: Project) -> None:
     _choose(studio, "Add door to Cellar")
     got = [_entity(game, name)["elevation"] for name in ("Crate", "Barrel", "Barrel 2", "Door to Cellar", "Arrival from")]
     assert got == [-32.0] * 5, (got, studio.said)
+
+
+def test_where_the_floor_ends_the_arrival_is_the_next_side_else_the_door_itself() -> None:
+    class Deck:  # a deck only east of x = 6 m
+        def stand(self, x: float, y: float, z: float, hw: float, hd: float) -> tuple[float, str] | None:
+            return (2.0, "deck") if x > 6.0 and z == 2.0 else None
+
+    view = SimpleNamespace(_feet_below_centre=lambda entity=None: 18.0, studio=SimpleNamespace(
+        window=SimpleNamespace(hd2d_world=Deck()), project=SimpleNamespace(player=None)))
+    assert Hd2dView.floor_arrival(view, (400.0, 400.0), 64.0) == (400.0, 304.0), "below, when the deck is there"
+    assert Hd2dView.floor_arrival(view, (150.0, 400.0), 64.0) == (246.0, 400.0), "to the right, the first side with the deck"
+    assert Hd2dView.floor_arrival(view, (20.0, 400.0), 64.0) == (20.0, 400.0), "no side has it: the door's own spot"
