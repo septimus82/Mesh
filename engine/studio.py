@@ -2143,8 +2143,10 @@ class Studio(InspectorMixin, SoundMixin):
     # ==================================================================== context menu
     def _open_menu(self, x: float, y: float, wx: float, wy: float) -> None:
         entity_id = self._entity_at(wx, wy)
-        if self.hd2d.active and self.selected and self.selected in self.hd2d.ids_under(x, y):
-            entity_id = self.selected  # (the object chosen among those here, not whichever was placed last)
+        if self.hd2d.active:  # in 3D, what a left click picks: the object chosen among those here, else the nearest one
+            here = self.hd2d.ids_under(x, y)
+            chosen = self.selected if self.selected in here else (here[0] if here else None)
+            entity_id = chosen if chosen is not None and self._entity(chosen) is not None else None
         items: list[tuple[str, Callable[[], object]]] = []
         if entity_id:
             self.select(entity_id)
