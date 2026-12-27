@@ -31,7 +31,7 @@ class _TextStub:
         return
 
 
-def _runner(monkeypatch: pytest.MonkeyPatch) -> tuple[DialogueRunnerBehaviour, DialogueBox]:
+def _runner(monkeypatch: pytest.MonkeyPatch, script: dict[str, Any] | None = None) -> tuple[DialogueRunnerBehaviour, DialogueBox]:
     monkeypatch.setattr(dialogue_box_module.optional_arcade.arcade, "Text", _TextStub)
     box = DialogueBox(SimpleNamespace(width=1280, height=720))
     ui = SimpleNamespace(dialogue_box=box, close_dialogue=lambda owner=None: box.clear(owner=owner))
@@ -39,7 +39,7 @@ def _runner(monkeypatch: pytest.MonkeyPatch) -> tuple[DialogueRunnerBehaviour, D
     manager.bind("interact", optional_arcade.arcade.key.E)
     window = SimpleNamespace(ui_controller=ui, input=manager, width=1280, height=720,
                              emit_signal=lambda *a, **k: None)
-    runner = DialogueRunnerBehaviour(SimpleNamespace(mesh_name="mentor"), window, script=SCRIPT, show_box=True,
+    runner = DialogueRunnerBehaviour(SimpleNamespace(mesh_name="mentor"), window, script=script or SCRIPT, show_box=True,
                                      auto_advance=False)
     return runner, box
 
@@ -163,3 +163,71 @@ def test_a_load_while_the_box_shows_another_speaker_waits_for_it(monkeypatch: py
     box.clear(owner="somebody else")
     fresh.late_update(0.0)
     assert box.get_current_entry()["text"] == "First line."
+
+
+def _saved_question(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    runner, box = _runner(monkeypatch)
+    runner.start()
+    runner.late_update(0.0)
+    assert box.has_choices()  # (the question is on screen)
+    return runner.saveable_state()
+
+
+def _questions() -> list[dict[str, Any]]:
+    """What a game update does to the question's answers: changed, reordered, removed, added."""
+    one = {"speaker": "Mentor", "text": "Taken.", "next": "two"}
+    return [
+        {"start": {"text": "Choose.", "choices": [{"text": "Pay", "next": "one"}]}, "one": one, "two": SCRIPT["two"]},
+        {"start": {"text": "Choose.", "choices": [{"text": "Stay", "next": "two"}, {"text": "Go", "next": "one"}]},
+         "one": one, "two": SCRIPT["two"]},
+        {"start": {"text": "Choose.", "choices": [{"text": "Fight", "next": "two"}, {"text": "Go", "next": "one"},
+                                                   {"text": "Pay", "next": "one"}]}, "one": one, "two": SCRIPT["two"]},
+        {"start": {"text": "Now none.", "next": "two"}, "one": one, "two": SCRIPT["two"]},
+    ]
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("script", _questions())
+def test_a_saved_question_comes_from_the_game_as_it_is_now(monkeypatch: pytest.MonkeyPatch, script: dict[str, Any]) -> None:
+    state = _saved_question(monkeypatch)
+    fresh, box = _runner(monkeypatch, script)
+    fresh.restore_state(state)
+    fresh.late_update(0.0)
+    entry = box.get_current_entry()
+    assert entry is not None
+    assert [c["text"] for c in entry.get("choices", [])] == [c["text"] for c in script["start"].get("choices", [])]
+    for _ in range(4):  # (whatever is shown can be answered or read on: never stuck, never wrong)
+        if box.has_choices():
+            picked = box.get_current_entry()["choices"][0]["text"]
+            assert fresh.choose(0)
+            assert fresh.current_node == next(c for c in script["start"]["choices"] if c["text"] == picked)["next"]
+            return
+        _press_e(fresh)
+    assert not box.has_choices()
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("bad_id", [None, "x", [1], {"a": 1}, 0.5, 99, -1])
+def test_a_damaged_answer_number_in_a_save_changes_nothing(monkeypatch: pytest.MonkeyPatch, bad_id: Any) -> None:
+    state = _saved_question(monkeypatch)
+    state["state"]["unread"][0]["choices"] = [{"id": bad_id, "text": "Go"}]
+    fresh, box = _runner(monkeypatch)
+    fresh.restore_state(state)
+    fresh.late_update(0.0)
+    assert [c["text"] for c in box.get_current_entry()["choices"]] == ["Go"] and fresh.choose(0)
+    assert fresh.current_node == "one"
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("junk", [None, "x", 5, 0.5, True, {}, {"text": "x"}, [], [None], [1, "a", [], {"text": 5}],
+                                  [{"text": "x", "choices": "no"}], [{"text": "x", "choices": [None, 3, {"id": {}}]}],
+                                  [{"text": ["x"]}], [{"text": "ok", "speaker": []}]])
+def test_a_damaged_unread_never_ends_the_game(monkeypatch: pytest.MonkeyPatch, junk: Any) -> None:
+    state = _saved_question(monkeypatch)
+    state["state"]["unread"] = junk
+    fresh, box = _runner(monkeypatch)
+    fresh.restore_state(state)
+    for _ in range(6):
+        fresh.late_update(0.0)
+        if box.is_active():
+            _press_e(fresh)

@@ -511,7 +511,10 @@ class DialogueRunnerBehaviour(Behaviour):
         self._close_box()
         unread = inner_state.get("unread")  # (an older save has none: the node's own line is shown, as it was)
         if self.show_box and isinstance(unread, list):
-            self._unshown = [dict(line) for line in unread if isinstance(line, dict) and line.get("text")]
+            # (a saved question is not taken: the node's own line is shown from the script the game has now)
+            self._unshown = [
+                dict(line) for line in unread if isinstance(line, dict) and line.get("text") and not line.get("choices")
+            ]
 
     def get_inspector_state(self) -> Dict[str, Any]:
         """Return state summary for editor inspection."""
