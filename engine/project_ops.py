@@ -127,6 +127,7 @@ from engine.project_ops_hd2d import _ground_footprint as _ground_footprint
 from engine.project_ops_hd2d import _ground_heights as _ground_heights
 from engine.project_ops_hd2d import _ground_terrain_without as _ground_terrain_without
 from engine.project_ops_hd2d import _hd2d_block as _hd2d_block
+from engine.project_ops_hd2d import _hd2d_world as _hd2d_world
 from engine.project_ops_hd2d import _model_read as _model_read
 from engine.project_ops_hd2d import _out_of_place as _out_of_place
 from engine.project_ops_hd2d import _parsed_ground as _parsed_ground
@@ -678,6 +679,7 @@ def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> 
     margin = max(info["tilewidth"], info["tileheight"])  # keep clear of the border walls
     box = player_box(player or primary_player_payload(entities(scene)))
     grid = build_nav_grid_from_scene_payload(scene)  # (once: up to 24 spots are tried)
+    world = _hd2d_world(scene)  # (an HD-2D room's structures, water and ground too: likewise once)
     first: tuple[float, float] | None = None
     for ring in range(6):
         d = -ARRIVAL_OFFSET[1] + ring * margin
@@ -686,7 +688,7 @@ def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> 
             if not (margin <= ax <= w - margin and margin <= ay <= h - margin):
                 continue
             first = first or ((ax, ay) if ring == 0 else None)
-            if _clear_for(scene, box, ax, ay, grid):
+            if _clear_for(scene, box, ax, ay, grid, world):
                 return ax, ay
     _LOG.warning("No clear arrival spot near the door at (%s, %s): the player may arrive in a wall.", x, y)
     return first or (x + ARRIVAL_OFFSET[0], y + ARRIVAL_OFFSET[1])
@@ -719,10 +721,13 @@ def _collider_box(c: Doc, size: tuple[float, float] | None) -> tuple[float, floa
     return pw, ph, 0.0, 0.0
 
 
-def _clear_for(scene: Doc, box: tuple[float, float, float, float], x: float, y: float, grid: NavGrid | None) -> bool:
+def _clear_for(scene: Doc, box: tuple[float, float, float, float], x: float, y: float, grid: NavGrid | None,
+               world: Any = None) -> bool:
     """Whether a collider ``box`` (as player_box gives it) standing at ``x, y`` overlaps no wall tile of ``grid`` (the
     room's, build_nav_grid_from_scene_payload) and no solid object (the game's strict overlap: touching is clear).
-    Only the room's in-scene wall tiles and solid objects count, not an external map file's tiles or HD-2D structures."""
+    Only the room's in-scene wall tiles and solid objects count, not an external map file's tiles. In an HD-2D room
+    (``world``: ``_hd2d_world``) the player must also be able to stand there, by its structures, ground and water, and walk
+    away from it (not shut in by a wall)."""
     me = Aabb(x + box[2], y + box[3], box[0], box[1])
     if grid is not None:
         tw, th = grid.tile_w, grid.tile_h
@@ -737,7 +742,40 @@ def _clear_for(scene: Doc, box: tuple[float, float, float, float], x: float, y: 
             ow, oh, ox, oy = _collider_box(collider_of(e), None)
             if me.intersection(Aabb(float(e.get("x", 0)) + ox, float(e.get("y", 0)) + oy, ow, oh)):
                 return False
-    return True
+    return world is None or _can_walk_from(world, (x + box[2]) / PX_PER_M, (y + box[3]) / PX_PER_M)
+
+
+def _can_walk_from(world: Any, x: float, y: float) -> bool:
+    """Whether a character's feet, centred at ``(x, y)`` m, can stand on the floor nearest the ground there and walk
+    half a metre in some direction from it (the room's own collision world)."""
+    from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
+
+    heights = [h for h, _surface in world.heights_at(x, y)]
+    if not heights:
+        return False
+    z = min(heights, key=abs)
+    stood = world.stand(x, y, z, *NAV_HALF)
+    return stood is not None and any(world.stand(x + dx, y + dy, stood[0], *NAV_HALF) is not None
+                                     for dx, dy in ((0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5)))
+
+
+def _floor_arrival(world: Any, scene: Doc, player: Doc | None, at: tuple[float, float], elevation: float,
+                   lift: float | None = None) -> tuple[float, float]:
+    """Where whoever comes back through a door standing ``elevation`` px up on a floor of ``world`` arrives: the first
+    spot 96 px below, above, right, left of it where a floor at that height holds the player's feet and nothing solid is
+    in the way, else the door's own spot with the feet on it. ``lift``: how far (px) the feet are below the player's
+    centre (default: its collider's)."""
+    from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
+
+    box = player_box(player or primary_player_payload(entities(scene)))
+    lift = -box[3] if lift is None else lift
+    grid = build_nav_grid_from_scene_payload(scene)
+    for dx, dy in ((0.0, -96.0), (0.0, 96.0), (96.0, 0.0), (-96.0, 0.0)):
+        x, y = at[0] + dx, at[1] + dy
+        stood = None if world is None else world.stand(x / PX_PER_M, (y - lift) / PX_PER_M, elevation / PX_PER_M, *NAV_HALF)
+        if stood is not None and _clear_for(scene, box, x, y, grid):  # (a floor within a step of the door's counts)
+            return (x, y)
+    return (at[0], at[1] + lift)  # (the click proved the feet can stand on ``at``)
 
 # --- maps -----------------------------------------------------------------------------------
 
