@@ -63,6 +63,7 @@ class _SafePayload(dict):
 class ListenForEvent(Behaviour):
     """Subscribes to Mesh events routed through GameWindow."""
 
+    VISIT_FIELDS = ("_consumed",)
     PARAM_DEFS = {
         "event_type": ParamDef(str, default="", description="Mesh event name to react to"),
         "payload_field": ParamDef(str, default="", description="Optional payload field that must be present"),

@@ -12,6 +12,7 @@ from engine.persistence_io import SAVE_FORMAT_VERSION
 from engine.save_runtime import constants
 from engine.save_runtime.entity_state import (
     apply_entities_ex,
+    conditions_answer,
     saved_entities_context,
     serialize_saved_entities,
 )
@@ -396,6 +397,7 @@ def apply_loaded_payload(
                 snapshot=context["snapshot"],
                 first_seen=context["first_seen"],
                 strict_binding=False,
+                waiting=conditions_answer(scene_controller, "keys") or frozenset(),
                 log=False,  # (the saved room's own apply, once it exists, is the one that speaks)
             )
             applied, missing = result.applied, result.missing

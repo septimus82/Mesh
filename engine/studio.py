@@ -29,6 +29,7 @@ from engine.action_runtime.registry import dispatch_action
 from engine.diagnostics import error as diag_error
 from engine.player_identity import find_player_sprite, is_player_payload, primary_player_payload
 from engine.prefabs import get_prefab_manager, with_prefab
+from engine.scene_entity_gating import runtime_entity_passes_flag_gates
 from engine.scene_lifecycle_controller import leave_room
 from engine.scene_loader import document_key
 from engine.scene_runtime.reload_check import RoomEntryError
@@ -335,6 +336,7 @@ class Studio(InspectorMixin, SoundMixin):
         label = self.project.label(self.project.current)
         try:
             # (editing opens a room that fails validation, empty, so it can be fixed: not the strict entry a game makes)
+            controller.show_gated_objects = True  # (those their condition would leave out are there to edit)
             controller.load_scene(self.project.path(self.project.current), strict=False)
             self.room_error = None
         except RoomEntryError as err:
@@ -342,14 +344,17 @@ class Studio(InspectorMixin, SoundMixin):
             self.room_error = (f"{label} can't be shown ({'; '.join(err.errors[:3])}); your rooms and unsaved changes "
                                "are kept.")
             self._report_room(err, self.room_error)
+        finally:
+            controller.show_gated_objects = False
         set_paused(self.window, True, "studio room shown")
         self.tilesets = self.project.room_tilesets()
         self.sheet = min(self.sheet, max(0, len(self.tilesets) - 1))
         self._fade_overhead()
-        # Objects hidden by their "Show when" flags are still there to edit: show them see-through.
+        # Objects hidden by their "Show when" flags or by a condition are still there to edit: show them see-through.
         for sprite in self.window.scene_controller.all_sprites:
             data = getattr(sprite, "mesh_entity_data", None) or {}
-            if data.get("sprite") and not sprite.visible:
+            if data.get("sprite") and not (sprite.visible and
+                                           runtime_entity_passes_flag_gates(sprite, get_flag=self.window.get_flag)):
                 sprite.visible, sprite.alpha = True, 110
         if recenter:
             self._center_on_room()

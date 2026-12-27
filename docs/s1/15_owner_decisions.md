@@ -19,7 +19,7 @@ The owner approved S1 stabilization at the S1-0 checkpoint. The decisions below 
 | D11 | **Contain** all five duplicate-runtime areas. No large subsystem mergers during S1. |
 | D12 | **A.** `mesh doctor` warns about existing `hp: 1.0` data and offers an opt-in correction; nothing is silently rewritten. Replay golden changes need case-by-case review and evidence. |
 | D13 | **A.** One hands-on Studio GUI acceptance at the S1 exit checkpoint. No visible desktop automation without the owner's explicit permission for that session. |
-| D14 | **A.** Keep the documented load-time entity semantics, warn creators about incorrect usage, and fix the sample content. Add sample walls only if a supported showcase needs them. |
+| D14 | **A.** Keep the documented load-time entity semantics, warn creators about incorrect usage, and fix the sample content. Add sample walls only if a supported showcase needs them. **Replaced on 2026-12-26** (#951, #653): conditions are live everywhere, an object's own and its prefab's. |
 | D15 | **Option A in principle.** See below. |
 
 ## D15: username exposure, what was done and what remains retrievable
