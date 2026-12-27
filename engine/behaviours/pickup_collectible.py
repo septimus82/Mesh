@@ -58,7 +58,7 @@ _LOG = get_logger("engine.behaviours.pickup_collectible")
 )
 class PickupCollectible(Behaviour):
     """Allows the player to pick up an entity via the interact action."""
-
+    VISIT_FIELDS = ("_already_collected",)
     PARAM_DEFS = {
         "collector_tag": ParamDef(str, default="player", description="Sprite tag required to collect"),
         "remove_on_collect": ParamDef(bool, default=True, description="Remove sprite after pickup"),

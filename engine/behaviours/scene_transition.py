@@ -77,6 +77,7 @@ from .utils import merge_entity_data
 class SceneTransition(Behaviour):
     """Allows scenes to change via player interaction or scripted events."""
 
+    VISIT_FIELDS = ("_triggered",)
     PARAM_DEFS = {
         "target_scene": ParamDef(str, default="", description="Path to the JSON scene that should load"),
         "spawn_id": ParamDef(str, default="", description="Optional spawn marker ID"),

@@ -96,6 +96,7 @@ from .utils import flag_names, merge_entity_data
 class SetGameStateOnEvent(Behaviour):
     """Declarative hook that keeps quest/state flags in sync with runtime events."""
 
+    VISIT_FIELDS = ("_consumed",)
     PARAM_DEFS = {
         "event_type": ParamDef(str, default="", description="Mesh event name to react to"),
         "payload_field": ParamDef(str, default="", description="Optional payload key that must exist"),

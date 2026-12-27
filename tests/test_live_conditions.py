@@ -256,6 +256,9 @@ def test_show_when_does_not_make_a_wall_of_one_the_player_stands_in(play: Play) 
     play.flag("shut", frames=3)
     gate = play.by_id("gate")
     assert gate.visible and gate not in solids
+    gate.mesh_behaviours_runtime[0]._active = None  # (its first step, also not a wall until the next look at the player)
+    gate.mesh_behaviours_runtime[0].update(0.05)
+    assert gate not in solids
     play.flag("shown", False)
     play.by_id("hero").center_x = 400
     play.frame(2)
@@ -470,6 +473,93 @@ def test_one_that_goes_before_the_start_reached_it_has_it_when_it_is_back(play: 
     assert play.ids() == ["early", "late"] and play.window.get_counter("by_bus") == 1 and len(queued) == 1
 
 
+def _scene(**config: Any) -> dict[str, Any]:
+    return {"SequencePlayer": {"steps": [{"type": "signal", "event": "began"}], "auto_start": True, **config}}
+
+
+@pytest.mark.parametrize("config, began", [
+    (_scene(), "began"), (_scene(once=False), "began"),
+    ({"Dialogue": {"dialogue_lines": ["I am here."], "auto_start": True}}, "dialogue_line"),
+    ({"Dialogue": {"dialogue_lines": ["I am here."], "auto_start": True, "once": True}}, "dialogue_line"),
+    ({"Timer": {"duration": 0.05, "timer_event": "began"}}, "began")])
+@pytest.mark.parametrize("later", [False, True])
+def test_what_starts_by_itself_starts_once_a_visit(play: Play, config: dict[str, Any], began: str, later: bool) -> None:
+    heard = play.heard(began)
+    play.window.set_flag("gone", later)
+    play.start(thing("one", *config, config=config, forbid_flags=["gone"]))
+    play.flag("gone", False, frames=3)
+    for _ in range(3):
+        if (box := play.window.ui_controller.dialogue_box) is not None:
+            box.close()
+        play.frame(2)
+        for value in (True, False):
+            play.flag("gone", value, frames=3)
+            assert play.ids() == ([] if value else ["one"])
+    assert len(heard) == 1
+    play.enter()
+    play.frame(3)
+    assert len(heard) == 2  # (another visit)
+
+
+def test_what_still_waits_to_start_by_itself_goes_on_waiting(play: Play) -> None:
+    play.start(thing("one", "Dialogue", forbid_flags=["gone"], config={"Dialogue": {
+        "dialogue_lines": ["I am here."], "auto_start": True, "require_flags": ["met"]}}))
+    box = play.window.ui_controller.dialogue_box
+    for value in (True, False):
+        play.flag("gone", value, frames=2)
+    assert not box.is_active()
+    play.flag("met", frames=2)
+    assert box.is_active() and box.get_current_entry()["text"] == "I am here."
+
+
+def _once(event: str) -> dict[str, dict[str, Any]]:
+    return {"ListenForEvent": {"event_type": event, "once": True, "forward_as": "done"},
+            "SetGameStateOnEvent": {"event_type": event, "once": True, "inc_counters": {"done": 1}},
+            "SequencePlayer": {"start_event": event, "steps": [{"type": "signal", "event": "done"}]},
+            "QuestProgressOnEvent": {"event_type": event, "once": True, "quest_id": "q"},
+            "DamageOnTouch": {"target_name": "Hero", "once": True, "damage": 1},
+            "TriggerZone": {"trigger_radius": 90, "trigger_target": "Hero", "on_trigger": "done"},
+            "SceneTransition": {"event_type": event, "once": True, "target_scene": "next.json"},
+            "EncounterCleared": {"enemy_tag": "enemy", "clear_event": "done"},
+            "PickupCollectible": {"remove_on_collect": False}}
+
+
+@pytest.mark.parametrize("name", sorted(_once("ping")))
+def test_a_once_stays_used_up_when_it_is_back(play: Play, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    done: list[Any] = play.heard("done")
+    play.window.event_bus.subscribe("collected", done.append)
+    monkeypatch.setattr(play.window, "request_scene_change", lambda *_a, **_k: done.append("door"))
+    monkeypatch.setattr(play.window, "quest_manager", type("Quests", (), {"request_progress": lambda *_: done.append("quest") or True})())
+    monkeypatch.setattr(play.window, "on_damage", lambda *_a, **_k: done.append("hurt"))
+    play.start(thing("one", name, x=60, config={name: _once("ping")[name]}, forbid_flags=["gone"]))
+
+    def happens() -> int:
+        wolf = play.spawn(foe("pack"))
+        play.frame(2)
+        wolf.remove_from_sprite_lists()
+        play.window.emit_signal("ping")
+        if name == "PickupCollectible":
+            play.by_id("one").mesh_behaviours_runtime[0].on_interact(play.window, play.by_id("hero"))
+        play.frame(3)
+        return len(done) + int(play.window.get_counter("done"))
+
+    assert happens() == 1
+    for value in (True, False):
+        play.flag("gone", value, frames=2)
+    assert play.ids() == ["one"] and happens() == 1
+
+
+def test_a_looted_chest_without_an_id_stays_looted(play: Play) -> None:
+    chest = thing("chest", "RewardChest", config={"RewardChest": {"gold": 5}}, forbid_flags=["gone"])
+    del chest["id"]
+    play.start(chest)
+    for _ in range(3):
+        play.named("chest")[0].mesh_behaviours_runtime[0].on_interact(play.by_id("hero"))
+        for value in (True, False):
+            play.flag("gone", value)
+    assert play.window.get_counter("gold") == 5
+
+
 def test_an_error_in_ones_start_is_logged_and_the_others_come(play: Play, monkeypatch: pytest.MonkeyPatch,
                                                               capsys: pytest.CaptureFixture[str]) -> None:
     from engine.behaviours.listen_for_event import ListenForEvent
@@ -638,6 +728,38 @@ def test_one_without_an_id_is_told_by_its_name_when_no_other_has_it(play: Play) 
     play.flag("hide", False)
     assert [hp_of(s) for s in play.named("Wolf") + play.named("Twin")] == [7, 20, 20]
     assert play.toasts() == ["Game loaded"]
+
+
+def test_one_a_game_made_under_its_name_does_not_give_it_its_state(play: Play) -> None:
+    wolf = {k: v for k, v in foe(forbid_flags=["hide"], name="Wolf").items() if k != "id"}
+    for x in (240, 270, 300, 330):
+        play.window.set_flag("hide", False)
+        play.start(wolf)
+        set_hp(play.named("Wolf")[0], 7)
+        play.flag("hide")
+        play.spawn({k: v for k, v in wolf.items() if k != "forbid_flags"} | {"x": x}, hp=3)
+        play.save()
+        assert play.load()
+        play.flag("hide", False)
+        assert [(s.center_x, hp_of(s)) for s in play.named("Wolf")] == [(200, 7)]
+
+
+def test_the_newer_of_two_records_counts(play: Play) -> None:
+    play.start(foe(forbid_flags=["hide"]))
+    set_hp(play.by_id("wolf"), 7)
+    play.flag("hide")
+    play.save()
+    old = play.unresolved()
+    play.flag("hide", False)
+    set_hp(play.by_id("wolf"), 2)
+    play.window.game_state.flags["hide"] = True
+    data = play.save()  # (as a version without conditions wrote it: there, and the older record carried on)
+    data["saved_entities"]["unresolved"] = old
+    play.slot().write_text(json.dumps(data), encoding="utf-8")
+    assert play.load()
+    play.flag("hide", False)
+    assert hp_of(play.by_id("wolf")) == 2
+    assert play.held() == []
 
 
 def test_a_load_says_nothing_of_one_that_is_gone_in_the_room_it_is_made_in(play: Play, monkeypatch: pytest.MonkeyPatch) -> None:

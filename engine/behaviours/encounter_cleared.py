@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 class EncounterCleared(Behaviour):
     """Watch current-scene enemy count and emit exactly once on the last death."""
 
+    VISIT_FIELDS = ("_fired",)
     PARAM_DEFS = {
         "enemy_tag": ParamDef(str, default="enemy", description="Sprite tag counted as an encounter enemy"),
         "clear_event": ParamDef(str, default="encounter_cleared", description="Event emitted when cleared"),

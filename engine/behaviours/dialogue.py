@@ -172,6 +172,7 @@ class Dialogue(Behaviour):
     # once" conversation any choice that changes something). Each is recorded the moment it happens, a choice before
     # it pays anything.
     FACT_FIELDS = ("played", "spent_choices")
+    VISIT_FIELDS = ("_pending_auto",)
 
     PARAM_DEFS = {
         "start_event": ParamDef(str, default="", description="Mesh event name that auto-starts this dialogue"),

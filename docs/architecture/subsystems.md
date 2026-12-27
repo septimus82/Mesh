@@ -416,7 +416,7 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
   the loader's (`engine.scene_entity_gating`). An object it takes out has really left the room: a new part that holds on
   to room objects needs no check of its own, but must let go in `on_destroy`. A behaviour that hides its object or changes
   its picture by a flag gives the object's own look back there too: the object comes back with new behaviours, which take
-  what they find for its own. One that keeps it out of `solid_sprites` for now says so (`holds_wall`, "Show when").
+  what they find for its own. One that keeps it out of `solid_sprites` for now says so (`holds_wall`, "Show when"). What it has used up in the visit ("once", `auto_start`) it names in `VISIT_FIELDS`.
 - **Two copies of the room (TD4-PS):** `loaded_scene_data` is the scene the game builds and changes: every object
   filled in from its prefab, defaults added. `get_authored_scene_payload()` is the room as its file has it, plus the
   edits of the room tools, and is what a room save writes; after loading a save it is still the room, not the save.

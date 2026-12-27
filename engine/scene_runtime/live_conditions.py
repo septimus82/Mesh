@@ -124,15 +124,17 @@ class LiveConditions:
         return frozenset(self._waiting())
 
     def take(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Keep the records among ``entries`` that belong to those that are gone; the rest."""
-        waiting = self._waiting()
+        """Keep the records among ``entries`` that belong to those that are gone; the rest. Of two of one object the newer
+        counts (the load's own say when they were seen; an older one was carried through a version without conditions)."""
+        waiting, room = self._waiting(), str(self.controller.room_path or "")
         rest = []
-        for entry in entries:
+        for entry in sorted(entries, key=lambda e: (e.get("reason") != REASON, not e.get("first_seen"))):
             g = waiting.get(entity_state.identity(entry["record"]))
-            if g is not None and entity_state.same_room(str(entry.get("scene_path") or ""), str(self.controller.room_path or "")):
-                g.record = entry["record"]
-            else:
+            if (g is None or not entity_state.same_room(str(entry.get("scene_path") or ""), room)
+                    or g.record is not None and entry.get("reason") != REASON):
                 rest.append(entry)
+            elif g.record is None:
+                g.record = entry["record"]
         return rest
 
     # -----------------------------------------------------------------------------------------------------------------
@@ -173,7 +175,12 @@ class LiveConditions:
             controller.entities.enqueue_spawn(g.sprite, layer_name=g.layer, is_solid=False)
             controller.entities.apply_pending_ops(controller, stage="condition")
         else:
+            had = {b.mesh_behaviour_index: b for b in g.sprite.mesh_behaviours_runtime}
             controller.add_sprite_to_layer(g.sprite, g.layer)  # (its behaviours anew)
+            for behaviour in g.sprite.mesh_behaviours_runtime:
+                before_it = had.get(behaviour.mesh_behaviour_index)
+                if type(before_it) is type(behaviour) and hasattr(behaviour, "take_over"):
+                    behaviour.take_over(before_it)
         if g.record is not None:
             entity_state.apply_entity_state(g.sprite, entity_state.SavedEntityState.from_dict(g.record))
         g.here, g.record = True, None

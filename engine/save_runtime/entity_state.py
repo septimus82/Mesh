@@ -866,6 +866,9 @@ def apply_entities_ex(
         where = positions.get(sprite_id)  # (an id the save's snapshot doesn't have was added since: nothing to contradict)
         return where is None or any(_near(item[1].x, item[1].y, px, py) for px, py in where)
 
+    # Without an id, gone as the save was made: a living one's record under the same name is another's, one the game made.
+    away = {key for entry in carried or [] if entry.get("reason") == "condition"
+            for key in [identity(entry["record"])] if key[0] == KEYING_NAME}
     claimed: set[int] = set()
     by_id: dict[str, list[Any]] = {}
     by_name: dict[str, list[Any]] = {}
@@ -901,7 +904,7 @@ def apply_entities_ex(
                                              check=snapshot_check if legacy else None)
         claimed.update(id(s) for s in group_sprites)  # these sprites had their record(s) in this load
         for item in absent:
-            if (space, key) in waiting:
+            if (space, key) in waiting and (space, key) not in away:
                 result.unresolved = merge_unresolved(result.unresolved, [unresolved_entry(item[0], "condition", room, first_seen)])
                 continue
             result.missing += 1
