@@ -1080,8 +1080,10 @@ class Studio(InspectorMixin, SoundMixin):
         names = ops.entity_behaviours(entity)
         hunts = any(name in (*names, adding) and (configs.get(name) or {}).get("target_tag", "player") == "player"
                     for name in ENEMY_BEHAVIOURS)  # (also in a project whose player hits something else: the tag stays)
-        aim = [name for name in (*names, adding) if on is not False and not is_player_payload(entity) and (hunts or (on and adding)) and name in OWN_ATTACKS
-               and (configs.get(name) or {}).get("target_tag", "enemy") == "enemy"]
+        # (The tag stays, on is None: only for an attack or a hunter being added; an aim that is not the default "enemy" is never changed.)
+        wants = on if on is not None else (adding in (*OWN_ATTACKS, *ENEMY_BEHAVIOURS) and hunts)
+        aim = [name for name in (*names, adding) if wants and not is_player_payload(entity) and (hunts or adding)
+               and name in OWN_ATTACKS and (configs.get(name) or {}).get("target_tag", "enemy") == "enemy"]
         start = {} if is_player_payload(entity) else START_VALUES.get(adding or "", {})
         start = {key: value for key, value in start.items() if key not in (configs.get(adding or "") or {})}
         if aim and adding is None:

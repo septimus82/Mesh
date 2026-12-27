@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import MethodType, SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -51,3 +52,28 @@ def test_an_attack_on_a_person_who_hunts_nobody_still_aims_at_enemies(tmp_path: 
     studio.add_behaviour("Combat")
     config = ops.find_entity(project.scene(), goblin)["behaviour_config"]["Combat"]
     assert config.get("target_tag", "enemy") == "enemy"
+
+
+def _aim(project: Project, goblin: str) -> str | None:
+    config: dict[str, Any] = ops.find_entity(project.scene(), goblin)["behaviour_config"]["Combat"]
+    target: str | None = config.get("target_tag")
+    return target
+
+
+def test_an_aim_chosen_elsewhere_survives_every_behaviour_added_later(tmp_path: Path) -> None:
+    studio, project, goblin = _studio(tmp_path)
+    for name in ("EnemyAI", "Combat"):
+        studio.add_behaviour(name)
+    project.edit_scene(lambda s: ops.set_behaviour_param(s, goblin, "Combat", "target_tag", "npc"))
+    for name in ("DropTable", "Animator", "RangedEnemyAI", "AutoAttack"):  # (unrelated ones, then a hunter and an attack)
+        studio.add_behaviour(name)
+        assert _aim(project, goblin) == "npc", name
+
+
+def test_an_unrelated_behaviour_added_to_a_hunter_leaves_its_default_aim_alone(tmp_path: Path) -> None:
+    studio, project, goblin = _studio(tmp_path)
+    studio.add_behaviour("Combat")
+    studio.add_behaviour("EnemyAI")
+    project.edit_scene(lambda s: ops.set_behaviour_param(s, goblin, "Combat", "target_tag", "enemy"))  # (chosen: hits enemies)
+    studio.add_behaviour("DropTable")
+    assert _aim(project, goblin) == "enemy"
