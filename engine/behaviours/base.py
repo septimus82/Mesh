@@ -170,6 +170,10 @@ class Behaviour:
     # Attributes that record what already happened to this object (a door's "unlocked"), kept per room and object in
     # room memory: see ``record_fact`` and ``apply_facts``. Empty: none.
     FACT_FIELDS: tuple[str, ...] = ()
+    # Attributes that say what it has used up in this visit of the room ("once", auto_start): an object that its condition
+    # takes away and brings back keeps them (``take_over``).
+    VISIT_FIELDS: tuple[str, ...] = ()
+    _mesh_recorded: Mapping[str, Any] = {}  # the facts recorded or taken over in this visit
     _mesh_fact_key: tuple[str, str, Any] | None = None  # (room, entity id, game session): set by the factory
 
     def __init__(self, entity: "Sprite", window: BehaviourWindow, **config: Any) -> None:
@@ -386,6 +390,16 @@ class Behaviour:
             raise ValueError(f"{type(self).__name__}: {name!r} is not one of its FACT_FIELDS {self.FACT_FIELDS!r}")
         room_memory.record_fact(self, name, value)
         setattr(self, name, value)
+        self._mesh_recorded = {**self._mesh_recorded, name: value}
+
+    def take_over(self, before: "Behaviour") -> None:
+        """Its object is back in the room, in the same visit (engine.scene_runtime.live_conditions): what the behaviour it
+        had ``before`` had used up stays so."""
+        for name in self.VISIT_FIELDS:
+            setattr(self, name, getattr(before, name))
+        if self._mesh_fact_key is None and before._mesh_recorded:  # (room memory gave the others theirs)
+            self.apply_facts(before._mesh_recorded)
+            self._mesh_recorded = before._mesh_recorded
 
 
 _PARAM_SENTINEL = object()

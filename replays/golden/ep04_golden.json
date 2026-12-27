@@ -1,12 +1,12 @@
 {
   "counts": {
-    "event_count": 49,
+    "event_count": 45,
     "snapshot_count": 25,
     "world_digest_count": 25
   },
-  "expected_event_digest": "483a49604bcbb40a34d06f9f1902a0a50073ea5e5e2f6d9e1164025feddc27df",
-  "expected_final_state_digest": "84e0ba15bca09b9a2e98f626ed0064bc65b2e235f2492b5c4c02c05e7a61f818",
-  "expected_world_digest": "aa08537bb0ecf5af0982064a3dabe6dea40299dda4db8d128a38b8ede87a534d",
+  "expected_event_digest": "d2a8967970edeed4819d691771f853d43f811286c67f14e251c71bb734b9f8fe",
+  "expected_final_state_digest": "e5b7d21735c6c129414e8d59adaa8f1c1d93084f2f5d48c8299937129be6a7de",
+  "expected_world_digest": "7a10fcc4d368ff9494a0139d3bf75077e8209d42b50dd0fb069f8d77b77bf328",
   "id": "ep04",
   "run_determinism": {
     "digests_match": true,
@@ -21,19 +21,19 @@
       "action_list_started"
     ],
     "events_last": [
-      "ep04_complete",
-      "action_list_started",
-      "action_list_completed"
+      "action_list_completed",
+      "projectile_fired",
+      "combat_attack"
     ],
     "world_digests_first": [
-      "d8b51f0d0746aa8a10c6ccd381002ed49ba022043207bdea80008725dd2c2b71",
-      "e8862571262430879fa36be2f36d0a80f1599ea3ca1a9d7ee2ac4b617904d461",
-      "ef4b2fee4ecef2d83b02ba8523798ddaae7f4e346679e2ec52fbc1ba3b8374e1"
+      "31eb414748116cd756732b6062629c18a624faa559974df5026ae504ccc5f194",
+      "bf611671436d877c4e1801d837b5beac0174ff7b102118e2357dd5cfe0dac21e",
+      "f34416832d0da79cd85fb1e697392eaf519ecf7c03e6ef889917a771c961c311"
     ],
     "world_digests_last": [
-      "7515cd12b7c6a0109493cc06ec8c97228c49061a6e2a0e19c006e3f8fa371a28",
-      "fd7a881e60b2db88e011a333e53409599211f6c4b44f97b28e386f661f99defb",
-      "350526358f1f7c2430afb595b3d954df1e9cbbbfad1df25840e05b36e35a6b3f"
+      "7e60aa7cbab85677f7e5e68a5c71f65de0a3f1e12e50a1801f2d3fd285846363",
+      "eb88fc80996168d9599dd64d83fd9e7dfccf0b14f24948f609b8bec8cf693520",
+      "816d9de42d0f004a2abebf5987ec44ced2384f2c72d982bb5bcf89fcc95edf2f"
     ]
   },
   "scene": "scenes/episode_04_ep04.json",

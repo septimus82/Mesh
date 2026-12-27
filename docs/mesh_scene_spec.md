@@ -582,14 +582,30 @@ Each entry in `entities` describes a sprite. The loader clones `DEFAULT_ENTITY` 
 | `trigger_radius` | number\|null | no | `null` | `TriggerZone` helper value. |
 | `trigger_target` | string\|null | no | `null` | `TriggerZone` target name. |
 | `on_trigger` | string\|null | no | `null` | Event label for `TriggerZone`. |
-| `require_flags` | array | no | `[]` | Load-time gate: entity spawns only if all required flags are true (player is never filtered). |
-| `forbid_flags` | array | no | `[]` | Load-time gate: entity spawns only if all forbidden flags are false (player is never filtered). |
+| `require_flags` | array | no | `[]` | A condition: the entity is in the room only while all of these flags are set (see _Entity Flag Gating_). |
+| `forbid_flags` | array | no | `[]` | A condition: the entity is in the room only while none of these flags is set. |
 
 ### Entity Flag Gating
 
-- Entities can be conditionally omitted at load time via `require_flags` and/or `forbid_flags`.
-- The gate uses `GameWindow.get_flag(name, default=False)`.
-- Safety: player entities are always created even if the authored payload incorrectly gates them.
+- An entity with `require_flags` and/or `forbid_flags` is in the room only while the flags allow, also while playing: when
+  a flag changes it is gone, or there, in the next frame. Gone means gone: no picture, wall, shadow, behaviour, light or
+  sound, and nothing finds it.
+- A prefab's condition counts for every entity placed from it, written beside its `entity` or inside it (inside counts
+  first). An entity's own list replaces the prefab's, each of the two by itself; an empty list lifts it.
+- Going is not dying: no `died`, no drops, no quest step. In the same visit it comes back as it went, its health and place
+  included; once the room is left, it is as authored. One that was defeated or collected stays away. Hidden by "Show when"
+  or with another picture as it went: "Show when", `PictureByFlags` and `TimeOfDayGate` look at the flags or the hour anew.
+- What it has used up stays used up when it is back in the same visit: a "once", and an `auto_start` that has started.
+- A save made while it is gone knows it by its `id`, or by its name if no other entity without an id has that name. Give
+  each its own `id`.
+- One that is talking goes when the talk is over. A solid one that appears on the player becomes a wall once they step off.
+- What a change sets off (an object that appears and sets a flag) is seen one frame later.
+- One that appears later does what it does as a room starts (`auto_start`, a listener for `scene_loaded`) then, once.
+- Once another room is on its way (a door, a load, New Game, a respawn; also while the screen fades out), nothing comes or
+  goes in the old one any more.
+- Player entities are always there. An entity a game creates itself (`create_sprite`) is there until the game removes it; the
+  player can use it only while its flags allow.
+- `ConditionalActivator` (Studio's "Show when") is another thing: it hides an entity that stays in the room.
 
 ```json
 {

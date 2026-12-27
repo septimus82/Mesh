@@ -105,6 +105,11 @@ class TimeOfDayGate(Behaviour):
         if (not self._active) and self._close_event:
             self._emit(self._close_event)
 
+    def on_destroy(self) -> None:
+        """Hidden by it: seen again, for the behaviours an object that comes back is given anew."""
+        if self._affect_visibility and not self._active:
+            self.entity.visible = True
+
     # ------------------------------------------------------------------
     def update(self, delta_time: float) -> None:  # noqa: ARG002
         t = self._get_time_of_day_hours()

@@ -72,6 +72,7 @@ def touches(window: BehaviourWindow, entity: Sprite, other: Sprite) -> bool:
 class DamageOnTouch(Behaviour):
     """Generic contact-damage behaviour."""
 
+    VISIT_FIELDS = ("_already_triggered",)
     PARAM_DEFS = {
         "target_name": ParamDef(str, default="player", description=_NAME_DOC),
         "damage": ParamDef(float, default=1.0, description="Damage value applied on contact"),

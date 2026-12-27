@@ -2337,10 +2337,6 @@
     "metadata": {
       "author": "episode_05_ep05"
     },
-    "require_flags": [
-      "ep05.night_gate_open",
-      "ep05.vendor.spoken"
-    ],
     "tags": [
       "episode_05",
       "npc",

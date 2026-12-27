@@ -1,5 +1,5 @@
 """D3A (#422): "why can't the player use this door?" over MCP in a real Mesh Studio play-test (tooling/
-d3a_interaction_scenario.py): a door kept out by its flag, the flag set by talking, the room loaded again, then
+d3a_interaction_scenario.py): a door kept out by its flag, the flag set by talking, the door there at once, then
 too far, another object chosen instead, and available, which pressing interact then confirms. Silent. GL-gated:
 MESH_GL_SMOKE=1.
 """
@@ -63,11 +63,11 @@ def test_a_dialogue_choice_waits_for_its_flag(run: dict) -> None:
     assert after["where"]["conditions_met"] is True and after["where"]["unmet"] == []
 
 
-def test_after_talking_the_flag_is_met_but_the_room_loaded_first(run: dict) -> None:
+def test_after_talking_the_flag_is_met_and_the_door_is_there_in_the_same_visit(run: dict) -> None:
     assert run["3_talk"]["said"][-1].startswith("Thank you!")
-    out = run["3_key_not_reloaded"]
-    assert _code(out) == "in_room" and out["flags"] == {"has_key": True}
-    assert [c["code"] for c in out["possible_causes"]] == ["loaded_before_flags_were_met"]
+    out = run["3_key_same_visit"]
+    assert next(c for c in out["observed"] if c["code"] == "in_room")["ok"] is True and out["flags"] == {"has_key": True}
+    assert _code(out) == "distance" and out["possible_causes"] == []  # (only too far from where the Guide stands)
 
 
 def test_back_in_the_room_too_far_then_another_chosen_then_available(run: dict) -> None:

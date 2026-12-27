@@ -28,7 +28,7 @@ refusals as the D1 tools.
 
 | `code` | Fails when |
 | --- | --- |
-| `in_room` | It isn't in the running room. The reason is reported from facts: no such object in the project; it's in another room; it was collected or defeated earlier (room memory); or its `require_flags` / `forbid_flags` kept it out when the room loaded. If its flags are met now, the cause given is a *possible* one: the room loaded before they were met, and a room doesn't add an object later. |
+| `in_room` | It isn't in the running room. The reason is reported from facts: no such object in the project; it's in another room; it was collected or defeated earlier (room memory); or its `require_flags` / `forbid_flags` (or its prefab's) keep it out. If its flags are met now, the cause given is a *possible* one: the game hasn't moved on since (it is paused), or it was removed while playing. |
 | `flag_gate` | Its own `require_flags` / `forbid_flags` aren't met (`scene_entity_gating`, checked again on use). |
 | `shown` | It is hidden. "Show when" (`ConditionalActivator`) is explained flag by flag. |
 | `behaviours` | No behaviour takes the interaction now. `SceneTransition` is explained rule by rule: `interact_allowed`, `has_target`, `not_used_up`, `flags`. `Dialogue` is too: `conversation_open`, `has_lines`, `flags`, `not_used_up`. Any other behaviour is `not_analysed`. |
@@ -61,7 +61,7 @@ project sets it:
  "available": false,
  "blocking": {
   "code": "in_room",
-  "message": "It isn't in the running room: its flags keep it out (a room leaves out objects whose flags aren't met when it loads)."
+  "message": "It isn't in the running room: its flags keep it out (it is there as soon as they are met)."
  },
  "entity_id": "cellar_door",
  "flag_sources": {
@@ -100,7 +100,7 @@ project sets it:
      "has_key": false
     }
    },
-   "message": "It isn't in the running room: its flags keep it out (a room leaves out objects whose flags aren't met when it loads).",
+   "message": "It isn't in the running room: its flags keep it out (it is there as soon as they are met).",
    "ok": false
   }
  ],
@@ -171,31 +171,24 @@ project sets it:
 }
 ```
 
-**After agreeing,** `has_key` is set, but the door is still not in the room. Why is given as a *possible* cause: the
-room loaded before the flag was set.
+**After agreeing,** `has_key` is set and the door is in the room at once. It is only too far from where the Guide stands.
 
-`debug_interaction {"entity_id": "cellar_door"}` (excerpt: `available`, `blocking`, `flags`, `possible_causes`)
+`debug_interaction {"entity_id": "cellar_door"}` (excerpt: `available`, `blocking`, `flags`)
 
 ```json
 {
  "available": false,
  "blocking": {
-  "code": "in_room",
-  "message": "It isn't in the running room, though its flags are met now."
+  "code": "distance",
+  "message": "The player is too far: 287 px away, and it can be used within 72 px."
  },
  "flags": {
   "has_key": true
- },
- "possible_causes": [
-  {
-   "code": "loaded_before_flags_were_met",
-   "message": "The room may have loaded before its flags were met: a room leaves an object out when it loads, and doesn't add it later. It would appear when the room is next loaded."
-  }
- ]
+ }
 }
 ```
 
-**Back in the room after a trip to the Cellar,** the door is there. From far away it is too far:
+**Back in the room after a trip to the Cellar,** the door is still there. From far away it is too far:
 
 `debug_interaction {"entity_id": "cellar_door"}` (excerpt: `available`, `blocking` and the `distance` condition)
 

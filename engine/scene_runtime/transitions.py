@@ -60,6 +60,13 @@ def fade_target(controller: Any) -> list[Any] | None:
     return target if target is not None and getattr(overlay, "is_fading_out", False) else None
 
 
+def change_coming(controller: Any) -> bool:
+    """A room load has been asked for and hasn't run yet (queued for the next frame, or behind a fade-out): a door, a
+    load, New Game, a respawn."""
+    return bool(getattr(controller, "_pending_scene_path", None) or getattr(controller, "_pending_scene_change", None)
+                or fade_target(controller) is not None)
+
+
 def mark_new_game_fade(controller: Any) -> None:
     """A New Game's fade-out is running (called by ``scene_flow.request_start_scene`` right after it asked for the start
     room): remember which fade, so that only this fade holds the event queue (S12-D2). Nothing is marked when the change
