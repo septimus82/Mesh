@@ -17,6 +17,7 @@ import sys
 import threading
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 BLOCKED, HIDDEN, REPORT, START = sys.argv[1], sys.argv[2], Path(sys.argv[3]), sys.argv[4]
 report: dict[str, Any] = {"ready": False, "boxes": [], "windows": 0}
@@ -83,15 +84,16 @@ for name in ("arcade", BLOCKED):  # (arcade is not to be had either way: it need
 for name in [m for m in sys.modules if m.partition(".")[0] == "arcade"]:
     del sys.modules[name]
 
-os.environ.pop("MESH_AUTOMATION", None)  # (no_activate marks the process: a person's start is what is tried here)
 note(ready=True)
-try:
-    if START == "play":
-        sys.argv = ["mesh", "play"]
-        runpy.run_module("mesh_cli", run_name="__main__")
-    else:
-        sys.path.insert(0, str(Path(START).parent))
-        sys.argv = [START]
-        runpy.run_path(START, run_name="__main__")
-finally:
-    note(engine=getattr(sys.modules.get("engine"), "__file__", None))
+with patch.dict(os.environ):
+    os.environ.pop("MESH_AUTOMATION", None)  # (no_activate marks the process: a person's start is what is tried here)
+    try:
+        if START == "play":
+            sys.argv = ["mesh", "play"]
+            runpy.run_module("mesh_cli", run_name="__main__")
+        else:
+            sys.path.insert(0, str(Path(START).parent))
+            sys.argv = [START]
+            runpy.run_path(START, run_name="__main__")
+    finally:
+        note(engine=getattr(sys.modules.get("engine"), "__file__", None))

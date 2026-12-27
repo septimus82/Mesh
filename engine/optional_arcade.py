@@ -72,7 +72,7 @@ except Exception as exc:  # noqa: BLE001  # REASON: arcade import failures shoul
     HAS_ARCADE = False
     ARCADE_PROBLEM = f"{type(exc).__name__}: {exc}"
 
-if HAS_ARCADE:
+if HAS_ARCADE and not ARCADE_PROBLEM:
     import pyglet
 
     apply_pyglet_dpi_scaling(pyglet)  # (a native-pixels game: arcade's import has just set "stretch"; no window yet)

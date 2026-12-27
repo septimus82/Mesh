@@ -75,10 +75,8 @@ def test_a_game_that_cant_load_arcade_says_so_and_exits_1(games: dict[str, Path]
     if WINDOWED:
         [[title, said]] = facts["boxes"]
         assert title == "Mesh" and "The game will now close." in said
-    missing = f"ModuleNotFoundError: No module named '{blocked}'"
-    # (mesh play without pyglet stops at pyglet itself: the CLI has its own stand-in for arcade)
-    assert (f"The game couldn't start: {missing}" if (way, blocked) == ("mesh play", "pyglet") else
-            f"The game couldn't start: arcade, which draws it, can't be loaded ({missing})") in said
+    assert ("The game couldn't start: arcade, which draws it, can't be loaded "
+            f"(ModuleNotFoundError: No module named '{blocked}')") in said
 
 
 def test_with_a_console_it_is_a_line_and_status_1_never_a_box(games: dict[str, Path], tmp_path: Path) -> None:
