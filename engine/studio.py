@@ -1078,8 +1078,9 @@ class Studio(InspectorMixin, SoundMixin):
         hit the attacker itself. Nothing else it does changes. ``on`` None: only the behaviour added, the tag stays."""
         target, casts, configs = entity["id"], ops.casts_shadow(with_prefab(entity), self.project.scene()), entity.get("behaviour_config") or {}
         names = ops.entity_behaviours(entity)
-        hunts = any(name in names and (configs.get(name) or {}).get("target_tag", "player") == "player" for name in ENEMY_BEHAVIOURS)
-        aim = [name for name in (*names, adding) if on and (hunts or adding) and name in OWN_ATTACKS
+        hunts = any(name in (*names, adding) and (configs.get(name) or {}).get("target_tag", "player") == "player"
+                    for name in ENEMY_BEHAVIOURS)  # (also in a project whose player hits something else: the tag stays)
+        aim = [name for name in (*names, adding) if on is not False and not is_player_payload(entity) and (hunts or (on and adding)) and name in OWN_ATTACKS
                and (configs.get(name) or {}).get("target_tag", "enemy") == "enemy"]
         start = {} if is_player_payload(entity) else START_VALUES.get(adding or "", {})
         start = {key: value for key, value in start.items() if key not in (configs.get(adding or "") or {})}
