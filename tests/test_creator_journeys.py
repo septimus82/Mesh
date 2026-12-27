@@ -21,6 +21,7 @@ tests/test_quest_rewards_pay.py, tests/test_quests_follow_project_switch_real_wi
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shutil
 from collections.abc import Iterator
@@ -217,11 +218,26 @@ def test_a_quest_over_three_rooms_is_taken_done_and_paid_once(desk: Path) -> Non
 
 
 # ------------------------------------------------------------ 3. saved half done, another project, and back to it
+@contextlib.contextmanager
+def _nothing_saved_in_mesh() -> Iterator[None]:
+    """Mesh's own window makes a ``saves`` folder in Mesh's as it starts: nothing gets into it, and one that wasn't there
+    goes again (``rmdir`` takes an empty one only)."""
+    folder = REPO / "saves"
+    before = sorted(folder.iterdir()) if folder.is_dir() else None
+    try:
+        yield
+    finally:
+        if before is None and folder.is_dir():
+            folder.rmdir()
+    assert before is None or sorted(folder.iterdir()) == before
+
+
 def test_a_half_done_quest_goes_on_after_another_project_was_played(desk: Path) -> None:
     """Three times Mesh's own window: its game with thirty running quests of its own is there first, then the project
     chosen in the project browser. Both projects have the same rooms, people, quest id and items."""
     lamp, bell = _adventure(desk, "lamp"), _adventure(desk, "bell", "The Bell Key", 40)
-    first, second, back = (_child(f"mesh:{part}", REPO, desk, cwd=str(REPO)) for part in ("first", "second", "back"))
+    with _nothing_saved_in_mesh():
+        first, second, back = (_child(f"mesh:{part}", REPO, desk, cwd=str(REPO)) for part in ("first", "second", "back"))
     _begins(first)
     _catches_the_thief(first)
     assert "Game saved" in first["saved_says"] and first["quit"]["closed"]
