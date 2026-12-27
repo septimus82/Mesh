@@ -124,6 +124,6 @@ def test_project_ops_re_exports_every_name_the_base_defines_as_the_same_object()
     defined |= {target.id for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
                 for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
                 if isinstance(target, ast.Name)}
-    assert len(defined) == 39  # (+ world_rooms, start_room, thin_player, their two constants, new_room_player and room_player)
+    assert len(defined) == 38  # (+ world_rooms, start_room, thin_player, their two constants and room_player)
     assert [name for name in sorted(defined)
             if getattr(project_ops, name, None) is not getattr(project_ops_base, name)] == []

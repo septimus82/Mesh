@@ -273,7 +273,7 @@ def project_player(root: Path) -> Dict[str, Any] | None:
     or no player in it, or a world that can't be read (the caller keeps its own). Read from the files, importing nothing
     heavy: a plan's look-ahead may not start a subprocess."""
     from engine.config import load_config_json  # noqa: PLC0415
-    from engine.project_ops_base import new_room_player  # noqa: PLC0415  (the one rule, shared with Studio; loads no arcade)
+    from engine.project_ops_base import entities, room_player, start_room, world_rooms  # noqa: PLC0415  (the one rule, shared with Studio; loads no arcade)
 
     world_file = load_config_json(str(root / "config.json")).get("world_file")
     if not isinstance(world_file, str):
@@ -285,7 +285,7 @@ def project_player(root: Path) -> Dict[str, Any] | None:
             path = world["scenes"][key].get("path")
             return dict(json.loads((root / str(path)).read_text(encoding="utf-8"))) if path else {}
 
-        entity = new_room_player(world, read_room)
+        entity = room_player(primary_player_payload(entities(read_room(start_room(world) or world_rooms(world)[0][0]))))
     except (OSError, ValueError, AttributeError, TypeError, KeyError, IndexError):  # (a damaged file: the template's player stays)
         return None
     return None if entity is None else dict(json.loads(json.dumps(entity)))

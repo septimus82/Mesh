@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any, Callable, Collection, Iterator
 
 from engine import project_context
-from engine.player_identity import primary_player_payload
 from engine.scene_loader import SceneLoader, copy_json
 
 Doc = dict[str, Any]
@@ -343,15 +342,6 @@ def thin_player(entity: Doc, shared: Doc | None = None) -> Doc:
         out.pop("elevation")
     out["prefab_id"] = PLAYER_PREFAB
     return out
-
-
-def new_room_player(world: Doc, read_room: Callable[[str], Doc]) -> Doc | None:
-    """What a new room of the project gets so you can walk around in it (Studio's ``Project.player_template``, and the
-    scene templates of ``mesh new-scene``, the AI tools and the wizard): the start room's player, as a reference to the
-    shared player where it is one, else a copy. None: that room has no player. ``read_room(key)`` gives a room as
-    stored. A world with no room raises IndexError, and a world or room of a wrong shape its own error: the caller
-    decides what a damaged project gets."""
-    return room_player(primary_player_payload(entities(read_room(start_room(world) or world_rooms(world)[0][0]))))
 
 
 def room_player(entity: Doc | None) -> Doc | None:

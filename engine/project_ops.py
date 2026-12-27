@@ -58,7 +58,6 @@ from engine.project_ops_base import find_entity as find_entity
 from engine.project_ops_base import in_project as in_project
 from engine.project_ops_base import in_room as in_room
 from engine.project_ops_base import make_entity_id as make_entity_id
-from engine.project_ops_base import new_room_player as new_room_player
 from engine.project_ops_base import retired_ids as retired_ids
 from engine.project_ops_base import room_player as room_player
 from engine.project_ops_base import scene_errors as scene_errors
