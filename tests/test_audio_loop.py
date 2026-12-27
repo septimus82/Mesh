@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import io
 import wave
 import weakref
 from pathlib import Path
@@ -75,7 +76,8 @@ def silent(monkeypatch: pytest.MonkeyPatch) -> Any:
 @pytest.mark.parametrize("ask", [1024, 4410, 32768])
 def test_the_join_holds_every_sample_and_nothing_else(tmp_path: Path, frames: int, ask: int) -> None:
     path, pcm = _wav(tmp_path / "t.wav", frames)
-    source = LoopingSource(WaveSource(path), True)
+    # (read from memory: a file of one frame is taken back to its start 196,000 times below, each a call to the disk)
+    source = LoopingSource(WaveSource(path, file=io.BytesIO(Path(path).read_bytes())), True)
     buffer = SourcePrecisionBuffer(source)  # as every driver reads a source
     got = b"".join(bytes(buffer.get_audio_data(ask).data) for _ in range(12))
     assert len(got) == 12 * ask and got == (pcm * (len(got) // len(pcm) + 1))[: len(got)]
