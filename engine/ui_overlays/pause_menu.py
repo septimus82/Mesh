@@ -11,7 +11,7 @@ from engine.input_runtime.bindings import FIXED_ACTIONS, PLAYER_ACTIONS
 from engine.logging_tools import get_logger
 from engine.window_pause import set_paused
 
-from ..text_draw import TextCache, draw_text_cached, get_text_scale
+from ..text_draw import _DEFAULT_FONT_NAME, TextCache, draw_text_cached, get_text_scale
 from ..ui_element import _draw_rectangle_filled, _draw_tb_rectangle_outline, ask_about_unsaved_edits
 from ..ui_theme import UiStyle
 from . import game_theme
@@ -419,6 +419,7 @@ class PauseMenu(SettingsMenu):
         width, height = self._window_size()
         style = self._style()
         scale = get_text_scale() * (style.font_size / 20.0 if "font_size" in style.explicit else 1.0)  # (as it is drawn)
+        font = style.font or _DEFAULT_FONT_NAME
         panel_width, panel_height = min(600.0, width - 32.0), min(640.0, height - 24.0)
         panel_bounds = Rect((width - panel_width) / 2.0, (height - panel_height) / 2.0, panel_width, panel_height)
         inner = panel_bounds.inset(self._padding(18.0, panel_bounds))
@@ -439,15 +440,17 @@ class PauseMenu(SettingsMenu):
         for index, words, rect, selected in self._controls_scroll.visible_rows:
             action, _words, keys = self._controls[index]
             keys = "press a key" if action == self._waiting_for else keys
+            needs = game_theme.measure(self.window, f"{words}   {keys}", font, 16 * scale)[0]
+            size = min(16, max(8, int(16 * (rect.width - 28.0) / max(1.0, needs))))  # (a wide font at a big Text Size)
             for text, x, anchor in ((words, rect.left + 14.0, "left"), (keys, rect.right - 14.0, "right")):
                 if text:
                     instructions.append(DrawInstruction("text", {
-                        "text": text, "x": x, "y": rect.center_y, "font_size": 16, "anchor_x": anchor, "anchor_y": "center",
+                        "text": text, "x": x, "y": rect.center_y, "font_size": size, "anchor_x": anchor, "anchor_y": "center",
                         "color_token": "gray" if action in FIXED_ACTIONS else "white", "selected": selected}))
             hit_targets.append(PauseHitTarget(f"pause.controls.{action}", rect, index, self._controls_scroll))
         note = self._controls_note or "Enter/A: Change a key   Esc/B: Back"
-        size = 14
-        while len(lines := textwrap.wrap(note, int(inner.width / (size * scale * 0.62)) or 1)) > 2 and size > 8:
+        size, letter = 14, game_theme.measure(self.window, note, font, 14 * scale)[0] * 1.05 / 14 / len(note)
+        while len(lines := textwrap.wrap(note, int(inner.width / (size * letter)) or 1)) > 2 and size > 8:
             size -= 1  # (a big Text Size in a small window: the whole note, in smaller letters)
         for n, text in enumerate(lines[:2]):
             bounds = Rect(inner.x, inner.y + (1 - n) * line, inner.width, line)

@@ -352,8 +352,9 @@ def test_a_menu_hidden_while_it_waits_is_an_ordinary_menu_the_next_time(window: 
 
 @pytest.mark.parametrize("size", [(1280, 720), (640, 360)])
 @pytest.mark.parametrize("text_size", [1.0, 1.5, 2.0])
+@pytest.mark.parametrize("font", [("calibri", "arial"), ("verdana", "dejavu sans")])  # (the default one, and a wide one)
 def test_everything_stays_inside_the_panel(window: Any, monkeypatch: pytest.MonkeyPatch, size: tuple[int, int],
-                                           text_size: float) -> None:
+                                           text_size: float, font: tuple[str, ...]) -> None:
     """The texts as the font draws them: inside the panel, the two of a row apart, no line on another, and the chosen
     row always among those shown."""
     from engine.text_draw import set_text_scale
@@ -362,6 +363,7 @@ def test_everything_stays_inside_the_panel(window: Any, monkeypatch: pytest.Monk
     _change(window, "Attack", KEY.E)
     note = menu._controls_note = "Next in reach is now Left Shift. Walk right is now Right. Not saved: only until you close the game."
     monkeypatch.setattr(menu, "_window_size", lambda: size)
+    monkeypatch.setattr("engine.ui_overlays.pause_menu._DEFAULT_FONT_NAME", font)
     set_text_scale(text_size)
     try:
         for index in range(len(menu._controls)):
@@ -374,7 +376,7 @@ def test_everything_stays_inside_the_panel(window: Any, monkeypatch: pytest.Monk
             boxes = []
             for text in (i.payload for i in layout.instructions if i.kind == "text"):
                 drawn = optional_arcade.arcade.Text(text["text"], text["x"], text["y"], font_size=text["font_size"] * text_size,
-                                                    font_name=("calibri", "arial"), anchor_x=text["anchor_x"],
+                                                    font_name=font, anchor_x=text["anchor_x"],
                                                     anchor_y=text["anchor_y"])
                 boxes.append((drawn.left, drawn.right, text["y"], text["text"]))
                 assert panel.left <= drawn.left and drawn.right <= panel.right, (text["text"], size, text_size)
