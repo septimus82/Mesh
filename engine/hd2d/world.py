@@ -104,7 +104,8 @@ def body_sizes(scale: float) -> tuple[float, float, float]:
 
 DIGEST_VERSION = 1  # World.collision_digest's solver version: bump on any change to how support, collision or water
 # are decided, here or in what it asks (engine.hd2d.river's RiverIndex, engine.water's outlines, engine.hd2d.terrain's
-# surface_at). Every constant above but _BUCKET (which changes no outcome) is in the digest itself
+# surface_at). The constants above are in the digest itself, but for _BUCKET (which changes no outcome) and the four that
+# only a rescue reads, never a step (RESEAT_REACH, TOUCH, RESCUE_REACH, OPEN_CELLS: reseat, unstick)
 
 
 @dataclass(frozen=True)
@@ -409,6 +410,7 @@ class World:
             self.ponds.append((pond, box))
         self._pond_ids = {pond.id for pond, _box in self.ponds}
         self._wet = bool(self.rivers) or bool(self.ponds)  # (any water with a limit: else nothing to ask)
+        self.camera_bounds = getattr(getattr(settings, "camera", None), "bounds", None)  # px: what engine.minimap frames
         self.on_wade: Any = None  # called (sprite, (x, y) px, river id) for each wading step (engine.hd2d.runtime)
         self._models = models
         self.set_scatter(settings.scatter)

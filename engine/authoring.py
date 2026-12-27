@@ -523,16 +523,20 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
 
 def _structure_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:
     """HD-2D structures (``settings.hd2d.structures``) in words, metres and degrees (32 px = 1 m)."""
+    def metres(value: Any) -> str:  # (a wrong value a room is loaded without: as it is written)
+        return f"{value / 32:.1f} m" if isinstance(value, (int, float)) else _short(value)
+
     def where(s: Doc) -> str:
-        text = f"({float(s.get('x', 0)) / 32:.1f} m, {float(s.get('y', 0)) / 32:.1f} m"
+        text = f"({metres(s.get('x', 0))}, {metres(s.get('y', 0))}"
         if s.get("elevation"):
-            text += f", {float(s['elevation']) / 32:.1f} m up"
+            text += f", {metres(s['elevation'])} up"
         if s.get("rotation"):
-            text += f", turned {float(s['rotation']):g} degrees"
+            turn = s["rotation"]
+            text += f", turned {f'{turn:g}' if isinstance(turn, (int, float)) else _short(turn)} degrees"
         return text + ")"
 
-    olds = {s.get("id"): s for s in before if isinstance(s, dict)}
-    news = {s.get("id"): s for s in after if isinstance(s, dict)}
+    olds = {str(s.get("id")): s for s in before if isinstance(s, dict)}
+    news = {str(s.get("id")): s for s in after if isinstance(s, dict)}
     lines = [f"{label}: places structure '{sid}' ({s.get('model')}) at {where(s)}" for sid, s in news.items()
              if sid not in olds]
     lines += [f"{label}: moves structure '{sid}' {where(olds[sid])} -> {where(s)}" for sid, s in news.items()
@@ -543,8 +547,8 @@ def _structure_lines(label: str, before: list[Doc], after: list[Doc]) -> list[st
 
 def _river_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:
     """Rivers (``settings.hd2d.rivers``, #461) in words: what was added, changed or removed."""
-    olds = {r.get("id"): r for r in before}
-    news = {r.get("id"): r for r in after}
+    olds = {str(r.get("id")): r for r in before}
+    news = {str(r.get("id")): r for r in after}
     lines = [f"{label}: adds river '{rid}' ({len(r.get('points') or [])} points, flowing {r.get('flow', 1.0):g} m/s"
              f"{'; ' + _fall_words(r) if r.get('falls') else ''})" for rid, r in news.items() if rid not in olds]
     for rid, r in news.items():

@@ -165,16 +165,18 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
         window.ui_controller.update(delta_time)
         return
 
-    if getattr(window, "cutscene_controller", None) is not None:
-        window.cutscene_controller.update(delta_time)
+    cutscenes = getattr(window, "cutscene_controller", None)
+    if cutscenes is not None:
+        cutscenes.hd2d = getattr(window, "hd2d_renderer", None)  # (an HD-2D room's camera is its own)
+        cutscenes.update(delta_time)
 
     defeat.settle(window)  # a respawn whose room has loaded (and its player been placed) is finished
     window.scene_controller.update(delta_time)
     # the one presentation clock (water, motion, weather, footprints, flicker, the wind heard): once a frame, after the
     # scene's update (its footsteps are stamped at the clock before it), never while paused or over (returned above)
     environment.advance(window, delta_time)
-    if getattr(window, "cutscene_controller", None) is not None:
-        window.cutscene_controller.handle_dialogue_input()
+    if cutscenes is not None:
+        cutscenes.handle_dialogue_input()
     hd2d = getattr(window, "hd2d_renderer", None)
     if hd2d is not None:
         hd2d.update(delta_time)

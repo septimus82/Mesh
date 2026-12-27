@@ -143,8 +143,9 @@ class TerrainBrush:
     def clear_paint(self) -> None:
         """All the room's paint off (its heights stay): one undoable edit."""
         self.cancel_stroke()
-        raw = (((self.studio.project.scene().get("settings") or {}).get("hd2d") or {}).get("ground") or {})
-        if not (raw.get("terrain") or {}).get("materials"):
+        raw = ((self.studio.project.scene().get("settings") or {}).get("hd2d") or {}).get("ground")
+        terrain = raw.get("terrain") if isinstance(raw, dict) else None
+        if not isinstance(terrain, dict) or not terrain.get("materials"):
             self.studio._say("Nothing is painted here.")
             return
         self.studio._edit(ops.clear_terrain_paint, "Cleared the paint: grass everywhere again (heights kept).")

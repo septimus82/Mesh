@@ -133,13 +133,15 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         return
     from engine.hd2d.glb import GlbError, Model, shared_glb  # noqa: PLC0415  # only HD-2D scenes load the 3D code
     from engine.hd2d.renderer import Hd2dRenderer  # noqa: PLC0415
-    from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d, parse_scene_lights  # noqa: PLC0415
+    from engine.hd2d.settings import Hd2dSettingsError, load_hd2d, parse_scene_lights  # noqa: PLC0415
     from engine.paths import resolve_path  # noqa: PLC0415
 
     world = (settings.get("world_width"), settings.get("world_height"))
     map_size = (float(world[0]), float(world[1])) if all(isinstance(v, (int, float)) for v in world) else None
     try:
-        hd2d = parse_hd2d(raw, map_size_px=map_size, lenient=True)
+        hd2d = load_hd2d(raw, map_size_px=map_size)
+        if hd2d.set_aside:  # (#393: a typo, or a newer Mesh's setting, costs the room only that)
+            logger.warning("[Mesh][HD-2D] this room plays without what it can't use of its settings: %s", hd2d.said_aside())
         if hd2d.terrain_error:  # broken sculpted heights: the room plays on flat ground, the reason kept and logged
             window.hd2d_terrain_error = hd2d.terrain_error
             logger.error("[Mesh][HD-2D] this room's ground is drawn %s: %s", "unpainted"

@@ -68,8 +68,8 @@ def test_a_2d_scene_gets_no_renderer_and_a_broken_hd2d_scene_still_loads_drawn_2
     configure_scene(window, {"hd2d": {"structures": [{"model": "nowhere/missing.glb"}]}})
     assert window.hd2d_renderer is None
     assert "missing.glb" in window.hd2d_error and "can't be read" in window.hd2d_error
-    configure_scene(window, {"hd2d": {"camera": {"fov": 1}}})
-    assert "camera.fov" in window.hd2d_error
+    configure_scene(window, {"hd2d": ["camera"]})  # (one wrong setting alone no longer does this: #393, test_hd2d_set_aside)
+    assert "settings.hd2d must be an object" in window.hd2d_error
 
 
 def test_2d_games_never_import_the_3d_renderer() -> None:
