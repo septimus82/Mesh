@@ -200,7 +200,9 @@ def test_the_mouse_does_it_too(window: Any) -> None:
     click("attack")
     _press(window, KEY.G)
     assert _bound(window, "attack") == [KEY.G]
+    window.player_hud.clear_toasts()
     click("own_keys")
+    assert not window.player_hud.active_toasts(), "the page says it itself"
     assert _bound(window, "attack") == [KEY.SPACE] and RESET not in _rows(menu)
     assert json.loads(window.keys_file.read_text(encoding="utf-8"))["keybinds"] == {}
     click("back")
@@ -338,6 +340,35 @@ def test_the_page_over_the_game_over_screen(window: Any) -> None:
     assert menu.state == "settings"
     _press(window, KEY.ESCAPE)
     assert not menu.visible and window.game_over
+
+
+def test_a_key_with_two_uses_is_said_until_one_moves(window: Any) -> None:
+    menu = _open(window)
+    _change(window, "Attack", KEY.K)
+    _press(window, KEY.ESCAPE)
+    window.input.bind("dash", KEY.K)  # (as an update of the game would)
+    try:
+        _press(window, KEY.ENTER, KEY.DOWN)
+        assert "K is on Attack and dash" in " ".join(_shown(menu)), "not only until the choice moves"
+        _change(window, "Attack", KEY.F)
+        _press(window, KEY.DOWN)
+        assert "dash" not in " ".join(_shown(menu))
+    finally:
+        window.input.unbind("dash", KEY.K)
+
+
+def test_a_game_can_leave_the_page_out(window: Any) -> None:
+    menu = _open(window)
+    _change(window, "Attack", KEY.K)
+    _press(window, KEY.ESCAPE, KEY.ESCAPE)
+    keys = menu.saved_keys
+    try:
+        menu.saved_keys = None
+        assert _bound(window, "attack") == [KEY.SPACE], "a key saved earlier doesn't count: nobody could put it back"
+        menu._activate_action("pause.main.settings")
+        assert "controls" not in [row[0] for row in (*menu._SETTINGS_ROWS, *window.main_menu_overlay._settings_rows())]
+    finally:
+        menu.saved_keys = keys
 
 
 def test_a_menu_hidden_while_it_waits_is_an_ordinary_menu_the_next_time(window: Any) -> None:

@@ -574,14 +574,15 @@ without a line here.
   `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)
 - **Controls page** - Settings, **Controls**, in the pause menu and on the title screen: the player gives an action
-  another key, kept for the next starts in the game folder's `artifacts/settings.json` (`keybinds`, one key an action; it
-  wins over `config.json`). Listed are the actions the game gives a key: `"attack": []` in `input_bindings` leaves Attack
+  another key, kept for the next starts (`keybinds`, one key an action; it wins over `config.json`): in the game folder's
+  `artifacts/settings.json`, an exported game's in its player's own folder ([packaging.md](packaging.md)). Listed are the actions the game gives a key: `"attack": []` in `input_bindings` leaves Attack
   out. A key another listed action has is swapped; the engine's own keys (Esc, Enter, P, the F keys the engine uses...),
-  Heavy Strike's and Guard's, and a key bound to an action the engine doesn't know are refused. So a game whose code reads
+  Heavy Strike's and Guard's as the game's prefabs and rooms set them, and a key bound to an action the engine doesn't know are refused. So a game whose code reads
   a key itself names it, `"dash": ["K"]`, and no player can put Attack on K. The E prompt, Help, the first hint, the
   quest log, the character page and the bag then show the player's key. A game whose code reads the actions' keys itself
-  can take the page away: `window.pause_menu.saved_keys = None` (the title screen's too). Limits: no gamepad buttons;
-  keys written into a room's own texts stay ("talk with E").
+  can take the page away: `window.pause_menu.saved_keys = None` (the title screen's too; keys a player saved earlier then don't count
+  either). When an update of the game puts something else on a key a player chose, both hear it and the page says so.
+  Limits: no gamepad buttons; keys written into a room's own texts stay ("talk with E").
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`. The camera steps
   `camera_focus` (cuts to an object) and `camera_pan` (to `x`, `y` in `duration` seconds) work in 2D and HD-2D rooms. An

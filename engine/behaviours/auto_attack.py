@@ -29,6 +29,7 @@ Health (engine.combat_model.resolve_attack). Events (for a game's effects and te
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
@@ -77,6 +78,38 @@ def _key_code(name: str) -> int | None:
     if not name:
         return None
     return getattr(optional_arcade.arcade.key, str(name).upper(), None)
+
+
+def skill_keys_of_the_game() -> dict[int, str]:
+    """The keys of Heavy Strike and Guard as the game's prefabs and rooms set them ({key: skill}), wherever the player
+    is and whether he has learned them yet: no other action may have them (Settings, Controls)."""
+    from ..paths import get_content_roots, project_root  # noqa: PLC0415
+    from ..prefabs import get_prefab_manager, with_prefab  # noqa: PLC0415
+
+    # ponytail: every room's file is read (once a chosen key; 15 MB takes well under a second); an index if it ever tells
+    prefabs = get_prefab_manager()
+    prefabs.load()
+    things: list[Any] = [{"prefab_id": prefab} for prefab in prefabs.prefabs]
+    for root in {project_root().resolve(), *(root.resolve() for root in get_content_roots())}:
+        for path in (*root.glob("scenes/**/*.json"), *root.glob("packs/*/scenes/**/*.json")):
+            try:
+                text = path.read_text(encoding="utf-8")
+                room = json.loads(text) if '"AutoAttack"' in text else None
+            except (OSError, ValueError):
+                continue
+            if isinstance(room, dict) and isinstance(room.get("entities"), list):
+                things += room["entities"]
+    keys: dict[int, str] = {}
+    for thing in map(with_prefab, things):
+        if not isinstance(thing, dict) or "AutoAttack" not in (thing.get("behaviours") or ()):
+            continue
+        config = thing.get("behaviour_config")
+        config = config.get("AutoAttack") if isinstance(config, dict) else None
+        for name, usual, skill in (("heavy_key", "F", "Heavy Strike"), ("guard_key", "LSHIFT", "Guard")):
+            key = _key_code(str((config if isinstance(config, dict) else {}).get(name, usual) or ""))
+            if key is not None:
+                keys[key] = skill
+    return keys
 
 
 def behaviour_named(sprite: Any, name: str) -> Any | None:

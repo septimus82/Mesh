@@ -16,6 +16,7 @@ logger = get_logger(__name__)
 
 DEFAULT_SETTINGS_PATH = Path("artifacts") / "settings.json"
 SETTINGS_PATH_ENV = "MESH_SETTINGS_PATH"
+EXPORTED_KEYS_FILE = "keys.json"  # an exported game's, in its player's own folder
 
 
 @dataclass(slots=True)
@@ -74,19 +75,35 @@ def resolve_settings_path(path: str | Path | None = None) -> Path:
     env = os.environ.get(SETTINGS_PATH_ENV)
     if env:
         return Path(env)
-    return DEFAULT_SETTINGS_PATH
+    exported = _exported_keys()
+    return exported[0] if exported is not None else DEFAULT_SETTINGS_PATH
+
+
+def _exported_keys() -> tuple[Path, Path] | None:
+    """An exported game never writes its installation (engine.runtime_settings_storage): (the file in its player's own
+    folder, the one it kept in its installation before)."""
+    from .runtime_settings_storage import exported_file  # noqa: PLC0415
+
+    return exported_file(EXPORTED_KEYS_FILE, DEFAULT_SETTINGS_PATH)
 
 
 def load_settings(path: str | Path | None = None) -> SettingsV1:
-    resolved = resolve_settings_path(path)
-    try:
-        raw = json.loads(resolved.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return SettingsV1()
-    except Exception:
-        _log_swallow("SETT-003", "engine/settings.py blanket swallow", once=True)
-        return SettingsV1()
-    return SettingsV1.from_payload(raw if isinstance(raw, dict) else {})
+    """The file's content; for an exported game the old file in its installation as long as the player's own says nothing
+    of keys (it does once they were put back: an empty ``keybinds``)."""
+    candidates, exported = [resolve_settings_path(path)], _exported_keys()
+    if exported is not None and candidates[0] == exported[0]:
+        candidates.append(exported[1])
+    for candidate in candidates:
+        try:
+            raw = json.loads(candidate.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        except Exception:
+            _log_swallow("SETT-003", "engine/settings.py blanket swallow", once=True)
+            continue
+        if isinstance(raw, dict) and ("keybinds" in raw or candidate == candidates[-1]):
+            return SettingsV1.from_payload(raw)
+    return SettingsV1()
 
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
@@ -224,16 +241,16 @@ class SavedKeys:
         if key in taken:
             return False, f"{name} is a key of the game itself. Press another."
         whose = others.get(key) or next(
-            (other.replace("_", " ") for other, keys in now.items() if key in keys and other not in PLAYER_ACTIONS
-             and other not in YIELDING_ACTIONS and not other.startswith("editor_")), "")
+            (PLAYER_ACTIONS.get(other, other.replace("_", " ")) for other, keys in now.items() if key in keys
+             and (other in FIXED_ACTIONS or other not in (*PLAYER_ACTIONS, *YIELDING_ACTIONS))
+             and not other.startswith("editor_")), "")
         if whose:
             return False, f"{name} is the key for {whose}. Press another."
         keys, told = {**self._in_force, action: key}, [f"{PLAYER_ACTIONS[action]} is now {name}."]
         for other in PLAYER_ACTIONS:
             if other == action or key not in now.get(other, []):
                 continue
-            left = [k for k in (*now[other], *now.get(action, [])) if k != key
-                    and (k not in taken or other in FIXED_ACTIONS)]
+            left = [k for k in (*now[other], *now.get(action, [])) if k != key and k not in taken]
             if not left:
                 return False, f"{name} is the only key for {PLAYER_ACTIONS[other]}. Press another."
             keys[other] = left[0]
@@ -242,6 +259,24 @@ class SavedKeys:
         if not self._save(keys):
             told.append("Not saved: only until you close the game.")
         return True, " ".join(told)
+
+    def clash(self) -> str:
+        """A key the player saved that the game now gives another action too (an update did): his choice counts, both
+        hear the key, and the page says it. "" when there is none."""
+        from engine.input_runtime.bindings import PLAYER_ACTIONS, key_words  # noqa: PLC0415
+
+        now = self._manager.get_bindings() if self._manager is not None else {}
+        for key in self._in_force.values():
+            both = [PLAYER_ACTIONS.get(action, action.replace("_", " ")) for action in dict.fromkeys((*PLAYER_ACTIONS, *sorted(now)))
+                    if key in now.get(action, []) and not action.startswith("editor_")]
+            if len(both) > 1:
+                return f"{key_words(key)} is on {' and '.join(both)}: change one, or take the game's own keys back."
+        return ""
+
+    def switch_off(self) -> None:
+        """The game's own keys, whatever was saved (the file is left alone): for a game without the page."""
+        if self._in_force:
+            self._put_in_force({})
 
     def _put_in_force(self, keys: dict[str, int]) -> None:
         """``keys`` over the game's own, as at a start."""
@@ -260,12 +295,19 @@ class SavedKeys:
 
     def _save(self, keys: dict[str, int]) -> bool:
         """Only the file's ``keybinds``: its other content is left alone."""
+        from .runtime_settings_storage import set_aside  # noqa: PLC0415
+
         try:
-            try:
-                saved = json.loads(self._path.read_text(encoding="utf-8"))
-            except (FileNotFoundError, ValueError):  # (none yet, or not one a game can read)
-                saved = {}
-            _write_json_atomic(self._path, {**(saved if isinstance(saved, dict) else {}), "keybinds": keys})
+            saved: Any = {}
+            if self._path.exists():
+                try:
+                    saved = json.loads(self._path.read_text(encoding="utf-8"))
+                except ValueError:
+                    saved = None
+                if not isinstance(saved, dict):  # (damaged: kept beside it, as the pause menu's settings do)
+                    set_aside(self._path)
+                    saved = {}
+            _write_json_atomic(self._path, {**saved, "keybinds": keys})
         except (OSError, ValueError, TypeError):
             logger.warning("[Mesh][Settings] the keys could not be saved to %s", self._path, exc_info=True)
             return False

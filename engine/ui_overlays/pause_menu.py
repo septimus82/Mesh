@@ -22,7 +22,6 @@ from ._settings_data import (
     cycle_choice,
     settings_rows,
     toast_settings_not_saved,
-    toast_settings_saved,
 )
 from .widgets import Button, DrawInstruction, Label, Padding, Panel, Rect, ScrollList, Slider, Toggle, VStack
 
@@ -99,12 +98,13 @@ class PauseMenu(SettingsMenu):
         super().__init__(window)
         self.visible = False
         self._over_game_over = False  # opened by ``open_settings``
-        self.saved_keys: SavedKeys | None = None  # (init_ui_dispatcher sets it; None: no Controls page)
+        self._saved_keys: SavedKeys | None = None
         self.over_title = False  # opened by the title screen (``open_controls``), which draws it
         self._controls: list[tuple[str, str, str]] = []  # the page's rows: (action, its words, its keys)
         self._controls_scroll = ScrollList(items=[], row_height=34, selected_index=0)
         self._waiting_for: str | None = None  # the action whose new key the next press is
         self._controls_note = ""  # what the last press did, or why not
+        self._controls_clash = ""  # a saved key two actions have since the game was updated
         self.options = [label for _action_id, label in _MAIN_ACTIONS]
         self.selected_index = 0
         self.state = "main"
@@ -134,6 +134,18 @@ class PauseMenu(SettingsMenu):
             "controls": Button(text="Controls", action_id="pause.settings.controls", font_size=16, height=30.0),
             "back": Button(text="Back", action_id="pause.settings.back", font_size=18, height=34.0),
         }
+
+    @property
+    def saved_keys(self) -> SavedKeys | None:
+        """The player's own keys, for the Controls page (init_ui_dispatcher sets them). A game that sets None has no such
+        page, and keys saved earlier don't count: nobody could put them back."""
+        return self._saved_keys
+
+    @saved_keys.setter
+    def saved_keys(self, keys: SavedKeys | None) -> None:
+        if keys is None and self._saved_keys is not None:
+            self._saved_keys.switch_off()
+        self._saved_keys = keys
 
     @property
     def blocks_input(self) -> bool:
@@ -179,6 +191,7 @@ class PauseMenu(SettingsMenu):
             self.state, self._controls_scroll.selected_index, self._controls_scroll.scroll_offset = "controls", 0, 0.0
         self._waiting_for, self._controls_note = None, note
         keys = self.saved_keys
+        self._controls_clash = keys.clash() if keys is not None else ""
         self._controls = keys.rows() if keys is not None else []
         if keys is not None and keys.differ():  # (a row only for a player who changed some)
             self._controls.append(("own_keys", "Back to the game's own keys", ""))
@@ -448,13 +461,13 @@ class PauseMenu(SettingsMenu):
                         "text": text, "x": x, "y": rect.center_y, "font_size": size, "anchor_x": anchor, "anchor_y": "center",
                         "color_token": "gray" if action in FIXED_ACTIONS else "white", "selected": selected}))
             hit_targets.append(PauseHitTarget(f"pause.controls.{action}", rect, index, self._controls_scroll))
-        note = self._controls_note or "Enter/A: Change a key   Esc/B: Back"
+        note = self._controls_note or self._controls_clash or "Enter/A: Change a key   Esc/B: Back"
         size, letter = 14, game_theme.measure(self.window, note, font, 14 * scale)[0] * 1.05 / 14 / len(note)
         while len(lines := textwrap.wrap(note, int(inner.width / (size * letter)) or 1)) > 2 and size > 8:
             size -= 1  # (a big Text Size in a small window: the whole note, in smaller letters)
         for n, text in enumerate(lines[:2]):
             bounds = Rect(inner.x, inner.y + (1 - n) * line, inner.width, line)
-            instructions += Label(text=text, font_size=size, color_token="white" if self._controls_note else "gray",
+            instructions += Label(text=text, font_size=size, color_token="white" if self._controls_note or self._controls_clash else "gray",
                                   height=line).layout(bounds).instructions
         return PauseMenuLayout(
             state="controls",
@@ -892,7 +905,8 @@ class PauseMenu(SettingsMenu):
             self._leave_controls()
         elif action == "own_keys" and self.saved_keys is not None:
             saved = self.saved_keys.forget()
-            (toast_settings_saved if saved else toast_settings_not_saved)(self.window)
+            if not saved:
+                toast_settings_not_saved(self.window)
             self._show_controls("The game's own keys are back." if saved
                                 else "The game's own keys are back, but not saved: only until you close the game.")
         elif action in FIXED_ACTIONS:
@@ -913,10 +927,12 @@ class PauseMenu(SettingsMenu):
             self._waiting_for = action
 
     def _fight_keys(self) -> dict[int, str]:
-        """The keys the player's AutoAttack listens to itself, which are no actions."""
+        """The keys an AutoAttack listens to itself, which are no actions: as the game's files say, and as the player in
+        the room has them now."""
+        from ..behaviours.auto_attack import skill_keys_of_the_game  # noqa: PLC0415
         from ..hud_model import find_player  # noqa: PLC0415
 
-        keys: dict[int, str] = {}
+        keys = skill_keys_of_the_game()
         for behaviour in getattr(find_player(self.window), "mesh_behaviours_runtime", None) or ():
             for name, whose in (("heavy_key", "Heavy Strike"), ("guard_key", "Guard")):
                 key = getattr(behaviour, name, None)

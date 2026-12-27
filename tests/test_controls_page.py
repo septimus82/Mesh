@@ -17,6 +17,7 @@ from engine.input_runtime.bindings import FIXED_ACTIONS, PLAYER_ACTIONS, key_wor
 from engine.input_runtime.capture_key_router_model import build_route_table
 from engine.input_runtime.capture_runtime_focus_model import SCOPE_GLOBAL
 from engine.settings import SavedKeys, SettingsV1, load_settings
+from tests._typing import as_any
 
 pytestmark = [pytest.mark.fast]
 
@@ -156,6 +157,122 @@ def test_a_file_that_cant_be_written_is_said(tmp_path: Path, monkeypatch: pytest
     done, told = saved.choose("attack", KEY.F, {})
     assert done and "Not saved" in told and _keys(manager, "attack") == [KEY.F]
     assert saved.differ(), "the row that puts them back is there"
+
+
+def test_a_damaged_file_is_set_aside_not_written_over(tmp_path: Path) -> None:
+    path = tmp_path / "keys.json"
+    for n, damaged in enumerate(('{"keybinds": {"att', "[1, 2]")):
+        path.write_text(damaged, encoding="utf-8")
+        manager, saved = _game(path)
+        assert saved.choose("attack", KEY.F, {})[0] and load_settings(path).keybinds == {"attack": KEY.F}
+        assert (tmp_path / f"keys.json.invalid{'.1' if n else ''}").read_text(encoding="utf-8") == damaged
+
+
+def test_a_key_an_update_gave_something_else_too_is_said_and_still_counts(tmp_path: Path) -> None:
+    path = tmp_path / "keys.json"
+    _manager, saved = _game(path)
+    saved.choose("attack", KEY.K, {})
+    assert saved.clash() == ""
+    updated, saved = _game(path, dash=KEY.K, show_quests=KEY.K)
+    assert _keys(updated, "attack") == [KEY.K] and _keys(updated, "dash") == [KEY.K], "his choice counts, nothing is dead"
+    assert saved.clash().startswith("K is on Attack and Quest Log and dash: ")
+    saved.choose("attack", KEY.F, {})
+    assert saved.clash() == ""
+    _again, saved = _game(path, dash=KEY.F)
+    assert saved.clash() and saved.forget() and saved.clash() == ""
+
+
+def test_the_key_of_a_fixed_action_is_refused(tmp_path: Path) -> None:
+    manager, saved = _game(tmp_path / "keys.json", quick_save=KEY.K)  # (a game that saves with K as well)
+    done, told = saved.choose("show_inventory", KEY.K, {})
+    assert not done and "K is the key for Quick save." in told and KEY.K in _keys(manager, "quick_save")
+
+
+def test_a_game_without_the_page_has_its_own_keys(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from engine.ui_overlays.pause_menu import PauseMenu
+
+    path = tmp_path / "keys.json"
+    _game(path)[1].choose("attack", KEY.F, {})
+    kept = path.read_text(encoding="utf-8")
+    manager, saved = _game(path)
+    menu = PauseMenu.__new__(PauseMenu)
+    menu.window, menu._saved_keys = as_any(SimpleNamespace()), None
+    menu.saved_keys = saved
+    assert _keys(manager, "attack") == [KEY.F]
+    menu.saved_keys = None
+    assert _keys(manager, "attack") == [KEY.SPACE] and input_hints.key_text("attack", "Space") == "Space"
+    assert menu.saved_keys is None and path.read_text(encoding="utf-8") == kept, "the file is left alone"
+
+
+SKILLS = {"behaviours": ["AutoAttack"], "behaviour_config": {"AutoAttack": {"heavy_key": "G", "guard_key": ""}}}
+HERO = {"id": "hero", "display_name": "Hero", "tags": [], "entity": SKILLS}
+
+
+@pytest.mark.parametrize(("prefabs", "rooms", "keys"), [
+    ([], [{"name": "Player"}], {}),
+    ([HERO], [], {KEY.G: "Heavy Strike"}),
+    ([], [{"name": "Player", "behaviours": ["AutoAttack"]}], {KEY.F: "Heavy Strike", KEY.LSHIFT: "Guard"}),
+    ([HERO], [{"prefab_id": "hero", "behaviour_config": {"AutoAttack": {"heavy_key": "T"}}}],
+     {KEY.G: "Heavy Strike", KEY.T: "Heavy Strike", KEY.LSHIFT: "Guard"}),  # (the room's config instead of the prefab's)
+])
+def test_the_skills_keys_are_known_from_the_games_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefabs: list[Any],
+                                                        rooms: list[Any], keys: dict[int, str]) -> None:
+    """Before the player has learned them, and where no player is (the title screen)."""
+    from engine import prefabs as engine_prefabs
+    from engine.behaviours import auto_attack
+    from engine.paths import reset_path_caches
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "packs" / "a" / "scenes").mkdir(parents=True)
+    (tmp_path / "config.json").write_text(json.dumps({"content_roots": ["."]}), encoding="utf-8")
+    (tmp_path / "assets" / "prefabs.json").write_text(json.dumps(prefabs), encoding="utf-8")
+    (tmp_path / "packs" / "a" / "scenes" / "room.json").write_text(json.dumps({"entities": rooms}), encoding="utf-8")
+    (tmp_path / "packs" / "a" / "scenes" / "broken.json").write_text('{"AutoAttack"', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
+    monkeypatch.setattr(engine_prefabs, "_instance", engine_prefabs.PrefabManager())
+    reset_path_caches()
+    try:
+        assert auto_attack.skill_keys_of_the_game() == keys
+    finally:
+        reset_path_caches()
+
+
+def test_an_exported_games_keys_are_in_its_players_own_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never in its installation; the file it kept there before counts until the player's own says something of keys."""
+    from engine.save_runtime import storage
+    from engine.settings import resolve_settings_path
+
+    game, home = tmp_path / "game", tmp_path / "home"
+    game.mkdir()
+    (game / "config.json").write_text(json.dumps({"title": "Game", "game_id": "game-1"}), encoding="utf-8")
+    monkeypatch.chdir(game)
+    monkeypatch.setenv("MESH_REPO_ROOT", str(game))
+    monkeypatch.setenv("MESH_USER_DATA_HOME", str(home))
+    monkeypatch.delenv("MESH_SETTINGS_PATH", raising=False)
+    old = game / "artifacts" / "settings.json"
+    assert resolve_settings_path().resolve() == old.resolve(), "a project's: as before"
+    (game / storage.EXPORT_MARKER).write_text("{}", encoding="utf-8")
+    own = home / storage.PUBLISHER_DIR / "game-1" / "keys.json"
+    assert resolve_settings_path() == own and load_settings().keybinds == {}
+    old.parent.mkdir()
+    old.write_text(json.dumps({"keybinds": {"attack": KEY.K}, "music_volume": 0.2}), encoding="utf-8")
+    was = old.read_bytes()
+    assert load_settings(own).keybinds == {"attack": KEY.K}
+
+    def start() -> tuple[InputManager, SavedKeys]:
+        manager = InputManager()
+        manager.bind_default_actions(optional_arcade.arcade)
+        return manager, SavedKeys(manager, None, load_settings())
+
+    assert start()[1].choose("interact", KEY.F, {})[0]
+    assert json.loads(own.read_text(encoding="utf-8")) == {"keybinds": {"attack": KEY.K, "interact": KEY.F}}
+    assert start()[1].forget() and _keys(start()[0], "attack") == [KEY.SPACE], "put back: the old file doesn't count again"
+    own.write_text("{", encoding="utf-8")
+    assert _keys(start()[0], "attack") == [KEY.K], "a damaged one says nothing"
+    assert old.read_bytes() == was
 
 
 def test_keys_in_words() -> None:

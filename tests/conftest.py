@@ -175,7 +175,7 @@ def _no_ambient_step_budget_enforcement():
 # inherited one that points outside a temp folder would make the whole suite write there (the guard below watches the
 # checkout, not that place), so the session replaces it (TD3-T0a).
 _PRIVATE_ENV = ("MESH_PROJECTS_PATH", "MESH_USER_DIR", "MESH_PROJECTS_DIR", "MESH_USER_DATA_HOME",
-                "MESH_RUNTIME_SETTINGS_PATH", "MESH_SAVE_DIR", "MESH_REPO_ROOT")
+                "MESH_RUNTIME_SETTINGS_PATH", "MESH_SETTINGS_PATH", "MESH_SAVE_DIR", "MESH_REPO_ROOT")
 
 
 def _foreign_env_names(environ, safe_roots) -> list[str]:
@@ -219,7 +219,10 @@ def _private_recent_projects(tmp_path_factory, pytestconfig):
                                            ("MESH_SAVE_DIR", str(user / "saves")),
                                            # the game's settings (volume, fog, flicker...) save to the repo's
                                            # tracked user_settings.json otherwise
-                                           ("MESH_RUNTIME_SETTINGS_PATH", str(user / "user_settings.json")))
+                                           ("MESH_RUNTIME_SETTINGS_PATH", str(user / "user_settings.json")),
+                                           # the player's own keys, in the checkout's artifacts/ otherwise: keys changed
+                                           # there by hand made window tests fail
+                                           ("MESH_SETTINGS_PATH", str(user / "keys.json")))
              if not os.environ.get(key)}
     os.environ.update(added)
     yield
