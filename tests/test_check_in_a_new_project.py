@@ -1,4 +1,4 @@
-"""G3 item 21: `mesh check` in a project made by `mesh new`, as a creator runs it (real subprocesses)."""
+"""G3 items 21 and 22: `mesh check` in a project made by `mesh new`, as a creator runs it (real subprocesses)."""
 
 from __future__ import annotations
 
@@ -32,3 +32,10 @@ def test_check_passes_in_a_new_project(game: Path) -> None:  # item 21 (it wante
     done = _mesh(game, "check")
     assert done.returncode == 0 and "World file not found" not in done.stdout, done.stdout
     assert "packs/core_regions/worlds/main.json" in done.stdout
+
+
+def test_check_full_starts_its_own_commands_outside_mesh_folder(game: Path) -> None:  # item 22 (a file `mesh_cli.py`)
+    done = _mesh(game, "cli-smoke")
+    assert "PASSED: doctor --json" in done.stdout and "can't open file" not in done.stdout + done.stderr, done.stdout
+    full = _mesh(game, "check", "--full")
+    assert "can't open file" not in full.stdout + full.stderr, full.stdout

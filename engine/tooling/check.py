@@ -72,7 +72,7 @@ def run_check(
 
     if full:
         print("[Mesh][Check] Running smoke tests...")
-        res = subprocess.run([sys.executable, "mesh_cli.py", "cli-smoke"], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, "-m", "mesh_cli", "cli-smoke"], capture_output=True, text=True)
         if res.returncode != 0:
             print("[Mesh][Check] Smoke tests failed!")
             print(res.stdout)
@@ -192,7 +192,7 @@ def run_check(
         print(f"[Mesh][Check] Replaying trace: {replay_trace}")
         # We invoke the trace command logic directly or via subprocess
         # Using subprocess to ensure clean state
-        cmd = [sys.executable, "mesh_cli.py", "trace", "--replay", replay_trace, "--headless"]
+        cmd = [sys.executable, "-m", "mesh_cli", "trace", "--replay", replay_trace, "--headless"]
         # If there is an assertions file next to the trace, use it?
         # Convention: trace.jsonl -> trace.assertions.json
         trace_path = Path(replay_trace)
@@ -220,7 +220,7 @@ def run_check(
     if full:
         # Verify docs
         print("[Mesh][Check] Verifying documentation...")
-        docs_cmd = [sys.executable, "mesh_cli.py", "docs", "--verify"]
+        docs_cmd = [sys.executable, "-m", "mesh_cli", "docs", "--verify"]
         try:
             res = subprocess.run(docs_cmd, capture_output=True, text=True)
             if res.returncode != 0:
@@ -269,7 +269,7 @@ def run_check(
 
         # Docs verification
         print("[Mesh][Check] Verifying docs...")
-        if subprocess.run([sys.executable, "mesh_cli.py", "docs", "--verify"], capture_output=False).returncode != 0:
+        if subprocess.run([sys.executable, "-m", "mesh_cli", "docs", "--verify"], capture_output=False).returncode != 0:
             print("[Mesh][Check] Docs verification failed.")
             return _fail()
 
@@ -278,7 +278,8 @@ def run_check(
         if subprocess.run(
             [
                 sys.executable,
-                "mesh_cli.py",
+                "-m",
+                "mesh_cli",
                 "cli-snapshot",
                 "--out",
                 "docs/generated/cli_snapshot.json",
@@ -293,7 +294,8 @@ def run_check(
         if subprocess.run(
             [
                 sys.executable,
-                "mesh_cli.py",
+                "-m",
+                "mesh_cli",
                 "plan",
                 "schema",
                 "--out",
