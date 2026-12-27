@@ -309,8 +309,8 @@ def door_level(world: World | None, area: Any) -> Any:
     """What same_level asks about for a walk-in door (M3-3): its doorway ``area`` (center_x, center_y, width, height
     px: the box a player walks into; ``mesh_entity_data``: the door's entity) at the floor a character stands on there
     (World.stand, at the area's centre) nearest the door's saved elevation, or at its saved elevation where none is (and
-    always without an HD-2D World). Studio's Add door never saves an elevation, so a door added on a 2 m platform or on
-    ground sculpted up afterwards is saved at 0: it is on that floor, the only one to stand on there; one under an open
+    always without an HD-2D World). A door added in Studio on a floor saves that floor's height; one made by an older Mesh, or on
+    ground sculpted up afterwards, is saved at 0: it is on that floor, the only one to stand on there; one under an open
     deck, where the ground and the deck both stand, stays on the floor nearest what it saved (midway: the lower).
     Single-player's SceneTransition and the net authority's doors both ask this, so they decide alike.
 

@@ -165,7 +165,7 @@ class Studio(InspectorMixin, SoundMixin):
         self.picker_category: str | None = None  # the category open in the behaviour picker
         self.more_settings: set[str] = set()  # behaviours whose "More settings" are open
         self.routes = RouteEditor(self)  # the patrol-route editor (engine.studio_routes)
-        self.pending_door_at: tuple[float, float] | None = None
+        self.pending_door_at: tuple[float, ...] | None = None  # (x, y px, and the floor's height if above the ground)
         self.new_room_form: dict[str, Any] = {}  # the New room panel's choices (Milestone 22A: 2D or HD-2D, its size)
         self.place_prefab: dict[str, Any] | None = None
         self.drag: dict[str, Any] | None = None
@@ -971,24 +971,42 @@ class Studio(InspectorMixin, SoundMixin):
         self.clipboard = copy.deepcopy(entity)
         self._say(f"Copied {entity.get('name', 'object')}. Ctrl+V pastes it at the mouse, in any room.")
 
-    def paste_at(self, at: tuple[float, float]) -> None:
+    def paste_at(self, at: tuple[float, float], elevation: float | None = None, where: str = "") -> None:
+        """Paste the copied object at ``at``; in an HD-2D room ``elevation`` px up, on the floor ``where`` names."""
         clip, created = self.clipboard, []
         if clip is None:
             self._say("Nothing copied yet: select an object and press Ctrl+C.", ok=False)
             return
 
         def change(scene: dict[str, Any]) -> dict[str, Any]:
-            out, new_id = ops.paste_entity(scene, self.project.current, clip, *at)
+            out, new_id = ops.paste_entity(scene, self.project.current, clip, *at, elevation=elevation)
             created.append(new_id)
             return out
 
-        if self._edit(change, f"Pasted {clip.get('name', 'object')}."):
+        on = f" on {where}, {elevation / 32:.1f} m up" if where and elevation is not None else ""
+        if self._edit(change, f"Pasted {clip.get('name', 'object')}{on}."):
             self.select(created[0])
+
+    def _spot_at(self, x: float, y: float, entity: dict[str, Any]) -> tuple[tuple[float, float], float | None, str] | str:
+        """Where an object goes for a mouse point on the map: (x, y px, elevation px, the floor's name), or why not.
+        The one rule: in an HD-2D room the floor under the mouse, where a click puts it (``Hd2dView.object_spot``);
+        in a 2D room the point on the 16 px grid, with no elevation (None)."""
+        if not self.hd2d.active:
+            wx, wy = self._to_world(x, y)
+            return (_snap(wx), _snap(wy)), None, ""
+        spot = self.hd2d.object_spot(x, y, with_prefab(entity))  # (a copy that only names its template: the template's feet)
+        if isinstance(spot, str):
+            return spot
+        (px, py, pz), _feet, floor = spot
+        return (px, py), pz, "the ground" if floor == "ground" else f"'{floor}'"
 
     def paste_here(self) -> None:
         if self._in_map(*self.mouse):
-            wx, wy = self._to_world(*self.mouse)
-            self.paste_at((_snap(wx), _snap(wy)))
+            spot = self._spot_at(*self.mouse, self.clipboard or {})
+            if isinstance(spot, str):
+                self._say(spot, ok=False)
+            else:
+                self.paste_at(*spot)
         elif self.clipboard is not None:
             self.paste_at((float(self.clipboard.get("x", 0)) + 32, float(self.clipboard.get("y", 0)) - 32))
 
@@ -1060,9 +1078,12 @@ class Studio(InspectorMixin, SoundMixin):
         hit the attacker itself. Nothing else it does changes. ``on`` None: only the behaviour added, the tag stays."""
         target, casts, configs = entity["id"], ops.casts_shadow(with_prefab(entity), self.project.scene()), entity.get("behaviour_config") or {}
         names = ops.entity_behaviours(entity)
-        hunts = any(name in names and (configs.get(name) or {}).get("target_tag", "player") == "player" for name in ENEMY_BEHAVIOURS)
-        aim = [name for name in (*names, adding) if on and (hunts or adding) and name in OWN_ATTACKS
-               and (configs.get(name) or {}).get("target_tag", "enemy") == "enemy"]
+        hunts = any(name in (*names, adding) and (configs.get(name) or {}).get("target_tag", "player") == "player"
+                    for name in ENEMY_BEHAVIOURS)  # (also in a project whose player hits something else: the tag stays)
+        # (The tag stays, on is None: only for an attack or a hunter being added; an aim that is not the default "enemy" is never changed.)
+        wants = on if on is not None else (adding in (*OWN_ATTACKS, *ENEMY_BEHAVIOURS) and hunts)
+        aim = [name for name in (*names, adding) if wants and not is_player_payload(entity) and (hunts or adding)
+               and name in OWN_ATTACKS and (configs.get(name) or {}).get("target_tag", "enemy") == "enemy"]
         start = {} if is_player_payload(entity) else START_VALUES.get(adding or "", {})
         start = {key: value for key, value in start.items() if key not in (configs.get(adding or "") or {})}
         if aim and adding is None:
@@ -1141,7 +1162,9 @@ class Studio(InspectorMixin, SoundMixin):
                     key = self.project.add_room(label)
                 if door_at is not None:
                     # Inside the new room's wall border, with its arrival spot beside the player.
-                    self.project.link_rooms(origin, door_at, key, (256.0, 224.0))
+                    up = (*door_at[2:], 0.0)[0]
+                    self.project.link_rooms(origin, (door_at[0], door_at[1]), key, (256.0, 224.0), elevation_a=up,
+                                            arrival_a=self.hd2d.floor_arrival((door_at[0], door_at[1]), up) if up else None)
         except ops.OpError as err:  # (the kit is written at once, not undone: said, as on success)
             self.pending_door_at = door_at
             self._say(f"{err} Mesh's HD-2D starter kit (models, ground textures) was still added to this project."
@@ -1156,14 +1179,15 @@ class Studio(InspectorMixin, SoundMixin):
             self.switch_room(key)
             self._say(f"Created {label}. Add a door from another room to connect it.{kit_note}")
 
-    def add_door_to(self, key: str, at: tuple[float, float]) -> None:
+    def add_door_to(self, key: str, at: tuple[float, float], elevation: float | None = None) -> None:
         target_scene = self.project.scene(key)
         player = primary_player_payload(ops.entities(target_scene))
         # The far door goes above-right of that room's player, so its arrival spot (below the
         # door) lands at the player's height rather than off the map or in a wall.
         far = (float(player["x"]) + 128.0, float(player["y"]) + 96.0) if player else (256.0, 224.0)
         try:
-            self.project.link_rooms(self.project.current, at, key, far)
+            self.project.link_rooms(self.project.current, at, key, far, elevation_a=elevation or 0.0,
+                                    arrival_a=self.hd2d.floor_arrival(at, elevation) if elevation else None)
         except ops.OpError as err:
             self._say(str(err), ok=False)
             return
@@ -1814,7 +1838,7 @@ class Studio(InspectorMixin, SoundMixin):
         self.menu = None
         self.pick_brush(stamp, label, hint.get("layer"), tileset["source"], (c0, r0, c1, r1))
 
-    def _open_new_room(self, door_at: tuple[float, float] | None = None) -> None:
+    def _open_new_room(self, door_at: tuple[float, ...] | None = None) -> None:
         self.pending_door_at = door_at
         self.panel = "new_room"
         self._focus_after_build = "room_name"
@@ -2134,19 +2158,26 @@ class Studio(InspectorMixin, SoundMixin):
             items.append(("Delete", self.delete_selected))
         else:
             self.select(None)
-            at = (_snap(wx), _snap(wy))
+            # Every "here" below is the spot a click would put that object: the floor under the mouse in HD-2D.
+            door = self._spot_at(x, y, {})
             if self.clipboard is not None:
-                items.append((f"Paste {self.clipboard.get('name', 'object')} here", lambda: self.paste_at(at)))
+                spot = self._spot_at(x, y, self.clipboard)
+                items.append((f"Paste {self.clipboard.get('name', 'object')} here",
+                              partial(self._say, spot, ok=False) if isinstance(spot, str) else partial(self.paste_at, *spot)))
             cell = self._cell_under(x, y)
             if cell is not None:
                 items.append(("Paint with this tile", lambda: self.pick_from_map(cell)))
             for key, label, _ in self.project.rooms():
                 if key != self.project.current:
-                    items.append((f"Add door to {label}", partial(self.add_door_to, key, at)))
-            items.append(("Add door to a new room...", lambda: self._open_new_room(door_at=at)))
+                    items.append((f"Add door to {label}", partial(self._say, door, ok=False) if isinstance(door, str)
+                                  else partial(self.add_door_to, key, door[0], door[1])))
+            items.append(("Add door to a new room...", partial(self._say, door, ok=False) if isinstance(door, str)
+                          else partial(self._open_new_room, door_at=(*door[0], *(() if door[1] is None else (door[1],))))))
             for prefab in self.prefabs + BUILT_IN_OBJECTS + ([CAMPFIRE_BUILT_IN] if self.hd2d.active else []):
+                spot = self._spot_at(x, y, prefab.get("entity") or {})
                 items.append((f"Place {prefab.get('display_name', prefab['id'])} here",
-                              partial(self._place_here, prefab, at)))
+                              partial(self._say, spot, ok=False) if isinstance(spot, str)
+                              else partial(self._place_here, prefab, *spot)))
         self.menu = (x, y, items)
         self._rebuild()
 
@@ -2154,9 +2185,9 @@ class Studio(InspectorMixin, SoundMixin):
         self.tab = "dialogue"
         self._focus("says")
 
-    def _place_here(self, prefab: dict[str, Any], at: tuple[float, float]) -> None:
+    def _place_here(self, prefab: dict[str, Any], at: tuple[float, float], elevation: float | None, where: str) -> None:
         self.place_prefab = prefab
-        self.place_at(*at)
+        self.place_at(*at, elevation=elevation or 0.0, where=where, snap=elevation is None)
 
     def _focus(self, key: str) -> None:
         self.panel = "inspect"

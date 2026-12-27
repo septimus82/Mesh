@@ -549,12 +549,12 @@ def _river_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:
     """Rivers (``settings.hd2d.rivers``, #461) in words: what was added, changed or removed."""
     olds = {str(r.get("id")): r for r in before}
     news = {str(r.get("id")): r for r in after}
-    lines = [f"{label}: adds river '{rid}' ({len(r.get('points') or [])} points, flowing {r.get('flow', 1.0):g} m/s"
-             f"{'; ' + _fall_words(r) if r.get('falls') else ''})" for rid, r in news.items() if rid not in olds]
+    lines = [f"{label}: adds river '{rid}' ({len(r['points']) if isinstance(r.get('points'), list) else 0} points, flowing {_g(r.get('flow', 1.0))} m/s"
+             f"{'; ' + _fall_words(r) if _rows(r.get('falls')) else ''})" for rid, r in news.items() if rid not in olds]
     for rid, r in news.items():
         if rid in olds and olds[rid] != r:
             what = sorted(k for k in olds[rid].keys() | r.keys() if olds[rid].get(k) != r.get(k))
-            what = [(_fall_words(r) if r.get("falls") else "no waterfalls now") if k == "falls" else k for k in what]
+            what = [(_fall_words(r) if _rows(r.get("falls")) else "no waterfalls now") if k == "falls" else k for k in what]
             lines.append(f"{label}: changes river '{rid}' ({', '.join(what)})")
     lines += [f"{label}: removes river '{rid}'" for rid in olds if rid not in news]
     return lines
@@ -562,10 +562,10 @@ def _river_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:
 
 def _fall_words(river: Doc) -> str:
     """A river's waterfalls (M17-W1) in words, its points counted from 1 as Studio shows them."""
-    falls = [f for f in river.get("falls") or [] if isinstance(f, dict) and isinstance(f.get("from"), int)]
+    falls = [f for f in _rows(river.get("falls")) if isinstance(f, dict) and isinstance(f.get("from"), int)]
     return "waterfall" + ("s" if len(falls) > 1 else "") + " " + ", ".join(
-        f"from point {f['from'] + 1} to {f['from'] + 2}" + (f" (foam {f['foam']:g})" if "foam" in f else "")
-        + (f" (spray {f['spray']:g})" if "spray" in f else "") for f in falls)
+        f"from point {f['from'] + 1} to {f['from'] + 2}" + (f" (foam {_g(f['foam'])})" if "foam" in f else "")
+        + (f" (spray {_g(f['spray'])})" if "spray" in f else "") for f in falls)
 
 
 def _weather_words(effects: Any) -> str:
@@ -632,6 +632,19 @@ def _terrain_lines(label: str, before: Doc, after: Doc) -> list[str]:
     return lines
 
 
+def _rows(entry: Any) -> list[Any]:
+    return entry if isinstance(entry, list) else []
+
+
+def _row(row: list[Any]) -> tuple[Any, ...]:
+    return tuple(v if isinstance(v, (int, float, str, bool, type(None))) else _short(v) for v in row)  # (a hashable key)
+
+
+def _g(value: Any) -> str:
+    """A number as the summary writes it; anything else (a damaged room) as it is written."""
+    return f"{value:g}" if isinstance(value, (int, float)) and not isinstance(value, bool) else _short(value)
+
+
 def _scatter_lines(label: str, before: Doc, after: Doc) -> list[str]:
     """A room's scattered decoration changed (Milestone 20D), in words: how many of what were added and removed, and
     what of it now stands where people need to pass."""
@@ -647,8 +660,8 @@ def _scatter_lines(label: str, before: Doc, after: Doc) -> list[str]:
         return []
     parts = []
     for name in sorted(set(old) | set(new)):
-        was = {tuple(r) for r in old.get(name, []) if isinstance(r, list)}
-        now = {tuple(r) for r in new.get(name, []) if isinstance(r, list)}
+        was = {_row(r) for r in _rows(old.get(name)) if isinstance(r, list)}  # (an entry that is no list: empty)
+        now = {_row(r) for r in _rows(new.get(name)) if isinstance(r, list)}
         label_ = ASSETS[name].name.lower() if name in ASSETS else name
         if now - was:
             parts.append(f"+{len(now - was)} {label_}")

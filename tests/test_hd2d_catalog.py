@@ -64,7 +64,7 @@ def test_import_copies_the_model_with_its_preview_and_catalogue_entry(root: Path
     assert (root / asset.model).read_bytes() == COTTAGE.read_bytes(), "Closest textures: the bytes are kept as exported"
     assert asset.collision == {"solid": 1, "floor": 0, "wall": 6} and asset.floors == ["col_floor"]
     entry = json.loads((root / catalog.CATALOG).read_text(encoding="utf-8"))["models"][0]
-    assert entry["source"]["file"] == str(source) and len(entry["source"]["sha256"]) == 64
+    assert Path(catalog.source_path(root, entry["source"])) == source and len(entry["source"]["sha256"]) == 64
     assert entry["license"] == "Original (test)" and entry["category"] == "Buildings"
     from PIL import Image
 
