@@ -1,11 +1,31 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
 from . import json_io
 
 SAVE_FORMAT_VERSION = 1
+
+
+def is_number(value: Any) -> bool:
+    """A number a game can use as a place or a size. JSON text can also hold NaN, an infinity (1e999 is one) and whole
+    numbers too large for a float."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) <= sys.float_info.max
+
+
+def without_broken_numbers(data: Any) -> Any:
+    """What a save holds, but for the numbers that are none (``is_number``): each is left out, as if it had never been
+    written, so its reader does what it does without it. One such number in the game would end it at its next frame."""
+    def broken(value: Any) -> bool:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and not is_number(value)
+
+    if isinstance(data, dict):
+        return {key: without_broken_numbers(value) for key, value in data.items() if not broken(value)}
+    if isinstance(data, list):
+        return [without_broken_numbers(value) for value in data if not broken(value)]
+    return data
 
 
 def migrate_save_payload(payload: dict[str, Any]) -> dict[str, Any]:

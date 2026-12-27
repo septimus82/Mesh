@@ -44,6 +44,7 @@ import copy
 from typing import Any
 
 from engine.log_utils import get_logger
+from engine.persistence_io import is_number
 from engine.scene_entity_gating import is_player_entity_payload
 from engine.scene_runtime.room_memory import room_key
 
@@ -176,6 +177,31 @@ def _where_play_left(authored: dict[str, Any], saved: dict[str, Any]) -> dict[st
         if key in saved:
             out[key] = copy.deepcopy(saved[key])
     return out
+
+
+def dict_entities(scene: dict[str, Any]) -> list[dict[str, Any]]:
+    entities = scene.get("entities")
+    return [e for e in entities if isinstance(e, dict)] if isinstance(entities, list) else []
+
+
+def height_lost(save: dict[str, Any]) -> bool:
+    """``save``'s player has a damaged height: it is put on the floor where it stands once the room is built."""
+    return any(is_player_entity_payload(e) and not is_number(e.get("elevation", 0.0)) for e in dict_entities(save))
+
+
+def sound_places(save: dict[str, Any]) -> dict[str, Any]:
+    """``save`` without its objects' damaged places (NaN, no number at all): such an object stands where the room has it.
+    Half a place is none; without a height alone it keeps the rest."""
+    def sound(e: Any) -> Any:
+        if not isinstance(e, dict):
+            return e
+        lost: tuple[str, ...] = () if is_number(e.get("elevation", 0.0)) else ("elevation",)
+        if not (is_number(e.get("x")) and is_number(e.get("y"))):
+            lost = PLAY_OWNED
+        return {k: v for k, v in e.items() if k not in lost}
+
+    entities = save.get("entities")
+    return {**save, "entities": [sound(e) for e in entities]} if isinstance(entities, list) else save
 
 
 def compose(save: dict[str, Any], room: dict[str, Any], room_path: str) -> dict[str, Any]:

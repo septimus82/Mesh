@@ -55,7 +55,7 @@ def world_start_scene(world_controller: Any | None) -> str | None:
 
 
 def start_game(window: "GameWindow", config: Any) -> dict[str, Any]:
-    """Load the room a game opens on, as every launcher does (``main.py``, a project's ``main.py``, ``mesh play``):
+    """Load the room a game opens on, as every launcher does (``main.py``, a project's ``main.py``, ``mesh play``, the web):
     its main menu room if it has one, else its world's start room at the world's start spawn, else
     ``config.start_scene``. (``mesh play`` used to load ``config.start_scene`` whatever the world said, #806 E1.)
     A start room that can't be entered ends the game (``first_room_failed``)."""
@@ -80,16 +80,23 @@ def first_room_failed(err: Exception) -> NoReturn:
 def _enter_start_room(window: "GameWindow", config: Any) -> dict[str, Any]:
     if getattr(config, "main_menu_scene", None):
         return window.load_scene(config.main_menu_scene)
+    return window.load_scene(_begin_in_the_world(window) or config.start_scene)
+
+
+def _begin_in_the_world(window: "GameWindow") -> str | None:
+    """The world's start room, None without one; the game about to load it is then told the world, the room's name in it
+    and the start spawn (no world, or its start room isn't there: nor is its spawn)."""
     wc = getattr(window, "world_controller", None)
-    world_start = world_start_scene(wc)
-    if world_start is None or wc is None:  # (no world, or its start room isn't there: nor is its spawn)
-        return window.load_scene(config.start_scene)
-    window.game_state_controller.set_var("world_id", wc.id)
-    window.game_state_controller.set_var("world_scene_key", wc.get_start_scene_key())
+    room = world_start_scene(wc)
+    set_var = getattr(getattr(window, "game_state_controller", None), "set_var", None)
+    if room is None or wc is None or set_var is None:  # (no set_var: a stand-in window's state)
+        return room
+    set_var("world_id", wc.id)
+    set_var("world_scene_key", wc.get_start_scene_key())
     spawn_id = wc.get_start_spawn()
     if spawn_id:
         window.set_next_spawn_point(spawn_id)
-    return window.load_scene(world_start)
+    return room
 
 
 def load_scene(window: "GameWindow", scene_path: str) -> dict[str, Any]:
@@ -229,10 +236,12 @@ def reset_refusing(window: GameWindow, *, source: str = "engine.ui_overlays.main
 
 
 def request_start_scene(window: GameWindow) -> bool:
-    """Ask for the project's start room on the next frame; False when it has none (or the window can't)."""
+    """Ask for the project's start room (at the world's start spawn, as ``start_game``) on the next frame; False when it
+    has none (or the window can't)."""
     target_scene = window_start_scene(window)
     requester = getattr(window, "request_scene_change", None)
     if callable(requester) and target_scene is not None:
+        _begin_in_the_world(window)
         requester(target_scene)
         from engine.scene_runtime.transitions import mark_new_game_fade  # noqa: PLC0415
 

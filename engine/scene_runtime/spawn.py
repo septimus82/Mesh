@@ -113,11 +113,13 @@ def apply_pending_spawn_point(controller: Any) -> None:
     else:
         spawn = None
 
+    player = controller._find_player_sprite()
     if marker is None and spawn is None:
+        if player is not None:  # (asked of this room: never another's, entered later. A room without a player, a cutscene's
+            controller.window._consume_next_spawn_point()  # say, lies on the way: the spot is the next one's)
         controller.window.console_log(f"Spawn point '{spawn_id}' not found in this scene")
         return
 
-    player = controller._find_player_sprite()
     if player is None:
         controller.window.console_log("Spawn point requested but no player sprite is available")
         return

@@ -25,7 +25,7 @@ save's room), before their first update. No record means "as authored", so saves
 Facts are keyed by the object's authored ``id``: renaming the id (or the behaviour class, or the field) orphans them,
 and the object is as authored again. An object without an id in its room's file (spawned at runtime), and objects
 sharing one id in a room (their facts would cross-apply; warned), get none. Like removed objects, facts belong to the
-game session that loaded the room.
+game session that loaded the room. An object spawned under the id of one that is gone starts as new (``forget_gone``).
 """
 
 from __future__ import annotations
@@ -166,6 +166,30 @@ def bind_facts(controller: Any, sprite: Any, behaviour: Any) -> None:
         known = {k: v for k, v in recorded.items() if k in fields}  # (a renamed field's old record: orphaned)
         if known:
             behaviour.apply_facts(known)
+
+
+def forget_gone(controller: Any, entity: dict[str, Any]) -> None:
+    """The game is about to make ``entity``. An object spawned during play under the id of one that is gone is another
+    one: the room forgets the facts of the gone one, but for the loot it left on the ground (DropTable's, the player's).
+    Not when the room makes its own objects, now or again later (they are its scene's), nor while one with that id lives
+    or its condition keeps it out (``live_conditions``: it comes back)."""
+    room, entity_id = room_key(getattr(controller, "room_path", None)), entity.get("id")
+    if not isinstance(entity_id, str):
+        return
+    facts = room_facts(getattr(controller, "window", None), room)
+    own_facts = facts.get(entity_id)
+    if not isinstance(own_facts, dict) or not own_facts.keys() - {"DropTable"}:
+        return
+    scene, conditions = getattr(controller, "loaded_scene_data", None), getattr(controller, "live_conditions", None)
+    if conditions is not None and ("id", entity_id) in conditions.keys():
+        return
+    if (any(own is entity for own in (scene.get("entities") if isinstance(scene, dict) else None) or ())
+            or any(getattr(sprite, "mesh_id", None) == entity_id for sprite in controller.all_sprites)):
+        return
+    memory = _memory(controller.window)
+    kept = {k: v for k, v in own_facts.items() if k == "DropTable"}
+    facts = {**{i: own for i, own in facts.items() if i != entity_id}, **({entity_id: kept} if kept else {})}
+    _state(controller.window).set_var(VAR, {**memory, room: {**memory[room], FACTS: facts}})
 
 
 def record_fact(behaviour: Any, field: str, value: Any) -> bool:

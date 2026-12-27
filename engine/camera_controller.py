@@ -890,6 +890,10 @@ class CameraController:
         if isinstance(raw_areas, list):
             self.build_camera_areas(raw_areas)
 
+    def reset_zoom(self) -> None:
+        """As a game starts: no zoom of an earlier room's, nor the default it left."""
+        self.zoom_state, self.default_zoom, self.default_zoom_speed = CameraZoomState(), 1.0, 5.0
+
     def _configure_zoom_defaults(self, payload: dict[str, Any]) -> None:
         initial = self._coerce_float(payload.get("initial"), self.default_zoom)
         target = self._coerce_float(payload.get("target"), initial)

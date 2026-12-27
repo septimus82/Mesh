@@ -91,8 +91,14 @@ def native_pixels_requested(config_path: str | Path = "config.json") -> bool:
 
 def set_game_dpi_mode(config_path: str | Path = "config.json") -> bool:
     """A game's entry point (``main.py``), before pyglet or arcade is imported: native pixels when asked for
-    (Windows), else DPI-unaware as always. True when native pixels are on. Never called by Studio or the editor."""
+    (Windows), else DPI-unaware as always. True when native pixels are on. Never called by Studio or the editor.
+    The first engine call of every such ``main.py``, so a game with no console gets its log and its box here too: whatever
+    fails from now on says so (#918; ``load_config``, for a ``main.py`` older than this call)."""
     global _applied, _native
+    if sys.platform == "win32":  # (not in a web build: engine.startup_errors needs ctypes)
+        from engine.startup_errors import install_no_console_reporting
+
+        install_no_console_reporting()
     if (not _applied and sys.platform == "win32" and "pyglet" not in sys.modules
             and native_pixels_requested(config_path)):
         _applied = True

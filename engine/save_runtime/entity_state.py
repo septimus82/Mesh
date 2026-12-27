@@ -20,12 +20,14 @@ import functools
 import hashlib
 import inspect
 import json
+import math
 import os
 import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from engine.diagnostics import Diagnostic, DiagnosticLevel
+from engine.persistence_io import is_number
 from engine.player_identity import sprites_changed
 from engine.save_runtime.save_diagnostics import save_diagnostic as _diagnostic
 
@@ -162,15 +164,8 @@ class SavedEntityState:
         if prefab_id is not None:
             prefab_id = str(prefab_id).strip() or None
 
-        try:
-            x = float(data.get("x", 0.0))
-        except (TypeError, ValueError):
-            x = 0.0
-
-        try:
-            y = float(data.get("y", 0.0))
-        except (TypeError, ValueError):
-            y = 0.0
+        # (no place, or a damaged one: apply_entity_state leaves the object where the room has it)
+        x, y = (float(data[key]) if is_number(data.get(key)) else math.nan for key in ("x", "y"))
 
         tags_raw = data.get("tags", [])
         tags: list[str] = []
@@ -494,14 +489,13 @@ def apply_entity_state(
     """
     try:
         # Apply position
-        sprite.center_x = float(state.x)
-        sprite.center_y = float(state.y)
-
-        # Update entity data dict
         entity_data = getattr(sprite, "mesh_entity_data", None)
-        if isinstance(entity_data, dict):
-            entity_data["x"] = float(state.x)
-            entity_data["y"] = float(state.y)
+        if is_number(state.x) and is_number(state.y):
+            sprite.center_x = float(state.x)
+            sprite.center_y = float(state.y)
+            if isinstance(entity_data, dict):
+                entity_data["x"] = float(state.x)
+                entity_data["y"] = float(state.y)
 
         # Apply tags
         if state.tags:

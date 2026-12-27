@@ -1,5 +1,7 @@
 """Dialogue require_flags/forbid_flags, and auto_start waiting its turn (the Ezekiel cemetery test)."""
 
+from types import SimpleNamespace
+
 import pytest
 
 import engine.optional_arcade as optional_arcade
@@ -258,3 +260,58 @@ def test_talking_to_it_while_it_waits_is_the_second_time() -> None:
         _frame(window, elder, guard)
     assert window.said() is None
     assert sum(name == "dialogue_started" and p["entity"] == "Elder" for name, p in window.sent) == 2
+
+
+# --- it waits for an open shop and a cutscene too, not only for another speaker's lines (#1071's review) ---
+
+
+def _busy_window() -> TalkWindow:
+    window = TalkWindow()
+    window.ui_controller = SimpleNamespace(shop_panel=SimpleNamespace(visible=False))
+    window.cutscene_controller = SimpleNamespace(is_running=False)
+    return window
+
+
+@pytest.mark.parametrize("over", ["shop", "cutscene"])
+@pytest.mark.parametrize("cut_off", [False, True], ids=["first time", "coming back"])
+def test_a_talk_that_opens_by_itself_waits_for_a_shop_and_a_cutscene_to_end(over: str, cut_off: bool) -> None:
+    window = _busy_window()
+    elder = _talk(window, "Elder", ["Welcome."], auto_start=True)
+    guard = _talk(window, "Guard", ["Halt!"])
+    if cut_off:
+        _frame(window, elder, guard)
+        guard.on_interact(window, PLAYER)
+        _frame(window, elder, guard)
+        assert window.said() == "Halt!"
+
+    def busy(on: bool) -> None:
+        window.ui_controller.shop_panel.visible = on and over == "shop"
+        window.cutscene_controller.is_running = on and over == "cutscene"
+
+    busy(True)
+    if cut_off:
+        window.dialogue_box.clear()  # (the guard's talk ended in the shop, or with the cutscene)
+    for _ in range(5):
+        _frame(window, elder, guard)
+    assert window.said() is None
+    busy(False)
+    _frame(window, elder, guard)
+    assert window.said() == "Welcome."
+
+
+def test_a_cutscene_still_lets_an_object_speak_by_a_flag_and_a_games_own_waiting_talk_is_as_before() -> None:
+    window = _busy_window()
+    keeper = _talk(window, "Keeper", ["Who's there?"], auto_start=True, require_flags=["knocked"])
+    window.cutscene_controller.is_running = True
+    _frame(window, keeper)
+    assert window.said() is None
+    window.flags["knocked"] = True  # (its set_flag step)
+    _frame(window, keeper)
+    assert window.said() == "Who's there?"
+
+    window = _busy_window()
+    window.ui_controller.shop_panel.visible = window.cutscene_controller.is_running = True
+    own = _talk(window, "Mira", ["Back already?"])
+    own._pending_auto = True  # (set by a game's code, not auto_start)
+    _frame(window, own)
+    assert window.said() == "Back already?"

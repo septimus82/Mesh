@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from ..combat_model import drop_odds
 from ..inventory import get_or_create_inventory, load_item_database
 from ..logging_tools import get_logger
+from ..persistence_io import is_number
 from ..scene_runtime import room_memory
 from .base import Behaviour, ParamDef
 from .coin_pickup import MAX_COINS, SCATTER, STAGGER, coin_entity, land, parse_scatter, split
@@ -325,6 +326,6 @@ def lay_remembered_loot(controller: Any) -> None:
         if not left:
             continue
         at = (room, entity_id, getattr(controller, "_room_session", None))
-        spot = {key: left[key] for key in SPOT if key in left}
+        spot = {key: left[key] for key in SPOT if key == "floor" and key in left or is_number(left.get(key))}
         for item_id, count in left["items"].items():
             _lay(controller.window, at, {"x": 0.0, "y": 0.0, **spot}, str(item_id), int(count))

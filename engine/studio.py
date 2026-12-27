@@ -3056,6 +3056,7 @@ class Studio(InspectorMixin, SoundMixin):
         stroke ends where it is (its release would never come, and a held brush would keep working). The panels'
         rows are no longer kept for scrolling: what they list from the project's folder may change meanwhile."""
         self.keys.clear()
+        self.ai.play.focus_lost()
         self.panning = False
         self._rows_as_of = None  # (the project's folder may be different when the person is back: ``_rewindow``)
         if self.hd2d.brush.stroke is not None:

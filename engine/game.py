@@ -496,7 +496,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         # (never Studio's or the editor's window, whatever the caller says)
         self.player_window = player_window and getattr(config, "_mesh_launch_mode", None) != "editor"
         if self.player_window:
+            from engine.startup_errors import refuse_without_arcade
             from engine.window_settings import startup_window
+
+            refuse_without_arcade(engine.optional_arcade.ARCADE_PROBLEM)
 
             # (the player's settings are the launched project's: pin its root first, as below, or they'd be read
             # from wherever the engine is)
@@ -835,8 +838,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
     def run(self, view: engine.optional_arcade.arcade.View | None = None) -> None:
         """Start Arcade's main loop, on ``view`` if one is given (as ``arcade.Window.run`` does)."""
         logger.info("[Mesh][GameWindow] Starting Arcade loop...")
-        from engine.startup_errors import game_loop_started  # noqa: PLC0415
+        from engine.startup_errors import game_loop_started, refuse_without_arcade  # noqa: PLC0415
 
+        # (a start that made its window without player_window: an older main.py, a tool's)
+        refuse_without_arcade(engine.optional_arcade.ARCADE_PROBLEM)
         if view is not None:
             self.show_view(view)
         game_loop_started()  # (an error from now on is no startup failure: no box)
@@ -875,10 +880,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
     def on_project_switched(self) -> None:
         """Another project is open (the main menu's project switch, MainMenuOverlay._apply_project_root): what this
         window built from the last project is built from this one (#719, TD2-S2), as at window start: its effect
-        presets, perks, lighting and day/night settings, and mods (the last project's are disabled and unloaded
-        first). The lighting is set again, not rebuilt, so the room on screen keeps its lights until the new
-        project's start room replaces it; the day/night clock's on/off and hour are the new room's, as it is
-        entered. The module-level caches clear themselves (engine.paths._project_changed).
+        presets, perks, lighting and day/night settings, the pictures of particles (kept by their path as written), and
+        mods (the last project's are disabled and unloaded first). The lighting is set again, not rebuilt, so the room on
+        screen keeps its lights until the new project's start room replaces it; the day/night clock's on/off and hour are
+        the new room's, as it is entered. The module-level caches clear themselves (engine.paths._project_changed).
 
         One that can't be built from the new project's files (a file it can't read) keeps the last project's
         and is reported (its code, a WARNING, engine.swallowed_exceptions): it never stops the switch (#890)."""
@@ -896,12 +901,16 @@ class GameWindow(engine.optional_arcade.arcade.Window):
             _apply_project_ambient(self.lighting, self.engine_config)
             self.day_night.set_cycle_length_seconds(float(self.engine_config.day_night_cycle_length_seconds))
 
+        def pictures() -> None:
+            self.particle_manager.clear_render_cache()
+
         def mods() -> None:
             self.plugin_manager.unload_all()
             self._load_mods()
 
         for code, what, rebuild in (("GAME-007", "effect presets", fx_presets), ("GAME-008", "perks", perks),
-                                    ("GAME-009", "lighting and day/night settings", lighting), ("GAME-010", "mods", mods)):
+                                    ("GAME-009", "lighting and day/night settings", lighting),
+                                    ("GAME-012", "particle pictures", pictures), ("GAME-010", "mods", mods)):
             try:
                 rebuild()
             except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:  # REASON: malformed project files

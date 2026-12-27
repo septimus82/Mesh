@@ -595,7 +595,8 @@ Each entry in `entities` describes a sprite. The loader clones `DEFAULT_ENTITY` 
 - Going is not dying: no `died`, no drops, no quest step. In the same visit it comes back as it went, its health and place
   included; once the room is left, it is as authored. One that was defeated or collected stays away. Hidden by "Show when"
   or with another picture as it went: "Show when", `PictureByFlags` and `TimeOfDayGate` look at the flags or the hour anew.
-- What it has used up stays used up when it is back in the same visit: a "once", and an `auto_start` that has started.
+- What it has used up stays used up when it is back in the same visit: a "once", and an `auto_start` that has started. (A
+  game's own behaviour names the field that says so in `VISIT_FIELDS`, or it starts again on every return.)
 - A save made while it is gone knows it by its `id`, or by its name if no other entity without an id has that name. Give
   each its own `id`.
 - One that is talking goes when the talk is over. A solid one that appears on the player becomes a wall once they step off.

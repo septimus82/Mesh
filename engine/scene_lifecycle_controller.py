@@ -21,7 +21,7 @@ from engine.scene_particles import release as release_particles
 from engine.scene_runtime import room_memory
 from engine.scene_runtime.index_build import build_scene_index_from_sprites
 from engine.scene_runtime.persistence import restore_player_state, snapshot_player_state
-from engine.session_state import OlderSave, session_state_of
+from engine.session_state import BossToasts, OlderSave, session_state_of
 from engine.sound_emitters import reset as reset_sounds
 from engine.sprite_outline_model import parse_outline_settings
 from engine.surface_fx import release as release_surface_fx
@@ -178,6 +178,7 @@ def handle_pending_scene_load(controller: Any) -> bool:
 
     # A queued reload checks the scene before anything is cleared (F7): refused, the running scene stays as it was.
     from engine.scene_runtime import reload_check  # noqa: PLC0415
+    from engine.scene_runtime.transitions import drop_old_room_events, fade_target  # noqa: PLC0415
 
     scene = None
     if plan.is_reload:
@@ -185,10 +186,10 @@ def handle_pending_scene_load(controller: Any) -> bool:
         if refusal is not None:
             controller._clear_assets_on_next_load = False
             print(f"[Mesh][Scene] {refusal['message']}")
+            if fade_target(controller) is None:  # (else the older save's own load may be on its way, behind the fade)
+                session_state_of(controller.window).older_save = OlderSave()  # (its position isn't the next room's)
             reload_check.publish(controller, refusal)
             return True
-
-    from engine.scene_runtime.transitions import drop_old_room_events  # noqa: PLC0415
 
     waiting = drop_old_room_events(controller.window)  # (the room being left's events)
 
@@ -533,10 +534,18 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     # never a save loading, a hot reload, the same room again (a reload, a respawn where the player fell).
     # A new game wins: New Game from the menu into the room behind it is queued as a reload of that room.
     # (engine.savegame's legacy Continue names its room just before asking for it: read once, by this very load; its
-    # player position, ``older_save.player_pos``, is applied further down, as before)
+    # player position, ``older_save.player_pos``, is applied further down. Another room, whose change overtook it,
+    # gets neither)
+    from engine.scene_runtime.transitions import _resolve_scene_path  # noqa: PLC0415
+
     older_save = session_state_of(controller.window).older_save
     legacy_continue, older_save.scene_path = older_save.scene_path, None
-    controller.room_entered = not from_save and not (legacy_continue and _same_room(legacy_continue, scene_path)) and (
+    continued = bool(legacy_continue) and _same_room(_resolve_scene_path(controller, str(legacy_continue)), scene_path)
+    if not continued:
+        older_save.player_pos = None
+    if from_save or continued:  # (what the HUD said of a boss since that save was made hasn't happened in it)
+        session_state_of(controller.window).boss_toasts = BossToasts()
+    controller.room_entered = not from_save and not continued and (
         left_session is not room_memory.session(controller.window)
         or (checked is None and not _same_room(left_room, controller.room_path)))
     controller.loaded_scene_data = scene
@@ -669,6 +678,8 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
             entity_state.apply_pending_saved_entities(controller, pending)
         else:
             entity_state.apply_entities(controller, pending)
+    if from_save and getattr(controller.window.scene_loader, "last_player_height_lost", False) is True:
+        _stand_on_the_floor(controller)
     if from_save and getattr(controller.window.hd2d_world, "scale", 1.0) != 1.0:  # (a save into a room of another
         # character size: the player may stand where it no longer lets them; not a door. At size 1 and in a room without
         # a World nothing is read or touched: exactly as before)
@@ -706,7 +717,8 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     try:
         from engine.savegame import _apply_pending_savegame_player_pos  # noqa: PLC0415
 
-        _apply_pending_savegame_player_pos(controller.window)
+        if _apply_pending_savegame_player_pos(controller.window):
+            _stand_on_the_floor(controller)
     except Exception:  # noqa: BLE001  # REASON: scene lifecycle controller fallback isolation
         _log_swallow("SCEN-006", "engine/scene_lifecycle_controller.py pass-only blanket swallow")
         pass
@@ -721,6 +733,15 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
     emit_gameplay_event(controller.window, "scene_loaded",  # (the room, also after a save load)
                         {"scene": controller.room_path, "entered": controller.room_entered})
     return scene
+
+
+def _stand_on_the_floor(controller: Any) -> None:
+    """The player, placed by a save that knows no height (an older one) or a damaged one: in an HD-2D room, on the floor
+    there nearest the height the room gives them."""
+    from engine.scene_runtime.spawn import arrive  # noqa: PLC0415
+
+    player = controller._find_player_sprite()
+    arrive(controller, player, {"elevation": (getattr(player, "mesh_entity_data", None) or {}).get("elevation", 0.0)})
 
 
 def apply_shadow_look(lighting: Any, settings_block: dict[str, Any], default_softness: str = "sharp") -> None:
