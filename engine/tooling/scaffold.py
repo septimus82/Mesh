@@ -286,6 +286,12 @@ def generate_scene_data(path: str, template_name: str = "empty", extra_args: Dic
         "entities": list(template.get("entities", [])), # Copy list
     }
     own_player = (extra_args or {}).get("player")  # (the project's own, as a new room of Studio's gets it)
+    if "player" not in (extra_args or {}):  # none given: the player of the project the room is written to
+        from engine.project_context import nearest_project_root  # noqa: PLC0415
+        from engine.studio_project import player_for_new_room  # noqa: PLC0415
+
+        root = nearest_project_root(target_path.resolve())
+        own_player = player_for_new_room(root) if root is not None else None
     if isinstance(own_player, dict):
         first = primary_player_payload(base_scene["entities"])
         if first is not None:

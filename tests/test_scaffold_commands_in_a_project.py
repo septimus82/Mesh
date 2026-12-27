@@ -60,3 +60,44 @@ def test_wizard_new_region_keeps_its_difficulty_and_encounter_set(game: Path) ->
     plan = json.loads((game / "plan.json").read_text(encoding="utf-8"))
     rooms = [a["args"] for a in plan["actions"] if a["type"] == "create_scene"]
     assert rooms and all(r["difficulty"] == "hard" and r["encounter_set"] == "ruins_set" for r in rooms), rooms
+
+
+def _players(room: Path) -> list[dict[str, object]]:
+    entities = json.loads(room.read_text(encoding="utf-8"))["entities"]
+    return [e for e in entities if e.get("tag") == "player" or e.get("prefab_id") == "player"]
+
+
+def test_the_mcp_create_scene_and_the_wizards_rooms_have_the_projects_player_too(game: Path) -> None:  # items 26, P3-3
+    from engine.mcp_server import tools
+
+    made = tools.create_scene("annex", "topdown", root=str(game))
+    assert made["ok"], made
+    assert [p.get("prefab_id") for p in _players(game / "annex.json")] == ["player"]
+    before = set(_files(game))
+    done = _mesh(game, "wizard", "new-region", "--name", "Cavern", "--run")
+    assert done.returncode == 0, done.stdout[-1500:]
+    rooms = [game / n for n in sorted(set(_files(game)) - before) if n.endswith(".json") and "entities" in (game / n).read_text(encoding="utf-8")
+             and _players(game / n)]
+    assert rooms, sorted(set(_files(game)) - before)
+    for room in rooms:
+        assert all(p.get("prefab_id") == "player" for p in _players(room)), room
+
+
+def test_new_scene_in_another_project_takes_the_player_of_the_project_it_writes_to(game: Path, tmp_path: Path) -> None:
+    other = tmp_path / "other"
+    create_project(other, "Other", "starter")
+    start = other / "packs" / "core_regions" / "scenes" / "start.json"  # (a project whose rooms have their own player)
+    room = json.loads(start.read_text(encoding="utf-8"))
+    room["entities"] = [{"id": "p", "name": "OtherHero", "x": 128, "y": 128, "tag": "player", "behaviours": ["PlayerController"]}]
+    start.write_text(json.dumps(room), encoding="utf-8")
+    done = _mesh(game, "new-scene", str(other / "scenes" / "x"), "--template", "topdown")
+    assert done.returncode == 0, done.stdout
+    assert [p.get("name") for p in _players(other / "scenes" / "x.json")] == ["OtherHero"]  # (not this folder's shared player)
+
+
+@pytest.mark.parametrize("damage", ["[]", '{"scenes": {"s": {"path": "packs/core_regions/scenes/start.json"}}}'])
+def test_new_scene_with_a_damaged_world_still_makes_the_room(game: Path, damage: str) -> None:  # P3-4
+    (game / "packs" / "core_regions" / "worlds" / "main.json").write_text(damage, encoding="utf-8")
+    done = _mesh(game, "new-scene", "cave", "--template", "topdown")
+    assert done.returncode == 0 and "Error creating scene" not in done.stdout, done.stdout
+    assert (game / "scenes" / "cave.json").is_file()

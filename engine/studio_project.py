@@ -1125,6 +1125,6 @@ def player_for_new_room(root: Path) -> Doc | None:
     try:
         project = Project.open(Path(root), world_file if isinstance(world_file, str) else None)
         return project.player_template() if project is not None else None
-    except (OSError, ValueError, KeyError) as exc:  # a world that can't be read: the caller keeps its own player
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:  # a world that can't be read: the caller keeps its own player
         _LOG.warning("No player taken from %s for a new room: %s", root, exc)
         return None
